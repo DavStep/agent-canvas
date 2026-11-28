@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import type { SessionView } from '../../../shared/types.ts';
 import { ago } from '../ago.ts';
-import { doneLabel, isBlocked, isDone, plainText, requestDetail, requestedCommand, requestLabels, titleOf } from '../briefing.ts';
+import { doneLabel, isAnswered, isBlocked, isDone, plainText, requestDetail, requestedCommand, requestLabels, titleOf } from '../briefing.ts';
 import { interruptionLabel, isInterrupted, limitReady } from '../../../shared/interruption.ts';
 import { IdleGlobe } from '../agent/IdleGlobe.tsx';
 import { Creature } from '../creature/Creature.tsx';
@@ -16,19 +16,24 @@ function subscribeWidth(notify: () => void) {
 const pageSizeNow = () => window.matchMedia?.(narrow).matches ? 2 : 3;
 
 /** The strip's globe: the canvas agent's turning planet (agent/idleGlobe.ts), with an amber spark
-    that blinks while a request is waiting (motion.css). */
+    that blinks while a request is waiting (motion.css). Finished work alone shows no spark. */
 function Orb({ waiting }: { waiting: boolean }) {
   return <i className="orb" aria-hidden="true">
     <IdleGlobe kind={waiting ? 'needs' : 'idle'} />
-    <i className="spark" />
+    {waiting && <i className="spark" />}
   </i>;
 }
 
+/** Requests (blocked, needing an answer, interrupted) first, then answered questions, then
+    finished work. */
+const stripRank = (s: SessionView): number => (!isDone(s) ? 0 : isAnswered(s) ? 1 : 2);
+
 /** The strip's sessions: those that need the owner (interrupted ones too), requests before
-    finished work, each the longest waiting first. Independent of where the cards sit. */
+    answered questions before finished work, each the longest waiting first. Independent of
+    where the cards sit. */
 export function stripOrder(sessions: SessionView[]): SessionView[] {
   return sessions.filter((s) => s.state === 'needs_you')
-    .sort((a, b) => Number(isDone(a)) - Number(isDone(b)) || a.stateSince - b.stateSince || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    .sort((a, b) => stripRank(a) - stripRank(b) || a.stateSince - b.stateSince || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 export interface BriefingProps {
@@ -39,7 +44,7 @@ export interface BriefingProps {
 }
 
 export function Briefing({ sessions, now, onSelect, connected }: BriefingProps) {
-  // Requests first, then finished work not opened yet; within each the longest waiting first, so
+  // Requests first, then answered questions, then finished work not opened yet; within each the longest waiting first, so
   // a new one joins at the end and the chips already shown stay where they are.
   const waiting = connected ? stripOrder(sessions ?? []) : [];
   const blocked = waiting.filter(isBlocked).length;

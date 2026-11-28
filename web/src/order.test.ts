@@ -25,4 +25,13 @@ describe('sortCards', () => {
     expect(sortCards(input).map((s) => s.id)).toEqual(['new', 'tieNewer', 'tieOlder', 'old']);
     expect(input.map((s) => s.id)).toEqual(['old', 'new', 'tieOlder', 'tieNewer']);
   });
+
+  it('ranks blocked requests, then answered questions, then finished work', () => {
+    const input = [
+      session({ id: 'done', state: 'needs_you', need: 'reply', lastPrompt: 'Fix the bug', stateSince: 300 }),
+      session({ id: 'answered', state: 'needs_you', need: 'reply', lastPrompt: 'Why does the build fail?', stateSince: 200 }),
+      session({ id: 'terminal', state: 'needs_you', need: 'terminal', stateSince: 100 }),
+    ];
+    expect(sortCards(input).map((s) => s.id)).toEqual(['terminal', 'answered', 'done']);
+  });
 });
