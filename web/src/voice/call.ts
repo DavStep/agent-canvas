@@ -375,6 +375,7 @@ export function createCall(deps: CallDeps) {
           listenWith: state.listenWith === 'none' || state.error ? 'none' : listenWith ?? 'none',
           voice: settings.speechVoice, lang: deps.lang ?? navigator.language ?? 'en-US', silent: deps.silent || status?.silent === true, intercept,
           greeting: listenWith === 'none' ? 'Hi. Type to me below.' : 'Hi, what can I do?',
+          engine: settings.speechEngine, neuralVoice: settings.neuralVoice, speed: settings.speed, volume: settings.volume,
         });
       }
       if (cancelled) { next.stop(); return; }

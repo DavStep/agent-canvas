@@ -31,6 +31,11 @@ await Promise.all([
   build({ ...common, entryPoints: ['electron/preload.cts'], outfile: 'dist-electron/preload.cjs', format: 'cjs' }),
   build({ ...common, entryPoints: ['electron/previewClip.cts'], outfile: 'dist-electron/previewClip.cjs', format: 'cjs' }),
   build({ ...common, entryPoints: ['electron/previewPreload.cts'], outfile: 'dist-electron/previewPreload.cjs', format: 'cjs' }),
+  // The local voices' helper process (electron/voice/neural/worker.ts). It sits beside main.js,
+  // inside app.asar, so onnxruntime-node resolves from the app's node_modules; its native part
+  // is unpacked (electron-builder.yml).
+  build({ ...common, entryPoints: ['electron/voice/neural/worker.ts'], outfile: 'dist-electron/neuralWorker.js', format: 'esm',
+    external: [...(common.external ?? []), 'onnxruntime-node'] }),
 ]);
 
 /** The listener is optional: without the Swift compiler (or off macOS) a voice call in speech

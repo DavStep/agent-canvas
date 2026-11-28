@@ -25,7 +25,14 @@ export const VOICE_CHANNELS: Record<Method, string> = {
   log: 'voice:log',
   revealLogs: 'voice:revealLogs',
   previewVoice: 'voice:previewVoice',
+  neuralStatus: 'voice:neuralStatus',
+  neuralDownload: 'voice:neuralDownload',
+  neuralRemove: 'voice:neuralRemove',
+  neuralWarm: 'voice:neuralWarm',
+  neuralSpeak: 'voice:neuralSpeak',
+  onNeural: 'voice:neural',
 };
 
 /** Invoked (request and answer); the rest are pushed by main or sent one way by the page. */
-export const VOICE_INVOKED: readonly Method[] = ['status', 'setKey', 'askMic', 'tools', 'instructions', 'prewarm', 'connect', 'runTool', 'direct', 'listen', 'logStart', 'revealLogs', 'previewVoice'];
+export const VOICE_INVOKED: readonly Method[] = ['status', 'setKey', 'askMic', 'tools', 'instructions', 'prewarm', 'connect', 'runTool', 'direct', 'listen', 'logStart', 'revealLogs', 'previewVoice',
+  'neuralStatus', 'neuralDownload', 'neuralRemove', 'neuralWarm', 'neuralSpeak'];

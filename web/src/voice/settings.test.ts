@@ -24,3 +24,16 @@ describe('voice settings: the default voices (0.2.8)', () => {
     expect(parseVoiceSettings(JSON.stringify({ speechVoice: 'Samantha' })).speechVoice).toBe('Samantha');
   });
 });
+
+describe('voice settings: the local voices (0.2.15)', () => {
+  it('speak with the local Butler by default, at its own pace and full volume', () => {
+    expect(DEFAULT_VOICE_SETTINGS.speechEngine).toBe('neural');
+    expect(DEFAULT_VOICE_SETTINGS.neuralVoice).toBe('butler');
+    expect(parseVoiceSettings(JSON.stringify({ speechVoice: 'Daniel', voices: 3 }))).toMatchObject({ speechEngine: 'neural', neuralVoice: 'butler', speed: 1, volume: 1, speechVoice: 'Daniel' });
+  });
+
+  it('keep a choice of engine, voice, speed and volume, and clamp what is out of range', () => {
+    expect(parseVoiceSettings(JSON.stringify({ speechEngine: 'system', neuralVoice: 'clear', speed: 1.2, volume: 0.4 }))).toMatchObject({ speechEngine: 'system', neuralVoice: 'clear', speed: 1.2, volume: 0.4 });
+    expect(parseVoiceSettings(JSON.stringify({ neuralVoice: 'nobody', speed: 9, volume: -1 }))).toMatchObject({ neuralVoice: 'butler', speed: 1.3, volume: 0 });
+  });
+});

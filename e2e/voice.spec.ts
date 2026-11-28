@@ -132,24 +132,45 @@ test('Settings → Voice, and the microphone in the permissions sheet', async ()
     await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'General', exact: true }).click();
     const voice = profile.getByTestId('voice-settings');
     await voice.scrollIntoViewIfNeeded();
-    await expect(voice.getByLabel('Voice mode')).toHaveValue('speech');
-    // Nothing picked: the butler, a British man (Daniel on a Mac without downloads), named in the
-    // picker, with a Preview beside it.
+    // The local neural voices by default: four voices as cards, the Butler picked, each with a
+    // Preview; the download's size and state; Speed and Volume. (The demo downloads nothing.)
+    const engine = voice.getByLabel('Voice engine');
+    await expect(engine).toHaveValue('neural');
+    const cards = voice.getByTestId('voice-cards');
+    await expect(cards.getByRole('radio')).toHaveCount(4);
+    await expect(cards.getByRole('radio', { name: /Butler/ })).toHaveAttribute('aria-checked', 'true');
+    for (const name of ['Butler', 'Warm', 'Clear', 'Natural']) await expect(voice.getByRole('button', { name: `Preview ${name}` })).toBeVisible();
+    await expect(voice.getByTestId('voice-download-status')).toHaveText(/Not downloaded yet · 107 MB/);
+    await expect(voice.getByLabel('Speed')).toHaveValue('1');
+    await expect(voice.getByLabel('Volume')).toHaveValue('1');
+    await cards.getByRole('radio', { name: /Clear/ }).click();
+    await expect(cards.getByRole('radio', { name: /Clear/ })).toHaveAttribute('aria-checked', 'true');
+    await expect(cards.getByRole('radio', { name: /Butler/ })).toHaveAttribute('aria-checked', 'false');
+    await page.waitForTimeout(300);
+    await voice.screenshot({ path: 'e2e/shots/voice-settings-local.png' });
+    await cards.getByRole('radio', { name: /Butler/ }).click();
+
+    // The Mac's voices: nothing picked is the butler, a British man (Daniel on a Mac without
+    // downloads), named in the picker, with a Preview beside it; no novelty voices offered.
+    await engine.selectOption('system');
     const speaking = voice.getByLabel('Speaking voice');
     await expect(speaking).toHaveValue('');
     await expect(speaking.locator('option').first()).toHaveText(/^(Automatic · \S|System voice)/);
+    for (const novelty of ['Eddy', 'Rocko', 'Grandpa', 'Reed', 'Zarvox']) await expect(speaking.locator('option', { hasText: novelty })).toHaveCount(0);
     await expect(voice.getByTestId('voice-preview')).toHaveText('Preview');
+    await expect(voice.getByLabel('Speed')).toBeVisible();
     await voice.screenshot({ path: 'e2e/shots/voice-settings-speech.png' });
-    await voice.getByLabel('Voice mode').selectOption('realtime');
+    await engine.selectOption('realtime');
     // Realtime: cedar by default; its Preview needs a key.
     await expect(voice.getByLabel('Realtime voice')).toHaveValue('cedar');
     await expect(voice.getByTestId('voice-preview')).toBeDisabled();
+    await expect(voice.getByLabel('Speed')).toHaveCount(0);
     // The key goes to the Keychain through main; a malformed one is refused there.
     const key = voice.getByLabel('OpenAI API key for voice');
     await expect(key).toHaveAttribute('placeholder', /Paste API key/);
     await page.waitForTimeout(300);
     await voice.screenshot({ path: 'e2e/shots/voice-settings.png' });
-    await voice.getByLabel('Voice mode').selectOption('speech');
+    await engine.selectOption('neural');
 
     await profile.getByRole('button', { name: 'Review permissions' }).click();
     const sheet = page.getByRole('dialog', { name: 'Permissions and agent setup' });

@@ -1,16 +1,30 @@
-// Settings → Voice: how a call with the canvas agent talks. Speech needs nothing more (the Mac's
-// own recognition and voices); Realtime uses an OpenAI key, kept in the Keychain by the main
-// process. The page sends the key once to be saved and only ever learns whether there is one.
+// Settings → Voice: how a call with the canvas agent talks. Three engines: the local neural voices
+// (the default: Kokoro, downloaded once and run on this Mac, shared/neuralVoices.ts), the Mac's own
+// voices, or OpenAI's realtime voices with a key kept in the Keychain by the main process (the
+// page sends the key once to be saved and only ever learns whether there is one). The first two
+// listen with the Mac's on-device recognition.
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_REALTIME_VOICE, REALTIME_VOICES, type VoiceBridge, type VoiceStatus } from '../../../shared/voice.ts';
 import { Picker } from '../chat/Composer.tsx';
 import { errorText } from '../preview/BrowserTab.tsx';
 import { realtimeVoiceOf, saveVoiceSettings, useVoiceSettings, type CallStyle, type VoiceSettings as Settings } from '../voice/settings.ts';
 import { speakingVoice } from '../voice/speech.ts';
-import { betterVoiceHint, butlerVoice, PREVIEW_LINE } from '../voice/voices.ts';
+import { betterVoiceHint, butlerVoice, isNovelty, PREVIEW_LINE } from '../voice/voices.ts';
+import { speakNeural, stopNeural } from '../voice/neuralSpeaker.ts';
+import { NEURAL_VOICES, SPEED_MAX, SPEED_MIN, type NeuralStatus, type NeuralVoiceId } from '../../../shared/neuralVoices.ts';
 import { Group, Row, Switch } from './rows.tsx';
 
-const MODES = [{ id: 'speech', label: 'Speech (no key)' }, { id: 'realtime', label: 'Realtime (OpenAI key)' }];
+type Engine = 'neural' | 'system' | 'realtime';
+const ENGINES: { id: Engine; label: string }[] = [
+  { id: 'neural', label: 'Local neural' }, { id: 'system', label: 'Mac system' }, { id: 'realtime', label: 'OpenAI realtime' },
+];
+const ENGINE_HINTS: Record<Engine, string> = {
+  neural: 'Natural voices that run on this Mac; nothing you hear is sent anywhere. The Mac’s voice stands in until they are downloaded.',
+  system: 'The Mac’s own voices. Nothing to download.',
+  realtime: 'OpenAI’s realtime voices, with your key.',
+};
+const engineOf = (s: Settings): Engine => (s.mode === 'realtime' ? 'realtime' : s.speechEngine);
+const mb = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
 const LOOKS: Record<CallStyle, string> = { dots: 'Pixel globe', letters: 'Letter globe' };
 
 function useSystemVoices(): SpeechSynthesisVoice[] {
@@ -28,9 +42,10 @@ function useSystemVoices(): SpeechSynthesisVoice[] {
 /** The Speaking voice picker: the default first, named for the voice it comes to (voices.ts). */
 function speechOptions(voices: readonly SpeechSynthesisVoice[]): { id: string; label: string }[] {
   const lang = (navigator.language || 'en').slice(0, 2);
-  const mine = voices.filter((v) => v.lang.startsWith(lang));
+  const usable = voices.filter((v) => !isNovelty(v));
+  const mine = usable.filter((v) => v.lang.startsWith(lang));
   const butler = lang === 'en' ? butlerVoice(voices) : null;
-  return [{ id: '', label: butler ? `Automatic · ${butler.name}` : 'System voice' }, ...(mine.length ? mine : voices).map((v) => ({ id: v.name, label: `${v.name} (${v.lang})` }))];
+  return [{ id: '', label: butler ? `Automatic · ${butler.name}` : 'System voice' }, ...(mine.length ? mine : usable).map((v) => ({ id: v.name, label: `${v.name} (${v.lang})` }))];
 }
 
 const realtimeLabel = (v: string) => `${v[0]!.toUpperCase()}${v.slice(1)}${v === DEFAULT_REALTIME_VOICE ? ' (default)' : ''}`;
@@ -52,8 +67,9 @@ function PreviewButton({ bridge, settings, hasKey }: { bridge: VoiceBridge; sett
       const u = new SpeechSynthesisUtterance(PREVIEW_LINE);
       if (voice) u.voice = voice;
       u.lang = voice?.lang ?? navigator.language;
-      u.rate = rate;
+      u.rate = rate * settings.speed;
       u.pitch = pitch;
+      u.volume = settings.volume;
       u.onend = u.onerror = () => { stopRef.current = null; setState('idle'); };
       speechSynthesis.cancel();
       speechSynthesis.speak(u);
@@ -85,6 +101,113 @@ function PreviewButton({ bridge, settings, hasKey }: { bridge: VoiceBridge; sett
   </>);
 }
 
+/** The local voices' download state, kept current by the main process's pushes. */
+function useNeuralStatus(bridge: VoiceBridge | undefined): NeuralStatus | null {
+  const [status, setStatus] = useState<NeuralStatus | null>(null);
+  useEffect(() => {
+    if (!bridge?.neuralStatus) return;
+    let live = true;
+    void bridge.neuralStatus().then((s) => { if (live) setStatus(s); }).catch(() => {});
+    const off = bridge.onNeural((s) => setStatus(s));
+    return () => { live = false; off(); };
+  }, [bridge]);
+  return status;
+}
+
+/** The four local voices as cards: pick one, or hear it first. Preview downloads the voices when
+    they are not here yet, then plays; a second press stops it. */
+function NeuralVoices({ bridge, settings, status }: { bridge: VoiceBridge; settings: Settings; status: NeuralStatus | null }) {
+  const [playing, setPlaying] = useState<NeuralVoiceId | null>(null);
+  const [waiting, setWaiting] = useState<NeuralVoiceId | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => () => stopNeural(), []);
+  const unavailable = status?.state === 'unavailable';
+  const play = async (id: NeuralVoiceId) => {
+    setError(null);
+    if (playing === id || waiting === id) { stopNeural(); setPlaying(null); setWaiting(null); return; }
+    stopNeural();
+    setPlaying(null);
+    let s = status;
+    if (s?.state !== 'ready') {
+      setWaiting(id);
+      s = await bridge.neuralDownload();
+      setWaiting((w) => (w === id ? null : w));
+      if (s.state !== 'ready') { setError(s.error ?? 'The voices did not download.'); return; }
+    }
+    setPlaying(id);
+    const speech = speakNeural(bridge, PREVIEW_LINE, { voice: id, speed: settings.speed, volume: settings.volume });
+    const outcome = await speech.done;
+    setPlaying((p) => (p === id ? null : p));
+    if (outcome.kind === 'failed') setError(outcome.error);
+  };
+  return (
+    <div className="pf-setting is-stacked voice-cards-row">
+      <div className="pf-setting-text">
+        <span className="pf-setting-name" id="voice-local">Local voice</span>
+        {error && <span className="pf-error voice-cards-error" role="alert">{error}</span>}
+      </div>
+      <div className="voice-cards" role="radiogroup" aria-labelledby="voice-local" data-testid="voice-cards">
+        {NEURAL_VOICES.map((v) => {
+          const on = settings.neuralVoice === v.id;
+          return (
+            <div key={v.id} className={`voice-card${on ? ' is-on' : ''}`}>
+              <button type="button" role="radio" aria-checked={on} className="voice-card-pick" onClick={() => saveVoiceSettings({ neuralVoice: v.id })}>
+                <span className="voice-card-dot" aria-hidden="true" />
+                <span className="voice-card-text">
+                  <span className="voice-card-name">{v.name}</span>
+                  <span className="pf-quiet">{v.description}</span>
+                </span>
+              </button>
+              <button type="button" className="t-btn outline voice-card-preview" aria-label={`Preview ${v.name}`} disabled={unavailable}
+                data-testid={`voice-preview-${v.id}`} onClick={() => void play(v.id)}>
+                {waiting === v.id ? 'Getting…' : playing === v.id ? 'Stop' : 'Preview'}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Whether the local voices are here: their size, the download's progress, and removing them. */
+function NeuralDownload({ bridge, status }: { bridge: VoiceBridge; status: NeuralStatus | null }) {
+  const [busy, setBusy] = useState(false);
+  const state = status?.state ?? 'absent';
+  const total = status?.total ?? 0;
+  const pct = total ? Math.floor((100 * (status?.received ?? 0)) / total) : 0;
+  const run = async (fn: () => Promise<NeuralStatus>) => { setBusy(true); try { await fn(); } catch { /* the status says */ } finally { setBusy(false); } };
+  const hint = state === 'ready' ? `${mb(total)} on this Mac. They load when a voice is needed and let go after a few quiet minutes.`
+    : state === 'downloading' ? `Downloading · ${pct}% of ${mb(total)}`
+    : state === 'unavailable' ? (status?.error ?? 'Not available on this Mac.')
+    : state === 'error' ? `${status?.error ?? 'The download failed.'} It picks up where it stopped.`
+    : `Not downloaded yet · ${mb(total)}. They download by themselves the first time a call or a Preview needs them.`;
+  return (
+    <Row id="voice-download" name="Downloaded voices" className="voice-download" hint={<span data-testid="voice-download-status">{hint}</span>}>
+      <span className="pf-controls">
+        {state === 'downloading' && (
+          <span className="voice-progress" role="progressbar" aria-labelledby="voice-download" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+            <i style={{ width: `${pct}%` }} />
+          </span>
+        )}
+        {state === 'ready' && <button type="button" className="t-btn outline" disabled={busy} onClick={() => { stopNeural(); void run(() => bridge.neuralRemove()); }}>Remove downloaded voices</button>}
+        {(state === 'absent' || state === 'error') && <button type="button" className="t-btn outline" disabled={busy} onClick={() => void run(() => bridge.neuralDownload())}>{state === 'error' ? 'Try again' : 'Download'}</button>}
+      </span>
+    </Row>
+  );
+}
+
+/** A slider with its value beside it. */
+function Slider({ id, label, min, max, step, value, format, onChange }: { id: string; label: string; min: number; max: number; step: number; value: number; format(v: number): string; onChange(v: number): void }) {
+  return (
+    <span className="pf-controls voice-slider">
+      <input type="range" aria-label={label} aria-describedby={`${id}-value`} min={min} max={max} step={step} value={value}
+        onChange={(e) => onChange(Number(e.target.value))} />
+      <output id={`${id}-value`} className="voice-slider-value">{format(value)}</output>
+    </span>
+  );
+}
+
 export function VoiceSettings() {
   const bridge = typeof window !== 'undefined' ? window.canvasVoice : undefined;
   const settings = useVoiceSettings();
@@ -95,6 +218,7 @@ export function VoiceSettings() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { void bridge?.status().then(setStatus).catch(() => {}); }, [bridge]);
+  const neural = useNeuralStatus(bridge);
   if (!bridge) return null;
 
   const saveKey = async (value: string | null) => {
@@ -108,14 +232,22 @@ export function VoiceSettings() {
     finally { setSaving(false); }
   };
   const realtime = settings.mode === 'realtime';
+  const engine = engineOf(settings);
+  const pickEngine = (id: string) => {
+    if (id === 'realtime') saveVoiceSettings({ mode: 'realtime' });
+    else {
+      saveVoiceSettings({ mode: 'speech', speechEngine: id === 'system' ? 'system' : 'neural' });
+      // Picking the local voices is their first use: they start downloading.
+      if (id === 'neural' && neural?.state === 'absent') void bridge.neuralDownload().catch(() => {});
+    }
+  };
 
   return (
     <Group title="Voice" titleId="voice-title" hint={<>Talk to the canvas agent from the microphone in its panel, or ⇧⌘J.{status?.listener === false && !realtime ? ' On-device listening needs the installed app; until then, type in the call.' : ''}</>}>
       <form className="voice-settings" aria-label="Voice call settings" data-testid="voice-settings"
         onSubmit={(e) => { e.preventDefault(); if (key.trim()) void saveKey(key.trim()); }}>
-        <Row id="voice-mode" name="Voice mode" hint={realtime ? 'OpenAI’s realtime voices, with your key.' : 'The Mac’s own recognition and voices. Nothing more needed.'}>
-          <Picker label="Voice mode" value={settings.mode} options={MODES} disabled={saving} push
-            onChange={(id) => saveVoiceSettings({ mode: id === 'realtime' ? 'realtime' : 'speech' })} />
+        <Row id="voice-engine" name="Voice engine" hint={ENGINE_HINTS[engine]}>
+          <Picker label="Voice engine" value={engine} options={ENGINES} disabled={saving} push onChange={pickEngine} />
         </Row>
         {realtime ? (<>
           <div className="pf-setting is-stacked">
@@ -137,6 +269,9 @@ export function VoiceSettings() {
                 onChange={(id) => saveVoiceSettings({ realtimeVoice: id })} />
             </span>
           </Row>
+        </>) : engine === 'neural' ? (<>
+          <NeuralVoices bridge={bridge} settings={settings} status={neural} />
+          <NeuralDownload bridge={bridge} status={neural} />
         </>) : (
           <Row id="voice-speaking" name="Speaking voice" className="voice-pick"
             hint={hint && !settings.speechVoice ? (
@@ -151,6 +286,16 @@ export function VoiceSettings() {
             </span>
           </Row>
         )}
+        {!realtime && (<>
+          <Row id="voice-speed" name="Speed" hint={engine === 'neural' ? 'The voice’s own pace control.' : 'The Mac voice’s own rate.'}>
+            <Slider id="voice-speed" label="Speed" min={SPEED_MIN} max={SPEED_MAX} step={0.05} value={settings.speed} format={(v) => `${v.toFixed(2)}×`}
+              onChange={(v) => saveVoiceSettings({ speed: v })} />
+          </Row>
+          <Row id="voice-volume" name="Volume">
+            <Slider id="voice-volume" label="Volume" min={0} max={1} step={0.05} value={settings.volume} format={(v) => `${Math.round(v * 100)}%`}
+              onChange={(v) => saveVoiceSettings({ volume: v })} />
+          </Row>
+        </>)}
         {error && <p className="pf-error pf-row-error" role="alert">{error}</p>}
       </form>
       <div className="pf-setting pf-appearance">

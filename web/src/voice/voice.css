@@ -110,5 +110,24 @@ button.stage-card-title:hover { text-decoration: underline; text-underline-offse
 /* A voice picker with its Preview button beside it. */
 .voice-pick-controls { display: inline-flex; align-items: center; gap: 8px; }
 .voice-hint { margin: 0; }
+/* The local voices as cards, one under another: the picked one filled (no edge stripe), a dot as its mark. */
+.pf-setting > .voice-cards { display: flex; flex-direction: column; gap: 6px; }
+.voice-card { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 8px 4px 4px; border: 1px solid var(--card-border); border-radius: 10px; }
+.voice-card:hover { background: var(--row-hover); }
+.voice-card.is-on { background: var(--sel-fill); border-color: color-mix(in oklch, var(--highlight) 30%, var(--card-border)); }
+.voice-card-pick { flex: 1; display: flex; align-items: flex-start; gap: 10px; min-width: 0; padding: 8px 6px 8px 8px; border: 0; border-radius: 7px;
+  background: transparent; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
+.voice-card-pick:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.voice-card-dot { flex: none; width: 10px; height: 10px; margin-top: 4px; box-sizing: border-box; border: 1.5px solid var(--control-border); border-radius: 50%; }
+.voice-card.is-on .voice-card-dot { border: 3px solid var(--highlight); }
+.voice-card-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.voice-card-name { font-size: 13px; line-height: 18px; font-weight: 500; }
+.pf-card .t-btn.outline.voice-card-preview { flex: none; height: 26px; padding: 0 10px; }
+.voice-cards-error { margin: 2px 0 0; }
+/* The download's progress, as the usage bars draw theirs. */
+.voice-progress { display: block; width: 120px; height: 6px; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--card-border); overflow: hidden; }
+.voice-progress i { display: block; height: 100%; border-radius: 999px; background: var(--highlight); }
+.voice-slider input { width: 160px; accent-color: var(--highlight); }
+.voice-slider-value { min-width: 44px; font: 400 11px/16px var(--font-mono); color: var(--muted); text-align: right; }
 
 /* ---------- the stage pointer (the reference video's arrow) ---------- */

@@ -30,7 +30,21 @@ Files carrying adapted code say so in their header comment.
 voicestage has no license file at the time of adapting. Its author, snek-git, gave permission
 to use it in Agent canvas, including in this public repository (confirmed 2026-11-28).
 
+Local neural voices (electron/voice/neural, shared/neuralVoices.ts)
+-------------------------------------------------------------------
+
+electron/voice/neural/g2p.ts ports parts of misaki's English G2P (misaki/en.py), by hexgrad,
+Apache License 2.0: https://github.com/hexgrad/misaki (commit fba1236595f2d2bf21d414ba6e57d25256afada3).
+
+Downloaded on first use, never bundled or kept in this repository (see docs/voices.md):
+Kokoro-82M v1.0 by hexgrad (Apache License 2.0), as converted to ONNX by onnx-community
+(https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX), four of its voice styles, and
+misaki's pronunciation lexicons (Apache License 2.0).
+
 Third-party packages
 --------------------
 
 three.js (MIT, https://threejs.org) is bundled for the letter globe.
+
+onnxruntime-node (MIT, https://onnxruntime.ai) runs the local voices' model; its Apple silicon
+build ships in the app.

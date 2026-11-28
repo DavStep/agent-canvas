@@ -5,6 +5,8 @@
 // Adapted from voicestage by snek-git, used with permission (the realtime key minting, the
 // stage, the director and the write gate). See NOTICE.
 
+import type { NeuralSpeakRequest, NeuralStatus } from './neuralVoices.ts';
+
 /** speech: the canvas agent's own chat, heard with on-device speech recognition and answered with
     the Mac's voices (no extra key). realtime: an OpenAI realtime voice over WebRTC (needs a key). */
 export type VoiceMode = 'speech' | 'realtime';
@@ -117,6 +119,17 @@ export interface VoiceBridge {
   /** Settings → Voice's Preview: `text` spoken in a realtime voice, in the call's manner, with the
       saved key (OpenAI's speech endpoint); answers the audio as a data URL. */
   previewVoice(voice: string, text: string): Promise<string>;
+  /** The local voices (shared/neuralVoices.ts): downloaded or not, and the download's progress. */
+  neuralStatus(): Promise<NeuralStatus>;
+  /** Downloads them (resuming an earlier try); resolves when done or failed. */
+  neuralDownload(): Promise<NeuralStatus>;
+  /** Deletes the downloaded voices. */
+  neuralRemove(): Promise<NeuralStatus>;
+  /** Loads the model and a voice ahead of speech; false when they are not downloaded. */
+  neuralWarm(voice: string): Promise<boolean>;
+  /** One piece of a reply in a local voice: mono samples at NEURAL_SAMPLE_RATE. */
+  neuralSpeak(req: NeuralSpeakRequest): Promise<Float32Array>;
+  onNeural(cb: (s: NeuralStatus) => void): () => void;
 }
 
 /** Tools that end the voice's turn without a spoken reply. */

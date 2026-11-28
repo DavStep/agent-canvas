@@ -19,6 +19,8 @@ import { DEFAULT_REALTIME_VOICE } from '../../shared/voice.ts';
 import { hasVoiceKey, readVoiceKey, saveVoiceKey } from '../agentKeys.ts';
 import { createRealtime, REALTIME_VOICES } from './realtime.ts';
 import { VOICE_CHANNELS as C } from './voiceIpc.ts';
+import type { Neural } from './neural/neuralMain.ts';
+import type { NeuralSpeakRequest } from '../../shared/neuralVoices.ts';
 
 /** How long the canvas agent's stage tool waits for the page. */
 const STAGE_TIMEOUT_MS = 15_000;
@@ -48,6 +50,8 @@ export interface VoiceMainDeps {
   fakeListener?: boolean;
   /** The stage off a call: the page keeps it (the AG-UI hub's request). */
   stage?: (tool: string, args: Record<string, unknown>) => Promise<ToolResult>;
+  /** The local voices (neural/neuralMain.ts). */
+  neural: Neural;
 }
 
 /** macOS ends a process that asks for speech recognition when its app does not say why. */
@@ -199,6 +203,14 @@ export function createVoiceMain(deps: VoiceMainDeps) {
     [C.previewVoice]: async (voice: unknown, text: unknown) => {
       if (deps.demo) throw new Error('The demo has no OpenAI key to preview with.');
       return realtime.preview(realtimeOptions({ voice }).voice, str(text, 400));
+    },
+    [C.neuralStatus]: () => deps.neural.status(),
+    [C.neuralDownload]: () => deps.neural.download(),
+    [C.neuralRemove]: () => deps.neural.remove(),
+    [C.neuralWarm]: (voice: unknown) => deps.neural.warm(voice),
+    [C.neuralSpeak]: (req: unknown) => {
+      const r = record(req);
+      return deps.neural.speak({ text: str(r.text, 2000), voice: String(r.voice ?? '') as NeuralSpeakRequest['voice'], speed: Number(r.speed) || 1 });
     },
     [C.revealLogs]: async () => {
       await mkdir(callsDir, { recursive: true });

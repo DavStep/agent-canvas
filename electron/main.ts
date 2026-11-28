@@ -1,6 +1,6 @@
 // The app: one window showing the canvas, the Dock badge, open-at-login, the chat engines, and the
 // IPC handlers behind window.canvas. `electron dist-electron/main.js [--demo | --demo=large]`.
-import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, net, Notification, powerMonitor, protocol, session, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, net, Notification, powerMonitor, protocol, session, shell, utilityProcess, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { spawn } from 'node:child_process';
 import { closeSync, existsSync, openSync } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -72,6 +72,8 @@ import { inRoots, type UpdateNotes } from '../shared/appUpdate.ts';
 import { CANVAS_TOOLS } from '../server/agent/tools.ts';
 import { createDirector } from '../server/voice/director.ts';
 import { askMic, createVoiceMain, micState } from './voice/voiceMain.ts';
+import { createNeural } from './voice/neural/neuralMain.ts';
+import { VOICE_CHANNELS } from './voice/voiceIpc.ts';
 import { lookCount, needsCount } from '../shared/attention.ts';
 import { createAguiMain } from './agui.ts';
 import { UI_TOOLS } from '../server/agui/uiTools.ts';
@@ -486,9 +488,23 @@ const agui = createAguiMain({
   file: demo !== null ? null : path.join(dataPaths().dataHome, 'agent-widgets.json'),
 });
 
+/** The local neural voices (electron/voice/neural/): downloaded on first use into
+    ~/Library/Application Support/Agent canvas/voices (the demo's own throwaway folder in a demo
+    run, which downloads nothing), spoken by a helper process (neuralWorker.js beside main.js). */
+const neural = createNeural({
+  dir: process.env.AGENT_CANVAS_VOICES_DIR || (demo !== null ? path.join(app.getPath('userData'), 'voices') : path.join(app.getPath('appData'), 'Agent canvas', 'voices')),
+  spawn: process.platform === 'darwin' && process.arch === 'arm64'
+    ? (dir) => utilityProcess.fork(path.join(here, 'neuralWorker.js'), [dir], { serviceName: 'Agent canvas voices', stdio: 'ignore' })
+    : null,
+  push: (s) => { if (win && !win.isDestroyed()) win.webContents.send(VOICE_CHANNELS.onNeural, s); },
+  canDownload: demo === null || process.env.AGENT_CANVAS_VOICES_DIR !== undefined,
+});
+process.on('exit', () => neural.stop());
+
 /** Voice calls with the canvas agent (electron/voice/voiceMain.ts). The listener is unpacked
     beside app.asar in a packaged app, as the SDK's binary is. */
 const voice = createVoiceMain({
+  neural,
   window: () => win,
   trusted: (e) => trusted(e),
   api: canvasApi,

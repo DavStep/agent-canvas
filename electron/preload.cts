@@ -9,6 +9,7 @@ import type { ChatUpdate } from '../shared/chat.ts';
 import type { Snapshot } from '../shared/types.ts';
 import type { AppUpdateState } from '../shared/appUpdate.ts';
 import type { GateRequest, HeardEvent, StageCommand, VoiceBridge } from '../shared/voice.ts';
+import type { NeuralStatus } from '../shared/neuralVoices.ts';
 
 const { contextBridge, ipcRenderer } = electron;
 const { CHANNELS, chatChannel } = ipc;
@@ -125,6 +126,12 @@ const voice: VoiceBridge = {
   log: (events) => { ipcRenderer.send(V.log, events); },
   revealLogs: () => ipcRenderer.invoke(V.revealLogs),
   previewVoice: (voice, text) => ipcRenderer.invoke(V.previewVoice, voice, text),
+  neuralStatus: () => ipcRenderer.invoke(V.neuralStatus),
+  neuralDownload: () => ipcRenderer.invoke(V.neuralDownload),
+  neuralRemove: () => ipcRenderer.invoke(V.neuralRemove),
+  neuralWarm: (voice) => ipcRenderer.invoke(V.neuralWarm, voice),
+  neuralSpeak: (req) => ipcRenderer.invoke(V.neuralSpeak, req),
+  onNeural: (cb) => listen<NeuralStatus>(V.onNeural, cb),
 };
 contextBridge.exposeInMainWorld('canvasVoice', voice);
 

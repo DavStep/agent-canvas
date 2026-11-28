@@ -68,7 +68,8 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .pv-call, .rail-row, .t-tool, .t-thought, .t-older, .t-q-option, .img-nav, .jump-hit, .ns-folder, .rail-filter, .jump kbd, .tool kbd,
   .git-action, .git-file, .git-group, .jv-toggle, .jv-fold, .jv-more, .log-button, .activity-log li button, .running-sessions button, .working-count,
   .jump-dismiss, .zone-edit, .zone-remove, .zone-choice, .ms-all, .ms-models label, .acp-row, .t-activity, .t-q-pager button, .file-open, .file-remove,
-  .pv-placement, .pv-recovery button, .lk-row, .us-turn, .tn-source, .cp-round, .call-pill, .call-icon, .stage-icon, .update-app, .cs-title-btn, .cs-menu-item, .up-row, .up-files summary {
+  .pv-placement, .pv-recovery button, .lk-row, .us-turn, .tn-source, .cp-round, .call-pill, .call-icon, .stage-icon, .update-app, .cs-title-btn, .cs-menu-item, .up-row, .up-files summary,
+  .voice-card {
     transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out),
       box-shadow var(--t-base) var(--ease-out), opacity var(--t-fast) var(--ease-out), scale var(--t-base) var(--ease-spring), translate var(--t-base) var(--ease-spring);
   }
@@ -84,6 +85,10 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .send.is-stop svg { animation: breathe 1.6s ease-in-out infinite; }
   .ns-seg-btn.is-on, .pv-tab.is-on, .ex-seg button.is-on { animation: settle var(--t-slow) var(--ease-spring); }
   .pf-switch i { transition: transform 260ms var(--ease-spring), background-color var(--t-base) var(--ease-out); }
+  /* Settings → Voice: a voice card gives when picked (not when its Preview is pressed); the
+     download's bar fills smoothly between progress updates. */
+  .voice-card:has(> .voice-card-pick:active) { scale: 0.985; transition-duration: 60ms; }
+  .voice-progress i { transition: width var(--t-base) var(--ease-out); }
 
   /* ---------- fields ---------- */
   .composer { transition: border-color var(--t-base) var(--ease-out), box-shadow 240ms var(--ease-out), background-color var(--t-base) var(--ease-out); }

@@ -2,16 +2,21 @@
 // with on-device speech recognition and answered with the Mac's voices. Nothing extra to set up:
 // no key. Each finished utterance goes to the agent's chat as a spoken turn (🎙, see server/agent/
 // prompt.ts), so the call is a thread in the agent's history; each reply is read aloud as it
-// lands. While the Mac speaks, listening pauses, so it never hears itself.
+// lands, in a local neural voice (neuralSpeaker.ts) or, on the Mac system engine or when the local
+// voices are not downloaded or fail, in the Mac's own. While it speaks, listening pauses, so it
+// never hears itself; one reply is said at a time.
 //
 // Adapted from voicestage by snek-git, used with permission (web/js/textmode.js). See NOTICE.
 import { setMicLevel } from './micLevel.ts';
-import { BUTLER_DELIVERY, butlerVoice, PICKED_DELIVERY } from './voices.ts';
+import { BUTLER_DELIVERY, butlerVoice, isNovelty, PICKED_DELIVERY } from './voices.ts';
 import { endDictation } from '../chat/dictation.ts';
 import type { ChatState } from '../../../shared/chat.ts';
 import { VOICE_MARK, type HeardEvent, type VoiceBridge } from '../../../shared/voice.ts';
 import type { LineHandlers, VoiceLine } from './line.ts';
 import { SPOKEN_CHARS_PER_SECOND } from './realtime.ts';
+import { speakNeural } from './neuralSpeaker.ts';
+import type { NeuralStatus, NeuralVoiceId } from '../../../shared/neuralVoices.ts';
+import type { SpeechEngine } from './settings.ts';
 
 /** The canvas agent's chat, as the call needs it. */
 export interface AgentChat {
@@ -51,6 +56,13 @@ export interface SpeechOptions {
   intercept(text: string): boolean;
   /** The app's own first words, so the owner knows the line is open. */
   greeting: string;
+  /** The local voices unless 'system' (or they are not there yet). */
+  engine?: SpeechEngine;
+  neuralVoice?: NeuralVoiceId;
+  /** 1 is the voice's own pace. */
+  speed?: number;
+  /** 0 to 1. */
+  volume?: number;
 }
 
 /** A reply as it should sound: no markdown, no code, no bare links or ids. */
@@ -82,11 +94,12 @@ export function sentences(text: string): string[] {
 export function speakingVoice(name: string, lang: string): { voice: SpeechSynthesisVoice | null; rate: number; pitch: number } {
   if (typeof speechSynthesis === 'undefined') return { voice: null, ...PICKED_DELIVERY };
   const voices = speechSynthesis.getVoices();
-  const named = name ? voices.find((v) => v.name === name) : undefined;
+  const named = name ? voices.find((v) => v.name === name && !isNovelty(v)) : undefined;
   if (named) return { voice: named, ...PICKED_DELIVERY };
   const butler = /^en\b/i.test(lang) ? butlerVoice(voices) : null;
   if (butler) return { voice: butler, ...BUTLER_DELIVERY };
-  const local = voices.find((v) => v.lang === lang && v.localService) ?? voices.find((v) => v.lang.startsWith(lang.slice(0, 2)) && v.localService) ?? null;
+  const usable = voices.filter((v) => v.localService && !isNovelty(v));
+  const local = usable.find((v) => v.lang === lang) ?? usable.find((v) => v.lang.startsWith(lang.slice(0, 2))) ?? null;
   return { voice: local, ...PICKED_DELIVERY };
 }
 
@@ -103,6 +116,22 @@ export async function startSpeech(bridge: VoiceBridge | null, chat: AgentChat, h
   const spoken = new Set<string>();
   let waitingReply = false;
   let running = false;
+
+  // ---- the local voices ----
+
+  const wantNeural = options.engine !== 'system' && !options.silent && bridge !== null && typeof bridge.neuralSpeak === 'function' && typeof bridge.onNeural === 'function' && typeof bridge.neuralStatus === 'function';
+  let neural: NeuralStatus['state'] | 'broken' = 'absent';
+  let offNeural: (() => void) | null = null;
+  if (wantNeural) {
+    offNeural = bridge!.onNeural((st) => { if (neural !== 'broken') neural = st.state; });
+    const st = await bridge!.neuralStatus().catch(() => null);
+    neural = st?.state ?? 'error';
+    // First use: the voices download in the background while the Mac's voice speaks.
+    if (neural === 'absent') void bridge!.neuralDownload().catch(() => {});
+    if (neural === 'ready') void bridge!.neuralWarm(options.neuralVoice ?? 'butler').catch(() => {});
+  }
+  const speed = options.speed ?? 1;
+  const volume = options.volume ?? 1;
 
   // ---- listening ----
 
@@ -200,24 +229,49 @@ export async function startSpeech(bridge: VoiceBridge | null, chat: AgentChat, h
       resolve();
     };
     let timer: ReturnType<typeof setInterval> | undefined;
-    if (!options.silent && typeof speechSynthesis !== 'undefined') {
+    /** The Mac's voice, from `from` on (all of it, or what a failed local voice left). */
+    const system = (from: number) => {
       const { voice, rate, pitch } = speakingVoice(options.voice, options.lang);
-      const parts = sentences(plain);
+      const rest = plain.slice(from);
+      const parts = sentences(rest);
+      if (parts.length === 0) return finish();
       let offset = 0;
       let left = parts.length;
       for (const part of parts) {
-        const at = plain.indexOf(part, offset);
-        offset = at + part.length;
+        const at = from + rest.indexOf(part, offset);
+        offset = at - from + part.length;
         const u = new SpeechSynthesisUtterance(part);
         if (voice) u.voice = voice;
         u.lang = voice?.lang ?? options.lang;
-        u.rate = rate;
+        u.rate = rate * speed;
         u.pitch = pitch;
+        u.volume = volume;
         u.onboundary = (e) => reveal(at + e.charIndex + (e.charLength ?? 0));
         u.onend = u.onerror = () => { reveal(at + part.length); if (--left === 0) finish(); };
         speechSynthesis.speak(u);
       }
       speaking = { cancel: () => { speechSynthesis.cancel(); finish(); } };
+    };
+    const hasSystem = typeof speechSynthesis !== 'undefined';
+    if (!options.silent && wantNeural && neural === 'ready') {
+      const asked = performance.now();
+      const s = speakNeural(bridge!, plain, {
+        voice: options.neuralVoice ?? 'butler', speed, volume, onReveal: reveal,
+        onFirstAudio: (ms) => handlers.onEvent?.('out', { type: 'voice.first_audio', engine: 'neural', ms }),
+      });
+      speaking = { cancel: () => { s.cancel(); finish(); } };
+      void s.done.then((o) => {
+        if (o.kind === 'done') finish();
+        else if (o.kind === 'failed' && !done && !stopped) {
+          // The local voice failed: the Mac's says the rest, and the rest of this call.
+          neural = 'broken';
+          handlers.onEvent?.('out', { type: 'voice.neural_failed', error: o.error, ms: Math.round(performance.now() - asked) });
+          if (hasSystem) system(o.from);
+          else finish();
+        }
+      });
+    } else if (!options.silent && hasSystem) {
+      system(0);
     } else {
       // No audio: the words still come out at speaking pace, so captions and the director behave the same.
       const at = performance.now();
@@ -317,6 +371,7 @@ export async function startSpeech(bridge: VoiceBridge | null, chat: AgentChat, h
       cut();
       unwatch?.();
       offHeard?.();
+      offNeural?.();
       web?.abort();
       web = null;
       if (listening === 'listener') void bridge?.listen('stop');
