@@ -32,7 +32,22 @@
   --t-globe-turn: 20s; --t-globe-working: 8s;
   /* A voice call (web/src/voice): the letter globe's inks (hex: three.js reads them), the light on
      what the call points at, and how long that light takes to land. */
-  --globe-ink: #f1f1f1; --globe-beam: #c39cf0;
+  --globe-ink: #ffffff; --globe-beam: #ff4800;
+  /* The call view (voicestage's Panel view, coloured as the owner's reference video): the pixel
+     globe's drops (Lava Orange, as in axolotl), the call composer's box, line and round buttons,
+     the Alpha pill, the caption and transcript type, and the aurora's colours. */
+  --voice-drop: #ff4800;
+  --voice-box: color-mix(in oklch, var(--foreground) 6%, var(--background));
+  --voice-line: color-mix(in oklch, var(--foreground) 10%, var(--background));
+  --voice-round: color-mix(in oklch, var(--foreground) 16%, var(--background));
+  --voice-round-hover: color-mix(in oklch, var(--foreground) 24%, var(--background));
+  --voice-focus: color-mix(in oklch, var(--foreground) 26%, var(--background));
+  --alpha-fill: oklch(0.82 0.09 255); --alpha-ink: oklch(0.32 0.13 262);
+  --font-voice: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --aurora-1: #ff8a3d; --aurora-2: #ff4d8d; --aurora-3: #5be3a4; --aurora-4: #3fa8ff; --aurora-5: #9b6bff;
+  --t-aurora: 600ms; --t-aurora-drift: 7s;
+  /* The arrow that glides to what a call points at. */
+  --pointer-fill: oklch(0.47 0.05 255); --pointer-edge: oklch(0.62 0.06 255);
   --stage-light: color-mix(in oklch, var(--highlight) 80%, transparent);
   --stage-glow: color-mix(in oklch, var(--highlight) 16%, transparent);
   --t-stage-land: 900ms; --t-call-breathe: 2.8s;

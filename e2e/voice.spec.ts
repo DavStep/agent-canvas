@@ -44,7 +44,12 @@ test('a scripted call glides to the session it names, lights it, and pins and cl
     await expect(layer).toBeVisible();
     await expect(page.getByTestId('agent-orb')).toHaveAttribute('data-call', 'on');
     await expect(page.getByTestId('agent-orb')).toHaveAttribute('aria-label', /on a call/);
-    await expect(layer.getByText('Preview, no microphone')).toBeVisible();
+    // voicestage's Panel call view: the pixel globe, its caption, and the call composer with the
+    // state, the Alpha pill, the mode, and round Mute and End.
+    await expect(layer.locator('svg.camo-disc')).toHaveCount(1);
+    await expect(layer.locator('.call-composer .call-alpha')).toHaveText('Alpha');
+    await expect(layer.locator('.call-mode')).toHaveText('Preview');
+    await expect(page.locator('[data-testid="agent-orb"] svg.camo-disc')).toHaveCount(1);
 
     // "What needs me right now?": the light lands on the needs-you card, and the view travels there.
     await expect.poll(() => litRule(page), { timeout: 20_000 }).toMatch(/data-card-id=/);
@@ -55,6 +60,10 @@ test('a scripted call glides to the session it names, lights it, and pins and cl
     await expect(card).toHaveCSS('outline-style', 'solid');
     await expect.poll(() => boardTransform(page)).not.toBe(before);
     await expect(card).toBeInViewport();
+    // The arrow glides to it and rests at its left.
+    const pointer = page.getByTestId('stage-pointer');
+    await expect(pointer).toHaveAttribute('data-shown', 'yes');
+    await expect.poll(async () => (await pointer.boundingBox())!.x + 28 - (await card.boundingBox())!.x).toBeLessThan(12);
     // The light is a ring, never a side stripe.
     expect(rule).not.toMatch(/border-left|inset -?\d+px 0/);
     await expect(layer.getByTestId('call-status')).toBeVisible();
@@ -98,7 +107,7 @@ test('the preview opens on its own with AGENT_CANVAS_VOICE_PREVIEW=layer, and go
     const page = await app.firstWindow();
     const layer = page.getByTestId('call-layer');
     await expect(layer).toBeVisible({ timeout: 15_000 });
-    await expect(layer.locator('canvas.letter-globe-canvas')).toHaveCount(1);
+    await expect(layer.locator('svg.camo-disc')).toHaveCount(1);
     // Pointing at the canvas docks the call, so go full screen once the script has said its piece.
     await expect(layer.locator('.call-said')).toContainText('Anything else?', { timeout: 40_000 });
     await layer.getByRole('button', { name: 'Full screen call' }).click();
@@ -145,6 +154,9 @@ test('a speech call (no key) talks in the canvas agent’s own conversation', as
     const page = await app.firstWindow();
     await page.getByTestId('agent-orb').click();
     await expect(page.getByTestId('agent-start')).toBeVisible();
+    // The canvas agent's composer wears voicestage's look, its voice button beside Send.
+    await expect(page.locator('.chat-screen.is-agent .composer-wrap')).toHaveClass(/is-voice-look/);
+    await expect(page.locator('.chat-screen.is-agent .cp-field')).toHaveAttribute('placeholder', 'Ask the canvas agent…');
     await page.getByTestId('composer-mic').click();
     const layer = page.getByTestId('call-layer');
     await expect(layer.getByText('Speech', { exact: true })).toBeVisible();

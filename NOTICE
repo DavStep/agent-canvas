@@ -20,8 +20,9 @@ What was adapted, rewritten in TypeScript for this app:
 - The write gate: a change runs only after the owner's yes, checked by code (web/js/call.js,
   voicestage/prompt.py).
 - The voice prompt's structure and its lessons from live calls (voicestage/prompt.py, LESSONS.md).
-- The call view ("Layer"), the call title, and the transcript (web/js/panel.js, screen.js,
-  voiceTitle.js).
+- The call view (the "Panel" view's layout and its call composer, and the "Layer" view's
+  states), the canvas agent's composer look, the call title, and the transcript (web/js/panel.js,
+  assistant.js, screen.js, voiceTitle.js, web/css/app.css).
 - The letter globe (web/js/avatar/globe.js, shaders unchanged) and the camouflage-dot disc
   (web/js/avatar/camo.js, itself a port of axolotl's voiceCamo.ts and VoiceGrid.tsx).
 
