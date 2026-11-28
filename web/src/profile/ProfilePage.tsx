@@ -13,6 +13,7 @@ import { errorText } from '../preview/BrowserTab.tsx';
 import { avatarInitial, barPercent, planLabel, usageLine } from './format.ts';
 import { AcpSettings } from './AcpSettings.tsx';
 import { AgentSettings } from './AgentSettings.tsx';
+import { VoiceSettings } from './VoiceSettings.tsx';
 import { ModelSettings } from './ModelSettings.tsx';
 import { UsageSettings } from './UsageSettings.tsx';
 import type { Accounts } from './useAccounts.ts';
@@ -251,6 +252,7 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
         </div>
         <UsageSettings canOpen={canOpenChat} onOpenChat={onOpenChat && ((id) => { onClose(); onOpenChat(id); })} />
         <AgentSettings />
+        <VoiceSettings />
         <AcpSettings />
         <ModelSettings />
         <div className="pf-setting pf-appearance">

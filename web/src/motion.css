@@ -74,14 +74,14 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .pv-call, .rail-row, .t-tool, .t-thought, .t-older, .t-q-option, .img-nav, .jump-hit, .ns-folder, .rail-filter, .jump kbd, .tool kbd,
   .git-action, .git-file, .git-group, .jv-toggle, .jv-fold, .jv-more, .log-button, .activity-log li button, .running-sessions button, .working-count,
   .jump-dismiss, .zone-edit, .zone-remove, .zone-choice, .ms-all, .ms-models label, .acp-row, .t-activity, .t-q-pager button, .file-open, .file-remove,
-  .pv-placement, .pv-recovery button, .lk-row, .us-turn, .tn-source {
+  .pv-placement, .pv-recovery button, .lk-row, .us-turn, .tn-source, .call-btn, .stage-icon {
     transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out),
       box-shadow var(--t-base) var(--ease-out), opacity var(--t-fast) var(--ease-out), scale var(--t-base) var(--ease-spring), translate var(--t-base) var(--ease-spring);
   }
   /* Small targets give more than wide rows do. */
   :is(.tool, .menu-btn, .undo-close, .avatar, .zone-new, .zone-files, .ex-icon, .ns-seg-btn, .t-btn, .icon-btn, .cs-act, .cs-icon, .cs-back, .send,
     .pv-tab, .pv-follow, .pv-act, .pv-icon, .t-older, .img-nav, .brief-pages button, .ex-seg button, .git-action, .log-button,
-    .zone-edit, .ms-all, .t-q-pager button, .file-remove, .pv-recovery button):active:not(:disabled, [aria-disabled="true"]) { scale: 0.94; transition-duration: 60ms; }
+    .zone-edit, .ms-all, .t-q-pager button, .file-remove, .pv-recovery button, .call-btn, .stage-icon):active:not(:disabled, [aria-disabled="true"]) { scale: 0.94; transition-duration: 60ms; }
   :is(.menu-item:not(.is-static), .brief-tag, .rail-row, .rail-new, .pv-call, button.t-tool, .t-thought, .ex-row:not(.ex-sub), .git-file, .git-group,
     .activity-log li button, .running-sessions button, .t-activity, button.us-turn):active { scale: 0.985; transition-duration: 60ms; }
   .send.is-ready:hover, .send.is-stop:hover, dialog .t-btn.ns-start.is-ready:hover, .t-btn.allow:hover:not(:disabled) { translate: 0 -1px; }
@@ -531,3 +531,25 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 @media (prefers-reduced-motion: reduce) {
   .board-departure { display: none; }
 }
+
+/* ---------- a voice call (web/src/voice, voice.css) ---------- */
+/* The layer fades up over the panel; the stage's cards arrive as cards do; the light on what the
+   call points at lands with one slow pulse of its glow and then holds still; the status dot
+   breathes while the call listens. Loops are opacity only. With reduce motion the layer, cards
+   and light simply appear, and the globe draws still frames (letterGlobe.ts). */
+@media (prefers-reduced-motion: no-preference) {
+  .call-layer { animation: fade-in var(--t-slow) var(--ease-out); }
+  .call-layer > .call-stage { animation: settle var(--t-enter) var(--ease-spring) backwards; }
+  .call-gate { animation: rise var(--t-base) var(--ease-snap); }
+  .call-status.is-listening .call-dot { animation: breathe var(--t-call-breathe) var(--ease-out) infinite; }
+  .stage-card { animation: card-in var(--t-enter) var(--ease-snap) backwards; }
+  .stage-card + .stage-card { animation-delay: var(--stagger); }
+  .stage-card { transition: border-color var(--t-base) var(--ease-out), box-shadow var(--t-slow) var(--ease-out); }
+  .agent-btn.is-calling .agent-orb { animation: wake var(--t-enter) var(--ease-spring); }
+  @keyframes stage-light-land {
+    0% { box-shadow: 0 0 0 0 transparent, var(--card-shadow); }
+    45% { box-shadow: 0 0 0 14px var(--stage-glow), var(--card-shadow); }
+    100% { box-shadow: 0 0 0 8px var(--stage-glow), var(--card-shadow); }
+  }
+}
+.app.is-stale .call-status .call-dot { animation: none; }

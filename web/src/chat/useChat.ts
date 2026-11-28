@@ -61,7 +61,8 @@ interface Subscription {
 }
 const subscriptions = new Map<string, Subscription>();
 
-function subscribeChat(id: string, listener: () => void): () => void {
+/** Also how a voice call follows the canvas agent's chat (web/src/voice/useCall.tsx). */
+export function subscribeChat(id: string, listener: () => void): () => void {
   let sub = subscriptions.get(id);
   if (!sub) {
     const entry: Subscription = { snapshot: OPENING, listeners: new Set(), off: () => {} };
@@ -91,6 +92,9 @@ function subscribeChat(id: string, listener: () => void): () => void {
     }
   };
 }
+
+/** A chat's state as last read, while something is subscribed to it. */
+export const readChat = (id: string): ChatState | null => subscriptions.get(id)?.snapshot.state ?? null;
 
 export function useChat(sessionId: string): UseChat {
   const subscribe = useCallback((listener: () => void) => subscribeChat(sessionId, listener), [sessionId]);

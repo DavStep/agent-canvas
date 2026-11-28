@@ -13,7 +13,16 @@ const ALL_GOOD = { notifications: 'on' } as const;
 
 describe('buildRows', () => {
   it('lists only what the app uses, in order', () => {
-    expect(buildRows(null, null, null).map((r) => r.id)).toEqual(['notifications', 'claude', 'codex', 'acp']);
+    expect(buildRows(null, null, null).map((r) => r.id)).toEqual(['notifications', 'microphone', 'claude', 'codex', 'acp']);
+  });
+
+  it('offers the microphone for voice calls, but never as missing', () => {
+    expect(row(buildRows({ notifications: 'on', microphone: 'not-asked' }, accounts(true, true), []), 'microphone'))
+      .toMatchObject({ state: 'optional', action: { kind: 'ask', permission: 'microphone', label: 'Allow the microphone' } });
+    expect(row(buildRows({ notifications: 'on', microphone: 'denied' }, accounts(true, true), []), 'microphone'))
+      .toMatchObject({ state: 'optional', status: 'Turned off', action: { label: 'Open Microphone settings' } });
+    expect(row(buildRows({ notifications: 'on', microphone: 'granted' }, accounts(true, true), []), 'microphone')).toMatchObject({ state: 'ready', action: null });
+    expect(missingIds(buildRows({ notifications: 'on', microphone: 'denied' }, accounts(true, true), []))).toEqual([]);
   });
 
   it('asks for notifications in context, and sends a turned-off switch to System Settings', () => {

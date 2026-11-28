@@ -39,6 +39,8 @@ describe('agentExtras', () => {
       'move_session', 'open_session', 'delete_zone', 'start_task', 'add_image', 'remove_image', 'get_usage_summary',
       'link_sessions', 'unlink_sessions', 'set_max_running', 'list_open_threads', 'dismiss_open_thread',
       'list_notes', 'create_note', 'update_note', 'delete_note',
+      // A voice call's stage (server/voice/stageTools.ts).
+      'point_at', 'show_card', 'pin_card', 'clear_stage', 'read_stage',
     ]);
     expect(o.allowedTools).toContain('mcp__canvas__create_zone');
     expect(o.allowedTools).toContain('mcp__canvas__open_session');

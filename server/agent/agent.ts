@@ -5,6 +5,8 @@ import { realMcp, type McpLike, type Options } from '../engines/claude/sdk.ts';
 import type { ProjectProfile } from './project.ts';
 import { agentPrompt } from './prompt.ts';
 import { CANVAS_TOOLS, toolId, SERVER_NAME, type CanvasApi } from './tools.ts';
+import { STAGE_TOOLS } from '../voice/stageTools.ts';
+import { gatedTools, type VoiceGate } from '../voice/voiceTools.ts';
 
 /** The agent's folder inside the app's data folder. */
 export const agentFolder = (dataHome: string): string => path.join(dataHome, 'agent');
@@ -14,6 +16,8 @@ export interface AgentOptions {
   cwd: string;
   api: CanvasApi;
   mcp?: McpLike;
+  /** On a voice call, tools that change things wait for the owner's yes (server/voice). */
+  voiceGate?: VoiceGate;
 }
 
 /** The Claude engine's extras for the login and API agent folders. A new MCP server is built for
@@ -22,7 +26,9 @@ export function agentExtras(opts: AgentOptions): (cwd: string, project?: Project
   const mcp = opts.mcp ?? realMcp;
   return (cwd, project) => {
     if (!project && cwd !== opts.cwd && cwd !== agentDirectory(opts.cwd, 'claude-api')) return null;
-    const tools = project?.tools ?? CANVAS_TOOLS;
+    // The canvas agent also has the voice call's stage; on a call its tools that change things
+    // wait for the owner's spoken yes. Project orchestrators have neither.
+    const tools = project?.tools ?? gatedTools([...CANVAS_TOOLS, ...STAGE_TOOLS], opts.voiceGate);
     const canvas = mcp.server(SERVER_NAME, tools.map((t) => ({
       name: t.name, description: t.description, shape: t.shape, readOnly: t.readOnly, handler: (args) => t.handler(opts.api, args),
     })));

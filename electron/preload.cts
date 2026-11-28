@@ -2,9 +2,11 @@
 // load only `electron`, so build-electron bundles ipc.ts into this file.
 import electron = require('electron');
 import ipc = require('./ipc.ts');
+import voiceIpc = require('./voice/voiceIpc.ts');
 import type { CanvasBridge, CanvasFiles, PreviewState, PreviewZoom } from '../shared/bridge.ts';
 import type { ChatUpdate } from '../shared/chat.ts';
 import type { Snapshot } from '../shared/types.ts';
+import type { GateRequest, HeardEvent, StageCommand, VoiceBridge } from '../shared/voice.ts';
 
 const { contextBridge, ipcRenderer } = electron;
 const { CHANNELS, chatChannel } = ipc;
@@ -90,3 +92,28 @@ const files: CanvasFiles = {
   },
 };
 contextBridge.exposeInMainWorld('canvasFiles', files);
+
+// Voice calls with the canvas agent (shared/voice.ts, electron/voice/voiceMain.ts).
+const V = voiceIpc.VOICE_CHANNELS;
+const voice: VoiceBridge = {
+  status: () => ipcRenderer.invoke(V.status),
+  setKey: (key) => ipcRenderer.invoke(V.setKey, key),
+  askMic: () => ipcRenderer.invoke(V.askMic),
+  tools: () => ipcRenderer.invoke(V.tools),
+  instructions: () => ipcRenderer.invoke(V.instructions),
+  prewarm: (options) => ipcRenderer.invoke(V.prewarm, options),
+  connect: (offer, options) => ipcRenderer.invoke(V.connect, offer, options),
+  runTool: (name, args, confirmed) => ipcRenderer.invoke(V.runTool, name, args, confirmed),
+  setCallActive: (active) => { ipcRenderer.send(V.setCallActive, active); },
+  onStage: (cb) => listen<StageCommand>(V.onStage, cb),
+  answerStage: (id, text, isError) => { ipcRenderer.send(V.answerStage, id, text, isError); },
+  onGate: (cb) => listen<GateRequest>(V.onGate, cb),
+  answerGate: (id, answer) => { ipcRenderer.send(V.answerGate, id, answer); },
+  direct: (req) => ipcRenderer.invoke(V.direct, req),
+  listen: (cmd, lang) => ipcRenderer.invoke(V.listen, cmd, lang),
+  onHeard: (cb) => listen<HeardEvent>(V.onHeard, cb),
+  logStart: (meta) => ipcRenderer.invoke(V.logStart, meta),
+  log: (events) => { ipcRenderer.send(V.log, events); },
+  revealLogs: () => ipcRenderer.invoke(V.revealLogs),
+};
+contextBridge.exposeInMainWorld('canvasVoice', voice);

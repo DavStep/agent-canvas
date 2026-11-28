@@ -20,6 +20,8 @@ files:
 # the SDK at the unpacked copy (server/engines/claude/sdk.ts).
 asarUnpack:
   - node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/**
+  # The voice call's on-device listener (electron/voice/listen.swift) is a program too.
+  - dist-electron/voice/**
 mac:
   target:
     - target: dir
@@ -31,3 +33,8 @@ mac:
   hardenedRuntime: false
   gatekeeperAssess: false
   darkModeSupport: true
+  # Voice calls with the canvas agent (web/src/voice): macOS asks with these words, and refuses the
+  # microphone and on-device recognition to an app that has none.
+  extendInfo:
+    NSMicrophoneUsageDescription: Agent canvas listens while you are on a voice call with the canvas agent.
+    NSSpeechRecognitionUsageDescription: Agent canvas turns what you say on a voice call into text on this Mac.

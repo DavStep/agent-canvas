@@ -1,5 +1,9 @@
 // `node --import tsx scripts/build-electron.ts`: bundles the main process (ESM) and the preload
-// (CommonJS, as sandboxed preloads must be) into dist-electron/.
+// (CommonJS, as sandboxed preloads must be) into dist-electron/, and on macOS the voice call's
+// on-device listener (electron/voice/listen.swift) into dist-electron/voice/listen.
+import { execFile } from 'node:child_process';
+import { mkdir } from 'node:fs/promises';
+import { promisify } from 'node:util';
 import { build, type BuildOptions } from 'esbuild';
 
 const common: BuildOptions = {
@@ -17,3 +21,17 @@ await Promise.all([
   build({ ...common, entryPoints: ['electron/previewClip.cts'], outfile: 'dist-electron/previewClip.cjs', format: 'cjs' }),
   build({ ...common, entryPoints: ['electron/previewPreload.cts'], outfile: 'dist-electron/previewPreload.cjs', format: 'cjs' }),
 ]);
+
+/** The listener is optional: without the Swift compiler (or off macOS) a voice call in speech
+    mode listens with the page's own speech recognition, or takes typed questions. */
+async function buildListener(): Promise<void> {
+  if (process.platform !== 'darwin') return;
+  await mkdir('dist-electron/voice', { recursive: true });
+  try {
+    await promisify(execFile)('/usr/bin/swiftc', ['-O', '-o', 'dist-electron/voice/listen', 'electron/voice/listen.swift',
+      '-framework', 'Speech', '-framework', 'AVFoundation'], { timeout: 300_000 });
+  } catch (err) {
+    process.stderr.write(`build-electron: the voice listener was not built (${(err as Error).message.split('\n')[0]}); speech mode will use typed questions.\n`);
+  }
+}
+await buildListener();

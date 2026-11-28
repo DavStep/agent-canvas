@@ -57,6 +57,9 @@ export interface CanvasApi {
   threads?: ThreadsApi;
   /** Pictures for the owner's notes, copied into the app's data folder (noteTools.ts). */
   notes?: NotesApi;
+  /** A voice call's stage (server/voice/stageTools.ts): the page points, shows and pins, and
+      answers what it did; an error when no call is on. */
+  voiceStage?(tool: string, args: Record<string, unknown>): Promise<ToolResult>;
   now(): number;
 }
 

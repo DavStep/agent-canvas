@@ -44,6 +44,7 @@ reader is unreachable (`.app.is-stale`).
 | `--stagger` 34 ms | | delay per card; zones use 55 ms; both are capped (10 cards, 8 zones) |
 | `--stagger-row` 16 ms | | delay per row in a list (the explorer's tree, the Git changes, the activity log), capped at 10 rows, so the last row starts within 160 ms |
 | `--t-wait` 160 ms | | how long a read may take before the page says it is loading; see "Lists and loading" |
+| `--t-stage-land` 900 ms, `--t-call-breathe` 2.8 s | | a voice call's light landing on what it points at (once), and its status dot breathing while it listens |
 
 Exits are always shorter than entrances. Nothing the owner is waiting on takes longer than about
 400 ms; the view's trip is 360 ms (`GLIDE_MS`). The one longer thing is the agent orb's flight
@@ -72,6 +73,8 @@ Reuse these keyframes before writing a new one.
 | `breathe` | still going | Stop while a turn runs; a running tool call's dot (the row itself stays still: no bar, no glow); the Git button whose action is running; the shapes standing in for a list that is still being read |
 | `link-flow` | the session this waits for is still working | a link line's dash, flowing toward the card that waits (docs/links.md); still once done, under reduced motion, and when the reader is stale |
 | `nudge` | that did not work | error lines |
+| `stage-light-land` | the voice call is talking about this | the light a voice call puts on a card, zone, note or preview it points at (a ring and one slow pulse of `--stage-glow`, then still; never a side stripe), and the stage's own cards (voice/StageOverlay.tsx) |
+| The letter globe | the call is listening, thinking or speaking | the voice call's avatar in its layer and, smaller, in the globe button (voice/letterGlobe.ts): pace and ripple follow the call's phase; reduced motion draws still frames on change, no particles |
 | Provider portraits | idle, working, or attending to the pointer | hovering the card turns the portrait toward the viewer and pauses typing at the computer until the pointer leaves |
 
 ## Rules that keep it working

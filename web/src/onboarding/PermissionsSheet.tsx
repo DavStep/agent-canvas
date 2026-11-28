@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AccountsView } from '../../../shared/account.ts';
-import type { PermissionsView } from '../../../shared/permissions.ts';
+import type { PermissionKind, PermissionsView } from '../../../shared/permissions.ts';
 import { permissionsBridge } from '../bridge.ts';
 import { useSettings } from '../settings.ts';
 import { useClosing } from '../useClosing.ts';
@@ -52,14 +52,14 @@ export function PermissionsSheet({ accounts, open, blocked, setOpen }: Props) {
     setDismissal(value);
     setOpen(false);
   };
-  const allow = async () => {
+  const allow = async (kind: PermissionKind) => {
     setBusy(true);
     try {
-      const value = await permissionsBridge.ask('notifications');
+      const value = await permissionsBridge.ask(kind);
       generation.current++;
       setPermissions(value);
       setError('');
-    } catch { setError('Could not open notification settings. Try again.'); }
+    } catch { setError(`Could not open ${kind === 'microphone' ? 'microphone' : 'notification'} settings. Try again.`); }
     finally { setBusy(false); }
   };
   return <SheetContent dialog={dialog} dismiss={dismiss} done={missingIds(rows).length === 0}>
@@ -69,7 +69,7 @@ export function PermissionsSheet({ accounts, open, blocked, setOpen }: Props) {
         {r.how && <span>{r.how.replaceAll('`', '')}</span>}
       </div>
       <div className="permission-status"><span>{r.status}</span>
-        {r.action && <button type="button" className="t-btn outline" onClick={allow} disabled={busy}>{r.action.label}</button>}
+        {r.action && <button type="button" className="t-btn outline" onClick={() => void allow(r.action!.permission)} disabled={busy}>{r.action.label}</button>}
       </div>
     </div>)}
     {error && <p role="alert" className="pf-error">{error}</p>}
