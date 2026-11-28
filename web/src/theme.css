@@ -68,6 +68,7 @@
   --ghost-edge: color-mix(in oklch, var(--highlight) 55%, transparent);
   --filter-dim: .3;
   --t-fast: 120ms; --t-base: 180ms; --t-slow: 280ms; --t-enter: 340ms; --t-exit: 140ms;
+  --t-log-open: 360ms; --t-log-close: 220ms;
   /* A side panel travels its own width: 320 ms in, 200 ms out (PANEL_EXIT_MS in useLingering.ts). */
   --t-panel: 320ms; --t-panel-exit: 200ms;
   --stagger: 34ms;

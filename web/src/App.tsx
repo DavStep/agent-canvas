@@ -9,6 +9,7 @@ import { PlannedChat } from './links/PlannedChat.tsx';
 import type { SearchHits } from './components/JumpBox.tsx';
 import type { ImageRef } from '../../shared/chat.ts';
 import { AGENT_ID, AGENT_PANEL, afterClose, afterStart, agentChatId, isAgentShortcut, newConversation, orbState, projectDraftId } from './agent/agent.ts';
+import { LOG_CHAT_EXIT_MS, useLogFlight, type LogRoute } from './components/logFlight.ts';
 import { ActivityLogMenu } from './components/ActivityLogMenu.tsx';
 import { AgentStart } from './agent/AgentStart.tsx';
 import { useAgentInfo } from './agent/useAgentInfo.ts';
@@ -149,6 +150,8 @@ export function App() {
   const now = useNow(snapshot?.generatedAt);
   const [selectedId, setSelectedId] = useState<string | null>(() => idFromHash(window.location.hash));
   const { layout, send } = useLayoutOps(snapshot?.layout ?? null);
+  const [logRoute, setLogRoute] = useState<LogRoute | null>(null);
+  const clearLogRoute = useCallback(() => setLogRoute(null), []);
   const [opener, setOpener] = useState<{ id: string; trigger: HTMLElement; keyboard: boolean } | null>(null);
   const workspace = useRef<HTMLElement>(null);
   const grid = useRef<HTMLDivElement>(null);
@@ -443,15 +446,19 @@ export function App() {
   // The panel's entrance plays when the panel opens (or comes back from full screen), not when
   // one chat takes another's place in it. The agent's panel arrives as its orb instead.
   const panelArriving = useArriving(chatOpen && !full, PANEL_ENTER_MS);
-  const morph = useOrbFlight(agentOpen, chatOpen);
+  const panelSession = agentOpen ? agentId ?? AGENT_ID : selectedId;
+  const logChat = logRoute !== null && (logRoute.id === panelSession || !chatOpen);
+  const morph = useOrbFlight(agentOpen, chatOpen, logChat);
+  useLogFlight(logRoute, chatOpen ? panelSession : null, full, clearLogRoute);
   useLayoutEffect(() => {
     if (chatOpen || !opener) return;
+    if (logChat) { setOpener(null); return; }
     // A finished reply leaves the queue as its chat closes. Its canvas card is still a return target.
     const target = opener.trigger.isConnected && clearing.current !== opener.id ? opener.trigger
       : workspace.current?.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(opener.id)}"]`);
     (target ?? document.querySelector<HTMLElement>('button.jump'))?.focus({ preventScroll: true });
     setOpener(null);
-  }, [chatOpen, opener]);
+  }, [chatOpen, opener, logChat]);
   // Closing is a history step back to the canvas, as opening is one; panel ↔ full screen never is.
   const closeChat = useCallback(() => { go(null); setMode('panel'); }, [go]);
   // Open threads: notes beside the chats that left a question open, dragged into a chat or onto a zone.
@@ -508,7 +515,7 @@ export function App() {
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
-      if (e.key === 'Escape' && document.querySelector('[popover]:popover-open')) return;
+      if (e.key === 'Escape' && document.querySelector('[popover]:popover-open:not(.log-flight)')) return;
       if (explorerId !== null && !chatOpen && e.key === 'Escape') {
         e.preventDefault();
         closeExplorer();
@@ -654,7 +661,7 @@ export function App() {
     <WidgetDataProvider value={widgetData}>
     <CallKeeper panelOpen={agentOpen} openPanel={openThreadAgent} />
     <div className={appClass} data-note-appearance={noteAppearance} data-glass-zones={glassZones || undefined}
-      data-morph={morph?.phase} style={{ '--panel-w': panelWidthCss(panelWidth), ...morphBox } as CSSProperties}>
+      data-log-chat={logChat || undefined} data-morph={morph?.phase} style={{ '--panel-w': panelWidthCss(panelWidth), ...morphBox } as CSSProperties}>
       <div className="app-under" inert={full} aria-hidden={full || undefined}>
         <TopBar
           projectIds={projectIds}
@@ -760,12 +767,17 @@ export function App() {
               sessions={sessions}
               agent={agent}
               projectIds={projectIds}
-              onOpen={(id, trigger, keyboard) => {
+              onOpen={(id, trigger, keyboard, source) => {
                 const target = id === agent?.id ? AGENT_ID : id;
+                // Reserve the overlay before React lays out the chat. The canvas only
+                // changes width when the portrait lands, including on a slower first mount.
+                if (!chatOpen) trigger.closest('.app')?.setAttribute('data-log-flying', '');
+                setLogRoute({ ...source, id, opening: !chatOpen,
+                  revealCard: target === AGENT_ID ? undefined : () => setRequest({ kind: 'card', id, focus: false }),
+                });
                 if (target === AGENT_ID) setAgentPanel(AGENT_PANEL);
                 setMode('panel');
                 selectFromCanvas(target, trigger, keyboard);
-                if (target !== AGENT_ID) setRequest({ kind: 'card', id, focus: false });
               }}
             />
             <CallAgentButton orb={orbState(agent, connected)} open={agentOpen} onToggle={toggleAgent}
@@ -789,7 +801,7 @@ export function App() {
         </div>
       </div>
       {/* One panel at a time; the one that closes stays for its exit (docs/motion.md). */}
-      <Lingering ms={PANEL_EXIT_MS}>
+      <Lingering ms={logChat ? LOG_CHAT_EXIT_MS + 50 : PANEL_EXIT_MS}>
       {openPlan && <PlannedChat run={openPlan} onClose={closeChat} width={panelWidth} onResize={resizePanel} />}
       {draftZone && draftCwd && (
         <AgentStart key={draftCwd} project={draftZone} info={agentInfo}
@@ -812,6 +824,7 @@ export function App() {
       {agentId !== null && snapshot && sessions && layout && (
         <ChatScreen
           sessionId={agentId}
+          logMark={logChat ? logRoute?.mark : null}
           fill={openThreads.fill?.sessionId === agentId ? openThreads.fill : null}
           agent={{ session: agent, info: agentInfo, threads: snapshot.agentThreads ?? NO_THREADS, onPickThread: (id) => setAgentPanel(afterStart(id)), onNewConversation: () => setAgentPanel(newConversation()) }}
           mode="panel"
@@ -832,6 +845,7 @@ export function App() {
       {chatId !== null && !agentOpen && snapshot && sessions && layout && (
         <ChatScreen
           sessionId={chatId}
+          logMark={logChat ? logRoute?.mark : null}
           fill={openThreads.fill?.sessionId === chatId ? openThreads.fill : null}
           queued={queuedFor(snapshot.runs, chatId)}
           projectIds={projectIds}

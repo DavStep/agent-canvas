@@ -70,7 +70,7 @@ function measure(dir: FlightDir): Omit<FlightOptions, 'onLand'> | null {
  * @param agentOpen the agent's panel is open
  * @param chatOpen any panel is open (the agent's included)
  */
-export function useOrbFlight(agentOpen: boolean, chatOpen: boolean): OrbMorph | null {
+export function useOrbFlight(agentOpen: boolean, chatOpen: boolean, fromLog = false): OrbMorph | null {
   const [morph, setMorph] = useState<OrbMorph | null>(null);
   const flight = useRef<Flight | null>(null);
   const rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -79,6 +79,13 @@ export function useOrbFlight(agentOpen: boolean, chatOpen: boolean): OrbMorph | 
   useLayoutEffect(() => {
     const before = was.current;
     was.current = { agent: agentOpen, chat: chatOpen };
+    if (fromLog) {
+      flight.current?.cancel();
+      flight.current = null;
+      clearTimeout(rest.current);
+      setMorph(null);
+      return;
+    }
     if (before.agent === agentOpen) return;
     const start = (dir: FlightDir) => {
       if (instant()) return;
@@ -111,7 +118,7 @@ export function useOrbFlight(agentOpen: boolean, chatOpen: boolean): OrbMorph | 
     } else if (!chatOpen) {
       start('close');
     }
-  }, [agentOpen, chatOpen]);
+  }, [agentOpen, chatOpen, fromLog]);
 
   useEffect(() => () => { flight.current?.cancel(); flight.current = null; clearTimeout(rest.current); }, []);
   return morph;

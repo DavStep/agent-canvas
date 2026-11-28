@@ -160,6 +160,7 @@ export interface ChatScreenProps {
   };
   /** A fresh request when the chat is opened from a keyboard-focused canvas control. */
   focusHeading?: { id: string } | null;
+  logMark?: ReactNode;
   sessionId: string;
   /** Docked right of the canvas, or the whole window. */
   mode: ChatMode;
@@ -188,7 +189,7 @@ export interface ChatScreenProps {
 }
 
 export function ChatScreen({
-  sessionId, agent, projectIds, preview, focusHeading, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued,
+  sessionId, agent, projectIds, preview, focusHeading, logMark, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued,
 }: ChatScreenProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -318,7 +319,7 @@ export function ChatScreen({
           key={sessionId}
           heading={heading}
           title={title}
-          mark={projectOrchestrator ? <Creature provider="orchestrator" state={portraitState} size={24} /> : undefined}
+          mark={logMark ? <span className="log-mark" aria-hidden="true">{logMark}</span> : projectOrchestrator ? <Creature provider="orchestrator" state={portraitState} size={24} /> : undefined}
           titleMenu={agent ? {
             label: 'Threads',
             content: <AgentThreads threads={agent.threads} current={sessionId} connection={agentMeta(agent.info, connection)} now={now}

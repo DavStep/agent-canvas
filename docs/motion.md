@@ -223,8 +223,7 @@ and its way in the `unfold` keyframes. Do not fold anything inside a zone this w
 ## The shared-element morph
 
 Pressing the agent's globe (or ⌘J) from the bare canvas does not slide a panel in: the ball alone
-leaves its rings and becomes the panel, and closing sends it home into them. It is the only
-shared-element transition here, and it is built to be copied only with care.
+leaves its rings and becomes the panel, and closing sends it home into them. Its rings and landing belong to the globe. The Activity log uses the shorter gesture below.
 
 - **The rings stay; only the ball flies.** While the agent's panel is open, and while the ball is
   in the air either way, the button is a socket (`.agent-orb.is-socket`, `socket` in
@@ -269,6 +268,26 @@ shared-element transition here, and it is built to be copied only with care.
 - **When it does not fly.** A panel already open only swaps its content; the ball is away while
   the agent's chat is in it. Reduced motion, or a page without the button, flies nothing: the
   panel fades in, the ball leaves its rings in place, and the rings fade between full and dimmed.
+
+## The Activity log
+
+The clock lends a drop to the log. A small fixed contour stretches across the gap, pinches off,
+and meets the returning surface on close. The native popover reveals a rounded clip over 360 ms
+and gathers over 220 ms. Display and top-layer removal wait for the closing clip. The entries
+keep their final text metrics. Every entry is a named keyboard-accessible button. Only the
+visible rows and a scroll buffer build the full row contents.
+
+For a longer trip, use one recognizable mark at both ends. A log entry lends its portrait to the
+chat header along a shallow arc, then the panel opens outward from the mark. The return is shorter
+(275 ms versus 395 ms). It restores the selected entry's scroll position and focus before the
+portrait lands. A chat already open swaps its contents in place.
+
+Keep the travel and surface reveal independent. Measure both ends once, give the compositor
+transform, opacity and rounded inset frames, and leave the content at reading size. The real chat
+can receive input during the trip. A reversal reuses the flying layer. Resizing or requesting
+reduced motion settles it immediately. The board gives up its column when the surface lands.
+Use this for another transition when the destination has a visible place for the source mark,
+such as a thumbnail opening its image viewer.
 
 ## Adding motion
 

@@ -521,6 +521,7 @@ button.needs-chip:hover, button.needs-chip[aria-expanded="true"], button.needs-c
 .activity-log h2 { padding: 9px 12px 8px; border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 600; line-height: 16px; }
 .activity-log p { padding: 12px; color: var(--muted); font-size: 12px; }
 .activity-log ol { list-style: none; max-height: min(60vh, 440px, calc(100vh - 120px)); overflow-y: auto; overscroll-behavior: contain; padding: 4px; }
+.activity-log li { content-visibility: auto; contain-intrinsic-block-size: auto 42px; }
 /* One compact row per entry: who (the session's creature, or the agent's planet), what it is
    called and where, then the state and when. */
 .activity-log li button { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 8px;
@@ -528,6 +529,10 @@ button.needs-chip:hover, button.needs-chip[aria-expanded="true"], button.needs-c
 .activity-log li button:hover { background: var(--row-hover); }
 .activity-log li button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .log-who { display: grid; place-items: center; width: 20px; height: 20px; }
+.log-mark { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; }
+.log-flight { position: fixed; inset: auto; padding: 0; margin: 0; border: 0; overflow: visible; background: transparent; pointer-events: none; }
+.log-flight > i { position: absolute; inset: 0; background: var(--panel); border: 1px solid var(--card-border); border-radius: 60% 48% 46% 58%; }
+.log-flight .log-mark { position: relative; }
 .log-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .log-text, .log-meta { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
 .log-meta { align-items: flex-end; }

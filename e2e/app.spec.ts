@@ -121,6 +121,23 @@ test('activity log reopens a cleared Done and an approval request', async () => 
     await trigger.click();
     await log.getByRole('button', { name: /Approval.*Hostly/ }).click();
     await expect(page.locator('.cs-heading h1')).toHaveText('Enable account deletion approvals on Hostly');
+    const approval = log.getByRole('button', { name: /Approval.*Hostly/ });
+    await page.getByRole('button', { name: 'Close chat' }).click();
+    await expect(approval).toBeFocused();
+    await settled(page);
+    await expect(page.locator('.log-flight')).toHaveCount(0);
+    // Reverse an opening from the keyboard, then reopen the same row on its way home.
+    await approval.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect(approval).toBeFocused();
+    await approval.press('Enter');
+    await expect(page.locator('.cs-heading h1')).toHaveText('Enable account deletion approvals on Hostly');
+    await settled(page);
+    await expect(page.locator('.log-flight')).toHaveCount(0);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.getByRole('button', { name: 'Close chat' }).click();
+    await expect(approval).toBeFocused();
+    await expect(page.locator('.log-flight')).toHaveCount(0);
   } finally {
     await closeApp(app);
   }
