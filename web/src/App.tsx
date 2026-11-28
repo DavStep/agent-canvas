@@ -728,6 +728,9 @@ export function App() {
             )}
             <ActivityLogMenu
               entries={snapshot?.activityLog ?? []}
+              sessions={sessions}
+              agent={agent}
+              projectIds={projectIds}
               onOpen={(id, trigger, keyboard) => {
                 const target = id === agent?.id ? AGENT_ID : id;
                 if (target === AGENT_ID) setAgentPanel(AGENT_PANEL);

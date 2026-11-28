@@ -76,14 +76,15 @@ test('activity log reopens a cleared Done and an approval request', async () => 
     const workspace = page.getByRole('main', { name: 'Canvas' });
     const trigger = workspace.getByRole('button', { name: 'Log', exact: true });
     const corner = (await trigger.boundingBox())!;
-    // The globe itself (64px, in a larger round hit area) lines up with the Log button's edge, and
-    // sits as far from the bottom-left corner as the Log button from the top-left.
+    // The small Log button sits in the top-left corner, as far from the top as from the left, and
+    // as far as the globe (64px, in a larger round hit area) sits from the bottom.
     const globe = (await workspace.getByTestId('agent-orb').locator('.agent-orb').boundingBox())!;
     const hit = (await workspace.getByTestId('agent-orb').boundingBox())!;
     const desk = (await workspace.boundingBox())!;
     expect(globe.width).toBe(64);
     expect(hit.width).toBeGreaterThan(globe.width);
-    expect(corner.x).toBe(globe.x);
+    expect(corner.width).toBe(32);
+    expect(corner.x - desk.x).toBeCloseTo(corner.y - desk.y);
     expect(corner.y - desk.y).toBeCloseTo(desk.y + desk.height - globe.y - globe.height);
     const board = workspace.locator('.board');
     const before = await board.evaluate(el => getComputedStyle(el).transform);
@@ -105,7 +106,7 @@ test('activity log reopens a cleared Done and an approval request', async () => 
     await expect(log).toBeHidden();
     await expect(page.locator('.cs-heading h1')).toBeVisible();
     await trigger.click();
-    await log.getByRole('button', { name: /Approval requested.*Hostly/ }).click();
+    await log.getByRole('button', { name: /Approval.*Hostly/ }).click();
     await expect(page.locator('.cs-heading h1')).toHaveText('Enable account deletion approvals on Hostly');
   } finally {
     await closeApp(app);

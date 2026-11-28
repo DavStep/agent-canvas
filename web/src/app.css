@@ -483,31 +483,39 @@
 .zone-earlier.is-open .zone-earlier-toggle svg.i { rotate: 90deg; }
 .zone-earlier-cards { padding-top: 8px; }
 
-/* 34px in from the workspace's left edge: the globe button's globe lines up with the Log button
-   above it, and that leaves room for the globe's rings, which reach about 61px either side of
-   its centre. */
+/* The globe button sits 34px in from the workspace's left edge, which leaves room for the
+   globe's rings (about 61px either side of its centre); the globe itself is 16px off the bottom. */
 .canvas-corner-button { position: absolute; left: 34px; z-index: 30; display: grid; place-items: center; width: 48px; height: 48px;
   padding: 0; border: 1px solid var(--card-border); border-radius: 50%; background: var(--panel); color: var(--nav-ink); box-shadow: var(--lift-shadow); }
 .canvas-corner-button:hover { border-color: var(--control-border); }
 .canvas-corner-button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.log-button { top: 16px; anchor-name: --log-button; }
-.log-button .card-icon { width: 23px; height: 23px; }
-.log-button[aria-expanded="true"] { background: var(--accent); border-color: var(--control-border); }
+/* The Log button: a small round control tucked into the top-left corner, as far from the top as
+   from the left, and as far as the globe is from the bottom. */
+.log-button { top: 16px; left: 16px; width: 32px; height: 32px; anchor-name: --log-button; }
+.log-button .card-icon { width: 16px; height: 16px; }
+.log-button:hover { color: var(--foreground); }
+.log-button[aria-expanded="true"] { background: var(--accent); border-color: var(--control-border); color: var(--foreground); }
 .activity-log { position: fixed; position-anchor: --log-button; inset: calc(anchor(bottom) + 6px) auto auto anchor(left); margin: 0;
-  width: min(360px, calc(anchor-size(--canvas-workspace width, 100vw) - 32px)); padding: 0; border: 1px solid var(--card-border); border-radius: var(--radius-card);
+  width: min(300px, calc(anchor-size(--canvas-workspace width, 100vw) - 32px)); padding: 0; border: 1px solid var(--card-border); border-radius: var(--radius-card);
   background: var(--panel); color: var(--foreground); box-shadow: var(--lift-shadow); -webkit-app-region: no-drag; }
-.activity-log h2 { padding: 13px 16px 10px; border-bottom: 1px solid var(--border); font-size: 14px; }
-.activity-log p { padding: 16px; color: var(--muted); }
-.activity-log ol { list-style: none; max-height: min(60vh, 460px); overflow-y: auto; overscroll-behavior: contain; padding: 5px; }
-.activity-log li button { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 3px 8px;
-  width: 100%; padding: 9px 10px; text-align: left; background: transparent; border: 0; border-radius: var(--radius-control); color: inherit; }
+.activity-log h2 { padding: 9px 12px 8px; border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 600; line-height: 16px; }
+.activity-log p { padding: 12px; color: var(--muted); font-size: 12px; }
+.activity-log ol { list-style: none; max-height: min(60vh, 440px, calc(100vh - 120px)); overflow-y: auto; overscroll-behavior: contain; padding: 4px; }
+/* One compact row per entry: who (the session's creature, or the agent's planet), what it is
+   called and where, then the state and when. */
+.activity-log li button { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  width: 100%; min-height: 42px; padding: 5px 8px; text-align: left; background: transparent; border: 0; border-radius: var(--radius-control); color: inherit; }
 .activity-log li button:hover { background: var(--row-hover); }
 .activity-log li button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.log-event { display: inline-flex; align-items: center; gap: 5px; color: var(--needs-ink); font-size: 11px; font-weight: 500; }
-.log-event[data-kind="reply"] { color: var(--done-ink); }
-.log-event[data-kind="interrupted"] { color: var(--interrupt-ink); }
-.activity-log time, .log-folder { color: var(--muted); font-size: 11px; }
-.activity-log time { font-family: var(--font-mono); }
-.activity-log strong, .log-folder { grid-column: 1 / -1; overflow: hidden; }
-.activity-log strong { font-size: 13px; font-weight: 550; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
-.log-folder { text-overflow: ellipsis; white-space: nowrap; }
+.log-who { display: grid; place-items: center; width: 20px; height: 20px; }
+.log-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.log-text, .log-meta { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.log-meta { align-items: flex-end; }
+.activity-log strong { overflow: hidden; font-size: 12px; font-weight: 550; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.log-folder { overflow: hidden; color: var(--muted); font-size: 11px; line-height: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.log-event { display: inline-flex; align-items: center; gap: 3px; height: 16px; padding: 0 5px 0 3px; border-radius: 999px;
+  color: var(--needs-ink); background: color-mix(in oklch, currentColor 13%, transparent); font-size: 10px; font-weight: 550; line-height: 16px; white-space: nowrap; }
+.log-event .card-icon { width: 11px; height: 11px; }
+.log-event[data-tone="done"] { color: var(--done-ink); }
+.log-event[data-tone="interrupted"] { color: var(--interrupt-ink); }
+.activity-log time { color: var(--muted); font-family: var(--font-mono); font-size: 10px; line-height: 14px; white-space: nowrap; }
