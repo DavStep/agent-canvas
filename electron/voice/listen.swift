@@ -66,8 +66,9 @@ final class Listener {
 
   func start() throws {
     let input = engine.inputNode
-    // Voice processing is the system's echo cancellation and noise suppression.
-    try? input.setVoiceProcessingEnabled(true)
+    // No voice processing (the system's echo cancellation): with it on, this tap got nothing but
+    // silence, so no word was ever heard. The agent's voice is kept out another way: the listener
+    // is paused while it speaks (voice/speech.ts, voice/heardLine.ts).
     let format = input.outputFormat(forBus: 0)
     input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
       self?.request?.append(buffer)

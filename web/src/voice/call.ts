@@ -362,7 +362,10 @@ export function createCall(deps: CallDeps) {
       else if (mode === 'realtime') {
         voiceTools = await deps.bridge!.tools();
         const overview = await deps.bridge!.runTool('canvas_overview', {}, false).catch(() => ({ text: '{}', isError: true }));
-        next = await startRealtime(deps.bridge!, h, callContext(overview.text, new Date()), GREETING, { voice: settings.realtimeVoice, silentTools: SILENT_TOOLS });
+        // The on-device listener, when there is one, shows the owner's words while they speak.
+        const lang = deps.lang ?? navigator.language ?? 'en-US';
+        next = await startRealtime(deps.bridge!, h, callContext(overview.text, new Date()), GREETING, { voice: settings.realtimeVoice, silentTools: SILENT_TOOLS },
+          status?.listener ? (/^[A-Za-z_-]{2,16}$/.test(lang) ? lang : 'en-US') : null);
       } else {
         next = await startSpeech(deps.bridge, deps.agentChat, h, {
           listenWith: state.listenWith === 'none' || state.error ? 'none' : listenWith ?? 'none',

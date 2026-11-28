@@ -240,3 +240,74 @@ test('every chat’s composer is drawn the same', async () => {
     await closeApp(app);
   }
 });
+
+// The owner's words as they speak: the listener's guesses go from the main process down the real
+// voice:heard channel (here the demo's stand-in listener, AGENT_CANVAS_DEMO_LISTENER=1, with the
+// test pushing what it "heard"), stream into the composer in monospace, and the finished words
+// replace them once the utterance ends.
+const hear = (app: ElectronApplication, e: Record<string, unknown>) =>
+  app.evaluate(({ BrowserWindow }, ev) => { BrowserWindow.getAllWindows()[0]!.webContents.send('voice:heard', ev); }, e);
+
+test('a call shows the owner’s words in its composer while they are still speaking', async () => {
+  const app = await launch({ AGENT_CANVAS_DEMO_LISTENER: '1' });
+  try {
+    const page = await app.firstWindow();
+    await page.getByTestId('agent-orb').click();
+    await page.getByTestId('composer-mic').click();
+    const layer = page.getByTestId('call-layer');
+    // The listener is held while the greeting is read out; it hears once the call listens.
+    await expect(layer.getByTestId('call-status')).toHaveClass(/is-listening/, { timeout: 15_000 });
+    const heard = layer.locator('.call-heard');
+    await hear(app, { type: 'partial', text: 'What I meant' });
+    await expect(heard).toHaveText('What I meant');
+    await expect(heard).toHaveClass(/is-partial/);
+    await hear(app, { type: 'partial', text: 'What I meant more is an overview of my card spend' });
+    await expect(heard).toHaveText('What I meant more is an overview of my card spend');
+    const look = await heard.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const s = getComputedStyle(el);
+      // The words are on top: nothing in the composer covers their middle.
+      const top = document.elementFromPoint(r.left + 12, r.top + r.height / 2);
+      return { font: s.fontFamily, color: s.color, opacity: s.opacity, visibility: s.visibility, h: r.height, w: r.width, covered: top !== null && top !== el && !el.contains(top) && top.tagName !== 'TEXTAREA' };
+    });
+    expect(look.font).toMatch(/mono/i);
+    expect(look.h).toBeGreaterThan(15);
+    expect(look.w).toBeGreaterThan(100);
+    expect(look.visibility).toBe('visible');
+    expect(Number(look.opacity)).toBe(1);
+    expect(look.color).not.toBe('rgba(0, 0, 0, 0)');
+    expect(look.covered).toBe(false);
+    await page.screenshot({ path: 'e2e/shots/voice-heard-partial.png' });
+    // The utterance ends: its finished words replace the guess and go to the agent.
+    await hear(app, { type: 'final', text: 'What I meant more is an overview of my card spend.' });
+    await expect(heard).toHaveText('What I meant more is an overview of my card spend.');
+    await expect(heard).not.toHaveClass(/is-partial/);
+    await expect(page.locator('.chat-screen.is-agent .desk')).toContainText('What I meant more is an overview of my card spend.', { timeout: 15_000 });
+    await layer.getByTestId('call-end').click();
+  } finally {
+    await closeApp(app);
+  }
+});
+
+test('dictation writes the owner’s words into a chat’s field as they speak', async () => {
+  const app = await launch({ AGENT_CANVAS_DEMO_LISTENER: '1' });
+  try {
+    const page = await app.firstWindow();
+    await page.locator('article.card').first().click();
+    const composer = page.locator('.chat-screen:not(.is-agent) .composer');
+    const field = composer.locator('.cp-field');
+    await field.fill('Also,');
+    await composer.getByTestId('composer-dictate').click();
+    await expect(composer.getByTestId('composer-dictate')).toHaveAttribute('aria-pressed', 'true');
+    await hear(app, { type: 'partial', text: 'check the' });
+    await expect(field).toHaveValue('Also, check the');
+    await hear(app, { type: 'partial', text: 'check the failing tests' });
+    await expect(field).toHaveValue('Also, check the failing tests');
+    await hear(app, { type: 'final', text: 'Check the failing tests.' });
+    await expect(field).toHaveValue('Also, Check the failing tests.');
+    await composer.getByTestId('composer-dictate').click();
+    await expect(composer.getByTestId('composer-dictate')).toHaveAttribute('aria-pressed', 'false');
+  } finally {
+    await closeApp(app);
+  }
+});

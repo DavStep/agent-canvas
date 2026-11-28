@@ -42,6 +42,9 @@ export interface VoiceMainDeps {
   listenerPath: string | null;
   /** The running app bundle's Info.plist, to tell whether macOS will let the listener ask. */
   infoPlist: string | null;
+  /** The demo's stand-in listener (AGENT_CANVAS_DEMO_LISTENER=1, the e2e run's): it says it is
+      listening and hears nothing, so a test pushes what it "heard" down the real voice:heard channel. */
+  fakeListener?: boolean;
 }
 
 /** macOS ends a process that asks for speech recognition when its app does not say why. */
@@ -83,7 +86,8 @@ export function createVoiceMain(deps: VoiceMainDeps) {
   const callsDir = path.join(deps.dataHome, 'calls');
   let logFile: string | null = null;
   let listener: ChildProcess | null = null;
-  const listenerReady = deps.listenerPath !== null && existsSync(deps.listenerPath) && canAskForSpeech(deps.infoPlist);
+  const fakeListener = deps.demo && deps.fakeListener === true;
+  const listenerReady = fakeListener || (deps.listenerPath !== null && existsSync(deps.listenerPath) && canAskForSpeech(deps.infoPlist));
 
   const send = (channel: string, payload: unknown): boolean => {
     const w = deps.window();
@@ -125,6 +129,7 @@ export function createVoiceMain(deps: VoiceMainDeps) {
 
   function startListener(lang: string): void {
     stopListener();
+    if (fakeListener) { send(C.onHeard, { type: 'state', state: 'listening' } satisfies HeardEvent); return; }
     if (!listenerReady || deps.listenerPath === null) {
       send(C.onHeard, { type: 'error', code: 'unavailable', reason: 'The on-device listener is not in this build.' } satisfies HeardEvent);
       return;
@@ -178,6 +183,7 @@ export function createVoiceMain(deps: VoiceMainDeps) {
     [C.listen]: (cmd: unknown, lang: unknown) => {
       if (cmd === 'start') startListener(typeof lang === 'string' && /^[A-Za-z_-]{2,16}$/.test(lang) ? lang : 'en-US');
       else if (cmd === 'stop') stopListener();
+      else if (fakeListener && cmd === 'resume') send(C.onHeard, { type: 'state', state: 'listening' } satisfies HeardEvent);
       else if (cmd === 'pause' || cmd === 'resume') { try { listener?.stdin?.write(`${cmd}\n`); } catch { /* gone */ } }
     },
     [C.logStart]: async (meta: unknown) => {

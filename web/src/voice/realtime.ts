@@ -7,6 +7,7 @@
 import { meterStream } from './micLevel.ts';
 import type { RealtimeOptions, VoiceBridge } from '../../../shared/voice.ts';
 import type { LineHandlers, VoiceLine } from './line.ts';
+import { heardLine } from './heardLine.ts';
 
 /** The voice speaks at about this many characters a second (speed 1.05). Its transcript arrives
     far ahead of the audio, so captions and the director release it at this pace. */
@@ -26,7 +27,10 @@ interface RealtimeEvent {
   error?: { message?: string };
 }
 
-export async function startRealtime(bridge: VoiceBridge, handlers: LineHandlers, context: string, greeting: string, options: RealtimeOptions & { silentTools: readonly string[] }): Promise<VoiceLine> {
+/** `listenLang`: the on-device listener's language, when this Mac has it, so the owner's words
+    show while they speak (heardLine.ts); null leaves them to realtime's transcript. */
+export async function startRealtime(bridge: VoiceBridge, handlers: LineHandlers, context: string, greeting: string, options: RealtimeOptions & { silentTools: readonly string[] },
+  listenLang: string | null = null): Promise<VoiceLine> {
   handlers.onPhase('connecting');
   const started = performance.now();
   const elapsed = () => Math.round(performance.now() - started);
@@ -65,6 +69,9 @@ export async function startRealtime(bridge: VoiceBridge, handlers: LineHandlers,
   };
   let said = '';
   let heard = '';
+  // What the owner says, live from the on-device listener while they speak (heardLine.ts).
+  const owner = heardLine(handlers.onHeard, listenLang !== null ? { bridge, lang: listenLang } : null);
+  let muted = false;
   let revealed = 0;
   let audioStartedAt = 0;
   let pace: ReturnType<typeof setInterval> | undefined;
@@ -89,6 +96,8 @@ export async function startRealtime(bridge: VoiceBridge, handlers: LineHandlers,
   };
   let personSpeaking = false;
   let audioPlaying = false;
+  // The listener has no echo cancellation: held while the agent's voice plays, or while muted.
+  const holdListener = () => owner.hold(audioPlaying || muted);
   let noteWaiting = false;
   const speakNoteIfQuiet = () => {
     if (noteWaiting && !activeResponse && !responseRequested && !personSpeaking && !audioPlaying && running.size === 0) {
@@ -153,16 +162,16 @@ export async function startRealtime(bridge: VoiceBridge, handlers: LineHandlers,
       case 'input_audio_buffer.speech_started':
         personSpeaking = true;
         heard = '';
-        handlers.onHeard('', false);
+        owner.speechStarted();
         handlers.onPhase('listening');
         break;
       case 'conversation.item.input_audio_transcription.delta':
         heard += event.delta ?? '';
-        handlers.onHeard(heard, false);
+        owner.transcript(heard, false);
         break;
       case 'conversation.item.input_audio_transcription.completed':
         heard = event.transcript ?? heard;
-        handlers.onHeard(heard, true);
+        owner.transcript(heard, true);
         break;
       case 'input_audio_buffer.speech_stopped':
         personSpeaking = false;
@@ -191,6 +200,7 @@ export async function startRealtime(bridge: VoiceBridge, handlers: LineHandlers,
         break;
       case 'output_audio_buffer.started': {
         audioPlaying = true;
+        holdListener();
         handlers.onPhase('speaking');
         audioStartedAt = performance.now();
         const from = revealed;
@@ -202,6 +212,7 @@ export async function startRealtime(bridge: VoiceBridge, handlers: LineHandlers,
         stopPacing();
         reveal(said.length);
         audioPlaying = false;
+        holdListener();
         if (running.size === 0) handlers.onPhase('listening');
         speakNoteIfQuiet();
         runWhenQuiet();
@@ -209,6 +220,7 @@ export async function startRealtime(bridge: VoiceBridge, handlers: LineHandlers,
       case 'output_audio_buffer.cleared':
         stopPacing();
         audioPlaying = false;
+        holdListener();
         if (running.size === 0) handlers.onPhase('listening');
         speakNoteIfQuiet();
         runWhenQuiet();
@@ -235,10 +247,15 @@ export async function startRealtime(bridge: VoiceBridge, handlers: LineHandlers,
       dc.close();
       pc.close();
       stopMeter();
+      owner.stop();
       mic?.getTracks().forEach((t) => t.stop());
       audioOut.srcObject = null;
     },
-    setMuted: (muted) => mic?.getAudioTracks().forEach((t) => { t.enabled = !muted; }),
+    setMuted: (on) => {
+      muted = on;
+      mic?.getAudioTracks().forEach((t) => { t.enabled = !on; });
+      holdListener();
+    },
     ask: (text) => {
       // A typed question is the owner's turn: cut off whatever is being said, then answer it.
       if (activeResponse) {

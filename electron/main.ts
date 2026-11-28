@@ -450,6 +450,7 @@ const voice = createVoiceMain({
   director: demo !== null ? null : createDirector({ sdk: realSdk, cwd: dataPaths().dataHome, env: childEnv(process.env) }),
   listenerPath: process.platform === 'darwin' ? path.join(here, 'voice', 'listen').replace(`${path.sep}app.asar${path.sep}`, `${path.sep}app.asar.unpacked${path.sep}`) : null,
   infoPlist: process.platform === 'darwin' ? path.join(path.dirname(app.getPath('exe')), '..', 'Info.plist') : null,
+  fakeListener: process.env.AGENT_CANVAS_DEMO_LISTENER === '1',
 });
 
 function registerIpc(source: RunningSource['source'], all: Engines, sessions: SessionsFile, settings: SettingsFile, store: RunStore): ChatHub {
