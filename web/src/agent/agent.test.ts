@@ -33,6 +33,10 @@ describe('orbState', () => {
     expect(orbState(session({ id: 'a', state: 'needs_you', need: 'reply' }))).toEqual({ kind: 'done', label: 'Replied', name: 'Canvas agent, replied' });
   });
 
+  it('says interrupted, apart from needs you, when the turn was cut off', () => {
+    expect(orbState(session({ id: 'a', state: 'needs_you', need: 'interrupted' }))).toEqual({ kind: 'interrupted', label: 'Interrupted', name: 'Canvas agent, interrupted' });
+  });
+
   it('shows nothing live while the reader is unreachable', () => {
     expect(orbState(session({ id: 'a', state: 'working' }), false).kind).toBe('idle');
   });
