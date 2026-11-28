@@ -47,6 +47,16 @@ already there it asks before replacing it, and if that copy is running it asks y
 first. The built copy in `release.noindex/` is then removed, so Launchpad and Spotlight list one app. Open Agent canvas from Launchpad or Spotlight afterwards. The app is unsigned: it is
 built on this Mac for this Mac only.
 
+To update an installed copy, including from a chat inside Agent canvas:
+
+```sh
+npm run update-app
+```
+
+It builds first, then quits the app, installs the new copy and reopens it, in the background
+(log: `~/Library/Logs/agent-canvas-update.log`). If sessions are still busy after 30 minutes
+(`UPDATE_WAIT_MIN`), it puts the update off and brings the app back instead of leaving it closed.
+
 To build without installing:
 
 ```sh

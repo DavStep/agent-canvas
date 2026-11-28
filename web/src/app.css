@@ -49,6 +49,14 @@
 .limit-note:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .limit-note i { display: inline-grid; place-items: center; width: 12px; height: 12px; border-radius: 50%; background: var(--interrupt-ink); color: var(--background); font: 700 9px/1 var(--font-sans); font-style: normal; }
 .tools { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+/* The checkout this app is built from changed: a calm pill offering the update, its dot the live
+   green ("ready"); while it builds the pill reads Updating… and cannot be pressed again. */
+.update-app { display: inline-flex; align-items: center; gap: 6px; height: 24px; margin-right: 8px; padding: 0 9px 0 8px; border: 1px solid var(--ready-edge); border-radius: 999px;
+  background: var(--ready-fill); color: var(--foreground); font: 500 12px/16px var(--font-sans); white-space: nowrap; cursor: pointer; }
+.update-app:hover:not(:disabled) { border-color: var(--ready-ink); }
+.update-app:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.update-app:disabled { cursor: default; color: var(--muted); }
+.update-app i { width: 7px; height: 7px; border-radius: 50%; background: var(--ready-ink); }
 .jump { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: clamp(180px, 20vw, 248px); height: 30px; margin-right: 12px; padding: 0 6px 0 12px;
   border: 1px solid var(--card-border); border-radius: var(--radius-control); background: transparent; color: var(--muted); font-size: 12px;
   transition: border-color 160ms var(--ease-out), color 160ms var(--ease-out); }
@@ -69,6 +77,8 @@
 @media (max-width: 1180px) {
   .topbar { gap: 10px; }
   .topbar .jump { width: 160px; }
+  /* "Update" alone, so the "need you" count keeps its words. */
+  .update-app .update-more { display: none; }
 }
 @media (max-width: 1000px) { .topbar .tool kbd, .topbar .jump kbd { display: none; } }
 

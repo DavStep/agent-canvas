@@ -12,6 +12,7 @@ import { titleOf } from '../briefing.ts';
 import { zoneHue, ZoneMark } from './ZoneMark.tsx';
 import { removeNote } from './Zone.tsx';
 import { activeLimitLabel, type ActiveLimit } from '../../../shared/interruption.ts';
+import type { AppUpdateState } from '../../../shared/appUpdate.ts';
 
 export interface TopBarProps {
   projectIds?: ReadonlySet<string>;
@@ -55,6 +56,10 @@ export interface TopBarProps {
   /** A usage limit holding sessions now ("Limit · resets 16:00"); null once it has reset. */
   limit?: ActiveLimit | null;
   now?: number;
+  /** Whether the checkout this app is built from has changed (shared/appUpdate.ts). */
+  update?: AppUpdateState;
+  /** "Update available": rebuilds, quits (busy sessions finish first), installs and reopens. */
+  onUpdate?(): void;
 }
 
 function Mark() {
@@ -224,6 +229,23 @@ function ZonesMenu({ zones, removed, onCentre, onCreate, onDelete, onRestore, on
   );
 }
 
+const UPDATE_LOG = '~/Library/Logs/agent-canvas-update.log';
+
+/** Shown only while there is something to update: the checkout changed, or the update is building. */
+export function UpdateButton({ update, onUpdate }: { update?: AppUpdateState; onUpdate?(): void }) {
+  if (!update || update.status === 'current' || !onUpdate) return null;
+  const updating = update.status === 'updating';
+  const title = updating ? 'Building the new version. Agent canvas quits and reopens once it is ready.'
+    : update.failed ? `The last update did not finish (${UPDATE_LOG}). Press to try again.`
+    : 'Builds the new version from your checkout, then quits and reopens Agent canvas. Busy sessions finish first.';
+  return (
+    <button type="button" className={`update-app${updating ? ' is-updating' : ''}`} data-testid="update-app"
+      disabled={updating} onClick={onUpdate} title={title}>
+      <i aria-hidden="true" />{updating ? 'Updating…' : update.failed ? 'Retry update' : <>Update<span className="update-more"> available</span></>}
+    </button>
+  );
+}
+
 function ZoomButton({ view, onReset }: { view: PanZoom; onReset(): void }) {
   const button = useRef<HTMLButtonElement>(null);
   const percent = Math.round(view.transform.k * 100);
@@ -279,6 +301,7 @@ export function TopBar(props: TopBarProps) {
       )}
       {!connected && <span className="conn" role="status"><i />Reconnecting…</span>}
       <div className="tools">
+        <UpdateButton update={props.update} onUpdate={props.onUpdate} />
         <JumpBox projectIds={props.projectIds} groups={props.groups} onPick={props.onJump} onPickZone={props.onCentreZone} onHits={props.onSearchHits} enabled={props.active ?? true}
           items={props.boardItems} notes={props.notes} onPickItem={props.onCentreItem} />
         <ZonesMenu

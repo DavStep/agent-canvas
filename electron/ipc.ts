@@ -23,6 +23,7 @@ export const BRIDGE_METHODS = [
   'options', 'pickFolder', 'preview', 'onPreview', 'onPreviewZoom', 'openExternal', 'canOpenInEditor', 'getSettings', 'setSettings', 'showHost', 'revealFile', 'listFiles', 'previewFile', 'gitStatus', 'gitDiff', 'gitAction',
   'importBoardImage', 'boardChatImage', 'usage', 'runOp',
   'importNoteImage', 'noteChatImage', 'clipboardHasImage', 'importClipboardImage', 'threadOp', 'permissions', 'askPermission',
+  'onAppUpdate', 'updateApp',
 ] as const satisfies readonly Method[];
 
 // A method added to CanvasBridge but not listed above fails to compile here.
@@ -30,9 +31,9 @@ type Unlisted = Exclude<Method, (typeof BRIDGE_METHODS)[number]>;
 const allListed: [Unlisted] extends [never] ? true : Unlisted = true;
 void allListed;
 
-/** One channel per method. `onSnapshot`, `onChat`, `onPreview`, `onPreviewZoom`, `onOpenSession` and `onAccountsChanged` are pushed by the main process on
+/** One channel per method. `onSnapshot`, `onAppUpdate`, `onChat`, `onPreview`, `onPreviewZoom`, `onOpenSession` and `onAccountsChanged` are pushed by the main process on
     these names (one chat's updates on `canvas:chat:<id>`, see chatChannel); `onSnapshot`'s is also
-    invoked once for the current snapshot. */
+    invoked once for the current snapshot, and `onAppUpdate`'s for the current update state. */
 export const CHANNELS: Record<Method, string> = {
   onSnapshot: 'canvas:snapshot',
   layoutOp: 'canvas:layoutOp',
@@ -84,6 +85,8 @@ export const CHANNELS: Record<Method, string> = {
   threadOp: 'canvas:threadOp',
   permissions: 'canvas:permissions',
   askPermission: 'canvas:askPermission',
+  onAppUpdate: 'canvas:appUpdate',
+  updateApp: 'canvas:updateApp',
 };
 
 /** Longest string and list the page may send; far above anything the canvas produces. */

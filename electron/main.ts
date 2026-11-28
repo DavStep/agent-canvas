@@ -1,8 +1,10 @@
 // The app: one window showing the canvas, the Dock badge, open-at-login, the chat engines, and the
 // IPC handlers behind window.canvas. `electron dist-electron/main.js [--demo | --demo=large]`.
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, net, Notification, powerMonitor, protocol, session, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
-import { existsSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { closeSync, existsSync, openSync } from 'node:fs';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createSource, type RunningSource } from '../server/main.ts';
@@ -63,6 +65,7 @@ import { checkUpstreams } from '../server/agent/linkTools.ts';
 import { UsageStore } from '../server/usage/store.ts';
 import { demoUsageSummary } from '../server/usage/demo.ts';
 import type { UsagePeriod, UsageSummary } from '../shared/usage.ts';
+import { sourceStamp, UpdateWatch, type UpdateLaunch } from './appUpdate.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(here, '../web/dist');
@@ -310,6 +313,46 @@ function testNotification(): Promise<void> {
     n.show();
   });
 }
+
+// "Update available" (electron/appUpdate.ts): an installed copy built from a checkout offers to
+// rebuild itself once that checkout changes. Dev runs and the demo never do; the demo shows the
+// button with AGENT_CANVAS_DEMO_UPDATE=1 (the e2e test's), and pressing it there runs nothing.
+declare const __AC_BUILD__: { root: string; stamp: string | null } | undefined;
+const buildInfo = typeof __AC_BUILD__ === 'undefined' ? null : __AC_BUILD__;
+const demoUpdate = demo !== null && process.env.AGENT_CANVAS_DEMO_UPDATE === '1';
+const updateScript = buildInfo ? path.join(buildInfo.root, 'scripts', 'update-app.sh') : null;
+/** The log update-app.sh writes when run by hand, so both runs read in one place. */
+const UPDATE_LOG = path.join(os.homedir(), 'Library', 'Logs', 'agent-canvas-update.log');
+const stampCache = new Map<string, { mtimeMs: number; size: number; hash: string }>();
+/** Runs update-app.sh in its own session, so it outlives this app when it quits it. */
+function launchUpdate(): UpdateLaunch {
+  const log = openSync(UPDATE_LOG, 'a');
+  try {
+    const child = spawn('/bin/zsh', [updateScript!], {
+      cwd: buildInfo!.root, detached: true, stdio: ['ignore', log, log],
+      // npm and node come from the login shell's PATH (a Dock launch has launchd's).
+      env: { ...childEnv(process.env, acpPath), AC_UPDATE_DETACHED: '1' },
+    });
+    child.unref();
+    return {
+      onExit(cb) {
+        let told = false;
+        const tell = (code: number) => { if (!told) { told = true; cb(code); } };
+        child.once('exit', code => tell(code ?? 1));
+        child.once('error', () => tell(1));
+      },
+    };
+  } finally {
+    closeSync(log);
+  }
+}
+const appUpdate = new UpdateWatch({
+  built: demoUpdate ? 'demo-build'
+    : app.isPackaged && demo === null && buildInfo?.stamp && updateScript && existsSync(updateScript) ? buildInfo.stamp : null,
+  stamp: () => (demoUpdate ? Promise.resolve('demo-checkout') : sourceStamp(buildInfo!.root, stampCache)),
+  launch: demoUpdate ? () => ({ onExit() {} }) : launchUpdate,
+  publish: s => { if (win !== null && !win.isDestroyed()) win.webContents.send(CHANNELS.onAppUpdate, s); },
+});
 
 /** The canvas agent's folder (invented in the demo, which starts nothing real). */
 const agentCwd = demo !== null ? DEMO_AGENT_CWD : agentFolder(dataPaths().dataHome);
@@ -571,6 +614,11 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       await threads?.flush();
     },
     permissions: () => permissionsNow(),
+    onAppUpdate: () => appUpdate.state,
+    updateApp: (...args) => {
+      validate.noArgs(args);
+      appUpdate.update();
+    },
     askPermission: async (value) => {
       const kind = validate.permissionKind(value);
       const before = await permissionsNow();
@@ -992,6 +1040,7 @@ async function start(): Promise<void> {
 
   win = createWindow();
   preview = createPreview(win);
+  appUpdate.start();
   // A reloaded or crashed page has no chats open any more, and no pane for the preview to cover.
   win.webContents.on('did-navigate', () => { chats.closeAll(); preview?.show(null); });
   win.webContents.on('render-process-gone', () => { chats.closeAll(); preview?.show(null); });

@@ -5,6 +5,7 @@ import ipc = require('./ipc.ts');
 import type { CanvasBridge, CanvasFiles, PreviewState, PreviewZoom } from '../shared/bridge.ts';
 import type { ChatUpdate } from '../shared/chat.ts';
 import type { Snapshot } from '../shared/types.ts';
+import type { AppUpdateState } from '../shared/appUpdate.ts';
 
 const { contextBridge, ipcRenderer } = electron;
 const { CHANNELS, chatChannel } = ipc;
@@ -75,6 +76,13 @@ const bridge: CanvasBridge = {
   threadOp: (op) => ipcRenderer.invoke(CHANNELS.threadOp, op),
   permissions: () => ipcRenderer.invoke(CHANNELS.permissions),
   askPermission: (kind) => ipcRenderer.invoke(CHANNELS.askPermission, kind),
+  onAppUpdate(cb) {
+    let pushed = false;
+    const off = listen<AppUpdateState>(CHANNELS.onAppUpdate, (s) => { pushed = true; cb(s); });
+    ipcRenderer.invoke(CHANNELS.onAppUpdate).then((s: AppUpdateState) => { if (!pushed) cb(s); }).catch(() => {});
+    return off;
+  },
+  updateApp: () => ipcRenderer.invoke(CHANNELS.updateApp),
 };
 
 contextBridge.exposeInMainWorld('canvas', bridge);

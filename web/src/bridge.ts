@@ -10,6 +10,7 @@ import type { NoteImage } from '../../shared/boardNotes.ts';
 import type { RunOp } from '../../shared/runs.ts';
 import type { UsagePeriod, UsageSummary } from '../../shared/usage.ts';
 import type { PermissionKind, PermissionsView } from '../../shared/permissions.ts';
+import { NO_UPDATE, type AppUpdateState } from '../../shared/appUpdate.ts';
 
 declare global {
   interface Window { canvas?: CanvasBridge; canvasFiles?: CanvasFiles }
@@ -119,6 +120,15 @@ export const profileBridge = {
   setSettings: (s: SettingsPatch): Promise<void> => (canvas ? canvas.setSettings(s) : missing()),
   usage: (period: UsagePeriod): Promise<UsageSummary> => (canvas ? canvas.usage(period) : missing()),
 };
+
+/** The top bar's "Update available": whether the checkout the app is built from has changed. */
+export function useAppUpdate(): AppUpdateState {
+  const [state, setState] = useState<AppUpdateState>(NO_UPDATE);
+  useEffect(() => (canvas?.onAppUpdate ? canvas.onAppUpdate(setState) : undefined), []);
+  return state;
+}
+/** Rebuilds, quits (busy sessions finish first), installs and reopens the app. */
+export const updateApp = (): Promise<void> => (canvas?.updateApp ? canvas.updateApp() : missing());
 
 /** The permissions sheet's calls (web/src/onboarding/). */
 export const permissionsBridge = {

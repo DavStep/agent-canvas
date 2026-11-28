@@ -1,5 +1,6 @@
 // `npm run install-app`: builds Agent canvas.app (npm run package), then copies it to
 // /Applications, asking first if a copy is already there. Its decisions are in install-plan.ts.
+// `--no-build` installs the copy already built (update-app.sh builds before it quits the app).
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,8 +15,10 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-const built = spawnSync('npm', ['run', 'package'], { cwd: root, stdio: 'inherit' });
-if (built.status !== 0) fail('npm run package failed');
+if (!process.argv.includes('--no-build')) {
+  const built = spawnSync('npm', ['run', 'package'], { cwd: root, stdio: 'inherit' });
+  if (built.status !== 0) fail('npm run package failed');
+}
 const app = path.join(root, BUILT_APP);
 if (!fs.existsSync(app)) fail(`${BUILT_APP} was not built`);
 

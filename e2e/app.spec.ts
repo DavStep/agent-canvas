@@ -3285,3 +3285,26 @@ test('permissions onboarding dismisses persistently and opens from Profile', asy
     await expect(sheet).toHaveCount(0);
   } finally { await closeApp(app); }
 });
+
+test('top bar: an available update shows as a pill that turns into Updating… when pressed', async () => {
+  const app = await launch({ AGENT_CANVAS_DEMO_UPDATE: '1' });
+  try {
+    const page = await app.firstWindow();
+    const update = page.getByTestId('update-app');
+    await expect(update).toHaveText('Update available');
+    await expect(update).toHaveAccessibleName(/^Update/);
+    await settled(page);
+    await page.locator('.topbar').screenshot({ path: 'e2e/shots/update-available.png' });
+    // At the minimum window every top-bar control still fits.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1100, 700));
+    await settled(page);
+    await page.locator('.topbar').screenshot({ path: 'e2e/shots/update-available-1100.png' });
+    const box = await page.getByRole('button', { name: 'Profile and usage' }).boundingBox();
+    expect(box!.x + box!.width).toBeLessThanOrEqual(1100);
+    await expect(page.locator('.counts .wait')).toHaveText('2 need you');
+    await update.click();
+    await expect(update).toHaveText('Updating…');
+    await expect(update).toBeDisabled();
+    await page.locator('.topbar').screenshot({ path: 'e2e/shots/update-updating.png' });
+  } finally { await closeApp(app); }
+});

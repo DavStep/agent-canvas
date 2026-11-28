@@ -14,7 +14,7 @@ import { AgentButton } from './agent/AgentOrb.tsx';
 import { AgentStart } from './agent/AgentStart.tsx';
 import { useAgentInfo } from './agent/useAgentInfo.ts';
 import { useOrbFlight } from './agent/useOrbFlight.ts';
-import { agentBridge, newSessionBridge, layoutOp, markSeen, useSnapshot } from './bridge.ts';
+import { agentBridge, newSessionBridge, layoutOp, markSeen, updateApp, useAppUpdate, useSnapshot } from './bridge.ts';
 import { isDone, titleOf } from './briefing.ts';
 import { layoutWithPending, reconcilePending, type PendingOp } from './canvas/drag.ts';
 import { GRID } from './canvas/snap.ts';
@@ -204,6 +204,7 @@ export function App() {
   }, [explorerId]);
   const [permissionsOpen, setPermissionsOpen] = useState(false);
   const accounts = useAccounts(profileOpen || permissionsOpen);
+  const appUpdate = useAppUpdate();
   // A session just started here: its chat opens before its card reaches the snapshot.
   const [startedId, setStartedId] = useState<string | null>(null);
   // Every open starts as the panel; Full screen lasts while the chat moves between sessions.
@@ -631,6 +632,8 @@ export function App() {
           onNewSession={() => startIn(null)}
           accounts={accounts.accounts}
           onProfile={() => setProfileOpen(true)}
+          update={appUpdate}
+          onUpdate={() => { updateApp().catch(() => {}); }}
           limit={activeLimit(agent ? [...(sessions ?? []), agent] : sessions ?? [], Math.max(now, Date.now()))}
           now={Math.max(now, Date.now())}
         />
