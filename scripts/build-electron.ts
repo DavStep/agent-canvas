@@ -12,6 +12,9 @@ import { sourceStamp } from '../electron/appUpdate.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
 const stamp = await sourceStamp(root);
+/** The commit on main the build is from: the popover's changelog lists what main gained since. */
+const commit = await promisify(execFile)('/usr/bin/git', ['rev-parse', '--verify', '--quiet', 'main^{commit}'], { cwd: root })
+  .then(r => r.stdout.trim(), () => null);
 
 const common: BuildOptions = {
   bundle: true,
@@ -24,7 +27,7 @@ const common: BuildOptions = {
 
 await Promise.all([
   build({ ...common, entryPoints: ['electron/main.ts'], outfile: 'dist-electron/main.js', format: 'esm',
-    define: { __AC_BUILD__: JSON.stringify({ root, stamp }) } }),
+    define: { __AC_BUILD__: JSON.stringify({ root, stamp, commit }) } }),
   build({ ...common, entryPoints: ['electron/preload.cts'], outfile: 'dist-electron/preload.cjs', format: 'cjs' }),
   build({ ...common, entryPoints: ['electron/previewClip.cts'], outfile: 'dist-electron/previewClip.cjs', format: 'cjs' }),
   build({ ...common, entryPoints: ['electron/previewPreload.cts'], outfile: 'dist-electron/previewPreload.cjs', format: 'cjs' }),

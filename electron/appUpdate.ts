@@ -14,7 +14,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
-import { NO_UPDATE, type AppUpdateState, type UpdateBusy, type UpdatePhase } from '../shared/appUpdate.ts';
+import { changeKind, changeText, newerVersion, NO_UPDATE, releaseOf, type AppUpdateState, type UpdateBusy, type UpdateNotes, type UpdatePhase, type UpdateRelease } from '../shared/appUpdate.ts';
 
 const exec = promisify(execFile);
 
@@ -62,6 +62,70 @@ export async function uncommittedInputs(root: string): Promise<string[]> {
   }
 }
 
+const gitIn = (root: string) => async (args: string[]): Promise<string> =>
+  (await exec('/usr/bin/git', args, { cwd: root, timeout: 30_000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' } })).stdout;
+
+/** The most changes the changelog lists; the rest are counted. */
+const MAX_CHANGES = 200;
+
+/**
+ * What the update brings, for the popover's changelog: the commits on main since the one this app
+ * was built from (`built`, or the tag of its version when the build did not record one) that touch
+ * the build inputs, grouped by the "Release x.y.z" commits after them, newest release first. The
+ * bump commits themselves are left out. `next` is main's version when it is newer than this app's.
+ */
+export async function updateNotes(root: string, installed: string, built: string | null): Promise<UpdateNotes> {
+  const git = gitIn(root);
+  let main = 'main';
+  try { await git(['rev-parse', '--verify', '--quiet', 'main^{commit}']); } catch { main = 'HEAD'; }
+  let next: string | null = null;
+  try {
+    const v: unknown = (JSON.parse(await git(['show', `${main}:package.json`])) as { version?: unknown }).version;
+    if (typeof v === 'string' && newerVersion(v, installed)) next = v;
+  } catch { /* no package.json on main */ }
+  let base: string | null = null;
+  for (const ref of [built, `v${installed}`]) {
+    if (!ref) continue;
+    try { await git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]); base = ref; break; } catch { /* not here */ }
+  }
+  if (base === null) return { installed, next, releases: [] };
+  const range = `${base}..${main}`;
+  const [all, touching] = await Promise.all([
+    git(['log', '--reverse', '--no-merges', '--format=%H%x1f%s', range]),
+    git(['log', '--no-merges', '--format=%H', range, '--', ...BUILD_INPUTS, ...NOT_INPUTS]),
+  ]).catch(() => ['', '']);
+  const inApp = new Set(touching.split('\n').filter(Boolean));
+  const releases: UpdateRelease[] = [];
+  let pending: UpdateRelease['changes'] = [];
+  let count = 0;
+  for (const line of all.split('\n')) {
+    const [sha, subject] = line.split('\x1f');
+    if (!sha || subject === undefined) continue;
+    const version = releaseOf(subject);
+    if (version !== null) {
+      if (pending.length > 0) releases.push({ version, changes: pending });
+      pending = [];
+      continue;
+    }
+    if (!inApp.has(sha) || count >= MAX_CHANGES) continue;
+    count++;
+    pending.push({ sha: sha.slice(0, 12), text: changeText(subject), kind: changeKind(subject) });
+  }
+  if (pending.length > 0) releases.push({ version: null, changes: pending });
+  return { installed, next, releases: releases.reverse().map(r => ({ ...r, changes: [...r.changes].reverse() })) };
+}
+
+/** The checkout and its worktrees (git worktree list), the checkout first; [root] when git cannot tell. */
+export async function appRoots(root: string): Promise<string[]> {
+  try {
+    const out = await gitIn(root)(['worktree', 'list', '--porcelain']);
+    const paths = out.split('\n').filter(l => l.startsWith('worktree ')).map(l => l.slice('worktree '.length));
+    return [root, ...paths.filter(p => p !== root)];
+  } catch {
+    return [root];
+  }
+}
+
 /** What update-app.sh writes as it goes. The first three are a run in progress; the rest end one. */
 export type RunPhase = UpdatePhase | 'put-off' | 'cancelled' | 'refused' | 'failed' | 'done';
 export interface UpdateRun { phase: RunPhase; pid: number; at: number; note?: string }
@@ -104,8 +168,8 @@ export interface UpdateWatchDeps {
   built: string | null;
   /** The checkout's stamp now; null when it cannot be read. */
   stamp(): Promise<string | null>;
-  /** Starts scripts/update-app.sh. */
-  launch(): UpdateLaunch;
+  /** Starts scripts/update-app.sh; `dirty`: builds uncommitted build inputs as they are (--allow-dirty). */
+  launch(opts?: { dirty?: boolean }): UpdateLaunch;
   publish(s: AppUpdateState): void;
   /** Build inputs with uncommitted changes (an update would wait for them). */
   uncommitted?(): Promise<string[]>;
@@ -118,10 +182,18 @@ export interface UpdateWatchDeps {
   busy?(): UpdateBusy[];
   /** Quits the app for the install: `force` interrupts busy sessions (Install now). */
   quit?(force: boolean): void;
+  /** What the update brings (updateNotes), read again whenever main moves. */
+  notes?(): Promise<UpdateNotes | null>;
+  /** The checkout and its worktrees (appRoots). */
+  roots?(): Promise<string[]>;
+  /** How many sessions are working in those folders now. */
+  working?(roots: string[]): number;
 }
 
 const CHECK_MS = 60_000;
 const RUN_MS = 1_000;
+/** How often a queued update looks again for what holds it. */
+const QUEUED_MS = 10_000;
 
 export class UpdateWatch {
   private current: AppUpdateState = NO_UPDATE;
@@ -135,6 +207,13 @@ export class UpdateWatch {
   /** The run this app answered "ack" to, and whether it has begun quitting for it. */
   private acked = 0;
   private quitting = false;
+  /** The changelog, and the stamp it was read at. */
+  private notes: UpdateNotes | null = null;
+  private notesAt: string | null = null;
+  private roots: string[] = [];
+  /** "Update when they finish": waiting for nothing to hold the update. */
+  private queued = false;
+  private queueTimer: NodeJS.Timeout | null = null;
 
   constructor(private readonly deps: UpdateWatchDeps, private readonly checkMs = CHECK_MS, private readonly runMs = RUN_MS, now = Date.now()) {
     this.seenEnd = now;
@@ -162,21 +241,35 @@ export class UpdateWatch {
     if (this.runTimer !== null) clearInterval(this.runTimer);
     this.timer = null;
     this.runTimer = null;
+    this.unqueue();
   }
 
   check(): Promise<void> {
     if (this.deps.built === null) return Promise.resolve();
     this.checking ??= (async () => {
       try {
-        const [now, held] = await Promise.all([this.deps.stamp(), this.deps.uncommitted?.() ?? Promise.resolve([])]);
-        if (this.current.status === 'updating') return;
+        const [now, held, roots] = await Promise.all([
+          this.deps.stamp(), this.deps.uncommitted?.() ?? Promise.resolve([]), this.deps.roots?.() ?? Promise.resolve([]),
+        ]);
+        this.roots = roots;
         const status = now !== null && now !== this.deps.built ? 'available' : 'current';
+        if (status === 'available' && now !== this.notesAt) {
+          this.notes = await this.deps.notes?.().catch(() => null) ?? null;
+          this.notesAt = now;
+        }
+        if (this.current.status === 'updating') return;
+        if (status === 'current') this.unqueue();
         const failed = status === 'available' && this.current.failed;
         this.set({
           status, failed,
           ...(status === 'available' && held.length > 0 ? { held } : {}),
           ...(status === 'available' && this.current.note ? { note: this.current.note } : {}),
         });
+        // Queued, and nothing holds it any more: the update starts by itself.
+        if (this.queued && status === 'available' && held.length === 0 && (this.deps.working?.(roots) ?? 0) === 0) {
+          this.unqueue();
+          this.update();
+        }
       } finally {
         this.checking = null;
       }
@@ -221,14 +314,17 @@ export class UpdateWatch {
   }
 
   /** The button: builds, waits for busy sessions, installs and reopens. Refused unless an update is
-      available and nothing uncommitted would be built. */
-  update(): void {
+      available and nothing uncommitted would be built, or `anyway` (Install anyway: the
+      uncommitted changes are built as they are). */
+  update(anyway = false): void {
     if (this.current.status !== 'available') throw new Error('No update is available');
-    if (this.current.held?.length) throw new Error('Commit the changes in the checkout first');
+    const dirty = (this.current.held?.length ?? 0) > 0;
+    if (dirty && !anyway) throw new Error('Commit the changes in the checkout first');
+    this.unqueue();
     this.set({ status: 'updating', failed: false, phase: 'building' });
     let launched: UpdateLaunch;
     try {
-      launched = this.deps.launch();
+      launched = this.deps.launch(dirty ? { dirty: true } : undefined);
     } catch (err) {
       this.set({ status: 'available', failed: true });
       throw err;
@@ -239,6 +335,27 @@ export class UpdateWatch {
       if (this.current.status === 'updating') this.set({ status: 'available', failed: code !== 0, ...(this.current.note ? { note: this.current.note } : {}) });
       void this.check();
     });
+  }
+
+  /** "Update when they finish": starts the update by itself once no uncommitted build input and no
+      session working on the app holds it. */
+  queue(): void {
+    if (this.current.status !== 'available') throw new Error('No update is available');
+    if (this.queued) return;
+    this.queued = true;
+    this.queueTimer = setInterval(() => void this.check(), QUEUED_MS);
+    this.queueTimer.unref?.();
+    this.set({ ...this.current });
+    void this.check();
+  }
+
+  /** Cancel a queued update: the popover offers it again. */
+  unqueue(): void {
+    if (this.queueTimer !== null) clearInterval(this.queueTimer);
+    this.queueTimer = null;
+    if (!this.queued) return;
+    this.queued = false;
+    if (this.current.status !== 'current') this.set({ ...this.current });
   }
 
   /** Install now: quits at once, interrupting the sessions the update waits for. */
@@ -254,7 +371,15 @@ export class UpdateWatch {
     this.deps.reply?.('cancel');
   }
 
-  private set(next: AppUpdateState): void {
+  private set(state: AppUpdateState): void {
+    // What the update brings, and where the app's sessions work, go with every state but current.
+    const { notes: _n, roots: _r, queued: _q, ...rest } = state;
+    const next: AppUpdateState = rest.status === 'current' ? rest : {
+      ...rest,
+      ...(this.notes ? { notes: this.notes } : {}),
+      ...(this.roots.length > 0 ? { roots: this.roots } : {}),
+      ...(this.queued && rest.status === 'available' ? { queued: true } : {}),
+    };
     if (JSON.stringify(next) === JSON.stringify(this.current)) return;
     this.current = next;
     this.deps.publish(next);

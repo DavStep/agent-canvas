@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type { ThreadOp } from '../../shared/threads.ts';
 import type { AccountsView } from '../../shared/account.ts';
 import type { DirListing, FilePreview } from '../../shared/files.ts';
-import type { AppSettings, BoardImageImport, CanvasBridge, CanvasFiles, NewSessionRequest, PreviewCommand, PreviewState, PreviewZoom, ProviderOptions, SettingsPatch } from '../../shared/bridge.ts';
+import type { AppSettings, BoardImageImport, CanvasBridge, UpdateAction, CanvasFiles, NewSessionRequest, PreviewCommand, PreviewState, PreviewZoom, ProviderOptions, SettingsPatch } from '../../shared/bridge.ts';
 import type { ApprovalAnswer, ChatUpdate, ImageRef, Provider, SessionProvider } from '../../shared/chat.ts';
 import type { LayoutOp, Snapshot } from '../../shared/types.ts';
 import type { NoteImage } from '../../shared/boardNotes.ts';
@@ -128,7 +128,7 @@ export function useAppUpdate(): AppUpdateState {
   return state;
 }
 /** Rebuilds, waits for busy sessions (or `install-now`, or `cancel`), installs and reopens the app. */
-export const updateApp = (action: 'start' | 'install-now' | 'cancel' = 'start'): Promise<void> => (canvas?.updateApp ? canvas.updateApp(action) : missing());
+export const updateApp = (action: UpdateAction = 'start'): Promise<void> => (canvas?.updateApp ? canvas.updateApp(action) : missing());
 
 /** The permissions sheet's calls (web/src/onboarding/). */
 export const permissionsBridge = {

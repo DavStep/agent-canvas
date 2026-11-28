@@ -136,7 +136,7 @@ export interface CanvasBridge {
   /** The button: rebuilds, quits (busy sessions finish first), installs and reopens the app. */
   /** "Update ready": starts the update; while it waits for busy sessions, `install-now`
       quits at once (interrupting them) and `cancel` stops it. */
-  updateApp(action?: 'start' | 'install-now' | 'cancel'): Promise<void>;
+  updateApp(action?: UpdateAction): Promise<void>;
 }
 export type BoardImageImport = { kind: 'bytes'; name: string; data: Uint8Array } | { kind: 'url'; url: string };
 /** A dropped, pasted or picked file's path on disk ('' when it has none, like a pasted
@@ -157,3 +157,7 @@ export interface PreviewState { url: string | null; canGoBack: boolean; loading:
 export type PreviewZoom =
   | { kind: 'wheel'; x: number; y: number; dx: number; dy: number; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }
   | { kind: 'key'; key: 'in' | 'out' | 'reset'; x: number; y: number };
+/** The Update popover's actions: start now, start while on hold, building the uncommitted changes
+    as they are (install-anyway), quit at once while it waits (install-now), stop a waiting update
+    (cancel), or start by itself once nothing holds it (queue, unqueue). */
+export type UpdateAction = 'start' | 'install-anyway' | 'install-now' | 'cancel' | 'queue' | 'unqueue';

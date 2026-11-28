@@ -65,7 +65,8 @@ import { checkUpstreams } from '../server/agent/linkTools.ts';
 import { UsageStore } from '../server/usage/store.ts';
 import { demoUsageSummary } from '../server/usage/demo.ts';
 import type { UsagePeriod, UsageSummary } from '../shared/usage.ts';
-import { parseRun, sourceStamp, uncommittedInputs, UpdateWatch, type UpdateLaunch, type UpdateRun } from './appUpdate.ts';
+import { appRoots, parseRun, sourceStamp, uncommittedInputs, updateNotes, UpdateWatch, type UpdateLaunch, type UpdateRun } from './appUpdate.ts';
+import { inRoots, type UpdateNotes } from '../shared/appUpdate.ts';
 import { CANVAS_TOOLS } from '../server/agent/tools.ts';
 import { createDirector } from '../server/voice/director.ts';
 import { askMic, createVoiceMain, micState } from './voice/voiceMain.ts';
@@ -325,20 +326,39 @@ function testNotification(): Promise<void> {
 // rebuild itself once main in that checkout has new commits it lacks. Dev runs and the demo
 // never do; the demo shows the button with AGENT_CANVAS_DEMO_UPDATE=1 (the e2e test's), and
 // pressing it there runs nothing.
-declare const __AC_BUILD__: { root: string; stamp: string | null } | undefined;
+declare const __AC_BUILD__: { root: string; stamp: string | null; commit?: string | null } | undefined;
 const buildInfo = typeof __AC_BUILD__ === 'undefined' ? null : __AC_BUILD__;
-const demoUpdate = demo !== null && process.env.AGENT_CANVAS_DEMO_UPDATE === '1';
+// AGENT_CANVAS_DEMO_UPDATE=held: the demo's update is on hold, with uncommitted files in two
+// folders where demo sessions are working.
+const demoUpdateMode = demo !== null ? process.env.AGENT_CANVAS_DEMO_UPDATE : undefined;
+const demoUpdate = demoUpdateMode === '1' || demoUpdateMode === 'held';
+const DEMO_ROOTS = ['/Users/demo/Documents/garden-sim', '/Users/demo/Documents/garden-dashboard'];
+const DEMO_HELD = ['web/src/ReconnectDialog.tsx', 'web/src/reconnect.css', 'server/schema/explore.ts', 'server/schema/graph.ts', 'shared/schema.ts', 'web/src/dashboard/Chart.tsx'];
+const DEMO_NOTES: UpdateNotes = { installed: '0.2.11', next: '0.2.13', releases: [
+  { version: null, changes: [{ sha: 'demo0', text: 'Show what an update brings before it installs', kind: 'feature' }] },
+  { version: '0.2.13', changes: [
+    { sha: 'demo1', text: 'Diffuse the canvas grid beneath frosted holographic notes', kind: 'feature' },
+    { sha: 'demo2', text: 'Give holographic notes a translucent glass surface', kind: 'feature' },
+  ] },
+  { version: '0.2.12', changes: [
+    { sha: 'demo3', text: 'Fix the activity log jumping when a session finishes', kind: 'fix' },
+    { sha: 'demo4', text: 'Angle the globe’s rings into a classic Saturn', kind: 'feature' },
+  ] },
+] };
+/** Sessions working in the app's checkout or its worktrees, as of the last snapshot. */
+const workingOnApp = (roots: string[]): number =>
+  (readSnapshot?.().sessions ?? []).filter(s => s.state === 'working' && inRoots(s.cwd, roots)).length;
 const updateScript = buildInfo ? path.join(buildInfo.root, 'scripts', 'update-app.sh') : null;
 /** The log update-app.sh writes when run by hand, so both runs read in one place. */
 const UPDATE_LOG = path.join(os.homedir(), 'Library', 'Logs', 'agent-canvas-update.log');
 /** Runs update-app.sh in its own session, so it outlives this app when it quits it. */
-function launchUpdate(): UpdateLaunch {
+function launchUpdate(opts?: { dirty?: boolean }): UpdateLaunch {
   const log = openSync(UPDATE_LOG, 'a');
   try {
     const child = spawn('/bin/zsh', [updateScript!], {
       cwd: buildInfo!.root, detached: true, stdio: ['ignore', log, log],
       // npm and node come from the login shell's PATH (a Dock launch has launchd's).
-      env: { ...childEnv(process.env, acpPath), AC_UPDATE_DETACHED: '1' },
+      env: { ...childEnv(process.env, acpPath), AC_UPDATE_DETACHED: '1', ...(opts?.dirty ? { AC_ALLOW_DIRTY: '1' } : {}) },
     });
     child.unref();
     return {
@@ -363,7 +383,10 @@ const appUpdate = new UpdateWatch({
   built: demoUpdate ? 'demo-build'
     : app.isPackaged && demo === null && buildInfo?.stamp && updateScript && existsSync(updateScript) ? buildInfo.stamp : null,
   stamp: () => (demoUpdate ? Promise.resolve('demo-checkout') : sourceStamp(buildInfo!.root)),
-  uncommitted: () => (demoUpdate ? Promise.resolve([]) : uncommittedInputs(buildInfo!.root)),
+  uncommitted: () => (demoUpdate ? Promise.resolve(demoUpdateMode === 'held' ? DEMO_HELD : []) : uncommittedInputs(buildInfo!.root)),
+  notes: () => (demoUpdate ? Promise.resolve(DEMO_NOTES) : updateNotes(buildInfo!.root, app.getVersion(), buildInfo?.commit ?? null)),
+  roots: () => (demoUpdate ? Promise.resolve(DEMO_ROOTS) : appRoots(buildInfo!.root)),
+  working: workingOnApp,
   launch: demoUpdate ? () => {
     demoRun = demoNow('building');
     setTimeout(() => { if (demoRun?.phase === 'building') demoRun = demoNow('waiting'); }, 1500).unref();
@@ -660,9 +683,12 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     onAppUpdate: () => appUpdate.state,
     updateApp: (...args) => {
       const action = args[0] ?? 'start';
-      if (args.length > 1 || (action !== 'start' && action !== 'install-now' && action !== 'cancel')) throw new Error('Not an update action');
-      if (action === 'install-now') appUpdate.installNow();
+      if (args.length > 1 || !['start', 'install-anyway', 'install-now', 'cancel', 'queue', 'unqueue'].includes(action as string)) throw new Error('Not an update action');
+      if (action === 'install-anyway') appUpdate.update(true);
+      else if (action === 'install-now') appUpdate.installNow();
       else if (action === 'cancel') appUpdate.cancel();
+      else if (action === 'queue') appUpdate.queue();
+      else if (action === 'unqueue') appUpdate.unqueue();
       else appUpdate.update();
     },
     askPermission: async (value) => {

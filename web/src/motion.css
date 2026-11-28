@@ -68,7 +68,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .pv-call, .rail-row, .t-tool, .t-thought, .t-older, .t-q-option, .img-nav, .jump-hit, .ns-folder, .rail-filter, .jump kbd, .tool kbd,
   .git-action, .git-file, .git-group, .jv-toggle, .jv-fold, .jv-more, .log-button, .activity-log li button, .running-sessions button, .working-count,
   .jump-dismiss, .zone-edit, .zone-remove, .zone-choice, .ms-all, .ms-models label, .acp-row, .t-activity, .t-q-pager button, .file-open, .file-remove,
-  .pv-placement, .pv-recovery button, .lk-row, .us-turn, .tn-source, .cp-round, .call-pill, .call-icon, .stage-icon, .update-app, .cs-title-btn, .cs-menu-item {
+  .pv-placement, .pv-recovery button, .lk-row, .us-turn, .tn-source, .cp-round, .call-pill, .call-icon, .stage-icon, .update-app, .cs-title-btn, .cs-menu-item, .up-row, .up-files summary {
     transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out),
       box-shadow var(--t-base) var(--ease-out), opacity var(--t-fast) var(--ease-out), scale var(--t-base) var(--ease-spring), translate var(--t-base) var(--ease-spring);
   }
@@ -206,7 +206,12 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   /* The corner's activity log and the top bar's running sessions are popovers: they open as menus
      do, from the control that opened them, and the log's entries follow one another in. */
   .activity-log:popover-open { transform-origin: top left; animation: menu-in 170ms var(--ease-snap); }
-  .running-sessions:popover-open, .update-panel:popover-open { transform-origin: top right; animation: menu-in 170ms var(--ease-snap); }
+  .running-sessions:popover-open, .update-panel:popover-open, .up-pop:popover-open { transform-origin: top right; animation: menu-in 170ms var(--ease-snap); }
+  /* The Update popover's changelog lines follow one another in, as the log's entries do; the
+     dot of its hold note breathes while sessions are still working on the app. */
+  .up-pop:popover-open .up-log li { animation: reveal var(--t-slow) var(--ease-snap) backwards; animation-delay: calc(min(var(--i, 0), 8) * var(--stagger-row)); }
+  .up-hold-title:not(.is-plain) i, .update-app[data-tone="waiting"] i { animation: breathe 1.4s ease-in-out infinite; }
+  .up-files summary::before { transition: rotate var(--t-fast) var(--ease-out); }
   /* The panel header's thread menu opens from its title, the "⋯" menu from the right. */
   .cs-menu:popover-open { transform-origin: top left; animation: menu-in 170ms var(--ease-snap); }
   .cs-menu.is-end:popover-open { transform-origin: top right; }
@@ -480,7 +485,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 /* ================================ 3. Quiet ================================ */
 /* Unreachable reader: nothing may look live (see app.css). */
 .app.is-stale .card::before, .app.is-stale .card::after,
-.app.is-stale .agent-orb::after { animation: none; }
+.app.is-stale .agent-orb::after, .app.is-stale .up-hold-title i { animation: none; }
 /* The idle globe's canvas stops turning by itself while .app is .is-stale (idleGlobe.ts watches it). */
 .app.is-stale .cr .cr-still { content: normal; visibility: visible; }
 .app.is-stale .cr :is(.cr-gaze, .cr-question) { display: none; }
