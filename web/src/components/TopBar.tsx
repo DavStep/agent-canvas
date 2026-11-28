@@ -6,7 +6,7 @@ import type { AccountsView } from '../../../shared/account.ts';
 import type { ZoneLayout } from '../../../shared/types.ts';
 import { Avatar } from '../profile/ProfilePage.tsx';
 import { IdleGlobe } from '../agent/IdleGlobe.tsx';
-import { NeedsChip, waitingState } from './NeedsYou.tsx';
+import { NeedsChip } from './NeedsYou.tsx';
 import type { SessionView } from '../../../shared/types.ts';
 import { JumpBox, type SearchHits, type ZoneGroup } from './JumpBox.tsx';
 import type { BoardItem } from '../../../shared/boardItems.ts';
@@ -71,11 +71,11 @@ export interface TopBarProps {
   onCancel?(): void;
 }
 
-/** The app's mark: the canvas agent's planet, ringed (agent/IdleGlobe.tsx), tinted by what waits
-    (amber when something needs the owner, purple when there is something to look at, green when all of it is done) and turning faster while
-    sessions work. The name lives in its label, not beside it. */
-function Planet({ state, working }: { state: 'needs' | 'look' | 'done' | null; working: boolean }) {
-  const kind = state ?? (working ? 'working' : 'idle');
+/** The app's mark: the canvas agent's planet, ringed (agent/IdleGlobe.tsx), always in the plain
+    ink (what waits is the need-you chip's to say, beside it) and turning faster while sessions
+    work. The name lives in its label, not beside it. */
+function Planet({ working }: { working: boolean }) {
+  const kind = working ? 'working' : 'idle';
   return (
     <span className="brand" role="img" aria-label="Agent canvas" title="Agent canvas" data-state={kind} data-testid="brand-planet">
       <span className="brand-planet"><IdleGlobe kind={kind} /></span>
@@ -268,10 +268,9 @@ export function TopBar(props: TopBarProps) {
   const { sessions, connected } = props;
   const total = sessions?.length ?? null;
   const working = sessions?.filter((s) => s.state === 'working').length ?? 0;
-  const state = sessions && connected ? waitingState(sessions) : null;
   return (
     <header className="topbar">
-      <Planet state={state} working={working > 0} />
+      <Planet working={working > 0} />
       {total !== null && (
         <div className="counts">
           <span>{total} {total === 1 ? 'session' : 'sessions'}</span>
