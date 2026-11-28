@@ -58,6 +58,8 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .card.is-selected { outline: 2px solid Highlight; outline-offset: 1px; }
 }
 
+.cr-gaze, .cr-question { display: none; }
+
 /* ================================ 2. Motion ================================ */
 @media (prefers-reduced-motion: no-preference) {
   [data-note-appearance="holographic"] :is(.board-note, .thread-note):hover::after {
@@ -130,8 +132,37 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   /* Only a card that is really gone exits: its copy fades where it stood. */
   .board > .card.is-leaving { position: absolute; z-index: 4; margin: 0; pointer-events: none; animation: card-out var(--t-exit) var(--ease-in) forwards; }
   .card.is-leaving::before, .card.is-leaving::after { animation: none; opacity: 0; }
-  /* A working mark's lit dots breathe; the card's state label still says it is working. */
-  .app:not(.is-stale) .cr[data-state="working"] .h { animation: breathe var(--t-dot-breathe) ease-in-out infinite; }
+  /* All cards of the same provider share the loop and the strip of poses used on hover. */
+  .cr[data-provider="codex"] { --portrait-loop: url('./creature/codex-idle.webp'); --portrait-gaze: url('./creature/codex-idle-gaze.webp'); }
+  .cr[data-provider="claude"] { --portrait-loop: url('./creature/claude-idle.webp'); --portrait-gaze: url('./creature/claude-idle-gaze.webp'); }
+  .cr[data-provider="orchestrator"] { --portrait-loop: url('./creature/orchestrator-idle.webp'); --portrait-gaze: url('./creature/orchestrator-idle-gaze.webp'); }
+  .cr[data-provider="codex"][data-state="working"] { --portrait-loop: url('./creature/codex-working.webp'); --portrait-gaze: url('./creature/codex-working-gaze.webp'); }
+  .cr[data-provider="claude"][data-state="working"] { --portrait-loop: url('./creature/claude-working.webp'); --portrait-gaze: url('./creature/claude-working-gaze.webp'); }
+  .cr[data-provider="orchestrator"][data-state="working"] { --portrait-loop: url('./creature/orchestrator-working.webp'); --portrait-gaze: url('./creature/orchestrator-working-gaze.webp'); }
+  .cr .cr-still { content: var(--portrait-loop); transition: visibility 0s var(--t-base); }
+  .cr .cr-gaze { display: block; z-index: 1; overflow: hidden; visibility: hidden;
+    transition: visibility 0s var(--t-base); }
+  .cr .cr-gaze::before { content: ""; display: block; width: 1300%; height: 100%;
+    background: var(--portrait-gaze) 0 0 / 100% 100% no-repeat;
+    transition: transform var(--t-base) steps(12, end); }
+  .cr[data-watching] .cr-gaze { visibility: visible; transition-delay: 0s; }
+  .cr[data-watching] .cr-gaze::before { transform: translateX(calc(-100% * 12 / 13)); }
+  .cr[data-watching] .cr-still { visibility: hidden; transition-delay: 0s; }
+  .cr .cr-attention { z-index: 2; }
+  .cr .cr-question {
+    display: block; position: absolute; left: 69%; top: -18%; width: 23%; height: 33%;
+    color: var(--foreground); pointer-events: none; opacity: 0;
+    transform-origin: 50% 100%; transform: translate(-42%, 55%) rotate(-16deg) scale(.3);
+    transition: opacity var(--t-fast) var(--ease-out), transform var(--t-base) var(--ease-out);
+  }
+  /* Follow the working head's leftward shift. Its canvas hides the start of the rise. */
+  .cr[data-state="working"] .cr-question { left: 59%; }
+  .cr[data-provider="orchestrator"] .cr-question { top: -14%; }
+  .cr[data-watching] .cr-question {
+    opacity: 1; transform: rotate(9deg);
+    transition: opacity var(--t-base) var(--ease-out) var(--gaze-dwell),
+      transform var(--t-enter) var(--ease-spring) var(--gaze-dwell);
+  }
   /* The line saying what a session is doing right now slides in each time it changes. */
   .run-step.is-current { animation: step-in var(--t-slow) var(--ease-snap); }
   .sub-state .tick { stroke-dasharray: 12; animation: draw 360ms var(--ease-out) backwards; }
@@ -429,6 +460,8 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 .app.is-stale .agent-orb::after,
 .app.is-stale .orb .spark { animation: none; }
 /* The idle globe's canvas stops turning by itself while .app is .is-stale (idleGlobe.ts watches it). */
+.app.is-stale .cr .cr-still { content: normal; visibility: visible; }
+.app.is-stale .cr :is(.cr-gaze, .cr-question) { display: none; }
 .app.is-stale .card.is-needs::before { opacity: 0.4; }
 .app.is-stale .t-tool .dot.working { animation: none; }
 .app.is-stale .git-ghosts > *, .app.is-stale .git-action.is-working { animation: none; }

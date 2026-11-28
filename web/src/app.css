@@ -200,7 +200,7 @@
 .brief-tag:hover, .brief-tag:focus-visible { border-color: var(--needs-edge); background: var(--needs-fill); }
 .brief-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px;
   color: var(--orb-warning); background: color-mix(in oklch, var(--orb-warning) 8%, var(--panel)); }
-.brief-icon > svg { width: 16px; height: 16px; }
+.brief-icon svg { width: 16px; height: 16px; }
 .brief-tag.is-done:hover, .brief-tag.is-done:focus-visible { border-color: var(--done-edge); background: var(--done-fill); }
 .brief-tag.is-done .brief-icon { color: var(--live); background: color-mix(in oklch, var(--live) 8%, var(--panel)); }
 .brief-tag.is-done .brief-lines b { color: var(--done-ink); }
@@ -389,21 +389,18 @@
 .sub-state .tick { fill: none; stroke: var(--live); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .subs-more { grid-column: 1 / -1; font: 400 11px/16px var(--font-mono); color: var(--muted); }
 
-/* Provider marks: round dots in three tones of the provider's colour (Creature.tsx). An idle mark
-   goes grey, except on the open card or row; the orchestrator keeps its colour. */
-.cr { flex: none; display: block; position: relative; overflow: visible;
-  --cr-tint: var(--cr-claude); --cr-hue: var(--cr-tint); }
-.cr[data-provider="codex"] { --cr-tint: var(--cr-codex); }
-.cr[data-provider="orchestrator"] { --cr-tint: var(--cr-orchestrator); }
-/* A configured ACP agent with the generic icon: Claude's mark in another colour. */
-.cr[data-variant="agent"] { --cr-tint: var(--cr-agent); }
-.cr.is-quiet:not([data-provider="orchestrator"]) { --cr-hue: var(--cr-idle); }
-:is(.card.is-selected > .card-head, .rail-row.is-selected) > .cr.is-quiet { --cr-hue: var(--cr-tint); }
-.cr svg { display: block;
-  --cr-light: color-mix(in oklch, var(--cr-hue) 62%, white);
-  --cr-shade: color-mix(in oklch, var(--cr-hue) 62%, black); }
-.cr.is-quiet svg { --cr-light: color-mix(in oklch, var(--cr-hue) 80%, var(--foreground)); }
-.cr .b { fill: var(--cr-hue); } .cr .h { fill: var(--cr-light); } .cr .s { fill: var(--cr-shade); }
+/* Provider portraits share the same footprint in every session state. */
+.cr { flex: none; display: block; position: relative; overflow: visible; }
+.cr-still { display: block; }
+.cr :is(.cr-still, .cr-gaze) { position: absolute; top: 0; left: -6%; width: 140%; height: 100%; pointer-events: none; }
+.cr[data-state="working"] :is(.cr-still, .cr-gaze) { left: -16%; }
+.cr.is-quiet :is(.cr-gaze, .cr-still) { filter: grayscale(1); opacity: .65; }
+:is(.card.is-selected > .card-head, .rail-row.is-selected) > .cr.is-quiet :is(.cr-gaze, .cr-still) { filter: none; opacity: 1; }
+/* A configured ACP agent with the generic icon: Claude's character in another colour. */
+.cr[data-variant="agent"] :is(.cr-gaze, .cr-still) { filter: hue-rotate(150deg) saturate(.8); }
+.cr[data-variant="agent"].is-quiet :is(.cr-gaze, .cr-still) { filter: grayscale(1); }
+:is(.card.is-selected > .card-head, .rail-row.is-selected) > .cr[data-variant="agent"].is-quiet :is(.cr-gaze, .cr-still) { filter: hue-rotate(150deg) saturate(.8); }
+.cr[data-provider="orchestrator"].is-quiet :is(.cr-gaze, .cr-still) { filter: saturate(.8); opacity: 1; }
 .cr-attention { position: absolute; top: 4%; right: 4%; width: max(3px, 12%); aspect-ratio: 1; border-radius: 50%; background: var(--orb-warning); }
 
 .bob { animation: bob 1.2s steps(1, end) infinite; }
