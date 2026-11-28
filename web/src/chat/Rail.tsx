@@ -80,7 +80,7 @@ export function Rail({ projectIds, sessions, layout, currentId, now, onOpen, onN
                 <button
                   key={s.id}
                   type="button"
-                  className={`rail-row${quiet ? ' is-idle' : ''}${g.key === 'needs' ? ' is-needs' : g.key === 'done' ? ' is-done' : g.key === 'interrupted' ? (s.interruption && limitReady(s.interruption, now) ? ' is-ready-continue' : ' is-interrupted') : ''}${s.id === currentId ? ' is-selected' : ''}`}
+                  className={`rail-row${quiet ? ' is-idle' : ''}${detail === 'answered' && isDone(s) ? ' is-answered' : g.key === 'needs' ? ' is-needs' : g.key === 'done' ? ' is-done' : g.key === 'interrupted' ? (s.interruption && limitReady(s.interruption, now) ? ' is-ready-continue' : ' is-interrupted') : ''}${s.id === currentId ? ' is-selected' : ''}`}
                   aria-current={s.id === currentId ? 'page' : undefined}
                   title={titleOf(s)}
                   onClick={() => onOpen(s.id)}

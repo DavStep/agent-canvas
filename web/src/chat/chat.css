@@ -86,6 +86,7 @@
 .rail-row .d span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .rail-row .d .age { margin-left: auto; flex: none; }
 .rail-row.is-needs .d .age { color: var(--foreground); }
+.rail-row.is-answered .d span:first-child { color: var(--answered-ink); }
 .rail-row.is-done .d span:first-child { color: var(--done-ink); }
 .rail-row.is-idle { padding-block: 5px; }
 .rail-row.is-idle .cr { margin-top: 0; align-self: center; }
@@ -132,6 +133,8 @@
 .t-done svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .t-done b { font-weight: 600; }
 /* A turn that did not finish: the owner's Stop is quiet; a cut-off one is red, with the card's "!" dot. */
+.t-done.is-answered { color: var(--answered-ink); }
+.t-done.is-answered::before, .t-done.is-answered::after { background: var(--answered-edge); }
 .t-done.is-delegated { color: var(--handoff-ink); }
 .t-done.is-delegated::before, .t-done.is-delegated::after { background: var(--handoff-edge); }
 /* Where a delegated turn's work went: a filled rounded chip per session, opening its chat. */
