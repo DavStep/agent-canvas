@@ -7,7 +7,9 @@
 /* A planet of square pixels in the foreground's ink, drawn on one canvas (idleGlobe.ts reads its
    colour and its pace, --t-globe-turn and --t-globe-working, from here). Monochrome in every state:
    the ring and the badge carry the state's colour. Under a call's globe it is hidden. */
-.agent-globe { position: absolute; inset: 0; display: block; width: 100%; height: 100%; color: var(--orb-ink); }
+/* Its rings' ink rides on text-decoration-color (a canvas draws no text), so idleGlobe.ts reads it
+   resolved to a plain colour. */
+.agent-globe { position: absolute; inset: 0; display: block; width: 100%; height: 100%; color: var(--orb-ink); text-decoration-color: var(--orb-ring-ink); }
 .agent-orb.is-on-call .agent-idle-globe { opacity: 0; }
 /* A ring around the orb, in the state's colour. At work it breathes out and fades (as the cards'
    live dot does); with reduced motion, and for the two waiting states, it stands still. */

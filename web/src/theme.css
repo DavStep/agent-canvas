@@ -20,6 +20,9 @@
   --orb-ink: var(--foreground); --orb-accent: var(--highlight); --orb-warning: oklch(0.80 0.16 75);
   /* Under the bare globe button's pixels, so it holds on the dotted canvas. */
   --orb-shade: oklch(0 0 0 / 55%);
+  /* The globe's rings: the ball's ink a touch cooler, so they read as their own body (idleGlobe.ts);
+     mixed from --orb-ink, so a tint of the ball's ink tints them too. */
+  --orb-ring-ink: color-mix(in oklch, var(--orb-ink) 80%, oklch(0.82 0.09 235));
   /* Canvas-only tokens, all derived so a light theme only has to restate the base set. */
   --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --ease-out: cubic-bezier(.22, .7, .25, 1);

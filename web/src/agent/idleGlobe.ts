@@ -101,9 +101,11 @@ export const LEVELS = 6;
 const RADIUS = 1 / (1 + AIR);
 
 /** How bright the rings' dots are at most (`gain` brightens them, with the voice in a call), and
-    their size: fine, so they read as particles. */
-const RING_INK = 1.3;
-const RING_DOT = 0.72;
+    their size: finer than the ball's, so they read as particles of their own. They are drawn in
+    their own ink, `--orb-ring-ink` (a touch cooler than the ball's, theme.css), which agent.css
+    hands over as the canvas's text-decoration-color, resolved. */
+const RING_INK = 1.7;
+const RING_DOT = 0.6;
 
 export interface PixelLevel {
   /** One of the LEVELS grey steps; 0 is not drawn. */
@@ -121,30 +123,42 @@ const NOTHING: PixelLevel = { level: 0, size: 0, air: false, ring: false };
     and how far out, on which half, and how lit. The far half is never in a cell the ball covers. */
 export interface RingCell { near: boolean; light: number; theta: number; r: number; cover: number; band: RingBand }
 
-/** One full orbit of the bright band's particles, in seconds; inner ones go round faster (as
-    Kepler has it), outer ones slower. */
-export const RING_ORBIT_SECONDS = 48;
-const RING_ORBIT_AT = 1.6;
-/** The share of a band's cells that twinkle, and how often one does. */
-const SPARKLE_SHARE = 0.07;
-const SPARKLE_RATE = 1.3;
-
-/** How far round the particles at `r` have gone after `time` seconds (radians). */
-export const orbitAngle = (r: number, time: number): number => (TAU / RING_ORBIT_SECONDS) * Math.pow(RING_ORBIT_AT / r, 1.5) * time;
+/** The rings orbit as their own body: against the ball's turn, and faster. Their bright band's
+    particles go round RING_SPEED times as fast as the ball turns (at rest or at work), the inner
+    ones a little faster and the outer slower (Kepler's way, softened, so every band stays 2 to 3
+    times the ball's pace). */
+export const RING_SPEED = 2.5;
+const RING_ORBIT_AT = 1.68;
+const KEPLER = 0.75;
+/** The share of a band's particles that are bright specks (they travel with the orbit, so the
+    motion shows), and how quickly they twinkle. */
+const SPECK_SHARE = 0.06;
+const SPECKS_ROUND = 48;
+const TWINKLE_RATE = 2.2;
 
 /**
- * How bright the rings are in a cell at `time` seconds, 0 to about 1.2: its band's ink, lit and
- * faded with depth, in clumps that orbit with the particles (so they drift round), fine ringlets,
- * and now and then a twinkle in a few cells (`seed`: the cell's own, 0 to 1). With reduced
- * motion `time` holds still, and so do the clumps and the twinkles.
+ * How far round the particles at `r` have gone (radians, counted the way the rings' angle grows,
+ * which is against the ball's turn: sphere3d.frameTheta) once the ball has turned `turn` radians.
  */
-export function ringValue(cell: RingCell, time: number, seed: number, gain = 1): number {
-  const phase = cell.theta - orbitAngle(cell.r, time);
+export const orbitAngle = (r: number, turn: number): number => RING_SPEED * Math.pow(RING_ORBIT_AT / r, KEPLER) * turn;
+
+const wrap = (a: number) => ((a % TAU) + TAU) % TAU;
+
+/**
+ * How bright the rings are in a cell once the ball has turned `turn` radians, 0 to about 1.6: its
+ * band's ink, lit and faded with depth, in clumps that orbit with the particles, fine ringlets,
+ * and bright specks riding the orbit, twinkling a little (`seed`: the cell's own, 0 to 1). With
+ * reduced motion `turn` holds still, and so does all of it.
+ */
+export function ringValue(cell: RingCell, turn: number, seed: number, gain = 1): number {
+  const phase = cell.theta - orbitAngle(cell.r, turn);
   const s = cell.band.inner * 7.3;
-  const clump = 0.8 + 0.2 * (0.5 * Math.sin(3 * phase + s) + 0.3 * Math.sin(7 * phase + 2.1 * s) + 0.2 * Math.sin(13 * phase + 0.7 * s));
+  const clump = 0.65 + 0.35 * (0.5 * Math.sin(3 * phase + s) + 0.3 * Math.sin(7 * phase + 2.1 * s) + 0.2 * Math.sin(13 * phase + 0.7 * s));
   const ringlet = 0.86 + 0.14 * Math.sin(cell.r * 53);
-  const twinkle = seed < SPARKLE_SHARE ? Math.pow(Math.max(0, Math.sin(time * SPARKLE_RATE + seed * 977)), 14) : 0;
-  return cell.cover * cell.band.ink * cell.light * clump * ringlet * RING_INK * gain * (1 + 1.3 * twinkle);
+  // A speck belongs to a slot of the orbit (and a lane across the band), so it moves with it.
+  const slot = Math.floor((wrap(phase) / TAU) * SPECKS_ROUND);
+  const speck = lattice(slot, Math.floor(cell.r * 14), 11) < SPECK_SHARE ? 0.75 + 0.25 * Math.sin(turn * TWINKLE_RATE + seed * 977) : 0;
+  return cell.cover * cell.band.ink * cell.light * clump * ringlet * RING_INK * gain * (1 + 1.1 * speck);
 }
 
 /**
@@ -162,7 +176,11 @@ export function pointLevel(x: number, y: number, angle: number, gain: number, di
     const level = Math.min(LEVELS, Math.round(ring!.value * LEVELS + dither * 0.5));
     return level > 0 ? { level, size: RING_DOT, air: false, ring: true } : null;
   };
-  const front = ring?.cell.near ? ringDot() : null;
+  // In front of the ball the near half has a crisp edge: a cell is the ring's or the ball's, by
+  // which covers most of it.
+  const onBall = sx * sx + sy * sy < 1;
+  const inFront = ring?.cell.near === true && (!onBall || ring.cell.cover >= 0.5);
+  const front = inFront ? ringDot() : null;
   if (front) return front;
   const hit = sphereAt(sx, sy, angle);
   if (hit) {
@@ -170,7 +188,7 @@ export function pointLevel(x: number, y: number, angle: number, gain: number, di
     const surface = 0.16 + 0.84 * land;
     // Behind the near half the ball shows dimmed, as through the ring's thin stuff; in the rings'
     // shadow, darker.
-    const veil = ring?.cell.near ? 1 - 0.55 * ring.cell.cover * ring.cell.band.opacity : 1;
+    const veil = inFront ? 1 - 0.55 * ring!.cell.band.opacity : 1;
     const value = surface * hit.shade * 1.08 * gain * veil * (bands ? ringShadow(hit.n, bands) : 1);
     // A square cannot squash, so it shrinks to the foreshortened dot's area.
     const shape = dotShape(sx, sy, { mu: hit.z });
@@ -291,6 +309,7 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
   let last = 0;
   let drawnAt = -Infinity;
   let ink = '#f1f1f1';
+  let ringInk = ink;
   let idleRate = turnRate(20);
   let workRate = turnRate(8);
   let device = 0;
@@ -299,12 +318,14 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
   let level = 0;
   let shown = 0;
   let ringMap: { map: Map<number, RingCell>; list: { key: number; row: number; col: number; cell: RingCell; seed: number }[] } | null = null;
-  /** How long the rings' particles have been orbiting (s); held still with reduced motion. */
-  let ringTime = 0;
+  /** How far the ball has turned since it was mounted (radians, never wrapped): the rings'
+      particles orbit against it, faster (orbitAngle). Held still with reduced motion. */
+  let ringTurn = 0;
 
   const readStyle = () => {
     const css = getComputedStyle(canvas);
     ink = css.color || ink;
+    ringInk = css.textDecorationColor || ink;
     idleRate = turnRate(cssSeconds(css.getPropertyValue('--t-globe-turn'), 20));
     workRate = turnRate(cssSeconds(css.getPropertyValue('--t-globe-working'), 8));
   };
@@ -336,33 +357,37 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     ctx.fillStyle = ink;
     // One path per grey step: a handful of fills a frame, not one per pixel.
     const paths: Path2D[] = [];
-    const put = (row: number, col: number, level: number, size: number) => {
+    const ringPaths: Path2D[] = [];
+    const put = (row: number, col: number, level: number, size: number, isRing: boolean) => {
       // Whole device pixels: a square shrinks a pixel at a time toward the rim.
       const side = Math.max(1, Math.round(dot * size));
       const inset = Math.floor((pitch - side) / 2);
-      (paths[level] ??= new Path2D()).rect(offset + col * pitch + inset, offset + row * pitch + inset, side, side);
+      const into = isRing ? ringPaths : paths;
+      (into[level] ??= new Path2D()).rect(offset + col * pitch + inset, offset + row * pitch + inset, side, side);
     };
     const ringOf = (key: number, row: number, col: number) => {
       const cell = ringMap?.map.get(key);
-      return cell ? { cell, value: ringValue(cell, ringTime, lattice(col, row, 7), ringGain) } : null;
+      return cell ? { cell, value: ringValue(cell, ringTurn, lattice(col, row, 7), ringGain) } : null;
     };
     for (let row = lo; row <= hi; row++) {
       const cy = device / 2 - (offset + (row + 0.5) * pitch);
       for (let col = lo; col <= hi; col++) {
         const cx = offset + (col + 0.5) * pitch - device / 2;
-        const { level, size } = pointLevel(cx / half, cy / half, angle, gain, BAYER[(row & 3) * 4 + (col & 3)]!, ringOf(row * cells + col, row, col), planetCells >= 20, bands);
-        if (level > 0) put(row, col, level, size);
+        const { level, size, ring: isRing } = pointLevel(cx / half, cy / half, angle, gain, BAYER[(row & 3) * 4 + (col & 3)]!, ringOf(row * cells + col, row, col), planetCells >= 20, bands);
+        if (level > 0) put(row, col, level, size, isRing);
       }
     }
     // The rings out past the ball's box.
     if (ringMap) {
       for (const { row, col, cell, seed } of ringMap.list) {
         if (row >= lo && row <= hi && col >= lo && col <= hi) continue;
-        const level = Math.min(LEVELS, Math.round(ringValue(cell, ringTime, seed, ringGain) * LEVELS + BAYER[(row & 3) * 4 + (col & 3)]! * 0.5));
-        if (level > 0) put(row, col, level, RING_DOT);
+        const level = Math.min(LEVELS, Math.round(ringValue(cell, ringTurn, seed, ringGain) * LEVELS + BAYER[(row & 3) * 4 + (col & 3)]! * 0.5));
+        if (level > 0) put(row, col, level, RING_DOT, true);
       }
     }
     paths.forEach((path, level) => { ctx!.globalAlpha = level / LEVELS; ctx!.fill(path); });
+    ctx.fillStyle = ringInk;
+    ringPaths.forEach((path, level) => { ctx!.globalAlpha = level / LEVELS; ctx!.fill(path); });
     ctx.globalAlpha = 1;
   };
 
@@ -373,10 +398,11 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     const dt = Math.min(0.1, (now - (last || now)) / 1000);
     last = now;
     energy += ((kind === 'working' ? 1 : 0) - energy) * Math.min(1, (dt * 1000) / ENERGY_MS);
-    angle = (angle + dt * (idleRate + (workRate - idleRate) * energy)) % TAU;
+    const spin = dt * (idleRate + (workRate - idleRate) * energy);
+    angle = (angle + spin) % TAU;
+    ringTurn += spin;
     breath = (breath + dt / BREATH_SECONDS) % 1;
     shown += (level - shown) * Math.min(1, dt / 0.25);
-    ringTime += dt;
     if (frameDue(now, drawnAt, FPS)) { drawnAt = now; draw(); }
   };
 

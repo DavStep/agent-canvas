@@ -103,17 +103,20 @@ export function atmosphere(sx: number, sy: number): number {
     light it stops (its shadow on the ball). */
 export interface RingBand { inner: number; outer: number; ink: number; opacity: number }
 /** The rings as Saturn's go: a faint inner band (C), the bright broad one (B), the Cassini gap,
-    and the outer one (A). */
+    and the outer one (A). The innermost stands well clear of the ball (RING_CLEARANCE), so a dark
+    gap shows between the ball's rim and the rings: they read as their own body, not painted on. */
 export const RING_BANDS: readonly RingBand[] = [
-  { inner: 1.3, outer: 1.45, ink: 0.4, opacity: 0.25 },
-  { inner: 1.48, outer: 1.78, ink: 1, opacity: 0.8 },
-  { inner: 1.9, outer: 2.08, ink: 0.72, opacity: 0.55 },
+  { inner: 1.42, outer: 1.52, ink: 0.45, opacity: 0.25 },
+  { inner: 1.56, outer: 1.8, ink: 1, opacity: 0.8 },
+  { inner: 1.92, outer: 2.08, ink: 0.72, opacity: 0.55 },
 ];
 /** For a small globe: the bright band and the outer one, a wider gap between, so both read. */
 export const SMALL_RING_BANDS: readonly RingBand[] = [
-  { inner: 1.42, outer: 1.74, ink: 1, opacity: 0.8 },
+  { inner: 1.5, outer: 1.76, ink: 1, opacity: 0.8 },
   { inner: 1.9, outer: 2.08, ink: 0.75, opacity: 0.55 },
 ];
+/** The dark gap between the ball's rim and the rings' inner edge, in radii of the ball. */
+export const RING_CLEARANCE = Math.min(RING_BANDS[0]!.inner, SMALL_RING_BANDS[0]!.inner) - 1;
 export const RING_OUTER = RING_BANDS[RING_BANDS.length - 1]!.outer;
 
 /** The band at `r` radii, or null in a gap or beyond. */
@@ -124,6 +127,14 @@ export const bandAt = (r: number, bands: readonly RingBand[] = RING_BANDS): Ring
     rim at 1 on the screen, so what covers what still agrees. */
 const RING_CAMERA = 9;
 const RING_TAN = 1 / Math.sqrt(RING_CAMERA * RING_CAMERA - 1);
+
+/** How far round the axis a view-space direction is, in the frame the rings are drawn in (the
+    roll and the lean undone, the ball's turn not applied), radians. The ball's surface turns
+    toward smaller angles here (bodyPoint), the rings' particles toward larger (idleGlobe.ts). */
+export function frameTheta(v: readonly number[], tilt = TILT, roll = ROLL): number {
+  const q = rollZ(v, -roll);
+  return Math.atan2(-q[1] * Math.sin(tilt) + q[2] * Math.cos(tilt), q[0]);
+}
 
 /** The rings' plane's normal (the axis) in view space. */
 const ringAxis = (tilt: number, roll: number): Vec3 => rollZ([0, Math.cos(tilt), Math.sin(tilt)], roll);
@@ -156,10 +167,7 @@ function sight(p: Vec3, t: number, d: Vec3, tilt: number, roll: number): RingSig
   const disc = b * b - (RING_CAMERA * RING_CAMERA - 1);
   const hidden = disc >= 0 && -b - Math.sqrt(disc) < t;
   const r = Math.hypot(...p);
-  // How far round, in the ball's own frame.
-  const q = rollZ(p, -roll);
-  const ct = Math.cos(tilt), st = Math.sin(tilt);
-  const theta = Math.atan2(-q[1] * st + q[2] * ct, q[0]);
+  const theta = frameTheta(p, tilt, roll);
   const depth = 0.5 + 0.5 * (p[2] / r);
   const side = Math.max(0, (p[0] * LIGHT[0] + p[1] * LIGHT[1] + p[2] * LIGHT[2]) / r);
   const light = Math.min(1, (0.22 + 0.78 * depth) * (0.45 + 0.55 * side)) * (inBallShadow(p) ? 0.25 : 1);

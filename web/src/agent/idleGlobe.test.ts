@@ -1,7 +1,8 @@
 // The idle globe's arithmetic: its pixel grid stays on whole device pixels, the far side is never
 // drawn, the rim is dimmer than the middle, the land moves as it turns, and the frame cap.
 import { describe, expect, it } from 'vitest';
-import { cellLevel, cssSeconds, frameDue, globeCells, landAt, LEVELS, pointLevel, bandsFor, orbitAngle, RING_ORBIT_SECONDS, RING_SPAN, ringCells, ringGrid, ringValue, sphereAt, turnRate, valueNoise } from './idleGlobe.ts';
+import { cellLevel, cssSeconds, frameDue, globeCells, landAt, LEVELS, pointLevel, bandsFor, orbitAngle, RING_SPAN, RING_SPEED, ringCells, ringGrid, ringValue, sphereAt, turnRate, valueNoise } from './idleGlobe.ts';
+import { bodyPoint, frameTheta, project, RING_BANDS, RING_CLEARANCE, ringPoint, SMALL_RING_BANDS } from './sphere3d.ts';
 
 describe('globeCells', () => {
   it('keeps every square on whole device pixels, centred, at any pixel ratio', () => {
@@ -212,7 +213,7 @@ describe('the rings (ringCells, ringValue, pointLevel, ringGrid)', () => {
     const overBall = all.filter((c) => Math.hypot(c.x, c.y) < 0.8);
     expect(overBall.length).toBeGreaterThan(0);
     for (const c of overBall) expect(c.near).toBe(true);
-    const front = overBall[0]!;
+    const front = overBall.find((c) => c.cover >= 0.5)!;
     const drawn = pointLevel(front.x, front.y, 1, 1, 0, { cell: front, value: 0.7 });
     expect(drawn.ring).toBe(true);
     expect(drawn.size).toBeLessThan(1);
@@ -237,21 +238,71 @@ describe('the rings (ringCells, ringValue, pointLevel, ringGrid)', () => {
     expect(darker).toBe(true);
   });
 
-  it('drift: their particles orbit, inner ones faster, and a few twinkle; held still, they hold still', () => {
+  it('orbit as their own body: against the ball\'s turn, 2 to 3 times as fast, inner bands faster', () => {
+    // The ball's surface: a feature fixed on it sits at the frame angle its body angle less the
+    // turn, so as the ball turns it moves to smaller angles round the axis.
+    for (const [x, y] of [[0.1, -0.3], [-0.4, 0.2], [0.5, 0.5]] as const) {
+      const n = project(x, y)!.n;
+      for (const turn of [0.3, 1.2]) {
+        const p = bodyPoint(n, turn);
+        const diff = Math.atan2(p[2], p[0]) - frameTheta(n);
+        expect(Math.cos(diff - turn)).toBeCloseTo(1, 6);
+      }
+    }
+    // The rings' particles: a clump keeps its phase (theta less orbitAngle), so as the ball turns
+    // it moves to larger angles: the other way.
+    for (const band of [...RING_BANDS, ...SMALL_RING_BANDS]) {
+      for (const r of [band.inner, band.outer]) {
+        const pace = orbitAngle(r, 1);
+        expect(pace).toBeGreaterThan(2);
+        expect(pace).toBeLessThan(3);
+      }
+    }
+    expect(orbitAngle(1.5, 1)).toBeGreaterThan(orbitAngle(2, 1));
+    expect(RING_SPEED).toBeGreaterThanOrEqual(2);
+    expect(RING_SPEED).toBeLessThanOrEqual(3);
+    // On the screen: across the near side, the rings run one way and the face of the ball the other.
+    const ringStep = ringPoint(Math.PI / 2 + 0.01, 1.68).sx - ringPoint(Math.PI / 2, 1.68).sx;
+    const face = project(0, -0.2)!.n;
+    const theta = frameTheta(face);
+    const surfaceStep = Math.cos(theta - 0.01) - Math.cos(theta);
+    expect(Math.sign(ringStep)).toBe(-Math.sign(surfaceStep));
+  });
+
+  it('drift and sparkle with the turn, and hold still when it does (reduced motion)', () => {
     const { all } = at(264 * 2, 2);
     const cell = all.find((c) => c.near && c.cover === 1)!;
     expect(cell).toBeDefined();
-    const values = [0, 2, 4, 6].map((t) => ringValue(cell, t, 0.5));
+    const values = [0, 0.4, 0.8, 1.2].map((t) => ringValue(cell, t, 0.5));
     expect(new Set(values.map((v) => v.toFixed(4))).size).toBeGreaterThan(1);
-    // Reduced motion holds the time still: the same value every frame.
-    expect(ringValue(cell, 0, 0.5)).toBe(ringValue(cell, 0, 0.5));
-    expect(orbitAngle(1.4, 10)).toBeGreaterThan(orbitAngle(2, 10));
-    expect(orbitAngle(1.6, RING_ORBIT_SECONDS)).toBeCloseTo(Math.PI * 2);
-    // A twinkling cell is brighter at its peak than a steady one; most cells never twinkle.
-    const peak = Math.max(...Array.from({ length: 400 }, (_, k) => ringValue(cell, k * 0.05, 0.01) / ringValue(cell, k * 0.05, 0.9)));
-    expect(peak).toBeGreaterThan(1.5);
+    expect(ringValue(cell, 0.7, 0.5)).toBe(ringValue(cell, 0.7, 0.5));
+    // Bright specks ride the orbit: over a turn, a cell sees one pass now and then.
+    const seen = Array.from({ length: 400 }, (_, k) => ringValue(cell, k * 0.02, 0.5));
+    expect(Math.max(...seen) / Math.min(...seen)).toBeGreaterThan(1.8);
     // The voice brightens them.
     expect(ringValue(cell, 1, 0.5, 1.7)).toBeGreaterThan(ringValue(cell, 1, 0.5, 1));
+  });
+
+  it('stand clear of the ball, with a dark gap at its sides, and have a crisp edge in front of it', () => {
+    for (const [planet, ratio] of [[64 * 2, 2], [264 * 2, 2]] as const) {
+      const { all } = at(planet, ratio);
+      // Out along the long axis, just past the rim: nothing for a good stretch.
+      const dir = [Math.cos(0.44), Math.sin(0.44)];
+      for (const sign of [1, -1]) {
+        for (let d = 1.0; d <= 1.25; d += 0.05) {
+          const near = all.some((c) => Math.hypot(c.x - sign * dir[0]! * d, c.y - sign * dir[1]! * d) < 0.05 && Math.hypot(c.x, c.y) > 0.95);
+          expect(near).toBe(false);
+        }
+      }
+    }
+    expect(RING_CLEARANCE).toBeGreaterThanOrEqual(0.4);
+    // In front of the ball, a cell is the ring's only when the ring covers most of it.
+    const band = RING_BANDS[1]!;
+    const cell = (cover: number) => ({ near: true, light: 0.8, theta: 1.5, r: 1.7, cover, band });
+    expect(pointLevel(0.1, -0.5, 1, 1, 0, { cell: cell(0.3), value: 0.3 }).ring).toBe(false);
+    expect(pointLevel(0.1, -0.5, 1, 1, 0, { cell: cell(0.8), value: 0.8 }).ring).toBe(true);
+    // Their dots are finer than the ball's.
+    expect(pointLevel(0.1, -0.5, 1, 1, 0, { cell: cell(0.8), value: 0.8 }).size).toBeLessThan(pointLevel(0, 0, 1, 1, 0, null).size);
   });
 
   it('keeps the ball\'s pixels as they were, the canvas wider to hold the rings', () => {
