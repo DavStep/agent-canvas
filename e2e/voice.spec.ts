@@ -36,7 +36,8 @@ test('a scripted call glides to the session it names, lights it, and pins and cl
     await expect(page.locator('.board [data-card-id]').first()).not.toBeInViewport();
     const before = await boardTransform(page);
 
-    await page.evaluate(() => window.agentCanvasVoice!.preview(true));
+    // At speaking pace: each step stays up for seconds, so a slow screenshot cannot miss one.
+    await page.evaluate(() => window.agentCanvasVoice!.preview());
 
     // The call opens the agent's panel with its layer, and the globe button wears the call.
     const layer = page.getByTestId('call-layer');
@@ -46,7 +47,7 @@ test('a scripted call glides to the session it names, lights it, and pins and cl
     await expect(layer.getByText('Preview, no microphone')).toBeVisible();
 
     // "What needs me right now?": the light lands on the needs-you card, and the view travels there.
-    await expect.poll(() => litRule(page), { timeout: 10_000 }).toMatch(/data-card-id=/);
+    await expect.poll(() => litRule(page), { timeout: 20_000 }).toMatch(/data-card-id=/);
     const rule = (await litRule(page))!;
     const id = /data-card-id="([^"]+)"/.exec(rule)![1]!.replace(/\\/g, '');
     const card = page.locator(`.board [data-card-id="${id}"]`);
@@ -62,18 +63,18 @@ test('a scripted call glides to the session it names, lights it, and pins and cl
     // The session goes up on the stage, and "Pin that" pins it.
     const stage = page.getByTestId('voice-stage');
     const sessionCard = stage.locator(`[data-stage-card^="session-"]`);
-    await expect(sessionCard).toBeVisible({ timeout: 10_000 });
-    await expect(sessionCard).toHaveClass(/is-pinned/, { timeout: 10_000 });
+    await expect(sessionCard).toBeVisible({ timeout: 20_000 });
+    await expect(sessionCard).toHaveClass(/is-pinned/, { timeout: 20_000 });
     await page.screenshot({ path: 'e2e/shots/voice-call.png' });
 
     // Usage joins it; "Clear the stage" takes it off and keeps the pinned card.
-    await expect(stage.locator('[data-stage-card="usage"]')).toBeVisible({ timeout: 10_000 });
+    await expect(stage.locator('[data-stage-card="usage"]')).toBeVisible({ timeout: 20_000 });
     await page.screenshot({ path: 'e2e/shots/voice-stage.png' });
-    await expect(stage.locator('[data-stage-card="usage"]')).toHaveCount(0, { timeout: 10_000 });
+    await expect(stage.locator('[data-stage-card="usage"]')).toHaveCount(0, { timeout: 20_000 });
     await expect(sessionCard).toBeVisible();
 
     // "Clear everything": the stage and the light are gone.
-    await expect(stage).toHaveCount(0, { timeout: 10_000 });
+    await expect(stage).toHaveCount(0, { timeout: 20_000 });
     await expect.poll(() => litRule(page)).toBeNull();
 
     // Mute, then Esc hangs up; the globe button is the agent's orb again.
