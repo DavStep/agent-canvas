@@ -546,18 +546,48 @@ dialog.img-viewer::backdrop { background: oklch(0 0 0 / 78%); }
   width: clamp(380px, var(--panel-w), 100vw - 344px);
   display: flex; flex-direction: column;
   background: var(--background); border: 1px solid var(--card-border); border-radius: var(--radius-card); box-shadow: var(--card-shadow); }
-/* Title and Close · Full screen; under them the meta line and the actions. */
-.is-panel .cs-bar { flex: none; grid-column: auto; grid-template-columns: minmax(0, 1fr); row-gap: 2px;
-  padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--border); }
+/* One quiet row, as the reference video's panel: the title (with ⌄ when it opens the threads) on
+   the left, small icon buttons on the right; no second line and no rule under it (PanelHeader.tsx). */
+.is-panel .cs-bar { flex: none; grid-column: auto; grid-template-columns: minmax(0, 1fr); padding: 10px 10px 6px 18px; }
 .desktop .is-panel .cs-bar { -webkit-app-region: no-drag; user-select: auto; }
-.cs-panel-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
-.is-panel .cs-heading { padding: 0; }
-/* The title takes a second line before it is cut (the header's icons leave a narrow panel little room). */
-.is-panel .cs-heading h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-width: none; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
-.is-panel .cs-meta { white-space: nowrap; }
-.cs-window { justify-self: end; display: flex; align-items: center; gap: 2px; }
+.cs-panel-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 32px; }
+.is-panel .cs-heading { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0; }
+.is-panel .cs-heading h1 { min-width: 0; max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 600 15px/22px var(--font-sans); letter-spacing: -0.01em; }
+.is-panel .cs-heading h1:has(> .cs-title-btn) { display: flex; overflow: visible; margin-left: -6px; }
+.cs-title-btn { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; padding: 2px 6px; border: 0; border-radius: var(--radius-control);
+  background: none; color: inherit; font: inherit; letter-spacing: inherit; }
+.cs-title-btn:hover, .cs-title-btn:has(+ :popover-open), .cs-title-btn[aria-expanded="true"] { background: var(--row-hover); }
+.cs-title-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.cs-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-title-btn .cs-chevron { flex: none; color: var(--muted); }
+.cs-window { justify-self: end; display: flex; align-items: center; gap: 4px; }
+.is-panel .cs-window .cs-icon { width: 28px; height: 28px; color: var(--muted); }
+.is-panel .cs-window .cs-icon:hover { color: var(--foreground); }
+.cs-icon svg.i.is-filled { fill: currentColor; stroke: none; }
 .is-panel .cs-actions { margin: 0 -2px 0 0; }
 .is-panel .cs-act { height: 24px; padding: 0 8px; }
+
+/* The header's menus: the agent's threads under the title, a chat's other actions under "…". */
+.cs-menu { position: fixed; inset: auto; margin: 0; min-width: 220px; max-width: min(340px, calc(100vw - 24px)); max-height: min(420px, calc(100vh - 80px)); overflow-y: auto;
+  padding: 4px; border: 1px solid var(--card-border); border-radius: 10px; background: var(--panel); color: var(--foreground); box-shadow: var(--lift-shadow);
+  top: calc(anchor(bottom) + 6px); position-try-fallbacks: flip-block; }
+.cs-menu.is-start { left: anchor(left); }
+.cs-menu.is-end { right: anchor(right); }
+.cs-menu-label { padding: 6px 10px 4px; font: 500 11px/16px var(--font-sans); color: var(--muted); }
+.cs-menu-list { list-style: none; display: flex; flex-direction: column; gap: 1px; }
+.cs-menu-item { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 30px; padding: 4px 10px; border: 0; border-radius: 6px;
+  background: none; color: var(--foreground); font: 400 13px/18px var(--font-sans); text-align: left; text-decoration: none; }
+.cs-menu-item:is(button, a):hover { background: var(--row-hover); }
+.cs-menu-item:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.cs-menu-item.is-current { background: color-mix(in oklch, var(--foreground) 9%, var(--panel)); }
+.cs-menu-item .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-menu-item .when { flex: none; font: 400 11px/16px var(--font-mono); color: var(--muted); }
+.cs-menu-item svg.i { flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; color: var(--muted); }
+.cs-menu-empty { padding: 6px 10px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.cs-menu-list + .cs-menu-item, .cs-menu-foot { margin-top: 4px; }
+.cs-menu-foot.cs-meta { display: block; padding: 8px 10px 6px; white-space: normal; overflow-wrap: anywhere; border-top: 1px solid var(--border); }
+.cs-menu-foot.cs-meta:first-child { border-top: 0; margin-top: 0; padding-top: 6px; }
 .is-panel .desk { flex: 1; margin: 0; border: 0; border-radius: 0 0 var(--radius-card) var(--radius-card); background: transparent; }
 .is-panel .thread { padding: 20px 20px 16px; }
 .is-panel .composer-wrap { padding: 0 12px 12px; }

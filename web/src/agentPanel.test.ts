@@ -166,8 +166,11 @@ describe('the canvas agent', () => {
     const panel = q('.chat-screen')!;
     expect(panel.classList.contains('is-panel')).toBe(true);
     expect(panel.getAttribute('role')).toBe('complementary');
-    expect(panel.querySelector('.cs-heading h1')?.textContent).toBe('Canvas agent');
-    expect(panel.querySelector('.cs-meta')?.textContent).toBe('Claude Code login');
+    // One quiet row: "New thread ⌄" until the first message names it; the connection sits in its menu.
+    expect(panel.querySelector('.cs-heading h1')?.textContent).toBe('New thread');
+    expect(panel.querySelector('.cs-heading .agent-orb')).toBeNull();
+    expect(panel.querySelector('.cs-menu .cs-meta')?.textContent).toBe('Claude Code login');
+    expect(['New thread', 'Widen the panel', 'Minimise', 'Close chat'].every((name) => q(`.cs-window button[aria-label="${name}"]`))).toBe(true);
     expect(q('[data-testid="agent-start"] .agent-lead')?.textContent).toMatch(/whole canvas/);
     expect(chips().length).toBeGreaterThanOrEqual(3);
     // A project session's things are not here: no full screen, no resume command, no pickers.
@@ -197,9 +200,9 @@ describe('the canvas agent', () => {
     expect(openChat).toHaveBeenCalledWith('agent-1');
     const panel = q('.chat-screen')!;
     expect(panel.querySelector('.thread')?.textContent).toContain('Hello from agent-1');
-    // Titled as the agent whatever the session calls itself; no folder, provider or owner word.
-    expect(panel.querySelector('.cs-heading h1')?.textContent).toBe('Canvas agent');
-    expect(panel.querySelector('.cs-meta')?.textContent).toBe('Claude Code login');
+    // Titled by the thread (its first message names it); no folder, provider or owner word.
+    expect(panel.querySelector('.cs-heading h1')?.textContent).toBe('Some generated title');
+    expect(panel.querySelector('.cs-menu .cs-meta')?.textContent).toBe('Claude Code login');
     expect(q('button[aria-label="Full screen"]')).toBeNull();
     expect(panel.textContent).not.toContain('Copy resume command');
     await type('and then?');
@@ -208,14 +211,17 @@ describe('the canvas agent', () => {
     expect(startAgent).toHaveBeenCalledTimes(1);
   });
 
-  it('"New conversation" returns to the empty state, whose send starts another; "Back to conversation" undoes it', async () => {
-    first = { ...BASE, agent: session({ id: 'agent-0', state: 'idle' }) };
+  it('+ opens a new thread, whose send starts another; the thread menu goes back to an earlier one', async () => {
+    first = { ...BASE, agent: session({ id: 'agent-0', state: 'idle' }), agentThreads: [{ id: 'agent-0', name: 'Can you show me the bills in draft', startedAt: 1, lastAt: 2 }] };
     await render();
     await click(orb());
     expect(openChat).toHaveBeenCalledWith('agent-0');
     await click(q('[data-testid="agent-new"]'));
     expect(q('[data-testid="agent-start"]')).not.toBeNull();
-    await click(q('[data-testid="agent-resume"]'));
+    expect(q('.cs-heading h1')?.textContent).toBe('New thread');
+    const earlier = q<HTMLButtonElement>('[data-testid="agent-threads"] [data-testid="agent-thread"]')!;
+    expect(earlier.textContent).toContain('Show bills in draft');
+    await click(earlier);
     expect(q('.thread')?.textContent).toContain('Hello from agent-0');
     await click(q('[data-testid="agent-new"]'));
     await type('start over');
@@ -228,7 +234,9 @@ describe('the canvas agent', () => {
     info = { connection: 'claude-login', available: false, reason: 'Claude Code is signed out on this Mac. Run claude, then /login.' };
     await render();
     await click(orb());
-    expect(q('[data-testid="agent-unavailable"]')?.textContent).toBe(info.reason);
+    expect(q('[data-testid="agent-unavailable"] span')?.textContent).toBe(info.reason);
+    // The notice is where a login is offered, not the header.
+    expect(q('[data-testid="agent-unavailable"] button')?.textContent).toBe('Log in');
     expect(q('[data-testid="agent-unavailable"]')?.getAttribute('role')).toBe('alert');
     expect(field().disabled).toBe(true);
     expect(q<HTMLButtonElement>('button[aria-label="Send"]')?.disabled).toBe(true);

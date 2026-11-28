@@ -4,13 +4,17 @@ import { Creature } from '../creature/Creature.tsx';
 // the message field, and the chat's own composer, whose send starts the agent's session.
 import { useState, type CSSProperties } from 'react';
 import type { ImageRef } from '../../../shared/chat.ts';
-import { MetaLine, PanelHeader } from '../chat/ChatScreen.tsx';
+import { PANEL_SPARE } from '../chat/ChatScreen.tsx';
+import { MetaLine, PanelHeader } from '../chat/PanelHeader.tsx';
 import { Composer } from '../chat/Composer.tsx';
 import { PanelEdge } from '../chat/PanelEdge.tsx';
-import { AGENT_LEAD, AGENT_PROMPTS, AGENT_TITLE, agentBlocked, agentMeta, type AgentInfo } from './agent.ts';
+import { AGENT_LEAD, AGENT_PROMPTS, agentBlocked, agentMeta, type AgentInfo } from './agent.ts';
+import { AgentThreads } from './AgentThreads.tsx';
+import { NEW_THREAD } from './threadTitle.ts';
+import type { AgentThread } from '../../../shared/types.ts';
+import { useCallApi, useCallState } from '../voice/useCall.tsx';
 import type { ZoneLayout } from '../../../shared/types.ts';
 import { zoneHue } from '../components/ZoneMark.tsx';
-import { AgentOrb } from './AgentOrb.tsx';
 import { AGENT_PLACEHOLDER, CallLayer, MicButton } from '../voice/CallLayer.tsx';
 
 const nothing = (): Promise<void> => Promise.resolve();
@@ -21,8 +25,12 @@ export interface AgentStartProps {
   project?: ZoneLayout;
   /** Sends the first message: starts the agent's session, and the panel moves to its chat. */
   onStart(text: string, images: ImageRef[]): Promise<void>;
-  /** Back to the conversation there already is, when "New conversation" left one behind. */
-  onResume?: () => void;
+  /** The agent's threads, for the title's menu; picking one opens it. */
+  threads?: readonly AgentThread[];
+  onPickThread?(id: string): void;
+  now?: number;
+  /** Opens where the agent's account is signed in (Settings), for the notice when it cannot run. */
+  onLogIn?(): void;
   onClose(): void;
   panelWidth: number | null;
   onPanelResize(width: number | null, done: boolean): void;
@@ -30,21 +38,32 @@ export interface AgentStartProps {
   closing?: boolean;
 }
 
-export function AgentStart({ info, project, onStart, onResume, onClose, panelWidth, onPanelResize, closing }: AgentStartProps) {
+export function AgentStart({ info, project, onStart, threads, onPickThread, now, onLogIn, onClose, panelWidth, onPanelResize, closing }: AgentStartProps) {
   const [fill, setFill] = useState<{ text: string } | null>(null);
   const blocked = agentBlocked(info);
+  const callApi = useCallApi();
+  const call = useCallState();
+  const widest = window.innerWidth - PANEL_SPARE;
+  const wide = panelWidth !== null && panelWidth >= widest - 2;
   return (
     <div className={`chat-screen is-panel is-agent${closing ? ' is-closing' : ''}`} style={project ? { '--zone-hue': zoneHue(project) } as CSSProperties : undefined} aria-label="Chat panel" role="complementary" inert={closing} aria-hidden={closing || undefined}>
       <PanelHeader
-        title={project ? 'Project orchestrator' : AGENT_TITLE}
-        mark={project ? <Creature provider="orchestrator" state="idle" size={24} /> : <AgentOrb kind="idle" size={18} />}
-        meta={<MetaLine parts={project ? [project.name] : agentMeta(info)} />}
-        actions={onResume && (
-          <div className="cs-actions">
-            <button type="button" className="cs-act" data-testid="agent-resume" onClick={onResume}>Back to conversation</button>
-          </div>
-        )}
-        onClose={onClose}
+        title={project ? 'Project orchestrator' : NEW_THREAD}
+        mark={project ? <Creature provider="orchestrator" state="idle" size={24} /> : undefined}
+        titleMenu={project ? undefined : {
+          label: 'Threads',
+          content: <AgentThreads threads={threads ?? []} current={null} connection={agentMeta(info)} now={now ?? Date.now()} onPick={(id) => onPickThread?.(id)} />,
+        }}
+        more={project ? <p className="cs-menu-foot cs-meta"><MetaLine parts={[project.name]} /></p> : undefined}
+        onNew={project ? undefined : {
+          label: 'New thread', testId: 'agent-new',
+          // This is a new thread already: the message field is where it starts.
+          run: () => document.querySelector<HTMLTextAreaElement>('.chat-screen.is-agent .cp-field')?.focus(),
+        }}
+        expand={{ label: wide ? 'Narrow the panel' : 'Widen the panel', pressed: wide, collapse: wide, run: () => onPanelResize(wide ? null : widest, true) }}
+        onMinimise={project ? undefined : onClose}
+        onClose={!project && call.on ? () => { callApi?.hangUp(null); onClose(); } : onClose}
+        closeLabel={!project && call.on ? 'End the call and close' : undefined}
       />
       <section className="desk" aria-label="Chat">
         <div className="agent-start" data-testid="agent-start">
@@ -57,7 +76,12 @@ export function AgentStart({ info, project, onStart, onResume, onClose, panelWid
             ))}
           </ul>}
         </div>
-        {blocked !== null && <div className="cs-banner is-provider" role="alert" data-testid="agent-unavailable"><span>{blocked}</span></div>}
+        {blocked !== null && (
+          <div className="cs-banner is-provider" role="alert" data-testid="agent-unavailable">
+            <span>{blocked}</span>
+            {onLogIn && <button type="button" className="t-btn outline" onClick={onLogIn}>Log in</button>}
+          </div>
+        )}
         <Composer
           provider={info?.connection === 'codex-api' ? 'codex' : 'claude'}
           name={project ? 'the project orchestrator' : 'the canvas agent'}

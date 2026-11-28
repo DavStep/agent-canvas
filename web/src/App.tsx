@@ -2,7 +2,7 @@
 // of the canvas, which narrows and stays in use. The panel's Full screen gives the chat the whole
 // window; the canvas stays mounted (hidden) under it, so going back finds the same pan and zoom.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { Layout, LayoutOp, SessionView, ZoneLayout } from '../../shared/types.ts';
+import type { AgentThread, Layout, LayoutOp, SessionView, ZoneLayout } from '../../shared/types.ts';
 import { isPlanId, runOfPlan } from '../../shared/runs.ts';
 import { plannedCards } from './links/links.ts';
 import { PlannedChat } from './links/PlannedChat.tsx';
@@ -51,6 +51,7 @@ import { CallProvider, type CallInputs } from './voice/useCall.tsx';
 import type { Target } from './voice/director.ts';
 
 const TICK_MS = 15_000;
+const NO_THREADS: readonly AgentThread[] = [];
 
 /** The clock the time labels read: every 15 s, and whenever a new snapshot arrives. */
 function useNow(snapshotAt: number | undefined): number {
@@ -654,7 +655,9 @@ export function App() {
           accounts={accounts.accounts}
           onProfile={() => setProfileOpen(true)}
           update={appUpdate}
-          onUpdate={() => { updateApp().catch(() => {}); }}
+          onUpdate={() => { updateApp('start').catch(() => {}); }}
+          onInstallNow={() => { updateApp('install-now').catch(() => {}); }}
+          onCancel={() => { updateApp('cancel').catch(() => {}); }}
           limit={activeLimit(agent ? [...(sessions ?? []), agent] : sessions ?? [], Math.max(now, Date.now()))}
           now={Math.max(now, Date.now())}
         />
@@ -760,7 +763,10 @@ export function App() {
         <AgentStart
           info={agentInfo}
           onStart={startAgent}
-          onResume={agent !== null ? () => setAgentPanel(AGENT_PANEL) : undefined}
+          threads={snapshot?.agentThreads ?? NO_THREADS}
+          onPickThread={(id) => setAgentPanel(afterStart(id))}
+          now={now}
+          onLogIn={() => setProfileOpen(true)}
           onClose={closeChat}
           panelWidth={panelWidth}
           onPanelResize={resizePanel}
@@ -770,7 +776,7 @@ export function App() {
         <ChatScreen
           sessionId={agentId}
           fill={openThreads.fill?.sessionId === agentId ? openThreads.fill : null}
-          agent={{ session: agent, info: agentInfo, onNewConversation: () => setAgentPanel(newConversation()) }}
+          agent={{ session: agent, info: agentInfo, threads: snapshot.agentThreads ?? NO_THREADS, onPickThread: (id) => setAgentPanel(afterStart(id)), onNewConversation: () => setAgentPanel(newConversation()) }}
           mode="panel"
           onMode={setMode}
           panelWidth={panelWidth}

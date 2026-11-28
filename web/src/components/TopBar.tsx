@@ -12,7 +12,7 @@ import { titleOf } from '../briefing.ts';
 import { zoneHue, ZoneMark } from './ZoneMark.tsx';
 import { removeNote } from './Zone.tsx';
 import { activeLimitLabel, type ActiveLimit } from '../../../shared/interruption.ts';
-import type { AppUpdateState } from '../../../shared/appUpdate.ts';
+import type { AppUpdateState, UpdateBusy } from '../../../shared/appUpdate.ts';
 
 export interface TopBarProps {
   projectIds?: ReadonlySet<string>;
@@ -60,6 +60,10 @@ export interface TopBarProps {
   update?: AppUpdateState;
   /** "Update available": rebuilds, quits (busy sessions finish first), installs and reopens. */
   onUpdate?(): void;
+  /** While the update waits for busy sessions: install at once, interrupting them. */
+  onInstallNow?(): void;
+  /** While the update waits: stop it, installing nothing. */
+  onCancel?(): void;
 }
 
 function Mark() {
@@ -230,18 +234,76 @@ function ZonesMenu({ zones, removed, onCentre, onCreate, onDelete, onRestore, on
 }
 
 const UPDATE_LOG = '~/Library/Logs/agent-canvas-update.log';
+const BUSY_WORDS: Record<UpdateBusy['reason'], string> = { turn: 'working', approval: 'waiting for approval', question: 'asking you a question' };
+const hidePanel = (el: HTMLElement) => el.closest<HTMLElement>('[popover]')?.hidePopover();
 
-/** Shown only while there is something to update: the checkout changed, or the update is building. */
-export function UpdateButton({ update, onUpdate }: { update?: AppUpdateState; onUpdate?(): void }) {
+/** Shown only while there is something to update: the checkout changed, or an update runs. It
+    never waits silently: on hold names the uncommitted files it waits for, and once built it names
+    the busy sessions it waits for, with Install now (interrupts them) and Cancel. */
+export function UpdateButton({ update, onUpdate, onInstallNow, onCancel }: {
+  update?: AppUpdateState; onUpdate?(): void; onInstallNow?(): void; onCancel?(): void;
+}) {
   if (!update || update.status === 'current' || !onUpdate) return null;
-  const updating = update.status === 'updating';
-  const title = updating ? 'Building the new version. Agent canvas quits and reopens once it is ready.'
+  if (update.status === 'updating' && update.phase === 'waiting') {
+    const busy = update.busy ?? [];
+    return (
+      <>
+        <button type="button" className="update-app is-waiting" data-testid="update-app" popoverTarget="update-panel"
+          title="The new version is built. It installs once these sessions finish.">
+          <i aria-hidden="true" />Update ready<span className="update-more"> · {busy.length === 0 ? 'installing' : `waiting for ${busy.length} busy ${busy.length === 1 ? 'session' : 'sessions'}`}</span>
+        </button>
+        <aside id="update-panel" popover="auto" className="update-panel" data-testid="update-panel" aria-label="Update ready">
+          <h2>Update ready</h2>
+          <p>{busy.length === 0 ? 'Nothing is busy: Agent canvas quits, installs it and reopens.'
+            : `Agent canvas installs it and reopens once ${busy.length === 1 ? 'this session finishes' : `these ${busy.length} sessions finish`}.`}</p>
+          {busy.length > 0 && (
+            <ul data-testid="update-busy">
+              {busy.map((b, i) => <li key={i}><strong>{b.title}</strong><span>{BUSY_WORDS[b.reason]}</span></li>)}
+            </ul>
+          )}
+          <div className="update-actions">
+            <button type="button" className="t-btn" data-testid="update-cancel" onClick={e => { hidePanel(e.currentTarget); onCancel?.(); }}>Cancel</button>
+            <button type="button" className="t-btn is-primary" data-testid="update-install-now" onClick={e => { hidePanel(e.currentTarget); onInstallNow?.(); }}
+              title={busy.length > 0 ? 'Quits now: the busy sessions are interrupted and pick up where they were after the restart' : undefined}>Install now</button>
+          </div>
+        </aside>
+      </>
+    );
+  }
+  if (update.status === 'updating') {
+    const label = update.phase === 'installing' ? 'Installing…' : 'Building update…';
+    return (
+      <button type="button" className="update-app is-updating" data-testid="update-app" disabled
+        title={update.phase === 'installing' ? 'Installing the new version; Agent canvas reopens in a moment.' : 'Building the new version while you work. Nothing quits until it is ready.'}>
+        <i aria-hidden="true" />{label}
+      </button>
+    );
+  }
+  const held = update.held ?? [];
+  if (held.length > 0) {
+    return (
+      <>
+        <button type="button" className="update-app is-held" data-testid="update-app" popoverTarget="update-panel"
+          title="An update is waiting for uncommitted changes in the checkout">
+          <i aria-hidden="true" />Update<span className="update-more"> on hold</span>
+        </button>
+        <aside id="update-panel" popover="auto" className="update-panel" data-testid="update-panel" aria-label="Update on hold">
+          <h2>Update on hold</h2>
+          <p>{held.length === 1 ? 'A file the app is built from has' : `${held.length} files the app is built from have`} uncommitted changes, so a session may still be at work on them. The update builds once they are committed.</p>
+          <ul className="update-files" data-testid="update-held">
+            {held.slice(0, 8).map(f => <li key={f}><code>{f}</code></li>)}
+            {held.length > 8 && <li className="more">and {held.length - 8} more</li>}
+          </ul>
+        </aside>
+      </>
+    );
+  }
+  const title = update.note ? `${update.note} Press to try again.`
     : update.failed ? `The last update did not finish (${UPDATE_LOG}). Press to try again.`
-    : 'Builds the new version from your checkout, then quits and reopens Agent canvas. Busy sessions finish first.';
+    : 'Builds the new version from your checkout while you work, then installs it and reopens Agent canvas once busy sessions finish.';
   return (
-    <button type="button" className={`update-app${updating ? ' is-updating' : ''}`} data-testid="update-app"
-      disabled={updating} onClick={onUpdate} title={title}>
-      <i aria-hidden="true" />{updating ? 'Updating…' : update.failed ? 'Retry update' : <>Update<span className="update-more"> available</span></>}
+    <button type="button" className={`update-app${update.failed ? ' is-failed' : ''}`} data-testid="update-app" onClick={onUpdate} title={title}>
+      <i aria-hidden="true" />{update.failed ? 'Retry update' : <>Update<span className="update-more"> available</span></>}
     </button>
   );
 }
@@ -301,7 +363,7 @@ export function TopBar(props: TopBarProps) {
       )}
       {!connected && <span className="conn" role="status"><i />Reconnecting…</span>}
       <div className="tools">
-        <UpdateButton update={props.update} onUpdate={props.onUpdate} />
+        <UpdateButton update={props.update} onUpdate={props.onUpdate} onInstallNow={props.onInstallNow} onCancel={props.onCancel} />
         <JumpBox projectIds={props.projectIds} groups={props.groups} onPick={props.onJump} onPickZone={props.onCentreZone} onHits={props.onSearchHits} enabled={props.active ?? true}
           items={props.boardItems} notes={props.notes} onPickItem={props.onCentreItem} />
         <ZonesMenu

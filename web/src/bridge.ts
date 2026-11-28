@@ -127,8 +127,8 @@ export function useAppUpdate(): AppUpdateState {
   useEffect(() => (canvas?.onAppUpdate ? canvas.onAppUpdate(setState) : undefined), []);
   return state;
 }
-/** Rebuilds, quits (busy sessions finish first), installs and reopens the app. */
-export const updateApp = (): Promise<void> => (canvas?.updateApp ? canvas.updateApp() : missing());
+/** Rebuilds, waits for busy sessions (or `install-now`, or `cancel`), installs and reopens the app. */
+export const updateApp = (action: 'start' | 'install-now' | 'cancel' = 'start'): Promise<void> => (canvas?.updateApp ? canvas.updateApp(action) : missing());
 
 /** The permissions sheet's calls (web/src/onboarding/). */
 export const permissionsBridge = {

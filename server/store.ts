@@ -7,7 +7,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { providerBanner } from '../shared/banners.ts';
 import type { Owner, Provider } from '../shared/chat.ts';
-import type { Layout, LayoutOp, SessionHost, SessionView, Snapshot, SubagentView } from '../shared/types.ts';
+import { agentThreads, type AgentThread, type Layout, type LayoutOp, type SessionHost, type SessionView, type Snapshot, type SubagentView } from '../shared/types.ts';
 import { CodexReader } from './adapter/codex.ts';
 import { defaultProbe, whichAlive, type Probe } from './adapter/liveness.ts';
 import { onePerSession, readSessionFiles, type RawSession } from './adapter/sessionFiles.ts';
@@ -121,6 +121,7 @@ export class Store implements Source {
   private views: SessionView[] = [];
   private readonly agentCwd: string | null;
   private agent: SessionView | null = null;
+  private agentThreads: AgentThread[] = [];
   /** The conversation the owner started last here: it is the agent even before a poll finds it. */
   private startedAgent: StartedAgent | null = null;
   private banners: Snapshot['banners'] = { claude: null, codex: null };
@@ -189,7 +190,7 @@ export class Store implements Source {
   snapshot(): Snapshot {
     return {
       generatedAt: Date.now(), demo: false, sessions: this.sessions, layout: this.layout, banners: this.banners,
-      ...(this.agentCwd !== null ? { agent: this.agent } : {}),
+      ...(this.agentCwd !== null ? { agent: this.agent, agentThreads: this.agentThreads } : {}),
     };
   }
 
@@ -415,7 +416,7 @@ export class Store implements Source {
   }
 
   private fingerprint(): string {
-    return JSON.stringify({ sessions: this.sessions, layout: this.layout, banners: this.banners, agent: this.agent });
+    return JSON.stringify({ sessions: this.sessions, layout: this.layout, banners: this.banners, agent: this.agent, agentThreads: this.agentThreads });
   }
 
   /** The process another program runs a Claude session in: its live file positively traced to
@@ -587,6 +588,7 @@ export class Store implements Source {
     // The conversation started last here, else the newest one known.
     const agents = this.views.filter(isAgent);
     this.agent = agents.find((v) => v.id === this.startedAgent?.id) ?? agents.at(-1) ?? null;
+    this.agentThreads = agentThreads(agents);
     this.banners = { claude: providerBanner(this.engines.claude?.banner ?? null), codex: providerBanner(this.engines.codex?.banner ?? null) };
     this.tellLost(ctx);
     this.armResetTimer();

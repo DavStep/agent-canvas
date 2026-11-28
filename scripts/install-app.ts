@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { applySteps, APP_BUNDLE, BUILT_APP, decide, isYes } from './install-plan.ts';
-import { ALLOW_FLAG, checkSource, readFacts, report } from './install-source.ts';
+import { checkSource, overridesFrom, readFacts, report } from './install-source.ts';
 
 const APPLICATIONS = '/Applications';
 const root = path.resolve(import.meta.dirname, '..');
@@ -16,9 +16,10 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-// Only main in the main checkout, with no newer work left on a side branch (install-source.ts).
-const allowUnmerged = process.argv.includes(ALLOW_FLAG) || process.env.AC_ALLOW_UNMERGED === '1';
-if (report(checkSource(readFacts(root, allowUnmerged)), allowUnmerged, line => process.stderr.write(`${line}\n`)) !== 0) process.exit(1);
+// Only main in the main checkout, with no newer work left on a side branch and nothing uncommitted
+// built in (install-source.ts).
+const { allow, allowDirty } = overridesFrom(process.argv, process.env);
+if (report(checkSource(readFacts(root, allow, allowDirty)), line => process.stderr.write(`${line}\n`)) !== 0) process.exit(1);
 
 if (!process.argv.includes('--no-build')) {
   const built = spawnSync('npm', ['run', 'package'], { cwd: root, stdio: 'inherit' });

@@ -84,7 +84,7 @@ const bridge: CanvasBridge = {
     ipcRenderer.invoke(CHANNELS.onAppUpdate).then((s: AppUpdateState) => { if (!pushed) cb(s); }).catch(() => {});
     return off;
   },
-  updateApp: () => ipcRenderer.invoke(CHANNELS.updateApp),
+  updateApp: (action?: string) => ipcRenderer.invoke(CHANNELS.updateApp, action),
 };
 
 contextBridge.exposeInMainWorld('canvas', bridge);

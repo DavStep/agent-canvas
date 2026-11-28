@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { sourceStamp, UpdateWatch, type UpdateLaunch } from './appUpdate.ts';
+import { endNote, parseRun, sourceStamp, uncommittedInputs, UpdateWatch, type UpdateLaunch, type UpdateRun } from './appUpdate.ts';
 import type { AppUpdateState } from '../shared/appUpdate.ts';
 
 const dirs: string[] = [];
@@ -94,7 +94,7 @@ describe('UpdateWatch', () => {
     const { w, launch, exit } = watch('a', () => 'b');
     await w.check();
     w.update();
-    expect(w.state).toEqual({ status: 'updating', failed: false });
+    expect(w.state).toEqual({ status: 'updating', failed: false, phase: 'building' });
     expect(() => w.update()).toThrow();
     await w.check();
     expect(w.state.status).toBe('updating');
@@ -103,5 +103,90 @@ describe('UpdateWatch', () => {
     expect(w.state).toEqual({ status: 'available', failed: true });
     await w.check();
     expect(w.state).toEqual({ status: 'available', failed: true });
+  });
+});
+
+describe('uncommittedInputs', () => {
+  it('names build inputs with changes not committed, and nothing else', async () => {
+    const root = checkout();
+    expect(await uncommittedInputs(root)).toEqual([]);
+    fs.writeFileSync(path.join(root, 'README.md'), 'edited');
+    fs.writeFileSync(path.join(root, 'web/src/App.test.ts'), 'a test');
+    expect(await uncommittedInputs(root)).toEqual([]);
+    fs.writeFileSync(path.join(root, 'web/src/App.tsx'), 'edited');
+    fs.writeFileSync(path.join(root, 'web/src/New.tsx'), 'new');
+    expect((await uncommittedInputs(root)).sort()).toEqual(['web/src/App.tsx', 'web/src/New.tsx']);
+  });
+});
+
+describe('a running update (update-app.sh state file)', () => {
+  const setup = (busyNow: () => { title: string; reason: 'turn' | 'approval' | 'question' }[]) => {
+    let run: UpdateRun | null = null;
+    const replies: string[] = [];
+    const quits: boolean[] = [];
+    const published: unknown[] = [];
+    const w = new UpdateWatch({
+      built: 'a', stamp: async () => 'b', launch: () => ({ onExit() {} }), publish: (s) => published.push(s),
+      run: async () => run, alive: () => true, reply: (word) => replies.push(word), busy: busyNow, quit: (force) => quits.push(force),
+    }, 60_000, 1_000, 1000);
+    return { w, replies, quits, published, setRun: (r: UpdateRun | null) => { run = r; } };
+  };
+
+  it('shows the sessions it waits for, answers once, and quits by itself when they are idle', async () => {
+    let busy = [{ title: 'Fix the login page', reason: 'turn' as const }];
+    const t = setup(() => busy);
+    await t.w.check();
+    t.setRun({ phase: 'building', pid: 42, at: 2000 });
+    await t.w.follow();
+    expect(t.w.state).toEqual({ status: 'updating', failed: false, phase: 'building' });
+    t.setRun({ phase: 'waiting', pid: 42, at: 3000 });
+    await t.w.follow();
+    await t.w.follow();
+    expect(t.w.state).toEqual({ status: 'updating', failed: false, phase: 'waiting', busy });
+    expect(t.replies).toEqual(['ack']);
+    expect(t.quits).toEqual([]);
+    busy = [];
+    await t.w.follow();
+    await t.w.follow();
+    expect(t.quits).toEqual([false]);
+  });
+
+  it('Install now quits at once; Cancel tells the script, which ends the run', async () => {
+    const t = setup(() => [{ title: 'Fix the login page', reason: 'approval' }]);
+    expect(() => t.w.installNow()).toThrow();
+    t.setRun({ phase: 'waiting', pid: 42, at: 3000 });
+    await t.w.follow();
+    t.w.installNow();
+    expect(t.quits).toEqual([true]);
+    t.w.cancel();
+    expect(t.replies).toEqual(['ack', 'cancel']);
+    t.setRun({ phase: 'cancelled', pid: 42, at: 4000 });
+    await t.w.follow();
+    expect(t.w.state).toMatchObject({ status: 'available', failed: false, note: 'Update cancelled.' });
+  });
+
+  it('a run put off, refused or failed brings the button back saying why; old news is ignored', async () => {
+    const t = setup(() => []);
+    t.setRun({ phase: 'put-off', pid: 42, at: 500, note: 'old' });
+    await t.w.follow();
+    expect(t.w.state.status).toBe('current');
+    t.setRun({ phase: 'waiting', pid: 42, at: 2000 });
+    t.setRun({ phase: 'put-off', pid: 42, at: 5000, note: 'Sessions were still busy after 30 min.' });
+    await t.w.follow();
+    expect(t.w.state).toMatchObject({ status: 'available', failed: true, note: 'Sessions were still busy after 30 min.' });
+  });
+
+  it('will not start while build inputs have uncommitted changes', async () => {
+    const w = new UpdateWatch({ built: 'a', stamp: async () => 'b', launch: vi.fn(() => ({ onExit() {} })), publish: () => {}, uncommitted: async () => ['web/src/App.tsx'] });
+    await w.check();
+    expect(w.state).toEqual({ status: 'available', failed: false, held: ['web/src/App.tsx'] });
+    expect(() => w.update()).toThrow(/Commit/);
+  });
+
+  it('reads only well-formed state', () => {
+    expect(parseRun('{"phase":"waiting","pid":7,"at":1}')).toEqual({ phase: 'waiting', pid: 7, at: 1 });
+    expect(parseRun('{"phase":"nap","pid":7,"at":1}')).toBeNull();
+    expect(parseRun('not json')).toBeNull();
+    expect(endNote({ phase: 'done', pid: 1, at: 1 })).toBeNull();
   });
 });

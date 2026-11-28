@@ -99,6 +99,22 @@ export interface ActivityEntry {
   /** Provider state timestamp, which can precede an engine's observed request. */
   sourceAt: number;
 }
+/** One conversation with the canvas agent, as its panel's thread menu lists it. */
+export interface AgentThread {
+  id: string;
+  /** The app's name for it, or its first message; '' when it has neither. */
+  name: string;
+  startedAt: number;
+  /** When its state last changed. */
+  lastAt: number;
+}
+
+/** The agent's conversations as the menu lists them: newest activity first, at most `max`. */
+export function agentThreads(views: readonly SessionView[], max = 30): AgentThread[] {
+  return [...views].sort((a, b) => Math.max(b.stateSince, b.startedAt) - Math.max(a.stateSince, a.startedAt)).slice(0, max)
+    .map((v) => ({ id: v.id, name: v.name, startedAt: v.startedAt, lastAt: Math.max(v.stateSince, v.startedAt) }));
+}
+
 export interface Snapshot {
   activityLog?: ActivityEntry[];
   generatedAt: number; demo: boolean; sessions: SessionView[]; layout: Layout;
@@ -107,6 +123,8 @@ export interface Snapshot {
   banners: Record<Provider, ProviderBanner | null>;
   /** The canvas agent's session, kept out of `sessions`; absent before its first message. */
   agent?: SessionView | null;
+  /** Every conversation with the canvas agent, newest first (its panel's thread menu); absent before the first. */
+  agentThreads?: AgentThread[];
   /** Project folder to persistent orchestrator chat, including chats outside the recent session list. */
   projectChats?: Record<string, string>;
   /** Queued runs and the links they wait on ("B runs after A", shared/runs.ts); absent: none. */

@@ -24,6 +24,10 @@ function CallGlobe({ closing, children }: { closing?: boolean; children: ReactNo
   return <span className={`agent-call-slot${closing ? ' is-closing' : ''}`}>{children}</span>;
 }
 
+/** The globe on the canvas, in CSS pixels: large enough to read as the agent's presence, as the
+    reference video's globe does, inside a round hit area a little larger (agent.css). */
+export const BUTTON_GLOBE = 64;
+
 export interface AgentButtonProps {
   orb: OrbState;
   /** The agent's panel is open. */
@@ -52,7 +56,7 @@ export function AgentButton({ orb, open, onToggle, call }: AgentButtonProps) {
       title={`${name} (⌘J)`}
       onClick={(e) => onToggle(e.detail === 0)}
     >
-      <AgentOrb kind={orb.kind} size={30} globe={call?.globe} />
+      <AgentOrb kind={orb.kind} size={BUTTON_GLOBE} globe={call?.globe} />
       {(orb.kind === 'needs' || orb.kind === 'done') && (
         <span className="agent-badge" aria-hidden="true">
           <svg width="10" height="10" viewBox="0 0 12 12">

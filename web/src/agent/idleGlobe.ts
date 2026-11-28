@@ -3,7 +3,7 @@
 // the planet turns behind them: each pixel shows the land or sea that is under it now, shaded by
 // the light, fading and shrinking toward the rim, and the far side is never drawn. So the
 // continents travel across the face while every square stays on whole device pixels, crisp at
-// 30 px.
+// any size: the button's 64 px globe has about 32 pixels across, the Needs-you strip's 28 px about 14.
 //
 // One 2D canvas, about 30 frames a second, and only while it can be seen: it stops when the window
 // is hidden, when it is scrolled or clipped out of view, while the reader is unreachable
@@ -18,9 +18,10 @@ const TAU = Math.PI * 2;
 /** The pixel grid for a canvas `device` pixels across at `ratio` device pixels to the CSS pixel:
     how many cells, their pitch, the square drawn in each (all whole device pixels) and the margin
     that centres the grid. About one cell per two CSS pixels, never fewer than 9 across or more
-    than 25. */
+    than 36: a larger globe gets more pixels, not larger ones. */
+export const MAX_GLOBE_CELLS = 36;
 export function globeCells(device: number, ratio = 1): { cells: number; pitch: number; dot: number; offset: number } {
-  const want = Math.max(9, Math.min(25, Math.round(device / Math.max(1, ratio) / 2)));
+  const want = Math.max(9, Math.min(MAX_GLOBE_CELLS, Math.round(device / Math.max(1, ratio) / 2)));
   const pitch = Math.max(2, Math.floor(device / want));
   const cells = Math.floor(device / pitch);
   const dot = Math.max(1, pitch - Math.max(1, Math.round(pitch / 4)));

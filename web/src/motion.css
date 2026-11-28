@@ -74,7 +74,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .pv-call, .rail-row, .t-tool, .t-thought, .t-older, .t-q-option, .img-nav, .jump-hit, .ns-folder, .rail-filter, .jump kbd, .tool kbd,
   .git-action, .git-file, .git-group, .jv-toggle, .jv-fold, .jv-more, .log-button, .activity-log li button, .running-sessions button, .working-count,
   .jump-dismiss, .zone-edit, .zone-remove, .zone-choice, .ms-all, .ms-models label, .acp-row, .t-activity, .t-q-pager button, .file-open, .file-remove,
-  .pv-placement, .pv-recovery button, .lk-row, .us-turn, .tn-source, .cp-round, .call-pill, .call-icon, .stage-icon, .update-app {
+  .pv-placement, .pv-recovery button, .lk-row, .us-turn, .tn-source, .cp-round, .call-pill, .call-icon, .stage-icon, .update-app, .cs-title-btn, .cs-menu-item {
     transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out),
       box-shadow var(--t-base) var(--ease-out), opacity var(--t-fast) var(--ease-out), scale var(--t-base) var(--ease-spring), translate var(--t-base) var(--ease-spring);
   }
@@ -83,7 +83,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
     .pv-tab, .pv-follow, .pv-act, .pv-icon, .t-older, .img-nav, .brief-pages button, .ex-seg button, .git-action, .log-button,
     .zone-edit, .ms-all, .t-q-pager button, .file-remove, .pv-recovery button, .cp-round, .call-pill, .call-icon, .stage-icon, .update-app):active:not(:disabled, [aria-disabled="true"]) { scale: 0.94; transition-duration: 60ms; }
   :is(.menu-item:not(.is-static), .brief-tag, .rail-row, .rail-new, .pv-call, button.t-tool, .t-thought, .ex-row:not(.ex-sub), .git-file, .git-group,
-    .activity-log li button, .running-sessions button, .t-activity, button.us-turn):active { scale: 0.985; transition-duration: 60ms; }
+    .activity-log li button, .running-sessions button, .t-activity, button.us-turn, .cs-title-btn, button.cs-menu-item):active { scale: 0.985; transition-duration: 60ms; }
   .send.is-ready:hover, .send.is-stop:hover, dialog .t-btn.ns-start.is-ready:hover, .t-btn.allow:hover:not(:disabled) { translate: 0 -1px; }
   /* Send wakes up when there is something to send; Stop breathes while a turn runs. */
   .send.is-ready, dialog .t-btn.ns-start.is-ready { animation: wake var(--t-enter) var(--ease-spring); }
@@ -205,7 +205,10 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   /* The corner's activity log and the top bar's running sessions are popovers: they open as menus
      do, from the control that opened them, and the log's entries follow one another in. */
   .activity-log:popover-open { transform-origin: top left; animation: menu-in 170ms var(--ease-snap); }
-  .running-sessions:popover-open { transform-origin: top right; animation: menu-in 170ms var(--ease-snap); }
+  .running-sessions:popover-open, .update-panel:popover-open { transform-origin: top right; animation: menu-in 170ms var(--ease-snap); }
+  /* The panel header's thread menu opens from its title, the "⋯" menu from the right. */
+  .cs-menu:popover-open { transform-origin: top left; animation: menu-in 170ms var(--ease-snap); }
+  .cs-menu.is-end:popover-open { transform-origin: top right; }
   .activity-log li { animation: reveal var(--t-slow) var(--ease-snap) backwards; animation-delay: calc(min(var(--i, 0), 8) * var(--stagger-row)); }
   .menu-confirm, .menu-new { animation: fade-in var(--t-base) var(--ease-out); }
   .jump-hit.is-active { transition: none; }

@@ -9,12 +9,15 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import type { AccountsView } from '../../../shared/account.ts';
 import { busyElsewhere, type ProviderBanner } from '../../../shared/banners.ts';
 import type { ChatItem, ChatState, Provider } from '../../../shared/chat.ts';
-import type { Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
+import type { AgentThread, Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import { dismissInterruption, openExternal, showHost } from '../bridge.ts';
 import { continuePrompt, isInterrupted } from '../../../shared/interruption.ts';
 import { InterruptionBanner } from './InterruptionBanner.tsx';
-import { AGENT_TITLE, agentMeta, type AgentInfo } from '../agent/agent.ts';
-import { AgentOrb } from '../agent/AgentOrb.tsx';
+import { agentMeta, type AgentInfo } from '../agent/agent.ts';
+import { AgentThreads } from '../agent/AgentThreads.tsx';
+import { threadTitle } from '../agent/threadTitle.ts';
+import { closeMenu, CollapseIcon, MetaLine, PanelHeader } from './PanelHeader.tsx';
+import { useCallApi, useCallState } from '../voice/useCall.tsx';
 import { AGENT_PLACEHOLDER, CallLayer, MicButton } from '../voice/CallLayer.tsx';
 import { titleOf } from '../briefing.ts';
 import { usePreviewActivity, type ToolSelection } from '../preview/PreviewWorkspace.tsx';
@@ -53,7 +56,7 @@ function headerModel(state: ChatState | null, session: SessionView | undefined |
 }
 
 /** "Show in Terminal": main brings the app the session runs in to the front. */
-function ShowInButton({ sessionId, label }: { sessionId: string; label: string }) {
+function ShowInButton({ sessionId, label, className = 'cs-act' }: { sessionId: string; label: string; className?: string }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => { setFailed(false); }, [sessionId]);
   useEffect(() => {
@@ -62,13 +65,14 @@ function ShowInButton({ sessionId, label }: { sessionId: string; label: string }
     return () => clearTimeout(t);
   }, [failed]);
   return (
-    <button type="button" className="cs-act" onClick={() => { showHost(sessionId).catch(() => setFailed(true)); }}>
+    <button type="button" className={className} onClick={() => { showHost(sessionId).catch(() => setFailed(true)); }}>
       {failed ? 'Could not show it' : label}
     </button>
   );
 }
 
-function HeaderActions({ session }: { session: SessionView }) {
+/** A session's other actions: in the full screen's bar as words, in the panel's "…" menu as items. */
+function HeaderActions({ session, menu }: { session: SessionView; menu?: boolean }) {
   const [copied, setCopied] = useState<'idle' | 'done' | 'failed'>('idle');
   useEffect(() => { setCopied('idle'); }, [session.id]);
   useEffect(() => {
@@ -81,33 +85,28 @@ function HeaderActions({ session }: { session: SessionView }) {
   const copy = () => {
     navigator.clipboard.writeText(resumeCommand(session)).then(() => setCopied('done'), () => setCopied('failed'));
   };
-  return (
-    <div className="cs-actions">
-      {show !== null && <ShowInButton sessionId={session.id} label={show} />}
+  const item = menu ? 'cs-menu-item' : 'cs-act';
+  const actions = (
+    <>
+      {show !== null && <ShowInButton sessionId={session.id} label={show} className={item} />}
       {url !== null && (
         // The app hands the link to macOS; the page itself never navigates away.
-        <a className="cs-act" href={url} onClick={(e) => { e.preventDefault(); openExternal(url).catch(() => {}); }}>
+        <a className={item} href={url} onClick={(e) => { e.preventDefault(); if (menu) closeMenu(e.currentTarget); openExternal(url).catch(() => {}); }}>
           Open in {session.provider === 'acp' ? session.acp?.name : PROVIDER_NAME[session.provider]}
         </a>
       )}
-      {session.provider !== 'acp' && <button type="button" className="cs-act" onClick={copy}>
+      {session.provider !== 'acp' && <button type="button" className={item} onClick={copy}>
         {copied === 'done' ? 'Copied' : copied === 'failed' ? 'Could not copy' : 'Copy resume command'}
       </button>}
-    </div>
+    </>
   );
+  return menu ? actions : <div className="cs-actions">{actions}</div>;
 }
 
 export type ChatMode = 'panel' | 'full';
+/** The canvas a docked panel always leaves beside it (chat.css: 100vw - 344px). */
+export const PANEL_SPARE = 344;
 
-const ExpandIcon = () => (
-  <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9" /></svg>
-);
-const CollapseIcon = () => (
-  <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 6.5h-4v-4M9.5 6.5 14 2M2.5 9.5h4v4M6.5 9.5 2 14" /></svg>
-);
-const CloseIcon = () => (
-  <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
-);
 /** A window with a pane at its side: the preview that opens beside the chat. */
 const PreviewIcon = () => (
   <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2" /><path d="M7 2.5v11" /></svg>
@@ -132,49 +131,14 @@ function PreviewToggle({ open, available, onToggle }: { open: boolean; available
   );
 }
 
-/** The docked panel's header: the title with Close (and Full screen, when the chat has one), then
-    the meta line and the actions. The canvas agent's empty state wears it too. */
-export function PanelHeader({ heading, title, mark, meta, actions, tools, onClose, onFull }: {
-  heading?: Ref<HTMLHeadingElement>;
-  title: string;
-  /** Drawn before the title (the agent's orb). */
-  mark?: ReactNode;
-  meta: ReactNode;
-  actions?: ReactNode;
-  /** Icon buttons before Close (the preview toggle). */
-  tools?: ReactNode;
-  onClose(): void;
-  onFull?(): void;
-}) {
-  return (
-    <header className="cs-bar">
-      <div className="cs-panel-row">
-        <div className="cs-heading">{mark}<h1 ref={heading} tabIndex={-1} title={title}>{title}</h1></div>
-        <div className="cs-window">
-          {tools}
-          <button type="button" className="cs-icon" aria-label="Close chat" title="Close" onClick={onClose}><CloseIcon /></button>
-          {onFull && <button type="button" className="cs-icon" aria-label="Full screen" title="Full screen" onClick={onFull}><ExpandIcon /></button>}
-        </div>
-      </div>
-      <div className="cs-panel-row">
-        <div className="cs-meta">{meta}</div>
-        {actions}
-      </div>
-    </header>
-  );
-}
-
-/** The meta line's parts, with dots between them. */
-export function MetaLine({ parts }: { parts: string[] }) {
-  return <>{parts.map((m, i) => <span key={i}>{i > 0 && <span className="sep">·</span>}{m}</span>)}</>;
-}
-
 /** What makes an open chat the canvas agent's: its session (kept out of `sessions`), what it is
-    connected to, and "New conversation". Its chat is the panel only: the full screen's rail and
-    preview belong to a project's session. */
+    connected to, its threads, and a new thread. Its chat is the panel only: the full screen's
+    rail and preview belong to a project's session. */
 export interface AgentChat {
   session: SessionView | null;
   info: AgentInfo | null;
+  threads: readonly AgentThread[];
+  onPickThread(id: string): void;
   onNewConversation(): void;
 }
 
@@ -259,7 +223,7 @@ export function ChatScreen({
   const alongside = blocks !== null && blocks.readOnly && blocks.blocked === null && provider === 'claude';
   const queuesInCodex = provider === 'codex' && blocks?.readOnly === true;
   const owner = state?.owner ?? session?.owner ?? 'nobody';
-  const title = agent ? AGENT_TITLE : state && state.title.trim() !== '' ? state.title : session ? titleOf(session) : 'Untitled session';
+  const title = agent ? threadTitle(session?.name || agent.threads.find((t) => t.id === sessionId)?.name || state?.title || session?.lastPrompt) : state && state.title.trim() !== '' ? state.title : session ? titleOf(session) : 'Untitled session';
   const model = headerModel(state, session);
   const folder = session ? (session.folder === '' ? 'No folder' : session.folder) : state?.cwd ?? '';
   const pending = state?.items.some((i) => i.kind === 'approval' && i.status === 'pending') ?? false;
@@ -316,6 +280,13 @@ export function ChatScreen({
     </>
   );
 
+  // The agent's ⤢ widens its panel as far as the window lets it, and narrows it back.
+  const callApi = useCallApi();
+  const call = useCallState();
+  const widest = typeof window === 'undefined' ? 0 : window.innerWidth - PANEL_SPARE;
+  const wide = panelWidth !== null && panelWidth >= widest - 2;
+  const widen = { label: wide ? 'Narrow the panel' : 'Widen the panel', pressed: wide, collapse: wide, run: () => onPanelResize(wide ? null : widest, true) };
+
   // Children keep their places in both layouts (the rail and the preview leave holes), so React
   // keeps the conversation and its composer when the layout changes.
   return (
@@ -343,16 +314,24 @@ export function ChatScreen({
           key={sessionId}
           heading={heading}
           title={title}
-          mark={projectOrchestrator ? <Creature provider="orchestrator" state={portraitState} size={24} /> : agent && <AgentOrb kind="idle" size={18} />}
-          meta={metaParts}
-          actions={agent ? (
-            <div className="cs-actions">
-              <button type="button" className="cs-act" data-testid="agent-new" onClick={agent.onNewConversation}>New conversation</button>
-            </div>
-          ) : session && <HeaderActions session={session} />}
+          mark={projectOrchestrator ? <Creature provider="orchestrator" state={portraitState} size={24} /> : undefined}
+          titleMenu={agent ? {
+            label: 'Threads',
+            content: <AgentThreads threads={agent.threads} current={sessionId} connection={agentMeta(agent.info, connection)} now={now}
+              onPick={agent.onPickThread} onNew={agent.onNewConversation} />,
+          } : undefined}
+          more={!agent ? (
+            <>
+              <p className="cs-menu-foot cs-meta">{metaParts}</p>
+              {session && <HeaderActions session={session} menu />}
+            </>
+          ) : undefined}
           tools={toggle && <PreviewToggle open={dockOpen} available={hasPreview} onToggle={toggle} />}
-          onClose={onBack}
-          onFull={agent ? undefined : () => onMode('full')}
+          onNew={agent ? { label: 'New thread', run: agent.onNewConversation, testId: 'agent-new' } : undefined}
+          expand={agent ? widen : { label: 'Full screen', run: () => onMode('full') }}
+          onMinimise={agent ? onBack : undefined}
+          onClose={agent && call.on ? () => { callApi?.hangUp(null); onBack(); } : onBack}
+          closeLabel={agent && call.on ? 'End the call and close' : undefined}
         />
       )}
 
@@ -423,7 +402,12 @@ export function ChatScreen({
                   title={canMove ? undefined : moveHereTip(host)}>Move here</button>
               </div>
             )}
-            {blocks.provider !== null && <div className="cs-banner is-provider" role="alert"><span>{blocks.provider}</span></div>}
+            {blocks.provider !== null && (
+              <div className="cs-banner is-provider" role="alert">
+                <span>{blocks.provider}</span>
+                {agent && <button type="button" className="t-btn outline" onClick={onProfile}>Log in</button>}
+              </div>
+            )}
             {blocks.warning !== null && <div className="cs-banner is-warning" role="status"><span>{blocks.warning}</span></div>}
             <Composer
               key={sessionId}

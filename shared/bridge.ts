@@ -134,7 +134,9 @@ export interface CanvasBridge {
   /** The top bar's "Update available" (shared/appUpdate.ts): the current state, then each change. */
   onAppUpdate(cb: (s: import('./appUpdate.ts').AppUpdateState) => void): () => void;
   /** The button: rebuilds, quits (busy sessions finish first), installs and reopens the app. */
-  updateApp(): Promise<void>;
+  /** "Update available": starts the update; while it waits for busy sessions, `install-now`
+      quits at once (interrupting them) and `cancel` stops it. */
+  updateApp(action?: 'start' | 'install-now' | 'cancel'): Promise<void>;
 }
 export type BoardImageImport = { kind: 'bytes'; name: string; data: Uint8Array } | { kind: 'url'; url: string };
 /** A dropped, pasted or picked file's path on disk ('' when it has none, like a pasted

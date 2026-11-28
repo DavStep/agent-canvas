@@ -10,7 +10,7 @@ import { moodOf } from './CallLayer.tsx';
 import { useCallApi, useCallState } from './useCall.tsx';
 
 /** The button's disc: about one pixel cell per two CSS pixels, as the idle globe draws. */
-const BUTTON_CELLS = 15;
+const BUTTON_CELLS = 25;
 
 /** ⇧⌘J starts a call with the canvas agent, or ends the one that is on. */
 export const isCallShortcut = (e: { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }): boolean =>

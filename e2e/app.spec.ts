@@ -76,10 +76,14 @@ test('activity log reopens a cleared Done and an approval request', async () => 
     const workspace = page.getByRole('main', { name: 'Canvas' });
     const trigger = workspace.getByRole('button', { name: 'Log', exact: true });
     const corner = (await trigger.boundingBox())!;
-    const globe = (await workspace.getByTestId('agent-orb').boundingBox())!;
+    // The globe itself (64px, in a larger round hit area) lines up with the Log button's edge, and
+    // sits as far from the bottom-left corner as the Log button from the top-left.
+    const globe = (await workspace.getByTestId('agent-orb').locator('.agent-orb').boundingBox())!;
+    const hit = (await workspace.getByTestId('agent-orb').boundingBox())!;
     const desk = (await workspace.boundingBox())!;
+    expect(globe.width).toBe(64);
+    expect(hit.width).toBeGreaterThan(globe.width);
     expect(corner.x).toBe(globe.x);
-    expect(corner.width).toBe(globe.width);
     expect(corner.y - desk.y).toBeCloseTo(desk.y + desk.height - globe.y - globe.height);
     const board = workspace.locator('.board');
     const before = await board.evaluate(el => getComputedStyle(el).transform);
@@ -2118,7 +2122,7 @@ test('motion: the header toggle opens a collapsed preview out from under the cha
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await expect(toggle).not.toHaveAttribute('aria-disabled', 'true');
     await expect(toggle).toHaveAttribute('title', 'Show preview (⇧⌘P)');
-    expect(await toggle.evaluate((el) => el.nextElementSibling?.getAttribute('aria-label'))).toBe('Close chat');
+    expect(await toggle.evaluate((el) => el.nextElementSibling?.getAttribute('aria-label'))).toBe('More');
     await expect(pane).toHaveCount(0);
     const canvasWidth = async () => Math.round((await page.locator('.workspace').boundingBox())!.width);
     const whole = await canvasWidth();
@@ -3291,7 +3295,7 @@ test('permissions onboarding dismisses persistently and opens from Profile', asy
   } finally { await closeApp(app); }
 });
 
-test('top bar: an available update shows as a pill that turns into Updating… when pressed', async () => {
+test('top bar: an update builds, then says what it waits for, with Install now and Cancel', async () => {
   const app = await launch({ AGENT_CANVAS_DEMO_UPDATE: '1' });
   try {
     const page = await app.firstWindow();
@@ -3308,8 +3312,27 @@ test('top bar: an available update shows as a pill that turns into Updating… w
     expect(box!.x + box!.width).toBeLessThanOrEqual(1100);
     await expect(page.locator('.counts .wait')).toHaveText('2 need you');
     await update.click();
-    await expect(update).toHaveText('Updating…');
+    await expect(update).toHaveText('Building update…');
     await expect(update).toBeDisabled();
     await page.locator('.topbar').screenshot({ path: 'e2e/shots/update-updating.png' });
+    // Built: it never waits silently. The pill names how many sessions it waits for, and opens them.
+    await expect(update).toHaveText('Update ready · waiting for 1 busy session');
+    await expect(update).toBeEnabled();
+    await update.click();
+    const panel = page.getByTestId('update-panel');
+    await expect(panel).toBeVisible();
+    await expect(panel.getByTestId('update-busy')).toHaveText(/Enable account deletion approvals on Hostly\s*working/);
+    await settled(page);
+    await page.screenshot({ path: 'e2e/shots/update-waiting.png' });
+    // Cancel: nothing installs, and the pill offers the update again, saying why.
+    await panel.getByTestId('update-cancel').click();
+    await expect(update).toHaveText('Update available');
+    await expect(update).toHaveAttribute('title', /Update cancelled\./);
+    // Install now quits at once (here: the pretend run goes on to install).
+    await update.click();
+    await expect(update).toHaveText(/^Update ready/);
+    await update.click();
+    await panel.getByTestId('update-install-now').click();
+    await expect(update).toHaveText('Installing…');
   } finally { await closeApp(app); }
 });

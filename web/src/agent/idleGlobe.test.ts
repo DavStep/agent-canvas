@@ -22,6 +22,14 @@ describe('globeCells', () => {
     expect(globeCells(30, 1).cells).toBe(15);
     expect(globeCells(36, 2).cells).toBe(9);
   });
+
+  it('gives the 64px button globe more pixels, not larger ones', () => {
+    for (const ratio of [1, 2, 3]) {
+      const g = globeCells(64 * ratio, ratio);
+      expect(g.cells).toBe(32);
+      expect(g.pitch / ratio).toBe(2);
+    }
+  });
 });
 
 describe('sphereAt', () => {

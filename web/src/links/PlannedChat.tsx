@@ -1,6 +1,6 @@
 // The queued first turn, shown in the chat panel until the provider creates its live session.
 import type { RunView } from '../../../shared/runs.ts';
-import { PanelHeader } from '../chat/ChatScreen.tsx';
+import { PanelHeader } from '../chat/PanelHeader.tsx';
 import { PanelEdge, type PanelEdgeProps } from '../chat/PanelEdge.tsx';
 import { UserItem } from '../chat/items/UserItem.tsx';
 import { plannedName } from './links.ts';
@@ -12,7 +12,7 @@ export function PlannedChat({ run, onClose, width, onResize, closing }: PanelEdg
 }) {
   return (
     <aside className={`chat-screen is-panel${closing ? ' is-closing' : ''}`} aria-label="Chat panel" inert={closing} aria-hidden={closing || undefined}>
-      <PanelHeader title={plannedName(run)} meta={run.folder} onClose={onClose} />
+      <PanelHeader title={plannedName(run)} more={<p className="cs-menu-foot cs-meta">{run.folder}</p>} onClose={onClose} />
       <section className="desk" aria-label="Chat">
         <div className="thread" role="log" aria-label="Conversation">
           <div className="thread-col">

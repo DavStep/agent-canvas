@@ -109,11 +109,12 @@ describe('the chat panel', () => {
     expect(panel?.querySelector('.cs-heading h1')?.textContent).toBe('First chat');
     expect(panel?.querySelector('.thread')?.textContent).toContain('Hello from one');
     expect(panel?.querySelector('.cp-field')).not.toBeNull();
-    // Full screen at the right end of the header, after Close.
+    // One row like the agent's: More, Full screen, then Close at the right end.
     const full = button('Full screen')!;
     expect(full.title).toBe('Full screen');
-    expect(full.parentElement?.lastElementChild).toBe(full);
-    expect(button('Close chat')).not.toBeNull();
+    expect(full.nextElementSibling).toBe(button('Close chat'));
+    expect(full.parentElement?.lastElementChild).toBe(button('Close chat'));
+    expect(button('More')!.compareDocumentPosition(full) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // No rail, no preview, and the canvas is neither covered nor inert.
     expect(q('.rail')).toBeNull();
     expect(q('.cs-preview')).toBeNull();
@@ -444,11 +445,11 @@ describe('the header\'s preview toggle', () => {
   };
   afterEach(() => { openChat.mockImplementation(async (id) => chatState(id)); });
 
-  it('sits just before Close, and is dimmed with its reason while the chat has nothing to show', async () => {
+  it('leads the header\'s icons, and is dimmed with its reason while the chat has nothing to show', async () => {
     await render();
     await click(card('First chat'));
     const t = toggle();
-    expect(t.nextElementSibling).toBe(button('Close chat'));
+    expect(t.nextElementSibling).toBe(button('More'));
     expect(t.getAttribute('aria-pressed')).toBe('false');
     expect(t.getAttribute('aria-disabled')).toBe('true');
     expect(t.title).toBe(NO_PREVIEW_TIP);

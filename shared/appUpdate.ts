@@ -2,12 +2,29 @@
 // that checkout has changed since (electron/appUpdate.ts). Pressing it rebuilds, installs and
 // reopens the app (scripts/update-app.sh).
 
+/** Where a running update is (scripts/update-app.sh): building the new copy, waiting for busy
+    sessions to finish before the app quits, or installing it. */
+export type UpdatePhase = 'building' | 'waiting' | 'installing';
+
+/** A session an update waits for, by its card's title. */
+export interface UpdateBusy {
+  title: string;
+  reason: 'turn' | 'approval' | 'question';
+}
+
 /** `current`: nothing to update (or not an installed build). `available`: the checkout changed.
-    `updating`: the update is building; the app quits and reopens once it is ready. `failed`: the
-    last update stopped before installing (a failed build, or sessions busy too long). */
+    `updating`: an update runs (`phase`); while it waits it names the sessions it waits for
+    (`busy`), and the app quits itself once they are idle, or at once on Install now. `failed`: the
+    last update stopped before installing (`note` says why: a failed build, sessions busy too long,
+    a refusal). `held`: build inputs with uncommitted changes, so an update would build work in
+    progress; it waits until they are committed. */
 export interface AppUpdateState {
   status: 'current' | 'available' | 'updating';
   failed: boolean;
+  phase?: UpdatePhase;
+  busy?: UpdateBusy[];
+  held?: string[];
+  note?: string;
 }
 
 export const NO_UPDATE: AppUpdateState = { status: 'current', failed: false };

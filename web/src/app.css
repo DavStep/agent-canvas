@@ -57,6 +57,23 @@
 .update-app:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .update-app:disabled { cursor: default; color: var(--muted); }
 .update-app i { width: 7px; height: 7px; border-radius: 50%; background: var(--ready-ink); }
+/* On hold (uncommitted changes) the dot goes quiet; a failed run keeps the pill, its word says so. */
+.update-app.is-held { border-color: var(--control-border); background: transparent; }
+.update-app.is-held i { background: var(--muted); }
+/* What the update waits for, and the two ways out of waiting. */
+.update-panel { position: fixed; inset: 48px 12px auto auto; margin: 0; width: 320px; max-height: 60vh; overflow: auto; padding: 14px 14px 12px;
+  background: var(--panel); color: var(--foreground); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--card-shadow); -webkit-app-region: no-drag; }
+.update-panel h2 { font-size: 13px; margin: 0 0 4px; }
+.update-panel p { margin: 0 0 10px; color: var(--muted); font-size: 12px; line-height: 18px; }
+.update-panel ul { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 2px; }
+.update-panel li { display: grid; gap: 2px; padding: 6px 8px; border-radius: 6px; background: var(--row-hover); font-size: 12px; line-height: 16px; }
+.update-panel li strong, .update-panel li span, .update-panel li code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.update-panel li span, .update-panel li.more { color: var(--muted); }
+.update-panel .update-files li { background: transparent; padding: 2px 8px; }
+.update-panel code { font: 400 11px/16px var(--font-mono); }
+.update-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.update-actions .t-btn { height: 28px; padding: 0 12px; font-size: 12px; border: 1px solid var(--control-border); background: transparent; color: var(--foreground); }
+.update-actions .t-btn.is-primary { border-color: var(--foreground); background: var(--foreground); color: var(--panel); }
 .jump { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: clamp(180px, 20vw, 248px); height: 30px; margin-right: 12px; padding: 0 6px 0 12px;
   border: 1px solid var(--card-border); border-radius: var(--radius-control); background: transparent; color: var(--muted); font-size: 12px;
   transition: border-color 160ms var(--ease-out), color 160ms var(--ease-out); }

@@ -65,7 +65,7 @@ import { checkUpstreams } from '../server/agent/linkTools.ts';
 import { UsageStore } from '../server/usage/store.ts';
 import { demoUsageSummary } from '../server/usage/demo.ts';
 import type { UsagePeriod, UsageSummary } from '../shared/usage.ts';
-import { sourceStamp, UpdateWatch, type UpdateLaunch } from './appUpdate.ts';
+import { parseRun, sourceStamp, uncommittedInputs, UpdateWatch, type UpdateLaunch, type UpdateRun } from './appUpdate.ts';
 import { CANVAS_TOOLS } from '../server/agent/tools.ts';
 import { createDirector } from '../server/voice/director.ts';
 import { askMic, createVoiceMain, micState } from './voice/voiceMain.ts';
@@ -351,12 +351,31 @@ function launchUpdate(): UpdateLaunch {
     closeSync(log);
   }
 }
+/** Where update-app.sh says how far it is, and where this app answers it (appUpdate.ts). */
+const UPDATE_STATE = path.join(os.homedir(), 'Library', 'Logs', 'agent-canvas-update.state.json');
+const UPDATE_REPLY = path.join(os.homedir(), 'Library', 'Logs', 'agent-canvas-update.reply');
+/** The demo's pretend run (AGENT_CANVAS_DEMO_UPDATE=1): it builds, then waits on one busy session. */
+let demoRun: UpdateRun | null = null;
+const demoNow = (phase: UpdateRun['phase']): UpdateRun => ({ phase, pid: process.pid, at: Date.now() });
 const appUpdate = new UpdateWatch({
   built: demoUpdate ? 'demo-build'
     : app.isPackaged && demo === null && buildInfo?.stamp && updateScript && existsSync(updateScript) ? buildInfo.stamp : null,
   stamp: () => (demoUpdate ? Promise.resolve('demo-checkout') : sourceStamp(buildInfo!.root, stampCache)),
-  launch: demoUpdate ? () => ({ onExit() {} }) : launchUpdate,
+  uncommitted: () => (demoUpdate ? Promise.resolve([]) : uncommittedInputs(buildInfo!.root)),
+  launch: demoUpdate ? () => {
+    demoRun = demoNow('building');
+    setTimeout(() => { if (demoRun?.phase === 'building') demoRun = demoNow('waiting'); }, 1500).unref();
+    return { onExit() {} };
+  } : launchUpdate,
   publish: s => { if (win !== null && !win.isDestroyed()) win.webContents.send(CHANNELS.onAppUpdate, s); },
+  run: demoUpdate ? async () => demoRun : () => fs.readFile(UPDATE_STATE, 'utf8').then(parseRun, () => null),
+  reply: demoUpdate
+    ? (word) => { if (word === 'cancel') demoRun = demoNow('cancelled'); }
+    : (word) => { void fs.writeFile(UPDATE_REPLY, `${word} ${process.pid}\n`).catch(() => {}); },
+  busy: demoUpdate ? () => [{ title: 'Enable account deletion approvals on Hostly', reason: 'turn' }] : busySessions,
+  // The update quits the app itself, so it neither hides and waits nor asks again: nothing busy
+  // means a quit now, and Install now stops what is busy.
+  quit: demoUpdate ? () => { demoRun = demoNow('installing'); } : (force) => { void quitFlow.request(force ? { force: true } : {}); },
 });
 
 /** The canvas agent's folder (invented in the demo, which starts nothing real). */
@@ -637,8 +656,11 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     permissions: () => permissionsNow(),
     onAppUpdate: () => appUpdate.state,
     updateApp: (...args) => {
-      validate.noArgs(args);
-      appUpdate.update();
+      const action = args[0] ?? 'start';
+      if (args.length > 1 || (action !== 'start' && action !== 'install-now' && action !== 'cancel')) throw new Error('Not an update action');
+      if (action === 'install-now') appUpdate.installNow();
+      else if (action === 'cancel') appUpdate.cancel();
+      else appUpdate.update();
     },
     askPermission: async (value) => {
       const kind = validate.permissionKind(value);

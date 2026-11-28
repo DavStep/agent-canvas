@@ -8,7 +8,7 @@ import type { NewSessionRequest } from '../shared/bridge.ts';
 import type {
   ApprovalAnswer, ChatItem, ChatState, ChatUpdate, ImageRef, ModelOption, ModeOption, Owner, Provider,
 } from '../shared/chat.ts';
-import type { Layout, LayoutOp, SessionInterruption, SessionView, Snapshot, SubagentView } from '../shared/types.ts';
+import { agentThreads, type Layout, type LayoutOp, type SessionInterruption, type SessionView, type Snapshot, type SubagentView } from '../shared/types.ts';
 import { applyUpdate } from './engines/chatLog.ts';
 import type { BusySession, Engine } from './engines/engine.ts';
 import { OPENED_ELSEWHERE } from './engines/ownership.ts';
@@ -244,13 +244,14 @@ export function createDemoSource(now: number, variant: DemoVariant = 'mockup'): 
   let sessions = initial.sessions;
   let layout = initial.layout;
   let agent: SessionView | null = null;
+  let agentViews: SessionView[] = [];
   /** Interrupted cards the owner aborted, as they were, for Undo. */
   const dismissedDemo = new Map<string, SessionView>();
   const listeners = new Set<() => void>();
   const emit = () => { for (const cb of listeners) cb(); };
 
   return {
-    snapshot: () => ({ generatedAt: Date.now(), demo: true, sessions, layout, banners: { claude: null, codex: null }, agent }),
+    snapshot: () => ({ generatedAt: Date.now(), demo: true, sessions, layout, banners: { claude: null, codex: null }, agent, agentThreads: agentThreads(agentViews.map((v) => (v.id === agent?.id ? agent : v))) }),
     onChange(cb) {
       listeners.add(cb);
       return () => { listeners.delete(cb); };
@@ -299,6 +300,7 @@ export function createDemoSource(now: number, variant: DemoVariant = 'mockup'): 
       // A session in the agent's folder is the canvas agent: no card, and no zone for its folder.
       if (isAgentDirectory(DEMO_AGENT_CWD, cwd)) {
         agent = view;
+        agentViews = [...agentViews, view];
       } else {
         sessions = [...sessions, view];
         layout = ensureFolderZones(layout, [folder]);
