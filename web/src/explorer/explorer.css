@@ -4,18 +4,18 @@
    (.ex-viewer), so the tree keeps its height. Motion for both lives in motion.css. */
 
 .explorer {
-  --sel-fill: color-mix(in oklch, var(--highlight) 11%, var(--background));
+  --sel-fill: var(--shell-selection);
   /* As wide as it is open (--dock-open, 1 at rest; motion.css eases it), the gap beside it included. */
   position: relative; order: -2; flex: 0 0 calc(var(--dock-open) * var(--ex-w)); margin-right: calc((var(--dock-open) - 1) * 8px);
   max-width: calc(100% - 320px); min-width: 0; min-height: 0;
   display: flex; flex-direction: column;
-  background: var(--background); color: var(--foreground); border: 1px solid var(--card-border); border-radius: var(--radius-card); box-shadow: var(--card-shadow);
+  background: var(--shell-surface); color: var(--foreground);
 }
 :where(.explorer, .ex-viewer) button { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: inherit; }
 :is(.explorer, .ex-viewer) svg.i { flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------- header: the zone, its folder, Reload and Close ---------- */
-.ex-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--border); }
+.ex-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; }
 .ex-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ex-title h2 { font: 600 13px/18px var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ex-root { font: 400 11px/14px var(--font-mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -25,7 +25,7 @@
 
 /* ---------- the tree ---------- */
 .ex-tree { flex: 1 1 auto; min-height: 96px; overflow: auto; padding: 6px; border-radius: 0 0 var(--radius-card) var(--radius-card); }
-.ex-row { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px 0 calc(6px + var(--depth) * 14px); border-radius: 6px;
+.ex-row { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 calc(6px + var(--depth) * 14px); border-radius: 6px;
   color: var(--ink-soft); white-space: nowrap; cursor: default; user-select: none; }
 .ex-row:hover { background: var(--row-hover); color: var(--foreground); }
 .ex-row:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
@@ -56,11 +56,11 @@
 /* After the explorer (same order, later in the page), before a left-docked preview; it eases open
    as the explorer does (--dock-open) and leaves the canvas its room beside both. */
 .ex-viewer {
-  --sel-fill: color-mix(in oklch, var(--highlight) 11%, var(--background));
+  --sel-fill: var(--shell-selection);
   position: relative; order: -2; flex: 0 0 calc(var(--dock-open) * var(--fv-w)); margin-right: calc((var(--dock-open) - 1) * 8px);
   max-width: calc(100% - var(--ex-w) - 8px - 320px); min-width: 0; min-height: 0;
   display: flex; flex-direction: column;
-  background: var(--background); color: var(--foreground); border: 1px solid var(--card-border); border-radius: var(--radius-card); box-shadow: var(--card-shadow);
+  background: var(--background); color: var(--foreground); border: 1px solid var(--shell-edge); border-radius: var(--radius-pane);
 }
 /* Too narrow to dock it and keep the canvas (the smallest window beside a chat): it floats over
    the canvas next to the tree, and the canvas keeps its width under it. */

@@ -4,8 +4,8 @@
 export const PANEL_MIN = 380;
 /** The canvas beside the panel never gets narrower than this. */
 export const CANVAS_MIN = 320;
-/** The page's gutters on that row: left of the canvas, between canvas and panel, right of the panel. */
-export const GUTTERS = 24;
+/** The page's gutters on that row: left of the canvas and between canvas and panel. */
+export const GUTTERS = 16;
 export const PANEL_DEFAULT_CSS = 'min(560px, 45vw)';
 export const PANEL_WIDTH_KEY = 'agent-canvas:panel-width';
 /** One arrow key press on the panel's edge. */

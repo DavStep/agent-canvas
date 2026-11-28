@@ -106,8 +106,8 @@ function HeaderActions({ session, menu }: { session: SessionView; menu?: boolean
 }
 
 export type ChatMode = 'panel' | 'full';
-/** The canvas a docked panel always leaves beside it (chat.css: 100vw - 344px). */
-export const PANEL_SPARE = 344;
+/** The canvas a docked panel always leaves beside it (chat.css: 100vw - 336px). */
+export const PANEL_SPARE = 336;
 
 /** A window with a pane at its side: the preview that opens beside the chat. */
 const PreviewIcon = () => (

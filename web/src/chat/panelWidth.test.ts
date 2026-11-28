@@ -13,9 +13,9 @@ describe('clampPanelWidth', () => {
   it('keeps the panel at least 380 px and leaves the canvas at least 320 px', () => {
     expect(clampPanelWidth(600, 1440)).toBe(600);
     expect(clampPanelWidth(200, 1440)).toBe(PANEL_MIN);
-    // 1440 wide: 320 for the canvas and 24 for the gutters leave 1096.
-    expect(clampPanelWidth(1300, 1440)).toBe(1096);
-    expect(clampPanelWidth(900, 1100)).toBe(756);
+    // 1440 wide: 320 for the canvas and 16 for the gutters leave 1104.
+    expect(clampPanelWidth(1300, 1440)).toBe(1104);
+    expect(clampPanelWidth(900, 1100)).toBe(764);
   });
 
   it('gives the panel its minimum even when the window cannot fit both', () => {

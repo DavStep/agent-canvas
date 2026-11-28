@@ -1564,7 +1564,7 @@ test('panel: the canvas keeps its zoom and keys beside it, the edge resizes it (
     await drag(-100);
     await expect.poll(width).toBe(660);
     await drag(-2000);
-    await expect.poll(width).toBe(1440 - 344);
+    await expect.poll(width).toBe(1440 - 336);
     expect((await workspace.boundingBox())!.width).toBe(320);
     await drag(2000);
     await expect.poll(width).toBe(380);
@@ -1588,7 +1588,7 @@ test('panel: the canvas keeps its zoom and keys beside it, the edge resizes it (
     await expect(screen.getByRole('button', { name: 'Close chat' })).toBeInViewport();
     await expect(screen.getByRole('button', { name: 'Send' })).toBeInViewport();
     await drag(-2000);
-    await expect.poll(width).toBe(1100 - 344);
+    await expect.poll(width).toBe(1100 - 336);
     await drag(2000);
     await expect.poll(width).toBe(380);
     await page.waitForTimeout(300);
