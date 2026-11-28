@@ -95,6 +95,11 @@ const fileName = (p: string): string => p.slice(p.lastIndexOf('/') + 1);
 const folderOf = (p: string): string => p.slice(0, Math.max(1, p.lastIndexOf('/')));
 /** A path as the owner reads it: their home folder as "~". */
 export const shortPath = (p: string): string => p.replace(/^\/Users\/[^/]+(?=\/|$)/, '~');
+/** A folder short enough for a card's line: past 40 characters, its last two folders. */
+const shortFolder = (p: string): string => {
+  const short = shortPath(p);
+  return short.length <= 40 ? short : `…/${short.split('/').slice(-2).join('/')}`;
+};
 const plural = (n: number, one: string, many: string): string => (n === 1 ? `${/^[aeiou]/.test(one) ? 'an' : 'a'} ${one}` : `${n} ${many}`);
 
 /** What there is to look at, in a few words: "3 screenshots in ~/shots", "after.png",
@@ -113,7 +118,7 @@ export function lookSummary(items: readonly LookItem[] | null | undefined): stri
       const what = [videos ? plural(videos, 'video', 'videos') : '', images ? plural(images, shots ? 'screenshot' : 'image', shots ? 'screenshots' : 'images') : '']
         .filter(Boolean).join(' and ');
       const folders = new Set(paths.map(folderOf));
-      parts.push(paths.length === files.length && folders.size === 1 ? `${what} in ${shortPath([...folders][0]!)}` : what);
+      parts.push(paths.length === files.length && folders.size === 1 ? `${what} in ${shortFolder([...folders][0]!)}` : what);
     }
   }
   const preview = list.find((i) => i.kind === 'preview' && i.url);

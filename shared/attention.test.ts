@@ -65,6 +65,9 @@ describe('attention: Needs you or Done', () => {
     expect(lookSummary([{ kind: 'image', path: '/Users/me/a/x.png' }, { kind: 'image', path: '/Users/me/b/y.png' }])).toBe('2 images');
     expect(lookSummary([{ kind: 'video', path: '/Users/me/rec/a.mp4' }, { kind: 'image', path: '/Users/me/rec/b.png' }])).toBe('A video and an image in ~/rec');
     expect(lookSummary([{ kind: 'image' }])).toBe('A screenshot');
+    // A long temporary folder keeps its last two names.
+    expect(lookSummary(['a', 'b'].map((n) => ({ kind: 'image' as const, path: `/var/folders/2s/g_x43drx6vsdf2rpxxbby8hw0000gn/T/demo-look/s1/${n}-screenshot.png` }))))
+      .toBe('2 screenshots in …/demo-look/s1');
     expect(lookSummary([{ kind: 'preview', url: 'http://localhost:5173/' }])).toBe('Preview at localhost:5173');
   });
 

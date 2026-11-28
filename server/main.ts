@@ -12,7 +12,7 @@ import { Store } from './store.ts';
 import type { Owner, Provider } from '../shared/chat.ts';
 import { recentCodexCompletions } from './adapter/codex.ts';
 import { ACTIVITY_LIMIT, ActivityLog, isActivityLog } from './activityLog.ts';
-import type { ActivityEntry, Layout } from '../shared/types.ts';
+import type { ActivityEntry, Layout, LookItem } from '../shared/types.ts';
 import type { ChatEngine } from './engines/engine.ts';
 import type { StoreEngines } from './store.ts';
 
@@ -47,7 +47,7 @@ export interface RunningSource {
   /** Demo only: the agent's scripted turn began or ended, for the snapshot's `agent`. */
   agentTurn?(id: string, running: boolean): void;
   /** Demo only: a card's scripted turn moved on (demoEngine's onTurn). */
-  turn?(id: string, phase: DemoTurnPhase, answer?: string): void;
+  turn?(id: string, phase: DemoTurnPhase, answer?: string, look?: LookItem[]): void;
   /** Polls now (the live Store), so a change an engine made shows without waiting for the timer. */
   refresh?(): Promise<void>;
   refreshCodexLimit?(): Promise<void>;
@@ -111,7 +111,7 @@ async function createBoardSource(opts: SourceOptions): Promise<RunningSource> {
       owner: (id) => source.snapshot().sessions.find((s) => s.id === id)?.owner ?? null,
       started: (s) => source.started(s),
       agentTurn: (id, running) => source.agentTurn(id, running),
-      turn: (id, phase, answer) => source.turn(id, phase, answer),
+      turn: (id, phase, answer, look) => source.turn(id, phase, answer, look),
     };
   }
 

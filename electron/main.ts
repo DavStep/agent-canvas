@@ -16,7 +16,7 @@ import { projectFolders } from '../server/agent/projectFolders.ts';
 import { ProjectHandoffs, projectProfile, type ProjectActions, type ProjectProfile } from '../server/agent/project.ts';
 import { AttachmentStore, workerMessage, orchestratorMessage, type Attachment } from '../server/agent/taskAttachments.ts';
 import type { CanvasApi, TaskRequest } from '../server/agent/tools.ts';
-import { DEMO_AGENT_CWD, demoEngine, demoFolderKind, type DemoVariant } from '../server/demo.ts';
+import { DEMO_AGENT_CWD, demoEngine, demoFolderKind, type DemoTurnPhase, type DemoVariant } from '../server/demo.ts';
 import { ClaudeEngine } from '../server/engines/claude/engine.ts';
 import { CodexEngine } from '../server/engines/codex/engine.ts';
 import type { ChatEngine, Engine, StartOptions } from '../server/engines/engine.ts';
@@ -30,7 +30,7 @@ import { applyDefaults } from '../shared/settings.ts';
 import { allowedProfiles, catalogProfiles, chooseProfile, profileId, restrictOptions } from '../shared/modelPolicy.ts';
 import type { AppSettings, NewSessionRequest } from '../shared/bridge.ts';
 import type { ImageRef, Provider } from '../shared/chat.ts';
-import type { SessionView, Snapshot } from '../shared/types.ts';
+import type { LookItem, SessionView, Snapshot } from '../shared/types.ts';
 import { gatherAccounts } from './accounts.ts';
 import { createProjectGit } from './projectGit.ts';
 import { canvasRoots, createProjectFiles } from './files.ts';
@@ -922,6 +922,28 @@ async function createAcpEngine(env: Record<string, string>, recordsFile: string 
   });
 }
 
+/** Demo turns (AGENT_CANVAS_DEMO_TURNS): the card follows its scripted turn. One that took
+    screenshots takes them for real, of this window (the full canvas and the strip at its top), so
+    the card has files to show "To look at" with. */
+function demoTurn(id: string, phase: DemoTurnPhase, answer?: string, shots?: boolean): void {
+  if (!shots || !win) { running?.turn?.(id, phase, answer); return; }
+  const shooting = win;
+  void (async () => {
+    const dir = path.join('/tmp', 'agent-canvas-demo-look', id);
+    await fs.mkdir(dir, { recursive: true });
+    const full = await shooting.webContents.capturePage();
+    const { width } = full.getSize();
+    const strip = await shooting.webContents.capturePage({ x: 0, y: 0, width: Math.round(width), height: 150 });
+    const look: LookItem[] = [];
+    for (const [name, image] of [['canvas-screenshot.png', full], ['strip-screenshot.png', strip]] as const) {
+      const file = path.join(dir, name);
+      await fs.writeFile(file, image.toPNG());
+      look.push({ kind: 'image', path: file });
+    }
+    running?.turn?.(id, phase, answer, look);
+  })().catch(() => running?.turn?.(id, phase, answer));
+}
+
 /** Demo mode drives no real Claude or Codex: scripted engines stand in. */
 async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): Promise<Engines> {
   if (demo !== null) {
@@ -930,8 +952,8 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
     const acp = await createAcpEngine(childEnv(process.env), null);
     return {
       acp,
-      claude: demoEngine('claude', { previewUrl, onAgentTurn: (id, turning) => running?.agentTurn?.(id, turning), onTurn: demoTurns ? (id, phase, answer) => running?.turn?.(id, phase, answer) : undefined }),
-      codex: demoEngine('codex', { previewUrl, onAgentTurn: (id, turning) => running?.agentTurn?.(CODEX_PREFIX + id, turning), onTurn: demoTurns ? (id, phase, answer) => running?.turn?.(id, phase, answer) : undefined }),
+      claude: demoEngine('claude', { previewUrl, onAgentTurn: (id, turning) => running?.agentTurn?.(id, turning), onTurn: demoTurns ? demoTurn : undefined }),
+      codex: demoEngine('codex', { previewUrl, onAgentTurn: (id, turning) => running?.agentTurn?.(CODEX_PREFIX + id, turning), onTurn: demoTurns ? demoTurn : undefined }),
     };
   }
   const facts = await lookup;
