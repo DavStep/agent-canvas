@@ -45,6 +45,8 @@ import { childEnv, dataPaths, demoProfile, devPageUrl, findCodex, installedCodex
 import { checkPreviewUrl, PreviewController, previewPartition } from './preview.ts';
 import { previewSurfaces, restrictPreviewGuests } from './previewSurface.ts';
 import { SignInWatch } from './signIn.ts';
+import { startDockIcon, type DockIcon } from './dockIcon.ts';
+import { dockTone } from './dockAnimator.ts';
 import { QuitFlow, type BusySession } from './quit.ts';
 import { showHost } from './showHost.ts';
 import { appBundleId, notificationState, readNotificationPrefs, settingsPane } from './permissions.ts';
@@ -150,6 +152,8 @@ let settingsFile: SettingsFile | null = null;
 /** Where the ACP agents' commands are looked for: the login shell's PATH. */
 let acpPath = process.env.PATH ?? '';
 let preview: PreviewController | null = null;
+/** The turning planet in the Dock (dockIcon.ts); none in a hidden test run, which has no Dock. */
+let dockIcon: DockIcon | null = null;
 let boardImages: BoardImages | null = null;
 /** Notes' pictures (noteImages.ts): set up with the board images. */
 let noteImages: NoteImages | null = null;
@@ -817,6 +821,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
         else app.setLoginItemSettings({ openAtLogin: patch.openAtLogin });
       }
       await settings.update(patch);
+      if (patch.animateDockIcon !== undefined) dockIcon?.setEnabled(patch.animateDockIcon);
     },
     // Finder selects the file; it is never opened. The demo has no real files to show.
     revealFile: (path) => { if (demo === null) shell.showItemInFolder(validate.filePath(path)); },
@@ -1064,6 +1069,7 @@ async function start(): Promise<void> {
     const s = readSnapshot!();
     const waiting = waitingCount(s);
     app.dock?.setBadge(waiting > 0 ? String(waiting) : '');
+    dockIcon?.setTone(dockTone(s));
     win?.webContents.send(CHANNELS.onSnapshot, s);
   };
   scheduler?.onChange(push);
@@ -1097,6 +1103,18 @@ async function start(): Promise<void> {
   push();
 
   win = createWindow();
+  if (!hidden) {
+    const w = win;
+    const icon = startDockIcon({ enabled: settings.get().animateDockIcon ?? true });
+    dockIcon = icon;
+    icon.setTone(dockTone(readSnapshot!()));
+    // Hidden with ⌘H, or finishing work in the background after a quit: the planet holds still.
+    const shown = () => icon.setHidden(w.isDestroyed() || !w.isVisible());
+    w.on('show', shown);
+    w.on('hide', shown);
+    w.on('closed', () => icon.setHidden(true));
+    app.on('will-quit', () => icon.dispose());
+  }
   preview = createPreview(win);
   appUpdate.start();
   // A reloaded or crashed page has no chats open any more, and no pane for the preview to cover.

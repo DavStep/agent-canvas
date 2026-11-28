@@ -36,6 +36,8 @@ export interface AppSettings {
   acpPresets: AcpAgentView[];
   /** When a usage limit that cut sessions off resets: ask (the default), or continue them automatically. */
   limitReset?: 'ask' | 'continue';
+  /** Whether the planet in the Dock turns while the app runs (on unless turned off). */
+  animateDockIcon?: boolean;
 }
 /** What setSettings changes: only the parts given. */
 export interface SettingsPatch {
@@ -48,6 +50,7 @@ export interface SettingsPatch {
   /** The whole list of ACP agents, replacing the saved one. */
   acpAgents?: AcpAgentConfig[];
   limitReset?: 'ask' | 'continue';
+  animateDockIcon?: boolean;
 }
 export interface CanvasBridge {
   onSnapshot(cb: (s: Snapshot) => void): () => void;

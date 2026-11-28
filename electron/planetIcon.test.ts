@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { lowPowerIn } from './dockAnimator.ts';
+import { iconPitch, oklch, planetBox, planetIcon, PlanetLoop, png, roundedSquare, TONE } from './planetIcon.ts';
+
+const at = (rgba: Uint8Array, size: number, x: number, y: number) => [...rgba.subarray((y * size + x) * 4, (y * size + x) * 4 + 4)];
+
+describe('planetIcon', () => {
+  it('keeps Apple’s grid: clear margin, an opaque rounded tile, a soft shadow below', () => {
+    const size = 256;
+    const img = planetIcon(size);
+    expect(at(img, size, 2, 2)[3]).toBe(0); // the corner of the canvas
+    expect(at(img, size, 128, 40)[3]).toBe(255); // inside the tile
+    expect(at(img, size, 30, 30)[3]).toBeLessThan(40); // outside the tile's rounded corner
+    expect(at(img, size, 128, 236)[3]).toBeGreaterThan(at(img, size, 128, 20)[3]!); // shadow falls below, not above
+    expect(roundedSquare(0, 0)).toBeLessThan(0);
+    expect(roundedSquare(412, 0)).toBeCloseTo(0);
+  });
+
+  it('draws the planet in crisp dots where they fit, and smooth where they would not', () => {
+    expect(iconPitch(planetBox(1024))).toMatchObject({ smooth: false });
+    expect(iconPitch(planetBox(1024)).pitch).toBeGreaterThan(iconPitch(planetBox(1024)).dot);
+    expect(iconPitch(planetBox(128))).toEqual({ pitch: 3, dot: 2, smooth: false });
+    expect(iconPitch(planetBox(64)).smooth).toBe(true);
+    expect(iconPitch(planetBox(16)).smooth).toBe(true);
+    // The ball's lit middle is bright at every size.
+    for (const size of [16, 64, 156, 512]) {
+      const img = planetIcon(size);
+      let brightest = 0;
+      for (let y = Math.floor(size * 0.35); y < size * 0.65; y++) for (let x = Math.floor(size * 0.35); x < size * 0.65; x++) brightest = Math.max(brightest, at(img, size, x, y)[0]!);
+      expect(brightest).toBeGreaterThan(150);
+    }
+  });
+
+  it('tints the planet with the state: amber when needed', () => {
+    const size = 156;
+    const sum = (img: Uint8Array) => { let r = 0, b = 0; for (let i = 0; i < img.length; i += 4) { r += img[i]!; b += img[i + 2]!; } return r / b; };
+    expect(sum(planetIcon(size, { tone: 'needs' }))).toBeGreaterThan(sum(planetIcon(size)) * 1.1);
+    expect(TONE.needs.color).toEqual(oklch(0.8, 0.16, 75));
+  });
+
+  it('loops one whole turn without a jump: the frame after the last is the first', () => {
+    const loop = new PlanetLoop(128, 60);
+    expect(loop.turnAt(60)).toBe(loop.turnAt(0));
+    expect([...loop.frame(60, 'idle')]).toEqual([...loop.frame(0, 'idle')]);
+    // Frames next to each other differ (it moves), a little.
+    const a = loop.frame(0, 'idle'), b = loop.frame(1, 'idle');
+    let changed = 0;
+    for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i]) changed++;
+    expect(changed).toBeGreaterThan(0);
+    expect(changed).toBeLessThan(128 * 128 * 0.2);
+    // The last frame leads into the first as closely as any two neighbours do.
+    const last = loop.frame(59, 'idle');
+    let seam = 0;
+    for (let i = 0; i < a.length; i += 4) if (a[i] !== last[i]) seam++;
+    expect(seam).toBeLessThan(changed * 3);
+  });
+
+  it('writes a PNG', () => {
+    const file = png(16, planetIcon(16));
+    expect([...file.subarray(1, 4)]).toEqual([0x50, 0x4e, 0x47]);
+  });
+
+  it('reads Low Power Mode from pmset', () => {
+    expect(lowPowerIn(' powermode            1\n')).toBe(true);
+    expect(lowPowerIn(' lowpowermode         1\n')).toBe(true);
+    expect(lowPowerIn(' powermode            2\n')).toBe(false);
+    expect(lowPowerIn(' lowpowermode         0\n')).toBe(false);
+  });
+});

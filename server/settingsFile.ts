@@ -30,10 +30,11 @@ function isSettingsData(v: unknown): v is SettingsData {
         && Array.isArray(ids) && ids.length > 0 && ids.every(id => typeof id === 'string'))))
     && (v.acpAgents === undefined || (Array.isArray(v.acpAgents) && v.acpAgents.every((a) => acpAgentProblem(a) === null)))
     && (v.limitReset === undefined || v.limitReset === 'ask' || v.limitReset === 'continue')
+    && (v.animateDockIcon === undefined || typeof v.animateDockIcon === 'boolean')
     && PROVIDERS.every((p) => isDefaults((v.defaults as Record<string, unknown>)[p]) && isShown((v.shownModels as Record<string, unknown>)[p]));
 }
 
-export const EMPTY_SETTINGS: StoredSettings = { agentConnection: 'claude-login', defaults: { claude: NONE, codex: NONE }, shownModels: { claude: null, codex: null }, acpAgents: [], limitReset: 'ask' };
+export const EMPTY_SETTINGS: StoredSettings = { agentConnection: 'claude-login', defaults: { claude: NONE, codex: NONE }, shownModels: { claude: null, codex: null }, acpAgents: [], limitReset: 'ask', animateDockIcon: true };
 
 export class SettingsFile {
   /** Saves run one after another, each writing the latest data. */
@@ -47,12 +48,12 @@ export class SettingsFile {
   }
 
   get(): StoredSettings {
-    return { agentConnection: this.data.agentConnection ?? 'claude-login', defaults: this.data.defaults, shownModels: this.data.shownModels, modelPermissions: this.data.modelPermissions, acpAgents: this.data.acpAgents ?? [], limitReset: this.data.limitReset ?? 'ask' };
+    return { agentConnection: this.data.agentConnection ?? 'claude-login', defaults: this.data.defaults, shownModels: this.data.shownModels, modelPermissions: this.data.modelPermissions, acpAgents: this.data.acpAgents ?? [], limitReset: this.data.limitReset ?? 'ask', animateDockIcon: this.data.animateDockIcon ?? true };
   }
 
   /** Only the providers the patch names change; openAtLogin is not this file's. */
   update(patch: SettingsPatch): Promise<void> {
-    if (!patch.defaults && !patch.shownModels && !patch.agentConnection && !patch.acpAgents && !patch.modelPermissions && !patch.limitReset) return Promise.resolve();
+    if (!patch.defaults && !patch.shownModels && !patch.agentConnection && !patch.acpAgents && !patch.modelPermissions && !patch.limitReset && patch.animateDockIcon === undefined) return Promise.resolve();
     this.chain = this.chain.catch(() => {}).then(async () => {
       const next: SettingsData = {
         version: 1,
@@ -66,6 +67,8 @@ export class SettingsFile {
         ...(patch.acpAgents !== undefined || this.data.acpAgents !== undefined ? { acpAgents: patch.acpAgents ?? this.get().acpAgents } : {}),
         // Kept only once chosen: a file without it reads Ask.
         ...(patch.limitReset ?? this.data.limitReset ? { limitReset: patch.limitReset ?? this.data.limitReset } : {}),
+        // Kept only once turned off or on again: a file without it animates.
+        ...((patch.animateDockIcon ?? this.data.animateDockIcon) !== undefined ? { animateDockIcon: patch.animateDockIcon ?? this.data.animateDockIcon } : {}),
       };
       if (this.file !== null) await saveJsonAtomic(this.file, next);
       this.data = next;

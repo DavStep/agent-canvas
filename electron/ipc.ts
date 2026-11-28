@@ -379,6 +379,10 @@ export const validate = {
       if (v.limitReset !== 'ask' && v.limitReset !== 'continue') throw new TypeError('limitReset must be ask or continue');
       out.limitReset = v.limitReset;
     }
+    if (v.animateDockIcon !== undefined) {
+      if (typeof v.animateDockIcon !== 'boolean') throw new TypeError('animateDockIcon must be true or false');
+      out.animateDockIcon = v.animateDockIcon;
+    }
     if (v.defaults !== undefined) {
       const d = record(v.defaults, 'defaults');
       out.defaults = {};

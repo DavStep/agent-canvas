@@ -277,3 +277,18 @@ idea, none of them built yet:
 
 Try an idea in the demo first. If it survives a minute of ordinary use without drawing the eye
 away from a card that needs you, it probably belongs.
+
+## The Dock icon
+
+Outside the page, the app's icon in the Dock is the same planet, turning while the app runs
+(`electron/dockIcon.ts`, `dockAnimator.ts`; drawn by `electron/planetIcon.ts` from the globe's own
+maths). It is a loop of 150 frames drawn once at launch at the Dock tile's real pixel size and handed
+to macOS 5 times a second: one turn in 30 s at rest, 15 s at work. Each handover costs a fixed
+amount whatever the image's size (about 0.17% of a core in the app, a little in the Dock), so a
+faster rate would cost more than the motion is worth; at 5 the app stays under 1%. Its colour says
+the canvas's state, the most pressing first: interrupted red, needs-you amber, to-look-at purple,
+a light tint at work (`dockTone`, from `shared/attention.ts`). It holds its frame, still tinted,
+when "Animate Dock icon" is off, with Reduce Motion, while no window shows, while the screen is
+locked or the Mac asleep, and in Low Power Mode or when the Mac runs hot. The bundle's icon
+(`npm run icon`) is the loop's first frame at rest, so a quit or a crash changes nothing but the
+motion.

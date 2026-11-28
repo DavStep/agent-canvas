@@ -1080,6 +1080,15 @@ test('profile: both demo accounts with plans and usage bars, Refresh, and Open a
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
 
+    // "Animate Dock icon": on until turned off, and kept.
+    const dock = profile.getByRole('switch', { name: 'Animate Dock icon' });
+    await expect(dock).toHaveAttribute('aria-checked', 'true');
+    await dock.click();
+    await expect(dock).toHaveAttribute('aria-checked', 'false');
+    await expect.poll(() => page.evaluate(() => window.canvas!.getSettings().then((s) => s.animateDockIcon))).toBe(false);
+    await dock.click();
+    await expect(dock).toHaveAttribute('aria-checked', 'true');
+
     await profile.getByRole('button', { name: 'Close' }).click();
     await expect(profile).toHaveCount(0);
     expect(errors).toEqual([]);

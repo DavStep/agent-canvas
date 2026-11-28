@@ -1,5 +1,5 @@
 // The profile page: one panel per provider (email, plan, usage windows as bars in the zone hues,
-// or how to sign in), Refresh, and the "Snap to grid" and "Open at login" switches. A native modal <dialog>, mounted
+// or how to sign in), Refresh, and the "Snap to grid", "Open at login" and "Animate Dock icon" switches. A native modal <dialog>, mounted
 // only while open, so the browser preview hides under it.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { AccountsView, ProviderAccount } from '../../../shared/account.ts';
@@ -111,6 +111,35 @@ function LoginSwitch() {
       </div>
       <button type="button" role="switch" className={`pf-switch${on ? ' is-on' : ''}`} aria-checked={on ?? false} aria-labelledby="pf-login"
         disabled={on === null} onClick={toggle}>
+        <i />
+      </button>
+    </div>
+  );
+}
+
+/** "Animate Dock icon": the planet in the Dock turns while the app runs (electron/dockIcon.ts). Off,
+    it holds still, and only its colour shows the canvas's state. */
+function DockIconSwitch() {
+  const [on, setOn] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    profileBridge.getSettings().then((s) => setOn(s.animateDockIcon ?? true), (err: unknown) => setError(errorText(err)));
+  }, []);
+  const toggle = () => {
+    if (on === null) return;
+    const next = !on;
+    setOn(next);
+    setError(null);
+    profileBridge.setSettings({ animateDockIcon: next }).catch((err: unknown) => { setOn(!next); setError(errorText(err)); });
+  };
+  return (
+    <div className="pf-setting">
+      <div>
+        <span className="pf-setting-name" id="pf-dock-icon">Animate Dock icon</span>
+        <span className="pf-quiet">{error ?? 'The planet in the Dock turns while Agent canvas runs. Off, it holds still; its colour still shows what needs you.'}</span>
+      </div>
+      <button type="button" role="switch" className={`pf-switch${on ? ' is-on' : ''}`} aria-checked={on ?? false} aria-labelledby="pf-dock-icon"
+        data-testid="animate-dock-icon" disabled={on === null} onClick={toggle}>
         <i />
       </button>
     </div>
@@ -287,6 +316,7 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
         <SnapSwitch />
         <CardOrderSettings />
         <LoginSwitch />
+        <DockIconSwitch />
         <LimitResetSetting />
       </div>
     </dialog>

@@ -61,7 +61,8 @@ export function sphereAt(x: number, y: number, angle: number, tilt = TILT): { z:
   return { z: hit.mu, p: bodyPoint(hit.n, angle, tilt), shade: shade(hit), n: hit.n };
 }
 
-function lattice(x: number, y: number, z: number): number {
+/** A cell's own steady random number, 0 to 1 (also the Dock planet's, electron/planetIcon.ts). */
+export function lattice(x: number, y: number, z: number): number {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 2147483647);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
@@ -94,7 +95,8 @@ export function landAt(p: readonly [number, number, number]): number {
   return fade(t);
 }
 
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((b) => (b + 0.5) / 16 - 0.5);
+/** The 4 × 4 ordered pattern's offsets, -0.5 to 0.5 (also the Dock planet's). */
+export const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((b) => (b + 0.5) / 16 - 0.5);
 /** Grey steps a pixel can take; between two, the cell's place in a 4 × 4 ordered pattern decides. */
 export const LEVELS = 6;
 /** The planet's radius, as a share of half the canvas: the atmosphere just fits outside it. */

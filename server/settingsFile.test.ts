@@ -23,6 +23,7 @@ describe('settings.json', () => {
       shownModels: { claude: null, codex: ['gpt-6.2-astra'] },
       acpAgents: [],
       limitReset: 'ask',
+      animateDockIcon: true,
     });
     expect(JSON.parse(await fs.readFile(file, 'utf8'))).not.toHaveProperty('openAtLogin');
   });
@@ -35,6 +36,16 @@ describe('settings.json', () => {
     expect((await SettingsFile.load(file)).get().limitReset).toBe('continue');
     await s.update({ defaults: { codex: { model: null, effort: null } } });
     expect((await SettingsFile.load(file)).get().limitReset).toBe('continue');
+  });
+
+  it('animates the Dock icon until it is turned off, and keeps that', async () => {
+    const file = path.join(dir, 'settings.json');
+    const s = await SettingsFile.load(file);
+    expect(s.get().animateDockIcon).toBe(true);
+    await s.update({ animateDockIcon: false });
+    expect((await SettingsFile.load(file)).get().animateDockIcon).toBe(false);
+    await s.update({ limitReset: 'continue' });
+    expect((await SettingsFile.load(file)).get().animateDockIcon).toBe(false);
   });
 
   it('opens legacy settings and persists the connection without the submitted key', async () => {
