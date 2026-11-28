@@ -193,7 +193,6 @@ export function Card({
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
     >
-      <span className="session-light" aria-hidden="true" />
       <div className="card-head">
         <h3 className="title" title={title}>{title}</h3>
         <Creature {...(orchestrator ? { provider: 'orchestrator' as const } : creatureOf(s))} label={s.acp?.name} state={isDone(s) ? 'done' : s.state} size={40} />
@@ -220,6 +219,7 @@ export function Card({
           {s.subagents.length > 0 && <Subagents subs={s.subagents} provider={s.provider} />}
         </>
       )}
+      <span className="session-light" aria-hidden="true" />
     </article>
   );
 }

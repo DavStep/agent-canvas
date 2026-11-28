@@ -295,7 +295,6 @@ export function ChatScreen({
   // keeps the conversation and its composer when the layout changes.
   return (
     <MediaSession.Provider value={sessionId}><div className={`chat-screen ${full ? 'is-full' : 'is-panel'}${agent ? ' is-agent' : ''}${closing ? ' is-closing' : ''}`} style={full ? columns : undefined} aria-label={full ? undefined : 'Chat panel'} role={full ? undefined : 'complementary'} inert={closing} aria-hidden={closing || undefined}>
-      {!full && <span className="session-light" aria-hidden="true" />}
       {full ? (
         <header className="cs-bar">
           <button type="button" className="cs-back" aria-label="Back to canvas" onClick={onBack}>
@@ -451,6 +450,7 @@ export function ChatScreen({
       {full && <ResizeHandle panel="preview" width={panels.widths.preview} onResize={panels.set} />}
 
       {(full || dockOpen) && <div className="preview-slot" ref={preview?.slot} />}
+      {!full && <span className="session-light" aria-hidden="true" />}
       {!full && <PanelEdge width={panelWidth} onResize={onPanelResize} />}
     </div></MediaSession.Provider>
   );
