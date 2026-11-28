@@ -1,0 +1,139 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Status light study</title><link rel="stylesheet" href="../../web/src/theme.css">
+<link rel="stylesheet" href="../../web/src/app.css">
+<link rel="stylesheet" href="../../web/src/chat/chat.css">
+<link rel="stylesheet" href="../../web/src/overlays.css">
+<link rel="stylesheet" href="../../web/src/agent/agent.css">
+<link rel="stylesheet" href="../../web/src/explorer/explorer.css">
+<link rel="stylesheet" href="../../web/src/board/board.css">
+<link rel="stylesheet" href="../../web/src/notes/appearance.css">
+<link rel="stylesheet" href="../../web/src/notes/notes.css">
+<link rel="stylesheet" href="../../web/src/profile/usage.css">
+<link rel="stylesheet" href="../../web/src/threads/threads.css">
+<link rel="stylesheet" href="../../web/src/links/links.css">
+<link rel="stylesheet" href="../../web/src/voice/voice.css">
+<link rel="stylesheet" href="../../web/src/components/update.css">
+<link rel="stylesheet" href="../../web/src/agui/agui.css">
+<link rel="stylesheet" href="../../web/src/motion.css"><style>
+.light-well{position:relative;isolation:isolate;overflow:hidden;border-radius:var(--radius-card)}
+.source-bed{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none}
+.emitter{position:absolute;right:7%;top:9%;width:26%;height:18%;border-radius:50%;background:var(--source);opacity:.78}
+.study .light-well>.card{position:relative;backdrop-filter:blur(16px) saturate(.90);background:var(--session-rim,none),linear-gradient(var(--pane-tint),var(--pane-tint)) padding-box}
+.chat-source{position:absolute;inset:8px 8px 8px auto;width:389px;border-radius:var(--radius-card)}
+.chat-source .emitter{width:84px;height:32px;top:18px;right:12px;opacity:.69}
+.study>.is-panel{backdrop-filter:blur(24px) saturate(.82)}
+[data-light=off] .emitter{visibility:hidden}
+[data-light=exposed] .light-well>.card{backdrop-filter:none}
+
+ body{height:auto;overflow:auto;min-height:100vh;display:grid;place-items:center;padding:24px;background:#191919;font:14px/1.45 system-ui,sans-serif}.sample{width:min(100%,534px);margin:auto}.sample header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}.sample h1{font:600 18px/24px system-ui,sans-serif}.options{display:flex;gap:3px;padding:3px;background:#242424;border-radius:9px}.options label{padding:5px 9px;border-radius:6px;cursor:pointer;font-size:12px;color:#adadad}.options label:has(:checked){background:#3b3b3b;color:white}.options label:focus-within{outline:1px solid #ccc}.options input{position:absolute;opacity:0;width:1px;height:1px}.specimens{display:flex;flex-wrap:wrap;gap:12px;padding:12px;background:#222;border-radius:14px}.light-well{flex:1;min-width:220px}.sample .card{width:100%;min-height:157px;--pane-tint:rgb(38 38 38 / 62%)}.sample .card.is-selected{border-color:var(--selection-edge)}.sample .card-meta{margin-top:auto}
+ </style><main class="sample study" data-glass-zones data-light="glass"><header><h1>Status light</h1><div class="options" role="group" aria-label="Lighting view"><label><input type="radio" name="light" value="off" >Off</label><label><input type="radio" name="light" value="exposed" >Source</label><label><input type="radio" name="light" value="glass" checked>Smoked glass</label></div></header><div class="specimens"><div class="light-well" style="--source: var(--needs-ink);"><div class="source-bed" aria-hidden="true"><span class="emitter"></span></div><article class="card is-needs" style="--i: 0; --session-rim: url(&quot;data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20232%20153%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x2%3D%221%22%20y2%3D%221%22%20gradientUnits%3D%22objectBoundingBox%22%3E%3Cstop%20stop-color%3D%22%23e4e1db%22%20stop-opacity%3D%22.26%22%2F%3E%3Cstop%20offset%3D%22.34%22%20stop-color%3D%22%23d4d2ce%22%20stop-opacity%3D%22.22%22%2F%3E%3Cstop%20offset%3D%22.66%22%20stop-color%3D%22%23d4d2ce%22%20stop-opacity%3D%22.22%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23e4e1db%22%20stop-opacity%3D%22.27%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20fill%3D%22url(%23g)%22%20fill-rule%3D%22evenodd%22%20d%3D%22M%2014%200%20H218%20A14%2014%200%200%201%20232%2014%20V139%20A14%2014%200%200%201%20218%20153%20H14%20A14%2014%200%200%201%200%20139%20V14%20A14%2014%200%200%201%2014%200Z%20M14%201.2%0A%20%20%20C29%201.2%2085.44%200.82%2097.44%200.82%20H218%0A%20%20%20A13.18%2013.18%200%200%201%20231.18%2014%20V88.74000000000001%0A%20%20%20C231.18%20100.74000000000001%20230.8%20124%20230.8%20139%0A%20%20%20A12.8%2012.8%200%200%201%20218%20151.8%0A%20%20%20C203%20151.8%20146.56%20152.18%20134.56%20152.18%20H14%0A%20%20%20A13.18%2013.18%200%200%201%200.82%20139%20V64.25999999999999%0A%20%20%20C0.82%2052.25999999999999%201.2%2029%201.2%2014%0A%20%20%20A12.8%2012.8%200%200%201%2014%201.2Z%22%2F%3E%3C%2Fsvg%3E&quot;) center / 100% 100% no-repeat border-box;" data-card-id="approval" tabindex="0">
+<div class="card-head">
+<h3 class="title" title="Enable account deletion approvals">Enable account deletion approvals</h3>
+<span class="cr cr-40" style="width:40px;height:40px" data-provider="claude" data-state="needs_you" role="img" aria-label="Claude Code">
+<img class="cr-still" src="../../web/src/creature/claude-dot.png" alt="" draggable="false">
+<span class="cr-gaze" aria-hidden="true">
+</span>
+<svg class="cr-question" viewBox="0 0 12 17" aria-hidden="true" focusable="false">
+<path d="M2 5a4 4 0 0 1 8 0c0 3-4 3.3-4 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+</path>
+<circle cx="6" cy="15" r="1.35" fill="currentColor">
+</circle>
+</svg>
+<i class="cr-attention">
+</i>
+</span>
+</div>
+<div class="run-status">
+<div class="state">
+<span class="request-state">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M8 1.5 13.5 4v4c0 3-2.6 5.2-5.5 6.5C5.1 13.2 2.5 11 2.5 8V4Zm-2.5 6.3L7.3 10l3.4-4">
+</path>
+</svg>Approval requested</span>
+</div>
+<span class="card-age" title="Waiting · 2m">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M14 8a6 6 0 1 1-12 0 6 6 0 0 1 12 0ZM8 4.5V8l2.5 1.5">
+</path>
+</svg>2m</span>
+</div>
+<ol class="run-steps" aria-label="Recent activity">
+<li class="run-step is-current">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M2 2.5h12v11H2zM4.5 6 7 8l-2.5 2M8.5 10h3">
+</path>
+</svg>
+<span title="Wants to run: ssh hostly">Wants to run: ssh hostly</span>
+</li>
+</ol>
+<div class="card-facts">
+<span class="card-fact" title="Model · Fable 5.2">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M8 1.5 14 5v6l-6 3.5L2 11V5ZM2 5l6 3.5L14 5M8 8.5v6">
+</path>
+</svg>
+<span>Fable 5.2</span>
+</span>
+<span class="card-fact" title="Branch · main">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4 5v6m0-3c5 0 7-1 7-3M5.5 3.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm7 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm-7 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z">
+</path>
+</svg>
+<span>main</span>
+</span>
+</div>
+</article></div>
+<div class="light-well" style="--source: var(--answered-ink);"><div class="source-bed" aria-hidden="true"><span class="emitter"></span></div><article class="card is-answered is-selected" style="--i:2" data-card-id="answer" tabindex="0" aria-current="true">
+<div class="card-head">
+<h3 class="title" title="When do miner events reset?">When do miner events reset?</h3>
+<span class="cr cr-40" style="width:40px;height:40px" data-provider="codex" data-state="done" role="img" aria-label="Codex">
+<img class="cr-still" src="../../web/src/creature/sebastian-violet.png" alt="" draggable="false">
+<span class="cr-gaze" aria-hidden="true">
+</span>
+<svg class="cr-question" viewBox="0 0 12 17" aria-hidden="true" focusable="false">
+<path d="M2 5a4 4 0 0 1 8 0c0 3-4 3.3-4 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+</path>
+<circle cx="6" cy="15" r="1.35" fill="currentColor">
+</circle>
+</svg>
+</span>
+</div>
+<div class="run-status">
+<div class="state">
+<span class="request-state is-answered">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M2 2.5h12v9H7l-4 3v-3H2zM5 6h6M5 8.5h4">
+</path>
+</svg>Answered</span>
+</div>
+<span class="card-age" title="Answered · 2m">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M14 8a6 6 0 1 1-12 0 6 6 0 0 1 12 0ZM8 4.5V8l2.5 1.5">
+</path>
+</svg>2m</span>
+</div>
+<ol class="run-steps" aria-label="Recent activity">
+<li class="run-step is-current">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M2 2.5h12v9H7l-4 3v-3H2zM5 6h6M5 8.5h4">
+</path>
+</svg>
+<span title="At midnight UTC.">At midnight UTC.</span>
+</li>
+</ol>
+<div class="card-facts">
+<span class="card-fact" title="Model · Fable 5.2">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M8 1.5 14 5v6l-6 3.5L2 11V5ZM2 5l6 3.5L14 5M8 8.5v6">
+</path>
+</svg>
+<span>Fable 5.2</span>
+</span>
+<span class="card-fact" title="Branch · main">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4 5v6m0-3c5 0 7-1 7-3M5.5 3.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm7 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm-7 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z">
+</path>
+</svg>
+<span>main</span>
+</span>
+</div>
+</article></div></div></main><script>document.querySelector(".options").addEventListener("change",event=>{document.querySelector(".sample").dataset.light=event.target.value});</script></html>
