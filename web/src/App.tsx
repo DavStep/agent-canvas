@@ -737,7 +737,8 @@ export function App() {
                 if (target !== AGENT_ID) setRequest({ kind: 'card', id, focus: false });
               }}
             />
-            <CallAgentButton orb={orbState(agent, connected)} open={agentOpen} onToggle={toggleAgent} />
+            <CallAgentButton orb={orbState(agent, connected)} open={agentOpen} onToggle={toggleAgent}
+              socket={agentOpen || morph?.phase === 'open' || morph?.phase === 'close' || morph?.phase === 'back'} />
             {board.overlay}
             {notes.overlay}
             <BoardMenu workspace={workspace} enabled={!full && !modalOpen} onNewNote={notes.createAt} onNewZone={newZoneAt} onNewSession={() => startIn(null)} />

@@ -329,11 +329,14 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .agent-orb.is-working::after { animation: agent-ring 2.4s var(--ease-out) infinite; }
   @keyframes agent-ring { 0% { transform: scale(0.9); opacity: 1; } 70%, 100% { transform: scale(1.35); opacity: 0; } }
 
-  .agent-btn.is-open .agent-orb { opacity: 0.28; }
   /* The bare globe answers a hover by brightening and growing a touch (agent.css). */
   .agent-btn .agent-orb { transition: opacity var(--t-slow) var(--ease-out), filter var(--t-base) var(--ease-out), scale var(--t-base) var(--ease-out); }
-  .app:is([data-morph="open"], [data-morph="close"], [data-morph="back"]) .agent-btn { opacity: 0; }
-  .app:not([data-morph="open"], [data-morph="close"], [data-morph="back"]) .agent-btn.is-open { transition: opacity var(--t-slow) var(--ease-out), transform 160ms var(--ease-out); }
+  /* Home: as the ball docks in its rings (the morph's "home"), a faint ripple runs out from the
+     socket once, in the rings' ink, while the rings come back to full (the socket's fade, below). */
+  .app[data-morph="home"] .agent-btn::after { content: ""; position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px;
+    border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 1.5px color-mix(in oklch, var(--orb-ring-ink, var(--orb-ink)) 70%, transparent), 0 0 18px 2px color-mix(in oklch, var(--orb-ink) 22%, transparent);
+    animation: dock-ripple 420ms var(--ease-out) forwards; }
+  @keyframes dock-ripple { from { opacity: 0.9; scale: 0.92; } to { opacity: 0; scale: 1.55; } }
   .app:is([data-morph="open"], [data-morph="rest"]) > .chat-screen.is-agent { animation: none; }
   .app[data-morph="open"] > .chat-screen.is-agent { background: transparent; border-color: transparent; box-shadow: none; }
   .app[data-morph="open"] > .chat-screen.is-agent > * { opacity: 0; }
@@ -462,6 +465,17 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 @keyframes beat { 0%, 55%, 100% { scale: 1; } 25% { scale: 1.5; } }
 /* One-shot, on one element: the only place a shadow is animated. Loops never repaint. */
 @keyframes ask-ring { from { box-shadow: 0 0 0 0 color-mix(in oklch, var(--orb-warning) 50%, transparent); } to { box-shadow: 0 0 0 12px transparent; } }
+
+/* The agent's planet while its panel is open, or its ball in flight (morph.ts): the ball has left,
+   and its rings stay in the corner as an empty socket, dimmed, still turning; the status ring and
+   badge go with the ball. Coming home they fade back to full as it docks. A fade, so it stays
+   with reduced motion too, where the panel itself fades in rather than flying. */
+.agent-orb .agent-idle-globe { transition: opacity var(--t-slow) var(--ease-out); }
+.agent-orb.is-socket .agent-idle-globe { opacity: 0.36; }
+.agent-orb.is-socket::after, .agent-btn.is-socket .agent-badge { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .app > .chat-screen.is-agent.is-panel { animation: fade-in var(--t-base) var(--ease-out); }
+}
 
 /* ================================ 3. Quiet ================================ */
 /* Unreachable reader: nothing may look live (see app.css). */

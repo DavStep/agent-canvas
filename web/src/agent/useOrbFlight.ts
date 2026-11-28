@@ -45,12 +45,12 @@ function measure(dir: FlightDir): Omit<FlightOptions, 'onLand'> | null {
   const markEl = panel.querySelector<HTMLElement>('.cs-heading .agent-orb');
   const m = markEl?.getBoundingClientRect();
   const mark = m && m.width > 0 ? { x: x + m.left - drawn.left, y: y + m.top - drawn.top, width: m.width, height: m.height } : null;
-  const b = button.getBoundingClientRect();
-  // The button's colours where they are heading, not mid-fade: it is unseen while the layer flies.
-  button.style.transition = 'none';
-  const bs = getComputedStyle(button);
-  const buttonSurface = { background: bs.backgroundColor, border: bs.borderTopColor };
-  button.style.transition = '';
+  // The ball's own box, not the button's hit area round it: the ball is what leaves.
+  // Its centre as drawn, its size as laid out (a hover may have grown it a touch).
+  const r = glyph.getBoundingClientRect();
+  const size = glyph.offsetWidth || r.width;
+  const b = { left: r.left + r.width / 2 - size / 2, top: r.top + r.height / 2 - size / 2, width: size, height: size };
+  const kind = (['needs', 'done', 'working'] as const).find((k) => glyph.classList.contains(`is-${k}`)) ?? 'idle';
   return {
     dir,
     plan: {
@@ -60,8 +60,7 @@ function measure(dir: FlightDir): Omit<FlightOptions, 'onLand'> | null {
       mark,
       radius: parseFloat(style.borderTopLeftRadius) || 14,
     },
-    glyph,
-    button: buttonSurface,
+    kind,
     panel: { background: style.backgroundColor, border: style.borderTopColor },
   };
 }

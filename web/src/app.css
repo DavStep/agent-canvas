@@ -39,6 +39,7 @@
    something needs the owner, green when all of it is done, the plain ink otherwise. */
 .brand { flex: none; position: relative; display: block; width: 26px; height: 26px; margin: 0 8px 0 6px; }
 .brand-planet { position: absolute; inset: 0; }
+.brand { --orb-ring-ink: color-mix(in oklch, var(--orb-ink) 80%, oklch(0.82 0.09 235)); }
 .brand[data-state="needs"] { --orb-ink: color-mix(in oklch, var(--orb-warning) 78%, var(--foreground)); }
 .brand[data-state="look"] { --orb-ink: color-mix(in oklch, var(--status-look) 70%, var(--foreground)); --orb-ring-ink: var(--status-look); }
 .brand[data-state="done"] { --orb-ink: color-mix(in oklch, var(--live) 70%, var(--foreground)); }
