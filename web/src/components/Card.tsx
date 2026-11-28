@@ -26,10 +26,17 @@ export const hasActivity = (s: SessionView): boolean =>
   (s.state === 'working' || s.state === 'needs_you') && s.activity !== null && s.activity.trim() !== ''
   && !(s.state === 'working' && s.activity === GENERIC_WORKING);
 
-/** A finished, unopened session is "done" (green, clears on open), or "look" (purple) when it made
-    something to look at; any other wait is "needs" (amber). */
+/** The finished card and its status line share the tone of the displayed label. */
+function finishedTone(s: SessionView): string {
+  switch (doneLabel(s)) {
+    case 'Answered': return 'is-answered';
+    case 'To look at': return 'is-done is-look';
+    default: return 'is-done';
+  }
+}
+
 const stateClass = (s: SessionView, now: number): string =>
-  s.state === 'working' ? 'is-working' : isDone(s) ? (attentionOf(s) === 'look' ? 'is-done is-look' : 'is-done') : isInterrupted(s) ? (readyToContinue(s, now) ? 'is-ready-continue' : 'is-interrupted')
+  s.state === 'working' ? 'is-working' : isDone(s) ? finishedTone(s) : isInterrupted(s) ? (readyToContinue(s, now) ? 'is-ready-continue' : 'is-interrupted')
     : s.state === 'needs_you' ? 'is-needs' : s.state === 'idle' ? 'is-idle' : 'is-idle is-unknown';
 
 /** Cut off by a limit that has since reset: no longer red, only waiting for Continue. */
@@ -61,8 +68,9 @@ export function StateLine({ session, now = Date.now() }: { session: SessionView;
     </span></div>;
   }
   if (session.state === 'needs_you') {
-    const look = attentionOf(session) === 'look';
-    return <div className="state"><span className={`request-state${look ? ' is-look' : isDone(session) ? ' is-done' : ''}`}><CardIcon name={look ? 'look' : requestIcons[session.need ?? 'reply']} />{isDone(session) ? doneLabel(session) : requestLabels[session.need ?? 'reply']}</span></div>;
+    const tone = isDone(session) ? finishedTone(session) : '';
+    const icon = tone === 'is-answered' ? 'message' : attentionOf(session) === 'look' ? 'look' : requestIcons[session.need ?? 'reply'];
+    return <div className="state"><span className={`request-state ${tone}`.trimEnd()}><CardIcon name={icon} />{isDone(session) ? doneLabel(session) : requestLabels[session.need ?? 'reply']}</span></div>;
   }
   return <div className="state"><QuietChips session={session} /></div>;
 }

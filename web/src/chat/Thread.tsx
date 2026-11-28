@@ -6,6 +6,7 @@ import type { AcpBadge } from '../../../shared/acp.ts';
 import type { ApprovalAnswer, ChatItem, SessionProvider } from '../../../shared/chat.ts';
 import { Creature } from '../creature/Creature.tsx';
 import { creatureOf, type CreatureState } from '../creature/generate.ts';
+import { CardIcon } from '../components/CardIcon.tsx';
 import { ApprovalCard, type ApprovalItem } from './ApprovalCard.tsx';
 import { AssistantItem } from './items/AssistantItem.tsx';
 import { NoticeItem } from './items/NoticeItem.tsx';
@@ -389,8 +390,9 @@ export function Thread(p: ThreadProps) {
               <b>Delegated</b>{ending.tookMs !== null && <span>in {tookLabel(ending.tookMs)}</span>}
             </div>
           ) : (
-            <div className="t-done" role="status">
-              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.4 5 8.8l4.5-5.4" /></svg>
+            <div className={ending.label === 'Answered' ? 't-done is-answered' : 't-done'} role="status">
+              {ending.label === 'Answered' ? <CardIcon name="message" /> :
+                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.4 5 8.8l4.5-5.4" /></svg>}
               <b>{ending.label}</b>{ending.tookMs !== null && <span>in {tookLabel(ending.tookMs)}</span>}
             </div>
           )}

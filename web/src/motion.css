@@ -48,6 +48,39 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   box-shadow: inset 0 0 16px color-mix(in srgb, var(--zone-hue) var(--zone-edge-glow-strength), transparent);
 }
 
+.card.is-answered { box-shadow: inset 0 0 24px -4px var(--answered-glow), var(--card-shadow); }
+.card.is-answered:hover { box-shadow: inset 0 0 24px -4px var(--answered-glow), var(--lift-shadow); }
+
+/* The zone lamp sits behind its frosted pane. A card paints its smoke over a diffuse
+   status light in the same background stack, without another backdrop filter per session. */
+@media (forced-colors: none) {
+  [data-glass-zones] .zone::before {
+    z-index: -2;
+    background: radial-gradient(ellipse 72% 60% at 16% 0%,
+      color-mix(in srgb, var(--zone-hue) 6%, transparent), transparent);
+    box-shadow: inset 0 0 16px color-mix(in srgb, var(--zone-hue) 10%, transparent);
+  }
+  :where([data-glass-zones]) .zone::after {
+    box-sizing: border-box;
+    border: 1px solid transparent;
+    backdrop-filter: var(--glass-backdrop);
+    background: var(--board-rim) border-area, linear-gradient(transparent, transparent) padding-box var(--glass-smoke);
+    box-shadow: var(--board-shadow);
+  }
+  [data-glass-zones] .card {
+    --card-light: transparent;
+    box-shadow: var(--board-shadow);
+    background: var(--board-rim) border-area, linear-gradient(var(--glass-smoke), var(--glass-smoke)) padding-box,
+      radial-gradient(ellipse at 48% 52%, transparent 66%, var(--card-light) 110%) padding-box var(--glass-card-smoke);
+  }
+  [data-glass-zones] .card:where(:not(.is-selected, :hover)) { border-color: transparent; }
+  [data-glass-zones] .card.is-idle { --glass-card-smoke: color-mix(in srgb, var(--surface) 54%, transparent); }
+  [data-glass-zones] .card.is-needs { --card-light: color-mix(in srgb, var(--needs-ink) 15%, transparent); }
+  [data-glass-zones] .card.is-interrupted { --card-light: color-mix(in srgb, var(--interrupt-ink) 13%, transparent); }
+  [data-glass-zones] .card.is-answered { --card-light: color-mix(in srgb, var(--answered-ink) 17%, transparent); }
+  [data-glass-zones] .card.is-look { --card-light: color-mix(in srgb, var(--look-ink) 11%, transparent); }
+}
+
 /* A zone under a dragged card, and a zone in the hand, are a touch larger than life. */
 .zone.is-drop { scale: 1.012; }
 .zone.is-moving { scale: 1.008; }
@@ -169,8 +202,8 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 
   /* Needs you: one ripple when the request arrives, then a slow amber halo for as long as it waits.
      Done: one green ripple, then still. Both are pseudo-elements moved by opacity and scale only. */
-  .card.is-needs:where(:not(.is-selected))::before, .card.is-needs:where(:not(.is-selected))::after,
-  .card.is-done:where(:not(.is-selected))::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; }
+  :where(.app:not([data-glass-zones])) .card.is-needs:where(:not(.is-selected))::before,
+  :where(.app:not([data-glass-zones])) .card:is(.is-needs, .is-done):where(:not(.is-selected))::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; }
   .card.is-needs::before { box-shadow: 0 0 0 1px var(--needs-edge), 0 0 26px -4px var(--needs-glow);
     animation: halo 3.2s ease-in-out infinite; }
   .card.is-needs::after, .card.is-done::after { border: 1.5px solid var(--orb-warning); opacity: 0;
@@ -302,7 +335,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .zone .board-item-tile.is-dropped { transition: none; }
   .bi-tools, .bi-resize { transition: opacity var(--t-fast) var(--ease-out); }
   .bi-tool { transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), scale var(--t-base) var(--ease-spring); }
-  .bi-tool:active { scale: 0.94; transition-duration: 60ms; }
+  .bi-tool:enabled:active { scale: 0.94; transition-duration: 60ms; }
   .bi-caption-field { animation: settle var(--t-base) var(--ease-spring); }
   .board-item-ghost { animation: fade-in var(--t-fast) var(--ease-out); }
   /* ---------- the board: notes (web/src/notes) ----------

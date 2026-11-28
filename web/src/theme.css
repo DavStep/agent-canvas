@@ -78,7 +78,12 @@
   --grid-dot: color-mix(in oklch, var(--foreground) 8%, transparent);
   --zone-glow-strength: 6%;
   --glass-backdrop: blur(14px) saturate(72%) brightness(.83);
-  --glass-smoke: rgb(67 66 65 / 36%);
+  --glass-smoke: rgb(67 66 65 / 31%);
+  --glass-rim: linear-gradient(145deg, rgb(232 230 226 / 25%), rgb(215 216 217 / 9%) 34%,
+    rgb(215 216 217 / 16%) 64%, rgb(241 238 228 / 44%));
+  --glass-card-smoke: color-mix(in srgb, var(--panel) 68%, transparent);
+  --board-rim: linear-gradient(145deg, rgb(232 230 226 / 15%), rgb(215 216 217 / 7%) 42%, rgb(241 238 228 / 18%));
+  --board-shadow: 0 4px 12px -8px rgb(0 0 0 / 35%);
   --zone-edge-glow-strength: 12%;
   --selection-edge: color-mix(in srgb, var(--highlight) 85%, var(--panel));
   --ink-soft: color-mix(in oklch, var(--foreground) 86%, var(--background));
@@ -92,6 +97,9 @@
   --done-edge: color-mix(in oklch, var(--live) 45%, transparent);
   --done-fill: var(--panel);
   --done-ink: var(--live);
+  --answered-ink: oklch(0.80 0.095 243);
+  --answered-edge: color-mix(in srgb, var(--answered-ink) 32%, transparent);
+  --answered-glow: color-mix(in srgb, var(--answered-ink) 24%, transparent);
   /* To look at: finished, and it made something to see (screenshots, a video, a running preview).
      Purple: neither a request (amber) nor nothing to check (green). */
   --status-look: oklch(0.72 0.15 300);
