@@ -1,11 +1,15 @@
-// The call's avatar: the canvas agent as a disc of four-tone camouflage on a grid of square
-// pixels, white and greys on the dark panel, like a small planet on an LED panel. It turns and
-// slowly reshapes while connecting or listening, its tones roll while the agent speaks, and while
-// it works orange drops land on it, each spreading a ring. Reduced motion draws one still frame.
+// The call's avatar: the canvas agent as a ball of four-tone camouflage on a grid of square
+// pixels, white and greys on the dark panel, like a small planet on an LED panel. The ball reads as
+// one (agent/sphere3d.ts): seen in perspective, lit from the upper left with a soft terminator, its
+// dots dimmer, smaller and squashed toward the rim, a faint atmosphere on the lit rim, and the
+// pattern wrapped round it turning steadily about a leaning axis. It slowly reshapes while
+// connecting or listening, its tones roll while the agent speaks, and while it works orange drops
+// land on it, each spreading a ring. Reduced motion draws one still frame, still lit and shaded.
 // It draws at most 30 frames a second, and not at all while it cannot be seen.
 //
 // Adapted from voicestage by snek-git, used with permission (web/js/avatar/camo.js, itself a
 // port of axolotl's voiceCamo.ts and VoiceGrid.tsx). See NOTICE.
+import { atmosphere, AIR, bodyPoint, dotShape, project, shade } from '../agent/sphere3d.ts';
 import type { GlobeMood } from './letterGlobe.ts';
 
 const TILE = 64;
@@ -85,18 +89,50 @@ function rankAt(ranks: Float32Array, x: number, y: number): number {
 interface Ring { i: number; j: number; radius: number }
 interface View { turn: number; roll: number; rings: Ring[] }
 
-/** The tone of a cell of a disc `size` cells across, seen as a globe with the tile wrapped round it. */
-function camoTone(ranks: Float32Array, i: number, j: number, size: number, view: View): number {
+/** A dot of the disc: its cell, its size as shares of a whole dot (`w`, `h`), how lit it is
+    (`shade`), and the point of the ball it shows before any turn (`lon`, `lat`). `air` dots are the
+    faint atmosphere just outside the rim, `shade` their whole brightness. */
+export interface DiscCell { i: number; j: number; w: number; h: number; shade: number; lon: number; lat: number; air: boolean }
+
+/** The dots of a disc `size` cells across, seen as a ball (agent/sphere3d.ts). Worked out once:
+    the light and the camera hold still while the pattern turns under them. */
+export function discLayout(size: number): DiscCell[] {
+  const centre = (size - 1) / 2;
   const radius = size / 2;
-  const across = (i - (size - 1) / 2) / radius;
-  const down = Math.max(-1, Math.min(1, (j - (size - 1) / 2) / radius));
-  const towards = Math.sqrt(Math.max(0, 1 - across * across - down * down));
-  const longitude = Math.atan2(across, towards);
-  const latitude = Math.asin(down);
-  const rank = rankAt(ranks, longitude * radius + view.turn, latitude * radius + TILE / 2);
+  const reach = Math.ceil(radius * AIR) + 1;
+  const out: DiscCell[] = [];
+  for (let j = -reach; j < size + reach; j++) {
+    for (let i = -reach; i < size + reach; i++) {
+      const sx = (i - centre) / radius;
+      const sy = -(j - centre) / radius;
+      if (Math.hypot(i - centre, j - centre) <= radius) {
+        // A dot centred right on the rim is drawn as just inside it.
+        const r = Math.hypot(sx, sy);
+        const pull = r > 0.9999 ? 0.9999 / r : 1;
+        const hit = project(sx * pull, sy * pull);
+        if (!hit) continue;
+        const shape = dotShape(sx, sy, hit);
+        const p = bodyPoint(hit.n, 0);
+        out.push({ i, j, w: shape.w, h: shape.h, shade: shade(hit), lon: Math.atan2(p[0], p[2]), lat: Math.asin(Math.max(-1, Math.min(1, p[1]))), air: false });
+      } else {
+        const air = atmosphere(sx, sy);
+        if (air > 0.02) out.push({ i, j, w: 0.55, h: 0.55, shade: air, lon: 0, lat: 0, air: true });
+      }
+    }
+  }
+  return out;
+}
+
+/** Tile pixels per radian round the ball: a full turn is exactly two tiles, so the pattern has no
+    seam, and the face shows most of a tile (its light and dark blotches, as in voicestage). */
+const PER_RADIAN = (2 * TILE) / (Math.PI * 2);
+
+/** The tone of a dot, with the tile wrapped round the ball and turned by `view.turn` tile pixels. */
+function camoTone(ranks: Float32Array, cell: DiscCell, view: View): number {
+  const rank = rankAt(ranks, cell.lon * PER_RADIAN + view.turn, -cell.lat * PER_RADIAN + TILE / 2);
   const tone = toneOf((rank + 1 - view.roll) % 1);
   const onRing = view.rings.some((ring) => {
-    const from = Math.hypot(i - ring.i, j - ring.j);
+    const from = Math.hypot(cell.i - ring.i, cell.j - ring.j);
     return from <= ring.radius && from > ring.radius - RIPPLE_WIDTH;
   });
   return onRing ? Math.min(3, tone + 1) : tone;
@@ -107,16 +143,15 @@ export const DISC_CELLS = 25;
 const PITCH = 16;
 const DOT = 10;
 const INSET = 3;
-const cellsOf = (size: number) => {
-  const centre = (size - 1) / 2;
-  return Array.from({ length: size * size }, (_, k) => ({ i: k % size, j: Math.floor(k / size) })).filter(({ i, j }) => Math.hypot(i - centre, j - centre) <= size / 2);
-};
 // The four tones, as shares of the text colour so they follow the theme.
 const TONE_OPACITY = [0, 0.22, 0.54, 1];
 const FADE_S = 0.5;
 const REDRAW_FROM = 0.004;
 const MORPH_STEP_S = 1 / 12;
-const TURN_SPEED = 1;
+/** Tile pixels a second the ball turns: once in about 50 s, steadily, whatever the call is doing. */
+const TURN_SPEED = 2.6;
+/** The pattern reshapes this much slower than it used to, so it reads as a surface turning, not churning. */
+const MORPH_RATE = 0.4;
 // Each call picks up the pattern somewhere new, so no two open on the same shapes.
 const START_WITHIN_S = 600;
 const ROLL_LOOP_S = 16;
@@ -147,7 +182,14 @@ export interface DiscHandle { setMood(m: GlobeMood): void; stop(): void }
 /** Mounts the disc in `host`, which sets its size. `cells` across: 25, or fewer for a small one. */
 export function mountCamo(host: HTMLElement, { cells: size = DISC_CELLS }: { cells?: number } = {}): DiscHandle {
   const centre = (size - 1) / 2;
-  const CELLS = cellsOf(size);
+  // Drawn small (the globe button's disc), a dot is a pixel or two: it keeps most of its size so it
+  // stays crisp, the atmosphere is left out, and the night side keeps a little more light, so
+  // the ball still has its whole round shape.
+  const dotPx = ((host.clientWidth || 160) / size) * (DOT / PITCH);
+  const small = dotPx < 3;
+  const least = Math.min(0.9, 1.4 / Math.max(0.5, dotPx));
+  const CELLS = discLayout(size).filter((c) => !(small && c.air))
+    .map((c) => (c.air ? c : { ...c, w: Math.max(least, c.w), h: Math.max(least, c.h), shade: small ? 0.22 + 0.78 * c.shade : c.shade }));
   const dropWithin = size / 2 - 4 * (size / DISC_CELLS);
   const rippleReach = size / 2 + 6 * (size / DISC_CELLS);
   const svgNs = 'http://www.w3.org/2000/svg';
@@ -155,6 +197,8 @@ export function mountCamo(host: HTMLElement, { cells: size = DISC_CELLS }: { cel
   svg.setAttribute('viewBox', `0 0 ${size * PITCH} ${size * PITCH}`);
   svg.setAttribute('aria-hidden', 'true');
   svg.classList.add('camo-disc');
+  // The atmosphere's dots sit just outside the disc's box.
+  svg.style.overflow = 'visible';
   const rect = (cls: string) => {
     const r = document.createElementNS(svgNs, 'rect');
     r.setAttribute('width', String(DOT));
@@ -164,10 +208,14 @@ export function mountCamo(host: HTMLElement, { cells: size = DISC_CELLS }: { cel
     r.style.opacity = '0';
     return r;
   };
-  const dots = CELLS.map(({ i, j }) => {
+  const dots = CELLS.map(({ i, j, w, h }) => {
     const r = rect('camo-dot');
-    r.setAttribute('x', String(i * PITCH + INSET));
-    r.setAttribute('y', String(j * PITCH + INSET));
+    // Smaller and squashed toward the rim, each dot still centred in its cell.
+    const width = DOT * w, height = DOT * h;
+    r.setAttribute('width', width.toFixed(2));
+    r.setAttribute('height', height.toFixed(2));
+    r.setAttribute('x', (i * PITCH + (PITCH - width) / 2).toFixed(2));
+    r.setAttribute('y', (j * PITCH + (PITCH - height) / 2).toFixed(2));
     svg.append(r);
     return r;
   });
@@ -191,8 +239,9 @@ export function mountCamo(host: HTMLElement, { cells: size = DISC_CELLS }: { cel
   const bright = new Float32Array(dots.length);
   const drawn = new Float32Array(dots.length).fill(-1);
   const paint = (view: View, share: number) =>
-    CELLS.forEach(({ i, j }, k) => {
-      bright[k] = bright[k]! + (TONE_OPACITY[camoTone(ranks, i, j, size, view)]! - bright[k]!) * share;
+    CELLS.forEach((cell, k) => {
+      const target = cell.air ? cell.shade : TONE_OPACITY[camoTone(ranks, cell, view)]! * cell.shade;
+      bright[k] = bright[k]! + (target - bright[k]!) * share;
       if (Math.abs(bright[k]! - drawn[k]!) < REDRAW_FROM) return;
       drawn[k] = bright[k]!;
       dots[k]!.style.opacity = bright[k]!.toFixed(3);
@@ -204,6 +253,7 @@ export function mountCamo(host: HTMLElement, { cells: size = DISC_CELLS }: { cel
   else {
     let waited = startAt;
     let morphed = startAt;
+    let turned = startAt;
     let roll = 0;
     let spoken = 0;
     let droplets: { i: number; j: number; age: number; slot: number }[] = [];
@@ -223,8 +273,9 @@ export function mountCamo(host: HTMLElement, { cells: size = DISC_CELLS }: { cel
       if (document.hidden || !host.isConnected || host.offsetParent === null) { last = now; return; }
       const step = Math.min(0.1, (now - last) / 1000);
       last = now;
-      if (state === 'idle') waited += step;
-      if (waited - morphed >= MORPH_STEP_S) {
+      turned += step;
+      if (state === 'idle') waited += step * MORPH_RATE;
+      if (waited - morphed >= MORPH_STEP_S * MORPH_RATE) {
         morphed = waited;
         ranks = morphAt(waited);
       }
@@ -259,7 +310,7 @@ export function mountCamo(host: HTMLElement, { cells: size = DISC_CELLS }: { cel
         droplets.push({ ...cell, age: 0, slot });
       }
       const rings = droplets.map((d) => ({ i: d.i, j: d.j, radius: (d.age / RIPPLE_OUT_S) * rippleReach }));
-      paint({ turn: waited * TURN_SPEED, roll, rings }, first ? 1 : 1 - Math.exp(-step / FADE_S));
+      paint({ turn: turned * TURN_SPEED, roll, rings }, first ? 1 : 1 - Math.exp(-step / FADE_S));
       first = false;
       drops.forEach((cell, slot) => {
         const d = droplets.find((x) => x.slot === slot);

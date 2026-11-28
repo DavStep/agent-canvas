@@ -135,3 +135,39 @@ describe('pace', () => {
     expect(frameDue(10, 0, 30)).toBe(false);
   });
 });
+
+describe('cellLevel reads as a ball', () => {
+  const cells = 32;
+  const mean = (pick: (c: number, r: number) => boolean, angles = [0.3, 1.4, 2.6, 4.1, 5.2]) => {
+    let sum = 0, n = 0;
+    for (const a of angles) for (let r = 0; r < cells; r++) for (let c = 0; c < cells; c++) if (pick(c, r)) { sum += cellLevel(c, r, cells, a).level; n++; }
+    return sum / n;
+  };
+  const on = (c: number, r: number) => Math.hypot(c + 0.5 - cells / 2, r + 0.5 - cells / 2) < cells * 0.4;
+
+  it('is lit on the upper left and in shadow on the lower right, whatever face is turned to it', () => {
+    const upperLeft = mean((c, r) => on(c, r) && c < cells / 2 - 2 && r < cells / 2 - 2);
+    const lowerRight = mean((c, r) => on(c, r) && c > cells / 2 + 2 && r > cells / 2 + 2);
+    expect(upperLeft).toBeGreaterThan(lowerRight * 2.5);
+  });
+
+  it('draws its squares smaller toward the rim', () => {
+    const mid = cellLevel(16, 16, cells, 1).size;
+    const rim = cellLevel(2, 16, cells, 1).size;
+    expect(mid).toBeCloseTo(1, 1);
+    expect(rim).toBeLessThan(0.8);
+  });
+
+  it('has a faint atmosphere just outside the rim on the lit side, and nothing in the corners', () => {
+    let lit = 0, dark = 0;
+    for (let r = 0; r < cells; r++) for (let c = 0; c < cells; c++) {
+      const cell = cellLevel(c, r, cells, 1);
+      if (!cell.air || cell.level === 0) continue;
+      expect(cell.level).toBeLessThanOrEqual(2);
+      if (c + r < cells - 1) lit += cell.level; else dark += cell.level;
+    }
+    expect(lit).toBeGreaterThan(4);
+    expect(lit).toBeGreaterThan(dark * 2);
+    expect(cellLevel(0, 0, cells, 1).level).toBe(0);
+  });
+});

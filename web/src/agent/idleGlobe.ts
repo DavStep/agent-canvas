@@ -1,15 +1,18 @@
 // The canvas agent's idle globe: a small planet drawn as a matrix of square pixels, white and greys
 // on the button's dark face. The pixels hold still in a grid on the screen, as on an LED panel, and
-// the planet turns behind them: each pixel shows the land or sea that is under it now, shaded by
-// the light, fading and shrinking toward the rim, and the far side is never drawn. So the
-// continents travel across the face while every square stays on whole device pixels, crisp at
-// any size: the button's 64 px globe has about 32 pixels across, the Needs-you strip's 28 px about 14.
+// the planet turns behind them: each pixel shows the land or sea that is under it now, seen in
+// perspective, lit from the upper left with a soft terminator, dimmer and smaller toward the rim,
+// with a faint atmosphere on the lit rim, and the far side never drawn (sphere3d.ts). So the
+// continents travel across a ball while every square stays on whole device pixels, crisp at any
+// size: the button's 64 px globe has about 32 pixels across, the Needs-you strip's 28 px about 14.
 //
 // One 2D canvas, about 30 frames a second, and only while it can be seen: it stops when the window
 // is hidden, when it is scrolled or clipped out of view, while the reader is unreachable
 // (`.app.is-stale`), and while a call's letter globe covers it. With reduced motion it draws one
 // still frame. Its ink is `--orb-ink` and its pace `--t-globe-turn` / `--t-globe-working`
 // (theme.css); at work it turns faster and its brightness breathes. See docs/motion.md.
+
+import { atmosphere, AIR, bodyPoint, dotShape, project, shade, TILT as SPHERE_TILT } from './sphere3d.ts';
 
 const TAU = Math.PI * 2;
 
@@ -44,23 +47,18 @@ export function cssSeconds(value: string, fallback: number): number {
 export const frameDue = (now: number, last: number, fps: number): boolean => now - last >= 1000 / fps - 4;
 
 /** The axis leans toward the viewer, so the poles show and the land sweeps in a curve. */
-export const TILT = 0.38;
+export const TILT = SPHERE_TILT;
 
 /**
  * The point of the planet seen at (x, y) on its face (each from -1 to 1, y up), turned by `angle`:
  * `z` is how squarely it faces the viewer (1 in the middle, 0 at the rim), `p` the point in the
  * planet's own frame. Null off the disc, which is also the whole far side.
  */
-export function sphereAt(x: number, y: number, angle: number, tilt = TILT): { z: number; p: [number, number, number] } | null {
-  const r2 = x * x + y * y;
-  if (r2 >= 1) return null;
-  const z = Math.sqrt(1 - r2);
-  // Undo the lean (about x), then the turn (about y).
-  const ct = Math.cos(tilt), st = Math.sin(tilt);
-  const y1 = y * ct + z * st;
-  const z1 = -y * st + z * ct;
-  const ca = Math.cos(angle), sa = Math.sin(angle);
-  return { z, p: [x * ca - z1 * sa, y1, x * sa + z1 * ca] };
+export function sphereAt(x: number, y: number, angle: number, tilt = TILT): { z: number; p: [number, number, number]; shade: number } | null {
+  if (x * x + y * y >= 1) return null;
+  const hit = project(x, y);
+  if (!hit) return null;
+  return { z: hit.mu, p: bodyPoint(hit.n, angle, tilt), shade: shade(hit) };
 }
 
 function lattice(x: number, y: number, z: number): number {
@@ -96,29 +94,33 @@ export function landAt(p: readonly [number, number, number]): number {
   return fade(t);
 }
 
-const LIGHT = (() => { const l = [-0.42, 0.48, 0.77]; const m = Math.hypot(...l); return l.map((c) => c / m) as [number, number, number]; })();
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((b) => (b + 0.5) / 16 - 0.5);
 /** Grey steps a pixel can take; between two, the cell's place in a 4 × 4 ordered pattern decides. */
 export const LEVELS = 6;
-/** The planet's radius, as a share of half the canvas. */
-const RADIUS = 0.93;
+/** The planet's radius, as a share of half the canvas: the atmosphere just fits outside it. */
+const RADIUS = 1 / (1 + AIR);
 
 /** How bright the cell (col, row) of a `cells`-wide grid is, as one of the LEVELS steps (0 is not
-    drawn), and whether it sits at the rim, where its square is drawn a pixel smaller. */
-export function cellLevel(col: number, row: number, cells: number, angle: number, gain = 1): { level: number; rim: boolean } {
+    drawn); `size`, its square's share of a whole one (smaller toward the rim); `air`, a cell of the
+    faint atmosphere just outside the rim. */
+export function cellLevel(col: number, row: number, cells: number, angle: number, gain = 1): { level: number; size: number; air: boolean } {
   const x = ((col + 0.5) / cells) * 2 - 1;
   const y = 1 - ((row + 0.5) / cells) * 2;
-  // The disc stops a little short of the canvas edge, as the planet did on its button.
+  const dither = BAYER[(row & 3) * 4 + (col & 3)]!;
+  // The disc stops a little short of the canvas edge, leaving room for the atmosphere.
   const hit = sphereAt(x / RADIUS, y / RADIUS, angle);
-  if (!hit) return { level: 0, rim: false };
-  const { z } = hit;
-  const lit = Math.max(0, (x / RADIUS) * LIGHT[0] + (y / RADIUS) * LIGHT[1] + z * LIGHT[2]);
+  if (!hit) {
+    // A small globe (the Needs-you strip's) has no room for air: it would read as stray pixels.
+    const air = cells >= 20 ? atmosphere(x / RADIUS, y / RADIUS) : 0;
+    if (air <= 0) return { level: 0, size: 0, air: false };
+    return { level: Math.max(0, Math.min(2, Math.round(air * LEVELS + dither))), size: 0.6, air: true };
+  }
   const land = landAt(hit.p);
   const surface = 0.16 + 0.84 * land;
-  const limb = Math.min(1, z / 0.42);
-  const value = surface * (0.26 + 0.74 * lit) * (0.35 + 0.65 * limb) * gain;
-  const dithered = value * LEVELS + BAYER[(row & 3) * 4 + (col & 3)]!;
-  return { level: Math.max(0, Math.min(LEVELS, Math.round(dithered))), rim: z < 0.3 };
+  const value = surface * hit.shade * 1.08 * gain;
+  // A square cannot squash, so it shrinks to the foreshortened dot's area.
+  const shape = dotShape(x / RADIUS, y / RADIUS, { mu: hit.z });
+  return { level: Math.max(0, Math.min(LEVELS, Math.round(value * LEVELS + dither))), size: Math.sqrt(shape.w * shape.h), air: false };
 }
 
 // ---- the canvas ----
@@ -186,9 +188,10 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     const paths: Path2D[] = [];
     for (let row = 0; row < cells; row++) {
       for (let col = 0; col < cells; col++) {
-        const { level, rim } = cellLevel(col, row, cells, angle, gain);
+        const { level, size } = cellLevel(col, row, cells, angle, gain);
         if (level <= 0) continue;
-        const side = rim && dot > 1 ? dot - 1 : dot;
+        // Whole device pixels: a square shrinks a pixel at a time toward the rim.
+        const side = Math.max(1, Math.round(dot * size));
         const inset = Math.floor((pitch - side) / 2);
         (paths[level] ??= new Path2D()).rect(offset + col * pitch + inset, offset + row * pitch + inset, side, side);
       }
