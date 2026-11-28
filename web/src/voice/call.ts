@@ -11,7 +11,7 @@ import { describeWrite, pendingGate, twoStepGate } from './consent.ts';
 import { createDirector, targetKey, type Target } from './director.ts';
 import type { LineHandlers, Phase, VoiceLine } from './line.ts';
 import { startRealtime } from './realtime.ts';
-import { voiceSettings } from './settings.ts';
+import { realtimeVoiceOf, voiceSettings } from './settings.ts';
 import { startSpeech, type AgentChat, type ListenWith } from './speech.ts';
 import { clearStage, createStageStore, describeStage, lightUp, pinCard, showCard, type StageCard, type StageCardKind } from './stage.ts';
 import { factsFor, factsText } from './stageFacts.ts';
@@ -364,7 +364,7 @@ export function createCall(deps: CallDeps) {
         const overview = await deps.bridge!.runTool('canvas_overview', {}, false).catch(() => ({ text: '{}', isError: true }));
         // The on-device listener, when there is one, shows the owner's words while they speak.
         const lang = deps.lang ?? navigator.language ?? 'en-US';
-        next = await startRealtime(deps.bridge!, h, callContext(overview.text, new Date()), GREETING, { voice: settings.realtimeVoice, silentTools: SILENT_TOOLS },
+        next = await startRealtime(deps.bridge!, h, callContext(overview.text, new Date()), GREETING, { voice: realtimeVoiceOf(settings), silentTools: SILENT_TOOLS },
           status?.listener ? (/^[A-Za-z_-]{2,16}$/.test(lang) ? lang : 'en-US') : null);
       } else {
         next = await startSpeech(deps.bridge, deps.agentChat, h, {

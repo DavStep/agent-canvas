@@ -50,6 +50,10 @@
 
 /* The empty state sits at the foot of the panel, by the composer, as a short thread does. */
 .agent-start { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: flex-end; gap: 12px; padding: 20px 20px 16px; }
+/* The canvas agent's globe over the empty state, the bottom-left one's at twice its size. */
+.agent-start-globe { flex: 1; min-height: 0; display: grid; place-items: center; }
+.agent-start-orb { position: relative; display: block; width: 128px; height: 128px; }
+@media (max-height: 640px) { .agent-start-globe { display: none; } }
 .agent-lead { max-width: 44ch; font-size: 13px; line-height: 20px; color: var(--ink-soft); text-wrap: pretty; }
 .agent-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
 .chat-screen .agent-chip { min-height: 28px; padding: 5px 12px; border: 1px solid var(--card-border); border-radius: 999px; color: var(--muted);

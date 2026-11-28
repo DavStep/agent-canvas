@@ -24,7 +24,8 @@ export const VOICE_CHANNELS: Record<Method, string> = {
   logStart: 'voice:logStart',
   log: 'voice:log',
   revealLogs: 'voice:revealLogs',
+  previewVoice: 'voice:previewVoice',
 };
 
 /** Invoked (request and answer); the rest are pushed by main or sent one way by the page. */
-export const VOICE_INVOKED: readonly Method[] = ['status', 'setKey', 'askMic', 'tools', 'instructions', 'prewarm', 'connect', 'runTool', 'direct', 'listen', 'logStart', 'revealLogs'];
+export const VOICE_INVOKED: readonly Method[] = ['status', 'setKey', 'askMic', 'tools', 'instructions', 'prewarm', 'connect', 'runTool', 'direct', 'listen', 'logStart', 'revealLogs', 'previewVoice'];

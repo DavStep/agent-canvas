@@ -10,11 +10,11 @@ import { IdleGlobe } from './IdleGlobe.tsx';
 /** `globe`: drawn over the turning dot planet (the letter globe, during a voice call). The two
     cross-fade: the planet holds still under the call's globe, and the call's globe stays a
     moment to fade out when the call ends (motion.css). */
-export function AgentOrb({ kind, size, globe }: { kind: OrbKind; size: number; globe?: ReactNode }) {
+export function AgentOrb({ kind, size, globe, listen = false }: { kind: OrbKind; size: number; globe?: ReactNode; listen?: boolean }) {
   const call = useLingering(globe ? <CallGlobe>{globe}</CallGlobe> : null, EXIT_MS);
   return (
     <span className={`agent-orb is-${kind}${globe ? ' is-on-call' : ''}`} style={{ width: size, height: size }} aria-hidden="true">
-      <IdleGlobe kind={kind} paused={Boolean(globe)} />
+      <IdleGlobe kind={kind} paused={Boolean(globe)} listen={listen} />
       {call}
     </span>
   );
@@ -34,8 +34,9 @@ export interface AgentButtonProps {
   open: boolean;
   /** Opens the panel, or closes it when open. `keyboard`: pressed with a key, not the pointer. */
   onToggle(keyboard: boolean): void;
-  /** A voice call is on: the orb becomes the call's small letter globe (voice/CallOrb.tsx). */
-  call?: { globe: ReactNode; label: string } | null;
+  /** A voice call is on: its ring follows the owner's voice, or (letters picked) the orb becomes
+      the call's small letter globe (voice/AppCall.tsx). */
+  call?: { globe: ReactNode | null; label: string } | null;
 }
 
 /** The orb as the canvas's own control, pinned to the workspace's bottom-left corner (it stays put
@@ -56,7 +57,7 @@ export function AgentButton({ orb, open, onToggle, call }: AgentButtonProps) {
       title={`${name} (⌘J)`}
       onClick={(e) => onToggle(e.detail === 0)}
     >
-      <AgentOrb kind={orb.kind} size={BUTTON_GLOBE} globe={call?.globe} />
+      <AgentOrb kind={orb.kind} size={BUTTON_GLOBE} globe={call?.globe ?? undefined} listen={Boolean(call)} />
       {(orb.kind === 'needs' || orb.kind === 'done') && (
         <span className="agent-badge" aria-hidden="true">
           <svg width="10" height="10" viewBox="0 0 12 12">

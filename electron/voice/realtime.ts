@@ -14,14 +14,20 @@ export const FALLBACK_REALTIME_MODEL = 'gpt-realtime';
 
 /** Someone waits on the call button: a stuck request must not hold it for minutes. */
 const MINT_TIMEOUT_MS = 10_000;
+/** The Preview's speech model, which speaks in the realtime voices. */
+export const PREVIEW_MODEL = 'gpt-4o-mini-tts';
+const MAX_PREVIEW_CHARS = 400;
+
 /** A key minted when the pointer reached the call button is used within this window. */
 export const PREWARM_MAX_AGE_MS = 60_000;
 
-type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
+type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; text(): Promise<string>; arrayBuffer?(): Promise<ArrayBuffer> }>;
 
 export interface RealtimeDeps {
   readKey(): Promise<string>;
   instructions(): string;
+  /** How the voice speaks, for the Preview (the call's manner). */
+  manner?: string;
   tools(): VoiceTool[];
   fetch?: Fetch;
   host?: string;
@@ -57,7 +63,8 @@ export function sessionConfig(model: string, deps: Pick<RealtimeDeps, 'instructi
         // Medium lets the owner pause mid-sentence without losing the turn.
         turn_detection: { type: 'semantic_vad', eagerness: 'medium' },
       },
-      output: { voice: options.voice, speed: 1.05 },
+      // Unhurried: the butler's pace (prompt.ts VOICE_MANNER).
+      output: { voice: options.voice, speed: 1 },
     },
   };
   if (model.startsWith('gpt-realtime-2')) session.reasoning = { effort: 'low' };
@@ -118,6 +125,20 @@ export function createRealtime(deps: RealtimeDeps) {
       const ready = prewarmed;
       prewarmed = null;
       return ready && now() - ready.at < PREWARM_MAX_AGE_MS && ready.fields === fieldsOf(options) ? ready.key : mint(options);
+    },
+    /** Settings → Voice's Preview: `text` in `voice`, spoken in the call's manner, as an MP3 data URL. */
+    async preview(voice: string, text: string): Promise<string> {
+      let secret: string;
+      try {
+        secret = await deps.readKey();
+      } catch {
+        throw new Error('Add an OpenAI key above to hear the realtime voices.');
+      }
+      const body = JSON.stringify({ model: PREVIEW_MODEL, voice, input: text.slice(0, MAX_PREVIEW_CHARS), instructions: deps.manner ?? '', response_format: 'mp3' });
+      const res = await post(`https://${host}/v1/audio/speech`, secret, body, 'application/json');
+      if (!res.ok) throw new Error(`The preview could not play (${res.status}): ${errorText(await res.text())}`);
+      const bytes = res.arrayBuffer ? Buffer.from(await res.arrayBuffer()) : Buffer.from(await res.text(), 'binary');
+      return `data:audio/mpeg;base64,${bytes.toString('base64')}`;
     },
     /** Trades the page's offer for the model's answer, with the call's short-lived key. */
     async connect(offerSdp: string, options: RealtimeOptions): Promise<string> {

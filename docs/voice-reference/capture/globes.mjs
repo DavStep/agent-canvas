@@ -20,8 +20,14 @@ await page.locator('article.card').first().waitFor();
 await page.waitForTimeout(1500);
 console.log('version', await app.evaluate(({ app }) => app.getVersion()));
 const shot = (name, sel) => page.locator(sel).first().screenshot({ path: `${OUT}/${name}.png`, animations: 'allow' });
-await shot('globe-button', '[data-testid="agent-orb"]');
-await shot('briefing-globe', '.orb');
+/** The element and the room around it (a ringed globe reaches past its box). */
+const around = async (name, sel, grow = 2) => {
+  const b = await page.locator(sel).first().boundingBox();
+  const w = b.width * grow, h = b.height * grow;
+  await page.screenshot({ path: `${OUT}/${name}.png`, clip: { x: Math.max(0, b.x + b.width / 2 - w / 2), y: Math.max(0, b.y + b.height / 2 - h / 2), width: w, height: h } });
+};
+await around('globe-button', '[data-testid="agent-orb"]');
+await around('briefing-globe', '.orb', 2.4);
 await page.getByTestId('agent-orb').click();
 await page.locator('.chat-screen.is-agent').waitFor();
 await page.waitForTimeout(900);
@@ -31,7 +37,7 @@ await page.locator('.call-layer .call-status.is-listening').waitFor({ timeout: 2
 await page.waitForTimeout(1200);
 await shot('call-docked', '.call-mid');
 await shot('call-panel', '.chat-screen.is-agent');
-await shot('call-button', '[data-testid="agent-orb"]');
+await around('call-button', '[data-testid="agent-orb"]');
 await page.getByRole('button', { name: 'Full screen call' }).click();
 await page.waitForTimeout(900);
 await shot('call-full', '.call-mid');

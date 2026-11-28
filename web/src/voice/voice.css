@@ -10,9 +10,6 @@
 .agent-call-slot { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; }
 .agent-call-globe { position: absolute; inset: -3px; }
 .agent-call-globe canvas, .call-avatar canvas { display: block; width: 100%; height: 100%; }
-/* The pixel globe in the button: the idle planet's ink and size, so the cross-fade reads as one globe waking. */
-.agent-call-globe.agent-call-disc { inset: 0; display: grid; place-items: center; }
-.agent-call-disc .camo-disc { color: var(--orb-ink, var(--foreground)); }
 .agent-btn.is-calling.is-open .agent-orb { opacity: 1; }
 
 /* ---------- the call (voicestage's Panel call view) ---------- */
@@ -32,11 +29,10 @@
 /* The globe and its caption, centred together; the caption's height is fixed so words arriving never move the globe. */
 .call-mid { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; }
 .call-disc { width: var(--call-disc); height: var(--call-disc); flex: none; display: grid; place-items: center; }
+/* The bottom-left globe, scaled up: its canvas reaches past this box for the ring (IdleGlobe.tsx). */
+.call-globe { position: relative; }
 .call-layer { --call-disc: 160px; }
 .call-layer.is-full { --call-disc: 264px; }
-.camo-disc { display: block; width: 100%; height: 100%; color: var(--foreground); }
-.camo-dot { fill: currentColor; }
-.camo-drop { fill: var(--voice-drop); }
 .call-letters { width: 100%; height: 320px; flex: none; cursor: grab; touch-action: none; }
 .call-letters:active { cursor: grabbing; }
 .call-layer.is-full .call-letters { max-width: 672px; height: 380px; }
@@ -114,5 +110,8 @@ button.stage-card-title:hover { text-decoration: underline; text-underline-offse
 .pf-setting.voice-dev > .t-btn { margin-left: auto; }
 .pf-setting.voice-dev > .pf-switch { margin-left: 4px; }
 .pf-setting.voice-settings { flex-direction: column; align-items: stretch; gap: 10px; }
+/* A voice picker with its Preview button beside it. */
+.voice-pick-controls { display: inline-flex; align-items: center; gap: 8px; }
+.voice-hint { margin: 0; }
 
 /* ---------- the stage pointer (the reference video's arrow) ---------- */

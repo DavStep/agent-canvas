@@ -123,5 +123,6 @@ const voice: VoiceBridge = {
   logStart: (meta) => ipcRenderer.invoke(V.logStart, meta),
   log: (events) => { ipcRenderer.send(V.log, events); },
   revealLogs: () => ipcRenderer.invoke(V.revealLogs),
+  previewVoice: (voice, text) => ipcRenderer.invoke(V.previewVoice, voice, text),
 };
 contextBridge.exposeInMainWorld('canvasVoice', voice);

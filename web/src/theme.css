@@ -38,7 +38,6 @@
   /* The call view (voicestage's Panel view, coloured as the owner's reference video): the pixel
      globe's drops (Lava Orange, as in axolotl), the call composer's box, line and round buttons,
      the Alpha pill, and the caption and transcript type. */
-  --voice-drop: #ff4800;
   --voice-box: color-mix(in oklch, var(--foreground) 6%, var(--background));
   --voice-line: color-mix(in oklch, var(--foreground) 10%, var(--background));
   --voice-round: color-mix(in oklch, var(--foreground) 16%, var(--background));

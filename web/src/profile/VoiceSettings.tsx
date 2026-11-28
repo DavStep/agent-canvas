@@ -1,16 +1,18 @@
 // Settings → Voice: how a call with the canvas agent talks. Speech needs nothing more (the Mac's
 // own recognition and voices); Realtime uses an OpenAI key, kept in the Keychain by the main
 // process. The page sends the key once to be saved and only ever learns whether there is one.
-import { useEffect, useState } from 'react';
-import { REALTIME_VOICES, type VoiceStatus } from '../../../shared/voice.ts';
+import { useEffect, useRef, useState } from 'react';
+import { DEFAULT_REALTIME_VOICE, REALTIME_VOICES, type VoiceBridge, type VoiceStatus } from '../../../shared/voice.ts';
 import { Picker } from '../chat/Composer.tsx';
 import { errorText } from '../preview/BrowserTab.tsx';
-import { saveVoiceSettings, useVoiceSettings, type CallStyle } from '../voice/settings.ts';
+import { realtimeVoiceOf, saveVoiceSettings, useVoiceSettings, type CallStyle, type VoiceSettings as Settings } from '../voice/settings.ts';
+import { speakingVoice } from '../voice/speech.ts';
+import { betterVoiceHint, butlerVoice, PREVIEW_LINE } from '../voice/voices.ts';
 
 const MODES = [{ id: 'speech', label: 'Speech (no key)' }, { id: 'realtime', label: 'Realtime (OpenAI key)' }];
 const LOOKS: Record<CallStyle, string> = { dots: 'Pixel globe', letters: 'Letter globe' };
 
-function useSystemVoices(): { id: string; label: string }[] {
+function useSystemVoices(): SpeechSynthesisVoice[] {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   useEffect(() => {
     if (typeof speechSynthesis === 'undefined') return;
@@ -19,9 +21,67 @@ function useSystemVoices(): { id: string; label: string }[] {
     speechSynthesis.addEventListener('voiceschanged', read);
     return () => speechSynthesis.removeEventListener('voiceschanged', read);
   }, []);
+  return voices;
+}
+
+/** The Speaking voice picker: the default first, named for the voice it comes to (voices.ts). */
+function speechOptions(voices: readonly SpeechSynthesisVoice[]): { id: string; label: string }[] {
   const lang = (navigator.language || 'en').slice(0, 2);
   const mine = voices.filter((v) => v.lang.startsWith(lang));
-  return [{ id: '', label: 'System voice' }, ...(mine.length ? mine : voices).map((v) => ({ id: v.name, label: `${v.name} (${v.lang})` }))];
+  const butler = lang === 'en' ? butlerVoice(voices) : null;
+  return [{ id: '', label: butler ? `Automatic · ${butler.name}` : 'System voice' }, ...(mine.length ? mine : voices).map((v) => ({ id: v.name, label: `${v.name} (${v.lang})` }))];
+}
+
+const realtimeLabel = (v: string) => `${v[0]!.toUpperCase()}${v.slice(1)}${v === DEFAULT_REALTIME_VOICE ? ' (default)' : ''}`;
+
+/** Speaks a sample line in the voice chosen: the Mac's for Speech, OpenAI's for Realtime. A second
+    press stops it. */
+function PreviewButton({ bridge, settings, hasKey }: { bridge: VoiceBridge; settings: Settings; hasKey: boolean }) {
+  const [state, setState] = useState<'idle' | 'loading' | 'playing'>('idle');
+  const [error, setError] = useState<string | null>(null);
+  const stopRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopRef.current?.(), []);
+  const realtime = settings.mode === 'realtime';
+  const stop = () => { stopRef.current?.(); stopRef.current = null; setState('idle'); };
+  const play = async () => {
+    setError(null);
+    if (!realtime) {
+      if (typeof speechSynthesis === 'undefined') return;
+      const { voice, rate, pitch } = speakingVoice(settings.speechVoice, navigator.language || 'en-GB');
+      const u = new SpeechSynthesisUtterance(PREVIEW_LINE);
+      if (voice) u.voice = voice;
+      u.lang = voice?.lang ?? navigator.language;
+      u.rate = rate;
+      u.pitch = pitch;
+      u.onend = u.onerror = () => { stopRef.current = null; setState('idle'); };
+      speechSynthesis.cancel();
+      speechSynthesis.speak(u);
+      stopRef.current = () => speechSynthesis.cancel();
+      setState('playing');
+      return;
+    }
+    setState('loading');
+    try {
+      const url = await bridge.previewVoice(realtimeVoiceOf(settings), PREVIEW_LINE);
+      const audio = new Audio(url);
+      audio.onended = () => { stopRef.current = null; setState('idle'); };
+      stopRef.current = () => { audio.pause(); };
+      setState('playing');
+      await audio.play();
+    } catch (err) {
+      stopRef.current = null;
+      setState('idle');
+      setError(errorText(err));
+    }
+  };
+  return (<>
+    <button type="button" className="t-btn outline voice-preview" data-testid="voice-preview" disabled={state === 'loading' || (realtime && !hasKey)}
+      title={realtime && !hasKey ? 'Add a key to hear the realtime voices' : 'Hear a sample line in this voice'}
+      onClick={() => (state === 'playing' ? stop() : void play())}>
+      {state === 'loading' ? 'Loading…' : state === 'playing' ? 'Stop' : 'Preview'}
+    </button>
+    {error && <p className="pf-error" role="alert">{error}</p>}
+  </>);
 }
 
 function Switch({ id, on, onChange }: { id: string; on: boolean; onChange(on: boolean): void }) {
@@ -36,6 +96,7 @@ export function VoiceSettings() {
   const bridge = typeof window !== 'undefined' ? window.canvasVoice : undefined;
   const settings = useVoiceSettings();
   const voices = useSystemVoices();
+  const hint = betterVoiceHint(voices);
   const [status, setStatus] = useState<VoiceStatus | null>(null);
   const [key, setKey] = useState('');
   const [saving, setSaving] = useState(false);
@@ -78,18 +139,29 @@ export function VoiceSettings() {
           <button type="submit" className="t-btn outline" disabled={saving || !key.trim()}>{saving ? 'Saving…' : 'Save key'}</button>
         </div>
         {!status?.hasKey && <p className="pf-quiet">Without a key, calls use Speech.</p>}
-        <div className="agent-settings-row">
+        <div className="agent-settings-row voice-pick">
           <span className="pf-setting-name">Realtime voice</span>
-          <Picker label="Realtime voice" value={settings.realtimeVoice} options={REALTIME_VOICES.map((v) => ({ id: v, label: v[0]!.toUpperCase() + v.slice(1) }))} disabled={false} push
-            onChange={(id) => saveVoiceSettings({ realtimeVoice: id })} />
+          <span className="voice-pick-controls">
+            <PreviewButton bridge={bridge} settings={settings} hasKey={status?.hasKey === true} />
+            <Picker label="Realtime voice" value={realtimeVoiceOf(settings)} options={REALTIME_VOICES.map((v) => ({ id: v, label: realtimeLabel(v) }))} disabled={false} push
+              onChange={(id) => saveVoiceSettings({ realtimeVoice: id })} />
+          </span>
         </div>
-      </>) : (
-        <div className="agent-settings-row">
+      </>) : (<>
+        <div className="agent-settings-row voice-pick">
           <span className="pf-setting-name">Speaking voice</span>
-          <Picker label="Speaking voice" value={settings.speechVoice} options={voices} disabled={false} push
-            onChange={(id) => saveVoiceSettings({ speechVoice: id })} />
+          <span className="voice-pick-controls">
+            <PreviewButton bridge={bridge} settings={settings} hasKey={status?.hasKey === true} />
+            <Picker label="Speaking voice" value={settings.speechVoice} options={speechOptions(voices)} disabled={false} push
+              onChange={(id) => saveVoiceSettings({ speechVoice: id })} />
+          </span>
         </div>
-      )}
+        {hint && !settings.speechVoice && (
+          <p className="pf-quiet voice-hint" data-testid="voice-hint">
+            A finer British voice can be downloaded: System Settings → Accessibility → Spoken Content → System voice → Manage Voices → English (United Kingdom) → {hint}. It is used here once installed.
+          </p>
+        )}
+      </>)}
       {error && <p className="pf-error" role="alert">{error}</p>}
     </form>
     <div className="pf-setting pf-appearance">

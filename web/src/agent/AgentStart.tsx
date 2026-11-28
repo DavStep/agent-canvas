@@ -10,6 +10,7 @@ import { Composer } from '../chat/Composer.tsx';
 import { PanelEdge } from '../chat/PanelEdge.tsx';
 import { AGENT_LEAD, AGENT_PROMPTS, agentBlocked, agentMeta, type AgentInfo } from './agent.ts';
 import { AgentThreads } from './AgentThreads.tsx';
+import { IdleGlobe } from './IdleGlobe.tsx';
 import { NEW_THREAD } from './threadTitle.ts';
 import type { AgentThread } from '../../../shared/types.ts';
 import { useCallApi, useCallState } from '../voice/useCall.tsx';
@@ -67,6 +68,7 @@ export function AgentStart({ info, project, onStart, threads, onPickThread, now,
       />
       <section className="desk" aria-label="Chat">
         <div className="agent-start" data-testid="agent-start">
+          {!project && <div className="agent-start-globe" aria-hidden="true"><span className="agent-start-orb"><IdleGlobe kind="idle" /></span></div>}
           <p className="agent-lead">{project ? 'What would you like to work on? I can pick up an existing chat or start one for the task.' : AGENT_LEAD}</p>
           {!project && <ul className="agent-chips" aria-label="Examples">
             {AGENT_PROMPTS.map((p) => (

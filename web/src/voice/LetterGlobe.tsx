@@ -1,7 +1,10 @@
-// The call's avatar as a React element: the pixel globe (voicestage's camouflage disc) or, picked in
-// Settings → Voice, the letter globe, mounted once and told the call's mood and words as they change.
+// The call's avatar as a React element: the canvas agent's own globe, the bottom-left button's,
+// scaled up (agent/IdleGlobe.tsx; at work while the agent thinks or speaks, its ring following the
+// owner's voice) or, picked in Settings → Voice, the letter globe, mounted once and told the call's
+// mood and words as they change.
 import { useEffect, useRef } from 'react';
-import { mountCamo, type DiscHandle } from './camoDisc.ts';
+import { IdleGlobe } from '../agent/IdleGlobe.tsx';
+import type { IdleGlobeKind } from '../agent/idleGlobe.ts';
 import { mountGlobe, type GlobeHandle, type GlobeMood, type GlobeTuning } from './letterGlobe.ts';
 import type { CallStyle } from './settings.ts';
 import type { Turn } from './transcript.ts';
@@ -24,24 +27,12 @@ export function LetterGlobe({ mood, turns, tuning, className, spin = true }: { m
   return <div ref={host} className={`letter-globe${className ? ` ${className}` : ''}`} aria-hidden="true" />;
 }
 
-export function CamoDisc({ mood, className, cells }: { mood: GlobeMood; className?: string; cells?: number }) {
-  const host = useRef<HTMLDivElement>(null);
-  const disc = useRef<DiscHandle | null>(null);
-  const first = useRef(mood);
-  first.current = mood;
-  useEffect(() => {
-    if (!host.current) return;
-    const d = mountCamo(host.current, { cells });
-    d.setMood(first.current);
-    disc.current = d;
-    return () => { d.stop(); disc.current = null; };
-  }, [cells]);
-  useEffect(() => { disc.current?.setMood(mood); }, [mood]);
-  return <div ref={host} className={`camo-host${className ? ` ${className}` : ''}`} aria-hidden="true" />;
-}
+/** The globe's state for each mood of the call: it turns faster and breathes while the agent
+    thinks, acts or speaks, and turns calmly while it listens. */
+export const globeKindOf = (m: GlobeMood): IdleGlobeKind => (m === 'speaking' || m === 'thinking' || m === 'acting' ? 'working' : 'idle');
 
 export function CallAvatar({ look, mood, turns, className }: { look: CallStyle; mood: GlobeMood; turns: readonly Turn[]; className?: string }) {
   return look === 'dots'
-    ? <CamoDisc mood={mood} className={`call-disc${className ? ` ${className}` : ''}`} />
+    ? <span className={`call-disc call-globe${className ? ` ${className}` : ''}`} data-testid="call-globe"><IdleGlobe kind={globeKindOf(mood)} listen={mood === 'listening'} /></span>
     : <LetterGlobe mood={mood} turns={turns} className={`call-letters${className ? ` ${className}` : ''}`} />;
 }

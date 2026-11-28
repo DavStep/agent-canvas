@@ -12,7 +12,7 @@
 // still frame. Its ink is `--orb-ink` and its pace `--t-globe-turn` / `--t-globe-working`
 // (theme.css); at work it turns faster and its brightness breathes. See docs/motion.md.
 
-import { atmosphere, AIR, bodyPoint, dotShape, project, shade, TILT as SPHERE_TILT } from './sphere3d.ts';
+import { atmosphere, AIR, bodyPoint, dotShape, project, RING_INNER, RING_MIDDLE, RING_OUTER, RING_REACH, ringPoint, shade, TILT as SPHERE_TILT } from './sphere3d.ts';
 
 const TAU = Math.PI * 2;
 
@@ -100,27 +100,113 @@ export const LEVELS = 6;
 /** The planet's radius, as a share of half the canvas: the atmosphere just fits outside it. */
 const RADIUS = 1 / (1 + AIR);
 
-/** How bright the cell (col, row) of a `cells`-wide grid is, as one of the LEVELS steps (0 is not
-    drawn); `size`, its square's share of a whole one (smaller toward the rim); `air`, a cell of the
-    faint atmosphere just outside the rim. */
-export function cellLevel(col: number, row: number, cells: number, angle: number, gain = 1): { level: number; size: number; air: boolean } {
+/** How the ring is drawn: as fine, faint dots (`ringGain` brightens it, with the voice in a call). */
+const RING_INK = 0.62;
+const RING_DOT = 0.7;
+
+export interface PixelLevel {
+  /** One of the LEVELS grey steps; 0 is not drawn. */
+  level: number;
+  /** The square's share of a whole one: smaller toward the rim, and in the ring. */
+  size: number;
+  /** A dot of the faint atmosphere just outside the rim. */
+  air: boolean;
+  /** A dot of the ring. */
+  ring: boolean;
+}
+const NOTHING: PixelLevel = { level: 0, size: 0, air: false, ring: false };
+
+/** The ring in a cell (ringCells): a dot on its near half, which is drawn over the ball, or its
+    far half; or, `shadow`, no dot but the ball darkened just beside the near half where it
+    crosses, so the line stands clear of the ball in front of it. */
+export interface RingCell { near: boolean; light: number; shadow?: boolean }
+/** How much of the ball's light stays in the ring's shadow. */
+const RING_SHADOW = 0.4;
+
+/**
+ * What the pixel at (x, y) shows, each -1 to 1 across the planet's own box (y up), turned by `angle`:
+ * the ring's dot when the cell has one (`ring`; its near half over the ball, its far half only
+ * where the ball does not cover it), the ball (lit, dimmer and smaller toward the rim), or the
+ * atmosphere (`air`: left out on small globes, where it reads as stray pixels). `dither`: the
+ * cell's place in the ordered pattern.
+ */
+export function pointLevel(x: number, y: number, angle: number, gain: number, dither: number, ring: RingCell | null = null, air = true, ringGain = 1): PixelLevel {
+  // The ball stops a little short of its box, leaving room for the atmosphere.
+  const sx = x / RADIUS, sy = y / RADIUS;
+  const ringDot = (): PixelLevel | null => {
+    const level = Math.max(1, Math.min(LEVELS - 1, Math.round(ring!.light * RING_INK * ringGain * LEVELS + dither)));
+    return { level, size: RING_DOT, air: false, ring: true };
+  };
+  if (ring?.near && !ring.shadow) return ringDot()!;
+  const hit = sphereAt(sx, sy, angle);
+  if (hit) {
+    const land = landAt(hit.p);
+    const surface = 0.16 + 0.84 * land;
+    const value = surface * hit.shade * 1.08 * gain * (ring?.shadow ? RING_SHADOW : 1);
+    // A square cannot squash, so it shrinks to the foreshortened dot's area.
+    const shape = dotShape(sx, sy, { mu: hit.z });
+    return { level: Math.max(0, Math.min(LEVELS, Math.round(value * LEVELS + dither))), size: Math.sqrt(shape.w * shape.h), air: false, ring: false };
+  }
+  if (ring && !ring.shadow) return ringDot()!;
+  const glow = air ? atmosphere(sx, sy) : 0;
+  if (glow <= 0) return NOTHING;
+  return { level: Math.max(0, Math.min(2, Math.round(glow * LEVELS + dither))), size: 0.6, air: true, ring: false };
+}
+
+/** Planets at least this many cells across get both of the ring's lines; smaller ones one. */
+export const TWO_LINE_CELLS = 24;
+
+/**
+ * The ring's dots on a grid (`cells` square, `pitch` and `offset` in device pixels, over a canvas
+ * `device` pixels across, the planet's box `planet` pixels across, centred): each line traced
+ * round in steps finer than a cell, and every cell it passes through takes one dot, so the line is
+ * one dot thick at any size. Keyed by row * cells + col. Cells the ball covers on the far half get
+ * none; where the two halves share a cell, the near one wins. The cells just above and below the
+ * near half take its shadow (only the ball shows it).
+ */
+export function ringCells({ cells, pitch, offset, planet }: { cells: number; pitch: number; offset: number; planet: number }, device: number): Map<number, RingCell> {
+  const out = new Map<number, RingCell>();
+  const scale = (planet / 2) * RADIUS;
+  const lines = planet / pitch >= TWO_LINE_CELLS ? [RING_INNER, RING_OUTER] : [RING_MIDDLE];
+  for (const radius of lines) {
+    const steps = Math.ceil((TAU * radius * scale) / pitch) * 4;
+    for (let i = 0; i < steps; i++) {
+      const p = ringPoint((i / steps) * TAU, radius);
+      if (p.hidden) continue;
+      const col = Math.floor((device / 2 + p.sx * scale - offset) / pitch);
+      const row = Math.floor((device / 2 - p.sy * scale - offset) / pitch);
+      if (col < 0 || row < 0 || col >= cells || row >= cells) continue;
+      const key = row * cells + col;
+      const had = out.get(key);
+      if (!had || (p.near && !had.near) || (p.near === had.near && p.light > had.light)) out.set(key, { near: p.near, light: p.light });
+    }
+  }
+  for (const [key, cell] of [...out]) {
+    if (!cell.near) continue;
+    for (const next of [key - cells, key + cells]) if (next >= 0 && next < cells * cells && !out.has(next)) out.set(next, { near: true, light: 0, shadow: true });
+  }
+  return out;
+}
+
+/** How bright the cell (col, row) of a `cells`-wide grid over the planet's box is (no ring). */
+export function cellLevel(col: number, row: number, cells: number, angle: number, gain = 1): PixelLevel {
   const x = ((col + 0.5) / cells) * 2 - 1;
   const y = 1 - ((row + 0.5) / cells) * 2;
-  const dither = BAYER[(row & 3) * 4 + (col & 3)]!;
-  // The disc stops a little short of the canvas edge, leaving room for the atmosphere.
-  const hit = sphereAt(x / RADIUS, y / RADIUS, angle);
-  if (!hit) {
-    // A small globe (the Needs-you strip's) has no room for air: it would read as stray pixels.
-    const air = cells >= 20 ? atmosphere(x / RADIUS, y / RADIUS) : 0;
-    if (air <= 0) return { level: 0, size: 0, air: false };
-    return { level: Math.max(0, Math.min(2, Math.round(air * LEVELS + dither))), size: 0.6, air: true };
-  }
-  const land = landAt(hit.p);
-  const surface = 0.16 + 0.84 * land;
-  const value = surface * hit.shade * 1.08 * gain;
-  // A square cannot squash, so it shrinks to the foreshortened dot's area.
-  const shape = dotShape(x / RADIUS, y / RADIUS, { mu: hit.z });
-  return { level: Math.max(0, Math.min(LEVELS, Math.round(value * LEVELS + dither))), size: Math.sqrt(shape.w * shape.h), air: false };
+  return pointLevel(x, y, angle, gain, BAYER[(row & 3) * 4 + (col & 3)]!, null, cells >= 20);
+}
+
+/** The canvas with the ring is this many times the planet's box across (and as tall, kept square),
+    centred on it: the ring reaches out past the ball on both sides. */
+export const RING_SPAN = Math.ceil(RING_REACH * RADIUS * 1.06 * 20) / 10;
+
+/** The pixel grid for a ringed canvas `device` pixels across: the planet's own pitch and square
+    (globeCells of its box, so it looks the same with or without the ring), as many cells as fit,
+    centred. `planet`: the planet's box in device pixels. */
+export function ringGrid(device: number, ratio = 1): { cells: number; pitch: number; dot: number; offset: number; planet: number } {
+  const planet = device / RING_SPAN;
+  const { pitch, dot } = globeCells(Math.round(planet), ratio);
+  const cells = Math.floor(device / pitch);
+  return { cells, pitch, dot, offset: Math.floor((device - cells * pitch) / 2), planet };
 }
 
 // ---- the canvas ----
@@ -132,6 +218,8 @@ export interface IdleGlobeHandle {
   setKind(kind: IdleGlobeKind): void;
   /** Covered (a call's globe is over it): it holds its last frame and stops drawing. */
   setPaused(paused: boolean): void;
+  /** A voice's level, 0 to 1: the ring brightens gently with it (in a call). */
+  setLevel(level: number): void;
   dispose(): void;
 }
 
@@ -145,7 +233,7 @@ const START_ANGLE = 0.9;
  * Draws the turning globe on `canvas`, which CSS sizes (square). Returns a handle; dispose() stops
  * everything it started.
  */
-export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'idle' as IdleGlobeKind, angle: firstAngle = START_ANGLE } = {}): IdleGlobeHandle {
+export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'idle' as IdleGlobeKind, angle: firstAngle = START_ANGLE, ring = false } = {}): IdleGlobeHandle {
   let ctx: CanvasRenderingContext2D | null = null;
   try { ctx = canvas.getContext('2d'); } catch { ctx = null; }
   const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -165,6 +253,10 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
   let workRate = turnRate(8);
   let device = 0;
   let ratio = 1;
+  /** The voice's level as given, and as the ring shows it (eased, so it never flickers). */
+  let level = 0;
+  let shown = 0;
+  let ringMap: Map<number, RingCell> | null = null;
 
   const readStyle = () => {
     const css = getComputedStyle(canvas);
@@ -175,20 +267,33 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
   const resize = () => {
     ratio = Math.min(3, Math.max(1, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1));
     const size = Math.round((canvas.clientWidth || 30) * ratio);
-    if (size !== device) { device = size; canvas.width = size; canvas.height = size; }
+    if (size !== device) { device = size; canvas.width = size; canvas.height = size; ringMap = null; }
   };
 
   const draw = () => {
     if (!ctx || !device) return;
-    const { cells, pitch, dot, offset } = globeCells(device, ratio);
+    const grid = ring ? ringGrid(device, ratio) : { ...globeCells(device, ratio), planet: device };
+    const { cells, pitch, dot, offset } = grid;
     const gain = 1 + energy * (0.1 + 0.12 * Math.sin(breath * TAU));
+    const ringGain = 1 + 0.7 * shown;
+    const half = grid.planet / 2;
+    const planetCells = grid.planet / pitch;
+    // The ring only changes with the canvas's size (it is round, so turning leaves it as it is).
+    const rings = ring ? (ringMap ??= ringCells(grid, device)) : null;
+    // Rows further out than the ball and its air hold nothing but the ring.
+    const reach = half * 1.12;
     ctx.clearRect(0, 0, device, device);
     ctx.fillStyle = ink;
     // One path per grey step: a handful of fills a frame, not one per pixel.
     const paths: Path2D[] = [];
     for (let row = 0; row < cells; row++) {
+      const cy = device / 2 - (offset + (row + 0.5) * pitch);
+      const far = Math.abs(cy) > reach;
       for (let col = 0; col < cells; col++) {
-        const { level, size } = cellLevel(col, row, cells, angle, gain);
+        const dotHere = rings?.get(row * cells + col) ?? null;
+        if (far && !dotHere) continue;
+        const cx = offset + (col + 0.5) * pitch - device / 2;
+        const { level, size } = pointLevel(cx / half, cy / half, angle, gain, BAYER[(row & 3) * 4 + (col & 3)]!, dotHere, planetCells >= 20, ringGain);
         if (level <= 0) continue;
         // Whole device pixels: a square shrinks a pixel at a time toward the rim.
         const side = Math.max(1, Math.round(dot * size));
@@ -209,6 +314,7 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     energy += ((kind === 'working' ? 1 : 0) - energy) * Math.min(1, (dt * 1000) / ENERGY_MS);
     angle = (angle + dt * (idleRate + (workRate - idleRate) * energy)) % TAU;
     breath = (breath + dt / BREATH_SECONDS) % 1;
+    shown += (level - shown) * Math.min(1, dt / 0.25);
     if (frameDue(now, drawnAt, FPS)) { drawnAt = now; draw(); }
   };
 
@@ -251,6 +357,9 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
       if (next === paused) return;
       paused = next;
       sync();
+    },
+    setLevel(next) {
+      level = Number.isFinite(next) ? Math.max(0, Math.min(1, next)) : 0;
     },
     dispose() {
       running = false;

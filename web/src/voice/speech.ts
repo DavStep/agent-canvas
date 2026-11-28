@@ -6,6 +6,7 @@
 //
 // Adapted from voicestage by snek-git, used with permission (web/js/textmode.js). See NOTICE.
 import { setMicLevel } from './micLevel.ts';
+import { BUTLER_DELIVERY, butlerVoice, PICKED_DELIVERY } from './voices.ts';
 import { endDictation } from '../chat/dictation.ts';
 import type { ChatState } from '../../../shared/chat.ts';
 import { VOICE_MARK, type HeardEvent, type VoiceBridge } from '../../../shared/voice.ts';
@@ -75,15 +76,18 @@ export function sentences(text: string): string[] {
   return (text.match(/[^.!?]+[.!?]+(\s|$)|[^.!?]+$/g) ?? []).map((s) => s.trim()).filter(Boolean);
 }
 
-/** The voice to speak with: the one named, else a local one for the language. */
-function pickVoice(name: string, lang: string): SpeechSynthesisVoice | null {
-  if (typeof speechSynthesis === 'undefined') return null;
+/** The voice to speak with and how: the one the owner named, at its usual pace; else the butler
+    (voices.ts), unhurried and a little low, when the call is in English; else a local one for
+    the language. */
+export function speakingVoice(name: string, lang: string): { voice: SpeechSynthesisVoice | null; rate: number; pitch: number } {
+  if (typeof speechSynthesis === 'undefined') return { voice: null, ...PICKED_DELIVERY };
   const voices = speechSynthesis.getVoices();
-  return voices.find((v) => v.name === name)
-    ?? voices.find((v) => v.lang === lang && v.localService && /Samantha|Ava|Zoe|Daniel|Karen/.test(v.name))
-    ?? voices.find((v) => v.lang === lang && v.localService)
-    ?? voices.find((v) => v.lang.startsWith(lang.slice(0, 2)) && v.localService)
-    ?? null;
+  const named = name ? voices.find((v) => v.name === name) : undefined;
+  if (named) return { voice: named, ...PICKED_DELIVERY };
+  const butler = /^en\b/i.test(lang) ? butlerVoice(voices) : null;
+  if (butler) return { voice: butler, ...BUTLER_DELIVERY };
+  const local = voices.find((v) => v.lang === lang && v.localService) ?? voices.find((v) => v.lang.startsWith(lang.slice(0, 2)) && v.localService) ?? null;
+  return { voice: local, ...PICKED_DELIVERY };
 }
 
 export async function startSpeech(bridge: VoiceBridge | null, chat: AgentChat, handlers: LineHandlers, options: SpeechOptions): Promise<VoiceLine> {
@@ -197,7 +201,7 @@ export async function startSpeech(bridge: VoiceBridge | null, chat: AgentChat, h
     };
     let timer: ReturnType<typeof setInterval> | undefined;
     if (!options.silent && typeof speechSynthesis !== 'undefined') {
-      const voice = pickVoice(options.voice, options.lang);
+      const { voice, rate, pitch } = speakingVoice(options.voice, options.lang);
       const parts = sentences(plain);
       let offset = 0;
       let left = parts.length;
@@ -207,7 +211,8 @@ export async function startSpeech(bridge: VoiceBridge | null, chat: AgentChat, h
         const u = new SpeechSynthesisUtterance(part);
         if (voice) u.voice = voice;
         u.lang = voice?.lang ?? options.lang;
-        u.rate = 1.05;
+        u.rate = rate;
+        u.pitch = pitch;
         u.onboundary = (e) => reveal(at + e.charIndex + (e.charLength ?? 0));
         u.onend = u.onerror = () => { reveal(at + part.length); if (--left === 0) finish(); };
         speechSynthesis.speak(u);

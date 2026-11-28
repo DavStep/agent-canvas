@@ -2,14 +2,16 @@
 // is not here: it lives in the Keychain (electron/agentKeys.ts), and the page only learns whether
 // there is one.
 import { useSyncExternalStore } from 'react';
-import type { VoiceMode } from '../../../shared/voice.ts';
+import { DEFAULT_REALTIME_VOICE, REALTIME_VOICES, type VoiceMode } from '../../../shared/voice.ts';
 
 export type CallStyle = 'letters' | 'dots';
 export interface VoiceSettings {
   /** Realtime only when a key is saved; speech otherwise. */
   mode: VoiceMode;
-  /** A speech synthesis voice's name; '' for the system's pick for the language. */
+  /** A speech synthesis voice's name; '' for the default, the best British man installed
+      (voices.ts), and the system's pick when there is none. */
   speechVoice: string;
+  /** One of the realtime voices; '' for the default (DEFAULT_REALTIME_VOICE). */
   realtimeVoice: string;
   /** The call's avatar: the pixel globe (voicestage's camouflage disc, the default since 0.2.2) or
       the globe of letters. */
@@ -20,17 +22,26 @@ export interface VoiceSettings {
   toolLog: boolean;
 }
 
-export const DEFAULT_VOICE_SETTINGS: VoiceSettings = { mode: 'speech', speechVoice: '', realtimeVoice: 'marin', style: 'dots', directorModel: true, toolLog: false };
+export const DEFAULT_VOICE_SETTINGS: VoiceSettings = { mode: 'speech', speechVoice: '', realtimeVoice: '', style: 'dots', directorModel: true, toolLog: false };
 const KEY = 'agent-canvas:voice';
+/** Saved with every save since 0.2.8, when '' became the realtime default: before it, every save
+    stored the default then, 'marin', as though picked. */
+const VOICES_MARK = 3;
+
+/** The realtime voice a call uses. */
+export const realtimeVoiceOf = (s: Pick<VoiceSettings, 'realtimeVoice'>): string =>
+  (REALTIME_VOICES as readonly string[]).includes(s.realtimeVoice) ? s.realtimeVoice : DEFAULT_REALTIME_VOICE;
 
 export function parseVoiceSettings(text: string | null): VoiceSettings {
   if (!text) return DEFAULT_VOICE_SETTINGS;
   try {
-    const v = JSON.parse(text) as Partial<VoiceSettings>;
+    const v = JSON.parse(text) as Partial<VoiceSettings> & { voices?: number };
+    const realtimeVoice = typeof v.realtimeVoice === 'string' ? v.realtimeVoice : '';
     return {
       mode: v.mode === 'realtime' ? 'realtime' : 'speech',
       speechVoice: typeof v.speechVoice === 'string' ? v.speechVoice : '',
-      realtimeVoice: typeof v.realtimeVoice === 'string' && v.realtimeVoice ? v.realtimeVoice : 'marin',
+      // The old default moves to the new one; a voice picked since keeps.
+      realtimeVoice: realtimeVoice === 'marin' && v.voices !== VOICES_MARK ? '' : realtimeVoice,
       // Before 0.2.2 every save stored the letters, then the default: only a choice made since
       // (marked look: 2) keeps them.
       style: v.style === 'letters' && (v as { look?: number }).look === 2 ? 'letters' : 'dots',
@@ -49,7 +60,7 @@ export const voiceSettings = (): VoiceSettings => current;
 
 export function saveVoiceSettings(patch: Partial<VoiceSettings>): void {
   current = { ...current, ...patch };
-  try { globalThis.localStorage?.setItem(KEY, JSON.stringify({ ...current, look: 2 })); } catch { /* not kept */ }
+  try { globalThis.localStorage?.setItem(KEY, JSON.stringify({ ...current, look: 2, voices: VOICES_MARK })); } catch { /* not kept */ }
   listeners.forEach((l) => l());
 }
 

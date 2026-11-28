@@ -546,7 +546,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
    the light on what the call points at swells softly as it lands, holds, and fades out by itself;
    the status dot breathes while the call listens. Loops are opacity and transform only. With
    reduce motion the call, cards and light simply appear and the globes draw still frames
-   (camoDisc.ts, letterGlobe.ts). The composer's light is the chat section's (ComposerGlow). */
+   (agent/idleGlobe.ts, letterGlobe.ts). The composer's light is the chat section's (ComposerGlow). */
 @media (prefers-reduced-motion: no-preference) {
   .call-layer { animation: fade-in var(--t-slow) var(--ease-out); }
   .call-layer .call-mid { animation: settle var(--t-enter) var(--ease-spring) backwards; }

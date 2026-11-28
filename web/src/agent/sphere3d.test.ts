@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { atmosphere, bodyPoint, CAMERA, dotShape, LIGHT, project, shade } from './sphere3d.ts';
+import { atmosphere, bodyPoint, CAMERA, dotShape, LIGHT, project, RING_INNER, RING_MIDDLE, RING_OUTER, RING_REACH, ringPoint, shade } from './sphere3d.ts';
 
 describe('sphere3d: what makes the pixel globe read as a ball', () => {
   it('projects in perspective: the middle faces the viewer, the rim is the horizon, and less than half the ball shows', () => {
@@ -63,5 +63,47 @@ describe('sphere3d: what makes the pixel globe read as a ball', () => {
     expect(lit).toBeLessThanOrEqual(0.35);
     expect(lit).toBeGreaterThan(dark);
     expect(atmosphere(1.3, 0)).toBe(0);
+  });
+});
+
+describe('sphere3d: the ring', () => {
+  const round = (radius: number) => Array.from({ length: 720 }, (_, i) => ringPoint((i / 720) * Math.PI * 2, radius));
+
+  it('lies in the equator\'s plane, tilted with the axis: its near half below the middle and in front, its far half above and behind', () => {
+    const front = ringPoint(Math.PI / 2, RING_OUTER);
+    expect(front.near).toBe(true);
+    expect(front.hidden).toBe(false);
+    expect(front.sx).toBeCloseTo(0);
+    expect(front.sy).toBeLessThan(-0.5);
+    // In front of the ball: it crosses the ball's lower part.
+    expect(Math.abs(front.sy)).toBeLessThan(1.2);
+    const back = ringPoint(-Math.PI / 2, RING_OUTER);
+    expect(back.near).toBe(false);
+    expect(back.sy).toBeGreaterThan(0.3);
+    expect(back.hidden).toBe(true);
+    // The ends, beside the ball, are never covered.
+    for (const t of [0, Math.PI]) expect(ringPoint(t, RING_INNER).hidden).toBe(false);
+  });
+
+  it('reaches out past the ball on both sides and is seen nearly edge-on', () => {
+    for (const radius of [RING_INNER, RING_MIDDLE, RING_OUTER]) {
+      const pts = round(radius);
+      const wide = Math.max(...pts.map((p) => p.sx)) - Math.min(...pts.map((p) => p.sx));
+      const tall = Math.max(...pts.map((p) => p.sy)) - Math.min(...pts.map((p) => p.sy));
+      expect(Math.max(...pts.map((p) => p.sx))).toBeGreaterThan(1.4);
+      expect(Math.max(...pts.map((p) => Math.hypot(p.sx, p.sy)))).toBeLessThan(RING_REACH);
+      expect(tall).toBeLessThan(wide * 0.45);
+    }
+    // Only part of the far half is covered; none of the near half is.
+    const pts = round(RING_OUTER);
+    expect(pts.some((p) => p.hidden)).toBe(true);
+    expect(pts.filter((p) => p.near).every((p) => !p.hidden)).toBe(true);
+  });
+
+  it('fades with depth: its near side brighter than its far side', () => {
+    const near = ringPoint(Math.PI / 2, RING_MIDDLE);
+    const far = ringPoint(-Math.PI / 2, RING_MIDDLE);
+    expect(near.light).toBeGreaterThan(far.light);
+    for (const p of round(RING_MIDDLE)) { expect(p.light).toBeGreaterThan(0); expect(p.light).toBeLessThanOrEqual(1); }
   });
 });

@@ -13,7 +13,7 @@ import type { CallState } from './call.ts';
 import type { GlobeMood } from './letterGlobe.ts';
 import { CallAvatar } from './LetterGlobe.tsx';
 import { ComposerGlow } from '../chat/ComposerGlow.tsx';
-import { useVoiceSettings } from './settings.ts';
+import { realtimeVoiceOf, useVoiceSettings } from './settings.ts';
 import { useCallApi, useCallState } from './useCall.tsx';
 
 export function moodOf(s: Pick<CallState, 'on' | 'muted' | 'phase'>): GlobeMood {
@@ -219,7 +219,7 @@ export function MicButton({ disabled }: { disabled?: boolean }) {
     <button type="button" className={`cp-round cp-mic${s.on ? ' is-on' : ''}`} data-testid="composer-mic"
       aria-label={s.on ? 'End the voice call' : 'Talk to the canvas agent'} title={s.on ? 'End the call (Esc)' : 'Voice mode'}
       aria-pressed={s.on} disabled={disabled && !s.on}
-      onPointerEnter={() => { if (!s.on && settings.mode === 'realtime') void window.canvasVoice?.prewarm({ voice: settings.realtimeVoice }).catch(() => {}); }}
+      onPointerEnter={() => { if (!s.on && settings.mode === 'realtime') void window.canvasVoice?.prewarm({ voice: realtimeVoiceOf(settings) }).catch(() => {}); }}
       onClick={() => (s.on ? api.hangUp(null) : void api.start())}>
       <WaveIcon />
     </button>

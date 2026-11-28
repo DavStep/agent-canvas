@@ -12,9 +12,10 @@ import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ipcMain, shell, systemPreferences, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import type { CanvasApi, CanvasTool, ToolResult } from '../../server/agent/tools.ts';
-import { VOICE_INSTRUCTIONS } from '../../server/voice/prompt.ts';
+import { VOICE_INSTRUCTIONS, VOICE_MANNER } from '../../server/voice/prompt.ts';
 import { runVoiceTool, voiceTools } from '../../server/voice/voiceTools.ts';
 import type { CallLogEvent, DirectorAnswer, DirectorRequest, GateAnswer, HeardEvent, MicState, RealtimeOptions, VoiceStatus } from '../../shared/voice.ts';
+import { DEFAULT_REALTIME_VOICE } from '../../shared/voice.ts';
 import { hasVoiceKey, readVoiceKey, saveVoiceKey } from '../agentKeys.ts';
 import { createRealtime, REALTIME_VOICES } from './realtime.ts';
 import { VOICE_CHANNELS as C } from './voiceIpc.ts';
@@ -66,7 +67,7 @@ const str = (v: unknown, max = 4096): string => {
 };
 const realtimeOptions = (v: unknown): RealtimeOptions => {
   const voice = record(v).voice;
-  return { voice: typeof voice === 'string' && (REALTIME_VOICES as readonly string[]).includes(voice) ? voice : 'marin' };
+  return { voice: typeof voice === 'string' && (REALTIME_VOICES as readonly string[]).includes(voice) ? voice : DEFAULT_REALTIME_VOICE };
 };
 
 /** Asks macOS for the microphone the first time; after a no, opens its pane in System Settings. */
@@ -82,7 +83,7 @@ export function createVoiceMain(deps: VoiceMainDeps) {
   const stageWaits = new Map<string, (r: ToolResult) => void>();
   const gateWaits = new Map<string, (a: GateAnswer) => void>();
   const tools = () => voiceTools(deps.tools);
-  const realtime = createRealtime({ readKey: readVoiceKey, instructions: () => VOICE_INSTRUCTIONS, tools });
+  const realtime = createRealtime({ readKey: readVoiceKey, instructions: () => VOICE_INSTRUCTIONS, manner: VOICE_MANNER, tools });
   const callsDir = path.join(deps.dataHome, 'calls');
   let logFile: string | null = null;
   let listener: ChildProcess | null = null;
@@ -192,6 +193,10 @@ export function createVoiceMain(deps: VoiceMainDeps) {
       logFile = file;
       await writeFile(file, `${JSON.stringify({ at: Date.now(), type: 'call_log', ...record(meta) })}\n`, { mode: 0o600 });
       return file;
+    },
+    [C.previewVoice]: async (voice: unknown, text: unknown) => {
+      if (deps.demo) throw new Error('The demo has no OpenAI key to preview with.');
+      return realtime.preview(realtimeOptions({ voice }).voice, str(text, 400));
     },
     [C.revealLogs]: async () => {
       await mkdir(callsDir, { recursive: true });

@@ -35,7 +35,11 @@ export interface VoiceTool {
 }
 
 /** OpenAI's realtime voices, as Settings → Voice offers them. */
-export const REALTIME_VOICES = ['marin', 'cedar', 'alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse'] as const;
+export const REALTIME_VOICES = ['cedar', 'marin', 'ash', 'echo', 'ballad', 'verse', 'sage', 'alloy', 'coral', 'shimmer'] as const;
+/** The realtime voice when the owner has not picked one: cedar, the deepest and most composed of
+    OpenAI's men (by its documented character: a warm, low, unhurried male voice; ash is brighter,
+    echo flatter), for the butler's manner (server/voice/prompt.ts). */
+export const DEFAULT_REALTIME_VOICE = 'cedar';
 
 export interface RealtimeOptions {
   /** One of OpenAI's realtime voices. */
@@ -110,6 +114,9 @@ export interface VoiceBridge {
   log(events: CallLogEvent[]): void;
   /** Opens the call log folder in Finder (Settings → Developer). */
   revealLogs(): Promise<void>;
+  /** Settings → Voice's Preview: `text` spoken in a realtime voice, in the call's manner, with the
+      saved key (OpenAI's speech endpoint); answers the audio as a data URL. */
+  previewVoice(voice: string, text: string): Promise<string>;
 }
 
 /** Tools that end the voice's turn without a spoken reply. */

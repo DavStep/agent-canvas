@@ -44,12 +44,14 @@ test('a scripted call glides to the session it names, lights it, and pins and cl
     await expect(layer).toBeVisible();
     await expect(page.getByTestId('agent-orb')).toHaveAttribute('data-call', 'on');
     await expect(page.getByTestId('agent-orb')).toHaveAttribute('aria-label', /on a call/);
-    // voicestage's Panel call view: the pixel globe, its caption, and the call composer with the
-    // state, the Alpha pill, the mode, and round Mute and End.
-    await expect(layer.locator('svg.camo-disc')).toHaveCount(1);
+    // voicestage's Panel call view: the globe (the bottom-left one's, ringed), its caption, and the
+    // call composer with the state, the Alpha pill, the mode, and round Mute and End.
+    await expect(layer.locator('[data-testid="call-globe"] canvas[data-ring="on"]')).toHaveCount(1);
     await expect(layer.locator('.call-composer .call-alpha')).toHaveText('Alpha');
     await expect(layer.locator('.call-mode')).toHaveText('Preview');
-    await expect(page.locator('[data-testid="agent-orb"] svg.camo-disc')).toHaveCount(1);
+    // The button keeps its own globe through the call: one ringed canvas, nothing laid over it.
+    await expect(page.locator('[data-testid="agent-orb"] canvas[data-ring="on"]')).toHaveCount(1);
+    await expect(page.locator('[data-testid="agent-orb"] .agent-call-slot')).toHaveCount(0);
 
     // "What needs me right now?": the light lands on the needs-you card, and the view travels there.
     await expect.poll(() => litRule(page), { timeout: 20_000 }).toMatch(/data-card-id=/);
@@ -107,7 +109,7 @@ test('the preview opens on its own with AGENT_CANVAS_VOICE_PREVIEW=layer, and go
     const page = await app.firstWindow();
     const layer = page.getByTestId('call-layer');
     await expect(layer).toBeVisible({ timeout: 15_000 });
-    await expect(layer.locator('svg.camo-disc')).toHaveCount(1);
+    await expect(layer.locator('[data-testid="call-globe"] canvas')).toHaveCount(1);
     // Pointing at the canvas docks the call, so go full screen once the script has said its piece.
     await expect(layer.locator('.call-said')).toContainText('Anything else?', { timeout: 40_000 });
     await layer.getByRole('button', { name: 'Full screen call' }).click();
@@ -130,7 +132,17 @@ test('Settings → Voice, and the microphone in the permissions sheet', async ()
     const voice = profile.getByTestId('voice-settings');
     await voice.scrollIntoViewIfNeeded();
     await expect(voice.getByLabel('Voice mode')).toHaveValue('speech');
+    // Nothing picked: the butler, a British man (Daniel on a Mac without downloads), named in the
+    // picker, with a Preview beside it.
+    const speaking = voice.getByLabel('Speaking voice');
+    await expect(speaking).toHaveValue('');
+    await expect(speaking.locator('option').first()).toHaveText(/^(Automatic · \S|System voice)/);
+    await expect(voice.getByTestId('voice-preview')).toHaveText('Preview');
+    await voice.screenshot({ path: 'e2e/shots/voice-settings-speech.png' });
     await voice.getByLabel('Voice mode').selectOption('realtime');
+    // Realtime: cedar by default; its Preview needs a key.
+    await expect(voice.getByLabel('Realtime voice')).toHaveValue('cedar');
+    await expect(voice.getByTestId('voice-preview')).toBeDisabled();
     // The key goes to the Keychain through main; a malformed one is refused there.
     const key = voice.getByLabel('OpenAI API key for voice');
     await expect(key).toHaveAttribute('placeholder', /Paste API key/);

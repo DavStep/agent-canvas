@@ -212,6 +212,6 @@ npm run icon        # redraws build/icon.png and build/icon.icns from the canvas
 
 ## Credits
 
-The voice calls, the stage, the director and the write gate, the letter globe and the camouflage
-disc are adapted from [voicestage](https://github.com/snek-git/voicestage) by snek-git
+The voice calls, the stage, the director and the write gate and the letter globe are adapted
+from [voicestage](https://github.com/snek-git/voicestage) by snek-git
 ("Wren, a voice for your money"), used with permission. See [NOTICE](NOTICE).
