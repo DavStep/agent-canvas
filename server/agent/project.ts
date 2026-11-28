@@ -28,6 +28,8 @@ export interface ProjectActions {
   rename(id: string, title: string): Promise<void>;
   /** Checks attachment paths and keeps copies in the app's data folder (taskAttachments.ts). */
   attachments(paths: string[]): Promise<Attachment[]>;
+  /** This orchestrator's current turn assigned work (created, continued or queued a worker chat). */
+  delegated?(folder: string): void;
   /** The run queue, for `after` (chats that start when others finish) and set_max_running. */
   runs?: RunsApi;
 }
@@ -101,11 +103,14 @@ When work must come after other work (tests after the features, an install once 
               target: { kind: 'new', cwd, provider: p.provider, ...(p.agent ? { agent: p.agent } : {}), model: args.model ?? null, effort: args.effort ?? null, mode: args.mode ?? null, title: args.title },
               after: args.after!, mode: args.afterMode, prompt: args.prompt, handOff: args.handOff, attachments: kept, by: 'orchestrator',
             }));
+            actions.delegated?.(role.folder);
             return done(`Planned "${args.title}" as ${planId(run.id)}: ${startsWhen(args.after, args.afterMode)}. Later chats can wait for ${planId(run.id)}.`);
           }
           const m = await workerMessage(p.provider, args.prompt, await actions.attachments(args.attachments ?? []));
-          return done(await actions.create({ ...p, cwd, text: m.text, model: args.model ?? null,
-            effort: args.effort ?? null, mode: args.mode ?? null, images: m.images }, args.title));
+          const created = await actions.create({ ...p, cwd, text: m.text, model: args.model ?? null,
+            effort: args.effort ?? null, mode: args.mode ?? null, images: m.images }, args.title);
+          actions.delegated?.(role.folder);
+          return done(created);
         } }),
       define({ name: 'continue_chat', description: 'Continue an available project worker with a related task. Pass the attachments it needs in `attachments`. With `after`, the message is queued instead and sent by itself once those chats have finished and this one is free (`after: []`: as soon as it is free and the project has a slot).', shape: { id: z.string(), prompt: message, attachments: attachmentsArg('this message'),
         after: afterArg('the message'), afterMode: afterModeArg, handOff: handOffArg }, safe: false,
@@ -120,11 +125,13 @@ When work must come after other work (tests after the features, an install once 
             queued(() => pending
               ? runs.apply({ type: 'link', from: after, to: id, prompt, ...(afterMode ? { mode: afterMode } : {}), ...(handOff !== undefined ? { handOff } : {}) }, 'orchestrator')!
               : runs.queue({ target: { kind: 'session', id }, after, mode: afterMode, prompt, handOff, attachments: kept, by: 'orchestrator' }));
+            actions.delegated?.(role.folder);
             return done(`Queued for ${s.name} (${id}): ${startsWhen(after, afterMode)}.`);
           }
           if (s.owner === 'elsewhere' || (s.state !== 'idle' && !(s.state === 'needs_you' && s.need === 'reply'))) throw new Error('This worker is busy or waiting for its owner.');
           const m = await workerMessage(s.provider, prompt, await actions.attachments(attachments ?? []));
           await actions.send(id, m.text, m.images);
+          actions.delegated?.(role.folder);
           return done(`Sent to ${s.name} (${id}).`);
         } }),
       define({ name: 'name_chat', description: 'Give an existing project worker a concise, descriptive title.', shape: { id: z.string(), title }, safe: false,

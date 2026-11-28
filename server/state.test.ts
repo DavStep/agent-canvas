@@ -117,6 +117,16 @@ describe('ReplyTracker', () => {
     expect(t.needsReply('a')).toBe(false);
     expect(t.toJSON()).toEqual({});
   });
+  it('finishes a turn that handed its work on without marking it, and only that turn', () => {
+    const t = new ReplyTracker();
+    t.observe('o', 'busy', 1);
+    t.handedOff('o');
+    t.observe('o', 'idle', 2);
+    expect(t.needsReply('o')).toBe(false);
+    t.observe('o', 'busy', 3);
+    t.observe('o', 'idle', 4);
+    expect(t.toJSON()).toEqual({ o: 4 });
+  });
   it('markSeen clears the given ids, or all', () => {
     const t = new ReplyTracker({ a: 1, b: 1, c: 1 });
     t.markSeen(['a']);

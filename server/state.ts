@@ -97,6 +97,8 @@ const ACTIVE = new Set(['busy', 'shell', 'waiting']);
 export class ReplyTracker {
   private pending: Map<string, number>;
   private wasActive = new Set<string>();
+  /** Sessions whose current turn handed its work on (a project orchestrator delegating). */
+  private handedOffTurns = new Set<string>();
 
   constructor(initial: Record<string, number> = {}) {
     this.pending = new Map(Object.entries(initial));
@@ -108,7 +110,15 @@ export class ReplyTracker {
       if (ACTIVE.has(status)) this.wasActive.add(sessionId);
       return;
     }
-    if (this.wasActive.delete(sessionId) && !this.pending.has(sessionId)) this.pending.set(sessionId, at);
+    if (!this.wasActive.delete(sessionId)) return;
+    // A turn that only handed work on has nothing for the owner: it finishes without "Done".
+    if (this.handedOffTurns.delete(sessionId)) return;
+    if (!this.pending.has(sessionId)) this.pending.set(sessionId, at);
+  }
+
+  /** The session's current turn handed work to others: when it ends, it is not marked finished. */
+  handedOff(sessionId: string): void {
+    this.handedOffTurns.add(sessionId);
   }
 
   needsReply(sessionId: string): boolean {
@@ -124,6 +134,7 @@ export class ReplyTracker {
     const live = new Set(liveIds);
     for (const id of this.pending.keys()) if (!live.has(id)) this.pending.delete(id);
     for (const id of this.wasActive) if (!live.has(id)) this.wasActive.delete(id);
+    for (const id of this.handedOffTurns) if (!live.has(id)) this.handedOffTurns.delete(id);
   }
 
   toJSON(): Record<string, number> {

@@ -24,7 +24,7 @@ function setup() {
       session({ id: 'foreign', owner: 'elsewhere' }),
     ],
     isOrchestrator: (id: string) => id === 'self',
-    options: vi.fn(), create: vi.fn().mockResolvedValue('new'), send: vi.fn(), rename: vi.fn(),
+    options: vi.fn(), create: vi.fn().mockResolvedValue('new'), send: vi.fn(), rename: vi.fn(), delegated: vi.fn(),
     attachments: (paths: string[]) => store.keep(paths),
   };
   const profile = projectProfile({ connection: 'claude-api', folder: roots[0]! }, actions);
@@ -51,6 +51,18 @@ describe('project orchestration', () => {
     await call('name_chat', { id: 'manual', title: 'Parser review' });
     expect((await call('name_chat', { id: 'other', title: 'Wrong project' })).isError).toBe(true);
     expect(actions.rename.mock.calls).toEqual([['manual', 'Parser review']]);
+  });
+
+  it('reports a handoff only once work was actually assigned', async () => {
+    const { call, actions } = setup();
+    await call('project_chats');
+    await call('continue_chat', { id: 'busy', prompt: 'Review parser coverage' });
+    await call('name_chat', { id: 'manual', title: 'Parser review' });
+    expect(actions.delegated).not.toHaveBeenCalled();
+    await call('continue_chat', { id: 'manual', prompt: 'Review parser coverage' });
+    expect(actions.delegated).toHaveBeenLastCalledWith('/work/a');
+    await call('create_chat', { provider: 'codex', title: 'Docs', prompt: 'Write the docs' });
+    expect(actions.delegated).toHaveBeenCalledTimes(2);
   });
 
   it('passes a chosen model and effort to a named worker in the requested checkout', async () => {

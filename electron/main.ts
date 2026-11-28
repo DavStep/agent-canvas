@@ -475,6 +475,11 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       await engine.rename(engineId, title);
     },
     attachments: paths => attachmentStore.keep(paths),
+    // A turn that handed work on finishes without "Done": the workers' own cards report back.
+    delegated: folder => {
+      const id = sessions.project(folder)?.id;
+      if (id) running?.handedOff?.(id);
+    },
   };
   projectFor = id => {
     const role = sessions.role(id);

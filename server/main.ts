@@ -41,6 +41,9 @@ export interface RunningSource {
       provider's own files on its next poll, and is told only of a conversation with the canvas
       agent (a session in the agent's folder), which is the snapshot's `agent` at once. */
   started?(s: StartedSession): void;
+  /** A project orchestrator handed work to its workers in its current turn: the turn ends
+      quietly, without "Done" (the live Store). */
+  handedOff?(id: string): void;
   /** Demo only: the agent's scripted turn began or ended, for the snapshot's `agent`. */
   agentTurn?(id: string, running: boolean): void;
   /** Demo only: a card's scripted turn moved on (demoEngine's onTurn). */
@@ -152,6 +155,7 @@ async function createBoardSource(opts: SourceOptions): Promise<RunningSource> {
       store.agentStarted(s);
       void store.poll();
     },
+    handedOff: (id) => store.handedOff(id),
     refresh: () => store.poll(),
     refreshCodexLimit: () => store.refreshCodexLimit(),
     engineChanged: () => store.engineChanged(),

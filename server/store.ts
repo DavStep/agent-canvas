@@ -215,6 +215,11 @@ export class Store implements Source {
     this.publish();
   }
 
+  /** A project orchestrator delegated in its current turn: that turn ends without "Done". */
+  handedOff(id: string): void {
+    this.replies.handedOff(id);
+  }
+
   /** A card's owner as of the last poll, or null for a session not on the canvas. */
   owner(id: string): Owner | null {
     return this.owners.get(id) ?? null;
