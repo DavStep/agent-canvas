@@ -3,7 +3,7 @@ import type { SessionView } from '../../../shared/types.ts';
 import { ago } from '../ago.ts';
 import { doneLabel, isBlocked, isDone, plainText, requestDetail, requestedCommand, requestLabels, titleOf } from '../briefing.ts';
 import { interruptionLabel, isInterrupted, limitReady } from '../../../shared/interruption.ts';
-import { ORB_DOTS } from './dots.ts';
+import { IdleGlobe } from '../agent/IdleGlobe.tsx';
 import { Creature } from '../creature/Creature.tsx';
 import { creatureOf } from '../creature/generate.ts';
 
@@ -15,13 +15,13 @@ function subscribeWidth(notify: () => void) {
 }
 const pageSizeNow = () => window.matchMedia?.(narrow).matches ? 2 : 3;
 
-function Orb() {
-  return <svg className="orb" width="28" height="28" viewBox="0 0 40 40" aria-hidden="true">
-    {ORB_DOTS.map(([x, y, w, h, opacity, spark]) => (
-      <rect key={`${x},${y}`} className={spark ? 'spark' : undefined} x={x} y={y} width={w} height={h}
-        opacity={spark || opacity === 1 ? undefined : opacity} />
-    ))}
-  </svg>;
+/** The strip's globe: the canvas agent's turning planet (agent/idleGlobe.ts), with an amber spark
+    that blinks while a request is waiting (motion.css). */
+function Orb({ waiting }: { waiting: boolean }) {
+  return <i className="orb" aria-hidden="true">
+    <IdleGlobe kind={waiting ? 'needs' : 'idle'} />
+    <i className="spark" />
+  </i>;
 }
 
 /** The strip's sessions: those that need the owner (interrupted ones too), requests before
@@ -52,7 +52,7 @@ export function Briefing({ sessions, now, onSelect, connected }: BriefingProps) 
   const visible = waiting.slice(start, start + pageSize);
   return (
     <section className="brief" aria-label="Needs you">
-      <h2><Orb />Needs you{blocked > 0 && <span key={`b${blocked}`} title={`${blocked} waiting on you`}>{blocked}</span>}
+      <h2><Orb waiting={blocked > 0} />Needs you{blocked > 0 && <span key={`b${blocked}`} title={`${blocked} waiting on you`}>{blocked}</span>}
         {done > 0 && <span key={`d${done}`} className="brief-done" title={`${done} finished, not opened yet`}>{done} done</span>}</h2>
       {visible.length ? <div className="brief-requests">
         {visible.map((s) => {

@@ -191,9 +191,9 @@
   border-right: 1px solid var(--border); font-size: 13px; font-weight: 600; }
 .brief h2 span { padding: 1px 5px; border-radius: 4px; color: var(--orb-warning);
   background: color-mix(in oklch, var(--orb-warning) 10%, transparent); font: 500 11px/16px var(--font-mono); }
-.orb { flex: none; }
-.orb rect { fill: var(--orb-ink); }
-.orb rect.spark { fill: var(--orb-warning); }
+.orb { flex: none; position: relative; display: block; width: 28px; height: 28px; }
+.orb .spark { position: absolute; top: 1px; right: 1px; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--orb-warning); box-shadow: 0 0 0 1.5px var(--surface); }
 .brief-requests { flex: 1; display: flex; min-width: 0; gap: 4px; margin-left: 4px; }
 .brief-tag { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 10px; text-align: left;
   border: 1px solid transparent; border-radius: 8px; padding: 2px 12px; background: var(--panel); }

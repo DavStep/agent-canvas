@@ -1,4 +1,4 @@
-// Static dot data copied from mockups/nightdesk-v2.html: the briefing orb and the brand mark.
+// Static dot data copied from mockups/nightdesk-v2.html: the orb (the app icon, scripts/make-icon.ts) and the brand mark.
 
 /** Orb dots: x, y, width, height, opacity, spark (1 = drawn in the warning amber). */
 export const ORB_DOTS: ReadonlyArray<readonly [number, number, number, number, number, 0 | 1]> = [
