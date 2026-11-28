@@ -77,19 +77,29 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   [data-glass-zones] .card.is-idle { --glass-card-smoke: color-mix(in srgb, var(--surface) 54%, transparent); }
   [data-glass-zones] .card.project-chat-card { --glass-smoke: rgb(38 38 38 / 38%); --glass-card-smoke: rgb(30 30 30 / 75%); }
   [data-glass-zones] .chat-screen.is-panel { isolation: isolate; }
-  /* The source sits just behind the upper-left bend. Clip the diffused light
-     inside the glass without clipping the card's focus ring or chat resize grip. */
+  .card { anchor-scope: --session-status; }
+  .chat-screen.is-panel { anchor-scope: --reply-status, --pending-status, --error-status; }
+  .card .request-state { anchor-name: --session-status; }
+  .is-panel :is(.t-done.is-answered, .t-done.is-look) > b { anchor-name: --reply-status; }
+  .is-panel :is(.t-ask-body h3, .t-question.is-pending fieldset:not([hidden]) .t-q-text, .cp-status.is-needs .cp-dot) { anchor-name: --pending-status; }
+  .is-panel :is(.t-done.is-interrupted > b, .cs-banner.is-interrupted) { anchor-name: --error-status; }
+  .is-panel > .session-light { --lamp-anchor: --reply-status; }
+  .is-panel:has(.t-ask, .t-question.is-pending, .cp-status.is-needs) > .session-light { --lamp-anchor: --pending-status; }
+  .is-panel:has(.t-done.is-interrupted, .cs-banner.is-interrupted:not(.is-reset)) > .session-light { --lamp-anchor: --error-status; }
+
+  /* Follow the visible status even when a title wraps or the thread scrolls.
+     Only the compact source behind the neutral smoke needs to blur. */
   [data-glass-zones]:not(.is-stale) .session-light {
-    display: var(--lamp-display, none); position: absolute; inset: 0;
-    overflow: hidden; border-radius: inherit; z-index: -1; pointer-events: none;
+    display: var(--lamp-display, none); position: absolute; position-anchor: var(--lamp-anchor, --session-status);
+    position-visibility: anchors-visible;
+    top: anchor(center); left: anchor(center); translate: -50% -50%;
+    width: clamp(42px, anchor-size(width), 95px); height: 25px;
+    z-index: -1; pointer-events: none; border-radius: 50%; filter: blur(var(--session-light-blur));
   }
-  .session-light::before {
-    content: ""; position: absolute; top: -14px; left: -22px; width: 84px; height: 42px;
-    border-radius: 50%; filter: blur(var(--session-light-blur));
-    background: linear-gradient(var(--session-light-smoke), var(--session-light-smoke)), currentColor;
-    opacity: .82;
-  }
-  .is-panel > .session-light::before { top: -18px; left: -28px; width: 112px; height: 54px; filter: blur(16px); }
+  .session-light::before, .session-light::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+  .session-light::before { background: currentColor; opacity: .82; }
+  .session-light::after { background: var(--session-light-smoke); }
+  [data-glass-zones]:not(.is-stale) .is-panel > .session-light { width: 106px; height: 31px; filter: blur(15px); }
   .card.is-answered > .session-light, .is-panel:has(.t-done.is-answered) > .session-light {
     --lamp-display: block; color: var(--answered-ink);
   }
