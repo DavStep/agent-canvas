@@ -45,7 +45,6 @@
      stays unseen until then, so a quick read shows only its result. */
   --t-wait: 160ms;
   --t-note-reflection: 2.5s;
-  --gaze-dwell: 1.6s;
   --grid-dot: color-mix(in oklch, var(--foreground) 8%, transparent);
   --zone-glow-strength: 6%;
   --zone-edge-glow-strength: 12%;
@@ -76,7 +75,9 @@
   /* Sprite inks */
   --cr-claude: #d97757; --cr-claude-quiet: oklch(0.52 0.07 42);
   --cr-codex: #3f7bff; --cr-codex-quiet: oklch(0.47 0.1 262);
+  --cr-orchestrator: #4aa8e0; --cr-agent: oklch(0.72 0.11 175);
   --cr-idle: oklch(0.5 0 0);
+  --t-dot-breathe: 2.8s;
   --eye: oklch(0.17 0 0); --acc: oklch(0.93 0 0); --acc-2: oklch(0.63 0 0); --cheek: var(--pill-negative);
 }
 

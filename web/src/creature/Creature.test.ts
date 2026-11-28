@@ -7,18 +7,26 @@ const render = (props: Partial<CreatureProps>) =>
   renderToStaticMarkup(createElement(Creature, { provider: 'claude', state: 'working', size: 40, ...props }));
 
 describe('Creature', () => {
-  it('uses each provider’s portrait and motion assets at every size', () => {
-    for (const [provider, portrait] of [['codex', 'sebastian-violet'], ['claude', 'claude-dot'], ['orchestrator', 'orchestrator']] as const) {
-      for (const size of [20, 40, 72] as const) {
-        const working = render({ provider, size, state: 'working' });
-        expect(working).toContain(`${portrait}-typing.png`);
-        expect(working).toContain('class="cr-gaze"');
-        expect(render({ provider, size, state: 'done' })).toContain(`${portrait}.png`);
-      }
-      for (const state of ['idle', 'unknown'] as const) {
-        expect(render({ provider, state })).toContain('is-quiet');
-      }
+  it('draws distinct round-dot marks with a simplified drawing at small sizes', () => {
+    const paths = (provider: CreatureProps['provider'], size: CreatureProps['size']) =>
+      [...render({ provider, size }).matchAll(/ d="([^"]+)"/g)].map(m => m[1]).join('');
+    for (const provider of ['claude', 'codex', 'orchestrator'] as const) {
+      expect(paths(provider, 40)).toMatch(/a[\d.]+ [\d.]+ 0 1 0/);
+      expect(paths(provider, 20).length).toBeLessThan(paths(provider, 40).length);
+      expect(paths(provider, 24)).toBe(paths(provider, 20));
+      expect(paths(provider, 72)).toBe(paths(provider, 40));
+      for (const state of ['idle', 'unknown'] as const) expect(render({ provider, state })).toContain('is-quiet');
     }
+    const marks = new Set((['claude', 'codex', 'orchestrator'] as const).map(p => paths(p, 40)));
+    expect(marks.size).toBe(3);
+    expect(render({ size: 72 })).not.toContain('<img');
+  });
+
+  it('draws a configured agent with Claude\'s mark under its own name', () => {
+    const html = render({ variant: 'agent', label: 'Helper' });
+    expect(html).toContain('data-variant="agent"');
+    expect(html).toContain('aria-label="Helper"');
+    expect(html.match(/ d="[^"]+"/g)).toEqual(render({}).match(/ d="[^"]+"/g));
   });
 
   it('names its provider for screen readers', () => {

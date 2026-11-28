@@ -2,7 +2,7 @@
 // glance tells Claude Code from Codex: Claude Code sessions are Clawd, a terracotta block on four
 // legs; Codex chats are Dot, a blue cloud whose face is a terminal prompt, `>_`, as in the Codex
 // logo. The session id picks a topper, so sessions sharing a zone still look apart, and the state
-// picks the pose. Creature.tsx turns cells into square dots.
+// picks the pose. Creature.tsx turns cells into shaded round dots.
 import type { SessionState, SessionView } from '../../../shared/types.ts';
 
 /** The built-in characters; an ACP session borrows one by its icon (see creatureProvider). */
@@ -85,20 +85,20 @@ const CLAWD_MINI: Figure = {
 };
 
 // ---------- Dot: Codex ----------
-// A lumpy cloud with a terminal prompt for a face: a chevron and an underscore, `>_`. Asleep, the
+// A domed cloud with a terminal prompt for a face: a chevron and an underscore, `>_`. Asleep, the
 // chevron folds flat to a dash, `-_`.
 const DOT: Figure = {
   art: [
     '..........',
     '..........',
-    '...hhx.x..',
-    '.xhxxxxxx.',
+    '...xxxx...',
+    '.xxxxxxxx.',
     'xxxxxxxxxx',
     'xxxxxxxxxx',
     'xxxxxxxxxx',
     'xxxxxxxxxx',
-    '.xxxxxxxxx',
-    '..xxx.xxx.',
+    '.xxxxxxxx.',
+    '...xxxx...',
   ],
   top: 2, mid: 4, hand: 6,
   face: (awake) => [
@@ -112,12 +112,12 @@ const DOT: Figure = {
 const DOT_MINI: Figure = {
   art: [
     '.......',
-    '..hx.x.',
-    '.xxxxxx',
+    '..xxx..',
+    '.xxxxx.',
     'xxxxxxx',
     'xxxxxxx',
-    'xxxxxxx',
-    '.xx.xx.',
+    '.xxxxx.',
+    '..xxx..',
   ],
   top: 1, mid: 3, hand: 3,
   face: (awake) => [
