@@ -18,6 +18,7 @@ import './links/links.css';
 import './voice/voice.css';
 import './components/update.css';
 import './agui/agui.css';
+import './components/boardShell.css';
 import './motion.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

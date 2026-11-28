@@ -1,9 +1,10 @@
-// The top bar, one row: the planet (the app's mark), the counts and what waits on the owner, link
-// state, the jump box, the zones menu and the view controls.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
+// Board chrome: window status, navigation, the Sessions sidebar and view controls.
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { PanZoom } from '../canvas/usePanZoom.ts';
 import type { AccountsView } from '../../../shared/account.ts';
 import type { ZoneLayout } from '../../../shared/types.ts';
+import { SubscriptionRings } from '../profile/SubscriptionRings.tsx';
+import { CardIcon } from './CardIcon.tsx';
 import { Avatar } from '../profile/ProfilePage.tsx';
 import { IdleGlobe } from '../agent/IdleGlobe.tsx';
 import { NeedsChip } from './NeedsYou.tsx';
@@ -19,6 +20,11 @@ import type { AppUpdateState } from '../../../shared/appUpdate.ts';
 import { UpdateButton } from './UpdatePopover.tsx';
 
 export interface TopBarProps {
+  children: ReactNode;
+  sidebar: ReactNode;
+  activityLog: ReactNode;
+  onBoard(): void;
+  refreshAccounts(): void;
   projectIds?: ReadonlySet<string>;
   /** Images on the board, for search (by file name or caption), and the view travelling to one. */
   boardItems?: readonly BoardItem[];
@@ -165,13 +171,14 @@ function ZonesMenu({ zones, removed, onCentre, onCreate, onDelete, onRestore, on
     >
       <button
         ref={button}
+        title="Zones"
         className={`tool${open ? ' is-open' : ''}`}
         type="button"
         aria-expanded={open}
         aria-haspopup="true"
         onClick={() => (open ? close(false) : setOpen(true))}
       >
-        Zones
+        <CardIcon name="zones" /><span className="sr-only">Zones</span>
       </button>
       {open && (
         <div ref={panel} className="menu zones-menu" aria-label="Zones">
@@ -268,9 +275,16 @@ export function TopBar(props: TopBarProps) {
   const { sessions, connected } = props;
   const total = sessions?.length ?? null;
   const working = sessions?.filter((s) => s.state === 'working').length ?? 0;
-  return (
+  // In compact layouts the sidebar opens over the canvas. Auto leaves it tucked away there.
+  const [sidebar, setSidebar] = useState<'auto' | 'open' | 'closed'>('auto');
+  const sidebarRef = useRef<HTMLElement>(null);
+  return (<>
     <header className="topbar">
       <Planet working={working > 0} />
+      <button className="sidebar-toggle" type="button" aria-label="Toggle Sessions sidebar" title="Toggle Sessions sidebar"
+        aria-controls="board-sessions" onClick={() => setSidebar(sidebarRef.current?.offsetWidth ? 'closed' : 'open')}>
+        <CardIcon name="sidebar" />
+      </button>
       {total !== null && (
         <div className="counts">
           <span>{total} {total === 1 ? 'session' : 'sessions'}</span>
@@ -298,6 +312,11 @@ export function TopBar(props: TopBarProps) {
       <div className="tools">
         <UpdateButton update={props.update} onUpdate={props.onUpdate} onInstallNow={props.onInstallNow} onCancel={props.onCancel}
           sessions={props.groups.flatMap(g => g.cards)} onOpen={props.onJump} now={props.now} />
+      </div>
+    </header>
+    <div className="board-shell" data-sidebar={sidebar}>
+      <nav className="navrail" aria-label="Canvas navigation">
+        <button className="board-home" type="button" aria-label="Board" title="Board" onClick={props.onBoard}><CardIcon name="board" /></button>
         <JumpBox projectIds={props.projectIds} groups={props.groups} onPick={props.onJump} onPickZone={props.onCentreZone} onHits={props.onSearchHits} enabled={props.active ?? true}
           items={props.boardItems} notes={props.notes} onPickItem={props.onCentreItem} />
         <ZonesMenu
@@ -310,15 +329,31 @@ export function TopBar(props: TopBarProps) {
           onMarkAllSeen={props.onMarkAllSeen}
           onTidy={props.onTidy}
         />
-        <button className="tool" type="button" onClick={props.onFit} aria-keyshortcuts="F" title="Fit all zones (F)">Fit</button>
-        <ZoomButton view={props.view} onReset={props.onResetZoom} />
-        <span className="tools-sep" aria-hidden="true" />
+        {props.activityLog}
         <button className="tool new-session" type="button" onClick={props.onNewSession} aria-keyshortcuts="Meta+N" title="New session (⌘N)">
           <svg className="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
-          New session<kbd>⌘N</kbd>
+          <span className="sr-only">New session</span>
         </button>
-        <Avatar accounts={props.accounts} onOpen={props.onProfile} />
+        <button type="button" className="board-more" popoverTarget="board-more" title="More board actions" aria-label="More board actions">
+          <svg className="i" width="17" height="17" viewBox="0 0 16 16" aria-hidden="true">{[3,8,13].map(x => <circle key={x} cx={x} cy="8" r="1" />)}</svg>
+        </button>
+        <div id="board-more" className="board-more-menu" popover="auto">
+          <button className="menu-item" type="button" popoverTarget="board-more" popoverTargetAction="hide" onClick={props.onMarkAllSeen}>Mark all seen</button>
+          <button className="menu-item" type="button" popoverTarget="board-more" popoverTargetAction="hide" onClick={props.onProfile}>Settings</button>
+        </div>
+        <div className="nav-accounts">
+          <SubscriptionRings accounts={props.accounts} now={props.now ?? Date.now()} refresh={props.refreshAccounts} />
+          <Avatar accounts={props.accounts} onOpen={props.onProfile} />
+        </div>
+      </nav>
+      <aside id="board-sessions" className="board-sessions" ref={sidebarRef} aria-label="Session sidebar">
+        <h2>Sessions</h2>{props.sidebar}
+      </aside>
+      {props.children}
+      <div className="board-view-tools" aria-label="Canvas view">
+        <button className="tool" type="button" onClick={props.onFit} aria-keyshortcuts="F" title="Fit all zones (F)">Fit</button>
+        <ZoomButton view={props.view} onReset={props.onResetZoom} />
       </div>
-    </header>
-  );
+    </div>
+  </>);
 }

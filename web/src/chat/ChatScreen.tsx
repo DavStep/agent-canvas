@@ -1,3 +1,4 @@
+import { creatureOf } from '../creature/generate.ts';
 import { Creature } from '../creature/Creature.tsx';
 // One open chat, in either of two layouts. As a panel docked right of the canvas: a compact
 // header (title, meta, actions, Close, Full screen) over the conversation and its composer. Full
@@ -106,8 +107,8 @@ function HeaderActions({ session, menu }: { session: SessionView; menu?: boolean
 }
 
 export type ChatMode = 'panel' | 'full';
-/** The canvas a docked panel always leaves beside it (chat.css: 100vw - 336px). */
-export const PANEL_SPARE = 336;
+/** The canvas a docked panel always leaves beside it (chat.css: 100vw - 396px). */
+export const PANEL_SPARE = 396;
 
 /** A window with a pane at its side: the preview that opens beside the chat. */
 const PreviewIcon = () => (
@@ -319,7 +320,8 @@ export function ChatScreen({
           key={sessionId}
           heading={heading}
           title={title}
-          mark={logMark ? <span className="log-mark" aria-hidden="true">{logMark}</span> : projectOrchestrator ? <Creature provider="orchestrator" state={portraitState} size={24} /> : undefined}
+          location={agent ? undefined : folder}
+          mark={logMark ? <span className="log-mark" aria-hidden="true">{logMark}</span> : projectOrchestrator ? <Creature provider="orchestrator" state={portraitState} size={24} /> : !agent && session ? <Creature {...creatureOf(session)} state={portraitState} size={24} /> : undefined}
           titleMenu={agent ? {
             label: 'Threads',
             content: <AgentThreads threads={agent.threads} current={sessionId} connection={agentMeta(agent.info, connection)} now={now}

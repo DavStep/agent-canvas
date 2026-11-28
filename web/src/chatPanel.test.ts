@@ -116,7 +116,7 @@ describe('the chat panel', () => {
     expect(full.parentElement?.lastElementChild).toBe(button('Close chat'));
     expect(button('More')!.compareDocumentPosition(full) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // No rail, no preview, and the canvas is neither covered nor inert.
-    expect(q('.rail')).toBeNull();
+    expect(q('.chat-screen .rail')).toBeNull();
     expect(q('.cs-preview')).toBeNull();
     expect(q('.workspace')?.closest('[inert]')).toBeNull();
     expect(q('.workspace')?.closest('[aria-hidden="true"]')).toBeNull();
@@ -249,7 +249,7 @@ describe('the chat panel', () => {
     await click(button('Full screen'));
     const screen = q('.chat-screen')!;
     expect(screen.classList.contains('is-full')).toBe(true);
-    expect(q('.rail')).not.toBeNull();
+    expect(q('.chat-screen .rail')).not.toBeNull();
     expect(q('.cs-preview')).not.toBeNull();
     expect(button('Back to canvas')).not.toBeNull();
     expect(button('Full screen')).toBeNull();
@@ -261,7 +261,7 @@ describe('the chat panel', () => {
 
     await click(exit);
     expect(q('.chat-screen')?.classList.contains('is-panel')).toBe(true);
-    expect(q('.rail')).toBeNull();
+    expect(q('.chat-screen .rail')).toBeNull();
     expect(q('.cs-preview')).toBeNull();
     // One open for the whole visit, no close, and the draft is still there.
     expect(openChat).toHaveBeenCalledTimes(1);
@@ -351,7 +351,7 @@ describe('the chat panel', () => {
     await render();
     await click(card('First chat'));
     await click(button('Full screen'));
-    await click([...document.querySelectorAll<HTMLElement>('.rail-row')].find((r) => r.textContent?.includes('Second chat'))!);
+    await click([...document.querySelectorAll<HTMLElement>('.is-full .rail-row')].find((r) => r.textContent?.includes('Second chat'))!);
     expect(q('.chat-screen .cs-heading h1')?.textContent).toBe('Second chat');
     expect(q('.chat-screen')?.classList.contains('is-full')).toBe(true);
     // "Back to canvas" closes the chat outright.
@@ -418,7 +418,7 @@ describe('the chat panel', () => {
     window.localStorage.removeItem('agent-canvas:panel-width');
     await render();
     await click(card('First chat'));
-    expect(q('.app')?.style.getPropertyValue('--panel-w')).toBe('min(560px, 45vw)');
+    expect(q('.app')?.style.getPropertyValue('--panel-w')).toBe('390px');
     const edge = q('[role="separator"][aria-label="Resize chat panel"]')!;
     expect(edge).not.toBeNull();
     // The keyboard moves the edge too: left widens the panel.

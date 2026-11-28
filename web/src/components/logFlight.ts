@@ -60,7 +60,7 @@ function flight(panel: HTMLElement, mark: HTMLElement, source: HTMLElement, from
   animate(panel, [
     { clipPath: seed, opacity: 0 }, { offset: .51, clipPath: seed, opacity: 0, easing: 'ease-in' },
     { offset: .66, clipPath: inset(box.width*.21, box.height*.16, x*.45, y*.45, '15px 40px 70px 32px'), opacity: 1, easing: 'cubic-bezier(.18,.68,.22,1)' },
-    { clipPath: 'inset(0px 0px 0px 0px round 12px 0px 0px 12px)', opacity: 1 },
+    { clipPath: 'inset(0px 0px 0px 0px round var(--radius-pane))', opacity: 1 },
   ]);
   for (const el of panel.querySelectorAll(':scope > .cs-bar, :scope > .desk')) {
     animate(el, [{ opacity: 0 }, { offset: .66, opacity: 0 }, { opacity: 1 }]);

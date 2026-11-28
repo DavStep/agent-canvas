@@ -193,9 +193,9 @@ export function JumpBox({ projectIds, groups, onPick, onPickZone, onHits, enable
   const optionId = (i: number) => `${listId}-${i}`;
   return (
     <>
-      <button className="jump" type="button" onClick={show} aria-haspopup="dialog" aria-expanded={open}
+      <button className="jump" aria-label="Search zones, sessions…" title="Search zones and sessions" type="button" onClick={show} aria-haspopup="dialog" aria-expanded={open}
         aria-keyshortcuts={isMac() ? 'Meta+K' : 'Control+K'}>
-        <span>Search zones, sessions…</span><kbd>{isMac() ? '⌘K' : 'Ctrl K'}</kbd>
+        <CardIcon name="search" /><span>Search zones, sessions…</span><kbd>{isMac() ? '⌘K' : 'Ctrl K'}</kbd>
       </button>
       {open && (
         <dialog ref={dialog} className="jump-dialog" aria-label="Search canvas"

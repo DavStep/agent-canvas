@@ -10,6 +10,7 @@ import type { SearchHits } from './components/JumpBox.tsx';
 import type { ImageRef } from '../../shared/chat.ts';
 import { AGENT_ID, AGENT_PANEL, afterClose, afterStart, agentChatId, isAgentShortcut, newConversation, orbState, projectDraftId } from './agent/agent.ts';
 import { LOG_CHAT_EXIT_MS, useLogFlight, type LogRoute } from './components/logFlight.ts';
+import { Rail } from './chat/Rail.tsx';
 import { ActivityLogMenu } from './components/ActivityLogMenu.tsx';
 import { AgentStart } from './agent/AgentStart.tsx';
 import { useAgentInfo } from './agent/useAgentInfo.ts';
@@ -589,7 +590,12 @@ export function App() {
   const explorerZone = explorerId !== null ? zones.find((z) => z.id === explorerId) : undefined;
   const explorerRoot = explorerZone && sessions ? zoneFolder(explorerZone, sessions) : null;
   const toggleExplorer = (zone: ZoneLayout) => setExplorerId((id) => (id === zone.id ? null : zone.id));
-  const startIn = (zone: ZoneLayout | null) => setNewSession({ cwd: zone && sessions ? zoneFolder(zone, sessions) : null });
+  const startIn = useCallback((zone: ZoneLayout | null) => setNewSession({ cwd: zone && sessions ? zoneFolder(zone, sessions) : null }), [sessions]);
+  const openSidebarChat = useCallback((id: string) => {
+    setMode('panel');
+    go(id);
+    setRequest({ kind: 'card', id, focus: false });
+  }, [go]);
 
   // The preview leaves as the panel does: it stays for its exit, with the props it closed with.
   const preview = useLingering(previewId && workspace.current && area.current ? (
@@ -656,6 +662,24 @@ export function App() {
       openThreadAgent();
     },
   };
+  const activityLog = <ActivityLogMenu
+    entries={snapshot?.activityLog ?? []}
+    sessions={sessions}
+    agent={agent}
+    projectIds={projectIds}
+    onOpen={(id, trigger, keyboard, source) => {
+      const target = id === agent?.id ? AGENT_ID : id;
+      // Reserve the overlay before React lays out the chat. The canvas only
+      // changes width when the portrait lands, including on a slower first mount.
+      if (!chatOpen) trigger.closest('.app')?.setAttribute('data-log-flying', '');
+      setLogRoute({ ...source, id, opening: !chatOpen,
+        revealCard: target === AGENT_ID ? undefined : () => setRequest({ kind: 'card', id, focus: false }),
+      });
+      if (target === AGENT_ID) setAgentPanel(AGENT_PANEL);
+      setMode('panel');
+      selectFromCanvas(target, trigger, keyboard);
+    }}
+  />;
   return (<AguiProvider><CallProvider inputs={callInputs}>
     <UiController controls={uiControls} snapshot={snapshot} layout={layout} previews={boardPins} />
     <WidgetDataProvider value={widgetData}>
@@ -664,6 +688,12 @@ export function App() {
       data-log-chat={logChat || undefined} data-morph={morph?.phase} style={{ '--panel-w': panelWidthCss(panelWidth), ...morphBox } as CSSProperties}>
       <div className="app-under" inert={full} aria-hidden={full || undefined}>
         <TopBar
+          activityLog={activityLog}
+          onBoard={closeChat}
+          refreshAccounts={accounts.refresh}
+          sidebar={sessions && layout && <Rail sessions={sessions} layout={layout} projectIds={projectIds}
+            currentId={selectedId ?? ''} now={now} onOpen={openSidebarChat}
+            onNewSession={startIn} />}
           projectIds={projectIds}
           active={!full}
           sessions={sessions}
@@ -702,7 +732,7 @@ export function App() {
           onCancel={() => { updateApp('cancel').catch(() => {}); }}
           limit={activeLimit(agent ? [...(sessions ?? []), agent] : sessions ?? [], Math.max(now, Date.now()))}
           now={Math.max(now, Date.now())}
-        />
+        >
         <div className="canvas-area" ref={area}>
           <Lingering ms={PANEL_EXIT_MS}>
             {explorerZone && explorerRoot && <Explorer key={explorerRoot} zone={explorerZone} root={explorerRoot} onClose={closeExplorer}
@@ -762,24 +792,6 @@ export function App() {
                 dropZone={board.dropZone}
               />
             )}
-            <ActivityLogMenu
-              entries={snapshot?.activityLog ?? []}
-              sessions={sessions}
-              agent={agent}
-              projectIds={projectIds}
-              onOpen={(id, trigger, keyboard, source) => {
-                const target = id === agent?.id ? AGENT_ID : id;
-                // Reserve the overlay before React lays out the chat. The canvas only
-                // changes width when the portrait lands, including on a slower first mount.
-                if (!chatOpen) trigger.closest('.app')?.setAttribute('data-log-flying', '');
-                setLogRoute({ ...source, id, opening: !chatOpen,
-                  revealCard: target === AGENT_ID ? undefined : () => setRequest({ kind: 'card', id, focus: false }),
-                });
-                if (target === AGENT_ID) setAgentPanel(AGENT_PANEL);
-                setMode('panel');
-                selectFromCanvas(target, trigger, keyboard);
-              }}
-            />
             <CallAgentButton orb={orbState(agent, connected)} open={agentOpen} onToggle={toggleAgent}
               socket={agentOpen || morph?.phase === 'open' || morph?.phase === 'close' || morph?.phase === 'back'} />
             {board.overlay}
@@ -799,6 +811,7 @@ export function App() {
           <SpeechPredictor />
           {openThreads.toast}
         </div>
+        </TopBar>
       </div>
       {/* One panel at a time; the one that closes stays for its exit (docs/motion.md). */}
       <Lingering ms={logChat ? LOG_CHAT_EXIT_MS + 50 : PANEL_EXIT_MS}>

@@ -127,7 +127,7 @@ export function ActivityLogMenu({ onOpen, ...data }: LogData & {
     } });
   }, []);
   return <>
-    <button className="canvas-corner-button log-button" ref={trigger} type="button" popoverTarget="activity-log" title="Activity log" aria-label="Log" aria-expanded={open}
+    <button className="log-button" ref={trigger} type="button" popoverTarget="activity-log" title="Activity log" aria-label="Log" aria-expanded={open}
       onPointerEnter={() => setMounted(true)} onFocus={() => setMounted(true)}>
       <CardIcon name="history" />
     </button>

@@ -75,6 +75,27 @@ test('demo canvas renders', async () => {
   }
 });
 
+test('glass board opens live sessions and subscription windows from its navigation', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const nav = page.getByRole('navigation', { name: 'Canvas navigation' });
+    const sidebar = page.getByRole('complementary', { name: 'Session sidebar' });
+    await sidebar.getByRole('button', { name: /Purchases unavailable in production/ }).click();
+    await expect(page.locator('.is-panel .cs-heading h1')).toHaveText('Purchases unavailable in production');
+    await expect(sidebar.locator('[aria-current="page"]')).toContainText('Purchases unavailable');
+    await settled(page);
+    await page.screenshot({ path: 'e2e/shots/glass-board-chat.png', scale: 'css' });
+    await nav.getByRole('button', { name: /Codex limits/ }).click();
+    const limits = page.getByRole('region', { name: 'Subscription limits' });
+    await expect(limits.getByRole('heading', { name: 'Claude' })).toBeVisible();
+    await expect(limits.getByRole('meter').first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await nav.getByRole('button', { name: 'Board', exact: true }).click();
+    await expect(page.locator('.is-panel')).toHaveCount(0);
+  } finally { await closeApp(app); }
+});
+
 test('activity log reopens a cleared Done and an approval request', async () => {
   const app = await launch();
   try {
@@ -87,18 +108,18 @@ test('activity log reopens a cleared Done and an approval request', async () => 
     await page.reload();
 
     const workspace = page.getByRole('main', { name: 'Canvas' });
-    const trigger = workspace.getByRole('button', { name: 'Log', exact: true });
+    const navigation = page.getByRole('navigation', { name: 'Canvas navigation' });
+    const trigger = navigation.getByRole('button', { name: 'Log', exact: true });
     const corner = (await trigger.boundingBox())!;
-    // The small Log button sits in the top-left corner, as far from the top as from the left, and
-    // as far as the globe (64px, in a larger round hit area) sits from the bottom.
-    const globe = (await workspace.getByTestId('agent-orb').locator('.agent-orb').boundingBox())!;
-    const hit = (await workspace.getByTestId('agent-orb').boundingBox())!;
-    const desk = (await workspace.boundingBox())!;
-    expect(globe.width).toBe(64);
-    expect(hit.width).toBeGreaterThan(globe.width);
-    expect(corner.width).toBe(32);
-    expect(corner.x - desk.x).toBeCloseTo(corner.y - desk.y);
-    expect(corner.y - desk.y).toBeCloseTo(desk.y + desk.height - globe.y - globe.height);
+    // The rail stays reachable while the board pans and the Sessions sidebar is folded.
+    await expect(page.getByRole('complementary', { name: 'Session sidebar' })).toBeVisible();
+    await page.getByRole('button', { name: 'Toggle Sessions sidebar' }).click();
+    await expect(page.getByRole('complementary', { name: 'Session sidebar' })).toBeHidden();
+    await expect(navigation.getByRole('button', { name: /Codex limits/ })).toBeVisible();
+    await navigation.getByRole('button', { name: /Claude limits/ }).click();
+    await expect(page.getByRole('region', { name: 'Subscription limits' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    expect(corner.width).toBe(36);
     const board = workspace.locator('.board');
     const before = await board.evaluate(el => getComputedStyle(el).transform);
     await workspace.hover({ position: { x: 6, y: 80 } });
@@ -126,7 +147,9 @@ test('activity log reopens a cleared Done and an approval request', async () => 
     await expect(approval).toBeFocused();
     await settled(page);
     await expect(page.locator('.log-flight')).toHaveCount(0);
-    // Reverse an opening from the keyboard, then reopen the same row on its way home.
+    // Slow the renderer down before reversing an opening and reopening it on its way home.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
     await approval.press('Enter');
     await page.keyboard.press('Escape');
     await expect(approval).toBeFocused();
@@ -134,6 +157,8 @@ test('activity log reopens a cleared Done and an approval request', async () => 
     await expect(page.locator('.cs-heading h1')).toHaveText('Enable account deletion approvals on Hostly');
     await settled(page);
     await expect(page.locator('.log-flight')).toHaveCount(0);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    await cdp.detach();
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.getByRole('button', { name: 'Close chat' }).click();
     await expect(approval).toBeFocused();
@@ -158,6 +183,7 @@ test('glass zone backgrounds keep each zone’s color at the edges and persist i
     await expect(glass).toBeChecked();
     await glass.click();
     await expect.poll(blur).toBe('none');
+    await settled(page);
     const solid = await fill();
     await glass.click();
     await expect(glass).toBeChecked();
@@ -486,7 +512,7 @@ test('demo chat: a card opens its chat in the panel; answer its approval, see th
     const workspaceBox = (await page.locator('.workspace').boundingBox())!;
     const panelBox = (await screen.boundingBox())!;
     expect(workspaceBox.x + workspaceBox.width).toBeLessThanOrEqual(panelBox.x);
-    expect(panelBox.width).toBe(560); // min(560px, 45vw) at 1440
+    expect(panelBox.width).toBe(390);
     expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(1440);
     await expect(screen.getByRole('button', { name: 'Full screen' })).toHaveAttribute('title', 'Full screen');
     await expect(screen.locator('.cs-heading h1')).toHaveText('Enable account deletion approvals on Hostly');
@@ -927,7 +953,7 @@ test('new session: folders most recent first, provider defaults, Start once ther
     await page.reload();
     await expect(page.locator('article.card')).toHaveCount(11);
 
-    await page.locator('.topbar').getByRole('button', { name: /New session/ }).click();
+    await page.locator('.navrail').getByRole('button', { name: /New session/ }).click();
     const dialog = page.getByRole('dialog', { name: 'New session' });
     await expect(dialog).toBeVisible();
     const folder = dialog.getByLabel('Folder');
@@ -1083,7 +1109,7 @@ test('profile: both demo accounts with plans and usage bars, Refresh, and Open a
     await page.reload();
     await expect(page.locator('article.card')).toHaveCount(11);
 
-    const avatar = page.locator('.topbar').getByRole('button', { name: 'Profile and usage' });
+    const avatar = page.locator('.navrail').getByRole('button', { name: 'Profile and usage' });
     await expect(avatar).toHaveText('D');
     await avatar.click();
     const profile = page.getByRole('dialog', { name: 'Settings' });
@@ -1141,7 +1167,7 @@ test('settings: a sidebar shows one section at a time, arrow keys move through i
     page.on('pageerror', (e) => errors.push(e.message));
     await page.reload();
     await expect(page.locator('article.card')).toHaveCount(11);
-    await page.locator('.topbar').getByRole('button', { name: 'Profile and usage' }).click();
+    await page.locator('.navrail').getByRole('button', { name: 'Profile and usage' }).click();
     const settings = page.getByRole('dialog', { name: 'Settings' });
     const nav = settings.getByRole('navigation', { name: 'Settings sections' });
     await expect(nav.getByRole('button')).toHaveText(['Account', 'Usage', 'Agents', 'Models', 'Canvas', 'General']);
@@ -1247,7 +1273,7 @@ test('settings: Claude and Codex ACP adapters appear in New session only when en
   const app = await launch();
   try {
     const page = await app.firstWindow();
-    const bar = page.locator('.topbar');
+    const bar = page.locator('.navrail');
     const profile = page.getByRole('dialog', { name: 'Settings' });
     const dialog = page.getByRole('dialog', { name: 'New session' });
     const openSettings = async () => {
@@ -1304,7 +1330,7 @@ test('settings: a default model and thinking level open New session with them, a
     await page.reload();
     await expect(page.locator('article.card')).toHaveCount(11);
 
-    await page.locator('.topbar').getByRole('button', { name: 'Profile and usage' }).click();
+    await page.locator('.navrail').getByRole('button', { name: 'Profile and usage' }).click();
     const profile = page.getByRole('dialog', { name: 'Settings' });
     await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Models', exact: true }).click();
     const claude = profile.getByRole('region', { name: 'Claude new sessions' });
@@ -1329,7 +1355,7 @@ test('settings: a default model and thinking level open New session with them, a
     await profile.getByRole('button', { name: 'Close' }).click();
     await expect(profile).toHaveCount(0);
 
-    await page.locator('.topbar').getByRole('button', { name: /New session/ }).click();
+    await page.locator('.navrail').getByRole('button', { name: /New session/ }).click();
     const dialog = page.getByRole('dialog', { name: 'New session' });
     await expect(dialog.getByLabel('Model')).toHaveValue('demo-small');
     await expect(dialog.getByLabel('Thinking')).toHaveValue('high');
@@ -1358,7 +1384,7 @@ test('profile: Snap to grid makes a dragged zone land with its corner between fo
     await page.reload();
     await expect(page.locator('article.card')).toHaveCount(11);
 
-    await page.locator('.topbar').getByRole('button', { name: 'Profile and usage' }).click();
+    await page.locator('.navrail').getByRole('button', { name: 'Profile and usage' }).click();
     const profile = page.getByRole('dialog', { name: 'Settings' });
     await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Canvas', exact: true }).click();
     const snap = profile.getByRole('switch', { name: 'Snap to grid' });
@@ -1391,7 +1417,7 @@ test('profile: Snap to grid makes a dragged zone land with its corner between fo
     await page.screenshot({ path: 'e2e/shots/snap-1440.png' });
 
     // Off again: the next drag moves freely.
-    await page.locator('.topbar').getByRole('button', { name: 'Profile and usage' }).click();
+    await page.locator('.navrail').getByRole('button', { name: 'Profile and usage' }).click();
     await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Canvas', exact: true }).click();
     await profile.getByRole('switch', { name: 'Snap to grid' }).click();
     await expect(profile.getByRole('switch', { name: 'Snap to grid' })).toHaveAttribute('aria-checked', 'false');
@@ -1429,7 +1455,7 @@ test('canvas: Tidy canvas asks first, packs the zones in rows, and can be undone
     await page.waitForTimeout(300);
     const messy = await positions();
 
-    const menuButton = page.locator('.topbar').getByRole('button', { name: 'Zones', exact: true });
+    const menuButton = page.locator('.navrail').getByRole('button', { name: 'Zones', exact: true });
     const menu = page.locator('.zones-menu');
     // Cancel changes nothing.
     await menuButton.click();
@@ -1567,7 +1593,7 @@ test('panel: the canvas keeps its zoom and keys beside it, the edge resizes it (
     await expect(screen).toHaveClass(/\bis-panel\b/);
 
     // The left edge resizes the panel: wider by dragging left, never past leaving the canvas 320 px.
-    expect(await width()).toBe(560);
+    expect(await width()).toBe(390);
     const drag = async (dx: number) => {
       const e = (await screen.locator('.panel-edge').boundingBox())!;
       const x = e.x + e.width / 2;
@@ -1579,9 +1605,9 @@ test('panel: the canvas keeps its zoom and keys beside it, the edge resizes it (
       await page.mouse.up();
     };
     await drag(-100);
-    await expect.poll(width).toBe(660);
+    await expect.poll(width).toBe(490);
     await drag(-2000);
-    await expect.poll(width).toBe(1440 - 336);
+    await expect.poll(width).toBe(1440 - 396);
     expect((await workspace.boundingBox())!.width).toBe(320);
     await drag(2000);
     await expect.poll(width).toBe(380);
@@ -1605,7 +1631,7 @@ test('panel: the canvas keeps its zoom and keys beside it, the edge resizes it (
     await expect(screen.getByRole('button', { name: 'Close chat' })).toBeInViewport();
     await expect(screen.getByRole('button', { name: 'Send' })).toBeInViewport();
     await drag(-2000);
-    await expect.poll(width).toBe(1100 - 336);
+    await expect.poll(width).toBe(1100 - 396);
     await drag(2000);
     await expect.poll(width).toBe(380);
     await page.waitForTimeout(300);
@@ -1829,7 +1855,7 @@ test('images: attached or pasted show as small previews that open large; a remov
     }), 'base64');
 
     // New session: the attach button adds a small preview; pressing it opens the image large.
-    await page.locator('.topbar').getByRole('button', { name: /New session/ }).click();
+    await page.locator('.navrail').getByRole('button', { name: /New session/ }).click();
     const dialog = page.getByRole('dialog', { name: 'New session' });
     await dialog.locator('input[type="file"]').setInputFiles({ name: 'screen.png', mimeType: 'image/png', buffer: png });
     const thumbs = dialog.getByRole('list', { name: 'Images to send' }).getByRole('button', { name: /View image/ });
@@ -1888,7 +1914,7 @@ test('images: attached or pasted show as small previews that open large; a remov
     // Zones: a folder zone can be removed, and the menu brings it back.
     const zone = page.locator('.zone', { hasText: 'sailcloth-io' });
     await expect(zone).toHaveCount(1);
-    const menuButton = page.locator('.topbar').getByRole('button', { name: 'Zones', exact: true });
+    const menuButton = page.locator('.navrail').getByRole('button', { name: 'Zones', exact: true });
     await menuButton.click();
     const menu = page.locator('.zones-menu');
     await menu.getByRole('button', { name: 'Remove sailcloth-io' }).click();
@@ -1942,7 +1968,7 @@ test('files: any file attaches by path as a name chip, in New session and the ch
     await page.reload();
     await expect(page.locator('article.card')).toHaveCount(11);
 
-    await page.locator('.topbar').getByRole('button', { name: /New session/ }).click();
+    await page.locator('.navrail').getByRole('button', { name: /New session/ }).click();
     const dialog = page.getByRole('dialog', { name: 'New session' });
     await expect(dialog.getByRole('button', { name: 'Attach files' })).toBeVisible();
     await dialog.locator('input[type="file"]').setInputFiles([report, notes]);
@@ -2177,15 +2203,14 @@ test('motion: the panel slides in beside a canvas that gives way, swaps its chat
     const whole = await canvasWidth();
 
     // Opening: the panel has its full width from the first frame (its conversation is laid out
-    // once) and slides in as its column opens; the canvas passes through widths in between.
+    // once). The board reserves the final width before the first frame of the entrance.
     await page.locator('.card', { hasText: 'Purchases unavailable in production' }).click();
     await expect(screen).toHaveClass(/\bis-panel\b/);
     await expect(shell).toHaveClass(/\bis-panel-opening\b/);
-    expect((await screen.boundingBox())!.width).toBe(560);
-    const widths = new Set<number>();
-    await expect.poll(async () => { widths.add(await canvasWidth()); return widths.size; }, { intervals: [10] }).toBeGreaterThan(2);
+    expect((await screen.boundingBox())!.width).toBe(390);
+    expect(await canvasWidth()).toBe(whole - 398);
     await settled(page);
-    expect(await canvasWidth()).toBe(whole - 568);
+    expect(await canvasWidth()).toBe(whole - 398);
     expect(await screen.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
     await expect(shell).not.toHaveClass(/\bis-panel-opening\b/);
 
@@ -2200,7 +2225,7 @@ test('motion: the panel slides in beside a canvas that gives way, swaps its chat
       opacity: getComputedStyle(el).opacity,
     }))).toEqual({ arriving: false, opacity: '1' });
     expect(await screen.locator('.desk').evaluate((el) => el.getAnimations().some((a) => (a as CSSAnimation).animationName === 'rise'))).toBe(true);
-    expect(await canvasWidth()).toBe(whole - 568);
+    expect(await canvasWidth()).toBe(whole - 398);
 
     // Closing: the panel stays for its exit, out of reach, then is gone and the canvas has its room back.
     await screen.getByRole('button', { name: 'Close chat' }).click();
@@ -2214,7 +2239,7 @@ test('motion: the panel slides in beside a canvas that gives way, swaps its chat
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.locator('.card', { hasText: 'Purchases unavailable in production' }).click();
     await expect(screen).toHaveClass(/\bis-panel\b/);
-    expect(await canvasWidth()).toBe(whole - 568);
+    expect(await canvasWidth()).toBe(whole - 398);
     expect(await screen.evaluate((el) => el.getAnimations().length)).toBe(0);
     await screen.getByRole('button', { name: 'Close chat' }).click();
     expect(await screen.count()).toBe(0);
@@ -2519,7 +2544,7 @@ test('motion: the agent\'s ball leaves its rings and becomes its panel, flies ho
     expect(await agent.locator('.desk').evaluate(seen)).toBe('1');
     expect(await agent.evaluate(seen)).toBe('1');
     const stood = (await agent.boundingBox())!;
-    expect(stood).toMatchObject({ x: 1440 - 8 - 560, width: 560 });
+    expect(stood).toMatchObject({ x: 1440 - 8 - 390, width: 390 });
     await expect(page.getByLabel('Message the canvas agent')).toBeFocused();
     // While it is open the rings wait in the corner at about a third, still there.
     await expect(globe).toHaveClass(/\bis-socket\b/);
@@ -3152,7 +3177,7 @@ test('profile: usage shows the overhead of the canvas agent and orchestrators ag
     page.on('pageerror', (e) => errors.push(e.message));
     await page.reload();
     await expect(page.locator('article.card')).toHaveCount(11);
-    await page.locator('.topbar').getByRole('button', { name: 'Profile and usage' }).click();
+    await page.locator('.navrail').getByRole('button', { name: 'Profile and usage' }).click();
     await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Usage', exact: true }).click();
     const usage = page.getByRole('dialog', { name: 'Settings' }).getByRole('region', { name: 'Usage' });
     await expect(usage.locator('.us-headline')).toHaveText(/^Agent canvas overhead: [\d.]+[KMB]? tokens \(≈ \$[\d.,]+ · [\d.]+% of all usage\) in the last 7 days$/);

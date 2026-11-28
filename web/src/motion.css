@@ -270,6 +270,17 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .log-button[aria-expanded="true"]::after { animation: log-neck var(--t-log-open); }
   .log-button[data-used][aria-expanded="false"]::after { animation: log-neck-home var(--t-log-close); }
   .activity-log:popover-open > :is(h2,ol,p) { animation: log-ink var(--t-log-open) backwards; }
+  .quota-pop {
+    opacity: 0; transform: translate(-9px, 5px) scale(.90,.94); transform-origin: bottom left;
+    transition: transform var(--t-log-close) var(--ease-in), opacity var(--t-fast),
+      overlay var(--t-log-close) allow-discrete, display var(--t-log-close) allow-discrete;
+  }
+  .quota-pop:not(:popover-open) { interactivity: inert; }
+  .quota-pop:popover-open {
+    opacity: 1; transform: none;
+    transition: transform var(--t-log-open) var(--ease-snap), opacity var(--t-fast);
+  }
+  @starting-style { .quota-pop:popover-open { opacity: 0; transform: translate(-9px, 5px) scale(.90,.94); } }
   .running-sessions:popover-open, .update-panel:popover-open, .up-pop:popover-open { transform-origin: top right; animation: menu-in 170ms var(--ease-snap); }
   /* The Update popover's changelog lines follow one another in, as the log's entries do; the
      dot of its hold note breathes while sessions are still working on the app. */
@@ -315,10 +326,9 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
      accelerates away. On top of the slide the panel comes into focus. Its entrance plays only
      when the panel opens (.is-panel-opening, App.tsx), its exit on the copy that lingers
      (.is-closing, useLingering.ts). Full screen only fades (a native view lies over it). */
-  .app { transition: --panel-open var(--t-panel-exit) var(--ease-in); }
-  .app.has-panel { transition: --panel-open var(--t-panel) var(--ease-snap); }
+  /* The board changes width once. Only the entering conversation moves. */
   .app.is-panel-opening > .chat-screen.is-panel { animation: panel-in var(--t-panel) var(--ease-snap) backwards; }
-  .chat-screen.is-panel.is-closing { animation: panel-out var(--t-panel-exit) var(--ease-in) forwards; pointer-events: none; }
+  .chat-screen.is-panel.is-closing { position: fixed; right: 0; top: 44px; bottom: 0; z-index: 4; animation: panel-out var(--t-panel-exit) var(--ease-in) forwards; pointer-events: none; }
   .chat-screen.is-full { animation: fade-in 200ms var(--ease-out); }
   .chat-screen.is-full.is-closing { animation: fade-out var(--t-exit) var(--ease-in) forwards; pointer-events: none; }
   /* Another chat taking the panel is new content in a panel that stays: its header fades in and

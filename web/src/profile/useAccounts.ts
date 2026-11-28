@@ -44,7 +44,7 @@ export function useAccounts(profileOpen: boolean): Accounts {
     window.addEventListener('focus', refresh);
     return () => window.removeEventListener('focus', refresh);
   }, [profileOpen, refresh]);
-  useEffect(() => (profileOpen ? profileBridge.onChanged(refresh) : undefined), [profileOpen, refresh]);
+  useEffect(() => profileBridge.onChanged(refresh), [refresh]);
 
   return { accounts, loading, error, readAt, refresh };
 }

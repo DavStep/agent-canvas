@@ -141,13 +141,7 @@ glow around the whole shape, a dot or a word. See "No side stripes" in `AGENTS.m
 The chat panel, a docked preview and the project explorer open beside the canvas, and the canvas
 gives way. All three work the same way.
 
-- **The width is a number.** The chat panel's grid column is multiplied by `--panel-open`, a
-  dock's flex basis (and the gap beside it) by `--dock-open`: registered `<number>` properties,
-  so a transition or a keyframe can ease them from 0 to 1. The canvas narrows and widens in the
-  same movement, and nothing else is animated to make room. The chat panel keeps its full width
-  while its column is narrower and the page clips it (`overflow-x: clip`, which cannot be
-  scrolled sideways by a focused field), so the slide costs the conversation one layout, not one
-  a frame. Dragging a panel's edge is never eased: it changes `--panel-w`, not `--panel-open`.
+- The chat reserves its column once when opened. Its own transform and opacity carry the entrance. The Sessions sidebar folds when the space beside the chat is narrow. Dragging the chat edge updates the column directly. The preview and explorer still use their registered width properties.
 - **Entering is opening, not appearing.** The entrance plays only while `.app` carries
   `.is-panel-opening`, `.is-preview-opening` or `.is-explorer-opening` (`useArriving`, about one
   entrance long). One chat taking another's place in an open panel is not an opening: the panel
@@ -271,11 +265,13 @@ leaves its rings and becomes the panel, and closing sends it home into them. Its
 
 ## The Activity log
 
-The clock lends a drop to the log. A small fixed contour stretches across the gap, pinches off,
+The clock in the navigation rail lends a drop to the log. A small fixed contour stretches across the gap, pinches off,
 and meets the returning surface on close. The native popover reveals a rounded clip over 360 ms
 and gathers over 220 ms. Display and top-layer removal wait for the closing clip. The entries
 keep their final text metrics. Every entry is a named keyboard-accessible button. Only the
 visible rows and a scroll buffer build the full row contents.
+
+The subscription limits popover uses a smaller version at the bottom of the rail. Its surface scales toward the rings on close. Reduced motion opens and closes it immediately.
 
 For a longer trip, use one recognizable mark at both ends. A log entry lends its portrait to the
 chat header along a shallow arc, then the panel opens outward from the mark. The return is shorter

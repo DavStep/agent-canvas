@@ -1,6 +1,6 @@
 // The chat screen's left rail: every session grouped Needs you, Working, Idle, like the Claude
 // app's sidebar, with a zone filter. Choosing a row opens that chat.
-import { useState, type CSSProperties } from 'react';
+import { memo, useMemo, useState, type CSSProperties } from 'react';
 import type { Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import { ago } from '../ago.ts';
 import { isAnswered, isBlocked, isDone, needLabel, titleOf } from '../briefing.ts';
@@ -14,9 +14,12 @@ export interface RailGroup { key: 'interrupted' | 'needs' | 'done' | 'working' |
 
 /** Sessions (already in card order) grouped for the rail, only the chosen zone's when one is. */
 export function railGroups(sessions: SessionView[], layout: Layout, zoneId: string | null): RailGroup[] {
-  const shown = zoneId === null ? sessions : zonesWithCards(sessions, layout).find((g) => g.zone.id === zoneId)?.cards ?? [];
-  const keep = new Set(shown.map((s) => s.id));
-  const inZone = sessions.filter((s) => keep.has(s.id));
+  let inZone = sessions;
+  if (zoneId !== null) {
+    const cards = zonesWithCards(sessions, layout).find(g => g.zone.id === zoneId)?.cards ?? [];
+    const keep = new Set(cards.map(s => s.id));
+    inZone = sessions.filter(s => keep.has(s.id));
+  }
   const groups: RailGroup[] = [
     { key: 'interrupted', label: 'Interrupted', sessions: inZone.filter(isInterrupted) },
     { key: 'needs', label: 'Needs you', sessions: inZone.filter((s) => isBlocked(s) && !isInterrupted(s)) },
@@ -49,11 +52,12 @@ export interface RailProps {
   onNewSession(zone: ZoneLayout | null): void;
 }
 
-export function Rail({ projectIds, sessions, layout, currentId, now, onOpen, onNewSession }: RailProps) {
+export const Rail = memo(function Rail({ projectIds, sessions, layout, currentId, now, onOpen, onNewSession }: RailProps) {
   const [zoneId, setZoneId] = useState<string | null>(null);
-  const zones = zonesWithCards(sessions, layout).map((g) => g.zone);
+  const zones = useMemo(() => zonesWithCards(sessions, layout).map(g => g.zone), [sessions, layout]);
   const zone = zones.find((z) => z.id === zoneId) ?? null;
-  const groups = railGroups(sessions, layout, zone?.id ?? null);
+  const filterId = zone?.id ?? null;
+  const groups = useMemo(() => railGroups(sessions, layout, filterId), [sessions, layout, filterId]);
 
   return (
     <nav className="rail" aria-label="Sessions">
@@ -104,4 +108,4 @@ export function Rail({ projectIds, sessions, layout, currentId, now, onOpen, onN
       </button>
     </nav>
   );
-}
+});

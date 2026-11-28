@@ -49,6 +49,7 @@ function Menu({ id, anchor, label, align, children }: { id: string; anchor: stri
 export interface PanelHeaderProps {
   heading?: Ref<HTMLHeadingElement>;
   title: string;
+  location?: string;
   /** Drawn before the title (the project orchestrator's creature). */
   mark?: ReactNode;
   /** The title opens this menu (⌄): the canvas agent's threads. */
@@ -68,12 +69,13 @@ export interface PanelHeaderProps {
   closeLabel?: string;
 }
 
-export function PanelHeader({ heading, title, mark, titleMenu, tools, more, onNew, expand, onMinimise, onClose, closeLabel }: PanelHeaderProps) {
+export function PanelHeader({ heading, title, location, mark, titleMenu, tools, more, onNew, expand, onMinimise, onClose, closeLabel }: PanelHeaderProps) {
   const threads = useMenuIds();
   const extra = useMenuIds();
   return (
     <header className="cs-bar">
-      <div className="cs-panel-row">
+      <div className={`cs-panel-row${location ? ' with-location' : ''}`}>
+        {location && <span className="panel-location" title={location}>{location}</span>}
         <div className="cs-heading">
           {mark}
           <h1 ref={heading} tabIndex={-1} title={title}>
