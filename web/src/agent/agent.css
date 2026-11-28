@@ -3,45 +3,41 @@
    on the canvas, and the panel is the chat's own (chat.css). */
 
 /* ---------- the orb ---------- */
-/* The state's colour (--orb-tone), how far the dots take it (--orb-tint, 0 to 1) and how strongly it
-   glows behind the globe (--orb-glow, 0 to 1): registered, so a change of state crossfades all three
-   (motion.css). */
+/* The state's colour (--orb-tone) and how strongly it glows behind the globe (--orb-glow, 0 to 1):
+   registered, so a change of state crossfades both (motion.css). */
 @property --orb-tone { syntax: '<color>'; inherits: true; initial-value: transparent; }
-@property --orb-tint { syntax: '<number>'; inherits: true; initial-value: 0; }
 @property --orb-glow { syntax: '<number>'; inherits: true; initial-value: 0; }
-.agent-orb { position: relative; flex: none; display: block; border-radius: 50%; --orb-tone: var(--orb-ink); --orb-tint: 0; --orb-glow: 0; }
+.agent-orb { position: relative; flex: none; display: block; border-radius: 50%; --orb-tone: var(--orb-ink); --orb-glow: 0; }
 /* A planet of square pixels in the foreground's ink, drawn on one canvas (idleGlobe.ts reads its
-   colour and its pace, --t-globe-turn and --t-globe-working, from here). White at rest; in the
-   agent's orb a state tints its dots and rings (below). Under a call's globe it is hidden. */
+   colour and its pace, --t-globe-turn and --t-globe-working, from here). White in every state: the
+   glow behind it carries the state (below). Under a call's globe it is hidden. */
 /* Its rings' ink rides on text-decoration-color (a canvas draws no text), so idleGlobe.ts reads it
    resolved to a plain colour. */
 .agent-globe { position: absolute; inset: 0; display: block; width: 100%; height: 100%; color: var(--orb-ink); text-decoration-color: var(--orb-ring-ink); }
 .agent-orb.is-on-call .agent-idle-globe { opacity: 0; }
-/* The agent's state, never an outline: a soft round glow behind the globe, strongest at its centre
-   and gone before its rim, and the same hue in its dots and rings, their shading kept (the tint
-   only shifts their ink). Idle has neither: white dots, and a grey glow only under the pointer. */
-.agent-orb .agent-globe { color: color-mix(in oklch, var(--orb-tone) calc(var(--orb-tint) * 74%), var(--orb-ink));
-  text-decoration-color: color-mix(in oklch, var(--orb-tone) calc(var(--orb-tint) * 62%), var(--orb-ring-ink)); }
+/* The agent's state, never an outline and never a tint of the planet: a soft round glow behind the
+   globe in the state's colour, strongest at its centre and gone before its rim. Idle has none, only
+   a grey one under the pointer. */
 .agent-orb::before { content: ""; position: absolute; inset: -14%; border-radius: 50%; pointer-events: none;
   background: radial-gradient(closest-side,
     color-mix(in oklch, var(--orb-tone) calc(var(--orb-glow) * 30%), transparent) 0%,
     color-mix(in oklch, var(--orb-tone) calc(var(--orb-glow) * 15%), transparent) 50%,
     transparent 100%); }
-.agent-orb:is(.is-working, .is-needs, .is-look, .is-done, .is-interrupted) { --orb-tint: 1; --orb-glow: 1; }
+.agent-orb:is(.is-working, .is-needs, .is-look, .is-done, .is-interrupted) { --orb-glow: 1; }
 .agent-orb.is-working { --orb-tone: var(--orb-accent); }
 .agent-orb.is-needs { --orb-tone: var(--orb-warning); }
 .agent-orb.is-look { --orb-tone: var(--status-look); }
 .agent-orb.is-done { --orb-tone: var(--live); }
 .agent-orb.is-interrupted { --orb-tone: var(--interrupt-ink); }
-/* The ball away (it is the panel now): its state goes with it; the rings stay, white (motion.css). */
-.agent-orb.is-socket { --orb-tint: 0; --orb-glow: 0; }
+/* The ball away (it is the panel now): its glow goes with it; the rings stay (motion.css). */
+.agent-orb.is-socket { --orb-glow: 0; }
 /* ---------- the canvas button ---------- */
 /* The most used tool, so it sits on the canvas, not in the bar: in the workspace's bottom-left
    corner, the pixel globe alone, floating on the dots. Its globe lines up with the Log button above
    (34px in), far enough in that the globe's rings, which reach about 61px either side of its
    centre, are not cut off by the workspace's edge. The button is a round 72px hit area around the 64px globe
    with the focus ring, but it has no fill, edge or shadow in any state: the glow behind the globe
-   and its tint carry the state. Hover brightens the globe a little and its glow with it: grey at
+   carries the state. Hover brightens the globe a little and its glow with it: grey at
    rest, the state's hue a touch stronger otherwise. */
 .agent-btn { left: 30px; bottom: 12px; width: 72px; height: 72px; border-color: transparent; background: transparent; box-shadow: none;
   transition: transform 160ms var(--ease-out); }

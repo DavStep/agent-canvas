@@ -336,14 +336,13 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .agent-orb .agent-idle-globe { transition: opacity var(--t-slow) var(--ease-out); }
   .agent-call-slot { animation: fade-in var(--t-slow) var(--ease-out); }
   .agent-call-slot.is-closing { animation: fade-out var(--t-exit) var(--ease-in) forwards; }
-  /* A change of state crossfades the glow behind the globe and the tint of its dots and rings
-     (agent.css: --orb-tone, --orb-tint, --orb-glow; idleGlobe.ts reads the ink as it fades). At work
-     the globe itself says it is still going: it turns faster and breathes; the glow holds still. */
-  .agent-orb { transition: --orb-tone var(--t-slow) var(--ease-out), --orb-tint var(--t-slow) var(--ease-out), --orb-glow var(--t-slow) var(--ease-out); }
+  /* A change of state crossfades the glow behind the globe (agent.css: --orb-tone, --orb-glow). At
+     work the globe itself says it is still going: it turns faster and breathes; the glow holds still. */
+  .agent-orb { transition: --orb-tone var(--t-slow) var(--ease-out), --orb-glow var(--t-slow) var(--ease-out); }
 
   /* The bare globe answers a hover by brightening, growing a touch and glowing a little more (agent.css). */
   .agent-btn .agent-orb { transition: opacity var(--t-slow) var(--ease-out), filter var(--t-base) var(--ease-out), scale var(--t-base) var(--ease-out),
-    --orb-tone var(--t-slow) var(--ease-out), --orb-tint var(--t-slow) var(--ease-out), --orb-glow var(--t-base) var(--ease-out); }
+    --orb-tone var(--t-slow) var(--ease-out), --orb-glow var(--t-base) var(--ease-out); }
   /* In flight the corner's rings are the flight's (morph.ts ringKeyframes, on its own clock): they
      dim as the ball lifts off and wake as it comes in, full at contact. Their own fade stands
      aside meanwhile, so landing does not play it again after the ball has settled. */
@@ -483,7 +482,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 
 /* The agent's planet while its panel is open, or its ball in flight (morph.ts): the ball has left,
    and its rings stay in the corner as an empty socket, dimmed, still turning; the state's glow,
-   tint and badge go with the ball (agent.css). Coming home they fade back to full as it docks. A fade, so it stays
+   and badge go with the ball (agent.css). Coming home they fade back to full as it docks. A fade, so it stays
    with reduced motion too, where the panel itself fades in rather than flying. */
 .agent-orb .agent-idle-globe { transition: opacity var(--t-slow) var(--ease-out); }
 .agent-orb.is-socket .agent-idle-globe { opacity: 0.36; }

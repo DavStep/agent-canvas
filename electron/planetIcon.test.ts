@@ -36,16 +36,38 @@ describe('planetIcon', () => {
     expect(chroma(planetIcon(1024))).toBe(0);
     expect(chroma(planetIcon(32))).toBe(0);
     expect(chroma(new PlanetLoop(156, 30).frame(7, 'idle'))).toBe(0);
-    expect(chroma(new PlanetLoop(156, 30).frame(7, 'working'))).toBe(0);
-    // A state that waits on the owner still colours it.
-    expect(chroma(planetIcon(156, { tone: 'look' }))).toBeGreaterThan(30);
+    // Any other state glows in its colour on the tile.
+    for (const tone of ['working', 'needs', 'look', 'done', 'interrupted'] as const) expect(chroma(planetIcon(156, { tone }))).toBeGreaterThan(20);
   });
 
-  it('tints the planet with the state: amber when needed', () => {
+  it('keeps the planet white in every state: the state is only the glow behind it, brightest at the middle', () => {
     const size = 156;
-    const sum = (img: Uint8Array) => { let r = 0, b = 0; for (let i = 0; i < img.length; i += 4) { r += img[i]!; b += img[i + 2]!; } return r / b; };
-    expect(sum(planetIcon(size, { tone: 'needs' }))).toBeGreaterThan(sum(planetIcon(size)) * 1.1);
+    const loop = new PlanetLoop(size, 30);
+    const rest = loop.frame(7, 'idle');
+    for (const tone of ['working', 'needs', 'look', 'done', 'interrupted'] as const) {
+      const img = loop.frame(7, tone);
+      // Where a dot is drawn fully (the same pixel bright white at rest), it is white in this state too.
+      let checked = 0;
+      for (let i = 0; i < img.length; i += 4) {
+        if (rest[i]! < 236) continue;
+        checked++;
+        expect(Math.max(img[i]!, img[i + 1]!, img[i + 2]!) - Math.min(img[i]!, img[i + 1]!, img[i + 2]!)).toBeLessThan(12);
+      }
+      expect(checked).toBeGreaterThan(10);
+      // The glow: a bare tile pixel near the middle is coloured more than one near the tile's edge.
+      const hue = (x: number, y: number) => { const p = at(img, size, x, y); return Math.max(p[0]!, p[1]!, p[2]!) - Math.min(p[0]!, p[1]!, p[2]!); };
+      expect(hue(Math.round(size * 0.5), Math.round(size * 0.2))).toBeGreaterThan(hue(Math.round(size * 0.2), Math.round(size * 0.2)));
+    }
     expect(TONE.needs.color).toEqual(oklch(0.8, 0.16, 75));
+  });
+
+  it('crossfades a state by mixing the two glows under the same planet', () => {
+    const loop = new PlanetLoop(128, 30);
+    const a = loop.frame(3, 'idle'), b = loop.frame(3, 'needs'), mid = loop.frame(3, 'needs', { from: 'idle', t: 0.5 });
+    let between = 0;
+    for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] && mid[i]! > Math.min(a[i]!, b[i]!) && mid[i]! < Math.max(a[i]!, b[i]!)) between++;
+    expect(between).toBeGreaterThan(100);
+    expect([...loop.frame(3, 'needs', { from: 'idle', t: 1 })]).toEqual([...b]);
   });
 
   it('loops one whole turn without a jump: the frame after the last is the first', () => {
