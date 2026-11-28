@@ -11,7 +11,7 @@ import { AGENT_LEAD, AGENT_PROMPTS, AGENT_TITLE, agentBlocked, agentMeta, type A
 import type { ZoneLayout } from '../../../shared/types.ts';
 import { zoneHue } from '../components/ZoneMark.tsx';
 import { AgentOrb } from './AgentOrb.tsx';
-import { CallLayer, MicButton } from '../voice/CallLayer.tsx';
+import { AGENT_COMPOSER_LOOK, CallLayer, MicButton } from '../voice/CallLayer.tsx';
 
 const nothing = (): Promise<void> => Promise.resolve();
 
@@ -75,6 +75,7 @@ export function AgentStart({ info, project, onStart, onResume, onClose, panelWid
           onModel={nothing}
           onMode={nothing}
           mic={project ? undefined : <MicButton disabled={blocked !== null} />}
+          voiceLook={project ? undefined : AGENT_COMPOSER_LOOK}
         />
         {!project && <CallLayer onClose={onClose} />}
       </section>

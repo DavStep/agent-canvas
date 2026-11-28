@@ -59,7 +59,7 @@ const PACE: Record<GlobeMood, Pace> = {
   acting: { speed: 1.2, ripple: 1.2, alpha: 1, beam: 0.3, talk: 0 },
   connecting: { speed: 0.5, ripple: 0.5, alpha: 0.6, beam: 0, talk: 0 },
   muted: { speed: 0.15, ripple: 0.4, alpha: 0.35, beam: 0, talk: 0 },
-  ended: { speed: 0, ripple: 0, alpha: 0.25, beam: 0, talk: 0 },
+  ended: { speed: 0, ripple: 0, alpha: 0, beam: 0, talk: 0 },
 };
 interface Clock extends Pace { t: number; moved: number }
 const steadyClock = (mood: GlobeMood, t: number): Clock => ({ t, moved: t * PACE[mood].speed, ...PACE[mood] });
@@ -147,7 +147,7 @@ const TUNING = {
 /** The app's own inks: the foreground for the letters, the highlight for the few that light up. */
 function inks(host: HTMLElement): { ink: string; beam: string } {
   const css = getComputedStyle(host);
-  return { ink: css.getPropertyValue('--globe-ink').trim() || '#f1f1f1', beam: css.getPropertyValue('--globe-beam').trim() || '#b98ae8' };
+  return { ink: css.getPropertyValue('--globe-ink').trim() || '#ffffff', beam: css.getPropertyValue('--globe-beam').trim() || '#ff4800' };
 }
 
 const NOISE = `
@@ -297,7 +297,7 @@ function createScene(canvas: HTMLCanvasElement, tuning: GlobeTuning) {
     c.width = c.height = cells * ATLAS_CELL;
     const ctx = c.getContext('2d')!;
     ctx.fillStyle = '#fff';
-    ctx.font = `${ATLAS_CELL * 0.8}px 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace`;
+    ctx.font = `${ATLAS_CELL * 0.8}px ui-monospace, SFMono-Regular, Menlo, monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     letters.forEach((l, i) => ctx.fillText(l, ((i % cells) + 0.5) * ATLAS_CELL, (Math.floor(i / cells) + 0.5) * ATLAS_CELL));

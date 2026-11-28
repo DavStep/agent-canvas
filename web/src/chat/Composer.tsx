@@ -88,6 +88,8 @@ export interface ComposerProps {
   onMode(mode: string): Promise<void>;
   /** Drawn before the send button: the canvas agent's microphone (voice/CallLayer.tsx MicButton). */
   mic?: ReactNode;
+  /** The canvas agent's composer wears voicestage's look (voice/voice.css), with this placeholder. */
+  voiceLook?: { placeholder: string };
 }
 
 export function Composer(p: ComposerProps) {
@@ -160,7 +162,7 @@ export function Composer(p: ComposerProps) {
   const run = (call: Promise<void>) => { call.catch((err: unknown) => setError(errorText(err))); };
 
   return (
-    <div className="composer-wrap">
+    <div className={`composer-wrap${p.voiceLook ? ' is-voice-look' : ''}`}>
       <div className={`composer${p.blocked !== null ? ' is-blocked' : ''}`} onDragOver={attach.onDragOver} onDrop={attach.onDrop}>
         <ImageStrip images={images} label="Images to send" onRemove={attach.remove} />
         <FileStrip files={files} label="Files to send" onRemove={attach.removeFile} />
@@ -169,7 +171,7 @@ export function Composer(p: ComposerProps) {
           className="cp-field"
           rows={2}
           value={text}
-          placeholder={p.blocked !== null ? p.offHint ?? 'Sending is off' : p.queueInCodex ? 'Queue a message in Codex…' : `Message ${name}…`}
+          placeholder={p.blocked !== null ? p.offHint ?? 'Sending is off' : p.queueInCodex ? 'Queue a message in Codex…' : p.voiceLook?.placeholder ?? `Message ${name}…`}
           aria-label={`Message ${name}`}
           disabled={p.blocked !== null}
           onChange={(e) => setText(e.target.value)}

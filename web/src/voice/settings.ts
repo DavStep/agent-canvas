@@ -11,7 +11,8 @@ export interface VoiceSettings {
   /** A speech synthesis voice's name; '' for the system's pick for the language. */
   speechVoice: string;
   realtimeVoice: string;
-  /** The call's avatar: the globe of letters, or the disc of camouflage dots. */
+  /** The call's avatar: the pixel globe (voicestage's camouflage disc, the default since 0.2.2) or
+      the globe of letters. */
   style: CallStyle;
   /** Ask the small fast model what is being talked about, besides matching names. */
   directorModel: boolean;
@@ -19,7 +20,7 @@ export interface VoiceSettings {
   toolLog: boolean;
 }
 
-export const DEFAULT_VOICE_SETTINGS: VoiceSettings = { mode: 'speech', speechVoice: '', realtimeVoice: 'marin', style: 'letters', directorModel: true, toolLog: false };
+export const DEFAULT_VOICE_SETTINGS: VoiceSettings = { mode: 'speech', speechVoice: '', realtimeVoice: 'marin', style: 'dots', directorModel: true, toolLog: false };
 const KEY = 'agent-canvas:voice';
 
 export function parseVoiceSettings(text: string | null): VoiceSettings {
@@ -30,7 +31,9 @@ export function parseVoiceSettings(text: string | null): VoiceSettings {
       mode: v.mode === 'realtime' ? 'realtime' : 'speech',
       speechVoice: typeof v.speechVoice === 'string' ? v.speechVoice : '',
       realtimeVoice: typeof v.realtimeVoice === 'string' && v.realtimeVoice ? v.realtimeVoice : 'marin',
-      style: v.style === 'dots' ? 'dots' : 'letters',
+      // Before 0.2.2 every save stored the letters, then the default: only a choice made since
+      // (marked look: 2) keeps them.
+      style: v.style === 'letters' && (v as { look?: number }).look === 2 ? 'letters' : 'dots',
       directorModel: v.directorModel !== false,
       toolLog: v.toolLog === true,
     };
@@ -46,7 +49,7 @@ export const voiceSettings = (): VoiceSettings => current;
 
 export function saveVoiceSettings(patch: Partial<VoiceSettings>): void {
   current = { ...current, ...patch };
-  try { globalThis.localStorage?.setItem(KEY, JSON.stringify(current)); } catch { /* not kept */ }
+  try { globalThis.localStorage?.setItem(KEY, JSON.stringify({ ...current, look: 2 })); } catch { /* not kept */ }
   listeners.forEach((l) => l());
 }
 

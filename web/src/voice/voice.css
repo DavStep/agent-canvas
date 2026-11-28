@@ -3,55 +3,105 @@
    motion.css ("voice call"); tokens (--globe-*, --stage-*, --t-stage-land) in theme.css.
    Selection and state never take a side stripe: a ring, a fill, a dot or a word. */
 
-/* ---------- the composer's microphone ---------- */
+/* ---------- the canvas agent's composer (voicestage's .composer, the reference video's colours) ---------- */
+.composer-wrap.is-voice-look .composer { padding: 14px 12px 12px 16px; border: 1px solid var(--voice-line); border-radius: 14px; background: var(--voice-box); box-shadow: none; }
+.composer-wrap.is-voice-look .composer:focus-within { border-color: var(--voice-focus); }
+.composer-wrap.is-voice-look .cp-field { min-height: 60px; font: 400 14px/20px var(--font-voice); caret-color: var(--foreground); }
+.composer-wrap.is-voice-look .cp-bar { gap: 8px; margin: 6px 0 0 -4px; }
+.composer-wrap.is-voice-look .cp-bar > .icon-btn, .composer-wrap.is-voice-look .send { display: grid; place-items: center; width: 34px; height: 34px; margin: 0;
+  border-radius: 50%; background: var(--voice-round); color: var(--foreground); }
+.composer-wrap.is-voice-look .cp-bar > .icon-btn:hover:not(:disabled) { background: var(--voice-round-hover); color: var(--foreground); }
+.composer-wrap.is-voice-look .send { color: var(--muted); }
+.composer-wrap.is-voice-look .send.is-ready, .composer-wrap.is-voice-look .send.is-stop { background: var(--foreground); color: var(--sidebar); }
+.composer-wrap.is-voice-look .send.is-ready:hover, .composer-wrap.is-voice-look .send.is-stop:hover { background: var(--nav-ink); }
+.composer-wrap.is-voice-look .send svg.i { stroke-width: 2; }
+.composer-wrap.is-voice-look .cp-bar > .cp-mic { margin-left: auto; }
+.composer-wrap.is-voice-look .cp-bar > .picker.push { margin-left: 0; }
 .cp-mic { margin-left: auto; }
 .picker.push ~ .cp-mic { margin-left: 0; }
 .cp-mic:hover:not(:disabled) { background: var(--row-hover); color: var(--foreground); }
-.cp-mic.is-on { color: var(--live); background: color-mix(in oklch, var(--live) 12%, transparent); }
+.cp-mic.is-on, .composer-wrap.is-voice-look .cp-bar > .cp-mic.is-on { background: var(--live); color: var(--sidebar); }
+.cp-mic.is-on:hover:not(:disabled) { background: var(--live); color: var(--sidebar); }
 
 /* ---------- the globe button on a call ---------- */
 /* Over the idle globe, which it fades in over and out from (motion.css). */
 .agent-call-slot { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; }
 .agent-call-globe { position: absolute; inset: -3px; }
 .agent-call-globe canvas, .call-avatar canvas { display: block; width: 100%; height: 100%; }
+/* The pixel globe in the button: the idle planet's ink and size, so the cross-fade reads as one globe waking. */
+.agent-call-globe.agent-call-disc { inset: 0; display: grid; place-items: center; }
+.agent-call-disc .camo-disc { color: var(--orb-ink, var(--foreground)); }
 .agent-btn.is-calling { border-color: color-mix(in oklch, var(--live) 45%, var(--card-border)); }
 .agent-btn.is-calling.is-open .agent-orb { opacity: 1; }
 
-/* ---------- the layer ---------- */
+/* ---------- the call (voicestage's Panel call view) ---------- */
+/* Sizes are voicestage's (web/css/app.css .vcp*), colours the owner's reference video's. */
 .chat-screen.is-agent .desk { position: relative; }
-.call-layer { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 16px;
-  /* The thread shows beneath, dimmed. */
-  background: color-mix(in oklch, var(--background) 86%, transparent); backdrop-filter: blur(3px); overflow: auto; }
-.call-layer.is-full { position: fixed; inset: 0; z-index: 60; padding: 28px max(24px, calc(50vw - 360px)) 32px; background: color-mix(in oklch, var(--sidebar) 96%, transparent); }
-.desktop .call-layer.is-full { padding-top: 44px; }
+.call-layer { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 12px; padding: 0 14px 14px;
+  background: var(--background); overflow: hidden; }
+.call-layer.is-full { position: fixed; inset: 0; z-index: 60; padding: 12px max(24px, calc(50vw - 384px)) 24px; }
+.desktop .call-layer.is-full { padding-top: 40px; }
 
-.call-top { display: flex; align-items: center; gap: 8px; }
-.call-heading { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.call-heading h2 { font: 500 14px/20px var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.call-mode { font: 400 11px/16px var(--font-mono); color: var(--muted); }
+.call-top { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.call-top h2 { flex: 1; min-width: 0; font: 600 17px/24px var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.call-icon { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border: 0; border-radius: 8px; background: none; color: var(--muted); }
+.call-icon:hover { background: var(--row-hover); color: var(--foreground); }
+.call-expand { position: absolute; top: 10px; right: 12px; z-index: 1; }
 
-.call-stage { flex: 1 1 auto; min-height: 180px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
-.call-avatar { width: min(100%, 300px, 42vh); aspect-ratio: 1; flex: none; touch-action: none; }
-.call-layer.is-full .call-avatar { width: min(100%, 460px, 56vh); }
-.camo-host { display: grid; place-items: center; }
-.camo-disc { width: 78%; height: 78%; color: var(--foreground); }
+/* The globe and its caption, centred together; the caption's height is fixed so words arriving never move the globe. */
+.call-mid { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; }
+.call-disc { width: var(--call-disc); height: var(--call-disc); flex: none; display: grid; place-items: center; }
+.call-layer { --call-disc: 160px; }
+.call-layer.is-full { --call-disc: 264px; }
+.camo-disc { display: block; width: 100%; height: 100%; color: var(--foreground); }
 .camo-dot { fill: currentColor; }
-.camo-drop { fill: var(--highlight); }
+.camo-drop { fill: var(--voice-drop); }
+.call-letters { width: 100%; height: 320px; flex: none; cursor: grab; touch-action: none; }
+.call-letters:active { cursor: grabbing; }
+.call-layer.is-full .call-letters { max-width: 672px; height: 380px; }
+.call-said { width: 100%; max-width: 560px; height: 126px; flex: none; overflow-y: auto; scrollbar-width: none; white-space: pre-wrap; text-align: center;
+  font: 400 13px/21px var(--font-voice); color: var(--foreground); overflow-wrap: anywhere; }
+.call-said.is-reason { color: var(--ink-soft); }
 
-.call-status { display: inline-flex; align-items: center; gap: 7px; font: 400 12px/16px var(--font-mono); color: var(--muted); text-align: center; }
-.call-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
-.call-status.is-listening .call-dot, .call-status.is-speaking .call-dot { background: var(--live); }
-.call-status.is-thinking .call-dot, .call-status.is-acting .call-dot { background: var(--highlight); }
-.call-status.is-muted .call-dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
-.call-layer.is-ended .call-status { color: var(--foreground); white-space: normal; max-width: 40ch; }
+/* The call composer. */
+.call-composer { position: relative; flex: none; overflow: hidden; isolation: isolate; border: 1px solid var(--voice-line); border-radius: 14px; background: var(--voice-box); }
+.call-status { position: relative; display: flex; align-items: center; gap: 6px; padding: 12px 16px 0; font: 400 12px/18px var(--font-sans); color: var(--muted); }
+.call-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--live); flex: none; }
+.call-status.is-connecting .call-dot { background: var(--needs-ink); }
+.call-status.is-muted .call-dot { background: var(--muted); }
+.call-layer.is-ended .call-dot { background: var(--interrupt-ink); }
+.call-alpha { padding: 0 7px; border-radius: 99px; background: var(--alpha-fill); color: var(--alpha-ink); font: 600 11px/17px var(--font-sans); }
+.call-input { position: relative; }
+.call-input textarea, .call-heard { display: block; width: 100%; height: 56px; padding: 8px 16px; border: 0; background: transparent; resize: none;
+  font: 400 14px/20px var(--font-voice); overflow: hidden; }
+.call-input textarea { position: relative; outline: none; color: var(--foreground); caret-color: var(--foreground); }
+.call-input textarea:focus-visible { outline: none; }
+.call-heard { position: absolute; inset: 0; pointer-events: none; color: var(--ink-soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.call-heard.is-partial { color: var(--foreground); }
+.call-heard.is-hint { color: var(--muted); }
+.call-row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 12px 12px 16px; }
+.call-mode { padding: 3px 10px; border: 1px solid var(--voice-line); border-radius: 99px; font: 400 12px/18px var(--font-sans); color: var(--ink-soft); }
+.call-btns { display: flex; align-items: center; gap: 8px; }
+.call-round { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--voice-round); color: var(--foreground); }
+.call-round:hover { background: var(--voice-round-hover); }
+.call-round.is-on { background: var(--foreground); color: var(--sidebar); }
+.call-round.is-end { background: var(--foreground); color: var(--sidebar); }
+.call-round.is-end:hover { background: var(--nav-ink); }
+.call-round svg.i, .call-icon svg.i, .cp-mic svg.i { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.call-pill { padding: 7px 16px; border: 1px solid var(--voice-line); border-radius: 99px; background: var(--voice-round); color: var(--foreground); font: 500 13px/20px var(--font-sans); }
+.call-pill.is-primary { border-color: var(--foreground); background: var(--foreground); color: var(--sidebar); }
+.call-round:focus-visible, .call-pill:focus-visible, .call-icon:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
-.call-captions { display: flex; flex-direction: column; gap: 6px; min-height: 40px; }
-.call-captions p { font-size: 13px; line-height: 19px; overflow-wrap: anywhere; }
-.call-heard { color: var(--ink-soft); }
-.call-heard.is-partial { color: var(--muted); }
-.call-said { color: var(--foreground); }
-.call-who { display: inline-block; min-width: 48px; margin-right: 6px; font: 400 11px/19px var(--font-mono); color: var(--muted); }
-.call-note { font: 400 12px/17px var(--font-sans); color: var(--needs-ink); }
+/* The aurora: the owner's voice as a soft arc of colour rising from the composer's bottom edge. */
+.call-aurora { position: absolute; z-index: -1; left: 50%; bottom: -100px; width: 84%; height: 200px; transform: translateX(-50%); pointer-events: none;
+  background: conic-gradient(from -90deg, var(--aurora-1) 0%, var(--aurora-2) 12%, var(--aurora-3) 25%, var(--aurora-4) 37%, var(--aurora-5) 50%, var(--aurora-1) 100%);
+  -webkit-mask: radial-gradient(closest-side, transparent 28%, #000 62%, transparent 94%); mask: radial-gradient(closest-side, transparent 28%, #000 62%, transparent 94%);
+  filter: blur(16px); opacity: 0; }
+.call-composer[data-aurora="low"] .call-aurora { opacity: .14; }
+.call-composer[data-aurora="open"] .call-aurora { opacity: .32; }
+.call-composer[data-aurora="loud"] .call-aurora { opacity: .8; }
+
+.call-note { font: 400 12px/17px var(--font-sans); color: var(--needs-ink); text-align: center; }
 
 .call-gate { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--needs-edge); border-radius: var(--radius-card);
   background: var(--needs-fill); box-shadow: 0 0 0 4px var(--needs-glow); }
@@ -60,21 +110,6 @@
 .call-gate-actions { display: flex; gap: 8px; }
 .call-gate .t-btn:not(.outline) { background: var(--foreground); color: var(--sidebar); }
 .call-gate .t-btn.outline { border: 1px solid var(--control-border); }
-
-.call-type input { width: 100%; height: 34px; padding: 0 12px; border: 1px solid var(--card-border); border-radius: var(--radius-control);
-  background: var(--surface); color: var(--foreground); font: inherit; caret-color: var(--highlight); }
-.call-type input:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
-
-.call-controls { display: flex; justify-content: center; gap: 10px; }
-.call-controls .t-btn:not(.outline) { background: var(--foreground); color: var(--sidebar); }
-.call-controls .t-btn.outline { border: 1px solid var(--control-border); }
-.call-type input, .call-btn { appearance: none; }
-.call-btn { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 16px; border: 1px solid var(--control-border);
-  border-radius: 999px; background: var(--panel); font-weight: 500; }
-.call-btn:hover { background: var(--accent); }
-.call-btn.is-on { background: color-mix(in oklch, var(--foreground) 12%, var(--panel)); }
-.call-btn.is-end { border-color: color-mix(in oklch, var(--interrupt-ink) 60%, transparent); background: color-mix(in oklch, var(--interrupt-ink) 16%, var(--panel)); color: var(--foreground); }
-.call-btn.is-end:hover { background: color-mix(in oklch, var(--interrupt-ink) 28%, var(--panel)); }
 
 .call-log { font: 400 11px/15px var(--font-mono); color: var(--muted); }
 .call-log summary { cursor: default; }
@@ -118,3 +153,8 @@ button.stage-card-title:hover { text-decoration: underline; text-underline-offse
 .pf-setting.voice-dev > .t-btn { margin-left: auto; }
 .pf-setting.voice-dev > .pf-switch { margin-left: 4px; }
 .pf-setting.voice-settings { flex-direction: column; align-items: stretch; gap: 10px; }
+
+/* ---------- the stage pointer (the reference video's arrow) ---------- */
+.stage-pointer { position: fixed; left: 0; top: 0; z-index: 33; pointer-events: none; opacity: 0; }
+.stage-pointer[data-shown="yes"] { opacity: 1; }
+.stage-pointer svg { display: block; fill: var(--pointer-fill); stroke: var(--pointer-edge); stroke-width: 1.2; stroke-linejoin: round; filter: drop-shadow(0 2px 6px rgb(0 0 0 / .45)); }

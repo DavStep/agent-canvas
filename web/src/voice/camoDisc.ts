@@ -1,9 +1,11 @@
-// The call's other look (Settings → Voice → Look): a disc of four-tone camouflage on a dot grid.
-// It turns and slowly reshapes while listening, its tones roll while the agent speaks, and while
-// it works drops land on it, each spreading a ring. Reduced motion draws one still frame.
+// The call's avatar: the canvas agent as a disc of four-tone camouflage on a grid of square
+// pixels, white and greys on the dark panel, like a small planet on an LED panel. It turns and
+// slowly reshapes while connecting or listening, its tones roll while the agent speaks, and while
+// it works orange drops land on it, each spreading a ring. Reduced motion draws one still frame.
+// It draws at most 30 frames a second, and not at all while it cannot be seen.
 //
 // Adapted from voicestage by snek-git, used with permission (web/js/avatar/camo.js, itself a
-// port of axolotl's voiceCamo.ts). See NOTICE. The drops wear the app's highlight here.
+// port of axolotl's voiceCamo.ts and VoiceGrid.tsx). See NOTICE.
 import type { GlobeMood } from './letterGlobe.ts';
 
 const TILE = 64;
@@ -100,18 +102,22 @@ function camoTone(ranks: Float32Array, i: number, j: number, size: number, view:
   return onRing ? Math.min(3, tone + 1) : tone;
 }
 
-const SIZE = 25;
-const CENTRE = (SIZE - 1) / 2;
+/** Cells across the full disc (voicestage's 25); the globe button draws a coarser one. */
+export const DISC_CELLS = 25;
 const PITCH = 16;
 const DOT = 10;
 const INSET = 3;
-const CELLS = Array.from({ length: SIZE * SIZE }, (_, k) => ({ i: k % SIZE, j: Math.floor(k / SIZE) })).filter(({ i, j }) => Math.hypot(i - CENTRE, j - CENTRE) <= SIZE / 2);
+const cellsOf = (size: number) => {
+  const centre = (size - 1) / 2;
+  return Array.from({ length: size * size }, (_, k) => ({ i: k % size, j: Math.floor(k / size) })).filter(({ i, j }) => Math.hypot(i - centre, j - centre) <= size / 2);
+};
 // The four tones, as shares of the text colour so they follow the theme.
 const TONE_OPACITY = [0, 0.22, 0.54, 1];
 const FADE_S = 0.5;
 const REDRAW_FROM = 0.004;
 const MORPH_STEP_S = 1 / 12;
 const TURN_SPEED = 1;
+// Each call picks up the pattern somewhere new, so no two open on the same shapes.
 const START_WITHIN_S = 600;
 const ROLL_LOOP_S = 16;
 const ROLL_QUIET = 0.35;
@@ -120,27 +126,33 @@ const BURST_GAP_S: [number, number] = [0.18, 0.4];
 const DROPS_AT_LEAST = 2;
 const BURST_PAUSE_S: [number, number] = [1.3, 2.1];
 const RIPPLE_OUT_S = 2.5;
-const RIPPLE_REACH = SIZE / 2 + 6;
-const DROP_WITHIN = SIZE / 2 - 4;
 const DROP_HOLD_S = 0.9;
 const DROP_FADE_S = 0.4;
 const DROP_POOL = BURST_DROPS[1] * 2;
+const FRAME_MS = 1000 / 30;
 
 const between = ([low, high]: [number, number]) => low + Math.random() * (high - low);
 const countBetween = ([low, high]: [number, number]) => low + Math.floor(Math.random() * (high - low + 1));
 
-function landingCell(): { i: number; j: number } {
-  const angle = Math.random() * Math.PI * 2;
-  const out = Math.sqrt(Math.random()) * DROP_WITHIN;
-  return { i: Math.round(CENTRE + Math.cos(angle) * out), j: Math.round(CENTRE + Math.sin(angle) * out) };
-}
+/** What the disc does for each mood of the call: voicestage's idle, speaking and processing. */
+export type DiscState = 'idle' | 'speaking' | 'processing';
+export const discState = (m: GlobeMood): DiscState => (m === 'speaking' ? 'speaking' : m === 'thinking' || m === 'acting' ? 'processing' : 'idle');
+
+/** How loud the agent sounds, 0 to 1. The page does not get the voice's sound, so its tones roll
+    on the rhythm of speech instead (voicestage meters the stream; with none, it rolls quietly). */
+const voiceLevel = (t: number) => Math.max(0, 0.35 + 0.25 * Math.sin(t * 2.1) + 0.15 * Math.sin(t * 5.3 + 1) + 0.1 * Math.sin(t * 9.7 + 2));
 
 export interface DiscHandle { setMood(m: GlobeMood): void; stop(): void }
 
-export function mountCamo(host: HTMLElement): DiscHandle {
+/** Mounts the disc in `host`, which sets its size. `cells` across: 25, or fewer for a small one. */
+export function mountCamo(host: HTMLElement, { cells: size = DISC_CELLS }: { cells?: number } = {}): DiscHandle {
+  const centre = (size - 1) / 2;
+  const CELLS = cellsOf(size);
+  const dropWithin = size / 2 - 4 * (size / DISC_CELLS);
+  const rippleReach = size / 2 + 6 * (size / DISC_CELLS);
   const svgNs = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(svgNs, 'svg');
-  svg.setAttribute('viewBox', `0 0 ${SIZE * PITCH} ${SIZE * PITCH}`);
+  svg.setAttribute('viewBox', `0 0 ${size * PITCH} ${size * PITCH}`);
   svg.setAttribute('aria-hidden', 'true');
   svg.classList.add('camo-disc');
   const rect = (cls: string) => {
@@ -166,28 +178,34 @@ export function mountCamo(host: HTMLElement): DiscHandle {
   });
   host.append(svg);
 
-  let mood: GlobeMood = 'connecting';
+  const landingCell = () => {
+    const angle = Math.random() * Math.PI * 2;
+    const out = Math.sqrt(Math.random()) * dropWithin;
+    return { i: Math.round(centre + Math.cos(angle) * out), j: Math.round(centre + Math.sin(angle) * out) };
+  };
+
+  let state: DiscState = 'idle';
   const morphAt = createCamoFlow();
   const startAt = Math.random() * START_WITHIN_S;
   let ranks = morphAt(startAt);
   const bright = new Float32Array(dots.length);
   const drawn = new Float32Array(dots.length).fill(-1);
-  const paint = (view: View, share: number, dim: number) =>
+  const paint = (view: View, share: number) =>
     CELLS.forEach(({ i, j }, k) => {
-      bright[k] = bright[k]! + (TONE_OPACITY[camoTone(ranks, i, j, SIZE, view)]! * dim - bright[k]!) * share;
+      bright[k] = bright[k]! + (TONE_OPACITY[camoTone(ranks, i, j, size, view)]! - bright[k]!) * share;
       if (Math.abs(bright[k]! - drawn[k]!) < REDRAW_FROM) return;
       drawn[k] = bright[k]!;
       dots[k]!.style.opacity = bright[k]!.toFixed(3);
     });
 
   let frame = 0;
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const dimOf = (m: GlobeMood) => (m === 'muted' ? 0.4 : m === 'ended' ? 0.25 : m === 'connecting' ? 0.6 : 1);
-  if (still) paint({ turn: startAt * TURN_SPEED, roll: 0, rings: [] }, 1, 1);
+  const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (still) paint({ turn: startAt * TURN_SPEED, roll: 0, rings: [] }, 1);
   else {
     let waited = startAt;
     let morphed = startAt;
     let roll = 0;
+    let spoken = 0;
     let droplets: { i: number; j: number; age: number; slot: number }[] = [];
     let untilDrop = 0;
     let leftInBurst = countBetween(BURST_DROPS);
@@ -196,18 +214,26 @@ export function mountCamo(host: HTMLElement): DiscHandle {
     let nextSlot = 0;
     let first = true;
     let last = performance.now();
+    let drewAt = -Infinity;
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);
+      if (now - drewAt < FRAME_MS - 4) return;
+      drewAt = now;
+      // Hidden (window, panel or tab away), it stops and carries on from the same moment.
+      if (document.hidden || !host.isConnected || host.offsetParent === null) { last = now; return; }
       const step = Math.min(0.1, (now - last) / 1000);
       last = now;
-      if (mood === 'listening' || mood === 'connecting') waited += step;
+      if (state === 'idle') waited += step;
       if (waited - morphed >= MORPH_STEP_S) {
         morphed = waited;
         ranks = morphAt(waited);
       }
-      if (mood === 'speaking') roll = (roll + (step * (ROLL_QUIET + 0.4)) / ROLL_LOOP_S) % 1;
+      if (state === 'speaking') {
+        spoken += step;
+        roll = (roll + (step * (ROLL_QUIET + voiceLevel(spoken))) / ROLL_LOOP_S) % 1;
+      }
       droplets = droplets.map((d) => ({ ...d, age: d.age + step })).filter((d) => d.age < RIPPLE_OUT_S);
-      const working = mood === 'thinking' || mood === 'acting';
+      const working = state === 'processing';
       if (working && !wasWorking) {
         landed = 0;
         untilDrop = 0;
@@ -232,8 +258,8 @@ export function mountCamo(host: HTMLElement): DiscHandle {
         drops[slot]!.setAttribute('y', String(cell.j * PITCH + INSET));
         droplets.push({ ...cell, age: 0, slot });
       }
-      const rings = droplets.map((d) => ({ i: d.i, j: d.j, radius: (d.age / RIPPLE_OUT_S) * RIPPLE_REACH }));
-      paint({ turn: waited * TURN_SPEED, roll, rings }, first ? 1 : 1 - Math.exp(-step / FADE_S), dimOf(mood));
+      const rings = droplets.map((d) => ({ i: d.i, j: d.j, radius: (d.age / RIPPLE_OUT_S) * rippleReach }));
+      paint({ turn: waited * TURN_SPEED, roll, rings }, first ? 1 : 1 - Math.exp(-step / FADE_S));
       first = false;
       drops.forEach((cell, slot) => {
         const d = droplets.find((x) => x.slot === slot);
@@ -244,10 +270,7 @@ export function mountCamo(host: HTMLElement): DiscHandle {
   }
 
   return {
-    setMood: (m) => {
-      mood = m;
-      if (still) paint({ turn: startAt * TURN_SPEED, roll: 0, rings: [] }, 1, dimOf(m));
-    },
+    setMood: (m) => { state = discState(m); },
     stop: () => {
       cancelAnimationFrame(frame);
       svg.remove();

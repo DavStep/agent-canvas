@@ -15,7 +15,7 @@ import { continuePrompt, isInterrupted } from '../../../shared/interruption.ts';
 import { InterruptionBanner } from './InterruptionBanner.tsx';
 import { AGENT_TITLE, agentMeta, type AgentInfo } from '../agent/agent.ts';
 import { AgentOrb } from '../agent/AgentOrb.tsx';
-import { CallLayer, MicButton } from '../voice/CallLayer.tsx';
+import { AGENT_COMPOSER_LOOK, CallLayer, MicButton } from '../voice/CallLayer.tsx';
 import { titleOf } from '../briefing.ts';
 import { usePreviewActivity, type ToolSelection } from '../preview/PreviewWorkspace.tsx';
 import { MediaSession } from './ChatMedia.tsx';
@@ -445,6 +445,7 @@ export function ChatScreen({
               onMode={chat.setMode}
               fill={fill}
               mic={agent && !projectOrchestrator ? <MicButton /> : undefined}
+              voiceLook={agent && !projectOrchestrator ? AGENT_COMPOSER_LOOK : undefined}
             />
           </>
         )}

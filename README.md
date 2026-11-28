@@ -137,11 +137,15 @@ more natural voice, choose **Realtime** in **Profile → Voice** and save an Ope
 kept in macOS Keychain, and each call gets a short-lived key minted from it in the app's main
 process.
 
-While you talk, the canvas glides to the session, zone, note or preview being talked about and
-puts a soft ring round it. The agent can put cards beside the canvas (a session in brief, a zone,
+The call takes over the agent's panel as voicestage's call view does: the agent as a small globe
+of square pixels (or, picked in **Profile → Voice**, a globe of letters), what it says captioned
+under it, and a call composer with what you are saying, the mode, and round **Mute** and **End**
+buttons; a soft aurora shows while the microphone is open. While you talk, the canvas glides to
+the session, zone, note or preview being talked about, puts a soft ring round it, and an arrow
+glides to it. The agent can put cards beside the canvas (a session in brief, a zone,
 usage, open threads): say "pin that" to keep one, "clear the stage" to clear the rest. Anything
 that changes things (starting work, deleting, pushing, installing) waits for your spoken or
-clicked yes. **Mute** and **End** are in the call; Esc hangs up. Every call's transcript and tool
+clicked yes. Esc hangs up. Every call's transcript and tool
 calls are kept in `~/.agent-canvas/calls/`. Open the app with `?preview=layer` (or set
 `AGENT_CANVAS_VOICE_PREVIEW=layer`) to watch a scripted call with no microphone or key.
 

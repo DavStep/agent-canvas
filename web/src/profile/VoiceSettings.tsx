@@ -8,7 +8,7 @@ import { errorText } from '../preview/BrowserTab.tsx';
 import { saveVoiceSettings, useVoiceSettings, type CallStyle } from '../voice/settings.ts';
 
 const MODES = [{ id: 'speech', label: 'Speech (no key)' }, { id: 'realtime', label: 'Realtime (OpenAI key)' }];
-const LOOKS: Record<CallStyle, string> = { letters: 'Letter globe', dots: 'Camouflage dots' };
+const LOOKS: Record<CallStyle, string> = { dots: 'Pixel globe', letters: 'Letter globe' };
 
 function useSystemVoices(): { id: string; label: string }[] {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
