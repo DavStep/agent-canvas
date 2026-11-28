@@ -93,12 +93,12 @@
 .call-round:focus-visible, .call-pill:focus-visible, .call-icon:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 /* The aurora: the owner's voice as a soft arc of colour rising from the composer's bottom edge. */
-.call-aurora { position: absolute; z-index: -1; left: 50%; bottom: -100px; width: 84%; height: 200px; transform: translateX(-50%); pointer-events: none;
+.call-aurora { position: absolute; z-index: -1; left: 50%; bottom: -100px; width: 92%; height: 200px; transform: translateX(-50%); pointer-events: none;
   background: conic-gradient(from -90deg, var(--aurora-1) 0%, var(--aurora-2) 12%, var(--aurora-3) 25%, var(--aurora-4) 37%, var(--aurora-5) 50%, var(--aurora-1) 100%);
-  -webkit-mask: radial-gradient(closest-side, transparent 28%, #000 62%, transparent 94%); mask: radial-gradient(closest-side, transparent 28%, #000 62%, transparent 94%);
-  filter: blur(16px); opacity: 0; }
-.call-composer[data-aurora="low"] .call-aurora { opacity: .14; }
-.call-composer[data-aurora="open"] .call-aurora { opacity: .32; }
+  -webkit-mask: radial-gradient(closest-side, #000 45%, transparent 100%); mask: radial-gradient(closest-side, #000 45%, transparent 100%);
+  filter: blur(14px) saturate(1.3); opacity: 0; }
+.call-composer[data-aurora="low"] .call-aurora { opacity: .1; }
+.call-composer[data-aurora="open"] .call-aurora { opacity: .22; }
 .call-composer[data-aurora="loud"] .call-aurora { opacity: .8; }
 
 .call-note { font: 400 12px/17px var(--font-sans); color: var(--needs-ink); text-align: center; }
