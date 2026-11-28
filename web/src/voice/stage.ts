@@ -9,7 +9,8 @@
 import type { UsagePeriod } from '../../../shared/usage.ts';
 import type { Target } from './director.ts';
 
-export type StageCardKind = 'session' | 'zone' | 'usage' | 'threads';
+/** widget: one of the agent's generative widgets (docs/agui.md), by its id. */
+export type StageCardKind = 'session' | 'zone' | 'usage' | 'threads' | 'widget';
 export interface StageCard {
   id: string;
   kind: StageCardKind;
@@ -35,6 +36,7 @@ export const EMPTY_STAGE: StageState = { cards: [], lit: null, current: null };
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24);
 
 export function cardId(kind: StageCardKind, ref: string | null): string {
+  if (kind === 'widget' && ref) return ref;
   return ref ? `${kind}-${slug(ref.replace(/^(folder|custom):/, ''))}` : kind;
 }
 

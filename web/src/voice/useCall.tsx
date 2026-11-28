@@ -17,7 +17,7 @@ declare global {
   interface Window {
     canvasVoice?: VoiceBridge;
     /** The console's way in (and the e2e run's): agentCanvasVoice.preview() plays a scripted call. */
-    agentCanvasVoice?: { call: CallApi; preview(fast?: boolean): Promise<void>; micLevel(level: number | null): void };
+    agentCanvasVoice?: { call: CallApi; preview(fast?: boolean, script?: 'tour' | 'arrange', hold?: number): Promise<void>; micLevel(level: number | null): void };
   }
 }
 
@@ -64,7 +64,7 @@ export function CallProvider({ inputs, children }: { inputs: CallInputs; childre
   const api = call.current;
 
   useEffect(() => {
-    const preview = (fast = false) => api.preview(scriptedCall({ fast, snapshot: () => latest.current.snapshot }));
+    const preview = (fast = false, script: 'tour' | 'arrange' = 'tour', hold?: number) => api.preview(scriptedCall({ fast, script, hold, snapshot: () => latest.current.snapshot }));
     // micLevel(x): a scripted microphone level, 0 to 1 (null gives it back), for the e2e run and
     // the comparison screenshots of the composer's glow.
     window.agentCanvasVoice = { call: api, preview, micLevel: scriptMicLevel };

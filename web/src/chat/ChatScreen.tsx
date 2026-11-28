@@ -415,6 +415,7 @@ export function ChatScreen({
               key={sessionId}
               provider={provider}
               name={projectOrchestrator ? 'the project orchestrator' : agent ? 'the canvas agent' : acp?.name}
+              predictive={agent !== undefined && agent !== null && !projectOrchestrator}
               models={state.models}
               effort={state.effort}
               model={state.model}

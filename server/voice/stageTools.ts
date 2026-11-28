@@ -9,6 +9,8 @@ import { z } from 'zod';
 import { define, type CanvasApi, type CanvasTool } from '../agent/tools.ts';
 
 export const STAGE_CARD_KINDS = ['session', 'zone', 'usage', 'threads'] as const;
+/** Stage cards the page also takes: a generative widget (render_widget with place stage). */
+export const PAGE_CARD_KINDS = [...STAGE_CARD_KINDS, 'widget'] as const;
 export const TARGET_KINDS = ['session', 'zone', 'note', 'image', 'preview'] as const;
 
 const ask = async (api: CanvasApi, tool: string, args: Record<string, unknown>) => {

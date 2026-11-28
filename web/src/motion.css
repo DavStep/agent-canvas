@@ -581,6 +581,21 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .stage-card + .stage-card { animation-delay: var(--stagger); }
   .stage-card { transition: border-color var(--t-base) var(--ease-out), box-shadow var(--t-slow) var(--ease-out); }
   .agent-btn.is-calling .agent-orb { animation: wake var(--t-enter) var(--ease-spring); }
+  /* The canvas agent's UI (docs/agui.md): widgets settle in, a ghost preview fades up, a light
+     set by `light` swells and fades as the stage's does, a resize the agent asked for eases. */
+  .agui-widget.is-chat, .agui-widget.is-ghost { animation: card-in var(--t-enter) var(--ease-snap) backwards; }
+  .agui-ghost-card { animation: fade-in var(--t-ghost) var(--ease-out) backwards; }
+  .agui-suggestions button { animation: fade-in var(--t-ghost) var(--ease-out) backwards; }
+  .agui-suggestions button + button { animation-delay: var(--stagger); }
+  .agui-bar, .agui-progress > span { transition: width var(--t-slow) var(--ease-out); }
+  .app.is-agui-resizing { transition: grid-template-columns var(--t-panel-resize) var(--ease-out); }
+  @keyframes agui-light {
+    0% { box-shadow: 0 0 0 1px transparent, 0 0 0 0 transparent, var(--card-shadow); }
+    6% { box-shadow: 0 0 0 1px var(--stage-edge), 0 0 32px 4px var(--stage-glow), var(--card-shadow); }
+    85% { box-shadow: 0 0 0 1px var(--stage-edge), 0 0 24px 2px var(--stage-glow), var(--card-shadow); }
+    100% { box-shadow: 0 0 0 1px transparent, 0 0 24px 2px transparent, var(--card-shadow); }
+  }
+  @keyframes agui-ghost-in { from { outline-color: transparent; } }
   @keyframes stage-light {
     0% { box-shadow: 0 0 0 1px transparent, 0 0 0 0 transparent, var(--card-shadow); }
     20% { box-shadow: 0 0 0 1px var(--stage-edge), 0 0 32px 4px var(--stage-glow), var(--card-shadow); }

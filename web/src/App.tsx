@@ -13,7 +13,7 @@ import { ActivityLogMenu } from './components/ActivityLogMenu.tsx';
 import { AgentStart } from './agent/AgentStart.tsx';
 import { useAgentInfo } from './agent/useAgentInfo.ts';
 import { useOrbFlight } from './agent/useOrbFlight.ts';
-import { agentBridge, newSessionBridge, layoutOp, markSeen, updateApp, useAppUpdate, useSnapshot } from './bridge.ts';
+import { agentBridge, chatBridge, newSessionBridge, layoutOp, markSeen, updateApp, useAppUpdate, useSnapshot } from './bridge.ts';
 import { isDone, titleOf } from './briefing.ts';
 import { layoutWithPending, reconcilePending, type PendingOp } from './canvas/drag.ts';
 import { GRID } from './canvas/snap.ts';
@@ -21,6 +21,10 @@ import { undoOps, type ZoneMove } from './canvas/tidyZones.ts';
 import { usePanZoom } from './canvas/usePanZoom.ts';
 import { usePreviewZoom } from './canvas/previewZoom.ts';
 import { Canvas, zonesWithCards, type ViewRequest } from './components/Canvas.tsx';
+import { AguiProvider } from './agui/useAgui.tsx';
+import { UiController, type UiControls } from './agui/UiController.tsx';
+import { WidgetDataProvider, type WidgetData } from './agui/Widget.tsx';
+import { GhostStage, SpeechPredictor } from './agui/Predictive.tsx';
 import { useCardSlots, type CardTidy } from './canvas/useCardSlots.ts';
 import { TopBar } from './components/TopBar.tsx';
 import { UndoToast } from './components/UndoToast.tsx';
@@ -603,7 +607,8 @@ export function App() {
   // screen); either way it stays this element's child, so changing layout never remounts it.
   // A voice call with the canvas agent (web/src/voice): it can glide the canvas to what it talks
   // about, and talks in the agent's conversation.
-  const travel = (t: Target) => {
+  const travel = (t: Target | 'fit') => {
+    if (t === 'fit') { setRequest({ kind: 'fit' }); return; }
     if (t.kind === 'session') setRequest({ kind: 'card', id: t.id, focus: false });
     else if (t.kind === 'zone') setRequest({ kind: 'zone', id: t.id });
     else if (t.kind === 'note' || t.kind === 'image') setRequest({ kind: 'item', id: t.id });
@@ -620,7 +625,32 @@ export function App() {
   };
   const appClass = `app${connected ? '' : ' is-stale'}${chatOpen ? ' has-panel' : ''}${full ? ' is-under' : ''}${panelArriving ? ' is-panel-opening' : ''}${previewArriving ? ' is-preview-opening' : ''}${explorerArriving ? ' is-explorer-opening' : ''}`;
   const morphBox = morph && { '--morph-x': `${morph.box.x}px`, '--morph-y': `${morph.box.y}px`, '--morph-w': `${morph.box.width}px`, '--morph-h': `${morph.box.height}px` };
-  return (<CallProvider inputs={callInputs}>
+  // The canvas agent's hands on the screen (web/src/agui, docs/agui.md).
+  const uiControls: UiControls = {
+    selectedId, agentOpen, mode, panelWidth, explorerId, previewId, settingsOpen: profileOpen,
+    openAgent: openThreadAgent,
+    openSession: (id) => { setStartedId(id); go(id); setRequest({ kind: 'card', id, focus: false }); },
+    closeChat,
+    setMode,
+    setPanelWidth: (w) => resizePanel(w, false),
+    setExplorer: setExplorerId,
+    setSettings: setProfileOpen,
+    showPreview: choosePreview,
+    travel,
+    view: () => view.transform,
+    restoreView: (t) => view.glideTo(t),
+  };
+  const widgetData: WidgetData = {
+    snapshot, layout, now,
+    ask: (text) => {
+      const id = agentChatId(agentPanel, agent);
+      if (id) void chatBridge.send(id, text, []); else void startAgent(text, []);
+      openThreadAgent();
+    },
+  };
+  return (<AguiProvider><CallProvider inputs={callInputs}>
+    <UiController controls={uiControls} snapshot={snapshot} layout={layout} previews={boardPins} />
+    <WidgetDataProvider value={widgetData}>
     <CallKeeper panelOpen={agentOpen} openPanel={openThreadAgent} />
     <div className={appClass} data-note-appearance={noteAppearance} data-glass-zones={glassZones || undefined}
       data-morph={morph?.phase} style={{ '--panel-w': panelWidthCss(panelWidth), ...morphBox } as CSSProperties}>
@@ -752,6 +782,8 @@ export function App() {
         </main>
           <StageOverlay snapshot={snapshot} layout={layout} previews={boardPins} now={now}
             onOpen={(id) => { go(id); setRequest({ kind: 'card', id, focus: false }); }} />
+          <GhostStage />
+          <SpeechPredictor />
           {openThreads.toast}
         </div>
       </div>
@@ -842,5 +874,6 @@ export function App() {
       onOpenChat={(id) => { go(id); setRequest({ kind: 'card', id }); }} />}
     <PermissionsSheet accounts={accounts.accounts} open={permissionsOpen} setOpen={setPermissionsOpen}
       blocked={profileOpen || newSession !== null || !connected} />
-  </CallProvider>);
+    </WidgetDataProvider>
+  </CallProvider></AguiProvider>);
 }

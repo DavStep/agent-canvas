@@ -173,11 +173,15 @@ export function createCall(deps: CallDeps) {
       }
       case 'show_card': {
         const kind = str('kind') as StageCardKind | undefined;
-        if (kind !== 'session' && kind !== 'zone' && kind !== 'usage' && kind !== 'threads') return fail('show_card needs a kind: session, zone, usage or threads.');
+        if (kind !== 'session' && kind !== 'zone' && kind !== 'usage' && kind !== 'threads' && kind !== 'widget') return fail('show_card needs a kind: session, zone, usage or threads.');
         const period = (['today', '7d', '30d', 'all'] as const).find((p) => p === str('period')) ?? '7d';
         let ref: string | null = null;
         let t: Target | null = null;
-        if (kind === 'session' || kind === 'zone') {
+        if (kind === 'widget') {
+          // A generative widget (render_widget with place stage): main made it; its id is enough.
+          ref = str('id') ?? null;
+          if (!ref || !/^w-[a-z0-9-]+$/.test(ref)) return fail('A widget card needs the widget id from render_widget.');
+        } else if (kind === 'session' || kind === 'zone') {
           t = resolveTarget(deps.targets(), kind, str('id'), str('name') ?? str('id'));
           if (!t) return fail(`There is no ${kind} ${str('id') ?? ''} on the canvas. canvas_overview lists them.`);
           ref = t.id;

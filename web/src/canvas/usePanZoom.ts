@@ -149,6 +149,8 @@ export interface PanZoom {
   zoomTo(k: number): void;
   /** Centre a rect (canvas coordinates) at the current zoom. */
   centerOn(rect: DOMRectLike): void;
+  /** Glide back to a view read from `transform` (a predictive preview going back, docs/agui.md). */
+  glideTo(t: Transform): void;
   /** True until the owner moves the view and when none was remembered: the page frames the board itself. */
   pristine: boolean;
   /** The page's own framing while pristine: fit with a 16 px edge, never above 100%. Leaves `pristine` set. */
@@ -415,6 +417,9 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
     },
     centerOn(rect) {
       glide(centerTransform(rect, viewport(), heading().k));
+    },
+    glideTo(t) {
+      glide(t);
     },
   };
 }

@@ -12,6 +12,8 @@ import type { StageCard } from './stage.ts';
 import { factsFor, type CardFacts } from './stageFacts.ts';
 import { litSelector, type PreviewPin } from './targets.ts';
 import { useCallApi, useCallState, useStage } from './useCall.tsx';
+import { useWidget } from '../agui/useAgui.tsx';
+import { WidgetCard } from '../agui/Widget.tsx';
 
 const PinIcon = () => (
   <svg className="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2.5h4l-.5 4 2.5 2.5H4l2.5-2.5zM8 9v4.5" /></svg>
@@ -20,9 +22,35 @@ const CloseIcon = () => (
   <svg className="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
 );
 
+/** A generative widget on the stage (render_widget with place stage, docs/agui.md). */
+function WidgetStageCard({ card, lit }: { card: StageCard; lit: boolean }) {
+  const api = useCallApi();
+  const widget = useWidget(card.ref);
+  if (!api) return null;
+  const title = widget?.title ?? 'Widget';
+  return (
+    <div className={`stage-card is-widget${card.pinned ? ' is-pinned' : ''}${lit ? ' is-lit' : ''}`} data-stage-card={card.id}>
+      {widget ? <WidgetCard widget={widget} place="stage" header={<StageButtons card={card} title={title} />} />
+        : <><header className="stage-card-top"><h3 className="stage-card-title">{title}</h3><StageButtons card={card} title={title} /></header><p className="stage-card-sub">Not available any more.</p></>}
+    </div>
+  );
+}
+
+function StageButtons({ card, title }: { card: StageCard; title: string }) {
+  const api = useCallApi();
+  if (!api) return null;
+  return <>
+    <button type="button" className={`stage-icon${card.pinned ? ' is-on' : ''}`} aria-pressed={card.pinned} data-testid="stage-pin"
+      aria-label={card.pinned ? `Unpin ${title}` : `Pin ${title}`} title={card.pinned ? 'Pinned: stays until cleared' : 'Pin'}
+      onClick={() => (card.pinned ? api.unpin(card.id) : api.pin(card.id))}><PinIcon /></button>
+    <button type="button" className="stage-icon" aria-label={`Take ${title} off the stage`} title="Take off" onClick={() => api.remove(card.id)}><CloseIcon /></button>
+  </>;
+}
+
 function Card({ card, facts, lit, onOpen }: { card: StageCard; facts: CardFacts | null; lit: boolean; onOpen(id: string): void }) {
   const api = useCallApi();
   if (!api) return null;
+  if (card.kind === 'widget') return <WidgetStageCard card={card} lit={lit} />;
   const title = facts?.title ?? card.id;
   const opens = card.kind === 'session' && card.ref !== null;
   return (

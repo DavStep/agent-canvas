@@ -407,6 +407,9 @@ export function demoEngine(provider: Provider, opts: {
   /** A card's scripted turn began, stopped at its approval, finished or was stopped (createDemoSource's
       turn shows it). Off unless asked for: the e2e test of links (AGENT_CANVAS_DEMO_TURNS) needs cards that finish. */
   onTurn?: (sessionId: string, phase: DemoTurnPhase, answer?: string, shots?: boolean) => void;
+  /** Runs a canvas tool for real (the agent's own handlers over the app), so the agent's scripted
+      turns drive the screen through the AG-UI layer as a live agent would (docs/agui.md). */
+  runTool?: (name: string, args: Record<string, unknown>) => Promise<{ text: string; isError: boolean }>;
 } = {}): Engine {
   const stepMs = opts.stepMs ?? 400;
   /** The dev server address the test run prints, which the Browser tab opens. */
@@ -515,7 +518,36 @@ export function demoEngine(provider: Provider, opts: {
   }
 
   /** The agent's scripted turn: it reads the canvas with its own tool, then reports by zone. */
+  /** The agent's scripted answer with widgets and screen changes, by what was asked. */
+  function playAgentUi(chat: DemoChat, text: string): boolean {
+    const run = opts.runTool;
+    if (!run) return false;
+    const script = demoAgentUi(text);
+    if (!script) return false;
+    opts.onAgentTurn?.(chat.state.sessionId, true);
+    const answer = nextId(chat, 'a');
+    const steps: (() => void)[] = script.tools.map((t) => () => {
+      const id = nextId(chat, 't');
+      upsert(chat, { kind: 'tool', id, at: now(), tool: 'mcp', name: `mcp__canvas__${t.name}`, target: JSON.stringify(t.args).slice(0, 200), status: 'running', output: null, exitCode: null, diffs: [] });
+      void run(t.name, t.args).then((r) => {
+        const item = find(chat, id);
+        if (item?.kind === 'tool') upsert(chat, { ...item, status: r.isError ? 'failed' : 'done', output: r.text });
+      });
+    });
+    later(chat, [
+      ...steps,
+      () => upsert(chat, { kind: 'assistant', id: answer, at: now(), text: script.answer, streaming: false }),
+      () => {
+        apply(chat, { op: 'meta', patch: { turn: 'idle' } });
+        opts.onAgentTurn?.(chat.state.sessionId, false);
+      },
+    ]);
+    return true;
+  }
+
   function playAgent(chat: DemoChat): void {
+    const asked = [...chat.state.items].reverse().find((i) => i.kind === 'user');
+    if (asked?.kind === 'user' && playAgentUi(chat, asked.text)) return;
     const tool = nextId(chat, 't');
     const answer = nextId(chat, 'a');
     const lines = DEMO_AGENT_REPORT.split('\n');
@@ -686,4 +718,50 @@ export function demoEngine(provider: Provider, opts: {
     },
   };
   return engine;
+}
+
+/** The demo agent's answers that drive the screen (docs/agui.md): the widgets and view changes a
+    live canvas agent makes with its UI tools, for the e2e run and the comparison screenshots. */
+export function demoAgentUi(text: string): { tools: { name: string; args: Record<string, unknown> }[]; answer: string } | null {
+  const t = text.toLowerCase();
+  if (/cut ?off|interrupt|limit|stopped|crash/.test(t)) return {
+    tools: [
+      { name: 'render_widget', args: { title: 'Cut off', blocks: [
+        { type: 'status', sessions: { state: 'interrupted' } },
+        { type: 'actions', items: [{ label: 'Show them on the board', action: { kind: 'navigate_board', target: 'fit' } }, { label: 'Why did they stop?', action: { kind: 'ask', text: 'Why did the cut-off sessions stop?' } }] },
+      ] } },
+      { name: 'filter_board', args: { state: 'interrupted' } },
+    ],
+    answer: 'These were cut off; the rest of the board is dimmed so they stand out.',
+  };
+  if (/usage|cost|token|spend/.test(t)) return {
+    tools: [{ name: 'render_widget', args: { title: 'Usage this week', place: 'both', blocks: [
+      { type: 'usage', period: '7d' },
+      { type: 'chart', kind: 'column', title: 'Tokens by day', usage: '7d', unit: 'tok' },
+    ] } }],
+    answer: 'Here is the week, by day. The card stays live as the agents work.',
+  };
+  if (/arrange|panels|show me everything|lay ?out/.test(t)) return {
+    tools: [
+      { name: 'open_panel', args: { panel: 'agent', size: 'narrow' } },
+      { name: 'render_widget', args: { title: 'Needs you', place: 'stage', blocks: [{ type: 'status', sessions: { state: 'needs_you' } }] } },
+      { name: 'open_panel', args: { panel: 'activity' } },
+      { name: 'navigate_board', args: { fit: true } },
+    ],
+    answer: 'I narrowed this panel, put what needs you on the stage, opened the activity log and fitted the board.',
+  };
+  if (/what.*(going on|happening)|status|report|overview/.test(t)) return {
+    tools: [
+      { name: 'canvas_overview', args: {} },
+      { name: 'render_widget', args: { title: 'The canvas now', blocks: [
+        { type: 'stats', items: [{ label: 'Need you', value: '2', tone: 'warn' }, { label: 'Working', value: '4', tone: 'busy' }, { label: 'Idle', value: '5' }] },
+        { type: 'status', title: 'Needs you', sessions: { state: 'needs_you' } },
+        { type: 'chart', kind: 'donut', title: 'Sessions by state', items: [{ label: 'Need you', value: 2 }, { label: 'Working', value: 4 }, { label: 'Idle', value: 5 }] },
+        { type: 'timeline', title: 'Release', steps: [{ label: 'Feature merged', status: 'done' }, { label: 'Tests', status: 'active' }, { label: 'Install', status: 'pending' }], progress: { done: 1, total: 3 } },
+        { type: 'actions', items: [{ label: 'Open the first one', action: { kind: 'open_panel', panel: 'stage' } }, { label: 'Fit the board', action: { kind: 'navigate_board', target: 'fit' } }] },
+      ] } },
+    ],
+    answer: 'Two sessions need you first; four are working and five are idle.',
+  };
+  return null;
 }

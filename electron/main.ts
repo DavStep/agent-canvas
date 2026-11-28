@@ -73,6 +73,8 @@ import { CANVAS_TOOLS } from '../server/agent/tools.ts';
 import { createDirector } from '../server/voice/director.ts';
 import { askMic, createVoiceMain, micState } from './voice/voiceMain.ts';
 import { lookCount, needsCount } from '../shared/attention.ts';
+import { createAguiMain } from './agui.ts';
+import { UI_TOOLS } from '../server/agui/uiTools.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(here, '../web/dist');
@@ -463,8 +465,26 @@ const canvasApi: CanvasApi = {
     apply: (op) => threads?.apply(op) ?? false,
   },
   voiceStage: (tool, args) => voice.voiceStage(tool, args),
+  ui: {
+    state: () => agui.hub.state(),
+    request: (action, args) => agui.hub.request(action, args),
+    addWidget: (w) => agui.hub.addWidget(w),
+  },
   now: Date.now,
 };
+
+/** The demo agent's tool calls run the real handlers (docs/agui.md). */
+const demoAgentTool = (name: string, args: Record<string, unknown>) => {
+  const tool = [...CANVAS_TOOLS, ...UI_TOOLS].find((t) => t.name === name);
+  return tool ? tool.handler(canvasApi, args) : Promise.resolve({ text: `Unknown tool ${name}.`, isError: true });
+};
+
+/** The AG-UI layer (docs/agui.md): the canvas agent's runs, the shared UI state and the page's hands. */
+const agui = createAguiMain({
+  window: () => win,
+  trusted: (e) => trusted(e),
+  file: demo !== null ? null : path.join(dataPaths().dataHome, 'agent-widgets.json'),
+});
 
 /** Voice calls with the canvas agent (electron/voice/voiceMain.ts). The listener is unpacked
     beside app.asar in a packaged app, as the SDK's binary is. */
@@ -472,7 +492,9 @@ const voice = createVoiceMain({
   window: () => win,
   trusted: (e) => trusted(e),
   api: canvasApi,
-  tools: CANVAS_TOOLS,
+  tools: [...CANVAS_TOOLS, ...UI_TOOLS],
+  // Off a call, the stage is the page's to keep (docs/agui.md): the agent panel puts cards up too.
+  stage: (tool, args) => agui.hub.request('stage', { tool, args }),
   dataHome: dataPaths().dataHome,
   demo: demo !== null,
   silent: hidden,
@@ -485,7 +507,11 @@ const voice = createVoiceMain({
 function registerIpc(source: RunningSource['source'], all: Engines, sessions: SessionsFile, settings: SettingsFile, store: RunStore): ChatHub {
   const chats = new ChatHub({
     route: router(source, all),
-    push: (cardId, u) => { win?.webContents.send(chatChannel(cardId), u); },
+    push: (cardId, u) => {
+      win?.webContents.send(chatChannel(cardId), u);
+      // The canvas agent's runs also stream as AG-UI events (server/agui/chatToAgui.ts).
+      if (agentIds.has(cardId) || source.snapshot().agent?.id === cardId) agui.hub.chat(cardId, u);
+    },
     title: (cardId) => cardOf(source.snapshot(), cardId)?.name ?? '',
   });
   const policyOn = demo === null || process.env.AGENT_CANVAS_DEMO_MODEL_POLICY === '1';
@@ -983,8 +1009,8 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
     const acp = await createAcpEngine(childEnv(process.env), null);
     return {
       acp,
-      claude: demoEngine('claude', { previewUrl, onAgentTurn: (id, turning) => running?.agentTurn?.(id, turning), onTurn: demoTurns ? demoTurn : undefined }),
-      codex: demoEngine('codex', { previewUrl, onAgentTurn: (id, turning) => running?.agentTurn?.(CODEX_PREFIX + id, turning), onTurn: demoTurns ? demoTurn : undefined }),
+      claude: demoEngine('claude', { previewUrl, runTool: demoAgentTool, onAgentTurn: (id, turning) => running?.agentTurn?.(id, turning), onTurn: demoTurns ? demoTurn : undefined }),
+      codex: demoEngine('codex', { previewUrl, runTool: demoAgentTool, onAgentTurn: (id, turning) => running?.agentTurn?.(CODEX_PREFIX + id, turning), onTurn: demoTurns ? demoTurn : undefined }),
     };
   }
   const facts = await lookup;
@@ -1007,7 +1033,7 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
       // system prompt.
       projectFor: id => projectFor(id),
       agentKey: { cwd: agentDirectory(agentCwd, 'claude-api'), read: () => readAgentKey('claude') },
-      extras: agentExtras({ cwd: agentCwd, api: canvasApi, voiceGate: (tool, args) => voice.voiceGate(tool, args) }),
+      extras: agentExtras({ cwd: agentCwd, api: canvasApi, voiceGate: (tool, args) => voice.voiceGate(tool, args), toolRan: (name, args, r) => agui.hub.toolRan(name, args, !r.isError, r.text) }),
     }),
     codex: new CodexEngine({
       agent: { projectFor: id => projectFor(CODEX_PREFIX + id), cwd: agentDirectory(agentCwd, 'codex-api'), api: canvasApi, auth: keyLookup('codex') },
@@ -1108,6 +1134,7 @@ async function start(): Promise<void> {
   threads = await ThreadStore.load(demo === null ? path.join(dataHome, 'openThreads.json') : null, demo === null ? [] : demoThreads(Date.now()));
   const chats = registerIpc(source, all, sessions, settings, store);
   voice.register();
+  agui.register();
   protocol.handle('canvas-media', request => new URL(request.url).host === 'board' && boardImages !== null
     ? boardImages.serve(request)
     : new URL(request.url).host === 'note' && noteImages !== null

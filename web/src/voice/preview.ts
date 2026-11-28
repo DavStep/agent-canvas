@@ -16,6 +16,11 @@ export interface PreviewOptions {
   snapshot(): Snapshot | null;
   /** Called when the script has run to its end. */
   onDone?: () => void;
+  /** arrange: the agent opens and arranges panels as it talks (docs/agui.md), through the same
+      UI tools a live call uses. */
+  script?: 'tour' | 'arrange';
+  /** How long the script rests at its end (the arrange scene stays for a screenshot). */
+  hold?: number;
 }
 
 export function scriptedCall(opts: PreviewOptions): PreviewScript {
@@ -56,6 +61,29 @@ export function scriptedCall(opts: PreviewOptions): PreviewScript {
       return call.runTool(name, args);
     };
 
+    /** The screen arranged while talking: panels opened and sized, the board glided and filtered,
+        a widget put on the stage, all through the canvas agent's UI tools. */
+    const arrange = async () => {
+      h.onConnected?.(0);
+      h.onPhase('listening');
+      await say('Hi, what can I do?', 400);
+      await hear('Lay out what needs me, and open the log.');
+      await think(500);
+      await tool('open_panel', { panel: 'agent', size: 'narrow' });
+      await tool('render_widget', { title: 'Needs you', place: 'stage', blocks: [{ type: 'status', sessions: { state: 'needs_you' } }] });
+      await say('What needs you is on the stage.', 400);
+      await tool('filter_board', { state: 'needs_you' });
+      await tool('navigate_board', { fit: true });
+      await say('The rest of the board is dimmed.', 400);
+      await tool('open_panel', { panel: 'activity' });
+      await say('And the activity log is open.', 400);
+      await hear('Make this panel wider.');
+      await tool('open_panel', { panel: 'agent', size: 'wide' });
+      await say('Wider.', opts.hold ?? 400);
+      if (!stopped) h.onPhase('listening');
+      opts.onDone?.();
+    };
+
     const run = async () => {
       const sessions = opts.snapshot()?.sessions ?? [];
       const needs = sessions.find((s) => s.state === 'needs_you' && s.need !== 'reply') ?? sessions[0];
@@ -90,7 +118,7 @@ export function scriptedCall(opts: PreviewOptions): PreviewScript {
       if (!stopped) h.onPhase('listening');
       opts.onDone?.();
     };
-    void run();
+    void (opts.script === 'arrange' ? arrange() : run());
 
     return {
       kind: 'preview',

@@ -59,6 +59,12 @@
   --stage-edge: color-mix(in oklch, var(--highlight) 30%, transparent);
   --stage-glow: color-mix(in oklch, var(--highlight) 16%, transparent);
   --t-stage-light: 4s; --t-call-breathe: 2.8s;
+  /* The canvas agent's hands on the screen (docs/agui.md): a light set by `light` (LIGHT_MS in
+     agui/UiController.tsx), the predictor's ghost outline and preview card, a filter's dim, and the
+     panel easing to the width the agent asked for. */
+  --t-agui-light: 8s; --t-ghost: 220ms; --t-filter: 240ms; --t-panel-resize: 280ms;
+  --ghost-edge: color-mix(in oklch, var(--highlight) 55%, transparent);
+  --filter-dim: .3;
   --t-fast: 120ms; --t-base: 180ms; --t-slow: 280ms; --t-enter: 340ms; --t-exit: 140ms;
   /* A side panel travels its own width: 320 ms in, 200 ms out (PANEL_EXIT_MS in useLingering.ts). */
   --t-panel: 320ms; --t-panel-exit: 200ms;

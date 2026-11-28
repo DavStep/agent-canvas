@@ -60,6 +60,12 @@ export interface CanvasApi {
   /** A voice call's stage (server/voice/stageTools.ts): the page points, shows and pins, and
       answers what it did; an error when no call is on. */
   voiceStage?(tool: string, args: Record<string, unknown>): Promise<ToolResult>;
+  /** What is on screen, and the page's hands (server/agui, docs/agui.md): absent without a window. */
+  ui?: {
+    state(): import('../../shared/agui/uiState.ts').UiState;
+    request(action: import('../../shared/agui/events.ts').UiAction, args: Record<string, unknown>): Promise<ToolResult>;
+    addWidget(w: Omit<import('../../shared/agui/widgets.ts').Widget, 'id' | 'at'>): import('../../shared/agui/widgets.ts').Widget;
+  };
   now(): number;
 }
 

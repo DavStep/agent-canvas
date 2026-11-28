@@ -46,6 +46,8 @@ export interface VoiceMainDeps {
   /** The demo's stand-in listener (AGENT_CANVAS_DEMO_LISTENER=1, the e2e run's): it says it is
       listening and hears nothing, so a test pushes what it "heard" down the real voice:heard channel. */
   fakeListener?: boolean;
+  /** The stage off a call: the page keeps it (the AG-UI hub's request). */
+  stage?: (tool: string, args: Record<string, unknown>) => Promise<ToolResult>;
 }
 
 /** macOS ends a process that asks for speech recognition when its app does not say why. */
@@ -109,7 +111,7 @@ export function createVoiceMain(deps: VoiceMainDeps) {
 
   /** The canvas agent's stage tools (server/voice/stageTools.ts) reach the page through this. */
   const voiceStage = (tool: string, args: Record<string, unknown>): Promise<ToolResult> => {
-    if (!callActive) return Promise.resolve({ text: 'No voice call is on: the stage shows only during a call. Use open_session to show a session.', isError: true });
+    if (!callActive) return deps.stage ? deps.stage(tool, args) : Promise.resolve({ text: 'No voice call is on: the stage shows only during a call. Use open_session to show a session.', isError: true });
     return ask(stageWaits, C.onStage, { tool, args }, STAGE_TIMEOUT_MS, { text: 'The stage did not answer.', isError: true });
   };
 

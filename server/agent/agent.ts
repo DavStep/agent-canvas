@@ -7,6 +7,8 @@ import { agentPrompt } from './prompt.ts';
 import { CANVAS_TOOLS, toolId, SERVER_NAME, type CanvasApi } from './tools.ts';
 import { STAGE_TOOLS } from '../voice/stageTools.ts';
 import { gatedTools, type VoiceGate } from '../voice/voiceTools.ts';
+import { UI_TOOLS, withToolEvents } from '../agui/uiTools.ts';
+import type { ToolResult } from './tools.ts';
 
 /** The agent's folder inside the app's data folder. */
 export const agentFolder = (dataHome: string): string => path.join(dataHome, 'agent');
@@ -18,6 +20,8 @@ export interface AgentOptions {
   mcp?: McpLike;
   /** On a voice call, tools that change things wait for the owner's yes (server/voice). */
   voiceGate?: VoiceGate;
+  /** Each canvas tool call, for the AG-UI stream (server/agui/hub.ts). */
+  toolRan?: (name: string, args: Record<string, unknown>, r: ToolResult) => void;
 }
 
 /** The Claude engine's extras for the login and API agent folders. A new MCP server is built for
@@ -28,7 +32,7 @@ export function agentExtras(opts: AgentOptions): (cwd: string, project?: Project
     if (!project && cwd !== opts.cwd && cwd !== agentDirectory(opts.cwd, 'claude-api')) return null;
     // The canvas agent also has the voice call's stage; on a call its tools that change things
     // wait for the owner's spoken yes. Project orchestrators have neither.
-    const tools = project?.tools ?? gatedTools([...CANVAS_TOOLS, ...STAGE_TOOLS], opts.voiceGate);
+    const tools = project?.tools ?? gatedTools(withToolEvents([...CANVAS_TOOLS, ...STAGE_TOOLS, ...UI_TOOLS], opts.toolRan), opts.voiceGate);
     const canvas = mcp.server(SERVER_NAME, tools.map((t) => ({
       name: t.name, description: t.description, shape: t.shape, readOnly: t.readOnly, handler: (args) => t.handler(opts.api, args),
     })));

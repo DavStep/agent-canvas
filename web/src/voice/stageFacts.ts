@@ -109,6 +109,7 @@ export function factsFor(card: StageCard, snapshot: Snapshot | null, layout: Lay
     case 'zone': return card.ref ? zoneFacts(card.ref, snapshot, layout, now) : null;
     case 'usage': return usageFacts(usage, card.period);
     case 'threads': return threadsFacts(snapshot.openThreads ?? []);
+    case 'widget': return null; // drawn from the AG-UI state (web/src/agui/Widget.tsx)
   }
 }
 

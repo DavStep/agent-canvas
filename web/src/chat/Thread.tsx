@@ -12,6 +12,7 @@ import { NoticeItem } from './items/NoticeItem.tsx';
 import { ReasoningItem } from './items/ReasoningItem.tsx';
 import { ToolRow, type ToolItem } from './items/ToolRow.tsx';
 import { ToolGroupSummary } from './items/ToolGroupSummary.tsx';
+import { ChatWidget, isWidgetTool } from '../agui/Widget.tsx';
 import { UserItem } from './items/UserItem.tsx';
 import { QuestionCard } from './QuestionCard.tsx';
 import type { LookItem, SessionInterruption } from '../../../shared/types.ts';
@@ -39,7 +40,9 @@ export type ThreadBlock =
   | { type: 'who'; key: string; at: number }
   | { type: 'item'; key: string; item: Exclude<ChatItem, { kind: 'tool' } | { kind: 'approval' }> }
   | { type: 'tools'; key: string; items: ToolItem[] }
-  | { type: 'approval'; key: string; item: ApprovalItem; tool: ToolItem | null };
+  | { type: 'approval'; key: string; item: ApprovalItem; tool: ToolItem | null }
+  /** The canvas agent's generative widget (render_widget, docs/agui.md), drawn in place of its tool row. */
+  | { type: 'widget'; key: string; item: ToolItem };
 
 const pad = (n: number) => String(n).padStart(2, '0');
 export const clock = (at: number): string => { const d = new Date(at); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
@@ -76,6 +79,7 @@ export function threadBlocks(items: ChatItem[], now: number): ThreadBlock[] {
     if (needWho) { out.push({ type: 'who', key: `who-${item.id}`, at: item.at }); needWho = false; }
     if (item.kind === 'tool') {
       if (held.has(item.id)) continue;
+      if (isWidgetTool(item) && item.status !== 'failed' && item.status !== 'denied') { out.push({ type: 'widget', key: item.id, item }); continue; }
       const last = out[out.length - 1];
       if (last?.type === 'tools' && item.name !== 'image_generation' && last.items[0]?.name !== 'image_generation') last.items.push(item);
       else out.push({ type: 'tools', key: `tools-${item.id}`, items: [item] });
@@ -330,6 +334,8 @@ export function Thread(p: ThreadProps) {
           </div>
         );
       }
+      case 'widget':
+        return <ChatWidget key={b.key} item={b.item} />;
       case 'approval':
         return <ApprovalCard key={b.key} item={b.item} tool={b.tool} onAnswer={answersFor(b.item.id).approval} />;
       case 'item':

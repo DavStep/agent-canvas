@@ -3,6 +3,7 @@
 import electron = require('electron');
 import ipc = require('./ipc.ts');
 import voiceIpc = require('./voice/voiceIpc.ts');
+import aguiChannels = require('../shared/agui/channels.ts');
 import type { CanvasBridge, CanvasFiles, PreviewState, PreviewZoom } from '../shared/bridge.ts';
 import type { ChatUpdate } from '../shared/chat.ts';
 import type { Snapshot } from '../shared/types.ts';
@@ -126,3 +127,16 @@ const voice: VoiceBridge = {
   previewVoice: (voice, text) => ipcRenderer.invoke(V.previewVoice, voice, text),
 };
 contextBridge.exposeInMainWorld('canvasVoice', voice);
+
+// The canvas agent's AG-UI stream (shared/agui, electron/agui.ts, docs/agui.md).
+const A = aguiChannels.AGUI_CHANNELS;
+const agui: import('../shared/agui/events.ts').AguiBridge = {
+  onEvent(cb) {
+    const off = listen<import('../shared/agui/events.ts').AguiEvent>(A.event, cb);
+    ipcRenderer.invoke(A.snapshot).then(cb).catch(() => {});
+    return off;
+  },
+  report: (patch) => { ipcRenderer.send(A.report, patch); },
+  answer: (id, result) => { ipcRenderer.send(A.answer, id, result); },
+};
+contextBridge.exposeInMainWorld('canvasAgui', agui);

@@ -2,6 +2,10 @@ import { z } from 'zod';
 import type { ProjectProfile } from './project.ts';
 import { agentPrompt } from './prompt.ts';
 import { CANVAS_TOOLS, type CanvasApi, type ToolResult } from './tools.ts';
+import { UI_TOOLS } from '../agui/uiTools.ts';
+
+/** The canvas agent's tools on Codex: the canvas's and the UI's (docs/agui.md). */
+export const CODEX_AGENT_TOOLS = [...CANVAS_TOOLS, ...UI_TOOLS];
 import type { DynamicToolCallParams } from '../engines/codex/protocol/v2/DynamicToolCallParams.ts';
 
 export interface CodexCanvasAgent {
@@ -21,14 +25,14 @@ export function codexAgentOptions(agent: CodexCanvasAgent | undefined, cwd: stri
       },
     },
     developerInstructions: project?.prompt ?? agentPrompt(),
-    ...(start ? { dynamicTools: (project?.tools ?? CANVAS_TOOLS).map(tool => ({
+    ...(start ? { dynamicTools: (project?.tools ?? CODEX_AGENT_TOOLS).map(tool => ({
       type: 'function', name: tool.name, description: tool.description, inputSchema: z.toJSONSchema(z.object(tool.shape)),
     })) } : {}),
   };
 }
 
 export async function callCanvasTool(
-  api: CanvasApi, params: DynamicToolCallParams, approve: ((title: string, detail: string) => Promise<boolean>) | null, tools = CANVAS_TOOLS,
+  api: CanvasApi, params: DynamicToolCallParams, approve: ((title: string, detail: string) => Promise<boolean>) | null, tools = CODEX_AGENT_TOOLS,
 ): Promise<ToolResult> {
   const tool = tools.find(t => t.name === params.tool);
   const args = params.arguments;

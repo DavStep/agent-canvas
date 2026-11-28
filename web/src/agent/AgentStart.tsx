@@ -87,6 +87,7 @@ export function AgentStart({ info, project, onStart, threads, onPickThread, now,
         <Composer
           provider={info?.connection === 'codex-api' ? 'codex' : 'claude'}
           name={project ? 'the project orchestrator' : 'the canvas agent'}
+          predictive={!project}
           models={[]}
           model={null}
           modes={[]}

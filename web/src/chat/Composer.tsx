@@ -8,6 +8,8 @@
 // left, and on the right a round grey microphone and a round white Send (Stop while a turn runs).
 // The microphone dictates into the field (dictation.ts), or for the canvas agent starts a call;
 // while it listens a light rises from the box's foot with the voice (ComposerGlow.tsx).
+import { useAgui } from '../agui/useAgui.tsx';
+import { PredictedSuggestions, usePrediction } from '../agui/Predictive.tsx';
 import { allowedProfiles, profileId, profileLabel } from '../../../shared/modelPolicy.ts';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { ImageRef, ModelOption, ModeOption, SessionProvider } from '../../../shared/chat.ts';
@@ -104,6 +106,8 @@ export interface ComposerProps {
   placeholder?: string;
   /** The session is waiting for the owner (a question or a permission): the status line says so. */
   waiting?: boolean;
+  /** The canvas agent's composer: the screen previews what is being typed (web/src/agui/predict.ts). */
+  predictive?: boolean;
 }
 
 export type ComposerStatus = { word: string; tone: 'live' | 'needs' } | null;
@@ -126,6 +130,8 @@ export function MicIcon() {
 
 export function Composer(p: ComposerProps) {
   const [text, setText] = useState('');
+  const agui = useAgui();
+  usePrediction(text, p.predictive === true);
   const shown = useSettings();
   const provider = p.provider;
   const available = provider !== 'acp' ? shown?.availableModelProfiles?.[provider] : undefined;
@@ -203,6 +209,7 @@ export function Composer(p: ComposerProps) {
     setError(null);
     try {
       const sent = { text, images };
+      if (p.predictive) agui?.ghost.clear(true);
       const sentFiles = files;
       // Files go by path, written into the text the way the provider's own app writes them.
       await p.onSend(withFiles(p.provider, text, files), images);
@@ -217,7 +224,11 @@ export function Composer(p: ComposerProps) {
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Escape') { e.currentTarget.blur(); return; }
+    if (e.key === 'Escape') {
+      // A preview goes first; the next Esc leaves the field.
+      if (p.predictive && agui?.ghost.get()) { e.preventDefault(); e.stopPropagation(); agui.ghost.clear(false); return; }
+      e.currentTarget.blur(); return;
+    }
     const action = composerKey({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode });
     if (action === 'send') { e.preventDefault(); void send(); }
   };
@@ -226,6 +237,7 @@ export function Composer(p: ComposerProps) {
 
   return (
     <div className="composer-wrap">
+      {p.predictive && <PredictedSuggestions onPick={() => setText('')} />}
       <div className={`composer${p.blocked !== null ? ' is-blocked' : ''}${dictating ? ' is-listening' : ''}`} onDragOver={attach.onDragOver} onDrop={attach.onDrop}>
         <ComposerGlow active={dictating} />
         {status && (
