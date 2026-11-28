@@ -6,7 +6,9 @@
 # It never waits silently and never leaves the app closed:
 # - It refuses to build from anywhere but main in the main checkout, while a side branch holds work
 #   newer than main, or while build inputs have uncommitted changes (a session still at work), and
-#   names what would be left out (scripts/install-source.ts). `--allow-unmerged` / `--allow-dirty`
+#   names what would be left out (scripts/install-source.ts). It also goes through WORK.txt, where
+#   agents note what they left on branches (scripts/workLedger.ts), and refuses while an entry is
+#   pending or marked done but not on main. `--allow-unmerged` / `--allow-dirty` / `--allow-pending`
 #   build anyway.
 # - It builds while the app is still open, so a failed build changes nothing.
 # - It then says it is waiting (STATE, read by the app every second; electron/appUpdate.ts). The
@@ -28,6 +30,7 @@ ROOT=${0:A:h:h}
 for arg in "$@"; do
   [[ $arg == --allow-unmerged ]] && export AC_ALLOW_UNMERGED=1
   [[ $arg == --allow-dirty ]] && export AC_ALLOW_DIRTY=1
+  [[ $arg == --allow-pending ]] && export AC_ALLOW_PENDING=1
 done
 check_source() { (cd "$ROOT" && node --import tsx scripts/install-source.ts); }
 
@@ -76,8 +79,8 @@ rm -f "$REPLY_FILE"
 
 if ! check_source; then
   say "refused: the build would leave work out or take work in progress (see above); nothing changed"
-  state refused "Not built: work is unmerged or uncommitted in the checkout. See ~/Library/Logs/agent-canvas-update.log."
-  notify "Update refused: work is unmerged or uncommitted. See ~/Library/Logs/agent-canvas-update.log."
+  state refused "Not built: work is unmerged, uncommitted, or pending in WORK.txt. See ~/Library/Logs/agent-canvas-update.log."
+  notify "Update refused: work is unmerged, uncommitted, or pending in WORK.txt. See ~/Library/Logs/agent-canvas-update.log."
   exit 1
 fi
 

@@ -3,7 +3,7 @@ import { checkSource, overridesFrom, report, statusPaths, type SourceFacts } fro
 
 const facts = (over: Partial<SourceFacts> = {}): SourceFacts => ({
   here: '/src/agent-canvas', mainCheckout: '/src/agent-canvas', branch: 'main', mainTime: 1000,
-  branches: [], ignored: [], dirty: [], allow: false, allowDirty: false, ...over,
+  branches: [], ignored: [], dirty: [], ledger: { entries: [], unreadable: [] }, allow: false, allowDirty: false, allowPending: false, ...over,
 });
 
 describe('install source check', () => {
@@ -65,8 +65,40 @@ describe('install source check', () => {
   });
 
   it('reads the overrides and status paths', () => {
-    expect(overridesFrom(['node', 'x', '--allow-dirty'], {})).toEqual({ allow: false, allowDirty: true });
-    expect(overridesFrom([], { AC_ALLOW_UNMERGED: '1', AC_ALLOW_DIRTY: '1' })).toEqual({ allow: true, allowDirty: true });
+    expect(overridesFrom(['node', 'x', '--allow-dirty'], {})).toEqual({ allow: false, allowDirty: true, allowPending: false });
+    expect(overridesFrom([], { AC_ALLOW_UNMERGED: '1', AC_ALLOW_DIRTY: '1', AC_ALLOW_PENDING: '1' })).toEqual({ allow: true, allowDirty: true, allowPending: true });
+    expect(overridesFrom(['--allow-pending'], {}).allowPending).toBe(true);
     expect(statusPaths(' M web/a.ts\0?? web/b.ts\0R  web/new.ts\0web/old.ts\0')).toEqual(['web/a.ts', 'web/b.ts', 'web/new.ts']);
+  });
+
+  it('goes through WORK.txt: refuses a pending entry, a done one not on main, and an unreadable line', () => {
+    const ledger = {
+      entries: [
+        { branch: 'feat/top-bar', status: 'pending' as const, note: 'planet animation waits on the globe work.' },
+        { branch: 'feat/old', status: 'done' as const, note: 'merged.' },
+        { branch: 'feat/half', status: 'done' as const, note: 'said done.' },
+      ],
+      unreadable: [{ line: 7, text: 'feat/x pending' }],
+    };
+    const branches = [{ name: 'feat/old', ahead: 0, newest: null }, { name: 'feat/half', ahead: 2, newest: 500 }];
+    const v = checkSource(facts({ ledger, branches }));
+    expect(v.ok).toBe(false);
+    expect(v.problems).toEqual([
+      'WORK.txt: feat/top-bar is still pending: planet animation waits on the globe work. Finish it and land it on main, then mark it done (npm run work -- feat/top-bar done "…").',
+      'WORK.txt: feat/half is marked done, but 2 commits on it are not in main: merge it first.',
+      'WORK.txt line 7 is not "<branch> | pending|done | <note>": feat/x pending',
+    ]);
+    expect(v.overrides).toEqual(['--allow-pending']);
+    expect(v.notes).toContain('WORK.txt: feat/old is done and on main.');
+    // The other overrides do not let it through; its own does, still naming each.
+    expect(checkSource(facts({ ledger, branches, allow: true, allowDirty: true })).ok).toBe(false);
+    const allowed = checkSource(facts({ ledger, branches, allowPending: true }));
+    expect(allowed.ok).toBe(true);
+    expect(allowed.warnings).toHaveLength(3);
+  });
+
+  it('a done entry whose branch is gone counts as on main', () => {
+    const v = checkSource(facts({ ledger: { entries: [{ branch: 'feat/gone', status: 'done', note: 'merged and deleted.' }], unreadable: [] } }));
+    expect(v.ok).toBe(true);
   });
 });

@@ -27,3 +27,5 @@ output/
 docs/superpowers/
 agent-canvas-design.md
 mockups/*.png
+# What agents left on branches, for the update to check (scripts/workLedger.ts): this machine's, never committed.
+/WORK.txt

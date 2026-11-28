@@ -1,6 +1,8 @@
 // `npm run install-app`: builds Agent canvas.app (npm run package), then copies it to
 // /Applications, asking first if a copy is already there. Its decisions are in install-plan.ts.
 // `--no-build` installs the copy already built (update-app.sh builds before it quits the app).
+// Before it builds, install-source.ts checks the checkout and WORK.txt; once installed, finished
+// WORK.txt entries now on main are cleared.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,8 +20,8 @@ function fail(message: string): never {
 
 // Only main in the main checkout, with no newer work left on a side branch and nothing uncommitted
 // built in (install-source.ts).
-const { allow, allowDirty } = overridesFrom(process.argv, process.env);
-if (report(checkSource(readFacts(root, allow, allowDirty)), line => process.stderr.write(`${line}\n`)) !== 0) process.exit(1);
+const { allow, allowDirty, allowPending } = overridesFrom(process.argv, process.env);
+if (report(checkSource(readFacts(root, allow, allowDirty, allowPending)), line => process.stderr.write(`${line}\n`)) !== 0) process.exit(1);
 
 if (!process.argv.includes('--no-build')) {
   const built = spawnSync('npm', ['run', 'package'], { cwd: root, stdio: 'inherit' });
@@ -47,3 +49,5 @@ await applySteps(decision.steps);
 // Forget the removed build copy in LaunchServices too, so Launchpad and "Open With" don't keep it.
 spawnSync('/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', ['-u', app]);
 process.stdout.write(`Installed ${decision.target}. Open it from Launchpad or Spotlight.\n`);
+// What it installed is on main: finished WORK.txt entries whose branch is all on main are cleared.
+spawnSync(process.execPath, ['--import', 'tsx', path.join(root, 'scripts/work.ts'), 'prune'], { cwd: root, stdio: 'inherit' });

@@ -11,3 +11,11 @@ Never use left-edge (or right-edge) accent bars or stripes for selection, status
 ## Installing the app
 
 Feature work lands on main before installing; never install from side worktrees. Build and install only from `main` in the main checkout (`npm run update-app`, or `npm run install-app`). Work on another branch or worktree is merged into main first, so the next update cannot drop it. Both scripts refuse otherwise, and also while a local branch has commits main lacks that are newer than main; they name what would be left out (`scripts/install-source.ts`). Override with `--allow-unmerged` only when leaving that work out is intended, and say so. A branch that should never count goes in `git config --add agent-canvas.install-ignore-branch <branch>`.
+
+## Work ledger
+
+`WORK.txt` in the main checkout (gitignored, shared by every worktree) records what agents leave on branches, so an update never ships while work is half done or off main. One line per branch: `<branch> | pending | <what was done; what is left>`, or `<branch> | done | <what it holds>`.
+
+- Starting or leaving work on a branch that is not on main yet: `npm run work -- <branch> pending "<what was done; what is left>"`. Update the note as it changes.
+- Merged into main and finished: `npm run work -- <branch> done "<what it holds>"`. Abandoned: `npm run work -- remove <branch>`.
+- `npm run work` lists it with what the update would say. `npm run update-app` and `npm run install-app` go through it (`scripts/install-source.ts`): they refuse while an entry is pending, a done entry's branch still has commits main lacks, or a line can't be read, and name each one. `--allow-pending` overrides only when leaving that work out is intended; say so. After an install, done entries that are on main are cleared.

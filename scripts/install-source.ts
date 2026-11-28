@@ -8,6 +8,9 @@
 // - a local branch with commits main lacks that are newer than main's last commit;
 // - build inputs with uncommitted changes: a session still at work, whose half-done edits would be
 //   built into the app (tests, docs and mockups don't count).
+// - WORK.txt in the main checkout (scripts/workLedger.ts), where agents note what they left on a
+//   branch: an entry still pending, one marked done whose branch still has commits main lacks, or a
+//   line that cannot be read. `--allow-pending` (or AC_ALLOW_PENDING=1) installs anyway, naming them.
 // Older unmerged branches are listed as a note. `--allow-unmerged` (or AC_ALLOW_UNMERGED=1)
 // installs anyway, still listing what is left out; `--allow-dirty` (or AC_ALLOW_DIRTY=1) builds the
 // uncommitted changes anyway, still naming them. Branches named in the local git config
@@ -16,11 +19,13 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { LEDGER_FILE, readLedger, type Ledger } from './workLedger.ts';
 
 export const MAIN = 'main';
 export const IGNORE_KEY = 'agent-canvas.install-ignore-branch';
 export const ALLOW_FLAG = '--allow-unmerged';
 export const ALLOW_DIRTY_FLAG = '--allow-dirty';
+export const ALLOW_PENDING_FLAG = '--allow-pending';
 /** What the app is built from (electron/appUpdate.ts BUILD_INPUTS), tests and fixtures left out. */
 const INPUTS = ['web', 'electron', 'server', 'shared', 'build', 'package.json', 'package-lock.json', 'vite.config.ts', 'tsconfig.json',
   'electron-builder.yml', 'scripts/build-electron.ts', ':(exclude,glob)**/*.test.*', ':(exclude,glob)**/fixtures/**'];
@@ -46,8 +51,11 @@ export interface SourceFacts {
   ignored: string[];
   /** Build inputs with uncommitted changes. */
   dirty: string[];
+  /** WORK.txt: what agents say they left on branches. */
+  ledger: Ledger;
   allow: boolean;
   allowDirty: boolean;
+  allowPending: boolean;
 }
 
 export interface SourceVerdict {
@@ -90,6 +98,19 @@ export function checkSource(f: SourceFacts): SourceVerdict {
     const shown = f.dirty.slice(0, 8).join(', ') + (f.dirty.length > 8 ? `, and ${f.dirty.length - 8} more` : '');
     unsafe(f.allowDirty, ALLOW_DIRTY_FLAG, `${plural(f.dirty.length, 'build input')} ${f.dirty.length === 1 ? 'has' : 'have'} uncommitted changes (a session may still be at work on them): ${shown}. Commit them, or wait for that session to finish.`);
   }
+  for (const e of f.ledger.entries) {
+    const b = f.branches.find((x) => x.name === e.branch);
+    if (e.status === 'pending') {
+      unsafe(f.allowPending, ALLOW_PENDING_FLAG, `${LEDGER_FILE}: ${e.branch} is still pending: ${e.note} Finish it and land it on ${MAIN}, then mark it done (npm run work -- ${e.branch} done "…").`);
+    } else if (b && b.ahead > 0) {
+      unsafe(f.allowPending, ALLOW_PENDING_FLAG, `${LEDGER_FILE}: ${e.branch} is marked done, but ${plural(b.ahead, 'commit')} on it ${b.ahead === 1 ? 'is' : 'are'} not in ${MAIN}: merge it first.`);
+    } else {
+      notes.push(`${LEDGER_FILE}: ${e.branch} is done and on ${MAIN}.`);
+    }
+  }
+  for (const u of f.ledger.unreadable) {
+    unsafe(f.allowPending, ALLOW_PENDING_FLAG, `${LEDGER_FILE} line ${u.line} is not "<branch> | pending|done | <note>": ${u.text}`);
+  }
   return { ok: problems.length === 0, problems, warnings, overrides, notes };
 }
 
@@ -109,7 +130,7 @@ export function statusPaths(z: string): string[] {
   return out;
 }
 
-export function readFacts(cwd: string, allow: boolean, allowDirty = false): SourceFacts {
+export function readFacts(cwd: string, allow: boolean, allowDirty = false, allowPending = false): SourceFacts {
   const here = git(cwd, 'rev-parse', '--show-toplevel');
   const mainCheckout = /^worktree (.+)$/m.exec(git(cwd, 'worktree', 'list', '--porcelain'))?.[1] ?? here;
   const branch = git(cwd, 'rev-parse', '--abbrev-ref', 'HEAD');
@@ -124,7 +145,7 @@ export function readFacts(cwd: string, allow: boolean, allowDirty = false): Sour
   try { ignored = git(cwd, 'config', '--get-all', IGNORE_KEY).split('\n').filter(Boolean); } catch { /* none set */ }
   const dirty = statusPaths(execFileSync('/usr/bin/git', ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...INPUTS],
     { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
-  return { here, mainCheckout, branch, mainTime, branches, ignored, dirty, allow, allowDirty };
+  return { here, mainCheckout, branch, mainTime, branches, ignored, dirty, ledger: readLedger(mainCheckout), allow, allowDirty, allowPending };
 }
 
 /** Prints the verdict; returns the exit code. */
@@ -133,20 +154,21 @@ export function report(v: SourceVerdict, out: (line: string) => void): number {
   for (const w of v.warnings) out(`install source: WARNING (overridden): ${w}`);
   for (const p of v.problems) out(`install source: REFUSED: ${p}`);
   if (v.ok) return 0;
-  out(`install source: land the work on ${MAIN} and commit it first, or run again with ${v.overrides.join(' ')} to build anyway.`);
+  out(`install source: land the work on ${MAIN}, commit it and clear ${LEDGER_FILE}'s pending entries first, or run again with ${v.overrides.join(' ')} to build anyway.`);
   return 1;
 }
 
 /** The overrides as given on the command line or in the environment. */
-export function overridesFrom(argv: readonly string[], env: NodeJS.ProcessEnv): { allow: boolean; allowDirty: boolean } {
+export function overridesFrom(argv: readonly string[], env: NodeJS.ProcessEnv): { allow: boolean; allowDirty: boolean; allowPending: boolean } {
   return {
     allow: argv.includes(ALLOW_FLAG) || env.AC_ALLOW_UNMERGED === '1',
     allowDirty: argv.includes(ALLOW_DIRTY_FLAG) || env.AC_ALLOW_DIRTY === '1',
+    allowPending: argv.includes(ALLOW_PENDING_FLAG) || env.AC_ALLOW_PENDING === '1',
   };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { allow, allowDirty } = overridesFrom(process.argv, process.env);
+  const { allow, allowDirty, allowPending } = overridesFrom(process.argv, process.env);
   const root = path.resolve(import.meta.dirname, '..');
-  process.exit(report(checkSource(readFacts(root, allow, allowDirty)), (l) => process.stderr.write(`${l}\n`)));
+  process.exit(report(checkSource(readFacts(root, allow, allowDirty, allowPending)), (l) => process.stderr.write(`${l}\n`)));
 }
