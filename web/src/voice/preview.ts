@@ -4,6 +4,7 @@
 // stage and the canvas's glide all run as on a real call; hang up, mute and Esc work too.
 //
 // Adapted from voicestage by snek-git, used with permission (web/js/call.js preview). See NOTICE.
+import { setMicLevel } from './micLevel.ts';
 import type { Snapshot } from '../../../shared/types.ts';
 import type { CallHost, PreviewScript } from './call.ts';
 import type { VoiceLine } from './line.ts';
@@ -38,10 +39,13 @@ export function scriptedCall(opts: PreviewOptions): PreviewScript {
       if (stopped) return;
       h.onPhase('listening');
       h.onHeard('', false);
+      // The microphone's level rises and falls as if someone were talking (the composer's glow).
       for (let i = 2; i < text.length && !stopped; i += 2) {
         h.onHeard(text.slice(0, i), false);
+        setMicLevel(0.55 + 0.3 * Math.sin(i * 0.9) + 0.15 * Math.sin(i * 2.3));
         await wait(45);
       }
+      setMicLevel(0);
       h.onHeard(text, true);
       await wait(350);
     };
@@ -90,7 +94,7 @@ export function scriptedCall(opts: PreviewOptions): PreviewScript {
 
     return {
       kind: 'preview',
-      stop: () => { stopped = true; clearTimeout(timer); },
+      stop: () => { stopped = true; clearTimeout(timer); setMicLevel(0); },
       setMuted: () => {},
       ask: (text) => h.onHeard(text, true),
       notify: () => {},

@@ -46,6 +46,8 @@ export interface RealtimeOptions {
 export type HeardEvent =
   | { type: 'partial'; text: string }
   | { type: 'final'; text: string }
+  /** How loud the microphone is, 0 to 1, about 20 times a second while listening. */
+  | { type: 'level'; level: number }
   | { type: 'state'; state: 'listening' | 'paused' | 'stopped' }
   | { type: 'error'; reason: string; code: 'denied' | 'unavailable' | 'failed' };
 

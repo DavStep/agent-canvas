@@ -18,16 +18,16 @@
 .agent-orb.is-done { --orb-ring: var(--done-edge); }
 .agent-orb.is-working::after, .agent-orb.is-needs::after, .agent-orb.is-done::after { opacity: 1; }
 /* ---------- the canvas button ---------- */
-/* The most used tool, so it sits on the canvas, not in the bar: a round control in the workspace's
-   bottom-left corner, raised like the undo toast at the foot of the canvas. */
-.agent-btn { bottom: 16px;
-  transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out), transform 160ms var(--ease-out); }
+/* The most used tool, so it sits on the canvas, not in the bar: in the workspace's bottom-left
+   corner, the pixel globe alone, floating on the dots. The button is still a round 48px hit area
+   with the focus ring, but it has no fill, edge or shadow in any state: the badge and the orb's
+   ring carry the state. Hover brightens the globe a little. */
+.agent-btn { bottom: 16px; border-color: transparent; background: transparent; box-shadow: none;
+  transition: transform 160ms var(--ease-out); }
+.agent-btn:hover, .agent-btn.is-open, .agent-btn.is-needs, .agent-btn.is-done, .agent-btn.is-calling { border-color: transparent; background: transparent; }
+.agent-btn .agent-orb { filter: drop-shadow(0 1px 2px var(--orb-shade)); }
+.agent-btn:hover .agent-orb { filter: brightness(1.25) drop-shadow(0 1px 2px var(--orb-shade)); scale: 1.06; }
 .agent-btn:active { transform: scale(0.96); }
-.agent-btn.is-open { border-color: var(--control-border); background: color-mix(in oklch, var(--foreground) 7%, var(--panel)); }
-.agent-btn.is-needs { border-color: var(--needs-edge); background: var(--needs-fill); color: var(--needs-ink); }
-.agent-btn.is-needs:hover { border-color: var(--orb-warning); }
-.agent-btn.is-done { border-color: var(--done-edge); background: var(--done-fill); color: var(--done-ink); }
-.agent-btn.is-done:hover { border-color: var(--live); }
 /* The waiting states' mark, on the button's shoulder. */
 .agent-badge { position: absolute; top: -3px; right: -3px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
   border: 2px solid var(--background); background: var(--orb-warning); color: var(--background); }

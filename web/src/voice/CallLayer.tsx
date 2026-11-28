@@ -1,8 +1,9 @@
 // The call, over the canvas agent's panel, as voicestage's "Panel" call view (axolotl #6193) shows
 // it: the agent as a pixel globe in the middle, what it says in a monospace caption under it, and
-// at the bottom a call composer: the state and an Alpha pill, what the owner is saying (or a field
-// to type into), the mode, and round Mute and End buttons. While the microphone is open a soft
-// aurora rises in the composer, brighter while the owner is talking. Docked it covers the panel's
+// at the bottom the chats' composer (chat/Composer.tsx's look) for the call: the state and an Alpha
+// pill, what the owner is saying (or a field to type into), the mode, and round Mute and End
+// buttons. While the microphone is open the composer's light rises with the owner's voice
+// (chat/ComposerGlow.tsx). Docked it covers the panel's
 // thread; full, the window. A call that ended for a reason says why, with Close and Call again.
 //
 // Adapted from voicestage by snek-git, used with permission (web/js/panel.js and its CSS). See NOTICE.
@@ -11,6 +12,7 @@ import type { CallLogEvent } from '../../../shared/voice.ts';
 import type { CallState } from './call.ts';
 import type { GlobeMood } from './letterGlobe.ts';
 import { CallAvatar } from './LetterGlobe.tsx';
+import { ComposerGlow } from '../chat/ComposerGlow.tsx';
 import { useVoiceSettings } from './settings.ts';
 import { useCallApi, useCallState } from './useCall.tsx';
 
@@ -133,8 +135,8 @@ export function CallLayer({ onClose }: { onClose(): void }) {
   const heardLine = ended ? '' : s.heard.trim();
   const caption = ended ? s.error ?? '' : s.said.trim();
   const hint = !s.on ? '' : mood === 'connecting' ? 'Getting a line…' : s.mode === 'speech' && s.listenWith === 'none' ? 'Type and press Enter' : 'Speak, or type and press Enter';
-  // The aurora: off while muted or ended, low while the line is open, bright while words come in.
-  const aurora = !s.on || s.muted || mood === 'connecting' ? 'off' : mood === 'listening' && heardLine && !s.heardDone ? 'loud' : mood === 'listening' ? 'open' : 'low';
+  // The light follows the microphone while the line is open, not muted, and something listens.
+  const glow = s.on && !s.muted && mood !== 'connecting' && !(s.mode === 'speech' && s.listenWith === 'none');
 
   return (
     <section className={`call-layer is-${full ? 'full' : 'docked'}${ended ? ' is-ended' : ''}`} aria-label="Voice call" data-testid="call-layer" data-phase={mood}>
@@ -164,32 +166,32 @@ export function CallLayer({ onClose }: { onClose(): void }) {
       )}
       {s.on && s.error && <p className="call-note" role="alert">{s.error}</p>}
 
-      <div className="call-composer" data-aurora={aurora}>
-        <div className="call-aurora" aria-hidden="true" />
-        <p className={`call-status is-${mood}`} role="status" aria-live="polite" data-testid="call-status">
-          <span className="call-dot" aria-hidden="true" /><span className="call-status-word">{ended ? 'Call ended' : statusText(s)}</span><span className="call-alpha">Alpha</span>
+      <div className="composer call-composer" data-glow={glow ? 'on' : 'off'}>
+        <ComposerGlow active={glow} />
+        <p className={`cp-status call-status is-${mood}`} role="status" aria-live="polite" data-testid="call-status">
+          <span className="cp-dot" aria-hidden="true" /><span className="call-status-word">{ended ? 'Call ended' : statusText(s)}</span><span className="call-alpha">Alpha</span>
         </p>
         <form className="call-input" onSubmit={submit}>
           {!typed && <div className={`call-heard${heardLine && !s.heardDone ? ' is-partial' : ''}${heardLine ? '' : ' is-hint'}`} aria-hidden={!heardLine}>{heardLine || hint}</div>}
-          <textarea value={typed} rows={2} disabled={!s.on} aria-label="Type to the agent"
+          <textarea className="cp-field" value={typed} rows={2} disabled={!s.on} aria-label="Type to the agent"
             onChange={(e) => setTyped(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(e); } }} />
         </form>
-        <div className="call-row">
-          <span className="call-mode">{s.mode ? MODE_WORDS[s.mode] : 'Voice'}</span>
+        <div className="cp-bar">
+          <span className="cp-chip call-mode">{s.mode ? MODE_WORDS[s.mode] : 'Voice'}</span>
           {ended ? (
-            <div className="call-btns">
+            <span className="cp-end">
               <button type="button" className="call-pill" onClick={() => { api.dismiss(); onClose(); }}>Close</button>
               <button type="button" className="call-pill is-primary" data-testid="call-again" onClick={() => { api.dismiss(); void api.start(); }}>Call again</button>
-            </div>
+            </span>
           ) : (
-            <div className="call-btns">
-              <button type="button" className={`call-round${s.muted ? ' is-on' : ''}`} aria-pressed={s.muted} data-testid="call-mute"
+            <span className="cp-end">
+              <button type="button" className={`cp-round${s.muted ? ' is-white' : ''}`} aria-pressed={s.muted} data-testid="call-mute"
                 aria-label={s.muted ? 'Unmute' : 'Mute'} title={s.muted ? 'Unmute' : 'Mute'}
                 onClick={() => api.setMuted(!s.muted)}><MicIcon off={s.muted} /></button>
-              <button ref={endButton} type="button" className="call-round is-end" data-testid="call-end" aria-keyshortcuts="Escape"
+              <button ref={endButton} type="button" className="cp-round is-white" data-testid="call-end" aria-keyshortcuts="Escape"
                 aria-label="End call" title="End call (Esc)" onClick={() => api.hangUp(null)}><EndIcon /></button>
-            </div>
+            </span>
           )}
         </div>
       </div>
@@ -198,8 +200,8 @@ export function CallLayer({ onClose }: { onClose(): void }) {
   );
 }
 
-/** The canvas agent's composer: voicestage's look, in the owner's reference video's colours. */
-export const AGENT_COMPOSER_LOOK = { placeholder: 'Ask the canvas agent…' } as const;
+/** The canvas agent's composer asks for a question rather than a message. */
+export const AGENT_PLACEHOLDER = 'Ask the canvas agent…';
 
 /** voicestage's voice button mark: five bars of a sound wave. */
 const WaveIcon = () => (
@@ -214,7 +216,7 @@ export function MicButton({ disabled }: { disabled?: boolean }) {
   const settings = useVoiceSettings();
   if (!api) return null;
   return (
-    <button type="button" className={`icon-btn cp-mic${s.on ? ' is-on' : ''}`} data-testid="composer-mic"
+    <button type="button" className={`cp-round cp-mic${s.on ? ' is-on' : ''}`} data-testid="composer-mic"
       aria-label={s.on ? 'End the voice call' : 'Talk to the canvas agent'} title={s.on ? 'End the call (Esc)' : 'Voice mode'}
       aria-pressed={s.on} disabled={disabled && !s.on}
       onPointerEnter={() => { if (!s.on && settings.mode === 'realtime') void window.canvasVoice?.prewarm({ voice: settings.realtimeVoice }).catch(() => {}); }}

@@ -353,16 +353,36 @@ button.t-tool:hover { background: var(--row-hover); }
 .cs-banner.is-dismissed { min-height: 30px; color: var(--muted); }
 .cs-banner.is-provider { min-height: 30px; border-color: color-mix(in oklch, var(--pill-negative) 45%, transparent); background: color-mix(in oklch, var(--pill-negative) 7%, var(--panel)); }
 
-/* Composer */
+/* Composer: every chat's, and the call's (voice/voice.css), after voicestage's call composer in
+   the owner's reference video's colours (Composer.tsx). Tokens --voice-* and --glow-* in theme.css. */
 .composer-wrap { flex: none; padding: 0 32px 16px; }
-.composer { max-width: 680px; margin: 0 auto; padding: 12px 8px 8px 16px; border: 1px solid var(--card-border); border-radius: var(--radius-card); background: var(--panel); box-shadow: var(--card-shadow);
-  transition: border-color 160ms var(--ease-out); }
-.composer:focus-within { border-color: var(--control-border); }
-.composer.is-blocked { background: color-mix(in oklch, var(--panel) 60%, var(--background)); box-shadow: none; }
-.cp-field { display: block; width: 100%; min-height: 40px; max-height: 33vh; padding: 0 8px 0 0; resize: none; border: 0; outline: 0; background: transparent;
-  color: var(--foreground); font: 400 13px/20px var(--font-sans); }
+.composer { position: relative; isolation: isolate; overflow: hidden; max-width: 680px; margin: 0 auto; padding: 14px 12px 12px 16px;
+  border: 1px solid var(--voice-line); border-radius: 14px; background: var(--voice-box); transition: border-color 160ms var(--ease-out); }
+.composer:has(.cp-field:focus) { border-color: var(--voice-focus); }
+.composer.is-blocked { background: color-mix(in oklch, var(--voice-box) 50%, var(--background)); }
+/* The status line: there only when there is something to say. */
+.cp-status { display: flex; align-items: center; gap: 6px; margin: -2px 0 8px; font: 400 12px/18px var(--font-sans); color: var(--muted); }
+.cp-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--live); }
+.cp-status.is-needs .cp-dot { background: var(--needs-ink); }
+.cp-field { display: block; width: 100%; min-height: 40px; max-height: 33vh; padding: 0 4px 0 0; resize: none; border: 0; outline: 0; background: transparent;
+  color: var(--foreground); caret-color: var(--foreground); font: 400 14px/20px var(--font-voice); }
 .cp-field:focus-visible { outline: none; }
 .cp-field::placeholder { color: var(--muted); }
+
+/* The light while the microphone listens (ComposerGlow.tsx sets the dome's height and opacity from
+   the voice): concentric bands from the box's foot, blue at the core out to a red halo, peaked in
+   the middle (a narrow layer over a broad one), the left warmer and the right pinker, blurred soft. Under everything in the box; the box clips it. */
+.cp-glow { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; pointer-events: none; opacity: 0.85; }
+.cp-glow-dome { position: absolute; left: 50%; bottom: 0; width: 120%; height: 78%; transform: translateX(-50%) scale(0.36, 0.14); transform-origin: 50% 100%; opacity: 0;
+  background:
+    radial-gradient(ellipse 20% 86% at 50% 100%, var(--glow-teal) 0%, var(--glow-green) 36%, transparent 80%),
+    radial-gradient(ellipse 50% 72% at 50% 100%, var(--glow-core) 0%, var(--glow-blue) 8%, var(--glow-teal) 18%, var(--glow-green) 30%,
+      var(--glow-amber) 43%, var(--glow-red) 60%, transparent 84%);
+  filter: blur(12px) saturate(0.88); will-change: transform, opacity; }
+.cp-glow-dome::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--glow-warm), transparent 42% 58%, var(--glow-pink));
+  -webkit-mask: radial-gradient(ellipse 50% 72% at 50% 100%, transparent 24%, #000 50%, transparent 84%); mask: radial-gradient(ellipse 50% 72% at 50% 100%, transparent 24%, #000 50%, transparent 84%); }
+.cp-glow-core { position: absolute; left: 50%; bottom: -7px; width: 50%; height: 14px; transform: translateX(-50%); opacity: 0;
+  background: radial-gradient(ellipse 50% 50% at 50% 50%, var(--glow-core), transparent 75%); filter: blur(2px); will-change: opacity; }
 .cp-images { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 10px; }
 .cp-images li { position: relative; }
 .cp-images img { display: block; width: 52px; height: 52px; object-fit: cover; border-radius: var(--radius-control); border: 1px solid var(--card-border); }
@@ -412,9 +432,14 @@ dialog.img-viewer::backdrop { background: oklch(0 0 0 / 78%); }
 .img-nav:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .img-count { min-width: 44px; text-align: center; font: 400 12px/16px var(--font-mono); color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .img-stage img { animation: none; } .cp-images .img-remove { transition: none; } }
-.cp-bar { display: flex; align-items: center; gap: 4px; margin-left: -8px; }
+/* The foot: the attach button and the pickers as chips on the left; the microphone and Send round on the right. */
+.cp-bar { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 10px 0 0 -4px; }
+.cp-end { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
 .icon-btn { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-control); color: var(--muted); }
 .icon-btn:hover:not(:disabled) { background: var(--row-hover); color: var(--foreground); }
+.cp-bar > .icon-btn { width: 30px; height: 30px; border: 1px solid var(--voice-line); border-radius: 50%; color: var(--ink-soft); }
+.cp-bar > .icon-btn:hover:not(:disabled) { border-color: var(--voice-focus); }
+.cp-bar > .icon-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .cp-error { overflow-wrap: anywhere; margin: 0 4px 6px; font-size: 12px; line-height: 16px; color: var(--pill-negative); }
 .picker { position: relative; display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 8px 0 10px; border-radius: var(--radius-control); color: var(--nav-ink); font-size: 12px; line-height: 16px; font-weight: 500; white-space: nowrap; }
 .picker:hover:not(.is-disabled) { background: var(--row-hover); color: var(--foreground); }
@@ -422,10 +447,21 @@ dialog.img-viewer::backdrop { background: oklch(0 0 0 / 78%); }
 .picker svg { color: var(--muted); }
 .picker.push { margin-left: auto; }
 .picker.is-disabled { opacity: 0.5; }
-.send { display: grid; place-items: center; width: 32px; height: 32px; margin-left: 4px; border-radius: var(--radius-control); background: var(--accent); color: var(--nav-ink); }
+/* A chip: the pickers in the composer, and the call's mode. */
+.cp-bar .picker, .cp-chip { min-width: 0; height: 30px; padding: 0 9px 0 12px; overflow: hidden; border: 1px solid var(--voice-line); border-radius: 99px;
+  color: var(--ink-soft); font: 400 12px/18px var(--font-sans); }
+.cp-chip { display: inline-flex; align-items: center; padding: 0 12px; }
+.cp-bar .picker:hover:not(.is-disabled) { border-color: var(--voice-focus); background: transparent; }
+.cp-round { display: grid; place-items: center; flex: none; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: var(--voice-round); color: var(--foreground); }
+.cp-round:hover:not(:disabled) { background: var(--voice-round-hover); }
+.cp-round:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.cp-round svg.i { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cp-round.send { color: var(--muted); }
 :where(.chat-screen) .send:disabled { opacity: 1; }
-.send.is-ready, .send.is-stop { background: var(--foreground); color: var(--sidebar); }
-.send.is-ready:hover, .send.is-stop:hover { background: var(--nav-ink); }
+.cp-round.send.is-ready, .cp-round.send.is-stop, .cp-round.is-white { background: var(--foreground); color: var(--sidebar); }
+.cp-round.send.is-ready:hover, .cp-round.send.is-stop:hover, .cp-round.is-white:hover:not(:disabled) { background: var(--nav-ink); }
+.cp-round.send.is-stop svg.i { fill: currentColor; stroke: none; }
+.cp-round.cp-mic.is-on, .cp-round.cp-mic.is-on:hover:not(:disabled) { background: var(--live); color: var(--sidebar); }
 
 /* ---------- the right column: Live work and Browser ---------- */
 .cs-preview { grid-column: 3; grid-row: 2; min-height: 0; display: flex; flex-direction: column; padding: 0 16px 8px; }

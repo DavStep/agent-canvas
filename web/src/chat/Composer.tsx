@@ -1,5 +1,13 @@
 // The message field: Enter sends, Shift+Enter breaks the line; images and files by paste, drop or
 // the attach button; the provider's models and permission modes; Stop while a turn runs.
+//
+// Every chat's composer is drawn the same, after voicestage's call composer (github.com/snek-git/
+// voicestage, used with permission; see NOTICE) in the owner's reference video's colours: a
+// rounded box, a status line on top only when there is something to say (Working, Waiting for
+// you, Listening), the field in monospace, the attach button and the pickers as chips on the
+// left, and on the right a round grey microphone and a round white Send (Stop while a turn runs).
+// The microphone dictates into the field (dictation.ts), or for the canvas agent starts a call;
+// while it listens a light rises from the box's foot with the voice (ComposerGlow.tsx).
 import { allowedProfiles, profileId, profileLabel } from '../../../shared/modelPolicy.ts';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { ImageRef, ModelOption, ModeOption, SessionProvider } from '../../../shared/chat.ts';
@@ -9,6 +17,9 @@ import { visibleModels } from '../../../shared/settings.ts';
 import { namedModels } from '../../../shared/modelLabel.ts';
 import { useSettings } from '../settings.ts';
 import { AttachButton, FileStrip, ImageStrip, useAttachments } from './images.tsx';
+import { ComposerGlow } from './ComposerGlow.tsx';
+import { canDictate, startDictation, withSpoken } from './dictation.ts';
+import { useCallState } from '../voice/useCall.tsx';
 
 export { admitAttachments, admitImages, IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGES } from './images.tsx';
 
@@ -86,10 +97,31 @@ export interface ComposerProps {
   onStop(): Promise<void>;
   onModel(model: string): Promise<void>;
   onMode(mode: string): Promise<void>;
-  /** Drawn before the send button: the canvas agent's microphone (voice/CallLayer.tsx MicButton). */
+  /** Drawn before the send button in place of dictation: the canvas agent's call button
+      (voice/CallLayer.tsx MicButton). */
   mic?: ReactNode;
-  /** The canvas agent's composer wears voicestage's look (voice/voice.css), with this placeholder. */
-  voiceLook?: { placeholder: string };
+  /** The field's placeholder when it is not "Message <name>…" ("Ask the canvas agent…"). */
+  placeholder?: string;
+  /** The session is waiting for the owner (a question or a permission): the status line says so. */
+  waiting?: boolean;
+}
+
+export type ComposerStatus = { word: string; tone: 'live' | 'needs' } | null;
+
+/** The status line over the field: hidden when there is nothing to say. */
+export function composerStatus(s: { listening: boolean; running: boolean; waiting: boolean }): ComposerStatus {
+  if (s.listening) return { word: 'Listening', tone: 'live' };
+  if (s.waiting) return { word: 'Waiting for you', tone: 'needs' };
+  if (s.running) return { word: 'Working', tone: 'live' };
+  return null;
+}
+
+export function MicIcon() {
+  return (
+    <svg className="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </svg>
+  );
 }
 
 export function Composer(p: ComposerProps) {
@@ -107,6 +139,36 @@ export function Composer(p: ComposerProps) {
   const field = useRef<HTMLTextAreaElement>(null);
   const ready = canSend(text, images, p.blocked, files) && !sending;
   const name = p.name ?? (p.provider === 'codex' ? 'Codex' : 'Claude');
+
+  // Dictation: the words heard go after what the field held when the utterance began.
+  const call = useCallState();
+  const [dictateOk, setDictateOk] = useState(false);
+  const [dictating, setDictating] = useState(false);
+  const stopDictating = useRef<(() => void) | null>(null);
+  const spokenBase = useRef('');
+  useEffect(() => {
+    if (p.mic !== undefined) return;
+    let live = true;
+    void canDictate().then((ok) => { if (live) setDictateOk(ok); });
+    return () => { live = false; };
+  }, [p.mic]);
+  const endDictating = () => { stopDictating.current?.(); stopDictating.current = null; };
+  useEffect(() => endDictating, []);
+  // A call takes the microphone; a blocked chat takes nothing.
+  useEffect(() => { if (call.on || p.blocked !== null) endDictating(); }, [call.on, p.blocked]);
+  const dictate = () => {
+    if (dictating) { endDictating(); return; }
+    setError(null);
+    spokenBase.current = field.current?.value ?? text;
+    setDictating(true);
+    stopDictating.current = startDictation({
+      onPartial: (heard) => setText(withSpoken(spokenBase.current, heard)),
+      onFinal: (heard) => { const next = withSpoken(spokenBase.current, heard); spokenBase.current = next; setText(next); },
+      onEnd: (reason) => { setDictating(false); stopDictating.current = null; if (reason) setError(reason); },
+    });
+    field.current?.focus();
+  };
+  const status = composerStatus({ listening: dictating, running: p.running, waiting: !!p.waiting });
 
   // Only when the chat opens: later changes of autoFocus must not pull focus.
   const focusOnOpen = useRef(p.autoFocus);
@@ -136,6 +198,7 @@ export function Composer(p: ComposerProps) {
 
   const send = async () => {
     if (!ready) return;
+    endDictating();
     setSending(true);
     setError(null);
     try {
@@ -162,8 +225,14 @@ export function Composer(p: ComposerProps) {
   const run = (call: Promise<void>) => { call.catch((err: unknown) => setError(errorText(err))); };
 
   return (
-    <div className={`composer-wrap${p.voiceLook ? ' is-voice-look' : ''}`}>
-      <div className={`composer${p.blocked !== null ? ' is-blocked' : ''}`} onDragOver={attach.onDragOver} onDrop={attach.onDrop}>
+    <div className="composer-wrap">
+      <div className={`composer${p.blocked !== null ? ' is-blocked' : ''}${dictating ? ' is-listening' : ''}`} onDragOver={attach.onDragOver} onDrop={attach.onDrop}>
+        <ComposerGlow active={dictating} />
+        {status && (
+          <p className={`cp-status is-${status.tone}`} role="status" data-testid="composer-status">
+            <span className="cp-dot" aria-hidden="true" />{status.word}
+          </p>
+        )}
         <ImageStrip images={images} label="Images to send" onRemove={attach.remove} />
         <FileStrip files={files} label="Files to send" onRemove={attach.removeFile} />
         <textarea
@@ -171,10 +240,10 @@ export function Composer(p: ComposerProps) {
           className="cp-field"
           rows={2}
           value={text}
-          placeholder={p.blocked !== null ? p.offHint ?? 'Sending is off' : p.queueInCodex ? 'Queue a message in Codex…' : p.voiceLook?.placeholder ?? `Message ${name}…`}
+          placeholder={p.blocked !== null ? p.offHint ?? 'Sending is off' : p.queueInCodex ? 'Queue a message in Codex…' : p.placeholder ?? `Message ${name}…`}
           aria-label={`Message ${name}`}
           disabled={p.blocked !== null}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => { setText(e.target.value); if (dictating) spokenBase.current = e.target.value; }}
           onKeyDown={onKeyDown}
           onPaste={attach.onPaste}
         />
@@ -184,25 +253,33 @@ export function Composer(p: ComposerProps) {
           {attach.pickerInput}
           {profiles && profiles.length > 0 ? (
             <Picker label="Model and thinking" value={profile ? profileId(profile) : ''} options={profiles.map(x => ({ id: profileId(x), label: profileLabel(x) }))}
-              disabled={p.running || p.blocked !== null || !!p.queueInCodex} push onChange={(v) => run(p.onModel(v))} />
+              disabled={p.running || p.blocked !== null || !!p.queueInCodex} onChange={(v) => run(p.onModel(v))} />
           ) : p.models.length > 0 && p.model !== null && (
-            <Picker label="Model" value={p.model} options={namedModels(p.provider, visibleModels(p.models, p.provider === 'acp' ? null : shown?.shownModels[p.provider], p.model))} disabled={p.blocked !== null || !!p.queueInCodex} push
+            <Picker label="Model" value={p.model} options={namedModels(p.provider, visibleModels(p.models, p.provider === 'acp' ? null : shown?.shownModels[p.provider], p.model))} disabled={p.blocked !== null || !!p.queueInCodex}
               onChange={(v) => run(p.onModel(v))} />
           )}
           {p.modes.length > 0 && (
-            <Picker label="Permissions" value={p.mode} options={p.modes} disabled={p.blocked !== null || !!p.queueInCodex} push={p.models.length === 0 || p.model === null}
+            <Picker label="Permissions" value={p.mode} options={p.modes} disabled={p.blocked !== null || !!p.queueInCodex}
               onChange={(v) => run(p.onMode(v))} />
           )}
-          {p.mic}
-          {p.running ? (
-            <button type="button" className="send is-stop" aria-label="Stop" onClick={() => run(p.onStop())}>
-              <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="4.5" width="7" height="7" rx="1.5" /></svg>
-            </button>
-          ) : (
-            <button type="button" className={`send${ready ? ' is-ready' : ''}`} aria-label={p.queueInCodex ? "Queue message" : "Send"} disabled={!ready} onClick={() => void send()}>
-              <svg className="i" width="16" height="16" viewBox="0 0 16 16" style={{ strokeWidth: 1.75 }} aria-hidden="true"><path d="M8 13V3.5M4 7.5l4-4 4 4" /></svg>
-            </button>
-          )}
+          <span className="cp-end">
+            {p.mic ?? (dictateOk && (
+              <button type="button" className={`cp-round cp-mic${dictating ? ' is-on' : ''}`} data-testid="composer-dictate"
+                aria-label={dictating ? 'Stop dictating' : 'Dictate'} title={dictating ? 'Stop dictating' : 'Dictate'} aria-pressed={dictating}
+                disabled={p.blocked !== null || (call.on && !dictating)} onClick={dictate}>
+                <MicIcon />
+              </button>
+            ))}
+            {p.running ? (
+              <button type="button" className="cp-round send is-stop" aria-label="Stop" onClick={() => run(p.onStop())}>
+                <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="4.5" width="7" height="7" rx="1.5" /></svg>
+              </button>
+            ) : (
+              <button type="button" className={`cp-round send${ready ? ' is-ready' : ''}`} aria-label={p.queueInCodex ? "Queue message" : "Send"} disabled={!ready} onClick={() => void send()}>
+                <svg className="i" width="16" height="16" viewBox="0 0 16 16" style={{ strokeWidth: 2 }} aria-hidden="true"><path d="M8 13V3.5M4 7.5l4-4 4 4" /></svg>
+              </button>
+            )}
+          </span>
         </div>
       </div>
     </div>

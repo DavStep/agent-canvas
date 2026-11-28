@@ -4,6 +4,7 @@
 // data channel and run in the page (call.ts).
 //
 // Adapted from voicestage by snek-git, used with permission (web/js/realtime.js). See NOTICE.
+import { meterStream } from './micLevel.ts';
 import type { RealtimeOptions, VoiceBridge } from '../../../shared/voice.ts';
 import type { LineHandlers, VoiceLine } from './line.ts';
 
@@ -40,6 +41,7 @@ export async function startRealtime(bridge: VoiceBridge, handlers: LineHandlers,
   const audio = pc.addTransceiver('audio', { direction: 'sendrecv' });
   const dc = pc.createDataChannel('oai-events');
   let mic: MediaStream | null = null;
+  let stopMeter = () => {};
 
   try {
     await pc.setLocalDescription(await pc.createOffer());
@@ -49,6 +51,7 @@ export async function startRealtime(bridge: VoiceBridge, handlers: LineHandlers,
     await audio.sender.replaceTrack(mic.getAudioTracks()[0] ?? null);
     await pc.setRemoteDescription({ type: 'answer', sdp: answer });
     handlers.onStep?.('line', elapsed());
+    stopMeter = meterStream(mic);
   } catch (e) {
     // A failed start must not leave the microphone on.
     (mic ?? await micPromise.catch(() => null))?.getTracks().forEach((t) => t.stop());
@@ -231,6 +234,7 @@ export async function startRealtime(bridge: VoiceBridge, handlers: LineHandlers,
       pc.onconnectionstatechange = null;
       dc.close();
       pc.close();
+      stopMeter();
       mic?.getTracks().forEach((t) => t.stop());
       audioOut.srcObject = null;
     },

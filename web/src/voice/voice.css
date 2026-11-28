@@ -3,25 +3,7 @@
    motion.css ("voice call"); tokens (--globe-*, --stage-*, --t-stage-land) in theme.css.
    Selection and state never take a side stripe: a ring, a fill, a dot or a word. */
 
-/* ---------- the canvas agent's composer (voicestage's .composer, the reference video's colours) ---------- */
-.composer-wrap.is-voice-look .composer { padding: 14px 12px 12px 16px; border: 1px solid var(--voice-line); border-radius: 14px; background: var(--voice-box); box-shadow: none; }
-.composer-wrap.is-voice-look .composer:focus-within { border-color: var(--voice-focus); }
-.composer-wrap.is-voice-look .cp-field { min-height: 60px; font: 400 14px/20px var(--font-voice); caret-color: var(--foreground); }
-.composer-wrap.is-voice-look .cp-bar { gap: 8px; margin: 6px 0 0 -4px; }
-.composer-wrap.is-voice-look .cp-bar > .icon-btn, .composer-wrap.is-voice-look .send { display: grid; place-items: center; width: 34px; height: 34px; margin: 0;
-  border-radius: 50%; background: var(--voice-round); color: var(--foreground); }
-.composer-wrap.is-voice-look .cp-bar > .icon-btn:hover:not(:disabled) { background: var(--voice-round-hover); color: var(--foreground); }
-.composer-wrap.is-voice-look .send { color: var(--muted); }
-.composer-wrap.is-voice-look .send.is-ready, .composer-wrap.is-voice-look .send.is-stop { background: var(--foreground); color: var(--sidebar); }
-.composer-wrap.is-voice-look .send.is-ready:hover, .composer-wrap.is-voice-look .send.is-stop:hover { background: var(--nav-ink); }
-.composer-wrap.is-voice-look .send svg.i { stroke-width: 2; }
-.composer-wrap.is-voice-look .cp-bar > .cp-mic { margin-left: auto; }
-.composer-wrap.is-voice-look .cp-bar > .picker.push { margin-left: 0; }
-.cp-mic { margin-left: auto; }
-.picker.push ~ .cp-mic { margin-left: 0; }
-.cp-mic:hover:not(:disabled) { background: var(--row-hover); color: var(--foreground); }
-.cp-mic.is-on, .composer-wrap.is-voice-look .cp-bar > .cp-mic.is-on { background: var(--live); color: var(--sidebar); }
-.cp-mic.is-on:hover:not(:disabled) { background: var(--live); color: var(--sidebar); }
+/* The composer, the microphone in it, and the light while it listens are every chat's: chat.css. */
 
 /* ---------- the globe button on a call ---------- */
 /* Over the idle globe, which it fades in over and out from (motion.css). */
@@ -31,7 +13,6 @@
 /* The pixel globe in the button: the idle planet's ink and size, so the cross-fade reads as one globe waking. */
 .agent-call-globe.agent-call-disc { inset: 0; display: grid; place-items: center; }
 .agent-call-disc .camo-disc { color: var(--orb-ink, var(--foreground)); }
-.agent-btn.is-calling { border-color: color-mix(in oklch, var(--live) 45%, var(--card-border)); }
 .agent-btn.is-calling.is-open .agent-orb { opacity: 1; }
 
 /* ---------- the call (voicestage's Panel call view) ---------- */
@@ -63,43 +44,23 @@
   font: 400 13px/21px var(--font-voice); color: var(--foreground); overflow-wrap: anywhere; }
 .call-said.is-reason { color: var(--ink-soft); }
 
-/* The call composer. */
-.call-composer { position: relative; flex: none; overflow: hidden; isolation: isolate; border: 1px solid var(--voice-line); border-radius: 14px; background: var(--voice-box); }
-.call-status { position: relative; display: flex; align-items: center; gap: 6px; padding: 12px 16px 0; font: 400 12px/18px var(--font-sans); color: var(--muted); }
-.call-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--live); flex: none; }
-.call-status.is-connecting .call-dot { background: var(--needs-ink); }
-.call-status.is-muted .call-dot { background: var(--muted); }
-.call-layer.is-ended .call-dot { background: var(--interrupt-ink); }
+/* The call composer: the chats' composer (chat.css .composer, .cp-*), with the call's state and
+   Alpha pill on top, what the owner is saying over the field, the mode as a chip, and round Mute and End. */
+.call-composer { flex: none; width: 100%; }
+.call-status.is-connecting .cp-dot { background: var(--needs-ink); }
+.call-status.is-muted .cp-dot { background: var(--muted); }
+.call-layer.is-ended .cp-dot { background: var(--interrupt-ink); }
 .call-alpha { padding: 0 7px; border-radius: 99px; background: var(--alpha-fill); color: var(--alpha-ink); font: 600 11px/17px var(--font-sans); }
 .call-input { position: relative; }
-.call-input textarea, .call-heard { display: block; width: 100%; height: 56px; padding: 8px 16px; border: 0; background: transparent; resize: none;
-  font: 400 14px/20px var(--font-voice); overflow: hidden; }
-.call-input textarea { position: relative; outline: none; color: var(--foreground); caret-color: var(--foreground); }
-.call-input textarea:focus-visible { outline: none; }
-.call-heard { position: absolute; inset: 0; pointer-events: none; color: var(--ink-soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.call-input .cp-field { height: 40px; min-height: 40px; overflow: hidden; }
+.call-heard { position: absolute; inset: 0; pointer-events: none; font: 400 14px/20px var(--font-voice); color: var(--ink-soft); overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .call-heard.is-partial { color: var(--foreground); }
 .call-heard.is-hint { color: var(--muted); }
-.call-row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 12px 12px 16px; }
-.call-mode { padding: 3px 10px; border: 1px solid var(--voice-line); border-radius: 99px; font: 400 12px/18px var(--font-sans); color: var(--ink-soft); }
-.call-btns { display: flex; align-items: center; gap: 8px; }
-.call-round { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--voice-round); color: var(--foreground); }
-.call-round:hover { background: var(--voice-round-hover); }
-.call-round.is-on { background: var(--foreground); color: var(--sidebar); }
-.call-round.is-end { background: var(--foreground); color: var(--sidebar); }
-.call-round.is-end:hover { background: var(--nav-ink); }
-.call-round svg.i, .call-icon svg.i, .cp-mic svg.i { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .call-pill { padding: 7px 16px; border: 1px solid var(--voice-line); border-radius: 99px; background: var(--voice-round); color: var(--foreground); font: 500 13px/20px var(--font-sans); }
 .call-pill.is-primary { border-color: var(--foreground); background: var(--foreground); color: var(--sidebar); }
-.call-round:focus-visible, .call-pill:focus-visible, .call-icon:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-
-/* The aurora: the owner's voice as a soft arc of colour rising from the composer's bottom edge. */
-.call-aurora { position: absolute; z-index: -1; left: 50%; bottom: -100px; width: 92%; height: 200px; transform: translateX(-50%); pointer-events: none;
-  background: conic-gradient(from -90deg, var(--aurora-1) 0%, var(--aurora-2) 12%, var(--aurora-3) 25%, var(--aurora-4) 37%, var(--aurora-5) 50%, var(--aurora-1) 100%);
-  -webkit-mask: radial-gradient(closest-side, #000 45%, transparent 100%); mask: radial-gradient(closest-side, #000 45%, transparent 100%);
-  filter: blur(14px) saturate(1.3); opacity: 0; }
-.call-composer[data-aurora="low"] .call-aurora { opacity: .1; }
-.call-composer[data-aurora="open"] .call-aurora { opacity: .22; }
-.call-composer[data-aurora="loud"] .call-aurora { opacity: .8; }
+.call-pill:focus-visible, .call-icon:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.call-icon svg.i { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 .call-note { font: 400 12px/17px var(--font-sans); color: var(--needs-ink); text-align: center; }
 

@@ -3,7 +3,8 @@
 // recognition. Chromium's speech recognition has no service inside Electron, so this stands in.
 //
 // It writes one JSON line per event on stdout (shared/voice.ts HeardEvent): partial guesses, a
-// final utterance after a short silence, its state, and errors. It reads commands from stdin, one
+// final utterance after a short silence, how loud the microphone is (about 20 a second, while
+// listening; the composer's glow follows it), its state, and errors. It reads commands from stdin, one
 // per line: pause, resume, stop. `--check` prints whether it may listen, without asking.
 //
 // Built by scripts/build-electron.ts into dist-electron/voice/listen (macOS only).
@@ -45,6 +46,7 @@ if CommandLine.arguments.contains("--check") {
 
 /** After this long with no new words, what was heard is a finished utterance. */
 let SILENCE_SECONDS = 1.1
+let LEVEL_EVERY_SECONDS = 0.05
 
 final class Listener {
   let engine = AVAudioEngine()
@@ -69,10 +71,29 @@ final class Listener {
     let format = input.outputFormat(forBus: 0)
     input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
       self?.request?.append(buffer)
+      self?.meter(buffer)
     }
     engine.prepare()
     try engine.start()
     begin()
+  }
+
+  /** The buffer's loudness, 0 to 1 (-50 dB is silence, -10 dB loud speech), at most every 50 ms. */
+  var meteredAt = 0.0
+  func meter(_ buffer: AVAudioPCMBuffer) {
+    guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
+    let now = ProcessInfo.processInfo.systemUptime
+    if now - meteredAt < LEVEL_EVERY_SECONDS { return }
+    meteredAt = now
+    var sum: Float = 0
+    for i in 0..<Int(buffer.frameLength) { sum += samples[i] * samples[i] }
+    let rms = sqrt(sum / Float(buffer.frameLength))
+    let db = 20 * log10(max(rms, 1e-7))
+    let level = max(0, min(1, (db + 50) / 40))
+    DispatchQueue.main.async { [weak self] in
+      guard let self, !self.paused else { return }
+      emit(["type": "level", "level": (Double(level) * 1000).rounded() / 1000])
+    }
   }
 
   func begin() {

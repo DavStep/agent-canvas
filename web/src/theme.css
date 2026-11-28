@@ -18,6 +18,8 @@
   --lift-shadow: inset 0 1px 0 oklch(1 0 0 / 6%), 0 28px 60px -28px oklch(0 0 0 / 85%);
   --ring: var(--highlight);
   --orb-ink: var(--foreground); --orb-accent: var(--highlight); --orb-warning: oklch(0.80 0.16 75);
+  /* Under the bare globe button's pixels, so it holds on the dotted canvas. */
+  --orb-shade: oklch(0 0 0 / 55%);
   /* Canvas-only tokens, all derived so a light theme only has to restate the base set. */
   --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --ease-out: cubic-bezier(.22, .7, .25, 1);
@@ -35,7 +37,7 @@
   --globe-ink: #ffffff; --globe-beam: #ff4800;
   /* The call view (voicestage's Panel view, coloured as the owner's reference video): the pixel
      globe's drops (Lava Orange, as in axolotl), the call composer's box, line and round buttons,
-     the Alpha pill, the caption and transcript type, and the aurora's colours. */
+     the Alpha pill, and the caption and transcript type. */
   --voice-drop: #ff4800;
   --voice-box: color-mix(in oklch, var(--foreground) 6%, var(--background));
   --voice-line: color-mix(in oklch, var(--foreground) 10%, var(--background));
@@ -44,8 +46,12 @@
   --voice-focus: color-mix(in oklch, var(--foreground) 26%, var(--background));
   --alpha-fill: oklch(0.82 0.09 255); --alpha-ink: oklch(0.32 0.13 262);
   --font-voice: ui-monospace, SFMono-Regular, Menlo, monospace;
-  --aurora-1: #ff8a3d; --aurora-2: #ff4d8d; --aurora-3: #5be3a4; --aurora-4: #3fa8ff; --aurora-5: #9b6bff;
-  --t-aurora: 600ms; --t-aurora-drift: 7s;
+  /* The composer's light while the microphone listens (chat.css .cp-glow), from the reference
+     video: a blue-white core at the box's foot, then blue, teal, green, amber and a red halo, the
+     left warmer and the right pinker. Its pace is ComposerGlow.tsx's (attack 60 ms, release 300 ms). */
+  --glow-core: oklch(0.86 0.10 215); --glow-blue: oklch(0.68 0.16 250 / 92%); --glow-teal: oklch(0.76 0.12 190 / 86%);
+  --glow-green: oklch(0.80 0.15 135 / 76%); --glow-amber: oklch(0.80 0.15 75 / 66%); --glow-red: oklch(0.64 0.19 22 / 56%);
+  --glow-warm: oklch(0.78 0.15 55 / 66%); --glow-pink: oklch(0.66 0.2 8 / 62%);
   /* The arrow that glides to what a call points at. */
   --pointer-fill: oklch(0.47 0.05 255); --pointer-edge: oklch(0.62 0.06 255);
   --stage-light: color-mix(in oklch, var(--highlight) 80%, transparent);

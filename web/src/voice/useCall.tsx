@@ -8,6 +8,7 @@ import { readChat, subscribeChat } from '../chat/useChat.ts';
 import { createCall, type CallApi, type CallState } from './call.ts';
 import type { Target } from './director.ts';
 import { scriptedCall } from './preview.ts';
+import { scriptMicLevel } from './micLevel.ts';
 import type { AgentChat } from './speech.ts';
 import type { StageState } from './stage.ts';
 import { canvasTargets, type PreviewPin } from './targets.ts';
@@ -16,7 +17,7 @@ declare global {
   interface Window {
     canvasVoice?: VoiceBridge;
     /** The console's way in (and the e2e run's): agentCanvasVoice.preview() plays a scripted call. */
-    agentCanvasVoice?: { call: CallApi; preview(fast?: boolean): Promise<void> };
+    agentCanvasVoice?: { call: CallApi; preview(fast?: boolean): Promise<void>; micLevel(level: number | null): void };
   }
 }
 
@@ -64,7 +65,9 @@ export function CallProvider({ inputs, children }: { inputs: CallInputs; childre
 
   useEffect(() => {
     const preview = (fast = false) => api.preview(scriptedCall({ fast, snapshot: () => latest.current.snapshot }));
-    window.agentCanvasVoice = { call: api, preview };
+    // micLevel(x): a scripted microphone level, 0 to 1 (null gives it back), for the e2e run and
+    // the comparison screenshots of the composer's glow.
+    window.agentCanvasVoice = { call: api, preview, micLevel: scriptMicLevel };
     return () => { delete window.agentCanvasVoice; };
   }, [api]);
 

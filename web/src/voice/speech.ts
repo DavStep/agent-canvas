@@ -5,6 +5,8 @@
 // lands. While the Mac speaks, listening pauses, so it never hears itself.
 //
 // Adapted from voicestage by snek-git, used with permission (web/js/textmode.js). See NOTICE.
+import { setMicLevel } from './micLevel.ts';
+import { endDictation } from '../chat/dictation.ts';
 import type { ChatState } from '../../../shared/chat.ts';
 import { VOICE_MARK, type HeardEvent, type VoiceBridge } from '../../../shared/voice.ts';
 import type { LineHandlers, VoiceLine } from './line.ts';
@@ -117,6 +119,7 @@ export async function startSpeech(bridge: VoiceBridge | null, chat: AgentChat, h
   };
   const pauseListening = (pause: boolean) => {
     paused = pause;
+    if (pause || muted) setMicLevel(0);
     if (listening === 'listener') void bridge?.listen(pause || muted ? 'pause' : 'resume');
     else if (listening === 'web' && web) {
       if (pause || muted) web.abort();
@@ -134,10 +137,13 @@ export async function startSpeech(bridge: VoiceBridge | null, chat: AgentChat, h
   };
 
   if (listening === 'listener' && bridge) {
+    // One listener: a chat's dictation gives it up to the call.
+    endDictation();
     offHeard = bridge.onHeard((e: HeardEvent) => {
       if (stopped) return;
       if (e.type === 'partial') { if (!paused && !muted) handlers.onHeard(e.text, false); }
       else if (e.type === 'final') { if (!paused && !muted) finished(e.text); }
+      else if (e.type === 'level') setMicLevel(paused || muted ? 0 : e.level);
       else if (e.type === 'error') giveUpListening(e.reason);
     });
     await bridge.listen('start', options.lang);
@@ -309,6 +315,7 @@ export async function startSpeech(bridge: VoiceBridge | null, chat: AgentChat, h
       web?.abort();
       web = null;
       if (listening === 'listener') void bridge?.listen('stop');
+      setMicLevel(0);
       if (running && chatId) void chat.interrupt(chatId).catch(() => {});
     },
     setMuted: (m) => {

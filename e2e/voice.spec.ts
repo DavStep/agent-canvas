@@ -154,8 +154,12 @@ test('a speech call (no key) talks in the canvas agent’s own conversation', as
     const page = await app.firstWindow();
     await page.getByTestId('agent-orb').click();
     await expect(page.getByTestId('agent-start')).toBeVisible();
-    // The canvas agent's composer wears voicestage's look, its voice button beside Send.
-    await expect(page.locator('.chat-screen.is-agent .composer-wrap')).toHaveClass(/is-voice-look/);
+    // The canvas agent's composer is every chat's: its voice button round beside a round Send,
+    // the light under it off, and no status line while nothing is going on.
+    const composer = page.locator('.chat-screen.is-agent .composer');
+    await expect(composer.locator('.cp-end > [data-testid="composer-mic"].cp-round + .send.cp-round')).toBeVisible();
+    await expect(composer.locator('.cp-glow')).toHaveAttribute('data-active', 'no');
+    await expect(composer.getByTestId('composer-status')).toHaveCount(0);
     await expect(page.locator('.chat-screen.is-agent .cp-field')).toHaveAttribute('placeholder', 'Ask the canvas agent…');
     await page.getByTestId('composer-mic').click();
     const layer = page.getByTestId('call-layer');
@@ -176,6 +180,62 @@ test('a speech call (no key) talks in the canvas agent’s own conversation', as
     await layer.getByLabel('Type to the agent').fill('Bye');
     await layer.getByLabel('Type to the agent').press('Enter');
     await expect(layer).toHaveCount(0, { timeout: 10_000 });
+  } finally {
+    await closeApp(app);
+  }
+});
+
+test('the composer’s light rises with the microphone and falls back in silence', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page.getByTestId('agent-orb').click();
+    await page.evaluate(() => void window.agentCanvasVoice!.preview());
+    const composer = page.getByTestId('call-layer').locator('.call-composer');
+    await expect(composer.locator('.cp-glow')).toHaveAttribute('data-active', 'yes', { timeout: 10_000 });
+    const dome = composer.locator('.cp-glow-dome');
+    const shape = () => dome.evaluate((el) => {
+      const m = new DOMMatrix(getComputedStyle(el).transform);
+      return { y: m.d, x: m.a, opacity: Number(getComputedStyle(el).opacity) };
+    });
+    await page.evaluate(() => window.agentCanvasVoice!.micLevel(1));
+    await expect.poll(async () => (await shape()).y, { timeout: 3000 }).toBeGreaterThan(0.95);
+    const loud = await shape();
+    expect(loud.opacity).toBeGreaterThan(0.95);
+    expect(loud.x).toBeGreaterThan(0.95);
+    await page.evaluate(() => window.agentCanvasVoice!.micLevel(0));
+    await expect.poll(async () => (await shape()).y, { timeout: 3000 }).toBeLessThan(0.2);
+    const quiet = await shape();
+    expect(quiet.opacity).toBeGreaterThan(0.2);
+    expect(quiet.opacity).toBeLessThan(0.5);
+    // Muted, the light goes out.
+    await page.getByTestId('call-mute').click();
+    await expect(composer.locator('.cp-glow')).toHaveAttribute('data-active', 'no');
+    await expect.poll(async () => (await shape()).opacity, { timeout: 3000 }).toBe(0);
+    await page.evaluate(() => window.agentCanvasVoice!.micLevel(null));
+    await page.evaluate(() => window.agentCanvasVoice!.call.hangUp(null));
+  } finally {
+    await closeApp(app);
+  }
+});
+
+test('every chat’s composer is drawn the same', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page.locator('article.card').first().click();
+    const composer = page.locator('.chat-screen:not(.is-agent) .composer');
+    await expect(composer).toBeVisible();
+    await expect(composer.locator('.cp-end > .send.cp-round')).toBeVisible();
+    await expect(composer.locator('.cp-bar > .picker').first()).toBeVisible();
+    const look = await composer.evaluate((el) => {
+      const field = el.querySelector('.cp-field')!;
+      const send = el.querySelector('.send')!;
+      return { radius: getComputedStyle(el).borderTopLeftRadius, font: getComputedStyle(field).fontFamily, round: getComputedStyle(send).borderTopLeftRadius };
+    });
+    expect(look.radius).toBe('14px');
+    expect(look.font).toMatch(/mono/i);
+    expect(look.round).toBe('50%');
   } finally {
     await closeApp(app);
   }
