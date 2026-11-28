@@ -276,7 +276,7 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
         <div className="pf-setting">
           <div>
             <span className="pf-setting-name" id="pf-glass-zones">Glass zone backgrounds</span>
-            <span className="pf-quiet" id="pf-glass-zones-help">Tint the frosted glass with each zone’s color.</span>
+            <span className="pf-quiet" id="pf-glass-zones-help">Frosted glass with a soft edge glow in each zone’s color.</span>
           </div>
           <button type="button" role="switch" className={`pf-switch${glassZones ? ' is-on' : ''}`}
             aria-checked={glassZones} aria-labelledby="pf-glass-zones" aria-describedby="pf-glass-zones-help"
