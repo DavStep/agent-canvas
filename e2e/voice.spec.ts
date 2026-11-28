@@ -1,0 +1,169 @@
+// A voice call with the canvas agent, scripted (web/src/voice/preview.ts): no microphone, no key,
+// no sound. The call talks about the demo's needs-you session, so the canvas glides to its card
+// and lights it; then a card goes on the stage, is pinned, and the stage is cleared.
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+
+const launch = (env: Record<string, string> = {}): Promise<ElectronApplication> =>
+  electron.launch({ args: ['dist-electron/main.js', '--demo'], env: { ...process.env, ...env, AGENT_CANVAS_HIDDEN: '1' } as Record<string, string> });
+
+async function closeApp(app: ElectronApplication): Promise<void> {
+  const proc = app.process();
+  if (proc.exitCode !== null || proc.signalCode !== null) return;
+  const closed = new Promise<void>((resolve) => proc.once('exit', () => resolve()));
+  proc.kill('SIGTERM');
+  const deadline = setTimeout(() => proc.kill('SIGKILL'), 12_000);
+  try { await closed; } finally { clearTimeout(deadline); }
+}
+
+const boardTransform = (page: Page) => page.locator('.board').evaluate((el) => (el as HTMLElement).style.transform);
+/** The selector the call's light is on, from its style rule, or null. */
+const litRule = (page: Page) => page.evaluate(() => document.querySelector<HTMLStyleElement>('style[data-voice-light]')?.textContent ?? null);
+
+test('a scripted call glides to the session it names, lights it, and pins and clears the stage', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.reload();
+    await expect(page.locator('article.card').first()).toBeVisible();
+    // Scroll the cards out of sight: the view travels to a card only when it is not in view
+    // (one already in view stays where the owner sees it, and is just lit).
+    const desk = (await page.locator('.workspace').boundingBox())!;
+    await page.mouse.move(desk.x + desk.width / 2, desk.y + desk.height / 2);
+    for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 300);
+    await expect(page.locator('.board [data-card-id]').first()).not.toBeInViewport();
+    const before = await boardTransform(page);
+
+    await page.evaluate(() => window.agentCanvasVoice!.preview(true));
+
+    // The call opens the agent's panel with its layer, and the globe button wears the call.
+    const layer = page.getByTestId('call-layer');
+    await expect(layer).toBeVisible();
+    await expect(page.getByTestId('agent-orb')).toHaveAttribute('data-call', 'on');
+    await expect(page.getByTestId('agent-orb')).toHaveAttribute('aria-label', /on a call/);
+    await expect(layer.getByText('Preview, no microphone')).toBeVisible();
+
+    // "What needs me right now?": the light lands on the needs-you card, and the view travels there.
+    await expect.poll(() => litRule(page), { timeout: 10_000 }).toMatch(/data-card-id=/);
+    const rule = (await litRule(page))!;
+    const id = /data-card-id="([^"]+)"/.exec(rule)![1]!.replace(/\\/g, '');
+    const card = page.locator(`.board [data-card-id="${id}"]`);
+    await expect(card).toHaveClass(/needs|waiting/);
+    await expect(card).toHaveCSS('outline-style', 'solid');
+    await expect.poll(() => boardTransform(page)).not.toBe(before);
+    await expect(card).toBeInViewport();
+    // The light is a ring, never a side stripe.
+    expect(rule).not.toMatch(/border-left|inset -?\d+px 0/);
+    await expect(layer.getByTestId('call-status')).toBeVisible();
+    await expect(layer.locator('.call-said')).toContainText(/\w/);
+
+    // The session goes up on the stage, and "Pin that" pins it.
+    const stage = page.getByTestId('voice-stage');
+    const sessionCard = stage.locator(`[data-stage-card^="session-"]`);
+    await expect(sessionCard).toBeVisible({ timeout: 10_000 });
+    await expect(sessionCard).toHaveClass(/is-pinned/, { timeout: 10_000 });
+    await page.screenshot({ path: 'e2e/shots/voice-call.png' });
+
+    // Usage joins it; "Clear the stage" takes it off and keeps the pinned card.
+    await expect(stage.locator('[data-stage-card="usage"]')).toBeVisible({ timeout: 10_000 });
+    await page.screenshot({ path: 'e2e/shots/voice-stage.png' });
+    await expect(stage.locator('[data-stage-card="usage"]')).toHaveCount(0, { timeout: 10_000 });
+    await expect(sessionCard).toBeVisible();
+
+    // "Clear everything": the stage and the light are gone.
+    await expect(stage).toHaveCount(0, { timeout: 10_000 });
+    await expect.poll(() => litRule(page)).toBeNull();
+
+    // Mute, then Esc hangs up; the globe button is the agent's orb again.
+    await layer.getByTestId('call-mute').click();
+    await expect(layer.getByTestId('call-mute')).toHaveAttribute('aria-pressed', 'true');
+    await expect(layer.getByTestId('call-status')).toHaveText(/Muted/);
+    await page.keyboard.press('Escape');
+    await expect(layer).toHaveCount(0);
+    await expect(page.getByTestId('agent-orb')).not.toHaveAttribute('data-call', 'on');
+    // Esc ended the call only: the panel is still open, with the microphone to call again.
+    await expect(page.getByTestId('composer-mic')).toBeVisible();
+    expect(errors).toEqual([]);
+  } finally {
+    await closeApp(app);
+  }
+});
+
+test('the preview opens on its own with AGENT_CANVAS_VOICE_PREVIEW=layer, and goes full screen', async () => {
+  const app = await launch({ AGENT_CANVAS_VOICE_PREVIEW: 'layer' });
+  try {
+    const page = await app.firstWindow();
+    const layer = page.getByTestId('call-layer');
+    await expect(layer).toBeVisible({ timeout: 15_000 });
+    await expect(layer.locator('canvas.letter-globe-canvas')).toHaveCount(1);
+    // Pointing at the canvas docks the call, so go full screen once the script has said its piece.
+    await expect(layer.locator('.call-said')).toContainText('Anything else?', { timeout: 40_000 });
+    await layer.getByRole('button', { name: 'Full screen call' }).click();
+    await expect(layer).toHaveClass(/is-full/);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: 'e2e/shots/voice-full.png' });
+    await layer.getByTestId('call-end').click();
+    await expect(layer).toHaveCount(0);
+  } finally {
+    await closeApp(app);
+  }
+});
+
+test('Settings → Voice, and the microphone in the permissions sheet', async () => {
+  const app = await launch({ AGENT_CANVAS_DEMO_PERMISSIONS: JSON.stringify({ notifications: 'on', microphone: 'not-asked' }) });
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole('button', { name: 'Profile and usage' }).click();
+    const profile = page.getByRole('dialog', { name: 'Profile' });
+    const voice = profile.getByTestId('voice-settings');
+    await voice.scrollIntoViewIfNeeded();
+    await expect(voice.getByLabel('Voice mode')).toHaveValue('speech');
+    await voice.getByLabel('Voice mode').selectOption('realtime');
+    // The key goes to the Keychain through main; a malformed one is refused there.
+    const key = voice.getByLabel('OpenAI API key for voice');
+    await expect(key).toHaveAttribute('placeholder', /Paste API key/);
+    await page.waitForTimeout(300);
+    await voice.screenshot({ path: 'e2e/shots/voice-settings.png' });
+    await voice.getByLabel('Voice mode').selectOption('speech');
+
+    await profile.getByRole('button', { name: 'Review permissions' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Permissions and agent setup' });
+    await expect(sheet.getByText('Microphone', { exact: true })).toBeVisible();
+    await sheet.getByRole('button', { name: 'Allow the microphone' }).click();
+    await expect(sheet.getByRole('button', { name: 'Allow the microphone' })).toHaveCount(0);
+  } finally {
+    await closeApp(app);
+  }
+});
+
+test('a speech call (no key) talks in the canvas agent’s own conversation', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page.getByTestId('agent-orb').click();
+    await expect(page.getByTestId('agent-start')).toBeVisible();
+    await page.getByTestId('composer-mic').click();
+    const layer = page.getByTestId('call-layer');
+    await expect(layer.getByText('Speech', { exact: true })).toBeVisible();
+    // The demo has no microphone to hear with: the call says to type.
+    await expect(layer.getByTestId('call-status')).toHaveText(/Type to talk|Speaking|Listening/);
+    await layer.getByLabel('Type to the agent').fill('What needs me right now?');
+    await layer.getByLabel('Type to the agent').press('Enter');
+    // The turn starts the agent's conversation, marked as spoken; the panel follows it.
+    await expect(page.locator('.chat-screen.is-agent .desk')).toContainText('What needs me right now?', { timeout: 15_000 });
+    await expect(layer.locator('.call-heard')).toContainText('What needs me right now?');
+    await expect(layer).toBeVisible();
+    // The agent's reply is read out (silently in a hidden run) and captioned as it goes.
+    await expect(layer.locator('.call-said')).not.toHaveText(/Type to me below/, { timeout: 30_000 });
+    await expect(layer.locator('.call-said')).toContainText(/\w{3}/);
+    await page.screenshot({ path: 'e2e/shots/voice-speech.png' });
+    // "Bye" ends the call from the app itself, after its goodbye.
+    await layer.getByLabel('Type to the agent').fill('Bye');
+    await layer.getByLabel('Type to the agent').press('Enter');
+    await expect(layer).toHaveCount(0, { timeout: 10_000 });
+  } finally {
+    await closeApp(app);
+  }
+});

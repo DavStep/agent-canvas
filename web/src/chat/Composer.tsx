@@ -86,6 +86,8 @@ export interface ComposerProps {
   onStop(): Promise<void>;
   onModel(model: string): Promise<void>;
   onMode(mode: string): Promise<void>;
+  /** Drawn before the send button: the canvas agent's microphone (voice/CallLayer.tsx MicButton). */
+  mic?: ReactNode;
 }
 
 export function Composer(p: ComposerProps) {
@@ -189,6 +191,7 @@ export function Composer(p: ComposerProps) {
             <Picker label="Permissions" value={p.mode} options={p.modes} disabled={p.blocked !== null || !!p.queueInCodex} push={p.models.length === 0 || p.model === null}
               onChange={(v) => run(p.onMode(v))} />
           )}
+          {p.mic}
           {p.running ? (
             <button type="button" className="send is-stop" aria-label="Stop" onClick={() => run(p.onStop())}>
               <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="4.5" width="7" height="7" rx="1.5" /></svg>

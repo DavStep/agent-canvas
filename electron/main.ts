@@ -66,6 +66,9 @@ import { UsageStore } from '../server/usage/store.ts';
 import { demoUsageSummary } from '../server/usage/demo.ts';
 import type { UsagePeriod, UsageSummary } from '../shared/usage.ts';
 import { sourceStamp, UpdateWatch, type UpdateLaunch } from './appUpdate.ts';
+import { CANVAS_TOOLS } from '../server/agent/tools.ts';
+import { createDirector } from '../server/voice/director.ts';
+import { askMic, createVoiceMain, micState } from './voice/voiceMain.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(here, '../web/dist');
@@ -261,7 +264,9 @@ function createWindow(): BrowserWindow {
     e.preventDefault();
     w.hide();
   });
-  void (DEV_URL === null ? w.loadURL(`${APP_ORIGIN}/index.html`) : w.loadURL(DEV_URL));
+  // AGENT_CANVAS_VOICE_PREVIEW=layer opens on a scripted voice call (web/src/voice/preview.ts).
+  const query = process.env.AGENT_CANVAS_VOICE_PREVIEW === 'layer' ? '?preview=layer' : '';
+  void (DEV_URL === null ? w.loadURL(`${APP_ORIGIN}/index.html${query}`) : w.loadURL(`${DEV_URL}${query}`));
   return w;
 }
 
@@ -287,7 +292,7 @@ const logSaveError = (err: unknown) => { process.stderr.write(`agent-canvas: ses
 // everything allowed, or AGENT_CANVAS_DEMO_PERMISSIONS (the e2e test's) when that is given.
 const bundleId = app.isPackaged ? appBundleId(app.getPath('exe')) : Promise.resolve(null);
 const demoPermissions: PermissionsView | null = demo === null ? null
-  : parsePermissionsView(process.env.AGENT_CANVAS_DEMO_PERMISSIONS) ?? { notifications: 'on' };
+  : parsePermissionsView(process.env.AGENT_CANVAS_DEMO_PERMISSIONS) ?? { notifications: 'on', microphone: 'granted' };
 /** A test notification this run that macOS refused (an unsigned build cannot post them). */
 let notificationFailed = false;
 async function permissionsNow(): Promise<PermissionsView> {
@@ -296,7 +301,7 @@ async function permissionsNow(): Promise<PermissionsView> {
     notificationState({ supported: Notification.isSupported(), bundleId: await bundleId, readPrefs: readNotificationPrefs, failed: notificationFailed }),
     findProgram('claude', acpPath),
   ]);
-  return { notifications, claudeCliInstalled: claudeCli !== null };
+  return { notifications, claudeCliInstalled: claudeCli !== null, microphone: micState() };
 }
 /** Posts one notification, so macOS asks whether to allow them; settles once it shows or fails. */
 function testNotification(): Promise<void> {
@@ -409,8 +414,24 @@ const canvasApi: CanvasApi = {
     list: () => threads?.list() ?? [],
     apply: (op) => threads?.apply(op) ?? false,
   },
+  voiceStage: (tool, args) => voice.voiceStage(tool, args),
   now: Date.now,
 };
+
+/** Voice calls with the canvas agent (electron/voice/voiceMain.ts). The listener is unpacked
+    beside app.asar in a packaged app, as the SDK's binary is. */
+const voice = createVoiceMain({
+  window: () => win,
+  trusted: (e) => trusted(e),
+  api: canvasApi,
+  tools: CANVAS_TOOLS,
+  dataHome: dataPaths().dataHome,
+  demo: demo !== null,
+  silent: hidden,
+  director: demo !== null ? null : createDirector({ sdk: realSdk, cwd: dataPaths().dataHome, env: childEnv(process.env) }),
+  listenerPath: process.platform === 'darwin' ? path.join(here, 'voice', 'listen').replace(`${path.sep}app.asar${path.sep}`, `${path.sep}app.asar.unpacked${path.sep}`) : null,
+  infoPlist: process.platform === 'darwin' ? path.join(path.dirname(app.getPath('exe')), '..', 'Info.plist') : null,
+});
 
 function registerIpc(source: RunningSource['source'], all: Engines, sessions: SessionsFile, settings: SettingsFile, store: RunStore): ChatHub {
   const chats = new ChatHub({
@@ -624,7 +645,11 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const before = await permissionsNow();
       // macOS asks about notifications on the first one an app posts; once answered (or when this
       // build cannot post them) the switch is only in System Settings.
-      if (kind === 'notifications' && before.notifications === 'not-asked') await testNotification();
+      if (kind === 'microphone') {
+        if (demoPermissions) { if (demoPermissions.microphone === 'not-asked') demoPermissions.microphone = 'granted'; }
+        else await askMic();
+      }
+      else if (kind === 'notifications' && before.notifications === 'not-asked') await testNotification();
       else if (demo === null) await shell.openExternal(settingsPane(await bundleId));
       return permissionsNow();
     },
@@ -904,7 +929,7 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
       // system prompt.
       projectFor: id => projectFor(id),
       agentKey: { cwd: agentDirectory(agentCwd, 'claude-api'), read: () => readAgentKey('claude') },
-      extras: agentExtras({ cwd: agentCwd, api: canvasApi }),
+      extras: agentExtras({ cwd: agentCwd, api: canvasApi, voiceGate: (tool, args) => voice.voiceGate(tool, args) }),
     }),
     codex: new CodexEngine({
       agent: { projectFor: id => projectFor(CODEX_PREFIX + id), cwd: agentDirectory(agentCwd, 'codex-api'), api: canvasApi, auth: keyLookup('codex') },
@@ -990,13 +1015,21 @@ async function start(): Promise<void> {
       cb({ responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': [csp] } });
     });
   }
-  // The canvas needs no camera, notifications or the like; only "Copy resume command" asks for anything.
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'clipboard-sanitized-write'));
+  // The canvas needs no camera, notifications or the like; only "Copy resume command" asks for
+  // anything, and a voice call the microphone (audio alone, for the app's own page).
+  session.defaultSession.setPermissionRequestHandler((wc, permission, cb, details) => {
+    if (permission === 'media') {
+      const types = (details as { mediaTypes?: string[] }).mediaTypes ?? [];
+      return cb(types.length > 0 && types.every((t) => t === 'audio') && isAppUrl(wc.getURL()));
+    }
+    cb(permission === 'clipboard-sanitized-write');
+  });
 
   const store = await RunStore.load(demo === null ? path.join(dataHome, 'runs.json') : null);
   // Demo mode keeps its open threads in memory, seeded with two of its own.
   threads = await ThreadStore.load(demo === null ? path.join(dataHome, 'openThreads.json') : null, demo === null ? [] : demoThreads(Date.now()));
   const chats = registerIpc(source, all, sessions, settings, store);
+  voice.register();
   protocol.handle('canvas-media', request => new URL(request.url).host === 'board' && boardImages !== null
     ? boardImages.serve(request)
     : new URL(request.url).host === 'note' && noteImages !== null

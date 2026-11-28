@@ -1,0 +1,36 @@
+Agent canvas
+============
+
+Voice calls (web/src/voice, electron/voice, server/voice, shared/voice.ts)
+--------------------------------------------------------------------------
+
+Adapted from voicestage by snek-git, used with permission.
+https://github.com/snek-git/voicestage (reference commit 9fb5ad19b55f734a0e863f257fdcf6e7e99fd7cf)
+
+What was adapted, rewritten in TypeScript for this app:
+
+- The realtime voice line: minting a short-lived OpenAI realtime key per call, the session
+  configuration, the WebRTC offer/answer, prewarming, captions at speaking pace, and the silent
+  wait_for_user / end_call tools (voicestage/llm.py, web/js/realtime.js).
+- The text-and-speech line, shaped like a voice session (web/js/textmode.js).
+- The stage: a few cards beside what is being talked about, pinned cards, "clear the stage",
+  facts read from app data rather than the model (web/js/stage.js, web/js/cards.js, LESSONS.md).
+- The director: finding what a reply is about by name as it is spoken, with a small fast model
+  as an upgrade (web/js/call.js).
+- The write gate: a change runs only after the owner's yes, checked by code (web/js/call.js,
+  voicestage/prompt.py).
+- The voice prompt's structure and its lessons from live calls (voicestage/prompt.py, LESSONS.md).
+- The call view ("Layer"), the call title, and the transcript (web/js/panel.js, screen.js,
+  voiceTitle.js).
+- The letter globe (web/js/avatar/globe.js, shaders unchanged) and the camouflage-dot disc
+  (web/js/avatar/camo.js, itself a port of axolotl's voiceCamo.ts and VoiceGrid.tsx).
+
+Files carrying adapted code say so in their header comment.
+
+voicestage has no license file at the time of adapting. Its author, snek-git, gave permission
+to use it in Agent canvas, including in this public repository (confirmed 2026-11-28).
+
+Third-party packages
+--------------------
+
+three.js (MIT, https://threejs.org) is bundled for the letter globe.

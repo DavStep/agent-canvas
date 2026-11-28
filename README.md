@@ -124,6 +124,23 @@ Press ⌘J and choose **New conversation** to use it. Each conversation keeps it
 connection when resumed. API usage is billed to the account that owns the key. The canvas agent
 can use its canvas tools with either provider.
 
+### Voice calls
+
+Press the microphone in the canvas agent's message field (or ⇧⌘J) to talk to the agent. By
+default a call uses the Mac itself: on-device speech recognition hears you, a system voice
+answers, and the call is a conversation in the agent's history like any other. For a faster,
+more natural voice, choose **Realtime** in **Profile → Voice** and save an OpenAI API key; it is
+kept in macOS Keychain, and each call gets a short-lived key minted from it in the app's main
+process.
+
+While you talk, the canvas glides to the session, zone, note or preview being talked about and
+puts a soft ring round it. The agent can put cards beside the canvas (a session in brief, a zone,
+usage, open threads): say "pin that" to keep one, "clear the stage" to clear the rest. Anything
+that changes things (starting work, deleting, pushing, installing) waits for your spoken or
+clicked yes. **Mute** and **End** are in the call; Esc hangs up. Every call's transcript and tool
+calls are kept in `~/.agent-canvas/calls/`. Open the app with `?preview=layer` (or set
+`AGENT_CANVAS_VOICE_PREVIEW=layer`) to watch a scripted call with no microphone or key.
+
 ### Project orchestrators
 
 The canvas agent hands project work to a persistent orchestrator for the selected folder.
@@ -144,7 +161,7 @@ canvas agent connection selected in Profile and keeps it when reopened.
   `AGENT_CANVAS_HOME` to use another folder.
 - It reads Claude Code's transcripts under `~/.claude` and Codex's thread data under `~/.codex`
   (`CLAUDE_HOME` and `CODEX_HOME` point the app's reader elsewhere; they are not passed to the
-  Claude Code and Codex it runs, which keep their own folders). API keys entered for the canvas agent are stored in macOS Keychain under `Agent Canvas API`.
+  Claude Code and Codex it runs, which keep their own folders). API keys entered for the canvas agent, and the OpenAI key for realtime voice calls, are stored in macOS Keychain under `Agent Canvas API`.
   It never reads `~/.codex/auth.json` or `~/.claude/sessions/*.key`, and never connects to a session's messaging socket.
 - The only writes under `~/.claude` and `~/.codex` are what Claude Code and Codex write
   themselves while running a session, and the "Always allow" rules you pick in an approval.
@@ -184,3 +201,9 @@ npm run test:e2e    # builds, then drives the app in demo mode (Playwright); scr
 npm run package     # the unsigned arm64 app in release.noindex/mac-arm64/
 npm run icon        # redraws build/icon.png and build/icon.icns from the canvas agent’s globe
 ```
+
+## Credits
+
+The voice calls, the stage, the director and the write gate, the letter globe and the camouflage
+disc are adapted from [voicestage](https://github.com/snek-git/voicestage) by snek-git
+("Wren, a voice for your money"), used with permission. See [NOTICE](NOTICE).

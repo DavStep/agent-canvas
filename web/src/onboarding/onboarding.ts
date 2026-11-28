@@ -5,7 +5,7 @@ import type { AccountsView, ProviderAccount } from '../../../shared/account.ts';
 import type { AcpAgentView } from '../../../shared/acp.ts';
 import type { PermissionKind, PermissionsView } from '../../../shared/permissions.ts';
 
-export type RowId = 'notifications' | 'claude' | 'codex' | 'acp';
+export type RowId = 'notifications' | 'microphone' | 'claude' | 'codex' | 'acp';
 /** ready: nothing to do. missing: needed and not there. optional: worth having, not needed.
     unavailable: cannot be had in this build. checking: not read yet. */
 export type RowState = 'ready' | 'missing' | 'optional' | 'unavailable' | 'checking';
@@ -40,6 +40,21 @@ function notificationsRow(p: PermissionsView | null): Row {
       why: 'Use the Dock icon or the canvas to see sessions that need you.',
     };
     default: return { ...base, state: 'optional', status: 'Could not check', action: { kind: 'ask', permission: 'notifications', label: 'Open Notifications settings' } };
+  }
+}
+
+/** Optional: only voice calls with the canvas agent use it, so it never opens the sheet by itself. */
+function microphoneRow(p: PermissionsView | null): Row {
+  const base = {
+    id: 'microphone' as const, group: 'mac' as const, title: 'Microphone', how: null,
+    why: 'Talk to the canvas agent on a voice call. Optional: you can always type.',
+  };
+  switch (p?.microphone ?? null) {
+    case null: return { ...base, state: p ? 'optional' : 'checking', status: p ? 'Could not check' : 'Checking…', action: null };
+    case 'granted': return { ...base, state: 'ready', status: 'Allowed', action: null };
+    case 'not-asked': return { ...base, state: 'optional', status: 'Not asked yet', action: { kind: 'ask', permission: 'microphone', label: 'Allow the microphone' } };
+    case 'restricted': return { ...base, state: 'unavailable', status: 'Restricted on this Mac', action: null };
+    default: return { ...base, state: 'optional', status: 'Turned off', action: { kind: 'ask', permission: 'microphone', label: 'Open Microphone settings' } };
   }
 }
 
@@ -92,6 +107,7 @@ export function buildRows(perms: PermissionsView | null, accounts: AccountsView 
   const hasAcp = acp?.some(agent => agent.path !== null) === true;
   return [
     notificationsRow(perms),
+    microphoneRow(perms),
     agentRow('claude', accounts, codexReady || hasAcp, perms?.claudeCliInstalled === false),
     agentRow('codex', accounts, claudeReady || hasAcp),
     acpRow(acp),
@@ -113,7 +129,7 @@ export function shouldAutoOpen(rows: Row[], dismissal: Dismissal): boolean {
 }
 
 const KEY = 'agent-canvas:permissions-sheet';
-const ROW_IDS: readonly RowId[] = ['notifications', 'claude', 'codex', 'acp'];
+const ROW_IDS: readonly RowId[] = ['notifications', 'microphone', 'claude', 'codex', 'acp'];
 
 export function parseDismissal(text: string | null): Dismissal {
   if (!text) return NO_DISMISSAL;

@@ -15,6 +15,7 @@ import './notes/notes.css';
 import './profile/usage.css';
 import './threads/threads.css';
 import './links/links.css';
+import './voice/voice.css';
 import './motion.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

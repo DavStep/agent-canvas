@@ -10,7 +10,6 @@ import type { SearchHits } from './components/JumpBox.tsx';
 import type { ImageRef } from '../../shared/chat.ts';
 import { AGENT_ID, AGENT_PANEL, afterClose, afterStart, agentChatId, isAgentShortcut, newConversation, orbState, projectDraftId } from './agent/agent.ts';
 import { ActivityLogMenu } from './components/ActivityLogMenu.tsx';
-import { AgentButton } from './agent/AgentOrb.tsx';
 import { AgentStart } from './agent/AgentStart.tsx';
 import { useAgentInfo } from './agent/useAgentInfo.ts';
 import { useOrbFlight } from './agent/useOrbFlight.ts';
@@ -46,6 +45,10 @@ import { sortCards } from './order.ts';
 import { Lingering, PANEL_ENTER_MS, PANEL_EXIT_MS, useArriving, useLingering } from './useLingering.ts';
 import { useOpenThreads } from './threads/useOpenThreads.tsx';
 import { activeLimit } from '../../shared/interruption.ts';
+import { CallAgentButton, CallKeeper } from './voice/AppCall.tsx';
+import { StageOverlay } from './voice/StageOverlay.tsx';
+import { CallProvider, type CallInputs } from './voice/useCall.tsx';
+import type { Target } from './voice/director.ts';
 
 const TICK_MS = 15_000;
 
@@ -594,9 +597,27 @@ export function App() {
 
   // The chat sits in the page's grid beside the canvas (as the panel) or over everything (full
   // screen); either way it stays this element's child, so changing layout never remounts it.
+  // A voice call with the canvas agent (web/src/voice): it can glide the canvas to what it talks
+  // about, and talks in the agent's conversation.
+  const travel = (t: Target) => {
+    if (t.kind === 'session') setRequest({ kind: 'card', id: t.id, focus: false });
+    else if (t.kind === 'zone') setRequest({ kind: 'zone', id: t.id });
+    else if (t.kind === 'note' || t.kind === 'image') setRequest({ kind: 'item', id: t.id });
+    else if (t.kind === 'preview') {
+      const pin = boardPins.find(p => p.session === t.id);
+      if (pin) setRequest({ kind: 'zone', id: pin.zone });
+    }
+  };
+  const callInputs: CallInputs = {
+    snapshot, layout, previews: boardPins,
+    agentChatId: agentChatId(agentPanel, agent),
+    travel,
+    onAgentStarted: (id) => setAgentPanel(afterStart(id)),
+  };
   const appClass = `app${connected ? '' : ' is-stale'}${chatOpen ? ' has-panel' : ''}${full ? ' is-under' : ''}${panelArriving ? ' is-panel-opening' : ''}${previewArriving ? ' is-preview-opening' : ''}${explorerArriving ? ' is-explorer-opening' : ''}`;
   const morphBox = morph && { '--morph-x': `${morph.box.x}px`, '--morph-y': `${morph.box.y}px`, '--morph-w': `${morph.box.width}px`, '--morph-h': `${morph.box.height}px` };
-  return (<>
+  return (<CallProvider inputs={callInputs}>
+    <CallKeeper panelOpen={agentOpen} openPanel={openThreadAgent} />
     <div className={appClass} data-note-appearance={noteAppearance} data-morph={morph?.phase} style={{ '--panel-w': panelWidthCss(panelWidth), ...morphBox } as CSSProperties}>
       <div className="app-under" inert={full} aria-hidden={full || undefined}>
         <TopBar
@@ -674,7 +695,7 @@ export function App() {
                 onExplore={toggleExplorer}
                 exploringId={explorerZone && explorerRoot ? explorerZone.id : null}
                 boardPreviews={zone => boardPins.filter(p => p.zone === zone.id && p.session !== boardPin?.session && p.session !== leavingTile).map(pin => (
-                  <div className="board-preview" key={pin.session} data-no-pan="">
+                  <div className="board-preview" key={pin.session} data-no-pan="" data-preview-session={pin.session}>
                     <BoardPreviewRow title={pin.title} onOpen={() => openBoardPreview(pin)}
                       onRemove={() => setBoardPins(prev => prev.filter(p => p.session !== pin.session))} />
                   </div>
@@ -682,7 +703,7 @@ export function App() {
                 // The open preview (or one playing its exit) takes a slot among the cards.
                 boardTile={zone => {
                   const pin = boardPins.find(p => p.zone === zone.id && (p.session === boardPin?.session || p.session === leavingTile));
-                  return pin ? { col: pin.col, top: pin.top, width: pin.width, height: pin.height, node: <div ref={setBoardSlot} data-no-pan="" /> } : null;
+                  return pin ? { col: pin.col, top: pin.top, width: pin.width, height: pin.height, node: <div ref={setBoardSlot} data-no-pan="" data-preview-session={pin.session} /> } : null;
                 }}
                 projectChats={snapshot.projectChats}
                 runs={snapshot.runs}
@@ -710,7 +731,7 @@ export function App() {
                 if (target !== AGENT_ID) setRequest({ kind: 'card', id, focus: false });
               }}
             />
-            <AgentButton orb={orbState(agent, connected)} open={agentOpen} onToggle={toggleAgent} />
+            <CallAgentButton orb={orbState(agent, connected)} open={agentOpen} onToggle={toggleAgent} />
             {board.overlay}
             {notes.overlay}
             <BoardMenu workspace={workspace} enabled={!full && !modalOpen} onNewNote={notes.createAt} onNewZone={newZoneAt} onNewSession={() => startIn(null)} />
@@ -722,6 +743,8 @@ export function App() {
                 onUndo={() => { setCardTidy(null); cardSlots.undo(cardTidy); }} onDismiss={() => setCardTidy(null)} />
             )}
         </main>
+          <StageOverlay snapshot={snapshot} layout={layout} previews={boardPins} now={now}
+            onOpen={(id) => { go(id); setRequest({ kind: 'card', id, focus: false }); }} />
           {openThreads.toast}
         </div>
       </div>
@@ -808,5 +831,5 @@ export function App() {
       onOpenChat={(id) => { go(id); setRequest({ kind: 'card', id }); }} />}
     <PermissionsSheet accounts={accounts.accounts} open={permissionsOpen} setOpen={setPermissionsOpen}
       blocked={profileOpen || newSession !== null || !connected} />
-  </>);
+  </CallProvider>);
 }

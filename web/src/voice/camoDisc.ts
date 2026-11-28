@@ -1,0 +1,256 @@
+// The call's other look (Settings → Voice → Look): a disc of four-tone camouflage on a dot grid.
+// It turns and slowly reshapes while listening, its tones roll while the agent speaks, and while
+// it works drops land on it, each spreading a ring. Reduced motion draws one still frame.
+//
+// Adapted from voicestage by snek-git, used with permission (web/js/avatar/camo.js, itself a
+// port of axolotl's voiceCamo.ts). See NOTICE. The drops wear the app's highlight here.
+import type { GlobeMood } from './letterGlobe.ts';
+
+const TILE = 64;
+const TONE_FROM = [0.28, 0.55, 0.8] as const;
+const REFERENCE_SEED = 48;
+const smooth = (t: number) => t * t * (3 - 2 * t);
+
+type Field = (x: number, y: number) => number;
+
+/** Smooth noise at three scales, a coarser pair for the blotches, and a little grain, all from one seed. */
+function camoLayers(seedIn: number): { fields: Field[]; grain: Float32Array } {
+  let seed = seedIn >>> 0;
+  const rnd = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const field = (lattice: number): Field => {
+    const grid = Array.from({ length: lattice * lattice }, rnd);
+    const value = (i: number, j: number) => grid[(((j % lattice) + lattice) % lattice) * lattice + (((i % lattice) + lattice) % lattice)]!;
+    return (x, y) => {
+      const fx = (x / TILE) * lattice;
+      const fy = (y / TILE) * lattice;
+      const x0 = Math.floor(fx);
+      const y0 = Math.floor(fy);
+      const tx = smooth(fx - x0);
+      const ty = smooth(fy - y0);
+      const top = value(x0, y0) + (value(x0 + 1, y0) - value(x0, y0)) * tx;
+      const bottom = value(x0, y0 + 1) + (value(x0 + 1, y0 + 1) - value(x0, y0 + 1)) * tx;
+      return top + (bottom - top) * ty;
+    };
+  };
+  const fields = [field(4), field(8), field(16), field(4), field(8)];
+  const grain = Float32Array.from({ length: TILE * TILE }, () => (rnd() - 0.5) * 0.12);
+  return { fields, grain };
+}
+
+const LAYER_WEIGHT = [0.75, 0.75 * 0.55, 0.75 * 0.3, 0.45, 0.45 * 0.5];
+// Every layer slides its own way, so shapes swell, split and merge instead of travelling across.
+const LAYER_FLOW: [number, number][] = [[0.5, 0.2], [-0.35, 0.4], [0.25, -0.5], [-0.2, -0.3], [0.4, 0.15]];
+
+/** Each cell's place among all cells by height, 0 to 1, so every tone covers a fixed share. */
+function toRank(values: Float32Array): Float32Array {
+  const order = Array.from(values.keys()).sort((a, b) => values[a]! - values[b]!);
+  const rank = new Float32Array(values.length);
+  order.forEach((cell, place) => { rank[cell] = place / values.length; });
+  return rank;
+}
+
+function createCamoFlow(): (t: number) => Float32Array {
+  const { fields, grain } = camoLayers(REFERENCE_SEED);
+  const heights = new Float32Array(TILE * TILE);
+  return (t) => {
+    for (let y = 0; y < TILE; y++)
+      for (let x = 0; x < TILE; x++) {
+        let height = grain[y * TILE + x]!;
+        for (let k = 0; k < fields.length; k++) height += LAYER_WEIGHT[k]! * fields[k]!(x + LAYER_FLOW[k]![0] * t, y + LAYER_FLOW[k]![1] * t);
+        heights[y * TILE + x] = height;
+      }
+    return toRank(heights);
+  };
+}
+
+const toneOf = (rank: number) => (rank < TONE_FROM[0] ? 0 : rank < TONE_FROM[1] ? 1 : rank < TONE_FROM[2] ? 2 : 3);
+const RIPPLE_WIDTH = 4;
+
+function rankAt(ranks: Float32Array, x: number, y: number): number {
+  const x0 = Math.floor(x);
+  const y0 = Math.floor(y);
+  const tx = x - x0;
+  const ty = y - y0;
+  const cell = (i: number, j: number) => ranks[(((j % TILE) + TILE) % TILE) * TILE + (((i % TILE) + TILE) % TILE)]!;
+  const top = cell(x0, y0) + (cell(x0 + 1, y0) - cell(x0, y0)) * tx;
+  const bottom = cell(x0, y0 + 1) + (cell(x0 + 1, y0 + 1) - cell(x0, y0 + 1)) * tx;
+  return top + (bottom - top) * ty;
+}
+
+interface Ring { i: number; j: number; radius: number }
+interface View { turn: number; roll: number; rings: Ring[] }
+
+/** The tone of a cell of a disc `size` cells across, seen as a globe with the tile wrapped round it. */
+function camoTone(ranks: Float32Array, i: number, j: number, size: number, view: View): number {
+  const radius = size / 2;
+  const across = (i - (size - 1) / 2) / radius;
+  const down = Math.max(-1, Math.min(1, (j - (size - 1) / 2) / radius));
+  const towards = Math.sqrt(Math.max(0, 1 - across * across - down * down));
+  const longitude = Math.atan2(across, towards);
+  const latitude = Math.asin(down);
+  const rank = rankAt(ranks, longitude * radius + view.turn, latitude * radius + TILE / 2);
+  const tone = toneOf((rank + 1 - view.roll) % 1);
+  const onRing = view.rings.some((ring) => {
+    const from = Math.hypot(i - ring.i, j - ring.j);
+    return from <= ring.radius && from > ring.radius - RIPPLE_WIDTH;
+  });
+  return onRing ? Math.min(3, tone + 1) : tone;
+}
+
+const SIZE = 25;
+const CENTRE = (SIZE - 1) / 2;
+const PITCH = 16;
+const DOT = 10;
+const INSET = 3;
+const CELLS = Array.from({ length: SIZE * SIZE }, (_, k) => ({ i: k % SIZE, j: Math.floor(k / SIZE) })).filter(({ i, j }) => Math.hypot(i - CENTRE, j - CENTRE) <= SIZE / 2);
+// The four tones, as shares of the text colour so they follow the theme.
+const TONE_OPACITY = [0, 0.22, 0.54, 1];
+const FADE_S = 0.5;
+const REDRAW_FROM = 0.004;
+const MORPH_STEP_S = 1 / 12;
+const TURN_SPEED = 1;
+const START_WITHIN_S = 600;
+const ROLL_LOOP_S = 16;
+const ROLL_QUIET = 0.35;
+const BURST_DROPS: [number, number] = [3, 6];
+const BURST_GAP_S: [number, number] = [0.18, 0.4];
+const DROPS_AT_LEAST = 2;
+const BURST_PAUSE_S: [number, number] = [1.3, 2.1];
+const RIPPLE_OUT_S = 2.5;
+const RIPPLE_REACH = SIZE / 2 + 6;
+const DROP_WITHIN = SIZE / 2 - 4;
+const DROP_HOLD_S = 0.9;
+const DROP_FADE_S = 0.4;
+const DROP_POOL = BURST_DROPS[1] * 2;
+
+const between = ([low, high]: [number, number]) => low + Math.random() * (high - low);
+const countBetween = ([low, high]: [number, number]) => low + Math.floor(Math.random() * (high - low + 1));
+
+function landingCell(): { i: number; j: number } {
+  const angle = Math.random() * Math.PI * 2;
+  const out = Math.sqrt(Math.random()) * DROP_WITHIN;
+  return { i: Math.round(CENTRE + Math.cos(angle) * out), j: Math.round(CENTRE + Math.sin(angle) * out) };
+}
+
+export interface DiscHandle { setMood(m: GlobeMood): void; stop(): void }
+
+export function mountCamo(host: HTMLElement): DiscHandle {
+  const svgNs = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNs, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${SIZE * PITCH} ${SIZE * PITCH}`);
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('camo-disc');
+  const rect = (cls: string) => {
+    const r = document.createElementNS(svgNs, 'rect');
+    r.setAttribute('width', String(DOT));
+    r.setAttribute('height', String(DOT));
+    r.setAttribute('rx', '1');
+    r.setAttribute('class', cls);
+    r.style.opacity = '0';
+    return r;
+  };
+  const dots = CELLS.map(({ i, j }) => {
+    const r = rect('camo-dot');
+    r.setAttribute('x', String(i * PITCH + INSET));
+    r.setAttribute('y', String(j * PITCH + INSET));
+    svg.append(r);
+    return r;
+  });
+  const drops = Array.from({ length: DROP_POOL }, () => {
+    const r = rect('camo-drop');
+    svg.append(r);
+    return r;
+  });
+  host.append(svg);
+
+  let mood: GlobeMood = 'connecting';
+  const morphAt = createCamoFlow();
+  const startAt = Math.random() * START_WITHIN_S;
+  let ranks = morphAt(startAt);
+  const bright = new Float32Array(dots.length);
+  const drawn = new Float32Array(dots.length).fill(-1);
+  const paint = (view: View, share: number, dim: number) =>
+    CELLS.forEach(({ i, j }, k) => {
+      bright[k] = bright[k]! + (TONE_OPACITY[camoTone(ranks, i, j, SIZE, view)]! * dim - bright[k]!) * share;
+      if (Math.abs(bright[k]! - drawn[k]!) < REDRAW_FROM) return;
+      drawn[k] = bright[k]!;
+      dots[k]!.style.opacity = bright[k]!.toFixed(3);
+    });
+
+  let frame = 0;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const dimOf = (m: GlobeMood) => (m === 'muted' ? 0.4 : m === 'ended' ? 0.25 : m === 'connecting' ? 0.6 : 1);
+  if (still) paint({ turn: startAt * TURN_SPEED, roll: 0, rings: [] }, 1, 1);
+  else {
+    let waited = startAt;
+    let morphed = startAt;
+    let roll = 0;
+    let droplets: { i: number; j: number; age: number; slot: number }[] = [];
+    let untilDrop = 0;
+    let leftInBurst = countBetween(BURST_DROPS);
+    let landed = 0;
+    let wasWorking = false;
+    let nextSlot = 0;
+    let first = true;
+    let last = performance.now();
+    const draw = (now: number) => {
+      frame = requestAnimationFrame(draw);
+      const step = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      if (mood === 'listening' || mood === 'connecting') waited += step;
+      if (waited - morphed >= MORPH_STEP_S) {
+        morphed = waited;
+        ranks = morphAt(waited);
+      }
+      if (mood === 'speaking') roll = (roll + (step * (ROLL_QUIET + 0.4)) / ROLL_LOOP_S) % 1;
+      droplets = droplets.map((d) => ({ ...d, age: d.age + step })).filter((d) => d.age < RIPPLE_OUT_S);
+      const working = mood === 'thinking' || mood === 'acting';
+      if (working && !wasWorking) {
+        landed = 0;
+        untilDrop = 0;
+        leftInBurst = countBetween(BURST_DROPS);
+      }
+      wasWorking = working;
+      // Work that ended almost at once is still owed its second drop: one alone reads as a glitch.
+      const landing = working || (landed > 0 && landed < DROPS_AT_LEAST);
+      untilDrop = landing ? untilDrop - step : 0;
+      if (landing && untilDrop <= 0) {
+        landed += 1;
+        leftInBurst -= 1;
+        if (leftInBurst > 0) untilDrop = between(BURST_GAP_S);
+        else {
+          leftInBurst = countBetween(BURST_DROPS);
+          untilDrop = between(BURST_PAUSE_S);
+        }
+        const slot = nextSlot;
+        nextSlot = (nextSlot + 1) % DROP_POOL;
+        const cell = landingCell();
+        drops[slot]!.setAttribute('x', String(cell.i * PITCH + INSET));
+        drops[slot]!.setAttribute('y', String(cell.j * PITCH + INSET));
+        droplets.push({ ...cell, age: 0, slot });
+      }
+      const rings = droplets.map((d) => ({ i: d.i, j: d.j, radius: (d.age / RIPPLE_OUT_S) * RIPPLE_REACH }));
+      paint({ turn: waited * TURN_SPEED, roll, rings }, first ? 1 : 1 - Math.exp(-step / FADE_S), dimOf(mood));
+      first = false;
+      drops.forEach((cell, slot) => {
+        const d = droplets.find((x) => x.slot === slot);
+        cell.style.opacity = d ? Math.max(0, Math.min(1, 1 - (d.age - DROP_HOLD_S) / DROP_FADE_S)).toFixed(3) : '0';
+      });
+    };
+    frame = requestAnimationFrame(draw);
+  }
+
+  return {
+    setMood: (m) => {
+      mood = m;
+      if (still) paint({ turn: startAt * TURN_SPEED, roll: 0, rings: [] }, 1, dimOf(m));
+    },
+    stop: () => {
+      cancelAnimationFrame(frame);
+      svg.remove();
+    },
+  };
+}
