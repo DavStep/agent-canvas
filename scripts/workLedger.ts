@@ -2,7 +2,7 @@
 // checkout, shared by every worktree (git worktree list names the main checkout first), never
 // committed (.gitignore): it is about this machine's branches. The install check
 // (install-source.ts) reads it before every update, and an update refuses while anything is
-// still pending, or marked done but not on main yet. After an install, finished entries whose
+// pending with outstanding or unverifiable work, or marked done but not on main yet. After an install, finished entries whose
 // branch is all on main are cleared (`npm run work -- prune`, run by install-app.ts).
 //
 // One entry a line, `#` for comments:
@@ -25,7 +25,7 @@ export interface Ledger {
 export const HEADER = `# Work left on branches, for the update to check (scripts/workLedger.ts; see AGENTS.md "Work ledger").
 # One entry a line:  <branch> | pending | <what was done; what is left>
 #                    <branch> | done    | <what it holds>
-# An update refuses while any entry is pending, or done but not on main yet. Keep it with
+# An update checks pending branches for outstanding work and verifies done branches are on main. Keep it with
 # \`npm run work -- <branch> pending|done "<note>"\`, \`npm run work -- remove <branch>\`, or by hand.
 `;
 

@@ -1,5 +1,9 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { checkSource, overridesFrom, report, statusPaths, type SourceFacts } from './install-source.ts';
+import { checkSource, overridesFrom, readFacts, report, statusPaths, type SourceFacts } from './install-source.ts';
 
 const facts = (over: Partial<SourceFacts> = {}): SourceFacts => ({
   here: '/src/agent-canvas', mainCheckout: '/src/agent-canvas', branch: 'main', mainTime: 1000,
@@ -95,6 +99,42 @@ describe('install source check', () => {
     const allowed = checkSource(facts({ ledger, branches, allowPending: true }));
     expect(allowed.ok).toBe(true);
     expect(allowed.warnings).toHaveLength(3);
+  });
+
+  it('rechecks a pending reservation against its worktree and commits on every update', () => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'install-source-')));
+    const main = path.join(root, 'main');
+    const side = path.join(root, 'side checkout');
+    const git = (cwd: string, ...args: string[]) => execFileSync('/usr/bin/git', args, { cwd, stdio: 'pipe' });
+    const allowed = () => checkSource(readFacts(main, false)).ok;
+    try {
+      git(root, 'init', '-b', 'main', main);
+      git(main, 'config', 'user.name', 'Test');
+      git(main, 'config', 'user.email', 'test@example.invalid');
+      fs.writeFileSync(path.join(main, '.gitignore'), 'node_modules/\n/WORK.txt\n');
+      git(main, 'add', '.gitignore');
+      git(main, '-c', 'commit.gpgsign=false', 'commit', '-m', 'Initial');
+      git(main, 'worktree', 'add', '-b', 'feat/test', side);
+      fs.writeFileSync(path.join(main, 'WORK.txt'), 'feat/test | pending | reserved\n');
+      fs.symlinkSync(main, path.join(side, 'node_modules'));
+      expect(allowed()).toBe(true);
+
+      fs.writeFileSync(path.join(side, 'draft.ts'), 'export {};');
+      expect(allowed()).toBe(false);
+      git(side, 'add', 'draft.ts');
+      expect(allowed()).toBe(false);
+      git(side, '-c', 'commit.gpgsign=false', 'commit', '-m', 'Draft');
+      expect(allowed()).toBe(false);
+      git(main, 'merge', '--ff-only', 'feat/test');
+      expect(allowed()).toBe(true);
+
+      fs.appendFileSync(path.join(side, 'draft.ts'), '\n');
+      expect(allowed()).toBe(false);
+      fs.renameSync(side, path.join(root, 'unavailable'));
+      expect(allowed()).toBe(false);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('a done entry whose branch is gone counts as on main', () => {

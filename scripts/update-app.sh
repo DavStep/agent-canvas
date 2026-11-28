@@ -8,7 +8,7 @@
 #   newer than main, or while build inputs have uncommitted changes (a session still at work), and
 #   names what would be left out (scripts/install-source.ts). It also goes through WORK.txt, where
 #   agents note what they left on branches (scripts/workLedger.ts), and refuses while an entry is
-#   pending or marked done but not on main. `--allow-unmerged` / `--allow-dirty` / `--allow-pending`
+#   pending with outstanding or unverifiable work, or marked done but not on main. `--allow-unmerged` / `--allow-dirty` / `--allow-pending`
 #   build anyway.
 # - It builds while the app is still open, so a failed build changes nothing.
 # - It then says it is waiting (STATE, read by the app every second; electron/appUpdate.ts). The

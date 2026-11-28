@@ -7,6 +7,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { ledgerBlocks, readFacts } from './install-source.ts';
 import { ledgerPath, parseLedger, upsert, without, type WorkStatus } from './workLedger.ts';
 
 const git = (...args: string[]): string =>
@@ -23,12 +24,13 @@ function ahead(branch: string): number {
 
 const [cmd, ...rest] = process.argv.slice(2);
 if (cmd === undefined) {
-  const { entries, unreadable } = parseLedger(read());
+  const { branches, ledger: { entries, unreadable } } = readFacts(mainCheckout, false);
   if (entries.length === 0 && unreadable.length === 0) console.log(`${file}: nothing recorded.`);
   for (const e of entries) {
-    const n = ahead(e.branch);
-    const where = n > 0 ? `${n} commit${n === 1 ? '' : 's'} not in main` : 'all on main';
-    const blocks = e.status === 'pending' || n > 0;
+    const branch = branches.find(b => b.name === e.branch);
+    const n = branch?.ahead ?? 0;
+    const where = n > 0 ? `${n} commit${n === 1 ? '' : 's'} not in main` : 'no outstanding commits';
+    const blocks = ledgerBlocks(e.status, branch);
     console.log(`${blocks ? 'BLOCKS UPDATE' : 'ok           '}  ${e.branch} | ${e.status} | ${e.note}  (${where})`);
   }
   for (const u of unreadable) console.log(`BLOCKS UPDATE  line ${u.line} is not "<branch> | pending|done | <note>": ${u.text}`);

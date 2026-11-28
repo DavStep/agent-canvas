@@ -9,7 +9,7 @@
 // - build inputs with uncommitted changes: a session still at work, whose half-done edits would be
 //   built into the app (tests, docs and mockups don't count).
 // - WORK.txt in the main checkout (scripts/workLedger.ts), where agents note what they left on a
-//   branch: an entry still pending, one marked done whose branch still has commits main lacks, or a
+//   branch: pending work outside main or an unverifiable pending branch, one marked done whose branch still has commits main lacks, or a
 //   line that cannot be read. `--allow-pending` (or AC_ALLOW_PENDING=1) installs anyway, naming them.
 // Older unmerged branches are listed as a note. `--allow-unmerged` (or AC_ALLOW_UNMERGED=1)
 // installs anyway, still listing what is left out; `--allow-dirty` (or AC_ALLOW_DIRTY=1) builds the
@@ -36,6 +36,8 @@ export interface BranchFacts {
   ahead: number;
   /** Commit time (s) of the newest of those, or null when there are none. */
   newest: number | null;
+  /** True only after checking all registered worktrees for this pending branch. */
+  cleanPendingCheckout?: boolean;
 }
 
 export interface SourceFacts {
@@ -72,6 +74,11 @@ export interface SourceVerdict {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+export function ledgerBlocks(status: 'pending' | 'done', branch: BranchFacts | undefined): boolean {
+  if (status === 'done') return (branch?.ahead ?? 0) > 0;
+  return branch?.ahead !== 0 || !branch.cleanPendingCheckout;
+}
+
 export function checkSource(f: SourceFacts): SourceVerdict {
   const problems: string[] = [];
   const warnings: string[] = [];
@@ -100,9 +107,11 @@ export function checkSource(f: SourceFacts): SourceVerdict {
   }
   for (const e of f.ledger.entries) {
     const b = f.branches.find((x) => x.name === e.branch);
-    if (e.status === 'pending') {
+    if (e.status === 'pending' && !ledgerBlocks(e.status, b)) {
+      notes.push(`${LEDGER_FILE}: ${e.branch} is pending with no outstanding changes. Its note is kept.`);
+    } else if (e.status === 'pending') {
       unsafe(f.allowPending, ALLOW_PENDING_FLAG, `${LEDGER_FILE}: ${e.branch} is still pending: ${e.note} Finish it and land it on ${MAIN}, then mark it done (npm run work -- ${e.branch} done "…").`);
-    } else if (b && b.ahead > 0) {
+    } else if (b && ledgerBlocks(e.status, b)) {
       unsafe(f.allowPending, ALLOW_PENDING_FLAG, `${LEDGER_FILE}: ${e.branch} is marked done, but ${plural(b.ahead, 'commit')} on it ${b.ahead === 1 ? 'is' : 'are'} not in ${MAIN}: merge it first.`);
     } else {
       notes.push(`${LEDGER_FILE}: ${e.branch} is done and on ${MAIN}.`);
@@ -132,20 +141,43 @@ export function statusPaths(z: string): string[] {
 
 export function readFacts(cwd: string, allow: boolean, allowDirty = false, allowPending = false): SourceFacts {
   const here = git(cwd, 'rev-parse', '--show-toplevel');
-  const mainCheckout = /^worktree (.+)$/m.exec(git(cwd, 'worktree', 'list', '--porcelain'))?.[1] ?? here;
+  const worktrees = execFileSync('/usr/bin/git', ['worktree', 'list', '--porcelain', '-z'], { cwd, encoding: 'utf8' })
+    .split('\0\0').filter(Boolean).map(record => {
+      const fields = record.split('\0');
+      return {
+        dir: fields[0]!.slice('worktree '.length),
+        branch: fields.find(field => field.startsWith('branch refs/heads/'))?.slice('branch refs/heads/'.length),
+      };
+    });
+  const mainCheckout = worktrees[0]!.dir;
+  const ledger = readLedger(mainCheckout);
   const branch = git(cwd, 'rev-parse', '--abbrev-ref', 'HEAD');
   const mainTime = Number(git(cwd, 'log', '-1', '--format=%ct', MAIN));
   const names = git(cwd, 'for-each-ref', 'refs/heads', '--format=%(refname:short)').split('\n').filter(Boolean);
   const branches = names.filter((n) => n !== MAIN).map((name): BranchFacts => {
     const ahead = Number(git(cwd, 'rev-list', '--count', `${MAIN}..${name}`));
     const newest = ahead > 0 ? Number(git(cwd, 'log', '-1', '--format=%ct', `${MAIN}..${name}`)) : null;
-    return { name, ahead, newest };
+    const facts: BranchFacts = { name, ahead, newest };
+    if (ahead === 0 && ledger.entries.some(entry => entry.branch === name && entry.status === 'pending')) {
+      const checkouts = worktrees.filter(w => w.branch === name);
+      try {
+        // Linked dependency directories in side worktrees can appear as untracked symlinks.
+        facts.cleanPendingCheckout = checkouts.length > 0 && checkouts.every(w => {
+          if (git(w.dir, 'symbolic-ref', 'HEAD') !== `refs/heads/${name}`) return false;
+          const status = execFileSync('/usr/bin/git', ['status', '--porcelain=v1', '-z', '--untracked-files=all'],
+            { cwd: w.dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+          return status.split('\0').every(entry =>
+            !entry || (entry.startsWith('?? ') && path.basename(entry.slice(3)) === 'node_modules'));
+        });
+      } catch { /* An inaccessible checkout cannot establish that the pending work is on main. */ }
+    }
+    return facts;
   });
   let ignored: string[] = [];
   try { ignored = git(cwd, 'config', '--get-all', IGNORE_KEY).split('\n').filter(Boolean); } catch { /* none set */ }
   const dirty = statusPaths(execFileSync('/usr/bin/git', ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...INPUTS],
     { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
-  return { here, mainCheckout, branch, mainTime, branches, ignored, dirty, ledger: readLedger(mainCheckout), allow, allowDirty, allowPending };
+  return { here, mainCheckout, branch, mainTime, branches, ignored, dirty, ledger, allow, allowDirty, allowPending };
 }
 
 /** Prints the verdict; returns the exit code. */
