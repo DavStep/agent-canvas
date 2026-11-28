@@ -1,4 +1,4 @@
-// The page: top bar, briefing and canvas; opening a card opens its chat in a panel docked right
+// The page: top bar (one row) and canvas; opening a card opens its chat in a panel docked right
 // of the canvas, which narrows and stays in use. The panel's Full screen gives the chat the whole
 // window; the canvas stays mounted (hidden) under it, so going back finds the same pan and zoom.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -20,7 +20,6 @@ import { GRID } from './canvas/snap.ts';
 import { undoOps, type ZoneMove } from './canvas/tidyZones.ts';
 import { usePanZoom } from './canvas/usePanZoom.ts';
 import { usePreviewZoom } from './canvas/previewZoom.ts';
-import { Briefing } from './components/Briefing.tsx';
 import { Canvas, zonesWithCards, type ViewRequest } from './components/Canvas.tsx';
 import { useCardSlots, type CardTidy } from './canvas/useCardSlots.ts';
 import { TopBar } from './components/TopBar.tsx';
@@ -629,10 +628,10 @@ export function App() {
         <TopBar
           projectIds={projectIds}
           active={!full}
-          total={sessions?.length ?? null}
-          working={sessions?.filter((s) => s.state === 'working').length ?? 0}
-          waiting={waiting}
+          sessions={sessions}
           connected={connected}
+          // Opening one is the canvas agent's open_session: the chat, and the view travelling to its card.
+          onOpenWaiting={(id, trigger, keyboard) => { selectFromCanvas(id, trigger, keyboard); setRequest({ kind: 'card', id, focus: false }); }}
           groups={groups}
           onJump={(id) => { go(id); setRequest({ kind: 'card', id }); }}
           onSearchHits={setSearchHits}
@@ -666,10 +665,6 @@ export function App() {
           limit={activeLimit(agent ? [...(sessions ?? []), agent] : sessions ?? [], Math.max(now, Date.now()))}
           now={Math.max(now, Date.now())}
         />
-        {/* A session that needs the owner shows here; its card stays where it is. Opening it is
-            the canvas agent's open_session: the chat, and the view travelling to the card. */}
-        <Briefing sessions={sessions} now={now} connected={connected}
-          onSelect={(id, trigger, keyboard) => { selectFromCanvas(id, trigger, keyboard); setRequest({ kind: 'card', id, focus: false }); }} />
         <div className="canvas-area" ref={area}>
           <Lingering ms={PANEL_EXIT_MS}>
             {explorerZone && explorerRoot && <Explorer key={explorerRoot} zone={explorerZone} root={explorerRoot} onClose={closeExplorer}

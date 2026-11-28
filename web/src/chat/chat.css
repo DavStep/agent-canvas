@@ -559,7 +559,7 @@ dialog.img-viewer::backdrop { background: oklch(0 0 0 / 78%); }
 /* One surface like the canvas next to it: the header, then the conversation and its composer. */
 /* Its width is the column's when fully open (app.css), stated here so it holds while the column
    opens and closes around it: the conversation is laid out once, not on every frame. */
-.chat-screen.is-panel { position: relative; grid-column: 2; grid-row: 3; min-width: 0; min-height: 0; margin: 0 8px 8px 0;
+.chat-screen.is-panel { position: relative; grid-column: 2; grid-row: 2; min-width: 0; min-height: 0; margin: 0 8px 8px 0;
   width: clamp(380px, var(--panel-w), 100vw - 344px);
   display: flex; flex-direction: column;
   background: var(--background); border: 1px solid var(--card-border); border-radius: var(--radius-card); box-shadow: var(--card-shadow); }
@@ -640,7 +640,7 @@ dialog.img-viewer::backdrop { background: oklch(0 0 0 / 78%); }
 
 /* The workspace and its dock share the space beside the conversation. A tile instead lives
    inside the workspace and follows its camera. */
-.canvas-area { grid-column: 1; grid-row: 3; display: flex; position: relative; min-width: 0; min-height: 0; gap: 8px; margin: 0 8px 8px; }
+.canvas-area { grid-column: 1; grid-row: 2; display: flex; position: relative; min-width: 0; min-height: 0; gap: 8px; margin: 0 8px 8px; }
 .app .canvas-area > .workspace { flex: 1; min-width: 0; margin: 0; }
 .is-panel .preview-slot { display: none; }
 .is-full .preview-slot { grid-column: 3; grid-row: 2; min-width: 0; min-height: 0; }

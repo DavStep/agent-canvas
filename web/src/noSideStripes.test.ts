@@ -30,7 +30,6 @@ const RULE =
 
 /** file (repo-relative) + a substring of the selector: why this one is not an accent. */
 const ALLOWED: { file: string; selector: string; why: string }[] = [
-  { file: 'web/src/app.css', selector: '.counts', why: 'a 1px neutral separator between the title and the counts in the top bar' },
   { file: 'mockups/nightdesk.html', selector: '.counts', why: 'the same top-bar separator in the mockup' },
   { file: 'mockups/nightdesk-v2.html', selector: '.counts', why: 'the same top-bar separator in the mockup' },
   { file: 'mockups/nightdesk.html', selector: '.panel', why: 'a 1px neutral line between the canvas and the side panel' },
@@ -39,7 +38,6 @@ const ALLOWED: { file: string; selector: string; why: string }[] = [
   { file: 'mockups/ledger.html', selector: '.ctrl span', why: '1px lines between segmented top-bar controls' },
   { file: 'mockups/ledger.html', selector: '.brand', why: 'a 1px line between top-bar segments' },
   { file: 'mockups/ledger.html', selector: '.needs-head', why: 'a 1px line between top-bar segments' },
-  { file: 'web/src/app.css', selector: '.brief h2', why: 'a 1px neutral separator between the briefing title and its items' },
   { file: 'web/src/chat/chat.css', selector: '.cs-resize', why: 'the column resize grip: neutral on hover and drag, the focus ring colour on keyboard focus' },
   { file: 'web/src/chat/chat.css', selector: '.panel-edge', why: 'the docked panel resize grip' },
   { file: 'web/src/chat/chat.css', selector: '.pv-size', why: 'the preview resize grip' },

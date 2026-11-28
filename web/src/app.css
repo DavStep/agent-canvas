@@ -13,7 +13,7 @@
    which is what slides it in from the edge; clip, not hidden, so nothing focused in it can ever
    scroll the page sideways. */
 .app {
-  display: grid; grid-template-rows: 44px 64px minmax(0, 1fr);
+  display: grid; grid-template-rows: 44px minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr) calc(var(--panel-open) * (clamp(380px, var(--panel-w), 100% - 344px) + 8px));
   /* No floor of its own: the window's minimum is in screen points, and a page zoomed in (⌘+) has
      fewer CSS pixels than that, so a fixed min-width here pushed the right side out of the window. */
@@ -31,14 +31,64 @@
    traffic lights and drags the window everywhere but its controls. */
 .desktop .topbar { padding-left: 88px; -webkit-app-region: drag; user-select: none; }
 .desktop .topbar .tools { -webkit-app-region: no-drag; }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
-.sp.mark { display: block; }
-.sp.mark .b, .sp.mark .s, .sp.mark .h { fill: var(--foreground); }
-.sp.mark .e { fill: var(--sidebar); }
-.counts { display: flex; align-items: center; gap: 8px; padding-left: 16px; border-left: 1px solid var(--border); height: 16px; font-size: 12px; line-height: 16px; color: var(--muted); white-space: nowrap; }
+.counts { display: flex; align-items: center; gap: 8px; height: 16px; font-size: 12px; line-height: 16px; color: var(--muted); white-space: nowrap; }
 .counts .sep { color: var(--chart-quiet); }
-.counts .wait { display: inline-flex; align-items: center; gap: 6px; color: var(--foreground); font-weight: 500; }
-.counts .wait i { width: 7px; height: 7px; border-radius: 50%; background: var(--orb-warning); }
+/* The app's mark is the agent's planet, no name beside it (its label carries it). The ball is
+   drawn 26px across in a 26px box; its rings reach about 25px from its centre and take no clicks,
+   so the box keeps a little room either side for them. Its ink takes what waits: amber when
+   something needs the owner, green when all of it is done, the plain ink otherwise. */
+.brand { flex: none; position: relative; display: block; width: 26px; height: 26px; margin: 0 8px 0 6px; }
+.brand-planet { position: absolute; inset: 0; }
+.brand[data-state="needs"] { --orb-ink: color-mix(in oklch, var(--orb-warning) 78%, var(--foreground)); }
+.brand[data-state="look"] { --orb-ink: color-mix(in oklch, var(--status-look) 70%, var(--foreground)); --orb-ring-ink: var(--status-look); }
+.brand[data-state="done"] { --orb-ink: color-mix(in oklch, var(--live) 70%, var(--foreground)); }
+/* What waits on the owner, beside the counts: a chip that opens the list (NeedsYou.tsx). Amber
+   with a dot when anything needs them, green with a tick when all of it is finished work, and a
+   quiet "✓ all clear" with no dot when nothing waits. */
+.needs-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 7px 0 8px; border: 1px solid transparent; border-radius: 999px;
+  background: transparent; color: var(--muted); font: 500 12px/16px var(--font-sans); white-space: nowrap; -webkit-app-region: no-drag; anchor-name: --needs-chip; }
+button.needs-chip { cursor: pointer; }
+.needs-chip.is-needs { border-color: var(--needs-edge); background: var(--needs-fill); color: var(--foreground); }
+.needs-chip.is-needs:hover, .needs-chip.is-needs:popover-open, .needs-chip.is-needs[aria-expanded="true"] { border-color: var(--orb-warning); }
+.needs-chip.is-done { border-color: var(--done-edge); background: var(--done-fill); color: var(--done-ink); }
+.needs-chip.is-done:hover, .needs-chip.is-done[aria-expanded="true"] { border-color: var(--live); }
+.needs-chip:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.needs-chip.is-clear { padding-left: 2px; font-weight: 400; }
+.needs-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--orb-warning); }
+.needs-tick { flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.needs-chip.is-done .needs-tick, .needs-done-line .needs-tick { color: var(--live); }
+.needs-caret { flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
+/* The list it opens, under the chip: one row per waiting session, its creature, its name, why it
+   waits and for how long; requests first, finished work behind the "✓ N done" line. */
+.needs-menu { position: fixed; position-anchor: --needs-chip; inset: auto; top: calc(anchor(bottom) + 6px); left: anchor(left); margin: 0;
+  width: 360px; max-width: calc(100vw - 24px); max-height: min(70vh, 560px); overflow: auto; padding: 6px;
+  background: var(--panel); color: var(--foreground); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--card-shadow); -webkit-app-region: no-drag; }
+.needs-menu h2 { margin: 0; padding: 6px 8px 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.needs-menu ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.needs-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: inherit; text-align: left; }
+.needs-row:hover { background: var(--needs-fill); }
+.needs-row.is-done:hover { background: var(--done-fill); }
+.needs-row.is-interrupted:hover { background: var(--interrupt-fill); }
+.needs-row:focus-visible, .needs-done-line:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.needs-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px;
+  color: var(--orb-warning); background: color-mix(in oklch, var(--orb-warning) 8%, var(--panel)); }
+.needs-row.is-done .needs-icon { color: var(--live); background: color-mix(in oklch, var(--live) 8%, var(--panel)); }
+.needs-row.is-interrupted .needs-icon { color: var(--interrupt-ink); background: color-mix(in oklch, var(--interrupt-ink) 8%, var(--panel)); }
+.needs-lines { flex: 1; display: grid; min-width: 0; gap: 2px; }
+.needs-lines strong, .needs-detail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.needs-lines strong { font: 550 12px/16px var(--font-sans); color: var(--foreground); }
+.needs-lines > span { display: flex; align-items: baseline; min-width: 0; gap: 7px; font: 400 11px/14px var(--font-sans); }
+.needs-lines b { flex: none; font-weight: 500; color: var(--needs-ink); }
+.needs-row.is-done .needs-lines b { color: var(--done-ink); }
+.needs-row.is-interrupted .needs-lines b { color: var(--interrupt-ink); }
+.needs-row.is-ready-continue .needs-lines b { color: var(--ready-ink); }
+.needs-detail, .needs-row small { color: var(--muted); }
+.needs-detail::before { content: '·'; margin-right: 7px; }
+.needs-row small { flex: none; font: 400 11px/16px var(--font-mono); }
+.needs-done-line { display: flex; align-items: center; gap: 6px; width: 100%; margin-top: 4px; padding: 8px; border: 0; border-top: 1px solid var(--border); border-radius: 0 0 8px 8px;
+  background: transparent; color: var(--done-ink); font: 500 12px/16px var(--font-sans); text-align: left; }
+.needs-done-line:hover { background: var(--row-hover); }
+.needs-done-line[aria-expanded="true"] .needs-caret { rotate: 180deg; }
 /* Addition: the reader is unreachable. A hollow dot, so it reads apart from the amber "need you". */
 .conn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--foreground); white-space: nowrap; }
 .conn i { width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--muted); }
@@ -86,7 +136,6 @@
 /* A narrow page (a small window, or one zoomed in, which has fewer CSS pixels than the window has
    points): the counts give way first, then the search box, and the key hints go, so every control
    stays inside the window. */
-.brand { flex: none; }
 .counts { min-width: 0; overflow: hidden; flex-shrink: 1000; }
 .tools { min-width: 0; }
 .tools > :not(.jump) { flex: none; }
@@ -94,7 +143,7 @@
 @media (max-width: 1180px) {
   .topbar { gap: 10px; }
   .topbar .jump { width: 160px; }
-  /* "Update" alone, so the "need you" count keeps its words. */
+  /* "Update" alone, so the "need you" chip keeps its words. */
   .update-app .update-more { display: none; }
 }
 @media (max-width: 1000px) { .topbar .tool kbd, .topbar .jump kbd { display: none; } }
@@ -200,56 +249,8 @@
 }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 6px); } }
 
-/* Waiting requests */
-.brief { grid-column: 1 / -1; align-self: start; height: 56px; margin: 0 8px; padding: 4px;
-  display: flex; align-items: stretch; min-width: 0; border: 1px solid var(--border);
-  border-radius: var(--radius-card); background: var(--surface); }
-.brief h2 { flex: none; display: flex; align-items: center; gap: 8px; margin: 4px 0; padding: 0 16px 0 8px;
-  border-right: 1px solid var(--border); font-size: 13px; font-weight: 600; }
-.brief h2 span { padding: 1px 5px; border-radius: 4px; color: var(--orb-warning);
-  background: color-mix(in oklch, var(--orb-warning) 10%, transparent); font: 500 11px/16px var(--font-mono); }
-/* The strip's globe: its ball is drawn 22px across inside the 28px box, so its rings, which reach
-   about 21px from its centre, stay within the heading's padding and gap and the strip keeps its width. */
-.orb { flex: none; position: relative; display: block; width: 28px; height: 28px; }
-.orb-planet { position: absolute; inset: 3px; }
-.orb .spark { position: absolute; top: 1px; right: 1px; width: 6px; height: 6px; border-radius: 50%;
-  background: var(--orb-warning); box-shadow: 0 0 0 1.5px var(--surface); }
-.brief-requests { flex: 1; display: flex; min-width: 0; gap: 4px; margin-left: 4px; }
-.brief-tag { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 10px; text-align: left;
-  border: 1px solid transparent; border-radius: 8px; padding: 2px 12px; background: var(--panel); }
-.brief-tag:hover, .brief-tag:focus-visible { border-color: var(--needs-edge); background: var(--needs-fill); }
-.brief-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px;
-  color: var(--orb-warning); background: color-mix(in oklch, var(--orb-warning) 8%, var(--panel)); }
-.brief-icon svg { width: 16px; height: 16px; }
-.brief-tag.is-done:hover, .brief-tag.is-done:focus-visible { border-color: var(--done-edge); background: var(--done-fill); }
-.brief-tag.is-done .brief-icon { color: var(--live); background: color-mix(in oklch, var(--live) 8%, var(--panel)); }
-.brief-tag.is-done .brief-lines b { color: var(--done-ink); }
-.brief h2 .brief-done { color: var(--live); background: color-mix(in oklch, var(--live) 10%, transparent); }
-/* Only finished work, nothing to check: the heading reads "Done" in the done colour, with no spark. */
-.brief h2.is-done { color: var(--done-ink); }
-/* Something to look at: the same, in purple. */
-.brief-tag.is-look:hover, .brief-tag.is-look:focus-visible { border-color: var(--look-edge); background: var(--look-fill); }
-.brief-tag.is-look .brief-icon { color: var(--status-look); background: color-mix(in oklch, var(--status-look) 9%, var(--panel)); }
-.brief-tag.is-look .brief-lines b { color: var(--look-ink); }
-.brief h2 .brief-look { color: var(--look-ink); background: color-mix(in oklch, var(--status-look) 12%, transparent); }
-.brief h2.is-look { color: var(--look-ink); }
-.orb[data-state="look"] { --orb-ink: color-mix(in oklch, var(--status-look) 70%, var(--foreground)); --orb-ring-ink: var(--status-look); }
-.brief-lines { flex: 1; display: grid; min-width: 0; gap: 2px; }
-.brief-lines strong, .brief-detail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.brief-lines strong { font: 550 12px/16px var(--font-sans); color: var(--foreground); }
-.brief-lines > span { display: flex; align-items: baseline; min-width: 0; gap: 7px; font: 400 11px/14px var(--font-sans); }
-.brief-lines b { flex: none; font-weight: 500; color: var(--needs-ink); }
-.brief-detail, .brief-tag small, .brief-empty, .brief-pages { color: var(--muted); }
-.brief-detail::before { content: '·'; margin-right: 7px; }
-.brief-tag small, .brief-pages span { font: 400 11px/16px var(--font-mono); }
-.brief-pages { display: flex; align-items: center; gap: 3px; padding-left: 6px; }
-.brief-pages button { width: 26px; height: 28px; border: 0; border-radius: 6px; background: transparent; font-size: 18px; }
-.brief-pages button:enabled:hover { background: var(--panel); color: var(--foreground); }
-.brief-pages button:disabled { opacity: .3; }
-.brief-empty { align-self: center; padding: 0 16px; font-size: 12px; }
-
 /* ---------- workspace canvas ---------- */
-.workspace { anchor-name: --canvas-workspace; grid-column: 1; grid-row: 3; position: relative; overflow: hidden; margin: 0 0 8px 8px; user-select: none; touch-action: none; overscroll-behavior: none;
+.workspace { anchor-name: --canvas-workspace; grid-column: 1; grid-row: 2; position: relative; overflow: hidden; margin: 0 0 8px 8px; user-select: none; touch-action: none; overscroll-behavior: none;
   background-color: var(--background); border: 1px solid var(--card-border); border-radius: var(--radius-card); }
 .workspace-grid { position: absolute; inset: 0 -40px -40px 0; pointer-events: none; will-change: transform; transform-origin: 0 0;
   background-image: radial-gradient(circle at 1px 1px, var(--grid-dot) 1px, transparent 1.4px); background-size: 20px 20px; }
@@ -389,15 +390,11 @@
 .is-interrupted .run-step.is-current .card-icon { color: var(--interrupt-ink); }
 .alert-dot { flex: none; display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 50%;
   background: var(--interrupt-ink); color: var(--background); font: 700 10px/1 var(--font-sans); font-style: normal; }
-.brief-tag.is-interrupted:hover, .brief-tag.is-interrupted:focus-visible { border-color: var(--interrupt-edge); background: var(--interrupt-fill); }
-.brief-tag.is-interrupted .brief-icon { color: var(--interrupt-ink); background: color-mix(in oklch, var(--interrupt-ink) 8%, var(--panel)); }
-.brief-tag.is-interrupted .brief-lines b { color: var(--interrupt-ink); }
 /* Ready to continue: the limit that cut it off has reset. Green and calm, a dot and the words. */
 .card.is-ready-continue { border-color: var(--ready-edge); background: var(--ready-fill); }
 .card.is-ready-continue:hover { border-color: var(--ready-ink); }
 .request-state.is-ready-continue { color: var(--ready-ink); }
 .ready-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ready-ink); }
-.brief-tag.is-ready-continue .brief-lines b { color: var(--ready-ink); }
 
 /* Idle: compact, recessed, quiet. Unknown cards share the idle density. */
 .card.is-idle { padding: 10px 12px; background: var(--idle-fill); border-color: color-mix(in oklch, var(--card-border) 80%, transparent); box-shadow: none; }
@@ -461,7 +458,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .bob, .blink, .live::after { animation: none; }
-  .card, .jump, .brief-tag, .board, .zone { transition: none; }
+  .card, .jump, .board, .zone { transition: none; }
 }
 
 .working-count { background: transparent; border: 0; padding: 0; color: inherit; font: inherit; -webkit-app-region: no-drag; }

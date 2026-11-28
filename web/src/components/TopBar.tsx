@@ -1,10 +1,13 @@
-// The slim top bar: name, counts, link state, the jump box, the zones menu and the view controls.
+// The top bar, one row: the planet (the app's mark), the counts and what waits on the owner, link
+// state, the jump box, the zones menu and the view controls.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
 import type { PanZoom } from '../canvas/usePanZoom.ts';
 import type { AccountsView } from '../../../shared/account.ts';
 import type { ZoneLayout } from '../../../shared/types.ts';
 import { Avatar } from '../profile/ProfilePage.tsx';
-import { MARK_DOTS } from './dots.ts';
+import { IdleGlobe } from '../agent/IdleGlobe.tsx';
+import { NeedsChip, waitingState } from './NeedsYou.tsx';
+import type { SessionView } from '../../../shared/types.ts';
 import { JumpBox, type SearchHits, type ZoneGroup } from './JumpBox.tsx';
 import type { BoardItem } from '../../../shared/boardItems.ts';
 import type { NoteItem } from '../../../shared/boardNotes.ts';
@@ -23,10 +26,11 @@ export interface TopBarProps {
   onCentreItem?(id: string): void;
   /** False while a chat covers the canvas. */
   active?: boolean;
-  total: number | null;
-  working: number;
-  waiting: number;
+  /** Every session, null until the reader answers: the counts and the "need you" chip read them. */
+  sessions: readonly SessionView[] | null;
   connected: boolean;
+  /** Opens a waiting session's chat from the chip's list; focus returns to `trigger` on close. */
+  onOpenWaiting(id: string, trigger: HTMLElement, keyboard: boolean): void;
   /** Zones on the canvas with their cards in canvas order, for the search box. */
   groups: ZoneGroup[];
   onJump(id: string): void;
@@ -66,11 +70,15 @@ export interface TopBarProps {
   onCancel?(): void;
 }
 
-function Mark() {
+/** The app's mark: the canvas agent's planet, ringed (agent/IdleGlobe.tsx), tinted by what waits
+    (amber when something needs the owner, green when all of it is done) and turning faster while
+    sessions work. The name lives in its label, not beside it. */
+function Planet({ state, working }: { state: 'needs' | 'done' | null; working: boolean }) {
+  const kind = state ?? (working ? 'working' : 'idle');
   return (
-    <svg className="sp is-done mark" width="23" height="20" viewBox="0 0 23 20" shapeRendering="crispEdges" aria-hidden="true">
-      {MARK_DOTS.map(([cls, x, y]) => <rect key={`${x},${y}`} className={cls} x={x} y={y} width="2" height="2" />)}
-    </svg>
+    <span className="brand" role="img" aria-label="Agent canvas" title="Agent canvas" data-state={kind} data-testid="brand-planet">
+      <span className="brand-planet"><IdleGlobe kind={kind} /></span>
+    </span>
   );
 }
 
@@ -331,10 +339,13 @@ function ZoomButton({ view, onReset }: { view: PanZoom; onReset(): void }) {
 }
 
 export function TopBar(props: TopBarProps) {
-  const { total, working, waiting, connected } = props;
+  const { sessions, connected } = props;
+  const total = sessions?.length ?? null;
+  const working = sessions?.filter((s) => s.state === 'working').length ?? 0;
+  const state = sessions && connected ? waitingState(sessions) : null;
   return (
     <header className="topbar">
-      <div className="brand"><Mark />Agent canvas</div>
+      <Planet state={state} working={working > 0} />
       {total !== null && (
         <div className="counts">
           <span>{total} {total === 1 ? 'session' : 'sessions'}</span>
@@ -348,12 +359,9 @@ export function TopBar(props: TopBarProps) {
               </button>)}
             {!working && <p>No running sessions</p>}
           </aside>
-          {waiting > 0 && <>
-            <span className="sep">·</span>
-            <span className="wait" key={waiting}><i />{waiting} {waiting === 1 ? 'needs' : 'need'} you</span>
-          </>}
         </div>
       )}
+      {sessions && connected && <NeedsChip sessions={sessions} now={props.now ?? Date.now()} onOpen={props.onOpenWaiting} />}
       {props.limit && (
         // Opens the session it holds, the soonest to reset first.
         <button type="button" className="limit-note" data-testid="limit-note" onClick={() => props.onJump(props.limit!.firstId)}

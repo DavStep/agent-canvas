@@ -31,6 +31,18 @@ async function closeApp(app: ElectronApplication): Promise<void> {
   try { await closed; } finally { clearTimeout(deadline); }
 }
 
+/** The top bar's "need you" list, opened from its chip; with `done`, its "✓ N done" rows shown too. */
+async function waitingList(page: Page, done = false) {
+  const menu = page.getByTestId('needs-menu');
+  if (!(await menu.evaluate((el) => el.matches(':popover-open')))) await page.getByTestId('needs-chip').click();
+  await expect(menu).toBeVisible();
+  const line = menu.locator('.needs-done-line');
+  if (done && (await line.count()) > 0 && (await line.getAttribute('aria-expanded')) === 'false') await line.click();
+  return menu;
+}
+/** The chip's name says what waits: "1 needs you, 1 done: show what waits". */
+const chipSays = (page: Page) => page.getByTestId('needs-chip').getAttribute('aria-label');
+
 test('demo canvas renders', async () => {
   const app = await launch();
   try {
@@ -46,7 +58,9 @@ test('demo canvas renders', async () => {
 
     await expect(page.locator('.zone')).toHaveCount(4);
     await expect(page.locator('article.card')).toHaveCount(11);
-    await expect(page.locator('.topbar .brand')).toHaveText('Agent canvas');
+    // The mark is the agent's planet; the app's name is its label, not words beside it.
+    await expect(page.getByRole('img', { name: 'Agent canvas' })).toBeVisible();
+    await expect(page.locator('.topbar .brand')).toHaveText('');
     await expect(page).toHaveTitle(/Agent canvas$/);
     // The page runs sandboxed, with the bridge and nothing else from Node.
     expect(await page.evaluate(() => typeof (window as { require?: unknown }).require)).toBe('undefined');
@@ -66,10 +80,9 @@ test('activity log reopens a cleared Done and an approval request', async () => 
   try {
     const page = await app.firstWindow();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
-    const queue = page.getByRole('region', { name: 'Needs you' });
-    await queue.getByRole('button', { name: /Done/ }).click();
+    await (await waitingList(page, true)).getByRole('button', { name: /Done/ }).click();
     await page.locator('.workspace').click({ position: { x: 4, y: 4 } });
-    await expect(queue.getByRole('button', { name: /Done/ })).toHaveCount(0);
+    await expect.poll(() => chipSays(page)).not.toMatch(/done/);
     await page.getByRole('button', { name: 'Close chat' }).click();
     await page.reload();
 
@@ -1593,28 +1606,43 @@ test('waiting requests stay reachable by keyboard at minimum window width', asyn
   try {
     const page = await app.firstWindow();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
-    const queue = page.getByRole('region', { name: 'Needs you' });
-    const titles = queue.locator('.brief-tag strong');
-    await expect(titles).toHaveCount(2);
-    await expect.poll(() => queue.locator('.brief-detail').evaluateAll((els) =>
-      els.every((el) => el.scrollWidth <= el.clientWidth))).toBe(true);
-    await queue.screenshot({ path: 'e2e/shots/queue-1100.png', scale: 'css' });
-    const initial = await titles.allTextContents();
-    const next = queue.getByRole('button', { name: 'Next requests' });
-    await next.focus();
+    // One row: no strip under the top bar, and the chip and every control fit the window.
+    await expect(page.locator('.brief')).toHaveCount(0);
+    const chip = page.getByTestId('needs-chip');
+    await expect(chip).toHaveText(/need/);
+    const bar = (await page.locator('.topbar').boundingBox())!;
+    expect(await page.locator('.topbar').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(bar.height).toBe(44);
+    expect((await page.locator('.workspace').boundingBox())!.y).toBeLessThan(bar.y + bar.height + 1);
+    // The chip opens its list by keyboard; focus lands on the first row and arrows walk the rows.
+    await chip.focus();
     await page.keyboard.press('Enter');
-    await expect(titles.first()).not.toHaveText(initial[0]!);
-    await queue.getByRole('button', { name: 'Previous requests' }).click();
-    expect(await titles.allTextContents()).toEqual(initial);
-    await queue.locator('.brief-tag').first().focus();
+    const menu = page.getByTestId('needs-menu');
+    await expect(menu).toBeVisible();
+    const rows = menu.locator('.needs-row');
+    expect(await rows.count()).toBeGreaterThan(1);
+    await expect(rows.first()).toBeFocused();
+    await expect.poll(() => menu.evaluate((el) => { const r = el.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight; })).toBe(true);
+    await settled(page);
+    await page.screenshot({ path: 'e2e/shots/queue-1100.png', scale: 'css' });
+    await page.keyboard.press('ArrowDown');
+    await expect(rows.nth(1)).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(rows.first()).toBeFocused();
+    const first = await rows.first().locator('strong').textContent();
     await page.keyboard.press('Enter');
     const heading = page.locator('.cs-heading h1');
-    await expect(heading).toHaveText(initial[0]!);
+    await expect(heading).toHaveText(first!);
     await expect(heading).toBeFocused();
+    await expect(menu).toBeHidden();
     await page.keyboard.press('Escape');
-    await expect(queue.locator('.brief-tag').first()).toBeFocused();
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900));
-    await expect(titles).toHaveCount(3);
+    await expect(chip).toBeFocused();
+    // Esc closes the list and gives focus back to the chip.
+    await page.keyboard.press('Enter');
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(chip).toBeFocused();
   } finally {
     await closeApp(app);
   }
@@ -1627,9 +1655,9 @@ test('narrow keyboard approval shows the full command and restores canvas focus'
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
     await page.evaluate(() => localStorage.setItem('agent-canvas:panel-width', '380'));
     await page.reload();
-    const queue = page.getByRole('region', { name: 'Needs you' });
-    const opener = queue.getByRole('button', { name: /Approval requested/ });
+    const opener = page.getByTestId('needs-chip');
     await opener.press('Enter');
+    await (await waitingList(page)).getByRole('button', { name: /Approval requested/ }).press('Enter');
     const panel = page.locator('.chat-screen');
     const heading = panel.locator('h1');
     const ask = panel.getByRole('group', { name: 'Permission request' });
@@ -1645,16 +1673,15 @@ test('narrow keyboard approval shows the full command and restores canvas focus'
     await panel.getByRole('button', { name: 'Close chat' }).click();
     await expect(opener).toBeFocused();
 
-    // The finished reply keeps its "Done" while its chat is open; leaving clears it from the strip,
+    // The finished reply keeps its "Done" while its chat is open; leaving clears it from the list,
     // so Close returns to its card.
-    const reply = queue.getByRole('button', { name: /Done/ });
     const card = page.locator('[data-card-id="demo-purchases"]');
-    await reply.press('Enter');
+    await (await waitingList(page, true)).getByRole('button', { name: /Done/ }).press('Enter');
     await expect(heading).toBeFocused();
-    await expect(reply).toHaveCount(1);
+    await expect.poll(() => chipSays(page)).toMatch(/1 done/);
     await page.keyboard.press('Escape');
     await expect(card).toBeFocused();
-    await expect(reply).toHaveCount(0);
+    await expect.poll(() => chipSays(page)).not.toMatch(/done/);
     // Opened from its card, Close returns to the card.
     await card.focus();
     await card.press('Enter');
@@ -1697,15 +1724,17 @@ test('request queue opens the right chat, nothing floats over the canvas, and a 
         return r.left >= box.left - 0.5 && r.right <= box.right + 0.5;
       })))).toBe(true);
 
-    const queue = page.getByRole('region', { name: 'Needs you' });
-    await expect(queue.getByRole('button')).toHaveCount(2);
+    expect(await chipSays(page)).toBe('1 needs you, 1 done: show what waits');
+    const queue = await waitingList(page, true);
+    await expect(queue.locator('.needs-row')).toHaveCount(2);
+    await page.screenshot({ path: 'e2e/shots/needs-menu.png', clip: { x: 0, y: 0, width: 720, height: 320 } });
     await queue.getByRole('button', { name: /Approval requested/ }).click();
     const screen = page.locator('.chat-screen');
     await expect(screen.locator('.cs-heading h1')).toHaveText('Enable account deletion approvals on Hostly');
     await screen.getByRole('button', { name: 'Close chat' }).click();
 
     // A finished reply is Done: green, with a check, not the amber of a request.
-    const reply = queue.getByRole('button', { name: /Done/ });
+    const reply = (await waitingList(page, true)).getByRole('button', { name: /Done/ });
     await expect(reply).toHaveCount(1);
     await expect(card('demo-purchases')).toHaveClass(/\bis-done\b/);
     await expect(card('demo-purchases')).not.toHaveClass(/\bis-needs\b/);
@@ -1719,7 +1748,7 @@ test('request queue opens the right chat, nothing floats over the canvas, and a 
     await expect(screen.locator('.cs-heading h1')).toHaveText('Purchases unavailable in production');
     await expect(screen.getByRole('button', { name: 'Mark seen' })).toHaveCount(0);
     await page.waitForTimeout(600);
-    await expect(reply).toHaveCount(1);
+    await expect.poll(() => chipSays(page)).toMatch(/1 done/);
     await expect(card('demo-purchases')).toHaveClass(/\bis-done\b/);
     expect(await card('demo-purchases').boundingBox()).toEqual(doneBox);
     await expect(card('demo-purchases')).toHaveClass(/\bis-selected\b/);
@@ -1733,16 +1762,16 @@ test('request queue opens the right chat, nothing floats over the canvas, and a 
     // Turning back to the canvas checks it off there and then: the Done leaves the queue and the
     // card while the chat stays open on it, still the selected card.
     await page.locator('.workspace').click({ position: { x: 4, y: 4 } });
-    await expect(reply).toHaveCount(0);
+    await expect.poll(() => chipSays(page)).not.toMatch(/done/);
     await expect(card('demo-purchases')).not.toHaveClass(/\bis-done\b/);
     await expect(screen.locator('.cs-heading h1')).toHaveText('Purchases unavailable in production');
     await expect(card('demo-purchases')).toHaveClass(/\bis-selected\b/);
 
     await screen.getByRole('button', { name: 'Close chat' }).click();
-    await expect(reply).toHaveCount(0);
+    await expect.poll(() => chipSays(page)).not.toMatch(/done/);
     await expect(card('demo-purchases')).not.toHaveClass(/\bis-done\b/);
     // The approval is still waiting: only answering clears a request.
-    await expect(queue.getByRole('button', { name: /Approval requested/ })).toHaveCount(1);
+    await expect((await waitingList(page)).getByRole('button', { name: /Approval requested/ })).toHaveCount(1);
     expect(errors).toEqual([]);
   } finally {
     await closeApp(app);
@@ -3436,7 +3465,8 @@ test('top bar: an update builds, then says what it waits for, with Install now a
     await page.locator('.topbar').screenshot({ path: 'e2e/shots/update-available-1100.png' });
     const box = await page.getByRole('button', { name: 'Profile and usage' }).boundingBox();
     expect(box!.x + box!.width).toBeLessThanOrEqual(1100);
-    await expect(page.locator('.counts .wait')).toHaveText('2 need you');
+    // Only what really needs the owner counts (shared/attention.ts); the finished reply is "done".
+    await expect(page.getByTestId('needs-chip')).toHaveText('1 needs you');
     await update.click();
     await expect(update).toHaveText('Building update…');
     await expect(update).toBeDisabled();
