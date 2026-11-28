@@ -48,11 +48,11 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   box-shadow: inset 0 0 16px color-mix(in srgb, var(--zone-hue) var(--zone-edge-glow-strength), transparent);
 }
 
-:where(.app:not([data-glass-zones])) .card.is-answered { box-shadow: inset 0 0 24px -4px var(--answered-glow), var(--card-shadow); }
-:where(.app:not([data-glass-zones])) .card.is-answered:hover { box-shadow: inset 0 0 24px -4px var(--answered-glow), var(--lift-shadow); }
+.card.is-answered { box-shadow: inset 0 0 24px -4px var(--answered-glow), var(--card-shadow); }
+.card.is-answered:hover { box-shadow: inset 0 0 24px -4px var(--answered-glow), var(--lift-shadow); }
 
-/* The session light is decorative. The status label remains the source of truth. */
-.session-light { display: none; }
+/* The zone lamp sits behind its frosted pane. A card paints its smoke over a diffuse
+   status light in the same background stack, without another backdrop filter per session. */
 @media (forced-colors: none) {
   [data-glass-zones] .zone::before {
     z-index: -2;
@@ -68,45 +68,18 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
     box-shadow: var(--board-shadow);
   }
   [data-glass-zones] .card {
-    isolation: isolate;
+    --card-light: transparent;
     box-shadow: var(--board-shadow);
     background: var(--board-rim) border-area, linear-gradient(var(--glass-smoke), var(--glass-smoke)) padding-box,
-      linear-gradient(var(--glass-card-smoke), var(--glass-card-smoke)) padding-box;
+      radial-gradient(ellipse at 48% 52%, transparent 66%, var(--card-light) 110%) padding-box var(--glass-card-smoke);
   }
   [data-glass-zones] .card:where(:not(.is-selected, :hover)) { border-color: transparent; }
   [data-glass-zones] .card.is-idle { --glass-card-smoke: color-mix(in srgb, var(--surface) 54%, transparent); }
   [data-glass-zones] .card.project-chat-card { --glass-smoke: rgb(38 38 38 / 38%); --glass-card-smoke: rgb(30 30 30 / 75%); }
-  [data-glass-zones] .chat-screen.is-panel { isolation: isolate; }
-  /* The source sits just behind the upper-left bend. Clip the diffused light
-     inside the glass without clipping the card's focus ring or chat resize grip. */
-  [data-glass-zones]:not(.is-stale) .session-light {
-    display: var(--lamp-display, none); position: absolute; inset: 0;
-    overflow: hidden; border-radius: inherit; z-index: -1; pointer-events: none;
-    /* Let light escape at the two adjoining edges. The face is clear by the text inset. */
-    mask-image: linear-gradient(to bottom, black 2px, transparent 11px),
-                linear-gradient(to right, black 2px, transparent 11px);
-  }
-  .session-light::before {
-    content: ""; position: absolute; top: -17px; left: -30px; width: 76px; height: 48px;
-    border-radius: 50%; filter: blur(var(--session-light-blur));
-    background: linear-gradient(var(--session-light-smoke), var(--session-light-smoke)), currentColor;
-    opacity: .96;
-  }
-  .is-panel > .session-light::before { top: -21px; left: -37px; width: 94px; height: 58px; filter: blur(13px); }
-  .card.is-answered > .session-light, .is-panel:has(.t-done.is-answered) > .session-light {
-    --lamp-display: block; color: var(--answered-ink);
-  }
-  .card.is-look > .session-light, .is-panel:has(.t-done.is-look) > .session-light {
-    --lamp-display: block; color: var(--look-ink);
-  }
-  .card.is-needs > .session-light, .is-panel:has(.t-ask, .t-question.is-pending, .cp-status.is-needs) > .session-light {
-    --lamp-display: block; color: var(--needs-ink);
-  }
-  .card.is-interrupted > .session-light,
-  .is-panel:has(.t-done.is-interrupted, .cs-banner.is-interrupted:not(.is-reset)) > .session-light {
-    --lamp-display: block; color: var(--interrupt-ink);
-  }
-  .is-panel:has(.cs-banner.is-reset, .t-done.is-reset) > .session-light { --lamp-display: none; }
+  [data-glass-zones] .card.is-needs { --card-light: color-mix(in srgb, var(--needs-ink) 15%, transparent); }
+  [data-glass-zones] .card.is-interrupted { --card-light: color-mix(in srgb, var(--interrupt-ink) 13%, transparent); }
+  [data-glass-zones] .card.is-answered { --card-light: color-mix(in srgb, var(--answered-ink) 17%, transparent); }
+  [data-glass-zones] .card.is-look { --card-light: color-mix(in srgb, var(--look-ink) 11%, transparent); }
 }
 
 /* A zone under a dragged card, and a zone in the hand, are a touch larger than life. */

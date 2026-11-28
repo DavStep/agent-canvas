@@ -450,7 +450,6 @@ export function ChatScreen({
       {full && <ResizeHandle panel="preview" width={panels.widths.preview} onResize={panels.set} />}
 
       {(full || dockOpen) && <div className="preview-slot" ref={preview?.slot} />}
-      {!full && <span className="session-light" aria-hidden="true" />}
       {!full && <PanelEdge width={panelWidth} onResize={onPanelResize} />}
     </div></MediaSession.Provider>
   );

@@ -219,7 +219,6 @@ export function Card({
           {s.subagents.length > 0 && <Subagents subs={s.subagents} provider={s.provider} />}
         </>
       )}
-      <span className="session-light" aria-hidden="true" />
     </article>
   );
 }
