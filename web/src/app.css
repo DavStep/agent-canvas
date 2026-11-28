@@ -33,11 +33,12 @@
 .desktop .topbar .tools { -webkit-app-region: no-drag; }
 .counts { display: flex; align-items: center; gap: 8px; height: 16px; font-size: 12px; line-height: 16px; color: var(--muted); white-space: nowrap; }
 .counts .sep { color: var(--chart-quiet); }
-/* The app's mark is the agent's planet, no name beside it (its label carries it). The ball is
-   drawn 26px across in a 26px box; its rings reach about 25px from its centre and take no clicks,
-   so the box keeps a little room either side for them; its left rim stops just clear of the
-   traffic lights. Always the plain ink: what waits is the need-you chip's to say. */
-.brand { flex: none; position: relative; display: block; width: 26px; height: 26px; margin: 0 8px 0 -2px; }
+/* The app's mark is the agent's planet, no name beside it (its label carries it), drawn crisp
+   (IdleGlobe's `crisp`) and small, like a toolbar icon: the ball in a 20px box on the traffic
+   lights' centre line; its one band of rings reaches about 16px either side and takes no clicks,
+   so the box keeps that room around it: about 20px clear of the traffic lights, about 12px before
+   the counts. White and light grey, no hue: what waits is the need-you chip's to say. */
+.brand { flex: none; position: relative; display: block; width: 20px; height: 20px; margin: 0 16px 0 6px; }
 .brand-planet { position: absolute; inset: 0; }
 .brand { --orb-ring-ink: color-mix(in oklch, var(--orb-ink) 90%, oklch(0.5 0 0)); } /* the logo: white and light grey, no hue */
 /* What waits on the owner, beside the counts: a chip that opens the list (NeedsYou.tsx). Amber

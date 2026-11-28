@@ -13,8 +13,9 @@ const OUT = `${-((RING_SPAN - 1) / 2) * 100}%`;
 const RINGED: CSSProperties = { inset: 'auto', left: OUT, top: OUT, width: `${RING_SPAN * 100}%`, height: `${RING_SPAN * 100}%`, pointerEvents: 'none' };
 
 /** `listen`: the ring brightens gently with the owner's voice (during a call). `ball` false: the
-    ball is away (flown off to be the agent's panel) and only its rings are drawn. */
-export function IdleGlobe({ kind, paused = false, ring = true, listen = false, ball = true }: { kind: IdleGlobeKind; paused?: boolean; ring?: boolean; listen?: boolean; ball?: boolean }) {
+    ball is away (flown off to be the agent's panel) and only its rings are drawn. `crisp`: drawn
+    clean, for a small mark (the top bar's): see idleGlobe.ts. */
+export function IdleGlobe({ kind, paused = false, ring = true, listen = false, ball = true, crisp = false }: { kind: IdleGlobeKind; paused?: boolean; ring?: boolean; listen?: boolean; ball?: boolean; crisp?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const globe = useRef<IdleGlobeHandle | null>(null);
   const first = useRef({ kind, paused, ball });
@@ -23,12 +24,12 @@ export function IdleGlobe({ kind, paused = false, ring = true, listen = false, b
     // A page that cannot tell when the globe is in view (jsdom, in the unit tests) has no canvas to
     // draw on either: the orb stays an empty circle, and its name and badge still say it all.
     if (!canvas.current || typeof IntersectionObserver !== 'function') return;
-    const g = mountIdleGlobe(canvas.current, { kind: first.current.kind, ring });
+    const g = mountIdleGlobe(canvas.current, { kind: first.current.kind, ring, crisp });
     g.setPaused(first.current.paused);
     g.setBall(first.current.ball);
     globe.current = g;
     return () => { g.dispose(); globe.current = null; };
-  }, [ring]);
+  }, [ring, crisp]);
   useEffect(() => { globe.current?.setKind(kind); }, [kind]);
   useEffect(() => { globe.current?.setPaused(paused); }, [paused]);
   useEffect(() => { globe.current?.setBall(ball); }, [ball]);

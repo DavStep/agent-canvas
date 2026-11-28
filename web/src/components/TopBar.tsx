@@ -78,7 +78,7 @@ function Planet({ working }: { working: boolean }) {
   const kind = working ? 'working' : 'idle';
   return (
     <span className="brand" role="img" aria-label="Agent canvas" title="Agent canvas" data-state={kind} data-testid="brand-planet">
-      <span className="brand-planet"><IdleGlobe kind={kind} /></span>
+      <span className="brand-planet"><IdleGlobe kind={kind} crisp /></span>
     </span>
   );
 }

@@ -150,16 +150,16 @@ const wrap = (a: number) => ((a % TAU) + TAU) % TAU;
  * How bright the rings are in a cell once the ball has turned `turn` radians, 0 to about 1.6: its
  * band's ink, lit and faded with depth, in clumps that orbit with the particles, fine ringlets,
  * and bright specks riding the orbit, twinkling a little (`seed`: the cell's own, 0 to 1). With
- * reduced motion `turn` holds still, and so does all of it.
+ * reduced motion `turn` holds still, and so does all of it. `specks` false: none (a crisp mark).
  */
-export function ringValue(cell: RingCell, turn: number, seed: number, gain = 1): number {
+export function ringValue(cell: RingCell, turn: number, seed: number, gain = 1, specks = true): number {
   const phase = cell.theta - orbitAngle(cell.r, turn);
   const s = cell.band.inner * 7.3;
   const clump = 0.65 + 0.35 * (0.5 * Math.sin(3 * phase + s) + 0.3 * Math.sin(7 * phase + 2.1 * s) + 0.2 * Math.sin(13 * phase + 0.7 * s));
   const ringlet = 0.86 + 0.14 * Math.sin(cell.r * 53);
   // A speck belongs to a slot of the orbit (and a lane across the band), so it moves with it.
   const slot = Math.floor((wrap(phase) / TAU) * SPECKS_ROUND);
-  const speck = lattice(slot, Math.floor(cell.r * 14), 11) < SPECK_SHARE ? 0.75 + 0.25 * Math.sin(turn * TWINKLE_RATE + seed * 977) : 0;
+  const speck = specks && lattice(slot, Math.floor(cell.r * 14), 11) < SPECK_SHARE ? 0.75 + 0.25 * Math.sin(turn * TWINKLE_RATE + seed * 977) : 0;
   return cell.cover * cell.band.ink * cell.light * clump * ringlet * RING_INK * gain * (1 + 1.1 * speck);
 }
 
@@ -298,7 +298,20 @@ const START_ANGLE = 0.9;
  * Draws the turning globe on `canvas`, which CSS sizes (square). Returns a handle; dispose() stops
  * everything it started.
  */
-export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'idle' as IdleGlobeKind, angle: firstAngle = START_ANGLE, ring = false } = {}): IdleGlobeHandle {
+/** `crisp`: a small mark (the app's in the top bar) drawn clean rather than textured, so at a glance
+    it reads as a round ball in a dotted ellipse, not a scatter of greys: a finer grid, no ordered
+    dithering and no twinkling specks; the ball's grey steps lifted so the disc is whole and its
+    face light (crispBall); one band of the rings (the bright one), every dot of it whole and never fainter than
+    CRISP_RING_MIN steps (its clumps still brighten as they orbit, so the motion shows). */
+const CRISP_RING_MIN = 3;
+const CRISP_BALL_MIN = 2;
+/** A crisp mark's ball, its grey steps lifted (the darkest CRISP_BALL_MIN, each step up one more), so
+    its face reads light at a glance while the land and the terminator still show as it turns. */
+const crispBall = (level: number): number => Math.min(LEVELS, CRISP_BALL_MIN + Math.round(level * 0.9));
+const CRISP_BANDS: readonly RingBand[] = [SMALL_RING_BANDS[0]!];
+/** A ring cell's brightness in a crisp mark: nothing where the band only grazes the cell. */
+const crispRing = (cell: RingCell, value: number): number => (cell.cover >= 0.4 ? Math.max(value, CRISP_RING_MIN / LEVELS) : 0);
+export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'idle' as IdleGlobeKind, angle: firstAngle = START_ANGLE, ring = false, crisp = false } = {}): IdleGlobeHandle {
   let ctx: CanvasRenderingContext2D | null = null;
   try { ctx = canvas.getContext('2d'); } catch { ctx = null; }
   const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -343,13 +356,15 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
 
   const draw = () => {
     if (!ctx || !device) return;
-    const grid = ring ? ringGrid(device, ratio) : { ...globeCells(device, ratio), planet: device };
+    // A crisp mark takes about one dot per 1.5 CSS pixels rather than 2: rounder at a small size.
+    const pace = crisp ? ratio * 0.75 : ratio;
+    const grid = ring ? ringGrid(device, pace) : { ...globeCells(device, pace), planet: device };
     const { cells, pitch, dot, offset } = grid;
     const gain = 1 + energy * (0.1 + 0.12 * Math.sin(breath * TAU));
     const ringGain = 1 + 0.7 * shown;
     const half = grid.planet / 2;
     const planetCells = grid.planet / pitch;
-    const bands = ring ? bandsFor(planetCells) : null;
+    const bands = ring ? (crisp ? CRISP_BANDS : bandsFor(planetCells)) : null;
     // Where the rings cross which cell only changes with the canvas's size; how bright, with time.
     if (ring && !ringMap) {
       const map = ringCells(grid, device, bands!);
@@ -373,22 +388,27 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     };
     const ringOf = (key: number, row: number, col: number) => {
       const cell = ringMap?.map.get(key);
-      return cell ? { cell, value: ringValue(cell, ringTurn, lattice(col, row, 7), ringGain) } : null;
+      if (!cell) return null;
+      const value = ringValue(cell, ringTurn, lattice(col, row, 7), ringGain, !crisp);
+      return { cell, value: crisp ? crispRing(cell, value) : value };
     };
     for (let row = lo; ball && row <= hi; row++) {
       const cy = device / 2 - (offset + (row + 0.5) * pitch);
       for (let col = lo; col <= hi; col++) {
         const cx = offset + (col + 0.5) * pitch - device / 2;
-        const { level, size, ring: isRing } = pointLevel(cx / half, cy / half, angle, gain, BAYER[(row & 3) * 4 + (col & 3)]!, ringOf(row * cells + col, row, col), planetCells >= 20, bands);
-        if (level > 0) put(row, col, level, size, isRing);
+        const { level, size, ring: isRing } = pointLevel(cx / half, cy / half, angle, gain, crisp ? 0 : BAYER[(row & 3) * 4 + (col & 3)]!, ringOf(row * cells + col, row, col), planetCells >= 20, bands);
+        // size > 0: on the ball (off it, pointLevel draws nothing).
+        const shown = crisp && !isRing && size > 0 ? crispBall(level) : level;
+        if (shown > 0) put(row, col, shown, crisp && isRing ? 1 : size, isRing);
       }
     }
     // The rings out past the ball's box; with the ball gone, all of them.
     if (ringMap) {
       for (const { row, col, cell, seed } of ringMap.list) {
         if (ball && row >= lo && row <= hi && col >= lo && col <= hi) continue;
-        const level = Math.min(LEVELS, Math.round(ringValue(cell, ringTurn, seed, ringGain) * LEVELS + BAYER[(row & 3) * 4 + (col & 3)]! * 0.5));
-        if (level > 0) put(row, col, level, RING_DOT, true);
+        const value = ringValue(cell, ringTurn, seed, ringGain, !crisp);
+        const level = Math.min(LEVELS, Math.round((crisp ? crispRing(cell, value) : value) * LEVELS + (crisp ? 0 : BAYER[(row & 3) * 4 + (col & 3)]! * 0.5)));
+        if (level > 0) put(row, col, level, crisp ? 1 : RING_DOT, true);
       }
     }
     paths.forEach((path, level) => { ctx!.globalAlpha = level / LEVELS; ctx!.fill(path); });
