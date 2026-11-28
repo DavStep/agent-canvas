@@ -45,7 +45,8 @@
 .brand[data-state="done"] { --orb-ink: color-mix(in oklch, var(--live) 70%, var(--foreground)); }
 /* What waits on the owner, beside the counts: a chip that opens the list (NeedsYou.tsx). Amber
    with a dot when anything needs them, green with a tick when all of it is finished work, and a
-   quiet "✓ all clear" with no dot when nothing waits. */
+   quiet "✓ all clear" with no dot when nothing waits; purple with an eye when, with nothing
+   needing them, a turn made something to look at. */
 .needs-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 7px 0 8px; border: 1px solid transparent; border-radius: 999px;
   background: transparent; color: var(--muted); font: 500 12px/16px var(--font-sans); white-space: nowrap; -webkit-app-region: no-drag; anchor-name: --needs-chip; }
 button.needs-chip { cursor: pointer; }
@@ -53,6 +54,8 @@ button.needs-chip { cursor: pointer; }
 .needs-chip.is-needs:hover, .needs-chip.is-needs:popover-open, .needs-chip.is-needs[aria-expanded="true"] { border-color: var(--orb-warning); }
 .needs-chip.is-done { border-color: var(--done-edge); background: var(--done-fill); color: var(--done-ink); }
 .needs-chip.is-done:hover, .needs-chip.is-done[aria-expanded="true"] { border-color: var(--live); }
+.needs-chip.is-look { border-color: var(--look-edge); background: var(--look-fill); color: var(--look-ink); }
+.needs-chip.is-look:hover, .needs-chip.is-look[aria-expanded="true"] { border-color: var(--status-look); }
 .needs-chip:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .needs-chip.is-clear { padding-left: 2px; font-weight: 400; }
 .needs-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--orb-warning); }
@@ -69,11 +72,13 @@ button.needs-chip { cursor: pointer; }
 .needs-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: inherit; text-align: left; }
 .needs-row:hover { background: var(--needs-fill); }
 .needs-row.is-done:hover { background: var(--done-fill); }
+.needs-row.is-look:hover { background: color-mix(in oklch, var(--status-look) 9%, var(--panel)); }
 .needs-row.is-interrupted:hover { background: var(--interrupt-fill); }
 .needs-row:focus-visible, .needs-done-line:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .needs-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px;
   color: var(--orb-warning); background: color-mix(in oklch, var(--orb-warning) 8%, var(--panel)); }
 .needs-row.is-done .needs-icon { color: var(--live); background: color-mix(in oklch, var(--live) 8%, var(--panel)); }
+.needs-row.is-look .needs-icon { color: var(--status-look); background: color-mix(in oklch, var(--status-look) 9%, var(--panel)); }
 .needs-row.is-interrupted .needs-icon { color: var(--interrupt-ink); background: color-mix(in oklch, var(--interrupt-ink) 8%, var(--panel)); }
 .needs-lines { flex: 1; display: grid; min-width: 0; gap: 2px; }
 .needs-lines strong, .needs-detail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -82,6 +87,7 @@ button.needs-chip { cursor: pointer; }
 .needs-lines b { flex: none; font-weight: 500; color: var(--needs-ink); }
 .needs-row.is-done .needs-lines b { color: var(--done-ink); }
 .needs-row.is-interrupted .needs-lines b { color: var(--interrupt-ink); }
+.needs-row.is-look .needs-lines b { color: var(--look-ink); }
 .needs-row.is-ready-continue .needs-lines b { color: var(--ready-ink); }
 .needs-detail, .needs-row small { color: var(--muted); }
 .needs-detail::before { content: '·'; margin-right: 7px; }

@@ -71,9 +71,9 @@ export interface TopBarProps {
 }
 
 /** The app's mark: the canvas agent's planet, ringed (agent/IdleGlobe.tsx), tinted by what waits
-    (amber when something needs the owner, green when all of it is done) and turning faster while
+    (amber when something needs the owner, purple when there is something to look at, green when all of it is done) and turning faster while
     sessions work. The name lives in its label, not beside it. */
-function Planet({ state, working }: { state: 'needs' | 'done' | null; working: boolean }) {
+function Planet({ state, working }: { state: 'needs' | 'look' | 'done' | null; working: boolean }) {
   const kind = state ?? (working ? 'working' : 'idle');
   return (
     <span className="brand" role="img" aria-label="Agent canvas" title="Agent canvas" data-state={kind} data-testid="brand-planet">

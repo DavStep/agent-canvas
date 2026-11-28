@@ -67,4 +67,29 @@ describe('the top bar\'s "need you" chip', () => {
     expect(both).toContain('Pick a cache');
     expect(both).not.toContain('Ship it');
   });
+
+  it('a turn that made something to see reads "to look at" in purple, names what to look at, and sits between requests and done', () => {
+    const shots = session({ id: 's', name: 'Ring screenshots', state: 'needs_you', need: 'reply', lastPrompt: 'Verify the ring',
+      lastAnswer: 'The ring clears the ball now.', look: [1, 2, 3].map((n) => ({ kind: 'image' as const, path: `/tmp/verify-ring2/after/shot-${n}.png` })) });
+
+    // With nothing needing the owner: a purple chip with an eye, "To look at" over the list, done folded below.
+    const lookOnly = render([shots, plain]);
+    expect(waitingState([shots, plain])).toBe('look');
+    expect(chip(lookOnly)).toContain('needs-chip is-look');
+    expect(chip(lookOnly)).toContain('1 to look at');
+    expect(chip(lookOnly)).toContain('needs-eye');
+    expect(chip(lookOnly)).not.toContain('needs-dot');
+    expect(lookOnly).toContain('<h2>To look at</h2>');
+    expect(lookOnly).toContain('class="needs-row is-look"');
+    // The row says what to look at, not the answer's first words.
+    expect(lookOnly).toContain('3 screenshots in /tmp/verify-ring2/after');
+    expect(lookOnly).not.toContain('The ring clears the ball');
+    expect(lookOnly).toMatch(/class="needs-done-line"[^>]*>.*1 done/);
+
+    // With a real request the chip is amber and counts it; its name says the rest.
+    const withNeeds = render([shots, asks, plain]);
+    expect(chip(withNeeds)).toContain('1 needs you');
+    expect(chip(withNeeds)).toContain('aria-label="1 needs you, 1 to look at, 1 done: show what waits"');
+    expect(waitingOrder([plain, shots, asks]).map((s) => s.id)).toEqual(['q', 's', 'p']);
+  });
 });
