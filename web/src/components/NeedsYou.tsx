@@ -96,12 +96,14 @@ export function NeedsChip({ sessions, now, onOpen }: NeedsChipProps) {
   return (
     <>
       <button ref={chip} type="button" className={`needs-chip is-${state}`} data-testid="needs-chip" popoverTarget={MENU_ID}
-        aria-haspopup="dialog" aria-label={`${label}${state === 'needs' && done.length ? `, ${done.length} done` : ''}: show what waits`}>
+        aria-haspopup="true" aria-label={`${label}${state === 'needs' && done.length ? `, ${done.length} done` : ''}: show what waits`}>
         {state === 'needs' ? <i className="needs-dot" aria-hidden="true" /> : <Tick />}
         <span key={label} className="needs-count">{label}</span>
         <svg className="needs-caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4" /></svg>
       </button>
-      <aside ref={menu} id={MENU_ID} popover="auto" className="needs-menu" data-testid="needs-menu" role="dialog"
+      {/* No dialog role: a closed one would read as an open overlay to the preview (PreviewPane's
+          OVERLAY), hiding its live page. The popover itself says when it is open. */}
+      <aside ref={menu} id={MENU_ID} popover="auto" className="needs-menu" data-testid="needs-menu"
         aria-label={state === 'needs' ? 'Needs you' : 'Done'} onKeyDown={onKeyDown}
         onToggle={(e) => { if (e.newState === 'open') rows()[0]?.focus(); else setShowDone(false); }}
         // Tabbing out closes it, as a press outside does (the chip toggles it itself).
