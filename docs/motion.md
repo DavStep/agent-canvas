@@ -81,7 +81,7 @@ Reuse these keyframes before writing a new one.
 | The aurora | the microphone is open; brighter while the owner is talking | an arc of colour rising from the call composer's bottom edge, opacity only plus a slow sideways drift (voice/voice.css); off while muted or ended, still with reduced motion |
 | The stage pointer | the call is pointing at this | an arrow that glides (lerp, 140 ms) to just left of what the call lights and follows it while the canvas travels; hidden when that is out of view; jumps with reduced motion (voice/StageOverlay.tsx) |
 | The letter globe | the call is listening, thinking or speaking (picked in Settings → Voice) | the voice call's avatar in its layer and, smaller, in the globe button (voice/letterGlobe.ts): pace and ripple follow the call's phase; reduced motion draws still frames on change, no particles |
-| Provider marks | the session is working | the round-dot provider mark on a card, rail row, search hit or heading (creature/Creature.tsx): its lit dots `breathe` at `--t-dot-breathe` while working; still otherwise, under reduced motion and when the reader is stale |
+| Provider portraits | idle, working, or attending to the pointer | hovering the card turns the portrait toward the viewer and pauses typing at the computer until the pointer leaves |
 
 ## Rules that keep it working
 
@@ -92,7 +92,7 @@ glow around the whole shape, a dot or a word. See "No side stripes" in `AGENTS.m
 
 1. **Position and motion use different properties.** A zone's place and a dragged card's offset
    are the `translate` property (inline). Keyframes and states use `scale`, `rotate`, `opacity`,
-   and `translate` only on elements that do not own one.
+   and `translate` only on elements that do not own one. The provider portrait follows the pointer within its fixed frame.
    This is why a card can be lifted, tilted and dragged at once, and why a zone can scale about its
    own middle wherever it sits. Never put `translate` in a keyframe that runs on `.zone`.
 2. **Loops move by opacity and scale only**, on a pseudo-element when a glow is involved (the halo
