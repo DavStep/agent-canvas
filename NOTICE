@@ -27,9 +27,8 @@ What was adapted, rewritten in TypeScript for this app:
 
 Files carrying adapted code say so in their header comment.
 
-voicestage has no license file at the time of adapting. Its author gave permission to use it in
-Agent canvas; before this code is published, that permission should be confirmed in writing or
-voicestage should carry a license that covers it.
+voicestage has no license file at the time of adapting. Its author, snek-git, gave permission
+to use it in Agent canvas, including in this public repository (confirmed 2026-11-28).
 
 Third-party packages
 --------------------
