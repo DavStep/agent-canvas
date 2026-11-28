@@ -9,8 +9,8 @@ import { isInterrupted } from '../shared/interruption.ts';
 import type { PlanetTone } from './planetIcon.ts';
 
 /** The app's state as the Dock shows it, the most pressing first: a session cut off (red), one
-    waiting on the owner (amber), one that made something to look at (purple), any at work (a
-    light tint, turning faster), else at rest. The canvas agent counts when it waits on an
+    waiting on the owner (amber), one that made something to look at (purple), any at work (still white, turning
+    faster), else at rest. The canvas agent counts when it waits on an
     approval or a question (as the Dock badge counts it) or is at work. */
 export function dockTone(s: { sessions: readonly AttentionFacts[]; agent?: AttentionFacts | null }): PlanetTone {
   const agent = s.agent ?? null;

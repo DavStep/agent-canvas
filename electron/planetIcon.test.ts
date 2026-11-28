@@ -31,6 +31,16 @@ describe('planetIcon', () => {
     }
   });
 
+  it('is white on charcoal at rest and at work: no hue in the tile, the glow, the ball or the rings', () => {
+    const chroma = (img: Uint8Array) => { let most = 0; for (let i = 0; i < img.length; i += 4) most = Math.max(most, Math.max(img[i]!, img[i + 1]!, img[i + 2]!) - Math.min(img[i]!, img[i + 1]!, img[i + 2]!)); return most; };
+    expect(chroma(planetIcon(1024))).toBe(0);
+    expect(chroma(planetIcon(32))).toBe(0);
+    expect(chroma(new PlanetLoop(156, 30).frame(7, 'idle'))).toBe(0);
+    expect(chroma(new PlanetLoop(156, 30).frame(7, 'working'))).toBe(0);
+    // A state that waits on the owner still colours it.
+    expect(chroma(planetIcon(156, { tone: 'look' }))).toBeGreaterThan(30);
+  });
+
   it('tints the planet with the state: amber when needed', () => {
     const size = 156;
     const sum = (img: Uint8Array) => { let r = 0, b = 0; for (let i = 0; i < img.length; i += 4) { r += img[i]!; b += img[i + 2]!; } return r / b; };

@@ -40,24 +40,27 @@ export function oklch(l: number, c: number, hue: number): RGB {
 
 const mix = (a: RGB, b: RGB, t: number): RGB => [0, 1, 2].map((i) => Math.round(a[i]! + (b[i]! - a[i]!) * t)) as RGB;
 
-/** The ball's ink (--orb-ink: --foreground) and the rings' (--orb-ring-ink: a touch cooler). */
+/** The logo is white on charcoal, shaded by brightness only, no hue anywhere at rest: the ball's
+    ink (--orb-ink: --foreground), the rings' a light grey a step below it so they read as their
+    own body, and a neutral tile. */
 const INK: RGB = [241, 241, 241];
-const RING_INK: RGB = mix(INK, oklch(0.82, 0.09, 235), 0.2);
-const TILE_TOP: RGB = [46, 44, 51];
-const TILE_BOTTOM: RGB = [21, 21, 24];
+const RING_INK: RGB = [222, 222, 222];
+const WHITE: RGB = [255, 255, 255];
+const TILE_TOP: RGB = [45, 45, 45];
+const TILE_BOTTOM: RGB = [20, 20, 20];
 
 /** The app's state, as the Dock shows it (dockAnimator.ts: dockTone). */
 export type PlanetTone = 'idle' | 'working' | 'needs' | 'look' | 'interrupted';
 export const PLANET_TONES: readonly PlanetTone[] = ['idle', 'working', 'needs', 'look', 'interrupted'];
 
-/** Each state's colour (theme.css) and how far it
-    tints the ball, the rings and the glow behind them: --highlight at work, --orb-warning when the
-    owner is needed, --status-look for something to look at, --interrupt-ink when cut off. At rest
-    the planet stays white on a faint cool glow; at work only lightly tinted, so the amber, purple
-    and red states stand out. */
+/** Each state's colour and how far it tints the ball, the rings and the glow behind them. At rest
+    and at work the planet stays white (at work only its glow is a little stronger, and it turns
+    faster): no hue unless something waits on the owner. Then it takes the state's colour from
+    theme.css: --orb-warning when the owner is needed, --status-look for something to look at,
+    --interrupt-ink when cut off. */
 export const TONE: Record<PlanetTone, { color: RGB; ball: number; ring: number; glow: number }> = {
-  idle: { color: oklch(0.82, 0.09, 235), ball: 0, ring: 0, glow: 0.07 },
-  working: { color: oklch(0.78, 0.13, 305), ball: 0.2, ring: 0.35, glow: 0.13 },
+  idle: { color: WHITE, ball: 0, ring: 0, glow: 0.05 },
+  working: { color: WHITE, ball: 0, ring: 0, glow: 0.09 },
   needs: { color: oklch(0.8, 0.16, 75), ball: 0.72, ring: 0.6, glow: 0.22 },
   look: { color: oklch(0.72, 0.15, 300), ball: 0.68, ring: 0.6, glow: 0.24 },
   interrupted: { color: oklch(0.72, 0.15, 25), ball: 0.72, ring: 0.6, glow: 0.24 },
