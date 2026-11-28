@@ -57,6 +57,10 @@ It builds first, then quits the app, installs the new copy and reopens it, in th
 (log: `~/Library/Logs/agent-canvas-update.log`). If sessions are still busy after 30 minutes
 (`UPDATE_WAIT_MIN`), it puts the update off and brings the app back instead of leaving it closed.
 
+Both `install-app` and `update-app` build only from `main` in the main checkout, and refuse while
+a local branch holds commits newer than main that main lacks, naming the branch, so an update
+never quietly drops work that has not been merged. `--allow-unmerged` installs anyway.
+
 To build without installing:
 
 ```sh

@@ -7,11 +7,20 @@
 # nothing. A normal quit waits for busy sessions (electron/quit.ts) with the window hidden; if they
 # are still busy after UPDATE_WAIT_MIN minutes (default 30) the update is put off and the app is
 # brought back as it was. A failed install reopens the old copy.
+#
+# It refuses to build from anywhere but main in the main checkout, or while a side branch holds
+# work newer than main (scripts/install-source.ts), and names what would be left out.
+# `npm run update-app -- --allow-unmerged` installs anyway.
 
 LOG=~/Library/Logs/agent-canvas-update.log
 ROOT=${0:A:h:h}
 
+for arg in "$@"; do [[ $arg == --allow-unmerged ]] && export AC_ALLOW_UNMERGED=1; done
+check_source() { (cd "$ROOT" && node --import tsx scripts/install-source.ts); }
+
 if [[ -z $AC_UPDATE_DETACHED ]]; then
+  # Checked here first, so a refusal shows in the terminal at once.
+  check_source || exit 1
   AC_UPDATE_DETACHED=1 nohup perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' zsh "${0:A}" >>"$LOG" 2>&1 </dev/null &
   print "Updating Agent canvas in the background; progress in $LOG"
   exit 0
@@ -28,6 +37,12 @@ running() { ps -axo command= | grep -qxF "$BIN"; }
 
 say "=== update start"
 cd "$ROOT" || { say "no checkout at $ROOT"; exit 1; }
+
+if ! check_source; then
+  say "refused: the build would leave work out (see above); nothing changed"
+  notify "Update refused: finished work is not on main yet. See ~/Library/Logs/agent-canvas-update.log."
+  exit 1
+fi
 
 if ! npm run package; then
   say "build failed; the app was left as it was"
