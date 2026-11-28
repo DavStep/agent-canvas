@@ -1,0 +1,853 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta>
+<title>Agent Canvas · Glass board study</title>
+<link rel="stylesheet" href="../../web/src/theme.css">
+<link rel="stylesheet" href="../../web/src/app.css">
+<link rel="stylesheet" href="../../web/src/chat/chat.css">
+<link rel="stylesheet" href="../../web/src/overlays.css">
+<link rel="stylesheet" href="../../web/src/agent/agent.css">
+<link rel="stylesheet" href="../../web/src/explorer/explorer.css">
+<link rel="stylesheet" href="../../web/src/board/board.css">
+<link rel="stylesheet" href="../../web/src/notes/appearance.css">
+<link rel="stylesheet" href="../../web/src/notes/notes.css">
+<link rel="stylesheet" href="../../web/src/profile/usage.css">
+<link rel="stylesheet" href="../../web/src/threads/threads.css">
+<link rel="stylesheet" href="../../web/src/links/links.css">
+<link rel="stylesheet" href="../../web/src/voice/voice.css">
+<link rel="stylesheet" href="../../web/src/components/update.css">
+<link rel="stylesheet" href="../../web/src/agui/agui.css">
+<link rel="stylesheet" href="../../web/src/motion.css">
+<style>
+.study{position:relative;isolation:isolate;width:100vw;height:100vh;display:block}
+.navigation{z-index:2;position:absolute;inset:0 auto 0 0;width:284px;display:grid;grid-template:54px 1fr / 54px 230px;background:var(--shell-surface)}
+.titlechrome{grid-column:span 2;display:flex;align-items:center;gap:24px;padding:0 14px;color:var(--muted)}.traffic{display:flex;gap:6px}.traffic i{width:11px;height:11px;border-radius:50%;background:#ff6059}.traffic i:nth-child(2){background:#ffbd2e}.traffic i:nth-child(3){background:#2ac840}
+.navrail{display:flex;flex-direction:column;align-items:center;gap:8px;margin-bottom:10px}.railicon{width:36px;height:36px;border-radius:9px;display:grid;place-items:center;color:var(--muted)}.railicon.chosen{background:var(--shell-selection);color:var(--foreground)}.navrail hr{border:0;background:var(--shell-edge);width:22px;height:1px;margin:4px}.bottom{margin-top:auto}
+.sidebar{display:flex;flex-direction:column;min-height:0;padding:1px 3px}.sidebar>h2{font-size:18px;letter-spacing:-.02em;margin:4px 18px 12px}.sidebar .rail{flex:1}
+.study>.workspace{position:absolute;inset:1px 0 1px 284px;margin:0;border-radius:var(--radius-pane) 0 0 var(--radius-pane)}
+.study>.is-panel{position:absolute;inset:1px 0 1px auto;width:385px}
+.study>.counts{position:absolute;left:308px;top:24px}.viewtools{position:absolute;left:858px;bottom:18px;background:var(--surface);border:1px solid var(--shell-edge);border-radius:8px;padding:5px 9px;display:flex;align-items:center;gap:7px;font:11px var(--font-mono);color:var(--muted)}
+
+.study,.navigation,.app.study>.workspace{background:var(--background)}
+.study .navigation{width:278px;grid-template-columns:52px 226px}
+.study .navrail{position:relative;box-shadow:none;padding-inline-end:1px}
+.rail-divider{position:absolute;inset-block:-4px;inset-inline-end:0;inline-size:1px;transform:scaleX(.5);transform-origin:right center;will-change:transform;border-radius:1px;background:linear-gradient(to bottom,rgb(176 176 176 / 7%),rgb(176 176 176 / 18%) 16px,rgb(176 176 176 / 18%) calc(100% - 16px),rgb(176 176 176 / 7%));pointer-events:none}
+.study .railicon{color:#939393}.study .railicon.chosen{background:#303030;color:#eee}
+.sidebar{padding:0 9px 0 0}.sidebar>h2{font-size:19px}.sidebar .rail-row{grid-template-columns:23px minmax(0,1fr);column-gap:8px;padding:6px 8px}.sidebar .rail-group+.rail-group{margin-top:15px}
+.sidebar .rail-group h2{color:#a0a0a0}.sidebar .rail-row.is-selected{background:#2a2a2a}.sidebar .rail-new{border-color:transparent;background:#232323}
+.app.study>.workspace{inset:0 0 0 278px;border:0;border-radius:0;background-image:none}
+.study .workspace-grid{mask-image:linear-gradient(to right,transparent,#000 45px)}
+.study .counts{left:300px}.study>.is-panel{top:0;bottom:0;right:0;width:389px;background:var(--surface);border:0;box-shadow:none;border-radius:16px 0 0 16px}
+.conversation-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:21px 20px 15px}
+.session-location,.chat-actions,.session-name{display:flex;align-items:center}.session-location{color:#aaa;font-size:12px;gap:7px}.project-mark{width:7px;height:7px;border-radius:2px;background:var(--chart-2)}.chat-actions{gap:15px;color:#aaa}.session-name{grid-column:1/-1;gap:10px}.session-name h1{font:600 17px/23px var(--font-sans);letter-spacing:-.025em;text-wrap:balance}.session-name img{object-fit:contain}
+.study .thread{padding:10px 21px 14px}.study .thread-col{margin:0 auto auto}.study .t-day{justify-content:center;color:#999;font:400 11px/16px var(--font-sans);margin:3px 0 18px}.study .t-day::before,.study .t-day::after,.study .t-done::before,.study .t-done::after{display:none}
+.study .t-you{background:#2b2b2b;border-radius:13px;max-width:90%;font:400 13px/19px var(--font-sans);margin-bottom:17px}.study .t-who{margin-bottom:6px}.study .t-reply{margin-bottom:25px;font:400 14px/21px var(--font-sans);color:#e4e4e4}.study .t-reply:has(+.t-done){margin-bottom:9px}.study .t-done{justify-content:flex-start;margin:0;font:400 11px/17px var(--font-sans)}.study .composer-wrap{padding:0 14px 14px}.study .composer:not(:focus-within){background:#282828;border-color:#323232}.study .cp-field{font:400 13px/19px var(--font-sans)}
+.alternative.study>.is-panel{inset:auto 15px 16px auto;width:402px;height:min(642px,calc(100vh - 48px));background:#232323;border:1px solid #373737;border-radius:17px;box-shadow:0 8px 24px #0004}
+.alternative .thread-col{margin-top:auto;margin-bottom:0}.alternative .conversation-head{padding:16px 18px 11px;gap:8px}.alternative .session-name img{width:28px;height:28px}.alternative .viewtools{display:none}
+
+.study{--pane-tint:rgb(38 38 38 / 62%);--pane-blur:blur(19px) saturate(.72)}
+.study{
+  --glint-x:62px;--glint-y:46px;
+  --corner-light:radial-gradient(ellipse var(--glint-x) var(--glint-y) at top left,rgb(232 230 226 / 25%) 0%,rgb(232 230 226 / 14%) 32%,transparent 100%) border-area,
+    radial-gradient(ellipse var(--glint-x) var(--glint-y) at bottom right,rgb(241 238 228 / 29%) 0%,rgb(241 238 228 / 15%) 32%,transparent 100%) border-area;
+}
+.app.study>.workspace{left:0;background:linear-gradient(rgb(38 38 38 / 42%),rgb(38 38 38 / 42%)),#111}
+.study .workspace-grid{--grid-dot:rgb(255 255 255 / 6%)}
+.study .zone::before{opacity:.45}
+.study .zone::after{background:var(--zone-rim,var(--corner-light)),linear-gradient(var(--pane-tint),var(--pane-tint)) padding-box;backdrop-filter:var(--pane-blur);box-shadow:var(--board-shadow)}
+.study .card{--card-tint:rgb(48 48 48 / 80%);background:var(--session-rim,none),radial-gradient(ellipse at 14% 2%,color-mix(in srgb,var(--card-light) 44%,transparent),transparent 62%) padding-box,linear-gradient(var(--card-tint),var(--card-tint)) padding-box}
+.study .card.is-selected{--session-rim:none!important}
+.study .card.is-idle{--card-tint:rgb(42 42 42 / 67%)}
+.study .board{left:278px}
+.study>.is-panel{inset:8px 8px 8px auto;border:1px solid transparent;border-radius:var(--radius-card);overflow:hidden;background:var(--corner-light),linear-gradient(var(--pane-tint),var(--pane-tint)) padding-box;backdrop-filter:var(--pane-blur);box-shadow:var(--board-shadow)}
+.study .composer:not(:focus-within){background:rgb(31 31 31 / 66%);border-color:rgb(255 255 255 / 8%)}.study .t-you{background:rgb(255 255 255 / 6%)}
+.account-tools{margin-top:auto;display:grid;justify-items:center;gap:9px;padding-bottom:3px}.account-tools button{display:grid;place-items:center;width:36px;height:36px;border:0;background:transparent;border-radius:50%;cursor:pointer}.account-tools .account-initials{width:30px;height:30px;background:#798787;color:#fff;font:500 11px var(--font-sans)}.usage-ring svg{width:33px;height:33px}.usage-ring circle{fill:none;stroke-width:2.2}.usage-ring .track{stroke:#404040}.usage-ring .remaining{stroke:#bcbcbc;stroke-linecap:round}.usage-ring .gem{fill:#747474}.account-tools button:hover{filter:brightness(1.15)}
+.account-pop{position:fixed;inset:auto auto 52px 57px;width:218px;margin:0;padding:14px 15px 15px;background:#282828;color:var(--foreground);border:1px solid #383838;border-radius:12px;box-shadow:0 4px 16px #0004;font:400 12px/18px var(--font-sans)}.account-pop h2{font-size:13px;font-weight:600}.account-pop .quota-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:13px}.quota-row strong{font-size:12px;font-weight:550}.account-pop small{display:block;font-size:11px;color:var(--muted)}.account-pop meter{display:block;width:100%;height:4px;appearance:none;margin:6px 0;background:transparent}.account-pop meter::-webkit-meter-bar{border:0;border-radius:9px;background:#404040;height:4px}.account-pop meter::-webkit-meter-optimum-value{background:#adadad;border-radius:9px}#account-details{bottom:14px}
+.study .workspace-grid{mask-image:none}
+.usage-ring{position:relative}.usage-ring img{position:absolute;width:18px;height:18px;object-fit:contain}
+#limit-details{width:238px;padding:14px 16px 15px;bottom:51px}.provider{padding-top:11px}.provider+.provider{margin-top:12px;border-top:1px solid rgb(255 255 255 / 7%)}.provider h3{display:flex;align-items:center;gap:7px;font:600 13px/20px var(--font-sans)}.provider h3 img{width:20px;height:20px;object-fit:contain}.limit-line{display:flex;align-items:center;justify-content:space-between;margin-top:7px;font-size:12px}.limit-line strong{font-size:12px;font-weight:550}.provider small{line-height:14px;color:var(--muted)}
+.study .navigation{background:transparent;isolation:isolate;--corner:5px}
+.study .navigation::before{content:"";position:absolute;inset:0 calc(-1 * var(--corner)) 0 0;z-index:-1;pointer-events:none;
+background:var(--pane-tint);backdrop-filter:var(--pane-blur);
+mask:linear-gradient(#000 0 0) left / calc(100% - var(--corner)) 100% no-repeat,
+radial-gradient(circle at 100% 100%, transparent calc(var(--corner) - .5px),#000 calc(var(--corner) + .5px)) top right / var(--corner) var(--corner) no-repeat,
+radial-gradient(circle at 100% 0%, transparent calc(var(--corner) - .5px),#000 calc(var(--corner) + .5px)) bottom right / var(--corner) var(--corner) no-repeat}
+.sidebar .rail-row.is-selected,.study .railicon.chosen{background:rgb(124 124 124 / 20%)}
+</style>
+</head>
+<body>
+<main class="app study " data-glass-zones="">
+<div class="workspace">
+<div class="workspace-grid">
+</div>
+<div class="board">
+<section class="zone" style="--column-gap: 24px; --zone-hue: var(--chart-2); --i: 0; translate: 20px 90px; --zone-rim: url(&quot;data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20520%20390%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x2%3D%221%22%20y2%3D%221%22%20gradientUnits%3D%22objectBoundingBox%22%3E%3Cstop%20stop-color%3D%22%23e4e1db%22%20stop-opacity%3D%22.26%22%2F%3E%3Cstop%20offset%3D%22.34%22%20stop-color%3D%22%23d4d2ce%22%20stop-opacity%3D%22.22%22%2F%3E%3Cstop%20offset%3D%22.66%22%20stop-color%3D%22%23d4d2ce%22%20stop-opacity%3D%22.22%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23e4e1db%22%20stop-opacity%3D%22.27%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20fill%3D%22url(%23g)%22%20fill-rule%3D%22evenodd%22%20d%3D%22M%2014%200%20H506%20A14%2014%200%200%201%20520%2014%20V376%20A14%2014%200%200%201%20506%20390%20H14%20A14%2014%200%200%201%200%20376%20V14%20A14%2014%200%200%201%2014%200Z%20M14%201.2%0A%20%20%20C29%201.2%2093%200.82%20105%200.82%20H506%0A%20%20%20A13.18%2013.18%200%200%201%20519.18%2014%20V295%0A%20%20%20C519.18%20307%20518.8%20361%20518.8%20376%0A%20%20%20A12.8%2012.8%200%200%201%20506%20388.8%0A%20%20%20C491%20388.8%20427%20389.18%20415%20389.18%20H14%0A%20%20%20A13.18%2013.18%200%200%201%200.82%20376%20V95%0A%20%20%20C0.82%2083%201.2%2029%201.2%2014%0A%20%20%20A12.8%2012.8%200%200%201%2014%201.2Z%22%2F%3E%3C%2Fsvg%3E&quot;) center / 100% 100% no-repeat border-box;" aria-label="garden-sim" data-zone-id="garden">
+<header class="zone-label" tabindex="0" title="Drag to move, double-click to rename" aria-label="garden-sim, 4 sessions. Press Enter to rename.">
+<svg class="zone-mark" data-icon="square" viewBox="0 0 16 16" aria-hidden="true">
+<rect x="3" y="3" width="10" height="10" rx="2" fill="currentColor">
+</rect>
+</svg>
+<span class="name" title="garden-sim">garden-sim</span>
+<span class="n">4</span>
+</header>
+<div class="cards">
+<div class="col">
+<article class="card is-needs" style="--i: 0; --session-rim: url(&quot;data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20232%20153%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x2%3D%221%22%20y2%3D%221%22%20gradientUnits%3D%22objectBoundingBox%22%3E%3Cstop%20stop-color%3D%22%23e4e1db%22%20stop-opacity%3D%22.26%22%2F%3E%3Cstop%20offset%3D%22.34%22%20stop-color%3D%22%23d4d2ce%22%20stop-opacity%3D%22.22%22%2F%3E%3Cstop%20offset%3D%22.66%22%20stop-color%3D%22%23d4d2ce%22%20stop-opacity%3D%22.22%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23e4e1db%22%20stop-opacity%3D%22.27%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20fill%3D%22url(%23g)%22%20fill-rule%3D%22evenodd%22%20d%3D%22M%2014%200%20H218%20A14%2014%200%200%201%20232%2014%20V139%20A14%2014%200%200%201%20218%20153%20H14%20A14%2014%200%200%201%200%20139%20V14%20A14%2014%200%200%201%2014%200Z%20M14%201.2%0A%20%20%20C29%201.2%2085.44%200.82%2097.44%200.82%20H218%0A%20%20%20A13.18%2013.18%200%200%201%20231.18%2014%20V88.74000000000001%0A%20%20%20C231.18%20100.74000000000001%20230.8%20124%20230.8%20139%0A%20%20%20A12.8%2012.8%200%200%201%20218%20151.8%0A%20%20%20C203%20151.8%20146.56%20152.18%20134.56%20152.18%20H14%0A%20%20%20A13.18%2013.18%200%200%201%200.82%20139%20V64.25999999999999%0A%20%20%20C0.82%2052.25999999999999%201.2%2029%201.2%2014%0A%20%20%20A12.8%2012.8%200%200%201%2014%201.2Z%22%2F%3E%3C%2Fsvg%3E&quot;) center / 100% 100% no-repeat border-box;" data-card-id="approval" tabindex="0">
+<div class="card-head">
+<h3 class="title" title="Enable account deletion approvals">Enable account deletion approvals</h3>
+<span class="cr cr-40" style="width:40px;height:40px" data-provider="claude" data-state="needs_you" role="img" aria-label="Claude Code">
+<img class="cr-still" src="../../web/src/creature/claude-dot.png" alt="" draggable="false">
+<span class="cr-gaze" aria-hidden="true">
+</span>
+<svg class="cr-question" viewBox="0 0 12 17" aria-hidden="true" focusable="false">
+<path d="M2 5a4 4 0 0 1 8 0c0 3-4 3.3-4 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+</path>
+<circle cx="6" cy="15" r="1.35" fill="currentColor">
+</circle>
+</svg>
+<i class="cr-attention">
+</i>
+</span>
+</div>
+<div class="run-status">
+<div class="state">
+<span class="request-state">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M8 1.5 13.5 4v4c0 3-2.6 5.2-5.5 6.5C5.1 13.2 2.5 11 2.5 8V4Zm-2.5 6.3L7.3 10l3.4-4">
+</path>
+</svg>Approval requested</span>
+</div>
+<span class="card-age" title="Waiting · 2m">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M14 8a6 6 0 1 1-12 0 6 6 0 0 1 12 0ZM8 4.5V8l2.5 1.5">
+</path>
+</svg>2m</span>
+</div>
+<ol class="run-steps" aria-label="Recent activity">
+<li class="run-step is-current">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M2 2.5h12v11H2zM4.5 6 7 8l-2.5 2M8.5 10h3">
+</path>
+</svg>
+<span title="Wants to run: ssh hostly">Wants to run: ssh hostly</span>
+</li>
+</ol>
+<div class="card-facts">
+<span class="card-fact" title="Model · Fable 5.2">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M8 1.5 14 5v6l-6 3.5L2 11V5ZM2 5l6 3.5L14 5M8 8.5v6">
+</path>
+</svg>
+<span>Fable 5.2</span>
+</span>
+<span class="card-fact" title="Branch · main">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4 5v6m0-3c5 0 7-1 7-3M5.5 3.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm7 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm-7 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z">
+</path>
+</svg>
+<span>main</span>
+</span>
+</div>
+</article>
+<article class="card is-done" style="--i: 1; --session-rim: url(&quot;data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20232%20169%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x2%3D%221%22%20y2%3D%221%22%20gradientUnits%3D%22objectBoundingBox%22%3E%3Cstop%20stop-color%3D%22%23e4e1db%22%20stop-opacity%3D%22.26%22%2F%3E%3Cstop%20offset%3D%22.34%22%20stop-color%3D%22%23d4d2ce%22%20stop-opacity%3D%22.22%22%2F%3E%3Cstop%20offset%3D%22.66%22%20stop-color%3D%22%23d4d2ce%22%20stop-opacity%3D%22.22%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23e4e1db%22%20stop-opacity%3D%22.27%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20fill%3D%22url(%23g)%22%20fill-rule%3D%22evenodd%22%20d%3D%22M%2014%200%20H218%20A14%2014%200%200%201%20232%2014%20V155%20A14%2014%200%200%201%20218%20169%20H14%20A14%2014%200%200%201%200%20155%20V14%20A14%2014%200%200%201%2014%200Z%20M14%201.2%0A%20%20%20C29%201.2%2085.44%200.82%2097.44%200.82%20H218%0A%20%20%20A13.18%2013.18%200%200%201%20231.18%2014%20V98.02%0A%20%20%20C231.18%20110.02%20230.8%20140%20230.8%20155%0A%20%20%20A12.8%2012.8%200%200%201%20218%20167.8%0A%20%20%20C203%20167.8%20146.56%20168.18%20134.56%20168.18%20H14%0A%20%20%20A13.18%2013.18%200%200%201%200.82%20155%20V70.98%0A%20%20%20C0.82%2058.980000000000004%201.2%2029%201.2%2014%0A%20%20%20A12.8%2012.8%200%200%201%2014%201.2Z%22%2F%3E%3C%2Fsvg%3E&quot;) center / 100% 100% no-repeat border-box;" data-card-id="done" tabindex="0">
+<div class="card-head">
+<h3 class="title" title="Purchases unavailable in production">Purchases unavailable in production</h3>
+<span class="cr cr-40" style="width:40px;height:40px" data-provider="claude" data-state="done" role="img" aria-label="Claude Code">
+<img class="cr-still" src="../../web/src/creature/claude-dot.png" alt="" draggable="false">
+<span class="cr-gaze" aria-hidden="true">
+</span>
+<svg class="cr-question" viewBox="0 0 12 17" aria-hidden="true" focusable="false">
+<path d="M2 5a4 4 0 0 1 8 0c0 3-4 3.3-4 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+</path>
+<circle cx="6" cy="15" r="1.35" fill="currentColor">
+</circle>
+</svg>
+</span>
+</div>
+<div class="run-status">
+<div class="state">
+<span class="request-state is-done">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M14 8a6 6 0 1 1-12 0 6 6 0 0 1 12 0ZM5.2 8.2 7.2 10.2 10.8 6">
+</path>
+</svg>Done</span>
+</div>
+<span class="card-age" title="Finished · 2m">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M14 8a6 6 0 1 1-12 0 6 6 0 0 1 12 0ZM8 4.5V8l2.5 1.5">
+</path>
+</svg>2m</span>
+</div>
+<ol class="run-steps" aria-label="Recent activity">
+<li class="run-step is-current">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M2 2.5h12v9H7l-4 3v-3H2zM5 6h6M5 8.5h4">
+</path>
+</svg>
+<span title="Found the mismatched product IDs.">Found the mismatched product IDs.</span>
+</li>
+</ol>
+<div class="card-facts">
+<span class="card-fact" title="Model · Fable 5.2">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M8 1.5 14 5v6l-6 3.5L2 11V5ZM2 5l6 3.5L14 5M8 8.5v6">
+</path>
+</svg>
+<span>Fable 5.2</span>
+</span>
+<span class="card-fact" title="Branch · main">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4 5v6m0-3c5 0 7-1 7-3M5.5 3.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm7 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm-7 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z">
+</path>
+</svg>
+<span>main</span>
+</span>
+</div>
+</article>
+</div>
+<div class="col">
+<article class="card is-answered is-selected" style="--i:2" data-card-id="answer" tabindex="0" aria-current="true">
+<div class="card-head">
+<h3 class="title" title="When do miner events reset?">When do miner events reset?</h3>
+<span class="cr cr-40" style="width:40px;height:40px" data-provider="codex" data-state="done" role="img" aria-label="Codex">
+<img class="cr-still" src="../../web/src/creature/sebastian-violet.png" alt="" draggable="false">
+<span class="cr-gaze" aria-hidden="true">
+</span>
+<svg class="cr-question" viewBox="0 0 12 17" aria-hidden="true" focusable="false">
+<path d="M2 5a4 4 0 0 1 8 0c0 3-4 3.3-4 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+</path>
+<circle cx="6" cy="15" r="1.35" fill="currentColor">
+</circle>
+</svg>
+</span>
+</div>
+<div class="run-status">
+<div class="state">
+<span class="request-state is-answered">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M2 2.5h12v9H7l-4 3v-3H2zM5 6h6M5 8.5h4">
+</path>
+</svg>Answered</span>
+</div>
+<span class="card-age" title="Answered · 2m">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M14 8a6 6 0 1 1-12 0 6 6 0 0 1 12 0ZM8 4.5V8l2.5 1.5">
+</path>
+</svg>2m</span>
+</div>
+<ol class="run-steps" aria-label="Recent activity">
+<li class="run-step is-current">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M2 2.5h12v9H7l-4 3v-3H2zM5 6h6M5 8.5h4">
+</path>
+</svg>
+<span title="At midnight UTC.">At midnight UTC.</span>
+</li>
+</ol>
+<div class="card-facts">
+<span class="card-fact" title="Model · Fable 5.2">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M8 1.5 14 5v6l-6 3.5L2 11V5ZM2 5l6 3.5L14 5M8 8.5v6">
+</path>
+</svg>
+<span>Fable 5.2</span>
+</span>
+<span class="card-fact" title="Branch · main">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4 5v6m0-3c5 0 7-1 7-3M5.5 3.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm7 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm-7 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z">
+</path>
+</svg>
+<span>main</span>
+</span>
+</div>
+</article>
+<article class="card is-working" style="--i: 3; --session-rim: url(&quot;data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20232%20153%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x2%3D%221%22%20y2%3D%221%22%20gradientUnits%3D%22objectBoundingBox%22%3E%3Cstop%20stop-color%3D%22%23e4e1db%22%20stop-opacity%3D%22.26%22%2F%3E%3Cstop%20offset%3D%22.34%22%20stop-color%3D%22%23d4d2ce%22%20stop-opacity%3D%22.22%22%2F%3E%3Cstop%20offset%3D%22.66%22%20stop-color%3D%22%23d4d2ce%22%20stop-opacity%3D%22.22%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23e4e1db%22%20stop-opacity%3D%22.27%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20fill%3D%22url(%23g)%22%20fill-rule%3D%22evenodd%22%20d%3D%22M%2014%200%20H218%20A14%2014%200%200%201%20232%2014%20V139%20A14%2014%200%200%201%20218%20153%20H14%20A14%2014%200%200%201%200%20139%20V14%20A14%2014%200%200%201%2014%200Z%20M14%201.2%0A%20%20%20C29%201.2%2085.44%200.82%2097.44%200.82%20H218%0A%20%20%20A13.18%2013.18%200%200%201%20231.18%2014%20V88.74000000000001%0A%20%20%20C231.18%20100.74000000000001%20230.8%20124%20230.8%20139%0A%20%20%20A12.8%2012.8%200%200%201%20218%20151.8%0A%20%20%20C203%20151.8%20146.56%20152.18%20134.56%20152.18%20H14%0A%20%20%20A13.18%2013.18%200%200%201%200.82%20139%20V64.25999999999999%0A%20%20%20C0.82%2052.25999999999999%201.2%2029%201.2%2014%0A%20%20%20A12.8%2012.8%200%200%201%2014%201.2Z%22%2F%3E%3C%2Fsvg%3E&quot;) center / 100% 100% no-repeat border-box;" data-card-id="work" tabindex="0">
+<div class="card-head">
+<h3 class="title" title="Reconnect dialog">Reconnect dialog</h3>
+<span class="cr cr-40" style="width:40px;height:40px" data-provider="codex" data-state="working" role="img" aria-label="Codex">
+<img class="cr-still" src="../../web/src/creature/sebastian-violet-typing.png" alt="" draggable="false">
+<span class="cr-gaze" aria-hidden="true">
+</span>
+<svg class="cr-question" viewBox="0 0 12 17" aria-hidden="true" focusable="false">
+<path d="M2 5a4 4 0 0 1 8 0c0 3-4 3.3-4 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+</path>
+<circle cx="6" cy="15" r="1.35" fill="currentColor">
+</circle>
+</svg>
+</span>
+</div>
+<div class="run-status">
+<div class="state">
+<i class="live">
+</i>Working</div>
+<span class="card-age" title="Working · 2m">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M14 8a6 6 0 1 1-12 0 6 6 0 0 1 12 0ZM8 4.5V8l2.5 1.5">
+</path>
+</svg>2m</span>
+</div>
+<ol class="run-steps" aria-label="Recent activity">
+<li class="run-step is-current">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M3 1.5h6l4 4v9H3zM9 1.5v4h4M5.5 8.5h5m-5 3H9">
+</path>
+</svg>
+<span title="Reading ReconnectDialog.tsx">Reading ReconnectDialog.tsx</span>
+</li>
+</ol>
+<div class="card-facts">
+<span class="card-fact" title="Model · Fable 5.2">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M8 1.5 14 5v6l-6 3.5L2 11V5ZM2 5l6 3.5L14 5M8 8.5v6">
+</path>
+</svg>
+<span>Fable 5.2</span>
+</span>
+<span class="card-fact" title="Branch · main">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4 5v6m0-3c5 0 7-1 7-3M5.5 3.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm7 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm-7 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z">
+</path>
+</svg>
+<span>main</span>
+</span>
+</div>
+</article>
+</div>
+</div>
+</section>
+<section class="zone" style="--column-gap: 24px; --zone-hue: var(--chart-5); --i: 0; translate: 20px 510px; --zone-rim: url(&quot;data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20264%20304%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x2%3D%221%22%20y2%3D%221%22%20gradientUnits%3D%22objectBoundingBox%22%3E%3Cstop%20stop-color%3D%22%23e4e1db%22%20stop-opacity%3D%22.26%22%2F%3E%3Cstop%20offset%3D%22.34%22%20stop-color%3D%22%23d4d2ce%22%20stop-opacity%3D%22.22%22%2F%3E%3Cstop%20offset%3D%22.66%22%20stop-color%3D%22%23d4d2ce%22%20stop-opacity%3D%22.22%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23e4e1db%22%20stop-opacity%3D%22.27%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20fill%3D%22url(%23g)%22%20fill-rule%3D%22evenodd%22%20d%3D%22M%2014%200%20H250%20A14%2014%200%200%201%20264%2014%20V290%20A14%2014%200%200%201%20250%20304%20H14%20A14%2014%200%200%201%200%20290%20V14%20A14%2014%200%200%201%2014%200Z%20M14%201.2%0A%20%20%20C29%201.2%2093%200.82%20105%200.82%20H250%0A%20%20%20A13.18%2013.18%200%200%201%20263.18%2014%20V209%0A%20%20%20C263.18%20221%20262.8%20275%20262.8%20290%0A%20%20%20A12.8%2012.8%200%200%201%20250%20302.8%0A%20%20%20C235%20302.8%20171%20303.18%20159%20303.18%20H14%0A%20%20%20A13.18%2013.18%200%200%201%200.82%20290%20V95%0A%20%20%20C0.82%2083%201.2%2029%201.2%2014%0A%20%20%20A12.8%2012.8%200%200%201%2014%201.2Z%22%2F%3E%3C%2Fsvg%3E&quot;) center / 100% 100% no-repeat border-box;" aria-label="release-tools" data-zone-id="release">
+<header class="zone-label" tabindex="0" title="Drag to move, double-click to rename" aria-label="release-tools, 2 sessions. Press Enter to rename.">
+<svg class="zone-mark" data-icon="square" viewBox="0 0 16 16" aria-hidden="true">
+<rect x="3" y="3" width="10" height="10" rx="2" fill="currentColor">
+</rect>
+</svg>
+<span class="name" title="release-tools">release-tools</span>
+<span class="n">2</span>
+</header>
+<div class="cards">
+<div class="col">
+<article class="card is-working" style="--i: 0; --session-rim: url(&quot;data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20232%20153%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x2%3D%221%22%20y2%3D%221%22%20gradientUnits%3D%22objectBoundingBox%22%3E%3Cstop%20stop-color%3D%22%23e4e1db%22%20stop-opacity%3D%22.26%22%2F%3E%3Cstop%20offset%3D%22.34%22%20stop-color%3D%22%23d4d2ce%22%20stop-opacity%3D%22.22%22%2F%3E%3Cstop%20offset%3D%22.66%22%20stop-color%3D%22%23d4d2ce%22%20stop-opacity%3D%22.22%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23e4e1db%22%20stop-opacity%3D%22.27%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20fill%3D%22url(%23g)%22%20fill-rule%3D%22evenodd%22%20d%3D%22M%2014%200%20H218%20A14%2014%200%200%201%20232%2014%20V139%20A14%2014%200%200%201%20218%20153%20H14%20A14%2014%200%200%201%200%20139%20V14%20A14%2014%200%200%201%2014%200Z%20M14%201.2%0A%20%20%20C29%201.2%2085.44%200.82%2097.44%200.82%20H218%0A%20%20%20A13.18%2013.18%200%200%201%20231.18%2014%20V88.74000000000001%0A%20%20%20C231.18%20100.74000000000001%20230.8%20124%20230.8%20139%0A%20%20%20A12.8%2012.8%200%200%201%20218%20151.8%0A%20%20%20C203%20151.8%20146.56%20152.18%20134.56%20152.18%20H14%0A%20%20%20A13.18%2013.18%200%200%201%200.82%20139%20V64.25999999999999%0A%20%20%20C0.82%2052.25999999999999%201.2%2029%201.2%2014%0A%20%20%20A12.8%2012.8%200%200%201%2014%201.2Z%22%2F%3E%3C%2Fsvg%3E&quot;) center / 100% 100% no-repeat border-box;" data-card-id="merge" tabindex="0">
+<div class="card-head">
+<h3 class="title" title="Review release changes">Review release changes</h3>
+<span class="cr cr-40" style="width:40px;height:40px" data-provider="codex" data-state="working" role="img" aria-label="Codex">
+<img class="cr-still" src="../../web/src/creature/sebastian-violet-typing.png" alt="" draggable="false">
+<span class="cr-gaze" aria-hidden="true">
+</span>
+<svg class="cr-question" viewBox="0 0 12 17" aria-hidden="true" focusable="false">
+<path d="M2 5a4 4 0 0 1 8 0c0 3-4 3.3-4 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+</path>
+<circle cx="6" cy="15" r="1.35" fill="currentColor">
+</circle>
+</svg>
+</span>
+</div>
+<div class="run-status">
+<div class="state">
+<i class="live">
+</i>Working</div>
+<span class="card-age" title="Working · 2m">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M14 8a6 6 0 1 1-12 0 6 6 0 0 1 12 0ZM8 4.5V8l2.5 1.5">
+</path>
+</svg>2m</span>
+</div>
+<ol class="run-steps" aria-label="Recent activity">
+<li class="run-step is-current">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M3 1.5h6l4 4v9H3zM9 1.5v4h4M5.5 8.5h5m-5 3H9">
+</path>
+</svg>
+<span title="Reading the changelog">Reading the changelog</span>
+</li>
+</ol>
+<div class="card-facts">
+<span class="card-fact" title="Branch · main">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4 5v6m0-3c5 0 7-1 7-3M5.5 3.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm7 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm-7 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z">
+</path>
+</svg>
+<span>main</span>
+</span>
+</div>
+</article>
+<article class="card is-idle" style="--i: 1; --session-rim: url(&quot;data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20232%2083%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x2%3D%221%22%20y2%3D%221%22%20gradientUnits%3D%22objectBoundingBox%22%3E%3Cstop%20stop-color%3D%22%23e4e1db%22%20stop-opacity%3D%22.26%22%2F%3E%3Cstop%20offset%3D%22.34%22%20stop-color%3D%22%23d4d2ce%22%20stop-opacity%3D%22.22%22%2F%3E%3Cstop%20offset%3D%22.66%22%20stop-color%3D%22%23d4d2ce%22%20stop-opacity%3D%22.22%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23e4e1db%22%20stop-opacity%3D%22.27%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20fill%3D%22url(%23g)%22%20fill-rule%3D%22evenodd%22%20d%3D%22M%2014%200%20H218%20A14%2014%200%200%201%20232%2014%20V69%20A14%2014%200%200%201%20218%2083%20H14%20A14%2014%200%200%201%200%2069%20V14%20A14%2014%200%200%201%2014%200Z%20M14%201.2%0A%20%20%20C29%201.2%2085.44%200.82%2097.44%200.82%20H218%0A%20%20%20A13.18%2013.18%200%200%201%20231.18%2014%20V48.14%0A%20%20%20C231.18%2060.14%20230.8%2054%20230.8%2069%0A%20%20%20A12.8%2012.8%200%200%201%20218%2081.8%0A%20%20%20C203%2081.8%20146.56%2082.18%20134.56%2082.18%20H14%0A%20%20%20A13.18%2013.18%200%200%201%200.82%2069%20V34.86%0A%20%20%20C0.82%2022.86%201.2%2029%201.2%2014%0A%20%20%20A12.8%2012.8%200%200%201%2014%201.2Z%22%2F%3E%3C%2Fsvg%3E&quot;) center / 100% 100% no-repeat border-box;" data-card-id="assets" tabindex="0">
+<div class="card-head">
+<h3 class="title" title="Store screenshots">Store screenshots</h3>
+<span class="cr cr-40 is-quiet" style="width:40px;height:40px" data-provider="claude" data-state="idle" role="img" aria-label="Claude Code">
+<img class="cr-still" src="../../web/src/creature/claude-dot.png" alt="" draggable="false">
+<span class="cr-gaze" aria-hidden="true">
+</span>
+<svg class="cr-question" viewBox="0 0 12 17" aria-hidden="true" focusable="false">
+<path d="M2 5a4 4 0 0 1 8 0c0 3-4 3.3-4 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+</path>
+<circle cx="6" cy="15" r="1.35" fill="currentColor">
+</circle>
+</svg>
+</span>
+</div>
+<div class="meta">
+<span class="chip">Idle</span>
+<span class="card-fact" title="Branch · main">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M4 5v6m0-3c5 0 7-1 7-3M5.5 3.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm7 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm-7 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z">
+</path>
+</svg>
+<span>main</span>
+</span>
+<span class="card-age" title="Last active · 2m ago">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M14 8a6 6 0 1 1-12 0 6 6 0 0 1 12 0ZM8 4.5V8l2.5 1.5">
+</path>
+</svg>2m ago</span>
+</div>
+</article>
+</div>
+</div>
+</section>
+</div>
+</div>
+<section class="navigation">
+<div class="titlechrome">
+<div class="traffic">
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+</div>
+<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5">
+<rect x="1.5" y="3" width="17" height="14" rx="3">
+</rect>
+<path d="M7 3v14">
+</path>
+</svg>
+</div>
+<nav class="navrail">
+<span class="rail-divider" aria-hidden="true">
+</span>
+<span title="Board" class="railicon chosen">
+<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 3h7v8H3zM14 3h7v5h-7zM3 15h7v6H3zM14 12h7v9h-7z">
+</path>
+</svg>
+</span>
+<span title="Search" class="railicon ">
+<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+<path d="M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0z">
+</path>
+</svg>
+</span>
+<span title="Zones" class="railicon ">
+<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+<path d="m3 7 9-5 9 5-9 5zM3 12l9 5 9-5M3 17l9 5 9-5">
+</path>
+</svg>
+</span>
+<span title="Activity" class="railicon ">
+<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 5v5h5M3.5 10a8.5 8.5 0 1 1 1 7M12 6v6l4 2">
+</path>
+</svg>
+</span>
+<hr>
+<span title="New session" class="railicon ">
+<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 4v16M4 12h16">
+</path>
+</svg>
+</span>
+<span title="More" class="railicon ">
+<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 12h1m6 0h1m6 0h1">
+</path>
+</svg>
+</span>
+<div class="account-tools">
+<button class="usage-ring" type="button" popovertarget="limit-details" aria-label="Codex limits, 72% remaining" title="Codex · 72% left">
+<svg viewBox="0 0 36 36" aria-hidden="true">
+<circle class="track" cx="18" cy="18" r="14.5">
+</circle>
+<circle class="remaining" cx="18" cy="18" r="14.5" pathLength="100" stroke-dasharray="72 100" transform="rotate(-90 18 18)">
+</circle>
+<image href="../../web/src/creature/sebastian-violet.png" x="8.030844155844155" y="8.758928571428571" width="25.090909090909093" height="17.922077922077925">
+</image>
+</svg>
+</button>
+<button class="usage-ring" type="button" popovertarget="limit-details" aria-label="Claude limits, 31% remaining" title="Claude · 31% left">
+<svg viewBox="0 0 36 36" aria-hidden="true">
+<circle class="track" cx="18" cy="18" r="14.5">
+</circle>
+<circle class="remaining" cx="18" cy="18" r="14.5" pathLength="100" stroke-dasharray="31 100" transform="rotate(-90 18 18)">
+</circle>
+<image href="../../web/src/creature/claude-dot.png" x="7.974837662337661" y="8.702922077922077" width="25.090909090909093" height="17.922077922077925">
+</image>
+</svg>
+</button>
+<button type="button" class="account-initials" popovertarget="account-details" aria-label="Open account" title="Account">DS</button>
+</div>
+</nav>
+<div class="sidebar chat-screen">
+<h2>Sessions</h2>
+<nav class="rail" aria-label="Sessions">
+<span class="rail-filter">
+<span class="hues" aria-hidden="true">
+<i style="background:var(--chart-2)">
+</i>
+<i style="background:var(--chart-5)">
+</i>
+</span>
+<span class="label">All zones</span>
+<svg class="i chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+<path d="M3 4.5 6 7.5l3-3">
+</path>
+</svg>
+<select aria-label="Filter by zone">
+<option value="" selected="">All zones</option>
+<option value="garden">garden-sim</option>
+<option value="release">release-tools</option>
+</select>
+</span>
+<div class="rail-sessions">
+<section class="rail-group" aria-label="Needs you">
+<h2>
+<i class="dot needs">
+</i>Needs you<span class="n">1</span>
+</h2>
+<button type="button" class="rail-row is-needs" title="Enable account deletion approvals">
+<span class="cr cr-20" style="width:20px;height:20px" data-provider="claude" data-state="needs_you" role="img" aria-label="Claude Code">
+<img class="cr-still" src="../../web/src/creature/claude-dot.png" alt="" draggable="false">
+<span class="cr-gaze" aria-hidden="true">
+</span>
+<svg class="cr-question" viewBox="0 0 12 17" aria-hidden="true" focusable="false">
+<path d="M2 5a4 4 0 0 1 8 0c0 3-4 3.3-4 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+</path>
+<circle cx="6" cy="15" r="1.35" fill="currentColor">
+</circle>
+</svg>
+<i class="cr-attention">
+</i>
+</span>
+<span class="body">
+<span class="t">Enable account deletion approvals</span>
+<span class="d">
+<span>permission</span>
+<span class="age">2m</span>
+</span>
+</span>
+</button>
+</section>
+<section class="rail-group" aria-label="Done">
+<h2>
+<i class="dot done">
+</i>Done<span class="n">2</span>
+</h2>
+<button type="button" class="rail-row is-done" title="Purchases unavailable in production">
+<span class="cr cr-20" style="width:20px;height:20px" data-provider="claude" data-state="done" role="img" aria-label="Claude Code">
+<img class="cr-still" src="../../web/src/creature/claude-dot.png" alt="" draggable="false">
+<span class="cr-gaze" aria-hidden="true">
+</span>
+<svg class="cr-question" viewBox="0 0 12 17" aria-hidden="true" focusable="false">
+<path d="M2 5a4 4 0 0 1 8 0c0 3-4 3.3-4 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+</path>
+<circle cx="6" cy="15" r="1.35" fill="currentColor">
+</circle>
+</svg>
+</span>
+<span class="body">
+<span class="t">Purchases unavailable in production</span>
+<span class="d">
+<span>done</span>
+<span class="age">2m</span>
+</span>
+</span>
+</button>
+<button type="button" class="rail-row is-answered is-selected" aria-current="page" title="When do miner events reset?">
+<span class="cr cr-20" style="width:20px;height:20px" data-provider="codex" data-state="done" role="img" aria-label="Codex">
+<img class="cr-still" src="../../web/src/creature/sebastian-violet.png" alt="" draggable="false">
+<span class="cr-gaze" aria-hidden="true">
+</span>
+<svg class="cr-question" viewBox="0 0 12 17" aria-hidden="true" focusable="false">
+<path d="M2 5a4 4 0 0 1 8 0c0 3-4 3.3-4 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+</path>
+<circle cx="6" cy="15" r="1.35" fill="currentColor">
+</circle>
+</svg>
+</span>
+<span class="body">
+<span class="t">When do miner events reset?</span>
+<span class="d">
+<span>answered</span>
+<span class="age">2m</span>
+</span>
+</span>
+</button>
+</section>
+<section class="rail-group" aria-label="Working">
+<h2>
+<i class="dot working">
+</i>Working<span class="n">2</span>
+</h2>
+<button type="button" class="rail-row" title="Reconnect dialog">
+<span class="cr cr-20" style="width:20px;height:20px" data-provider="codex" data-state="working" role="img" aria-label="Codex">
+<img class="cr-still" src="../../web/src/creature/sebastian-violet-typing.png" alt="" draggable="false">
+<span class="cr-gaze" aria-hidden="true">
+</span>
+<svg class="cr-question" viewBox="0 0 12 17" aria-hidden="true" focusable="false">
+<path d="M2 5a4 4 0 0 1 8 0c0 3-4 3.3-4 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+</path>
+<circle cx="6" cy="15" r="1.35" fill="currentColor">
+</circle>
+</svg>
+</span>
+<span class="body">
+<span class="t">Reconnect dialog</span>
+<span class="d">
+<span>Reading ReconnectDialog.tsx</span>
+<span class="age">2m</span>
+</span>
+</span>
+</button>
+<button type="button" class="rail-row" title="Review release changes">
+<span class="cr cr-20" style="width:20px;height:20px" data-provider="codex" data-state="working" role="img" aria-label="Codex">
+<img class="cr-still" src="../../web/src/creature/sebastian-violet-typing.png" alt="" draggable="false">
+<span class="cr-gaze" aria-hidden="true">
+</span>
+<svg class="cr-question" viewBox="0 0 12 17" aria-hidden="true" focusable="false">
+<path d="M2 5a4 4 0 0 1 8 0c0 3-4 3.3-4 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+</path>
+<circle cx="6" cy="15" r="1.35" fill="currentColor">
+</circle>
+</svg>
+</span>
+<span class="body">
+<span class="t">Review release changes</span>
+<span class="d">
+<span>Reading the changelog</span>
+<span class="age">2m</span>
+</span>
+</span>
+</button>
+</section>
+<section class="rail-group" aria-label="Idle">
+<h2>
+<i class="dot idle">
+</i>Idle<span class="n">1</span>
+</h2>
+<button type="button" class="rail-row is-idle" title="Store screenshots">
+<span class="cr cr-20 is-quiet" style="width:20px;height:20px" data-provider="claude" data-state="idle" role="img" aria-label="Claude Code">
+<img class="cr-still" src="../../web/src/creature/claude-dot.png" alt="" draggable="false">
+<span class="cr-gaze" aria-hidden="true">
+</span>
+<svg class="cr-question" viewBox="0 0 12 17" aria-hidden="true" focusable="false">
+<path d="M2 5a4 4 0 0 1 8 0c0 3-4 3.3-4 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+</path>
+<circle cx="6" cy="15" r="1.35" fill="currentColor">
+</circle>
+</svg>
+</span>
+<span class="body">
+<span class="t">Store screenshots</span>
+</span>
+</button>
+</section>
+</div>
+<button type="button" class="rail-new" aria-keyshortcuts="Meta+N">
+<svg class="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M8 3v10M3 8h10">
+</path>
+</svg>New session<kbd>⌘N</kbd>
+</button>
+</nav>
+</div>
+</section>
+<div class="counts">
+<span>6 sessions</span>
+<span class="sep">·</span>
+<span>2 working</span>
+<button class="needs-chip is-needs">
+<span class="needs-dot">
+</span>1 needs you <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+<path d="m7 10 5 5 5-5">
+</path>
+</svg>
+</button>
+</div>
+<div class="viewtools">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5">
+</path>
+</svg>100%</div>
+<aside class="chat-screen is-panel" style="--corner-light: url(&quot;data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20389%20694%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x2%3D%221%22%20y2%3D%221%22%20gradientUnits%3D%22objectBoundingBox%22%3E%3Cstop%20stop-color%3D%22%23e4e1db%22%20stop-opacity%3D%22.26%22%2F%3E%3Cstop%20offset%3D%22.34%22%20stop-color%3D%22%23d4d2ce%22%20stop-opacity%3D%22.22%22%2F%3E%3Cstop%20offset%3D%22.66%22%20stop-color%3D%22%23d4d2ce%22%20stop-opacity%3D%22.22%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23e4e1db%22%20stop-opacity%3D%22.27%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20fill%3D%22url(%23g)%22%20fill-rule%3D%22evenodd%22%20d%3D%22M%2014%200%20H375%20A14%2014%200%200%201%20389%2014%20V680%20A14%2014%200%200%201%20375%20694%20H14%20A14%2014%200%200%201%200%20680%20V14%20A14%2014%200%200%201%2014%200Z%20M14%201.2%0A%20%20%20C29%201.2%2093%200.82%20105%200.82%20H375%0A%20%20%20A13.18%2013.18%200%200%201%20388.18%2014%20V599%0A%20%20%20C388.18%20611%20387.8%20665%20387.8%20680%0A%20%20%20A12.8%2012.8%200%200%201%20375%20692.8%0A%20%20%20C360%20692.8%20296%20693.18%20284%20693.18%20H14%0A%20%20%20A13.18%2013.18%200%200%201%200.82%20680%20V95%0A%20%20%20C0.82%2083%201.2%2029%201.2%2014%0A%20%20%20A12.8%2012.8%200%200%201%2014%201.2Z%22%2F%3E%3C%2Fsvg%3E&quot;) center / 100% 100% no-repeat border-box;">
+<header class="conversation-head">
+<div class="session-location">
+<span class="project-mark">
+</span>garden-sim</div>
+<div class="chat-actions">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 12h1m6 0h1m6 0h1">
+</path>
+</svg>
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+<path d="M14 3h7v7m0-7-8 8M10 21H3v-7m0 7 8-8">
+</path>
+</svg>
+<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 6l12 12M18 6 6 18">
+</path>
+</svg>
+</div>
+<div class="session-name">
+<img src="../../web/src/creature/sebastian-violet.png" width="34" height="34" alt="">
+<h1>When do miner events reset?</h1>
+</div>
+</header>
+<section class="desk">
+<div class="thread" aria-label="Conversation" role="log">
+<div class="thread-col">
+<div class="t-day">Today 02:24</div>
+<div class="t-you">
+<div class="t-you-text">How often do miner events refresh?</div>
+</div>
+<div class="t-who">
+<span class="cr cr-20 is-quiet" style="width:20px;height:20px" data-provider="codex" data-state="idle" role="img" aria-label="Codex">
+<img class="cr-still" src="../../web/src/creature/sebastian-violet.png" alt="" draggable="false">
+<span class="cr-gaze" aria-hidden="true">
+</span>
+<svg class="cr-question" viewBox="0 0 12 17" aria-hidden="true" focusable="false">
+<path d="M2 5a4 4 0 0 1 8 0c0 3-4 3.3-4 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+</path>
+<circle cx="6" cy="15" r="1.35" fill="currentColor">
+</circle>
+</svg>
+</span>
+<b>Codex</b>
+<span>02:25</span>
+</div>
+<div class="t-reply">
+<div class="md">
+<p>Daily. Each event uses the same reset time across all regions.</p>
+</div>
+</div>
+<div class="t-you">
+<div class="t-you-text">When do miner events reset?</div>
+</div>
+<div class="t-who">
+<span class="cr cr-20 is-quiet" style="width:20px;height:20px" data-provider="codex" data-state="idle" role="img" aria-label="Codex">
+<img class="cr-still" src="../../web/src/creature/sebastian-violet.png" alt="" draggable="false">
+<span class="cr-gaze" aria-hidden="true">
+</span>
+<svg class="cr-question" viewBox="0 0 12 17" aria-hidden="true" focusable="false">
+<path d="M2 5a4 4 0 0 1 8 0c0 3-4 3.3-4 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+</path>
+<circle cx="6" cy="15" r="1.35" fill="currentColor">
+</circle>
+</svg>
+</span>
+<b>Codex</b>
+<span>02:26</span>
+</div>
+<div class="t-reply">
+<div class="md">
+<p>At midnight UTC. Local time only affects the countdown shown to the player.</p>
+</div>
+</div>
+<div class="t-done is-answered" role="status">
+<svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M2 2.5h12v9H7l-4 3v-3H2zM5 6h6M5 8.5h4">
+</path>
+</svg>
+<b>Answered</b>
+<span>in 10s</span>
+</div>
+</div>
+</div>
+<div id="sample-composer">
+<div class="composer-wrap">
+<div class="composer">
+<div class="cp-glow" aria-hidden="true" data-active="no">
+<div class="cp-glow-dome" style="transform: translateX(calc(-50% + 1.1px)) scale(0.36, 0.14); opacity: 0;">
+</div>
+<div class="cp-glow-core" style="opacity: 0;">
+</div>
+</div>
+<textarea class="cp-field" rows="2" placeholder="Message Codex…" aria-label="Message Codex" style="height: 40px;">
+</textarea>
+<div class="cp-bar">
+<button type="button" class="icon-btn" aria-label="Attach files" title="Attach files (or paste, or drop)">
+<svg class="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+<path d="M13 7.5 8.2 12.3a3 3 0 0 1-4.3-4.2l5-5a2 2 0 0 1 2.9 2.8L6.9 10.8a1 1 0 0 1-1.4-1.4L10 4.9">
+</path>
+</svg>
+</button>
+<input multiple="" hidden="" type="file">
+<span class="cp-end">
+<button type="button" class="cp-round send" aria-label="Send" disabled="">
+<svg class="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="stroke-width: 2;">
+<path d="M8 13V3.5M4 7.5l4-4 4 4">
+</path>
+</svg>
+</button>
+</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+<div class="panel-edge">
+</div>
+</aside>
+<section id="limit-details" class="account-pop" popover="" aria-label="Subscription limits">
+<h2>Subscription limits</h2>
+<section class="provider">
+<h3>
+<img alt="" src="../../web/src/creature/sebastian-violet.png">Codex</h3>
+<div class="limit-line">
+<span>5 hours</span>
+<strong>72% left</strong>
+</div>
+<meter min="0" max="100" value="72" aria-label="Codex 5 hours remaining">
+</meter>
+<small>Resets in 2h 18m</small>
+<div class="limit-line">
+<span>Weekly</span>
+<strong>89% left</strong>
+</div>
+<meter min="0" max="100" value="89" aria-label="Codex Weekly remaining">
+</meter>
+<small>Resets Friday</small>
+</section>
+<section class="provider">
+<h3>
+<img alt="" src="../../web/src/creature/claude-dot.png">Claude</h3>
+<div class="limit-line">
+<span>5 hours</span>
+<strong>64% left</strong>
+</div>
+<meter min="0" max="100" value="64" aria-label="Claude 5 hours remaining">
+</meter>
+<small>Resets in 1h 40m</small>
+<div class="limit-line">
+<span>Weekly</span>
+<strong>31% left</strong>
+</div>
+<meter min="0" max="100" value="31" aria-label="Claude Weekly remaining">
+</meter>
+<small>Resets Monday</small>
+</section>
+</section>
+<section id="account-details" class="account-pop" popover="" aria-label="Account">
+<h2>Account</h2>
+<div class="quota-row">
+<span>Codex</span>
+<span>Connected</span>
+</div>
+<div class="quota-row">
+<span>Claude</span>
+<span>Connected</span>
+</div>
+</section>
+</main>
+</body>
+</html>
