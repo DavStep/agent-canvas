@@ -62,6 +62,7 @@ function measure(dir: FlightDir): Omit<FlightOptions, 'onLand'> | null {
     },
     kind,
     panel: { background: style.backgroundColor, border: style.borderTopColor },
+    socket: { rings: glyph.querySelector<HTMLElement>('canvas.agent-idle-globe'), host: button },
   };
 }
 

@@ -229,9 +229,13 @@ shared-element transition here, and it is built to be copied only with care.
 - **The rings stay; only the ball flies.** While the agent's panel is open, and while the ball is
   in the air either way, the button is a socket (`.agent-orb.is-socket`, `socket` in
   `AgentButton`): `idleGlobe.ts` draws its rings alone, whole (`setBall(false)`), at 0.36 opacity,
-  still orbiting; the status ring and badge go with the ball. When the ball lands home the rings
-  fade back to full over `--t-slow` and a faint ripple runs out once from the socket
-  (`dock-ripple`, on the morph's `home`). A call's globe never leaves.
+  still orbiting; the status ring and badge go with the ball. The rings answer the ball on the
+  flight's own clock, never after it (`ringKeyframes`, `rippleKeyframes` in `morph.ts`, played by
+  `fly` beside the layer and reversed with it): opening, they dim as the ball lifts off, done by
+  `RING_LIFT`; closing, they hold dim, wake from `RING_WAKE` (60%), are full at contact (`DOCK`) and
+  swell a touch with the landing's squash, while a faint ripple runs out from the socket at that
+  same moment and fades with the wobble. Their own CSS fade stands aside while `.app[data-morph]`
+  is set. A call's globe never leaves.
 - **One layer, measured once (FLIP).** `useOrbFlight` reads the ball's box (its 64px globe, not
   the hit area) and the panel's (the panel's final place is worked out, since its column is still
   opening), then `fly` appends one fixed layer to `body`: a surface laid out at the panel's size

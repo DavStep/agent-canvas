@@ -25,6 +25,16 @@ const STRETCH_PER_SPEED = 0.05;
 const STRETCH_MAX = 0.2;
 /** How fast the ball is still going when it reaches its socket, against the trip's average. */
 const ARRIVAL_SPEED = 1.3;
+/** The socket's rings while the ball is away (as `.agent-orb.is-socket` in motion.css). */
+export const SOCKET_OPACITY = 0.36;
+/** Closing, when the rings start to wake for the ball coming in: they are full by contact (`DOCK`). */
+export const RING_WAKE = 0.6;
+/** Opening, by when the rings have dimmed: as the ball clears them. */
+export const RING_LIFT = 0.3;
+/** How much the rings swell with the landing's squash, at most (a share of their size). */
+const RING_SWELL = 0.1;
+/** The dock's ripple at its brightest, at contact: a small flash, not an outline. */
+const RIPPLE_PEAK = 0.55;
 /** Keyframes per flight: about one a frame, so the path and the shape are exact, not eased between two ends. */
 const SAMPLES = 28;
 /** How far the path bows off the straight line, as a share of its length. */
@@ -232,6 +242,45 @@ export function orbKeyframes(frames: FlightFrame[], size: number): Keyframe[] {
   });
 }
 
+/**
+ * The corner's rings through the flight, on the flight's own timeline (so they keep pace with the
+ * ball, turn round with it, and end with it). Opening, they dim to the socket's opacity as the ball
+ * lifts off. Closing, they hold dim, wake from `RING_WAKE`, are full at contact (`DOCK`), and swell
+ * a touch with the landing's squash, settling with it.
+ */
+export function ringKeyframes(dir: FlightDir, samples = SAMPLES): Keyframe[] {
+  const out: Keyframe[] = [];
+  for (let i = 0; i <= samples; i++) {
+    const t = i / samples;
+    let opacity: number;
+    let swell = 0;
+    if (dir === 'open') opacity = lerp(1, SOCKET_OPACITY, smooth(clamp01(t / RING_LIFT)));
+    else {
+      opacity = lerp(SOCKET_OPACITY, 1, smooth(clamp01((t - RING_WAKE) / (DOCK - RING_WAKE))));
+      if (t > DOCK && i < samples) swell = Math.abs(settle((t - DOCK) / (1 - DOCK)).squash) * RING_SWELL;
+    }
+    out.push({ offset: t, opacity: n(opacity), transform: `scale(${n(1 + swell)})` });
+  }
+  return out;
+}
+
+/** The dock's ripple: nothing until the ball touches its socket (`DOCK`), then a ring of light that
+    runs out from it and fades over the landing, so it decays with the wobble. Closing only. */
+export function rippleKeyframes(samples = SAMPLES): Keyframe[] {
+  const out: Keyframe[] = [];
+  for (let i = 0; i <= samples; i++) {
+    const t = i / samples;
+    const u = (t - DOCK) / (1 - DOCK);
+    out.push(u < 0
+      ? { offset: t, opacity: '0', transform: 'scale(0.92)' }
+      : { offset: t, opacity: n(RIPPLE_PEAK * Math.pow(1 - u, 1.5)), transform: `scale(${n(0.92 + 0.63 * outCubic(u))})` });
+  }
+  // Exactly at contact it is there at once.
+  const at = out.findIndex((k) => Number(k.offset) >= DOCK);
+  out.splice(at, 0, { offset: DOCK, opacity: n(RIPPLE_PEAK), transform: 'scale(0.92)' });
+  return out;
+}
+
 /** A surface's two colours. */
 export interface Surface { background: string; border: string }
 
@@ -241,6 +290,9 @@ export interface FlightOptions {
   /** The planet's state, for the ball that flies (it keeps turning on the way). */
   kind: IdleGlobeKind;
   panel: Surface;
+  /** The corner's rings (the button's globe canvas) and the button, where the dock's ripple runs:
+      both move on the flight's timeline. */
+  socket?: { rings: HTMLElement | null; host: HTMLElement | null };
   /** The layer has arrived, as the panel (`open`) or as the button (`close`): show the real one now. */
   onLand(dir: FlightDir): void;
 }
@@ -295,6 +347,20 @@ export function fly(o: FlightOptions): Flight | null {
   const duration = FLIGHT_MS[o.dir];
   const timing: KeyframeAnimationOptions = { duration, easing: 'linear', fill: 'both' };
   const anims = [shape.animate(shapeFrames, timing), orb.animate(orbKeyframes(frames, plan.glyph), timing)];
+  // The rings in the corner, and on the way home the dock's ripple, run on the same clock.
+  const rings = o.socket?.rings?.animate(ringKeyframes(o.dir), timing) ?? null;
+  let ripple: HTMLElement | null = null;
+  if (o.dir === 'close' && o.socket?.host) {
+    ripple = document.createElement('span');
+    ripple.className = 'agent-dock-ripple';
+    ripple.setAttribute('aria-hidden', 'true');
+    ripple.style.width = px(plan.glyph);
+    ripple.style.height = px(plan.glyph);
+    o.socket.host.append(ripple);
+    anims.push(ripple.animate(rippleKeyframes(), timing));
+  }
+  if (rings) anims.push(rings);
+  const endSocket = () => { rings?.cancel(); ripple?.remove(); };
 
   let dir = o.dir;
   let over = false;
@@ -304,6 +370,8 @@ export function fly(o: FlightOptions): Flight | null {
     over = true;
     clearTimeout(timer);
     o.onLand(dir);
+    // The page's own state is there now (rings dim or full): the flight lets go of them.
+    endSocket();
     // As the panel, the orb waits on the mark until the panel's own has faded in under it.
     if (dir === 'open' && plan.mark !== null) {
       shape.remove();
@@ -329,6 +397,7 @@ export function fly(o: FlightOptions): Flight | null {
       if (over) return;
       over = true;
       clearTimeout(timer);
+      endSocket();
       remove();
     },
   };

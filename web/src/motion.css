@@ -341,12 +341,14 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 
   /* The bare globe answers a hover by brightening and growing a touch (agent.css). */
   .agent-btn .agent-orb { transition: opacity var(--t-slow) var(--ease-out), filter var(--t-base) var(--ease-out), scale var(--t-base) var(--ease-out); }
-  /* Home: as the ball docks in its rings (the morph's "home"), a faint ripple runs out from the
-     socket once, in the rings' ink, while the rings come back to full (the socket's fade, below). */
-  .app[data-morph="home"] .agent-btn::after { content: ""; position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px;
-    border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 1.5px color-mix(in oklch, var(--orb-ring-ink, var(--orb-ink)) 70%, transparent), 0 0 18px 2px color-mix(in oklch, var(--orb-ink) 22%, transparent);
-    animation: dock-ripple 420ms var(--ease-out) forwards; }
-  @keyframes dock-ripple { from { opacity: 0.9; scale: 0.92; } to { opacity: 0; scale: 1.55; } }
+  /* In flight the corner's rings are the flight's (morph.ts ringKeyframes, on its own clock): they
+     dim as the ball lifts off and wake as it comes in, full at contact. Their own fade stands
+     aside meanwhile, so landing does not play it again after the ball has settled. */
+  .app[data-morph] .agent-orb .agent-idle-globe { transition: none; }
+  /* The dock's ripple: a ring of light in the rings' ink that runs out from the socket the moment
+     the ball touches it and fades with its wobble (morph.ts rippleKeyframes, on the flight's clock). */
+  .agent-dock-ripple { position: absolute; left: 50%; top: 50%; translate: -50% -50%; border-radius: 50%; pointer-events: none; opacity: 0;
+    box-shadow: 0 0 0 1px color-mix(in oklch, var(--orb-ring-ink, var(--orb-ink)) 55%, transparent), 0 0 16px 2px color-mix(in oklch, var(--orb-ink) 20%, transparent); }
   .app:is([data-morph="open"], [data-morph="rest"]) > .chat-screen.is-agent { animation: none; }
   .app[data-morph="open"] > .chat-screen.is-agent { background: transparent; border-color: transparent; box-shadow: none; }
   .app[data-morph="open"] > .chat-screen.is-agent > * { opacity: 0; }

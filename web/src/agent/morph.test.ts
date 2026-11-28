@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DOCK, FLIGHT_MS, flightFrames, frameAt, orbKeyframes, settle, shapeKeyframes, type FlightPlan } from './morph.ts';
+import { DOCK, FLIGHT_MS, flightFrames, frameAt, orbKeyframes, RING_LIFT, RING_WAKE, ringKeyframes, rippleKeyframes, settle, shapeKeyframes, SOCKET_OPACITY, type FlightPlan } from './morph.ts';
 
 // The demo window: the orb in the canvas's bottom-left corner, the panel docked right.
 const plan: FlightPlan = {
@@ -141,5 +141,50 @@ describe('keyframes', () => {
     expect(back).toBeCloseTo(-a!, 2);
     expect(along! * across!).toBeCloseTo(1, 2);
     expect(String(frames.at(-1)!.transform)).toMatch(/^translate\(883px, 121px\) .* scale\(0\.6\)$/);
+  });
+});
+
+describe('the rings and the dock, on the flight\'s clock', () => {
+  const at = (frames: Keyframe[], t: number) => frames.reduce((best, k) => (Math.abs(Number(k.offset) - t) < Math.abs(Number(best.offset) - t) ? k : best));
+  const opacity = (k: Keyframe) => Number(k.opacity);
+  const scale = (k: Keyframe) => Number(/scale\(([\d.]+)\)/.exec(String(k.transform))![1]);
+
+  it('opening: the rings dim as the ball lifts off, done by the time it clears them, and stay dim', () => {
+    const ring = ringKeyframes('open');
+    expect(opacity(ring[0]!)).toBe(1);
+    expect(opacity(at(ring, RING_LIFT / 2))).toBeLessThan(0.8);
+    expect(opacity(at(ring, RING_LIFT))).toBeCloseTo(SOCKET_OPACITY, 2);
+    expect(opacity(ring.at(-1)!)).toBeCloseTo(SOCKET_OPACITY, 2);
+  });
+
+  it('closing: the rings hold dim, wake from about 60% of the flight, and are full at contact, not after the settle', () => {
+    const ring = ringKeyframes('close');
+    expect(RING_WAKE).toBeGreaterThanOrEqual(0.55);
+    expect(RING_WAKE).toBeLessThan(DOCK);
+    expect(opacity(at(ring, 0))).toBeCloseTo(SOCKET_OPACITY, 2);
+    expect(opacity(at(ring, RING_WAKE - 0.05))).toBeCloseTo(SOCKET_OPACITY, 2);
+    expect(opacity(at(ring, (RING_WAKE + DOCK) / 2))).toBeGreaterThan(SOCKET_OPACITY + 0.1);
+    for (const k of ring.filter((k) => Number(k.offset) >= DOCK)) expect(opacity(k)).toBe(1);
+    // They swell with the landing's squash and are back to size when it ends.
+    const swell = Math.max(...ring.map(scale));
+    expect(swell).toBeGreaterThan(1.02);
+    expect(swell).toBeLessThan(1.1);
+    expect(Number(ring.find((k) => scale(k) === swell)!.offset)).toBeGreaterThan(DOCK);
+    expect(scale(ring.at(-1)!)).toBe(1);
+  });
+
+  it('the ripple is born at contact, brightest there, and fades out with the wobble by the end', () => {
+    const ripple = rippleKeyframes();
+    for (const k of ripple.filter((k) => Number(k.offset) < DOCK)) expect(opacity(k)).toBe(0);
+    const brightest = ripple.reduce((a, b) => (opacity(b) > opacity(a) ? b : a));
+    expect(Number(brightest.offset)).toBe(DOCK);
+    const after = ripple.filter((k) => Number(k.offset) >= DOCK);
+    for (let i = 1; i < after.length; i++) {
+      expect(opacity(after[i]!)).toBeLessThanOrEqual(opacity(after[i - 1]!));
+      expect(scale(after[i]!)).toBeGreaterThanOrEqual(scale(after[i - 1]!));
+    }
+    expect(opacity(ripple.at(-1)!)).toBe(0);
+    // Offsets only ever go forward (the keyframes are valid).
+    for (let i = 1; i < ripple.length; i++) expect(Number(ripple[i]!.offset)).toBeGreaterThanOrEqual(Number(ripple[i - 1]!.offset));
   });
 });

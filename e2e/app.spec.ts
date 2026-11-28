@@ -2510,7 +2510,12 @@ test('motion: the agent\'s ball leaves its rings and becomes its panel, flies ho
     await expect(shell).toHaveAttribute('data-morph', 'close');
     await expect(layer).toHaveCount(1);
     await expect(agent).toHaveCount(0);
+    // The rings and the dock's ripple move on the flight's own clock, not after it lands.
+    await expect(orb.locator('.agent-dock-ripple')).toHaveCount(1);
+    expect(await rings.evaluate((el) => el.getAnimations().length)).toBe(1);
     await atRest();
+    await expect(orb.locator('.agent-dock-ripple')).toHaveCount(0);
+    expect(await rings.evaluate((el) => el.getAnimations().length)).toBe(0);
     await expect(orb).toBeFocused();
     await expect(orb).toHaveAttribute('aria-expanded', 'false');
 
