@@ -75,7 +75,7 @@ Reuse these keyframes before writing a new one.
 | `nudge` | that did not work | error lines |
 | `stage-light-land` | the voice call is talking about this | the light a voice call puts on a card, zone, note or preview it points at (a ring and one slow pulse of `--stage-glow`, then still; never a side stripe), and the stage's own cards (voice/StageOverlay.tsx) |
 | The letter globe | the call is listening, thinking or speaking | the voice call's avatar in its layer and, smaller, in the globe button (voice/letterGlobe.ts): pace and ripple follow the call's phase; reduced motion draws still frames on change, no particles |
-| Provider portraits | idle, working, or attending to the pointer | hovering the card turns the portrait toward the viewer and pauses typing at the computer until the pointer leaves |
+| Provider marks | the session is working | the round-dot provider mark on a card, rail row, search hit or heading (creature/Creature.tsx): its lit dots `breathe` at `--t-dot-breathe` while working; still otherwise, under reduced motion and when the reader is stale |
 
 ## Rules that keep it working
 
@@ -86,7 +86,7 @@ glow around the whole shape, a dot or a word. See "No side stripes" in `AGENTS.m
 
 1. **Position and motion use different properties.** A zone's place and a dragged card's offset
    are the `translate` property (inline). Keyframes and states use `scale`, `rotate`, `opacity`,
-   and `translate` only on elements that do not own one. The provider portrait follows the pointer within its fixed frame.
+   and `translate` only on elements that do not own one.
    This is why a card can be lifted, tilted and dragged at once, and why a zone can scale about its
    own middle wherever it sits. Never put `translate` in a keyframe that runs on `.zone`.
 2. **Loops move by opacity and scale only**, on a pseudo-element when a glow is involved (the halo
