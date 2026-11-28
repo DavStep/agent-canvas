@@ -35,12 +35,12 @@
 
 [data-note-appearance="holographic"] :is(.board-note, .thread-note) {
   --sheet-base: #303030;
-  --glass-tint: rgb(67 66 65 / 36%);
+  --glass-tint: var(--glass-smoke);
   --note-ink: #eff6f6;
   --note-muted: #cfcdca;
   --note-line: rgb(226 225 222 / 18%);
   --note-control-border: rgb(226 225 222 / 37%);
-  backdrop-filter: blur(14px) saturate(72%) brightness(.83);
+  backdrop-filter: var(--glass-backdrop);
   border-radius: calc(var(--radius-card) + 3px);
   background: var(--glass-tint);
 }

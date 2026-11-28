@@ -71,6 +71,8 @@
   --gaze-dwell: 1.6s;
   --grid-dot: color-mix(in oklch, var(--foreground) 8%, transparent);
   --zone-glow-strength: 6%;
+  --glass-backdrop: blur(14px) saturate(72%) brightness(.83);
+  --glass-smoke: rgb(67 66 65 / 36%);
   --zone-edge-glow-strength: 12%;
   --selection-edge: color-mix(in srgb, var(--highlight) 85%, var(--panel));
   --ink-soft: color-mix(in oklch, var(--foreground) 86%, var(--background));

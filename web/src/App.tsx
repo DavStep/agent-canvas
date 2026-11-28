@@ -32,6 +32,7 @@ import { NewSessionDialog } from './newSession/NewSessionDialog.tsx';
 import { Explorer } from './explorer/Explorer.tsx';
 import { useBoardItems } from './board/useBoardItems.tsx';
 import { readNoteAppearance, saveNoteAppearance } from './notes/appearance.ts';
+import { readGlassZones, saveGlassZones } from './canvas/zoneGlass.ts';
 import { useBoardNotes } from './notes/useBoardNotes.tsx';
 import { BoardMenu, useNewZoneAt } from './notes/BoardMenu.tsx';
 import { PreviewWorkspace, type ToolSelection } from './preview/PreviewWorkspace.tsx';
@@ -196,6 +197,7 @@ export function App() {
   // The New session dialog (with the folder it opened on) and the profile page, each mounted only while open.
   const [newSession, setNewSession] = useState<{ cwd: string | null; after?: { id: string; name: string } } | null>(null);
   const [noteAppearance, setNoteAppearance] = useState(readNoteAppearance);
+  const [glassZones, setGlassZones] = useState(readGlassZones);
   const [profileOpen, setProfileOpen] = useState(false);
   // The zone whose project explorer is docked left of the canvas, if any.
   const [explorerId, setExplorerId] = useState<string | null>(null);
@@ -621,7 +623,8 @@ export function App() {
   const morphBox = morph && { '--morph-x': `${morph.box.x}px`, '--morph-y': `${morph.box.y}px`, '--morph-w': `${morph.box.width}px`, '--morph-h': `${morph.box.height}px` };
   return (<CallProvider inputs={callInputs}>
     <CallKeeper panelOpen={agentOpen} openPanel={openThreadAgent} />
-    <div className={appClass} data-note-appearance={noteAppearance} data-morph={morph?.phase} style={{ '--panel-w': panelWidthCss(panelWidth), ...morphBox } as CSSProperties}>
+    <div className={appClass} data-note-appearance={noteAppearance} data-glass-zones={glassZones || undefined}
+      data-morph={morph?.phase} style={{ '--panel-w': panelWidthCss(panelWidth), ...morphBox } as CSSProperties}>
       <div className="app-under" inert={full} aria-hidden={full || undefined}>
         <TopBar
           projectIds={projectIds}
@@ -837,6 +840,7 @@ export function App() {
       />
     )}
     {profileOpen && <ProfilePage onPermissions={() => setPermissionsOpen(true)} data={accounts} noteAppearance={noteAppearance}
+      glassZones={glassZones} onGlassZonesChange={(on) => { setGlassZones(on); saveGlassZones(on); }}
       onNoteAppearanceChange={(value) => { setNoteAppearance(value); saveNoteAppearance(value); }} onClose={() => setProfileOpen(false)}
       canOpenChat={(id) => snapshot?.sessions.some((s) => s.id === id) ?? false}
       onOpenChat={(id) => { go(id); setRequest({ kind: 'card', id }); }} />}

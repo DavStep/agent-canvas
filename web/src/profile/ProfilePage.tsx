@@ -199,13 +199,16 @@ export interface ProfilePageProps {
   data: Accounts;
   noteAppearance: NoteAppearance;
   onNoteAppearanceChange(value: NoteAppearance): void;
+  glassZones: boolean;
+  onGlassZonesChange(on: boolean): void;
   onClose(): void;
   /** Usage's costliest turns: whether a chat is a card, and opening it (the page closes first). */
   canOpenChat?(sessionId: string): boolean;
   onOpenChat?(sessionId: string): void;
 }
 
-export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppearanceChange, onClose: onClosed, canOpenChat, onOpenChat }: ProfilePageProps) {
+export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppearanceChange, glassZones, onGlassZonesChange,
+  onClose: onClosed, canOpenChat, onOpenChat }: ProfilePageProps) {
   const { closing, close: onClose } = useClosing(onClosed);
   const dialog = useRef<HTMLDialogElement>(null);
   const { accounts, loading, error, readAt, refresh } = data;
@@ -269,6 +272,17 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
               </label>
             ))}
           </span>
+        </div>
+        <div className="pf-setting">
+          <div>
+            <span className="pf-setting-name" id="pf-glass-zones">Glass zone backgrounds</span>
+            <span className="pf-quiet" id="pf-glass-zones-help">Tint the frosted glass with each zone’s color.</span>
+          </div>
+          <button type="button" role="switch" className={`pf-switch${glassZones ? ' is-on' : ''}`}
+            aria-checked={glassZones} aria-labelledby="pf-glass-zones" aria-describedby="pf-glass-zones-help"
+            onClick={() => onGlassZonesChange(!glassZones)}>
+            <i />
+          </button>
         </div>
         <SnapSwitch />
         <CardOrderSettings />

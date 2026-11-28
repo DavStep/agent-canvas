@@ -113,6 +113,46 @@ test('activity log reopens a cleared Done and an approval request', async () => 
   }
 });
 
+test('glass zone backgrounds keep each zone’s color and persist independently of note appearance', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const profile = page.getByRole('button', { name: 'Profile and usage' });
+    const glass = page.getByRole('switch', { name: 'Glass zone backgrounds' });
+    const zone = page.locator('[data-zone-id="folder:sailcloth-io"]');
+    const fill = () => zone.evaluate(el => getComputedStyle(el, '::after').backgroundColor);
+    const blur = () => zone.evaluate(el => getComputedStyle(el, '::after').backdropFilter);
+    const solid = await fill();
+    await profile.click();
+    await expect(glass).not.toBeChecked();
+    await glass.click();
+    await expect(glass).toBeChecked();
+    await page.keyboard.press('Escape');
+    await expect.poll(blur).toContain('blur(');
+    await settled(page);
+    const glassFill = await fill();
+    const colors = await page.locator('.zone').evaluateAll(els => els.map(el => getComputedStyle(el, '::after').backgroundColor));
+    expect(new Set(colors).size).toBeGreaterThan(1);
+    await page.locator('.workspace').screenshot({ path: 'e2e/shots/glass-zones.png' });
+
+    await zone.getByRole('button', { name: 'Edit sailcloth-io zone' }).click();
+    const editor = page.getByRole('dialog', { name: 'Edit sailcloth-io zone' });
+    await editor.getByRole('textbox', { name: 'Hex color' }).fill('#fc814b');
+    await editor.getByRole('button', { name: 'Save' }).click();
+    await settled(page);
+    await expect.poll(fill).not.toBe(glassFill);
+    await page.reload();
+    await expect.poll(blur).toContain('blur(');
+    await profile.click();
+    await expect(glass).toBeChecked();
+    await expect(page.getByRole('radiogroup', { name: 'Note appearance' }).getByRole('radio', { name: 'Canvas' })).toBeChecked();
+    await glass.focus();
+    await glass.press('Space');
+    await expect.poll(blur).toBe('none');
+    await expect.poll(fill).toBe(solid);
+  } finally { await closeApp(app); }
+});
+
 test('zone editor saves a name, icon and color and cancels an unfinished edit', async () => {
   const app = await launch();
   try {
