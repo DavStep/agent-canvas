@@ -15,7 +15,7 @@ export const AGENT_ID = '@agent';
 export const projectDraftId = (zoneId: string) => `@project:${zoneId}`;
 export const AGENT_TITLE = 'Canvas agent';
 
-export type OrbKind = 'idle' | 'working' | 'needs' | 'done';
+export type OrbKind = 'idle' | 'working' | 'needs' | 'look' | 'done';
 export interface OrbState {
   kind: OrbKind;
   /** The word beside the orb. */
@@ -28,6 +28,7 @@ const ORB: Record<OrbKind, OrbState> = {
   idle: { kind: 'idle', label: 'Agent', name: AGENT_TITLE },
   working: { kind: 'working', label: 'Working', name: `${AGENT_TITLE}, working` },
   needs: { kind: 'needs', label: 'Needs you', name: `${AGENT_TITLE}, needs you` },
+  look: { kind: 'look', label: 'To look at', name: `${AGENT_TITLE}, something to look at` },
   done: { kind: 'done', label: 'Replied', name: `${AGENT_TITLE}, replied` },
 };
 
@@ -38,7 +39,10 @@ const ORB: Record<OrbKind, OrbState> = {
 export function orbState(agent: AttentionFacts | null | undefined, connected = true): OrbState {
   if (!agent || !connected) return ORB.idle;
   if (agent.state === 'working') return ORB.working;
-  if (agent.state === 'needs_you') return attentionOf(agent) === 'needs' ? ORB.needs : ORB.done;
+  if (agent.state === 'needs_you') {
+    const a = attentionOf(agent);
+    return a === 'needs' ? ORB.needs : a === 'look' ? ORB.look : ORB.done;
+  }
   return ORB.idle;
 }
 

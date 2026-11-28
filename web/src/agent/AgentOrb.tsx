@@ -58,10 +58,10 @@ export function AgentButton({ orb, open, onToggle, call }: AgentButtonProps) {
       onClick={(e) => onToggle(e.detail === 0)}
     >
       <AgentOrb kind={orb.kind} size={BUTTON_GLOBE} globe={call?.globe ?? undefined} listen={Boolean(call)} />
-      {(orb.kind === 'needs' || orb.kind === 'done') && (
+      {(orb.kind === 'needs' || orb.kind === 'look' || orb.kind === 'done') && (
         <span className="agent-badge" aria-hidden="true">
           <svg width="10" height="10" viewBox="0 0 12 12">
-            <path d={orb.kind === 'needs' ? 'M6 2v5M6 9.6v.4' : 'M2.5 6.5 5 9l4.5-5.5'} />
+            <path d={orb.kind === 'needs' ? 'M6 2v5M6 9.6v.4' : orb.kind === 'look' ? 'M8.5 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z' : 'M2.5 6.5 5 9l4.5-5.5'} />
           </svg>
         </span>
       )}

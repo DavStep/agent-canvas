@@ -15,18 +15,21 @@ function subscribeWidth(notify: () => void) {
 }
 const pageSizeNow = () => window.matchMedia?.(narrow).matches ? 2 : 3;
 
-/** What the strip says as a whole: 'needs' when anything really needs the owner, 'done' when all
-    it holds is finished work with nothing to check, null when it is empty. The heading, the globe
-    and its spark all read this one value (shared/attention.ts decides each session). */
-export type StripState = 'needs' | 'done' | null;
+/** What the strip says as a whole: 'needs' when anything really needs the owner, else 'look' when
+    something was made to look at, 'done' when all it holds is finished work with nothing to check,
+    null when it is empty. The heading, the globe and its spark all read this one value
+    (shared/attention.ts decides each session). */
+export type StripState = 'needs' | 'look' | 'done' | null;
 export function stripState(sessions: readonly SessionView[]): StripState {
+  let look = false;
   let done = false;
   for (const s of sessions) {
     const a = attentionOf(s);
     if (a === 'needs') return 'needs';
+    if (a === 'look') look = true;
     if (a === 'done') done = true;
   }
-  return done ? 'done' : null;
+  return look ? 'look' : done ? 'done' : null;
 }
 
 /** The strip's globe: the canvas agent's turning planet (agent/idleGlobe.ts) in the strip's state,
@@ -39,8 +42,12 @@ function Orb({ state }: { state: StripState }) {
 }
 
 /** Blocked requests first, then finished turns that need the owner (a question for them, an
-    answer to theirs, something to look at), then finished work with nothing to check. */
-const stripRank = (s: SessionView): number => (!isDone(s) ? 0 : attentionOf(s) === 'needs' ? 1 : 2);
+    answer to theirs), then those with something to look at, then finished work with nothing to check. */
+const stripRank = (s: SessionView): number => {
+  if (!isDone(s)) return 0;
+  const a = attentionOf(s);
+  return a === 'needs' ? 1 : a === 'look' ? 2 : 3;
+};
 
 /** The strip's sessions: those that need the owner (interrupted ones too), requests before
     answered questions before finished work, each the longest waiting first. Independent of
@@ -61,9 +68,11 @@ export function Briefing({ sessions, now, onSelect, connected }: BriefingProps) 
   // Requests first, then answered questions, then finished work not opened yet; within each the longest waiting first, so
   // a new one joins at the end and the chips already shown stay where they are.
   const waiting = connected ? stripOrder(sessions ?? []) : [];
-  // Needs you: blocked, or finished with a reason to look; done: finished, nothing to check.
+  // Needs you: blocked, or finished asking or answering the owner; to look at: finished with
+  // something made to see; done: finished, nothing to check.
   const needs = waiting.filter((s) => attentionOf(s) === 'needs').length;
-  const done = waiting.length - needs;
+  const look = waiting.filter((s) => attentionOf(s) === 'look').length;
+  const done = waiting.length - needs - look;
   const state = stripState(waiting);
   const pageSize = useSyncExternalStore(subscribeWidth, pageSizeNow, () => 3);
   const [first, setFirst] = useState(0);
@@ -73,17 +82,22 @@ export function Briefing({ sessions, now, onSelect, connected }: BriefingProps) 
   const visible = waiting.slice(start, start + pageSize);
   return (
     <section className="brief" aria-label="Needs you">
-      {/* "Needs you" only when something does; finished work alone reads "Done", in its own colour. */}
+      {/* "Needs you" only when something does; else "To look at" in purple when something was made
+          to see; finished work alone reads "Done", in its own colour. */}
       {state === 'done'
         ? <h2 className="is-done"><Orb state={state} />Done<span key={`d${done}`} className="brief-done" title={`${done} finished, nothing to check`}>{done}</span></h2>
+        : state === 'look'
+        ? <h2 className="is-look"><Orb state={state} />To look at<span key={`l${look}`} className="brief-look" title={`${look} with something to look at`}>{look}</span>
+          {done > 0 && <span key={`d${done}`} className="brief-done" title={`${done} finished, nothing to check`}>{done} done</span>}</h2>
         : <h2><Orb state={state} />Needs you{needs > 0 && <span key={`b${needs}`} title={`${needs} waiting on you`}>{needs}</span>}
+          {look > 0 && <span key={`l${look}`} className="brief-look" title={`${look} with something to look at`}>{look} to look at</span>}
           {done > 0 && <span key={`d${done}`} className="brief-done" title={`${done} finished, nothing to check`}>{done} done</span>}</h2>}
       {visible.length ? <div className="brief-requests">
         {visible.map((s) => {
           const kind = s.need ?? 'reply';
           const label = s.interruption && isInterrupted(s) ? interruptionLabel(s.interruption, now) : isDone(s) ? doneLabel(s) : requestLabels[kind];
           const detail = requestedCommand(s) ?? plainText(requestDetail(s));
-          return <button key={s.id} type="button" className={`brief-tag${attentionOf(s) === 'done' ? ' is-done' : isDone(s) ? ' is-reply' : isInterrupted(s) ? (s.interruption && limitReady(s.interruption, now) ? ' is-ready-continue' : ' is-interrupted') : ''}`} onClick={(e) => onSelect(s.id, e.currentTarget, e.detail === 0)}>
+          return <button key={s.id} type="button" className={`brief-tag${attentionOf(s) === 'done' ? ' is-done' : attentionOf(s) === 'look' ? ' is-look' : isDone(s) ? ' is-reply' : isInterrupted(s) ? (s.interruption && limitReady(s.interruption, now) ? ' is-ready-continue' : ' is-interrupted') : ''}`} onClick={(e) => onSelect(s.id, e.currentTarget, e.detail === 0)}>
             <span className="brief-icon"><Creature {...creatureOf(s)} label={s.acp?.name} state={isDone(s) ? 'done' : s.state} size={24} /></span>
             <span className="brief-lines"><strong>{titleOf(s)}</strong>
               <span><b>{label}</b>{detail && detail !== label && <span className="brief-detail">{detail}</span>}</span>

@@ -20,4 +20,10 @@ describe('activity log status', () => {
     expect(logStatus({ kind: 'reply' }, asks, false)).toMatchObject({ tone: 'done', label: 'Done' });
     expect(logStatus({ kind: 'reply' }, { ...asks, state: 'idle' as const, need: null }, true).label).toBe('Done');
   });
+
+  it('says To look at (purple) for the newest entry of a turn that made something to see', () => {
+    const shots = { ...waiting, lastAnswer: 'Both themes hold.', look: [{ kind: 'image' as const, path: '/tmp/v/a.png' }] };
+    expect(logStatus({ kind: 'reply' }, shots, true)).toMatchObject({ tone: 'look', icon: 'look', label: 'To look at' });
+    expect(logStatus({ kind: 'reply' }, shots, false)).toMatchObject({ tone: 'done', label: 'Done' });
+  });
 });

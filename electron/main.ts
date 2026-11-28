@@ -69,7 +69,7 @@ import { parseRun, sourceStamp, uncommittedInputs, UpdateWatch, type UpdateLaunc
 import { CANVAS_TOOLS } from '../server/agent/tools.ts';
 import { createDirector } from '../server/voice/director.ts';
 import { askMic, createVoiceMain, micState } from './voice/voiceMain.ts';
-import { needsCount } from '../shared/attention.ts';
+import { lookCount, needsCount } from '../shared/attention.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(here, '../web/dist');
@@ -215,12 +215,12 @@ function createPreview(w: BrowserWindow): PreviewController {
   }, previewPartition(demo !== null));
 }
 
-/** The Dock badge: the cards that really need the owner (shared/attention.ts: finished work with
-    nothing to check is not counted), and the canvas agent when it waits on an approval or a
+/** The Dock badge: the cards that really need the owner or have something to look at
+    (shared/attention.ts: finished work with nothing to check is not counted), and the canvas agent when it waits on an approval or a
     question (its finished replies are read in its own panel, not counted). */
 function waitingCount(s: Snapshot): number {
   const agentWaits = s.agent?.state === 'needs_you' && (s.agent.need === 'permission' || s.agent.need === 'question');
-  return needsCount(s.sessions) + (agentWaits ? 1 : 0);
+  return needsCount(s.sessions) + lookCount(s.sessions) + (agentWaits ? 1 : 0);
 }
 
 /** A card by its id; the canvas agent's session counts as one here, though it is drawn as none. */
@@ -1059,7 +1059,8 @@ async function start(): Promise<void> {
     ? boardImages.serve(request)
     : new URL(request.url).host === 'note' && noteImages !== null
     ? noteImages.serve(request)
-    : serveChatMedia(request, id => chats.state(id), (url, init) => net.fetch(url, init)));
+    : serveChatMedia(request, id => chats.state(id), (url, init) => net.fetch(url, init),
+      id => source.snapshot().sessions.find(s => s.id === id)?.look?.flatMap(l => (l.path ? [l.path] : [])) ?? []));
   const push = () => {
     const s = readSnapshot!();
     const waiting = waitingCount(s);

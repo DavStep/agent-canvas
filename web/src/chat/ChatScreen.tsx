@@ -10,7 +10,7 @@ import type { AccountsView } from '../../../shared/account.ts';
 import { busyElsewhere, type ProviderBanner } from '../../../shared/banners.ts';
 import type { ChatItem, ChatState, Provider } from '../../../shared/chat.ts';
 import type { AgentThread, Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
-import { dismissInterruption, openExternal, showHost } from '../bridge.ts';
+import { dismissInterruption, markSeen, openExternal, showHost } from '../bridge.ts';
 import { continuePrompt, isInterrupted } from '../../../shared/interruption.ts';
 import { InterruptionBanner } from './InterruptionBanner.tsx';
 import { agentMeta, type AgentInfo } from '../agent/agent.ts';
@@ -19,7 +19,7 @@ import { threadTitle } from '../agent/threadTitle.ts';
 import { closeMenu, CollapseIcon, MetaLine, PanelHeader } from './PanelHeader.tsx';
 import { useCallApi, useCallState } from '../voice/useCall.tsx';
 import { AGENT_PLACEHOLDER, CallLayer, MicButton } from '../voice/CallLayer.tsx';
-import { titleOf } from '../briefing.ts';
+import { attentionOf, titleOf } from '../briefing.ts';
 import { usePreviewActivity, type ToolSelection } from '../preview/PreviewWorkspace.tsx';
 import { MediaSession } from './ChatMedia.tsx';
 import { Avatar } from '../profile/ProfilePage.tsx';
@@ -366,6 +366,8 @@ export function ChatScreen({
               onAnswerQuestion={chat.answerQuestion}
               emptyNote={emptyNote}
               interruption={interruption}
+              look={session?.look?.length ? { pending: attentionOf(session) === 'look', items: session.look } : null}
+              onLook={() => { if (session && attentionOf(session) === 'look') markSeen([session.id]).catch(() => {}); }}
               footer={interruption ? (
                 <InterruptionBanner
                   key={interruption.at}

@@ -2,7 +2,7 @@
 import type { CSSProperties, KeyboardEvent, PointerEvent, Ref } from 'react';
 import type { RunStep, SessionView, SubagentView } from '../../../shared/types.ts';
 import { ago } from '../ago.ts';
-import { doneLabel, isAnswered, isDone, plainText, requestDetail, requestLabels, stepLabel, titleOf } from '../briefing.ts';
+import { attentionOf, doneLabel, isAnswered, isDone, plainText, requestDetail, requestLabels, stepLabel, titleOf } from '../briefing.ts';
 import { Creature } from '../creature/Creature.tsx';
 import { creatureOf } from '../creature/generate.ts';
 import { CardIcon, requestIcons } from './CardIcon.tsx';
@@ -26,9 +26,10 @@ export const hasActivity = (s: SessionView): boolean =>
   (s.state === 'working' || s.state === 'needs_you') && s.activity !== null && s.activity.trim() !== ''
   && !(s.state === 'working' && s.activity === GENERIC_WORKING);
 
-/** A finished, unopened session is "done" (green, clears on open); any other wait is "needs" (amber). */
+/** A finished, unopened session is "done" (green, clears on open), or "look" (purple) when it made
+    something to look at; any other wait is "needs" (amber). */
 const stateClass = (s: SessionView, now: number): string =>
-  s.state === 'working' ? 'is-working' : isDone(s) ? 'is-done' : isInterrupted(s) ? (readyToContinue(s, now) ? 'is-ready-continue' : 'is-interrupted')
+  s.state === 'working' ? 'is-working' : isDone(s) ? (attentionOf(s) === 'look' ? 'is-done is-look' : 'is-done') : isInterrupted(s) ? (readyToContinue(s, now) ? 'is-ready-continue' : 'is-interrupted')
     : s.state === 'needs_you' ? 'is-needs' : s.state === 'idle' ? 'is-idle' : 'is-idle is-unknown';
 
 /** Cut off by a limit that has since reset: no longer red, only waiting for Continue. */
@@ -60,7 +61,8 @@ export function StateLine({ session, now = Date.now() }: { session: SessionView;
     </span></div>;
   }
   if (session.state === 'needs_you') {
-    return <div className="state"><span className={`request-state${isDone(session) ? ' is-done' : ''}`}><CardIcon name={requestIcons[session.need ?? 'reply']} />{isDone(session) ? doneLabel(session) : requestLabels[session.need ?? 'reply']}</span></div>;
+    const look = attentionOf(session) === 'look';
+    return <div className="state"><span className={`request-state${look ? ' is-look' : isDone(session) ? ' is-done' : ''}`}><CardIcon name={look ? 'look' : requestIcons[session.need ?? 'reply']} />{isDone(session) ? doneLabel(session) : requestLabels[session.need ?? 'reply']}</span></div>;
   }
   return <div className="state"><QuietChips session={session} /></div>;
 }
@@ -78,6 +80,7 @@ export function SubState({ sub }: { sub: SubagentView }) {
 function activityIcon(s: SessionView): Parameters<typeof CardIcon>[0]['name'] {
   if (s.need === 'interrupted') return s.interruption && limitReady(s.interruption, Date.now()) ? 'message' : 'alert';
   if (s.need === 'terminal' || s.need === 'permission') return 'command';
+  if (attentionOf(s) === 'look') return 'image';
   if (s.need) return 'message';
   const verb = s.activity?.split(' ', 1)[0]?.toLowerCase();
   switch (verb) {

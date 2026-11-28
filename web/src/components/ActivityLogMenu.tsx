@@ -10,8 +10,8 @@ import { CardIcon } from './CardIcon.tsx';
 const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 const date = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
-type Tone = 'done' | 'needs' | 'interrupted';
-export interface LogStatus { tone: Tone; icon: 'done' | 'question' | 'approval' | 'command' | 'alert'; label: string }
+type Tone = 'done' | 'needs' | 'look' | 'interrupted';
+export interface LogStatus { tone: Tone; icon: 'done' | 'question' | 'approval' | 'command' | 'alert' | 'look'; label: string }
 
 const BLOCKED: Record<Exclude<NeedKind, 'reply'>, LogStatus> = {
   permission: { tone: 'needs', icon: 'approval', label: 'Approval' },
@@ -22,10 +22,13 @@ const BLOCKED: Record<Exclude<NeedKind, 'reply'>, LogStatus> = {
 
 /** What an entry's pill says. A blocked request keeps its kind. A finished turn is "Done", unless
     it is the session's newest entry and the session, still waiting on that turn, really needs the
-    owner by the shared rule (shared/attention.ts): then "Needs you". */
+    owner by the shared rule (shared/attention.ts): then "Needs you", or "To look at" when it made
+    something to see. */
 export function logStatus(entry: Pick<ActivityEntry, 'kind'>, session: Parameters<typeof attentionOf>[0] | null | undefined, newest: boolean): LogStatus {
   if (entry.kind !== 'reply') return BLOCKED[entry.kind];
-  if (newest && session && attentionOf(session) === 'needs') return { tone: 'needs', icon: 'alert', label: 'Needs you' };
+  const attention = newest && session ? attentionOf(session) : null;
+  if (attention === 'needs') return { tone: 'needs', icon: 'alert', label: 'Needs you' };
+  if (attention === 'look') return { tone: 'look', icon: 'look', label: 'To look at' };
   return { tone: 'done', icon: 'done', label: 'Done' };
 }
 

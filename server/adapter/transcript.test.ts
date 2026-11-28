@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { findTranscript, readTail } from './transcript.ts';
+import { attentionOf } from '../../shared/attention.ts';
 
 const PROJECTS = path.resolve(import.meta.dirname, '../../fixtures/projects');
 const sid = (n: number) => `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -255,13 +256,46 @@ describe('readTail: what a finished turn leaves for the owner (shared/attention.
     expect(short.answerEnd).toBeUndefined();
   });
 
-  it('marks a turn whose tool results carried images (a screenshot), and only the latest turn', async () => {
+  const at = (ms: number) => new Date(ms).toISOString();
+
+  it('a screenshot a tool returned inline is something to look at, in its own turn only', async () => {
     const shot = { type: 'assistant', message: { id: 'm3', role: 'assistant', content: [{ type: 'tool_use', id: 'tu1', name: 'mcp__browser__screenshot', input: {} }] } };
     const result = { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu1', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA==' } }] }] } };
     const withShot = await readTail(await tempFile([prompt, shot, result, answer('m4', 'The layout holds at both widths.')]));
-    expect(withShot.visuals).toBe(true);
+    expect(withShot.look).toEqual([{ kind: 'image' }]);
     // A new prompt after it starts a turn with nothing to show yet.
     const later = await readTail(await tempFile([prompt, shot, result, answer('m4', 'Holds.'), { type: 'user', message: { role: 'user', content: 'Now fix the footer' } }, answer('m5', 'Fixed.')]));
-    expect(later.visuals).toBeUndefined();
+    expect(later.look).toBeUndefined();
+  });
+
+  it('a screenshot file written and read during the turn is listed; an older file it read is not', async () => {
+    const dir = await tempDir('ac-look-');
+    const fresh = path.join(dir, 'after-dark.png');
+    const old = path.join(dir, 'before.png');
+    await fs.writeFile(fresh, 'png');
+    await fs.writeFile(old, 'png');
+    const now = Date.now();
+    await fs.utimes(old, new Date(now - 3_600_000), new Date(now - 3_600_000));
+    const read = (id: string, file: string) => ({ type: 'assistant', timestamp: at(now), message: { id: `r${id}`, role: 'assistant', content: [{ type: 'tool_use', id, name: 'Read', input: { file_path: file } }] } });
+    const image = (id: string) => ({ type: 'user', timestamp: at(now), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA==' } }] }] } });
+    // The app's note after a Read ("[Image: …]") is in the owner's voice but is no prompt.
+    const note = { type: 'user', isMeta: true, timestamp: at(now), message: { role: 'user', content: '[Image: original 2880x1800, displayed at 2000x1250.]' } };
+    const tail = await readTail(await tempFile([
+      { ...prompt, timestamp: at(now - 60_000) },
+      read('a', fresh), image('a'), note, read('b', old), image('b'), note,
+      { ...answer('m6', 'Checked the dark theme; the header holds.'), timestamp: at(now + 1000) },
+    ]));
+    expect(tail.look).toEqual([{ kind: 'image', path: fresh }]);
+  });
+
+  it('regression: a status-only turn ending to let the app restart has nothing to look at', async () => {
+    // Session 5fde44bb's last turn (trimmed): it ran the update and said what it would do after the
+    // relaunch ("I'll … save the … screenshots … to /tmp/verify-ring2/after"). Shown as "To look
+    // at" by 0.2.10's word match; it is Done.
+    const tail = await readTail(path.resolve(import.meta.dirname, '../../fixtures/look/status-only-turn.jsonl'));
+    expect(tail.lastAnswer).toMatch(/^I've started installing 0\.2\.13/);
+    expect(tail.look).toBeUndefined();
+    const view = { state: 'needs_you' as const, need: 'reply' as const, lastPrompt: tail.lastPrompt, lastAnswer: tail.lastAnswer, recentSteps: tail.recentSteps ?? [] };
+    expect(attentionOf(view)).toBe('done');
   });
 });

@@ -74,4 +74,28 @@ describe('Briefing', () => {
     expect(both).toContain('>1 done</span>');
     expect(stripState([])).toBeNull();
   });
+
+  it('a turn that made something to see reads "To look at" in purple and names what to look at', () => {
+    const render = (list: typeof sessions) => renderToStaticMarkup(createElement(Briefing, { sessions: list, now: 0, onSelect: () => {}, connected: true }));
+    const heading = (html: string) => /<h2[^>]*>.*?<\/h2>/.exec(html)![0];
+    const shots = session({ id: 's', name: 'Ring screenshots', state: 'needs_you', need: 'reply', lastPrompt: 'Verify the ring',
+      lastAnswer: 'The ring clears the ball now.', look: [1, 2, 3].map((n) => ({ kind: 'image' as const, path: `/tmp/verify-ring2/after/shot-${n}.png` })) });
+    const plain = session({ id: 'p', name: 'Ship it', state: 'needs_you', need: 'reply', lastPrompt: 'Ship the fix', lastAnswer: 'Shipped; tests pass.' });
+    const asks = session({ id: 'q', name: 'Pick a cache', state: 'needs_you', need: 'reply', lastPrompt: 'Add caching', lastAnswer: 'Ready. Should I cache per user or per org?' });
+
+    const lookOnly = render([shots, plain]);
+    expect(stripState([shots, plain])).toBe('look');
+    expect(heading(lookOnly)).toContain('class="is-look"');
+    expect(heading(lookOnly)).toContain('To look at');
+    expect(heading(lookOnly)).not.toContain('class="spark"');
+    expect(lookOnly).toContain('class="brief-tag is-look"');
+    // The chip says what to look at, not the answer's first words.
+    expect(lookOnly).toContain('3 screenshots in /tmp/verify-ring2/after');
+    expect(lookOnly).not.toContain('The ring clears the ball');
+    // With a real request: "Needs you", and the look item in a purple chip of its own.
+    const withNeeds = heading(render([shots, asks]));
+    expect(withNeeds).toContain('Needs you');
+    expect(withNeeds).toContain('>1 to look at</span>');
+    expect(stripOrder([plain, shots, asks]).map((s) => s.id)).toEqual(['q', 's', 'p']);
+  });
 });

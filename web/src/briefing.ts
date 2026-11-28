@@ -1,8 +1,8 @@
 import type { NeedKind, SessionView } from '../../shared/types.ts';
-import { answeredQuestion, replyReason, type ReplyReason } from '../../shared/attention.ts';
+import { answeredQuestion, attentionOf, lookSummary, replyReason, type ReplyReason } from '../../shared/attention.ts';
 
-// Whether a waiting session really needs the owner or is only done: shared/attention.ts.
-export { attentionOf, isQuestion, needsCount, needsOwner, type Attention } from '../../shared/attention.ts';
+// Whether a waiting session really needs the owner, has something to look at, or is only done: shared/attention.ts.
+export { attentionOf, isQuestion, lookCount, lookSummary, needsCount, needsOwner, type Attention } from '../../shared/attention.ts';
 
 /** The word after "Needs you ·" on cards and in the rail. */
 export function needLabel(need: NeedKind | null): string {
@@ -21,7 +21,7 @@ export const replyLabels: Record<ReplyReason, string> = { asks: 'Asks you', answ
 
 /** What a finished session's state line says: why it needs the owner ("Asks you", "Answered",
     "To look at"), else "Done". */
-export const doneLabel = (s: Pick<SessionView, 'state' | 'need' | 'lastPrompt' | 'lastAnswer' | 'recentSteps' | 'answerEnd' | 'visuals'>): string => {
+export const doneLabel = (s: Pick<SessionView, 'state' | 'need' | 'lastPrompt' | 'lastAnswer' | 'recentSteps' | 'answerEnd' | 'look'>): string => {
   const why = replyReason(s);
   return why === null ? 'Done' : replyLabels[why];
 };
@@ -41,6 +41,8 @@ export const requestLabels: Record<NeedKind, string> = {
 };
 
 export function requestDetail(session: SessionView): string {
+  // Something to look at: what it is and where, not the answer's first words.
+  if (attentionOf(session) === 'look') return lookSummary(session.look);
   if (session.need === 'reply' && session.lastAnswer?.trim()) return session.lastAnswer.trim();
   return session.activity?.trim() ?? '';
 }

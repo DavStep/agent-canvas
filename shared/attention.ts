@@ -7,16 +7,17 @@
 // One rule for every place that says "Needs you": the Needs-you strip and its globe, the canvas
 // agent's orb, the top bar's count, the window title and the Dock badge. Pure and cheap: no
 // `node:` imports, plain string tests over what the snapshot already carries.
-import type { SessionView } from './types.ts';
+import type { LookItem, SessionView } from './types.ts';
 
-/** 'needs': the owner should act or look; 'done': finished, nothing to check; null: neither. */
-export type Attention = 'needs' | 'done' | null;
+/** 'needs': the owner should act or answer (amber); 'look': finished with something made to look
+    at (purple); 'done': finished, nothing to check (green); null: none of these. */
+export type Attention = 'needs' | 'look' | 'done' | null;
 /** Why a finished turn needs the owner: it asks them, it answered them, or it has something to show. */
 export type ReplyReason = 'asks' | 'answered' | 'shows';
 
 /** What the rule reads; a caller that knows only the state and need gets the blocked/done split. */
 export type AttentionFacts = Pick<SessionView, 'state' | 'need'> &
-  Partial<Pick<SessionView, 'lastPrompt' | 'lastAnswer' | 'recentSteps' | 'answerEnd' | 'visuals'>>;
+  Partial<Pick<SessionView, 'lastPrompt' | 'lastAnswer' | 'recentSteps' | 'answerEnd' | 'look'>>;
 type Facts = AttentionFacts;
 
 /** Words that open a request for information rather than for work. */
@@ -53,23 +54,11 @@ export function asksOwner(answer: string | null | undefined): boolean {
   return /\?$/.test(end) || DECISION.test(end);
 }
 
-/** Pictures, video or a running page in an answer: a markdown image, an image or video file, a
-    screenshot or recording named, or a local preview address. */
-const SHOWS = [
-  /!\[[^\]]*\]\([^)]+\)/,
-  /\.(?:png|jpe?g|gif|webp|avif|heic|svg|mp4|mov|webm|m4v)\b/i,
-  /\b(?:screenshots?|screen ?recordings?|screen ?captures?|screencasts?)\b/i,
-  /\bhttps?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?\b/i,
-];
-/** Nothing was made to look at, in so many words. */
-const SHOWS_NOTHING = /\b(?:no|not|n't|without|couldn't|could not|unable to) (?:take |capture |make |record |attach |produce )?(?:a |any )?(?:screenshots?|recordings?|video)\b/i;
-
-/** The turn made something for the owner to look at: images in its tool results (`visuals`, from
-    the transcript), or pictures, video or a preview named in its answer. */
-export function showsSomething(s: Pick<Facts, 'lastAnswer' | 'answerEnd' | 'visuals'>): boolean {
-  if (s.visuals === true) return true;
-  const text = `${s.lastAnswer ?? ''}\n${s.answerEnd ?? ''}`;
-  return !SHOWS_NOTHING.test(text) && SHOWS.some((re) => re.test(text));
+/** The turn made something for the owner to look at: files it wrote, screenshots a tool returned or
+    a running preview, found by the transcript reader (server/adapter/look.ts) from what happened,
+    never from the answer's words ("screenshots", a path, "I'll save…" are not something to see). */
+export function showsSomething(s: Pick<Facts, 'look'>): boolean {
+  return (s.look?.length ?? 0) > 0;
 }
 
 /** A finished turn that answered the owner's question and changed nothing: news to read. */
@@ -85,15 +74,50 @@ export function replyReason(s: Facts): ReplyReason | null {
   return null;
 }
 
-/** The one rule: blocked or a finished turn with a reason is 'needs'; any other finished turn is
-    'done'; a session not waiting at all is null. */
+/** The one rule: blocked, or a finished turn that asks or answers the owner, is 'needs'; a finished
+    turn that made something to look at is 'look'; any other finished turn is 'done'; a session not
+    waiting at all is null. */
 export function attentionOf(s: Facts): Attention {
   if (s.state !== 'needs_you') return null;
   if (s.need !== 'reply') return 'needs';
-  return replyReason(s) === null ? 'done' : 'needs';
+  const why = replyReason(s);
+  return why === null ? 'done' : why === 'shows' ? 'look' : 'needs';
 }
 
 export const needsOwner = (s: Facts): boolean => attentionOf(s) === 'needs';
 
-/** How many sessions really need the owner (the badge and title count). */
+/** How many sessions really need the owner (amber: the top bar's count and the window title). */
 export const needsCount = (sessions: readonly Facts[]): number => sessions.filter(needsOwner).length;
+/** How many have something to look at (purple). */
+export const lookCount = (sessions: readonly Facts[]): number => sessions.filter((s) => attentionOf(s) === 'look').length;
+
+const fileName = (p: string): string => p.slice(p.lastIndexOf('/') + 1);
+const folderOf = (p: string): string => p.slice(0, Math.max(1, p.lastIndexOf('/')));
+/** A path as the owner reads it: their home folder as "~". */
+export const shortPath = (p: string): string => p.replace(/^\/Users\/[^/]+(?=\/|$)/, '~');
+const plural = (n: number, one: string, many: string): string => (n === 1 ? `${/^[aeiou]/.test(one) ? 'an' : 'a'} ${one}` : `${n} ${many}`);
+
+/** What there is to look at, in a few words: "3 screenshots in ~/shots", "after.png",
+    "a video and 2 images", "Preview at localhost:5173". */
+export function lookSummary(items: readonly LookItem[] | null | undefined): string {
+  const list = items ?? [];
+  const parts: string[] = [];
+  const files = list.filter((i) => i.kind !== 'preview');
+  if (files.length > 0) {
+    const videos = files.filter((i) => i.kind === 'video').length;
+    const images = files.length - videos;
+    const shots = files.some((i) => i.kind === 'image' && (!i.path || /shot|screen|capture/i.test(fileName(i.path))));
+    const paths = files.flatMap((i) => (i.path ? [i.path] : []));
+    if (files.length === 1 && paths.length === 1) parts.push(fileName(paths[0]!));
+    else {
+      const what = [videos ? plural(videos, 'video', 'videos') : '', images ? plural(images, shots ? 'screenshot' : 'image', shots ? 'screenshots' : 'images') : '']
+        .filter(Boolean).join(' and ');
+      const folders = new Set(paths.map(folderOf));
+      parts.push(paths.length === files.length && folders.size === 1 ? `${what} in ${shortPath([...folders][0]!)}` : what);
+    }
+  }
+  const preview = list.find((i) => i.kind === 'preview' && i.url);
+  if (preview) parts.push(`Preview at ${preview.url!.replace(/^https?:\/\//, '').replace(/\/$/, '')}`);
+  const text = parts.join(' · ');
+  return /^an? /.test(text) ? `A${text.slice(1)}` : text;
+}

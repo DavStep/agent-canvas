@@ -171,6 +171,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .card.is-needs::after, .card.is-done::after { border: 1.5px solid var(--orb-warning); opacity: 0;
     animation: ripple 900ms var(--ease-out) backwards; animation-delay: calc(260ms + min(var(--i, 0), 10) * var(--stagger)); }
   .card.is-done::after { border-color: var(--live); }
+  .card.is-look::after { border-color: var(--status-look); }
   .card.is-dragging::before, .card.is-dragging::after { animation: none; opacity: 0; }
 
   .canvas-hint { animation: fade-in 600ms var(--ease-out) 200ms backwards; }
