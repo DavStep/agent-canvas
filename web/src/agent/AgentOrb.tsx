@@ -1,6 +1,7 @@
 // The canvas agent's orb (the dot-matrix planet, here showing the agent's state) and
-// the round button on the canvas that carries it. The state is in the button's name and badge
-// too: colour and motion only repeat it.
+// the round button on the canvas that carries it. The state is a soft glow behind the globe and a
+// tint of its dots, in the state's colour (agent.css); its name says it in words, and a "!" marks
+// the two states that want the owner to act.
 import type { ReactNode } from 'react';
 import { EXIT_MS } from '../useClosing.ts';
 import { useLingering } from '../useLingering.ts';
@@ -44,8 +45,9 @@ export interface AgentButtonProps {
 }
 
 /** The orb as the canvas's own control, pinned to the workspace's bottom-left corner (it stays put
-    while the board pans and zooms). A waiting state adds a badge, "!" for needs you and a tick for
-    replied, so it reads without colour; at work the orb's ring breathes. */
+    while the board pans and zooms). Its state glows behind it and tints its dots; needs you and
+    interrupted add a "!" (amber and red, the two closest to tell apart without colour). Replied
+    and to look at carry no mark: the colour and the name say it. */
 export function AgentButton({ orb, open, onToggle, call, socket = false }: AgentButtonProps) {
   // On a call the call's own globe stands in the corner, so the ball never leaves.
   const away = socket && !call;
@@ -64,11 +66,9 @@ export function AgentButton({ orb, open, onToggle, call, socket = false }: Agent
       onClick={(e) => onToggle(e.detail === 0)}
     >
       <AgentOrb kind={orb.kind} size={BUTTON_GLOBE} globe={call?.globe ?? undefined} listen={Boolean(call)} socket={away} />
-      {(orb.kind === 'needs' || orb.kind === 'look' || orb.kind === 'done') && (
+      {(orb.kind === 'needs' || orb.kind === 'interrupted') && (
         <span className="agent-badge" aria-hidden="true">
-          <svg width="10" height="10" viewBox="0 0 12 12">
-            <path d={orb.kind === 'needs' ? 'M6 2v5M6 9.6v.4' : orb.kind === 'look' ? 'M8.5 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z' : 'M2.5 6.5 5 9l4.5-5.5'} />
-          </svg>
+          <svg width="10" height="10" viewBox="0 0 12 12"><path d="M6 2v5M6 9.6v.4" /></svg>
         </span>
       )}
     </button>

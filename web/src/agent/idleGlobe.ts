@@ -273,7 +273,7 @@ export function ringGrid(device: number, ratio = 1): { cells: number; pitch: num
 
 // ---- the canvas ----
 
-export type IdleGlobeKind = 'idle' | 'working' | 'needs' | 'look' | 'done';
+export type IdleGlobeKind = 'idle' | 'working' | 'needs' | 'look' | 'done' | 'interrupted';
 
 export interface IdleGlobeHandle {
   /** The agent's state: at work it turns faster and breathes. */

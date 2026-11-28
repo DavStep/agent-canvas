@@ -369,11 +369,13 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .agent-orb .agent-idle-globe { transition: opacity var(--t-slow) var(--ease-out); }
   .agent-call-slot { animation: fade-in var(--t-slow) var(--ease-out); }
   .agent-call-slot.is-closing { animation: fade-out var(--t-exit) var(--ease-in) forwards; }
-  .agent-orb.is-working::after { animation: agent-ring 2.4s var(--ease-out) infinite; }
-  @keyframes agent-ring { 0% { transform: scale(0.9); opacity: 1; } 70%, 100% { transform: scale(1.35); opacity: 0; } }
+  /* A change of state crossfades the glow behind the globe (agent.css: --orb-tone, --orb-glow). At
+     work the globe itself says it is still going: it turns faster and breathes; the glow holds still. */
+  .agent-orb { transition: --orb-tone var(--t-slow) var(--ease-out), --orb-glow var(--t-slow) var(--ease-out); }
 
-  /* The bare globe answers a hover by brightening and growing a touch (agent.css). */
-  .agent-btn .agent-orb { transition: opacity var(--t-slow) var(--ease-out), filter var(--t-base) var(--ease-out), scale var(--t-base) var(--ease-out); }
+  /* The bare globe answers a hover by brightening, growing a touch and glowing a little more (agent.css). */
+  .agent-btn .agent-orb { transition: opacity var(--t-slow) var(--ease-out), filter var(--t-base) var(--ease-out), scale var(--t-base) var(--ease-out),
+    --orb-tone var(--t-slow) var(--ease-out), --orb-glow var(--t-base) var(--ease-out); }
   /* In flight the corner's rings are the flight's (morph.ts ringKeyframes, on its own clock): they
      dim as the ball lifts off and wake as it comes in, full at contact. Their own fade stands
      aside meanwhile, so landing does not play it again after the ball has settled. */
@@ -512,12 +514,12 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 @keyframes ask-ring { from { box-shadow: 0 0 0 0 color-mix(in oklch, var(--orb-warning) 50%, transparent); } to { box-shadow: 0 0 0 12px transparent; } }
 
 /* The agent's planet while its panel is open, or its ball in flight (morph.ts): the ball has left,
-   and its rings stay in the corner as an empty socket, dimmed, still turning; the status ring and
-   badge go with the ball. Coming home they fade back to full as it docks. A fade, so it stays
+   and its rings stay in the corner as an empty socket, dimmed, still turning; the state's glow
+   and badge go with the ball (agent.css). Coming home they fade back to full as it docks. A fade, so it stays
    with reduced motion too, where the panel itself fades in rather than flying. */
 .agent-orb .agent-idle-globe { transition: opacity var(--t-slow) var(--ease-out); }
 .agent-orb.is-socket .agent-idle-globe { opacity: 0.36; }
-.agent-orb.is-socket::after, .agent-btn.is-socket .agent-badge { opacity: 0; }
+.agent-btn.is-socket .agent-badge { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
   .app > .chat-screen.is-agent.is-panel { animation: fade-in var(--t-base) var(--ease-out); }
 }
@@ -525,7 +527,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 /* ================================ 3. Quiet ================================ */
 /* Unreachable reader: nothing may look live (see app.css). */
 .app.is-stale .card::before, .app.is-stale .card::after,
-.app.is-stale .agent-orb::after, .app.is-stale .up-hold-title i { animation: none; }
+.app.is-stale .up-hold-title i { animation: none; }
 /* The idle globe's canvas stops turning by itself while .app is .is-stale (idleGlobe.ts watches it). */
 .app.is-stale .cr .cr-still { content: normal; visibility: visible; }
 .app.is-stale .cr :is(.cr-gaze, .cr-question) { display: none; }
