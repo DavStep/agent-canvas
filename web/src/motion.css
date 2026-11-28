@@ -48,11 +48,11 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   box-shadow: inset 0 0 16px color-mix(in srgb, var(--zone-hue) var(--zone-edge-glow-strength), transparent);
 }
 
-.card.is-answered { box-shadow: inset 0 0 24px -4px var(--answered-glow), var(--card-shadow); }
-.card.is-answered:hover { box-shadow: inset 0 0 24px -4px var(--answered-glow), var(--lift-shadow); }
+:where(.app:not([data-glass-zones])) .card.is-answered { box-shadow: inset 0 0 24px -4px var(--answered-glow), var(--card-shadow); }
+:where(.app:not([data-glass-zones])) .card.is-answered:hover { box-shadow: inset 0 0 24px -4px var(--answered-glow), var(--lift-shadow); }
 
-/* The zone lamp sits behind its frosted pane. A card paints its smoke over a diffuse
-   status light in the same background stack, without another backdrop filter per session. */
+/* The session light is decorative. The status label remains the source of truth. */
+.session-light { display: none; }
 @media (forced-colors: none) {
   [data-glass-zones] .zone::before {
     z-index: -2;
@@ -68,17 +68,42 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
     box-shadow: var(--board-shadow);
   }
   [data-glass-zones] .card {
-    --card-light: transparent;
+    isolation: isolate;
     box-shadow: var(--board-shadow);
     background: var(--board-rim) border-area, linear-gradient(var(--glass-smoke), var(--glass-smoke)) padding-box,
-      radial-gradient(ellipse at 48% 52%, transparent 66%, var(--card-light) 110%) padding-box var(--glass-card-smoke);
+      linear-gradient(var(--glass-card-smoke), var(--glass-card-smoke)) padding-box;
   }
   [data-glass-zones] .card:where(:not(.is-selected, :hover)) { border-color: transparent; }
   [data-glass-zones] .card.is-idle { --glass-card-smoke: color-mix(in srgb, var(--surface) 54%, transparent); }
-  [data-glass-zones] .card.is-needs { --card-light: color-mix(in srgb, var(--needs-ink) 15%, transparent); }
-  [data-glass-zones] .card.is-interrupted { --card-light: color-mix(in srgb, var(--interrupt-ink) 13%, transparent); }
-  [data-glass-zones] .card.is-answered { --card-light: color-mix(in srgb, var(--answered-ink) 17%, transparent); }
-  [data-glass-zones] .card.is-look { --card-light: color-mix(in srgb, var(--look-ink) 11%, transparent); }
+  [data-glass-zones] .chat-screen.is-panel { isolation: isolate; }
+  /* The source sits inside the rim, below the text. Blur just the small source;
+     the neutral smoke above it absorbs part of its light. */
+  [data-glass-zones]:not(.is-stale) .session-light {
+    display: var(--lamp-display, none); position: absolute; inset: 0;
+    z-index: -1; overflow: hidden; border-radius: inherit; pointer-events: none;
+  }
+  .session-light::before {
+    content: ""; position: absolute; top: 11px; right: 12px; width: 62px; height: 23px;
+    border-radius: 50%; background: currentColor; opacity: .66; filter: blur(var(--session-light-blur));
+  }
+  .session-light::after { content: ""; position: absolute; inset: 0; background: var(--session-light-smoke); }
+  .is-panel > .session-light::before {
+    top: -11px; left: 12px; right: auto; width: min(116px, 28%); height: 37px; opacity: .55; filter: blur(17px);
+  }
+  .card.is-answered > .session-light, .is-panel:has(.t-done.is-answered) > .session-light {
+    --lamp-display: block; color: var(--answered-ink);
+  }
+  .card.is-look > .session-light, .is-panel:has(.t-done.is-look) > .session-light {
+    --lamp-display: block; color: var(--look-ink);
+  }
+  .card.is-needs > .session-light, .is-panel:has(.t-ask, .t-question.is-pending, .cp-status.is-needs) > .session-light {
+    --lamp-display: block; color: var(--needs-ink);
+  }
+  .card.is-interrupted > .session-light,
+  .is-panel:has(.t-done.is-interrupted, .cs-banner.is-interrupted:not(.is-reset)) > .session-light {
+    --lamp-display: block; color: var(--interrupt-ink);
+  }
+  .is-panel:has(.cs-banner.is-reset, .t-done.is-reset) > .session-light { --lamp-display: none; }
 }
 
 /* A zone under a dragged card, and a zone in the hand, are a touch larger than life. */

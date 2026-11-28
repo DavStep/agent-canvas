@@ -83,6 +83,8 @@
   --glass-smoke: rgb(67 66 65 / 31%);
   --glass-rim: linear-gradient(145deg, rgb(232 230 226 / 25%), rgb(215 216 217 / 9%) 34%,
     rgb(215 216 217 / 16%) 64%, rgb(241 238 228 / 44%));
+  --session-light-smoke: rgb(38 38 38 / 40%);
+  --session-light-blur: 12px;
   --glass-card-smoke: color-mix(in srgb, var(--panel) 68%, transparent);
   --board-rim: linear-gradient(145deg, rgb(232 230 226 / 15%), rgb(215 216 217 / 7%) 42%, rgb(241 238 228 / 18%));
   --board-shadow: 0 4px 12px -8px rgb(0 0 0 / 35%);
