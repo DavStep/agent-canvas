@@ -1,3 +1,4 @@
+import type { Handoff } from './delegation.ts';
 import type { OpenThread } from './threads.ts';
 import type { ZoneIcon } from './zoneAppearance.ts';
 import type { ProviderBanner } from './banners.ts';
@@ -67,6 +68,8 @@ export interface SessionView {
   /** What the last turn made for the owner to look at: image and video files that exist and were
       written in that turn, screenshots a tool returned, a running preview (server/adapter/look.ts). */
   look?: LookItem[];
+  /** The sessions the last turn handed its work to (shared/delegation.ts): a delegated turn, done. */
+  handoffs?: Handoff[];
   subagents: SubagentView[];
   owner: Owner;            // 'elsewhere' for live sessions not run here; 'nobody' for recent idle ones
   ownerNote: string | null;   // e.g. "Released in about a minute" while a session let go here is still held

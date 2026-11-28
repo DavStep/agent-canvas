@@ -7,6 +7,7 @@ import { promptLine } from '../../shared/attachments.ts';
 import type { SessionInterruption } from '../../shared/types.ts';
 import { ClaudeTurnTracker, type ClaudeRecord } from '../interruptions.ts';
 import { commandFiles, findLook } from './look.ts';
+import { handoffsOf, handoffTarget, isHandoffTool, type Handoff } from '../../shared/delegation.ts';
 import { mediaKind } from '../../shared/chatMedia.ts';
 import type { LookItem } from '../../shared/types.ts';
 
@@ -21,6 +22,8 @@ export interface TranscriptTail {
   answerEnd?: string;
   /** What the last turn made for the owner to look at (look.ts). */
   look?: LookItem[];
+  /** The sessions the last turn handed work to (shared/delegation.ts). */
+  handoffs?: Handoff[];
   branch: string | null;
   model: string | null;
   pendingTool: PendingTool | null;
@@ -130,6 +133,10 @@ function finishedStep(block: Block, failed: boolean, durationMs: number): RunSte
   };
 }
 
+/** A tool result's words: its text, or its text blocks joined. */
+const resultText = (content: unknown): string => (typeof content === 'string' ? content
+  : Array.isArray(content) ? content.filter((c): c is Block => typeof c === 'object' && c !== null && c.type === 'text' && typeof c.text === 'string').map((c) => c.text as string).join('\n') : '');
+
 type Answer = { messageId: string | null; texts: string[]; at: number };
 /** An answer's whole text: every record of its message. */
 const answerText = (answers: Answer[], answer: Answer): string =>
@@ -152,6 +159,9 @@ export async function readTail(file: string, maxBytes: number = DEFAULT_MAX_BYTE
   const lastResultAt = new Map<string, { at: number; time: number; failed: boolean }>();
   // Tool results that carried images, by the call they answer (a screenshot tool's, a Read's).
   const imageResults: { id: string; at: number }[] = [];
+  // The results of calls that hand work to other sessions: which session, and whether it went.
+  const handoffResults = new Map<string, string>();
+  const handoffIds = new Set<string>();
   let lastPromptAt = 0;
   let promptTime = NaN;
   let firstTime = NaN;
@@ -194,12 +204,17 @@ export async function readTail(file: string, maxBytes: number = DEFAULT_MAX_BYTE
       const blocks = blocksOf(r);
       const texts = blocks.filter((b) => b.type === 'text' && typeof b.text === 'string').map((b) => b.text as string);
       answers.push({ messageId: str(r.message?.id), texts, at });
-      for (const b of blocks) if (b.type === 'tool_use' && typeof b.name === 'string') toolUses.push({ block: b, at, time });
+      for (const b of blocks) {
+        if (b.type !== 'tool_use' || typeof b.name !== 'string') continue;
+        toolUses.push({ block: b, at, time });
+        if (typeof b.id === 'string' && isHandoffTool(b.name)) handoffIds.add(b.id);
+      }
     } else if (r.type === 'user') {
       if (isPrompt(r)) { lastPromptAt = at; promptTime = time; }
       for (const b of blocksOf(r)) {
         if (b.type !== 'tool_result' || typeof b.tool_use_id !== 'string') continue;
         lastResultAt.set(b.tool_use_id, { at, time, failed: b.is_error === true });
+        if (handoffIds.has(b.tool_use_id)) handoffResults.set(b.tool_use_id, resultText(b.content));
         if (Array.isArray(b.content) && (b.content as Block[]).some((c) => c?.type === 'image')) imageResults.push({ id: b.tool_use_id, at });
       }
     }
@@ -235,6 +250,12 @@ export async function readTail(file: string, maxBytes: number = DEFAULT_MAX_BYTE
   // With no times known no file can be placed in the turn: only inline screenshots and a preview count.
   const look = await findLook({ start, end: lastTime, files, inline, answer: answer && answer.at > lastPromptAt ? answerText(answers, answer) : '' });
   if (look.length) tail.look = look;
+
+  // Where the turn handed its work: calls to other sessions that went through.
+  const handoffs = handoffsOf(toolUses.filter(({ block, at: usedAt }) => usedAt > lastPromptAt && typeof block.id === 'string' && handoffResults.has(block.id))
+    .map(({ block }) => ({ name: block.name as string, target: handoffTarget(block.input), output: handoffResults.get(block.id as string) ?? null,
+      failed: lastResultAt.get(block.id as string)?.failed ?? true })));
+  if (handoffs.length) tail.handoffs = handoffs;
 
   // A call from an earlier turn that never got a result (interrupted, say) is not pending now.
   const pending = toolUses.findLast(({ block, at: usedAt }) => {

@@ -1,6 +1,7 @@
 // Claude → chat items, shared by history (transcript records) and the live engine (SDK messages):
 // tool calls → tool kinds with targets and diffs, tool results → settled tools, and SDK messages →
 // ChatUpdate ops. Pure: callers pass what is shown and the stream state, and get both back.
+import { handoffTarget, isHandoffTool } from '../../../shared/delegation.ts';
 import type { ChatItem, ChatUpdate, FileDiff, ToolKind } from '../../../shared/chat.ts';
 import { fileDiff, fromUnified, hunksBetween } from '../diffs.ts';
 import type { PermissionMode, SDKMessage, SDKRateLimitInfo } from './sdk.ts';
@@ -138,6 +139,8 @@ export function classifyClaudeTool(name: string, input: unknown): ClaudeToolShap
       return { tool: 'other', target: [str(i.description), shortHead].filter((s) => s !== '').join(' — '), diffs: [] };
     }
   }
+  // A call handing work to another session names that session (shared/delegation.ts).
+  if (isHandoffTool(name)) return { tool: 'mcp', target: handoffTarget(i) || firstString(i), diffs: [] };
   return { tool: name.startsWith('mcp__') ? 'mcp' : 'other', target: firstString(i), diffs: [] };
 }
 

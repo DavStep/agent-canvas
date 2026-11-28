@@ -98,6 +98,11 @@
   --look-edge: color-mix(in oklch, var(--status-look) 50%, transparent);
   --look-fill: var(--panel);
   --look-ink: var(--status-look);
+  /* Delegated: a turn that handed its work to other sessions. A calm info cyan: nothing to check
+     here (like Done), but not finished work either; apart from green, amber, purple and red. */
+  --status-handoff: oklch(0.78 0.11 220);
+  --handoff-edge: color-mix(in oklch, var(--status-handoff) 45%, transparent);
+  --handoff-ink: var(--status-handoff);
   /* Interrupted: cut off by a limit, an error or its process ending. A calm red: a hairline and a
      "!" dot, never a glow or a ring. */
   --interrupt-ink: oklch(0.72 0.15 25);

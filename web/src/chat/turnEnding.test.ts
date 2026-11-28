@@ -20,6 +20,30 @@ describe('turnEnding: the divider says how the turn really ended', () => {
     expect(turnEnding([asked, edit, answer('Moved them.')], null, NOW)?.label).toBe('Done');
   });
 
+  it('Delegated when the turn handed its work to other sessions, with where it went', () => {
+    const asked: ChatItem = { ...user, text: 'Can the globe sit lower on the canvas?' };
+    const call = (id: string, name: string, target: string, output: string, status: 'done' | 'failed' = 'done'): ChatItem =>
+      ({ kind: 'tool', id, at: NOW - 300_000, tool: 'mcp', name: `mcp__canvas__${name}`, target, status, output, exitCode: null, diffs: [] });
+    const sent = call('t1', 'send_to_session', '2881ca08', 'Sent to One-row top bar and planet chat morph (2881ca08).');
+    const ending = turnEnding([asked, sent, answer('I sent your note to the top bar session.')], null, NOW);
+    expect(ending).toEqual({ kind: 'done', label: 'Delegated', tookMs: 540_000, handoffs: [{ id: '2881ca08', name: 'One-row top bar and planet chat morph' }] });
+    // From the agent's own knowledge: still Answered.
+    const overview = call('t0', 'canvas_overview', '', '11 sessions in 4 zones');
+    expect(turnEnding([asked, overview, answer('It sits in the bottom-left corner.')], null, NOW)?.label).toBe('Answered');
+    // A delegation that failed handed nothing: not Delegated.
+    const failed = call('t2', 'send_to_session', '2881ca08', 'No session 2881ca08 on the canvas.', 'failed');
+    expect(turnEnding([asked, failed, answer('That session is gone.')], null, NOW)).toEqual({ kind: 'done', label: 'Answered', tookMs: 540_000 });
+    // Delegated and a question for the owner: the question wins; the chips still say where it went.
+    const both = turnEnding([asked, sent, answer('Sent. Should I also tell the orchestrator?')], null, NOW);
+    expect(both?.label).toBe('Done');
+    expect(both?.handoffs).toHaveLength(1);
+    // Stopping a session or taking back a queued message hands nothing over.
+    expect(turnEnding([user, call('t3', 'stop_session', '2881ca08', 'Stopped.'), call('t4', 'cancel_queued', '2881ca08', 'Took it back.'), answer('Stopped it.')], null, NOW)?.label).toBe('Done');
+    // An orchestrator's new or continued worker chat: Delegated too.
+    const created = { ...call('t5', 'create_chat', 'Fix login', 'b3c1d2e4-0000-4000-8000-000000000001'), name: 'mcp__project__create_chat' };
+    expect(turnEnding([user, created, answer('Started a worker.')], null, NOW)?.handoffs).toEqual([{ id: 'b3c1d2e4-0000-4000-8000-000000000001', name: 'Fix login' }]);
+  });
+
   it("a limit message (an ordinary answer, stop_sequence) is a limit, with its reset", () => {
     // 11:10pm in Yerevan (UTC+4), shown in the owner's own zone, with the time left.
     const resetsAt = Date.UTC(2026, 10, 17, 19, 10);

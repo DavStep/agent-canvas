@@ -17,7 +17,7 @@ export type ReplyReason = 'asks' | 'answered' | 'shows';
 
 /** What the rule reads; a caller that knows only the state and need gets the blocked/done split. */
 export type AttentionFacts = Pick<SessionView, 'state' | 'need'> &
-  Partial<Pick<SessionView, 'lastPrompt' | 'lastAnswer' | 'recentSteps' | 'answerEnd' | 'look'>>;
+  Partial<Pick<SessionView, 'lastPrompt' | 'lastAnswer' | 'recentSteps' | 'answerEnd' | 'look' | 'handoffs'>>;
 type Facts = AttentionFacts;
 
 /** Words that open a request for information rather than for work. */
@@ -61,9 +61,14 @@ export function showsSomething(s: Pick<Facts, 'look'>): boolean {
   return (s.look?.length ?? 0) > 0;
 }
 
-/** A finished turn that answered the owner's question and changed nothing: news to read. */
-export const answeredQuestion = (s: Pick<Facts, 'state' | 'need' | 'lastPrompt' | 'recentSteps'>): boolean =>
-  s.state === 'needs_you' && s.need === 'reply' && isQuestion(s.lastPrompt) && !(s.recentSteps ?? []).some((step) => step.kind === 'edit');
+/** A finished turn that answered the owner's question and changed nothing: news to read. A turn
+    that handed the work to other sessions answered nothing yet: it is delegated, done. */
+export const answeredQuestion = (s: Pick<Facts, 'state' | 'need' | 'lastPrompt' | 'recentSteps' | 'handoffs'>): boolean =>
+  s.state === 'needs_you' && s.need === 'reply' && isQuestion(s.lastPrompt) && !(s.recentSteps ?? []).some((step) => step.kind === 'edit')
+  && !(s.handoffs?.length);
+
+/** The turn handed its work to other sessions (shared/delegation.ts). */
+export const delegated = (s: Pick<Facts, 'handoffs'>): boolean => (s.handoffs?.length ?? 0) > 0;
 
 /** Why a finished turn needs the owner, or null when it is simply done. */
 export function replyReason(s: Facts): ReplyReason | null {

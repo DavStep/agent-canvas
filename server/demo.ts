@@ -548,6 +548,7 @@ export function demoEngine(provider: Provider, opts: {
   function playAgent(chat: DemoChat): void {
     const asked = [...chat.state.items].reverse().find((i) => i.kind === 'user');
     if (asked?.kind === 'user' && playAgentUi(chat, asked.text)) return;
+    if (asked?.kind === 'user' && /\b(?:send|hand|delegate|pass)\b/i.test(asked.text)) { playAgentHandoff(chat); return; }
     const tool = nextId(chat, 't');
     const answer = nextId(chat, 'a');
     const lines = DEMO_AGENT_REPORT.split('\n');
@@ -563,6 +564,29 @@ export function demoEngine(provider: Provider, opts: {
       () => {
         // The whole report, whatever has streamed so far.
         upsert(chat, { kind: 'assistant', id: answer, at: find(chat, answer)?.at ?? now(), text: DEMO_AGENT_REPORT, streaming: false });
+        apply(chat, { op: 'meta', patch: { turn: 'idle' } });
+        opts.onAgentTurn?.(chat.state.sessionId, false);
+      },
+    ]);
+  }
+
+  /** The agent hands the owner's note on: to a session on the canvas, and as a task to a project's
+      orchestrator (whose chat the demo never starts, so its chip cannot be opened). */
+  function playAgentHandoff(chat: DemoChat): void {
+    const send = nextId(chat, 't');
+    const task = nextId(chat, 't');
+    opts.onAgentTurn?.(chat.state.sessionId, true);
+    later(chat, [
+      () => upsert(chat, { kind: 'tool', id: send, at: now(), tool: 'mcp', name: 'mcp__canvas__send_to_session', target: 'demo-hostly', status: 'running', output: null, exitCode: null, diffs: [] }),
+      () => {
+        const t = find(chat, send);
+        if (t?.kind === 'tool') upsert(chat, { ...t, status: 'done', output: 'Sent to Enable account deletion approvals on Hostly (demo-hostly).' });
+        upsert(chat, { kind: 'tool', id: task, at: now(), tool: 'mcp', name: 'mcp__canvas__start_task', target: `${HOME}/garden-sim`, status: 'done',
+          output: `Handed the task to the project orchestrator for ${HOME}/garden-sim. Its chat id is demo-orchestrator-new.`, exitCode: null, diffs: [] });
+      },
+      () => {
+        upsert(chat, { kind: 'assistant', id: nextId(chat, 'a'), at: now(), streaming: false,
+          text: 'I sent your note to "Enable account deletion approvals on Hostly", and handed the follow-up to the garden-sim orchestrator. Both pick it up in their next turn.' });
         apply(chat, { op: 'meta', patch: { turn: 'idle' } });
         opts.onAgentTurn?.(chat.state.sessionId, false);
       },

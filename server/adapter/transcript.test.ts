@@ -288,6 +288,21 @@ describe('readTail: what a finished turn leaves for the owner (shared/attention.
     expect(tail.look).toEqual([{ kind: 'image', path: fresh }]);
   });
 
+  it('reads where a turn handed its work: calls to other sessions that went through', async () => {
+    const use = (id: string, name: string, input: object) => ({ type: 'assistant', message: { id: `m${id}`, role: 'assistant', content: [{ type: 'tool_use', id, name, input }] } });
+    const result = (id: string, text: string, isError = false) => ({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, is_error: isError, content: [{ type: 'text', text }] }] } });
+    const tail = await readTail(await tempFile([
+      { type: 'user', message: { role: 'user', content: 'Why is the globe so high? Tell the top bar session.' } },
+      use('a', 'mcp__canvas__send_to_session', { prompt: 'Lower the globe', id: '2881ca08' }), result('a', 'Sent to One-row top bar and planet chat morph (2881ca08).'),
+      use('b', 'mcp__canvas__send_to_session', { id: 'gone', prompt: 'x' }), result('b', 'No session gone on the canvas.', true),
+      use('c', 'mcp__canvas__stop_session', { id: 'other' }), result('c', 'Stopped Other.'),
+      answer('m9', 'I sent your note to the top bar session.'),
+    ]));
+    expect(tail.handoffs).toEqual([{ id: '2881ca08', name: 'One-row top bar and planet chat morph' }]);
+    const plain = await readTail(await tempFile([prompt, answer('m10', 'It sits bottom-left.')]));
+    expect(plain.handoffs).toBeUndefined();
+  });
+
   it('regression: a status-only turn ending to let the app restart has nothing to look at', async () => {
     // Session 5fde44bb's last turn (trimmed): it ran the update and said what it would do after the
     // relaunch ("I'll … save the … screenshots … to /tmp/verify-ring2/after"). Shown as "To look

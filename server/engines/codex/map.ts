@@ -1,5 +1,6 @@
 // Codex thread items → ChatItems (history from thread/read and thread/turns/list), and the
 // app server's item notifications → ChatUpdates for a chat that is running here.
+import { handoffTarget, isHandoffTool } from '../../../shared/delegation.ts';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { ChatItem, ChatUpdate, FileDiff, ImageRef } from '../../../shared/chat.ts';
@@ -152,7 +153,7 @@ export function codexItem(item: ThreadItem, at: number, fallbackId: string): Cha
       const structured = !text && !media.length && result?.structuredContent != null ? JSON.stringify(result.structuredContent, null, 2) : null;
       const app = item.appContext;
       return {
-        kind: 'tool', id: item.id, at, tool: 'mcp', name: `${item.server}/${item.tool}`, target: firstString(item.arguments),
+        kind: 'tool', id: item.id, at, tool: 'mcp', name: `${item.server}/${item.tool}`, target: (isHandoffTool(item.tool) && handoffTarget(item.arguments)) || firstString(item.arguments),
         status: item.error ? 'failed' : STATUS[item.status], ...mediaFields(media),
         ...(app?.appName ? { action: { name: app.appName, target: app.actionName || item.tool } } : {}),
         output: item.error?.message ?? (text || structured), exitCode: null, diffs: [],

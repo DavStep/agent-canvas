@@ -372,6 +372,8 @@ export function ChatScreen({
               interruption={interruption}
               look={session?.look?.length ? { pending: attentionOf(session) === 'look', items: session.look } : null}
               onLook={() => { if (session && attentionOf(session) === 'look') markSeen([session.id]).catch(() => {}); }}
+              sessionTitle={(id) => { const s = sessions.find((v) => v.id === id || v.id === `codex:${id}`); return s ? titleOf(s) : null; }}
+              onOpenSession={(id) => { const s = sessions.find((v) => v.id === id || v.id === `codex:${id}`); if (s) onOpen(s.id); }}
               footer={interruption ? (
                 <InterruptionBanner
                   key={interruption.at}

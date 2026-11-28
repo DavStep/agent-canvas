@@ -71,6 +71,15 @@ describe('attention: Needs you or Done', () => {
     expect(lookSummary([{ kind: 'preview', url: 'http://localhost:5173/' }])).toBe('Preview at localhost:5173');
   });
 
+  it('a turn that handed its work to other sessions is done, not "Answered", unless it also asks', () => {
+    const handoffs = [{ id: '2881ca08', name: 'One-row top bar and planet chat morph' }];
+    const asked = { lastPrompt: 'Can the globe sit lower? Why is it so high?', lastAnswer: 'I sent your note to the top bar session.' };
+    expect(attentionOf(finished(asked))).toBe('needs'); // answered from its own knowledge
+    expect(attentionOf(finished({ ...asked, handoffs }))).toBe('done');
+    expect(attentionOf(finished({ ...asked, handoffs, lastAnswer: 'Sent. Should I also tell the orchestrator?' }))).toBe('needs');
+    expect(attentionOf(finished({ ...asked, handoffs, look: [{ kind: 'image' }] }))).toBe('look');
+  });
+
   it('blocked and interrupted sessions always need the owner; others are neither', () => {
     for (const need of ['permission', 'question', 'terminal', 'interrupted'] as const) {
       expect(attentionOf({ state: 'needs_you', need })).toBe('needs');

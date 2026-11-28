@@ -72,6 +72,7 @@ export function toView(
     lastAnswer: tail?.lastAnswer ?? null,
     ...(tail?.answerEnd ? { answerEnd: tail.answerEnd } : {}),
     ...(tail?.look ? { look: tail.look } : {}),
+    ...(tail?.handoffs ? { handoffs: tail.handoffs } : {}),
     subagents: state === 'working' ? subagents : [],
     owner,
     ownerNote: null,

@@ -132,6 +132,17 @@
 .t-done svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .t-done b { font-weight: 600; }
 /* A turn that did not finish: the owner's Stop is quiet; a cut-off one is red, with the card's "!" dot. */
+.t-done.is-delegated { color: var(--handoff-ink); }
+.t-done.is-delegated::before, .t-done.is-delegated::after { background: var(--handoff-edge); }
+/* Where a delegated turn's work went: a filled rounded chip per session, opening its chat. */
+.t-handoffs { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: -10px 0 16px; padding: 0; list-style: none; }
+.t-handoff { display: inline-flex; align-items: center; gap: 5px; max-width: 280px; padding: 3px 10px 3px 8px; border: 0; border-radius: 999px;
+  color: var(--handoff-ink); background: color-mix(in oklch, var(--status-handoff) 12%, var(--panel)); font: 500 11px/16px var(--font-sans); }
+.t-handoff span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t-handoff svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+button.t-handoff { cursor: pointer; }
+button.t-handoff:hover { background: color-mix(in oklch, var(--status-handoff) 20%, var(--panel)); color: var(--foreground); }
+.t-handoff.is-gone { color: var(--muted); background: color-mix(in oklch, var(--foreground) 5%, var(--panel)); }
 .t-done.is-look { color: var(--look-ink); margin-bottom: 10px; }
 .t-done.is-look::before, .t-done.is-look::after { background: var(--look-edge); }
 /* What a finished turn made to look at, under its divider: thumbnails with their file names (a
@@ -569,7 +580,9 @@ dialog.img-viewer::backdrop { background: oklch(0 0 0 / 78%); }
 .desktop .is-panel .cs-bar { -webkit-app-region: no-drag; user-select: auto; }
 .cs-panel-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 32px; }
 .is-panel .cs-heading { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0; }
-.is-panel .cs-heading h1 { min-width: 0; max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+/* The title gives way to the header's buttons: it shrinks (the full-screen bar's h1 does not) and
+   ends in an ellipsis, its whole text in the tooltip. */
+.is-panel .cs-heading h1 { flex: 0 1 auto; min-width: 0; max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font: 600 15px/22px var(--font-sans); letter-spacing: -0.01em; }
 .is-panel .cs-heading h1:has(> .cs-title-btn) { display: flex; overflow: visible; margin-left: -6px; }
 .cs-title-btn { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; padding: 2px 6px; border: 0; border-radius: var(--radius-control);

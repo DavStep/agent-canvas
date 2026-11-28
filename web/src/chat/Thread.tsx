@@ -22,6 +22,9 @@ import { useLiveNow } from './useLiveNow.ts';
 import { resetFromText } from '../../../shared/resetTime.ts';
 import { promptLine } from '../../../shared/attachments.ts';
 import { isQuestion } from '../briefing.ts';
+import { asksOwner } from '../../../shared/attention.ts';
+import { handoffsOf, type Handoff } from '../../../shared/delegation.ts';
+import { HandoffChips } from './HandoffChips.tsx';
 
 /** How far above the bottom the owner may be and still follow the newest item. */
 export const FOLLOW_SLACK = 80;
@@ -131,7 +134,9 @@ export function finishedTurn(items: ChatItem[]): { tookMs: number | null } | nul
 /** How the turn a thread ends on ended, for its closing divider: Done only for a real finish. */
 /** `reset`: cut off by a limit that has since reset (calm green: it can be continued). `resetsAt`:
     a pending limit's reset, so the divider can count down to it. */
-export interface TurnEnding { kind: 'done' | 'stopped' | 'limit' | 'reset' | 'error' | 'killed'; label: string; tookMs: number | null; resetsAt?: number }
+export interface TurnEnding { kind: 'done' | 'stopped' | 'limit' | 'reset' | 'error' | 'killed'; label: string; tookMs: number | null; resetsAt?: number;
+  /** Where a finished turn handed its work (shared/delegation.ts): its divider says Delegated and names them. */
+  handoffs?: Handoff[] }
 
 /** Claude's own words for a usage limit, which arrive as an ordinary answer ("You've hit your
     5-hour limit · resets 11:10pm"); Codex's likewise ("You've hit your usage limit…"). */
@@ -164,7 +169,18 @@ export function turnEnding(items: ChatItem[], interruption: SessionInterruption 
     return { kind: 'limit', label: `Limit hit · resets ${resetClock(resetsAt, now)} · in ${countdown(resetsAt, now)}`, tookMs: null, resetsAt };
   }
   if (/^API Error:/.test(text)) return { kind: 'error', label: 'Error', tookMs: null };
-  return { kind: 'done', label: answeredTurn(items) ? 'Answered' : 'Done', tookMs: done.tookMs };
+  // Handed to other sessions: Delegated, unless the answer also asks the owner something, which
+  // keeps the stronger word (shared/attention.ts reads the same turn the same way).
+  const handoffs = turnHandoffs(items);
+  const label = handoffs.length > 0 ? (asksOwner(text) ? 'Done' : 'Delegated') : answeredTurn(items) ? 'Answered' : 'Done';
+  return { kind: 'done', label, tookMs: done.tookMs, ...(handoffs.length > 0 ? { handoffs } : {}) };
+}
+
+/** The sessions the last turn handed work to: its calls to them that went through. */
+export function turnHandoffs(items: ChatItem[]): Handoff[] {
+  const at = items.findLastIndex((i) => i.kind === 'user');
+  return handoffsOf(items.slice(at + 1).flatMap((i) => (i.kind === 'tool'
+    ? [{ name: i.name, target: i.target, output: i.output, failed: i.status !== 'done' }] : [])));
 }
 
 /** The last turn answered a question and edited nothing: its divider says Answered, not Done. */
@@ -204,6 +220,10 @@ export interface ThreadProps {
   look?: { pending: boolean; items: readonly LookItem[] } | null;
   /** The owner opened one of them, or the turn's preview. */
   onLook?(): void;
+  /** A session's title by id, for the chips naming where a delegated turn's work went; null: gone. */
+  sessionTitle?(id: string): string | null;
+  /** Opens that session's chat (a chip). */
+  onOpenSession?(id: string): void;
 }
 
 export function Thread(p: ThreadProps) {
@@ -362,12 +382,19 @@ export function Thread(p: ThreadProps) {
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.6" /><circle cx="6" cy="6" r="1.8" /></svg>
               <b>To look at</b>{ending.tookMs !== null && <span>· in {tookLabel(ending.tookMs)}</span>}
             </div>
+          ) : ending.label === 'Delegated' ? (
+            // Handed to other sessions: its own calm colour and a hand-off arrow; nothing to check.
+            <div className="t-done is-delegated" role="status">
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M5 2.5H2.5v7h7V7M6.5 2.5h3v3M9.5 2.5 5.5 6.5" /></svg>
+              <b>Delegated</b>{ending.tookMs !== null && <span>in {tookLabel(ending.tookMs)}</span>}
+            </div>
           ) : (
             <div className="t-done" role="status">
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.4 5 8.8l4.5-5.4" /></svg>
               <b>{ending.label}</b>{ending.tookMs !== null && <span>in {tookLabel(ending.tookMs)}</span>}
             </div>
           )}
+          {ending.handoffs && <HandoffChips handoffs={ending.handoffs} title={p.sessionTitle} onOpen={p.onOpenSession} />}
           {p.look && p.look.items.length > 0 && <LookList items={p.look.items} onOpen={() => p.onLook?.()} />}
         </> : (
           // Not done: stopped by the owner (quiet), or cut off (red, with a "!" like the card's dot).
