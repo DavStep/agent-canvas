@@ -35,21 +35,34 @@
 
 [data-note-appearance="holographic"] :is(.board-note, .thread-note) {
   --sheet-base: #304652;
+  --glass-tint: rgb(36 49 64 / 19%);
   --note-ink: #eff6f6;
   --note-muted: #c2d7db;
   --note-line: rgb(177 199 212 / 22%);
   --note-control-border: rgb(171 185 195 / 46%);
+  /* Keep the blur shorter than a grid dot so the desk shows through the glass. */
+  backdrop-filter: saturate(130%) brightness(.78) blur(.65px);
+  background:
+    radial-gradient(ellipse at 0% 0%, rgb(193 242 244 / 17%), transparent 49%),
+    radial-gradient(ellipse at 100% 105%, rgb(181 160 238 / 13%), transparent 46%),
+    linear-gradient(155deg, rgb(202 221 248 / 7%), transparent 44%),
+    var(--glass-tint);
+}
+[data-note-appearance="holographic"] .board-note[data-tinted] {
+  --glass-tint: color-mix(in srgb, var(--note-hue) 17%, transparent);
 }
 [data-note-appearance="holographic"] :is(.board-note, .thread-note)::before {
-  border: 1px solid rgb(174 218 233 / 49%);
-  background: radial-gradient(ellipse farthest-side at 0 0, rgb(136 231 221 / 23%), transparent 85%),
-    linear-gradient(112deg, rgb(53 98 103 / 85%), rgb(43 66 77 / 86%) 51%, rgb(67 77 99 / 85%));
-  box-shadow: inset 0 1px 0 rgb(209 250 255 / 55%), inset 0 -1px 0 rgb(147 184 223 / 40%);
+  padding: 1px;
+  background: linear-gradient(145deg, rgb(235 255 255 / 80%), rgb(178 213 230 / 23%) 28%,
+    rgb(214 223 253 / 10%) 60%, rgb(223 212 255 / 57%) 92%, rgb(249 243 255 / 76%));
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  box-shadow: none;
 }
-[data-note-appearance="holographic"] .board-note[data-tinted]::before { background-color: var(--note-hue); }
 [data-note-appearance="holographic"] :is(.board-note, .thread-note)::after {
   content: '';
-  background: linear-gradient(109deg, transparent 36%, rgb(201 218 255 / 5%) 48%, rgb(202 232 255 / 10%) 52%, transparent 66%) 53% 0 / 200% 100%;
+  background: linear-gradient(115deg, transparent 39%, rgb(226 244 255 / 4%) 49%, transparent 61%) 53% 0 / 200% 100%;
+  box-shadow: inset 0 2px 3px -2px rgb(242 254 255 / 52%), inset 0 -3px 5px -3px rgb(218 211 255 / 28%);
 }
 
 [data-note-appearance="paper"] :is(.board-note, .thread-note) {
@@ -88,6 +101,7 @@
 }
 
 @media (forced-colors: active) {
+  [data-note-appearance="holographic"] :is(.board-note, .thread-note) { background: Canvas; backdrop-filter: none; }
   .board-note, .thread-note { border: 1px solid CanvasText; background: Canvas; filter: none; }
   :is(.board-note, .thread-note)::before, :is(.board-note, .thread-note)::after { display: none; }
 }
