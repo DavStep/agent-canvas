@@ -10,6 +10,7 @@ import {
 import { Picker } from '../chat/Composer.tsx';
 import { errorText } from '../preview/BrowserTab.tsx';
 import { saveSettings, useSettings } from '../settings.ts';
+import { Group } from './rows.tsx';
 
 const commandLine = (a: AcpAgentConfig): string => [a.command, argsLine(a.args)].filter((s) => s !== '').join(' ');
 
@@ -60,48 +61,59 @@ export function AcpSettings() {
   };
 
   return (
-    <section className="pf-setting acp" aria-label="ACP agents">
-      <div>
-        <h3 className="pf-setting-name">ACP agents</h3>
-        <p className="pf-quiet">Add agents such as Gemini to New session. You can also enable the Claude and Codex ACP adapters here for testing.</p>
-      </div>
-      {agents.length > 0 && (
-        <ul className="acp-list" aria-label="Configured ACP agents">
-          {agents.map((a) => (
-            <li key={a.id} className="acp-row">
-              <div className="acp-what">
-                <span className="acp-name">{a.name}</span>
-                <code className="acp-cmd" title={commandLine(a)}>{commandLine(a)}</code>
-                <Status agent={a} />
-                {/* Every agent has it: off by default for the Claude and Codex adapters (the native
-                    engines come first), on for the rest. Hidden agents keep their sessions. */}
-                <label className="acp-visibility" title={isNativeAdapter(a) ? 'Claude and Codex already run natively. Show this adapter to test it side by side.' : undefined}>
-                  <input type="checkbox" checked={showsInNewSession(a)} disabled={saving}
-                    aria-label={`Show ${a.name} in New session`}
-                    onChange={(e) => { void save(agents.map((agent) => agent.id === a.id ? { ...agent, showInNewSession: e.target.checked } : agent)); }} />
-                  Show in New session
-                </label>
-              </div>
-              <button type="button" className="t-btn ghost" disabled={saving} aria-label={`Remove ${a.name}`}
-                onClick={() => { void save(agents.filter((x) => x.id !== a.id)); }}>Remove</button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {(presets.length > 0 || draft === null) && (
-        <div className="acp-add" role="group" aria-label="Add an ACP agent">
-          {presets.map((p) => (
-            <button key={p.id} type="button" className="t-btn outline" disabled={saving}
-              title={`${ACP_PRESETS.find((x) => x.id === p.id)?.note ?? ''}${p.path === null && p.install ? ` Not installed yet: ${p.install}` : ''}`.trim()}
-              onClick={() => { void save([...agents, { ...acpAgentConfig(p), id: agentIdFor(p.id, taken) }]); }}>
-              Add {p.name}{p.path === null && <span className="acp-add-note">Not installed</span>}
-            </button>
-          ))}
-          {draft === null && <button type="button" className="t-btn ghost" disabled={saving} onClick={() => { setError(null); setDraft(EMPTY); }}>Custom agent…</button>}
+    <Group className="acp" label="ACP agents" title="ACP agents"
+      hint="Agents that speak the Agent Client Protocol, such as Gemini, offered in New session. The Claude and Codex adapters are here for testing.">
+      {agents.map((a) => (
+        <div key={a.id} className="pf-setting acp-row">
+          <div className="pf-setting-text acp-what">
+            <span className="acp-name pf-setting-name">{a.name}</span>
+            <code className="acp-cmd" title={commandLine(a)}>{commandLine(a)}</code>
+            <Status agent={a} />
+          </div>
+          <span className="pf-controls">
+            {/* Every agent has it: off by default for the Claude and Codex adapters (the native
+                engines come first), on for the rest. Hidden agents keep their sessions. */}
+            <label className="acp-visibility" title={isNativeAdapter(a) ? 'Claude and Codex already run natively. Show this adapter to test it side by side.' : undefined}>
+              <input type="checkbox" checked={showsInNewSession(a)} disabled={saving}
+                aria-label={`Show ${a.name} in New session`}
+                onChange={(e) => { void save(agents.map((agent) => agent.id === a.id ? { ...agent, showInNewSession: e.target.checked } : agent)); }} />
+              Show in New session
+            </label>
+            <button type="button" className="t-btn ghost pf-small" disabled={saving} aria-label={`Remove ${a.name}`}
+              onClick={() => { void save(agents.filter((x) => x.id !== a.id)); }}>Remove</button>
+          </span>
         </div>
-      )}
-      {draft !== null && (
-        <form className="acp-form" aria-label="Custom ACP agent" onSubmit={(e) => { e.preventDefault(); void addCustom(); }}>
+      ))}
+      {presets.map((p) => {
+        const note = ACP_PRESETS.find((x) => x.id === p.id)?.note ?? '';
+        return (
+          <div key={p.id} className="pf-setting acp-row is-preset">
+            <div className="pf-setting-text acp-what">
+              <span className="acp-name pf-setting-name">{p.name}</span>
+              {p.path === null
+                ? <span className="acp-status is-missing"><i aria-hidden="true" />Not installed{p.install && <> · <code>{p.install}</code></>}</span>
+                : note && <span className="pf-quiet">{note}</span>}
+            </div>
+            <button type="button" className="t-btn outline pf-small" disabled={saving} aria-label={`Add ${p.name}`}
+              title={`${note}${p.path === null && p.install ? ` Not installed yet: ${p.install}` : ''}`.trim() || undefined}
+              onClick={() => { void save([...agents, { ...acpAgentConfig(p), id: agentIdFor(p.id, taken) }]); }}>
+              Add
+            </button>
+          </div>
+        );
+      })}
+      {draft === null ? (
+        <div className="pf-setting acp-row">
+          <div className="pf-setting-text">
+            <span className="pf-setting-name">Custom agent</span>
+            <span className="pf-quiet">Any command on this Mac that speaks ACP.</span>
+          </div>
+          <button type="button" className="t-btn outline pf-small" disabled={saving} aria-label="Custom agent…"
+            onClick={() => { setError(null); setDraft(EMPTY); }}>Add…</button>
+        </div>
+      ) : (
+        <form className="pf-setting is-stacked acp-form" aria-label="Custom ACP agent" onSubmit={(e) => { e.preventDefault(); void addCustom(); }}>
+          <span className="pf-setting-name">Custom agent</span>
           <label><span className="ms-label">Name</span>
             <input value={draft.name} placeholder="My agent" spellCheck={false} disabled={saving} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
           <label><span className="ms-label">Command</span>
@@ -124,7 +136,7 @@ export function AcpSettings() {
           </div>
         </form>
       )}
-      {error && <p className="pf-error" role="alert">{error}</p>}
-    </section>
+      {error && <p className="pf-error pf-row-error" role="alert">{error}</p>}
+    </Group>
   );
 }

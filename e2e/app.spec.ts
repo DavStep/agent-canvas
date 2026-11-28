@@ -125,6 +125,7 @@ test('glass zone backgrounds keep each zone’s color at the edges and persist i
     const edgeGlow = () => zone.evaluate(el => getComputedStyle(el, '::before').boxShadow);
     const solid = await fill();
     await profile.click();
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Canvas', exact: true }).click();
     await expect(glass).not.toBeChecked();
     await glass.click();
     await expect(glass).toBeChecked();
@@ -150,6 +151,7 @@ test('glass zone backgrounds keep each zone’s color at the edges and persist i
     await page.reload();
     await expect.poll(blur).toContain('blur(');
     await profile.click();
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Canvas', exact: true }).click();
     await expect(glass).toBeChecked();
     await expect(page.getByRole('radiogroup', { name: 'Note appearance' }).getByRole('radio', { name: 'Canvas' })).toBeChecked();
     await glass.focus();
@@ -830,10 +832,10 @@ test('preview: Live work shows the picked edit in full; the Browser tab opens th
 
     // The profile page and the New session dialog cover the pane: the view hides under each.
     await screen.getByRole('button', { name: 'Profile and usage' }).click();
-    await expect(page.getByRole('dialog', { name: 'Profile' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
     await expect.poll(async () => (await previewView(app))?.visible).toBe(false);
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog', { name: 'Profile' })).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toHaveCount(0);
     await expect(screen).toBeVisible();
     await expect.poll(async () => (await previewView(app))?.visible).toBe(true);
     await page.keyboard.press('Meta+N');
@@ -1052,7 +1054,7 @@ test('profile: both demo accounts with plans and usage bars, Refresh, and Open a
     const avatar = page.locator('.topbar').getByRole('button', { name: 'Profile and usage' });
     await expect(avatar).toHaveText('D');
     await avatar.click();
-    const profile = page.getByRole('dialog', { name: 'Profile' });
+    const profile = page.getByRole('dialog', { name: 'Settings' });
     await expect(profile).toBeVisible();
     const claude = profile.getByRole('region', { name: 'Claude', exact: true });
     const codex = profile.getByRole('region', { name: 'Codex', exact: true });
@@ -1067,10 +1069,11 @@ test('profile: both demo accounts with plans and usage bars, Refresh, and Open a
 
     await profile.getByRole('button', { name: 'Refresh' }).click();
     await expect(profile.getByRole('button', { name: 'Refresh' })).toBeEnabled();
-    const toggle = profile.getByRole('switch', { name: 'Open at login' });
-    await expect(toggle).toHaveAttribute('aria-checked', 'false');
     await page.waitForTimeout(300);
     await page.screenshot({ path: 'e2e/shots/profile-1440.png' });
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'General', exact: true }).click();
+    const toggle = profile.getByRole('switch', { name: 'Open at login' });
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
 
     // Demo mode keeps the switch in memory: the real login item is never touched.
     await toggle.click();
@@ -1088,6 +1091,72 @@ test('profile: both demo accounts with plans and usage bars, Refresh, and Open a
   }
 });
 
+test('settings: a sidebar shows one section at a time, arrow keys move through it, and it fits the smallest window', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const errors: string[] = [];
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.reload();
+    await expect(page.locator('article.card')).toHaveCount(11);
+    await page.locator('.topbar').getByRole('button', { name: 'Profile and usage' }).click();
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    const nav = settings.getByRole('navigation', { name: 'Settings sections' });
+    await expect(nav.getByRole('button')).toHaveText(['Account', 'Usage', 'Agents', 'Models', 'Canvas', 'General']);
+    // Account opens first, with the account panels and nothing from the other sections.
+    await expect(nav.getByRole('button', { name: 'Account' })).toHaveAttribute('aria-current', 'page');
+    await expect(settings.getByRole('region', { name: 'Claude', exact: true })).toBeVisible();
+    await expect(settings.getByRole('switch', { name: 'Snap to grid' })).toHaveCount(0);
+    await expect(settings.getByRole('region', { name: 'Usage' })).toHaveCount(0);
+    // The sheet keeps its size whichever section shows.
+    const size = async () => { const b = (await settings.locator('.pf-sheet').boundingBox())!; return [b.width, b.height]; };
+    await settled(page);
+    const first = await size();
+
+    // Up and Down walk the sidebar and show each section; Home and End jump to the ends.
+    await nav.getByRole('button', { name: 'Account' }).focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(nav.getByRole('button', { name: 'Usage' })).toBeFocused();
+    await expect(nav.getByRole('button', { name: 'Usage' })).toHaveAttribute('aria-current', 'page');
+    await expect(settings.getByRole('region', { name: 'Usage' })).toBeVisible();
+    await expect(settings.getByRole('region', { name: 'Claude', exact: true })).toHaveCount(0);
+    await settled(page);
+    expect(await size()).toEqual(first);
+    await page.keyboard.press('End');
+    await expect(nav.getByRole('button', { name: 'General' })).toHaveAttribute('aria-current', 'page');
+    await expect(settings.getByRole('switch', { name: 'Open at login' })).toBeVisible();
+    await page.keyboard.press('ArrowUp');
+    await expect(settings.getByRole('switch', { name: 'Snap to grid' })).toBeVisible();
+    await page.keyboard.press('Home');
+    await expect(nav.getByRole('button', { name: 'Account' })).toHaveAttribute('aria-current', 'page');
+    // The selected section is a filled row, never a side stripe.
+    const on = nav.getByRole('button', { name: 'Account' });
+    expect(await on.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+    expect(await on.evaluate((el) => getComputedStyle(el).borderLeftWidth)).toBe('0px');
+
+    // At the smallest window the whole sheet shows, and each section scrolls inside it.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
+    await expect.poll(() => page.evaluate(() => innerHeight)).toBe(700);
+    for (const name of ['Account', 'Usage', 'Agents', 'Models', 'Canvas', 'General']) {
+      await nav.getByRole('button', { name }).click();
+      await settled(page);
+      const box = (await settings.locator('.pf-sheet').boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(1100);
+      expect(box.y + box.height).toBeLessThanOrEqual(700);
+      await expect(settings.getByRole('button', { name: 'Close' })).toBeInViewport();
+      await page.screenshot({ path: `e2e/shots/settings-${name.toLowerCase()}-1100.png` });
+    }
+    await settings.getByRole('button', { name: 'Close' }).click();
+    await expect(settings).toHaveCount(0);
+    expect(errors).toEqual([]);
+  } finally {
+    await closeApp(app);
+  }
+});
+
 test('settings: switch canvas agent API connections and start conversations with each', async () => {
   const app = await launch();
   try {
@@ -1095,7 +1164,8 @@ test('settings: switch canvas agent API connections and start conversations with
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
     for (const provider of ['codex', 'claude'] as const) {
       await page.getByRole('button', { name: 'Profile and usage' }).click();
-      const profile = page.getByRole('dialog', { name: 'Profile' });
+      const profile = page.getByRole('dialog', { name: 'Settings' });
+      await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Agents', exact: true }).click();
       await profile.getByLabel('Canvas agent connection').selectOption(`${provider}-api`);
       const save = profile.getByRole('button', { name: 'Save connection' });
       await expect(save).toBeDisabled();
@@ -1137,9 +1207,12 @@ test('settings: Claude and Codex ACP adapters appear in New session only when en
   try {
     const page = await app.firstWindow();
     const bar = page.locator('.topbar');
-    const profile = page.getByRole('dialog', { name: 'Profile' });
+    const profile = page.getByRole('dialog', { name: 'Settings' });
     const dialog = page.getByRole('dialog', { name: 'New session' });
-    const openSettings = () => bar.getByRole('button', { name: 'Profile and usage' }).click();
+    const openSettings = async () => {
+      await bar.getByRole('button', { name: 'Profile and usage' }).click();
+      await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Agents', exact: true }).click();
+    };
     const openSession = () => bar.getByRole('button', { name: /New session/ }).click();
     await openSettings();
     const agents = profile.getByRole('region', { name: 'ACP agents' });
@@ -1191,7 +1264,8 @@ test('settings: a default model and thinking level open New session with them, a
     await expect(page.locator('article.card')).toHaveCount(11);
 
     await page.locator('.topbar').getByRole('button', { name: 'Profile and usage' }).click();
-    const profile = page.getByRole('dialog', { name: 'Profile' });
+    const profile = page.getByRole('dialog', { name: 'Settings' });
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Models', exact: true }).click();
     const claude = profile.getByRole('region', { name: 'Claude new sessions' });
     await claude.getByLabel('Claude default model').selectOption('demo-small');
     await claude.getByLabel('Claude default thinking').selectOption('high');
@@ -1244,7 +1318,8 @@ test('profile: Snap to grid makes a dragged zone land with its corner between fo
     await expect(page.locator('article.card')).toHaveCount(11);
 
     await page.locator('.topbar').getByRole('button', { name: 'Profile and usage' }).click();
-    const profile = page.getByRole('dialog', { name: 'Profile' });
+    const profile = page.getByRole('dialog', { name: 'Settings' });
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Canvas', exact: true }).click();
     const snap = profile.getByRole('switch', { name: 'Snap to grid' });
     if (await snap.getAttribute('aria-checked') === 'true') await snap.click();
     await expect(snap).toHaveAttribute('aria-checked', 'false');
@@ -1276,6 +1351,7 @@ test('profile: Snap to grid makes a dragged zone land with its corner between fo
 
     // Off again: the next drag moves freely.
     await page.locator('.topbar').getByRole('button', { name: 'Profile and usage' }).click();
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Canvas', exact: true }).click();
     await profile.getByRole('switch', { name: 'Snap to grid' }).click();
     await expect(profile.getByRole('switch', { name: 'Snap to grid' })).toHaveAttribute('aria-checked', 'false');
     await profile.getByRole('button', { name: 'Close' }).click();
@@ -2994,7 +3070,8 @@ test('profile: usage shows the overhead of the canvas agent and orchestrators ag
     await page.reload();
     await expect(page.locator('article.card')).toHaveCount(11);
     await page.locator('.topbar').getByRole('button', { name: 'Profile and usage' }).click();
-    const usage = page.getByRole('dialog', { name: 'Profile' }).getByRole('region', { name: 'Usage' });
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Usage', exact: true }).click();
+    const usage = page.getByRole('dialog', { name: 'Settings' }).getByRole('region', { name: 'Usage' });
     await expect(usage.locator('.us-headline')).toHaveText(/^Agent canvas overhead: [\d.]+[KMB]? tokens \(≈ \$[\d.,]+ · [\d.]+% of all usage\) in the last 7 days$/);
     await expect(usage.locator('.us-chart path.us-bar.is-work')).toHaveCount(7);
     await expect(usage.getByRole('rowheader', { name: /^Orchestrator · storefront/ })).toBeVisible();
@@ -3283,6 +3360,7 @@ test('model policy: only allowed pairs, owner changes affect the launch picker',
     const page = await app.firstWindow();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
     await page.getByRole('button', { name: 'Profile and usage' }).click();
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Models', exact: true }).click();
     const claude = page.getByRole('region', { name: 'Claude model settings' });
     const codex = page.getByRole('region', { name: 'Codex model settings' });
     await expect(claude.getByRole('combobox')).toHaveValue('claude-opus-5-5|high');
@@ -3311,7 +3389,7 @@ test('model policy: only allowed pairs, owner changes affect the launch picker',
   }
 });
 
-test('permissions onboarding dismisses persistently and opens from Profile', async () => {
+test('permissions onboarding dismisses persistently and opens from Settings', async () => {
   const app = await launch({ AGENT_CANVAS_DEMO_PERMISSIONS: JSON.stringify({ notifications: 'not-asked' }) });
   try {
     const page = await app.firstWindow();
@@ -3325,6 +3403,7 @@ test('permissions onboarding dismisses persistently and opens from Profile', asy
     await page.reload();
     const review = async () => {
       await page.getByRole('button', { name: 'Profile and usage' }).click();
+      await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'General', exact: true }).click();
       await page.getByRole('button', { name: 'Review permissions' }).click();
       await expect(sheet).toBeVisible();
     };

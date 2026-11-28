@@ -217,6 +217,10 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   dialog.is-closing .ns-panel, dialog.is-closing .pf-sheet { animation: dialog-out var(--t-exit) var(--ease-in) forwards; }
   dialog.is-closing::backdrop { animation: fade-out var(--t-exit) var(--ease-in) forwards; }
   .pf-panel { animation: rise var(--t-enter) var(--ease-snap) 60ms backwards; }
+  /* Settings: the section the sidebar picks rises in where the last one was (the dialog keeps its
+     size); the sidebar's fill follows the pick at hover speed. */
+  .pf-body { animation: rise var(--t-slow) var(--ease-snap); }
+  .pf-nav-item { transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
   .pf-panel + .pf-panel { animation-delay: 120ms; }
   /* Settings → Models: a pair added rises into its list; a removed one fades before the list closes up. */
   .ms-pair.is-new, .ms-adder, .acp-form { animation: rise var(--t-slow) var(--ease-snap); }

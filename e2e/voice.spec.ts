@@ -128,7 +128,8 @@ test('Settings → Voice, and the microphone in the permissions sheet', async ()
   try {
     const page = await app.firstWindow();
     await page.getByRole('button', { name: 'Profile and usage' }).click();
-    const profile = page.getByRole('dialog', { name: 'Profile' });
+    const profile = page.getByRole('dialog', { name: 'Settings' });
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'General', exact: true }).click();
     const voice = profile.getByTestId('voice-settings');
     await voice.scrollIntoViewIfNeeded();
     await expect(voice.getByLabel('Voice mode')).toHaveValue('speech');

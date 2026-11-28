@@ -196,25 +196,29 @@ export function UsageSettings({ canOpen = () => false, onOpenChat }: UsageSettin
   const { summary, stale, error } = useUsage(period);
   const s = summary ?? stale;
   return (
-    <section className="pf-setting us" aria-labelledby="us-title" aria-busy={summary === null}>
-      <div className="us-head">
-        <h3 className="pf-setting-name" id="us-title">Usage</h3>
+    <section className="us" aria-labelledby="us-title" aria-busy={summary === null}>
+      <header className="pf-section-head us-head">
+        <h3 className="pf-section-title" id="us-title">Usage</h3>
         <Picker label="Usage period" value={period} options={periods} disabled={false} push
           onChange={(id) => { if ((USAGE_PERIODS as readonly string[]).includes(id)) setPeriod(id as UsagePeriod); }} />
-      </div>
+      </header>
       {error !== null && <p className="pf-error" role="alert">Could not read the usage: {error}</p>}
       {s === null ? (error === null && <p className="pf-quiet">Reading the transcripts…</p>) : (<>
-        <p className="us-headline">
-          Agent canvas overhead: <strong>{compact(totalTokens(s.overhead))} tokens</strong>{' '}
-          (≈ {usd(s.overhead.cost)} · {percent(s.share)} of all usage) {PERIOD_WORDS[s.period]}
-        </p>
-        <p className="pf-quiet">
-          The canvas agent and the project orchestrators, beside {usd(s.work.cost)} of work in Claude and Codex sessions.
-          {s.backfilling && ' Still reading history from the transcripts, so the totals are growing.'}
-        </p>
-        {s.period !== 'today' && <UsageChart days={s.days} unit={s.dayUnit} />}
-        <UsageTable s={s} />
-        <TopTurns s={s} canOpen={canOpen} onOpen={onOpenChat} />
+        <div className="pf-card us-card">
+          <p className="us-headline">
+            Agent canvas overhead: <strong>{compact(totalTokens(s.overhead))} tokens</strong>{' '}
+            (≈ {usd(s.overhead.cost)} · {percent(s.share)} of all usage) {PERIOD_WORDS[s.period]}
+          </p>
+          <p className="pf-quiet">
+            The canvas agent and the project orchestrators, beside {usd(s.work.cost)} of work in Claude and Codex sessions.
+            {s.backfilling && ' Still reading history from the transcripts, so the totals are growing.'}
+          </p>
+          {s.period !== 'today' && <UsageChart days={s.days} unit={s.dayUnit} />}
+        </div>
+        <div className="pf-card us-card">
+          <UsageTable s={s} />
+          <TopTurns s={s} canOpen={canOpen} onOpen={onOpenChat} />
+        </div>
         <p className="pf-quiet us-note">
           Estimates from per-model API prices checked {s.pricesChecked}. On a Claude or ChatGPT subscription nothing is billed per token:
           read the cost as the share of plan usage those tokens take. Work counts every Claude Code and Codex session on this Mac.
