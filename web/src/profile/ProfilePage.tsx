@@ -180,7 +180,7 @@ function CardOrderSettings() {
   const { autoTidy, foldAfterHours } = useSlotSettings();
   const choices = FOLD_CHOICES.includes(foldAfterHours) ? FOLD_CHOICES : [...FOLD_CHOICES, foldAfterHours];
   return (<>
-    <Row id="pf-autotidy" name="Tidy zones while away" hint="In the background, order each zone’s cards by recent activity. Cards never move while you look.">
+    <Row id="pf-autotidy" name="Tidy zones while away" hint="While you’re away, group linked chats and sort the rest by recent activity.">
       <Switch labelledBy="pf-autotidy" on={autoTidy} onChange={(on) => setSlotSettings({ autoTidy: on })} />
     </Row>
     <Row id="pf-fold" name="Fold idle sessions into Earlier" hint="Idle sessions untouched this long fold at the end of their zone, on start or while you are away.">

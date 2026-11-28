@@ -309,7 +309,7 @@ button.needs-chip:hover, button.needs-chip[aria-expanded="true"], button.needs-c
 .zone-rename { flex: 1; min-width: 0; height: 22px; margin: -3px 0; padding: 0 6px; border: 1px solid var(--control-border); border-radius: 6px;
   background: var(--panel); color: var(--foreground); font: 500 12px/16px var(--font-sans); }
 .zone-rename:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
-.zone .cards { display: flex; gap: 12px; align-items: flex-start; }
+.zone .cards { display: flex; gap: var(--column-gap); align-items: flex-start; }
 .zone .col { display: flex; flex-direction: column; gap: 12px; width: 232px; }
 /* The open board preview takes a slot among the cards (canvas/zoneFlow.ts): it sits at the cards
    area's corner (its static place) and its translate puts it in its slot; the columns keep room

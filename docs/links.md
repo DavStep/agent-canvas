@@ -67,9 +67,15 @@ scheduler tries again 10 s later. A started run retires once its session is idle
 
 ## On the canvas (web/src/links/)
 
+- **Placement**. When a new link joins chats in the same zone, its prerequisites sit together
+  in one column and the chat waiting for them sits to their right. Longer chains continue into
+  adjacent columns, then down the fifth. Linked chats stay visible outside Earlier. Saved
+  arrangements can be regrouped with **Tidy cards**, which supports undo. Dragging a chat
+  still sets its place, and a status update or a finished run leaves it there.
 - **Lines** (`Connectors.tsx`) are an SVG on the board. They pan and zoom with it and are redrawn
-  every frame while anything moves (card glides, zone moves, entrances). They curve sideways
-  between cards side by side, and vertically between cards one above the other. Their style
+  every frame while anything moves (card glides, zone moves, entrances). They follow the gutters around cards and board tiles, with rounded
+  corners, a ring at the source and a small chevron at the destination. Links sharing an edge
+  of a card have separate ports, ordered by the positions of the other endpoints. Their style
   depends on state:
   - muted dashed while waiting; the dash flows (`link-flow`, motion.css) while the upstream works;
   - muted solid once that upstream is done;
@@ -77,7 +83,7 @@ scheduler tries again 10 s later. A started run retires once its session is idle
   - red when blocked.
 
   Lines never take the pointer, so a line that crosses a card does not get in the way of
-  clicking that card. Hovering either linked card shows the line's **×**.
+  clicking that card. Hovering either linked card shows the line's **×** on its longest segment.
 - **Port**: hovering a card shows a small ring on its right edge. Dragging the ring onto another
   card opens **Run after…** with that link filled in. Dropping it on empty canvas opens
   **New session**. **Queue session** links the new card and opens its chat panel. The panel

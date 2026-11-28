@@ -6,9 +6,8 @@
 
 import { CARD_GAP, columnsFor, stackCards, type StackItem } from './stackCards.ts';
 
-export const COLUMN_W = 232;
-/** From one column's left edge to the next one's. */
-export const COLUMN_STEP = COLUMN_W + CARD_GAP;
+import { COLUMN_GAP, COLUMN_STEP } from '../../../shared/cardSlots.ts';
+export { COLUMN_W, COLUMN_GAP, COLUMN_STEP } from '../../../shared/cardSlots.ts';
 const MAX_COLUMNS = 5;
 
 /** The tile's place in its zone: its first column and its top. */
@@ -27,7 +26,7 @@ export interface ZoneFlow {
 export const cardColumns = (n: number): number => (n === 0 ? 0 : Math.min(MAX_COLUMNS, Math.ceil(Math.sqrt(n))));
 
 /** Columns a tile this wide covers, keeping a gap before the next column's cards. */
-export const tileSpan = (width: number): number => Math.max(1, Math.ceil((width + CARD_GAP) / COLUMN_STEP - 1e-9));
+export const tileSpan = (width: number): number => Math.max(1, Math.ceil((width + COLUMN_GAP) / COLUMN_STEP - 1e-9));
 
 /** The column a tile whose left edge is at `x` lands in; columns past the cards' are allowed
     only right beside them. */

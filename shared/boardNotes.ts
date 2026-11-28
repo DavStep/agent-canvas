@@ -8,6 +8,7 @@
 // watches: a note keeps what was put in it even when the original is moved or deleted.
 // Pure, and safe for the sandboxed preload: no `node:` imports.
 import { isImageSource, isItemPlace, type ImageSource, type ItemPlace } from './boardItems.ts';
+import { COLUMN_STEP } from './cardSlots.ts';
 import type { Layout } from './types.ts';
 
 /** A note's colour is an index into the chart tokens, as a zone's is; 6 is the quiet grey. */
@@ -288,7 +289,7 @@ export function releaseNotes(layout: Layout, zone: { id: string; x: number | nul
   return {
     ...layout,
     notes: notes.map((n) => (n.place.zone !== zone.id ? n
-      : { ...n, place: { zone: null, x: Math.round(x0 + 16 + n.place.col * 244), y: Math.round(y0 + 40 + n.place.top) } })),
+      : { ...n, place: { zone: null, x: Math.round(x0 + 16 + n.place.col * COLUMN_STEP), y: Math.round(y0 + 40 + n.place.top) } })),
   };
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CARD_GAP, stackCards } from './stackCards.ts';
-import { COLUMN_STEP, columnAt, flowCards, tileSpan, type FlowEntry } from './zoneFlow.ts';
+import { COLUMN_GAP, COLUMN_STEP, columnAt, flowCards, tileSpan, type FlowEntry } from './zoneFlow.ts';
 
 const items = (heights: Record<string, number>) => Object.entries(heights).map(([id, cardH]) => ({ id, cardH }));
 
@@ -26,8 +26,8 @@ describe('tileSpan and columnAt', () => {
   it('covers as many 232 px columns as the width needs, with a gap before the next', () => {
     expect(tileSpan(232)).toBe(1);
     expect(tileSpan(248)).toBe(2);
-    expect(tileSpan(2 * COLUMN_STEP - CARD_GAP)).toBe(2);
-    expect(tileSpan(2 * COLUMN_STEP - CARD_GAP + 1)).toBe(3);
+    expect(tileSpan(2 * COLUMN_STEP - COLUMN_GAP)).toBe(2);
+    expect(tileSpan(2 * COLUMN_STEP - COLUMN_GAP + 1)).toBe(3);
     expect(tileSpan(1600)).toBe(7);
   });
 

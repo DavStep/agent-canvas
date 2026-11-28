@@ -7,6 +7,8 @@ import type { Layout, LayoutOp, SessionView, ZoneLayout } from '../../../shared/
 import { sameSlots, type ZoneSlots } from '../../../shared/cardSlots.ts';
 import { estimateCard } from '../components/Zone.tsx';
 import { arrangeZone, moveCard, shownSlots, tidyZone } from './cardSlots.ts';
+import { dependencyKey, groupLinkedSlots } from './linkedSlots.ts';
+import type { Line } from '../links/links.ts';
 import { useSlotSettings } from './slotSettings.ts';
 
 /** Unfocused or hidden this long counts as away. */
@@ -43,6 +45,7 @@ export function useAway(ms = AWAY_MS): boolean {
 export interface CardTidy { zoneId: string; before: ZoneSlots; after: ZoneSlots }
 
 export interface CardSlotsArgs {
+  links: readonly Line[];
   groups: { zone: ZoneLayout; cards: SessionView[] }[];
   layout: Layout | null;
   send(op: LayoutOp): Promise<void>;
@@ -62,7 +65,7 @@ export interface CardSlots {
   move(zoneId: string, id: string, col: number, before: string | null): void;
 }
 
-export function useCardSlots({ groups, layout, send, now, keep }: CardSlotsArgs): CardSlots {
+export function useCardSlots({ links, groups, layout, send, now, keep }: CardSlotsArgs): CardSlots {
   const settings = useSlotSettings();
   const away = useAway();
   // Zones arranged since the app started: their first arrangement may fold idle cards.
@@ -71,22 +74,42 @@ export function useCardSlots({ groups, layout, send, now, keep }: CardSlotsArgs)
   const sent = useRef(new Map<string, string>());
   const foldAfterMs = settings.foldAfterHours === null ? null : settings.foldAfterHours * HOUR;
   const saved = layout?.slots;
+  // Remember the local topology, independently of run state. A new link arranges its family
+  // once. A drag or undo then survives snapshots and reloads of the saved layout.
+  const previousLinks = useRef(new Map<string, Set<string>>());
+  const localLinks = useMemo(() => {
+    const homes = new Map(groups.flatMap(g => g.cards.map(c => [c.id, g.zone.id] as const)));
+    const out = new Map<string, Line[]>();
+    for (const line of links) {
+      const zone = homes.get(line.from);
+      if (!zone || homes.get(line.to) !== zone) continue;
+      if (!out.has(zone)) out.set(zone, []);
+      out.get(zone)!.push(line);
+    }
+    return out;
+  }, [groups, links]);
   const arranged = useMemo(() => {
     const out = new Map<string, ZoneSlots>();
     for (const { zone, cards } of groups) {
       const mine = saved?.[zone.id];
       if (mine === undefined && cards.length === 0) continue;
-      out.set(zone.id, arrangeZone(mine, cards, {
+      const base = arrangeZone(mine, cards, {
         now, foldAfterMs, away, startup: !started.current.has(zone.id),
         autoTidy: settings.autoTidy, keep, heightOf: estimateCard,
-      }));
+      });
+      const edges = localLinks.get(zone.id) ?? [];
+      const known = previousLinks.current.get(zone.id);
+      const regroup = !mine || (away && settings.autoTidy);
+      const groupNewLinks = regroup || known !== undefined;
+      out.set(zone.id, groupNewLinks ? groupLinkedSlots(base, edges, regroup ? undefined : known) : base);
     }
     return out;
-  }, [groups, saved, now, foldAfterMs, away, settings.autoTidy, keep]);
+  }, [groups, saved, now, foldAfterMs, away, settings.autoTidy, keep, localLinks]);
 
   useEffect(() => {
     for (const [zoneId, slots] of arranged) {
       started.current.add(zoneId);
+      previousLinks.current.set(zoneId, new Set(localLinks.get(zoneId)?.map(dependencyKey)));
       if (sameSlots(saved?.[zoneId], slots)) { sent.current.delete(zoneId); continue; }
       const text = JSON.stringify(slots);
       if (sent.current.get(zoneId) === text) continue;
@@ -96,8 +119,8 @@ export function useCardSlots({ groups, layout, send, now, keep }: CardSlotsArgs)
   }, [arranged]);
 
   const cardsOf = useMemo(() => new Map(groups.map((g) => [g.zone.id, g.cards])), [groups]);
-  const latest = useRef({ arranged, cardsOf, now, foldAfterMs, keep });
-  latest.current = { arranged, cardsOf, now, foldAfterMs, keep };
+  const latest = useRef({ arranged, cardsOf, now, foldAfterMs, keep, localLinks });
+  latest.current = { arranged, cardsOf, now, foldAfterMs, keep, localLinks };
 
   const shown = useCallback((zoneId: string) => {
     const slots = arranged.get(zoneId);
@@ -109,7 +132,8 @@ export function useCardSlots({ groups, layout, send, now, keep }: CardSlotsArgs)
     const { arranged: all, cardsOf: cards, now: at, foldAfterMs: fold, keep: open } = latest.current;
     const before = all.get(zoneId);
     if (!before) return null;
-    const after = tidyZone(before, cards.get(zoneId) ?? [], { now: at, foldAfterMs: fold, keep: open });
+    const sorted = tidyZone(before, cards.get(zoneId) ?? [], { now: at, foldAfterMs: fold, keep: open });
+    const after = groupLinkedSlots(sorted, latest.current.localLinks.get(zoneId) ?? []);
     if (sameSlots(before, after)) return null;
     send({ type: 'setSlots', zoneId, slots: after }).catch(() => {});
     return { zoneId, before, after };

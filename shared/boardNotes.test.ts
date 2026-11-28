@@ -74,7 +74,7 @@ describe('note ops', () => {
     const inZone = newNote({ zone: 'z1', col: 1, top: 30 });
     layout = applyLayoutOp(layout, { type: 'addNote', note: inZone });
     layout = applyLayoutOp(layout, { type: 'deleteZone', id: 'z1' });
-    expect(layout.notes![0]!.place).toEqual({ zone: null, x: 100 + 16 + 244, y: 200 + 40 + 30 });
+    expect(layout.notes![0]!.place).toEqual({ zone: null, x: 100 + 16 + 256, y: 200 + 40 + 30 });
     expect(releaseNotes(layout, { id: 'z1', x: 0, y: 0 })).toBe(layout);
   });
 });

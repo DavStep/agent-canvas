@@ -4,6 +4,7 @@
 // around a board preview (web/src/board/flowItems.ts). Items are part of the saved layout, so the
 // page, the reader and the canvas agent change them with layout ops like any zone.
 // Pure, and safe for the sandboxed preload: no `node:` imports.
+import { COLUMN_STEP } from './cardSlots.ts';
 import type { Layout } from './types.ts';
 
 /** Where an image's bytes are. */
@@ -241,7 +242,7 @@ export function releaseItems(layout: Layout, zone: { id: string; x: number | nul
   return {
     ...layout,
     items: items.map((it) => it.place.zone !== zone.id ? it
-      : { ...it, place: { zone: null, x: Math.round(x0 + 16 + it.place.col * 244), y: Math.round(y0 + 40 + it.place.top) } }),
+      : { ...it, place: { zone: null, x: Math.round(x0 + 16 + it.place.col * COLUMN_STEP), y: Math.round(y0 + 40 + it.place.top) } }),
   };
 }
 

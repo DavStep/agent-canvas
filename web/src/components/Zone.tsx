@@ -3,7 +3,7 @@ import { Creature } from '../creature/Creature.tsx';
 // The label is the zone's handle: drag it to move the zone, double-click it (or Enter) to rename.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type KeyboardEvent, type PointerEvent, type Ref } from 'react';
 import type { SessionView, ZoneLayout } from '../../../shared/types.ts';
-import { columnAt, COLUMN_STEP, type TileBox } from '../canvas/zoneFlow.ts';
+import { columnAt, COLUMN_GAP, COLUMN_STEP, type TileBox } from '../canvas/zoneFlow.ts';
 import { useTileLive } from '../preview/boardTile.ts';
 import { flowZone } from '../board/flowItems.ts';
 import { useItemLive } from '../board/itemLive.ts';
@@ -275,7 +275,7 @@ export function Zone({
       className={`zone${flags}${foldShown ? ' is-earlier-open' : ''}`}
       // Positioned by the translate property, so a zone pushed down by a neighbour glides there,
       // and scale (entrance, lift) stays about the zone's own middle.
-      style={{ '--zone-w': measuredSize && `${measuredSize.w}px`, '--zone-h': measuredSize && `${measuredSize.h}px`,
+      style={{ '--column-gap': `${COLUMN_GAP}px`, '--zone-w': measuredSize && `${measuredSize.w}px`, '--zone-h': measuredSize && `${measuredSize.h}px`,
         '--zone-hue': zoneHue(zone), '--i': index, translate: `${at?.x ?? 0}px ${at?.y ?? 0}px` } as CSSProperties}
       aria-label={zone.name}
       data-zone-id={zone.id}
@@ -313,7 +313,7 @@ export function Zone({
             type="button"
             className="zone-tidy"
             aria-label={`Tidy ${zone.name}`}
-            title="Tidy zone"
+            title="Tidy cards · group linked chats and sort by recent activity"
             // As the "+": no zone drag, no rename.
             onPointerDown={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}

@@ -7,6 +7,11 @@
 // Pure, and safe for the sandboxed preload: no `node:` imports.
 import type { Layout } from './types.ts';
 
+/** Column geometry in board pixels, shared with items that leave a removed zone. */
+export const COLUMN_W = 232;
+export const COLUMN_GAP = 24;
+export const COLUMN_STEP = COLUMN_W + COLUMN_GAP;
+
 export interface ZoneSlots {
   /** The zone's columns, left to right; each its card ids top to bottom. */
   columns: string[][];

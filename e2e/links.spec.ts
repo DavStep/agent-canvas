@@ -61,7 +61,7 @@ test('links: drag a link between cards, the line shows the wait, and finishing t
     const line = page.locator('g.link-line[data-from="demo-hostly"][data-to="demo-mcp"]');
     await expect(line).toHaveCount(1);
     await expect(line).toHaveAttribute('data-state', 'pending');
-    await expect(line.locator('.link-path')).toHaveAttribute('d', /^M[\d.-]+ [\d.-]+C/);
+    await expect(line.locator('.link-path')).toHaveAttribute('d', /^M[\d.-]+ [\d.-]+L/);
     await expect(b).toHaveClass(/is-waiting/);
     await expect(b.locator('.link-wait')).toContainText('Waiting for Enable account deletion approvals on Hostly');
     await expect(b.locator('.link-wait')).toHaveAttribute('title', /Queued prompt:\nWire the new approvals into the dashboard/);

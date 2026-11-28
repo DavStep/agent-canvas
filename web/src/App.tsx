@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { AgentThread, Layout, LayoutOp, SessionView, ZoneLayout } from '../../shared/types.ts';
 import { isPlanId, runOfPlan } from '../../shared/runs.ts';
-import { plannedCards, queuedFor } from './links/links.ts';
+import { linesOf, plannedCards, queuedFor } from './links/links.ts';
 import { PlannedChat } from './links/PlannedChat.tsx';
 import type { SearchHits } from './components/JumpBox.tsx';
 import type { ImageRef } from '../../shared/chat.ts';
@@ -278,13 +278,14 @@ export function App() {
     return ids;
   }, [savedZones, board.zoneIds, notes.zoneIds, layout?.zones, threads]);
   const groups = useMemo(() => boardSessions && layout ? zonesWithCards(boardSessions, layout, keptZones) : [], [boardSessions, layout, keptZones]);
-  // Cards keep their slots in their zones (web/src/canvas/cardSlots.ts): nothing re-sorts them.
+  const links = useMemo(() => linesOf(snapshot?.runs), [snapshot?.runs]);
   const keep = useMemo(() => {
     const ids = new Set(threads?.map((t) => t.sessionId));
+    for (const { from, to } of links) { ids.add(from); ids.add(to); }
     if (selectedId !== null) ids.add(selectedId);
     return ids;
-  }, [threads, selectedId]);
-  const cardSlots = useCardSlots({ groups, layout, send, now, keep });
+  }, [threads, selectedId, links]);
+  const cardSlots = useCardSlots({ links, groups, layout, send, now, keep });
   // The zone whose cards the last Tidy re-ordered, while it can still be undone.
   const [cardTidy, setCardTidy] = useState<CardTidy | null>(null);
   useEffect(() => {

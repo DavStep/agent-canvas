@@ -2,20 +2,21 @@
    a waiting card's chip, the card menu and the "Run after…" dialog. Motion lives in motion.css. */
 
 /* ---------- the lines ---------- */
-/* Drawn in board coordinates over the zones; only the lines' hit strokes and × take the pointer. */
+/* Drawn in board coordinates over the zones. Only the remove button takes the pointer. */
 .links { position: absolute; left: 0; top: 0; z-index: 4; overflow: visible; pointer-events: none; }
 .link-line { --link-ink: color-mix(in oklch, var(--foreground) 34%, transparent); color: var(--link-ink); }
 .link-line.is-done { --link-ink: color-mix(in oklch, var(--foreground) 46%, transparent); }
 .link-line.is-started { --link-ink: color-mix(in oklch, var(--live) 78%, transparent); }
 .link-line.is-blocked { --link-ink: var(--pill-negative); }
 /* The lines never take the pointer: one crossing a card must not stand in the way of clicking it. */
-.link-hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: none; }
+.link-hit { fill: none; stroke: var(--surface); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .link-path { fill: none; stroke: var(--link-ink, var(--muted)); stroke-width: 1.5; stroke-linecap: round; }
 /* Dashed while it waits (motion.css lets the dash flow while the upstream works); solid once done. */
 .link-line:is(.is-working, .is-pending) .link-path { stroke-dasharray: 5 5; }
 .link-line.is-pending .link-path { opacity: 0.7; }
 .link-line.is-blocked .link-path { stroke-dasharray: 2 4; }
-.link-arrow { fill: var(--link-ink, var(--muted)); stroke: none; }
+.link-line .link-arrow { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.link-temp .link-arrow { fill: var(--link-ink, var(--muted)); stroke: none; }
 .link-dot { fill: var(--background); stroke: var(--link-ink); stroke-width: 1.5; }
 .link-line:is(.is-working, .is-pending, .is-done):is(.is-near, :has(.link-x:hover, .link-x:focus-visible)) { --link-ink: color-mix(in oklch, var(--foreground) 72%, transparent); }
 .link-line.is-blocked:is(.is-near, :has(.link-x:hover)) { --link-ink: color-mix(in oklch, var(--pill-negative) 88%, white); }

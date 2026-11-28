@@ -4,6 +4,7 @@
 // or rides a moving zone: it is drawn again after every render and on every frame while anything
 // on the board moves (kick). See docs/links.md.
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref, type RefObject } from 'react';
+import { routeLinks } from './routes.ts';
 import { curve, type Box, type Line } from './links.ts';
 
 /** How long lines are redrawn every frame after something may have started moving. */
@@ -53,6 +54,7 @@ export function Connectors({ board, scale, lines, nameOf, onLink, onNewSession, 
   dragRef.current = drag;
   const until = useRef(0);
   const frame = useRef(0);
+  const previous = useRef<{ geometry: string; paths: ReturnType<typeof routeLinks> } | null>(null);
 
   /** Puts every line, the port and the line in the hand where the cards are now. */
   const paint = useCallback(() => {
@@ -68,24 +70,34 @@ export function Connectors({ board, scale, lines, nameOf, onLink, onNewSession, 
     }
     const k = scale() || 1;
     const origin = host.getBoundingClientRect();
-    const boxes = new Map<string, Box | null>();
-    const box = (id: string): Box | null => {
-      if (!boxes.has(id)) {
-        const el = cardEl(host, id);
-        boxes.set(id, el ? boxOf(origin, el, k) : null);
+    const boxes = new Map<string, Box>();
+    const obstacles: Box[] = [];
+    let paths = previous.current?.paths;
+    if (lines.length) {
+      for (const el of host.querySelectorAll<HTMLElement>('.card[data-card-id], .board-item-tile, .board-item-free, .board-tile, .zone-label')) {
+        const r = boxOf(origin, el, k);
+        if (!r.width || !r.height) continue;
+        // Panning can introduce subpixel noise in otherwise identical board coordinates.
+        const snap = (value: number) => Math.round(value * 16) / 16;
+        const box = { x: snap(r.x), y: snap(r.y), width: snap(r.width), height: snap(r.height) };
+        if (el.dataset.cardId) boxes.set(el.dataset.cardId, box);
+        else obstacles.push(box);
       }
-      return boxes.get(id)!;
+      const geometry = JSON.stringify([lines.map(l => [l.key, l.from, l.to]), [...boxes], obstacles]);
+      if (geometry !== previous.current?.geometry) {
+        paths = routeLinks(lines, boxes, obstacles);
+        previous.current = { geometry, paths };
+      }
+    }
+    const box = (id: string) => {
+      if (lines.length) return boxes.get(id) ?? null;
+      const el = cardEl(host, id);
+      return el ? boxOf(origin, el, k) : null;
     };
-    // Read every endpoint before changing the SVG. Shared endpoints cost one layout read.
-    for (const line of lines) { box(line.from); box(line.to); }
-    if (id) box(id);
-    if (d?.over) box(d.over);
     for (const g of layer.querySelectorAll<SVGGElement>('g.link-line')) {
-      const a = box(g.dataset.from!);
-      const b = box(g.dataset.to!);
-      if (!a || !b) { g.style.display = 'none'; continue; }
+      const c = paths?.get(g.dataset.key!);
+      if (!c) { g.style.display = 'none'; continue; }
       g.style.display = '';
-      const c = curve(a, b);
       if (g.querySelector('.link-path')?.getAttribute('d') === c.d) continue;
       for (const p of g.querySelectorAll<SVGPathElement>('.link-path, .link-hit')) p.setAttribute('d', c.d);
       g.querySelector('.link-arrow')?.setAttribute('d', c.arrow);
@@ -236,12 +248,12 @@ export function Connectors({ board, scale, lines, nameOf, onLink, onNewSession, 
         {lines.map((l) => {
           const label = `${nameOf(l.to)} runs after ${nameOf(l.from)}`;
           return (
-            <g key={l.key} className={`link-line is-${l.state}${near !== null && (l.from === near || l.to === near) ? ' is-near' : ''}`} data-from={l.from} data-to={l.to} data-state={l.state} data-run={l.runId}>
+            <g key={l.key} className={`link-line is-${l.state}${near !== null && (l.from === near || l.to === near) ? ' is-near' : ''}`} data-key={l.key} data-from={l.from} data-to={l.to} data-state={l.state} data-run={l.runId}>
               <title>{label}</title>
               <path className="link-hit" />
               <path className="link-path" />
               <path className="link-arrow" />
-              <circle className="link-dot" r="3.5" />
+              <circle className="link-dot" r="2.25" />
               <g className="link-x" role="button" tabIndex={0} aria-label={`Remove the link: ${label}`} data-no-pan=""
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => onUnlink(l.from, l.to)}

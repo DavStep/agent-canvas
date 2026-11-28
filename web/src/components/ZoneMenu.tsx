@@ -144,7 +144,7 @@ export function ZoneMenu({ zone, at, onSave, onDelete, onClose, onTidy }: ZoneMe
           </fieldset>
           {error && <p role="alert">{error}</p>}
           <footer>
-            {onTidy && <button className="zone-tidy-action" type="button" title="Order the cards by recent activity" onClick={() => { onTidy(); onClose(); }}>Tidy cards</button>}
+            {onTidy && <button className="zone-tidy-action" type="button" title="Group linked chats and sort by recent activity" onClick={() => { onTidy(); onClose(); }}>Tidy cards</button>}
             <button className="zone-remove" type="button" onClick={() => setConfirming(true)}>{custom ? 'Delete…' : 'Remove…'}</button>
             <button className="menu-btn" type="button" onClick={onClose}>Cancel</button>
             <button className="menu-btn zone-save" type="submit" disabled={saving || !name.trim() || !validColor}>Save</button>
