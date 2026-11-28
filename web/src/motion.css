@@ -543,14 +543,13 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 
 /* ---------- a voice call (web/src/voice, voice.css) ---------- */
 /* The call fades up over the panel and its globe settles in; the stage's cards arrive as cards do;
-   the light on what the call points at lands with one slow pulse of its glow and then holds still;
+   the light on what the call points at swells softly as it lands, holds, and fades out by itself;
    the status dot breathes while the call listens. Loops are opacity and transform only. With
    reduce motion the call, cards and light simply appear and the globes draw still frames
    (camoDisc.ts, letterGlobe.ts). The composer's light is the chat section's (ComposerGlow). */
 @media (prefers-reduced-motion: no-preference) {
   .call-layer { animation: fade-in var(--t-slow) var(--ease-out); }
   .call-layer .call-mid { animation: settle var(--t-enter) var(--ease-spring) backwards; }
-  .stage-pointer { transition: opacity var(--t-base) var(--ease-out); }
   .call-gate { animation: rise var(--t-base) var(--ease-snap); }
   /* A chat composer's status line fades in when there is something to say. */
   .composer > .cp-status:not(.call-status) { animation: fade-in var(--t-base) var(--ease-out); }
@@ -559,10 +558,11 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .stage-card + .stage-card { animation-delay: var(--stagger); }
   .stage-card { transition: border-color var(--t-base) var(--ease-out), box-shadow var(--t-slow) var(--ease-out); }
   .agent-btn.is-calling .agent-orb { animation: wake var(--t-enter) var(--ease-spring); }
-  @keyframes stage-light-land {
-    0% { box-shadow: 0 0 0 0 transparent, var(--card-shadow); }
-    45% { box-shadow: 0 0 0 14px var(--stage-glow), var(--card-shadow); }
-    100% { box-shadow: 0 0 0 8px var(--stage-glow), var(--card-shadow); }
+  @keyframes stage-light {
+    0% { box-shadow: 0 0 0 1px transparent, 0 0 0 0 transparent, var(--card-shadow); }
+    20% { box-shadow: 0 0 0 1px var(--stage-edge), 0 0 32px 4px var(--stage-glow), var(--card-shadow); }
+    70% { box-shadow: 0 0 0 1px var(--stage-edge), 0 0 24px 2px var(--stage-glow), var(--card-shadow); }
+    100% { box-shadow: 0 0 0 1px transparent, 0 0 24px 2px transparent, var(--card-shadow); }
   }
 }
 .app.is-stale .cp-status .cp-dot { animation: none; }

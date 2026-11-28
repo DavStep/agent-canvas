@@ -53,7 +53,7 @@ await shot('call-composer-listening', '.call-composer');
 await waitStatus(/Thinking/); await page.waitForTimeout(300);
 await shot('call-thinking', '.chat-screen.is-agent');
 for (let i = 0; i < 8; i++) { await shot(`frames/disc-thinking-${i}`, '.call-avatar'); await page.waitForTimeout(150); }
-await page.waitForSelector('[data-testid="stage-pointer"][data-shown="yes"]', { state: 'attached', timeout: 20000 }).catch(() => console.log('no pointer shown'));
+await page.waitForSelector('style[data-voice-light]', { state: 'attached', timeout: 20000 }).catch(() => console.log('nothing lit'));
 await page.waitForTimeout(900);
 await shot('page-pointing');
 await shot('agent-button-call', '[data-testid="agent-orb"]');

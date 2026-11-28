@@ -57,13 +57,13 @@ test('a scripted call glides to the session it names, lights it, and pins and cl
     const id = /data-card-id="([^"]+)"/.exec(rule)![1]!.replace(/\\/g, '');
     const card = page.locator(`.board [data-card-id="${id}"]`);
     await expect(card).toHaveClass(/needs|waiting/);
-    await expect(card).toHaveCSS('outline-style', 'solid');
+    // A soft glow, not a thick outline.
+    await expect(card).toHaveCSS('outline-style', 'none');
+    expect(rule).toMatch(/--stage-glow/);
     await expect.poll(() => boardTransform(page)).not.toBe(before);
     await expect(card).toBeInViewport();
-    // The arrow glides to it and rests at its left.
-    const pointer = page.getByTestId('stage-pointer');
-    await expect(pointer).toHaveAttribute('data-shown', 'yes');
-    await expect.poll(async () => (await pointer.boundingBox())!.x + 28 - (await card.boundingBox())!.x).toBeLessThan(12);
+    // No arrow beside it.
+    await expect(page.locator('.stage-pointer, [data-testid="stage-pointer"]')).toHaveCount(0);
     // The light is a ring, never a side stripe.
     expect(rule).not.toMatch(/border-left|inset -?\d+px 0/);
     await expect(layer.getByTestId('call-status')).toBeVisible();

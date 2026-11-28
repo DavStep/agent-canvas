@@ -1,11 +1,11 @@
 // The stage on the canvas: the cards the agent puts up while it talks (a session, a zone, the
 // usage, the open threads), each with Pin and ×, and the light on what it is pointing at. The
 // light is a style rule on the target's selector rather than a class, so it stays on through the
-// canvas's re-renders: a soft ring in the highlight colour and one slow pulse as it lands.
+// canvas's re-renders: a soft glow in the highlight colour that swells as it lands and fades out
+// on its own (STAGE_LIGHT_MS), or as soon as the owner clicks what it lights or the call ends.
 //
 // Adapted from voicestage by snek-git, used with permission (web/js/stage.js and cards.js). See NOTICE.
-import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useState } from 'react';
 import type { Layout, Snapshot } from '../../../shared/types.ts';
 import { UsageChart } from '../profile/UsageSettings.tsx';
 import type { StageCard } from './stage.ts';
@@ -57,41 +57,8 @@ function Card({ card, facts, lit, onOpen }: { card: StageCard; facts: CardFacts 
   );
 }
 
-/** The pointer: an arrow that glides to what the call points at and rests just left of it,
-    following it while the canvas travels (the owner's reference video; no side stripe, it is a
-    mark beside the thing). Hidden when the thing is out of the canvas's view. */
-const POINTER_GLIDE_S = 0.14;
-function StagePointer({ selector }: { selector: string | null }) {
-  const el = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const arrow = el.current;
-    if (!selector || !arrow) return;
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let at: { x: number; y: number } | null = null;
-    let last = performance.now();
-    let frame = requestAnimationFrame(function tick(now) {
-      frame = requestAnimationFrame(tick);
-      const target = document.querySelector(selector);
-      const view = document.querySelector('.workspace')?.getBoundingClientRect();
-      const r = target?.getBoundingClientRect();
-      const seen = !!r && !!view && r.width > 0 && r.top >= view.top && r.top + 12 <= view.bottom && r.left - 40 >= view.left && r.left <= view.right;
-      arrow.dataset.shown = seen ? 'yes' : 'no';
-      if (!seen || !r) { last = now; return; }
-      const want = { x: r.left - 34, y: r.top + Math.min(r.height / 2, 22) - 10 };
-      const k = still || !at ? 1 : 1 - Math.exp(-Math.min(0.1, (now - last) / 1000) / POINTER_GLIDE_S);
-      last = now;
-      at = at ? { x: at.x + (want.x - at.x) * k, y: at.y + (want.y - at.y) * k } : want;
-      arrow.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
-    });
-    return () => { cancelAnimationFrame(frame); arrow.dataset.shown = 'no'; };
-  }, [selector]);
-  return createPortal(
-    <div ref={el} className="stage-pointer" data-shown="no" aria-hidden="true" data-testid="stage-pointer">
-      <svg width="28" height="20" viewBox="0 0 28 20"><path d="M2 6.5h13V2l11 8-11 8v-4.5H2Z" /></svg>
-    </div>,
-    document.body,
-  );
-}
+/** How long the light stays on what the call points at; matches --t-stage-light. */
+export const STAGE_LIGHT_MS = 4000;
 
 export function StageOverlay({ snapshot, layout, previews, now, onOpen }: { snapshot: Snapshot | null; layout: Layout | null; previews: readonly PreviewPin[]; now: number; onOpen(id: string): void }) {
   const api = useCallApi();
@@ -100,26 +67,30 @@ export function StageOverlay({ snapshot, layout, previews, now, onOpen }: { snap
   const [, usageTick] = useState(0);
   useEffect(() => api?.onUsage(() => usageTick((n) => n + 1)), [api]);
 
-  // The light: a rule on the lit target's selector, kept while it is lit.
+  // The light: a rule on the lit target's selector, kept while it is lit. It goes out by itself
+  // after STAGE_LIGHT_MS (the CSS fades it over the same time), or when the owner clicks it.
   const selector = stage.lit ? litSelector(stage.lit, previews) : null;
   useEffect(() => {
-    if (!selector) return;
+    if (!selector || !api) return;
     const style = document.createElement('style');
     style.dataset.voiceLight = '';
-    style.textContent = `${selector} { outline: 2px solid var(--stage-light); outline-offset: 4px; box-shadow: 0 0 0 8px var(--stage-glow), var(--card-shadow); animation: stage-light-land var(--t-stage-land) var(--ease-out) 1; }`;
+    style.textContent = `${selector} { box-shadow: 0 0 0 1px var(--stage-edge), 0 0 24px 2px var(--stage-glow), var(--card-shadow); animation: stage-light var(--t-stage-light) var(--ease-out) 1 forwards; }`;
     document.head.append(style);
-    return () => style.remove();
-  }, [selector]);
+    const out = () => api.unlight();
+    const timer = setTimeout(out, STAGE_LIGHT_MS);
+    const onDown = (e: PointerEvent) => { if (e.target instanceof Element && e.target.closest(selector)) out(); };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => { style.remove(); clearTimeout(timer); document.removeEventListener('pointerdown', onDown, true); };
+  }, [selector, api]);
 
-  const pointer = api ? <StagePointer selector={selector} /> : null;
-  if (!api || stage.cards.length === 0) return pointer;
+  if (!api || stage.cards.length === 0) return null;
   const litCard = stage.lit?.kind === 'card' ? stage.lit.id : null;
   return (
-    <>{pointer}<aside className={`voice-stage${call.on ? ' is-live' : ''}`} aria-label="Stage" data-testid="voice-stage" data-no-pan="">
+    <aside className={`voice-stage${call.on ? ' is-live' : ''}`} aria-label="Stage" data-testid="voice-stage" data-no-pan="">
       {stage.cards.map((c) => (
         <Card key={c.id} card={c} lit={c.id === litCard || (stage.lit !== null && c.ref === stage.lit.id)}
           facts={factsFor(c, snapshot, layout, c.kind === 'usage' ? api.usageFor(c.period) : null, now)} onOpen={onOpen} />
       ))}
-    </aside></>
+    </aside>
   );
 }

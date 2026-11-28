@@ -1,6 +1,6 @@
 /* A voice call with the canvas agent: its layer over the agent's panel, the composer's
    microphone, the globe button on a call, and the stage of cards on the canvas. Motion is in
-   motion.css ("voice call"); tokens (--globe-*, --stage-*, --t-stage-land) in theme.css.
+   motion.css ("voice call"); tokens (--globe-*, --stage-*, --t-stage-light) in theme.css.
    Selection and state never take a side stripe: a ring, a fill, a dot or a word. */
 
 /* The composer, the microphone in it, and the light while it listens are every chat's: chat.css. */
@@ -116,6 +116,3 @@ button.stage-card-title:hover { text-decoration: underline; text-underline-offse
 .pf-setting.voice-settings { flex-direction: column; align-items: stretch; gap: 10px; }
 
 /* ---------- the stage pointer (the reference video's arrow) ---------- */
-.stage-pointer { position: fixed; left: 0; top: 0; z-index: 33; pointer-events: none; opacity: 0; }
-.stage-pointer[data-shown="yes"] { opacity: 1; }
-.stage-pointer svg { display: block; fill: var(--pointer-fill); stroke: var(--pointer-edge); stroke-width: 1.2; stroke-linejoin: round; filter: drop-shadow(0 2px 6px rgb(0 0 0 / .45)); }

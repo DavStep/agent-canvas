@@ -52,11 +52,11 @@
   --glow-core: oklch(0.86 0.10 215); --glow-blue: oklch(0.68 0.16 250 / 92%); --glow-teal: oklch(0.76 0.12 190 / 86%);
   --glow-green: oklch(0.80 0.15 135 / 76%); --glow-amber: oklch(0.80 0.15 75 / 66%); --glow-red: oklch(0.64 0.19 22 / 56%);
   --glow-warm: oklch(0.78 0.15 55 / 66%); --glow-pink: oklch(0.66 0.2 8 / 62%);
-  /* The arrow that glides to what a call points at. */
-  --pointer-fill: oklch(0.47 0.05 255); --pointer-edge: oklch(0.62 0.06 255);
-  --stage-light: color-mix(in oklch, var(--highlight) 80%, transparent);
+  /* The light a call puts on what it points at: a hairline edge and a soft glow, gone after
+     --t-stage-light (STAGE_LIGHT_MS in voice/StageOverlay.tsx). */
+  --stage-edge: color-mix(in oklch, var(--highlight) 30%, transparent);
   --stage-glow: color-mix(in oklch, var(--highlight) 16%, transparent);
-  --t-stage-land: 900ms; --t-call-breathe: 2.8s;
+  --t-stage-light: 4s; --t-call-breathe: 2.8s;
   --t-fast: 120ms; --t-base: 180ms; --t-slow: 280ms; --t-enter: 340ms; --t-exit: 140ms;
   /* A side panel travels its own width: 320 ms in, 200 ms out (PANEL_EXIT_MS in useLingering.ts). */
   --t-panel: 320ms; --t-panel-exit: 200ms;

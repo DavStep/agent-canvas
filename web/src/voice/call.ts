@@ -449,6 +449,8 @@ export function createCall(deps: CallDeps) {
     unpin(id: string): void { stage.set({ ...stage.get(), cards: stage.get().cards.map((c) => (c.id === id ? { ...c, pinned: false } : c)) }); },
     pin(id: string): void { stage.set(pinCard(stage.get(), id, now()).state); },
     remove(id: string): void { stage.set(clearStage(stage.get(), [id]).state); },
+    /** The light goes out: after a few seconds, or when the owner clicks what it lights. */
+    unlight(): void { if (stage.get().lit) stage.set({ ...stage.get(), lit: null }); },
     usageFor(period: UsagePeriod): UsageSummary | null {
       if (!usageCache.has(period)) void loadUsage(period);
       return usageCache.get(period) ?? null;
