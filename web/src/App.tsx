@@ -49,6 +49,7 @@ import { CallAgentButton, CallKeeper } from './voice/AppCall.tsx';
 import { StageOverlay } from './voice/StageOverlay.tsx';
 import { CallProvider, type CallInputs } from './voice/useCall.tsx';
 import type { Target } from './voice/director.ts';
+import { needsCount } from '../../shared/attention.ts';
 
 const TICK_MS = 15_000;
 const NO_THREADS: readonly AgentThread[] = [];
@@ -242,7 +243,8 @@ export function App() {
   const planId = selectedId && isPlanId(selectedId) ? selectedId : null;
   const openPlan = planId ? snapshot?.runs?.find(r => r.id === runOfPlan(planId)) : undefined;
   const planOpen = !!planId && (!!openPlan || startedId === planId);
-  const waiting = sessions?.filter((s) => s.state === 'needs_you').length ?? 0;
+  // Only what really needs the owner counts (shared/attention.ts): finished work alone is done.
+  const waiting = sessions ? needsCount(sessions) : 0;
   const selected = sessions?.find((s) => s.id === selectedId) ?? null;
   const projectIds = useMemo(() => new Set(Object.values(snapshot?.projectChats ?? {})), [snapshot?.projectChats]);
   const isProjectChat = selectedId !== null && projectIds.has(selectedId);

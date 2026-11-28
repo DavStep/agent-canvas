@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import type { SessionView } from '../../../shared/types.ts';
 import { ago } from '../ago.ts';
-import { doneLabel, isAnswered, isBlocked, isDone, plainText, requestDetail, requestedCommand, requestLabels, titleOf } from '../briefing.ts';
+import { attentionOf, doneLabel, isDone, plainText, requestDetail, requestedCommand, requestLabels, titleOf } from '../briefing.ts';
 import { interruptionLabel, isInterrupted, limitReady } from '../../../shared/interruption.ts';
 import { IdleGlobe } from '../agent/IdleGlobe.tsx';
 import { Creature } from '../creature/Creature.tsx';
@@ -15,18 +15,32 @@ function subscribeWidth(notify: () => void) {
 }
 const pageSizeNow = () => window.matchMedia?.(narrow).matches ? 2 : 3;
 
-/** The strip's globe: the canvas agent's turning planet (agent/idleGlobe.ts), with an amber spark
-    that blinks while a request is waiting (motion.css). Finished work alone shows no spark. */
-function Orb({ waiting }: { waiting: boolean }) {
-  return <i className="orb" aria-hidden="true">
-    <IdleGlobe kind={waiting ? 'needs' : 'idle'} />
-    {waiting && <i className="spark" />}
+/** What the strip says as a whole: 'needs' when anything really needs the owner, 'done' when all
+    it holds is finished work with nothing to check, null when it is empty. The heading, the globe
+    and its spark all read this one value (shared/attention.ts decides each session). */
+export type StripState = 'needs' | 'done' | null;
+export function stripState(sessions: readonly SessionView[]): StripState {
+  let done = false;
+  for (const s of sessions) {
+    const a = attentionOf(s);
+    if (a === 'needs') return 'needs';
+    if (a === 'done') done = true;
+  }
+  return done ? 'done' : null;
+}
+
+/** The strip's globe: the canvas agent's turning planet (agent/idleGlobe.ts) in the strip's state,
+    with an amber spark that blinks only while something really needs the owner (motion.css). */
+function Orb({ state }: { state: StripState }) {
+  return <i className="orb" aria-hidden="true" data-state={state ?? 'idle'}>
+    <IdleGlobe kind={state ?? 'idle'} />
+    {state === 'needs' && <i className="spark" />}
   </i>;
 }
 
-/** Requests (blocked, needing an answer, interrupted) first, then answered questions, then
-    finished work. */
-const stripRank = (s: SessionView): number => (!isDone(s) ? 0 : isAnswered(s) ? 1 : 2);
+/** Blocked requests first, then finished turns that need the owner (a question for them, an
+    answer to theirs, something to look at), then finished work with nothing to check. */
+const stripRank = (s: SessionView): number => (!isDone(s) ? 0 : attentionOf(s) === 'needs' ? 1 : 2);
 
 /** The strip's sessions: those that need the owner (interrupted ones too), requests before
     answered questions before finished work, each the longest waiting first. Independent of
@@ -47,8 +61,10 @@ export function Briefing({ sessions, now, onSelect, connected }: BriefingProps) 
   // Requests first, then answered questions, then finished work not opened yet; within each the longest waiting first, so
   // a new one joins at the end and the chips already shown stay where they are.
   const waiting = connected ? stripOrder(sessions ?? []) : [];
-  const blocked = waiting.filter(isBlocked).length;
-  const done = waiting.length - blocked;
+  // Needs you: blocked, or finished with a reason to look; done: finished, nothing to check.
+  const needs = waiting.filter((s) => attentionOf(s) === 'needs').length;
+  const done = waiting.length - needs;
+  const state = stripState(waiting);
   const pageSize = useSyncExternalStore(subscribeWidth, pageSizeNow, () => 3);
   const [first, setFirst] = useState(0);
   const last = Math.max(0, Math.ceil(waiting.length / pageSize) - 1);
@@ -57,14 +73,17 @@ export function Briefing({ sessions, now, onSelect, connected }: BriefingProps) 
   const visible = waiting.slice(start, start + pageSize);
   return (
     <section className="brief" aria-label="Needs you">
-      <h2><Orb waiting={blocked > 0} />Needs you{blocked > 0 && <span key={`b${blocked}`} title={`${blocked} waiting on you`}>{blocked}</span>}
-        {done > 0 && <span key={`d${done}`} className="brief-done" title={`${done} finished, not opened yet`}>{done} done</span>}</h2>
+      {/* "Needs you" only when something does; finished work alone reads "Done", in its own colour. */}
+      {state === 'done'
+        ? <h2 className="is-done"><Orb state={state} />Done<span key={`d${done}`} className="brief-done" title={`${done} finished, nothing to check`}>{done}</span></h2>
+        : <h2><Orb state={state} />Needs you{needs > 0 && <span key={`b${needs}`} title={`${needs} waiting on you`}>{needs}</span>}
+          {done > 0 && <span key={`d${done}`} className="brief-done" title={`${done} finished, nothing to check`}>{done} done</span>}</h2>}
       {visible.length ? <div className="brief-requests">
         {visible.map((s) => {
           const kind = s.need ?? 'reply';
           const label = s.interruption && isInterrupted(s) ? interruptionLabel(s.interruption, now) : isDone(s) ? doneLabel(s) : requestLabels[kind];
           const detail = requestedCommand(s) ?? plainText(requestDetail(s));
-          return <button key={s.id} type="button" className={`brief-tag${isDone(s) ? ' is-done' : isInterrupted(s) ? (s.interruption && limitReady(s.interruption, now) ? ' is-ready-continue' : ' is-interrupted') : ''}`} onClick={(e) => onSelect(s.id, e.currentTarget, e.detail === 0)}>
+          return <button key={s.id} type="button" className={`brief-tag${attentionOf(s) === 'done' ? ' is-done' : isDone(s) ? ' is-reply' : isInterrupted(s) ? (s.interruption && limitReady(s.interruption, now) ? ' is-ready-continue' : ' is-interrupted') : ''}`} onClick={(e) => onSelect(s.id, e.currentTarget, e.detail === 0)}>
             <span className="brief-icon"><Creature {...creatureOf(s)} label={s.acp?.name} state={isDone(s) ? 'done' : s.state} size={24} /></span>
             <span className="brief-lines"><strong>{titleOf(s)}</strong>
               <span><b>{label}</b>{detail && detail !== label && <span className="brief-detail">{detail}</span>}</span>

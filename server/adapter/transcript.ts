@@ -14,6 +14,10 @@ export interface TranscriptTail {
   title?: string;
   lastPrompt: string | null;
   lastAnswer: string | null;
+  /** The last words of an answer longer than lastAnswer keeps. */
+  answerEnd?: string;
+  /** The last turn's tool results carried images (screenshots, pictures read). */
+  visuals?: boolean;
   branch: string | null;
   model: string | null;
   pendingTool: PendingTool | null;
@@ -24,6 +28,8 @@ export interface TranscriptTail {
 }
 
 const MAX_STRING = 2000;
+/** How much of a long answer's end is kept, for a closing question. */
+const ANSWER_END = 400;
 const DEFAULT_MAX_BYTES = 400_000;
 
 /** The last title read from each transcript: a long turn can push the title records out of the window. */
@@ -87,7 +93,7 @@ export async function readWindow(file: string, maxBytes: number = DEFAULT_MAX_BY
   }
 }
 
-type Block = { type?: unknown; text?: unknown; id?: unknown; name?: unknown; input?: unknown; tool_use_id?: unknown; is_error?: unknown };
+type Block = { type?: unknown; text?: unknown; id?: unknown; name?: unknown; input?: unknown; tool_use_id?: unknown; is_error?: unknown; content?: unknown };
 type Rec = { timestamp?: unknown; type?: unknown; isSidechain?: unknown; gitBranch?: unknown; lastPrompt?: unknown; customTitle?: unknown; aiTitle?: unknown; message?: { id?: unknown; model?: unknown; content?: unknown } };
 
 const blocksOf = (r: Rec): Block[] =>
@@ -134,6 +140,8 @@ export async function readTail(file: string, maxBytes: number = DEFAULT_MAX_BYTE
   const answers: { messageId: string | null; texts: string[] }[] = [];
   const toolUses: { block: Block; at: number; time: number }[] = [];
   const lastResultAt = new Map<string, { at: number; time: number; failed: boolean }>();
+  // The last record whose content carried an image (a tool result, or the answer itself).
+  let imageAt = 0;
   let lastPromptAt = 0;
   let customTitle: string | null = null;
   let aiTitle: string | null = null;
@@ -170,10 +178,12 @@ export async function readTail(file: string, maxBytes: number = DEFAULT_MAX_BYTE
       const texts = blocks.filter((b) => b.type === 'text' && typeof b.text === 'string').map((b) => b.text as string);
       answers.push({ messageId: str(r.message?.id), texts });
       for (const b of blocks) if (b.type === 'tool_use' && typeof b.name === 'string') toolUses.push({ block: b, at, time });
+      if (blocks.some((b) => b.type === 'image')) imageAt = at;
     } else if (r.type === 'user') {
       if (isPrompt(r)) lastPromptAt = at;
       for (const b of blocksOf(r)) {
         if (b.type === 'tool_result' && typeof b.tool_use_id === 'string') lastResultAt.set(b.tool_use_id, { at, time, failed: b.is_error === true });
+        if (b.type === 'tool_result' && Array.isArray(b.content) && (b.content as Block[]).some((c) => c?.type === 'image')) imageAt = at;
       }
     }
   }
@@ -189,8 +199,11 @@ export async function readTail(file: string, maxBytes: number = DEFAULT_MAX_BYTE
     const texts = answer.messageId === null
       ? answer.texts
       : answers.filter((a) => a.messageId === answer.messageId).flatMap((a) => a.texts);
-    tail.lastAnswer = cut(texts.join('\n\n'));
+    const whole = texts.join('\n\n');
+    tail.lastAnswer = cut(whole);
+    if (whole.length > MAX_STRING) tail.answerEnd = whole.slice(-ANSWER_END);
   }
+  if (imageAt > lastPromptAt) tail.visuals = true;
 
   // A call from an earlier turn that never got a result (interrupted, say) is not pending now.
   const pending = toolUses.findLast(({ block, at: usedAt }) => {

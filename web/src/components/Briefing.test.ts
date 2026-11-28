@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { session } from '../testSession.ts';
-import { Briefing, stripOrder } from './Briefing.tsx';
+import { Briefing, stripOrder, stripState } from './Briefing.tsx';
 
 const sessions = [
   session({ id: 'a', name: 'Fix the login', state: 'needs_you', need: 'question' }),
@@ -42,5 +42,36 @@ describe('Briefing', () => {
       session({ id: 'ask', state: 'needs_you', need: 'question', stateSince: 3 }),
     ];
     expect(stripOrder(list).map((s) => s.id)).toEqual(['ask', 'answered', 'done']);
+  });
+
+  it('says "Needs you" only when something does: finished work alone reads "Done", without the spark', () => {
+    const render = (list: typeof sessions) => renderToStaticMarkup(createElement(Briefing, { sessions: list, now: 0, onSelect: () => {}, connected: true }));
+    const heading = (html: string) => /<h2[^>]*>.*?<\/h2>/.exec(html)![0];
+    const plain = session({ id: 'p', name: 'Ship it', state: 'needs_you', need: 'reply', lastPrompt: 'Ship the fix', lastAnswer: 'Shipped; tests pass.' });
+    const plain2 = session({ id: 'p2', name: 'Bump deps', state: 'needs_you', need: 'reply', lastPrompt: 'Bump the deps', lastAnswer: 'Bumped, all green.' });
+    const asks = session({ id: 'q', name: 'Pick a cache', state: 'needs_you', need: 'reply', lastPrompt: 'Add caching', lastAnswer: 'Ready. Should I cache per user or per org?' });
+
+    // Only done items: "Done" with its count, in the done colour, no spark, nothing amber.
+    const doneOnly = heading(render([plain, plain2]));
+    expect(doneOnly).toContain('class="is-done"');
+    expect(doneOnly).toContain('Done');
+    expect(doneOnly).not.toContain('Needs you');
+    expect(doneOnly).not.toContain('class="spark"');
+    expect(doneOnly).toContain('<span class="brief-done" title="2 finished, nothing to check">2</span>');
+    expect(stripState([plain, plain2])).toBe('done');
+
+    // A finished turn that asks the owner something is a real needs-you item.
+    const needsOnly = heading(render([asks]));
+    expect(needsOnly).toContain('Needs you');
+    expect(needsOnly).toContain('class="spark"');
+    expect(needsOnly).not.toContain('brief-done');
+    expect(stripState([asks])).toBe('needs');
+
+    // Both: "Needs you" with its count, and the done ones in a chip of their own.
+    const both = heading(render([plain, asks]));
+    expect(both).toContain('Needs you');
+    expect(both).toContain('title="1 waiting on you">1</span>');
+    expect(both).toContain('>1 done</span>');
+    expect(stripState([])).toBeNull();
   });
 });

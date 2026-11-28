@@ -12,6 +12,12 @@ describe('orbState', () => {
     expect(orbState(session({ id: 'a', state: 'unknown' })).kind).toBe('idle');
   });
 
+  it('turns amber for a finished reply only when it really needs the owner (shared/attention.ts)', () => {
+    expect(orbState(session({ id: 'a', state: 'needs_you', need: 'reply', lastPrompt: 'Tidy the zones', lastAnswer: 'Tidied the four zones.' })).kind).toBe('done');
+    expect(orbState(session({ id: 'a', state: 'needs_you', need: 'reply', lastPrompt: 'Tidy the zones', lastAnswer: 'Tidied. Should I also remove the empty ones?' })).kind).toBe('needs');
+    expect(orbState(session({ id: 'a', state: 'needs_you', need: 'reply', lastPrompt: 'Which sessions failed today?', lastAnswer: 'Two: the deploy and the backup.' })).kind).toBe('needs');
+  });
+
   it('says working, and names the state for a screen reader', () => {
     expect(orbState(session({ id: 'a', state: 'working' }))).toEqual({ kind: 'working', label: 'Working', name: 'Canvas agent, working' });
   });

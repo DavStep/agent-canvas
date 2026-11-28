@@ -4,6 +4,7 @@
 import { AGENT_CONNECTIONS, type AgentConnection } from '../../../shared/agentConnection.ts';
 import type { CanvasBridge } from '../../../shared/bridge.ts';
 import type { SessionView } from '../../../shared/types.ts';
+import { attentionOf, type AttentionFacts } from '../../../shared/attention.ts';
 
 /** What agentInfo() answers: whether the agent can run, and why not. */
 export type AgentInfo = Awaited<ReturnType<CanvasBridge['agentInfo']>>;
@@ -31,12 +32,13 @@ const ORB: Record<OrbKind, OrbState> = {
 };
 
 /** The orb for the agent's session: quiet before its first message and while the reader is
-    unreachable; amber only when it is stopped on the owner (an approval or a question), and
-    "Replied" when it has finished and its chat has not been opened since. */
-export function orbState(agent: Pick<SessionView, 'state' | 'need'> | null | undefined, connected = true): OrbState {
+    unreachable; amber only when it really needs the owner (stopped on an approval or a question,
+    or a finished reply that asks them, answers them or has something to show: shared/attention.ts),
+    and "Replied" when it has finished with nothing to check and its chat has not been opened since. */
+export function orbState(agent: AttentionFacts | null | undefined, connected = true): OrbState {
   if (!agent || !connected) return ORB.idle;
   if (agent.state === 'working') return ORB.working;
-  if (agent.state === 'needs_you') return agent.need === 'reply' ? ORB.done : ORB.needs;
+  if (agent.state === 'needs_you') return attentionOf(agent) === 'needs' ? ORB.needs : ORB.done;
   return ORB.idle;
 }
 

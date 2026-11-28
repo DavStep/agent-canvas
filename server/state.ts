@@ -70,6 +70,8 @@ export function toView(
     model: tail?.model ?? null,
     lastPrompt: tail?.lastPrompt ?? null,
     lastAnswer: tail?.lastAnswer ?? null,
+    ...(tail?.answerEnd ? { answerEnd: tail.answerEnd } : {}),
+    ...(tail?.visuals ? { visuals: true } : {}),
     subagents: state === 'working' ? subagents : [],
     owner,
     ownerNote: null,

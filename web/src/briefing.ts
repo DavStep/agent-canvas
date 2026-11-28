@@ -1,4 +1,8 @@
 import type { NeedKind, SessionView } from '../../shared/types.ts';
+import { answeredQuestion, replyReason, type ReplyReason } from '../../shared/attention.ts';
+
+// Whether a waiting session really needs the owner or is only done: shared/attention.ts.
+export { attentionOf, isQuestion, needsCount, needsOwner, type Attention } from '../../shared/attention.ts';
 
 /** The word after "Needs you ·" on cards and in the rail. */
 export function needLabel(need: NeedKind | null): string {
@@ -9,27 +13,20 @@ export function needLabel(need: NeedKind | null): string {
     clears itself when its chat is opened. */
 export const isDone = (s: Pick<SessionView, 'state' | 'need'>): boolean => s.state === 'needs_you' && s.need === 'reply';
 
-/** A session stopped until the owner acts: an approval, a question or a terminal prompt. */
-/** Words that open a request for information rather than for work. */
-const ASKS = /^(?:what|what's|whats|why|how|how's|where|where's|when|who|who's|whom|whose|which|explain|describe|tell me)\b/i;
-/** "Can you…", "Could you…", "Please…": work asked for politely, even when it ends in "?". */
-const POLITE_REQUEST = /^(?:(?:can|could|would|will|won't|wouldn't)\s+(?:you|u)\b(?!\s+(?:please\s+)?(?:explain|tell|describe|clarify|remind)\b)|please\b)/i;
-
-/** The owner's prompt asks something rather than asks for something done: it ends in "?" or
-    opens with a question word, and is not a polite request ("Can you fix…?"). */
-export function isQuestion(prompt: string | null | undefined): boolean {
-  const text = (prompt ?? '').trim().replace(/^(?:hey|hi|hello|ok|okay|so|and|but|also|btw)\b[\s,!.:-]*/i, '');
-  if (text === '' || POLITE_REQUEST.test(text)) return false;
-  return /\?[\s)"'`*_]*$/.test(text) || ASKS.test(text);
-}
-
 /** A finished session whose last turn answered a question and changed nothing: "Answered", not "Done". */
-export const isAnswered = (s: Pick<SessionView, 'state' | 'need' | 'lastPrompt' | 'recentSteps'>): boolean =>
-  isDone(s) && isQuestion(s.lastPrompt) && !(s.recentSteps ?? []).some((step) => step.kind === 'edit');
+export const isAnswered = (s: Pick<SessionView, 'state' | 'need' | 'lastPrompt' | 'recentSteps'>): boolean => answeredQuestion(s);
 
-/** What a finished session's state line says: "Answered" for a question, else "Done". */
-export const doneLabel = (s: Pick<SessionView, 'state' | 'need' | 'lastPrompt' | 'recentSteps'>): string =>
-  isAnswered(s) ? 'Answered' : 'Done';
+/** What a finished turn's state line says when it needs the owner, by why it does. */
+export const replyLabels: Record<ReplyReason, string> = { asks: 'Asks you', answered: 'Answered', shows: 'To look at' };
+
+/** What a finished session's state line says: why it needs the owner ("Asks you", "Answered",
+    "To look at"), else "Done". */
+export const doneLabel = (s: Pick<SessionView, 'state' | 'need' | 'lastPrompt' | 'lastAnswer' | 'recentSteps' | 'answerEnd' | 'visuals'>): string => {
+  const why = replyReason(s);
+  return why === null ? 'Done' : replyLabels[why];
+};
+
+/** A session stopped until the owner acts: an approval, a question or a terminal prompt. */
 
 export const isBlocked = (s: Pick<SessionView, 'state' | 'need'>): boolean => s.state === 'needs_you' && s.need !== 'reply';
 

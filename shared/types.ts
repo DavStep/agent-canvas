@@ -62,6 +62,10 @@ export interface SessionView {
   effort?: string | null;
   lastPrompt: string | null;   // at most 2000 chars
   lastAnswer: string | null;   // at most 2000 chars
+  /** The last words of an answer longer than lastAnswer keeps, so a closing question still shows (shared/attention.ts). */
+  answerEnd?: string;
+  /** The last turn made images (a screenshot, an image read or returned by a tool): something to look at. */
+  visuals?: boolean;
   subagents: SubagentView[];
   owner: Owner;            // 'elsewhere' for live sessions not run here; 'nobody' for recent idle ones
   ownerNote: string | null;   // e.g. "Released in about a minute" while a session let go here is still held

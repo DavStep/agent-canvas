@@ -241,3 +241,27 @@ describe('readTail', () => {
     expect(tail.lastBlock).toBeNull();
   });
 });
+
+describe('readTail: what a finished turn leaves for the owner (shared/attention.ts)', () => {
+  const prompt = { type: 'user', message: { role: 'user', content: 'Check the dashboard layout' } };
+  const answer = (id: string, text: string) => ({ type: 'assistant', message: { id, role: 'assistant', model: 'claude', content: [{ type: 'text', text }] } });
+
+  it('keeps the end of an answer longer than lastAnswer holds, so a closing question still shows', async () => {
+    const long = `${'Context. '.repeat(400)}\n\nShould I ship it?`;
+    const tail = await readTail(await tempFile([prompt, answer('m1', long)]));
+    expect(tail.lastAnswer).toHaveLength(2000);
+    expect(tail.answerEnd?.endsWith('Should I ship it?')).toBe(true);
+    const short = await readTail(await tempFile([prompt, answer('m2', 'Done.')]));
+    expect(short.answerEnd).toBeUndefined();
+  });
+
+  it('marks a turn whose tool results carried images (a screenshot), and only the latest turn', async () => {
+    const shot = { type: 'assistant', message: { id: 'm3', role: 'assistant', content: [{ type: 'tool_use', id: 'tu1', name: 'mcp__browser__screenshot', input: {} }] } };
+    const result = { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu1', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA==' } }] }] } };
+    const withShot = await readTail(await tempFile([prompt, shot, result, answer('m4', 'The layout holds at both widths.')]));
+    expect(withShot.visuals).toBe(true);
+    // A new prompt after it starts a turn with nothing to show yet.
+    const later = await readTail(await tempFile([prompt, shot, result, answer('m4', 'Holds.'), { type: 'user', message: { role: 'user', content: 'Now fix the footer' } }, answer('m5', 'Fixed.')]));
+    expect(later.visuals).toBeUndefined();
+  });
+});
