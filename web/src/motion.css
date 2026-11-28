@@ -75,6 +75,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   }
   [data-glass-zones] .card:where(:not(.is-selected, :hover)) { border-color: transparent; }
   [data-glass-zones] .card.is-idle { --glass-card-smoke: color-mix(in srgb, var(--surface) 54%, transparent); }
+  [data-glass-zones] .card.project-chat-card { --glass-smoke: rgb(38 38 38 / 38%); --glass-card-smoke: rgb(30 30 30 / 75%); }
   [data-glass-zones] .card.is-needs { --card-light: color-mix(in srgb, var(--needs-ink) 15%, transparent); }
   [data-glass-zones] .card.is-interrupted { --card-light: color-mix(in srgb, var(--interrupt-ink) 13%, transparent); }
   [data-glass-zones] .card.is-answered { --card-light: color-mix(in srgb, var(--answered-ink) 17%, transparent); }

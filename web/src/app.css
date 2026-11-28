@@ -473,7 +473,7 @@ button.needs-chip:hover, button.needs-chip[aria-expanded="true"], button.needs-c
 .running-sessions button span { color: var(--muted); }
 
 /* The first chat in a project has the same footprint as a session and takes its accent from the zone. */
-.project-chat-card { text-align: left; }
+.project-chat-card { text-align: left; background-color: var(--surface); }
 .project-chat-card:not(.is-needs, .is-done, .is-answered, .is-selected) {
   border-color: color-mix(in oklch, var(--zone-hue) 40%, var(--card-border));
   background: linear-gradient(145deg, color-mix(in oklch, var(--zone-hue) 11%, var(--panel)), var(--panel) 75%);
