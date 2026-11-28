@@ -1,6 +1,6 @@
 // The canvas agent's orb (the dot-matrix planet, here showing the agent's state) and
-// the round button on the canvas that carries it. The state is a soft glow behind the globe and a
-// tint of its dots, in the state's colour (agent.css); its name says it in words, and a "!" marks
+// the round button on the canvas that carries it. The state is a soft glow behind the globe in the
+// state's colour, the planet itself white in every state (agent.css); its name says it in words, and a "!" marks
 // the two states that want the owner to act.
 import type { ReactNode } from 'react';
 import { EXIT_MS } from '../useClosing.ts';
@@ -45,7 +45,7 @@ export interface AgentButtonProps {
 }
 
 /** The orb as the canvas's own control, pinned to the workspace's bottom-left corner (it stays put
-    while the board pans and zooms). Its state glows behind it and tints its dots; needs you and
+    while the board pans and zooms). Its state glows behind it, the planet staying white; needs you and
     interrupted add a "!" (amber and red, the two closest to tell apart without colour). Replied
     and to look at carry no mark: the colour and the name say it. */
 export function AgentButton({ orb, open, onToggle, call, socket = false }: AgentButtonProps) {
