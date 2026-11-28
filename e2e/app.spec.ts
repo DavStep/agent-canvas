@@ -2471,6 +2471,11 @@ test('a capture detaches, and a playable preview keeps its score across drops, s
     // Panning across an edge clips the page without moving its contents or changing its layout viewport.
     const guestSize = () => app.evaluate(({ webContents }, u) => webContents.getAllWebContents()
       .find(w => w.getURL() === u)!.executeJavaScript('[innerWidth, innerHeight]') as Promise<number[]>, url);
+    // The guest takes the canvas's zoom with its next placement, which can trail the pinch:
+    // read its size once its zoom matches the canvas's scale.
+    const canvasScale = () => page.locator('.board').evaluate(el => Number(/scale\(([\d.]+)\)/.exec((el as HTMLElement).style.transform)?.[1]));
+    const guestZoom = () => app.evaluate(({ webContents }, u) => webContents.getAllWebContents().find(w => w.getURL() === u)!.getZoomFactor(), url);
+    await expect.poll(async () => Math.abs((await guestZoom()) / (await canvasScale()) - 1)).toBeLessThan(0.01);
     const wholePage = await guestSize();
     await page.locator('.workspace').dispatchEvent('wheel', { deltaX: 190, deltaY: 0 });
     const edge = await page.locator('.workspace').evaluate(el => Math.round(el.getBoundingClientRect().left + el.clientLeft));
