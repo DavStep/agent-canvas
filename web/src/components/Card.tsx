@@ -176,7 +176,7 @@ export function Card({
   return (
     <article
       ref={ref}
-      className={`card ${stateClass(s, now)}${orchestrator ? ' project-chat-card' : ''}${selected ? ' is-selected' : ''}${dragging ? ' is-dragging' : ''}${wait ? ` is-waiting${wait.blocked ? ' is-blocked' : ''}` : ''}${searchClass}`}
+      className={`card ${stateClass(s, now)}${orchestrator ? ' project-chat-card' : ''}${selected ? ' is-selected' : ''}${dragging ? ' is-dragging' : ''}${wait ? `${wait.kind === 'message' ? ' has-queued' : ' is-waiting'}${wait.blocked ? ' is-blocked' : ''}` : ''}${searchClass}`}
       style={{ '--i': index } as CSSProperties}
       data-card-id={canvasId ?? s.id}
       tabIndex={0}

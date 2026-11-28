@@ -1,7 +1,7 @@
 // The chats the page has open: one engine `open` per chat id however many listeners attach,
 // closed on the last closeChat. Chats are named by card id here (Codex: `codex:<thread id>`);
 // the engine knows each by its own id.
-import type { ChatState, ChatUpdate } from '../shared/chat.ts';
+import type { ChatItem, ChatState, ChatUpdate } from '../shared/chat.ts';
 import { applyUpdate } from '../server/engines/chatLog.ts';
 import type { ChatEngine } from '../server/engines/engine.ts';
 
@@ -14,6 +14,8 @@ export interface ChatHubOptions {
   push(cardId: string, u: ChatUpdate): void;
   /** A title for a chat whose engine gives none: the card's name. */
   title?(cardId: string): string;
+  /** The app's own notes for a chat, merged in by time (server/chatNotes.ts). */
+  notes?(cardId: string, state: ChatState): ChatState;
 }
 
 interface OpenChat {
@@ -90,8 +92,18 @@ export class ChatHub {
     this.opts.push(cardId, update);
   }
 
+  /** Shows an app note in the chat if it is open (it is merged in again whenever it opens). */
+  note(cardId: string, item: ChatItem): void {
+    const chat = this.chats.get(cardId);
+    if (!chat || chat.state === null) return;
+    const update: ChatUpdate = { op: 'upsert', item };
+    chat.state = applyUpdate(chat.state, update);
+    this.opts.push(cardId, update);
+  }
+
   /** The page knows chats by card id, and an untitled one by its card's name. */
   private asCard(cardId: string, state: ChatState): ChatState {
-    return { ...state, sessionId: cardId, title: state.title || this.opts.title?.(cardId) || '' };
+    const card = { ...state, sessionId: cardId, title: state.title || this.opts.title?.(cardId) || '' };
+    return this.opts.notes ? this.opts.notes(cardId, card) : card;
   }
 }

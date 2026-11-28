@@ -19,6 +19,8 @@ import { USAGE_PERIODS, type UsagePeriod, type UsageSummary } from '../../shared
 import { usageReport } from '../usage/report.ts';
 import type { RunsApi } from '../runs/api.ts';
 import { afterArg, afterModeArg, handOffArg, linkTools, queueTask, runFacts, runsOverview } from './linkTools.ts';
+import { controlTools } from './controlTools.ts';
+import type { ChatControlDeps } from './chatControl.ts';
 import { threadTools, type ThreadsApi } from './threadTools.ts';
 import { noteTools, notesOverview, type NotesApi } from './noteTools.ts';
 import { modelLabel } from '../../shared/modelLabel.ts';
@@ -53,6 +55,8 @@ export interface CanvasApi {
   usageSummary?(period: UsagePeriod): Promise<UsageSummary>;
   /** Links between sessions and their queued prompts (linkTools.ts); the snapshot carries their views. */
   runs?: RunsApi;
+  /** Stopping a session's turn and messaging a busy session (chatControl.ts). */
+  control?: ChatControlDeps;
   /** The board's open threads (threadTools.ts). */
   threads?: ThreadsApi;
   /** Pictures for the owner's notes, copied into the app's data folder (noteTools.ts). */
@@ -476,6 +480,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
     },
   }),
   ...linkTools(define),
+  ...controlTools(define),
   ...threadTools(define),
   ...noteTools(define),
 ];

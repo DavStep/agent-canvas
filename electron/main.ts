@@ -54,6 +54,8 @@ import { parsePermissionsView, type PermissionsView } from '../shared/permission
 import { processTable } from '../server/engines/host.ts';
 import { busyElsewhere, isBlockingBanner } from '../shared/banners.ts';
 import { RunStore } from '../server/runs/store.ts';
+import { ChatNotes } from '../server/chatNotes.ts';
+import type { ChatControlDeps } from '../server/agent/chatControl.ts';
 import { ThreadStore } from '../server/threads/store.ts';
 import { ThreadScanner } from '../server/threads/scan.ts';
 import { createJudge } from '../server/threads/judge.ts';
@@ -520,7 +522,7 @@ const voice = createVoiceMain({
   fakeListener: process.env.AGENT_CANVAS_DEMO_LISTENER === '1',
 });
 
-function registerIpc(source: RunningSource['source'], all: Engines, sessions: SessionsFile, settings: SettingsFile, store: RunStore): ChatHub {
+function registerIpc(source: RunningSource['source'], all: Engines, sessions: SessionsFile, settings: SettingsFile, store: RunStore, notes: ChatNotes): ChatHub {
   const chats = new ChatHub({
     route: router(source, all),
     push: (cardId, u) => {
@@ -529,6 +531,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       if (agentIds.has(cardId) || source.snapshot().agent?.id === cardId) agui.hub.chat(cardId, u);
     },
     title: (cardId) => cardOf(source.snapshot(), cardId)?.name ?? '',
+    notes: (cardId, state) => notes.merge(cardId, state),
   });
   const policyOn = demo === null || process.env.AGENT_CANVAS_DEMO_MODEL_POLICY === '1';
   const profiles = async (provider: Provider) =>
@@ -613,10 +616,60 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     maxRunning: () => store.maxRunning(),
     apply: (op, by) => store.apply(op, by),
     queue: draft => store.queue(draft),
+    messages: id => store.messagesFor(id),
   };
   canvasApi.runs = runs;
+  /** What the agents' stop and messages to busy chats reach of the engines (server/agent/chatControl.ts). */
+  const runsTurn = (id: string) => {
+    const { engine, engineId } = chats.route(id);
+    return engine.busy().some(b => b.sessionId === engineId) || chats.state(id)?.turn === 'running';
+  };
+  const control: ChatControlDeps = {
+    session: id => source.snapshot().sessions.find(s => s.id === id),
+    turn: async id => {
+      const { engine } = chats.route(id);
+      // Claude reads a message sent mid-turn from its streaming input; Codex steers the turn. An
+      // ACP agent only queues it in memory, so the run queue keeps it instead.
+      return { runsHere: runsTurn(id), steers: engine.provider === 'claude' || engine.provider === 'codex' };
+    },
+    // The Stop button's own path: the provider records a stop by the owner, not an interruption.
+    interrupt: async id => {
+      await chats.open(id);
+      try {
+        const { engine, engineId } = chats.route(id);
+        await engine.interrupt(engineId);
+      } finally { chats.close(id); }
+    },
+    send: async (id, text, images) => {
+      const state = await chats.open(id);
+      try {
+        const { engine, engineId } = chats.route(id);
+        if (state.owner === 'elsewhere') throw new Error('This chat is open in another app.');
+        // A new turn starts on the chat's saved model and permission mode; a running turn keeps its own.
+        if (!runsTurn(id)) await restore(id);
+        await engine.send(engineId, text, images);
+      } finally { chats.close(id); }
+    },
+    note: (id, text) => {
+      const { note, saved } = notes.add(id, text);
+      chats.note(id, note);
+      saved.catch((err: unknown) => process.stderr.write(`agent-canvas: chatNotes.json not saved: ${(err as Error).message}\n`));
+    },
+    attachments: paths => attachmentStore.keep(paths),
+    runs,
+    settled: async (id, ms) => {
+      const until = Date.now() + ms;
+      for (;;) {
+        const card = source.snapshot().sessions.find(s => s.id === id);
+        if ((!runsTurn(id) && card?.state !== 'working') || Date.now() >= until) return card;
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
+    },
+  };
+  canvasApi.control = control;
   const actions: ProjectActions = {
     runs,
+    control,
     sessions: () => source.snapshot().sessions,
     folders: folder => demo !== null ? Promise.resolve([path.resolve(folder)]) : projectFolders(folder),
     isOrchestrator: id => !!sessions.role(id),
@@ -1148,7 +1201,8 @@ async function start(): Promise<void> {
   const store = await RunStore.load(demo === null ? path.join(dataHome, 'runs.json') : null);
   // Demo mode keeps its open threads in memory, seeded with two of its own.
   threads = await ThreadStore.load(demo === null ? path.join(dataHome, 'openThreads.json') : null, demo === null ? [] : demoThreads(Date.now()));
-  const chats = registerIpc(source, all, sessions, settings, store);
+  const chatNotes = await ChatNotes.load(demo === null ? path.join(dataHome, 'chatNotes.json') : null);
+  const chats = registerIpc(source, all, sessions, settings, store, chatNotes);
   voice.register();
   agui.register();
   protocol.handle('canvas-media', request => new URL(request.url).host === 'board' && boardImages !== null

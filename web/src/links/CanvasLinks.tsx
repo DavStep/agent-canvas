@@ -42,7 +42,7 @@ export function CanvasLinks({ board, scale, runs, sessions, onNewSession, ref }:
     const run = runs?.find((r) => r.node === id);
     return run ? plannedName(run) : 'a session';
   }, [byId, runs]);
-  const runFor = (id: string): RunView | null => runs?.find((r) => r.node === id && r.status !== 'started') ?? null;
+  const runFor = (id: string): RunView | null => runs?.find((r) => r.node === id && r.status !== 'started' && !r.message) ?? null;
 
   // Right-click or the menu key on a card opens its menu (not the zone's); a planned card opens
   // its dialog when clicked, and is never dragged.
@@ -125,7 +125,10 @@ export function CanvasLinks({ board, scale, runs, sessions, onNewSession, ref }:
           wait={menuWait}
           failed={failed}
           onRunAfter={() => setDialog({ to: menu.id, from: [] })}
-          onRemoveWait={() => { if (menuRun) runOp({ type: 'cancelRun', id: menuRun.id }).catch(() => {}); }}
+          onRemoveWait={() => {
+            if (menuWait?.kind === 'message') for (const id of menuWait.runIds ?? []) runOp({ type: 'cancelRun', id }).catch(() => {});
+            else if (menuRun) runOp({ type: 'cancelRun', id: menuRun.id }).catch(() => {});
+          }}
           onRetry={() => { if (menuRun) runOp({ type: 'retryRun', id: menuRun.id }).catch(() => {}); }}
           onClose={closeMenu}
         />

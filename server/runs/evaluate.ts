@@ -94,6 +94,27 @@ export function evaluate({ runs, sessions, maxRunning, orchestrator, now }: Eval
     }
   }
 
+  // Chats a run is being sent to, or was sent to a moment ago and that have not moved yet: one
+  // send at a time, so two queued messages never land in the same turn.
+  const claimed = new Set<string>();
+  for (const r of runs) {
+    if (r.target.kind !== 'session') continue;
+    if (r.state === 'starting') claimed.add(r.target.id);
+    if (r.state === 'started' && now - (r.startedAt ?? 0) < START_GRACE_MS) {
+      const s = byId.get(r.target.id);
+      if (s && s.stateSince <= (r.startedAt ?? 0)) claimed.add(r.target.id);
+    }
+  }
+  // Each chat's queued messages in order, for their places in its queue.
+  const places = new Map<string, number>();
+  const placeOf = new Map<string, number>();
+  for (const r of [...runs].sort((a, b) => a.createdAt - b.createdAt)) {
+    if (!r.message || r.state === 'started' || r.target.kind !== 'session') continue;
+    const n = (places.get(r.target.id) ?? 0) + 1;
+    places.set(r.target.id, n);
+    placeOf.set(r.id, n);
+  }
+
   const views: RunView[] = [];
   const ready: string[] = [];
   const retire: string[] = [];
@@ -107,6 +128,8 @@ export function evaluate({ runs, sessions, maxRunning, orchestrator, now }: Eval
       ...(run.startedAt !== undefined ? { startedAt: run.startedAt } : {}),
       ...(run.startedId !== undefined ? { startedId: run.startedId } : {}),
       ...(run.error !== undefined ? { error: run.error } : {}),
+      ...(run.message ? { message: true as const } : {}),
+      ...(placeOf.has(run.id) ? { position: placeOf.get(run.id)! } : {}),
     };
     const pendingNode = run.target.kind === 'session' ? run.target.id
       : run.target.kind === 'new' ? planId(run.id)
@@ -117,7 +140,7 @@ export function evaluate({ runs, sessions, maxRunning, orchestrator, now }: Eval
       const at = run.startedAt ?? run.createdAt;
       // Done with it once its turn is over and has been looked at (or it never showed up).
       if ((s && s.state === 'idle' && s.stateSince > at) || (!s && now - at > LOST_MS)) retire.push(run.id);
-      views.push({ ...base, node: run.startedId ?? pendingNode, status: 'started', reason: `Started after ${namesLine(run.after.map(name), run.mode) || 'its queue'}` });
+      views.push({ ...base, node: run.startedId ?? pendingNode, status: 'started', reason: run.message ? 'Delivered' : `Started after ${namesLine(run.after.map(name), run.mode) || 'its queue'}` });
       continue;
     }
     if (run.state === 'starting') {
@@ -153,15 +176,19 @@ export function evaluate({ runs, sessions, maxRunning, orchestrator, now }: Eval
       // A permission, question or terminal prompt waits on the owner; an interrupted session takes
       // its queued prompt (resuming cut-off sessions is what a queued "Continue" is for).
       else if (s.state === 'needs_you' && (s.need === 'permission' || s.need === 'question' || s.need === 'terminal')) held = `${label} needs you first`;
+      else if (claimed.has(s.id)) held = `Waiting for ${label} to finish its turn`;
+      if (held !== null && run.message) held = s && s.state === 'working' ? 'Queued for after its current turn' : `Queued: ${held}`;
     }
     const max = maxRunning[folder];
     const busy = running.get(folder)?.size ?? 0;
-    if (held === null && max !== undefined && busy >= max) held = `Queued: ${busy} of ${max} running in ${folder || 'No folder'}`;
+    // A message continues a chat already counted; the project's cap is for new work.
+    if (held === null && !run.message && max !== undefined && busy >= max) held = `Queued: ${busy} of ${max} running in ${folder || 'No folder'}`;
     if (held !== null) {
       views.push({ ...base, node: pendingNode, status: 'queued', reason: held });
       continue;
     }
     ready.push(run.id);
+    if (run.target.kind === 'session') claimed.add(run.target.id);
     count(folder, run.target.kind === 'session' ? run.target.id : `run:${run.id}`);
     views.push({ ...base, node: pendingNode, status: 'starting', reason: 'Starting…' });
   }

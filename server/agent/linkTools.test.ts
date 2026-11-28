@@ -30,7 +30,7 @@ beforeEach(async () => {
   sessions = [session('a', { state: 'working', activity: 'Editing' }), session('b'), session('c')];
   started = [];
   const views = () => evaluate({ runs: store.runs(), sessions, maxRunning: store.maxRunning(), now: NOW }).views;
-  const runs: RunsApi = { views, maxRunning: () => store.maxRunning(), apply: (op, by) => store.apply(op, by), queue: (d) => store.queue(d) };
+  const runs: RunsApi = { views, maxRunning: () => store.maxRunning(), apply: (op, by) => store.apply(op, by), queue: (d) => store.queue(d), messages: (id) => store.messagesFor(id) };
   const layout = ensureFolderZones({ version: 1, zones: [], assignments: {} }, ['garden-sim']);
   api = {
     snapshot: (): Snapshot => ({ generatedAt: NOW, demo: false, sessions, layout, banners: { claude: null, codex: null }, runs: views(), maxRunning: { ...store.maxRunning() } }),

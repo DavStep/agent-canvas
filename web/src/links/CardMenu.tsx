@@ -60,13 +60,15 @@ export function CardMenu({ name, at, wait, failed, onRunAfter, onRemoveWait, onR
     <div ref={panel} className="menu card-menu" role="menu" aria-label={`${name} actions`} style={{ left: pos.x, top: pos.y } as CSSProperties}
       onKeyDown={onKeyDown} onContextMenu={(e) => e.preventDefault()}>
       <button type="button" role="menuitem" className="menu-item" onClick={pick(onRunAfter)}>
-        <QueueIcon /><span className="name">{wait ? 'Edit what it waits for…' : 'Run after…'}</span>
+        <QueueIcon /><span className="name">{wait?.kind === 'wait' ? 'Edit what it waits for…' : 'Run after…'}</span>
       </button>
-      {wait && failed && (
+      {wait?.kind === 'wait' && failed && (
         <button type="button" role="menuitem" className="menu-item" onClick={pick(onRetry)}><span className="name">Try again</span></button>
       )}
       {wait && (
-        <button type="button" role="menuitem" className="menu-item" onClick={pick(onRemoveWait)}><span className="name">Remove the wait</span></button>
+        <button type="button" role="menuitem" className="menu-item" onClick={pick(onRemoveWait)}>
+          <span className="name">{wait.kind === 'message' ? ((wait.count ?? 1) > 1 ? `Cancel the ${wait.count} queued messages` : 'Cancel the queued message') : 'Remove the wait'}</span>
+        </button>
       )}
     </div>,
     document.body,

@@ -724,6 +724,11 @@ export function demoEngine(provider: Provider, opts: {
     live canvas agent makes with its UI tools, for the e2e run and the comparison screenshots. */
 export function demoAgentUi(text: string): { tools: { name: string; args: Record<string, unknown> }[]; answer: string } | null {
   const t = text.toLowerCase();
+  // A note for a busy session: queued for after its turn (server/agent/chatControl.ts).
+  if (/rebase|after (its|the) turn/.test(t)) return {
+    tools: [{ name: 'send_to_session', args: { id: 'demo-reconnect', prompt: 'Rebase on main before you push: the login fix landed there.', when: 'after_turn' } }],
+    answer: 'It is busy, so I queued the note: it goes out as soon as its current turn ends.',
+  };
   if (/cut ?off|interrupt|limit|stopped|crash/.test(t)) return {
     tools: [
       { name: 'render_widget', args: { title: 'Cut off', blocks: [

@@ -79,6 +79,7 @@ export function runsOverview(snap: Snapshot): { queue?: object[]; maxRunning?: R
             : { orchestrator: r.target.cwd },
         for: r.edges.map((e) => ({ id: e.from, state: e.state })),
         ...(r.mode === 'any' ? { mode: 'any' } : {}),
+        ...(r.message ? { message: true, position: r.position } : {}),
         status: r.status, reason: r.reason, prompt: short(r.prompt),
         ...(r.startedId ? { startedSession: r.startedId } : {}),
       })),
@@ -88,11 +89,14 @@ export function runsOverview(snap: Snapshot): { queue?: object[]; maxRunning?: R
 }
 
 /** What read_session adds about one session's waits: the run it waits in, and the runs waiting on it. */
-export function runFacts(snap: Snapshot, id: string): { waitsFor?: object; unblocks?: object[] } {
-  const runs = (snap.runs ?? []).filter((r) => r.status !== 'started');
+export function runFacts(snap: Snapshot, id: string): { waitsFor?: object; unblocks?: object[]; queuedMessages?: object[] } {
+  const all = (snap.runs ?? []).filter((r) => r.status !== 'started');
+  const runs = all.filter((r) => !r.message);
   const mine = runs.find((r) => r.node === id);
   const after = runs.filter((r) => r.edges.some((e) => e.from === id));
+  const messages = all.filter((r) => r.message && r.node === id).sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
   return {
+    ...(messages.length > 0 ? { queuedMessages: messages.map((r) => ({ run: r.id, position: r.position, by: r.by, status: r.reason, prompt: short(r.prompt, 120) })) } : {}),
     ...(mine ? { waitsFor: { run: mine.id, for: mine.edges.map((e) => ({ id: e.from, name: nameIn(snap, e.from), state: e.state })), status: mine.status, reason: mine.reason, queuedPrompt: mine.prompt } } : {}),
     ...(after.length > 0 ? { unblocks: after.map((r) => ({ run: r.id, session: r.node, status: r.status })) } : {}),
   };

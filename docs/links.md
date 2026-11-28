@@ -124,3 +124,64 @@ Max running has no on-canvas control yet; only the agents set it.
 - web/src/links/links.test.ts covers the lines, the waits and the curve.
 - e2e/links.spec.ts drives the demo with `AGENT_CANVAS_DEMO_TURNS=1`. That setting lets the
   demo's scripted turns move the cards, so finishing one card can start the next.
+
+## Busy chats: stopping a turn, and messages that wait for one (server/agent/chatControl.ts)
+
+The project orchestrator and the canvas agent can stop a chat's turn and message a chat while it
+is busy. Both agents share the rules, which live in `ChatControl`; main supplies the engine side.
+
+| Orchestrator (project.ts) | Canvas agent (controlTools.ts) | Asks the owner first |
+|---|---|---|
+| `stop_chat { id, reason? }` | `stop_session { id, reason? }` | yes |
+| `continue_chat { id, prompt, attachments?, when?, after?… }` | `send_to_session { id, prompt, when?, attachments? }` | yes |
+| `cancel_queued { run? \| id? }` | `cancel_queued { run? \| id? }` | no |
+
+### Stop
+
+Stop takes the Stop button's path (`engine.interrupt`). The provider records it as a stop by the
+owner, so the card goes idle and is not marked interrupted. The session and its context stay
+resumable, and the work on disk stays uncommitted.
+
+- **A chat with no turn running** is left alone, and the result says so.
+- **A turn this app does not run** cannot be stopped from here; the error says so. This covers a
+  turn held by another app, or one started outside Agent canvas.
+- **A turn waiting on the owner's permission or question** is stopped, and the result says that
+  the request was withdrawn with it.
+- **The result** gives the state after the stop and what was in flight (the activity and the last
+  answer line).
+- **The reason** becomes a note in the chat, "Stopped by the project orchestrator: …". The note is
+  kept in `chatNotes.json` and merged into the chat by the chat hub, so it outlasts the engine's
+  copy of the chat and a relaunch.
+
+### Messages
+
+A message goes out at once when the chat is free. When it isn't, `when` decides:
+
+- **`after_turn`** (the default when busy): the message becomes a run with `message: true`
+  (shared/runs.ts). It is sent by itself as its own turn once the chat is free.
+  - The project's max running never holds it back.
+  - Several queued messages go out in order, one turn each. A chat is never sent a second message
+    before it has started the turn the first one began.
+  - It outlasts a relaunch, and the `starting` state means it is never sent twice.
+  - The result gives its position.
+- **`now`**: the message is sent into the running turn, when this app runs that turn and the
+  engine takes it (Claude reads it from its streaming input; Codex uses `turn/steer`). Otherwise it
+  is queued, and the result says why: ACP agents, a turn held elsewhere, messages queued ahead, or
+  a chat waiting on its owner.
+- **`idle`**: the message is sent only if the chat is free; otherwise an error.
+
+Other rules:
+
+- **A chat waiting on its owner** (a permission, question or terminal prompt) is never answered
+  for them. The message queues behind it.
+- **Model and permission mode**: a new turn starts on the chat's saved model and permission mode;
+  a steered message joins the running turn as it is.
+- **Attachments** go along on every path.
+
+### Where queued messages show
+
+- The card shows a "Queued from orchestrator · …" chip. The card menu can cancel the queued
+  messages.
+- The chat lists them above the composer, each with a × to cancel it.
+- `project_chats`, `read_session` and `canvas_overview` list them, and `cancel_queued` takes one
+  back.

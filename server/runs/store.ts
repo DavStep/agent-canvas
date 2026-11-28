@@ -44,7 +44,8 @@ export function isRun(v: unknown): v is QueuedRun {
     && typeof v.createdAt === 'number' && Number.isFinite(v.createdAt)
     && (v.state === 'waiting' || v.state === 'starting' || v.state === 'started' || v.state === 'failed')
     && (v.startedAt === undefined || typeof v.startedAt === 'number') && (v.startedId === undefined || isStr(v.startedId))
-    && (v.error === undefined || isStr(v.error));
+    && (v.error === undefined || isStr(v.error))
+    && (v.message === undefined || (v.message === true && v.target.kind === 'session' && v.after.length === 0));
 }
 
 function isRunsFile(v: unknown): v is RunsFile {
@@ -70,6 +71,8 @@ export function afterRelaunch(runs: unknown[], maxRunning: Record<string, unknow
 export interface RunDraft {
   target: RunTarget; after: string[]; mode?: RunMode; prompt: string; handOff?: boolean; by: RunBy;
   attachments?: RunAttachment[];
+  /** A message for a busy chat (QueuedRun.message): a session target, after []. */
+  message?: boolean;
 }
 
 /** A refused change, in words for the owner or the agent. */
@@ -115,7 +118,13 @@ export class RunStore {
       const r = this.run(runOfPlan(node));
       return r && pending(r) ? r : undefined;
     }
-    return this.list.find((r) => pending(r) && r.target.kind === 'session' && r.target.id === node);
+    return this.list.find((r) => pending(r) && !r.message && r.target.kind === 'session' && r.target.id === node);
+  }
+
+  /** The messages queued for a chat and not sent yet, next first. */
+  messagesFor(id: string): QueuedRun[] {
+    return this.list.filter((r) => r.message && pending(r) && r.target.kind === 'session' && r.target.id === id)
+      .sort((a, b) => a.createdAt - b.createdAt);
   }
 
   /** Adds a run (a planned session, a handoff, or a prompt for a session). */
@@ -125,7 +134,9 @@ export class RunStore {
     if (prompt.length > MAX_PROMPT) throw new RunError('That prompt is too long.');
     const after = [...new Set(draft.after)];
     if (after.length > MAX_AFTER) throw new RunError(`A run can wait for at most ${MAX_AFTER} sessions.`);
-    if (draft.target.kind === 'session') {
+    if (draft.message) {
+      if (draft.target.kind !== 'session' || after.length > 0) throw new RunError('A queued message goes to one chat and waits for nothing but its turn.');
+    } else if (draft.target.kind === 'session') {
       if (this.pendingFor(draft.target.id)) throw new RunError('That session already has a queued run; link to it to add more to wait for.');
       if (wouldCycle(this.list, after, draft.target.id)) throw new RunError(loopText);
     }
@@ -133,7 +144,7 @@ export class RunStore {
     const run: QueuedRun = {
       id: newRunId(), target: draft.target, after, mode: draft.mode ?? 'all', prompt, handOff: draft.handOff ?? false,
       ...(draft.attachments && draft.attachments.length > 0 ? { attachments: draft.attachments } : {}),
-      by: draft.by, createdAt: this.now(), state: 'waiting',
+      by: draft.by, createdAt: this.now(), state: 'waiting', ...(draft.message ? { message: true as const } : {}),
     };
     this.list = [...this.list, run];
     this.changed();
