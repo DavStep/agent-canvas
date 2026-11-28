@@ -28,7 +28,8 @@
   --ease-in: cubic-bezier(.4, 0, 1, 1);
   --ease-zone-size: cubic-bezier(.27, .88, .42, 1.12);
   --ease-fold: cubic-bezier(.32, .08, .24, 1);
-  --t-globe-turn: 35s; --t-globe-working: 8s;
+  /* The agent's idle globe: one turn at rest, and at work (read by agent/idleGlobe.ts). */
+  --t-globe-turn: 20s; --t-globe-working: 8s;
   /* A voice call (web/src/voice): the letter globe's inks (hex: three.js reads them), the light on
      what the call points at, and how long that light takes to land. */
   --globe-ink: #f1f1f1; --globe-beam: #c39cf0;

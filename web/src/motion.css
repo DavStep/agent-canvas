@@ -280,13 +280,14 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   /* While the layer flies, the button it left (or is coming home to) is unseen, and so is the
      panel it is turning into: laid out, focused, but only its place. On landing the panel's
      surface is simply there (the layer stood exactly on it) and its content fades in. */
-  /* Advance the dashboard globe one projected frame at a time. The repeated strip wraps at 240. */
-  .agent-globe::before, .agent-globe::after {
-    animation: globe-turn var(--globe-period, var(--t-globe-turn)) steps(240, end) infinite;
-  }
-  .agent-orb.is-working { --globe-period: var(--t-globe-working); }
+  /* The idle globe turns on its own canvas (agent/idleGlobe.ts: about 30 fps, a still frame with
+     reduced motion, at --t-globe-turn a turn, --t-globe-working at work). Here only its hand-off
+     to a call's letter globe: the call's globe fades in over it as the planet fades out, and when
+     the call ends the call's globe lingers to fade out as the planet comes back. */
+  .agent-orb .agent-idle-globe { transition: opacity var(--t-slow) var(--ease-out); }
+  .agent-call-slot { animation: fade-in var(--t-slow) var(--ease-out); }
+  .agent-call-slot.is-closing { animation: fade-out var(--t-exit) var(--ease-in) forwards; }
   .agent-orb.is-working::after { animation: agent-ring 2.4s var(--ease-out) infinite; }
-  @keyframes globe-turn { to { mask-position: calc(100% * 240 / 239) var(--globe-strip, 0%); } }
   @keyframes agent-ring { 0% { transform: scale(0.9); opacity: 1; } 70%, 100% { transform: scale(1.35); opacity: 0; } }
 
   .agent-btn.is-open .agent-orb { opacity: 0.28; }
@@ -425,8 +426,9 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 /* ================================ 3. Quiet ================================ */
 /* Unreachable reader: nothing may look live (see app.css). */
 .app.is-stale .card::before, .app.is-stale .card::after, .app.is-stale .counts .wait i,
-.app.is-stale .agent-orb::after, .app.is-stale .agent-globe::before, .app.is-stale .agent-globe::after,
+.app.is-stale .agent-orb::after,
 .app.is-stale .orb .spark { animation: none; }
+/* The idle globe's canvas stops turning by itself while .app is .is-stale (idleGlobe.ts watches it). */
 .app.is-stale .card.is-needs::before { opacity: 0.4; }
 .app.is-stale .t-tool .dot.working { animation: none; }
 .app.is-stale .git-ghosts > *, .app.is-stale .git-action.is-working { animation: none; }

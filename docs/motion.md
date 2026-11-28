@@ -45,6 +45,7 @@ reader is unreachable (`.app.is-stale`).
 | `--stagger-row` 16 ms | | delay per row in a list (the explorer's tree, the Git changes, the activity log), capped at 10 rows, so the last row starts within 160 ms |
 | `--t-wait` 160 ms | | how long a read may take before the page says it is loading; see "Lists and loading" |
 | `--t-stage-land` 900 ms, `--t-call-breathe` 2.8 s | | a voice call's light landing on what it points at (once), and its status dot breathing while it listens |
+| `--t-globe-turn` 20 s, `--t-globe-working` 8 s | | one turn of the agent's idle globe at rest, and while the agent works (read by `agent/idleGlobe.ts`) |
 
 Exits are always shorter than entrances. Nothing the owner is waiting on takes longer than about
 400 ms; the view's trip is 360 ms (`GLIDE_MS`). The one longer thing is the agent orb's flight
@@ -74,6 +75,7 @@ Reuse these keyframes before writing a new one.
 | `link-flow` | the session this waits for is still working | a link line's dash, flowing toward the card that waits (docs/links.md); still once done, under reduced motion, and when the reader is stale |
 | `nudge` | that did not work | error lines |
 | `stage-light-land` | the voice call is talking about this | the light a voice call puts on a card, zone, note or preview it points at (a ring and one slow pulse of `--stage-glow`, then still; never a side stripe), and the stage's own cards (voice/StageOverlay.tsx) |
+| The idle globe | the canvas agent is here; turning faster, and its brightness breathing, while it works | the orb in the globe button and beside the agent panel's title (agent/idleGlobe.ts): a planet of square pixels on whole device pixels, monochrome in `--orb-ink`, about 30 fps on one 2D canvas. It is the one loop that runs at rest, so it stays slow, small and grey, never takes a state colour (the ring and the badge do), and stops when it is out of view, the window is hidden, the reader is stale, or a call's globe covers it. During a call the letter globe fades in over it and, when the call ends, lingers `--t-exit` to fade out as the planet comes back. Reduced motion draws one still frame |
 | The letter globe | the call is listening, thinking or speaking | the voice call's avatar in its layer and, smaller, in the globe button (voice/letterGlobe.ts): pace and ripple follow the call's phase; reduced motion draws still frames on change, no particles |
 | Provider marks | the session is working | the round-dot provider mark on a card, rail row, search hit or heading (creature/Creature.tsx): its lit dots `breathe` at `--t-dot-breathe` while working; still otherwise, under reduced motion and when the reader is stale |
 
@@ -122,7 +124,9 @@ glow around the whole shape, a dot or a word. See "No side stripes" in `AGENTS.m
 8. **Reduced motion keeps the information.** Everything that moves is inside the media query; the
    amber edge, the state line and the selection outline say the same thing without it. Do not put
    meaning only in a motion.
-9. **Stale means still.** Anything that looks live gets a line in the Quiet block.
+9. **Stale means still.** Anything that looks live gets a line in the Quiet block. A canvas that
+   animates itself (the idle globe) cannot be stopped from CSS: it watches `.app` for `.is-stale`
+   and holds its frame, and the Quiet block says so in a comment.
 10. **Colour keeps its job.** Amber is "needs you", green is live or done, the highlight (purple)
    is focus and selection. Glows follow the same rule: the composer's focus ring is the highlight,
    an approval's ring is amber.
@@ -240,6 +244,10 @@ here, and it is built to be copied only with care.
   animations are reversed from where they are (`back`, `open`). A session taking the panel
   mid-flight cancels the layer there and then. A new flight clears any layer left, and a timer
   lands one whose frames stopped coming, so nothing can be left over the page.
+- **The orb is copied with its picture.** The layer's orb is a clone of the button's, and a cloned
+  canvas is blank, so `fly` paints each copied canvas with its original's last frame; the idle
+  globe holds that frame for the flight. A WebGL canvas (a call's globe) cannot be read and flies
+  blank.
 - **When it does not fly.** A panel already open only swaps its content, and the orb in the
   button dims. Reduced motion, or a page without the button, opens and closes at once.
 

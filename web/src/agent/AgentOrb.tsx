@@ -2,15 +2,26 @@
 // the round button on the canvas that carries it. The state is in the button's name and badge
 // too: colour and motion only repeat it.
 import type { ReactNode } from 'react';
+import { EXIT_MS } from '../useClosing.ts';
+import { useLingering } from '../useLingering.ts';
 import type { OrbKind, OrbState } from './agent.ts';
+import { IdleGlobe } from './IdleGlobe.tsx';
 
-/** `globe`: drawn in place of the dot planet (the letter globe, during a voice call). */
+/** `globe`: drawn over the turning dot planet (the letter globe, during a voice call). The two
+    cross-fade: the planet holds still under the call's globe, and the call's globe stays a
+    moment to fade out when the call ends (motion.css). */
 export function AgentOrb({ kind, size, globe }: { kind: OrbKind; size: number; globe?: ReactNode }) {
+  const call = useLingering(globe ? <CallGlobe>{globe}</CallGlobe> : null, EXIT_MS);
   return (
     <span className={`agent-orb is-${kind}${globe ? ' is-on-call' : ''}`} style={{ width: size, height: size }} aria-hidden="true">
-      {globe ?? <span className="agent-globe" />}
+      <IdleGlobe kind={kind} paused={Boolean(globe)} />
+      {call}
     </span>
   );
+}
+
+function CallGlobe({ closing, children }: { closing?: boolean; children: ReactNode }) {
+  return <span className={`agent-call-slot${closing ? ' is-closing' : ''}`}>{children}</span>;
 }
 
 export interface AgentButtonProps {

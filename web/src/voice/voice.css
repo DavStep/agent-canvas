@@ -10,7 +10,8 @@
 .cp-mic.is-on { color: var(--live); background: color-mix(in oklch, var(--live) 12%, transparent); }
 
 /* ---------- the globe button on a call ---------- */
-.agent-orb.is-on-call { overflow: hidden; }
+/* Over the idle globe, which it fades in over and out from (motion.css). */
+.agent-call-slot { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; }
 .agent-call-globe { position: absolute; inset: -3px; }
 .agent-call-globe canvas, .call-avatar canvas { display: block; width: 100%; height: 100%; }
 .agent-btn.is-calling { border-color: color-mix(in oklch, var(--live) 45%, var(--card-border)); }

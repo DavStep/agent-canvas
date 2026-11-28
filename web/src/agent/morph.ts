@@ -164,6 +164,19 @@ export interface Flight {
 
 const LAYER = 'agent-flight';
 
+/** A copied canvas is blank: paint each of the copy's canvases with its original's last frame (the
+    idle globe, held still for the flight). A canvas that cannot be read (WebGL) stays blank. */
+function copyCanvases(from: HTMLElement, to: HTMLElement): void {
+  const sources = from.querySelectorAll('canvas');
+  to.querySelectorAll('canvas').forEach((copy, i) => {
+    const source = sources[i];
+    if (!source || !source.width || !source.height) return;
+    copy.width = source.width;
+    copy.height = source.height;
+    try { copy.getContext('2d')?.drawImage(source, 0, 0); } catch { /* left blank */ }
+  });
+}
+
 /** Plays one flight on a layer of its own. There is only ever one layer: a new flight clears the last. */
 export function fly(o: FlightOptions): Flight | null {
   if (typeof document === 'undefined' || typeof Element.prototype.animate !== 'function') return null;
@@ -178,6 +191,7 @@ export function fly(o: FlightOptions): Flight | null {
   shape.style.height = px(plan.panel.height);
   const orb = o.glyph.cloneNode(true) as HTMLElement;
   orb.classList.add(`${LAYER}-orb`);
+  copyCanvases(o.glyph, orb);
   layer.append(shape, orb);
   document.body.append(layer);
 

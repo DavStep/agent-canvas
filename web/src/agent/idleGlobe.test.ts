@@ -1,0 +1,129 @@
+// The idle globe's arithmetic: its pixel grid stays on whole device pixels, the far side is never
+// drawn, the rim is dimmer than the middle, the land moves as it turns, and the frame cap.
+import { describe, expect, it } from 'vitest';
+import { cellLevel, cssSeconds, frameDue, globeCells, landAt, LEVELS, sphereAt, turnRate, valueNoise } from './idleGlobe.ts';
+
+describe('globeCells', () => {
+  it('keeps every square on whole device pixels, centred, at any pixel ratio', () => {
+    for (const [css, ratio] of [[30, 1], [30, 2], [30, 3], [18, 2], [148, 2]] as const) {
+      const device = Math.round(css * ratio);
+      const g = globeCells(device, ratio);
+      for (const n of [g.cells, g.pitch, g.dot, g.offset]) expect(Number.isInteger(n)).toBe(true);
+      expect(g.dot).toBeGreaterThanOrEqual(1);
+      expect(g.dot).toBeLessThan(g.pitch);
+      expect(g.cells * g.pitch + 2 * g.offset).toBeLessThanOrEqual(device);
+      expect(device - g.cells * g.pitch - 2 * g.offset).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('draws about one cell per two CSS pixels, so the button looks the same on any screen', () => {
+    expect(globeCells(60, 2).cells).toBe(15);
+    expect(globeCells(90, 3).cells).toBe(15);
+    expect(globeCells(30, 1).cells).toBe(15);
+    expect(globeCells(36, 2).cells).toBe(9);
+  });
+});
+
+describe('sphereAt', () => {
+  it('is null off the disc, and faces the viewer most in the middle', () => {
+    expect(sphereAt(1, 0, 0)).toBeNull();
+    expect(sphereAt(0.8, 0.8, 0)).toBeNull();
+    expect(sphereAt(0, 0, 0)!.z).toBeCloseTo(1);
+    expect(sphereAt(0.9, 0, 0)!.z).toBeLessThan(0.5);
+  });
+
+  it('returns points on the unit sphere, turned by the angle', () => {
+    const a = sphereAt(0.3, -0.2, 0)!.p;
+    expect(Math.hypot(...a)).toBeCloseTo(1);
+    const b = sphereAt(0.3, -0.2, 1)!.p;
+    expect(Math.hypot(...b)).toBeCloseTo(1);
+    expect(b).not.toEqual(a);
+    // A full turn comes back to the same point.
+    sphereAt(0.3, -0.2, Math.PI * 2)!.p.forEach((c, i) => expect(c).toBeCloseTo(a[i]!));
+  });
+});
+
+describe('the surface', () => {
+  it('is smooth noise between 0 and 1, the same every time', () => {
+    for (let i = 0; i < 50; i++) {
+      const n = valueNoise(i * 0.37, i * 0.11 - 3, i * 0.53);
+      expect(n).toBeGreaterThanOrEqual(0);
+      expect(n).toBeLessThanOrEqual(1);
+      expect(valueNoise(i * 0.37, i * 0.11 - 3, i * 0.53)).toBe(n);
+    }
+    expect(Math.abs(valueNoise(1.2, 3.4, 5.6) - valueNoise(1.2001, 3.4, 5.6))).toBeLessThan(0.01);
+  });
+
+  it('has both land and sea', () => {
+    let land = 0, sea = 0;
+    for (let i = 0; i < 400; i++) {
+      const lat = Math.asin(((i % 20) + 0.5) / 10 - 1), lon = (Math.floor(i / 20) / 20) * Math.PI * 2;
+      const v = landAt([Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon)]);
+      if (v > 0.9) land++;
+      if (v < 0.1) sea++;
+    }
+    expect(land).toBeGreaterThan(40);
+    expect(sea).toBeGreaterThan(40);
+  });
+});
+
+describe('cellLevel', () => {
+  const grid = (cells: number, angle: number) =>
+    Array.from({ length: cells }, (_, r) => Array.from({ length: cells }, (_, c) => cellLevel(c, r, cells, angle).level));
+
+  it('draws nothing in the corners and stays within its grey steps', () => {
+    const g = grid(15, 0.9);
+    expect(g[0]![0]).toBe(0);
+    expect(g[14]![14]).toBe(0);
+    for (const row of g) for (const level of row) { expect(level).toBeGreaterThanOrEqual(0); expect(level).toBeLessThanOrEqual(LEVELS); }
+  });
+
+  it('is dimmer at the rim than in the middle', () => {
+    let rim = 0, rimN = 0, mid = 0, midN = 0;
+    for (let a = 0; a < 24; a++) {
+      const g = grid(15, (a / 24) * Math.PI * 2);
+      for (let r = 0; r < 15; r++) for (let c = 0; c < 15; c++) {
+        const d = Math.hypot(c - 7, r - 7);
+        if (d < 3) { mid += g[r]![c]!; midN++; } else if (d > 5.5 && d < 7) { rim += g[r]![c]!; rimN++; }
+      }
+    }
+    expect(rim / rimN).toBeLessThan((mid / midN) * 0.75);
+  });
+
+  it('changes as it turns, and a little turn changes only a little', () => {
+    const a = grid(15, 0.9).flat();
+    const b = grid(15, 0.9 + 0.05).flat();
+    const c = grid(15, 0.9 + 1.5).flat();
+    const diff = (x: number[], y: number[]) => x.reduce((n, v, i) => n + (v !== y[i] ? 1 : 0), 0);
+    expect(diff(a, c)).toBeGreaterThan(diff(a, b));
+    expect(diff(a, c)).toBeGreaterThan(20);
+  });
+
+  it('brightens with gain (at work it breathes)', () => {
+    const sum = (gain: number) => { let s = 0; for (let r = 0; r < 15; r++) for (let c = 0; c < 15; c++) s += cellLevel(c, r, 15, 0.9, gain).level; return s; };
+    expect(sum(1.2)).toBeGreaterThan(sum(1));
+  });
+});
+
+describe('pace', () => {
+  it('reads CSS times', () => {
+    expect(cssSeconds('20s', 1)).toBe(20);
+    expect(cssSeconds(' 800ms ', 1)).toBe(0.8);
+    expect(cssSeconds('', 7)).toBe(7);
+    expect(cssSeconds('fast', 7)).toBe(7);
+    expect(cssSeconds('0s', 7)).toBe(7);
+  });
+
+  it('turns once in the period', () => {
+    expect(turnRate(20) * 20).toBeCloseTo(Math.PI * 2);
+    expect(turnRate(0)).toBe(0);
+  });
+
+  it('caps frames at the rate, keeping a 60 Hz display at an even 30', () => {
+    const frames = Array.from({ length: 61 }, (_, i) => i * (1000 / 60));
+    let last = -Infinity, drawn = 0;
+    for (const t of frames) if (frameDue(t, last, 30)) { last = t; drawn++; }
+    expect(drawn).toBe(31);
+    expect(frameDue(10, 0, 30)).toBe(false);
+  });
+});
