@@ -136,10 +136,12 @@ test('glass zone backgrounds keep each zone’s color at the edges and persist i
     const fill = () => zone.evaluate(el => getComputedStyle(el, '::after').backgroundColor);
     const blur = () => zone.evaluate(el => getComputedStyle(el, '::after').backdropFilter);
     const edgeGlow = () => zone.evaluate(el => getComputedStyle(el, '::before').boxShadow);
-    const solid = await fill();
     await profile.click();
     await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Canvas', exact: true }).click();
-    await expect(glass).not.toBeChecked();
+    await expect(glass).toBeChecked();
+    await glass.click();
+    await expect.poll(blur).toBe('none');
+    const solid = await fill();
     await glass.click();
     await expect(glass).toBeChecked();
     await page.keyboard.press('Escape');

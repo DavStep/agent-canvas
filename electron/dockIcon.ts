@@ -62,14 +62,8 @@ export function startDockIcon({ enabled }: { enabled: boolean }): DockIcon {
     return list;
   };
   const animator = new DockAnimator({
-    show(index, tone, fade) {
+    show(index, tone) {
       if (!loop || app.dock === undefined) return;
-      // A crossfade's few in-between images are drawn as they show (two cached tiles mixed under
-      // cached dots), not kept.
-      if (fade) {
-        dock.setIcon(nativeImage.createFromBitmap(bgra(loop.frame(index, tone, fade)), { width: loop.size, height: loop.size, scaleFactor: scale }));
-        return;
-      }
       const list = imagesFor(tone);
       const image = list[index] ??= nativeImage.createFromBitmap(bgra(loop.frame(index, tone)), { width: loop.size, height: loop.size, scaleFactor: scale });
       dock.setIcon(image);

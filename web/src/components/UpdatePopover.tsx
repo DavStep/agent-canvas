@@ -148,6 +148,7 @@ export function UpdateButton({ update, onUpdate, onInstallNow, onCancel, session
       <button type="button" className={`update-app${held.length > 0 ? ' is-held' : ''}${update.failed ? ' is-failed' : ''}`} data-tone={tone}
         data-testid="update-app" popoverTarget="update-panel" title={pillTitle}>
         <i aria-hidden="true" /><span>{label}</span>
+        <svg className="needs-caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4" /></svg>
       </button>
       <aside id="update-panel" popover="auto" className="up-pop" data-testid="update-panel" aria-labelledby="up-title">
         <header className="up-head">

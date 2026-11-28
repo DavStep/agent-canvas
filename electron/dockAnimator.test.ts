@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AttentionFacts } from '../shared/attention.ts';
-import { DockAnimator, dockTone, DOCK_FPS, FADE_MS, FADE_STEPS } from './dockAnimator.ts';
+import { DockAnimator, dockTone, DOCK_FPS } from './dockAnimator.ts';
 import type { PlanetTone } from './planetIcon.ts';
 
 const idle: AttentionFacts = { state: 'idle', need: null };
@@ -12,11 +12,9 @@ const interrupted: AttentionFacts = { state: 'needs_you', need: 'interrupted' };
 const look: AttentionFacts = { state: 'needs_you', need: 'reply', lastAnswer: 'Took the screenshots.', look: [{ kind: 'image', path: '/tmp/after.png' }] };
 
 describe('dockTone', () => {
-  it('rests when nothing is happening; finished work not seen yet is green, above work', () => {
+  it('rests when nothing is happening, and finished work with nothing to check stays at rest', () => {
     expect(dockTone({ sessions: [] })).toBe('idle');
-    expect(dockTone({ sessions: [idle, done] })).toBe('done');
-    expect(dockTone({ sessions: [working, done] })).toBe('done');
-    expect(dockTone({ sessions: [done, look] })).toBe('look');
+    expect(dockTone({ sessions: [idle, done] })).toBe('idle');
   });
   it('shows work, then a need, then an interruption, the most pressing winning', () => {
     expect(dockTone({ sessions: [idle, working] })).toBe('working');
@@ -37,24 +35,16 @@ describe('dockTone', () => {
   });
 });
 
-/** An animator on a hand-turned clock: the turn's timer, and a crossfade's. */
+/** An animator on a hand-turned clock. */
 function rig() {
   const shown: [number, PlanetTone][] = [];
-  const fades: { from: PlanetTone; t: number }[] = [];
-  const timers = new Map<number, () => void>();
+  let tick: (() => void) | null = null;
+  let interval = 0;
   const a = new DockAnimator({
-    show: (i, t, fade) => { shown.push([i, t]); if (fade) fades.push(fade); },
-    every: (ms, fn) => { timers.set(ms, fn); return () => { if (timers.get(ms) === fn) timers.delete(ms); }; },
+    show: (i, t) => shown.push([i, t]),
+    every: (ms, fn) => { interval = ms; tick = fn; return () => { tick = null; }; },
   }, 10);
-  const turnMs = 1000 / DOCK_FPS;
-  return {
-    a, shown, fades,
-    step: () => timers.get(turnMs)?.(),
-    fadeStep: () => timers.get(FADE_MS / FADE_STEPS)?.(),
-    running: () => timers.has(turnMs),
-    fading: () => timers.has(FADE_MS / FADE_STEPS),
-    interval: () => (timers.has(turnMs) ? turnMs : 0),
-  };
+  return { a, shown, step: () => tick?.(), running: () => tick !== null, interval: () => interval };
 }
 
 describe('DockAnimator', () => {
@@ -70,7 +60,6 @@ describe('DockAnimator', () => {
     const r = rig();
     r.a.start();
     r.a.setTone('working');
-    while (r.fading()) r.fadeStep();
     r.step(); r.step();
     expect(r.shown.at(-1)).toEqual([4, 'working']);
   });
@@ -91,29 +80,6 @@ describe('DockAnimator', () => {
     expect(r.running()).toBe(false);
     r.a.setTone('needs');
     expect(r.shown).toEqual([[0, 'idle'], [0, 'needs']]);
-    expect(r.fades).toEqual([]);
-    expect(r.fading()).toBe(false);
-  });
-  it('crossfades a new state in FADE_STEPS images over FADE_MS while it turns, then shows it whole', () => {
-    const r = rig();
-    r.a.start();
-    r.a.setTone('done');
-    expect(r.fading()).toBe(true);
-    for (let i = 0; i < FADE_STEPS; i++) r.fadeStep();
-    expect(r.fading()).toBe(false);
-    expect(r.fades.map((f) => f.from)).toEqual(Array(FADE_STEPS).fill('idle'));
-    expect(r.fades.map((f) => f.t)).toEqual([1, 2, 3, 4].map((k) => k / (FADE_STEPS + 1)));
-    expect(r.shown.at(-1)).toEqual([0, 'done']);
-    expect(r.shown).toHaveLength(1 + FADE_STEPS + 1);
-  });
-  it('drops a crossfade when it has to hold still, on the new state', () => {
-    const r = rig();
-    r.a.start();
-    r.a.setTone('needs');
-    r.a.set({ hidden: true });
-    expect(r.fading()).toBe(false);
-    expect(r.shown.at(-1)).toEqual([0, 'needs']);
-    expect(r.fades).toHaveLength(1);
   });
   it('picks up again where it stopped, and never hands the Dock the same image twice', () => {
     const r = rig();

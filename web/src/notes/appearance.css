@@ -45,12 +45,11 @@
   background: var(--glass-tint);
 }
 [data-note-appearance="holographic"] .board-note[data-tinted] {
-  --glass-tint: color-mix(in srgb, var(--note-hue) 13%, rgb(67 66 65 / 33%));
+  --glass-tint: color-mix(in srgb, var(--note-hue) 13%, var(--glass-smoke));
 }
 [data-note-appearance="holographic"] :is(.board-note, .thread-note)::before {
   padding: 1px;
-  background: linear-gradient(145deg, rgb(232 230 226 / 25%), rgb(215 216 217 / 9%) 34%,
-    rgb(215 216 217 / 16%) 64%, rgb(241 238 228 / 44%));
+  background: var(--glass-rim);
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
   box-shadow: none;

@@ -51,7 +51,7 @@ function Row({ s, now, onOpen }: { s: SessionView; now: number; onOpen(id: strin
   const kind = s.need ?? 'reply';
   const label = s.interruption && isInterrupted(s) ? interruptionLabel(s.interruption, now) : isDone(s) ? doneLabel(s) : requestLabels[kind];
   const detail = requestedCommand(s) ?? plainText(requestDetail(s));
-  const tone = attentionOf(s) === 'done' ? ' is-done' : attentionOf(s) === 'look' ? ' is-look' : isDone(s) ? ' is-reply'
+  const tone = label === 'Answered' ? ' is-answered' : attentionOf(s) === 'done' ? ' is-done' : attentionOf(s) === 'look' ? ' is-look' : isDone(s) ? ' is-reply'
     : isInterrupted(s) ? (s.interruption && limitReady(s.interruption, now) ? ' is-ready-continue' : ' is-interrupted') : '';
   return (
     <li>

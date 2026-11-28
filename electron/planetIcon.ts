@@ -11,8 +11,7 @@
 //   at 1024 and 512, fewer and still crisp at 256 and 128 (a dot of 2 with a gap of 1), and at
 //   64 and below a smooth little planet (drawn four times larger and averaged), where dots would
 //   only read as noise.
-// - `tone`: the app's state as a glow on the tile behind the planet, in the state's colour; the
-//   planet itself stays white in every state (dockAnimator.ts says which).
+// - `tone`: the app's state tints the planet and a glow behind it (dockAnimator.ts says which).
 // Pure: numbers in, RGBA bytes out (planetIcon.test.ts).
 import zlib from 'node:zlib';
 import { BAYER, bandsFor, lattice, LEVELS, orbitAngle, pointLevel, ringCells, ringValue as ringValueAt, type RingCell } from '../web/src/agent/idleGlobe.ts';
@@ -51,22 +50,20 @@ const TILE_TOP: RGB = [45, 45, 45];
 const TILE_BOTTOM: RGB = [20, 20, 20];
 
 /** The app's state, as the Dock shows it (dockAnimator.ts: dockTone). */
-export type PlanetTone = 'idle' | 'working' | 'needs' | 'look' | 'done' | 'interrupted';
-export const PLANET_TONES: readonly PlanetTone[] = ['idle', 'working', 'needs', 'look', 'done', 'interrupted'];
+export type PlanetTone = 'idle' | 'working' | 'needs' | 'look' | 'interrupted';
+export const PLANET_TONES: readonly PlanetTone[] = ['idle', 'working', 'needs', 'look', 'interrupted'];
 
-/** Each state's colour and how strongly it glows on the tile behind the planet, brightest behind
-    the ball. The planet (ball and rings) is white in every state, shaded by brightness alone; the
-    state is the glow, in theme.css's colours: --highlight at work, --orb-warning when the owner
-    is needed, --status-look for something to look at, --live for finished work not seen yet,
-    --interrupt-ink when cut off. At rest the plain dark tile (its faint neutral lift is the
-    bundle icon's, make-icon.ts). */
-export const TONE: Record<PlanetTone, { color: RGB; glow: number }> = {
-  idle: { color: WHITE, glow: 0.05 },
-  working: { color: oklch(0.78, 0.13, 305), glow: 0.34 },
-  needs: { color: oklch(0.8, 0.16, 75), glow: 0.34 },
-  look: { color: oklch(0.72, 0.15, 300), glow: 0.36 },
-  done: { color: oklch(0.77, 0.16, 162), glow: 0.32 },
-  interrupted: { color: oklch(0.72, 0.15, 25), glow: 0.36 },
+/** Each state's colour and how far it tints the ball, the rings and the glow behind them. At rest
+    and at work the planet stays white (at work only its glow is a little stronger, and it turns
+    faster): no hue unless something waits on the owner. Then it takes the state's colour from
+    theme.css: --orb-warning when the owner is needed, --status-look for something to look at,
+    --interrupt-ink when cut off. */
+export const TONE: Record<PlanetTone, { color: RGB; ball: number; ring: number; glow: number }> = {
+  idle: { color: WHITE, ball: 0, ring: 0, glow: 0.05 },
+  working: { color: WHITE, ball: 0, ring: 0, glow: 0.09 },
+  needs: { color: oklch(0.8, 0.16, 75), ball: 0.72, ring: 0.6, glow: 0.22 },
+  look: { color: oklch(0.72, 0.15, 300), ball: 0.68, ring: 0.6, glow: 0.24 },
+  interrupted: { color: oklch(0.72, 0.15, 25), ball: 0.72, ring: 0.6, glow: 0.24 },
 };
 
 // ---- the tile ----
@@ -210,10 +207,11 @@ export function planetDots(layout: PlanetLayout, turn: number): Int16Array {
 
 /** How much each dot's grey step is lifted (an exponent under 1). */
 const LIFT_BALL = 0.62, LIFT_RING = 0.72;
-/** The tile with one frame's dots on it, white whatever the state: straight RGBA, a new buffer. */
-export function compose(size: number, background: Uint8Array, dots: Int16Array): Uint8Array {
+/** The tile with one frame's dots on it, in `tone`'s inks: straight RGBA, a new buffer. */
+export function compose(size: number, background: Uint8Array, dots: Int16Array, tone: PlanetTone = 'idle'): Uint8Array {
   const out = new Uint8Array(background);
-  const inks = [INK, RING_INK];
+  const { color, ball, ring } = TONE[tone];
+  const inks = [mix(INK, color, ball), mix(RING_INK, color, ring)];
   for (let d = 0; d < dots.length; d += 5) {
     const isRing = dots[d + 4]!;
     const x0 = dots[d]!, y0 = dots[d + 1]!, side = dots[d + 2]!, ink = inks[isRing]!;
@@ -260,7 +258,7 @@ export function planetIcon(size: number, { turn = 0, tone = 'idle' as PlanetTone
   const grid = iconPitch(planetBox(size));
   const drawn = grid.smooth ? size * SMOOTH : size;
   const layout = planetLayout(drawn, grid.pitch, grid.dot);
-  const image = compose(drawn, tile(drawn, tone), planetDots(layout, turn));
+  const image = compose(drawn, tile(drawn, tone), planetDots(layout, turn), tone);
   return grid.smooth ? downsample(image, size, SMOOTH) : image;
 }
 
@@ -291,23 +289,11 @@ export class PlanetLoop {
     return (this.dots[k] ??= planetDots(this.layout, this.turnAt(k)));
   }
 
-  private tileOf(tone: PlanetTone): Uint8Array {
+  /** Frame `i` in `tone`, straight RGBA at `size`. */
+  frame(i: number, tone: PlanetTone): Uint8Array {
     let bg = this.tiles.get(tone);
     if (!bg) { bg = tile(this.drawn, tone); this.tiles.set(tone, bg); }
-    return bg;
-  }
-
-  /** Frame `i` in `tone`, straight RGBA at `size`. `fade`: part way (`t`, 0 to 1) from `from`'s
-      glow to `tone`'s: the two cached tiles mixed under the same cached dots. */
-  frame(i: number, tone: PlanetTone, fade?: { from: PlanetTone; t: number }): Uint8Array {
-    let bg = this.tileOf(tone);
-    if (fade && fade.from !== tone && fade.t < 1) {
-      const a = this.tileOf(fade.from), t = Math.max(0, fade.t);
-      const mixed = new Uint8Array(bg.length);
-      for (let k = 0; k < bg.length; k++) mixed[k] = Math.round(a[k]! + (bg[k]! - a[k]!) * t);
-      bg = mixed;
-    }
-    const image = compose(this.drawn, bg, this.dotsAt(i));
+    const image = compose(this.drawn, bg, this.dotsAt(i), tone);
     return this.grid.smooth ? downsample(image, this.size, SMOOTH) : image;
   }
 }

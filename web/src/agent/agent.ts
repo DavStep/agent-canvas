@@ -15,7 +15,7 @@ export const AGENT_ID = '@agent';
 export const projectDraftId = (zoneId: string) => `@project:${zoneId}`;
 export const AGENT_TITLE = 'Canvas agent';
 
-export type OrbKind = 'idle' | 'working' | 'needs' | 'look' | 'done' | 'interrupted';
+export type OrbKind = 'idle' | 'working' | 'needs' | 'look' | 'done';
 export interface OrbState {
   kind: OrbKind;
   /** The word beside the orb. */
@@ -30,19 +30,16 @@ const ORB: Record<OrbKind, OrbState> = {
   needs: { kind: 'needs', label: 'Needs you', name: `${AGENT_TITLE}, needs you` },
   look: { kind: 'look', label: 'To look at', name: `${AGENT_TITLE}, something to look at` },
   done: { kind: 'done', label: 'Replied', name: `${AGENT_TITLE}, replied` },
-  interrupted: { kind: 'interrupted', label: 'Interrupted', name: `${AGENT_TITLE}, interrupted` },
 };
 
 /** The orb for the agent's session: quiet before its first message and while the reader is
     unreachable; amber only when it really needs the owner (stopped on an approval or a question,
     or a finished reply that asks them, answers them or has something to show: shared/attention.ts),
-    "Replied" when it has finished with nothing to check and its chat has not been opened since, and
-    "Interrupted" (calm red) when its turn was cut off by a limit, an error or its process ending. */
+    and "Replied" when it has finished with nothing to check and its chat has not been opened since. */
 export function orbState(agent: AttentionFacts | null | undefined, connected = true): OrbState {
   if (!agent || !connected) return ORB.idle;
   if (agent.state === 'working') return ORB.working;
   if (agent.state === 'needs_you') {
-    if (agent.need === 'interrupted') return ORB.interrupted;
     const a = attentionOf(agent);
     return a === 'needs' ? ORB.needs : a === 'look' ? ORB.look : ORB.done;
   }

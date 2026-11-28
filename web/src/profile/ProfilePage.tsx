@@ -215,7 +215,7 @@ function GlassZonesSwitch({ on, onChange }: { on: boolean; onChange(on: boolean)
     <div className="pf-setting">
       <div className="pf-setting-text">
         <span className="pf-setting-name" id="pf-glass-zones">Glass zone backgrounds</span>
-        <span className="pf-quiet" id="pf-glass-zones-help">Frosted glass with a soft edge glow in each zone’s color.</span>
+        <span className="pf-quiet" id="pf-glass-zones-help">Translucent board and cards with softly lit edges. Each zone carries its project color.</span>
       </div>
       <button type="button" role="switch" className={`pf-switch${on ? ' is-on' : ''}`}
         aria-checked={on} aria-labelledby="pf-glass-zones" aria-describedby="pf-glass-zones-help" onClick={() => onChange(!on)}>
