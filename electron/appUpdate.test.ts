@@ -24,29 +24,44 @@ function checkout(): string {
 }
 
 describe('sourceStamp', () => {
-  it('changes with the build inputs on disk, and with nothing else', async () => {
+  it('follows the build inputs committed on main, not files on disk or other branches', async () => {
     const root = checkout();
+    const git = (...args: string[]) => execFileSync('/usr/bin/git', args, { cwd: root, stdio: 'ignore' });
+    const commit = (msg: string) => git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', msg);
     const write = (file: string, text: string) => {
       fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
       fs.writeFileSync(path.join(root, file), text);
     };
+    git('branch', '-M', 'main');
     const first = await sourceStamp(root);
     expect(first).toMatch(/^[0-9a-f]{64}$/);
 
-    write('README.md', 'other');
-    write('web/src/App.test.ts', 'a test');
-    write('web/dist/index.js', 'built');
+    // Work in progress on disk, staged or not, is not on main yet.
+    write('web/src/App.tsx', 'two');
+    write('web/src/New.tsx', 'untracked');
+    expect(await sourceStamp(root)).toBe(first);
+    git('add', '.');
     expect(await sourceStamp(root)).toBe(first);
 
-    write('web/src/App.tsx', 'two');
+    // Committing to main is what makes an update ready.
+    commit('edit');
     const edited = await sourceStamp(root);
     expect(edited).not.toBe(first);
-    // Committing the edit changes nothing on disk.
-    execFileSync('/usr/bin/git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qam', 'edit'], { cwd: root });
+
+    // Commits that do not touch build inputs (docs, tests, ignored output) change nothing.
+    write('README.md', 'other');
+    write('web/src/App.test.ts', 'a test');
+    write('web/src/fixtures/x.json', '{}');
+    git('add', '.');
+    commit('docs and tests');
     expect(await sourceStamp(root)).toBe(edited);
 
-    write('web/src/New.tsx', 'untracked');
-    expect(await sourceStamp(root)).not.toBe(edited);
+    // A side branch's commits are not on main.
+    git('checkout', '-qb', 'side');
+    write('web/src/App.tsx', 'three');
+    git('add', '.');
+    commit('side');
+    expect(await sourceStamp(root)).toBe(edited);
   });
 
   it('is null outside a git checkout', async () => {

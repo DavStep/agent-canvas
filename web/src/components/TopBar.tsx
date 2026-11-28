@@ -58,7 +58,7 @@ export interface TopBarProps {
   now?: number;
   /** Whether the checkout this app is built from has changed (shared/appUpdate.ts). */
   update?: AppUpdateState;
-  /** "Update available": rebuilds, quits (busy sessions finish first), installs and reopens. */
+  /** "Update ready": rebuilds, quits (busy sessions finish first), installs and reopens. */
   onUpdate?(): void;
   /** While the update waits for busy sessions: install at once, interrupting them. */
   onInstallNow?(): void;
@@ -300,10 +300,10 @@ export function UpdateButton({ update, onUpdate, onInstallNow, onCancel }: {
   }
   const title = update.note ? `${update.note} Press to try again.`
     : update.failed ? `The last update did not finish (${UPDATE_LOG}). Press to try again.`
-    : 'Builds the new version from your checkout while you work, then installs it and reopens Agent canvas once busy sessions finish.';
+    : 'New work is on main that this app does not have yet. Builds it while you work, then installs it and reopens Agent canvas once busy sessions finish.';
   return (
     <button type="button" className={`update-app${update.failed ? ' is-failed' : ''}`} data-testid="update-app" onClick={onUpdate} title={title}>
-      <i aria-hidden="true" />{update.failed ? 'Retry update' : <>Update<span className="update-more"> available</span></>}
+      <i aria-hidden="true" />{update.failed ? 'Retry update' : 'Update ready'}
     </button>
   );
 }

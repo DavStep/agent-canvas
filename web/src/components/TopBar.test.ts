@@ -31,7 +31,8 @@ describe('UpdateButton', () => {
   it('shows only while there is something to update', () => {
     expect(html()).toBe('');
     expect(html({ status: 'current', failed: false })).toBe('');
-    expect(html({ status: 'available', failed: false })).toMatch(/Update<span[^>]*> available<\/span>/);
+    expect(html({ status: 'available', failed: false })).toMatch(/>Update ready</);
+    expect(html({ status: 'available', failed: false })).not.toContain('available');
   });
 
   it('cannot be pressed again while it builds, and offers a retry after a failed run', () => {

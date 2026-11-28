@@ -1,7 +1,8 @@
-// "Update available": an installed Agent canvas is built from a checkout of this repo
-// (npm run install-app / update-app). The build records a stamp of the checkout's build inputs and
-// where the checkout is (scripts/build-electron.ts); the installed app stamps the checkout again
-// every minute, and once the two differ the top bar offers the update. Pressing it runs
+// "Update ready": an installed Agent canvas is built from main in a checkout of this repo
+// (npm run install-app / update-app, which refuse uncommitted or unmerged work). The build records
+// a stamp of the build inputs committed on main and where the checkout is
+// (scripts/build-electron.ts); the installed app stamps main again every minute, and once the two
+// differ (new work is on main that the app does not have) the top bar offers the update. Pressing it runs
 // scripts/update-app.sh, which builds, then waits for the app's busy sessions, installs the new
 // copy and reopens it. Electron-free, so it is tested directly.
 //
@@ -12,8 +13,6 @@
 // quits as soon as nothing is busy, at once on Install now, and on Cancel answers "cancel".
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import { promisify } from 'node:util';
 import { NO_UPDATE, type AppUpdateState, type UpdateBusy, type UpdatePhase } from '../shared/appUpdate.ts';
 
@@ -26,40 +25,28 @@ export const BUILD_INPUTS = [
 ];
 const NOT_INPUTS = [':(exclude,glob)**/*.test.*', ':(exclude,glob)**/fixtures/**'];
 
-type Seen = { mtimeMs: number; size: number; hash: string };
+/** Tests and fixtures under the inputs: committing them offers no update. */
+const NOT_INPUT = /(^|\/)[^/]*\.test\.[^/]*$|(^|\/)fixtures\//;
 
 /**
- * A stamp of the checkout's build inputs as they are on disk (tracked and untracked files, not
- * ignored ones), so a commit or `git add` alone changes nothing. Null when `root` is not a git
- * checkout. `cache` keeps each file's hash by mtime and size, so a repeat stamp reads only the
- * files that changed.
+ * A stamp of the build inputs as committed on main (HEAD when there is no main), so work in
+ * progress on disk, staged or not, and commits on other branches change nothing: an update is
+ * ready only once new work is on main. Null when `root` is not a git checkout.
  */
-export async function sourceStamp(root: string, cache: Map<string, Seen> = new Map()): Promise<string | null> {
-  let listed: string;
-  try {
-    ({ stdout: listed } = await exec('/usr/bin/git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...BUILD_INPUTS, ...NOT_INPUTS], {
-      cwd: root, timeout: 30_000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' },
-    }));
-  } catch {
-    return null;
-  }
-  const files = [...new Set(listed.split('\0').filter(f => f !== ''))].sort();
-  const all = createHash('sha256');
-  for (const file of files) {
-    const full = path.join(root, file);
-    const st = await fs.stat(full).catch(() => null);
-    // A tracked file deleted on disk (ls-files still lists it) counts as gone.
-    if (!st?.isFile()) continue;
-    let seen = cache.get(file);
-    if (!seen || seen.mtimeMs !== st.mtimeMs || seen.size !== st.size) {
-      const data = await fs.readFile(full).catch(() => null);
-      if (data === null) continue;
-      seen = { mtimeMs: st.mtimeMs, size: st.size, hash: createHash('sha256').update(data).digest('hex') };
-      cache.set(file, seen);
+export async function sourceStamp(root: string): Promise<string | null> {
+  for (const ref of ['main', 'HEAD']) {
+    try {
+      const { stdout } = await exec('/usr/bin/git', ['ls-tree', '-r', '-z', ref, '--', ...BUILD_INPUTS], {
+        cwd: root, timeout: 30_000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' },
+      });
+      // Each entry is "<mode> <type> <object>\t<path>": the object id changes with the content.
+      const entries = stdout.split('\0').filter((e) => e !== '' && !NOT_INPUT.test(e.slice(e.indexOf('\t') + 1))).sort();
+      return createHash('sha256').update(entries.join('\n')).digest('hex');
+    } catch {
+      // No such ref (or not a checkout): try the next.
     }
-    all.update(`${file}\0${seen.hash}\n`);
   }
-  return all.digest('hex');
+  return null;
 }
 
 /** Build inputs with uncommitted changes (tracked or untracked, tests left out), or [] when clean

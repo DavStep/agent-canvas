@@ -131,10 +131,10 @@ export interface CanvasBridge {
   /** The permissions sheet's button: a test notification (macOS asks on the first one), or the
       permission's System Settings pane when macOS will not ask again. Answers the state after. */
   askPermission(kind: import('./permissions.ts').PermissionKind): Promise<import('./permissions.ts').PermissionsView>;
-  /** The top bar's "Update available" (shared/appUpdate.ts): the current state, then each change. */
+  /** The top bar's "Update ready" (shared/appUpdate.ts): the current state, then each change. */
   onAppUpdate(cb: (s: import('./appUpdate.ts').AppUpdateState) => void): () => void;
   /** The button: rebuilds, quits (busy sessions finish first), installs and reopens the app. */
-  /** "Update available": starts the update; while it waits for busy sessions, `install-now`
+  /** "Update ready": starts the update; while it waits for busy sessions, `install-now`
       quits at once (interrupting them) and `cancel` stops it. */
   updateApp(action?: 'start' | 'install-now' | 'cancel'): Promise<void>;
 }

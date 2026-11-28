@@ -1,7 +1,7 @@
 // `node --import tsx scripts/build-electron.ts`: bundles the main process (ESM) and the preload
 // (CommonJS, as sandboxed preloads must be) into dist-electron/, and on macOS the voice call's
 // on-device listener (electron/voice/listen.swift) into dist-electron/voice/listen. The main
-// process gets a stamp of the checkout it was built from, for the top bar's "Update available"
+// process gets a stamp of main in the checkout it was built from, for the top bar's "Update ready"
 // (electron/appUpdate.ts).
 import { execFile } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';

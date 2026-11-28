@@ -3300,7 +3300,7 @@ test('top bar: an update builds, then says what it waits for, with Install now a
   try {
     const page = await app.firstWindow();
     const update = page.getByTestId('update-app');
-    await expect(update).toHaveText('Update available');
+    await expect(update).toHaveText('Update ready');
     await expect(update).toHaveAccessibleName(/^Update/);
     await settled(page);
     await page.locator('.topbar').screenshot({ path: 'e2e/shots/update-available.png' });
@@ -3326,7 +3326,7 @@ test('top bar: an update builds, then says what it waits for, with Install now a
     await page.screenshot({ path: 'e2e/shots/update-waiting.png' });
     // Cancel: nothing installs, and the pill offers the update again, saying why.
     await panel.getByTestId('update-cancel').click();
-    await expect(update).toHaveText('Update available');
+    await expect(update).toHaveText('Update ready');
     await expect(update).toHaveAttribute('title', /Update cancelled\./);
     // Install now quits at once (here: the pretend run goes on to install).
     await update.click();

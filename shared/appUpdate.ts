@@ -1,6 +1,6 @@
-// The top bar's "Update available": the installed app was built from a checkout of this repo, and
-// that checkout has changed since (electron/appUpdate.ts). Pressing it rebuilds, installs and
-// reopens the app (scripts/update-app.sh).
+// The top bar's "Update ready": the installed app was built from main in a checkout of this repo,
+// and main has new commits since (electron/appUpdate.ts); uncommitted work does not count.
+// Pressing it rebuilds, installs and reopens the app (scripts/update-app.sh).
 
 /** Where a running update is (scripts/update-app.sh): building the new copy, waiting for busy
     sessions to finish before the app quits, or installing it. */
@@ -12,7 +12,8 @@ export interface UpdateBusy {
   reason: 'turn' | 'approval' | 'question';
 }
 
-/** `current`: nothing to update (or not an installed build). `available`: the checkout changed.
+/** `current`: nothing to update (or not an installed build). `available` (shown as "Update
+    ready"): main has build inputs the app lacks.
     `updating`: an update runs (`phase`); while it waits it names the sessions it waits for
     (`busy`), and the app quits itself once they are idle, or at once on Install now. `failed`: the
     last update stopped before installing (`note` says why: a failed build, sessions busy too long,

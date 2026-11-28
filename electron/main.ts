@@ -319,16 +319,16 @@ function testNotification(): Promise<void> {
   });
 }
 
-// "Update available" (electron/appUpdate.ts): an installed copy built from a checkout offers to
-// rebuild itself once that checkout changes. Dev runs and the demo never do; the demo shows the
-// button with AGENT_CANVAS_DEMO_UPDATE=1 (the e2e test's), and pressing it there runs nothing.
+// "Update ready" (electron/appUpdate.ts): an installed copy built from a checkout offers to
+// rebuild itself once main in that checkout has new commits it lacks. Dev runs and the demo
+// never do; the demo shows the button with AGENT_CANVAS_DEMO_UPDATE=1 (the e2e test's), and
+// pressing it there runs nothing.
 declare const __AC_BUILD__: { root: string; stamp: string | null } | undefined;
 const buildInfo = typeof __AC_BUILD__ === 'undefined' ? null : __AC_BUILD__;
 const demoUpdate = demo !== null && process.env.AGENT_CANVAS_DEMO_UPDATE === '1';
 const updateScript = buildInfo ? path.join(buildInfo.root, 'scripts', 'update-app.sh') : null;
 /** The log update-app.sh writes when run by hand, so both runs read in one place. */
 const UPDATE_LOG = path.join(os.homedir(), 'Library', 'Logs', 'agent-canvas-update.log');
-const stampCache = new Map<string, { mtimeMs: number; size: number; hash: string }>();
 /** Runs update-app.sh in its own session, so it outlives this app when it quits it. */
 function launchUpdate(): UpdateLaunch {
   const log = openSync(UPDATE_LOG, 'a');
@@ -360,7 +360,7 @@ const demoNow = (phase: UpdateRun['phase']): UpdateRun => ({ phase, pid: process
 const appUpdate = new UpdateWatch({
   built: demoUpdate ? 'demo-build'
     : app.isPackaged && demo === null && buildInfo?.stamp && updateScript && existsSync(updateScript) ? buildInfo.stamp : null,
-  stamp: () => (demoUpdate ? Promise.resolve('demo-checkout') : sourceStamp(buildInfo!.root, stampCache)),
+  stamp: () => (demoUpdate ? Promise.resolve('demo-checkout') : sourceStamp(buildInfo!.root)),
   uncommitted: () => (demoUpdate ? Promise.resolve([]) : uncommittedInputs(buildInfo!.root)),
   launch: demoUpdate ? () => {
     demoRun = demoNow('building');
