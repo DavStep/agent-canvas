@@ -11,4 +11,6 @@ export interface RunsApi {
   apply(op: RunOp, by: RunBy): QueuedRun | null;
   /** A planned session, a handoff, or a prompt for a session; throws a RunError. */
   queue(draft: RunDraft): QueuedRun;
+  /** The messages queued for a busy chat and not sent yet, next first (QueuedRun.message). */
+  messages(id: string): QueuedRun[];
 }

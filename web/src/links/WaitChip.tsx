@@ -6,7 +6,8 @@ const short = (text: string, max = 600): string => (text.length > max ? `${text.
 
 export function WaitChip({ wait }: { wait: CardWait }) {
   return (
-    <span className={`chip link-wait is-${wait.status}`} title={`${wait.reason}\n\nQueued prompt:\n${short(wait.prompt)}`}>
+    <span className={`chip link-wait is-${wait.status}${wait.kind === 'message' ? ' is-message' : ''}`}
+      title={`${wait.reason}\n\n${wait.kind === 'message' ? (wait.count && wait.count > 1 ? `Next of ${wait.count} queued messages` : 'Queued message') : 'Queued prompt'}:\n${short(wait.prompt)}`}>
       <QueueIcon /><span>{wait.reason}</span>
     </span>
   );

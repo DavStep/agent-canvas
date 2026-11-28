@@ -49,6 +49,10 @@ export interface QueuedRun {
   /** The session it was sent to or started (for 'new' and 'handoff', the one created or used). */
   startedId?: string;
   error?: string;
+  /** A message for a chat that was busy (continue_chat or send_to_session with `when`): several
+      may wait for one chat, each sent as its own turn in order once the chat is free; the
+      project's max running never holds one back. Always a session target with nothing in `after`. */
+  message?: true;
 }
 
 /** How one upstream stands, for its connector line. */
@@ -80,6 +84,9 @@ export interface RunView {
   startedAt?: number;
   startedId?: string;
   error?: string;
+  /** A queued message for a busy chat (QueuedRun.message), and its place in that chat's queue (1 = next). */
+  message?: true;
+  position?: number;
 }
 
 /** The page's (and the tools') changes to the queue; main checks each (parseRunOp). */

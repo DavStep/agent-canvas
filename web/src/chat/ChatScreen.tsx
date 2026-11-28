@@ -32,6 +32,8 @@ import { Rail } from './Rail.tsx';
 import { ResizeHandle } from './ResizeHandle.tsx';
 import { Thread } from './Thread.tsx';
 import { chatBlocks, useChat } from './useChat.ts';
+import { QueuedMessages } from './QueuedMessages.tsx';
+import type { RunView } from '../../../shared/runs.ts';
 import { modelLabel } from '../../../shared/modelLabel.ts';
 
 export const PLUGIN_NOTE = "Desktop-app plugins aren't loaded here";
@@ -181,10 +183,12 @@ export interface ChatScreenProps {
   closing?: boolean;
   /** A text for the composer (an open thread dropped on this chat); a new object fills again. */
   fill?: { text: string; append?: boolean } | null;
+  /** Messages an agent queued for this chat while it was busy, next first (QueuedMessages). */
+  queued?: RunView[];
 }
 
 export function ChatScreen({
-  sessionId, agent, projectIds, preview, focusHeading, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill,
+  sessionId, agent, projectIds, preview, focusHeading, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued,
 }: ChatScreenProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -411,6 +415,7 @@ export function ChatScreen({
               </div>
             )}
             {blocks.warning !== null && <div className="cs-banner is-warning" role="status"><span>{blocks.warning}</span></div>}
+            {queued && queued.length > 0 && <QueuedMessages runs={queued} />}
             <Composer
               key={sessionId}
               provider={provider}

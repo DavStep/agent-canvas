@@ -121,3 +121,89 @@ describe('project orchestration', () => {
     expect(events.at(-1)).toBe('second');
   });
 });
+
+describe('project orchestration: stopping and messaging busy workers', async () => {
+  const { RunStore } = await import('../runs/store.ts');
+  const { evaluate } = await import('../runs/evaluate.ts');
+  type Deps = import('./chatControl.ts').ChatControlDeps;
+
+  async function withControl() {
+    const roots = ['/work/a'];
+    let cards = [
+      session({ id: 'idle', cwd: roots[0]! }),
+      session({ id: 'busy', cwd: roots[0]!, state: 'working', activity: 'Editing auth.ts' }),
+      session({ id: 'asking', cwd: roots[0]!, state: 'needs_you', need: 'question' }),
+      session({ id: 'foreign', cwd: roots[0]!, state: 'working', owner: 'elsewhere' }),
+      session({ id: 'other', cwd: '/different/a', state: 'working' }),
+    ];
+    const runStore = await RunStore.load(null);
+    const runs = {
+      views: () => evaluate({ runs: runStore.runs(), sessions: cards, maxRunning: {}, now: Date.now() }).views,
+      maxRunning: () => runStore.maxRunning(), apply: runStore.apply.bind(runStore), queue: runStore.queue.bind(runStore), messages: (id: string) => runStore.messagesFor(id),
+    };
+    const sent: [string, string][] = [];
+    const notes: [string, string][] = [];
+    const control: Deps = {
+      session: id => cards.find(c => c.id === id),
+      turn: async id => ({ runsHere: cards.find(c => c.id === id)?.owner !== 'elsewhere', steers: true }),
+      interrupt: async id => { cards = cards.map(c => (c.id === id ? { ...c, state: 'idle', activity: null } : c)); },
+      send: async (id, text) => { sent.push([id, text]); },
+      note: (id, text) => { notes.push([id, text]); },
+      attachments: (paths: string[]) => store.keep(paths),
+      runs,
+      settled: async id => cards.find(c => c.id === id),
+    };
+    const actions = {
+      folders: async () => roots, sessions: () => cards, isOrchestrator: () => false,
+      options: vi.fn(), create: vi.fn(), send: vi.fn(), rename: vi.fn(), delegated: vi.fn(),
+      attachments: (paths: string[]) => store.keep(paths), runs, control,
+    };
+    const profile = projectProfile({ connection: 'claude-api', folder: roots[0]! }, actions);
+    const call = (name: string, args = {}) => profile.tools.find(t => t.name === name)!.handler({} as CanvasApi, args);
+    return { profile, call, sent, notes, runStore, cards: () => cards };
+  }
+
+  it('stop_chat and continue_chat ask the owner as create_chat does; cancel_queued does not', async () => {
+    const { profile } = await withControl();
+    const safe = Object.fromEntries(profile.tools.map(t => [t.name, t.safe]));
+    expect(safe).toMatchObject({ create_chat: false, continue_chat: false, stop_chat: false, cancel_queued: true });
+  });
+
+  it('stop_chat stops a worker as Stop does, with the reason as a note; idle is a no-op; another app\'s is refused', async () => {
+    const { call, notes, cards } = await withControl();
+    const r = await call('stop_chat', { id: 'busy', reason: 'Collides with Fix login' });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain('it is now idle');
+    expect(JSON.parse(r.text.split('\n')[1]!)).toMatchObject({ stopped: true, state: 'idle', inFlight: { activity: 'Editing auth.ts' } });
+    expect(cards().find(c => c.id === 'busy')).toMatchObject({ state: 'idle' });
+    expect(notes).toEqual([['busy', 'Stopped by the project orchestrator: Collides with Fix login']]);
+    expect((await call('stop_chat', { id: 'idle' })).text).toContain('nothing was stopped');
+    expect(await call('stop_chat', { id: 'foreign' })).toMatchObject({ isError: true, text: expect.stringContaining('another app') });
+    expect((await call('stop_chat', { id: 'other' })).isError).toBe(true);
+  });
+
+  it('continue_chat queues for a busy worker, steers with when "now", queues behind an owner\'s question, and project_chats shows it', async () => {
+    const { call, sent, runStore } = await withControl();
+    expect((await call('continue_chat', { id: 'busy', prompt: 'Rebase on main first' })).text).toContain('position 1');
+    expect((await call('continue_chat', { id: 'busy', prompt: 'Use the v2 API', when: 'now' })).text).toContain('Not sent now: messages are queued ahead');
+    expect((await call('continue_chat', { id: 'asking', prompt: 'Go on', when: 'now' })).text).toContain('waiting for its owner (a question)');
+    expect((await call('continue_chat', { id: 'busy', prompt: 'x', when: 'idle' })).isError).toBe(true);
+    expect((await call('continue_chat', { id: 'idle', prompt: 'Add a test' })).text).toBe(`Sent to "${session({ id: 'idle' }).name}" (idle).`);
+    expect(sent).toEqual([['idle', 'Add a test']]);
+    const chats = JSON.parse((await call('project_chats')).text) as { id: string; queued?: { count: number; next: string } }[];
+    expect(chats.find(c => c.id === 'busy')?.queued).toMatchObject({ count: 2, next: 'Rebase on main first' });
+    expect(chats.find(c => c.id === 'asking')?.queued).toMatchObject({ count: 1 });
+    const [first] = runStore.messagesFor('busy');
+    expect((await call('cancel_queued', { run: first!.id })).text).toContain('Cancelled');
+    const [rest] = runStore.messagesFor('busy');
+    expect((await call('cancel_queued', { id: 'busy' })).text).toBe(`Cancelled the queued message ${rest!.id}.`);
+    expect(runStore.messagesFor('busy')).toEqual([]);
+  });
+
+  it('tells the orchestrator when it may stop a chat, to say which and why, and that the work stays uncommitted', () => {
+    const { prompt } = projectProfile({ connection: 'claude-api', folder: '/work/a' }, {} as never);
+    expect(prompt).toMatch(/Stop a worker \(stop_chat\) only when two chats collide .* or the owner asked/);
+    expect(prompt).toMatch(/Say which chat you stopped and why/);
+    expect(prompt).toMatch(/stays on disk, uncommitted/);
+  });
+});

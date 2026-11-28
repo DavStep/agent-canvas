@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { AgentThread, Layout, LayoutOp, SessionView, ZoneLayout } from '../../shared/types.ts';
 import { isPlanId, runOfPlan } from '../../shared/runs.ts';
-import { plannedCards } from './links/links.ts';
+import { plannedCards, queuedFor } from './links/links.ts';
 import { PlannedChat } from './links/PlannedChat.tsx';
 import type { SearchHits } from './components/JumpBox.tsx';
 import type { ImageRef } from '../../shared/chat.ts';
@@ -832,6 +832,7 @@ export function App() {
         <ChatScreen
           sessionId={chatId}
           fill={openThreads.fill?.sessionId === chatId ? openThreads.fill : null}
+          queued={queuedFor(snapshot.runs, chatId)}
           projectIds={projectIds}
           preview={{
             slot: setPreviewSlot, pinned, chosen: previewOpen.has(chatId),

@@ -88,3 +88,20 @@
 .lk-check { margin-top: 10px; font-size: 12px; line-height: 16px; color: var(--nav-ink); }
 .lk input[type="checkbox"], .lk input[type="radio"] { accent-color: var(--highlight); }
 .lk-error { margin-top: 10px; font-size: 12px; line-height: 16px; color: var(--pill-negative); white-space: normal; }
+
+/* ---------- messages queued for a busy chat ---------- */
+/* On the card: a chip like a wait's, without the dashed "waiting" border (the chat is working). */
+.chip.link-wait.is-message { color: var(--nav-ink); }
+/* In the chat, above the composer: one row per message, next first, each cancellable. */
+.cs-queued { flex: none; width: calc(100% - 64px); max-width: 680px; margin: 0 auto 8px; padding: 4px; border: 1px solid var(--card-border); border-radius: 10px; }
+.cs-queued ol { margin: 0; padding: 0; list-style: none; }
+.cs-queued-row { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 4px 0 8px; border-radius: 6px; font-size: 12px; line-height: 16px; color: var(--nav-ink); }
+.cs-queued-row:hover { background: var(--row-hover); }
+.cs-queued-row .i { color: var(--muted); }
+.cs-queued-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-queued-when { flex: none; font: 400 11px/16px var(--font-mono); color: var(--muted); }
+.cs-queued-row.is-sending .cs-queued-text { color: var(--muted); }
+.cs-queued-x { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); }
+.cs-queued-x:hover { background: var(--accent); color: var(--foreground); }
+.cs-queued-x:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.thread-col .cs-queued { width: 100%; max-width: none; }

@@ -62,10 +62,11 @@ describe('the canvas tools: which ask', () => {
       'mcp__canvas__canvas_overview', 'mcp__canvas__read_session', 'mcp__canvas__find_folders', 'mcp__canvas__create_zone',
       'mcp__canvas__add_folder_zone', 'mcp__canvas__rename_zone', 'mcp__canvas__hide_zone', 'mcp__canvas__show_zone', 'mcp__canvas__move_session',
       'mcp__canvas__open_session', 'mcp__canvas__add_image', 'mcp__canvas__get_usage_summary',
-      'mcp__canvas__unlink_sessions', 'mcp__canvas__set_max_running', 'mcp__canvas__list_open_threads',
+      'mcp__canvas__unlink_sessions', 'mcp__canvas__set_max_running', 'mcp__canvas__cancel_queued', 'mcp__canvas__list_open_threads',
       'mcp__canvas__list_notes', 'mcp__canvas__create_note', 'mcp__canvas__update_note',
     ]);
-    expect(ASKING_TOOLS).toEqual(['delete_zone', 'start_task', 'remove_image', 'link_sessions', 'dismiss_open_thread', 'delete_note']);
+    // Stopping a session and messaging one are disruptive: the owner is asked first.
+    expect(ASKING_TOOLS).toEqual(['delete_zone', 'start_task', 'remove_image', 'link_sessions', 'stop_session', 'send_to_session', 'dismiss_open_thread', 'delete_note']);
     expect(CANVAS_TOOLS.filter((t) => t.readOnly).map((t) => t.name)).toEqual(['canvas_overview', 'read_session', 'find_folders', 'get_usage_summary', 'list_open_threads', 'list_notes']);
   });
 

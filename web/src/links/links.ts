@@ -5,21 +5,50 @@ import { isPlanId, type RunView } from '../../../shared/runs.ts';
 import type { SessionView } from '../../../shared/types.ts';
 import { projectDraftId } from '../agent/agent.ts';
 
-/** What a waiting card shows: its reason ("Waiting for Fix login"), the queued prompt on hover. */
+/** What a waiting card shows: its reason ("Waiting for Fix login"), the queued prompt on hover.
+    `message`: messages queued for a busy chat ("Queued from orchestrator · …"), not a wait on others. */
 export interface CardWait {
   runId: string;
+  kind: 'wait' | 'message';
   status: RunView['status'];
   reason: string;
   prompt: string;
   blocked: boolean;
+  /** Messages: how many are queued, and their run ids, next first. */
+  count?: number;
+  runIds?: string[];
 }
 
-/** The cards that wait, by card id. Sent runs are not waits any more. */
+const FROM: Record<RunView['by'], string> = { orchestrator: 'Queued from orchestrator', agent: 'Queued from canvas agent', owner: 'Queued by you' };
+
+/** A queued message's line: who queued it and its first line. */
+export function queuedLine(run: RunView): string {
+  const line = run.prompt.split('\n').map((l) => l.trim()).find((l) => l !== '') ?? '';
+  return `${FROM[run.by]} · ${line.length > 80 ? `${line.slice(0, 79)}…` : line}`;
+}
+
+/** A chat's messages queued and not sent yet, next first. */
+export function queuedFor(runs: readonly RunView[] | undefined, id: string): RunView[] {
+  return (runs ?? []).filter((r) => r.message && r.node === id && r.status !== 'started').sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+}
+
+/** The cards that wait, by card id. Sent runs are not waits any more. A card that waits on others
+    shows that; one with only messages queued shows the next message and how many there are. */
 export function cardWaits(runs: readonly RunView[] | undefined): Map<string, CardWait> {
   const out = new Map<string, CardWait>();
   for (const r of runs ?? []) {
-    if (r.status === 'started' || r.node === null) continue;
-    out.set(r.node, { runId: r.id, status: r.status, reason: r.reason, prompt: r.prompt, blocked: r.status === 'blocked' });
+    if (r.status === 'started' || r.node === null || r.message) continue;
+    out.set(r.node, { runId: r.id, kind: 'wait', status: r.status, reason: r.reason, prompt: r.prompt, blocked: r.status === 'blocked' });
+  }
+  for (const r of runs ?? []) {
+    if (!r.message || r.status === 'started' || r.node === null || out.has(r.node)) continue;
+    const list = queuedFor(runs, r.node);
+    const next = list[0]!;
+    const more = list.length > 1 ? ` (+${list.length - 1})` : '';
+    out.set(r.node, {
+      runId: next.id, kind: 'message', status: next.status, reason: `${queuedLine(next)}${more}`, prompt: next.prompt,
+      blocked: next.status === 'blocked', count: list.length, runIds: list.map((m) => m.id),
+    });
   }
   return out;
 }
