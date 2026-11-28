@@ -19,10 +19,12 @@
 .agent-orb.is-working::after, .agent-orb.is-needs::after, .agent-orb.is-done::after { opacity: 1; }
 /* ---------- the canvas button ---------- */
 /* The most used tool, so it sits on the canvas, not in the bar: in the workspace's bottom-left
-   corner, the pixel globe alone, floating on the dots. The button is a round 72px hit area around the 64px globe
+   corner, the pixel globe alone, floating on the dots. Its globe lines up with the Log button above
+   (34px in), far enough in that the globe's rings, which reach about 61px either side of its
+   centre, are not cut off by the workspace's edge. The button is a round 72px hit area around the 64px globe
    with the focus ring, but it has no fill, edge or shadow in any state: the badge and the orb's
    ring carry the state. Hover brightens the globe a little. */
-.agent-btn { left: 12px; bottom: 12px; width: 72px; height: 72px; border-color: transparent; background: transparent; box-shadow: none;
+.agent-btn { left: 30px; bottom: 12px; width: 72px; height: 72px; border-color: transparent; background: transparent; box-shadow: none;
   transition: transform 160ms var(--ease-out); }
 .agent-btn:hover, .agent-btn.is-open, .agent-btn.is-needs, .agent-btn.is-done, .agent-btn.is-calling { border-color: transparent; background: transparent; }
 .agent-btn .agent-orb { filter: drop-shadow(0 1px 2px var(--orb-shade)); }

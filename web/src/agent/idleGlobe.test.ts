@@ -1,7 +1,7 @@
 // The idle globe's arithmetic: its pixel grid stays on whole device pixels, the far side is never
 // drawn, the rim is dimmer than the middle, the land moves as it turns, and the frame cap.
 import { describe, expect, it } from 'vitest';
-import { cellLevel, cssSeconds, frameDue, globeCells, landAt, LEVELS, pointLevel, RING_SPAN, ringCells, ringGrid, sphereAt, turnRate, valueNoise } from './idleGlobe.ts';
+import { cellLevel, cssSeconds, frameDue, globeCells, landAt, LEVELS, pointLevel, bandsFor, orbitAngle, RING_ORBIT_SECONDS, RING_SPAN, ringCells, ringGrid, ringValue, sphereAt, turnRate, valueNoise } from './idleGlobe.ts';
 
 describe('globeCells', () => {
   it('keeps every square on whole device pixels, centred, at any pixel ratio', () => {
@@ -172,7 +172,7 @@ describe('cellLevel reads as a ball', () => {
   });
 });
 
-describe('the ring (ringCells, pointLevel, ringGrid)', () => {
+describe('the rings (ringCells, ringValue, pointLevel, ringGrid)', () => {
   const at = (planet: number, ratio: number) => {
     const device = Math.round(planet * RING_SPAN);
     const g = ringGrid(device, ratio);
@@ -183,60 +183,78 @@ describe('the ring (ringCells, pointLevel, ringGrid)', () => {
       const row = Math.floor(key / g.cells), col = key % g.cells;
       return { row, col, x: ((col - centre) * g.pitch) / (g.planet / 2), y: ((centre - row) * g.pitch) / (g.planet / 2) };
     };
-    return { g, cells, where };
+    const all = [...cells].map(([k, v]) => ({ ...where(k), ...v }));
+    return { g, cells, all };
   };
 
-  it('is a fine dotted line: one dot thick, two lines on larger globes and one on small ones', () => {
-    for (const [planet, ratio, lines] of [[64, 2, 2], [128, 2, 2], [28, 2, 1]] as const) {
-      const { g, cells, where } = at(planet * ratio, ratio);
-      expect(cells.size).toBeGreaterThan(20);
-      // Straight down the middle, below the ball's centre, each line is a dot or two (where the
-      // line runs across a cell boundary), never a band.
-      const column = [...cells].filter(([, v]) => !v.shadow).map(([k]) => where(k)).filter((c) => c.col === Math.round((g.cells - 1) / 2) && c.y < 0);
-      expect(column.length).toBeGreaterThanOrEqual(1);
-      expect(column.length).toBeLessThanOrEqual(lines * 2);
-      // Out at the ends, beside the ball: dots on every line.
-      const ends = [...cells.keys()].map(where).filter((c) => Math.abs(c.x) > 1.3);
-      expect(ends.length).toBeGreaterThan(0);
+  it('fill a few bands of dots with a Cassini gap between, at the button\'s size and large', () => {
+    for (const [planet, ratio] of [[64 * 2, 2], [264 * 2, 2]] as const) {
+      const { all, g } = at(planet, ratio);
+      expect(all.length).toBeGreaterThan(60);
+      for (const c of all) { expect(c.cover).toBeGreaterThan(0); expect(c.cover).toBeLessThanOrEqual(1); }
+      expect(new Set(all.map((c) => c.band)).size).toBe(bandsFor(g.planet / g.pitch).length);
+      // Out along the long axis (up to the right): band, gap, band.
+      const dir = [Math.cos(0.44), Math.sin(0.44)];
+      const onAxis = (d: number) => all.some((c) => Math.hypot(c.x - dir[0]! * d, c.y - dir[1]! * d) < g.pitch / (g.planet / 2) * 0.6);
+      const steps = Array.from({ length: 60 }, (_, k) => 1.2 + k * 0.02).map(onAxis);
+      const first = steps.indexOf(true);
+      const gap = steps.indexOf(false, first);
+      expect(first).toBeGreaterThanOrEqual(0);
+      expect(gap).toBeGreaterThan(first);
+      expect(steps.indexOf(true, gap)).toBeGreaterThan(gap);
     }
+    // The small globe gets fewer bands.
+    expect(bandsFor(32).length).toBeLessThan(bandsFor(36).length);
   });
 
-  it('crosses in front of the ball on its near half, and is hidden behind it on its far half', () => {
-    const { cells, where } = at(128, 2);
-    const overBall = [...cells.entries()].map(([k, v]) => ({ ...where(k), ...v })).filter((c) => !c.shadow && Math.hypot(c.x, c.y) < 0.8);
+  it('cross in front of the ball on their near half; behind it, only beside it', () => {
+    const { all } = at(264 * 2, 2);
+    const overBall = all.filter((c) => Math.hypot(c.x, c.y) < 0.8);
     expect(overBall.length).toBeGreaterThan(0);
-    // Over the ball only the near half shows, and only below the middle.
-    for (const c of overBall) { expect(c.near).toBe(true); expect(c.y).toBeLessThan(0); }
-    // The near half's dot is drawn over the ball; elsewhere the ball shows as it was.
+    for (const c of overBall) expect(c.near).toBe(true);
     const front = overBall[0]!;
-    const drawn = pointLevel(front.x, front.y, 1, 1, 0, { near: true, light: 0.8 });
+    const drawn = pointLevel(front.x, front.y, 1, 1, 0, { cell: front, value: 0.7 });
     expect(drawn.ring).toBe(true);
     expect(drawn.size).toBeLessThan(1);
     expect(pointLevel(front.x, front.y, 1, 1, 0, null).ring).toBe(false);
-    // Just beside the near half, the ball is in its shadow: darker, and no dot of the ring.
-    const shade = [...cells.entries()].map(([k, v]) => ({ ...where(k), ...v })).find((c) => c.shadow && Math.hypot(c.x, c.y) < 0.8)!;
-    expect(shade).toBeDefined();
-    const lit = pointLevel(-0.3, -0.55, 1, 1, 0, null);
-    const shaded = pointLevel(-0.3, -0.55, 1, 1, 0, { near: true, light: 0, shadow: true });
-    expect(shaded.ring).toBe(false);
-    expect(shaded.level).toBeLessThan(lit.level);
-    // A far-half dot never covers the ball.
-    expect(pointLevel(0, 0.3, 1, 1, 0, { near: false, light: 0.8 }).ring).toBe(false);
-    // Beside the ball, a far-half dot shows; without one, nothing does.
-    expect(pointLevel(1.5, 0.1, 1, 1, 0, { near: false, light: 0.3 }).level).toBeGreaterThan(0);
-    expect(pointLevel(1.5, 0, 1, 1, 0, null).level).toBe(0);
+    // A far-half dot never covers the ball; beside it, it shows.
+    const farCell = { ...front, near: false };
+    expect(pointLevel(0, 0.3, 1, 1, 0, { cell: farCell, value: 0.7 }).ring).toBe(false);
+    expect(pointLevel(1.7, 0.6, 1, 1, 0, { cell: farCell, value: 0.4 }).ring).toBe(true);
+    expect(pointLevel(1.7, 0.6, 1, 1, 0, null).level).toBe(0);
   });
 
-  it('brightens with the voice (ringGain), and its near half is brighter than its far half', () => {
-    expect(pointLevel(1.5, 0, 1, 1, 0, { near: false, light: 0.5 }, true, 1.7).level)
-      .toBeGreaterThan(pointLevel(1.5, 0, 1, 1, 0, { near: false, light: 0.5 }, true, 1).level);
-    const { cells, where } = at(128, 2);
-    const all = [...cells.entries()].filter(([, v]) => !v.shadow).map(([k, v]) => ({ ...where(k), ...v }));
-    const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-    expect(mean(all.filter((c) => c.near).map((c) => c.light))).toBeGreaterThan(mean(all.filter((c) => !c.near).map((c) => c.light)));
+  it('darken the ball where their shadow falls', () => {
+    // Somewhere on the lit face the shadow lies; there the ball shows darker.
+    let darker = false;
+    for (let y = -0.8; y <= 0.8 && !darker; y += 0.05) {
+      for (let x = -0.8; x <= 0.8 && !darker; x += 0.05) {
+        const plain = pointLevel(x, y, 1, 1, 0, null, true, null);
+        const shaded = pointLevel(x, y, 1, 1, 0, null, true, bandsFor(36));
+        if (plain.level >= 3 && shaded.level < plain.level) darker = true;
+      }
+    }
+    expect(darker).toBe(true);
   });
 
-  it('keeps the ball\'s pixels as they were, the canvas wider to hold the ring', () => {
+  it('drift: their particles orbit, inner ones faster, and a few twinkle; held still, they hold still', () => {
+    const { all } = at(264 * 2, 2);
+    const cell = all.find((c) => c.near && c.cover === 1)!;
+    expect(cell).toBeDefined();
+    const values = [0, 2, 4, 6].map((t) => ringValue(cell, t, 0.5));
+    expect(new Set(values.map((v) => v.toFixed(4))).size).toBeGreaterThan(1);
+    // Reduced motion holds the time still: the same value every frame.
+    expect(ringValue(cell, 0, 0.5)).toBe(ringValue(cell, 0, 0.5));
+    expect(orbitAngle(1.4, 10)).toBeGreaterThan(orbitAngle(2, 10));
+    expect(orbitAngle(1.6, RING_ORBIT_SECONDS)).toBeCloseTo(Math.PI * 2);
+    // A twinkling cell is brighter at its peak than a steady one; most cells never twinkle.
+    const peak = Math.max(...Array.from({ length: 400 }, (_, k) => ringValue(cell, k * 0.05, 0.01) / ringValue(cell, k * 0.05, 0.9)));
+    expect(peak).toBeGreaterThan(1.5);
+    // The voice brightens them.
+    expect(ringValue(cell, 1, 0.5, 1.7)).toBeGreaterThan(ringValue(cell, 1, 0.5, 1));
+  });
+
+  it('keeps the ball\'s pixels as they were, the canvas wider to hold the rings', () => {
     for (const ratio of [1, 2, 3]) {
       const planet = 64 * ratio;
       const g = ringGrid(Math.round(planet * RING_SPAN), ratio);
@@ -245,5 +263,8 @@ describe('the ring (ringCells, pointLevel, ringGrid)', () => {
       expect(g.planet).toBeCloseTo(planet, -1);
       for (const n of [g.cells, g.pitch, g.dot, g.offset]) expect(Number.isInteger(n)).toBe(true);
     }
+    // Every ring cell fits on the canvas, so none is cut off.
+    const { all, g } = at(64 * 2, 2);
+    for (const c of all) { expect(c.row).toBeGreaterThan(0); expect(c.col).toBeGreaterThan(0); expect(c.row).toBeLessThan(g.cells - 1); expect(c.col).toBeLessThan(g.cells - 1); }
   });
 });

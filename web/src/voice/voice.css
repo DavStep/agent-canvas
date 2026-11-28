@@ -29,8 +29,9 @@
 /* The globe and its caption, centred together; the caption's height is fixed so words arriving never move the globe. */
 .call-mid { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; }
 .call-disc { width: var(--call-disc); height: var(--call-disc); flex: none; display: grid; place-items: center; }
-/* The bottom-left globe, scaled up: its canvas reaches past this box for the ring (IdleGlobe.tsx). */
-.call-globe { position: relative; }
+/* The bottom-left globe, scaled up: its canvas reaches past this box for the rings (IdleGlobe.tsx),
+   which lean across it and reach about a sixth of the box above and below, so it keeps that room. */
+.call-globe { position: relative; margin-block: calc(var(--call-disc) * 0.18); }
 .call-layer { --call-disc: 160px; }
 .call-layer.is-full { --call-disc: 264px; }
 .call-letters { width: 100%; height: 320px; flex: none; cursor: grab; touch-action: none; }

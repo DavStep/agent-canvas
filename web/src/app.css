@@ -208,7 +208,10 @@
   border-right: 1px solid var(--border); font-size: 13px; font-weight: 600; }
 .brief h2 span { padding: 1px 5px; border-radius: 4px; color: var(--orb-warning);
   background: color-mix(in oklch, var(--orb-warning) 10%, transparent); font: 500 11px/16px var(--font-mono); }
+/* The strip's globe: its ball is drawn 22px across inside the 28px box, so its rings, which reach
+   about 21px from its centre, stay within the heading's padding and gap and the strip keeps its width. */
 .orb { flex: none; position: relative; display: block; width: 28px; height: 28px; }
+.orb-planet { position: absolute; inset: 3px; }
 .orb .spark { position: absolute; top: 1px; right: 1px; width: 6px; height: 6px; border-radius: 50%;
   background: var(--orb-warning); box-shadow: 0 0 0 1.5px var(--surface); }
 .brief-requests { flex: 1; display: flex; min-width: 0; gap: 4px; margin-left: 4px; }
@@ -480,7 +483,10 @@
 .zone-earlier.is-open .zone-earlier-toggle svg.i { rotate: 90deg; }
 .zone-earlier-cards { padding-top: 8px; }
 
-.canvas-corner-button { position: absolute; left: 16px; z-index: 30; display: grid; place-items: center; width: 48px; height: 48px;
+/* 34px in from the workspace's left edge: the globe button's globe lines up with the Log button
+   above it, and that leaves room for the globe's rings, which reach about 61px either side of
+   its centre. */
+.canvas-corner-button { position: absolute; left: 34px; z-index: 30; display: grid; place-items: center; width: 48px; height: 48px;
   padding: 0; border: 1px solid var(--card-border); border-radius: 50%; background: var(--panel); color: var(--nav-ink); box-shadow: var(--lift-shadow); }
 .canvas-corner-button:hover { border-color: var(--control-border); }
 .canvas-corner-button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

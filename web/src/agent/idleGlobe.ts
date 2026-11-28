@@ -12,7 +12,7 @@
 // still frame. Its ink is `--orb-ink` and its pace `--t-globe-turn` / `--t-globe-working`
 // (theme.css); at work it turns faster and its brightness breathes. See docs/motion.md.
 
-import { atmosphere, AIR, bodyPoint, dotShape, project, RING_INNER, RING_MIDDLE, RING_OUTER, RING_REACH, ringPoint, shade, TILT as SPHERE_TILT } from './sphere3d.ts';
+import { atmosphere, AIR, bandAt, bodyPoint, dotShape, project, RING_BANDS, RING_REACH, ringAt, ringShadow, shade, SMALL_RING_BANDS, TILT as SPHERE_TILT, type RingBand, type Vec3 } from './sphere3d.ts';
 
 const TAU = Math.PI * 2;
 
@@ -54,11 +54,11 @@ export const TILT = SPHERE_TILT;
  * `z` is how squarely it faces the viewer (1 in the middle, 0 at the rim), `p` the point in the
  * planet's own frame. Null off the disc, which is also the whole far side.
  */
-export function sphereAt(x: number, y: number, angle: number, tilt = TILT): { z: number; p: [number, number, number]; shade: number } | null {
+export function sphereAt(x: number, y: number, angle: number, tilt = TILT): { z: number; p: [number, number, number]; shade: number; n: Vec3 } | null {
   if (x * x + y * y >= 1) return null;
   const hit = project(x, y);
   if (!hit) return null;
-  return { z: hit.mu, p: bodyPoint(hit.n, angle, tilt), shade: shade(hit) };
+  return { z: hit.mu, p: bodyPoint(hit.n, angle, tilt), shade: shade(hit), n: hit.n };
 }
 
 function lattice(x: number, y: number, z: number): number {
@@ -100,9 +100,10 @@ export const LEVELS = 6;
 /** The planet's radius, as a share of half the canvas: the atmosphere just fits outside it. */
 const RADIUS = 1 / (1 + AIR);
 
-/** How the ring is drawn: as fine, faint dots (`ringGain` brightens it, with the voice in a call). */
-const RING_INK = 0.62;
-const RING_DOT = 0.7;
+/** How bright the rings' dots are at most (`gain` brightens them, with the voice in a call), and
+    their size: fine, so they read as particles. */
+const RING_INK = 1.3;
+const RING_DOT = 0.72;
 
 export interface PixelLevel {
   /** One of the LEVELS grey steps; 0 is not drawn. */
@@ -116,74 +117,115 @@ export interface PixelLevel {
 }
 const NOTHING: PixelLevel = { level: 0, size: 0, air: false, ring: false };
 
-/** The ring in a cell (ringCells): a dot on its near half, which is drawn over the ball, or its
-    far half; or, `shadow`, no dot but the ball darkened just beside the near half where it
-    crosses, so the line stands clear of the ball in front of it. */
-export interface RingCell { near: boolean; light: number; shadow?: boolean }
-/** How much of the ball's light stays in the ring's shadow. */
-const RING_SHADOW = 0.4;
+/** The rings in a cell (ringCells): how much of the cell a band covers, which band, where round
+    and how far out, on which half, and how lit. The far half is never in a cell the ball covers. */
+export interface RingCell { near: boolean; light: number; theta: number; r: number; cover: number; band: RingBand }
+
+/** One full orbit of the bright band's particles, in seconds; inner ones go round faster (as
+    Kepler has it), outer ones slower. */
+export const RING_ORBIT_SECONDS = 48;
+const RING_ORBIT_AT = 1.6;
+/** The share of a band's cells that twinkle, and how often one does. */
+const SPARKLE_SHARE = 0.07;
+const SPARKLE_RATE = 1.3;
+
+/** How far round the particles at `r` have gone after `time` seconds (radians). */
+export const orbitAngle = (r: number, time: number): number => (TAU / RING_ORBIT_SECONDS) * Math.pow(RING_ORBIT_AT / r, 1.5) * time;
+
+/**
+ * How bright the rings are in a cell at `time` seconds, 0 to about 1.2: its band's ink, lit and
+ * faded with depth, in clumps that orbit with the particles (so they drift round), fine ringlets,
+ * and now and then a twinkle in a few cells (`seed`: the cell's own, 0 to 1). With reduced
+ * motion `time` holds still, and so do the clumps and the twinkles.
+ */
+export function ringValue(cell: RingCell, time: number, seed: number, gain = 1): number {
+  const phase = cell.theta - orbitAngle(cell.r, time);
+  const s = cell.band.inner * 7.3;
+  const clump = 0.8 + 0.2 * (0.5 * Math.sin(3 * phase + s) + 0.3 * Math.sin(7 * phase + 2.1 * s) + 0.2 * Math.sin(13 * phase + 0.7 * s));
+  const ringlet = 0.86 + 0.14 * Math.sin(cell.r * 53);
+  const twinkle = seed < SPARKLE_SHARE ? Math.pow(Math.max(0, Math.sin(time * SPARKLE_RATE + seed * 977)), 14) : 0;
+  return cell.cover * cell.band.ink * cell.light * clump * ringlet * RING_INK * gain * (1 + 1.3 * twinkle);
+}
 
 /**
  * What the pixel at (x, y) shows, each -1 to 1 across the planet's own box (y up), turned by `angle`:
- * the ring's dot when the cell has one (`ring`; its near half over the ball, its far half only
- * where the ball does not cover it), the ball (lit, dimmer and smaller toward the rim), or the
- * atmosphere (`air`: left out on small globes, where it reads as stray pixels). `dither`: the
- * cell's place in the ordered pattern.
+ * the rings' dot where a band crosses the cell (`ring`: the cell and its brightness now, from
+ * ringValue; the near half over the ball, the far half only where the ball does not cover it),
+ * the ball (lit, dimmer and smaller toward the rim, darker in the rings' shadow and behind the
+ * rings' near half), or the atmosphere (`air`: left out on small globes, where it reads as stray
+ * pixels). `dither`: the cell's place in the ordered pattern. `bands`: the rings', for their shadow.
  */
-export function pointLevel(x: number, y: number, angle: number, gain: number, dither: number, ring: RingCell | null = null, air = true, ringGain = 1): PixelLevel {
+export function pointLevel(x: number, y: number, angle: number, gain: number, dither: number, ring: { cell: RingCell; value: number } | null = null, air = true, bands: readonly RingBand[] | null = null): PixelLevel {
   // The ball stops a little short of its box, leaving room for the atmosphere.
   const sx = x / RADIUS, sy = y / RADIUS;
   const ringDot = (): PixelLevel | null => {
-    const level = Math.max(1, Math.min(LEVELS - 1, Math.round(ring!.light * RING_INK * ringGain * LEVELS + dither)));
-    return { level, size: RING_DOT, air: false, ring: true };
+    const level = Math.min(LEVELS, Math.round(ring!.value * LEVELS + dither * 0.5));
+    return level > 0 ? { level, size: RING_DOT, air: false, ring: true } : null;
   };
-  if (ring?.near && !ring.shadow) return ringDot()!;
+  const front = ring?.cell.near ? ringDot() : null;
+  if (front) return front;
   const hit = sphereAt(sx, sy, angle);
   if (hit) {
     const land = landAt(hit.p);
     const surface = 0.16 + 0.84 * land;
-    const value = surface * hit.shade * 1.08 * gain * (ring?.shadow ? RING_SHADOW : 1);
+    // Behind the near half the ball shows dimmed, as through the ring's thin stuff; in the rings'
+    // shadow, darker.
+    const veil = ring?.cell.near ? 1 - 0.55 * ring.cell.cover * ring.cell.band.opacity : 1;
+    const value = surface * hit.shade * 1.08 * gain * veil * (bands ? ringShadow(hit.n, bands) : 1);
     // A square cannot squash, so it shrinks to the foreshortened dot's area.
     const shape = dotShape(sx, sy, { mu: hit.z });
     return { level: Math.max(0, Math.min(LEVELS, Math.round(value * LEVELS + dither))), size: Math.sqrt(shape.w * shape.h), air: false, ring: false };
   }
-  if (ring && !ring.shadow) return ringDot()!;
+  if (ring) return ringDot() ?? NOTHING;
   const glow = air ? atmosphere(sx, sy) : 0;
   if (glow <= 0) return NOTHING;
   return { level: Math.max(0, Math.min(2, Math.round(glow * LEVELS + dither))), size: 0.6, air: true, ring: false };
 }
 
-/** Planets at least this many cells across get both of the ring's lines; smaller ones one. */
-export const TWO_LINE_CELLS = 24;
+/** Planets at least this many cells across get all the rings' bands; smaller ones two, with a
+    wider gap, so each still reads. */
+export const FULL_RING_CELLS = 34;
+export const bandsFor = (planetCells: number): readonly RingBand[] => (planetCells >= FULL_RING_CELLS ? RING_BANDS : SMALL_RING_BANDS);
+
+/** Samples across a cell, each way, for how much of it a band covers. */
+const RING_SAMPLES = 4;
 
 /**
- * The ring's dots on a grid (`cells` square, `pitch` and `offset` in device pixels, over a canvas
- * `device` pixels across, the planet's box `planet` pixels across, centred): each line traced
- * round in steps finer than a cell, and every cell it passes through takes one dot, so the line is
- * one dot thick at any size. Keyed by row * cells + col. Cells the ball covers on the far half get
- * none; where the two halves share a cell, the near one wins. The cells just above and below the
- * near half take its shadow (only the ball shows it).
+ * The rings on a grid (`cells` square, `pitch` and `offset` in device pixels, over a canvas
+ * `device` pixels across, the planet's box `planet` pixels across, centred): for every cell, the
+ * band most of it shows and how much (sampled RING_SAMPLES² times across it, so a band thinner than
+ * a cell still shows, fainter), where round, and how it is seen. Keyed by row * cells + col.
+ * Cells where the ball covers the far half have none.
  */
-export function ringCells({ cells, pitch, offset, planet }: { cells: number; pitch: number; offset: number; planet: number }, device: number): Map<number, RingCell> {
+export function ringCells({ cells, pitch, offset, planet }: { cells: number; pitch: number; offset: number; planet: number }, device: number, bands: readonly RingBand[] = bandsFor(planet / pitch)): Map<number, RingCell> {
   const out = new Map<number, RingCell>();
   const scale = (planet / 2) * RADIUS;
-  const lines = planet / pitch >= TWO_LINE_CELLS ? [RING_INNER, RING_OUTER] : [RING_MIDDLE];
-  for (const radius of lines) {
-    const steps = Math.ceil((TAU * radius * scale) / pitch) * 4;
-    for (let i = 0; i < steps; i++) {
-      const p = ringPoint((i / steps) * TAU, radius);
-      if (p.hidden) continue;
-      const col = Math.floor((device / 2 + p.sx * scale - offset) / pitch);
-      const row = Math.floor((device / 2 - p.sy * scale - offset) / pitch);
-      if (col < 0 || row < 0 || col >= cells || row >= cells) continue;
-      const key = row * cells + col;
-      const had = out.get(key);
-      if (!had || (p.near && !had.near) || (p.near === had.near && p.light > had.light)) out.set(key, { near: p.near, light: p.light });
+  const reach = (bands[bands.length - 1]!.outer / RING_BANDS[RING_BANDS.length - 1]!.outer) * Math.max(RING_REACH.x, RING_REACH.y) * scale;
+  const per = RING_SAMPLES * RING_SAMPLES;
+  for (let row = 0; row < cells; row++) {
+    const cy = device / 2 - (offset + (row + 0.5) * pitch);
+    if (Math.abs(cy) > reach + pitch) continue;
+    for (let col = 0; col < cells; col++) {
+      const cx = offset + (col + 0.5) * pitch - device / 2;
+      if (Math.abs(cx) > reach + pitch) continue;
+      let hits = 0;
+      let best: { sight: NonNullable<ReturnType<typeof ringAt>>; band: RingBand } | null = null;
+      for (let j = 0; j < RING_SAMPLES; j++) {
+        for (let i = 0; i < RING_SAMPLES; i++) {
+          const px = cx + ((i + 0.5) / RING_SAMPLES - 0.5) * pitch;
+          const py = cy - ((j + 0.5) / RING_SAMPLES - 0.5) * pitch;
+          const at = ringAt(px / scale, py / scale);
+          if (!at || at.hidden) continue;
+          const band = bandAt(at.r, bands);
+          if (!band) continue;
+          hits++;
+          if (!best || (at.near && !best.sight.near)) best = { sight: at, band };
+        }
+      }
+      if (!best) continue;
+      const { sight, band } = best;
+      out.set(row * cells + col, { near: sight.near, light: sight.light, theta: sight.theta, r: sight.r, cover: hits / per, band });
     }
-  }
-  for (const [key, cell] of [...out]) {
-    if (!cell.near) continue;
-    for (const next of [key - cells, key + cells]) if (next >= 0 && next < cells * cells && !out.has(next)) out.set(next, { near: true, light: 0, shadow: true });
   }
   return out;
 }
@@ -197,7 +239,7 @@ export function cellLevel(col: number, row: number, cells: number, angle: number
 
 /** The canvas with the ring is this many times the planet's box across (and as tall, kept square),
     centred on it: the ring reaches out past the ball on both sides. */
-export const RING_SPAN = Math.ceil(RING_REACH * RADIUS * 1.06 * 20) / 10;
+export const RING_SPAN = Math.ceil(Math.max(RING_REACH.x, RING_REACH.y) * RADIUS * 1.04 * 20) / 10;
 
 /** The pixel grid for a ringed canvas `device` pixels across: the planet's own pitch and square
     (globeCells of its box, so it looks the same with or without the ring), as many cells as fit,
@@ -218,7 +260,7 @@ export interface IdleGlobeHandle {
   setKind(kind: IdleGlobeKind): void;
   /** Covered (a call's globe is over it): it holds its last frame and stops drawing. */
   setPaused(paused: boolean): void;
-  /** A voice's level, 0 to 1: the ring brightens gently with it (in a call). */
+  /** A voice's level, 0 to 1: the rings brighten gently with it (in a call). */
   setLevel(level: number): void;
   dispose(): void;
 }
@@ -256,7 +298,9 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
   /** The voice's level as given, and as the ring shows it (eased, so it never flickers). */
   let level = 0;
   let shown = 0;
-  let ringMap: Map<number, RingCell> | null = null;
+  let ringMap: { map: Map<number, RingCell>; list: { key: number; row: number; col: number; cell: RingCell; seed: number }[] } | null = null;
+  /** How long the rings' particles have been orbiting (s); held still with reduced motion. */
+  let ringTime = 0;
 
   const readStyle = () => {
     const css = getComputedStyle(canvas);
@@ -278,27 +322,44 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     const ringGain = 1 + 0.7 * shown;
     const half = grid.planet / 2;
     const planetCells = grid.planet / pitch;
-    // The ring only changes with the canvas's size (it is round, so turning leaves it as it is).
-    const rings = ring ? (ringMap ??= ringCells(grid, device)) : null;
-    // Rows further out than the ball and its air hold nothing but the ring.
+    const bands = ring ? bandsFor(planetCells) : null;
+    // Where the rings cross which cell only changes with the canvas's size; how bright, with time.
+    if (ring && !ringMap) {
+      const map = ringCells(grid, device, bands!);
+      ringMap = { map, list: [...map].map(([key, cell]) => ({ key, row: Math.floor(key / cells), col: key % cells, cell, seed: lattice(key % cells, Math.floor(key / cells), 7) })) };
+    }
+    // The ball and its air fill a box this far out; beyond it there are only the rings.
     const reach = half * 1.12;
+    const lo = Math.max(0, Math.floor((device / 2 - reach - offset) / pitch));
+    const hi = Math.min(cells - 1, Math.ceil((device / 2 + reach - offset) / pitch));
     ctx.clearRect(0, 0, device, device);
     ctx.fillStyle = ink;
     // One path per grey step: a handful of fills a frame, not one per pixel.
     const paths: Path2D[] = [];
-    for (let row = 0; row < cells; row++) {
+    const put = (row: number, col: number, level: number, size: number) => {
+      // Whole device pixels: a square shrinks a pixel at a time toward the rim.
+      const side = Math.max(1, Math.round(dot * size));
+      const inset = Math.floor((pitch - side) / 2);
+      (paths[level] ??= new Path2D()).rect(offset + col * pitch + inset, offset + row * pitch + inset, side, side);
+    };
+    const ringOf = (key: number, row: number, col: number) => {
+      const cell = ringMap?.map.get(key);
+      return cell ? { cell, value: ringValue(cell, ringTime, lattice(col, row, 7), ringGain) } : null;
+    };
+    for (let row = lo; row <= hi; row++) {
       const cy = device / 2 - (offset + (row + 0.5) * pitch);
-      const far = Math.abs(cy) > reach;
-      for (let col = 0; col < cells; col++) {
-        const dotHere = rings?.get(row * cells + col) ?? null;
-        if (far && !dotHere) continue;
+      for (let col = lo; col <= hi; col++) {
         const cx = offset + (col + 0.5) * pitch - device / 2;
-        const { level, size } = pointLevel(cx / half, cy / half, angle, gain, BAYER[(row & 3) * 4 + (col & 3)]!, dotHere, planetCells >= 20, ringGain);
-        if (level <= 0) continue;
-        // Whole device pixels: a square shrinks a pixel at a time toward the rim.
-        const side = Math.max(1, Math.round(dot * size));
-        const inset = Math.floor((pitch - side) / 2);
-        (paths[level] ??= new Path2D()).rect(offset + col * pitch + inset, offset + row * pitch + inset, side, side);
+        const { level, size } = pointLevel(cx / half, cy / half, angle, gain, BAYER[(row & 3) * 4 + (col & 3)]!, ringOf(row * cells + col, row, col), planetCells >= 20, bands);
+        if (level > 0) put(row, col, level, size);
+      }
+    }
+    // The rings out past the ball's box.
+    if (ringMap) {
+      for (const { row, col, cell, seed } of ringMap.list) {
+        if (row >= lo && row <= hi && col >= lo && col <= hi) continue;
+        const level = Math.min(LEVELS, Math.round(ringValue(cell, ringTime, seed, ringGain) * LEVELS + BAYER[(row & 3) * 4 + (col & 3)]! * 0.5));
+        if (level > 0) put(row, col, level, RING_DOT);
       }
     }
     paths.forEach((path, level) => { ctx!.globalAlpha = level / LEVELS; ctx!.fill(path); });
@@ -315,6 +376,7 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     angle = (angle + dt * (idleRate + (workRate - idleRate) * energy)) % TAU;
     breath = (breath + dt / BREATH_SECONDS) % 1;
     shown += (level - shown) * Math.min(1, dt / 0.25);
+    ringTime += dt;
     if (frameDue(now, drawnAt, FPS)) { drawnAt = now; draw(); }
   };
 

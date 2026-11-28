@@ -33,7 +33,7 @@ export function stripState(sessions: readonly SessionView[]): StripState {
     with an amber spark that blinks only while something really needs the owner (motion.css). */
 function Orb({ state }: { state: StripState }) {
   return <i className="orb" aria-hidden="true" data-state={state ?? 'idle'}>
-    <IdleGlobe kind={state ?? 'idle'} />
+    <i className="orb-planet"><IdleGlobe kind={state ?? 'idle'} /></i>
     {state === 'needs' && <i className="spark" />}
   </i>;
 }
