@@ -1674,7 +1674,9 @@ test('narrow keyboard approval shows the full command and restores canvas focus'
     await expect(heading).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(ask.locator('code')).toHaveText('ssh hostly systemctl restart api');
-    expect(await heading.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    // The title gives way to the header's buttons (cut with an ellipsis), its whole text in the tooltip.
+    expect(await heading.evaluate((el) => el.getBoundingClientRect().right <= el.closest('.cs-bar')!.querySelector('.cs-window')!.getBoundingClientRect().left)).toBe(true);
+    await expect(heading).toHaveAttribute('title', 'Enable account deletion approvals on Hostly');
     expect(await ask.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.screenshot({ path: 'e2e/shots/approval-380.png', scale: 'css' });
     await ask.getByRole('button', { name: 'Allow', exact: true }).click();
