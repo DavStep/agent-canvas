@@ -65,7 +65,6 @@
   /* How long a read may take before the page says it is loading: a loading line or a placeholder
      stays unseen until then, so a quick read shows only its result. */
   --t-wait: 160ms;
-  --t-note-reflection: 2.5s;
   --gaze-dwell: 1.6s;
   --grid-dot: color-mix(in oklch, var(--foreground) 8%, transparent);
   --zone-glow-strength: 6%;

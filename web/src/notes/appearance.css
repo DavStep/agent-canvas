@@ -42,13 +42,7 @@
   --note-control-border: rgb(226 225 222 / 37%);
   backdrop-filter: blur(14px) saturate(72%) brightness(.83);
   border-radius: calc(var(--radius-card) + 3px);
-  background:
-    url('./paper-grain.png') repeat 0 0 / 72px 72px,
-    radial-gradient(ellipse 38% 65% at 79% 117%, transparent 40%, rgb(164 188 199 / 9%) 56%,
-      rgb(225 226 220 / 34%) 71%, rgb(159 175 188 / 17%) 84%, transparent),
-    radial-gradient(ellipse 18% 29% at 104% 32%, rgb(223 229 235 / 33%), transparent),
-    linear-gradient(170deg, rgb(229 226 222 / 4%), transparent 70%),
-    var(--glass-tint);
+  background: var(--glass-tint);
 }
 [data-note-appearance="holographic"] .board-note[data-tinted] {
   --glass-tint: color-mix(in srgb, var(--note-hue) 13%, rgb(67 66 65 / 33%));
@@ -60,10 +54,6 @@
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
   box-shadow: none;
-}
-[data-note-appearance="holographic"] :is(.board-note, .thread-note)::after {
-  content: '';
-  background: linear-gradient(115deg, transparent 39%, rgb(226 244 255 / 4%) 49%, transparent 61%) 53% 0 / 200% 100%;
 }
 
 [data-note-appearance="paper"] :is(.board-note, .thread-note) {
