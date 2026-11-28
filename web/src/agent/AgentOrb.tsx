@@ -1,4 +1,4 @@
-// The canvas agent's orb (the briefing's dot-matrix planet, here showing the agent's state) and
+// The canvas agent's orb (the dot-matrix planet, here showing the agent's state) and
 // the round button on the canvas that carries it. The state is in the button's name and badge
 // too: colour and motion only repeat it.
 import type { ReactNode } from 'react';
@@ -10,11 +10,12 @@ import { IdleGlobe } from './IdleGlobe.tsx';
 /** `globe`: drawn over the turning dot planet (the letter globe, during a voice call). The two
     cross-fade: the planet holds still under the call's globe, and the call's globe stays a
     moment to fade out when the call ends (motion.css). */
-export function AgentOrb({ kind, size, globe, listen = false }: { kind: OrbKind; size: number; globe?: ReactNode; listen?: boolean }) {
+/** `socket`: the ball has flown off to be the agent's panel (morph.ts); its rings stay, dimmed. */
+export function AgentOrb({ kind, size, globe, listen = false, socket = false }: { kind: OrbKind; size: number; globe?: ReactNode; listen?: boolean; socket?: boolean }) {
   const call = useLingering(globe ? <CallGlobe>{globe}</CallGlobe> : null, EXIT_MS);
   return (
-    <span className={`agent-orb is-${kind}${globe ? ' is-on-call' : ''}`} style={{ width: size, height: size }} aria-hidden="true">
-      <IdleGlobe kind={kind} paused={Boolean(globe)} listen={listen} />
+    <span className={`agent-orb is-${kind}${globe ? ' is-on-call' : ''}${socket ? ' is-socket' : ''}`} style={{ width: size, height: size }} aria-hidden="true">
+      <IdleGlobe kind={kind} paused={Boolean(globe)} listen={listen} ball={!socket} />
       {call}
     </span>
   );
@@ -37,17 +38,22 @@ export interface AgentButtonProps {
   /** A voice call is on: its ring follows the owner's voice, or (letters picked) the orb becomes
       the call's small letter globe (voice/AppCall.tsx). */
   call?: { globe: ReactNode | null; label: string } | null;
+  /** The ball is away: the panel is open, or the ball is on its way there or back (morph.ts). Its
+      rings stay in the corner, dimmed and turning, an empty socket it flies home into. */
+  socket?: boolean;
 }
 
 /** The orb as the canvas's own control, pinned to the workspace's bottom-left corner (it stays put
     while the board pans and zooms). A waiting state adds a badge, "!" for needs you and a tick for
     replied, so it reads without colour; at work the orb's ring breathes. */
-export function AgentButton({ orb, open, onToggle, call }: AgentButtonProps) {
+export function AgentButton({ orb, open, onToggle, call, socket = false }: AgentButtonProps) {
+  // On a call the call's own globe stands in the corner, so the ball never leaves.
+  const away = socket && !call;
   const name = call ? `${orb.name}, ${call.label}` : orb.name;
   return (
     <button
       type="button"
-      className={`canvas-corner-button agent-btn is-${orb.kind}${open ? ' is-open' : ''}${call ? ' is-calling' : ''}`}
+      className={`canvas-corner-button agent-btn is-${orb.kind}${open ? ' is-open' : ''}${call ? ' is-calling' : ''}${away ? ' is-socket' : ''}`}
       data-testid="agent-orb"
       data-state={orb.kind}
       data-call={call ? 'on' : undefined}
@@ -57,11 +63,11 @@ export function AgentButton({ orb, open, onToggle, call }: AgentButtonProps) {
       title={`${name} (⌘J)`}
       onClick={(e) => onToggle(e.detail === 0)}
     >
-      <AgentOrb kind={orb.kind} size={BUTTON_GLOBE} globe={call?.globe ?? undefined} listen={Boolean(call)} />
-      {(orb.kind === 'needs' || orb.kind === 'done') && (
+      <AgentOrb kind={orb.kind} size={BUTTON_GLOBE} globe={call?.globe ?? undefined} listen={Boolean(call)} socket={away} />
+      {(orb.kind === 'needs' || orb.kind === 'look' || orb.kind === 'done') && (
         <span className="agent-badge" aria-hidden="true">
           <svg width="10" height="10" viewBox="0 0 12 12">
-            <path d={orb.kind === 'needs' ? 'M6 2v5M6 9.6v.4' : 'M2.5 6.5 5 9l4.5-5.5'} />
+            <path d={orb.kind === 'needs' ? 'M6 2v5M6 9.6v.4' : orb.kind === 'look' ? 'M8.5 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z' : 'M2.5 6.5 5 9l4.5-5.5'} />
           </svg>
         </span>
       )}

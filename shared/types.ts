@@ -64,13 +64,17 @@ export interface SessionView {
   lastAnswer: string | null;   // at most 2000 chars
   /** The last words of an answer longer than lastAnswer keeps, so a closing question still shows (shared/attention.ts). */
   answerEnd?: string;
-  /** The last turn made images (a screenshot, an image read or returned by a tool): something to look at. */
-  visuals?: boolean;
+  /** What the last turn made for the owner to look at: image and video files that exist and were
+      written in that turn, screenshots a tool returned, a running preview (server/adapter/look.ts). */
+  look?: LookItem[];
   subagents: SubagentView[];
   owner: Owner;            // 'elsewhere' for live sessions not run here; 'nobody' for recent idle ones
   ownerNote: string | null;   // e.g. "Released in about a minute" while a session let go here is still held
   host: SessionHost | null;   // set for a Claude session owned elsewhere whose process could be traced
 }
+/** One thing a finished turn made to look at. `path`: a file on disk (absolute); `url`: a running
+    preview; neither: a screenshot a tool returned inline, seen only in the conversation. */
+export interface LookItem { kind: 'image' | 'video' | 'preview'; path?: string; url?: string }
 export interface ZoneLayout {
   id: string; name: string; kind: 'folder' | 'custom';
   folder: string | null;       // set for kind 'folder'

@@ -9,6 +9,7 @@ const approval: AttentionFacts = { state: 'needs_you', need: 'permission' };
 const done: AttentionFacts = { state: 'needs_you', need: 'reply', lastAnswer: 'Fixed the bug and ran the tests.' };
 const asks: AttentionFacts = { state: 'needs_you', need: 'reply', lastAnswer: 'Should I also update the docs?' };
 const interrupted: AttentionFacts = { state: 'needs_you', need: 'interrupted' };
+const look: AttentionFacts = { state: 'needs_you', need: 'reply', lastAnswer: 'Took the screenshots.', look: [{ kind: 'image', path: '/tmp/after.png' }] };
 
 describe('dockTone', () => {
   it('rests when nothing is happening, and finished work with nothing to check stays at rest', () => {
@@ -20,6 +21,11 @@ describe('dockTone', () => {
     expect(dockTone({ sessions: [working, approval] })).toBe('needs');
     expect(dockTone({ sessions: [working, asks] })).toBe('needs');
     expect(dockTone({ sessions: [approval, interrupted] })).toBe('interrupted');
+  });
+  it('shows something to look at in purple, below a need and above work', () => {
+    expect(dockTone({ sessions: [working, look] })).toBe('look');
+    expect(dockTone({ sessions: [look, approval] })).toBe('needs');
+    expect(dockTone({ sessions: [look], agent: approval })).toBe('needs');
   });
   it('counts the canvas agent when it waits on an approval or a question, or works', () => {
     expect(dockTone({ sessions: [], agent: approval })).toBe('needs');

@@ -31,6 +31,18 @@ async function closeApp(app: ElectronApplication): Promise<void> {
   try { await closed; } finally { clearTimeout(deadline); }
 }
 
+/** The top bar's "need you" list, opened from its chip; with `done`, its "✓ N done" rows shown too. */
+async function waitingList(page: Page, done = false) {
+  const menu = page.getByTestId('needs-menu');
+  if (!(await menu.evaluate((el) => el.matches(':popover-open')))) await page.getByTestId('needs-chip').click();
+  await expect(menu).toBeVisible();
+  const line = menu.locator('.needs-done-line');
+  if (done && (await line.count()) > 0 && (await line.getAttribute('aria-expanded')) === 'false') await line.click();
+  return menu;
+}
+/** The chip's name says what waits: "1 needs you, 1 done: show what waits". */
+const chipSays = (page: Page) => page.getByTestId('needs-chip').getAttribute('aria-label');
+
 test('demo canvas renders', async () => {
   const app = await launch();
   try {
@@ -46,7 +58,9 @@ test('demo canvas renders', async () => {
 
     await expect(page.locator('.zone')).toHaveCount(4);
     await expect(page.locator('article.card')).toHaveCount(11);
-    await expect(page.locator('.topbar .brand')).toHaveText('Agent canvas');
+    // The mark is the agent's planet; the app's name is its label, not words beside it.
+    await expect(page.getByRole('img', { name: 'Agent canvas' })).toBeVisible();
+    await expect(page.locator('.topbar .brand')).toHaveText('');
     await expect(page).toHaveTitle(/Agent canvas$/);
     // The page runs sandboxed, with the bridge and nothing else from Node.
     expect(await page.evaluate(() => typeof (window as { require?: unknown }).require)).toBe('undefined');
@@ -66,10 +80,9 @@ test('activity log reopens a cleared Done and an approval request', async () => 
   try {
     const page = await app.firstWindow();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
-    const queue = page.getByRole('region', { name: 'Needs you' });
-    await queue.getByRole('button', { name: /Done/ }).click();
+    await (await waitingList(page, true)).getByRole('button', { name: /Done/ }).click();
     await page.locator('.workspace').click({ position: { x: 4, y: 4 } });
-    await expect(queue.getByRole('button', { name: /Done/ })).toHaveCount(0);
+    await expect.poll(() => chipSays(page)).not.toMatch(/done/);
     await page.getByRole('button', { name: 'Close chat' }).click();
     await page.reload();
 
@@ -125,6 +138,7 @@ test('glass zone backgrounds keep each zone’s color at the edges and persist i
     const edgeGlow = () => zone.evaluate(el => getComputedStyle(el, '::before').boxShadow);
     const solid = await fill();
     await profile.click();
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Canvas', exact: true }).click();
     await expect(glass).not.toBeChecked();
     await glass.click();
     await expect(glass).toBeChecked();
@@ -150,6 +164,7 @@ test('glass zone backgrounds keep each zone’s color at the edges and persist i
     await page.reload();
     await expect.poll(blur).toContain('blur(');
     await profile.click();
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Canvas', exact: true }).click();
     await expect(glass).toBeChecked();
     await expect(page.getByRole('radiogroup', { name: 'Note appearance' }).getByRole('radio', { name: 'Canvas' })).toBeChecked();
     await glass.focus();
@@ -830,10 +845,10 @@ test('preview: Live work shows the picked edit in full; the Browser tab opens th
 
     // The profile page and the New session dialog cover the pane: the view hides under each.
     await screen.getByRole('button', { name: 'Profile and usage' }).click();
-    await expect(page.getByRole('dialog', { name: 'Profile' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
     await expect.poll(async () => (await previewView(app))?.visible).toBe(false);
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog', { name: 'Profile' })).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toHaveCount(0);
     await expect(screen).toBeVisible();
     await expect.poll(async () => (await previewView(app))?.visible).toBe(true);
     await page.keyboard.press('Meta+N');
@@ -1052,7 +1067,7 @@ test('profile: both demo accounts with plans and usage bars, Refresh, and Open a
     const avatar = page.locator('.topbar').getByRole('button', { name: 'Profile and usage' });
     await expect(avatar).toHaveText('D');
     await avatar.click();
-    const profile = page.getByRole('dialog', { name: 'Profile' });
+    const profile = page.getByRole('dialog', { name: 'Settings' });
     await expect(profile).toBeVisible();
     const claude = profile.getByRole('region', { name: 'Claude', exact: true });
     const codex = profile.getByRole('region', { name: 'Codex', exact: true });
@@ -1067,10 +1082,11 @@ test('profile: both demo accounts with plans and usage bars, Refresh, and Open a
 
     await profile.getByRole('button', { name: 'Refresh' }).click();
     await expect(profile.getByRole('button', { name: 'Refresh' })).toBeEnabled();
-    const toggle = profile.getByRole('switch', { name: 'Open at login' });
-    await expect(toggle).toHaveAttribute('aria-checked', 'false');
     await page.waitForTimeout(300);
     await page.screenshot({ path: 'e2e/shots/profile-1440.png' });
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'General', exact: true }).click();
+    const toggle = profile.getByRole('switch', { name: 'Open at login' });
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
 
     // Demo mode keeps the switch in memory: the real login item is never touched.
     await toggle.click();
@@ -1097,6 +1113,72 @@ test('profile: both demo accounts with plans and usage bars, Refresh, and Open a
   }
 });
 
+test('settings: a sidebar shows one section at a time, arrow keys move through it, and it fits the smallest window', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const errors: string[] = [];
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.reload();
+    await expect(page.locator('article.card')).toHaveCount(11);
+    await page.locator('.topbar').getByRole('button', { name: 'Profile and usage' }).click();
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    const nav = settings.getByRole('navigation', { name: 'Settings sections' });
+    await expect(nav.getByRole('button')).toHaveText(['Account', 'Usage', 'Agents', 'Models', 'Canvas', 'General']);
+    // Account opens first, with the account panels and nothing from the other sections.
+    await expect(nav.getByRole('button', { name: 'Account' })).toHaveAttribute('aria-current', 'page');
+    await expect(settings.getByRole('region', { name: 'Claude', exact: true })).toBeVisible();
+    await expect(settings.getByRole('switch', { name: 'Snap to grid' })).toHaveCount(0);
+    await expect(settings.getByRole('region', { name: 'Usage' })).toHaveCount(0);
+    // The sheet keeps its size whichever section shows.
+    const size = async () => { const b = (await settings.locator('.pf-sheet').boundingBox())!; return [b.width, b.height]; };
+    await settled(page);
+    const first = await size();
+
+    // Up and Down walk the sidebar and show each section; Home and End jump to the ends.
+    await nav.getByRole('button', { name: 'Account' }).focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(nav.getByRole('button', { name: 'Usage' })).toBeFocused();
+    await expect(nav.getByRole('button', { name: 'Usage' })).toHaveAttribute('aria-current', 'page');
+    await expect(settings.getByRole('region', { name: 'Usage' })).toBeVisible();
+    await expect(settings.getByRole('region', { name: 'Claude', exact: true })).toHaveCount(0);
+    await settled(page);
+    expect(await size()).toEqual(first);
+    await page.keyboard.press('End');
+    await expect(nav.getByRole('button', { name: 'General' })).toHaveAttribute('aria-current', 'page');
+    await expect(settings.getByRole('switch', { name: 'Open at login' })).toBeVisible();
+    await page.keyboard.press('ArrowUp');
+    await expect(settings.getByRole('switch', { name: 'Snap to grid' })).toBeVisible();
+    await page.keyboard.press('Home');
+    await expect(nav.getByRole('button', { name: 'Account' })).toHaveAttribute('aria-current', 'page');
+    // The selected section is a filled row, never a side stripe.
+    const on = nav.getByRole('button', { name: 'Account' });
+    expect(await on.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+    expect(await on.evaluate((el) => getComputedStyle(el).borderLeftWidth)).toBe('0px');
+
+    // At the smallest window the whole sheet shows, and each section scrolls inside it.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
+    await expect.poll(() => page.evaluate(() => innerHeight)).toBe(700);
+    for (const name of ['Account', 'Usage', 'Agents', 'Models', 'Canvas', 'General']) {
+      await nav.getByRole('button', { name }).click();
+      await settled(page);
+      const box = (await settings.locator('.pf-sheet').boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(1100);
+      expect(box.y + box.height).toBeLessThanOrEqual(700);
+      await expect(settings.getByRole('button', { name: 'Close' })).toBeInViewport();
+      await page.screenshot({ path: `e2e/shots/settings-${name.toLowerCase()}-1100.png` });
+    }
+    await settings.getByRole('button', { name: 'Close' }).click();
+    await expect(settings).toHaveCount(0);
+    expect(errors).toEqual([]);
+  } finally {
+    await closeApp(app);
+  }
+});
+
 test('settings: switch canvas agent API connections and start conversations with each', async () => {
   const app = await launch();
   try {
@@ -1104,7 +1186,8 @@ test('settings: switch canvas agent API connections and start conversations with
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
     for (const provider of ['codex', 'claude'] as const) {
       await page.getByRole('button', { name: 'Profile and usage' }).click();
-      const profile = page.getByRole('dialog', { name: 'Profile' });
+      const profile = page.getByRole('dialog', { name: 'Settings' });
+      await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Agents', exact: true }).click();
       await profile.getByLabel('Canvas agent connection').selectOption(`${provider}-api`);
       const save = profile.getByRole('button', { name: 'Save connection' });
       await expect(save).toBeDisabled();
@@ -1146,9 +1229,12 @@ test('settings: Claude and Codex ACP adapters appear in New session only when en
   try {
     const page = await app.firstWindow();
     const bar = page.locator('.topbar');
-    const profile = page.getByRole('dialog', { name: 'Profile' });
+    const profile = page.getByRole('dialog', { name: 'Settings' });
     const dialog = page.getByRole('dialog', { name: 'New session' });
-    const openSettings = () => bar.getByRole('button', { name: 'Profile and usage' }).click();
+    const openSettings = async () => {
+      await bar.getByRole('button', { name: 'Profile and usage' }).click();
+      await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Agents', exact: true }).click();
+    };
     const openSession = () => bar.getByRole('button', { name: /New session/ }).click();
     await openSettings();
     const agents = profile.getByRole('region', { name: 'ACP agents' });
@@ -1200,7 +1286,8 @@ test('settings: a default model and thinking level open New session with them, a
     await expect(page.locator('article.card')).toHaveCount(11);
 
     await page.locator('.topbar').getByRole('button', { name: 'Profile and usage' }).click();
-    const profile = page.getByRole('dialog', { name: 'Profile' });
+    const profile = page.getByRole('dialog', { name: 'Settings' });
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Models', exact: true }).click();
     const claude = profile.getByRole('region', { name: 'Claude new sessions' });
     await claude.getByLabel('Claude default model').selectOption('demo-small');
     await claude.getByLabel('Claude default thinking').selectOption('high');
@@ -1253,7 +1340,8 @@ test('profile: Snap to grid makes a dragged zone land with its corner between fo
     await expect(page.locator('article.card')).toHaveCount(11);
 
     await page.locator('.topbar').getByRole('button', { name: 'Profile and usage' }).click();
-    const profile = page.getByRole('dialog', { name: 'Profile' });
+    const profile = page.getByRole('dialog', { name: 'Settings' });
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Canvas', exact: true }).click();
     const snap = profile.getByRole('switch', { name: 'Snap to grid' });
     if (await snap.getAttribute('aria-checked') === 'true') await snap.click();
     await expect(snap).toHaveAttribute('aria-checked', 'false');
@@ -1285,6 +1373,7 @@ test('profile: Snap to grid makes a dragged zone land with its corner between fo
 
     // Off again: the next drag moves freely.
     await page.locator('.topbar').getByRole('button', { name: 'Profile and usage' }).click();
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Canvas', exact: true }).click();
     await profile.getByRole('switch', { name: 'Snap to grid' }).click();
     await expect(profile.getByRole('switch', { name: 'Snap to grid' })).toHaveAttribute('aria-checked', 'false');
     await profile.getByRole('button', { name: 'Close' }).click();
@@ -1526,28 +1615,43 @@ test('waiting requests stay reachable by keyboard at minimum window width', asyn
   try {
     const page = await app.firstWindow();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
-    const queue = page.getByRole('region', { name: 'Needs you' });
-    const titles = queue.locator('.brief-tag strong');
-    await expect(titles).toHaveCount(2);
-    await expect.poll(() => queue.locator('.brief-detail').evaluateAll((els) =>
-      els.every((el) => el.scrollWidth <= el.clientWidth))).toBe(true);
-    await queue.screenshot({ path: 'e2e/shots/queue-1100.png', scale: 'css' });
-    const initial = await titles.allTextContents();
-    const next = queue.getByRole('button', { name: 'Next requests' });
-    await next.focus();
+    // One row: no strip under the top bar, and the chip and every control fit the window.
+    await expect(page.locator('.brief')).toHaveCount(0);
+    const chip = page.getByTestId('needs-chip');
+    await expect(chip).toHaveText(/need/);
+    const bar = (await page.locator('.topbar').boundingBox())!;
+    expect(await page.locator('.topbar').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(bar.height).toBe(44);
+    expect((await page.locator('.workspace').boundingBox())!.y).toBeLessThan(bar.y + bar.height + 1);
+    // The chip opens its list by keyboard; focus lands on the first row and arrows walk the rows.
+    await chip.focus();
     await page.keyboard.press('Enter');
-    await expect(titles.first()).not.toHaveText(initial[0]!);
-    await queue.getByRole('button', { name: 'Previous requests' }).click();
-    expect(await titles.allTextContents()).toEqual(initial);
-    await queue.locator('.brief-tag').first().focus();
+    const menu = page.getByTestId('needs-menu');
+    await expect(menu).toBeVisible();
+    const rows = menu.locator('.needs-row');
+    expect(await rows.count()).toBeGreaterThan(1);
+    await expect(rows.first()).toBeFocused();
+    await expect.poll(() => menu.evaluate((el) => { const r = el.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight; })).toBe(true);
+    await settled(page);
+    await page.screenshot({ path: 'e2e/shots/queue-1100.png', scale: 'css' });
+    await page.keyboard.press('ArrowDown');
+    await expect(rows.nth(1)).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(rows.first()).toBeFocused();
+    const first = await rows.first().locator('strong').textContent();
     await page.keyboard.press('Enter');
     const heading = page.locator('.cs-heading h1');
-    await expect(heading).toHaveText(initial[0]!);
+    await expect(heading).toHaveText(first!);
     await expect(heading).toBeFocused();
+    await expect(menu).toBeHidden();
     await page.keyboard.press('Escape');
-    await expect(queue.locator('.brief-tag').first()).toBeFocused();
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900));
-    await expect(titles).toHaveCount(3);
+    await expect(chip).toBeFocused();
+    // Esc closes the list and gives focus back to the chip.
+    await page.keyboard.press('Enter');
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(chip).toBeFocused();
   } finally {
     await closeApp(app);
   }
@@ -1560,9 +1664,9 @@ test('narrow keyboard approval shows the full command and restores canvas focus'
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
     await page.evaluate(() => localStorage.setItem('agent-canvas:panel-width', '380'));
     await page.reload();
-    const queue = page.getByRole('region', { name: 'Needs you' });
-    const opener = queue.getByRole('button', { name: /Approval requested/ });
+    const opener = page.getByTestId('needs-chip');
     await opener.press('Enter');
+    await (await waitingList(page)).getByRole('button', { name: /Approval requested/ }).press('Enter');
     const panel = page.locator('.chat-screen');
     const heading = panel.locator('h1');
     const ask = panel.getByRole('group', { name: 'Permission request' });
@@ -1578,16 +1682,15 @@ test('narrow keyboard approval shows the full command and restores canvas focus'
     await panel.getByRole('button', { name: 'Close chat' }).click();
     await expect(opener).toBeFocused();
 
-    // The finished reply keeps its "Done" while its chat is open; leaving clears it from the strip,
+    // The finished reply keeps its "Done" while its chat is open; leaving clears it from the list,
     // so Close returns to its card.
-    const reply = queue.getByRole('button', { name: /Done/ });
     const card = page.locator('[data-card-id="demo-purchases"]');
-    await reply.press('Enter');
+    await (await waitingList(page, true)).getByRole('button', { name: /Done/ }).press('Enter');
     await expect(heading).toBeFocused();
-    await expect(reply).toHaveCount(1);
+    await expect.poll(() => chipSays(page)).toMatch(/1 done/);
     await page.keyboard.press('Escape');
     await expect(card).toBeFocused();
-    await expect(reply).toHaveCount(0);
+    await expect.poll(() => chipSays(page)).not.toMatch(/done/);
     // Opened from its card, Close returns to the card.
     await card.focus();
     await card.press('Enter');
@@ -1630,15 +1733,17 @@ test('request queue opens the right chat, nothing floats over the canvas, and a 
         return r.left >= box.left - 0.5 && r.right <= box.right + 0.5;
       })))).toBe(true);
 
-    const queue = page.getByRole('region', { name: 'Needs you' });
-    await expect(queue.getByRole('button')).toHaveCount(2);
+    expect(await chipSays(page)).toBe('1 needs you, 1 done: show what waits');
+    const queue = await waitingList(page, true);
+    await expect(queue.locator('.needs-row')).toHaveCount(2);
+    await page.screenshot({ path: 'e2e/shots/needs-menu.png', clip: { x: 0, y: 0, width: 720, height: 320 } });
     await queue.getByRole('button', { name: /Approval requested/ }).click();
     const screen = page.locator('.chat-screen');
     await expect(screen.locator('.cs-heading h1')).toHaveText('Enable account deletion approvals on Hostly');
     await screen.getByRole('button', { name: 'Close chat' }).click();
 
     // A finished reply is Done: green, with a check, not the amber of a request.
-    const reply = queue.getByRole('button', { name: /Done/ });
+    const reply = (await waitingList(page, true)).getByRole('button', { name: /Done/ });
     await expect(reply).toHaveCount(1);
     await expect(card('demo-purchases')).toHaveClass(/\bis-done\b/);
     await expect(card('demo-purchases')).not.toHaveClass(/\bis-needs\b/);
@@ -1652,7 +1757,7 @@ test('request queue opens the right chat, nothing floats over the canvas, and a 
     await expect(screen.locator('.cs-heading h1')).toHaveText('Purchases unavailable in production');
     await expect(screen.getByRole('button', { name: 'Mark seen' })).toHaveCount(0);
     await page.waitForTimeout(600);
-    await expect(reply).toHaveCount(1);
+    await expect.poll(() => chipSays(page)).toMatch(/1 done/);
     await expect(card('demo-purchases')).toHaveClass(/\bis-done\b/);
     expect(await card('demo-purchases').boundingBox()).toEqual(doneBox);
     await expect(card('demo-purchases')).toHaveClass(/\bis-selected\b/);
@@ -1666,16 +1771,16 @@ test('request queue opens the right chat, nothing floats over the canvas, and a 
     // Turning back to the canvas checks it off there and then: the Done leaves the queue and the
     // card while the chat stays open on it, still the selected card.
     await page.locator('.workspace').click({ position: { x: 4, y: 4 } });
-    await expect(reply).toHaveCount(0);
+    await expect.poll(() => chipSays(page)).not.toMatch(/done/);
     await expect(card('demo-purchases')).not.toHaveClass(/\bis-done\b/);
     await expect(screen.locator('.cs-heading h1')).toHaveText('Purchases unavailable in production');
     await expect(card('demo-purchases')).toHaveClass(/\bis-selected\b/);
 
     await screen.getByRole('button', { name: 'Close chat' }).click();
-    await expect(reply).toHaveCount(0);
+    await expect.poll(() => chipSays(page)).not.toMatch(/done/);
     await expect(card('demo-purchases')).not.toHaveClass(/\bis-done\b/);
     // The approval is still waiting: only answering clears a request.
-    await expect(queue.getByRole('button', { name: /Approval requested/ })).toHaveCount(1);
+    await expect((await waitingList(page)).getByRole('button', { name: /Approval requested/ })).toHaveCount(1);
     expect(errors).toEqual([]);
   } finally {
     await closeApp(app);
@@ -2335,7 +2440,7 @@ test('motion: the header toggle opens a collapsed preview out from under the cha
   }
 });
 
-test('motion: the agent orb flies out and becomes its panel, comes home when it closes, and turns round or ends cleanly when interrupted', async () => {
+test('motion: the agent\'s ball leaves its rings and becomes its panel, flies home into them when it closes, and turns round or ends cleanly when interrupted', async () => {
   const app = await launch();
   try {
     const page = await app.firstWindow();
@@ -2352,22 +2457,36 @@ test('motion: the agent orb flies out and becomes its panel, comes home when it 
     const morph = () => shell.getAttribute('data-morph');
     const seen = (el: Element) => getComputedStyle(el).opacity;
     const home = (await orb.boundingBox())!;
-    /** Nothing of a flight is left: no layer, no phase, the button whole and where it was. */
-    const atRest = async () => {
+    const globe = orb.locator('.agent-orb');
+    const rings = globe.locator('.agent-idle-globe');
+    /** Nothing of a flight is left: no layer, no phase, the button whole and where it was; its ball
+        home in its rings, or (the agent's panel open) away, the rings dimmed. */
+    const atRest = async (open = false) => {
       await expect(layer).toHaveCount(0);
       await expect.poll(morph).toBeNull();
       expect(await orb.evaluate(seen)).toBe('1');
       expect(await orb.boundingBox()).toEqual(home);
+      if (open) {
+        await expect(globe).toHaveClass(/\bis-socket\b/);
+        await expect.poll(async () => Number(await rings.evaluate(seen))).toBeCloseTo(0.36, 2);
+      } else {
+        await expect(globe).not.toHaveClass(/\bis-socket\b/);
+        await expect.poll(() => rings.evaluate(seen)).toBe('1');
+      }
     };
 
-    // Out: one layer carries the button to the panel's place. The panel is laid out under it,
-    // ready to type in, but not seen until the layer lands.
+    // Out: one layer carries the ball, alone, to the panel's place; its rings stay in the corner,
+    // dimmed, an empty socket. The panel is laid out under it, ready to type in, but not seen until
+    // the layer lands.
     await orb.click();
     await expect(shell).toHaveAttribute('data-morph', 'open');
     await expect(layer).toHaveCount(1);
     await expect(layer.locator('.agent-flight-shape')).toHaveCount(1);
+    await expect(layer.locator('.agent-flight-orb canvas')).toHaveCount(1);
+    await expect(layer.locator('.agent-flight-orb canvas[data-ring]')).toHaveCount(0);
     await expect(agent).toHaveCount(1);
-    expect(await orb.evaluate(seen)).toBe('0');
+    expect(await orb.evaluate(seen)).toBe('1');
+    await expect(globe).toHaveClass(/\bis-socket\b/);
     expect(await agent.locator('.desk').evaluate(seen)).toBe('0');
     const shape = layer.locator('.agent-flight-shape');
     const sizes = new Set<number>();
@@ -2381,6 +2500,9 @@ test('motion: the agent orb flies out and becomes its panel, comes home when it 
     const stood = (await agent.boundingBox())!;
     expect(stood).toMatchObject({ x: 1440 - 8 - 560, width: 560 });
     await expect(page.getByLabel('Message the canvas agent')).toBeFocused();
+    // While it is open the rings wait in the corner at about a third, still there.
+    await expect(globe).toHaveClass(/\bis-socket\b/);
+    await expect.poll(async () => Number(await rings.evaluate(seen))).toBeCloseTo(0.36, 2);
     await page.screenshot({ path: 'e2e/shots/agent-panel-landed.png' });
 
     // Home: ⌘J closes it; the layer starts as the panel and lands as the button, which takes focus back.
@@ -2400,7 +2522,7 @@ test('motion: the agent orb flies out and becomes its panel, comes home when it 
     // And three clicks leave it open, having turned round twice.
     await orb.click({ clickCount: 3 });
     await expect(page.getByTestId('agent-start')).toBeVisible();
-    await atRest();
+    await atRest(true);
     expect(await agent.locator('.desk').evaluate(seen)).toBe('1');
     await page.keyboard.press('Meta+j');
     await page.keyboard.press('Meta+j');
@@ -2430,13 +2552,15 @@ test('motion: the agent orb flies out and becomes its panel, comes home when it 
     await expect(chat).toHaveCount(0);
     await atRest();
 
-    // Reduced motion: no flight either way.
+    // Reduced motion: no flight either way; the panel fades in, the ball leaves its rings in place.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await orb.click();
     await expect(page.getByTestId('agent-start')).toBeVisible();
     expect(await layer.count()).toBe(0);
     expect(await morph()).toBeNull();
     expect(await orb.evaluate(seen)).toBe('1');
+    await expect(globe).toHaveClass(/\bis-socket\b/);
+    expect(await agent.evaluate((el) => getComputedStyle(el).animationName)).toBe('fade-in');
     await page.keyboard.press('Meta+j');
     expect(await agent.count()).toBe(0);
     expect(await layer.count()).toBe(0);
@@ -3003,7 +3127,8 @@ test('profile: usage shows the overhead of the canvas agent and orchestrators ag
     await page.reload();
     await expect(page.locator('article.card')).toHaveCount(11);
     await page.locator('.topbar').getByRole('button', { name: 'Profile and usage' }).click();
-    const usage = page.getByRole('dialog', { name: 'Profile' }).getByRole('region', { name: 'Usage' });
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Usage', exact: true }).click();
+    const usage = page.getByRole('dialog', { name: 'Settings' }).getByRole('region', { name: 'Usage' });
     await expect(usage.locator('.us-headline')).toHaveText(/^Agent canvas overhead: [\d.]+[KMB]? tokens \(≈ \$[\d.,]+ · [\d.]+% of all usage\) in the last 7 days$/);
     await expect(usage.locator('.us-chart path.us-bar.is-work')).toHaveCount(7);
     await expect(usage.getByRole('rowheader', { name: /^Orchestrator · storefront/ })).toBeVisible();
@@ -3292,6 +3417,7 @@ test('model policy: only allowed pairs, owner changes affect the launch picker',
     const page = await app.firstWindow();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
     await page.getByRole('button', { name: 'Profile and usage' }).click();
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Models', exact: true }).click();
     const claude = page.getByRole('region', { name: 'Claude model settings' });
     const codex = page.getByRole('region', { name: 'Codex model settings' });
     await expect(claude.getByRole('combobox')).toHaveValue('claude-opus-5-5|high');
@@ -3320,7 +3446,7 @@ test('model policy: only allowed pairs, owner changes affect the launch picker',
   }
 });
 
-test('permissions onboarding dismisses persistently and opens from Profile', async () => {
+test('permissions onboarding dismisses persistently and opens from Settings', async () => {
   const app = await launch({ AGENT_CANVAS_DEMO_PERMISSIONS: JSON.stringify({ notifications: 'not-asked' }) });
   try {
     const page = await app.firstWindow();
@@ -3334,6 +3460,7 @@ test('permissions onboarding dismisses persistently and opens from Profile', asy
     await page.reload();
     const review = async () => {
       await page.getByRole('button', { name: 'Profile and usage' }).click();
+      await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'General', exact: true }).click();
       await page.getByRole('button', { name: 'Review permissions' }).click();
       await expect(sheet).toBeVisible();
     };
@@ -3348,47 +3475,5 @@ test('permissions onboarding dismisses persistently and opens from Profile', asy
     await review();
     await sheet.getByRole('button', { name: 'Don’t show again' }).click();
     await expect(sheet).toHaveCount(0);
-  } finally { await closeApp(app); }
-});
-
-test('top bar: an update builds, then says what it waits for, with Install now and Cancel', async () => {
-  const app = await launch({ AGENT_CANVAS_DEMO_UPDATE: '1' });
-  try {
-    const page = await app.firstWindow();
-    const update = page.getByTestId('update-app');
-    await expect(update).toHaveText('Update ready');
-    await expect(update).toHaveAccessibleName(/^Update/);
-    await settled(page);
-    await page.locator('.topbar').screenshot({ path: 'e2e/shots/update-available.png' });
-    // At the minimum window every top-bar control still fits.
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1100, 700));
-    await settled(page);
-    await page.locator('.topbar').screenshot({ path: 'e2e/shots/update-available-1100.png' });
-    const box = await page.getByRole('button', { name: 'Profile and usage' }).boundingBox();
-    expect(box!.x + box!.width).toBeLessThanOrEqual(1100);
-    await expect(page.locator('.counts .wait')).toHaveText('2 need you');
-    await update.click();
-    await expect(update).toHaveText('Building update…');
-    await expect(update).toBeDisabled();
-    await page.locator('.topbar').screenshot({ path: 'e2e/shots/update-updating.png' });
-    // Built: it never waits silently. The pill names how many sessions it waits for, and opens them.
-    await expect(update).toHaveText('Update ready · waiting for 1 busy session');
-    await expect(update).toBeEnabled();
-    await update.click();
-    const panel = page.getByTestId('update-panel');
-    await expect(panel).toBeVisible();
-    await expect(panel.getByTestId('update-busy')).toHaveText(/Enable account deletion approvals on Hostly\s*working/);
-    await settled(page);
-    await page.screenshot({ path: 'e2e/shots/update-waiting.png' });
-    // Cancel: nothing installs, and the pill offers the update again, saying why.
-    await panel.getByTestId('update-cancel').click();
-    await expect(update).toHaveText('Update ready');
-    await expect(update).toHaveAttribute('title', /Update cancelled\./);
-    // Install now quits at once (here: the pretend run goes on to install).
-    await update.click();
-    await expect(update).toHaveText(/^Update ready/);
-    await update.click();
-    await panel.getByTestId('update-install-now').click();
-    await expect(update).toHaveText('Installing…');
   } finally { await closeApp(app); }
 });

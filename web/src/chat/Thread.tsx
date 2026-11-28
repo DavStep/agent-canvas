@@ -14,7 +14,8 @@ import { ToolRow, type ToolItem } from './items/ToolRow.tsx';
 import { ToolGroupSummary } from './items/ToolGroupSummary.tsx';
 import { UserItem } from './items/UserItem.tsx';
 import { QuestionCard } from './QuestionCard.tsx';
-import type { SessionInterruption } from '../../../shared/types.ts';
+import type { LookItem, SessionInterruption } from '../../../shared/types.ts';
+import { LookList } from './LookList.tsx';
 import { countdown, interruptionLabel, limitLine, limitReady, resetClock } from '../../../shared/interruption.ts';
 import { useLiveNow } from './useLiveNow.ts';
 import { resetFromText } from '../../../shared/resetTime.ts';
@@ -194,6 +195,11 @@ export interface ThreadProps {
   interruption?: SessionInterruption | null;
   /** Shown right under the closing divider: the interrupted turn's Continue and Abort. */
   footer?: ReactNode;
+  /** What the last turn made to look at, listed under its divider; `pending` while the session
+      waits on the owner to look (its card says "To look at"): the divider says so, in purple. */
+  look?: { pending: boolean; items: readonly LookItem[] } | null;
+  /** The owner opened one of them, or the turn's preview. */
+  onLook?(): void;
 }
 
 export function Thread(p: ThreadProps) {
@@ -342,12 +348,22 @@ export function Thread(p: ThreadProps) {
       <div ref={column} className="thread-col">
         {p.hasOlder && <button type="button" className="t-older" onClick={loadOlder}>Earlier messages</button>}
         {blocks.length === 0 ? <div className="t-empty">{p.emptyNote ?? 'No messages yet.'}</div> : blocks.map(block => draw(block))}
-        {ending && (ending.kind === 'done' ? (
-          <div className="t-done" role="status">
-            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.4 5 8.8l4.5-5.4" /></svg>
-            <b>{ending.label}</b>{ending.tookMs !== null && <span>in {tookLabel(ending.tookMs)}</span>}
-          </div>
-        ) : (
+        {ending && (ending.kind === 'done' ? <>
+          {/* The same state as the card: "To look at" (purple) while what the turn made waits to
+              be seen, with exactly what that is under it; else Done. */}
+          {p.look?.pending && p.look.items.length > 0 ? (
+            <div className="t-done is-look" role="status">
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.6" /><circle cx="6" cy="6" r="1.8" /></svg>
+              <b>To look at</b>{ending.tookMs !== null && <span>· in {tookLabel(ending.tookMs)}</span>}
+            </div>
+          ) : (
+            <div className="t-done" role="status">
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.4 5 8.8l4.5-5.4" /></svg>
+              <b>{ending.label}</b>{ending.tookMs !== null && <span>in {tookLabel(ending.tookMs)}</span>}
+            </div>
+          )}
+          {p.look && p.look.items.length > 0 && <LookList items={p.look.items} onOpen={() => p.onLook?.()} />}
+        </> : (
           // Not done: stopped by the owner (quiet), or cut off (red, with a "!" like the card's dot).
           // A limit that has reset: calm green, a dot instead of the "!".
           <div className={`t-done is-${ending.kind === 'stopped' ? 'stopped' : ending.kind === 'reset' ? 'reset' : 'interrupted'}`} role="status">

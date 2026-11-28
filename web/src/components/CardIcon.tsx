@@ -17,6 +17,12 @@ const icons = {
   message: 'M2 2.5h12v9H7l-4 3v-3H2zM5 6h6M5 8.5h4',
   tool: 'm2 8 3 0 2-5 2 10 2-5h3',
   alert: 'M14 8a6 6 0 1 1-12 0 6 6 0 0 1 12 0ZM8 4.8v3.7M8 11h.01',
+  /** Something to look at: a target, ◎. */
+  look: 'M14 8a6 6 0 1 1-12 0 6 6 0 0 1 12 0ZM10.5 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z',
+  image: 'M2 2.5h12v11H2zM2 11l3.5-3.5L8 10l2-2 4 4M10.5 5.5h.01',
+  // The Update popover's changelog: something new (a four-point spark), and a fix (a wrench).
+  feature: 'M8 2.5 9.3 6.7 13.5 8 9.3 9.3 8 13.5 6.7 9.3 2.5 8 6.7 6.7Z',
+  fix: 'M10.6 2.3a3.2 3.2 0 0 0-3.8 4.2L2.6 10.7a1.4 1.4 0 0 0 2 2l4.2-4.2a3.2 3.2 0 0 0 4.2-3.8l-1.9 1.9-1.7-.5-.5-1.7Z',
 } as const;
 
 export function CardIcon({ name }: { name: keyof typeof icons }) {

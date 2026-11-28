@@ -8,7 +8,7 @@ import type { NewSessionRequest } from '../shared/bridge.ts';
 import type {
   ApprovalAnswer, ChatItem, ChatState, ChatUpdate, ImageRef, ModelOption, ModeOption, Owner, Provider,
 } from '../shared/chat.ts';
-import { agentThreads, type Layout, type LayoutOp, type SessionInterruption, type SessionView, type Snapshot, type SubagentView } from '../shared/types.ts';
+import { agentThreads, type Layout, type LayoutOp, type LookItem, type SessionInterruption, type SessionView, type Snapshot, type SubagentView } from '../shared/types.ts';
 import { applyUpdate } from './engines/chatLog.ts';
 import type { BusySession, Engine } from './engines/engine.ts';
 import { OPENED_ELSEWHERE } from './engines/ownership.ts';
@@ -238,7 +238,7 @@ export function createDemoSource(now: number, variant: DemoVariant = 'mockup'): 
   /** The agent's scripted turn began or ended. */
   agentTurn(id: string, running: boolean): void;
   /** A card's scripted turn moved on (demoEngine's onTurn): the card shows it. */
-  turn(id: string, phase: DemoTurnPhase, answer?: string): void;
+  turn(id: string, phase: DemoTurnPhase, answer?: string, look?: LookItem[]): void;
 } {
   const initial = demoSnapshot(now, variant);
   let sessions = initial.sessions;
@@ -307,15 +307,15 @@ export function createDemoSource(now: number, variant: DemoVariant = 'mockup'): 
       }
       emit();
     },
-    turn(id, phase, answer) {
+    turn(id, phase, answer, look) {
       // Codex cards started here carry the codex: prefix; the engine knows the bare id.
       const card = sessions.find((s) => s.id === id) ?? sessions.find((s) => s.id === `codex:${id}`);
       if (!card) return;
       const at = Date.now();
-      const { interruption: _, ...rest } = card;
+      const { interruption: _, look: _look, ...rest } = card;
       const next: SessionView = phase === 'working' ? { ...rest, state: 'working', need: null, activity: 'Thinking', rawStatus: 'working', stateSince: at, owner: 'here' }
         : phase === 'waiting' ? { ...rest, state: 'needs_you', need: 'permission', activity: 'Wants to run: npm test', rawStatus: 'waiting', stateSince: at, owner: 'here' }
-          : phase === 'done' ? { ...rest, state: 'needs_you', need: 'reply', activity: 'Finished', rawStatus: 'idle', stateSince: at, lastAnswer: answer ?? card.lastAnswer }
+          : phase === 'done' ? { ...rest, state: 'needs_you', need: 'reply', activity: 'Finished', rawStatus: 'idle', stateSince: at, lastAnswer: answer ?? card.lastAnswer, ...(look?.length ? { look } : {}) }
             : { ...rest, state: 'idle', need: null, activity: null, rawStatus: 'idle', stateSince: at };
       sessions = sessions.map((s) => (s.id === card.id ? next : s));
       emit();
@@ -406,7 +406,7 @@ export function demoEngine(provider: Provider, opts: {
   onAgentTurn?: (sessionId: string, running: boolean) => void;
   /** A card's scripted turn began, stopped at its approval, finished or was stopped (createDemoSource's
       turn shows it). Off unless asked for: the e2e test of links (AGENT_CANVAS_DEMO_TURNS) needs cards that finish. */
-  onTurn?: (sessionId: string, phase: DemoTurnPhase, answer?: string) => void;
+  onTurn?: (sessionId: string, phase: DemoTurnPhase, answer?: string, shots?: boolean) => void;
 } = {}): Engine {
   const stepMs = opts.stepMs ?? 400;
   /** The dev server address the test run prints, which the Browser tab opens. */
@@ -537,10 +537,11 @@ export function demoEngine(provider: Provider, opts: {
     ]);
   }
 
-  function finish(chat: DemoChat, text: string): void {
+  /** `shots`: the turn took screenshots (the owner asked for them), which main takes of the window. */
+  function finish(chat: DemoChat, text: string, shots = false): void {
     upsert(chat, { kind: 'assistant', id: nextId(chat, 'a'), at: now(), text, streaming: false });
     apply(chat, { op: 'meta', patch: { turn: 'idle' } });
-    opts.onTurn?.(chat.state.sessionId, 'done', text);
+    opts.onTurn?.(chat.state.sessionId, 'done', text, shots);
   }
 
   const engine: Engine = {
@@ -617,7 +618,12 @@ export function demoEngine(provider: Provider, opts: {
             upsert(chat, { ...t, output: `${t.output ?? ''} \u001b[32m✓\u001b[39m 42 tests passed\n\n  Preview: \u001b[36m${previewUrl}\u001b[39m\n`, status: 'done', exitCode: 0 });
           }
         },
-        () => finish(chat, 'All 42 tests pass. Purchases now use the production product ids outside the sandbox.'),
+        () => {
+          // Asked for screenshots, the turn takes them: something to look at, not only Done.
+          const shots = chat.state.items.findLast((i) => i.kind === 'user')?.text.match(/screenshot/i) != null;
+          finish(chat, shots ? 'All 42 tests pass. I took screenshots of the canvas at its full width and of the strip.'
+            : 'All 42 tests pass. Purchases now use the production product ids outside the sandbox.', shots);
+        },
       ]);
     },
     async answerQuestion(sessionId, questionId, answers) {

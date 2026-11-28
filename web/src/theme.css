@@ -86,6 +86,12 @@
   --done-edge: color-mix(in oklch, var(--live) 45%, transparent);
   --done-fill: var(--panel);
   --done-ink: var(--live);
+  /* To look at: finished, and it made something to see (screenshots, a video, a running preview).
+     Purple: neither a request (amber) nor nothing to check (green). */
+  --status-look: oklch(0.72 0.15 300);
+  --look-edge: color-mix(in oklch, var(--status-look) 50%, transparent);
+  --look-fill: var(--panel);
+  --look-ink: var(--status-look);
   /* Interrupted: cut off by a limit, an error or its process ending. A calm red: a hairline and a
      "!" dot, never a glow or a ring. */
   --interrupt-ink: oklch(0.72 0.15 25);

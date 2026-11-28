@@ -8,6 +8,7 @@ import { errorText } from '../preview/BrowserTab.tsx';
 import { realtimeVoiceOf, saveVoiceSettings, useVoiceSettings, type CallStyle, type VoiceSettings as Settings } from '../voice/settings.ts';
 import { speakingVoice } from '../voice/speech.ts';
 import { betterVoiceHint, butlerVoice, PREVIEW_LINE } from '../voice/voices.ts';
+import { Group, Row, Switch } from './rows.tsx';
 
 const MODES = [{ id: 'speech', label: 'Speech (no key)' }, { id: 'realtime', label: 'Realtime (OpenAI key)' }];
 const LOOKS: Record<CallStyle, string> = { dots: 'Pixel globe', letters: 'Letter globe' };
@@ -84,14 +85,6 @@ function PreviewButton({ bridge, settings, hasKey }: { bridge: VoiceBridge; sett
   </>);
 }
 
-function Switch({ id, on, onChange }: { id: string; on: boolean; onChange(on: boolean): void }) {
-  return (
-    <button type="button" role="switch" className={`pf-switch${on ? ' is-on' : ''}`} aria-checked={on} aria-labelledby={id} onClick={() => onChange(!on)}>
-      <i />
-    </button>
-  );
-}
-
 export function VoiceSettings() {
   const bridge = typeof window !== 'undefined' ? window.canvasVoice : undefined;
   const settings = useVoiceSettings();
@@ -116,82 +109,73 @@ export function VoiceSettings() {
   };
   const realtime = settings.mode === 'realtime';
 
-  return (<>
-    <form className="pf-setting voice-settings" aria-label="Voice call settings" data-testid="voice-settings"
-      onSubmit={(e) => { e.preventDefault(); if (key.trim()) void saveKey(key.trim()); }}>
-      <div className="agent-settings-row">
-        <div>
-          <h3 className="pf-setting-name">Voice</h3>
-          <p className="pf-quiet">Talk to the canvas agent from the microphone in its panel, or ⇧⌘J. {status?.listener === false && !realtime ? 'On-device listening needs the installed app; until then, type in the call.' : ''}</p>
-        </div>
-        <Picker label="Voice mode" value={settings.mode} options={MODES} disabled={saving} push
-          onChange={(id) => saveVoiceSettings({ mode: id === 'realtime' ? 'realtime' : 'speech' })} />
-      </div>
-      {realtime ? (<>
-        <label className="agent-settings-key">
-          <span className="ms-label">OpenAI API key</span>
-          <input type="password" aria-label="OpenAI API key for voice" value={key} autoComplete="off" spellCheck={false} disabled={saving}
-            placeholder={status?.hasKey ? 'Key saved · enter a replacement' : 'Paste API key (sk-…)'} onChange={(e) => setKey(e.target.value)} />
-          <span className="pf-quiet">Stored in macOS Keychain. Each call gets a short-lived key minted from it; the page never sees this one. Calls are billed to your OpenAI account.</span>
-        </label>
-        <div className="voice-settings-actions">
-          {status?.hasKey && <button type="button" className="t-btn outline" disabled={saving} onClick={() => void saveKey(null)}>Remove key</button>}
-          <button type="submit" className="t-btn outline" disabled={saving || !key.trim()}>{saving ? 'Saving…' : 'Save key'}</button>
-        </div>
-        {!status?.hasKey && <p className="pf-quiet">Without a key, calls use Speech.</p>}
-        <div className="agent-settings-row voice-pick">
-          <span className="pf-setting-name">Realtime voice</span>
-          <span className="voice-pick-controls">
-            <PreviewButton bridge={bridge} settings={settings} hasKey={status?.hasKey === true} />
-            <Picker label="Realtime voice" value={realtimeVoiceOf(settings)} options={REALTIME_VOICES.map((v) => ({ id: v, label: realtimeLabel(v) }))} disabled={false} push
-              onChange={(id) => saveVoiceSettings({ realtimeVoice: id })} />
-          </span>
-        </div>
-      </>) : (<>
-        <div className="agent-settings-row voice-pick">
-          <span className="pf-setting-name">Speaking voice</span>
-          <span className="voice-pick-controls">
-            <PreviewButton bridge={bridge} settings={settings} hasKey={status?.hasKey === true} />
-            <Picker label="Speaking voice" value={settings.speechVoice} options={speechOptions(voices)} disabled={false} push
-              onChange={(id) => saveVoiceSettings({ speechVoice: id })} />
-          </span>
-        </div>
-        {hint && !settings.speechVoice && (
-          <p className="pf-quiet voice-hint" data-testid="voice-hint">
-            A finer British voice can be downloaded: System Settings → Accessibility → Spoken Content → System voice → Manage Voices → English (United Kingdom) → {hint}. It is used here once installed.
-          </p>
+  return (
+    <Group title="Voice" titleId="voice-title" hint={<>Talk to the canvas agent from the microphone in its panel, or ⇧⌘J.{status?.listener === false && !realtime ? ' On-device listening needs the installed app; until then, type in the call.' : ''}</>}>
+      <form className="voice-settings" aria-label="Voice call settings" data-testid="voice-settings"
+        onSubmit={(e) => { e.preventDefault(); if (key.trim()) void saveKey(key.trim()); }}>
+        <Row id="voice-mode" name="Voice mode" hint={realtime ? 'OpenAI’s realtime voices, with your key.' : 'The Mac’s own recognition and voices. Nothing more needed.'}>
+          <Picker label="Voice mode" value={settings.mode} options={MODES} disabled={saving} push
+            onChange={(id) => saveVoiceSettings({ mode: id === 'realtime' ? 'realtime' : 'speech' })} />
+        </Row>
+        {realtime ? (<>
+          <div className="pf-setting is-stacked">
+            <label className="pf-setting-text" htmlFor="voice-key">
+              <span className="pf-setting-name">OpenAI API key</span>
+              <span className="pf-quiet">Stored in macOS Keychain. Each call gets a short-lived key minted from it; the page never sees this one. Calls are billed to your OpenAI account.{!status?.hasKey && ' Without a key, calls use Speech.'}</span>
+            </label>
+            <span className="pf-field-line voice-settings-actions">
+              <input id="voice-key" className="pf-input" type="password" aria-label="OpenAI API key for voice" value={key} autoComplete="off" spellCheck={false} disabled={saving}
+                placeholder={status?.hasKey ? 'Key saved · enter a replacement' : 'Paste API key (sk-…)'} onChange={(e) => setKey(e.target.value)} />
+              {status?.hasKey && <button type="button" className="t-btn outline" disabled={saving} onClick={() => void saveKey(null)}>Remove key</button>}
+              <button type="submit" className="t-btn outline" disabled={saving || !key.trim()}>{saving ? 'Saving…' : 'Save key'}</button>
+            </span>
+          </div>
+          <Row id="voice-realtime" name="Realtime voice" className="voice-pick">
+            <span className="pf-controls voice-pick-controls">
+              <PreviewButton bridge={bridge} settings={settings} hasKey={status?.hasKey === true} />
+              <Picker label="Realtime voice" value={realtimeVoiceOf(settings)} options={REALTIME_VOICES.map((v) => ({ id: v, label: realtimeLabel(v) }))} disabled={false} push
+                onChange={(id) => saveVoiceSettings({ realtimeVoice: id })} />
+            </span>
+          </Row>
+        </>) : (
+          <Row id="voice-speaking" name="Speaking voice" className="voice-pick"
+            hint={hint && !settings.speechVoice ? (
+              <span className="voice-hint" data-testid="voice-hint">
+                A finer British voice can be downloaded: System Settings → Accessibility → Spoken Content → System voice → Manage Voices → English (United Kingdom) → {hint}. It is used here once installed.
+              </span>
+            ) : undefined}>
+            <span className="pf-controls voice-pick-controls">
+              <PreviewButton bridge={bridge} settings={settings} hasKey={status?.hasKey === true} />
+              <Picker label="Speaking voice" value={settings.speechVoice} options={speechOptions(voices)} disabled={false} push
+                onChange={(id) => saveVoiceSettings({ speechVoice: id })} />
+            </span>
+          </Row>
         )}
-      </>)}
-      {error && <p className="pf-error" role="alert">{error}</p>}
-    </form>
-    <div className="pf-setting pf-appearance">
-      <div>
-        <span className="pf-setting-name" id="pf-call-look">Call look</span>
-        <span className="pf-quiet">The avatar in the call and in the globe button.</span>
+        {error && <p className="pf-error pf-row-error" role="alert">{error}</p>}
+      </form>
+      <div className="pf-setting pf-appearance">
+        <div className="pf-setting-text">
+          <span className="pf-setting-name" id="pf-call-look">Call look</span>
+          <span className="pf-quiet">The avatar in the call and in the globe button.</span>
+        </div>
+        <span className="ns-seg" role="radiogroup" aria-labelledby="pf-call-look">
+          {(Object.keys(LOOKS) as CallStyle[]).map((value) => (
+            <label key={value} className={`ns-seg-btn${value === settings.style ? ' is-on' : ''}`}>
+              <input type="radio" name="call-look" value={value} checked={settings.style === value} onChange={() => saveVoiceSettings({ style: value })} />
+              {LOOKS[value]}
+            </label>
+          ))}
+        </span>
       </div>
-      <span className="ns-seg" role="radiogroup" aria-labelledby="pf-call-look">
-        {(Object.keys(LOOKS) as CallStyle[]).map((value) => (
-          <label key={value} className={`ns-seg-btn${value === settings.style ? ' is-on' : ''}`}>
-            <input type="radio" name="call-look" value={value} checked={settings.style === value} onChange={() => saveVoiceSettings({ style: value })} />
-            {LOOKS[value]}
-          </label>
-        ))}
-      </span>
-    </div>
-    <div className="pf-setting">
-      <div>
-        <span className="pf-setting-name" id="pf-director">Follow the talk with a small model</span>
-        <span className="pf-quiet">Names are matched on the canvas as they are said; this also asks a small fast Claude model what is being talked about.</span>
-      </div>
-      <Switch id="pf-director" on={settings.directorModel} onChange={(on) => saveVoiceSettings({ directorModel: on })} />
-    </div>
-    <div className="pf-setting voice-dev">
-      <div>
-        <span className="pf-setting-name" id="pf-call-log">Developer: call tool log</span>
-        <span className="pf-quiet">Show each call's tool calls in the call. Every call's record is kept on this Mac either way.</span>
-      </div>
-      <button type="button" className="t-btn outline" onClick={() => void bridge.revealLogs()}>Open call logs</button>
-      <Switch id="pf-call-log" on={settings.toolLog} onChange={(on) => saveVoiceSettings({ toolLog: on })} />
-    </div>
-  </>);
+      <Row id="pf-director" name="Follow the talk with a small model" hint="Names are matched on the canvas as they are said; this also asks a small fast Claude model what is being talked about.">
+        <Switch labelledBy="pf-director" on={settings.directorModel} onChange={(on) => saveVoiceSettings({ directorModel: on })} />
+      </Row>
+      <Row id="pf-call-log" name="Developer: call tool log" className="voice-dev" hint="Show each call's tool calls in the call. Every call's record is kept on this Mac either way.">
+        <span className="pf-controls">
+          <button type="button" className="t-btn outline" onClick={() => void bridge.revealLogs()}>Open call logs</button>
+          <Switch labelledBy="pf-call-log" on={settings.toolLog} onChange={(on) => saveVoiceSettings({ toolLog: on })} />
+        </span>
+      </Row>
+    </Group>
+  );
 }

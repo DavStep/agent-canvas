@@ -7,13 +7,15 @@ import { splitFiles } from '../shared/attachments.ts';
 import { mediaLink, mediaLinkPattern, mediaTypes } from '../shared/chatMedia.ts';
 
 export async function serveChatMedia(request: Request, stateFor: (id: string) => ChatState | null,
-  fetchFile: (url: string, init: RequestInit) => Promise<Response>): Promise<Response> {
+  fetchFile: (url: string, init: RequestInit) => Promise<Response>,
+  /** The files the session's last turn made to look at (SessionView.look): shown under its divider. */
+  lookFor: (id: string) => readonly string[] = () => []): Promise<Response> {
   const url = new URL(request.url);
   const state = stateFor(url.searchParams.get('session') ?? '');
   const src = url.searchParams.get('src') ?? '';
   const missing = () => new Response(null, { status: 404 });
   if (!state || !src || url.host !== 'item' || !['GET', 'HEAD'].includes(request.method)) return missing();
-  const referenced = state.items.some(item => {
+  const referenced = lookFor(url.searchParams.get('session') ?? '').includes(src) || state.items.some(item => {
     if (item.kind === 'tool') return item.media?.some(media => media.src === src);
     if (item.kind === 'user') return splitFiles(item.text).files.some(file => file.path === src);
     if (item.kind !== 'assistant') return false;

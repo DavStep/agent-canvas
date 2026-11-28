@@ -107,10 +107,6 @@ button.stage-card-title:hover { text-decoration: underline; text-underline-offse
 .stage-card .us-legend { display: none; }
 
 /* ---------- Settings → Voice ---------- */
-.pf-setting > .voice-settings-actions { flex-direction: row; justify-content: flex-end; gap: 8px; }
-.pf-setting.voice-dev > .t-btn { margin-left: auto; }
-.pf-setting.voice-dev > .pf-switch { margin-left: 4px; }
-.pf-setting.voice-settings { flex-direction: column; align-items: stretch; gap: 10px; }
 /* A voice picker with its Preview button beside it. */
 .voice-pick-controls { display: inline-flex; align-items: center; gap: 8px; }
 .voice-hint { margin: 0; }

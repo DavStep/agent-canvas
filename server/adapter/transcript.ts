@@ -6,6 +6,9 @@ import type { RunStep } from '../../shared/types.ts';
 import { promptLine } from '../../shared/attachments.ts';
 import type { SessionInterruption } from '../../shared/types.ts';
 import { ClaudeTurnTracker, type ClaudeRecord } from '../interruptions.ts';
+import { commandFiles, findLook } from './look.ts';
+import { mediaKind } from '../../shared/chatMedia.ts';
+import type { LookItem } from '../../shared/types.ts';
 
 export interface PendingTool { name: string; input: Record<string, unknown> }
 export interface TranscriptTail {
@@ -16,8 +19,8 @@ export interface TranscriptTail {
   lastAnswer: string | null;
   /** The last words of an answer longer than lastAnswer keeps. */
   answerEnd?: string;
-  /** The last turn's tool results carried images (screenshots, pictures read). */
-  visuals?: boolean;
+  /** What the last turn made for the owner to look at (look.ts). */
+  look?: LookItem[];
   branch: string | null;
   model: string | null;
   pendingTool: PendingTool | null;
@@ -94,13 +97,15 @@ export async function readWindow(file: string, maxBytes: number = DEFAULT_MAX_BY
 }
 
 type Block = { type?: unknown; text?: unknown; id?: unknown; name?: unknown; input?: unknown; tool_use_id?: unknown; is_error?: unknown; content?: unknown };
-type Rec = { timestamp?: unknown; type?: unknown; isSidechain?: unknown; gitBranch?: unknown; lastPrompt?: unknown; customTitle?: unknown; aiTitle?: unknown; message?: { id?: unknown; model?: unknown; content?: unknown } };
+type Rec = { timestamp?: unknown; type?: unknown; isSidechain?: unknown; isMeta?: unknown; gitBranch?: unknown; lastPrompt?: unknown; customTitle?: unknown; aiTitle?: unknown; message?: { id?: unknown; model?: unknown; content?: unknown } };
 
 const blocksOf = (r: Rec): Block[] =>
   Array.isArray(r.message?.content) ? (r.message.content as unknown[]).filter((b): b is Block => typeof b === 'object' && b !== null) : [];
 
-/** A user record the owner typed: plain text, or blocks that are not all tool results. */
+/** A user record the owner typed: plain text, or blocks that are not all tool results. The app's
+    own notes in the owner's voice (an image's size after a Read, say) are not prompts. */
 function isPrompt(r: Rec): boolean {
+  if (r.isMeta === true) return false;
   const content = r.message?.content;
   if (typeof content === 'string') return true;
   return Array.isArray(content) && blocksOf(r).some((b) => b.type !== 'tool_result');
@@ -125,6 +130,11 @@ function finishedStep(block: Block, failed: boolean, durationMs: number): RunSte
   };
 }
 
+type Answer = { messageId: string | null; texts: string[]; at: number };
+/** An answer's whole text: every record of its message. */
+const answerText = (answers: Answer[], answer: Answer): string =>
+  (answer.messageId === null ? answer.texts : answers.filter((a) => a.messageId === answer.messageId).flatMap((a) => a.texts)).join('\n\n');
+
 export async function readTail(file: string, maxBytes: number = DEFAULT_MAX_BYTES): Promise<TranscriptTail> {
   const tail: TranscriptTail = { lastPrompt: null, lastAnswer: null, branch: null, model: null, pendingTool: null, lastBlock: null };
   let text: string;
@@ -137,12 +147,15 @@ export async function readTail(file: string, maxBytes: number = DEFAULT_MAX_BYTE
   // The app streams one assistant message as several records, one content block each,
   // sharing message.id; parallel tool calls land in separate records.
   let finalAssistant: Rec | null = null;
-  const answers: { messageId: string | null; texts: string[] }[] = [];
+  const answers: Answer[] = [];
   const toolUses: { block: Block; at: number; time: number }[] = [];
   const lastResultAt = new Map<string, { at: number; time: number; failed: boolean }>();
-  // The last record whose content carried an image (a tool result, or the answer itself).
-  let imageAt = 0;
+  // Tool results that carried images, by the call they answer (a screenshot tool's, a Read's).
+  const imageResults: { id: string; at: number }[] = [];
   let lastPromptAt = 0;
+  let promptTime = NaN;
+  let firstTime = NaN;
+  let lastTime = NaN;
   let customTitle: string | null = null;
   let aiTitle: string | null = null;
   let at = 0;
@@ -159,6 +172,10 @@ export async function readTail(file: string, maxBytes: number = DEFAULT_MAX_BYTE
     at++;
     turn.add(r as ClaudeRecord);
     const time = Date.parse(str(r.timestamp) ?? '');
+    if (Number.isFinite(time)) {
+      if (!Number.isFinite(firstTime)) firstTime = time;
+      lastTime = time;
+    }
 
     const branch = str(r.gitBranch);
     if (branch !== null) tail.branch = cut(branch);
@@ -176,14 +193,14 @@ export async function readTail(file: string, maxBytes: number = DEFAULT_MAX_BYTE
       if (model !== null) tail.model = cut(model);
       const blocks = blocksOf(r);
       const texts = blocks.filter((b) => b.type === 'text' && typeof b.text === 'string').map((b) => b.text as string);
-      answers.push({ messageId: str(r.message?.id), texts });
+      answers.push({ messageId: str(r.message?.id), texts, at });
       for (const b of blocks) if (b.type === 'tool_use' && typeof b.name === 'string') toolUses.push({ block: b, at, time });
-      if (blocks.some((b) => b.type === 'image')) imageAt = at;
     } else if (r.type === 'user') {
-      if (isPrompt(r)) lastPromptAt = at;
+      if (isPrompt(r)) { lastPromptAt = at; promptTime = time; }
       for (const b of blocksOf(r)) {
-        if (b.type === 'tool_result' && typeof b.tool_use_id === 'string') lastResultAt.set(b.tool_use_id, { at, time, failed: b.is_error === true });
-        if (b.type === 'tool_result' && Array.isArray(b.content) && (b.content as Block[]).some((c) => c?.type === 'image')) imageAt = at;
+        if (b.type !== 'tool_result' || typeof b.tool_use_id !== 'string') continue;
+        lastResultAt.set(b.tool_use_id, { at, time, failed: b.is_error === true });
+        if (Array.isArray(b.content) && (b.content as Block[]).some((c) => c?.type === 'image')) imageResults.push({ id: b.tool_use_id, at });
       }
     }
   }
@@ -196,14 +213,28 @@ export async function readTail(file: string, maxBytes: number = DEFAULT_MAX_BYTE
 
   const answer = answers.findLast((a) => a.texts.length > 0);
   if (answer) {
-    const texts = answer.messageId === null
-      ? answer.texts
-      : answers.filter((a) => a.messageId === answer.messageId).flatMap((a) => a.texts);
-    const whole = texts.join('\n\n');
+    const whole = answerText(answers, answer);
     tail.lastAnswer = cut(whole);
     if (whole.length > MAX_STRING) tail.answerEnd = whole.slice(-ANSWER_END);
   }
-  if (imageAt > lastPromptAt) tail.visuals = true;
+  // What the turn made to look at: files its tools read, wrote or named that were written during
+  // it, screenshots tools returned inline, and what its answer points to (look.ts).
+  const files: string[] = [];
+  const turnUses = new Map<string, Block>();
+  for (const { block, at: usedAt } of toolUses) {
+    if (usedAt < lastPromptAt) continue;
+    if (typeof block.id === 'string') turnUses.set(block.id, block);
+    const input = cutInput(block.input);
+    const file = str(input.file_path);
+    if (block.name === 'Bash') files.push(...commandFiles(str(input.command) ?? ''));
+    else if (file !== null && mediaKind(file) !== null) files.push(file);
+  }
+  // A Read's image is its file, checked above; any other tool's is a screenshot with no file.
+  const inline = imageResults.filter((r) => r.at > lastPromptAt && turnUses.get(r.id)?.name !== 'Read').length;
+  const start = Number.isFinite(promptTime) ? promptTime : firstTime;
+  // With no times known no file can be placed in the turn: only inline screenshots and a preview count.
+  const look = await findLook({ start, end: lastTime, files, inline, answer: answer && answer.at > lastPromptAt ? answerText(answers, answer) : '' });
+  if (look.length) tail.look = look;
 
   // A call from an earlier turn that never got a result (interrupted, say) is not pending now.
   const pending = toolUses.findLast(({ block, at: usedAt }) => {

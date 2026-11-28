@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FLIGHT_MS, flightFrames, frameAt, orbKeyframes, shapeKeyframes, type FlightPlan } from './morph.ts';
+import { DOCK, FLIGHT_MS, flightFrames, frameAt, orbKeyframes, settle, shapeKeyframes, type FlightPlan } from './morph.ts';
 
 // The demo window: the orb in the canvas's bottom-left corner, the panel docked right.
 const plan: FlightPlan = {
@@ -17,7 +17,9 @@ describe('frameAt', () => {
     const start = frameAt(plan, 0, 0);
     expect(start.box).toEqual(plan.orb);
     expect(start.radius).toBe(24);
-    expect(start.orb).toEqual({ x: 48, y: 852, scale: 1, opacity: 1 });
+    expect(start.orb).toEqual({ x: 48, y: 852, scale: 1, opacity: 1, stretch: 0, angle: 0 });
+    // The surface is not there yet: the ball leaves bare.
+    expect(start.opacity).toBe(0);
     const end = frameAt(plan, 1, 1);
     near(end.box.x, plan.panel.x); near(end.box.y, plan.panel.y);
     near(end.box.width, plan.panel.width); near(end.box.height, plan.panel.height);
@@ -68,26 +70,51 @@ describe('flightFrames', () => {
     expect(Math.min(...off)).toBeGreaterThan(-0.01);
   });
 
-  it('closing: starts as the panel, lands a little small, and ends as the button', () => {
+  it('closing: starts as the panel, runs a few pixels past its socket, springs back, and ends exactly as the ball, round', () => {
     const frames = flightFrames('close', plan);
     near(frames[0]!.box.width, plan.panel.width);
     near(frames[0]!.box.height, plan.panel.height);
     const last = frames.at(-1)!;
     near(last.box.x, plan.orb.x); near(last.box.y, plan.orb.y); near(last.box.width, 48); near(last.radius, 24);
     near(last.orb.scale, 1);
-    const smallest = Math.min(...frames.map((f) => f.box.width));
-    expect(smallest).toBeLessThan(46);
-    expect(smallest).toBeGreaterThan(36);
+    expect(last.orb.stretch).toBe(0);
+    expect(last.opacity).toBe(0);
+    // Landed, it overshoots down and to the left (the way it came in) by a few pixels, no more.
+    const home = centre(plan.orb);
+    const landed = frames.filter((f) => f.offset > DOCK);
+    const past = Math.max(...landed.map((f) => Math.hypot(f.orb.x - home.x, f.orb.y - home.y)));
+    expect(past).toBeGreaterThan(5);
+    expect(past).toBeLessThan(15);
+    expect(landed.some((f) => f.orb.x < home.x && f.orb.y > home.y)).toBe(true);
+    // It squashes as it lands and rebounds a little long before it settles round.
+    expect(Math.min(...landed.map((f) => f.orb.stretch))).toBeLessThan(-0.1);
+    expect(Math.max(...landed.map((f) => f.orb.stretch))).toBeGreaterThan(0);
     // While the panel's content fades on it, the surface has barely moved.
     const early = frames.find((f) => f.offset * FLIGHT_MS.close >= 60)!;
     expect(early.box.width).toBeGreaterThan(plan.panel.width * 0.85);
   });
 
-  it('both ways fit the time a morph may take', () => {
-    expect(FLIGHT_MS.open).toBeGreaterThanOrEqual(380);
-    expect(FLIGHT_MS.open).toBeLessThanOrEqual(520);
-    expect(FLIGHT_MS.close).toBeLessThan(FLIGHT_MS.open);
-    expect(FLIGHT_MS.close).toBeGreaterThanOrEqual(380);
+  it('in flight the ball is drawn out along its way, never by much, and turns with its path without spinning', () => {
+    for (const dir of ['open', 'close'] as const) {
+      const frames = flightFrames(dir, plan);
+      const most = Math.max(...frames.map((f) => f.orb.stretch));
+      expect(most).toBeGreaterThan(0.08);
+      expect(most).toBeLessThanOrEqual(0.2);
+      for (let i = 1; i < frames.length; i++) expect(Math.abs(frames[i]!.orb.angle - frames[i - 1]!.orb.angle)).toBeLessThan(45);
+    }
+  });
+
+  it('the landing starts and ends at rest', () => {
+    expect(settle(0)).toEqual({ run: 0, squash: 0 });
+    near(settle(1).run, 0); near(settle(1).squash, 0);
+  });
+
+  it('both ways fit the time a morph may take; the trip home is shorter than the way out, its landing aside', () => {
+    for (const ms of Object.values(FLIGHT_MS)) {
+      expect(ms).toBeGreaterThanOrEqual(350);
+      expect(ms).toBeLessThanOrEqual(500);
+    }
+    expect(FLIGHT_MS.close * DOCK).toBeLessThan(FLIGHT_MS.open);
   });
 });
 
@@ -99,6 +126,7 @@ describe('keyframes', () => {
       transform: 'translate(24px, 828px) scale(0.086, 0.062)',
       borderRadius: '280px / 388px',
       borderWidth: '16.17px 11.67px',
+      opacity: '0',
     });
     const last = shapeKeyframes(flightFrames('open', plan), plan.panel).at(-1)!;
     expect(last.transform).toBe('translate(872px, 116px) scale(1, 1)');
@@ -106,9 +134,12 @@ describe('keyframes', () => {
     expect(last.borderWidth).toBe('1px 1px');
   });
 
-  it('the orb is moved by its centre', () => {
+  it('the ball is moved by its centre, and drawn out along its way without turning the planet', () => {
     const frames = orbKeyframes(flightFrames('open', plan), 30);
-    expect(frames[0]).toEqual({ offset: 0, transform: 'translate(33px, 837px) scale(1)', opacity: '1' });
-    expect(frames.at(-1)).toEqual({ offset: 1, transform: 'translate(883px, 121px) scale(0.6)', opacity: '1' });
+    expect(String(frames[0]!.transform)).toMatch(/^translate\(33px, 837px\) rotate\((-?[\d.]+)deg\) scale\(([\d.]+), ([\d.]+)\) rotate\((-?[\d.]+)deg\) scale\(1\)$/);
+    const [, a, along, across, back] = /rotate\((-?[\d.]+)deg\) scale\(([\d.]+), ([\d.]+)\) rotate\((-?[\d.]+)deg\)/.exec(String(frames[0]!.transform))!.map(Number);
+    expect(back).toBeCloseTo(-a!, 2);
+    expect(along! * across!).toBeCloseTo(1, 2);
+    expect(String(frames.at(-1)!.transform)).toMatch(/^translate\(883px, 121px\) .* scale\(0\.6\)$/);
   });
 });

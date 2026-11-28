@@ -2,8 +2,10 @@
 /* Overhead is the series the section is about (the app's own violet, as the canvas agent's orb);
    work is the context it is measured against. Checked with the dataviz palette validator against
    the sheet's background. Text keeps the text tokens; only marks and keys wear the hues. */
-.us { --us-overhead: var(--chart-1); --us-work: var(--chart-2); flex-direction: column; align-items: stretch; gap: 8px; }
-.pf-setting.us > .us-head { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
+.us { --us-overhead: var(--chart-1); --us-work: var(--chart-2); display: flex; flex-direction: column; gap: 12px; }
+.us-head { margin-bottom: 4px; }
+.us-card { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px 14px; overflow: visible; }
+.us-card > .us-table:first-child { margin-top: 0; }
 .us-headline { font-size: 14px; line-height: 20px; color: var(--ink-soft); }
 .us-headline strong { font-weight: 600; color: var(--foreground); font-variant-numeric: normal; }
 
@@ -55,4 +57,4 @@ button.us-turn:hover { background: var(--row-hover); color: var(--foreground); }
 button.us-turn:focus-visible { outline: 2px solid var(--ring); outline-offset: 0; }
 .us-turn .us-meta { line-height: 28px; }
 .us-num { font: 400 11px/28px var(--font-mono); color: var(--ink-soft); text-align: right; }
-.us-note { margin-top: 8px; }
+.us-note { margin-top: 0; }

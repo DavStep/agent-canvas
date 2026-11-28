@@ -19,7 +19,7 @@ does not go in.
 | Exits for surfaces React unmounts (the dialogs) | `web/src/useClosing.ts` plus `.is-closing` in `motion.css` |
 | Exits for side panels (the chat panel, the preview, the project explorer), and "it just opened" | `web/src/useLingering.ts` (`Lingering`, `useLingering`, `useArriving`) plus `.is-closing` and `.is-*-opening` in `motion.css` |
 | How far open a side is: the chat panel's column, a dock's width | `--panel-open` and `--dock-open`, registered in `web/src/theme.css`, used in `app.css`, `chat.css`, `explorer.css` |
-| The canvas agent's orb becoming its panel and back | `web/src/agent/morph.ts` (the frames and the layer), `web/src/agent/useOrbFlight.ts` (when, and what the page hides meanwhile) |
+| The canvas agent's ball leaving its rings to become its panel, and flying home into them | `web/src/agent/morph.ts` (the frames and the layer), `web/src/agent/useOrbFlight.ts` (when, and what the page hides meanwhile) |
 | Stagger order | `--i` set inline by `Zone.tsx` (zone index) and `Card.tsx` (card index in its zone); rows in the explorer take theirs once, when they arrive (`web/src/explorer/cascade.ts`) |
 
 `motion.css` has three parts. **Feel** is how controls look at rest, hovered, pressed and focused,
@@ -48,8 +48,8 @@ reader is unreachable (`.app.is-stale`).
 | `--t-globe-turn` 20 s, `--t-globe-working` 8 s | | one turn of the agent's idle globe at rest, and while the agent works (read by `agent/idleGlobe.ts`) |
 
 Exits are always shorter than entrances. Nothing the owner is waiting on takes longer than about
-400 ms; the view's trip is 360 ms (`GLIDE_MS`). The one longer thing is the agent orb's flight
-(480 ms out, 420 ms home, `FLIGHT_MS` in `morph.ts`), and the panel under it takes typing from the
+400 ms; the view's trip is 360 ms (`GLIDE_MS`). The one longer thing is the agent's ball's flight
+(460 ms out, 500 ms home of which the last third is its landing, `FLIGHT_MS` in `morph.ts`), and the panel under it takes typing from the
 first frame.
 
 ## The vocabulary
@@ -67,7 +67,7 @@ Reuse these keyframes before writing a new one.
 | `dock-in` / `dock-out` | a dock opened beside the canvas, or closed | a preview docked left, the project explorer and the file opened beside it: the width eases, so the canvas gives way (the preview beside the chat does the same with a transition, see "Side panels") |
 | `unfold`, `turn-in` | this opened under its heading | the preview's controls, and the chevron that closes them |
 | `turn` | asked again | the explorer's Reload arrow, once for each press |
-| `pop` | this number changed | zone count, "need you" count, the waiting row's counts |
+| `pop` | this number changed | zone count, the top bar's "need you" chip (keyed by its words) |
 | `wake`, `settle` | this control is now live or chosen | Send and Start becoming ready, the chosen segment or option |
 | `ripple`, `ask-ring` | look here, once | a card turning needs-you or done, an approval arriving |
 | `halo` | still waiting on you | needs-you cards, for as long as they wait |
@@ -76,7 +76,7 @@ Reuse these keyframes before writing a new one.
 | `nudge` | that did not work | error lines |
 | `stage-light` | the voice call is talking about this | the light a voice call puts on a card, zone, note or preview it points at: a hairline `--stage-edge` and a soft `--stage-glow` that swells as it lands, holds, and fades out over `--t-stage-light`, when the light goes out (also when the owner clicks it, and when the call ends; never a thick outline or a side stripe). No arrow or pointer mark: the view gliding there and the glow are the whole cue (voice/StageOverlay.tsx) |
 | The globe button | hover | the globe button is the bare pixel globe on the canvas (no fill, edge or shadow), 64px (`BUTTON_GLOBE`) in a round 72px hit area, its pixels re-cut at that size (about 2 CSS px each, so more pixels, not larger ones): hover brightens it and grows it a touch over `--t-base`; press gives as other small controls do |
-| The idle globe | the canvas agent is here; turning faster, and its brightness breathing, while it works | every globe in the app is this one, scaled (agent/idleGlobe.ts, agent/IdleGlobe.tsx): the globe button's orb (in every state, needs-you included), the head of the Needs-you strip (where an amber spark blinks over it while a request waits), the canvas agent's empty chat, and a call's avatar. A planet of square pixels on whole device pixels, monochrome in `--orb-ink`, about 30 fps on one 2D canvas, about one pixel per 2 CSS px (at most 36 across the ball). It reads as a ball (agent/sphere3d.ts): seen in perspective, lit from the upper left with a soft terminator, its squares dimmer and a device pixel smaller at a time toward the rim, a faint atmosphere on the lit rim (left out below 20 pixels across), turning steadily about a leaning axis. Round it run rings like Saturn's in its equator, so the ball and the rings lean together: the whole planet is turned about 25° on the screen (`ROLL`, its axis to the upper left) and seen from about 24° above the rings' plane (`TILT`), so they show as an open ellipse rising from lower left to upper right. A few concentric bands of dots (a faint inner band, the bright broad one, the Cassini gap, the outer band; two bands with a wider gap below 34 pixels across), brighter toward the viewer and the light, dark where the ball's shadow falls on them; their near half crosses in front of the ball (the ball shows dimmed through it), their far half is hidden where the ball covers it, and their shadow lies across the face in a faint band beside them. They read as their own body: a dark gap of at least 0.4 radii (`RING_CLEARANCE`) between the ball's rim and their inner edge, finer dots than the ball's in their own, slightly cooler ink (`--orb-ring-ink`, mixed from `--orb-ink`, so a tint of the ball tints them too), and a crisp edge where the near half crosses the ball (a cell is the ring's or the ball's). Their particles orbit against the ball's turn and faster: the bright band `RING_SPEED` (2.5) times the ball's pace, at rest or at work, the inner bands a little faster and the outer slower (every band 2 to 3 times), clumps drifting round and bright specks riding the orbit, twinkling a little. The ringed canvas reaches past the globe's box (about 4 times its size, `RING_SPAN`) and takes no clicks, so a button's hit area and badges stay as they were; the globe button's globe (and the Log button above it, which it lines up with) stands 34px in from the workspace's edge, and the Needs-you strip's globe keeps a little room either side, so the rings are never cut off. In a call the rings brighten gently with the owner's voice (the mic level, eased over 0.25 s); the planet itself follows the call: working while the agent thinks, acts or speaks, at rest while it listens. It is the one loop that runs at rest, so it stays slow, small and grey, never takes a state colour (the status ring and the badge do), and stops when it is out of view, the window is hidden, the reader is stale, or a call's globe covers it. Reduced motion draws one still frame, rings included: no orbit or drift, the specks held where they are, and the rings do not follow the voice |
+| The idle globe | the canvas agent is here; turning faster, and its brightness breathing, while it works | every globe in the app is this one, scaled (agent/idleGlobe.ts, agent/IdleGlobe.tsx): the globe button's orb (in every state, needs-you included), the top bar's mark (tinted amber while something needs the owner, purple when there is something to look at, green when all that waits is done, turning faster while sessions work), the canvas agent's empty chat, and a call's avatar. A planet of square pixels on whole device pixels, monochrome in `--orb-ink`, about 30 fps on one 2D canvas, about one pixel per 2 CSS px (at most 36 across the ball). It reads as a ball (agent/sphere3d.ts): seen in perspective, lit from the upper left with a soft terminator, its squares dimmer and a device pixel smaller at a time toward the rim, a faint atmosphere on the lit rim (left out below 20 pixels across), turning steadily about a leaning axis. Round it run rings like Saturn's in its equator, so the ball and the rings lean together: the whole planet is turned about 25° on the screen (`ROLL`, its axis to the upper left) and seen from about 24° above the rings' plane (`TILT`), so they show as an open ellipse rising from lower left to upper right. A few concentric bands of dots (a faint inner band, the bright broad one, the Cassini gap, the outer band; two bands with a wider gap below 34 pixels across), brighter toward the viewer and the light, dark where the ball's shadow falls on them; their near half crosses in front of the ball (the ball shows dimmed through it), their far half is hidden where the ball covers it, and their shadow lies across the face in a faint band beside them. They read as their own body: a dark gap of at least 0.4 radii (`RING_CLEARANCE`) between the ball's rim and their inner edge, finer dots than the ball's in their own, slightly cooler ink (`--orb-ring-ink`, mixed from `--orb-ink`, so a tint of the ball tints them too), and a crisp edge where the near half crosses the ball (a cell is the ring's or the ball's). Their particles orbit against the ball's turn and faster: the bright band `RING_SPEED` (2.5) times the ball's pace, at rest or at work, the inner bands a little faster and the outer slower (every band 2 to 3 times), clumps drifting round and bright specks riding the orbit, twinkling a little. The ringed canvas reaches past the globe's box (about 4 times its size, `RING_SPAN`) and takes no clicks, so a button's hit area and badges stay as they were; the globe button's globe (and the Log button above it, which it lines up with) stands 34px in from the workspace's edge, and the top bar's mark keeps a little room either side, so the rings are never cut off. In a call the rings brighten gently with the owner's voice (the mic level, eased over 0.25 s); the planet itself follows the call: working while the agent thinks, acts or speaks, at rest while it listens. It is the one loop that runs at rest, so it stays slow, small and grey, never takes a state colour (the status ring and the badge do), and stops when it is out of view, the window is hidden, the reader is stale, or a call's globe covers it. Reduced motion draws one still frame, rings included: no orbit or drift, the specks held where they are, and the rings do not follow the voice |
 | The pixel globe | the call is listening, thinking or speaking | the voice call's avatar by default: the idle globe above, with its ring, at the call's size (voice/LetterGlobe.tsx `CallAvatar`), docked in the panel and in full view; while a call is on, the globe button shows it too (the same canvas, its ring following the voice). It turns faster while the agent works and holds its resting pace while it listens |
 | The composer's light | a composer's microphone is listening: dictating into a chat, or a call's line open and not muted | a soft spectral dome rising from the composer's bottom edge, centred, blue-white at its core out through teal, green and amber to a red halo, warmer to the left and pinker to the right (chat.css `.cp-glow`, colours `--glow-*`). It follows the microphone's level (voice/micLevel.ts: the listener's meter, the realtime call's own, or a preview's script): one frame loop in chat/ComposerGlow.tsx eases a beam toward the level, rising in about 60 ms and falling in about 300 ms, and sets only the dome's scaleY (from its foot), its opacity and its core's opacity, with a sideways drift of a few pixels. Silence is a faint sliver; loud speech fills about 60% of the box's height and reaches its bottom corners. Off it fades with the beam and the loop stops; it skips frames while the window is hidden. Reduced motion holds a small still glow while listening |
 | A composer's status line | there is something to say: Working, Waiting for you, Listening | fades in over `--t-base`; the dot breathes with the call's while listening |
@@ -221,39 +221,49 @@ and its way in the `unfold` keyframes. Do not fold anything inside a zone this w
 
 ## The shared-element morph
 
-Pressing the agent's orb (or ⌘J) from the bare canvas does not slide a panel in: the orb flies
-out and becomes the panel, and closing sends it home. It is the only shared-element transition
-here, and it is built to be copied only with care.
+Pressing the agent's globe (or ⌘J) from the bare canvas does not slide a panel in: the ball alone
+leaves its rings and becomes the panel, and closing sends it home into them. It is the only
+shared-element transition here, and it is built to be copied only with care.
 
-- **One layer, measured once (FLIP).** `useOrbFlight` reads the button's box and the panel's
-  (the panel's final place is worked out, since its column is still opening), then `fly` appends
-  one fixed layer to `body`: a surface laid out at the panel's size and a copy of the orb. Only
-  `transform`, `border-radius`, `border-width`, colour and `opacity` change after that; nothing
-  on the page is measured again.
+- **The rings stay; only the ball flies.** While the agent's panel is open, and while the ball is
+  in the air either way, the button is a socket (`.agent-orb.is-socket`, `socket` in
+  `AgentButton`): `idleGlobe.ts` draws its rings alone, whole (`setBall(false)`), at 0.36 opacity,
+  still orbiting; the status ring and badge go with the ball. When the ball lands home the rings
+  fade back to full over `--t-slow` and a faint ripple runs out once from the socket
+  (`dock-ripple`, on the morph's `home`). A call's globe never leaves.
+- **One layer, measured once (FLIP).** `useOrbFlight` reads the ball's box (its 64px globe, not
+  the hit area) and the panel's (the panel's final place is worked out, since its column is still
+  opening), then `fly` appends one fixed layer to `body`: a surface laid out at the panel's size
+  and the ball, a ringless idle globe of its own that keeps turning in flight. Only `transform`,
+  `border-radius`, `border-width` and `opacity` change after that; nothing on the page is measured
+  again.
 - **The frames are computed, not eased between two ends.** `flightFrames` samples the flight
   about once a frame: the centre follows a bowed path (a quadratic curve, `BOW`), the size grows
   by ratio so it stays a small round thing for most of the trip and blooms on arrival, and the
-  corners and border are divided by the scale so they stay round and a pixel wide. The orb rides
-  the surface to where the panel draws its own orb beside the title. Home, the surface holds
-  while the panel's content fades on it, gathers, and lands a little small before it springs to
-  size: the one overshoot, on the small end only.
+  corners and border are divided by the scale so they stay round and a pixel wide. The surface
+  shows only once it is clearly larger than the ball (`BLOOM`), so the ball leaves and lands
+  bare. The ball is drawn out along its way by its speed (`STRETCH_PER_SPEED`, at most 20%,
+  turned to its path and back so the planet itself never turns), and rides the surface to where
+  the panel draws its own globe beside the title. Home, the surface holds while the panel's
+  content fades on it, gathers into the ball, and the ball flies home still moving
+  (`ARRIVAL_SPEED`), reaching its socket at `DOCK`; then it runs on past it by up to
+  `OVERSHOOT_PX` along its way in, squashes (`SQUASH`), springs back a touch short and wobbles
+  round again (`settle`), ending exactly in place.
 - **The real things are swapped in under it.** While the layer flies, `.app[data-morph]` hides
-  the button and the panel's surface and content; the panel is laid out and focused throughout,
-  so typing works from the first frame. On landing the layer is removed in the same step the
-  real surface shows (`flushSync`), its content fades in, and the layer's orb stays a moment
-  over the panel's own. Going home, the leaving panel (a lingering one) stays put as `fixed`
-  while its column closes around it.
+  the panel's surface and content; the panel is laid out and focused throughout, so typing works
+  from the first frame. On landing the layer is removed in the same step the real surface shows
+  (`flushSync`), its content fades in, and the layer's ball stays a moment over the panel's own
+  globe. Going home, the leaving panel (a lingering one) stays put as `fixed` while its column
+  closes around it.
 - **Interruptions turn it round.** The page's state changes at once, as always; only the layer
   is in the air. Closed again before it lands, or opened again on the way home: the same
   animations are reversed from where they are (`back`, `open`). A session taking the panel
-  mid-flight cancels the layer there and then. A new flight clears any layer left, and a timer
-  lands one whose frames stopped coming, so nothing can be left over the page.
-- **The orb is copied with its picture.** The layer's orb is a clone of the button's, and a cloned
-  canvas is blank, so `fly` paints each copied canvas with its original's last frame; the idle
-  globe holds that frame for the flight. A WebGL canvas (a call's globe) cannot be read and flies
-  blank.
-- **When it does not fly.** A panel already open only swaps its content, and the orb in the
-  button dims. Reduced motion, or a page without the button, opens and closes at once.
+  mid-flight cancels the layer there and then. A new flight clears any layer left (its ball
+  stopped), and a timer lands one whose frames stopped coming, so nothing can be left over the
+  page.
+- **When it does not fly.** A panel already open only swaps its content; the ball is away while
+  the agent's chat is in it. Reduced motion, or a page without the button, flies nothing: the
+  panel fades in, the ball leaves its rings in place, and the rings fade between full and dimmed.
 
 ## Adding motion
 

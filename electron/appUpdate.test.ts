@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { endNote, parseRun, sourceStamp, uncommittedInputs, UpdateWatch, type UpdateLaunch, type UpdateRun } from './appUpdate.ts';
-import type { AppUpdateState } from '../shared/appUpdate.ts';
+import { appRoots, endNote, parseRun, sourceStamp, uncommittedInputs, updateNotes, UpdateWatch, type UpdateLaunch, type UpdateRun } from './appUpdate.ts';
+import { changeKind, changeText, inRoots, newerVersion, releaseOf, type AppUpdateState } from '../shared/appUpdate.ts';
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true }); });
@@ -203,5 +203,130 @@ describe('a running update (update-app.sh state file)', () => {
     expect(parseRun('{"phase":"nap","pid":7,"at":1}')).toBeNull();
     expect(parseRun('not json')).toBeNull();
     expect(endNote({ phase: 'done', pid: 1, at: 1 })).toBeNull();
+  });
+});
+
+describe('updateNotes (the popover\'s changelog)', () => {
+  it('lists main\'s app changes since the build by release, newest first, without the bumps', async () => {
+    const root = checkout();
+    const git = (...args: string[]) => execFileSync('/usr/bin/git', args, { cwd: root, encoding: 'utf8' }).trim();
+    const commit = (msg: string, file: string, text: string) => {
+      fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      fs.writeFileSync(path.join(root, file), text);
+      git('add', '.');
+      git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', msg);
+    };
+    git('branch', '-M', 'main');
+    commit('Release 0.2.11', 'package.json', '{"version":"0.2.11"}');
+    git('tag', 'v0.2.11');
+    const built = git('rev-parse', 'HEAD');
+    commit('feat: frosted notes', 'web/src/notes.css', 'a');
+    commit('Write the docs', 'docs/notes.md', 'docs only');
+    commit('Fix the log jumping', 'web/src/log.ts', 'b');
+    commit('Release 0.2.12', 'package.json', '{"version":"0.2.12"}');
+    commit('Angle the rings', 'web/src/globe.ts', 'c');
+    commit('Release 0.2.13', 'package.json', '{"version":"0.2.13"}');
+    commit('Show what an update brings', 'web/src/update.tsx', 'd');
+
+    const notes = await updateNotes(root, '0.2.11', built);
+    expect(notes.installed).toBe('0.2.11');
+    expect(notes.next).toBe('0.2.13');
+    expect(notes.releases.map(r => [r.version, r.changes.map(c => [c.text, c.kind])])).toEqual([
+      [null, [['Show what an update brings', 'feature']]],
+      ['0.2.13', [['Angle the rings', 'feature']]],
+      ['0.2.12', [['Fix the log jumping', 'fix'], ['Frosted notes', 'feature']]],
+    ]);
+    // Without a recorded commit, the installed version's tag stands in.
+    expect((await updateNotes(root, '0.2.11', null)).releases).toEqual(notes.releases);
+    // Neither known: no changelog, but still the next version.
+    expect(await updateNotes(root, '0.1.0', null)).toEqual({ installed: '0.1.0', next: '0.2.13', releases: [] });
+    expect((await updateNotes(root, '0.2.13', null)).next).toBeNull();
+  });
+
+  it('appRoots lists the checkout first, then its worktrees', async () => {
+    const root = fs.realpathSync(checkout());
+    const other = `${root}-wt`;
+    dirs.push(other);
+    execFileSync('/usr/bin/git', ['worktree', 'add', '-q', '-b', 'side', other], { cwd: root });
+    expect(await appRoots(root)).toEqual([root, other]);
+    const none = fs.mkdtempSync(path.join(os.tmpdir(), 'ac-update-'));
+    dirs.push(none);
+    expect(await appRoots(none)).toEqual([none]);
+  });
+
+  it('words and versions', () => {
+    expect(changeText('fix(topbar): keep the pill on one row')).toBe('Keep the pill on one row');
+    expect(changeKind('fix(topbar): keep the pill')).toBe('fix');
+    expect(changeKind('Stop the globe flickering')).toBe('fix');
+    expect(changeKind('The log no longer jumps')).toBe('fix');
+    expect(changeKind('Give notes a glass surface')).toBe('feature');
+    expect(changeKind('Fixture data for the demo')).toBe('feature');
+    expect(releaseOf('Release 0.2.12')).toBe('0.2.12');
+    expect(releaseOf('Release v1.0.0')).toBe('1.0.0');
+    expect(releaseOf('Release notes for the popover')).toBeNull();
+    expect(newerVersion('0.2.12', '0.2.11')).toBe(true);
+    expect(newerVersion('0.10.0', '0.9.9')).toBe(true);
+    expect(newerVersion('0.2.11', '0.2.11')).toBe(false);
+    expect(inRoots('/work/app/web', ['/work/app'])).toBe(true);
+    expect(inRoots('/work/apple', ['/work/app'])).toBe(false);
+  });
+});
+
+describe('Install anyway', () => {
+  it('starts while on hold only when asked to, building the uncommitted changes', async () => {
+    const launch = vi.fn((_opts?: { dirty?: boolean }) => ({ onExit() {} }));
+    const w = new UpdateWatch({ built: 'a', stamp: async () => 'b', launch, publish: () => {}, uncommitted: async () => ['x.ts'] });
+    await w.check();
+    expect(() => w.update()).toThrow();
+    w.update(true);
+    expect(launch).toHaveBeenCalledWith({ dirty: true });
+    expect(w.state.status).toBe('updating');
+  });
+});
+
+describe('a queued update ("Update when they finish")', () => {
+  it('starts by itself once nothing is uncommitted and no session works on the app', async () => {
+    let held = ['web/src/App.tsx'];
+    let working = 1;
+    const launch = vi.fn(() => ({ onExit() {} }));
+    const published: AppUpdateState[] = [];
+    const w = new UpdateWatch({
+      built: 'a', stamp: async () => 'b', launch, publish: s => published.push(s), uncommitted: async () => held,
+      roots: async () => ['/work/app'], working: () => working,
+      notes: async () => ({ installed: '0.2.11', next: '0.2.12', releases: [] }),
+    });
+    await w.check();
+    expect(w.state).toMatchObject({ status: 'available', held, roots: ['/work/app'], notes: { next: '0.2.12' } });
+    expect(w.state.queued).toBeUndefined();
+    w.queue();
+    expect(w.state.queued).toBe(true);
+    held = [];
+    await w.check();
+    expect(launch).not.toHaveBeenCalled();
+    working = 0;
+    await w.check();
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(w.state).toMatchObject({ status: 'updating', phase: 'building' });
+    expect(w.state.queued).toBeUndefined();
+    w.stop();
+  });
+
+  it('can be cancelled, and is dropped once there is nothing to update', async () => {
+    let stamp = 'b';
+    const w = new UpdateWatch({ built: 'a', stamp: async () => stamp, launch: vi.fn(() => ({ onExit() {} })), publish: () => {}, uncommitted: async () => ['x.ts'] });
+    expect(() => w.queue()).toThrow();
+    await w.check();
+    w.queue();
+    w.unqueue();
+    expect(w.state.queued).toBeUndefined();
+    w.queue();
+    await w.check(); // the check queue() starts
+    stamp = 'a';
+    await w.check();
+    expect(w.state.status).toBe('current');
+    stamp = 'b';
+    await w.check();
+    expect(w.state.queued).toBeUndefined();
+    w.stop();
   });
 });

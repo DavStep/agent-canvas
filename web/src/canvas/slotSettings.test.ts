@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SLOT_SETTINGS, parseSlotSettings } from './slotSettings.ts';
-import { stripOrder } from '../components/Briefing.tsx';
+import { waitingOrder } from '../components/NeedsYou.tsx';
 import { session } from '../testSession.ts';
 
 describe('card order settings', () => {
@@ -13,7 +13,7 @@ describe('card order settings', () => {
   });
 });
 
-describe('the Needs you strip', () => {
+describe('what waits on the owner (the top bar\'s need-you list)', () => {
   it('lists requests (interrupted ones too) before finished work, each the longest waiting first, so a new one joins at the end', () => {
     const list = [
       session({ id: 'idle', state: 'idle' }),
@@ -22,8 +22,8 @@ describe('the Needs you strip', () => {
       session({ id: 'cut', state: 'needs_you', need: 'interrupted', stateSince: 20 }),
       session({ id: 'ask-old', state: 'needs_you', need: 'question', stateSince: 10 }),
     ];
-    expect(stripOrder(list).map((s) => s.id)).toEqual(['ask-old', 'cut', 'ask-new', 'done-old']);
+    expect(waitingOrder(list).map((s) => s.id)).toEqual(['ask-old', 'cut', 'ask-new', 'done-old']);
     const more = [...list, session({ id: 'ask-newest', state: 'needs_you', need: 'permission', stateSince: 40 })];
-    expect(stripOrder(more).map((s) => s.id)).toEqual(['ask-old', 'cut', 'ask-new', 'ask-newest', 'done-old']);
+    expect(waitingOrder(more).map((s) => s.id)).toEqual(['ask-old', 'cut', 'ask-new', 'ask-newest', 'done-old']);
   });
 });

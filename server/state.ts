@@ -71,7 +71,7 @@ export function toView(
     lastPrompt: tail?.lastPrompt ?? null,
     lastAnswer: tail?.lastAnswer ?? null,
     ...(tail?.answerEnd ? { answerEnd: tail.answerEnd } : {}),
-    ...(tail?.visuals ? { visuals: true } : {}),
+    ...(tail?.look ? { look: tail.look } : {}),
     subagents: state === 'working' ? subagents : [],
     owner,
     ownerNote: null,

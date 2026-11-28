@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionView } from './types.ts';
-import { asksOwner, attentionOf, needsCount, replyReason, showsSomething } from './attention.ts';
+import { asksOwner, attentionOf, lookCount, lookSummary, needsCount, replyReason } from './attention.ts';
 
 /** A finished turn, as the reader shows it: waiting with need 'reply' until its chat is opened. */
-const finished = (patch: Partial<SessionView>): Pick<SessionView, 'state' | 'need' | 'lastPrompt' | 'lastAnswer' | 'recentSteps' | 'answerEnd' | 'visuals'> =>
+const finished = (patch: Partial<SessionView>): Pick<SessionView, 'state' | 'need' | 'lastPrompt' | 'lastAnswer' | 'recentSteps' | 'answerEnd' | 'look'> =>
   ({ state: 'needs_you', need: 'reply', lastPrompt: 'Fix the login redirect', lastAnswer: null, recentSteps: [], ...patch });
 
 describe('attention: Needs you or Done', () => {
@@ -38,15 +38,37 @@ describe('attention: Needs you or Done', () => {
     expect(attentionOf(finished({ lastPrompt: 'Can you fix the Friday deploy?', lastAnswer: 'Fixed: the job now refreshes the token first.' }))).toBe('done');
   });
 
-  it('screenshots, images, video or a preview to look at need the owner', () => {
-    expect(replyReason(finished({ lastPrompt: 'Make the empty state friendlier', lastAnswer: 'Updated the empty state. Screenshots: /tmp/verify/empty-light.png and /tmp/verify/empty-dark.png' }))).toBe('shows');
-    expect(replyReason(finished({ lastAnswer: 'Recorded the flow: ![walkthrough](out/flow.gif)' }))).toBe('shows');
-    expect(replyReason(finished({ lastAnswer: 'The demo video is at renders/intro.mp4.' }))).toBe('shows');
-    expect(replyReason(finished({ lastAnswer: 'It runs at http://localhost:5173 — the new chart is on the dashboard.' }))).toBe('shows');
-    // Images the turn's tools returned (a screenshot tool, a picture read), from the transcript.
-    expect(replyReason(finished({ lastAnswer: 'Checked the layout at both widths; it holds.', visuals: true }))).toBe('shows');
-    // Saying there is nothing to see is not something to see.
-    expect(showsSomething({ lastAnswer: 'Fixed it. I could not take a screenshot in this environment.' })).toBe(false);
+  it('screenshots, video or a preview the turn made are To look at (purple), not Needs you', () => {
+    const shots = finished({ lastAnswer: 'Updated the empty state; both themes hold.', look: [
+      { kind: 'image', path: '/tmp/verify/empty-light.png' }, { kind: 'image', path: '/tmp/verify/empty-dark.png' }] });
+    expect(replyReason(shots)).toBe('shows');
+    expect(attentionOf(shots)).toBe('look');
+    expect(attentionOf(finished({ lastAnswer: 'Recorded it.', look: [{ kind: 'video', path: '/Users/me/rec/flow.mp4' }] }))).toBe('look');
+    expect(attentionOf(finished({ lastAnswer: 'It runs.', look: [{ kind: 'preview', url: 'http://localhost:5173' }] }))).toBe('look');
+    // A question for the owner outranks it: amber.
+    expect(attentionOf(finished({ lastAnswer: 'Here are both. Which do you prefer?', look: [{ kind: 'image' }] }))).toBe('needs');
+  });
+
+  it('words alone are nothing to look at: paths, "screenshots" and plans are Done', () => {
+    // Session 5fde44bb's last turn, whose words 0.2.10 read as something to look at.
+    const statusOnly = finished({ lastPrompt: 'Go ahead with update-app --allow-pending', lastAnswer: [
+      "I've started installing 0.2.13. The app will quit, install and reopen, and since this session runs inside the app, I'm stopping here until it's back.",
+      "- **After the relaunch:** I'll check the installed version and the update log. Then I'll save the 64px and large screenshots and the motion frames to `/tmp/verify-ring2/after`, alongside the 0.2.11 \"before\" set for comparison.",
+    ].join('\n\n') });
+    expect(attentionOf(statusOnly)).toBe('done');
+    expect(attentionOf(finished({ lastAnswer: 'Screenshots: /tmp/verify/a.png, and it runs at http://localhost:5173.' }))).toBe('done');
+  });
+
+  it('says what there is to look at, and where', () => {
+    expect(lookSummary([1, 2, 3].map((n) => ({ kind: 'image' as const, path: `/tmp/verify-ring2/after/shot-${n}.png` })))).toBe('3 screenshots in /tmp/verify-ring2/after');
+    expect(lookSummary([{ kind: 'image', path: '/Users/me/out/after.png' }])).toBe('after.png');
+    expect(lookSummary([{ kind: 'image', path: '/Users/me/a/x.png' }, { kind: 'image', path: '/Users/me/b/y.png' }])).toBe('2 images');
+    expect(lookSummary([{ kind: 'video', path: '/Users/me/rec/a.mp4' }, { kind: 'image', path: '/Users/me/rec/b.png' }])).toBe('A video and an image in ~/rec');
+    expect(lookSummary([{ kind: 'image' }])).toBe('A screenshot');
+    // A long temporary folder keeps its last two names.
+    expect(lookSummary(['a', 'b'].map((n) => ({ kind: 'image' as const, path: `/var/folders/2s/g_x43drx6vsdf2rpxxbby8hw0000gn/T/demo-look/s1/${n}-screenshot.png` }))))
+      .toBe('2 screenshots in …/demo-look/s1');
+    expect(lookSummary([{ kind: 'preview', url: 'http://localhost:5173/' }])).toBe('Preview at localhost:5173');
   });
 
   it('blocked and interrupted sessions always need the owner; others are neither', () => {
@@ -57,8 +79,10 @@ describe('attention: Needs you or Done', () => {
     expect(attentionOf({ state: 'idle', need: null })).toBeNull();
   });
 
-  it('counts only what really needs the owner', () => {
+  it('counts only what really needs the owner, and apart from it what is to look at', () => {
+    expect(lookCount([finished({ look: [{ kind: 'image' }] }), finished({ lastAnswer: 'Done.' })])).toBe(1);
     expect(needsCount([
+      finished({ look: [{ kind: 'image' }] }),
       finished({ lastAnswer: 'Done, all green.' }),
       finished({ lastAnswer: 'Which database should I use, Postgres or SQLite?' }),
       { state: 'needs_you', need: 'permission' },

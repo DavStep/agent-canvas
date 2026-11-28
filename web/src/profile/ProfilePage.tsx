@@ -1,7 +1,10 @@
-// The profile page: one panel per provider (email, plan, usage windows as bars in the zone hues,
-// or how to sign in), Refresh, and the "Snap to grid", "Open at login" and "Animate Dock icon" switches. A native modal <dialog>, mounted
-// only while open, so the browser preview hides under it.
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+// Settings: a native modal <dialog>, mounted only while open, so the browser preview hides under it.
+// A sidebar (the account's avatar and email, then the sections) and one section at a time beside
+// it, as macOS System Settings does. Account (one panel per provider: email, plan, usage windows
+// as bars in the zone hues, or how to sign in) opens first; Usage, Agents, Models, Canvas and
+// General follow. Every section is built from the same rounded card the account panels use, with
+// uniform rows inside: the name and one line about it on the left, the control on the right.
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { AccountsView, ProviderAccount } from '../../../shared/account.ts';
 import type { Provider } from '../../../shared/chat.ts';
 import { noteAppearances, type NoteAppearance } from '../notes/appearance.ts';
@@ -10,12 +13,14 @@ import { setSnap, useSnap } from '../canvas/snap.ts';
 import { FOLD_CHOICES, setSlotSettings, useSlotSettings } from '../canvas/slotSettings.ts';
 import { hueToken } from '../components/ZoneMark.tsx';
 import { errorText } from '../preview/BrowserTab.tsx';
+import { Picker } from '../chat/Composer.tsx';
 import { avatarInitial, barPercent, planLabel, usageLine } from './format.ts';
 import { AcpSettings } from './AcpSettings.tsx';
 import { AgentSettings } from './AgentSettings.tsx';
 import { VoiceSettings } from './VoiceSettings.tsx';
 import { ModelSettings } from './ModelSettings.tsx';
 import { UsageSettings } from './UsageSettings.tsx';
+import { Group, Row, Switch } from './rows.tsx';
 import type { Accounts } from './useAccounts.ts';
 import { useClosing } from '../useClosing.ts';
 
@@ -104,16 +109,9 @@ function LoginSwitch() {
       .then((s) => setOn(s.openAtLogin), (err: unknown) => { setOn(!next); setError(errorText(err)); });
   };
   return (
-    <div className="pf-setting">
-      <div>
-        <span className="pf-setting-name" id="pf-login">Open at login</span>
-        <span className="pf-quiet">{error ?? 'Start Agent canvas when you log in to this Mac.'}</span>
-      </div>
-      <button type="button" role="switch" className={`pf-switch${on ? ' is-on' : ''}`} aria-checked={on ?? false} aria-labelledby="pf-login"
-        disabled={on === null} onClick={toggle}>
-        <i />
-      </button>
-    </div>
+    <Row id="pf-login" name="Open at login" hint={error ?? 'Start Agent canvas when you log in to this Mac.'}>
+      <Switch labelledBy="pf-login" on={on ?? false} disabled={on === null} onChange={toggle} />
+    </Row>
   );
 }
 
@@ -133,18 +131,13 @@ function DockIconSwitch() {
     profileBridge.setSettings({ animateDockIcon: next }).catch((err: unknown) => { setOn(!next); setError(errorText(err)); });
   };
   return (
-    <div className="pf-setting">
-      <div>
-        <span className="pf-setting-name" id="pf-dock-icon">Animate Dock icon</span>
-        <span className="pf-quiet">{error ?? 'The planet in the Dock turns while Agent canvas runs. Off, it holds still; its colour still shows what needs you.'}</span>
-      </div>
-      <button type="button" role="switch" className={`pf-switch${on ? ' is-on' : ''}`} aria-checked={on ?? false} aria-labelledby="pf-dock-icon"
-        data-testid="animate-dock-icon" disabled={on === null} onClick={toggle}>
-        <i />
-      </button>
-    </div>
+    <Row id="pf-dock-icon" name="Animate Dock icon" hint={error ?? 'The planet in the Dock turns while Agent canvas runs. Off, it holds still; its colour still shows what needs you.'}>
+      <Switch labelledBy="pf-dock-icon" on={on ?? true} disabled={on === null} onChange={toggle} />
+    </Row>
   );
 }
+
+const LIMIT_RESET = [{ id: 'ask', label: 'Ask' }, { id: 'continue', label: 'Continue cut-off sessions automatically' }];
 
 /** "When a limit resets": Ask (the default: a notification, Continue in each chat), or continue
     the sessions it cut off, as many at a time as each project's max running allows. */
@@ -163,33 +156,20 @@ function LimitResetSetting() {
       .then((s) => setChoice(s.limitReset ?? 'ask'), (err: unknown) => { setChoice(before); setError(errorText(err)); });
   };
   return (
-    <div className="pf-setting">
-      <div>
-        <span className="pf-setting-name" id="pf-limit-reset">When a limit resets</span>
-        <span className="pf-quiet">{error ?? 'Sessions a usage limit cut off: ask in each chat, or continue them automatically, up to each project’s max running at a time.'}</span>
-      </div>
-      <select className="pf-select" aria-labelledby="pf-limit-reset" data-testid="limit-reset" value={choice ?? 'ask'} disabled={choice === null}
-        onChange={(e) => choose(e.target.value === 'continue' ? 'continue' : 'ask')}>
-        <option value="ask">Ask</option>
-        <option value="continue">Continue cut-off sessions automatically</option>
-      </select>
-    </div>
+    <Row id="pf-limit-reset" name="When a limit resets"
+      hint={error ?? 'Sessions a usage limit cut off: ask in each chat, or continue them, up to each project’s max running at a time.'}>
+      <Picker label="When a limit resets" value={choice ?? 'ask'} disabled={choice === null} push options={LIMIT_RESET}
+        onChange={(id) => choose(id === 'continue' ? 'continue' : 'ask')} />
+    </Row>
   );
 }
 
 function SnapSwitch() {
   const on = useSnap();
   return (
-    <div className="pf-setting">
-      <div>
-        <span className="pf-setting-name" id="pf-snap">Snap to grid</span>
-        <span className="pf-quiet">Dragged zones move in grid steps, their corner between four dots.</span>
-      </div>
-      <button type="button" role="switch" className={`pf-switch${on ? ' is-on' : ''}`} aria-checked={on} aria-labelledby="pf-snap"
-        onClick={() => setSnap(!on)}>
-        <i />
-      </button>
-    </div>
+    <Row id="pf-snap" name="Snap to grid" hint="Dragged zones move in grid steps, their corner between four dots.">
+      <Switch labelledBy="pf-snap" on={on} onChange={setSnap} />
+    </Row>
   );
 }
 
@@ -200,28 +180,71 @@ function CardOrderSettings() {
   const { autoTidy, foldAfterHours } = useSlotSettings();
   const choices = FOLD_CHOICES.includes(foldAfterHours) ? FOLD_CHOICES : [...FOLD_CHOICES, foldAfterHours];
   return (<>
-    <div className="pf-setting">
-      <div>
-        <span className="pf-setting-name" id="pf-autotidy">Tidy zones while away</span>
-        <span className="pf-quiet">While the window is in the background, order each zone’s cards by recent activity. Cards never move while you look.</span>
+    <Row id="pf-autotidy" name="Tidy zones while away" hint="In the background, order each zone’s cards by recent activity. Cards never move while you look.">
+      <Switch labelledBy="pf-autotidy" on={autoTidy} onChange={(on) => setSlotSettings({ autoTidy: on })} />
+    </Row>
+    <Row id="pf-fold" name="Fold idle sessions into Earlier" hint="Idle sessions untouched this long fold at the end of their zone, on start or while you are away.">
+      <Picker label="Fold idle sessions into Earlier" value={foldAfterHours === null ? '' : String(foldAfterHours)} disabled={false} push
+        options={choices.map((h) => ({ id: h === null ? '' : String(h), label: foldLabel(h) }))}
+        onChange={(id) => setSlotSettings({ foldAfterHours: id === '' ? null : Number(id) })} />
+    </Row>
+  </>);
+}
+
+function NoteAppearanceSetting({ value, onChange }: { value: NoteAppearance; onChange(value: NoteAppearance): void }) {
+  return (
+    <div className="pf-setting pf-appearance">
+      <div className="pf-setting-text">
+        <span className="pf-setting-name" id="pf-appearance">Note appearance</span>
+        <span className="pf-quiet" id="pf-appearance-help">Applies to board notes and open threads.</span>
       </div>
-      <button type="button" role="switch" className={`pf-switch${autoTidy ? ' is-on' : ''}`} aria-checked={autoTidy} aria-labelledby="pf-autotidy"
-        onClick={() => setSlotSettings({ autoTidy: !autoTidy })}>
+      <span className="ns-seg" role="radiogroup" aria-labelledby="pf-appearance" aria-describedby="pf-appearance-help">
+        {(Object.keys(noteAppearances) as NoteAppearance[]).map((v) => (
+          <label key={v} className={`ns-seg-btn${v === value ? ' is-on' : ''}`}>
+            <input type="radio" name="note-appearance" value={v} checked={value === v} onChange={() => onChange(v)} />
+            {noteAppearances[v]}
+          </label>
+        ))}
+      </span>
+    </div>
+  );
+}
+
+function GlassZonesSwitch({ on, onChange }: { on: boolean; onChange(on: boolean): void }) {
+  return (
+    <div className="pf-setting">
+      <div className="pf-setting-text">
+        <span className="pf-setting-name" id="pf-glass-zones">Glass zone backgrounds</span>
+        <span className="pf-quiet" id="pf-glass-zones-help">Frosted glass with a soft edge glow in each zone’s color.</span>
+      </div>
+      <button type="button" role="switch" className={`pf-switch${on ? ' is-on' : ''}`}
+        aria-checked={on} aria-labelledby="pf-glass-zones" aria-describedby="pf-glass-zones-help" onClick={() => onChange(!on)}>
         <i />
       </button>
     </div>
-    <div className="pf-setting">
-      <div>
-        <span className="pf-setting-name" id="pf-fold">Fold idle sessions into Earlier</span>
-        <span className="pf-quiet">Idle sessions untouched this long fold at the end of their zone, on start or while you are away.</span>
-      </div>
-      <select className="pf-select" aria-labelledby="pf-fold" value={foldAfterHours === null ? '' : String(foldAfterHours)}
-        onChange={(e) => setSlotSettings({ foldAfterHours: e.target.value === '' ? null : Number(e.target.value) })}>
-        {choices.map((h) => <option key={h ?? 'never'} value={h === null ? '' : String(h)}>{foldLabel(h)}</option>)}
-      </select>
-    </div>
-  </>);
+  );
 }
+
+/** The sidebar's sections, in order; Account opens first. */
+export const SECTIONS = [
+  { id: 'account', label: 'Account' },
+  { id: 'usage', label: 'Usage' },
+  { id: 'agents', label: 'Agents' },
+  { id: 'models', label: 'Models' },
+  { id: 'canvas', label: 'Canvas' },
+  { id: 'general', label: 'General' },
+] as const;
+export type SectionId = typeof SECTIONS[number]['id'];
+
+/** Small line glyphs for the sidebar, drawn as the app's other 16px icons. */
+const ICONS: Record<SectionId, ReactNode> = {
+  account: <><circle cx="8" cy="5.5" r="2.5" /><path d="M3 13.5c.7-2.5 2.7-3.8 5-3.8s4.3 1.3 5 3.8" /></>,
+  usage: <path d="M3 13.5h10M4.5 11V8M8 11V4.5M11.5 11V6.5" />,
+  agents: <><rect x="3" y="4.5" width="10" height="8" rx="2" /><path d="M8 2.5v2M6 8.5v.5M10 8.5v.5" /></>,
+  models: <><path d="M8 2.5 13 5v6l-5 2.5L3 11V5z" /><path d="M3 5l5 2.5L13 5M8 7.5v6" /></>,
+  canvas: <><rect x="2.5" y="3" width="5" height="4.5" rx="1" /><rect x="8.5" y="3" width="5" height="7" rx="1" /><rect x="2.5" y="8.5" width="5" height="4.5" rx="1" /></>,
+  general: <><path d="M3 5h10M3 11h10" /><circle cx="6" cy="5" r="1.5" /><circle cx="10" cy="11" r="1.5" /></>,
+};
 
 export interface ProfilePageProps {
   onPermissions(): void;
@@ -234,12 +257,16 @@ export interface ProfilePageProps {
   /** Usage's costliest turns: whether a chat is a card, and opening it (the page closes first). */
   canOpenChat?(sessionId: string): boolean;
   onOpenChat?(sessionId: string): void;
+  /** The section shown first; Account when not given. */
+  initialSection?: SectionId;
 }
 
 export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppearanceChange, glassZones, onGlassZonesChange,
-  onClose: onClosed, canOpenChat, onOpenChat }: ProfilePageProps) {
+  onClose: onClosed, canOpenChat, onOpenChat, initialSection = 'account' }: ProfilePageProps) {
   const { closing, close: onClose } = useClosing(onClosed);
   const dialog = useRef<HTMLDialogElement>(null);
+  const navRef = useRef<HTMLUListElement>(null);
+  const [section, setSection] = useState<SectionId>(initialSection);
   const { accounts, loading, error, readAt, refresh } = data;
   useEffect(() => {
     const el = dialog.current;
@@ -248,6 +275,18 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
   const now = readAt ?? Date.now();
   const initial = avatarInitial(accounts);
   const email = accounts?.claude.email ?? accounts?.codex.email ?? null;
+  const title = SECTIONS.find((s) => s.id === section)!.label;
+
+  /** Up and Down (and Home, End) move through the sections and show each, as a sidebar does. */
+  const onNavKey = (e: KeyboardEvent<HTMLUListElement>) => {
+    const at = SECTIONS.findIndex((s) => s.id === section);
+    const to = e.key === 'ArrowDown' ? Math.min(SECTIONS.length - 1, at + 1) : e.key === 'ArrowUp' ? Math.max(0, at - 1)
+      : e.key === 'Home' ? 0 : e.key === 'End' ? SECTIONS.length - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    setSection(SECTIONS[to]!.id);
+    navRef.current?.querySelectorAll<HTMLButtonElement>('button')[to]?.focus();
+  };
 
   return (
     <dialog
@@ -257,67 +296,80 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
       onCancel={(e) => { e.preventDefault(); onClose(); }}
       onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className="pf-sheet">
-        <header className="pf-head">
-          <span className="pf-avatar" aria-hidden="true">{initial ?? '·'}</span>
-          <div className="pf-who">
-            <h2 id="pf-title">Profile</h2>
-            <span className="pf-quiet">{email ?? 'Accounts and plan usage'}</span>
+      <div className="pf-sheet pf-settings">
+        <nav className="pf-nav" aria-label="Settings sections">
+          <div className="pf-me">
+            <span className="pf-avatar" aria-hidden="true">{initial ?? '·'}</span>
+            <div className="pf-who">
+              <h2 id="pf-title">Settings</h2>
+              <span className="pf-quiet" title={email ?? undefined}>{email ?? 'Accounts and plan usage'}</span>
+            </div>
           </div>
-          <button type="button" className="t-btn outline pf-refresh" onClick={refresh} disabled={loading}>
-            <svg className={`i${loading ? ' is-spinning' : ''}`} width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v2.9h-2.9" /></svg>
-            {loading ? 'Refreshing…' : 'Refresh'}
-          </button>
-          <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
+          <ul ref={navRef} onKeyDown={onNavKey}>
+            {SECTIONS.map((s) => (
+              <li key={s.id}>
+                <button type="button" className={`pf-nav-item${s.id === section ? ' is-on' : ''}`} aria-current={s.id === section ? 'page' : undefined}
+                  tabIndex={s.id === section ? 0 : -1} onClick={() => setSection(s.id)}>
+                  <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">{ICONS[s.id]}</svg>
+                  {s.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="pf-main">
+          <button type="button" className="icon-btn pf-close" aria-label="Close" onClick={onClose}>
             <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
           </button>
-        </header>
-        {error !== null && <p className="pf-error" role="alert">Could not read the accounts: {error}</p>}
-        <div className="pf-panels">
-          {accounts ? (<>
-            <Panel account={accounts.claude} now={now} />
-            <Panel account={accounts.codex} now={now} />
-          </>) : <p className="pf-quiet">{loading ? 'Reading the accounts…' : 'No accounts read yet.'}</p>}
-        </div>
-        <div className="pf-setting"><div><span className="pf-setting-name">Permissions</span><span className="pf-quiet">Notification access and agent setup</span></div>
-          <button type="button" className="t-btn outline" onClick={onPermissions}>Review permissions</button>
-        </div>
-        <UsageSettings canOpen={canOpenChat} onOpenChat={onOpenChat && ((id) => { onClose(); onOpenChat(id); })} />
-        <AgentSettings />
-        <VoiceSettings />
-        <AcpSettings />
-        <ModelSettings />
-        <div className="pf-setting pf-appearance">
-          <div>
-            <span className="pf-setting-name" id="pf-appearance">Note appearance</span>
-            <span className="pf-quiet" id="pf-appearance-help">Applies to board notes and open threads.</span>
+          <div className="pf-body" key={section} data-section={section}>
+            {section === 'usage' ? (
+              <UsageSettings canOpen={canOpenChat} onOpenChat={onOpenChat && ((id) => { onClose(); onOpenChat(id); })} />
+            ) : (<>
+              <header className="pf-section-head">
+                <h3 className="pf-section-title">{title}</h3>
+                {section === 'account' && (
+                  <button type="button" className="t-btn outline pf-refresh" onClick={refresh} disabled={loading}>
+                    <svg className={`i${loading ? ' is-spinning' : ''}`} width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v2.9h-2.9" /></svg>
+                    {loading ? 'Refreshing…' : 'Refresh'}
+                  </button>
+                )}
+              </header>
+              {section === 'account' && (<>
+                {error !== null && <p className="pf-error" role="alert">Could not read the accounts: {error}</p>}
+                <div className="pf-panels">
+                  {accounts ? (<>
+                    <Panel account={accounts.claude} now={now} />
+                    <Panel account={accounts.codex} now={now} />
+                  </>) : <p className="pf-quiet">{loading ? 'Reading the accounts…' : 'No accounts read yet.'}</p>}
+                </div>
+              </>)}
+              {section === 'agents' && (<>
+                <AgentSettings />
+                <AcpSettings />
+              </>)}
+              {section === 'models' && <ModelSettings />}
+              {section === 'canvas' && (
+                <Group label="Canvas settings">
+                  <NoteAppearanceSetting value={noteAppearance} onChange={onNoteAppearanceChange} />
+                  <GlassZonesSwitch on={glassZones} onChange={onGlassZonesChange} />
+                  <SnapSwitch />
+                  <CardOrderSettings />
+                </Group>
+              )}
+              {section === 'general' && (<>
+                <Group label="General settings">
+                  <LoginSwitch />
+                  <DockIconSwitch />
+                  <LimitResetSetting />
+                  <Row name="Permissions" hint="Notification access and agent setup">
+                    <button type="button" className="t-btn outline" onClick={onPermissions}>Review permissions</button>
+                  </Row>
+                </Group>
+                <VoiceSettings />
+              </>)}
+            </>)}
           </div>
-          <span className="ns-seg" role="radiogroup" aria-labelledby="pf-appearance" aria-describedby="pf-appearance-help">
-            {(Object.keys(noteAppearances) as NoteAppearance[]).map((value) => (
-              <label key={value} className={`ns-seg-btn${value === noteAppearance ? ' is-on' : ''}`}>
-                <input type="radio" name="note-appearance" value={value} checked={noteAppearance === value}
-                  onChange={() => onNoteAppearanceChange(value)} />
-                {noteAppearances[value]}
-              </label>
-            ))}
-          </span>
         </div>
-        <div className="pf-setting">
-          <div>
-            <span className="pf-setting-name" id="pf-glass-zones">Glass zone backgrounds</span>
-            <span className="pf-quiet" id="pf-glass-zones-help">Frosted glass with a soft edge glow in each zone’s color.</span>
-          </div>
-          <button type="button" role="switch" className={`pf-switch${glassZones ? ' is-on' : ''}`}
-            aria-checked={glassZones} aria-labelledby="pf-glass-zones" aria-describedby="pf-glass-zones-help"
-            onClick={() => onGlassZonesChange(!glassZones)}>
-            <i />
-          </button>
-        </div>
-        <SnapSwitch />
-        <CardOrderSettings />
-        <LoginSwitch />
-        <DockIconSwitch />
-        <LimitResetSetting />
       </div>
     </dialog>
   );

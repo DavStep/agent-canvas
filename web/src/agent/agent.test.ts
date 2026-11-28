@@ -5,6 +5,10 @@ import {
 } from './agent.ts';
 
 describe('orbState', () => {
+  it('is purple "To look at" when the agent\'s finished turn made something to see', () => {
+    expect(orbState(session({ id: 'a', state: 'needs_you', need: 'reply', lastAnswer: 'Here it is.', look: [{ kind: 'image' }] })).kind).toBe('look');
+  });
+
   it('is quiet before the first message and while the agent rests', () => {
     expect(orbState(null)).toMatchObject({ kind: 'idle', label: 'Agent', name: 'Canvas agent' });
     expect(orbState(undefined).kind).toBe('idle');

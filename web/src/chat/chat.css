@@ -132,6 +132,23 @@
 .t-done svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .t-done b { font-weight: 600; }
 /* A turn that did not finish: the owner's Stop is quiet; a cut-off one is red, with the card's "!" dot. */
+.t-done.is-look { color: var(--look-ink); margin-bottom: 10px; }
+.t-done.is-look::before, .t-done.is-look::after { background: var(--look-edge); }
+/* What a finished turn made to look at, under its divider: thumbnails with their file names (a
+   press reveals the file in Finder), a running preview as a link. */
+.t-look { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 0 0 16px; padding: 0; list-style: none; }
+.t-look-file { display: grid; gap: 4px; width: 128px; }
+.t-look-thumb .chat-image, .t-look-thumb .chat-image img, .t-look-thumb .chat-video { display: block; width: 128px; height: 80px; max-height: none; object-fit: cover;
+  border-radius: 6px; background: var(--panel); }
+.t-look-thumb .chat-image { outline: 1px solid var(--look-edge); outline-offset: -1px; }
+.t-look-thumb .chat-image:hover { outline-color: var(--status-look); }
+.t-look-thumb .chat-image img { outline: none; }
+.t-look-path, .t-look-preview button { overflow: hidden; padding: 0; border: 0; background: none; color: var(--muted); text-align: left;
+  text-overflow: ellipsis; white-space: nowrap; font: 400 10px/14px var(--font-mono); cursor: pointer; }
+.t-look-path:hover, .t-look-preview button:hover { color: var(--foreground); text-decoration: underline; }
+.t-look-preview { align-self: center; }
+.t-look-preview button { padding: 4px 10px; border: 1px solid var(--look-edge); border-radius: 999px; color: var(--look-ink); font-size: 11px; }
+.t-look-inline { align-self: center; color: var(--muted); font-size: 11px; }
 .t-done.is-stopped { color: var(--muted); }
 .t-done.is-stopped::before, .t-done.is-stopped::after { background: var(--border); }
 .t-done.is-interrupted { color: var(--interrupt-ink); margin-bottom: 10px; }
@@ -542,7 +559,7 @@ dialog.img-viewer::backdrop { background: oklch(0 0 0 / 78%); }
 /* One surface like the canvas next to it: the header, then the conversation and its composer. */
 /* Its width is the column's when fully open (app.css), stated here so it holds while the column
    opens and closes around it: the conversation is laid out once, not on every frame. */
-.chat-screen.is-panel { position: relative; grid-column: 2; grid-row: 3; min-width: 0; min-height: 0; margin: 0 8px 8px 0;
+.chat-screen.is-panel { position: relative; grid-column: 2; grid-row: 2; min-width: 0; min-height: 0; margin: 0 8px 8px 0;
   width: clamp(380px, var(--panel-w), 100vw - 344px);
   display: flex; flex-direction: column;
   background: var(--background); border: 1px solid var(--card-border); border-radius: var(--radius-card); box-shadow: var(--card-shadow); }
@@ -623,7 +640,7 @@ dialog.img-viewer::backdrop { background: oklch(0 0 0 / 78%); }
 
 /* The workspace and its dock share the space beside the conversation. A tile instead lives
    inside the workspace and follows its camera. */
-.canvas-area { grid-column: 1; grid-row: 3; display: flex; position: relative; min-width: 0; min-height: 0; gap: 8px; margin: 0 8px 8px; }
+.canvas-area { grid-column: 1; grid-row: 2; display: flex; position: relative; min-width: 0; min-height: 0; gap: 8px; margin: 0 8px 8px; }
 .app .canvas-area > .workspace { flex: 1; min-width: 0; margin: 0; }
 .is-panel .preview-slot { display: none; }
 .is-full .preview-slot { grid-column: 3; grid-row: 2; min-width: 0; min-height: 0; }

@@ -158,6 +158,7 @@ test('notes: written in place, kept on reload, ticked, found by search, deleted 
     const thread = page.locator('.thread-note').first();
     const surfaces = [note, thread];
     await profile.click();
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Canvas', exact: true }).click();
     await expect(appearance.getByRole('radio', { name: 'Canvas' })).toBeChecked();
     for (const surface of surfaces) await expect(surface).toHaveCSS('color', 'rgb(241, 241, 241)');
     await appearance.getByRole('radio', { name: 'Holographic' }).check();
@@ -167,6 +168,7 @@ test('notes: written in place, kept on reload, ticked, found by search, deleted 
     await note.screenshot({ path: 'e2e/shots/board-note-holographic.png' });
     await page.reload();
     await profile.click();
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Canvas', exact: true }).click();
     await expect(appearance.getByRole('radio', { name: 'Holographic' })).toBeChecked();
     await appearance.getByRole('radio', { name: 'Holographic' }).focus();
     await page.keyboard.press('ArrowLeft');

@@ -63,20 +63,20 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 /* ================================ 2. Motion ================================ */
 @media (prefers-reduced-motion: no-preference) {
   /* ---------- controls: every hover fades, every press gives ---------- */
-  .tool, .menu-item, .menu-btn, .undo-close, .brief-tag, .brief-pages button, .avatar, .rail-new, .zone-new, .zone-files, .ex-icon, .ex-row, .ex-seg button,
+  .tool, .menu-item, .menu-btn, .undo-close, .needs-chip, .needs-row, .needs-done-line, .avatar, .rail-new, .zone-new, .zone-files, .ex-icon, .ex-row, .ex-seg button,
   .ns-seg-btn, .t-btn, .icon-btn, .cs-act, .cs-icon, .cs-back, .send, .picker, .pv-tab, .pv-follow, .pv-act, .pv-icon,
   .pv-call, .rail-row, .t-tool, .t-thought, .t-older, .t-q-option, .img-nav, .jump-hit, .ns-folder, .rail-filter, .jump kbd, .tool kbd,
   .git-action, .git-file, .git-group, .jv-toggle, .jv-fold, .jv-more, .log-button, .activity-log li button, .running-sessions button, .working-count,
   .jump-dismiss, .zone-edit, .zone-remove, .zone-choice, .ms-all, .ms-models label, .acp-row, .t-activity, .t-q-pager button, .file-open, .file-remove,
-  .pv-placement, .pv-recovery button, .lk-row, .us-turn, .tn-source, .cp-round, .call-pill, .call-icon, .stage-icon, .update-app, .cs-title-btn, .cs-menu-item {
+  .pv-placement, .pv-recovery button, .lk-row, .us-turn, .tn-source, .cp-round, .call-pill, .call-icon, .stage-icon, .update-app, .cs-title-btn, .cs-menu-item, .up-row, .up-files summary {
     transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out),
       box-shadow var(--t-base) var(--ease-out), opacity var(--t-fast) var(--ease-out), scale var(--t-base) var(--ease-spring), translate var(--t-base) var(--ease-spring);
   }
   /* Small targets give more than wide rows do. */
   :is(.tool, .menu-btn, .undo-close, .avatar, .zone-new, .zone-files, .ex-icon, .ns-seg-btn, .t-btn, .icon-btn, .cs-act, .cs-icon, .cs-back, .send,
-    .pv-tab, .pv-follow, .pv-act, .pv-icon, .t-older, .img-nav, .brief-pages button, .ex-seg button, .git-action, .log-button,
+    .pv-tab, .pv-follow, .pv-act, .pv-icon, .t-older, .img-nav, .needs-chip, .ex-seg button, .git-action, .log-button,
     .zone-edit, .ms-all, .t-q-pager button, .file-remove, .pv-recovery button, .cp-round, .call-pill, .call-icon, .stage-icon, .update-app):active:not(:disabled, [aria-disabled="true"]) { scale: 0.94; transition-duration: 60ms; }
-  :is(.menu-item:not(.is-static), .brief-tag, .rail-row, .rail-new, .pv-call, button.t-tool, .t-thought, .ex-row:not(.ex-sub), .git-file, .git-group,
+  :is(.menu-item:not(.is-static), .needs-row, .needs-done-line, .rail-row, .rail-new, .pv-call, button.t-tool, .t-thought, .ex-row:not(.ex-sub), .git-file, .git-group,
     .activity-log li button, .running-sessions button, .t-activity, button.us-turn, .cs-title-btn, button.cs-menu-item):active { scale: 0.985; transition-duration: 60ms; }
   .send.is-ready:hover, .send.is-stop:hover, dialog .t-btn.ns-start.is-ready:hover, .t-btn.allow:hover:not(:disabled) { translate: 0 -1px; }
   /* Send wakes up when there is something to send; Stop breathes while a turn runs. */
@@ -171,22 +171,29 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .card.is-needs::after, .card.is-done::after { border: 1.5px solid var(--orb-warning); opacity: 0;
     animation: ripple 900ms var(--ease-out) backwards; animation-delay: calc(260ms + min(var(--i, 0), 10) * var(--stagger)); }
   .card.is-done::after { border-color: var(--live); }
+  .card.is-look::after { border-color: var(--status-look); }
   .card.is-dragging::before, .card.is-dragging::after { animation: none; opacity: 0; }
 
   .canvas-hint { animation: fade-in 600ms var(--ease-out) 200ms backwards; }
 
-  /* ---------- top bar and the waiting row ---------- */
-  .counts .wait { animation: pop var(--t-enter) var(--ease-spring); }
-  .counts .wait i { animation: beat 2.4s var(--ease-out) infinite; }
-  .brief h2 span { animation: pop var(--t-enter) var(--ease-spring); }
-  .brief-tag { animation: drop-in var(--t-enter) var(--ease-snap) backwards; }
-  .brief-tag:nth-child(2) { animation-delay: 50ms; }
-  .brief-tag:nth-child(3) { animation-delay: 100ms; }
-  .brief-tag:hover { translate: 0 -1px; }
-  .brief-icon { transition: scale var(--t-base) var(--ease-spring), rotate var(--t-base) var(--ease-spring); }
-  .brief-tag:hover .brief-icon { scale: 1.1; rotate: -6deg; }
-  /* The orb's spark blinks while a request (not just finished work) is waiting. */
-  .brief:has(.brief-tag:not(.is-done)) .orb .spark { animation: blink 1.2s steps(1, end) infinite; }
+  /* ---------- top bar ---------- */
+  /* What waits: the chip's words pop when the count changes (keyed by them); its amber dot beats
+     while a request waits, never for finished work alone. The list's rows come in one after
+     another, and a row's creature turns to the pointer as the strip's chips did. */
+  .needs-count { display: inline-block; animation: pop var(--t-enter) var(--ease-spring); }
+  .needs-chip.is-needs .needs-dot { animation: beat 2.4s var(--ease-out) infinite; }
+  .needs-chip .needs-caret, .needs-done-line .needs-caret { transition: rotate var(--t-base) var(--ease-spring); }
+  .needs-chip[aria-expanded="true"] .needs-caret { rotate: 180deg; }
+  .needs-menu:popover-open { transform-origin: top left; animation: menu-in 170ms var(--ease-snap); }
+  .needs-menu:popover-open li { animation: reveal var(--t-slow) var(--ease-snap) backwards; }
+  .needs-menu:popover-open li:nth-child(2) { animation-delay: calc(1 * var(--stagger-row)); }
+  .needs-menu:popover-open li:nth-child(3) { animation-delay: calc(2 * var(--stagger-row)); }
+  .needs-menu:popover-open li:nth-child(n + 4) { animation-delay: calc(3 * var(--stagger-row)); }
+  .needs-icon { transition: scale var(--t-base) var(--ease-spring), rotate var(--t-base) var(--ease-spring); }
+  .needs-row:hover .needs-icon { scale: 1.1; rotate: -6deg; }
+  /* The mark's planet grows a touch with the pointer over it, as the globe button does. */
+  .brand-planet { transition: scale var(--t-base) var(--ease-spring); }
+  .brand:hover .brand-planet { scale: 1.08; }
   /* An update is ready: the pill wakes once; while it builds its dot breathes. */
   .update-app { animation: wake var(--t-enter) var(--ease-spring); }
   .update-app.is-updating i { animation: breathe 1.4s ease-in-out infinite; }
@@ -199,7 +206,12 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   /* The corner's activity log and the top bar's running sessions are popovers: they open as menus
      do, from the control that opened them, and the log's entries follow one another in. */
   .activity-log:popover-open { transform-origin: top left; animation: menu-in 170ms var(--ease-snap); }
-  .running-sessions:popover-open, .update-panel:popover-open { transform-origin: top right; animation: menu-in 170ms var(--ease-snap); }
+  .running-sessions:popover-open, .update-panel:popover-open, .up-pop:popover-open { transform-origin: top right; animation: menu-in 170ms var(--ease-snap); }
+  /* The Update popover's changelog lines follow one another in, as the log's entries do; the
+     dot of its hold note breathes while sessions are still working on the app. */
+  .up-pop:popover-open .up-log li { animation: reveal var(--t-slow) var(--ease-snap) backwards; animation-delay: calc(min(var(--i, 0), 8) * var(--stagger-row)); }
+  .up-hold-title:not(.is-plain) i, .update-app[data-tone="waiting"] i { animation: breathe 1.4s ease-in-out infinite; }
+  .up-files summary::before { transition: rotate var(--t-fast) var(--ease-out); }
   /* The panel header's thread menu opens from its title, the "⋯" menu from the right. */
   .cs-menu:popover-open { transform-origin: top left; animation: menu-in 170ms var(--ease-snap); }
   .cs-menu.is-end:popover-open { transform-origin: top right; }
@@ -216,6 +228,10 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   dialog.is-closing .ns-panel, dialog.is-closing .pf-sheet { animation: dialog-out var(--t-exit) var(--ease-in) forwards; }
   dialog.is-closing::backdrop { animation: fade-out var(--t-exit) var(--ease-in) forwards; }
   .pf-panel { animation: rise var(--t-enter) var(--ease-snap) 60ms backwards; }
+  /* Settings: the section the sidebar picks rises in where the last one was (the dialog keeps its
+     size); the sidebar's fill follows the pick at hover speed. */
+  .pf-body { animation: rise var(--t-slow) var(--ease-snap); }
+  .pf-nav-item { transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out); }
   .pf-panel + .pf-panel { animation-delay: 120ms; }
   /* Settings → Models: a pair added rises into its list; a removed one fades before the list closes up. */
   .ms-pair.is-new, .ms-adder, .acp-form { animation: rise var(--t-slow) var(--ease-snap); }
@@ -318,11 +334,14 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .agent-orb.is-working::after { animation: agent-ring 2.4s var(--ease-out) infinite; }
   @keyframes agent-ring { 0% { transform: scale(0.9); opacity: 1; } 70%, 100% { transform: scale(1.35); opacity: 0; } }
 
-  .agent-btn.is-open .agent-orb { opacity: 0.28; }
   /* The bare globe answers a hover by brightening and growing a touch (agent.css). */
   .agent-btn .agent-orb { transition: opacity var(--t-slow) var(--ease-out), filter var(--t-base) var(--ease-out), scale var(--t-base) var(--ease-out); }
-  .app:is([data-morph="open"], [data-morph="close"], [data-morph="back"]) .agent-btn { opacity: 0; }
-  .app:not([data-morph="open"], [data-morph="close"], [data-morph="back"]) .agent-btn.is-open { transition: opacity var(--t-slow) var(--ease-out), transform 160ms var(--ease-out); }
+  /* Home: as the ball docks in its rings (the morph's "home"), a faint ripple runs out from the
+     socket once, in the rings' ink, while the rings come back to full (the socket's fade, below). */
+  .app[data-morph="home"] .agent-btn::after { content: ""; position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px;
+    border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 1.5px color-mix(in oklch, var(--orb-ring-ink, var(--orb-ink)) 70%, transparent), 0 0 18px 2px color-mix(in oklch, var(--orb-ink) 22%, transparent);
+    animation: dock-ripple 420ms var(--ease-out) forwards; }
+  @keyframes dock-ripple { from { opacity: 0.9; scale: 0.92; } to { opacity: 0; scale: 1.55; } }
   .app:is([data-morph="open"], [data-morph="rest"]) > .chat-screen.is-agent { animation: none; }
   .app[data-morph="open"] > .chat-screen.is-agent { background: transparent; border-color: transparent; box-shadow: none; }
   .app[data-morph="open"] > .chat-screen.is-agent > * { opacity: 0; }
@@ -452,11 +471,21 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 /* One-shot, on one element: the only place a shadow is animated. Loops never repaint. */
 @keyframes ask-ring { from { box-shadow: 0 0 0 0 color-mix(in oklch, var(--orb-warning) 50%, transparent); } to { box-shadow: 0 0 0 12px transparent; } }
 
+/* The agent's planet while its panel is open, or its ball in flight (morph.ts): the ball has left,
+   and its rings stay in the corner as an empty socket, dimmed, still turning; the status ring and
+   badge go with the ball. Coming home they fade back to full as it docks. A fade, so it stays
+   with reduced motion too, where the panel itself fades in rather than flying. */
+.agent-orb .agent-idle-globe { transition: opacity var(--t-slow) var(--ease-out); }
+.agent-orb.is-socket .agent-idle-globe { opacity: 0.36; }
+.agent-orb.is-socket::after, .agent-btn.is-socket .agent-badge { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .app > .chat-screen.is-agent.is-panel { animation: fade-in var(--t-base) var(--ease-out); }
+}
+
 /* ================================ 3. Quiet ================================ */
 /* Unreachable reader: nothing may look live (see app.css). */
-.app.is-stale .card::before, .app.is-stale .card::after, .app.is-stale .counts .wait i,
-.app.is-stale .agent-orb::after,
-.app.is-stale .orb .spark { animation: none; }
+.app.is-stale .card::before, .app.is-stale .card::after,
+.app.is-stale .agent-orb::after, .app.is-stale .up-hold-title i { animation: none; }
 /* The idle globe's canvas stops turning by itself while .app is .is-stale (idleGlobe.ts watches it). */
 .app.is-stale .cr .cr-still { content: normal; visibility: visible; }
 .app.is-stale .cr :is(.cr-gaze, .cr-question) { display: none; }

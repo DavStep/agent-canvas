@@ -219,12 +219,13 @@ function AddPair({ provider, list, offered, disabled, onAdd, onCancel }: {
 export function ModelSettings() {
   const settings = useSettings();
   const [error, setError] = useState<string | null>(null);
+  const policy = Boolean(settings?.availableModelProfiles);
   return (
-    <div className="pf-setting ms">
-      <div>
-        <span className="pf-setting-name">{settings?.availableModelProfiles ? "Models" : "New sessions"}</span>
-        <span className="pf-quiet">{error ?? (settings?.availableModelProfiles ? 'Allowed model and thinking pairs for menus and orchestrators. Defaults apply to new chats.' : 'The model and thinking level a new session starts with, and the models the menus list.')}</span>
-      </div>
+    <section className="pf-group ms" aria-labelledby="ms-title">
+      <h4 className="pf-group-title" id="ms-title">{policy ? 'Model and thinking pairs' : 'New sessions'}</h4>
+      <p className={error ? 'pf-error pf-group-hint' : 'pf-quiet pf-group-hint'} role={error ? 'alert' : undefined}>
+        {error ?? (policy ? 'Allowed model and thinking pairs for menus and orchestrators. Defaults apply to new chats.' : 'The model and thinking level a new session starts with, and the models the menus list.')}
+      </p>
       {settings !== null && (
         <div className="pf-panels ms-panels">
           {(['claude', 'codex'] as const).map(provider => settings.availableModelProfiles
@@ -232,6 +233,6 @@ export function ModelSettings() {
             : <ProviderDefaults key={provider} provider={provider} settings={settings} onError={setError} />)}
         </div>
       )}
-    </div>
+    </section>
   );
 }

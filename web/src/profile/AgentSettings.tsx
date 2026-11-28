@@ -3,6 +3,7 @@ import { AGENT_CONNECTIONS, isAgentConnection, type AgentConnection } from '../.
 import { Picker } from '../chat/Composer.tsx';
 import { errorText } from '../preview/BrowserTab.tsx';
 import { saveSettings, useSettings } from '../settings.ts';
+import { Group, Row } from './rows.tsx';
 
 const connections = Object.entries(AGENT_CONNECTIONS).map(([id, label]) => ({ id, label }));
 
@@ -19,36 +20,44 @@ export function AgentSettings() {
   const savedKey = settings.agentKeys[provider];
   const keyLabel = provider === 'codex' ? 'OpenAI API key' : 'Anthropic API key';
   const changed = connection !== settings.agentConnection || key.trim() !== '';
+  const saveButton = (
+    <button type="submit" className="t-btn outline" disabled={saving || !changed || (usesKey && !savedKey && !key.trim())}>
+      {saving ? 'Saving…' : 'Save connection'}
+    </button>
+  );
   return (
-    <form className="pf-setting agent-settings" aria-label="Canvas agent settings" onSubmit={async e => {
-      e.preventDefault();
-      setSaving(true);
-      setError(null);
-      try {
-        await saveSettings({ agentConnection: connection, ...(usesKey && key.trim() ? { agentKey: { provider, key: key.trim() } } : {}) });
-        setKey('');
-        setChoice(null);
-      } catch (err) { setError(errorText(err)); }
-      finally { setSaving(false); }
-    }}>
-      <div className="agent-settings-row">
-        <div>
-          <h3 className="pf-setting-name">Canvas agent</h3>
-          <p className="pf-quiet">Connection for new canvas agent conversations.</p>
-        </div>
-        <Picker label="Canvas agent connection" value={connection} options={connections} disabled={saving} push
-          onChange={id => { if (isAgentConnection(id)) { setChoice(id); setKey(''); setError(null); } }} />
-      </div>
-      {usesKey && <label className="agent-settings-key">
-        <span className="ms-label">{keyLabel}</span>
-        <input type="password" aria-label={keyLabel} value={key} autoComplete="off" spellCheck={false} disabled={saving}
-          placeholder={savedKey ? 'Key saved · enter a replacement' : 'Paste API key'} onChange={e => setKey(e.target.value)} />
-        <span className="pf-quiet">Stored in macOS Keychain. Usage is billed to your {provider === 'codex' ? 'OpenAI' : 'Anthropic'} API account.</span>
-      </label>}
-      {(usesKey || changed) && <button type="submit" className="t-btn outline" disabled={saving || !changed || (usesKey && !savedKey && !key.trim())}>
-        {saving ? 'Saving…' : 'Save connection'}
-      </button>}
-      {error && <p className="pf-error" role="alert">{error}</p>}
-    </form>
+    <Group title="Canvas agent" titleId="agent-settings-title">
+      <form className="agent-settings" aria-label="Canvas agent settings" onSubmit={async e => {
+        e.preventDefault();
+        setSaving(true);
+        setError(null);
+        try {
+          await saveSettings({ agentConnection: connection, ...(usesKey && key.trim() ? { agentKey: { provider, key: key.trim() } } : {}) });
+          setKey('');
+          setChoice(null);
+        } catch (err) { setError(errorText(err)); }
+        finally { setSaving(false); }
+      }}>
+        <Row id="agent-connection" name="Connection" hint="Used for new canvas agent conversations.">
+          <span className="pf-controls">
+            {!usesKey && changed && saveButton}
+            <Picker label="Canvas agent connection" value={connection} options={connections} disabled={saving} push
+              onChange={id => { if (isAgentConnection(id)) { setChoice(id); setKey(''); setError(null); } }} />
+          </span>
+        </Row>
+        {usesKey && <div className="pf-setting is-stacked">
+          <label className="pf-setting-text" htmlFor="agent-key">
+            <span className="pf-setting-name">{keyLabel}</span>
+            <span className="pf-quiet">Stored in macOS Keychain. Usage is billed to your {provider === 'codex' ? 'OpenAI' : 'Anthropic'} API account.</span>
+          </label>
+          <span className="pf-field-line">
+            <input id="agent-key" className="pf-input" type="password" aria-label={keyLabel} value={key} autoComplete="off" spellCheck={false} disabled={saving}
+              placeholder={savedKey ? 'Key saved · enter a replacement' : 'Paste API key'} onChange={e => setKey(e.target.value)} />
+            {saveButton}
+          </span>
+        </div>}
+        {error && <p className="pf-error pf-row-error" role="alert">{error}</p>}
+      </form>
+    </Group>
   );
 }
