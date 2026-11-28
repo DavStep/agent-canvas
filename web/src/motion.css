@@ -82,14 +82,17 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   [data-glass-zones]:not(.is-stale) .session-light {
     display: var(--lamp-display, none); position: absolute; inset: 0;
     overflow: hidden; border-radius: inherit; z-index: -1; pointer-events: none;
+    /* Let light escape at the two adjoining edges. The face is clear by the text inset. */
+    mask-image: linear-gradient(to bottom, black 2px, transparent 11px),
+                linear-gradient(to right, black 2px, transparent 11px);
   }
   .session-light::before {
-    content: ""; position: absolute; top: -14px; left: -22px; width: 84px; height: 42px;
+    content: ""; position: absolute; top: -17px; left: -30px; width: 76px; height: 48px;
     border-radius: 50%; filter: blur(var(--session-light-blur));
     background: linear-gradient(var(--session-light-smoke), var(--session-light-smoke)), currentColor;
-    opacity: .82;
+    opacity: .96;
   }
-  .is-panel > .session-light::before { top: -18px; left: -28px; width: 112px; height: 54px; filter: blur(16px); }
+  .is-panel > .session-light::before { top: -21px; left: -37px; width: 94px; height: 58px; filter: blur(13px); }
   .card.is-answered > .session-light, .is-panel:has(.t-done.is-answered) > .session-light {
     --lamp-display: block; color: var(--answered-ink);
   }
