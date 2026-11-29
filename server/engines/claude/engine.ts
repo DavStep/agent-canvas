@@ -486,7 +486,9 @@ export class ClaudeEngine implements Engine {
     const before = chat.state.safety;
     if (before === level) return;
     this.apply(chat, { op: 'meta', patch: { safety: level } });
-    const mode = modeFor('claude', level, chat.state.mode) ?? FALLBACK_MODE;
+    // Ask was Strict's own mode: leaving Strict for Auto gives Auto's own mode back, not Ask.
+    const leavesAsk = before === 'strict' && level === 'auto' && chat.state.mode === 'default';
+    const mode = leavesAsk ? FALLBACK_MODE : modeFor('claude', level, chat.state.mode) ?? FALLBACK_MODE;
     try {
       if (mode !== chat.state.mode) await this.setMode(sessionId, mode);
     } catch (err) {
