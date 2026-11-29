@@ -2,9 +2,10 @@
 // tick (for settle times and freed slots). Each run is sent at most once: it is marked starting,
 // and that is on disk, before the send begins; a send that cannot happen yet (its session turned
 // busy) waits again, and one that throws fails the run, which then shows blocked.
+import { needsOwner } from '../../shared/attention.ts';
 import type { QueuedRun, RunView } from '../../shared/runs.ts';
 import type { SessionView } from '../../shared/types.ts';
-import { evaluate, promptFor } from './evaluate.ts';
+import { evaluate, finished, promptFor } from './evaluate.ts';
 import type { RunStore } from './store.ts';
 
 /** Thrown by `launch` when the run cannot be sent yet: it waits again and is tried later. */
@@ -91,6 +92,13 @@ export class RunScheduler {
     // A run put off for now shows queued, not starting.
     const views = result.views.map((v) => (v.status === 'starting' && result.ready.includes(v.id) && !ready.includes(v.id)
       ? { ...v, status: 'queued' as const, reason: 'Waiting to try again' } : v));
+    for (const run of views) {
+      if (!run.board || run.board.result || run.status !== 'started') continue;
+      const target = sessions.find(s => s.id === run.node);
+      if (target && finished(target) && !needsOwner(target) && target.stateSince > (run.startedAt ?? run.createdAt)) {
+        store.finishBoard(run.id, target.stateSince, target.lastAnswer);
+      }
+    }
     this.publish(views);
     if (result.retire.length > 0) store.retire(result.retire);
     for (const id of ready) {

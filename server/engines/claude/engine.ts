@@ -14,7 +14,7 @@ import type {
   ApprovalAnswer, ChatItem, ChatState, ChatUpdate, ImageRef, ModelOption, ModeOption, Owner, Question,
 } from '../../../shared/chat.ts';
 import { findTranscript, readWindow } from '../../adapter/transcript.ts';
-import { applyUpdate } from '../chatLog.ts';
+import { applyEngineUpdate } from '../chatLog.ts';
 import type { ProjectProfile } from '../../agent/project.ts';
 import type { BusySession, Engine, StartOptions } from '../engine.ts';
 import { foreignSessionFile, OPENED_ELSEWHERE } from '../ownership.ts';
@@ -162,6 +162,8 @@ export interface ClaudeEngineOptions {
   safetyOf?: (sessionId: string) => SafetyLevel | null | undefined;
   /** Whether a folder is the canvas agent's own: a session there is a coordinator, with no level. */
   agentFolder?: (cwd: string) => boolean;
+  /** The owner's communication rules in force now, or null: read each time a process starts. */
+  rules?: () => string | null;
 }
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -284,6 +286,7 @@ export class ClaudeEngine implements Engine {
   private readonly extras: (cwd: string, project?: ProjectProfile) => Partial<Options> | null;
   private readonly safetyOf: (sessionId: string) => SafetyLevel | null | undefined;
   private readonly agentFolder: (cwd: string) => boolean;
+  private readonly rules: () => string | null;
   private readonly chats = new Map<string, Chat>();
   /** Every Claude Code process this engine started, until it has exited: running chats, starts
       still waiting for their init, processes replaced (Bypass restart) or let go (lost), and
@@ -315,6 +318,7 @@ export class ClaudeEngine implements Engine {
     this.extras = opts.extras ?? (() => null);
     this.safetyOf = opts.safetyOf ?? (() => null);
     this.agentFolder = opts.agentFolder ?? (() => false);
+    this.rules = opts.rules ?? (() => null);
   }
 
   /** Why Claude cards cannot work right now (signed out), or null. */
@@ -721,7 +725,7 @@ export class ClaudeEngine implements Engine {
     const session: ClaudeSession = this.spawn({
       cwd: s.cwd, resume: s.resume, model: s.model, effort: isEffort(s.effort ?? null) ? s.effort as EffortLevel : null, mode: isMode(s.mode) ? s.mode : FALLBACK_MODE,
       strict: chat.state.safety === 'strict',
-      env: { ...env }, idleMs: this.idleMs, extras: { ...this.extras(s.cwd, chat.project), ...(s.title ? { title: s.title } : {}) }, nextId: (kind) => this.nextId(kind),
+      env: { ...env }, idleMs: this.idleMs, extras: { ...this.extras(s.cwd, chat.project), ...(s.title ? { title: s.title } : {}) }, rules: this.rules(), nextId: (kind) => this.nextId(kind),
     }, {
       message: (m) => {
         if (chat.session !== session) return;
@@ -1033,8 +1037,7 @@ export class ClaudeEngine implements Engine {
 
   private apply(chat: Chat, u: ChatUpdate): void {
     if (u.op === 'meta' && u.patch.turn === 'running') this.interruptions.delete(chat.id);
-    chat.state = applyUpdate(chat.state, u);
-    chat.emit?.(u);
+    applyEngineUpdate(chat, u);
   }
 
   /** Changes fields of one item (optionally only while its status is `onlyFrom`). */

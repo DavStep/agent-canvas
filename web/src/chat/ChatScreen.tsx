@@ -6,7 +6,7 @@ import { Creature } from '../creature/Creature.tsx';
 // Browser) on the right, with the rail and the preview resizable. The conversation is the same
 // element in both, so switching keeps the open chat and the composer's draft. App handles Esc:
 // full screen → panel → canvas.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
 import type { AccountsView } from '../../../shared/account.ts';
 import { busyElsewhere, type ProviderBanner } from '../../../shared/banners.ts';
 import type { ChatItem, ChatState, Provider } from '../../../shared/chat.ts';
@@ -28,6 +28,7 @@ import { resumeCommand } from '../resume.ts';
 import { Composer } from './Composer.tsx';
 import { alongsideText, hostMeta, moveHereTip, readOnlyPlaceholder, readOnlyText, showLabel, terminalNote } from './host.ts';
 import { PanelEdge } from './PanelEdge.tsx';
+import { maxPanelWidth } from './panelWidth.ts';
 import { usePanelWidths } from './panelWidths.ts';
 import { Rail } from './Rail.tsx';
 import { ResizeHandle } from './ResizeHandle.tsx';
@@ -107,8 +108,6 @@ function HeaderActions({ session, menu }: { session: SessionView; menu?: boolean
 }
 
 export type ChatMode = 'panel' | 'full';
-/** The canvas a docked panel always leaves beside it (chat.css: 100vw - 396px). */
-export const PANEL_SPARE = 396;
 
 /** A window with a pane at its side: the preview that opens beside the chat. */
 const PreviewIcon = () => (
@@ -161,7 +160,6 @@ export interface ChatScreenProps {
   };
   /** A fresh request when the chat is opened from a keyboard-focused canvas control. */
   focusHeading?: { id: string } | null;
-  logMark?: ReactNode;
   sessionId: string;
   /** Docked right of the canvas, or the whole window. */
   mode: ChatMode;
@@ -174,7 +172,7 @@ export interface ChatScreenProps {
   layout: Layout;
   banners: Record<Provider, ProviderBanner | null>;
   now: number;
-  onOpen(id: string): void;
+  onOpen(id: string, trigger: HTMLButtonElement, keyboard: boolean): void;
   /** Closes the chat: "Back to canvas" in full screen, × in the panel. */
   onBack(): void;
   onNewSession(zone: ZoneLayout | null): void;
@@ -190,7 +188,7 @@ export interface ChatScreenProps {
 }
 
 export function ChatScreen({
-  sessionId, agent, projectIds, preview, focusHeading, logMark, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued,
+  sessionId, agent, projectIds, preview, focusHeading, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued,
 }: ChatScreenProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -289,7 +287,7 @@ export function ChatScreen({
   // The agent's ⤢ widens its panel as far as the window lets it, and narrows it back.
   const callApi = useCallApi();
   const call = useCallState();
-  const widest = typeof window === 'undefined' ? 0 : window.innerWidth - PANEL_SPARE;
+  const widest = typeof window === 'undefined' ? 0 : maxPanelWidth(window.innerWidth);
   const wide = panelWidth !== null && panelWidth >= widest - 2;
   const widen = { label: wide ? 'Narrow the panel' : 'Widen the panel', pressed: wide, collapse: wide, run: () => onPanelResize(wide ? null : widest, true) };
 
@@ -321,7 +319,7 @@ export function ChatScreen({
           heading={heading}
           title={title}
           location={agent ? undefined : folder}
-          mark={logMark ? <span className="log-mark" aria-hidden="true">{logMark}</span> : projectOrchestrator ? <Creature provider="orchestrator" state={portraitState} size={24} /> : !agent && session ? <Creature {...creatureOf(session)} state={portraitState} size={24} /> : undefined}
+          mark={projectOrchestrator ? <Creature provider="orchestrator" state={portraitState} size={24} /> : !agent && session ? <Creature {...creatureOf(session)} state={portraitState} size={24} /> : undefined}
           titleMenu={agent ? {
             label: 'Threads',
             content: <AgentThreads threads={agent.threads} current={sessionId} connection={agentMeta(agent.info, connection)} now={now}
@@ -376,7 +374,7 @@ export function ChatScreen({
               look={session?.look?.length ? { pending: attentionOf(session) === 'look', items: session.look } : null}
               onLook={() => { if (session && attentionOf(session) === 'look') markSeen([session.id]).catch(() => {}); }}
               sessionTitle={(id) => { const s = sessions.find((v) => v.id === id || v.id === `codex:${id}`); return s ? titleOf(s) : null; }}
-              onOpenSession={(id) => { const s = sessions.find((v) => v.id === id || v.id === `codex:${id}`); if (s) onOpen(s.id); }}
+              onOpenSession={(id, trigger, keyboard) => { const s = sessions.find((v) => v.id === id || v.id === `codex:${id}`); if (s) onOpen(s.id, trigger, keyboard); }}
               footer={interruption ? (
                 <InterruptionBanner
                   key={interruption.at}

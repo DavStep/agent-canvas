@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { NewSessionRequest } from '../../shared/bridge.ts';
 import type { SessionProvider } from '../../shared/chat.ts';
 import { modeFor, type SafetyLevel } from '../../shared/safety.ts';
-import { SafetyDesk, SafetyRefused, type SavedSafety } from './desk.ts';
+import { actorOfRun, SafetyDesk, SafetyRefused, type SavedSafety } from './desk.ts';
 
 interface Card { provider: SessionProvider; saved: SavedSafety; coordinator?: boolean }
 
@@ -71,6 +71,17 @@ describe('SafetyDesk: starting a session', () => {
     const { desk } = setup({}, { codex: 'full-access' });
     expect((await desk.start(req({ provider: 'codex', safety: 'auto', mode: 'full-access' }), 'owner')).req).toMatchObject({ safety: 'auto', mode: 'full-access' });
     expect(await desk.start(req({ provider: 'codex', mode: 'full-access' }), 'agent')).toMatchObject({ req: { safety: 'auto', mode: null }, capped: 'turbo' });
+  });
+});
+
+describe('queued and scheduled runs', () => {
+  it('only a run the owner queued themselves starts as the owner; an agent’s, an orchestrator’s or a schedule’s is an agent', async () => {
+    expect(actorOfRun('owner')).toBe('owner');
+    for (const by of ['agent', 'orchestrator', 'schedule', 'routine', 'workflow', '']) expect(actorOfRun(by)).toBe('agent');
+    // So a scheduled run that asks for Turbo starts its session in Auto.
+    const { desk } = setup({});
+    expect(await desk.start(req({ safety: 'turbo' }), actorOfRun('orchestrator'))).toMatchObject({ req: { safety: 'auto', mode: null }, capped: 'turbo' });
+    expect(await desk.start(req({ provider: 'codex', mode: 'full-access' }), actorOfRun('agent'))).toMatchObject({ req: { safety: 'auto', mode: null }, capped: 'turbo' });
   });
 });
 

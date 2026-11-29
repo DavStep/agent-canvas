@@ -14,12 +14,14 @@ import { FOLD_CHOICES, setSlotSettings, useSlotSettings } from '../canvas/slotSe
 import { hueToken } from '../components/ZoneMark.tsx';
 import { errorText } from '../preview/BrowserTab.tsx';
 import { Picker } from '../chat/Composer.tsx';
-import { avatarInitial, barPercent, planLabel, usageLine } from './format.ts';
+import { avatarInitial, barPercent, planLabel, resetLabel, usageLine } from './format.ts';
 import { AcpSettings } from './AcpSettings.tsx';
+import { ChatSettings } from './ChatSettings.tsx';
 import { AgentSettings } from './AgentSettings.tsx';
 import { VoiceSettings } from './VoiceSettings.tsx';
 import { ModelSettings } from './ModelSettings.tsx';
 import { UsageSettings } from './UsageSettings.tsx';
+import { RoutinesSettings } from '../schedule/RoutinesSettings.tsx';
 import { Group, Row, Switch } from './rows.tsx';
 import type { Accounts } from './useAccounts.ts';
 import { useClosing } from '../useClosing.ts';
@@ -69,13 +71,14 @@ function Panel({ account, now }: { account: ProviderAccount; now: number }) {
               <li key={`${w.label}-${i}`} className="pf-window" style={{ '--bar-hue': `var(${hueToken(i)})` } as CSSProperties}>
                 <div className="pf-window-row">
                   <span className="pf-window-label">{w.label}</span>
-                  <span className={`pf-window-text${w.usedPercent === null ? ' is-quiet' : ''}`}>{usageLine(w, now)}</span>
+                  <span className="pf-window-text">{w.usedPercent === null ? 'Not reported' : `${Math.round(barPercent(w.usedPercent))}% used`}</span>
                 </div>
-                <div className="pf-bar" role="meter" aria-label={`${w.label} used`} aria-valuemin={0} aria-valuemax={100}
-                  aria-valuenow={w.usedPercent === null ? undefined : Math.round(barPercent(w.usedPercent))}
+                {w.usedPercent !== null && <div className="pf-bar" role="meter" aria-label={`${w.label} used`} aria-valuemin={0} aria-valuemax={100}
+                  aria-valuenow={Math.round(barPercent(w.usedPercent))}
                   aria-valuetext={usageLine(w, now)}>
                   <i style={{ width: `${barPercent(w.usedPercent)}%` }} />
-                </div>
+                </div>}
+                {w.resetsAt !== null && <p className="pf-window-reset">Resets {resetLabel(w.resetsAt, now)}</p>}
               </li>
             ))}
           </ul>
@@ -131,7 +134,7 @@ function DockIconSwitch() {
     profileBridge.setSettings({ animateDockIcon: next }).catch((err: unknown) => { setOn(!next); setError(errorText(err)); });
   };
   return (
-    <Row id="pf-dock-icon" name="Animate Dock icon" hint={error ?? 'The planet in the Dock turns while Agent canvas runs. Off, it holds still; its colour still shows what needs you.'}>
+    <Row id="pf-dock-icon" name="Animate Dock icon" hint={error ?? 'Rotate the Dock planet. Its color shows session status even when the planet is still.'}>
       <Switch labelledBy="pf-dock-icon" on={on ?? true} disabled={on === null} onChange={toggle} />
     </Row>
   );
@@ -157,7 +160,7 @@ function LimitResetSetting() {
   };
   return (
     <Row id="pf-limit-reset" name="When a limit resets"
-      hint={error ?? 'Sessions a usage limit cut off: ask in each chat, or continue them, up to each project’s max running at a time.'}>
+      hint={error ?? 'Choose how interrupted sessions resume. Automatic resumes respect each project’s session limit.'}>
       <Picker label="When a limit resets" value={choice ?? 'ask'} disabled={choice === null} push options={LIMIT_RESET}
         onChange={(id) => choose(id === 'continue' ? 'continue' : 'ask')} />
     </Row>
@@ -202,6 +205,7 @@ function NoteAppearanceSetting({ value, onChange }: { value: NoteAppearance; onC
         {(Object.keys(noteAppearances) as NoteAppearance[]).map((v) => (
           <label key={v} className={`ns-seg-btn${v === value ? ' is-on' : ''}`}>
             <input type="radio" name="note-appearance" value={v} checked={value === v} onChange={() => onChange(v)} />
+            <span className={`pf-note-swatch is-${v}`} aria-hidden="true" />
             {noteAppearances[v]}
           </label>
         ))}
@@ -231,6 +235,7 @@ export const SECTIONS = [
   { id: 'usage', label: 'Usage' },
   { id: 'agents', label: 'Agents' },
   { id: 'models', label: 'Models' },
+  { id: 'routines', label: 'Routines' },
   { id: 'canvas', label: 'Canvas' },
   { id: 'general', label: 'General' },
 ] as const;
@@ -242,6 +247,7 @@ const ICONS: Record<SectionId, ReactNode> = {
   usage: <path d="M3 13.5h10M4.5 11V8M8 11V4.5M11.5 11V6.5" />,
   agents: <><rect x="3" y="4.5" width="10" height="8" rx="2" /><path d="M8 2.5v2M6 8.5v.5M10 8.5v.5" /></>,
   models: <><path d="M8 2.5 13 5v6l-5 2.5L3 11V5z" /><path d="M3 5l5 2.5L13 5M8 7.5v6" /></>,
+  routines: <><circle cx="8" cy="9" r="5" /><path d="M8 6.5V9l1.8 1.2M3 3.5 4.6 2M13 3.5 11.4 2" /></>,
   canvas: <><rect x="2.5" y="3" width="5" height="4.5" rx="1" /><rect x="8.5" y="3" width="5" height="7" rx="1" /><rect x="2.5" y="8.5" width="5" height="4.5" rx="1" /></>,
   general: <><path d="M3 5h10M3 11h10" /><circle cx="6" cy="5" r="1.5" /><circle cx="10" cy="11" r="1.5" /></>,
 };
@@ -344,22 +350,28 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
                 </div>
               </>)}
               {section === 'agents' && (<>
+                <ChatSettings />
                 <AgentSettings />
                 <AcpSettings />
               </>)}
               {section === 'models' && <ModelSettings />}
-              {section === 'canvas' && (
-                <Group label="Canvas settings">
+              {section === 'routines' && <RoutinesSettings canOpenChat={canOpenChat} onOpenChat={onOpenChat && ((id) => { onClose(); onOpenChat(id); })} />}
+              {section === 'canvas' && (<>
+                <Group title="Appearance">
                   <NoteAppearanceSetting value={noteAppearance} onChange={onNoteAppearanceChange} />
                   <GlassZonesSwitch on={glassZones} onChange={onGlassZonesChange} />
+                </Group>
+                <Group title="Layout and organization">
                   <SnapSwitch />
                   <CardOrderSettings />
                 </Group>
-              )}
+              </>)}
               {section === 'general' && (<>
-                <Group label="General settings">
+                <Group title="Startup and Dock">
                   <LoginSwitch />
                   <DockIconSwitch />
+                </Group>
+                <Group title="Sessions and permissions">
                   <LimitResetSetting />
                   <Row name="Permissions" hint="Notification access and agent setup">
                     <button type="button" className="t-btn outline" onClick={onPermissions}>Review permissions</button>

@@ -6,6 +6,7 @@ import { acpAgentProblem, type AcpAgentConfig } from '../shared/acp.ts';
 import { isAgentConnection } from '../shared/agentConnection.ts';
 import type { AppSettings, SessionDefaults, SettingsPatch } from '../shared/bridge.ts';
 import type { Provider } from '../shared/chat.ts';
+import { DEFAULT_RULES_SETTING, MAX_COMMUNICATION_RULES } from '../shared/communicationRules.ts';
 import { loadJson, saveJsonAtomic } from './persist.ts';
 
 /** What the file keeps: ACP agents as configured (main adds what was found on this Mac). */
@@ -22,6 +23,9 @@ const isNullableString = (v: unknown): boolean => v === null || typeof v === 'st
 const isDefaults = (v: unknown): boolean => isRecord(v) && isNullableString(v.model) && isNullableString(v.effort);
 const isShown = (v: unknown): boolean => v === null || (Array.isArray(v) && v.every((x) => typeof x === 'string'));
 
+const isRules = (v: unknown): boolean => isRecord(v) && typeof v.on === 'boolean'
+  && (v.text === null || (typeof v.text === 'string' && v.text.length <= MAX_COMMUNICATION_RULES));
+
 function isSettingsData(v: unknown): v is SettingsData {
   return isRecord(v) && v.version === 1 && isRecord(v.defaults) && isRecord(v.shownModels)
     && (v.agentConnection === undefined || isAgentConnection(v.agentConnection))
@@ -31,10 +35,12 @@ function isSettingsData(v: unknown): v is SettingsData {
     && (v.acpAgents === undefined || (Array.isArray(v.acpAgents) && v.acpAgents.every((a) => acpAgentProblem(a) === null)))
     && (v.limitReset === undefined || v.limitReset === 'ask' || v.limitReset === 'continue')
     && (v.animateDockIcon === undefined || typeof v.animateDockIcon === 'boolean')
+    && (v.cleanAnswers === undefined || typeof v.cleanAnswers === 'boolean')
+    && (v.communicationRules === undefined || isRules(v.communicationRules))
     && PROVIDERS.every((p) => isDefaults((v.defaults as Record<string, unknown>)[p]) && isShown((v.shownModels as Record<string, unknown>)[p]));
 }
 
-export const EMPTY_SETTINGS: StoredSettings = { agentConnection: 'claude-login', defaults: { claude: NONE, codex: NONE }, shownModels: { claude: null, codex: null }, acpAgents: [], limitReset: 'ask', animateDockIcon: true };
+export const EMPTY_SETTINGS: StoredSettings = { agentConnection: 'claude-login', defaults: { claude: NONE, codex: NONE }, shownModels: { claude: null, codex: null }, acpAgents: [], limitReset: 'ask', animateDockIcon: true, cleanAnswers: true, communicationRules: DEFAULT_RULES_SETTING };
 
 export class SettingsFile {
   /** Saves run one after another, each writing the latest data. */
@@ -48,12 +54,14 @@ export class SettingsFile {
   }
 
   get(): StoredSettings {
-    return { agentConnection: this.data.agentConnection ?? 'claude-login', defaults: this.data.defaults, shownModels: this.data.shownModels, modelPermissions: this.data.modelPermissions, acpAgents: this.data.acpAgents ?? [], limitReset: this.data.limitReset ?? 'ask', animateDockIcon: this.data.animateDockIcon ?? true };
+    return { agentConnection: this.data.agentConnection ?? 'claude-login', defaults: this.data.defaults, shownModels: this.data.shownModels, modelPermissions: this.data.modelPermissions, acpAgents: this.data.acpAgents ?? [], limitReset: this.data.limitReset ?? 'ask', animateDockIcon: this.data.animateDockIcon ?? true,
+      cleanAnswers: this.data.cleanAnswers ?? true, communicationRules: this.data.communicationRules ?? DEFAULT_RULES_SETTING };
   }
 
   /** Only the providers the patch names change; openAtLogin is not this file's. */
   update(patch: SettingsPatch): Promise<void> {
-    if (!patch.defaults && !patch.shownModels && !patch.agentConnection && !patch.acpAgents && !patch.modelPermissions && !patch.limitReset && patch.animateDockIcon === undefined) return Promise.resolve();
+    if (!patch.defaults && !patch.shownModels && !patch.agentConnection && !patch.acpAgents && !patch.modelPermissions && !patch.limitReset && patch.animateDockIcon === undefined
+      && patch.cleanAnswers === undefined && patch.communicationRules === undefined) return Promise.resolve();
     this.chain = this.chain.catch(() => {}).then(async () => {
       const next: SettingsData = {
         version: 1,
@@ -69,6 +77,9 @@ export class SettingsFile {
         ...(patch.limitReset ?? this.data.limitReset ? { limitReset: patch.limitReset ?? this.data.limitReset } : {}),
         // Kept only once turned off or on again: a file without it animates.
         ...((patch.animateDockIcon ?? this.data.animateDockIcon) !== undefined ? { animateDockIcon: patch.animateDockIcon ?? this.data.animateDockIcon } : {}),
+        // Kept only once changed: a file without them shows clean answers and sends the default rules.
+        ...((patch.cleanAnswers ?? this.data.cleanAnswers) !== undefined ? { cleanAnswers: patch.cleanAnswers ?? this.data.cleanAnswers } : {}),
+        ...((patch.communicationRules ?? this.data.communicationRules) !== undefined ? { communicationRules: patch.communicationRules ?? this.data.communicationRules } : {}),
       };
       if (this.file !== null) await saveJsonAtomic(this.file, next);
       this.data = next;

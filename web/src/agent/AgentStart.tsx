@@ -4,7 +4,7 @@ import { Creature } from '../creature/Creature.tsx';
 // the message field, and the chat's own composer, whose send starts the agent's session.
 import { useState, type CSSProperties } from 'react';
 import type { ImageRef } from '../../../shared/chat.ts';
-import { PANEL_SPARE } from '../chat/ChatScreen.tsx';
+import { maxPanelWidth } from '../chat/panelWidth.ts';
 import { MetaLine, PanelHeader } from '../chat/PanelHeader.tsx';
 import { Composer } from '../chat/Composer.tsx';
 import { PanelEdge } from '../chat/PanelEdge.tsx';
@@ -44,7 +44,7 @@ export function AgentStart({ info, project, onStart, threads, onPickThread, now,
   const blocked = agentBlocked(info);
   const callApi = useCallApi();
   const call = useCallState();
-  const widest = window.innerWidth - PANEL_SPARE;
+  const widest = maxPanelWidth(window.innerWidth);
   const wide = panelWidth !== null && panelWidth >= widest - 2;
   return (
     <div className={`chat-screen is-panel is-agent${closing ? ' is-closing' : ''}`} style={project ? { '--zone-hue': zoneHue(project) } as CSSProperties : undefined} aria-label="Chat panel" role="complementary" inert={closing} aria-hidden={closing || undefined}>
@@ -68,7 +68,7 @@ export function AgentStart({ info, project, onStart, threads, onPickThread, now,
       />
       <section className="desk" aria-label="Chat">
         <div className="agent-start" data-testid="agent-start">
-          {!project && <div className="agent-start-globe" aria-hidden="true"><span className="agent-start-orb"><IdleGlobe kind="idle" /></span></div>}
+          {!project && <div className="agent-start-globe" aria-hidden="true"><span className="agent-start-orb"><IdleGlobe kind="idle" followAgent /></span></div>}
           <p className="agent-lead">{project ? 'What would you like to work on? I can pick up an existing chat or start one for the task.' : AGENT_LEAD}</p>
           {!project && <ul className="agent-chips" aria-label="Examples">
             {AGENT_PROMPTS.map((p) => (

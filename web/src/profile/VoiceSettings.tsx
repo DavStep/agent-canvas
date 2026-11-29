@@ -3,14 +3,15 @@
 // voices, or OpenAI's realtime voices with a key kept in the Keychain by the main process (the
 // page sends the key once to be saved and only ever learns whether there is one). The first two
 // listen with the Mac's on-device recognition.
-import { useEffect, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { DEFAULT_REALTIME_VOICE, REALTIME_VOICES, type VoiceBridge, type VoiceStatus } from '../../../shared/voice.ts';
 import { Picker } from '../chat/Composer.tsx';
 import { errorText } from '../preview/BrowserTab.tsx';
 import { realtimeVoiceOf, saveVoiceSettings, useVoiceSettings, type CallStyle, type VoiceSettings as Settings } from '../voice/settings.ts';
 import { speakingVoice } from '../voice/speech.ts';
 import { betterVoiceHint, butlerVoice, isNovelty, PREVIEW_LINE } from '../voice/voices.ts';
-import { speakNeural, stopNeural } from '../voice/neuralSpeaker.ts';
+import { stopNeural } from '../voice/neuralSpeaker.ts';
+import waveforms from '../voice/samples/waveforms.json' with { type: 'json' };
 import { NEURAL_VOICES, SPEED_MAX, SPEED_MIN, type NeuralStatus, type NeuralVoiceId } from '../../../shared/neuralVoices.ts';
 import { Group, Row, Switch } from './rows.tsx';
 
@@ -114,31 +115,44 @@ function useNeuralStatus(bridge: VoiceBridge | undefined): NeuralStatus | null {
   return status;
 }
 
-/** The four local voices as cards: pick one, or hear it first. Preview downloads the voices when
-    they are not here yet, then plays; a second press stops it. */
-function NeuralVoices({ bridge, settings, status }: { bridge: VoiceBridge; settings: Settings; status: NeuralStatus | null }) {
+/** Each bundled recording is the preview line at normal speed in the actual local voice. */
+function NeuralVoices({ settings }: { settings: Settings }) {
+  const player = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState<NeuralVoiceId | null>(null);
-  const [waiting, setWaiting] = useState<NeuralVoiceId | null>(null);
+  const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => () => stopNeural(), []);
-  const unavailable = status?.state === 'unavailable';
-  const play = async (id: NeuralVoiceId) => {
-    setError(null);
-    if (playing === id || waiting === id) { stopNeural(); setPlaying(null); setWaiting(null); return; }
-    stopNeural();
-    setPlaying(null);
-    let s = status;
-    if (s?.state !== 'ready') {
-      setWaiting(id);
-      s = await bridge.neuralDownload();
-      setWaiting((w) => (w === id ? null : w));
-      if (s.state !== 'ready') { setError(s.error ?? 'The voices did not download.'); return; }
+  useEffect(() => () => { player.current?.pause(); player.current = null; }, []);
+  useEffect(() => {
+    if (player.current) {
+      player.current.volume = settings.volume;
+      player.current.playbackRate = settings.speed;
     }
+  }, [settings.volume, settings.speed]);
+  const play = async (id: NeuralVoiceId) => {
+    player.current?.pause();
+    player.current = null;
+    setPlaying(null);
+    setProgress(0);
+    setError(null);
+    if (playing === id) return;
+    stopNeural();
+    const audio = new Audio(new URL(`../voice/samples/${id}.ogg`, import.meta.url).href);
+    player.current = audio;
+    audio.volume = settings.volume;
+    audio.playbackRate = settings.speed;
     setPlaying(id);
-    const speech = speakNeural(bridge, PREVIEW_LINE, { voice: id, speed: settings.speed, volume: settings.volume });
-    const outcome = await speech.done;
-    setPlaying((p) => (p === id ? null : p));
-    if (outcome.kind === 'failed') setError(outcome.error);
+    audio.ontimeupdate = () => {
+      if (player.current === audio && audio.duration > 0) setProgress(audio.currentTime / audio.duration);
+    };
+    const finish = () => {
+      if (player.current === audio) { player.current = null; setPlaying(null); setProgress(0); }
+    };
+    audio.onended = finish;
+    audio.onerror = () => {
+      if (player.current === audio) { finish(); setError('This voice preview could not be played.'); }
+    };
+    try { await audio.play(); }
+    catch (err) { if (player.current === audio) { finish(); setError(errorText(err)); } }
   };
   return (
     <div className="pf-setting is-stacked voice-cards-row">
@@ -149,18 +163,34 @@ function NeuralVoices({ bridge, settings, status }: { bridge: VoiceBridge; setti
       <div className="voice-cards" role="radiogroup" aria-labelledby="voice-local" data-testid="voice-cards">
         {NEURAL_VOICES.map((v) => {
           const on = settings.neuralVoice === v.id;
+          const previewLabel = playing === v.id ? `Stop preview of ${v.name}` : `Preview ${v.name}`;
           return (
             <div key={v.id} className={`voice-card${on ? ' is-on' : ''}`}>
-              <button type="button" role="radio" aria-checked={on} className="voice-card-pick" onClick={() => saveVoiceSettings({ neuralVoice: v.id })}>
-                <span className="voice-card-dot" aria-hidden="true" />
+              <label className="voice-card-pick">
+                <input type="radio" name="local-neural-voice" checked={on} onChange={() => saveVoiceSettings({ neuralVoice: v.id })} />
+                <svg className="voice-choice-check" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="m3 8 3.2 3.2L13 4.5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
                 <span className="voice-card-text">
                   <span className="voice-card-name">{v.name}</span>
                   <span className="pf-quiet">{v.description}</span>
                 </span>
-              </button>
-              <button type="button" className="t-btn outline voice-card-preview" aria-label={`Preview ${v.name}`} disabled={unavailable}
+              </label>
+              <button type="button" className="voice-card-preview" aria-label={previewLabel} title={previewLabel}
                 data-testid={`voice-preview-${v.id}`} onClick={() => void play(v.id)}>
-                {waiting === v.id ? 'Getting…' : playing === v.id ? 'Stop' : 'Preview'}
+                <span className="voice-play-icon">
+                  <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+                    {playing === v.id ? <rect x="3.5" y="3.5" width="9" height="9" rx="1.5" /> : <path d="M4.5 2.5 13 8l-8.5 5.5z" />}
+                  </svg>
+                </span>
+                <svg className="voice-wave" viewBox="0 0 180 24" preserveAspectRatio="none" aria-hidden="true">
+                  {waveforms[v.id].peaks.map((peak, i) => {
+                    const height = Math.max(2, peak * 0.22);
+                    return <rect key={i} className={playing === v.id && i / waveforms[v.id].peaks.length < progress ? 'played' : undefined}
+                      x={i * 3} y={(24 - height) / 2} width="2" height={height} rx="1" />;
+                  })}
+                </svg>
+                <span className="voice-duration" aria-hidden="true">0:{String(Math.round(waveforms[v.id].duration / settings.speed)).padStart(2, '0')}</span>
               </button>
             </div>
           );
@@ -181,7 +211,7 @@ function NeuralDownload({ bridge, status }: { bridge: VoiceBridge; status: Neura
     : state === 'downloading' ? `Downloading · ${pct}% of ${mb(total)}`
     : state === 'unavailable' ? (status?.error ?? 'Not available on this Mac.')
     : state === 'error' ? `${status?.error ?? 'The download failed.'} It picks up where it stopped.`
-    : `Not downloaded yet · ${mb(total)}. They download by themselves the first time a call or a Preview needs them.`;
+    : `Not downloaded yet · ${mb(total)}. They download by themselves the first time a call needs them.`;
   return (
     <Row id="voice-download" name="Downloaded voices" className="voice-download" hint={<span data-testid="voice-download-status">{hint}</span>}>
       <span className="pf-controls">
@@ -201,7 +231,8 @@ function NeuralDownload({ bridge, status }: { bridge: VoiceBridge; status: Neura
 function Slider({ id, label, min, max, step, value, format, onChange }: { id: string; label: string; min: number; max: number; step: number; value: number; format(v: number): string; onChange(v: number): void }) {
   return (
     <span className="pf-controls voice-slider">
-      <input type="range" aria-label={label} aria-describedby={`${id}-value`} min={min} max={max} step={step} value={value}
+      <input type="range" aria-label={label} aria-valuetext={format(value)} min={min} max={max} step={step} value={value}
+        style={{ '--range-fill': `${100 * (value - min) / (max - min)}%` } as CSSProperties}
         onChange={(e) => onChange(Number(e.target.value))} />
       <output id={`${id}-value`} className="voice-slider-value">{format(value)}</output>
     </span>
@@ -270,7 +301,7 @@ export function VoiceSettings() {
             </span>
           </Row>
         </>) : engine === 'neural' ? (<>
-          <NeuralVoices bridge={bridge} settings={settings} status={neural} />
+          <NeuralVoices settings={settings} />
           <NeuralDownload bridge={bridge} status={neural} />
         </>) : (
           <Row id="voice-speaking" name="Speaking voice" className="voice-pick"

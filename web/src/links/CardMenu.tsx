@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { createPortal } from 'react-dom';
 import { clampMenu } from '../components/ZoneMenu.tsx';
 import type { CardWait } from './links.ts';
+import { AlarmIcon } from '../schedule/ScheduleBadge.tsx';
 
 export interface CardMenuProps {
   name: string;
@@ -15,11 +16,14 @@ export interface CardMenuProps {
   /** Opens "Run after…" for this card (or edits what it waits for). */
   onRunAfter(): void;
   onRemoveWait(): void;
+  groups?: { id: string; label: string; choose(): void }[];
   onRetry(): void;
+  /** Opens "Schedule a message…" for this chat (web/src/schedule); absent for a planned card. */
+  onSchedule?(): void;
   onClose(): void;
 }
 
-export function CardMenu({ name, at, wait, failed, onRunAfter, onRemoveWait, onRetry, onClose }: CardMenuProps) {
+export function CardMenu({ name, at, wait, failed, groups, onRunAfter, onRemoveWait, onRetry, onSchedule, onClose }: CardMenuProps) {
   const panel = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState(at);
 
@@ -62,6 +66,11 @@ export function CardMenu({ name, at, wait, failed, onRunAfter, onRemoveWait, onR
       <button type="button" role="menuitem" className="menu-item" onClick={pick(onRunAfter)}>
         <QueueIcon /><span className="name">{wait?.kind === 'wait' ? 'Edit what it waits for…' : 'Run after…'}</span>
       </button>
+      {onSchedule && <button type="button" role="menuitem" className="menu-item" onClick={pick(onSchedule)}>
+        <AlarmIcon /><span className="name">Schedule a message…</span>
+      </button>}
+      {groups?.map(group => <button key={group.id} type="button" role="menuitem" className="menu-item" onClick={pick(group.choose)}>
+        <span className="name">{group.label}</span></button>)}
       {wait?.kind === 'wait' && failed && (
         <button type="button" role="menuitem" className="menu-item" onClick={pick(onRetry)}><span className="name">Try again</span></button>
       )}

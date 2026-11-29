@@ -28,7 +28,7 @@
 .is-warn > .agui-dot { background: var(--needs-ink); }
 .is-error > .agui-dot, .is-failed > .agui-dot { background: var(--interrupt-ink); }
 .is-ok > .agui-dot, .is-done > .agui-dot { background: var(--live); }
-.is-busy > .agui-dot, .is-active > .agui-dot { background: var(--highlight); }
+.is-busy > .agui-dot, .is-active > .agui-dot { background: var(--chart-1); }
 .agui-row-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; padding: 0; border: 0; background: none; color: inherit; font: inherit; border-radius: 4px; }
 button.agui-row-label { cursor: pointer; }
 button.agui-row-label:hover { text-decoration: underline; text-underline-offset: 3px; }

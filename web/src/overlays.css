@@ -88,8 +88,11 @@ dialog .t-btn.ns-start.is-ready:hover { background: var(--nav-ink); }
    one size whichever section shows, so switching never makes the dialog jump. */
 .pf-sheet.pf-settings { --sel-fill: color-mix(in oklch, var(--highlight) 12%, var(--sidebar));
   display: grid; grid-template-columns: 208px minmax(0, 1fr); width: min(960px, calc(100vw - 48px)); height: min(720px, calc(100vh - 48px));
-  max-height: none; padding: 0; overflow: hidden; }
+  max-height: none; padding: 0; overflow: hidden; background: transparent; }
 .pf-nav { display: flex; flex-direction: column; gap: 16px; min-height: 0; padding: 18px 10px; background: var(--sidebar); overflow-y: auto; }
+@media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
+  .pf-nav { background: var(--board-pane); backdrop-filter: var(--board-blur); }
+}
 .pf-me { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0 6px; }
 .pf-me .pf-avatar { flex: none; width: 32px; height: 32px; font-size: 14px; }
 .pf-me .pf-who h2 { font-size: 14px; line-height: 18px; font-weight: 600; letter-spacing: -0.01em; }
@@ -101,7 +104,7 @@ dialog .t-btn.ns-start.is-ready:hover { background: var(--nav-ink); }
 .pf-nav-item:hover { background: var(--row-hover); color: var(--foreground); }
 .pf-nav-item.is-on { background: var(--sel-fill); color: var(--foreground); }
 .pf-nav-item:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.pf-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.pf-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--background); }
 dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index: 1; }
 .pf-body { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 28px 28px; }
 .pf-section-head { display: flex; align-items: center; gap: 12px; min-height: 32px; margin-right: 36px; }
@@ -113,7 +116,12 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .pf-section-head + .pf-group { margin-top: 16px; }
 .pf-group-title { margin: 0 0 6px 2px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--nav-ink); }
 .pf-group-hint { margin: -2px 0 8px 2px; }
-.pf-card { border: 1px solid var(--card-border); border-radius: 12px; background: var(--panel); box-shadow: var(--card-shadow); overflow: hidden; }
+.pf-card, .pf-panel { border: 1px solid var(--card-border); border-radius: var(--radius-card); background: var(--panel); box-shadow: var(--card-shadow); }
+@media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
+  .pf-card, .pf-panel { background: var(--glass-card-smoke) padding-box; border-color: transparent;
+    border-image: var(--pane-stroke); box-shadow: var(--board-shadow); }
+}
+.pf-card { overflow: hidden; }
 /* Every row has its divider above it; the card clips the first one. */
 .pf-card-in { margin-top: -1px; }
 .pf-card .pf-setting { display: flex; flex-direction: row; align-items: center; gap: 16px; min-height: 56px; box-sizing: border-box; margin: 0; padding: 11px 16px; border-top: 1px solid var(--border); }
@@ -129,6 +137,11 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .pf-card .t-btn.outline, .pf-section-head .t-btn.outline { height: 28px; padding: 0 12px; font-size: 12px; }
 .pf-card .pf-refresh, .pf-section-head .pf-refresh { padding: 0 12px 0 10px; }
 .pf-row-error { margin: 0; padding: 0 16px 12px; }
+.pf-textarea { width: 100%; box-sizing: border-box; min-height: 180px; padding: 8px 10px; border: 1px solid var(--control-border); border-radius: 6px;
+  background: var(--surface); color: var(--foreground); font: 400 12px/18px var(--font-mono); resize: vertical; }
+.pf-textarea:focus-visible { outline: 2px solid var(--ring); }
+.pf-rules-actions { justify-content: flex-end; }
+.pf-rules-count { margin-right: auto; font-variant-numeric: tabular-nums; }
 .pf-card .pf-select { max-width: 60%; }
 
 /* ---------- Profile ---------- */
@@ -140,23 +153,24 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .pf-refresh .i.is-spinning { animation: pf-spin 900ms linear infinite; }
 @keyframes pf-spin { to { transform: rotate(360deg); } }
 .pf-error { margin-top: 12px; font-size: 12px; line-height: 16px; color: var(--pill-negative); }
-.pf-panels { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
-.pf-panel { min-width: 0; padding: 14px 16px 16px; border: 1px solid var(--card-border); border-radius: 12px; background: var(--panel); box-shadow: var(--card-shadow); }
+.pf-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; margin-top: 18px; }
+.pf-panel { min-width: 0; padding: 14px 16px 16px; }
 .pf-panel.is-out { background: var(--idle-fill); box-shadow: none; }
 .pf-panel-head { display: flex; align-items: center; gap: 8px; }
-.pf-panel-head h3 { font-size: 13px; line-height: 18px; font-weight: 600; }
-.pf-mark { width: 8px; height: 8px; border-radius: 2px; background: var(--cr-claude); }
-.pf-panel.is-codex .pf-mark { background: var(--cr-codex); }
-.pf-panel.is-out .pf-mark { background: var(--chart-quiet); }
+.pf-panel-head h3 { font-size: 14px; line-height: 20px; font-weight: 600; }
+.pf-mark { flex: none; width: 24px; height: 22px; background: url('./creature/claude-dot.png') center / contain no-repeat; }
+.pf-panel.is-codex .pf-mark { background-image: url('./creature/sebastian-violet.png'); }
+.pf-panel.is-out .pf-mark { filter: grayscale(1); }
 .pf-plan { margin-left: auto; padding: 0 8px; border-radius: 999px; background: var(--chip); color: var(--chip-ink); font-size: 11px; line-height: 18px; font-weight: 500; }
 .pf-plan.is-out { background: transparent; box-shadow: inset 0 0 0 1px var(--control-border); color: var(--muted); }
-.pf-email { margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 11px/16px var(--font-mono); color: var(--muted); }
+.pf-email { margin-top: 4px; overflow-wrap: anywhere; font: 400 12px/17px var(--font-sans); color: var(--muted); user-select: text; }
 .pf-windows { list-style: none; display: flex; flex-direction: column; gap: 14px; margin-top: 16px; }
-.pf-window-row { display: flex; align-items: baseline; gap: 8px; }
+.pf-window-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .pf-panel > .pf-window-row { margin-top: 14px; }
 .pf-window-label { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--nav-ink); }
 .pf-window-text { margin-left: auto; font: 400 11px/16px var(--font-mono); color: var(--muted); white-space: nowrap; }
-.pf-window-text.is-quiet { color: var(--chart-quiet); }
+.pf-window:has(.pf-bar) .pf-window-text { color: var(--foreground); }
+.pf-window-reset { margin-top: 4px; font-size: 11px; line-height: 16px; color: var(--muted); }
 .pf-bar { height: 6px; margin-top: 6px; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--card-border); overflow: hidden; }
 .pf-bar i { display: block; height: 100%; border-radius: 999px; background: var(--bar-hue); }
 .pf-quiet { font-size: 12px; line-height: 16px; color: var(--muted); }
@@ -170,7 +184,7 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .pf-body .ms-panels { margin-top: 0; }
 .ms-panel { display: flex; flex-direction: column; gap: 4px; padding-bottom: 12px; }
 .ms-panel .pf-panel-head { margin-bottom: 4px; }
-.ms-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ms-row { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 30px; }
 .ms-row .picker { min-width: 0; max-width: 70%; }
 .ms-row .picker { overflow: hidden; text-overflow: ellipsis; }
 .ms-label { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--nav-ink); }
@@ -184,9 +198,23 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .ms-models label:hover { background: var(--row-hover); }
 .ms-models label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ms-models label.is-locked { color: var(--muted); }
-/* The tick means "in the menu", a choice: the selection colour, not the live-session green. */
-.ms-models input { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--highlight); }
-.ms-models input:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.ms-label small { margin-left: auto; color: var(--muted); font: 400 11px var(--font-mono); }
+.ms-label:has(.ms-all) small { margin-left: 0; }
+.ms-row:has(+ .ms-models) { padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+/* Settings checkboxes keep the native input and label for keyboard and pointer interaction. */
+.pf-settings input[type="checkbox"] { flex: none; width: 15px; height: 15px; margin: 0; }
+@media (forced-colors: none) {
+  .pf-settings input[type="checkbox"] {
+    appearance: none; display: inline-grid; place-items: center; box-sizing: border-box;
+    border: 1px solid var(--control-border); border-radius: 4px; background: var(--surface);
+  }
+  .pf-settings input[type="checkbox"]:checked { background: var(--chip); color: var(--foreground); }
+  .pf-settings input[type="checkbox"]:checked::after {
+    content: ""; width: 9px; height: 7px; background: currentColor;
+    clip-path: polygon(0 51%, 14% 34%, 39% 63%, 85% 0, 100% 14%, 41% 100%);
+  }
+  .pf-settings input[type="checkbox"]:disabled { opacity: .65; }
+}
 /* Settings → Models: the allowed pairs as rounded rows with a quiet ×, and the inline picker that adds one. */
 .ms-legend { margin-bottom: 6px; }
 .ms-pairs { list-style: none; max-height: 196px; overflow-y: auto; margin: 0 -6px; padding: 0; }
@@ -204,26 +232,34 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .ms-adder-acts { display: flex; gap: 4px; margin-left: auto; }
 .ms-adder .t-btn { height: 28px; padding: 0 10px; font-size: 12px; }
 /* Settings → ACP agents: one rounded row per agent, its state as a dot and a word. */
+.acp-subtitle { padding: 10px 16px 6px; color: var(--muted); font-size: 12px; font-weight: 500; }
+.pf-card .acp-subtitle + .acp-row { border-top-color: transparent; }
 .acp-what { display: grid; gap: 2px; min-width: 0; flex: 1; }
 .acp-name { font-size: 13px; line-height: 18px; font-weight: 500; }
 .acp-cmd { font: 400 11px/16px var(--font-mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.acp-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--muted); min-width: 0; }
+.acp-status { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--muted); min-width: 0; }
 .acp-status i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
 .acp-status.is-found i { background: var(--live); }
 .acp-status.is-missing i { background: var(--orb-warning); }
-.acp-status code { font: 400 11px/16px var(--font-mono); color: var(--foreground); user-select: all; }
+.acp-status code { overflow-wrap: anywhere; font: 400 11px/16px var(--font-mono); color: var(--foreground); user-select: all; }
 .acp-visibility { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; color: var(--nav-ink); }
-.acp-visibility input { accent-color: var(--highlight); }
 .pf-card .acp-form { display: grid; gap: 8px; }
 .acp-form label { display: grid; gap: 4px; }
 .acp-form :is(input, textarea) { width: 100%; box-sizing: border-box; padding: 7px 10px; background: var(--surface); color: var(--foreground); border: 1px solid var(--control-border); border-radius: 6px; font: inherit; font-size: 12px; resize: vertical; }
 .acp-form :is(input, textarea):focus-visible { outline: 2px solid var(--ring); }
 .pf-card .acp-form-bar { display: flex; flex-direction: row; align-items: center; gap: 8px; }
 .acp-spacer { flex: 1; }
-.pf-switch { flex: none; position: relative; width: 34px; height: 20px; margin-left: auto; border: 0; border-radius: 999px; background: var(--chip); transition: background 160ms var(--ease-out); }
-.pf-switch i { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--foreground); transition: transform 160ms var(--ease-out); }
-.pf-switch.is-on { background: var(--live); }
-.pf-switch.is-on i { transform: translateX(14px); background: var(--sidebar); }
+.pf-switch { position: relative; flex: none; width: 36px; height: 28px; margin-left: auto; padding: 0; border: 0; border-radius: 999px; background: transparent; }
+.pf-switch::before { content: ""; position: absolute; inset: 5px 2px; border: 1px solid var(--control-border); border-radius: inherit; background: var(--surface); }
+.pf-switch i { position: absolute; top: 8px; left: 5px; width: 12px; height: 12px; border-radius: 50%; background: var(--muted); }
+.pf-switch.is-on::before { background: var(--control-border); }
+.pf-switch.is-on i { transform: translateX(14px); background: var(--foreground); }
+@media (forced-colors: active) {
+  .pf-switch::before { forced-color-adjust: none; background: ButtonFace; border-color: ButtonText; }
+  .pf-switch i { forced-color-adjust: none; background: ButtonText; }
+  .pf-switch.is-on::before { background: Highlight; border-color: Highlight; }
+  .pf-switch.is-on i { background: HighlightText; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .zone-new, .pf-switch, .pf-switch i { transition: none; }
@@ -231,6 +267,10 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 }
 /* The card-order fold choice (Profile → canvas settings), sized as the switch beside its neighbours. */
 .pf-appearance { flex-wrap: wrap; justify-content: space-between; }
+.pf-note-swatch { width: 20px; height: 16px; border-radius: 4px; border: 1px solid var(--control-border); background: var(--panel); }
+.pf-note-swatch.is-paper { background: url('./notes/paper-grain.png') center / 48px, var(--paper-stock);
+  border-radius: 1px; clip-path: polygon(0 0, 75% 0, 100% 28%, 100% 100%, 0 100%); }
+.pf-note-swatch.is-holographic { background: linear-gradient(var(--glass-smoke), var(--glass-smoke)) padding-box, var(--glass-rim) border-box; border-color: transparent; }
 .pf-appearance label { position: relative; }
 .pf-appearance input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
 .pf-appearance label:has(:focus-visible) { outline: 2px solid var(--ring); }

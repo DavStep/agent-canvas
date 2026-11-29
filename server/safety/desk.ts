@@ -35,6 +35,14 @@ export interface SafetyDeskDeps {
   changed?(): void;
 }
 
+
+/** Who a queued or scheduled run speaks for when it starts a session: the owner only when the
+    owner queued it themselves (New session, "start after"); a run an agent, an orchestrator or
+    anything else queued is an agent's, and is capped at Auto again when it starts. */
+export function actorOfRun(by: string): SafetyActor {
+  return by === 'owner' ? 'owner' : 'agent';
+}
+
 export class SafetyDesk {
   constructor(private readonly deps: SafetyDeskDeps) {}
 

@@ -2,6 +2,7 @@
 // backwards from its end in chunks and stops once it holds enough items; nothing reads a whole file.
 import fs from 'node:fs/promises';
 import type { ChatItem, ImageRef } from '../../../shared/chat.ts';
+import { capChatItem } from '../chatLog.ts';
 import { classifyClaudeTool, settleTool } from './map.ts';
 
 const CHUNK = 256 * 1024;
@@ -182,12 +183,12 @@ function page(lines: Line[], limit: number, atStart: boolean, windowBytes: numbe
   const first = built[k]!; // at the file start item 0 is always safe
   // Records from the cut on are this page's: an older page skips any other copy of them.
   for (const line of kept) if (line.offset >= first.first) taken.add(str(line.rec.uuid)!);
-  return { items: built.slice(k).map((b) => b.item), hasOlder: k > 0 || !atStart, cursor: String(first.first) };
+  return { items: built.slice(k).map((b) => capChatItem(b.item)), hasOlder: k > 0 || !atStart, cursor: String(first.first) };
 }
 
-function parseLines(data: Buffer, from: number, base: number): Line[] {
+function parseLines(data: Buffer, base: number): Line[] {
   const lines: Line[] = [];
-  let at = from;
+  let at = 0;
   while (at < data.length) {
     const nl = data.indexOf(0x0a, at);
     const end = nl === -1 ? data.length : nl;
@@ -223,7 +224,7 @@ export async function claudeHistory(
     const { size } = await handle.stat();
     const end = endOf(opts.before, size);
     let pos = end; // bytes from pos on are parsed already, or held in carry
-    let carry = Buffer.alloc(0); // the end of a line that starts before pos
+    let carry: Buffer[] = []; // pieces of an unfinished line, newest first
     let lines: Line[] = [];
     for (;;) {
       const start = Math.max(0, pos - CHUNK);
@@ -234,19 +235,19 @@ export async function claudeHistory(
         if (bytesRead === 0) break;
         got += bytesRead;
       }
-      const data = Buffer.concat([buf.subarray(0, got), carry]);
-      let from = 0;
-      if (start > 0) {
-        const nl = data.indexOf(0x0a);
-        if (nl === -1) { // one line longer than a chunk: keep reading back to its start
-          carry = data;
-          pos = start;
-          continue;
-        }
-        from = nl + 1;
+      const chunk = buf.subarray(0, got);
+      const nl = start > 0 ? chunk.indexOf(0x0a) : -1;
+      if (start > 0 && nl === -1) {
+        carry.push(chunk);
+        pos = start;
+        continue;
       }
-      carry = data.subarray(0, from);
-      lines = parseLines(data, from, start).concat(lines);
+      // A multi-megabyte line is copied once when complete, even when it spans many chunks.
+      const from = nl + 1;
+      const complete = chunk.subarray(from);
+      const data = carry.length ? Buffer.concat([complete, ...carry.reverse()]) : complete;
+      carry = from ? [chunk.subarray(0, from)] : [];
+      lines = parseLines(data, start + from).concat(lines);
       pos = start;
       const result = page(lines, Math.max(1, opts.limit), start === 0, end - start, taken);
       if (result) return result;

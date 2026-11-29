@@ -40,6 +40,8 @@ export function isRun(v: unknown): v is QueuedRun {
   return isRecord(v) && isStr(v.id) && v.id !== '' && isTarget(v.target)
     && Array.isArray(v.after) && v.after.every((a) => isStr(a) && a !== '')
     && (v.mode === 'all' || v.mode === 'any') && isStr(v.prompt) && typeof v.handOff === 'boolean'
+    && (v.board === undefined || (isRecord(v.board) && isStr(v.board.title) && isStr(v.board.zoneId)
+      && (v.board.result === undefined || (isRecord(v.board.result) && typeof v.board.result.at === 'number' && isStr(v.board.result.text)))))
     && (v.attachments === undefined || (Array.isArray(v.attachments) && v.attachments.every((a) => isRecord(a) && isStr(a.path) && isStr(a.name) && isNullStr(a.mime))))
     && (v.by === 'owner' || v.by === 'agent' || v.by === 'orchestrator')
     && typeof v.createdAt === 'number' && Number.isFinite(v.createdAt)
@@ -58,7 +60,7 @@ export function afterRelaunch(runs: unknown[], maxRunning: Record<string, unknow
   const kept: QueuedRun[] = [];
   for (const r of runs) {
     if (!isRun(r)) { log('runs.json: dropped a damaged run'); continue; }
-    if (r.state === 'started' && now - (r.startedAt ?? r.createdAt) > KEEP_STARTED_MS) continue;
+    if (!r.board && r.state === 'started' && now - (r.startedAt ?? r.createdAt) > KEEP_STARTED_MS) continue;
     kept.push(r.state === 'starting' ? { ...r, state: 'failed', error: CLOSED_WHILE_STARTING } : r);
   }
   const limits: Record<string, number> = {};
@@ -186,6 +188,17 @@ export class RunStore {
         if (after.length === 0) { this.remove(run.id); return null; }
         return this.replace(run.id, { after });
       }
+      case 'groupRun': {
+        const run = this.run(op.id);
+        if (!run || !run.after.length) throw new RunError('This dependency is no longer available.');
+        return this.replace(op.id, { board: { ...run.board, title: op.title, zoneId: op.zoneId } });
+      }
+      case 'ungroupRun': {
+        const run = this.run(op.id);
+        if (!run?.board) return null;
+        if (run.board.result) { this.remove(run.id); return null; }
+        return this.replace(op.id, { board: undefined });
+      }
       case 'cancelRun':
         if (!this.run(op.id)) throw new RunError(`No queued run is ${op.id}.`);
         if (this.run(op.id)?.state === 'starting') throw new RunError('That run is being sent.');
@@ -244,6 +257,11 @@ export class RunStore {
   markWaiting(id: string): Promise<void> {
     this.replace(id, { state: 'waiting' });
     return this.chain;
+  }
+
+  finishBoard(id: string, at: number, answer: string | null): void {
+    const board = this.run(id)?.board;
+    if (board && !board.result) this.replace(id, { board: { ...board, result: { at, text: answer?.trim().slice(0, 2000) ?? '' } } });
   }
 
   /** Sent runs whose session has finished with them: their lines go. */

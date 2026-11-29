@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createSource, type RunningSource } from '../server/main.ts';
-import { AGENT_CONNECTIONS, agentDirectory, type AgentConnection } from '../shared/agentConnection.ts';
+import { AGENT_CONNECTIONS, agentDirectory, isAgentDirectory, type AgentConnection } from '../shared/agentConnection.ts';
 import { hasAgentKey, keyLookup, readAgentKey, saveAgentKey } from './agentKeys.ts';
 import { agentExtras, agentFolder } from '../server/agent/agent.ts';
 import { findFolders } from '../server/agent/folders.ts';
@@ -26,13 +26,13 @@ import { findProgram } from '../server/engines/acp/which.ts';
 import { ACP_PREFIX, ACP_PRESETS, acpCardId, isAcpCardId, showsInNewSession, type AcpAgentConfig, type AcpAgentView } from '../shared/acp.ts';
 import { SessionsFile } from '../server/sessionsFile.ts';
 import { SettingsFile } from '../server/settingsFile.ts';
+import { activeRules } from '../shared/communicationRules.ts';
 import { applyDefaults } from '../shared/settings.ts';
 import { allowedProfiles, catalogProfiles, chooseProfile, profileId, restrictOptions } from '../shared/modelPolicy.ts';
 import type { AppSettings, NewSessionRequest } from '../shared/bridge.ts';
-import type { ImageRef, Provider, SessionProvider } from '../shared/chat.ts';
+import type { ChatUpdate, ImageRef, Provider, SessionProvider } from '../shared/chat.ts';
 import { levelOf, type SafetyActor, type SafetyLevel } from '../shared/safety.ts';
-import { isAgentDirectory } from '../shared/agentConnection.ts';
-import { SafetyDesk } from '../server/safety/desk.ts';
+import { actorOfRun, SafetyDesk } from '../server/safety/desk.ts';
 import type { LookItem, SessionView, Snapshot } from '../shared/types.ts';
 import { gatherAccounts } from './accounts.ts';
 import { createProjectGit } from './projectGit.ts';
@@ -82,6 +82,8 @@ import { VOICE_CHANNELS } from './voice/voiceIpc.ts';
 import { lookCount, needsCount } from '../shared/attention.ts';
 import { createAguiMain } from './agui.ts';
 import { UI_TOOLS } from '../server/agui/uiTools.ts';
+import { ScheduleStore } from '../server/schedule/store.ts';
+import { wireSchedules } from './schedules.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(here, '../web/dist');
@@ -178,6 +180,9 @@ async function clipboardImage(): Promise<Blob | null> {
 /** Settings → Usage and get_usage_summary: the live store over the transcripts, or the demo's. Set in start(). */
 let usage: { summary(period: UsagePeriod): Promise<UsageSummary> } | null = null;
 let scheduler: RunScheduler | null = null;
+/** Scheduled messages and routines (electron/schedules.ts): the store is loaded in start(), the clock wired in registerIpc. */
+let scheduleStore: ScheduleStore | null = null;
+let schedules: ReturnType<typeof wireSchedules> | null = null;
 let readSnapshot: (() => Snapshot) | null = null;
 /** Open threads (server/threads): the questions left in chats the owner moved on from, and the scan that finds them. */
 let threads: ThreadStore | null = null;
@@ -537,10 +542,15 @@ const voice = createVoiceMain({
 function registerIpc(source: RunningSource['source'], all: Engines, sessions: SessionsFile, settings: SettingsFile, store: RunStore, notes: ChatNotes): ChatHub {
   const chats = new ChatHub({
     route: router(source, all),
-    push: (cardId, u) => {
-      win?.webContents.send(chatChannel(cardId), u);
-      // The canvas agent's runs also stream as AG-UI events (server/agui/chatToAgui.ts).
-      if (agentIds.has(cardId) || source.snapshot().agent?.id === cardId) agui.hub.chat(cardId, u);
+    stream: cardId => {
+      let agentStream: ((update: ChatUpdate) => void) | undefined;
+      return (update, state) => {
+        win?.webContents.send(chatChannel(cardId), update);
+        if (!agentStream && (isAgentDirectory(agentCwd, state?.cwd ?? '') || agentIds.has(cardId) || source.snapshot().agent?.id === cardId)) {
+          agentStream = agui.hub.chatStream(cardId);
+        }
+        agentStream?.(update);
+      };
     },
     title: (cardId) => cardOf(source.snapshot(), cardId)?.name ?? '',
     notes: (cardId, state) => notes.merge(cardId, state),
@@ -785,7 +795,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       if (t.kind === 'new') {
         const message = await workerMessage(t.provider, text, run.attachments ?? []);
         // A run the owner queued keeps the level they picked; one an agent queued is capped again here.
-        return start(validate.newSession({ ...t, ...message }), { title: t.title ?? undefined, by: run.by === 'owner' ? 'owner' : 'agent' });
+        return start(validate.newSession({ ...t, ...message }), { title: t.title ?? undefined, by: actorOfRun(run.by) });
       }
       const card = source.snapshot().sessions.find(s => s.id === t.id);
       if (!card) throw new NotYet('The session is unavailable');
@@ -1054,6 +1064,26 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       },
     }),
   };
+  schedules = wireSchedules({
+    store: scheduleStore!, runs: store, snapshot: () => source.snapshot(), onCards: cb => source.onChange(cb),
+    orchestrator: cwd => sessions.project(cwd)?.id ?? null, projects: () => Object.keys(sessions.projectChats()),
+    agentProvider: () => (settings.get().agentConnection === 'codex-api' ? 'codex' : 'claude'),
+    startAgent: text => handlers.startAgent!(text, []) as Promise<string>,
+    notify: (title, body) => {
+      if (hidden || !Notification.isSupported()) return;
+      const n = new Notification({ title, body });
+      n.on('click', () => { reveal(win); win?.focus(); });
+      n.show();
+    },
+    publish: s => { if (win !== null && !win.isDestroyed()) win.webContents.send(CHANNELS.onSchedules, s); },
+    root: buildInfo?.root ?? null,
+    releaseUnavailable: demo !== null ? 'The demo has no checkout to release.' : !buildInfo ? 'This copy was not built from a checkout.'
+      : !app.isPackaged ? 'Only the installed app releases; this is a development build.' : null,
+    env: () => childEnv(process.env, acpPath),
+  });
+  Object.assign(handlers, schedules.handlers);
+  canvasApi.schedules = schedules.clock;
+  actions.schedules = schedules.clock;
   for (const method of BRIDGE_METHODS) {
     // onChat (chatChannel), onPreview and onAccountsChanged are pushed, and closeChat is a one-way
     // message (below).
@@ -1077,6 +1107,10 @@ function accountsChanged(): void {
   if (win !== null && !win.isDestroyed()) win.webContents.send(CHANNELS.onAccountsChanged);
 }
 
+/** The owner's communication rules in force now (Settings → Agents), read by each engine whenever
+    it starts or resumes a session, so an edit reaches the next one. */
+const communicationRules = (): string | null => activeRules(settingsFile?.get().communicationRules);
+
 /** What Settings shows of ACP agents: each one's program on this Mac, or null (not installed). */
 async function acpViews<T extends AcpAgentConfig>(agents: readonly T[]): Promise<(T & AcpAgentView)[]> {
   return Promise.all(agents.map(async (a) => ({ ...a, path: await findProgram(a.command, acpPath), install: ACP_PRESETS.find((p) => p.command === a.command)?.install ?? null })));
@@ -1087,6 +1121,7 @@ async function acpViews<T extends AcpAgentConfig>(agents: readonly T[]): Promise
 async function createAcpEngine(env: Record<string, string>, recordsFile: string | null): Promise<AcpEngine> {
   return new AcpEngine({
     agents: () => settingsFile?.get().acpAgents ?? [],
+    rules: communicationRules,
     resolve: (a) => findProgram(a.command, env.PATH ?? acpPath),
     env,
     records: await AcpRecords.load(recordsFile),
@@ -1160,6 +1195,7 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
       projectFor: id => projectFor(id),
       agentKey: { cwd: agentDirectory(agentCwd, 'claude-api'), read: () => readAgentKey('claude') },
       extras: agentExtras({ cwd: agentCwd, api: canvasApi, voiceGate: (tool, args) => voice.voiceGate(tool, args), toolRan: (name, args, r) => agui.hub.toolRan(name, args, !r.isError, r.text) }),
+      rules: communicationRules,
     }),
     codex: new CodexEngine({
       agent: { projectFor: id => projectFor(CODEX_PREFIX + id), cwd: agentDirectory(agentCwd, 'codex-api'), api: canvasApi, auth: keyLookup('codex') },
@@ -1167,6 +1203,7 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
       onAccountChanged: () => { accountsChanged(); void running?.refreshCodexLimit?.(); },
       elsewhere: (id) => running?.owner(CODEX_PREFIX + id) === 'elsewhere',
       safetyOf: id => savedSafety(CODEX_PREFIX + id),
+      rules: communicationRules,
     }),
   };
 }
@@ -1260,6 +1297,7 @@ async function start(): Promise<void> {
   // Demo mode keeps its open threads in memory, seeded with two of its own.
   threads = await ThreadStore.load(demo === null ? path.join(dataHome, 'openThreads.json') : null, demo === null ? [] : demoThreads(Date.now()));
   const chatNotes = await ChatNotes.load(demo === null ? path.join(dataHome, 'chatNotes.json') : null);
+  scheduleStore = await ScheduleStore.load(demo === null ? path.join(dataHome, 'schedules.json') : null);
   const chats = registerIpc(source, all, sessions, settings, store, chatNotes);
   voice.register();
   agui.register();
@@ -1278,7 +1316,19 @@ async function start(): Promise<void> {
   };
   scheduler?.onChange(push);
   threads.onChange(push);
-  source.onChange(() => { scheduler?.poke(); push(); });
+  source.onChange(() => {
+    // The directory identifies reopened agent chats. Only keep startup ids while an
+    // engine still owns them (including turns running after their panel closed).
+    if (agentIds.size) {
+      const claude = all.claude.owned();
+      const codex = all.codex.owned();
+      for (const id of agentIds) {
+        if (!(id.startsWith(CODEX_PREFIX) ? codex.has(id.slice(CODEX_PREFIX.length)) : claude.has(id))) agentIds.delete(id);
+      }
+    }
+    scheduler?.poke();
+    push();
+  });
   // An image the board shows by path is drawn again when its file changes, and as missing while it is gone.
   const boardFiles = watchBoardFiles({
     items: () => source.snapshot().layout.items ?? [],
@@ -1292,8 +1342,9 @@ async function start(): Promise<void> {
   // A usage limit that cut sessions off has reset: one notification (a click opens the canvas),
   // and with "Continue cut-off sessions automatically" a queued Continue each (limitResets.ts).
   const limitResets = new LimitResets({
-    choice: () => settings.get().limitReset ?? 'ask',
-    queue: (draft) => store.queue(draft),
+    // Settings → Routines' "Resume cut-off chats" continues them too, and records each reset.
+    choice: () => schedules?.clock.limitChoice(settings.get().limitReset ?? 'ask') ?? settings.get().limitReset ?? 'ask',
+    queue: (draft) => { const run = store.queue(draft); return schedules ? schedules.clock.limitQueued(run) : run; },
     notify: (count) => {
       if (hidden || !Notification.isSupported()) return;
       const n = new Notification(resetNotice(count));
@@ -1341,6 +1392,7 @@ async function start(): Promise<void> {
   }
   running.start();
   scheduler?.start();
+  schedules?.start();
   // The open-threads scan reads the transcripts on disk now and then, and confirms each new
   // candidate with one small Haiku call through the app's own Claude sign-in. Nothing is sent
   // anywhere else; the demo reads nothing and calls no model.
@@ -1366,7 +1418,7 @@ function busySessions(): BusySession[] {
   return Object.values(engines).flatMap((engine) => engine.busy().map((b): BusySession => {
     const cardId = engine.provider === 'codex' ? CODEX_PREFIX + b.sessionId : engine.provider === 'acp' ? acpCardId(b.sessionId) : b.sessionId;
     // The agent is no card and has no name of its own.
-    if (agentIds.has(cardId) || snapshot?.agent?.id === cardId) return { title: 'The canvas agent', reason: b.reason };
+    if (agentIds.has(cardId) || snapshot?.agent?.id === cardId || snapshot?.agentThreads?.some(t => t.id === cardId)) return { title: 'The canvas agent', reason: b.reason };
     const name = cards.find((c) => c.id === cardId)?.name;
     return { title: name || (engine.provider === 'codex' ? 'A Codex chat' : engine.provider === 'acp' ? 'An ACP agent chat' : 'A Claude session'), reason: b.reason };
   }));
@@ -1397,6 +1449,7 @@ const quitFlow = new QuitFlow({
   // failing does not cut the others short.
   stop: async () => {
     await scheduler?.stop();
+    await schedules?.clock.stop();
     await Promise.allSettled([running?.stop(), threadScanner?.stop() ?? threads?.flush(), ...Object.values(engines ?? {}).map((e) => e.stop())]);
   },
   // A second app.quit() never finishes when the quit began with a signal, so the exit is direct.

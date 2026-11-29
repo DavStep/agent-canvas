@@ -2,6 +2,7 @@
 // Only each transcript's first and last 32 KB are read (they can be over 100 MB): the head gives
 // the folder and the first prompt, head and tail the title records, the tail the branch and model.
 import fs from 'node:fs/promises';
+import { watch, type FSWatcher } from 'node:fs';
 import path from 'node:path';
 import { promptLine } from '../../shared/attachments.ts';
 import type { SessionInterruption } from '../../shared/types.ts';
@@ -29,8 +30,6 @@ const MAX_NAME = 60;
 interface Candidate { id: string; file: string; mtimeMs: number; size: number }
 interface Parsed { mtimeMs: number; size: number; session: RecentSession | null }
 
-/** What was read from each transcript, so an unchanged one is not read again next poll. */
-const cache = new Map<string, Parsed>();
 
 type Rec = {
   subtype?: unknown; isApiErrorMessage?: unknown; error?: unknown; apiErrorStatus?: unknown; quotaLimits?: unknown; apiErrorParams?: unknown;
@@ -127,41 +126,95 @@ async function parse(c: Candidate): Promise<RecentSession | null> {
   };
 }
 
-async function candidates(projectsDir: string): Promise<Candidate[]> {
-  let folders: string[];
+function transcriptName(name: string): boolean {
+  return name.endsWith('.jsonl') && !name.startsWith('agent-');
+}
+
+async function candidate(file: string): Promise<Candidate | null> {
   try {
-    folders = await fs.readdir(projectsDir);
-  } catch {
-    return [];
-  }
-  const out: Candidate[] = [];
+    const st = await fs.stat(file);
+    if (st.isFile()) return { id: path.basename(file, '.jsonl'), file, mtimeMs: st.mtimeMs, size: st.size };
+  } catch { /* removed while scanning */ }
+  return null;
+}
+
+async function candidates(projectsDir: string): Promise<Map<string, Candidate>> {
+  const out = new Map<string, Candidate>();
+  const folders = await fs.readdir(projectsDir).catch(() => []);
   for (const folder of folders) {
-    let names: string[];
-    try {
-      names = await fs.readdir(path.join(projectsDir, folder));
-    } catch {
-      continue; // not a folder
-    }
-    for (const name of names) {
-      // Subagent transcripts live in <session>/subagents/ (never listed here) or, in older
-      // versions, beside the sessions as agent-<id>.jsonl.
-      if (!name.endsWith('.jsonl') || name.startsWith('agent-')) continue;
-      const file = path.join(projectsDir, folder, name);
-      try {
-        const st = await fs.stat(file);
-        if (st.isFile()) out.push({ id: name.slice(0, -'.jsonl'.length), file, mtimeMs: st.mtimeMs, size: st.size });
-      } catch {
-        // removed meanwhile
-      }
+    const dir = path.join(projectsDir, folder);
+    const names = await fs.readdir(dir).catch(() => []);
+    for (const name of names.filter(transcriptName)) {
+      const c = await candidate(path.join(dir, name));
+      if (c) out.set(c.file, c);
     }
   }
   return out;
 }
 
-/** The `limit` most recently written Claude sessions, newest first. */
-export async function recentClaude(projectsDir: string, limit = 40): Promise<RecentSession[]> {
-  if (limit <= 0) return [];
-  const all = (await candidates(projectsDir)).sort((a, b) => b.mtimeMs - a.mtimeMs || (a.id < b.id ? -1 : 1));
+/** Maintain the recent list from macOS file events. Reconcile periodically for lost
+    events and on platforms where recursive watching is unavailable. Reads are serialized by Store. */
+export class RecentClaudeIndex {
+  private watcher: FSWatcher | null = null;
+  private scannedAt = -Infinity;
+  private changed = new Set<string>();
+  private files = new Map<string, Candidate>();
+  private parsed = new Map<string, Parsed>();
+  private sessions: RecentSession[] = [];
+
+  constructor(private readonly dir: string, private readonly limit: number) {}
+
+  private ensureWatch(): void {
+    if (this.watcher) return;
+    try {
+      this.watcher = watch(this.dir, { recursive: true, persistent: false }, (event, name) => {
+        const parts = name?.split(path.sep);
+        if (!parts || (parts.length === 1 && event === 'rename')) this.scannedAt = -Infinity;
+        else if (parts.length === 2 && transcriptName(parts[1]!)) this.changed.add(path.join(this.dir, name!));
+      });
+      this.watcher.on('error', () => { this.watcher?.close(); this.watcher = null; this.scannedAt = -Infinity; });
+      this.scannedAt = -Infinity;
+    } catch { /* a missing directory may appear on a later poll */ }
+  }
+
+  async read(watching: boolean): Promise<RecentSession[]> {
+    if (this.limit <= 0) return [];
+    if (watching) this.ensureWatch();
+    const full = !watching || performance.now() - this.scannedAt >= (this.watcher ? 60_000 : 5_000);
+    if (!full && !this.changed.size) return this.sessions;
+    const changed = this.changed;
+    this.changed = new Set(); // events during I/O belong to the next poll
+    if (full) {
+      this.scannedAt = performance.now();
+      this.files = await candidates(this.dir);
+    } else {
+      for (const file of changed) {
+        const c = await candidate(file);
+        if (c) this.files.set(file, c);
+        else this.files.delete(file);
+      }
+    }
+    const sorted = [...this.files.values()].sort((a, b) => b.mtimeMs - a.mtimeMs || a.id.localeCompare(b.id));
+    this.sessions = await mostRecent(sorted, this.limit, this.parsed);
+    return this.sessions;
+  }
+
+  close(): void {
+    this.watcher?.close();
+    this.watcher = null;
+    this.scannedAt = -Infinity;
+    this.files.clear();
+    this.changed.clear();
+    this.parsed.clear();
+    this.sessions = [];
+  }
+}
+
+export function recentClaude(projectsDir: string, limit = 40): Promise<RecentSession[]> {
+  return new RecentClaudeIndex(projectsDir, limit).read(false);
+}
+
+async function mostRecent(all: Candidate[], limit: number, cache: Map<string, Parsed>): Promise<RecentSession[]> {
   const out: RecentSession[] = [];
   const kept = new Set<string>();
   for (const c of all) {
@@ -180,6 +233,6 @@ export async function recentClaude(projectsDir: string, limit = 40): Promise<Rec
     }
     if (parsed.session) out.push(parsed.session);
   }
-  for (const file of cache.keys()) if (file.startsWith(projectsDir + path.sep) && !kept.has(file)) cache.delete(file);
+  for (const file of cache.keys()) if (!kept.has(file)) cache.delete(file);
   return out;
 }

@@ -16,8 +16,7 @@
 .agent-globe { position: absolute; inset: 0; display: block; width: 100%; height: 100%; color: var(--orb-ink); text-decoration-color: var(--orb-ring-ink); }
 .agent-orb.is-on-call .agent-idle-globe { opacity: 0; }
 /* The agent's state, never an outline and never a tint of the planet: a soft round glow behind the
-   globe in the state's colour, strongest at its centre and gone before its rim. Idle has none, only
-   a grey one under the pointer. */
+   globe in the state's colour, strongest at its centre and gone before its rim. Idle has none. */
 .agent-orb::before { content: ""; position: absolute; inset: -14%; border-radius: 50%; pointer-events: none;
   background: radial-gradient(closest-side,
     color-mix(in oklch, var(--orb-tone) calc(var(--orb-glow) * 30%), transparent) 0%,
@@ -30,22 +29,34 @@
 .agent-orb.is-done { --orb-tone: var(--live); }
 .agent-orb.is-interrupted { --orb-tone: var(--interrupt-ink); }
 /* The ball away (it is the panel now): its glow goes with it; the rings stay (motion.css). */
-.agent-orb.is-socket { --orb-glow: 0; }
 /* ---------- the canvas button ---------- */
 /* The most used tool, so it sits on the canvas, not in the bar: in the workspace's bottom-left
    corner, the pixel globe alone, floating on the dots. Its globe lines up with the Log button above
    (34px in), far enough in that the globe's rings, which reach about 61px either side of its
    centre, are not cut off by the workspace's edge. The button is a round 72px hit area around the 64px globe
    with the focus ring, but it has no fill, edge or shadow in any state: the glow behind the globe
-   carries the state. Hover brightens the globe a little and its glow with it: grey at
-   rest, the state's hue a touch stronger otherwise. */
+   carries the state. Hover brightens the globe a little and its glow with it: the state's hue is stronger on hover. */
 .agent-btn { left: 30px; bottom: 12px; width: 72px; height: 72px; border-color: transparent; background: transparent; box-shadow: none;
   transition: transform 160ms var(--ease-out); }
 .agent-btn:hover, .agent-btn.is-open, .agent-btn.is-needs, .agent-btn.is-look, .agent-btn.is-done, .agent-btn.is-interrupted, .agent-btn.is-calling { border-color: transparent; background: transparent; }
+/* Soften card text beneath the whole ring system. Keep the backdrop on the button,
+   behind the orb's filtered layer, so the halftone dots and badge stay crisp. */
+@media (forced-colors: none) {
+  .agent-btn::before {
+    content: ""; position: absolute; left: 50%; top: 50%; pointer-events: none;
+    width: 212px; height: 154px; transform: translate(-50%, -50%) rotate(-25deg);
+    mask-image: radial-gradient(ellipse closest-side, black 44%, rgb(0 0 0 / 86%) 61%, transparent 100%);
+    opacity: 0.85;
+    backdrop-filter: blur(11px) brightness(0.5);
+  }
+}
+@media (forced-colors: none) and (prefers-reduced-transparency: reduce) {
+  .agent-btn::before { opacity: 1; backdrop-filter: none; background: var(--background); }
+}
 .agent-btn .agent-orb { filter: drop-shadow(0 1px 2px var(--orb-shade)); }
-.agent-btn:hover .agent-orb { filter: brightness(1.25) drop-shadow(0 1px 2px var(--orb-shade)); scale: 1.06; --orb-glow: 0.75; }
+.agent-btn:hover .agent-orb { filter: brightness(1.25) drop-shadow(0 1px 2px var(--orb-shade)); scale: 1.06; }
 .agent-btn:hover .agent-orb:is(.is-working, .is-needs, .is-look, .is-done, .is-interrupted) { --orb-glow: 1.4; }
-.agent-btn:hover .agent-orb.is-socket { --orb-glow: 0; }
+.agent-orb.is-socket, .agent-btn:hover .agent-orb.is-socket { --orb-glow: 0; }
 .agent-btn:active { transform: scale(0.96); }
 /* The "!" of needs you and interrupted, on the globe's shoulder (45° up its rim, in the 72px hit
    area): the two states that ask the owner to act, and the two the glow alone tells apart least. */
@@ -55,11 +66,8 @@
 .agent-badge svg { display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------- the orb in flight (morph.ts) ---------- */
-/* One layer over the page, there only while the orb is becoming the panel or the panel the orb.
-   The surface is laid out once at the panel's size and moved by transform alone. */
+/* The temporary layer carries the globe above the chat as it unfolds. */
 .agent-flight { position: fixed; inset: 0; z-index: 40; overflow: hidden; pointer-events: none; contain: strict; }
-.agent-flight-shape { position: absolute; left: 0; top: 0; box-sizing: border-box; transform-origin: 0 0; will-change: transform;
-  border: 1px solid var(--card-border); background: var(--background); box-shadow: var(--card-shadow); }
 .agent-flight .agent-flight-orb { position: absolute; left: 0; top: 0; transform-origin: 50% 50%; will-change: transform; }
 
 /* ---------- the panel ---------- */

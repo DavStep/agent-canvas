@@ -29,8 +29,17 @@ export type RunMode = 'all' | 'any';
 /** Who queued it. */
 export type RunBy = 'owner' | 'agent' | 'orchestrator';
 
+/** A dependency run the owner folded into a project card. The result belongs to this turn,
+ * even if its destination session goes on to do other work. */
+export interface LinkedBoard {
+  title: string;
+  zoneId: string;
+  result?: { at: number; text: string };
+}
+
 /** A run as it is stored (runs.json). `state` is what happened to it; RunView says why it waits. */
 export interface QueuedRun {
+  board?: LinkedBoard;
   id: string;
   target: RunTarget;
   /** The sessions it waits for: card ids, or `plan:<run id>` for a planned session not created yet. */
@@ -62,6 +71,7 @@ export type EdgeState = 'working' | 'pending' | 'done' | 'interrupted';
 
 /** What the canvas and the tools are told about a run. */
 export interface RunView {
+  board?: LinkedBoard;
   id: string;
   target: RunTarget;
   /** The card the connector lines end on: the session, `plan:<id>` for a planned one, or the
@@ -93,6 +103,8 @@ export interface RunView {
 
 /** The page's (and the tools') changes to the queue; main checks each (parseRunOp). */
 export type RunOp =
+  | { type: 'groupRun'; id: string; title: string; zoneId: string }
+  | { type: 'ungroupRun'; id: string }
   /** `to` runs after every session in `from`. A run already waiting for `to` gains them, and
       takes the prompt when one is given; otherwise a prompt is needed. */
   | { type: 'link'; from: string[]; to: string; prompt?: string; mode?: RunMode; handOff?: boolean }
@@ -178,6 +190,11 @@ export function parseRunOp(value: unknown): RunOp {
     case 'unlink':
       if (isId(v.from) && isId(v.to)) return { type: 'unlink', from: v.from, to: v.to };
       break;
+    case 'groupRun':
+      if (isId(v.id) && isId(v.zoneId) && typeof v.title === 'string' && v.title.trim() && v.title.length <= 120)
+        return { type: 'groupRun', id: v.id, zoneId: v.zoneId, title: v.title.trim() };
+      break;
+    case 'ungroupRun':
     case 'cancelRun':
     case 'retryRun':
       if (isId(v.id)) return { type: v.type, id: v.id };

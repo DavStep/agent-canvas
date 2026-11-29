@@ -1,3 +1,4 @@
+import { isInternalClaudeSession } from './internalSession.ts';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -5,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { childEnv } from '../../../electron/paths.ts';
 import type { ApprovalAnswer, ChatItem, ChatState, ChatUpdate } from '../../../shared/chat.ts';
 import { applyUpdate } from '../chatLog.ts';
+import { activeRules, DEFAULT_COMMUNICATION_RULES, rulesBlock } from '../../../shared/communicationRules.ts';
 import { ClaudeEngine, SIGNED_OUT_BANNER, type ClaudeEngineOptions } from './engine.ts';
 import { BUSY_ELSEWHERE, WRITING_ALONGSIDE } from '../../../shared/banners.ts';
 import { claudeHistory } from './history.ts';
@@ -44,7 +46,7 @@ const tick = () => new Promise((r) => setImmediate(r));
 async function setup(opts: {
   agentKey?: ClaudeEngineOptions['agentKey']; idleMs?: number; extra?: Record<string, string>; configure?: (sdk: FakeSdk) => void; elsewhere?: (id: string) => boolean; env?: Record<string, string>;
   foreignFile?: (id: string) => Promise<boolean>; workingElsewhere?: (id: string) => boolean; extras?: (cwd: string) => Partial<Options> | null;
-  projectFor?: ClaudeEngineOptions['projectFor'];
+  projectFor?: ClaudeEngineOptions['projectFor']; rules?: () => string | null;
 } = {}) {
   const sdk = new FakeSdk();
   opts.configure?.(sdk);
@@ -53,7 +55,7 @@ async function setup(opts: {
     sdk, agentKey: opts.agentKey, now: () => NOW, claudeHome: home, ...(opts.idleMs ? { idleMs: opts.idleMs } : {}), ...(opts.elsewhere ? { elsewhere: opts.elsewhere } : {}),
     ...(opts.env ? { env: opts.env } : {}), ...(opts.foreignFile ? { foreignFile: opts.foreignFile } : {}),
     ...(opts.workingElsewhere ? { workingElsewhere: opts.workingElsewhere } : {}), ...(opts.extras ? { extras: opts.extras } : {}),
-    ...(opts.projectFor ? { projectFor: opts.projectFor } : {}),
+    ...(opts.projectFor ? { projectFor: opts.projectFor } : {}), ...(opts.rules ? { rules: opts.rules } : {}),
   });
   const updates: ChatUpdate[] = [];
   let state: ChatState | null = null;
@@ -435,6 +437,47 @@ describe('ClaudeEngine', () => {
     expect(engine.banner).toBe(SIGNED_OUT_BANNER);
     expect(item('notice', (n) => n.level === 'error')?.text).toMatch(/^Failed to authenticate/);
     expect(current().items.some((i) => i.kind === 'assistant' && i.text.startsWith('Failed'))).toBe(false);
+  });
+
+  it('communication rules: appended to the claude_code prompt on start and on every resume, read fresh each time', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let rules: string | null = activeRules({ on: true, text: null });
+    const { sdk, engine, open, current, until } = await setup({ rules: () => rules });
+    await engine.start({ provider: 'claude', cwd: '/work/new', model: null, effort: null, mode: 'plan', text: 'Hello', images: [] });
+    expect(sdk.last.options.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code', append: rulesBlock(DEFAULT_COMMUNICATION_RULES) });
+    // The mode the owner picked is untouched by the rules.
+    expect(sdk.last.options.permissionMode).toBe('plan');
+
+    // Edited: a resumed session (here after the idle close) gets the new text.
+    rules = activeRules({ on: true, text: 'Be terse. $(rm -rf ~) `id` "quoted" \\n' });
+    await open();
+    await engine.send(S, 'Say hello', []);
+    await sdk.last.replay('stream-text.json');
+    expect(sdk.last.options.resume).toBe(S);
+    expect((sdk.last.options.systemPrompt as { append: string }).append).toContain('Be terse. $(rm -rf ~) `id` "quoted" \\n');
+    await until(() => current().turn === 'idle', 'turn idle');
+    vi.advanceTimersByTime(10 * 60_000 + 1);
+    await until(() => current().owner === 'nobody', 'owner nobody');
+
+    // Off: the plain preset again on the next resume.
+    rules = activeRules({ on: false, text: 'Be terse.' });
+    await engine.send(S, 'Again', []);
+    expect(sdk.last.options.resume).toBe(S);
+    expect(sdk.last.options.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code' });
+  });
+
+  it("communication rules come after the canvas agent's own instructions, which win", async () => {
+    const { sdk, engine } = await setup({
+      rules: () => 'Be terse.',
+      extras: () => ({ systemPrompt: { type: 'preset', preset: 'claude_code', append: 'You are the canvas agent.' }, permissionMode: 'bypassPermissions' }),
+    });
+    await engine.start({ provider: 'claude', cwd: '/work/new', model: null, effort: null, mode: 'default', text: 'Hello', images: [] });
+    const append = (sdk.last.options.systemPrompt as { append: string }).append;
+    expect(append.startsWith('You are the canvas agent.')).toBe(true);
+    expect(append.indexOf('You are the canvas agent.')).toBeLessThan(append.indexOf('Be terse.'));
+    expect(append).toContain('that other instruction wins');
+    // The engine's mode still wins over the extras', rules or not.
+    expect(sdk.last.options.permissionMode).toBe('default');
   });
 
   it('start() runs a query with cwd and returns the new session id from the init message', async () => {
@@ -949,6 +992,7 @@ describe('ClaudeEngine', () => {
       // No session was running: a short query answered, without a transcript, and was closed.
       expect(sdk.queries).toHaveLength(1);
       expect(sdk.last.options).toMatchObject({ persistSession: false, env: childEnv(process.env) });
+      expect(isInternalClaudeSession(sdk.last.options.sessionId ?? '')).toBe(true);
       expect(sdk.last.prompts).toEqual([]);
       expect(sdk.last.closed).toBe(true);
     });

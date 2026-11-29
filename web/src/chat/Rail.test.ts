@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Layout } from '../../../shared/types.ts';
 import { session } from '../testSession.ts';
+import { zonesWithCards } from '../components/Canvas.tsx';
 import { railGroups } from './Rail.tsx';
 
 const layout: Layout = {
@@ -22,14 +23,14 @@ const sessions = [
 
 describe('railGroups', () => {
   it('groups sessions Needs you, Done, Working, Idle (a finished reply is Done; unknown counts as idle)', () => {
-    const groups = railGroups(sessions, layout, null);
+    const groups = railGroups(sessions);
     expect(groups.map((g) => [g.label, g.sessions.map((s) => s.id)])).toEqual([
       ['Needs you', ['n']], ['Done', ['d']], ['Working', ['w']], ['Idle', ['i', 'u']],
     ]);
   });
 
   it('keeps only the chosen zone\'s sessions and leaves empty groups out', () => {
-    const groups = railGroups(sessions, layout, 'folder:a');
+    const groups = railGroups(zonesWithCards(sessions, layout).find(({ zone }) => zone.id === 'folder:a')!.cards);
     expect(groups.map((g) => [g.label, g.sessions.map((s) => s.id)])).toEqual([['Working', ['w']], ['Idle', ['i']]]);
   });
 });

@@ -121,6 +121,41 @@ describe('RunStore', () => {
     await again.flush();
   });
 
+  it('keeps a linked board through plan launch, completion, a later conversation, and relaunch', async () => {
+    const file = await tempFile();
+    let now = T0;
+    const store = await RunStore.load(file, () => now);
+    const run = store.queue({ target: { kind: 'new', cwd: '/work/app', title: 'Install', provider: 'codex',
+      model: null, effort: null, mode: null }, prompt: 'Verify the install', after: ['a'], by: 'owner' });
+    const group = parseRunOp({ type: 'groupRun', id: run.id, title: 'Wave 1', zoneId: 'folder:app' });
+    store.apply(group, 'owner');
+    await store.markStarted(run.id, 'final');
+    let destination = card({ id: 'final', state: 'idle', stateSince: T0 - 1, lastAnswer: 'Old answer' });
+    const scheduler = new RunScheduler({ store, sessions: () => [destination], launch: vi.fn(), now: () => now });
+    scheduler.tick();
+    expect(store.run(run.id)?.board?.result).toBeUndefined();
+    now++;
+    destination = { ...destination, stateSince: now, lastAnswer: 'Install verified' };
+    scheduler.tick();
+    destination = { ...destination, lastAnswer: 'Later conversation' };
+    scheduler.tick();
+    await scheduler.stop();
+    const again = await RunStore.load(file, () => now + 7 * 86400000);
+    expect(again.run(run.id)).toMatchObject({ startedId: 'final', after: ['a'], board: {
+      title: 'Wave 1', result: { at: now, text: 'Install verified' } } });
+    again.apply(parseRunOp({ type: 'ungroupRun', id: run.id }), 'owner');
+    expect(again.runs()).toHaveLength(0);
+    await again.flush();
+  });
+
+  it('ungrouping a waiting board preserves the queue and its dependency edges', async () => {
+    const store = await RunStore.load(null);
+    const run = store.apply({ type: 'link', from: ['a','b'], to: 'c', prompt: 'Install' }, 'owner')!;
+    store.apply({ type: 'groupRun', id: run.id, title: 'Install', zoneId: 'folder:app' }, 'owner');
+    store.apply({ type: 'ungroupRun', id: run.id }, 'owner');
+    expect(store.run(run.id)).toEqual(run);
+  });
+
   it('drops a damaged run, never the whole file', async () => {
     const file = await tempFile();
     await fs.writeFile(file, JSON.stringify({ version: 1, maxRunning: {}, runs: [{ id: 'bad' }, {

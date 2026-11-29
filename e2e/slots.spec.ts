@@ -138,19 +138,16 @@ test('slots: idle sessions untouched past the fold limit gather in Earlier on st
   }
 });
 
-test('slots: the top bar\'s need-you list opens a session and its card stays where it is', async () => {
+test('slots: the Needs you sidebar group opens a session and its card stays where it is', async () => {
   const app = await launch();
   try {
     const page = await app.firstWindow();
     await expect(page.locator('article.card')).toHaveCount(11);
     await settled(page);
     const before = await slotsOf(page);
-    await page.getByTestId('needs-chip').click();
-    const queue = page.getByTestId('needs-menu');
-    await queue.locator('.needs-done-line').click();
-    // Each row shows the session's creature, its name and why it waits.
-    await expect(queue.locator('.needs-row .needs-icon .cr')).toHaveCount(2);
-    await queue.getByRole('button', { name: /Approval requested/ }).click();
+    const needs = page.getByRole('complementary', { name: 'Session sidebar' }).getByRole('region', { name: 'Needs you' });
+    await expect(needs.locator('.rail-row .cr')).toHaveCount(1);
+    await needs.getByRole('button', { name: /Enable account deletion/ }).click();
     await expect(page.locator('.chat-screen .cs-heading h1')).toHaveText('Enable account deletion approvals on Hostly');
     await settled(page);
     expect(await slotsOf(page)).toEqual(before);

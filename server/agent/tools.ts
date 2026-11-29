@@ -25,6 +25,7 @@ import { threadTools, type ThreadsApi } from './threadTools.ts';
 import { noteTools, notesOverview, type NotesApi } from './noteTools.ts';
 import { modelLabel } from '../../shared/modelLabel.ts';
 import { agentStart, safetyArg, safetyTools } from '../safety/tools.ts';
+import { scheduleTools, type SchedulesApi } from '../schedule/tools.ts';
 
 /** Project work the canvas agent hands to an orchestrator, with any requested worker settings. */
 export interface TaskRequest {
@@ -64,6 +65,8 @@ export interface CanvasApi {
   setSafety?(id: string, level: import('../../shared/safety.ts').SafetyLevel): Promise<import('../../shared/safety.ts').SafetyLevel>;
   /** The board's open threads (threadTools.ts). */
   threads?: ThreadsApi;
+  /** Scheduled messages and routines (server/schedule/tools.ts). */
+  schedules?: SchedulesApi;
   /** Pictures for the owner's notes, copied into the app's data folder (noteTools.ts). */
   notes?: NotesApi;
   /** A voice call's stage (server/voice/stageTools.ts): the page points, shows and pins, and
@@ -494,6 +497,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
   ...threadTools(define),
   ...safetyTools(define, (api: CanvasApi, id: string, level) => { if (!api.setSafety) throw new Error('Safety levels are not available here.'); return api.setSafety(id, level); }),
   ...noteTools(define),
+  ...scheduleTools(define),
 ];
 
 /** The tools that run without asking, by the names Claude Code knows them by (`allowedTools`). */

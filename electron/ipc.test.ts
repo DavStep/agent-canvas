@@ -1,3 +1,4 @@
+import { DEFAULT_COMMUNICATION_RULES, MAX_COMMUNICATION_RULES } from '../shared/communicationRules.ts';
 import { describe, expect, it } from 'vitest';
 import { BRIDGE_METHODS, CHANNELS, validate } from './ipc.ts';
 
@@ -44,6 +45,17 @@ describe('validate', () => {
     expect(() => validate.settings({ defaults: { gemini: { model: null, effort: null } } })).toThrow();
     expect(() => validate.settings({ defaults: { claude: { model: '', effort: null } } })).toThrow();
     expect(() => validate.settings({ shownModels: { claude: 'opus' } })).toThrow();
+    // Clean answers and the communication rules: booleans and plain text, cleaned and capped;
+    // the default text (or none) is kept as null so a later change of the default reaches it.
+    expect(validate.settings({ cleanAnswers: false })).toEqual({ cleanAnswers: false });
+    expect(() => validate.settings({ cleanAnswers: 'no' })).toThrow();
+    expect(validate.settings({ communicationRules: { on: true, text: 'Be terse.\r\n\u0000$(id)\u0007' } })).toEqual({ communicationRules: { on: true, text: 'Be terse.\n$(id)' } });
+    expect(validate.settings({ communicationRules: { on: false, text: '   ' } })).toEqual({ communicationRules: { on: false, text: null } });
+    expect(validate.settings({ communicationRules: { on: true, text: DEFAULT_COMMUNICATION_RULES } })).toEqual({ communicationRules: { on: true, text: null } });
+    expect(validate.settings({ communicationRules: { on: true, text: 'x'.repeat(MAX_COMMUNICATION_RULES + 50) } }).communicationRules!.text).toHaveLength(MAX_COMMUNICATION_RULES);
+    expect(() => validate.settings({ communicationRules: { on: 'yes', text: null } })).toThrow();
+    expect(() => validate.settings({ communicationRules: { on: true, text: 5 } })).toThrow();
+    expect(() => validate.settings({ communicationRules: 'Be terse.' })).toThrow();
     // The canvas's "Open in Codex" button links to the Codex app.
     expect(validate.openExternal('codex://threads/abc')).toBe('codex://threads/abc');
   });

@@ -122,7 +122,7 @@ export function evaluate({ runs, sessions, maxRunning, orchestrator, now }: Eval
     const folder = folderFor(run);
     const edges = run.after.map((from) => ({ from, state: edgeState(run, from) }));
     const base = {
-      id: run.id, target: run.target, folder, edges, mode: run.mode, prompt: run.prompt.slice(0, VIEW_PROMPT), handOff: run.handOff,
+      id: run.id, ...(run.board ? { board: run.board } : {}), target: run.target, folder, edges, mode: run.mode, prompt: run.prompt.slice(0, VIEW_PROMPT), handOff: run.handOff,
       by: run.by, createdAt: run.createdAt,
       ...(run.attachments?.length ? { attachmentNames: run.attachments.map(a => a.name) } : {}),
       ...(run.startedAt !== undefined ? { startedAt: run.startedAt } : {}),
@@ -139,7 +139,7 @@ export function evaluate({ runs, sessions, maxRunning, orchestrator, now }: Eval
       const s = run.startedId ? byId.get(run.startedId) : undefined;
       const at = run.startedAt ?? run.createdAt;
       // Done with it once its turn is over and has been looked at (or it never showed up).
-      if ((s && s.state === 'idle' && s.stateSince > at) || (!s && now - at > LOST_MS)) retire.push(run.id);
+      if (!run.board && ((s && s.state === 'idle' && s.stateSince > at) || (!s && now - at > LOST_MS))) retire.push(run.id);
       views.push({ ...base, node: run.startedId ?? pendingNode, status: 'started', reason: run.message ? 'Delivered' : `Started after ${namesLine(run.after.map(name), run.mode) || 'its queue'}` });
       continue;
     }

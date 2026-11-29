@@ -27,7 +27,7 @@ const LINE_PX = 16;
 const NOT_PAN = '.card, .zone-label, button, input, textarea, a, [data-no-pan]';
 
 /** Space typed into these is text or a control's own activation, never the pan key. */
-const OWNS_SPACE = 'input, textarea, select, button, a, [contenteditable]:not([contenteditable="false"])';
+const OWNS_SPACE = '.linked-view, input, textarea, select, button, a, [contenteditable]:not([contenteditable="false"])';
 
 /** Whether a Space press with focus on `target` holds the pan key: focus is on nothing, or on the canvas (and not in a control there). */
 export function spacePans(target: EventTarget | null, canvas: Element): boolean {
@@ -270,6 +270,7 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
 
     // The page never scrolls or browser-zooms under the canvas: every wheel here is ours.
     const onWheel = (e: WheelEvent) => {
+      if (e.target instanceof Element && e.target.closest('.linked-view')) return;
       if (!e.ctrlKey && !e.metaKey && e.target instanceof Element && e.target.closest('.preview-window .pv-panel')) return;
       e.preventDefault();
       const scale = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE_PX : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? el.clientHeight : 1;
@@ -337,7 +338,7 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
     };
     const onPointerDownCapture = (e: PointerEvent) => {
       flushPan();
-      if (!spaceHeld || e.button !== 0) return;
+      if (!spaceHeld || e.button !== 0 || (e.target instanceof Element && e.target.closest('.linked-view'))) return;
       e.preventDefault();
       e.stopPropagation();
       pannedWhileHeld = true;

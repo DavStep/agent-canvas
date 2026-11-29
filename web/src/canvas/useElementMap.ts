@@ -44,8 +44,8 @@ export function elementMap(watcher: () => Watcher | null): ElementMap {
   return { els, refFor };
 }
 
-export function useElementMap(onResize: () => void): ElementMap {
-  const observer = useRef<ResizeObserver | null>(null);
+export function useElementMap(onResize: () => void, trackVisibility = false): ElementMap {
+  const observer = useRef<Watcher | null>(null);
   const map = useRef<ElementMap | null>(null);
   map.current ??= elementMap(() => observer.current);
   const latest = useRef(onResize);
@@ -54,10 +54,18 @@ export function useElementMap(onResize: () => void): ElementMap {
   // Created once per mount (twice under StrictMode's rehearsal), never per render.
   useLayoutEffect(() => {
     const o = new ResizeObserver(() => latest.current());
-    for (const el of map.current!.els.values()) o.observe(el);
-    observer.current = o;
-    return () => { o.disconnect(); observer.current = null; };
-  }, []);
+    const visibility = trackVisibility && typeof IntersectionObserver === 'function'
+      ? new IntersectionObserver(entries => {
+        for (const entry of entries) entry.target.toggleAttribute('data-offscreen', !entry.isIntersecting);
+      }, { rootMargin: '96px' }) : null;
+    const watcher: Watcher = {
+      observe(el) { o.observe(el); visibility?.observe(el); },
+      unobserve(el) { o.unobserve(el); visibility?.unobserve(el); },
+    };
+    for (const el of map.current!.els.values()) watcher.observe(el);
+    observer.current = watcher;
+    return () => { o.disconnect(); visibility?.disconnect(); observer.current = null; };
+  }, [trackVisibility]);
 
   return map.current;
 }

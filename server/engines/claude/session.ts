@@ -2,6 +2,8 @@
 // canUseTool calls waiting on the owner (by approval id), and the idle timer that lets the process
 // go after a quiet spell. The SDK does not expose the child's pid, so ownership by pid is left to
 // the session files' ppid rule (Task 5).
+import { withRules } from '../../../shared/communicationRules.ts';
+import { internalSessionOptions } from './internalSession.ts';
 import type {
   AccountInfo, EffortLevel, ModelInfo, Options, PermissionMode, PermissionResult, PermissionUpdate, QueryLike, SDKMessage, SDKUserMessage,
   SdkLike, UsageResponse,
@@ -51,7 +53,20 @@ export interface SessionOptions {
       allowed tools). They never replace what this file sets itself: the folder, the environment,
       a mode that was picked, the approval path, the resume id or the model. */
   extras?: Partial<Options> | null;
+  /** The owner's communication rules (shared/communicationRules.ts), appended to the system prompt
+      after any the extras bring; null or absent: none. */
+  rules?: string | null;
   nextId(kind: Ask['kind']): string;
+}
+
+/** The system prompt with the owner's communication rules appended (--append-system-prompt's SDK
+    form), after whatever the extras append: their instructions come first and win. A custom
+    prompt keeps its own text; nothing changes without rules. */
+export function withRulesPrompt(prompt: Options['systemPrompt'], rules: string | null): Pick<Options, 'systemPrompt'> | Record<string, never> {
+  if (rules === null) return {};
+  const base = prompt ?? { type: 'preset' as const, preset: 'claude_code' as const };
+  if (typeof base === 'string' || Array.isArray(base) || base.type === 'custom') return {};
+  return { systemPrompt: { ...base, append: withRules(base.append, rules) } };
 }
 
 const CLOSED_MESSAGE = 'Agent canvas closed this session';
@@ -118,6 +133,7 @@ export class ClaudeSession {
     const options: Options = {
       systemPrompt: { type: 'preset', preset: 'claude_code' },
       ...(opts.extras ?? {}),
+      ...withRulesPrompt(opts.extras?.systemPrompt, opts.rules ?? null),
       cwd: opts.cwd,
       // Force the exact model even when a resumed child kept an explicit alias.
       env: pinned ? {
@@ -134,7 +150,7 @@ export class ClaudeSession {
       ...(opts.model !== null ? { model: opts.model } : {}),
       ...(opts.effort != null ? { effort: opts.effort } : {}),
       ...(this.allowsBypass ? { allowDangerouslySkipPermissions: true } : {}),
-      ...(opts.persist === false ? { persistSession: false } : {}),
+      ...(opts.persist === false ? internalSessionOptions() : {}),
     };
     this.q = sdk.query({ prompt: this.prompts, options });
     this.done = this.run();

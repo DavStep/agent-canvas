@@ -1,7 +1,8 @@
-.app { --nav-width: 52px; --sessions-width: 226px; }
+.app { --nav-width: 52px; --sessions-width: 226px;
+  --panel-spare: calc(320px + var(--nav-width) + 24px); }
 .board-shell { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; display: flex; position: relative;
   container: board-shell / inline-size; background: var(--background); }
-.board-shell > .canvas-area { flex: 1; margin: 0 8px 8px; }
+.board-shell > .canvas-area { flex: 1; margin: 0 8px 8px calc(var(--nav-width) + 8px); }
 .board-shell .workspace { border: 0; border-radius: 0; background: transparent; }
 .app[data-glass-zones] .board-shell .workspace { background-image: none; }
 .app[data-glass-zones] { background: #1a1a1a; --grid-dot: rgb(255 255 255 / 6%); }
@@ -9,12 +10,12 @@
 /* Pan and Fit measure the exposed workspace. Its artwork can continue behind the
    panels without changing that coordinate system or covering an adjacent preview. */
 .app[data-glass-zones] .workspace {
-  --paint-left: calc(var(--nav-width) + var(--sessions-width) + 8px);
+  --paint-left: calc(var(--nav-width) + 8px);
   --paint-right: 8px;
   overflow: clip; overflow-clip-margin: 100vmax;
   clip-path: inset(0 calc(-1 * var(--paint-right)) -8px calc(-1 * var(--paint-left)));
 }
-.app[data-glass-zones].has-panel .workspace { --paint-right: calc(clamp(380px, var(--panel-w), 100vw - 396px) + 16px); }
+.app[data-glass-zones].has-panel .workspace { --paint-right: calc(clamp(380px, var(--panel-w), 100vw - var(--panel-spare)) + 16px); }
 .app[data-glass-zones] .canvas-area:has(> :is(.explorer, .pv-left)) .workspace { --paint-left: 0px; }
 .app[data-glass-zones] .canvas-area:has(> .pv-right) .workspace { --paint-right: 0px; }
 /* Extend the same moving grid with its origin pinned to the workspace. */
@@ -25,23 +26,33 @@
   background-size: inherit; background-position: var(--paint-left) 0; }
 /* Reserve the native controls and a window drag target only over the navigation. */
 .board-window-drag { display: none; }
-.desktop .board-navigation { padding-top: 44px; }
-.desktop .board-window-drag { display: block; position: absolute; inset: 0 auto auto 0; height: 44px;
+/* Folded, extend the same glass just far enough for the native buttons and its two bends. */
+.desktop .board-navigation { --nav-top: 44px; --corner: calc(32px * var(--sessions-open));
+  --tab-round: calc((1 - var(--sessions-open)) * var(--radius-pane));
+  --tab-overhang: calc((1 - var(--sessions-open)) * max(var(--window-button-space, 88px) - var(--nav-width), 2 * var(--radius-pane))); }
+.desktop .board-window-drag { display: block; position: absolute; inset: 0 auto auto 0; height: var(--nav-top); z-index: 2; pointer-events: auto;
   width: max(100%, var(--window-button-space, 88px)); -webkit-app-region: drag; }
-.desktop .board-navigation[data-sessions-visible="false"] .board-window-drag {
-  background: var(--shell-surface); border-end-end-radius: var(--corner); }
-.desktop .board-navigation[data-sessions-visible="false"] + .canvas-area > :is(.explorer, .pv-left) { margin-top: 44px; }
-.navrail .brand { margin: 8px 0; }
+.desktop .board-navigation + .canvas-area > :is(.explorer, .pv-left) { margin-top: 44px; }
 .navrail { flex: 0 0 var(--nav-width); display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 7px 0 10px;
   position: relative; z-index: 1; }
-.board-navigation { anchor-name: --board-navigation; position: relative; z-index: 3; display: flex; flex: none; --corner: 5px; }
-/* One continuous pane behind the rail and Sessions, with the two small returns at the board. */
+.board-navigation { --sessions-open: 1; --nav-top: 0px; --corner: 32px; --tab-round: 0px; --tab-overhang: 0px;
+  --pane-edge: calc(var(--nav-width) + var(--sessions-open) * var(--sessions-width));
+  anchor-name: --board-navigation; position: absolute; z-index: 3; inset: 0 auto 0 0;
+  width: var(--pane-edge); padding-top: var(--nav-top);
+  display: flex; pointer-events: none; }
+.board-navigation > .navrail { pointer-events: auto; }
+.board-shell[data-sidebar="closed"] .board-navigation { --sessions-open: 0; }
+/* The drawer carries the same inside corner along its straight edge as it slides. */
 .board-navigation::before { content: ''; position: absolute; z-index: -1; pointer-events: none;
-  inset: 0 calc(-1 * var(--corner)) 0 0;
+  inset: 0 auto 0 0; width: max(calc(var(--nav-width) + var(--sessions-width) + 32px), var(--window-button-space, 0px));
   background: var(--shell-surface);
-  mask: linear-gradient(#000 0 0) left / calc(100% - var(--corner)) 100% no-repeat,
-    radial-gradient(circle at 100% 100%, transparent calc(var(--corner) - .5px), #000 calc(var(--corner) + .5px)) top right / var(--corner) var(--corner) no-repeat,
-    radial-gradient(circle at 100% 0%, transparent calc(var(--corner) - .5px), #000 calc(var(--corner) + .5px)) bottom right / var(--corner) var(--corner) no-repeat; }
+  clip-path: shape(from 0 0, hline to calc(var(--pane-edge) + var(--tab-overhang) + var(--corner)),
+    arc by calc(-1 * var(--corner)) var(--corner) of var(--corner) ccw,
+    vline to calc(max(var(--nav-top), var(--corner)) - var(--tab-round)),
+    arc by calc(-1 * var(--tab-round)) var(--tab-round) of var(--tab-round) cw,
+    hline to calc(var(--pane-edge) + var(--tab-round)),
+    arc by calc(-1 * var(--tab-round)) var(--tab-round) of var(--tab-round) ccw,
+    vline to calc(100% - 5px), arc by 5px 5px of 5px ccw, hline to 0, close); }
 @media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
   .board-navigation::before { background: var(--board-pane); backdrop-filter: var(--board-blur); }
 }
@@ -49,12 +60,13 @@
   border-radius: 1px; transform: scaleX(.5); transform-origin: right;
   background: linear-gradient(to bottom, rgb(176 176 176 / 7%), rgb(176 176 176 / 18%) 16px,
     rgb(176 176 176 / 18%) calc(100% - 16px), rgb(176 176 176 / 7%)); }
+.desktop .navrail::after { top: var(--radius-pane); }
 .board-shell[data-sidebar="closed"] .navrail::after { display: none; }
 .navrail > button, .navrail .menu-wrap > button, .nav-accounts > button { position: relative; inset: auto; display: grid; grid-template-columns: 1fr; place-content: center; place-items: center;
   width: 36px; height: 36px; margin: 0; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent;
   color: var(--muted); box-shadow: none; cursor: pointer; }
 .navrail > button:hover, .navrail .menu-wrap > button:hover, .nav-accounts > button:hover { background: var(--row-hover); color: var(--foreground); }
-.navrail .board-home, .navrail .is-open, .navrail .log-button[aria-expanded="true"] { background: var(--shell-selection); color: var(--foreground); }
+.navrail .board-home, .navrail .is-open, .navrail :is(.sidebar-toggle, .log-button)[aria-expanded="true"] { background: var(--shell-selection); color: var(--foreground); }
 .navrail .card-icon { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.45; stroke-linecap: round; stroke-linejoin: round; }
 .navrail .jump { gap: 0; }
 .navrail .board-more circle { fill: currentColor; stroke: none; }
@@ -65,13 +77,12 @@
 .nav-accounts .avatar > span { width: 30px; height: 30px; background: #798787; color: white; }
 @media (max-height: 560px) {
   .navrail { gap: 2px; padding-block: 4px; }
-  .navrail .brand { margin-block: 4px; }
   .nav-accounts { gap: 2px; }
 }
 .usage-ring svg { width: 33px; height: 33px; fill: none; stroke: #404040; stroke-width: 2.2; }
 .usage-ring .remaining { stroke: #bcbcbc; stroke-linecap: round; }
 .quota-pop img { width: 18px; height: 18px; object-fit: contain; }
-.quota-pop { position: fixed; inset: auto auto 49px 53px; margin: 0; width: 238px; max-height: calc(100vh - 66px); overflow: auto;
+.quota-pop { position: fixed; inset: auto auto 49px calc(var(--nav-width) + 1px); margin: 0; width: 238px; max-height: calc(100vh - 66px); overflow: auto;
   padding: 14px 16px; color: var(--foreground); background: var(--panel); border: 1px solid var(--card-border);
   border-radius: var(--radius-card); box-shadow: var(--lift-shadow); font-size: 12px; }
 .quota-pop h2, .quota-pop h3 { font-size: 13px; font-weight: 600; }
@@ -82,7 +93,13 @@
 .quota-window meter { display: block; width: 100%; height: 8px; }
 .quota-window meter::-webkit-meter-optimum-value { background: var(--ink-soft); }
 .quota-pop small { color: var(--muted); }
-.board-sessions { display: flex; width: var(--sessions-width); flex: none; flex-direction: column; min-height: 0; min-width: 0; padding-bottom: 4px; }
+/* Clip the sliding list at the inside edge of the icon rail. */
+.sessions-viewport { position: absolute; inset: 0 auto 0 var(--nav-width); width: var(--sessions-width);
+  overflow: clip; pointer-events: none; }
+.board-navigation[data-sessions-visible="false"] .sessions-viewport { visibility: hidden; }
+.board-sessions { position: relative; height: 100%;
+  display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: var(--nav-top) 0 4px;
+  pointer-events: auto; }
 .sessions-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 6px; margin: 4px 12px 12px; }
 .sessions-summary > h2 { flex-basis: 100%; margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.025em; }
 .sessions-summary .counts { flex-basis: 100%; }
@@ -91,19 +108,19 @@
 .board-sessions .rail-row { grid-template-columns: 23px minmax(0,1fr); gap: 8px; content-visibility: auto; contain-intrinsic-block-size: auto 38px; }
 .board-sessions .rail-row.is-selected, .navrail > .board-home { background: rgb(124 124 124 / 20%); }
 .board-sessions .rail-new { background: #232323; border-color: transparent; }
-.board-shell[data-sidebar="closed"] .board-sessions { display: none; }
 @container board-shell (max-width: 630px) {
-  .board-sessions { display: none; }
-  .board-shell:not([data-sidebar="open"]) .navrail::after { display: none; }
-  .board-shell[data-sidebar="open"] .board-navigation { margin-inline-end: calc(-1 * var(--sessions-width)); }
-  .board-shell[data-sidebar="open"] .board-sessions { display: flex; }
+  .board-shell:not([data-sidebar="open"]) .board-navigation { --sessions-open: 0; }
 }
-/* With Files open, give a smaller window room for the tree, file preview and
-   interactive board. An explicitly opened Sessions pane still honors its toggle. */
 @container board-shell (max-width: 1150px) {
-  .board-shell[data-sidebar="auto"]:has(.explorer) .board-sessions,
-  .board-shell[data-sidebar="auto"]:has(.explorer) .navrail::after { display: none; }
+  .board-shell[data-sidebar="auto"]:has(.explorer) .board-navigation { --sessions-open: 0; }
 }
+.board-navigation[data-sessions-visible="false"] .navrail::after { display: none; }
+/* One track width is the drawer's travel, capped to keep the button reachable
+   in a narrow workspace. Only the circular button takes pointer events. */
+.agent-travel { position: absolute; z-index: 30; left: 30px; bottom: 12px;
+  width: clamp(0px, 100% - 106px, var(--sessions-width)); height: 72px; pointer-events: none; }
+.agent-travel .agent-btn { left: 0; bottom: 0; pointer-events: auto; }
+.board-navigation[data-sessions-visible="true"] + .canvas-area:not(:has(> :is(.explorer, .pv-left))) .agent-travel { translate: 100% 0; }
 .board-view-tools { position: absolute; z-index: 1; right: 17px; bottom: 17px; display: flex; align-items: center; padding: 2px;
   border: 1px solid var(--shell-edge); border-radius: var(--radius-control); background: var(--panel); }
 .board-view-tools .tool { height: 23px; font: 11px var(--font-mono); }

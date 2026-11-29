@@ -8,7 +8,7 @@ const render = (props: Partial<CreatureProps>) =>
 
 describe('Creature', () => {
   it('uses each provider’s portrait and motion assets at every size', () => {
-    for (const [provider, portrait] of [['codex', 'sebastian-violet'], ['claude', 'claude-dot'], ['orchestrator', 'orchestrator']] as const) {
+    for (const [provider, portrait] of [['codex', 'sebastian-violet'], ['claude', 'claude-dot']] as const) {
       for (const size of [20, 40, 72] as const) {
         const working = render({ provider, size, state: 'working' });
         expect(working).toContain(`${portrait}-typing.png`);
@@ -18,6 +18,15 @@ describe('Creature', () => {
       for (const state of ['idle', 'unknown'] as const) {
         expect(render({ provider, state })).toContain('is-quiet');
       }
+    }
+  });
+
+  it('uses the ringless canvas globe for the project orchestrator at every size', () => {
+    for (const size of [20, 24, 40, 72] as const) {
+      const globe = render({ provider: 'orchestrator', size });
+      expect(globe).toContain('aria-label="Project orchestrator"');
+      expect(globe).toContain('data-globe="idle"');
+      expect(globe).not.toContain('data-ring="on"');
     }
   });
 
