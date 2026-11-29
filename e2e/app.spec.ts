@@ -1298,6 +1298,16 @@ test('settings: a sidebar shows one section at a time, arrow keys move through i
     const size = async () => { const b = (await settings.locator('.pf-sheet').boundingBox())!; return [b.width, b.height]; };
     await settled(page);
     const first = await size();
+    await expect(settings.locator('.pf-sheet')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(nav).toHaveCSS('backdrop-filter', /blur\(19px\)/);
+    await expect(nav).toHaveCSS('background-color', 'rgba(38, 38, 38, 0.62)');
+    await expect(settings.locator('.pf-main')).toHaveCSS('background-color', 'rgb(24, 24, 24)');
+    const media = await page.context().newCDPSession(page);
+    await media.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] });
+    await expect(nav).toHaveCSS('backdrop-filter', 'none');
+    await expect(nav).toHaveCSS('background-color', 'rgb(20, 20, 20)');
+    await media.send('Emulation.setEmulatedMedia', { features: [] });
+    await media.detach();
 
     // Up and Down walk the sidebar and show each section; Home and End jump to the ends.
     await nav.getByRole('button', { name: 'Account' }).focus();

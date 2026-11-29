@@ -88,8 +88,11 @@ dialog .t-btn.ns-start.is-ready:hover { background: var(--nav-ink); }
    one size whichever section shows, so switching never makes the dialog jump. */
 .pf-sheet.pf-settings { --sel-fill: color-mix(in oklch, var(--highlight) 12%, var(--sidebar));
   display: grid; grid-template-columns: 208px minmax(0, 1fr); width: min(960px, calc(100vw - 48px)); height: min(720px, calc(100vh - 48px));
-  max-height: none; padding: 0; overflow: hidden; }
+  max-height: none; padding: 0; overflow: hidden; background: transparent; }
 .pf-nav { display: flex; flex-direction: column; gap: 16px; min-height: 0; padding: 18px 10px; background: var(--sidebar); overflow-y: auto; }
+@media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
+  .pf-nav { background: var(--board-pane); backdrop-filter: var(--board-blur); }
+}
 .pf-me { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0 6px; }
 .pf-me .pf-avatar { flex: none; width: 32px; height: 32px; font-size: 14px; }
 .pf-me .pf-who h2 { font-size: 14px; line-height: 18px; font-weight: 600; letter-spacing: -0.01em; }
@@ -101,7 +104,7 @@ dialog .t-btn.ns-start.is-ready:hover { background: var(--nav-ink); }
 .pf-nav-item:hover { background: var(--row-hover); color: var(--foreground); }
 .pf-nav-item.is-on { background: var(--sel-fill); color: var(--foreground); }
 .pf-nav-item:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.pf-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.pf-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--background); }
 dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index: 1; }
 .pf-body { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 28px 28px; }
 .pf-section-head { display: flex; align-items: center; gap: 12px; min-height: 32px; margin-right: 36px; }
