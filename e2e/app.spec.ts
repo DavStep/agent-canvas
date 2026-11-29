@@ -2888,6 +2888,18 @@ test('motion: the agent\'s ball leaves its rings and becomes its panel, flies ho
 
     // Reduced motion: no flight either way; the panel fades in, the ball leaves its rings in place.
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    // Compare a single orbital pose. The cool-tinted pixels are the rings, the neutral pixels the ball.
+    const ringPixels = () => rings.evaluate((el) => {
+      const canvas = el as HTMLCanvasElement;
+      const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+      const pixels = [];
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 2]! > data[i]!) pixels.push([i, Math.round(data[i + 3]! * 6 / 255)]);
+      }
+      return pixels;
+    });
+    const originalRing = await ringPixels();
+    expect(originalRing.length).toBeGreaterThan(100);
     await orb.click();
     await expect(page.getByTestId('agent-start')).toBeVisible();
     expect(await layer.count()).toBe(0);
@@ -2895,9 +2907,11 @@ test('motion: the agent\'s ball leaves its rings and becomes its panel, flies ho
     expect(await orb.evaluate(seen)).toBe('1');
     await expect(globe).toHaveClass(/\bis-socket\b/);
     expect(await agent.evaluate((el) => el.getAnimations().length)).toBe(0);
+    expect(await ringPixels()).toEqual(originalRing);
     await page.keyboard.press('Meta+j');
     expect(await agent.count()).toBe(0);
     expect(await layer.count()).toBe(0);
+    expect(await ringPixels()).toEqual(originalRing);
     expect(errors).toEqual([]);
   } finally {
     await closeApp(app);

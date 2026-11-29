@@ -46,11 +46,12 @@
     content: ""; position: absolute; left: 50%; top: 50%; pointer-events: none;
     width: 212px; height: 154px; transform: translate(-50%, -50%) rotate(-25deg);
     mask-image: radial-gradient(ellipse closest-side, black 44%, rgb(0 0 0 / 86%) 61%, transparent 100%);
+    opacity: 0.85;
     backdrop-filter: blur(11px) brightness(0.5);
   }
 }
 @media (forced-colors: none) and (prefers-reduced-transparency: reduce) {
-  .agent-btn::before { backdrop-filter: none; background: var(--background); }
+  .agent-btn::before { opacity: 1; backdrop-filter: none; background: var(--background); }
 }
 .agent-btn .agent-orb { filter: drop-shadow(0 1px 2px var(--orb-shade)); }
 .agent-btn:hover .agent-orb { filter: brightness(1.25) drop-shadow(0 1px 2px var(--orb-shade)); scale: 1.06; }
