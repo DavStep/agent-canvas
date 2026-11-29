@@ -782,7 +782,9 @@ export function App() {
                 dropZone={board.dropZone}
               />
             )}
-            <CallAgentButton orb={orbState(agent, connected)} open={agentOpen} onToggle={toggleAgent} />
+            <div className="agent-travel">
+              <CallAgentButton orb={orbState(agent, connected)} open={agentOpen} onToggle={toggleAgent} />
+            </div>
             {board.overlay}
             {notes.overlay}
             <BoardMenu workspace={workspace} enabled={!full && !modalOpen} onNewNote={notes.createAt} onNewZone={newZoneAt} onNewSession={() => startIn(null)} />

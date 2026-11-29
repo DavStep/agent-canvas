@@ -214,7 +214,7 @@ and its way in the `unfold` keyframes. Do not fold anything inside a zone this w
 
 ## Sessions sidebar
 
-Sessions slides over the left edge of the board in 320 ms and closes in 220 ms. The icon rail and canvas viewport keep their dimensions. Translation and clipping share one curve, so a second toggle reverses the visible pane in place. Reduce Motion changes the visibility immediately.
+Sessions slides over the left edge of the board in 320 ms and closes in 220 ms. A fixed viewport clips the session list and reveals a stationary pane of smoked glass underneath. The globe button travels beside the drawer on the same curve, with its travel capped to the available workspace. A second toggle reverses both from their current positions. The icon rail and canvas viewport keep their dimensions. Reduce Motion changes the visibility immediately.
 
 ## Docked chat
 

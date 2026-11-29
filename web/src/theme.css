@@ -35,6 +35,7 @@
   --ease-spring: cubic-bezier(.34, 1.45, .64, 1);
   --ease-in: cubic-bezier(.4, 0, 1, 1);
   --ease-zone-size: cubic-bezier(.27, .88, .42, 1.12);
+  --ease-drawer: cubic-bezier(.22, .72, .18, 1);
   --ease-fold: cubic-bezier(.32, .08, .24, 1);
   /* The agent's idle globe: one turn at rest, and at work (read by agent/idleGlobe.ts). */
   --t-globe-turn: 20s; --t-globe-working: 8s;

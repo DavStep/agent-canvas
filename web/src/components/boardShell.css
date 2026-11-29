@@ -45,7 +45,7 @@
     radial-gradient(circle at 100% 100%, transparent calc(var(--corner) - .5px), #000 calc(var(--corner) + .5px)) top right / var(--corner) var(--corner) no-repeat,
     radial-gradient(circle at 100% 0%, transparent calc(var(--corner) - .5px), #000 calc(var(--corner) + .5px)) bottom right / var(--corner) var(--corner) no-repeat; }
 @media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
-  .board-navigation::before, .board-navigation .board-sessions { background: var(--board-pane); backdrop-filter: var(--board-blur); }
+  .board-navigation::before, .sessions-viewport::before { background: var(--board-pane); backdrop-filter: var(--board-blur); }
 }
 .navrail::after { content: ''; position: absolute; pointer-events: none; inset: -4px 0 6px auto; width: 1px;
   border-radius: 1px; transform: scaleX(.5); transform-origin: right;
@@ -83,10 +83,18 @@
 .quota-window meter { display: block; width: 100%; height: 8px; }
 .quota-window meter::-webkit-meter-optimum-value { background: var(--ink-soft); }
 .quota-pop small { color: var(--muted); }
-.board-sessions { position: absolute; inset: 0 auto 0 var(--nav-width); width: var(--sessions-width);
+/* The stationary viewport clips the sliding list. Its glass samples the same
+   patch of canvas throughout the gesture, even when the list reverses. */
+.sessions-viewport { position: absolute; inset: 0 auto 0 var(--nav-width); width: var(--sessions-width);
+  overflow: clip; pointer-events: none; }
+.sessions-viewport::before { content: ''; position: absolute; inset: 0; }
+.board-navigation[data-sessions-visible="false"] .sessions-viewport { visibility: hidden; }
+.board-sessions { position: relative; height: 100%;
   display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: var(--nav-top) 0 4px;
-  background: var(--shell-surface); pointer-events: auto; }
-.board-navigation[data-sessions-visible="false"] .board-sessions { visibility: hidden; pointer-events: none; }
+  pointer-events: auto; }
+@media (forced-colors: active), (prefers-reduced-transparency: reduce) {
+  .sessions-viewport::before { background: var(--shell-surface); }
+}
 .sessions-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 6px; margin: 4px 12px 12px; }
 .sessions-summary > h2 { flex-basis: 100%; margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.025em; }
 .sessions-summary .counts { flex-basis: 100%; }
@@ -102,10 +110,12 @@
   .board-shell[data-sidebar="auto"]:has(.explorer) .board-navigation { --sessions-open: 0; }
 }
 .board-navigation[data-sessions-visible="false"] .navrail::after { display: none; }
-/* Keep the floating agent control reachable beside the drawer. The board and its zones stay put. */
-.board-navigation[data-sessions-visible="true"] + .canvas-area:not(:has(> :is(.explorer, .pv-left))) .workspace .agent-btn {
-  left: min(calc(100% - 76px), calc(var(--sessions-width) + 30px));
-}
+/* One track width is the drawer's travel, capped to keep the button reachable
+   in a narrow workspace. Only the circular button takes pointer events. */
+.agent-travel { position: absolute; z-index: 30; left: 30px; bottom: 12px;
+  width: clamp(0px, 100% - 106px, var(--sessions-width)); height: 72px; pointer-events: none; }
+.agent-travel .agent-btn { left: 0; bottom: 0; pointer-events: auto; }
+.board-navigation[data-sessions-visible="true"] + .canvas-area:not(:has(> :is(.explorer, .pv-left))) .agent-travel { translate: 100% 0; }
 .board-view-tools { position: absolute; z-index: 1; right: 17px; bottom: 17px; display: flex; align-items: center; padding: 2px;
   border: 1px solid var(--shell-edge); border-radius: var(--radius-control); background: var(--panel); }
 .board-view-tools .tool { height: 23px; font: 11px var(--font-mono); }

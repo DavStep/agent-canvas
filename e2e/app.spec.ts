@@ -188,7 +188,7 @@ test('the sidebar holds board status while the canvas keeps its full height', as
   } finally { await closeApp(app); }
 });
 
-test('Sessions overlays the same zone throughout a toggle and releases it on close', async () => {
+test('Sessions and the globe glide together over the same zone and reverse in place', async () => {
   const app = await launch();
   try {
     const page = await app.firstWindow();
@@ -197,6 +197,10 @@ test('Sessions overlays the same zone throughout a toggle and releases it on clo
     await expect(zone).toBeVisible();
     await settled(page);
     const initial = await zone.boundingBox();
+    const pane = page.locator('#board-sessions');
+    const globe = page.getByTestId('agent-orb');
+    const drawer = (await pane.boundingBox())!;
+    const offset = (await globe.boundingBox())!.x - drawer.x;
     for (const expanded of [false, true]) {
       const sample = page.evaluate(() => new Promise<number[][]>(resolve => {
         document.addEventListener('click', () => {
@@ -204,9 +208,10 @@ test('Sessions overlays the same zone throughout a toggle and releases it on clo
           const end = performance.now() + 400;
           const zone = document.querySelector('.zone')!;
           const pane = document.querySelector('.board-sessions')!;
+          const globe = document.querySelector('.agent-btn')!;
           function frame(now: number) {
             const r = zone.getBoundingClientRect();
-            points.push([r.x, r.y, r.width, r.height, pane.getBoundingClientRect().x]);
+            points.push([r.x, r.y, r.width, r.height, pane.getBoundingClientRect().x, globe.getBoundingClientRect().x]);
             if (now < end) requestAnimationFrame(frame);
             else resolve(points);
           }
@@ -217,14 +222,36 @@ test('Sessions overlays the same zone throughout a toggle and releases it on clo
       const frames = await sample;
       expect(new Set(frames.map(point => point.slice(0, 4).join(','))).size).toBe(1);
       expect(new Set(frames.map(point => point[4])).size).toBeGreaterThan(2);
+      for (const point of frames) expect(Math.abs(point[5]! - point[4]! - offset)).toBeLessThan(1);
       expect(await zone.boundingBox()).toEqual(initial);
       await expect(toggle).toHaveAttribute('aria-expanded', String(expanded));
       expect(await page.locator('#board-sessions').evaluate(el => el.hasAttribute('inert'))).toBe(!expanded);
       expect(await page.evaluate(() => !!document.elementFromPoint(140, 220)?.closest('#board-sessions'))).toBe(expanded);
     }
+    // Reverse mid-close and sample both sides of the click in the same frame.
+    const reversal = await toggle.evaluate(async button => {
+      const pane = document.querySelector('#board-sessions')!;
+      const orb = document.querySelector('.agent-btn')!;
+      const positions = () => [pane.getBoundingClientRect().x, orb.getBoundingClientRect().x];
+      const home = positions();
+      (button as HTMLButtonElement).click();
+      const until = performance.now() + 1500;
+      do { await new Promise(requestAnimationFrame); } while (positions()[0]! >= home[0]! - 5 && performance.now() < until);
+      const before = positions();
+      (button as HTMLButtonElement).click();
+      await Promise.resolve();
+      return { home, before, after: positions() };
+    });
+    expect(reversal.before[0]).toBeLessThan(reversal.home[0]! - 5);
+    expect(reversal.before[0]).toBeGreaterThan(reversal.home[0]! - drawer.width);
+    for (const i of [0, 1]) expect(Math.abs(reversal.before[i]! - reversal.after[i]!)).toBeLessThan(1);
+    await settled(page);
+    expect((await globe.boundingBox())!.x).toBeCloseTo(reversal.home[1]!, 1);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await toggle.click();
-    expect(await page.locator('#board-sessions').evaluate(el => el.getAnimations().length)).toBe(0);
+    expect(await pane.evaluate(el => el.getAnimations().length)).toBe(0);
+    expect(await globe.evaluate(el => el.parentElement!.getAnimations().length)).toBe(0);
+    expect((await globe.boundingBox())!.x).toBeCloseTo(reversal.home[1]! - drawer.width, 1);
     expect(await zone.boundingBox()).toEqual(initial);
   } finally { await closeApp(app); }
 });

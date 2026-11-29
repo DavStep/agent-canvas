@@ -313,37 +313,39 @@ export function BoardShell(props: BoardShellProps) {
             <Avatar accounts={props.accounts} onOpen={props.onProfile} />
           </div>
         </nav>
-        <aside id="board-sessions" className="board-sessions" inert={!sessionsVisible} aria-hidden={!sessionsVisible || undefined} aria-label="Session sidebar">
-          <header className="sessions-summary">
-            <h2>Sessions</h2>
-            {total !== null && (
-              <div className="counts">
-                <span>{total} {total === 1 ? 'session' : 'sessions'}</span>
-                <span className="sep">·</span>
-                <button className="working-count" type="button" popoverTarget="running-sessions" disabled={!working} aria-label={`Show ${working} running sessions`}>{working} working</button>
-                <aside id="running-sessions" popover="auto" className="running-sessions" aria-label="Running sessions">
-                  <h2>Running sessions</h2>
-                  {props.groups.flatMap(g => g.cards).filter(s => s.state === 'working').map(s =>
-                    <button type="button" key={s.id} onClick={e => { props.onJump(s.id, e.currentTarget, e.detail === 0); e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover(); }}>
-                      <strong>{titleOf(s)}</strong><span>{s.recentSteps?.findLast(t => t.status === 'running')?.label || s.activity || s.folder}</span>
-                    </button>)}
-                  {!working && <p>No running sessions</p>}
-                </aside>
-              </div>
-            )}
-            {props.limit && (
-              // Opens the session it holds, the soonest to reset first.
-              <button type="button" className="limit-note" data-testid="limit-note" onClick={e => props.onJump(props.limit!.firstId, e.currentTarget, e.detail === 0)}
-                title={`${props.limit.count === 1 ? 'A session is' : `${props.limit.count} sessions are`} waiting for a usage limit to reset`}>
-                <i aria-hidden="true">!</i>{activeLimitLabel(props.limit, props.now ?? Date.now())}
-              </button>
-            )}
-            {!connected && <span className="conn" role="status"><i />Reconnecting…</span>}
-          </header>
-          {props.sidebar}
-          <UpdateButton update={props.update} onUpdate={props.onUpdate} onInstallNow={props.onInstallNow} onCancel={props.onCancel}
-            sessions={props.groups.flatMap(g => g.cards)} onOpen={props.onJump} now={props.now} />
-        </aside>
+        <div className="sessions-viewport">
+          <aside id="board-sessions" className="board-sessions" inert={!sessionsVisible} aria-hidden={!sessionsVisible || undefined} aria-label="Session sidebar">
+            <header className="sessions-summary">
+              <h2>Sessions</h2>
+              {total !== null && (
+                <div className="counts">
+                  <span>{total} {total === 1 ? 'session' : 'sessions'}</span>
+                  <span className="sep">·</span>
+                  <button className="working-count" type="button" popoverTarget="running-sessions" disabled={!working} aria-label={`Show ${working} running sessions`}>{working} working</button>
+                  <aside id="running-sessions" popover="auto" className="running-sessions" aria-label="Running sessions">
+                    <h2>Running sessions</h2>
+                    {props.groups.flatMap(g => g.cards).filter(s => s.state === 'working').map(s =>
+                      <button type="button" key={s.id} onClick={e => { props.onJump(s.id, e.currentTarget, e.detail === 0); e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover(); }}>
+                        <strong>{titleOf(s)}</strong><span>{s.recentSteps?.findLast(t => t.status === 'running')?.label || s.activity || s.folder}</span>
+                      </button>)}
+                    {!working && <p>No running sessions</p>}
+                  </aside>
+                </div>
+              )}
+              {props.limit && (
+                // Opens the session it holds, the soonest to reset first.
+                <button type="button" className="limit-note" data-testid="limit-note" onClick={e => props.onJump(props.limit!.firstId, e.currentTarget, e.detail === 0)}
+                  title={`${props.limit.count === 1 ? 'A session is' : `${props.limit.count} sessions are`} waiting for a usage limit to reset`}>
+                  <i aria-hidden="true">!</i>{activeLimitLabel(props.limit, props.now ?? Date.now())}
+                </button>
+              )}
+              {!connected && <span className="conn" role="status"><i />Reconnecting…</span>}
+            </header>
+            {props.sidebar}
+            <UpdateButton update={props.update} onUpdate={props.onUpdate} onInstallNow={props.onInstallNow} onCancel={props.onCancel}
+              sessions={props.groups.flatMap(g => g.cards)} onOpen={props.onJump} now={props.now} />
+          </aside>
+        </div>
       </div>
       {props.children}
       <div className="board-view-tools" aria-label="Canvas view">

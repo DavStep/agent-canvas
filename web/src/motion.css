@@ -663,17 +663,17 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 }
 
 
-/* Sessions slides over the board from behind the fixed rail. Clip and translation
-   use the same curve so the left edge of the reveal stays flush with the rail. */
+/* The glass stays anchored to the board. Reveal it under the list as the list
+   and globe travel together. Native transitions pick up a reversal in place. */
 @media (prefers-reduced-motion: no-preference) {
-  .board-navigation .board-sessions {
-    translate: 0 0; clip-path: inset(0);
-    transition: translate var(--t-panel) var(--ease-chat), clip-path var(--t-panel) var(--ease-chat),
-      visibility 0s;
-  }
-  .board-navigation[data-sessions-visible="false"] .board-sessions {
-    translate: -100% 0; clip-path: inset(0 0 0 100%);
-    transition-duration: var(--t-chat-exit), var(--t-chat-exit), 0s;
-    transition-delay: 0s, 0s, var(--t-chat-exit);
-  }
+  .board-navigation, .board-navigation + .canvas-area { --drawer-time: var(--t-panel); }
+  .board-navigation[data-sessions-visible="false"],
+  .board-navigation[data-sessions-visible="false"] + .canvas-area { --drawer-time: var(--t-chat-exit); }
+
+  .sessions-viewport { transition: visibility 0s; }
+  .board-navigation[data-sessions-visible="false"] .sessions-viewport { transition-delay: var(--drawer-time); }
+  .sessions-viewport::before { clip-path: inset(0); transition: clip-path var(--drawer-time) var(--ease-drawer); }
+  .board-navigation[data-sessions-visible="false"] .sessions-viewport::before { clip-path: inset(0 100% 0 0); }
+  .board-sessions, .agent-travel { transition: translate var(--drawer-time) var(--ease-drawer); }
+  .board-navigation[data-sessions-visible="false"] .board-sessions { translate: -100% 0; }
 }
