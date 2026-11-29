@@ -3,6 +3,7 @@
 // Never opens the <pid>.<hex>.key files that sit beside them.
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { isInternalClaudeSession } from '../engines/claude/internalSession.ts';
 
 export interface RawSession {
   pid: number;
@@ -87,6 +88,10 @@ export async function readSessionFiles(sessionsDir: string): Promise<{ sessions:
     }
     if (!raw) {
       torn.push(knownIds.get(file) ?? name);
+      continue;
+    }
+    if (isInternalClaudeSession(raw.sessionId)) {
+      knownIds.delete(file);
       continue;
     }
     knownIds.set(file, raw.sessionId);

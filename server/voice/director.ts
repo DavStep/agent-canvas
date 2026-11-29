@@ -7,6 +7,7 @@
 // Adapted from voicestage by snek-git, used with permission (voicestage/director.py, there on
 // OpenAI's Decisions API; here one Haiku call per reply with the app's own Claude sign-in, as the
 // open-threads judge does). See NOTICE.
+import { internalSessionOptions } from '../engines/claude/internalSession.ts';
 import type { Options, SdkLike, SDKUserMessage } from '../engines/claude/sdk.ts';
 import type { DirectorAnswer, DirectorRequest } from '../../shared/voice.ts';
 import { JUDGE_MODEL } from '../threads/judge.ts';
@@ -59,7 +60,7 @@ export function createDirector(opts: DirectorOptions): (req: DirectorRequest) =>
     const options: Options = {
       model: opts.model ?? JUDGE_MODEL,
       systemPrompt: SYSTEM,
-      tools: [], settingSources: [], persistSession: false, maxTurns: 3, cwd: opts.cwd,
+      tools: [], settingSources: [], ...internalSessionOptions(), maxTurns: 3, cwd: opts.cwd,
       ...(opts.env ? { env: opts.env } : {}),
       outputFormat: { type: 'json_schema', schema: SCHEMA },
     };

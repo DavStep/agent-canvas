@@ -2,6 +2,7 @@
 // the app's own Claude access (the same SDK the chats use, so the same sign-in), on Haiku, with no
 // tools, no settings files and no transcript on disk: one question in, one small JSON object out.
 // Nothing leaves this Mac that the owner's own Claude sessions would not send.
+import { internalSessionOptions } from '../engines/claude/internalSession.ts';
 import type { Provider } from '../../shared/chat.ts';
 import type { Options, SdkLike, SDKUserMessage } from '../engines/claude/sdk.ts';
 
@@ -127,7 +128,7 @@ export function createJudge(opts: JudgeOptions): Judge {
       // No tools, no CLAUDE.md or settings files, and no transcript left behind.
       tools: [],
       settingSources: [],
-      persistSession: false,
+      ...internalSessionOptions(),
       // The structured answer comes back as a tool turn, so one turn is not enough; three is a cap.
       maxTurns: 3,
       cwd: opts.cwd,
