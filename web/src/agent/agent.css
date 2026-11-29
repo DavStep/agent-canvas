@@ -41,14 +41,14 @@
 .agent-btn { left: 30px; bottom: 12px; width: 72px; height: 72px; border-color: transparent; background: transparent; box-shadow: none;
   transition: transform 160ms var(--ease-out); }
 .agent-btn:hover, .agent-btn.is-open, .agent-btn.is-needs, .agent-btn.is-look, .agent-btn.is-done, .agent-btn.is-interrupted, .agent-btn.is-calling { border-color: transparent; background: transparent; }
-/* Soften card text beneath the whole ring system. Keep the backdrop on the button,
-   behind the orb's filtered layer, so the halftone dots and badge stay crisp. */
+/* Soften card text beneath the planet, feathering just past its rim.
+   The outer rings float over the canvas beyond this circle. */
 @media (forced-colors: none) {
   .agent-btn::before {
     content: ""; position: absolute; left: 50%; top: 50%; pointer-events: none;
-    width: 212px; height: 154px; transform: translate(-50%, -50%) rotate(-25deg);
-    mask-image: radial-gradient(ellipse closest-side, black 44%, rgb(0 0 0 / 86%) 61%, transparent 100%);
-    backdrop-filter: blur(11px) brightness(0.5);
+    width: 80px; height: 80px; transform: translate(-50%, -50%);
+    mask-image: radial-gradient(circle closest-side, black 60%, rgb(0 0 0 / 80%) 73%, transparent 100%);
+    backdrop-filter: blur(11px) brightness(0.46);
   }
 }
 @media (forced-colors: none) and (prefers-reduced-transparency: reduce) {
