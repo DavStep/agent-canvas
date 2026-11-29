@@ -114,12 +114,12 @@ export function scanText(text: string, ctx: ScanContext): Finding | null {
   return null;
 }
 
-/** The refusal the agent or the owner reads. */
-export function refusal(f: Finding): string {
+/** The refusal the agent or the owner reads; `part` names where it was ("the title") instead of a line. */
+export function refusal(f: Finding, part?: string): string {
   const why = f.kind === 'secret'
     ? 'secrets never go in the knowledge base; keep it in the keychain or an ignored .env and describe it without its value'
     : f.kind === 'personal'
       ? "personal details stay out of the knowledge base; say \"the owner\" instead"
       : 'entries in a repository may be published; use a path relative to the project, or ~/ for the home folder';
-  return `Refused: line ${f.line} contains ${f.what}. ${why[0]!.toUpperCase()}${why.slice(1)}.`;
+  return `Refused: ${part ?? `line ${f.line}`} contains ${f.what}. ${why[0]!.toUpperCase()}${why.slice(1)}.`;
 }

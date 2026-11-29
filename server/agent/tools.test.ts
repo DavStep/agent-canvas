@@ -64,10 +64,12 @@ describe('the canvas tools: which ask', () => {
       'mcp__canvas__open_session', 'mcp__canvas__add_image', 'mcp__canvas__get_usage_summary',
       'mcp__canvas__unlink_sessions', 'mcp__canvas__set_max_running', 'mcp__canvas__cancel_queued', 'mcp__canvas__list_open_threads',
       'mcp__canvas__list_notes', 'mcp__canvas__create_note', 'mcp__canvas__update_note',
+      // A knowledge entry is scanned before it is written, and the owner reviews it in Settings.
+      'mcp__canvas__save_knowledge', 'mcp__canvas__search_knowledge',
     ]);
     // Stopping a session and messaging one are disruptive: the owner is asked first.
     expect(ASKING_TOOLS).toEqual(['delete_zone', 'start_task', 'remove_image', 'link_sessions', 'stop_session', 'send_to_session', 'dismiss_open_thread', 'delete_note']);
-    expect(CANVAS_TOOLS.filter((t) => t.readOnly).map((t) => t.name)).toEqual(['canvas_overview', 'read_session', 'find_folders', 'get_usage_summary', 'list_open_threads', 'list_notes']);
+    expect(CANVAS_TOOLS.filter((t) => t.readOnly).map((t) => t.name)).toEqual(['canvas_overview', 'read_session', 'find_folders', 'get_usage_summary', 'list_open_threads', 'list_notes', 'search_knowledge']);
   });
 
   it('every tool has a description and names unique on the server', () => {

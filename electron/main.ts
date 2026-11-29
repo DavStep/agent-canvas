@@ -79,6 +79,8 @@ import { VOICE_CHANNELS } from './voice/voiceIpc.ts';
 import { lookCount, needsCount } from '../shared/attention.ts';
 import { createAguiMain } from './agui.ts';
 import { UI_TOOLS } from '../server/agui/uiTools.ts';
+import { createKnowledgeMain, type KnowledgeMain } from './knowledge.ts';
+import { withKnowledge } from '../server/knowledge/hook.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(here, '../web/dist');
@@ -174,6 +176,8 @@ async function clipboardImage(): Promise<Blob | null> {
 }
 /** Settings → Usage and get_usage_summary: the live store over the transcripts, or the demo's. Set in start(). */
 let usage: { summary(period: UsagePeriod): Promise<UsageSummary> } | null = null;
+/** Each project's knowledge base (electron/knowledge.ts), set at start. */
+let knowledge: KnowledgeMain | null = null;
 let scheduler: RunScheduler | null = null;
 let readSnapshot: (() => Snapshot) | null = null;
 /** Open threads (server/threads): the questions left in chats the owner moved on from, and the scan that finds them. */
@@ -689,6 +693,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       await engine.rename(engineId, title);
     },
     attachments: paths => attachmentStore.keep(paths),
+    knowledge: knowledge?.hook,
+    orchestratorId: folder => sessions.project(folder)?.id ?? null,
     // A turn that handed work on finishes without "Done": the workers' own cards report back.
     delegated: folder => {
       const id = sessions.project(folder)?.id;
@@ -705,8 +711,10 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     if (!folder) throw new Error('Choose a project folder.');
     if (folder === agentCwd || folder.startsWith(agentCwd + path.sep)) throw new Error('Choose a project folder.');
     const checkout = demo === null ? await fs.realpath(cwd) : cwd;
+    // The project's knowledge base: its pinned and matching entries go in as background notes.
+    const known = await withKnowledge(knowledge?.hook, folder, text, 'orchestrator');
     // Pasted images are kept as files too, so the orchestrator can hand them on by path.
-    const { text: brief, images: shown } = await orchestratorMessage(checkout === folder ? text : `Requested checkout: ${checkout}\n\n${text}`,
+    const { text: brief, images: shown } = await orchestratorMessage(checkout === folder ? known.text : `Requested checkout: ${checkout}\n\n${known.text}`,
       [...await attachmentStore.keepImages(images), ...attachments]);
     return handoffs.dispatch(folder, async () => {
       const existing = sessions.project(folder);
@@ -723,7 +731,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       await sessions.recordProject({ folder, connection, id });
       win?.webContents.send(CHANNELS.onSnapshot, snapshot());
       return id;
-    });
+    }).then(id => { void known.attach(id); return id; });
   };
   delegateTask = async req => {
     if (policyOn && (req.provider === 'claude' || req.provider === 'codex') && (req.model !== null || req.effort != null)) {
@@ -990,6 +998,10 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       if (img === null) return null;
       return noteImages.importBytes(`Pasted image.${img.type.split('/')[1]?.replace('jpeg', 'jpg').replace(/\+.*$/, '') ?? 'png'}`, new Uint8Array(await img.arrayBuffer()));
     },
+    knowledge: (value) => {
+      if (knowledge === null) throw new Error('Agent canvas is still starting');
+      return knowledge.handle(value);
+    },
     usage: (period) => {
       if (usage === null) throw new Error('Agent canvas is still starting');
       return usage.summary(validate.usagePeriod(period));
@@ -1208,6 +1220,11 @@ async function start(): Promise<void> {
   // Demo mode keeps its open threads in memory, seeded with two of its own.
   threads = await ThreadStore.load(demo === null ? path.join(dataHome, 'openThreads.json') : null, demo === null ? [] : demoThreads(Date.now()));
   const chatNotes = await ChatNotes.load(demo === null ? path.join(dataHome, 'chatNotes.json') : null);
+  knowledge = createKnowledgeMain({
+    demo: demo !== null, dataDir: path.join(demo !== null ? app.getPath('userData') : dataHome, 'knowledge'), window: () => win,
+    folders: () => [...Object.keys(sessions.projectChats()), ...source.snapshot().layout.zones.flatMap(z => (z.kind === 'folder' && z.path ? [z.path] : []))],
+  });
+  canvasApi.knowledge = knowledge.hook;
   const chats = registerIpc(source, all, sessions, settings, store, chatNotes);
   voice.register();
   agui.register();

@@ -24,6 +24,7 @@ import type { ChatControlDeps } from './chatControl.ts';
 import { threadTools, type ThreadsApi } from './threadTools.ts';
 import { noteTools, notesOverview, type NotesApi } from './noteTools.ts';
 import { modelLabel } from '../../shared/modelLabel.ts';
+import { canvasKnowledgeTools, type KnowledgeHook } from '../knowledge/hook.ts';
 
 /** Project work the canvas agent hands to an orchestrator, with any requested worker settings. */
 export interface TaskRequest {
@@ -61,6 +62,8 @@ export interface CanvasApi {
   threads?: ThreadsApi;
   /** Pictures for the owner's notes, copied into the app's data folder (noteTools.ts). */
   notes?: NotesApi;
+  /** Each project's knowledge base (server/knowledge, docs/knowledge.md). */
+  knowledge?: KnowledgeHook;
   /** A voice call's stage (server/voice/stageTools.ts): the page points, shows and pins, and
       answers what it did; an error when no call is on. */
   voiceStage?(tool: string, args: Record<string, unknown>): Promise<ToolResult>;
@@ -483,6 +486,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
   ...controlTools(define),
   ...threadTools(define),
   ...noteTools(define),
+  ...canvasKnowledgeTools(define, zonePath),
 ];
 
 /** The tools that run without asking, by the names Claude Code knows them by (`allowedTools`). */

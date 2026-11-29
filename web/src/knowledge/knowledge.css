@@ -1,0 +1,63 @@
+/* ---------- Settings → Knowledge (KnowledgeSettings.tsx) ----------
+   Rounded rows in the Settings card: hovered rows a faint fill, the open row the selection fill.
+   State is a dot and a word (New), never a side stripe. */
+.kb-head-acts { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.kb-head-acts .picker { min-width: 0; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kb-lead { margin-top: 8px; max-width: 640px; line-height: 18px; }
+.kb code, .kb-lead code { padding: 0 4px; border-radius: 4px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--card-border); font: 500 11px/16px var(--font-mono); color: var(--foreground); }
+.kb-tools { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.kb-search { max-width: 340px; }
+.kb-filter label { position: relative; }
+.kb-filter input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
+.kb-filter label:has(:focus-visible) { outline: 2px solid var(--ring); }
+.kb-notice { margin-top: 10px; }
+.kb .pf-group { margin-top: 16px; }
+.kb-new { margin-top: 14px; padding: 12px 14px; }
+.kb-empty { padding: 14px 16px; }
+
+.kb-list { list-style: none; margin: 0; padding: 4px; display: grid; gap: 2px; }
+.kb-row { border-radius: 8px; }
+.kb-row:hover { background: var(--row-hover); }
+.kb-row.is-open { background: var(--sel-fill, var(--row-hover)); }
+.kb-row-head { display: flex; align-items: center; gap: 8px; padding-right: 6px; }
+.kb-row-btn { flex: 1; min-width: 0; display: grid; gap: 3px; padding: 9px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--foreground); font: inherit; text-align: left; }
+.kb-row-btn:focus-visible, .kb-pin:focus-visible, .kb-link:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.kb-title-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.kb-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; font-weight: 500; }
+.kb-new-word { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; line-height: 16px; font-weight: 600; color: var(--look-ink); }
+.kb-new-word i { width: 6px; height: 6px; border-radius: 50%; background: var(--status-look); }
+.kb-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-width: 0; font-size: 11px; line-height: 16px; color: var(--muted); }
+.kb-tags { font-family: var(--font-mono); }
+.kb-pin { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); }
+.kb-pin svg.i { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.kb-pin:hover { background: var(--row-hover); color: var(--foreground); }
+.kb-pin.is-on { color: var(--foreground); }
+.kb-pin.is-on svg.i { fill: currentColor; }
+
+.kb-detail { padding: 0 12px 12px 10px; }
+.kb-body { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 18px; color: var(--ink-soft); }
+.kb-source { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.kb-link { padding: 0 2px; border: 0; border-radius: 4px; background: transparent; color: var(--highlight); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.kb-acts { display: flex; gap: 8px; margin-top: 10px; }
+.kb .t-btn.outline { height: 28px; padding: 0 12px; font-size: 12px; }
+.kb .t-btn.outline.is-primary { border-color: var(--foreground); background: var(--foreground); color: var(--panel); }
+.kb .t-btn.kb-delete { color: var(--pill-negative); }
+
+.kb-editor { display: grid; gap: 8px; padding: 4px 10px 12px; }
+.kb-new .kb-editor { padding: 0; }
+.kb-editor label { display: grid; gap: 4px; }
+.kb-editor textarea { width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--control-border); border-radius: 6px; background: var(--surface); color: var(--foreground); font: inherit; font-size: 12px; line-height: 18px; resize: vertical; }
+.kb-editor textarea:focus-visible { outline: 2px solid var(--ring); }
+.kb-editor-bar { display: flex; align-items: center; gap: 8px; }
+.kb-editor label.kb-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--nav-ink); }
+.kb-check input { accent-color: var(--highlight); }
+.kb-spacer { flex: 1; }
+.kb-refusal { margin-top: 2px; }
+
+.kb-row-text { flex: 1; min-width: 0; display: grid; gap: 3px; padding: 9px 10px; }
+.kb-refused { display: flex; align-items: center; gap: 8px; padding-right: 8px; }
+.kb-refused code { justify-self: start; }
+.kb-injected { font-size: 12px; line-height: 16px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.kb-try { display: flex; gap: 8px; padding: 12px 14px; }
+.kb-preview { margin: 0; padding: 0 14px 12px 34px; display: grid; gap: 4px; font-size: 12px; line-height: 16px; }
+.kb-transfer { display: flex; gap: 8px; margin-top: 16px; }

@@ -39,6 +39,8 @@ describe('agentExtras', () => {
       'move_session', 'open_session', 'delete_zone', 'start_task', 'add_image', 'remove_image', 'get_usage_summary',
       'link_sessions', 'unlink_sessions', 'set_max_running', 'stop_session', 'send_to_session', 'cancel_queued', 'list_open_threads', 'dismiss_open_thread',
       'list_notes', 'create_note', 'update_note', 'delete_note',
+      // Each project's knowledge base (server/knowledge/hook.ts).
+      'save_knowledge', 'search_knowledge',
       // A voice call's stage (server/voice/stageTools.ts).
       'point_at', 'show_card', 'pin_card', 'clear_stage', 'read_stage',
       // The screen (server/agui/uiTools.ts, docs/agui.md).

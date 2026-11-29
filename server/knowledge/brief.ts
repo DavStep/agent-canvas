@@ -56,7 +56,7 @@ export function renderBlock({ picks, store, role, briefId, reviewed }: BlockInpu
   for (const p of picks) {
     const e = p.entry;
     const head = `${used.length + 1}. ${e.title} [${label(e, p.pinned, reviewed(e.id))}]${e.tags.length > 0 ? ` (tags: ${e.tags.join(', ')})` : ''}`;
-    const body = cut(e.body.replace(/\n{3,}/g, '\n\n'), MAX_ENTRY_CHARS).split('\n').map((l) => `   ${l}`).join('\n');
+    const body = cut(e.body.replace(/\n{3,}/g, '\n\n'), MAX_ENTRY_CHARS).split('\n').map((l) => (l.trim() === '' ? '' : `   ${l}`)).join('\n');
     const full = `${head}\n${body}`;
     if (full.length <= budget) {
       lines.push(full);

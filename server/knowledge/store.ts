@@ -118,8 +118,11 @@ export class KnowledgeStore {
     if (body.length > MAX_BODY) throw new KnowledgeRefused(`Refused: the body is longer than ${MAX_BODY} characters; keep one lesson per entry.`);
     const tags = cleanTags(input.tags ?? []);
     const { info, entries } = await this.load(folder);
-    const finding = scanText([title, tags.join(' '), body].join('\n'), { inRepo: info.kind === 'repo', personal: this.deps.personal() });
-    if (finding) throw new KnowledgeRefused(refusal(finding));
+    const ctx = { inRepo: info.kind === 'repo', personal: this.deps.personal() };
+    for (const [part, text] of [['the title', title], ['the tags', tags.join(' ')], [null, body]] as const) {
+      const finding = scanText(text, ctx);
+      if (finding) throw new KnowledgeRefused(refusal(finding, part ?? undefined));
+    }
     const before = id === null ? undefined : entries.find((e) => e.id === id);
     if (id !== null && !before) throw new KnowledgeRefused(`No entry has the id ${id}.`);
     const pinned = input.pinned ?? before?.pinned ?? false;

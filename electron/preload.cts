@@ -101,6 +101,7 @@ const bridge: CanvasBridge = {
     return off;
   },
   updateApp: (action?: string) => ipcRenderer.invoke(CHANNELS.updateApp, action),
+  knowledge: (req) => ipcRenderer.invoke(CHANNELS.knowledge, req),
 };
 
 contextBridge.exposeInMainWorld('canvas', bridge);

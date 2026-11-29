@@ -13,6 +13,7 @@ import './board/board.css';
 import './notes/appearance.css';
 import './notes/notes.css';
 import './profile/usage.css';
+import './knowledge/knowledge.css';
 import './threads/threads.css';
 import './links/links.css';
 import './voice/voice.css';
