@@ -2306,6 +2306,7 @@ test('merged: the panel sits beside a canvas whose cards stay put; full screen k
     // Full screen: the rail and the preview columns drag wider, and the conversation keeps its room.
     await screen.getByRole('button', { name: 'Full screen' }).click();
     await expect(screen).toHaveClass(/\bis-full\b/);
+    await settled(page);
     const rail = screen.locator('.rail');
     const preview = screen.locator('.cs-preview');
     expect((await rail.boundingBox())!.width).toBe(240);
@@ -2355,7 +2356,7 @@ test('motion: a dialog leaves with a short exit, Fit travels and lands, and redu
     const board = page.locator('.board');
     const view = () => board.evaluate((el) => (el as HTMLElement).style.transform);
     // Zoom out, then Fit: the view passes through places between where it was and where it lands.
-    await page.locator('.workspace').hover({ position: { x: 40, y: 40 } });
+    await clickCanvasBackground(page);
     await page.keyboard.down('Meta');
     await page.mouse.wheel(0, 400);
     await page.keyboard.up('Meta');
