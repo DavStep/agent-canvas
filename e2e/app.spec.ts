@@ -139,6 +139,8 @@ test('the sidebar holds board status while the canvas keeps its full height', as
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await expect(rail.getByRole('button', { name: 'Toggle Sessions sidebar' })).toBeVisible();
     await expect(counts).toBeInViewport({ ratio: 1 });
+    const clear = 'rgba(0, 0, 0, 0)';
+    await expect(toggle).not.toHaveCSS('background-color', clear);
     const working = counts.getByRole('button', { name: /running sessions/ });
     await working.click();
     const running = page.getByRole('complementary', { name: 'Running sessions' });
@@ -148,6 +150,8 @@ test('the sidebar holds board status while the canvas keeps its full height', as
     await page.keyboard.press('Escape');
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await page.mouse.move(815, 360);
+    await expect(toggle).toHaveCSS('background-color', clear);
     await expect(counts).toBeHidden();
     expect((await page.locator('.workspace').boundingBox())!.y).toBe(0);
     expect((await drag.boundingBox())!.width).toBe(88);
@@ -170,7 +174,8 @@ test('the sidebar holds board status while the canvas keeps its full height', as
     await page.mouse.move(815, 360);
     await settled(page);
     await page.screenshot({ path: 'e2e/shots/board-toolbar-folded.png', clip: { x: 0, y: 0, width: 820, height: 365 }, scale: 'css' });
-    await toggle.click();
+    await toggle.press('Enter');
+    await expect(toggle).not.toHaveCSS('background-color', clear);
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await expect(rail.getByRole('button', { name: 'Toggle Sessions sidebar' })).toBeVisible();
     await expect(counts).toBeInViewport({ ratio: 1 });

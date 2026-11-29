@@ -56,7 +56,7 @@
   width: 36px; height: 36px; margin: 0; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent;
   color: var(--muted); box-shadow: none; cursor: pointer; }
 .navrail > button:hover, .navrail .menu-wrap > button:hover, .nav-accounts > button:hover { background: var(--row-hover); color: var(--foreground); }
-.navrail .board-home, .navrail .is-open, .navrail .log-button[aria-expanded="true"] { background: var(--shell-selection); color: var(--foreground); }
+.navrail .board-home, .navrail .is-open, .navrail :is(.sidebar-toggle, .log-button)[aria-expanded="true"] { background: var(--shell-selection); color: var(--foreground); }
 .navrail .card-icon { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.45; stroke-linecap: round; stroke-linejoin: round; }
 .navrail .jump { gap: 0; }
 .navrail .board-more circle { fill: currentColor; stroke: none; }
