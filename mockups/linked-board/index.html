@@ -120,7 +120,7 @@ function mark(board) {
     const level=depth>=0 ? .15+.78*Math.pow(Math.max(0,-dx/26-dy/58+Math.sqrt(depth)*.35),.7) : 0;
     if(level>0) pixels.push('<circle cx="'+x+'" cy="'+y+'" r="'+(.4+level*.5).toFixed(2)+'" opacity="'+level.toFixed(2)+'"/>');
   }
-  if(board) pixels.push('<g transform="translate(26 26) scale(1.2)"><circle cx="9" cy="9" r="9" fill="var(--surface)"/><path d="m4 9 9-5m-9 5 9 5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="4" cy="9" r="2.5"/><circle cx="13" cy="4" r="2.5"/><circle cx="13" cy="14" r="2.5"/></g>');
+  if(board) pixels.push('<g transform="translate(26 26) scale(1.13)" color="var(--muted)" fill="currentColor" opacity=".8"><path d="m4 9 9-5m-9 5 9 5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="4" cy="9" r="2.5"/><circle cx="13" cy="4" r="2.5"/><circle cx="13" cy="14" r="2.5"/></g>');
   return '<svg class="symbol" viewBox="0 0 48 48" fill="currentColor" aria-hidden="true">'+pixels.join('')+'</svg>';
 }
 const boardMark=mark(true), globe=mark(false);

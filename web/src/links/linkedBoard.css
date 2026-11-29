@@ -1,7 +1,7 @@
 .linked-summary { cursor:pointer }
 .linked-summary .card-head > span { min-width:0 }
 .linked-mark { position:relative; display:block; flex:none; width:40px; height:40px; color:var(--foreground) }
-.linked-mark-connections { position:absolute; right:0; bottom:0; width:18px; height:18px; border-radius:50%; background:var(--surface) }
+.linked-mark-connections { position:absolute; right:1px; bottom:1px; width:17px; height:17px; color:var(--muted); opacity:.8 }
 .linked-kind { display:block; color:var(--muted); font:10px/14px var(--font-mono) }
 .linked-status { display:flex; align-items:center; gap:6px; margin-top:8px; font-size:12px }
 .linked-status.is-needs { color:var(--needs-ink) }
