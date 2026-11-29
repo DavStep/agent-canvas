@@ -129,6 +129,11 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .pf-card .t-btn.outline, .pf-section-head .t-btn.outline { height: 28px; padding: 0 12px; font-size: 12px; }
 .pf-card .pf-refresh, .pf-section-head .pf-refresh { padding: 0 12px 0 10px; }
 .pf-row-error { margin: 0; padding: 0 16px 12px; }
+.pf-textarea { width: 100%; box-sizing: border-box; min-height: 180px; padding: 8px 10px; border: 1px solid var(--control-border); border-radius: 6px;
+  background: var(--surface); color: var(--foreground); font: 400 12px/18px var(--font-mono); resize: vertical; }
+.pf-textarea:focus-visible { outline: 2px solid var(--ring); }
+.pf-rules-actions { justify-content: flex-end; }
+.pf-rules-count { margin-right: auto; font-variant-numeric: tabular-nums; }
 .pf-card .pf-select { max-width: 60%; }
 
 /* ---------- Profile ---------- */

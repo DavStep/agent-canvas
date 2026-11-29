@@ -26,6 +26,9 @@ import { isQuestion } from '../briefing.ts';
 import { asksOwner } from '../../../shared/attention.ts';
 import { handoffsOf, type Handoff } from '../../../shared/delegation.ts';
 import { HandoffChips } from './HandoffChips.tsx';
+import { foldedTurns, processOpen, setProcessOpen, type FoldedTurn } from './cleanTurns.ts';
+import { Chevron } from './items/ToolRow.tsx';
+import { useSettings } from '../settings.ts';
 
 /** How far above the bottom the owner may be and still follow the newest item. */
 export const FOLLOW_SLACK = 80;
@@ -46,7 +49,12 @@ export type ThreadBlock =
   | { type: 'tools'; key: string; items: ToolItem[] }
   | { type: 'approval'; key: string; item: ApprovalItem; tool: ToolItem | null }
   /** The canvas agent's generative widget (render_widget, docs/agui.md), drawn in place of its tool row. */
-  | { type: 'widget'; key: string; item: ToolItem };
+  | { type: 'widget'; key: string; item: ToolItem }
+  /** Clean answers: a finished turn's process, folded above its answer (cleanTurns.ts). */
+  | { type: 'process'; key: string; turn: FoldedTurn; open: boolean };
+
+/** Which finished turns fold (cleanTurns.ts) and which of them the owner opened. */
+export interface ThreadFold { turns: readonly FoldedTurn[]; isOpen(key: string): boolean }
 
 const pad = (n: number) => String(n).padStart(2, '0');
 export const clock = (at: number): string => { const d = new Date(at); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
@@ -62,7 +70,16 @@ function dayLabel(at: number, now: number): string {
 }
 
 /** Items → what the thread draws, in order. */
-export function threadBlocks(items: ChatItem[], now: number): ThreadBlock[] {
+export function threadBlocks(items: ChatItem[], now: number, fold?: ThreadFold): ThreadBlock[] {
+  // Clean answers: each folded turn's disclosure goes where its first reply item would be; the
+  // items it holds are left out while it is closed, so they are never drawn (or mounted).
+  const heads = new Map<string, { turn: FoldedTurn; open: boolean }>();
+  const hidden = new Set<string>();
+  for (const turn of fold?.turns ?? []) {
+    const open = fold!.isOpen(turn.key);
+    heads.set(turn.headId, { turn, open });
+    if (!open) for (const id of turn.hidden) hidden.add(id);
+  }
   // A tool waiting on a pending approval is drawn inside the approval card.
   const held = new Map<string, string>();
   for (const i of items) if (i.kind === 'approval' && i.status === 'pending' && i.toolItemId !== null) held.set(i.toolItemId, i.id);
@@ -71,13 +88,23 @@ export function threadBlocks(items: ChatItem[], now: number): ThreadBlock[] {
   const out: ThreadBlock[] = [];
   let lastDay: string | null = null;
   let needWho = true;
-  for (const item of items) {
-    if (item.kind === 'reasoning' && !item.streaming && !item.text.trim()) continue;
+  const dayOf = (item: ChatItem) => {
     const day = new Date(item.at).toDateString();
     if (day !== lastDay) {
       out.push({ type: 'day', key: `day-${item.id}`, label: dayLabel(item.at, now) });
       lastDay = day;
     }
+  };
+  for (const item of items) {
+    const head = heads.get(item.id);
+    if (head) {
+      dayOf(item);
+      if (needWho) { out.push({ type: 'who', key: `who-${item.id}`, at: item.at }); needWho = false; }
+      out.push({ type: 'process', key: `process-${head.turn.key}`, turn: head.turn, open: head.open });
+    }
+    if (hidden.has(item.id)) continue;
+    if (item.kind === 'reasoning' && !item.streaming && !item.text.trim()) continue;
+    dayOf(item);
     if (item.kind === 'user') { out.push({ type: 'item', key: item.id, item }); needWho = true; continue; }
     if (item.kind === 'notice') { out.push({ type: 'item', key: item.id, item }); continue; }
     if (needWho) { out.push({ type: 'who', key: `who-${item.id}`, at: item.at }); needWho = false; }
@@ -112,6 +139,31 @@ export function threadBlocks(items: ChatItem[], now: number): ThreadBlock[] {
     compact.push(block);
   }
   return compact.concat(progress);
+}
+
+/** How long an open process takes to fold away before it unmounts: matches --t-exit (motion.css). */
+const PROCESS_EXIT_MS = 140;
+
+/** The chat item ids a block draws. */
+export function blockIds(b: ThreadBlock): string[] {
+  switch (b.type) {
+    case 'item': case 'approval': case 'widget': return [b.item.id];
+    case 'tools': return b.items.map((t) => t.id);
+    case 'work': return b.blocks.flatMap(blockIds);
+    default: return [];
+  }
+}
+
+/** Blocks in order, with each open process's consecutive blocks gathered into one group. */
+export function groupProcess(blocks: readonly ThreadBlock[], inProcess: ReadonlyMap<string, string>): { turn: string | null; blocks: ThreadBlock[] }[] {
+  const out: { turn: string | null; blocks: ThreadBlock[] }[] = [];
+  for (const b of blocks) {
+    const turn = inProcess.get(b.key) ?? null;
+    const last = out[out.length - 1];
+    if (turn !== null && last?.turn === turn) last.blocks.push(b);
+    else out.push({ turn, blocks: [b] });
+  }
+  return out;
 }
 
 /** "42s", "3m 05s", "1h 12m": how long a turn took. */
@@ -225,6 +277,11 @@ export interface ThreadProps {
   sessionTitle?(id: string): string | null;
   /** Opens that session's chat (a chip). */
   onOpenSession?(id: string): void;
+  /** Drawn right under a folded turn's final answer (or its summary line), by the turn's key: the
+      place for what the turn made (an artifacts strip) to sit beside its answer. */
+  answerAside?(turnKey: string): ReactNode;
+  /** False: never fold finished turns, whatever Settings says. */
+  cleanAnswers?: boolean;
 }
 
 export function Thread(p: ThreadProps) {
@@ -303,13 +360,54 @@ export function Thread(p: ThreadProps) {
   };
 
   const providerName = p.acp?.name ?? (p.provider === 'codex' ? 'Codex' : 'Claude');
-  const blocks = threadBlocks(p.items, p.now);
+  // Clean answers (Settings → Agents, on unless turned off): finished turns fold their process.
+  const clean = (useSettings()?.cleanAnswers ?? true) && p.cleanAnswers !== false;
+  const [, setOpenTick] = useState(0);
+  // The turn whose process is opening (it unfolds) or closing (it folds away, then unmounts).
+  const [moving, setMoving] = useState<{ key: string; closing: boolean } | null>(null);
+  const turns = clean ? foldedTurns(p.items, p.resting) : [];
+  const isOpen = (key: string) => processOpen(p.sessionId, key) || (moving?.key === key && moving.closing);
+  const blocks = threadBlocks(p.items, p.now, clean ? { turns, isOpen } : undefined);
+  const toggleProcess = (turn: FoldedTurn, open: boolean) => {
+    if (!open) follow.current = false;
+    const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setProcessOpen(p.sessionId, turn.key, !open);
+    if (open && !quiet) {
+      setMoving({ key: turn.key, closing: true });
+      setTimeout(() => setMoving((m) => (m?.key === turn.key && m.closing ? null : m)), PROCESS_EXIT_MS);
+    } else setMoving(open ? null : { key: turn.key, closing: false });
+    setOpenTick((n) => n + 1);
+  };
+  // Where each folded turn ends in sight: its answer's last item, else its disclosure.
+  const asideAfter = new Map<string, string>();
+  if (p.answerAside) for (const turn of turns) asideAfter.set(turn.answer[turn.answer.length - 1] ?? `process:${turn.key}`, turn.key);
+  const aside = (b: ThreadBlock): ReactNode => {
+    if (!p.answerAside) return null;
+    const key = b.type === 'process' ? asideAfter.get(`process:${b.turn.key}`) : blockIds(b).map((id) => asideAfter.get(id)).find((k) => k !== undefined);
+    return key === undefined ? null : <div key={`aside-${key}`} className="t-answer-aside">{p.answerAside(key)}</div>;
+  };
+  // The blocks an open process holds, by key: drawn together in one body that unfolds.
+  const inProcess = new Map<string, string>();
+  for (const turn of turns) {
+    if (!isOpen(turn.key)) continue;
+    for (const b of blocks) if (blockIds(b).some((id) => turn.hidden.has(id))) inProcess.set(b.key, turn.key);
+  }
   const settled = p.resting ? turnEnding(p.items, p.interruption ?? null, p.now) : null;
   // A pending limit counts down by the second, and the divider turns to "Limit reset" on time.
   const liveNow = useLiveNow(p.now, settled?.resetsAt ?? null);
   const ending = settled && liveNow !== p.now ? turnEnding(p.items, p.interruption ?? null, liveNow) : settled;
   const draw = (b: ThreadBlock, insideWork = false): ReactNode => {
     switch (b.type) {
+      case 'process': {
+        const open = b.open && !(moving?.key === b.turn.key && moving.closing);
+        return <div key={b.key} className="t-process" data-turn={b.turn.key}>
+          <button type="button" className="t-activity t-process-toggle" aria-expanded={open} onClick={() => toggleProcess(b.turn, open)}>
+            <Chevron open={open} />
+            <span>Process · {b.turn.steps} {b.turn.steps === 1 ? 'step' : 'steps'}{b.turn.tookMs !== null && ` · ${tookLabel(b.turn.tookMs)}`}</span>
+          </button>
+          {b.turn.summary !== null && !open && <p className="t-process-summary">{b.turn.summary}</p>}
+        </div>;
+      }
       case 'work': {
         const ids = b.blocks.flatMap(block => block.type === 'tools' ? block.items.map(t => t.id) : [block.key]);
         const expanded = ids.some(id => expandedTools.has(id));
@@ -374,7 +472,11 @@ export function Thread(p: ThreadProps) {
     <div ref={scroller} className="thread" onScroll={onScroll} aria-label="Conversation" role="log">
       <div ref={column} className="thread-col">
         {p.hasOlder && <button type="button" className="t-older" onClick={loadOlder}>Earlier messages</button>}
-        {blocks.length === 0 ? <div className="t-empty">{p.emptyNote ?? 'No messages yet.'}</div> : blocks.map(block => draw(block))}
+        {blocks.length === 0 ? <div className="t-empty">{p.emptyNote ?? 'No messages yet.'}</div> : groupProcess(blocks, inProcess).map((g) => g.turn === null ? [draw(g.blocks[0]!), aside(g.blocks[0]!)] : (
+          <div key={`body-${g.blocks[0]!.key}`} className={`t-process-body${moving?.key === g.turn ? (moving.closing ? ' is-closing' : ' is-opening') : ''}`}>
+            {g.blocks.map(block => draw(block))}
+          </div>
+        ))}
         {ending && (ending.kind === 'done' ? <>
           {/* The same state as the card: "To look at" (purple) while what the turn made waits to
               be seen, with exactly what that is under it; else Done. */}

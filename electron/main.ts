@@ -26,6 +26,7 @@ import { findProgram } from '../server/engines/acp/which.ts';
 import { ACP_PREFIX, ACP_PRESETS, acpCardId, isAcpCardId, showsInNewSession, type AcpAgentConfig, type AcpAgentView } from '../shared/acp.ts';
 import { SessionsFile } from '../server/sessionsFile.ts';
 import { SettingsFile } from '../server/settingsFile.ts';
+import { activeRules } from '../shared/communicationRules.ts';
 import { applyDefaults } from '../shared/settings.ts';
 import { allowedProfiles, catalogProfiles, chooseProfile, profileId, restrictOptions } from '../shared/modelPolicy.ts';
 import type { AppSettings, NewSessionRequest } from '../shared/bridge.ts';
@@ -1028,6 +1029,10 @@ function accountsChanged(): void {
   if (win !== null && !win.isDestroyed()) win.webContents.send(CHANNELS.onAccountsChanged);
 }
 
+/** The owner's communication rules in force now (Settings → Agents), read by each engine whenever
+    it starts or resumes a session, so an edit reaches the next one. */
+const communicationRules = (): string | null => activeRules(settingsFile?.get().communicationRules);
+
 /** What Settings shows of ACP agents: each one's program on this Mac, or null (not installed). */
 async function acpViews<T extends AcpAgentConfig>(agents: readonly T[]): Promise<(T & AcpAgentView)[]> {
   return Promise.all(agents.map(async (a) => ({ ...a, path: await findProgram(a.command, acpPath), install: ACP_PRESETS.find((p) => p.command === a.command)?.install ?? null })));
@@ -1038,6 +1043,7 @@ async function acpViews<T extends AcpAgentConfig>(agents: readonly T[]): Promise
 async function createAcpEngine(env: Record<string, string>, recordsFile: string | null): Promise<AcpEngine> {
   return new AcpEngine({
     agents: () => settingsFile?.get().acpAgents ?? [],
+    rules: communicationRules,
     resolve: (a) => findProgram(a.command, env.PATH ?? acpPath),
     env,
     records: await AcpRecords.load(recordsFile),
@@ -1109,12 +1115,14 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
       projectFor: id => projectFor(id),
       agentKey: { cwd: agentDirectory(agentCwd, 'claude-api'), read: () => readAgentKey('claude') },
       extras: agentExtras({ cwd: agentCwd, api: canvasApi, voiceGate: (tool, args) => voice.voiceGate(tool, args), toolRan: (name, args, r) => agui.hub.toolRan(name, args, !r.isError, r.text) }),
+      rules: communicationRules,
     }),
     codex: new CodexEngine({
       agent: { projectFor: id => projectFor(CODEX_PREFIX + id), cwd: agentDirectory(agentCwd, 'codex-api'), api: canvasApi, auth: keyLookup('codex') },
       codexPath: installedCodexPaths(facts.codex)[0] ?? null, resolveCodexPath, env,
       onAccountChanged: () => { accountsChanged(); void running?.refreshCodexLimit?.(); },
       elsewhere: (id) => running?.owner(CODEX_PREFIX + id) === 'elsewhere',
+      rules: communicationRules,
     }),
   };
 }

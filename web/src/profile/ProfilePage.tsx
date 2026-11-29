@@ -16,6 +16,7 @@ import { errorText } from '../preview/BrowserTab.tsx';
 import { Picker } from '../chat/Composer.tsx';
 import { avatarInitial, barPercent, planLabel, usageLine } from './format.ts';
 import { AcpSettings } from './AcpSettings.tsx';
+import { ChatSettings } from './ChatSettings.tsx';
 import { AgentSettings } from './AgentSettings.tsx';
 import { VoiceSettings } from './VoiceSettings.tsx';
 import { ModelSettings } from './ModelSettings.tsx';
@@ -344,6 +345,7 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
                 </div>
               </>)}
               {section === 'agents' && (<>
+                <ChatSettings />
                 <AgentSettings />
                 <AcpSettings />
               </>)}
