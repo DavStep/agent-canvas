@@ -35,6 +35,18 @@ describe('applyUpdate', () => {
     expect(applyUpdate(s, { op: 'append', id: 'nope', field: 'text', chunk: 'y' })).toEqual(s);
   });
 
+  it('matches async answers across history pages and leaves other questions pending', () => {
+    const question: ChatItem = { kind: 'question', id: 'ask', at: 1, replyAsMessage: true, status: 'pending', answers: null,
+      questions: ['first', 'second'].map(id => ({ id, text: 'Which?', header: '', options: [], allowOther: true, multiSelect: false })) };
+    const reply: ChatItem = { kind: 'user', id: 'reply', at: 3, text: 'Later', images: [], questionAnswers: { second: 'Later' } };
+    const history = applyUpdate(state([reply]), { op: 'older', items: [question], hasOlder: false });
+    expect(history.items[0]).toMatchObject({ status: 'pending', answers: { second: 'Later' } });
+    const chatting = applyUpdate(history, { op: 'upsert', item: { kind: 'user', id: 'aside', text: 'Go on', at: 4, images: [] } });
+    expect(chatting.items[0]).toBe(history.items[0]);
+    const answered = applyUpdate(chatting, { op: 'upsert', item: { ...reply, id: 'another', questionAnswers: { first: 'Now' } } });
+    expect(answered.items[0]).toMatchObject({ status: 'answered', answers: { first: 'Now', second: 'Later' } });
+  });
+
   it('older prepends and sets hasOlder', () => {
     const s = applyUpdate({ ...state([assistant('c', '3')]), hasOlder: true }, {
       op: 'older', items: [assistant('a', '1'), assistant('b', '2')], hasOlder: false,
