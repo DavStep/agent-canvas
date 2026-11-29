@@ -7,18 +7,19 @@ import pkg from '../../../package.json' with { type: 'json' };
 import type { ApprovalAnswer, ChatItem, ChatState, ChatUpdate } from '../../../shared/chat.ts';
 import { applyUpdate } from '../chatLog.ts';
 import type { CodexCanvasAgent } from '../../agent/codex.ts';
-import { CodexEngine } from './engine.ts';
+import { CodexEngine, withRulesParams } from './engine.ts';
+import { activeRules, DEFAULT_COMMUNICATION_RULES, rulesBlock } from '../../../shared/communicationRules.ts';
 import { FakeAppServer, RpcFailure, THREAD_ID as T, type Msg } from './fakeAppServer.ts';
 
 const NOW = 1795000300000;
 
-function setup(configure: (fake: FakeAppServer) => void = () => {}, pollMs = 60_000, handshakeMs?: number, agent?: CodexCanvasAgent) {
+function setup(configure: (fake: FakeAppServer) => void = () => {}, pollMs = 60_000, handshakeMs?: number, agent?: CodexCanvasAgent, rules?: () => string | null) {
   const fake = new FakeAppServer();
   configure(fake);
   // The store's view of who writes a thread: here, the threads the fake says another process holds.
   const engine = new CodexEngine({
     agent, codexPath: '/fake/bin/codex', spawn: fake.spawn, now: () => NOW, pollMs, elsewhere: (id) => fake.lockedElsewhere.has(id),
-    ...(handshakeMs ? { handshakeMs } : {}),
+    ...(handshakeMs ? { handshakeMs } : {}), ...(rules ? { rules } : {}),
   });
   const updates: ChatUpdate[] = [];
   let state: ChatState | null = null;
@@ -174,6 +175,37 @@ describe('CodexEngine', () => {
     await engine.setModel(T, 'demo-mini');
     await engine.setMode(T, 'auto');
     expect(fake.requests('thread/resume')).toEqual([]);
+  });
+
+  it('communication rules: developer instructions on thread/start and thread/resume, read fresh, none when off', async () => {
+    let rules: string | null = activeRules({ on: true, text: null });
+    const { fake, engine } = setup(() => {}, 60_000, undefined, undefined, () => rules);
+    try {
+      await engine.start({ provider: 'codex', cwd: '/work/demo', model: null, effort: null, mode: 'read-only', text: 'Hi', images: [] });
+      expect(fake.requests('thread/start')[0].developerInstructions).toBe(rulesBlock(DEFAULT_COMMUNICATION_RULES));
+      // The safety mode's own fields are untouched by the rules.
+      expect(fake.requests('thread/start')[0]).toMatchObject({ approvalPolicy: 'on-request', sandbox: 'read-only' });
+    } finally { await engine.stop(); }
+    // Edited text with shell and TOML-looking characters travels as one JSON string, verbatim, on a resume.
+    rules = activeRules({ on: true, text: 'Be terse.\n$(whoami) `id` "q" [x] = 1' });
+    const resumed = setup(() => {}, 60_000, undefined, undefined, () => rules);
+    try {
+      await resumed.open();
+      await resumed.engine.send(T, 'hi', []);
+      expect(resumed.fake.requests('thread/resume')[0]).toEqual({ threadId: T, excludeTurns: true, developerInstructions: rulesBlock('Be terse.\n$(whoami) `id` "q" [x] = 1') });
+    } finally { await resumed.engine.stop(); }
+    rules = null;
+    const off = setup(() => {}, 60_000, undefined, undefined, () => rules);
+    try {
+      await off.engine.start({ provider: 'codex', cwd: '/work/demo', model: null, effort: null, mode: null, text: 'Hi', images: [] });
+      expect(off.fake.requests('thread/start')[0]).not.toHaveProperty('developerInstructions');
+    } finally { await off.engine.stop(); }
+  });
+
+  it("communication rules follow a project orchestrator's own developer instructions", () => {
+    expect(withRulesParams({ threadId: T, developerInstructions: 'Coordinate this project.' }, 'Be terse.').developerInstructions)
+      .toBe(`Coordinate this project.\n\n${rulesBlock('Be terse.')}`);
+    expect(withRulesParams({ threadId: T }, null)).toEqual({ threadId: T });
   });
 
   it('the first send resumes the thread, then sends; the chat is here from then on', async () => {

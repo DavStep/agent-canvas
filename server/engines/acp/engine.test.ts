@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AcpAgentConfig } from '../../../shared/acp.ts';
 import type { ChatItem, ChatState, ChatUpdate } from '../../../shared/chat.ts';
 import { applyUpdate } from '../chatLog.ts';
-import { AcpEngine, type AcpTurnUsage, type AcpUsage } from './engine.ts';
+import { AcpEngine, acpRulesMeta, type AcpTurnUsage, type AcpUsage } from './engine.ts';
+import { rulesBlock } from '../../../shared/communicationRules.ts';
 import { AcpRecords } from './records.ts';
 
 const STUB = fileURLToPath(new URL('../../../fixtures/acp/fake-agent.mjs', import.meta.url));
@@ -294,5 +295,43 @@ describe('AcpEngine with a stdio ACP agent', () => {
     await e.send(id, 'write b.txt', []);
     await until(() => chat.state().turn === 'idle' && chat.state().items.at(-1)?.kind === 'assistant');
     expect(chat.state().items.at(-1)).toMatchObject({ text: 'Wrote b.txt' });
+  });
+});
+
+describe('communication rules over ACP', () => {
+  it('go in _meta.systemPrompt.append on session/new and session/load, read fresh; nothing when off', async () => {
+    const log = path.join(dir, 'params.jsonl');
+    const records = await AcpRecords.load(null);
+    let rules: string | null = 'Be terse. $(whoami) "q"';
+    const build = () => new AcpEngine({
+      agents: () => [agent({ FAKE_ACP_PARAMS_LOG: log })], resolve: async (a) => a.command, env: { PATH: process.env.PATH ?? '' },
+      records, shell: '/bin/sh', idleMs: 60_000, rules: () => rules,
+    });
+    const read = async () => (await fs.readFile(log, 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as { method: string; params: Record<string, unknown> });
+    engine = build();
+    const id = await engine.start({ provider: 'acp', agent: 'fake', cwd: dir, model: null, effort: null, mode: null, text: 'write a.txt', images: [] });
+    const chat = await watch(engine, id);
+    await until(() => chat.state().turn === 'idle');
+    expect((await read())[0]).toEqual({ method: 'session/new', params: { cwd: dir, mcpServers: [], _meta: { systemPrompt: { append: rulesBlock('Be terse. $(whoami) "q"') } } } });
+    await engine.stop();
+
+    // Edited, then the app again: the reopened session's session/load carries the new text.
+    rules = 'Shorter.';
+    engine = build();
+    await watch(engine, id);
+    const load = (await read()).find((l) => l.method === 'session/load');
+    expect(load?.params._meta).toEqual({ systemPrompt: { append: rulesBlock('Shorter.') } });
+    await engine.stop();
+
+    // Off: nothing extra.
+    rules = null;
+    engine = build();
+    await engine.start({ provider: 'acp', agent: 'fake', cwd: dir, model: null, effort: null, mode: null, text: 'write a.txt', images: [] });
+    expect((await read()).at(-1)).toEqual({ method: 'session/new', params: { cwd: dir, mcpServers: [] } });
+  });
+
+  it('acpRulesMeta: the bounded block, or nothing', () => {
+    expect(acpRulesMeta(null)).toEqual({});
+    expect(acpRulesMeta('x')).toEqual({ _meta: { systemPrompt: { append: rulesBlock('x') } } });
   });
 });

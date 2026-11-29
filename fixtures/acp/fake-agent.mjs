@@ -10,8 +10,9 @@
 //   anything else     thinks, streams "Hello from the fake agent.", reads a file (a tool call),
 //                     asks permission to run `echo fake-ok`, runs it in a client terminal when
 //                     allowed (tool call failed when denied), posts a plan, and ends "Done."
-// FAKE_ACP_NO_LOAD=1 makes it offer no session/load.
-import { existsSync } from 'node:fs';
+// FAKE_ACP_NO_LOAD=1 makes it offer no session/load. FAKE_ACP_PARAMS_LOG=<file> appends the
+// params of each session/new and session/load to that file, one JSON line each.
+import { appendFileSync, existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
 
@@ -106,18 +107,26 @@ async function prompt(sessionId, blocks) {
   return 'end_turn';
 }
 
+const logParams = (method, params) => {
+  if (process.env.FAKE_ACP_PARAMS_LOG) appendFileSync(process.env.FAKE_ACP_PARAMS_LOG, JSON.stringify({ method, params }) + '\n');
+};
+
 const handlers = {
   initialize: () => ({
     protocolVersion: 1,
     agentCapabilities: { loadSession: process.env.FAKE_ACP_NO_LOAD !== '1', promptCapabilities: { image: false } },
     agentInfo: { name: 'fake-agent', version: '1.0.0' }, authMethods: [],
   }),
-  'session/new': ({ cwd }) => {
+  'session/new': (params) => {
+    logParams('session/new', params);
+    const { cwd } = params;
     const sessionId = `fake-${++n}`;
     sessions.set(sessionId, { cwd, history: [], cancel: null, mode: 'ask', model: 'fake-fast' });
     return { sessionId, modes: modes('ask'), configOptions: config('fake-fast') };
   },
-  'session/load': ({ sessionId, cwd }) => {
+  'session/load': (params) => {
+    logParams('session/load', params);
+    const { sessionId, cwd } = params;
     const s = sessions.get(sessionId) ?? { cwd, history: [{ role: 'user', text: 'An earlier question' }, { role: 'agent', text: 'An earlier answer' }], cancel: null, mode: 'ask', model: 'fake-fast' };
     sessions.set(sessionId, s);
     for (const h of s.history) {
