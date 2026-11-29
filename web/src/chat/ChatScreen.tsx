@@ -28,6 +28,7 @@ import { resumeCommand } from '../resume.ts';
 import { Composer } from './Composer.tsx';
 import { alongsideText, hostMeta, moveHereTip, readOnlyPlaceholder, readOnlyText, showLabel, terminalNote } from './host.ts';
 import { PanelEdge } from './PanelEdge.tsx';
+import { maxPanelWidth } from './panelWidth.ts';
 import { usePanelWidths } from './panelWidths.ts';
 import { Rail } from './Rail.tsx';
 import { ResizeHandle } from './ResizeHandle.tsx';
@@ -107,8 +108,6 @@ function HeaderActions({ session, menu }: { session: SessionView; menu?: boolean
 }
 
 export type ChatMode = 'panel' | 'full';
-/** The canvas a docked panel always leaves beside it (chat.css: 100vw - 396px). */
-export const PANEL_SPARE = 396;
 
 /** A window with a pane at its side: the preview that opens beside the chat. */
 const PreviewIcon = () => (
@@ -288,7 +287,7 @@ export function ChatScreen({
   // The agent's ⤢ widens its panel as far as the window lets it, and narrows it back.
   const callApi = useCallApi();
   const call = useCallState();
-  const widest = typeof window === 'undefined' ? 0 : window.innerWidth - PANEL_SPARE;
+  const widest = typeof window === 'undefined' ? 0 : maxPanelWidth(window.innerWidth);
   const wide = panelWidth !== null && panelWidth >= widest - 2;
   const widen = { label: wide ? 'Narrow the panel' : 'Widen the panel', pressed: wide, collapse: wide, run: () => onPanelResize(wide ? null : widest, true) };
 

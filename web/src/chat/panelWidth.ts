@@ -4,16 +4,21 @@
 export const PANEL_MIN = 380;
 /** The canvas beside the panel never gets narrower than this. */
 export const CANVAS_MIN = 320;
-/** The 52px navigation rail, canvas gutters and the panel’s outside margin. */
-export const GUTTERS = 76;
 export const PANEL_DEFAULT_CSS = '390px';
 export const PANEL_WIDTH_KEY = 'agent-canvas:panel-width';
 /** One arrow key press on the panel's edge. */
 export const PANEL_STEP = 16;
 
+/** Same space as --panel-spare: canvas, navigation rail, and three 8px gutters. */
+export function maxPanelWidth(viewport: number): number {
+  const buttonSpace = typeof document === 'undefined' ? '' : document.documentElement.style.getPropertyValue('--window-button-space');
+  const rail = Math.max(52, parseFloat(buttonSpace) || 0);
+  return Math.max(PANEL_MIN, Math.floor(viewport - CANVAS_MIN - rail - 24));
+}
+
 /** A width the panel can take in a window `viewport` px wide; the panel's minimum wins when both cannot fit. */
 export function clampPanelWidth(w: number, viewport: number): number {
-  return Math.round(Math.max(PANEL_MIN, Math.min(w, viewport - CANVAS_MIN - GUTTERS)));
+  return Math.round(Math.max(PANEL_MIN, Math.min(w, maxPanelWidth(viewport))));
 }
 
 /** A remembered width, or null when there is none or it is not one. */

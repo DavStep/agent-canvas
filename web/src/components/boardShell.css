@@ -1,4 +1,6 @@
-.app { --nav-width: 52px; --sessions-width: 226px; }
+/* The Mac window buttons and rail icons share one column, even when the page zooms. */
+.app { --nav-width: max(52px, var(--window-button-space, 0px)); --sessions-width: 226px;
+  --panel-spare: calc(320px + var(--nav-width) + 24px); }
 .board-shell { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; display: flex; position: relative;
   container: board-shell / inline-size; background: var(--background); }
 .board-shell > .canvas-area { flex: 1; margin: 0 8px 8px calc(var(--nav-width) + 8px); }
@@ -14,7 +16,7 @@
   overflow: clip; overflow-clip-margin: 100vmax;
   clip-path: inset(0 calc(-1 * var(--paint-right)) -8px calc(-1 * var(--paint-left)));
 }
-.app[data-glass-zones].has-panel .workspace { --paint-right: calc(clamp(380px, var(--panel-w), 100vw - 396px) + 16px); }
+.app[data-glass-zones].has-panel .workspace { --paint-right: calc(clamp(380px, var(--panel-w), 100vw - var(--panel-spare)) + 16px); }
 .app[data-glass-zones] .canvas-area:has(> :is(.explorer, .pv-left)) .workspace { --paint-left: 0px; }
 .app[data-glass-zones] .canvas-area:has(> .pv-right) .workspace { --paint-right: 0px; }
 /* Extend the same moving grid with its origin pinned to the workspace. */
@@ -25,32 +27,25 @@
   background-size: inherit; background-position: var(--paint-left) 0; }
 /* Reserve the native controls and a window drag target only over the navigation. */
 .board-window-drag { display: none; }
-.desktop .board-navigation { --nav-top: 44px; --controls-width: var(--window-button-space, 88px); }
+.desktop .board-navigation { --nav-top: 44px; }
 .desktop .board-window-drag { display: block; position: absolute; inset: 0 auto auto 0; height: var(--nav-top); z-index: 2; pointer-events: auto;
-  width: var(--cap-edge); -webkit-app-region: drag; }
+  width: 100%; -webkit-app-region: drag; }
 .desktop .board-navigation + .canvas-area > :is(.explorer, .pv-left) { margin-top: 44px; }
 .navrail { flex: 0 0 var(--nav-width); display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 7px 0 10px;
   position: relative; z-index: 1; }
-.board-navigation { --sessions-open: 1; --nav-top: 0px; --controls-width: 0px; --corner: var(--radius-card);
+.board-navigation { --sessions-open: 1; --nav-top: 0px; --corner: var(--radius-card);
   --pane-edge: calc(var(--nav-width) + var(--sessions-open) * var(--sessions-width));
-  --cap-edge: max(var(--pane-edge), var(--controls-width));
   anchor-name: --board-navigation; position: absolute; z-index: 3; inset: 0 auto 0 0;
   width: var(--pane-edge); padding-top: var(--nav-top);
   display: flex; pointer-events: none; }
 .board-navigation > .navrail { pointer-events: auto; }
 .board-shell[data-sidebar="closed"] .board-navigation { --sessions-open: 0; }
-/* One continuous pane behind the rail, Sessions and the native window buttons.
-   The cap curls back into the rail only where the traffic lights overhang it. */
+/* The drawer carries the same inside corner along its straight edge as it slides. */
 .board-navigation::before { content: ''; position: absolute; z-index: -1; pointer-events: none;
-  inset: 0 auto 0 0; width: calc(max(var(--nav-width) + var(--sessions-width), var(--controls-width)) + var(--corner));
-  --bend: min(var(--corner), (var(--cap-edge) - var(--pane-edge)) / 2);
+  inset: 0 auto 0 0; width: calc(var(--nav-width) + var(--sessions-width) + var(--corner));
   background: var(--shell-surface);
-  clip-path: shape(from 0 0, hline to calc(var(--cap-edge) + var(--corner)),
+  clip-path: shape(from 0 0, hline to calc(var(--pane-edge) + var(--corner)),
     arc by calc(-1 * var(--corner)) var(--corner) of var(--corner) ccw,
-    vline to calc(max(var(--nav-top), var(--corner)) - var(--bend)),
-    arc by calc(-1 * var(--bend)) var(--bend) of var(--bend) cw,
-    hline to calc(var(--pane-edge) + var(--bend)),
-    arc by calc(-1 * var(--bend)) var(--bend) of var(--bend) ccw,
     vline to calc(100% - 5px), arc by 5px 5px of 5px ccw, hline to 0, close); }
 @media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
   .board-navigation::before { background: var(--board-pane); backdrop-filter: var(--board-blur); }
@@ -80,7 +75,7 @@
 .usage-ring svg { width: 33px; height: 33px; fill: none; stroke: #404040; stroke-width: 2.2; }
 .usage-ring .remaining { stroke: #bcbcbc; stroke-linecap: round; }
 .quota-pop img { width: 18px; height: 18px; object-fit: contain; }
-.quota-pop { position: fixed; inset: auto auto 49px 53px; margin: 0; width: 238px; max-height: calc(100vh - 66px); overflow: auto;
+.quota-pop { position: fixed; inset: auto auto 49px calc(var(--nav-width) + 1px); margin: 0; width: 238px; max-height: calc(100vh - 66px); overflow: auto;
   padding: 14px 16px; color: var(--foreground); background: var(--panel); border: 1px solid var(--card-border);
   border-radius: var(--radius-card); box-shadow: var(--lift-shadow); font-size: 12px; }
 .quota-pop h2, .quota-pop h3 { font-size: 13px; font-weight: 600; }
