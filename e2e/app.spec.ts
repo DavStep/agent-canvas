@@ -939,6 +939,8 @@ test('a long command run stays compact and opens to the failed command output', 
     const page = await app.firstWindow();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
     await page.evaluate(() => localStorage.setItem('agent-canvas:panel-width', '380'));
+    // The turn's own grouping, as it shows with clean answers off (e2e/cleanAnswers.spec.ts covers on).
+    await page.evaluate(() => window.canvas!.setSettings({ cleanAnswers: false }));
     await page.reload();
     await page.locator('[data-card-id="demo-codex"]').click();
     const thread = page.locator('.thread');
