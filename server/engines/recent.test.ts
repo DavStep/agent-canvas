@@ -50,13 +50,17 @@ describe('recentClaude', () => {
     try {
       expect((await index.read(true))[0]?.id).toBe('new');
       const stat = vi.spyOn(fs, 'stat');
-      await index.read(true);
-      expect(stat).not.toHaveBeenCalled();
       await fs.appendFile(older, line({ type: 'custom-title', customTitle: 'Resumed' }) + '\n');
       await vi.waitFor(async () => expect((await index.read(true))[0]?.name).toBe('Resumed'));
-      expect(stat.mock.calls.every(([file]) => file === older)).toBe(true);
       await fs.unlink(older);
       await vi.waitFor(async () => expect((await index.read(true))[0]?.id).toBe('new'));
+      // Native watchers can deliver a batch of pre-watch creates along with the edit.
+      // Once those notifications are consumed, a quiet poll must do no filesystem work.
+      await vi.waitFor(async () => {
+        stat.mockClear();
+        await index.read(true);
+        expect(stat).not.toHaveBeenCalled();
+      });
     } finally { index.close(); }
   });
 
