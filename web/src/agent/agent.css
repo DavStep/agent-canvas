@@ -46,9 +46,9 @@
 @media (forced-colors: none) {
   .agent-btn::before {
     content: ""; position: absolute; left: 50%; top: 50%; pointer-events: none;
-    width: 142px; height: 82px; transform: translate(-50%, -50%) rotate(-25deg);
-    mask-image: radial-gradient(circle 38px, black 65%, transparent 100%),
-      radial-gradient(ellipse 71px 35px at 50% calc(50% + 5px), black 74%, transparent 100%);
+    width: 154px; height: 94px; transform: translate(-50%, -50%) rotate(-25deg);
+    mask-image: radial-gradient(circle 44px, black 25px, transparent 100%),
+      radial-gradient(ellipse 77px 41px at 50% calc(50% + 5px), black 68%, transparent 100%);
     backdrop-filter: blur(11px) brightness(0.46);
   }
 }
