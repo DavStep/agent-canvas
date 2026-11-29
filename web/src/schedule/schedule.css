@@ -1,0 +1,70 @@
+/* Scheduled messages and routines: the cards' clock badge, the "Schedule a message…" dialog, and
+   Settings → Routines. Neutral surfaces and controls; colour only where it says something: an
+   outcome dot (sent, failed) in the semantic state colours. No motion of its own: the dialog
+   enters and leaves as every .ns dialog does (motion.css), the badge never animates. */
+
+/* ── The clock badge on a card, beside its age ─────────────────────────────────────────────── */
+.sch-badge { display: inline-flex; flex: none; align-items: center; gap: 3px; margin-left: auto; color: var(--muted);
+  font: 400 11px/16px var(--font-mono); white-space: nowrap; }
+.sch-badge + .card-age { margin-left: 8px; }
+.sch-badge small { font-size: 10px; opacity: .8; }
+.sch-badge.is-paused { opacity: .6; }
+.sch-icon { width: 12px; height: 12px; }
+
+/* ── The dialog ────────────────────────────────────────────────────────────────────────────── */
+.sd .ns-panel { width: 560px; max-width: calc(100vw - 48px); }
+.sd fieldset { margin: 14px 0 0; padding: 0; border: 0; min-width: 0; }
+.sd legend { padding: 0; margin-bottom: 6px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--nav-ink); }
+.sd .ns-seg-btn input { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
+.sd .ns-seg-btn:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 1px; }
+.sd-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.sd-target > .sd-select { margin-top: 8px; }
+.sd-select, .sd-input { height: 30px; min-width: 0; padding: 0 8px; border: 1px solid var(--card-border); border-radius: var(--radius-control);
+  background: var(--background); color: var(--foreground); font: inherit; font-size: 12px; }
+.sd-target > .sd-select, .sd-row > .sd-select:first-child { flex: 1; width: 100%; }
+.sd-provider { flex: none; width: auto; }
+.sd-time { width: 96px; }
+.sd-minute { width: 64px; margin-left: 6px; }
+.sd-cron { flex: 1; font-family: var(--font-mono); }
+.sd-when > .sd-input { display: block; margin-top: 8px; }
+.sd-select:focus-visible, .sd-input:focus-visible, .sd-chip:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.sd-inline { display: inline-flex; align-items: center; font-size: 12px; color: var(--muted); }
+.sd-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.sd-chip { height: 26px; padding: 0 10px; border: 1px solid var(--card-border); border-radius: 999px; background: transparent;
+  color: var(--foreground); font: inherit; font-size: 12px; cursor: pointer; }
+.sd-chip:hover { background: var(--row-hover); }
+.sd-preview { margin-top: 10px; font-size: 12px; line-height: 18px; color: var(--foreground); }
+.sd-rhythm { font-weight: 500; }
+.sd-zone { color: var(--muted); }
+.sd-bad { color: var(--interrupt-ink, var(--pill-negative-ink)); }
+.sd-name .sd-input { display: block; width: 100%; margin-top: 6px; }
+.sd-optional { font-weight: 400; color: var(--muted); }
+
+/* ── Settings → Routines ───────────────────────────────────────────────────────────────────── */
+.sch-group-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sch-new { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; font-size: 12px; }
+.sch-new .sch-icon { width: 14px; height: 14px; }
+.sch-empty { padding: 16px; }
+.sch-row { padding: 11px 16px; border-top: 1px solid var(--border); }
+.sch-routine .sch-row { padding-top: 0; border-top: 0; }
+.sch-row-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.sch-row .pf-setting-text { min-width: 0; }
+.sch-actions { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 60%; }
+.sch-actions .t-btn { height: 26px; padding: 0 10px; font-size: 12px; }
+.sch-status { display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; font: 400 11px/16px var(--font-mono); color: var(--muted); }
+.sch-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); opacity: .7; }
+.sch-status.is-scheduled .sch-dot { background: var(--foreground); opacity: .55; }
+.sch-status.is-paused .sch-dot, .sch-status.is-done .sch-dot { background: transparent; box-shadow: 0 0 0 1px var(--muted); }
+.sch-row.is-paused .pf-setting-name { color: var(--muted); }
+.sch-history { margin: 8px 0 0; padding: 0; list-style: none; }
+.sch-history-empty { margin: 8px 0 0; }
+.sch-run { display: flex; align-items: baseline; gap: 8px; min-height: 26px; padding: 4px 8px; border-radius: 6px; font-size: 12px; line-height: 16px; }
+.sch-run:hover { background: var(--row-hover); }
+.sch-run .sch-dot { align-self: center; }
+.sch-run.is-sent .sch-dot { background: var(--live); opacity: 1; }
+.sch-run.is-failed .sch-dot { background: var(--interrupt-ink, var(--pill-negative-ink)); opacity: 1; }
+.sch-run.is-skipped .sch-dot, .sch-run.is-cancelled .sch-dot { background: transparent; box-shadow: 0 0 0 1px var(--muted); }
+.sch-run-when { flex: none; min-width: 13ch; font: 400 11px/16px var(--font-mono); color: var(--muted); }
+.sch-run-what { flex: 1; min-width: 0; color: var(--nav-ink); }
+.sch-run-what b { font-weight: 500; color: var(--foreground); }
+.sch-link { flex: none; height: 22px; padding: 0 8px; font-size: 12px; }

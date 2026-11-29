@@ -10,6 +10,7 @@ import { titleOf } from '../briefing.ts';
 import { CardMenu } from './CardMenu.tsx';
 import { Connectors, type ConnectorsHandle } from './Connectors.tsx';
 import { LinkDialog } from './LinkDialog.tsx';
+import { ScheduleDialog } from '../schedule/ScheduleDialog.tsx';
 import { cardWaits, isPlanned, linesOf, plannedName } from './links.ts';
 
 export interface CanvasLinksProps {
@@ -32,6 +33,7 @@ export function CanvasLinks({ board, scale, runs, sessions, onNewSession, onGrou
   const connectors = useRef<ConnectorsHandle>(null);
   useImperativeHandle(ref, () => ({ kick: (ms?: number) => connectors.current?.kick(ms) }), []);
   const [menu, setMenu] = useState<Menu | null>(null);
+  const [scheduling, setScheduling] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const lines = useMemo(() => insideBoard ? [] : linesOf(runs?.filter(r => !r.board)), [runs, insideBoard]);
@@ -134,6 +136,7 @@ export function CanvasLinks({ board, scale, runs, sessions, onNewSession, onGrou
               choose: () => onGroup?.(run, title, menu.id) };
           })}
           onRunAfter={() => setDialog({ to: menu.id, from: [] })}
+          onSchedule={isPlanned(menu.id) ? undefined : () => setScheduling(menu.id)}
           onRemoveWait={() => {
             if (menuWait?.kind === 'message') for (const id of menuWait.runIds ?? []) runOp({ type: 'cancelRun', id }).catch(() => {});
             else if (menuRun) runOp({ type: 'cancelRun', id: menuRun.id }).catch(() => {});
@@ -141,6 +144,10 @@ export function CanvasLinks({ board, scale, runs, sessions, onNewSession, onGrou
           onRetry={() => { if (menuRun) runOp({ type: 'retryRun', id: menuRun.id }).catch(() => {}); }}
           onClose={closeMenu}
         />
+      )}
+      {scheduling && createPortal(
+        <ScheduleDialog target={{ kind: 'session', id: scheduling }} targetName={`“${nameOf(scheduling)}”`} onClose={() => setScheduling(null)} />,
+        document.body,
       )}
       {dialog && createPortal(
         <LinkDialog
