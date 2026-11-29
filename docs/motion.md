@@ -222,7 +222,7 @@ Session chats unfold from the right edge in 320 ms. Its curved leading edge wide
 
 CSS transitions on translation, opacity and a rounded inset reverse from the current frame. Text retains its final dimensions and the board reserves the dock width once. The chat stays mounted and inert for its exit. Reduce Motion makes either action immediate.
 
-The canvas agent opens from its globe. The corner rings keep orbiting at full opacity. Their silhouette and shading stay the same when the ball leaves and when it returns. The ball leaves its rings, travels on an arc into the right dock, and reveals the live chat during its 330 ms flight. The text fades in as the surface grows. Closing gathers the chat and brings the ball back to its rings over 270 ms. The flying planet and the chat globe share the corner planet’s rotation. Toggling mid-flight reverses the movement. Reduce Motion switches directly between the two states.
+The canvas agent opens from its globe. The corner rings keep orbiting at full opacity. The departing ball uncovers the rear arc. The ring dots that were already visible keep their shading. The ball leaves its rings, travels on an arc into the right dock, and reveals the live chat during its 330 ms flight. The text fades in as the surface grows. Closing gathers the chat and brings the ball back to its rings over 270 ms. The flying planet and the chat globe share the corner planet’s rotation. Toggling mid-flight reverses the movement. Reduce Motion switches directly between the two states.
 
 ## Opening a window from a control
 

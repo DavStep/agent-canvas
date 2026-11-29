@@ -2894,7 +2894,7 @@ test('motion: the agent\'s ball leaves its rings and becomes its panel, flies ho
     const ringPixels = () => rings.evaluate((el) => {
       const canvas = el as HTMLCanvasElement;
       const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
-      const pixels = [];
+      const pixels: [number, number][] = [];
       for (let i = 0; i < data.length; i += 4) {
         if (data[i + 2]! > data[i]!) pixels.push([i, Math.round(data[i + 3]! * 6 / 255)]);
       }
@@ -2909,7 +2909,9 @@ test('motion: the agent\'s ball leaves its rings and becomes its panel, flies ho
     expect(await orb.evaluate(seen)).toBe('1');
     await expect(globe).toHaveClass(/\bis-socket\b/);
     expect(await agent.evaluate((el) => el.getAnimations().length)).toBe(0);
-    expect(await ringPixels()).toEqual(originalRing);
+    const uncoveredRing = new Map(await ringPixels());
+    expect(uncoveredRing.size).toBeGreaterThan(originalRing.length);
+    expect(originalRing.every(([pixel, level]) => uncoveredRing.get(pixel) === level)).toBe(true);
     await page.keyboard.press('Meta+j');
     expect(await agent.count()).toBe(0);
     expect(await layer.count()).toBe(0);
