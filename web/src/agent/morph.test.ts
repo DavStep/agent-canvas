@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FLIGHT_MS, flightFrames, frameAt, orbKeyframes, RING_LIFT, RING_WAKE, ringKeyframes, shapeKeyframes, SOCKET_OPACITY, type FlightPlan } from './morph.ts';
+import { FLIGHT_MS, flightFrames, frameAt, orbKeyframes, RING_LIFT, RING_WAKE, ringKeyframes, panelKeyframes, SOCKET_OPACITY, type FlightPlan } from './morph.ts';
 
 // The demo window: the orb in the canvas's bottom-left corner, the panel docked right.
 const plan: FlightPlan = {
@@ -37,7 +37,9 @@ describe('frameAt', () => {
   });
 
   it('without a mark on the panel, the orb fades on the surface instead of travelling to one', () => {
-    const f = frameAt({ ...plan, mark: null }, 1, 1);
+    const plain = { ...plan, mark: null };
+    expect(frameAt(plain, 0.8, 0.75).orb.opacity).toBe(1);
+    const f = frameAt(plain, 1, 1);
     expect(f.orb.opacity).toBe(0);
     near(f.orb.x, centre(plan.panel).x);
   });
@@ -101,27 +103,24 @@ describe('flightFrames', () => {
 
   it('both ways fit the time a morph may take; the trip home is shorter than the way out, including its landing', () => {
     for (const ms of Object.values(FLIGHT_MS)) {
-      expect(ms).toBeGreaterThanOrEqual(350);
-      expect(ms).toBeLessThanOrEqual(500);
+      expect(ms).toBeGreaterThanOrEqual(240);
+      expect(ms).toBeLessThanOrEqual(350);
     }
     expect(FLIGHT_MS.close).toBeLessThan(FLIGHT_MS.open);
   });
 });
 
 describe('keyframes', () => {
-  it('the surface is only transformed: at the button it is the panel scaled down, its corners and border undone by the scale', () => {
-    const [first] = shapeKeyframes(flightFrames('open', plan), plan.panel);
-    expect(first).toEqual({
-      offset: 0,
-      transform: 'translate(24px, 828px) scale(0.086, 0.062)',
-      borderRadius: '280px / 388px',
-      borderWidth: '16.17px 11.67px',
-      opacity: '0',
+  it('carries the real panel from the round globe to its resting layout', () => {
+    const frames = panelKeyframes(flightFrames('open', plan), plan.panel);
+    expect(frames[0]).toEqual({
+      offset: 0, opacity: 0, transform: 'translate(-848px, 712px) scale(0.086, 0.062)',
+      clipPath: 'inset(0 round 280px / 388px)',
     });
-    const last = shapeKeyframes(flightFrames('open', plan), plan.panel).at(-1)!;
-    expect(last.transform).toBe('translate(872px, 116px) scale(1, 1)');
-    expect(last.borderRadius).toBe('14px / 14px');
-    expect(last.borderWidth).toBe('1px 1px');
+    expect(frames.at(-1)).toEqual({
+      offset: 1, opacity: 1, transform: 'translate(0px, 0px) scale(1, 1)',
+      clipPath: 'inset(0 round 14px / 14px)',
+    });
   });
 
   it('the ball is moved by its centre, and drawn out along its way without turning the planet', () => {
