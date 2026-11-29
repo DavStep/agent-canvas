@@ -45,7 +45,7 @@ How Kokoro runs here:
 
 ## Downloading
 
-On first use (a call, a Preview, picking Local neural, or the Download button), the app fetches
+On first use (a call, picking Local neural, or the Download button), the app fetches
 these files into `~/Library/Application Support/Agent canvas/voices/`, about 107 MB in all:
 
 | File | From | Licence | SHA-256 |
@@ -116,9 +116,8 @@ first?" was timed from the page's request to the audio being in hand.
 
 - **Voice engine:** Local neural, Mac system, or OpenAI realtime.
 - **Local voice:** four cards. Pick one, or press **Preview** to hear "Good evening. The canvas
-  is in order…". Preview downloads the voices first when they are not here yet.
-- **Speed** (0.8–1.3×): Kokoro's own `speed` input, or the Mac voice's own rate. Nothing is
-  time-stretched.
+  is in order…". Each preview plays a bundled recording of its Kokoro voice. Its waveform shows the recording’s amplitude and playback position. Calls download the synthesis model when needed.
+- **Speed** (0.8–1.3×): Kokoro's own `speed` input, or the Mac voice's own rate. The bundled previews follow the chosen playback rate.
 - **Volume:** 0–100%.
 - **No pitch or expressiveness slider:** Kokoro has no native control for either, and
   DSP pitch-shifting is not used.

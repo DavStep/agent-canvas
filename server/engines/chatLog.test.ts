@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ChatItem, ChatState } from '../../shared/chat.ts';
-import { applyUpdate, MAX_OUTPUT, TRIMMED } from './chatLog.ts';
+import type { ChatItem, ChatState, ChatUpdate } from '../../shared/chat.ts';
+import { applyEngineUpdate, applyUpdate, MAX_OUTPUT, TRIMMED } from './chatLog.ts';
 
 const state = (items: ChatItem[] = []): ChatState => ({
   sessionId: 's1', provider: 'claude', owner: 'here', title: 'T', cwd: '/w',
@@ -121,4 +121,27 @@ describe('applyUpdate', () => {
     expect(s.turn).toBe('running');
     expect(s.items).toEqual(items);
   });
+});
+
+it('sends bounded tool updates that reproduce engine state at a subscriber', () => {
+  let replica = state();
+  const events: ChatUpdate[] = [];
+  const chat = { state: state(), emit(u: ChatUpdate) {
+    events.push(u);
+    replica = applyUpdate(replica, u);
+  } };
+  const huge = 'y'.repeat(4 * MAX_OUTPUT);
+  const changes: ChatUpdate[] = [
+    { op: 'reset', state: state([tool('a', huge)]) },
+    { op: 'upsert', item: tool('b', huge) },
+    { op: 'append', id: 'b', field: 'output', chunk: huge },
+    { op: 'append', id: 'b', field: 'output', chunk: 'short delta' },
+    { op: 'older', items: [tool('c', huge)], hasOlder: false },
+  ];
+  for (const update of changes) {
+    applyEngineUpdate(chat, update);
+    expect(replica).toEqual(chat.state);
+    expect(JSON.stringify(events.at(-1)).length).toBeLessThan(MAX_OUTPUT + 1024);
+  }
+  expect(events[3]).toBe(changes[3]);
 });

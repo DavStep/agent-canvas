@@ -1,7 +1,7 @@
 // CodexEngine: Codex chats driven through the one `codex app-server`. Each open thread keeps its
 // ChatState (changed only through applyUpdate), the server requests waiting on the owner, and
 // the running turn. Session ids are Codex thread ids. The engine never archives a thread.
-import { randomUUID } from 'node:crypto';
+import { hash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,7 @@ import type {
 } from '../../../shared/chat.ts';
 import type { SessionInterruption } from '../../../shared/types.ts';
 import { codexFailure } from '../../interruptions.ts';
-import { applyUpdate } from '../chatLog.ts';
+import { applyEngineUpdate, capChatItem } from '../chatLog.ts';
 import type { ProjectProfile } from '../../agent/project.ts';
 import type { BusySession, Engine, StartOptions } from '../engine.ts';
 import { callCanvasTool, codexAgentOptions, type CodexCanvasAgent } from '../../agent/codex.ts';
@@ -124,7 +124,7 @@ interface ThreadRun {
   /** The thinking level picked when the chat started here: sent with each turn/start (null: the model's own). */
   effort?: string | null;
   poll: NodeJS.Timeout | null;
-  /** Raw item JSON last seen by a read-only chat, by item id. */
+  /** Fixed-size fingerprints of the saved items a read-only chat has seen. */
   seen: Map<string, string>;
 }
 
@@ -233,6 +233,8 @@ async function inlineImages(items: ChatItem[]): Promise<ChatItem[]> {
   return out;
 }
 
+const historyFingerprint = (item: ChatItem): string => hash('sha256', JSON.stringify(item), 'base64');
+
 export class CodexEngine implements Engine {
   readonly provider = 'codex' as const;
   readonly interruptions = new Map<string, SessionInterruption>();
@@ -295,11 +297,25 @@ export class CodexEngine implements Engine {
     const models = await this.loadModels(rpc);
     // Viewing never takes the thread's writer lock (the Codex app could not open it meanwhile, nor
     // for a minute after): it is read here, and resumed only by the first thing that writes.
-    const run = await this.openReadOnly(sessionId, rpc, models, this.elsewhere(sessionId) ? 'elsewhere' : 'nobody');
-    const page = await this.takePage(run);
-    run.state = { ...run.state, items: [...page, ...run.state.items], hasOlder: run.older.length > 0 || run.more };
-    run.emit = emit;
-    return run.state;
+    const { thread } = await rpc.request<ThreadReadResponse>('thread/read', { threadId: sessionId, includeTurns: false });
+    const owner = this.elsewhere(sessionId) ? 'elsewhere' : 'nobody';
+    const run = this.track(thread, null, { owner, cwd: thread.cwd, models, model: this.pickModel(thread.model, models), mode: 'auto' });
+    run.lastUpdatedAt = thread.updatedAt;
+    run.lastStatus = thread.status.type;
+    run.more = true;
+    try {
+      await this.readInitialHistory(run, rpc);
+      await this.syncBrowserCapture(run, rpc);
+      const page = await this.takePage(run);
+      if (this.threads.get(run.id) !== run) throw new Error('This Codex chat closed while opening');
+      run.state = { ...run.state, items: [...page, ...run.state.items], hasOlder: run.older.length > 0 || run.more };
+      run.emit = emit;
+      if (run.state.owner === 'elsewhere') this.startPoll(run, rpc);
+      return run.state;
+    } catch (err) {
+      if (this.threads.get(run.id) === run && !run.rpc) this.forget(run);
+      throw err;
+    }
   }
 
   close(sessionId: string): void {
@@ -858,33 +874,22 @@ export class CodexEngine implements Engine {
     this.apply(run, { op: 'meta', patch: { browserCapture: latest ? { id: latest.id, src: latest.src } : null } });
   }
 
-  /** History items, remembering each raw item so a read-only chat can spot changes later. */
+  /** Cap history before it reaches the page or the buffer of older turns. */
   private remember(run: ThreadRun, turns: Turn[]): ChatItem[] {
-    const items = codexItems(turns);
+    const items = codexItems(turns).map(capChatItem);
     // A chat not held here may be followed later (it can turn up elsewhere while it is open).
-    if (run.state.owner !== 'here') for (const item of items) run.seen.set(item.id, JSON.stringify(item));
+    if (run.state.owner !== 'here') for (const item of items) run.seen.set(item.id, historyFingerprint(item));
     return items;
   }
 
-  /** A thread opened without taking it: metadata first (an elsewhere poll's baseline), then a
-      bounded page of turns. Only if the server will not list turns of a thread it does not hold,
-      the whole thread once. Followed (re-read every pollMs) only while another process writes it.
-      Neither thread/read nor thread/turns/list carries its sandbox or approval policy, so the
-      mode shows Auto, and that shown mode is binding: the first turn sends its preset, and the
-      lazy resume does not replace it with the thread's own sandbox. */
-  private async openReadOnly(sessionId: string, rpc: RpcClient, models: ModelOption[], owner: 'elsewhere' | 'nobody'): Promise<ThreadRun> {
-    const { thread } = await rpc.request<ThreadReadResponse>('thread/read', { threadId: sessionId, includeTurns: false });
-    const run = this.track(thread, null, { owner, cwd: thread.cwd, models, model: this.pickModel(thread.model, models), mode: 'auto' });
-    // Auto stands in until the resume says the thread's own sandbox, which then shows and runs
-    // (Full access stays Full access). A pick, or main's restore of a saved one, binds instead.
-    run.lastUpdatedAt = thread.updatedAt;
-    run.lastStatus = thread.status.type;
-    run.more = true;
+  /** Read a bounded page first. Some servers only support reading the whole thread when
+      another process holds it. Neither response carries the thread's sandbox or approval policy. */
+  private async readInitialHistory(run: ThreadRun, rpc: RpcClient): Promise<void> {
     let newest: Turn['status'] | null;
     try {
       newest = await this.readTurns(run, rpc, PAGE);
     } catch {
-      const whole = await rpc.request<ThreadReadResponse>('thread/read', { threadId: sessionId, includeTurns: true });
+      const whole = await rpc.request<ThreadReadResponse>('thread/read', { threadId: run.id, includeTurns: true });
       run.reads = 'whole';
       run.more = false;
       run.cursor = null;
@@ -892,9 +897,6 @@ export class CodexEngine implements Engine {
       newest = whole.thread.turns.at(-1)?.status ?? null;
     }
     run.state = { ...run.state, turn: newest === 'inProgress' ? 'running' : 'idle' };
-    await this.syncBrowserCapture(run, rpc);
-    if (owner === 'elsewhere') this.startPoll(run, rpc);
-    return run;
   }
 
   /** A chat another process writes is re-read every pollMs while it is open here. */
@@ -936,10 +938,10 @@ export class CodexEngine implements Engine {
     }
     if (!run.poll || run.state.owner !== 'elsewhere') return;
     const hidden = new Set(run.older.map((i) => i.id));
-    const changed = codexItems(turns).filter((item) => {
-      const json = JSON.stringify(item);
-      if (hidden.has(item.id) || run.seen.get(item.id) === json) return false;
-      run.seen.set(item.id, json);
+    const changed = codexItems(turns).filter(item => !hidden.has(item.id)).map(capChatItem).filter(item => {
+      const fingerprint = historyFingerprint(item);
+      if (run.seen.get(item.id) === fingerprint) return false;
+      run.seen.set(item.id, fingerprint);
       return true;
     });
     await this.syncBrowserCapture(run, rpc);
@@ -1144,8 +1146,7 @@ export class CodexEngine implements Engine {
 
   private apply(run: ThreadRun, u: ChatUpdate): void {
     if (u.op === 'meta' && u.patch.turn === 'running') this.interruptions.delete(run.id);
-    run.state = applyUpdate(run.state, u);
-    run.emit?.(u);
+    applyEngineUpdate(run, u);
   }
 
   /** Changes fields of one item (optionally only while its status is `onlyFrom`). */

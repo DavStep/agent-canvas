@@ -13,7 +13,7 @@ import type { NewSessionRequest, ProviderOptions } from '../../../shared/bridge.
 import type { ApprovalAnswer, ChatItem, ChatState, ChatUpdate, ImageRef, ModelOption, ModeOption } from '../../../shared/chat.ts';
 import type { SessionInterruption, SessionView } from '../../../shared/types.ts';
 import { folderOf } from '../../activity.ts';
-import { applyUpdate } from '../chatLog.ts';
+import { applyEngineUpdate } from '../chatLog.ts';
 import type { BusySession, ChatEngine, StartOptions } from '../engine.ts';
 import { AcpConnection, type ClientHandlers, type SpawnLike } from './connection.ts';
 import { approvalItem, modelsOf, modesOf, recentSteps, stopNotice, UpdateMapper, type Choices } from './map.ts';
@@ -83,6 +83,11 @@ interface Pending {
   resolve(answer: acp.RequestPermissionResponse | boolean): void;
 }
 
+interface PendingStarts {
+  count: number;
+  updates: Map<string, acp.SessionUpdate[]>;
+}
+
 interface Queued { itemId: string; text: string; images: ImageRef[] }
 
 interface Run {
@@ -132,7 +137,8 @@ export class AcpEngine implements ChatEngine {
   /** The modes and models each agent offered last, for New session's pickers. */
   private readonly offered = new Map<string, { modes: ModeOption[]; mode: string; models: ModelOption[]; model: string | null }>();
   /** Updates for a session not registered yet (sent before session/new answered). */
-  private readonly early = new Map<string, acp.SessionUpdate[]>();
+  private readonly starts = new WeakMap<AcpConnection, PendingStarts>();
+  private readonly idleStops = new WeakSet<AcpConnection>();
   private readonly terminals: Terminals;
   private readonly now: () => number;
   private seq = 0;
@@ -152,7 +158,7 @@ export class AcpEngine implements ChatEngine {
       const waiting = run ? [...run.pending.values()].length > 0 : false;
       const working = run?.turn === true;
       const items = run?.state.items ?? [];
-      const lastTool = [...items].reverse().find((i) => i.kind === 'tool');
+      const lastTool = working ? items.findLast(i => i.kind === 'tool') : undefined;
       const modelLabel = run?.state.models.find((m) => m.id === run.state.model)?.label ?? run?.state.model ?? r.model;
       return {
         id: acpCardId(r.id), provider: 'acp', acp: badgeOf(r, agents.get(r.agent)), hostId: null,
@@ -187,6 +193,7 @@ export class AcpEngine implements ChatEngine {
     const run = this.runs.get(id);
     if (!run) return;
     run.emit = null;
+    if (!run.conn) this.pruneUnlisted();
     this.scheduleIdle(run.record.agent);
   }
 
@@ -281,16 +288,8 @@ export class AcpEngine implements ChatEngine {
     // starts nothing new. Its past sessions still open and continue.
     if (!showsInNewSession(agent)) throw new Error(`${agent.name} is hidden from New session. Turn on "Show in New session" for it in Settings › ACP agents.`);
     const conn = await this.connect(agent, req.cwd);
-    const res = await conn.request('session/new', { cwd: req.cwd, mcpServers: [] });
-    const at = this.now();
-    const record: AcpRecord = {
-      id: randomUUID(), agent: agent.id, agentName: agent.name, icon: agent.icon, sessionId: res.sessionId, cwd: req.cwd,
-      title: options.title ?? promptLine(req.text).trim().split('\n')[0]!.slice(0, 120), startedAt: at, updatedAt: at,
-      lastPrompt: null, lastAnswer: null, model: null, mode: null,
-    };
-    await this.opts.records.put(record);
-    const run = this.track(record, conn);
-    this.setUp(run, res.modes, res.configOptions);
+    const run = await this.newRun(conn, agent, req, options);
+    const record = run.record;
     if (req.mode && req.mode !== run.state.mode && run.state.modes.some((m) => m.id === req.mode)) await this.setMode(record.id, req.mode).catch(() => {});
     if (req.model && req.model !== run.state.model && run.modelConfigId) await this.setModel(record.id, req.model).catch(() => {});
     this.remember(run);
@@ -329,6 +328,44 @@ export class AcpEngine implements ChatEngine {
 
   // ── Sessions ──────────────────────────────────────────────────────────────────────────
 
+  /** A provider can send updates before session/new returns the id. Buffer those updates
+      only for this connection and only until all its pending starts have registered. */
+  private async newRun(conn: AcpConnection, agent: AcpAgentConfig, req: NewSessionRequest, options: StartOptions): Promise<Run> {
+    const starts = this.starts.get(conn)!;
+    starts.count++;
+    try {
+      const res = await conn.request('session/new', { cwd: req.cwd, mcpServers: [] });
+      const at = this.now();
+      const record: AcpRecord = {
+        id: randomUUID(), agent: agent.id, agentName: agent.name, icon: agent.icon, sessionId: res.sessionId, cwd: req.cwd,
+        title: options.title ?? structuredClone(promptLine(req.text).trim().split('\n')[0]!.slice(0, 120)), startedAt: at, updatedAt: at,
+        lastPrompt: null, lastAnswer: null, model: null, mode: null,
+      };
+      await this.opts.records.put(record);
+      this.pruneUnlisted();
+      const run = this.track(record, conn);
+      this.setUp(run, res.modes, res.configOptions);
+      return run;
+    } catch (err) {
+      this.scheduleIdle(agent.id);
+      throw err;
+    } finally {
+      if (--starts.count === 0) starts.updates.clear();
+    }
+  }
+
+  /** The records file caps its card list. Drop retired sessions once neither the list nor
+      a process or subscriber owns them, including histories a provider could never replay. */
+  private pruneUnlisted(): void {
+    const listed = new Set(this.opts.records.all().map(r => r.id));
+    for (const [id, run] of this.runs) {
+      if (!listed.has(id) && !run.conn && !run.emit && !run.turn && !run.pending.size && !run.attaching && !run.queue.length) {
+        this.runs.delete(id);
+        this.interruptions.delete(id);
+      }
+    }
+  }
+
   private runFor(id: string): Run {
     const known = this.runs.get(id);
     if (known) return known;
@@ -355,8 +392,9 @@ export class AcpEngine implements ChatEngine {
   private bind(run: Run, conn: AcpConnection): void {
     run.conn = conn;
     this.bySession.set(run.record.sessionId, run.record.id);
-    for (const u of this.early.get(run.record.sessionId) ?? []) this.onUpdate(run, u);
-    this.early.delete(run.record.sessionId);
+    const early = this.starts.get(conn)!.updates;
+    for (const u of early.get(run.record.sessionId) ?? []) this.onUpdate(run, u);
+    early.delete(run.record.sessionId);
   }
 
   private setUp(run: Run, modes: acp.SessionModeState | null | undefined, configOptions: acp.SessionConfigOption[] | null | undefined): void {
@@ -432,7 +470,7 @@ export class AcpEngine implements ChatEngine {
     this.apply(run, { op: 'meta', patch: { turn: 'running', plan: [] } });
     run.turn = true;
     this.cancelIdle(run.record.agent);
-    void this.opts.records.patch(run.record.id, { lastPrompt: promptLine(text).slice(0, TEXT_MAX), updatedAt: this.now() });
+    void this.opts.records.patch(run.record.id, { lastPrompt: structuredClone(promptLine(text).slice(0, TEXT_MAX)), updatedAt: this.now() });
     run.record = this.opts.records.get(run.record.id) ?? run.record;
     this.changed(run);
     conn.request('session/prompt', { sessionId: run.record.sessionId, prompt }).then(
@@ -489,10 +527,10 @@ export class AcpEngine implements ChatEngine {
     }
     run.turn = false;
     this.apply(run, { op: 'meta', patch: { turn: 'idle' } });
-    const answer = [...run.state.items].reverse().find((i) => i.kind === 'assistant');
+    const answer = run.state.items.findLast(i => i.kind === 'assistant');
     void this.opts.records.patch(run.record.id, {
       updatedAt: this.now(), title: run.state.title || run.record.title,
-      ...(answer?.kind === 'assistant' ? { lastAnswer: answer.text.slice(0, TEXT_MAX) } : {}),
+      ...(answer?.kind === 'assistant' ? { lastAnswer: structuredClone(answer.text.slice(0, TEXT_MAX)) } : {}),
     });
     this.changed(run);
     const next = cutOff ? undefined : run.queue.shift();
@@ -539,10 +577,12 @@ export class AcpEngine implements ChatEngine {
     const opening = (async () => {
       const program = await this.opts.resolve(agent);
       if (program === null) throw new Error(`${agent.name} is not installed: \`${agent.command}\` was not found on this Mac's PATH.`);
+      const starts: PendingStarts = { count: 0, updates: new Map() };
       const conn = await AcpConnection.open({
-        agent, program, env: this.opts.env, cwd, handlers: this.handlers(), spawn: this.opts.spawn,
+        agent, program, env: this.opts.env, cwd, handlers: this.handlers(starts), spawn: this.opts.spawn,
         handshakeMs: this.opts.handshakeMs, version: this.opts.version,
       });
+      this.starts.set(conn, starts);
       conn.onExit((reason) => this.exited(conn, reason));
       return conn;
     })();
@@ -564,7 +604,7 @@ export class AcpEngine implements ChatEngine {
       const c = this.conns.get(agentId);
       if (!c || this.agentBusy(agentId)) return;
       this.conns.delete(agentId);
-      void c.then((conn) => conn.stop(), () => {});
+      void c.then((conn) => { this.idleStops.add(conn); return conn.stop(); }, () => {});
     }, this.opts.idleMs ?? IDLE_MS);
     timer.unref();
     this.idleTimers.set(agentId, timer);
@@ -582,6 +622,8 @@ export class AcpEngine implements ChatEngine {
       if (run.conn !== conn) continue;
       const busy = run.turn || run.pending.size > 0;
       this.terminals.releaseAll(run.record.sessionId);
+      run.terminalRows.clear();
+      if (this.bySession.get(run.record.sessionId) === run.record.id) this.bySession.delete(run.record.sessionId);
       for (const [itemId, p] of run.pending) this.expire(run, itemId, p);
       for (const u of run.mapper.close(run.state.items)) this.apply(run, u);
       for (const item of run.state.items) if (item.kind === 'tool' && (item.status === 'running' || item.status === 'waiting')) this.apply(run, { op: 'upsert', item: { ...item, status: 'failed' } });
@@ -593,7 +635,13 @@ export class AcpEngine implements ChatEngine {
       }
       this.holdQueue(run);
       this.apply(run, { op: 'meta', patch: { turn: 'idle', owner: 'nobody' } });
+      // A cleanly idled agent with session/load will replay these items on the next open.
+      // Keep scope grants and card metadata. Resume-only agents need their in-memory history.
+      if (this.idleStops.has(conn) && conn.canLoad && !busy && !run.emit && !this.interruptions.has(run.record.id)) {
+        run.state = { ...run.state, items: [], plan: [] };
+      }
     }
+    this.pruneUnlisted();
     this.changed();
   }
 
@@ -606,15 +654,16 @@ export class AcpEngine implements ChatEngine {
     return run;
   }
 
-  private handlers(): ClientHandlers {
+  private handlers(starts: PendingStarts): ClientHandlers {
     return {
       update: (n) => {
         const id = this.bySession.get(n.sessionId);
         const run = id ? this.runs.get(id) : undefined;
         if (run) { this.onUpdate(run, n.update); return; }
-        const list = this.early.get(n.sessionId) ?? [];
+        if (!starts.count) return;
+        const list = starts.updates.get(n.sessionId) ?? [];
         if (list.length < 200) list.push(n.update);
-        this.early.set(n.sessionId, list);
+        starts.updates.set(n.sessionId, list);
       },
       permission: (p, signal) => this.onPermission(p, signal),
       readTextFile: async (p) => {
@@ -638,7 +687,12 @@ export class AcpEngine implements ChatEngine {
       terminalOutput: async (p) => this.terminals.output(p.sessionId, p.terminalId),
       waitForTerminalExit: (p) => this.terminals.waitForExit(p.sessionId, p.terminalId),
       killTerminal: async (p) => { this.terminals.kill(p.sessionId, p.terminalId); return {}; },
-      releaseTerminal: async (p) => { this.terminals.release(p.sessionId, p.terminalId); return {}; },
+      releaseTerminal: async (p) => {
+        this.terminals.release(p.sessionId, p.terminalId);
+        const id = this.bySession.get(p.sessionId);
+        if (id) this.runs.get(id)?.terminalRows.delete(p.terminalId);
+        return {};
+      },
     };
   }
 
@@ -723,8 +777,7 @@ export class AcpEngine implements ChatEngine {
   }
 
   private apply(run: Run, u: ChatUpdate): void {
-    run.state = applyUpdate(run.state, u);
-    run.emit?.(u);
+    applyEngineUpdate(run, u);
   }
 
   private patch(run: Run, id: string, fields: Record<string, unknown>, onlyFrom?: string): void {

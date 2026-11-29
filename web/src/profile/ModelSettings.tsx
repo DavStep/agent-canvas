@@ -42,6 +42,7 @@ function ProviderDefaults({ provider, settings, onError }: { provider: Provider;
   const defaults = settings.defaults[provider];
   const shown = settings.shownModels[provider];
   const models = namedModels(provider, options?.models ?? []);
+  const visibleCount = shown === null ? models.length : models.filter(m => shown.includes(m.id)).length;
   const model = startModel(models, defaults);
   const thinking = effortChoices(model);
   const save = (patch: Parameters<typeof saveSettings>[0]) => {
@@ -81,13 +82,13 @@ function ProviderDefaults({ provider, settings, onError }: { provider: Provider;
         )}
         <fieldset className="ms-models">
           <legend className="ms-label">
-            In the model menu
+            Models in menu <small>{visibleCount} of {models.length}</small>
             {shown !== null && <button type="button" className="ms-all" disabled={saving} onClick={() => save({ shownModels: { [provider]: null } })}>Show all</button>}
           </legend>
           <ul>
             {models.map((m) => {
               const on = shown === null || shown.includes(m.id);
-              const last = on && (shown === null ? models.length === 1 : shown.filter((id) => models.some((x) => x.id === id)).length === 1);
+              const last = on && visibleCount === 1;
               return (
                 <li key={m.id}>
                   <label className={last ? 'is-locked' : undefined} title={last ? 'At least one model stays in the menu' : m.id}>
@@ -148,7 +149,8 @@ function AllowedModels({ provider, settings, onError }: { provider: Provider; se
           onChange={id => { const p = profileFromId(provider, id); if (p) void setDefault(p); }} />
       </div>}
       <div className="ms-models" role="group" aria-label={`${NAME[provider]} can use`}>
-        <span className="ms-label ms-legend">Can use</span>
+        <span className="ms-label ms-legend">Allowed pairs <small>{rows.length}</small></span>
+        {offered.length === 0 && <p className="pf-quiet">No model and thinking pairs are available for {NAME[provider]}.</p>}
         <ul className="ms-pairs">
           {rows.map(p => {
             const id = profileId(p);

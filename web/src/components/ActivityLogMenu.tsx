@@ -1,11 +1,10 @@
-import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ActivityEntry, NeedKind, SessionView } from '../../../shared/types.ts';
 import { attentionOf, titleOf } from '../briefing.ts';
 import { Creature } from '../creature/Creature.tsx';
 import { creatureOf } from '../creature/generate.ts';
 import { cellLevel, LEVELS } from '../agent/idleGlobe.ts';
-import type { LogSource } from './logFlight.ts';
 import { CardIcon } from './CardIcon.tsx';
 
 const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -33,7 +32,7 @@ export function logStatus(entry: Pick<ActivityEntry, 'kind'>, session: Parameter
   return { tone: 'done', icon: 'done', label: 'Done' };
 }
 
-// Every log planet is the same still. All rows and the travelling portrait share one image.
+// Every log planet is the same still. All rows share one image.
 let planetImage: string | undefined;
 function Planet() {
   if (!planetImage) {
@@ -53,7 +52,7 @@ type LogData = {
   agent?: SessionView | null;
   projectIds?: ReadonlySet<string>;
 };
-type PickEntry = (id: string, row: HTMLButtonElement, mark: ReactNode, keyboard: boolean) => void;
+type PickEntry = (id: string, row: HTMLButtonElement, keyboard: boolean) => void;
 
 // Keep a named native button for every entry, so Tab, accessibility navigation and the
 // scrollbar cover the whole history. Only the nearby buttons need a portrait and metadata.
@@ -82,7 +81,7 @@ const LogRows = memo(function LogRows({ entries, sessions, agent, projectIds, pi
     const stamp = visible ? new Date(e.at) : null;
     return <li key={JSON.stringify([e.sessionId, e.kind, e.at])}>
       <button type="button" aria-label={`${status.label}, ${title}${e.folder ? `, ${e.folder}` : ''}`}
-        onClick={event => pick(e.sessionId, event.currentTarget, portrait(), event.detail === 0)}>
+        onClick={event => pick(e.sessionId, event.currentTarget, event.detail === 0)}>
         <span className="log-who" aria-hidden="true">{visible && portrait()}</span>
         {stamp && <>
           <span className="log-text">
@@ -102,7 +101,7 @@ const LogRows = memo(function LogRows({ entries, sessions, agent, projectIds, pi
 });
 
 export function ActivityLogMenu({ onOpen, ...data }: LogData & {
-  onOpen(id: string, trigger: HTMLElement, keyboard: boolean, source: LogSource): void;
+  onOpen(id: string, trigger: HTMLElement, keyboard: boolean, restore: () => void): void;
 }) {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -110,21 +109,19 @@ export function ActivityLogMenu({ onOpen, ...data }: LogData & {
   const panel = useRef<HTMLElement>(null);
   const onPick = useRef(onOpen);
   onPick.current = onOpen;
-  const pick: PickEntry = useCallback((id, row, mark, keyboard) => {
+  const pick: PickEntry = useCallback((id, row, keyboard) => {
     const log = panel.current, button = trigger.current;
-    const icon = row.querySelector<HTMLElement>('.log-who'), list = row.closest('ol');
-    if (!log || !button || !icon || !list) return;
-    const box = icon.getBoundingClientRect();
+    const list = row.closest('ol');
+    if (!log || !button || !list) return;
     const offset = row.getBoundingClientRect().top - list.getBoundingClientRect().top;
     log.hidePopover();
-    onPick.current(id, button, keyboard, { box, mark, icon, restore() {
-      if (!log.isConnected) return null;
+    onPick.current(id, button, keyboard, () => {
+      if (!log.isConnected) return;
       log.showPopover();
-      if (!row.isConnected) { button.focus({ preventScroll: true }); return null; }
+      if (!row.isConnected) { button.focus({ preventScroll: true }); return; }
       list.scrollTop += row.getBoundingClientRect().top - list.getBoundingClientRect().top - offset;
       row.focus({ preventScroll: true });
-      return icon;
-    } });
+    });
   }, []);
   return <>
     <button className="log-button" ref={trigger} type="button" popoverTarget="activity-log" title="Activity log" aria-label="Log" aria-expanded={open}

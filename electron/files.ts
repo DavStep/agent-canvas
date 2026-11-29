@@ -9,6 +9,7 @@ import {
   HIDDEN_NAMES, MAX_ENTRIES, MAX_IMAGE_BYTES, MAX_TEXT_BYTES, NOISE_NAMES, isIgnored, looksLikeText, parseGitignore,
   previewKindOf, relativeSteps, rootOfCwd, type DirListing, type FileEntry, type FilePreview, type IgnoreRule,
 } from '../shared/files.ts';
+import { RecentCache } from '../shared/recentCache.ts';
 import type { Snapshot } from '../shared/types.ts';
 
 export interface ProjectFilesOptions {
@@ -81,7 +82,7 @@ export function createProjectFiles(options: ProjectFilesOptions): ProjectFiles {
   };
 
   /** The root's .gitignore, read again only when it changes. */
-  const ignores = new Map<string, { mtime: number; rules: IgnoreRule[] }>();
+  const ignores = new RecentCache<string, { mtime: number; rules: IgnoreRule[] }>(32);
   const ignoreRules = async (root: string): Promise<IgnoreRule[]> => {
     const file = path.join(root, '.gitignore');
     try {
@@ -92,6 +93,7 @@ export function createProjectFiles(options: ProjectFilesOptions): ProjectFiles {
       ignores.set(root, { mtime: st.mtimeMs, rules });
       return rules;
     } catch {
+      ignores.delete(root);
       return [];
     }
   };

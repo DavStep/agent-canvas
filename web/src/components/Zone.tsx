@@ -1,3 +1,5 @@
+import { memberOf, type BoardRun } from '../links/boardGrouping.ts';
+import { LinkedBoardCard } from '../links/LinkedBoard.tsx';
 import { Creature } from '../creature/Creature.tsx';
 // A zone: a tinted region with a label, a project marker, a count and its cards in tidy columns.
 // The label is the zone's handle: drag it to move the zone, double-click it (or Enter) to rename.
@@ -56,6 +58,9 @@ export interface ZoneProps {
   /** Images kept in this zone (web/src/board): cards flow around them too. */
   boardItems?: readonly ZoneItem[];
   sessions: SessionView[];
+  sessionCount?: number;
+  linkedBoards?: BoardRun[];
+  onOpenBoard?(id: string): void;
   /** Position on the board, or null while the zone waits for first placement. */
   at: { x: number; y: number } | null;
   selectedId: string | null;
@@ -133,10 +138,11 @@ function RenameField({ name, onDone }: { name: string; onDone(name: string | nul
   );
 }
 
+const NO_BOARDS: BoardRun[] = [];
 const NO_ITEMS: readonly ZoneItem[] = [];
 
 export function Zone({
-  zone, measuredSize, previews, tile = null, boardItems = NO_ITEMS, sessions, projectChatId, sessionsById, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
+  zone, measuredSize, previews, tile = null, boardItems = NO_ITEMS, sessions, sessionCount = sessions.length, linkedBoards = NO_BOARDS, onOpenBoard, projectChatId, sessionsById, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
   dragCard = null, dropTarget = false, moving = false, lifted = false, index = 0, onRendered, search = null, slots, onTidy, waits, ref,
 }: ZoneProps) {
   const [editing, setEditing] = useState(false);
@@ -187,9 +193,13 @@ export function Zone({
     } else {
       for (const s of sessions) if (s.id !== pinnedId) list.push({ id: s.id, cardH: height(s) });
     }
+    for (const run of linkedBoards) {
+      const id = `linked:${run.id}`;
+      list.unshift({ id, cardH: cardH[id] ?? 156, col: 0 });
+    }
     if (pinSlot) list.unshift({ id: pinSlot, cardH: cardH[pinSlot] ?? (coordinator ? estimateCard(coordinator) : 82), ...(slots ? { col: 0 } : {}) });
     return list;
-  }, [sessions, byId, slotKey, cardH, pinnedId, pinSlot, coordinator]);
+  }, [sessions, byId, slotKey, cardH, pinnedId, pinSlot, coordinator, linkedBoards]);
   // The "Earlier" fold: idle cards folded away at the zone's end. A search that finds one opens it.
   const folded = slots?.earlier.filter((id) => id !== pinnedId && byId.has(id)) ?? [];
   const foldShown = folded.length > 0 && (foldOpen || (search?.cards !== undefined && folded.some((id) => search.cards!.has(id))));
@@ -287,7 +297,7 @@ export function Zone({
         className="zone-label"
         tabIndex={editing ? -1 : 0}
         title="Drag to move, double-click to rename"
-        aria-label={`${zone.name}, ${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'}. Press Enter to rename.`}
+        aria-label={`${zone.name}, ${sessionCount} ${sessionCount === 1 ? 'session' : 'sessions'}. Press Enter to rename.`}
         onPointerDown={editing ? undefined : onLabelPointerDown}
         onDoubleClick={() => setEditing(true)}
         onKeyDown={onLabelKeyDown}
@@ -307,7 +317,7 @@ export function Zone({
         {editing
           ? <RenameField name={zone.name} onDone={finishRename} />
           : <span className="name" title={zone.name}>{zone.name}</span>}
-        <span className="n" key={sessions.length}>{sessions.length}</span>
+        <span className="n" key={sessionCount}>{sessionCount}</span>
         {onTidy && !editing && (
           <button
             type="button"
@@ -371,6 +381,10 @@ export function Zone({
             {column.map((entry, n) => {
               if (!('id' in entry)) return <div key={`gap-${n}`} className="board-tile-room" style={{ height: entry.gap }} aria-hidden="true" />;
               const id = entry.id;
+              const linked = linkedBoards.find(run => id === `linked:${run.id}`);
+              if (linked) return <LinkedBoardCard key={id} ref={cardEls.refFor(id)} run={linked} byId={sessionsById ?? byId}
+                hit={!!search?.cards && [...search.cards].some(card => memberOf(linked, card))}
+                open={() => onOpenBoard?.(linked.id)}/>;
               const pinned = id === pinSlot;
               const s = pinned ? coordinator : byId.get(id);
               if (!s && pinned) {

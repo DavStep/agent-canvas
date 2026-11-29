@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import pkg from '../../../package.json' with { type: 'json' };
 import type { ApprovalAnswer, ChatItem, ChatState, ChatUpdate } from '../../../shared/chat.ts';
-import { applyUpdate } from '../chatLog.ts';
+import { applyUpdate, MAX_OUTPUT, TRIMMED } from '../chatLog.ts';
 import type { CodexCanvasAgent } from '../../agent/codex.ts';
 import { CodexEngine } from './engine.ts';
 import { FakeAppServer, RpcFailure, THREAD_ID as T, type Msg } from './fakeAppServer.ts';
@@ -734,6 +734,21 @@ describe('CodexEngine', () => {
       };
     };
 
+    it('releases a failed open and allows the same thread to be reopened', async () => {
+      const { fake, open, engine } = setup();
+      const list = fake.handlers['thread/turns/list']!;
+      const read = fake.handlers['thread/read']!;
+      fake.handlers['thread/turns/list'] = () => new RpcFailure(-32603, 'list failed');
+      fake.handlers['thread/read'] = (p, server) => p.includeTurns ? new RpcFailure(-32603, 'history unavailable') : read(p, server);
+      try {
+        await expect(open()).rejects.toThrow('history unavailable');
+        await expect(engine.setMode(T, 'auto')).rejects.toThrow('This Codex chat is not open');
+        fake.handlers['thread/turns/list'] = list;
+        fake.handlers['thread/read'] = read;
+        expect((await open()).items.length).toBeGreaterThan(0);
+      } finally { await engine.stop(); }
+    });
+
     it('the poll issues no turn-bearing read when nothing changed', async () => {
       const { fake, open } = setup((f) => f.lockedElsewhere.add(T), 5);
       await open();
@@ -833,6 +848,28 @@ describe('CodexEngine', () => {
     expect(current().items[0]?.id).toBe('u-0');
     expect(current().hasOlder).toBe(false);
     expect(fake.requests('thread/turns/list').every((p) => p.sortDirection === 'desc' && p.itemsView === 'full')).toBe(true);
+  });
+
+  it('caps saved command output on open and when an external writer replaces it', async () => {
+    const log = (text: string) => ({ type: 'commandExecution', id: 'large-log', command: 'build', commandActions: [],
+      status: 'completed', aggregatedOutput: text, exitCode: 0 });
+    const body = 'x'.repeat(4 * 1024 * 1024);
+    const { fake, engine, open, item, until, updates } = setup(f => {
+      f.lockedElsewhere.add(T);
+      f.thread.turns = [{ ...f.thread.turns[0], items: [log(body)] }];
+    }, 10);
+    try {
+      await open();
+      expect(item('tool')?.output?.length).toBe(TRIMMED.length + MAX_OUTPUT);
+      expect(item('tool')?.outputDropped).toBe(body.length - MAX_OUTPUT);
+      fake.thread.updatedAt += 5;
+      fake.thread.turns[0].items = [log(body + 'done')];
+      await until(() => item('tool')?.output?.endsWith('done'), 'new saved output');
+      expect(item('tool')?.outputDropped).toBe(body.length + 4 - MAX_OUTPUT);
+      const sent = updates.filter(u => u.op === 'upsert' && u.item.id === 'large-log');
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ item: { output: item('tool')?.output, outputDropped: body.length + 4 - MAX_OUTPUT } });
+    } finally { await engine.stop(); }
   });
 
   it('history localImage files become data URLs (≤ 5 MB), else a notice', async () => {

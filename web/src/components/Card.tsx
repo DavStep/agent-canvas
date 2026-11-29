@@ -146,6 +146,7 @@ function Subagents({ subs, provider }: { subs: SubagentView[]; provider: Session
 export interface CardProps {
   session: SessionView;
   orchestrator?: boolean;
+  dependencyReady?: boolean;
   canvasId?: string;
   selected: boolean;
   now: number;
@@ -164,7 +165,7 @@ export interface CardProps {
 }
 
 export function Card({
-  session: s, orchestrator = false, canvasId, selected, now, onSelect, onPointerDown, dragging, index = 0, searchClass = '', wait = null, ref,
+  session: s, orchestrator = false, dependencyReady = false, canvasId, selected, now, onSelect, onPointerDown, dragging, index = 0, searchClass = '', wait = null, ref,
 }: CardProps) {
   const title = orchestrator ? 'Project orchestrator' : titleOf(s);
   const since = ago(s.stateSince, now);
@@ -200,7 +201,7 @@ export function Card({
       {orchestrator && compact && s.lastAnswer && <p className="project-chat-excerpt">{plainText(s.lastAnswer)}</p>}
       {compact ? (
         <div className="meta">
-          {wait ? <WaitChip wait={wait} /> : <QuietChips session={s} />}
+          {wait ? <WaitChip wait={wait} /> : dependencyReady ? <span className="chip linked-ready"><CardIcon name="done"/>Ready</span> : <QuietChips session={s} />}
           {s.acp && <span className="chip card-agent" title={`ACP agent · ${s.acp.name}`}>{s.acp.name}</span>}
           {branch}{age}
         </div>

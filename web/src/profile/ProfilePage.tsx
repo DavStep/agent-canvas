@@ -14,7 +14,7 @@ import { FOLD_CHOICES, setSlotSettings, useSlotSettings } from '../canvas/slotSe
 import { hueToken } from '../components/ZoneMark.tsx';
 import { errorText } from '../preview/BrowserTab.tsx';
 import { Picker } from '../chat/Composer.tsx';
-import { avatarInitial, barPercent, planLabel, usageLine } from './format.ts';
+import { avatarInitial, barPercent, planLabel, resetLabel, usageLine } from './format.ts';
 import { AcpSettings } from './AcpSettings.tsx';
 import { AgentSettings } from './AgentSettings.tsx';
 import { VoiceSettings } from './VoiceSettings.tsx';
@@ -69,13 +69,14 @@ function Panel({ account, now }: { account: ProviderAccount; now: number }) {
               <li key={`${w.label}-${i}`} className="pf-window" style={{ '--bar-hue': `var(${hueToken(i)})` } as CSSProperties}>
                 <div className="pf-window-row">
                   <span className="pf-window-label">{w.label}</span>
-                  <span className={`pf-window-text${w.usedPercent === null ? ' is-quiet' : ''}`}>{usageLine(w, now)}</span>
+                  <span className="pf-window-text">{w.usedPercent === null ? 'Not reported' : `${Math.round(barPercent(w.usedPercent))}% used`}</span>
                 </div>
-                <div className="pf-bar" role="meter" aria-label={`${w.label} used`} aria-valuemin={0} aria-valuemax={100}
-                  aria-valuenow={w.usedPercent === null ? undefined : Math.round(barPercent(w.usedPercent))}
+                {w.usedPercent !== null && <div className="pf-bar" role="meter" aria-label={`${w.label} used`} aria-valuemin={0} aria-valuemax={100}
+                  aria-valuenow={Math.round(barPercent(w.usedPercent))}
                   aria-valuetext={usageLine(w, now)}>
                   <i style={{ width: `${barPercent(w.usedPercent)}%` }} />
-                </div>
+                </div>}
+                {w.resetsAt !== null && <p className="pf-window-reset">Resets {resetLabel(w.resetsAt, now)}</p>}
               </li>
             ))}
           </ul>
@@ -131,7 +132,7 @@ function DockIconSwitch() {
     profileBridge.setSettings({ animateDockIcon: next }).catch((err: unknown) => { setOn(!next); setError(errorText(err)); });
   };
   return (
-    <Row id="pf-dock-icon" name="Animate Dock icon" hint={error ?? 'The planet in the Dock turns while Agent canvas runs. Off, it holds still; its colour still shows what needs you.'}>
+    <Row id="pf-dock-icon" name="Animate Dock icon" hint={error ?? 'Rotate the Dock planet. Its color shows session status even when the planet is still.'}>
       <Switch labelledBy="pf-dock-icon" on={on ?? true} disabled={on === null} onChange={toggle} />
     </Row>
   );
@@ -157,7 +158,7 @@ function LimitResetSetting() {
   };
   return (
     <Row id="pf-limit-reset" name="When a limit resets"
-      hint={error ?? 'Sessions a usage limit cut off: ask in each chat, or continue them, up to each project’s max running at a time.'}>
+      hint={error ?? 'Choose how interrupted sessions resume. Automatic resumes respect each project’s session limit.'}>
       <Picker label="When a limit resets" value={choice ?? 'ask'} disabled={choice === null} push options={LIMIT_RESET}
         onChange={(id) => choose(id === 'continue' ? 'continue' : 'ask')} />
     </Row>
@@ -202,6 +203,7 @@ function NoteAppearanceSetting({ value, onChange }: { value: NoteAppearance; onC
         {(Object.keys(noteAppearances) as NoteAppearance[]).map((v) => (
           <label key={v} className={`ns-seg-btn${v === value ? ' is-on' : ''}`}>
             <input type="radio" name="note-appearance" value={v} checked={value === v} onChange={() => onChange(v)} />
+            <span className={`pf-note-swatch is-${v}`} aria-hidden="true" />
             {noteAppearances[v]}
           </label>
         ))}
@@ -348,18 +350,22 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
                 <AcpSettings />
               </>)}
               {section === 'models' && <ModelSettings />}
-              {section === 'canvas' && (
-                <Group label="Canvas settings">
+              {section === 'canvas' && (<>
+                <Group title="Appearance">
                   <NoteAppearanceSetting value={noteAppearance} onChange={onNoteAppearanceChange} />
                   <GlassZonesSwitch on={glassZones} onChange={onGlassZonesChange} />
+                </Group>
+                <Group title="Layout and organization">
                   <SnapSwitch />
                   <CardOrderSettings />
                 </Group>
-              )}
+              </>)}
               {section === 'general' && (<>
-                <Group label="General settings">
+                <Group title="Startup and Dock">
                   <LoginSwitch />
                   <DockIconSwitch />
+                </Group>
+                <Group title="Sessions and permissions">
                   <LimitResetSetting />
                   <Row name="Permissions" hint="Notification access and agent setup">
                     <button type="button" className="t-btn outline" onClick={onPermissions}>Review permissions</button>

@@ -68,6 +68,9 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
     border-image: var(--pane-stroke);
     box-shadow: var(--board-shadow);
   }
+  /* Keep offscreen zones measured for Fit, links and keyboard navigation. They
+     need neither a live backdrop nor typing frames until they approach the viewport. */
+  [data-glass-zones] .zone[data-offscreen]::after { backdrop-filter: none; }
   [data-glass-zones] .card {
     --card-light: transparent;
     box-shadow: var(--board-shadow);
@@ -77,7 +80,10 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   [data-glass-zones] .card:not(.is-selected, :hover) { border-color: transparent; border-image: var(--pane-stroke); }
   [data-glass-zones] .card:hover:not(.is-selected) { border-color: var(--control-border); }
   [data-glass-zones] .card.is-idle { --glass-card-smoke: rgb(42 42 42 / 67%); }
-  [data-glass-zones] .card.project-chat-card { --glass-card-smoke: rgb(30 30 30 / 75%); }
+  [data-glass-zones] .card.project-chat-card {
+    --glass-card-smoke: color-mix(in srgb, var(--surface) 82%, transparent);
+    --card-light: color-mix(in srgb, var(--orb-ink) 16%, transparent);
+  }
   [data-glass-zones] .card.is-needs { --card-light: color-mix(in srgb, var(--needs-ink) 15%, transparent); }
   [data-glass-zones] .card.is-interrupted { --card-light: color-mix(in srgb, var(--interrupt-ink) 13%, transparent); }
   [data-glass-zones] .card.is-answered { --card-light: color-mix(in srgb, var(--answered-ink) 17%, transparent); }
@@ -99,27 +105,28 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 /* ================================ 2. Motion ================================ */
 @media (prefers-reduced-motion: no-preference) {
   /* ---------- controls: every hover fades, every press gives ---------- */
-  .tool, .menu-item, .menu-btn, .undo-close, .needs-chip, .needs-row, .needs-done-line, .avatar, .rail-new, .zone-new, .zone-files, .ex-icon, .ex-row, .ex-seg button,
+  .tool, .menu-item, .menu-btn, .undo-close, .avatar, .rail-new, .zone-new, .zone-files, .ex-icon, .ex-row, .ex-seg button,
   .ns-seg-btn, .t-btn, .icon-btn, .cs-act, .cs-icon, .cs-back, .send, .picker, .pv-tab, .pv-follow, .pv-act, .pv-icon,
   .pv-call, .rail-row, .t-tool, .t-thought, .t-older, .t-q-option, .img-nav, .jump-hit, .ns-folder, .rail-filter, .jump kbd, .tool kbd,
   .git-action, .git-file, .git-group, .jv-toggle, .jv-fold, .jv-more, .log-button, .activity-log li button, .running-sessions button, .working-count,
   .jump-dismiss, .zone-edit, .zone-remove, .zone-choice, .ms-all, .ms-models label, .acp-row, .t-activity, .t-q-pager button, .file-open, .file-remove,
   .pv-placement, .pv-recovery button, .lk-row, .us-turn, .tn-source, .cp-round, .call-pill, .call-icon, .stage-icon, .update-app, .cs-title-btn, .cs-menu-item, .up-row, .up-files summary,
-  .voice-card {
+  .voice-card, .voice-card-preview {
     transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out),
       box-shadow var(--t-base) var(--ease-out), opacity var(--t-fast) var(--ease-out), scale var(--t-base) var(--ease-spring), translate var(--t-base) var(--ease-spring);
   }
   /* Small targets give more than wide rows do. */
   :is(.tool, .menu-btn, .undo-close, .avatar, .zone-new, .zone-files, .ex-icon, .ns-seg-btn, .t-btn, .icon-btn, .cs-act, .cs-icon, .cs-back, .send,
-    .pv-tab, .pv-follow, .pv-act, .pv-icon, .t-older, .img-nav, .needs-chip, .ex-seg button, .git-action, .log-button,
-    .zone-edit, .ms-all, .t-q-pager button, .file-remove, .pv-recovery button, .cp-round, .call-pill, .call-icon, .stage-icon, .update-app):active:not(:disabled, [aria-disabled="true"]) { scale: 0.94; transition-duration: 60ms; }
-  :is(.menu-item:not(.is-static), .needs-row, .needs-done-line, .rail-row, .rail-new, .pv-call, button.t-tool, .t-thought, .ex-row:not(.ex-sub), .git-file, .git-group,
+    .pv-tab, .pv-follow, .pv-act, .pv-icon, .t-older, .img-nav, .ex-seg button, .git-action, .log-button,
+    .zone-edit, .ms-all, .t-q-pager button, .file-remove, .pv-recovery button, .cp-round, .call-pill, .call-icon, .stage-icon, .update-app, .voice-card-preview):active:not(:disabled, [aria-disabled="true"]) { scale: 0.94; transition-duration: 60ms; }
+  :is(.menu-item:not(.is-static), .rail-row, .rail-new, .pv-call, button.t-tool, .t-thought, .ex-row:not(.ex-sub), .git-file, .git-group,
     .activity-log li button, .running-sessions button, .t-activity, button.us-turn, .cs-title-btn, button.cs-menu-item):active { scale: 0.985; transition-duration: 60ms; }
   .send.is-ready:hover, .send.is-stop:hover, dialog .t-btn.ns-start.is-ready:hover, .t-btn.allow:hover:not(:disabled) { translate: 0 -1px; }
   /* Send wakes up when there is something to send; Stop breathes while a turn runs. */
   .send.is-ready, dialog .t-btn.ns-start.is-ready { animation: wake var(--t-enter) var(--ease-spring); }
   .send.is-stop svg { animation: breathe 1.6s ease-in-out infinite; }
   .ns-seg-btn.is-on, .pv-tab.is-on, .ex-seg button.is-on { animation: settle var(--t-slow) var(--ease-spring); }
+  .pf-switch::before { transition: background-color var(--t-base) var(--ease-out); }
   .pf-switch i { transition: transform 260ms var(--ease-spring), background-color var(--t-base) var(--ease-out); }
   /* Settings → Voice: a voice card gives when picked (not when its Preview is pressed); the
      download's bar fills smoothly between progress updates. */
@@ -168,13 +175,12 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .board > .card.is-leaving { position: absolute; z-index: 4; margin: 0; pointer-events: none; animation: card-out var(--t-exit) var(--ease-in) forwards; }
   .card.is-leaving::before, .card.is-leaving::after { animation: none; opacity: 0; }
   /* All cards of the same provider share the loop and the strip of poses used on hover. */
-  .cr[data-provider="codex"] { --portrait-loop: url('./creature/codex-idle.webp'); --portrait-gaze: url('./creature/codex-idle-gaze.webp'); }
-  .cr[data-provider="claude"] { --portrait-loop: url('./creature/claude-idle.webp'); --portrait-gaze: url('./creature/claude-idle-gaze.webp'); }
-  .cr[data-provider="orchestrator"] { --portrait-loop: url('./creature/orchestrator-idle.webp'); --portrait-gaze: url('./creature/orchestrator-idle-gaze.webp'); }
+  .cr[data-provider="codex"] { --portrait-gaze: url('./creature/codex-idle-gaze.webp'); }
+  .cr[data-provider="claude"] { --portrait-gaze: url('./creature/claude-idle-gaze.webp'); }
   .cr[data-provider="codex"][data-state="working"] { --portrait-loop: url('./creature/codex-working.webp'); --portrait-gaze: url('./creature/codex-working-gaze.webp'); }
   .cr[data-provider="claude"][data-state="working"] { --portrait-loop: url('./creature/claude-working.webp'); --portrait-gaze: url('./creature/claude-working-gaze.webp'); }
-  .cr[data-provider="orchestrator"][data-state="working"] { --portrait-loop: url('./creature/orchestrator-working.webp'); --portrait-gaze: url('./creature/orchestrator-working-gaze.webp'); }
-  .cr .cr-still { content: var(--portrait-loop); transition: visibility 0s var(--t-base); }
+  /* Resting portraits use their still image. A working session types while it can be seen. */
+  .cr .cr-still { content: var(--portrait-loop, normal); transition: visibility 0s var(--t-base); }
   .cr .cr-gaze { display: block; z-index: 1; overflow: hidden; visibility: hidden;
     transition: visibility 0s var(--t-base); }
   .cr .cr-gaze::before { content: ""; display: block; width: 1300%; height: 100%;
@@ -192,7 +198,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   }
   /* Follow the working head's leftward shift. Its canvas hides the start of the rise. */
   .cr[data-state="working"] .cr-question { left: 59%; }
-  .cr[data-provider="orchestrator"] .cr-question { top: -14%; }
   .cr[data-watching] .cr-question {
     opacity: 1; transform: rotate(9deg);
     transition: opacity var(--t-base) var(--ease-out) var(--gaze-dwell),
@@ -218,23 +223,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .canvas-hint { animation: fade-in 600ms var(--ease-out) 200ms backwards; }
 
   /* ---------- top bar ---------- */
-  /* What waits: the chip's words pop when the count changes (keyed by them); its amber dot beats
-     while a request waits, never for finished work alone. The list's rows come in one after
-     another, and a row's creature turns to the pointer as the strip's chips did. */
-  .needs-count { display: inline-block; animation: pop var(--t-enter) var(--ease-spring); }
-  .needs-chip.is-needs .needs-dot { animation: beat 2.4s var(--ease-out) infinite; }
-  .needs-chip .needs-caret, .needs-done-line .needs-caret { transition: rotate var(--t-base) var(--ease-spring); }
-  .needs-chip[aria-expanded="true"] .needs-caret { rotate: 180deg; }
-  .needs-menu:popover-open { transform-origin: top left; animation: menu-in 170ms var(--ease-snap); }
-  .needs-menu:popover-open li { animation: reveal var(--t-slow) var(--ease-snap) backwards; }
-  .needs-menu:popover-open li:nth-child(2) { animation-delay: calc(1 * var(--stagger-row)); }
-  .needs-menu:popover-open li:nth-child(3) { animation-delay: calc(2 * var(--stagger-row)); }
-  .needs-menu:popover-open li:nth-child(n + 4) { animation-delay: calc(3 * var(--stagger-row)); }
-  .needs-icon { transition: scale var(--t-base) var(--ease-spring), rotate var(--t-base) var(--ease-spring); }
-  .needs-row:hover .needs-icon { scale: 1.1; rotate: -6deg; }
-  /* The mark's planet grows a touch with the pointer over it, as the globe button does. */
-  .brand-planet { transition: scale var(--t-base) var(--ease-spring); }
-  .brand:hover .brand-planet { scale: 1.08; }
   /* An update is ready: the pill wakes once; while it builds its dot breathes. */
   .update-app { animation: wake var(--t-enter) var(--ease-spring); }
   .update-app.is-updating i { animation: breathe 1.4s ease-in-out infinite; }
@@ -285,8 +273,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .pf-panel + .pf-panel { animation-delay: 120ms; }
   /* Settings → Models: a pair added rises into its list; a removed one fades before the list closes up. */
   .ms-pair.is-new, .ms-adder, .acp-form { animation: rise var(--t-slow) var(--ease-snap); }
-  /* Settings → Usage: the bars beside the one under the pointer dim, they do not blink. */
-  .us-bar { transition: opacity var(--t-fast) var(--ease-out); }
   .ms-pair.is-closing { animation: card-out var(--t-exit) var(--ease-in) forwards; pointer-events: none; }
   .ms-remove, .ms-add { transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), scale var(--t-base) var(--ease-spring); }
   :is(.ms-remove, .ms-add):active:not(:disabled) { scale: 0.94; transition-duration: 60ms; }
@@ -296,33 +282,29 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .cp-images li { animation: wake var(--t-slow) var(--ease-spring); }
 
   /* ---------- the chat ---------- */
-  /* The panel's column opens and closes (--panel-open, app.css): that slides the panel in from
-     the page's right edge and narrows the canvas beside it, in one movement; out is shorter and
-     accelerates away. On top of the slide the panel comes into focus. Its entrance plays only
-     when the panel opens (.is-panel-opening, App.tsx), its exit on the copy that lingers
-     (.is-closing, useLingering.ts). Full screen only fades (a native view lies over it). */
-  /* The board changes width once. Only the entering conversation moves. */
-  .app.is-panel-opening > .chat-screen.is-panel { animation: panel-in var(--t-panel) var(--ease-snap) backwards; }
-  .chat-screen.is-panel.is-closing { position: fixed; right: 0; top: 0; bottom: 0; z-index: 4; animation: panel-out var(--t-panel-exit) var(--ease-in) forwards; pointer-events: none; }
+  /* All docked chats keep their final layout. CSS reverses each transition from its
+     current frame when the owner changes direction. Only a newly opened dock enters. */
+  .app > .chat-screen.is-panel {
+    --chat-fold: inset(37% 0 37% 85% round 50% 12% 12% 50%);
+    clip-path: inset(-12px -12px -12px -12px round var(--radius-pane));
+    translate: 0 0;
+    transition: translate var(--t-panel) var(--ease-chat), clip-path var(--t-panel) var(--ease-chat), opacity var(--t-panel) var(--ease-chat);
+  }
+  @starting-style {
+    .app.is-panel-opening > .chat-screen.is-panel { clip-path: var(--chat-fold); translate: 20% 0; opacity: .4; }
+  }
+  .app > .chat-screen.is-panel.is-closing {
+    position: fixed; inset: 0 0 0 auto; z-index: 4; pointer-events: none;
+    clip-path: var(--chat-fold); translate: 20% 0; opacity: .4;
+    transition-duration: var(--t-chat-exit); transition-timing-function: var(--ease-in);
+  }
   .chat-screen.is-full { animation: fade-in 200ms var(--ease-out); }
   .chat-screen.is-full.is-closing { animation: fade-out var(--t-exit) var(--ease-in) forwards; pointer-events: none; }
   /* Another chat taking the panel is new content in a panel that stays: its header fades in and
      its conversation rises (both are keyed by the chat, ChatScreen.tsx). */
   .chat-screen > .cs-bar { animation: fade-in var(--t-slow) var(--ease-out) backwards; }
   .chat-screen > .desk { animation: rise var(--t-slow) var(--ease-snap) backwards; }
-  :is(.log-who, .cr)[data-flying] { opacity: 0; }
-  .app > .chat-screen.is-panel.is-closing:has(.log-mark) { animation: none; opacity: 0; }
-  .app[data-log-chat] { transition: none; }
-  .app[data-log-chat] > .chat-screen.is-panel,
-  .app[data-log-chat] > .chat-screen.is-panel > :is(.desk,.cs-bar) { animation: none; }
-  /* Keep the desk behind the droplet until the chat fills its space. Both layouts
-     are committed once at each end. The canvas is never resized on the frame clock. */
-  .app.has-panel[data-log-flying] { --panel-open: 0; }
-  .app[data-log-flying] > .chat-screen.is-panel { position: fixed; right: 0; top: 0; bottom: 0; z-index: 41; }
-  .app[data-log-chat] > .chat-screen.is-panel.is-closing {
-    position: fixed; right: 0; top: 0; bottom: 0; animation: none; pointer-events: none;
-  }
-
+  .app > .chat-screen.is-panel > :is(.desk,.cs-bar) { animation: fade-in var(--t-fast) var(--ease-out); }
 
   /* ---------- the preview ---------- */
   /* Docked, it opens as the panel does: its width eases (--dock-open, chat.css), so the canvas
@@ -382,11 +364,8 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .pv-handle .pv-icon[aria-expanded="true"] > svg { animation: turn-in var(--t-slow) var(--ease-spring); }
   .pv-handle .pv-icon[aria-expanded="false"] > svg { animation: settle var(--t-base) var(--ease-spring); }
 
-  /* ---------- the canvas agent's orb becoming its panel (agent/morph.ts) ---------- */
-  /* While the layer flies, the button it left (or is coming home to) is unseen, and so is the
-     panel it is turning into: laid out, focused, but only its place. On landing the panel's
-     surface is simply there (the layer stood exactly on it) and its content fades in. */
-  /* The idle globe turns on its own canvas (agent/idleGlobe.ts: about 30 fps, a still frame with
+  /* ---------- the canvas agent's globe ---------- */
+  /* The idle globe turns on its own canvas (agent/idleGlobe.ts: 12 fps at rest, up to 30 at work, a still frame with
      reduced motion, at --t-globe-turn a turn, --t-globe-working at work). Here only its hand-off
      to a call's letter globe: the call's globe fades in over it as the planet fades out, and when
      the call ends the call's globe lingers to fade out as the planet comes back. */
@@ -404,18 +383,23 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
      dim as the ball lifts off and wake as it comes in, full at contact. Their own fade stands
      aside meanwhile, so landing does not play it again after the ball has settled. */
   .app[data-morph] .agent-orb .agent-idle-globe { transition: none; }
-  /* The dock's ripple: a ring of light in the rings' ink that runs out from the socket the moment
-     the ball touches it and fades with its wobble (morph.ts rippleKeyframes, on the flight's clock). */
-  .agent-dock-ripple { position: absolute; left: 50%; top: 50%; translate: -50% -50%; border-radius: 50%; pointer-events: none; opacity: 0;
-    box-shadow: 0 0 0 1px color-mix(in oklch, var(--orb-ring-ink, var(--orb-ink)) 55%, transparent), 0 0 16px 2px color-mix(in oklch, var(--orb-ink) 20%, transparent); }
-  .app:is([data-morph="open"], [data-morph="rest"]) > .chat-screen.is-agent { animation: none; }
-  .app[data-morph="open"] > .chat-screen.is-agent { background: transparent; border-color: transparent; box-shadow: none; }
+  .app[data-morph] > .chat-screen.is-agent { translate: none; clip-path: none; opacity: 1; transition: none; animation: none; }
+  .app[data-morph="open"] > .chat-screen.is-agent > :is(.desk, .cs-bar) { animation: none; }
+  .app[data-morph="open"] > .chat-screen.is-agent,
+  .app[data-morph="close"] > .chat-screen.is-agent.is-closing {
+    background: transparent; border-color: transparent; border-image: none; backdrop-filter: none; box-shadow: none;
+  }
   .app[data-morph="open"] > .chat-screen.is-agent > * { opacity: 0; }
   .app:not([data-morph="open"]) > .chat-screen.is-agent > :is(.cs-bar, .desk) { transition: opacity var(--t-base) var(--ease-out); }
+  /* Keep the landed globe visible when the flight state clears. Re-enabling the
+     ordinary dock entrance here would fade the whole planet a second time. */
+  .app > .chat-screen.is-agent > .desk:has(.agent-start-orb) { animation: none; }
+  .app[data-morph="rest"] > .chat-screen.is-agent > .desk:has(.agent-start-orb) { transition: none; }
   /* Going home: the leaving panel stays where it stood while its column closes, bare of its
      surface (the layer is that now), and its content fades before the layer has gathered. */
   .app[data-morph="close"] > .chat-screen.is-agent.is-closing { position: fixed; z-index: 41; left: var(--morph-x); top: var(--morph-y); width: var(--morph-w); height: var(--morph-h);
-    margin: 0; animation: none; background: transparent; border-color: transparent; box-shadow: none; }
+    margin: 0; animation: none; }
+  .app[data-morph="close"] .chat-screen.is-agent .agent-start-orb { visibility: hidden; }
   .app[data-morph="close"] > .chat-screen.is-agent.is-closing > * { animation: fade-out 90ms var(--ease-in) forwards; }
   .app:is([data-morph="open"], [data-morph="back"], [data-morph="home"]) > .chat-screen.is-agent.is-closing { visibility: hidden; }
   /* What arrives in the thread rises into place; your own message pops from the composer's corner. */
@@ -438,16 +422,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .desk-note, .t-empty { animation: fade-in 400ms var(--ease-out) 150ms backwards; }
 
   /* ---------- the project explorer ---------- */
-  /* It opens from its own (left) edge as a docked preview does: its width eases, so the canvas
-     gives way as it comes and takes the room back as it goes. Another zone's folder taking its
-     place only fades in. A folder's rows unfold under it. A file opens in its own panel beside
-     the tree, which docks in the same way (it mounts only when a file opens; another file taking
-     its place only fades in) and leaves with the explorer or on its own. */
-  .explorer { animation: fade-in var(--t-slow) var(--ease-out); }
-  /* fade-in stays first in the list while it opens: a name new to the element starts playing, so
-     without it the whole explorer would fade in a second time the moment .is-explorer-opening goes. */
-  .app.is-explorer-opening .explorer { animation: fade-in var(--t-slow) var(--ease-out), dock-in var(--t-panel) var(--ease-snap) backwards; }
-  .ex-viewer { animation: dock-in var(--t-panel) var(--ease-snap) backwards; }
+  /* The liquid window rules own the entrance. Keep the dock exit and the tree-row feedback here. */
   :is(.explorer, .ex-viewer).is-closing { animation: dock-out var(--t-panel-exit) var(--ease-in) forwards; pointer-events: none; }
   .ex-chev, .git-chev, .jv-toggle svg { transition: rotate var(--t-base) var(--ease-snap); }
   .ex-pv-body { animation: fade-in var(--t-slow) var(--ease-out); }
@@ -519,8 +494,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 /* The opened image is never faded: it is there at once, and only grows the last few percent. */
 @keyframes img-pop { from { scale: 0.94; } }
 /* The slide is the panel's column opening (app.css); these are the rest of it. */
-@keyframes panel-in { from { opacity: 0; filter: blur(6px); } }
-@keyframes panel-out { to { opacity: 0; filter: blur(4px); } }
 /* A dock's width from nothing and back (--dock-open); clipped while it is narrower than its content. */
 @keyframes dock-in { from { --dock-open: 0; opacity: 0; overflow: hidden; } to { overflow: hidden; } }
 @keyframes dock-out { from { overflow: hidden; } to { --dock-open: 0; opacity: 0; overflow: hidden; } }
@@ -533,27 +506,18 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 @keyframes halo { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
 @keyframes ripple { from { opacity: 0.9; scale: 1; } to { opacity: 0; scale: 1.07 1.1; } }
 @keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
-@keyframes beat { 0%, 55%, 100% { scale: 1; } 25% { scale: 1.5; } }
 /* One-shot, on one element: the only place a shadow is animated. Loops never repaint. */
 @keyframes ask-ring { from { box-shadow: 0 0 0 0 color-mix(in oklch, var(--orb-warning) 50%, transparent); } to { box-shadow: 0 0 0 12px transparent; } }
 
-/* The agent's planet while its panel is open, or its ball in flight (morph.ts): the ball has left,
-   and its rings stay in the corner as an empty socket, dimmed, still turning; the state's glow
-   and badge go with the ball (agent.css). Coming home they fade back to full as it docks. A fade, so it stays
-   with reduced motion too, where the panel itself fades in rather than flying. */
-.agent-orb .agent-idle-globe { transition: opacity var(--t-slow) var(--ease-out); }
 .agent-orb.is-socket .agent-idle-globe { opacity: 0.36; }
 .agent-btn.is-socket .agent-badge { opacity: 0; }
-@media (prefers-reduced-motion: reduce) {
-  .app > .chat-screen.is-agent.is-panel { animation: fade-in var(--t-base) var(--ease-out); }
-}
 
 /* ================================ 3. Quiet ================================ */
 /* Unreachable reader: nothing may look live (see app.css). */
 .app.is-stale .card::before, .app.is-stale .card::after,
 .app.is-stale .up-hold-title i { animation: none; }
 /* The idle globe's canvas stops turning by itself while .app is .is-stale (idleGlobe.ts watches it). */
-.app.is-stale .cr .cr-still { content: normal; visibility: visible; }
+.zone[data-offscreen] .cr .cr-still, .app.is-stale .cr .cr-still { content: normal; visibility: visible; }
 .app.is-stale .cr :is(.cr-gaze, .cr-question) { display: none; }
 .app.is-stale .card.is-needs::before { opacity: 0.4; }
 .app.is-stale .t-tool .dot.working { animation: none; }
@@ -706,14 +670,13 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   }
   dialog[open]:not(.is-closing), [popover="auto"]:popover-open, .menu,
   [role="dialog"]:not(dialog, [popover], .is-closing), .chat-screen.is-full:not(.is-closing),
-  .app.is-panel-opening:not([data-log-chat], [data-morph]) > .chat-screen.is-panel,
   .app.is-explorer-opening .explorer, .ex-viewer:not(.is-closing), .voice-stage,
   .app.is-preview-opening .preview-window:not(.is-closing) {
     animation: liquid-window-in var(--t-log-open) var(--ease-snap) backwards;
   }
+  .app.is-explorer-opening .explorer { animation-duration: var(--t-panel); }
   dialog[open] > :is(.ns-panel, .pf-sheet), dialog.is-closing > :is(.ns-panel, .pf-sheet) { animation: none; }
   dialog[open].is-closing { animation: liquid-window-out var(--t-exit) var(--ease-in) both; }
-  .app:not([data-log-chat], [data-morph]) > .chat-screen.is-panel.is-closing,
   .explorer.is-closing, .ex-viewer.is-closing {
     animation: liquid-window-out var(--t-panel-exit) var(--ease-in) both;
   }
@@ -723,4 +686,19 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   }
   [popover="auto"]:popover-open { clip-path: var(--drop-open); translate: 0 0; opacity: 1; }
   [popover="auto"]:not(:popover-open) { clip-path: var(--drop-seed); translate: var(--drop-dx) var(--drop-dy); opacity: 0; interactivity: inert; }
+}
+
+
+/* The glass stays anchored to the board. Reveal it under the list as the list
+   and globe travel together. Native transitions pick up a reversal in place. */
+@media (prefers-reduced-motion: no-preference) {
+  .board-navigation, .board-navigation + .canvas-area { --drawer-time: var(--t-panel); }
+  .board-navigation[data-sessions-visible="false"],
+  .board-navigation[data-sessions-visible="false"] + .canvas-area { --drawer-time: var(--t-chat-exit); }
+
+  .sessions-viewport { transition: visibility 0s; }
+  .board-navigation[data-sessions-visible="false"] .sessions-viewport { transition-delay: var(--drawer-time); }
+  .board-navigation::before { transition: clip-path var(--drawer-time) var(--ease-drawer); }
+  .board-sessions, .agent-travel { transition: translate var(--drawer-time) var(--ease-drawer); }
+  .board-navigation[data-sessions-visible="false"] .board-sessions { translate: -100% 0; }
 }

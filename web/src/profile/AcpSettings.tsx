@@ -62,7 +62,8 @@ export function AcpSettings() {
 
   return (
     <Group className="acp" label="ACP agents" title="ACP agents"
-      hint="Agents that speak the Agent Client Protocol, such as Gemini, offered in New session. The Claude and Codex adapters are here for testing.">
+      hint="Connect local tools that use the Agent Client Protocol. Claude and Codex also have built-in connections.">
+      {agents.length > 0 && <h5 className="acp-subtitle">Configured agents</h5>}
       {agents.map((a) => (
         <div key={a.id} className="pf-setting acp-row">
           <div className="pf-setting-text acp-what">
@@ -84,6 +85,7 @@ export function AcpSettings() {
           </span>
         </div>
       ))}
+      <h5 className="acp-subtitle">Add an agent</h5>
       {presets.map((p) => {
         const note = ACP_PRESETS.find((x) => x.id === p.id)?.note ?? '';
         return (

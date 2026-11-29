@@ -43,7 +43,8 @@ const TOKEN: Record<(typeof STATES)[number], string> = {
 describe('the corner globe shows its state as a glow behind a white planet', () => {
   it('glows in each state’s colour, and not at all when idle', () => {
     for (const s of STATES) expect(agentCss).toMatch(new RegExp(`\\.agent-orb\\.is-${s}\\s*\\{\\s*--orb-tone:\\s*var\\(${TOKEN[s]}\\);\\s*\\}`));
-    // Idle: no glow (only a grey one under the pointer); every other state glows.
+    // The idle globe stays clear on hover. Active states keep their status glow.
+    expect(agentCss).not.toMatch(/\.agent-btn:hover \.agent-orb\s*\{[^}]*--orb-glow/);
     expect(agentCss).toMatch(/\.agent-orb\s*\{[^}]*--orb-glow:\s*0;/);
     expect(agentCss).toMatch(/\.agent-orb:is\(\.is-working, \.is-needs, \.is-look, \.is-done, \.is-interrupted\)\s*\{\s*--orb-glow:\s*1;\s*\}/);
   });
