@@ -122,6 +122,7 @@ export class FakeAppServer {
     // As live: the thread stays loaded (and its writer lock held) until the server unloads it
     // later; unload() plays that.
     'thread/unsubscribe': () => ({ status: 'unsubscribed' }),
+    'thread/queue/list': () => ({ data: [], nextCursor: null }),
     'thread/queue/add': (p) => ({ queuedSubmission: { id: 'submission', clientUserMessageId: p.clientUserMessageId, input: p.input } }),
     'turn/start': () => ({ turn: { id: TURN_ID, items: [], itemsView: 'notLoaded', status: 'inProgress', error: null, startedAt: null, completedAt: null, durationMs: null } }),
     'turn/steer': (p) => ({ turnId: p.expectedTurnId }),
