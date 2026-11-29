@@ -1,4 +1,4 @@
-// When the canvas agent's panel opens from the bare canvas its orb flies out and becomes it; when
+// When the canvas agent's panel opens its orb flies out and becomes it; when
 // it closes to the canvas the panel becomes the orb and flies home (morph.ts). This reads the two
 // ends from the page, starts the flight, and tells the page what to hide meanwhile:
 //   open   the layer is on its way to the panel: the real panel is laid out but unseen
@@ -6,8 +6,7 @@
 //   back   it turned round before it arrived and is on its way home: no panel was ever seen
 //   rest   it has just landed as the panel: the panel's own entrance must not play over it
 //   home   it has just landed as the button: what is left of the leaving panel stays unseen
-// Anything else is a plain panel: a panel already open only swaps its content, reduced motion
-// opens and closes at once. A change of mind mid-air turns the flight round; a session taking
+// Reduced motion opens and closes at once. A change of mind mid-air turns the flight round; a session taking
 // the panel ends it. See docs/motion.md.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -74,11 +73,11 @@ export function useOrbFlight(agentOpen: boolean, chatOpen: boolean, fromLog = fa
   const [morph, setMorph] = useState<OrbMorph | null>(null);
   const flight = useRef<Flight | null>(null);
   const rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const was = useRef({ agent: agentOpen, chat: chatOpen });
+  const was = useRef(agentOpen);
 
   useLayoutEffect(() => {
     const before = was.current;
-    was.current = { agent: agentOpen, chat: chatOpen };
+    was.current = agentOpen;
     if (fromLog) {
       flight.current?.cancel();
       flight.current = null;
@@ -86,7 +85,7 @@ export function useOrbFlight(agentOpen: boolean, chatOpen: boolean, fromLog = fa
       setMorph(null);
       return;
     }
-    if (before.agent === agentOpen) return;
+    if (before === agentOpen) return;
     const start = (dir: FlightDir) => {
       if (instant()) return;
       const found = measure(dir);
@@ -109,7 +108,7 @@ export function useOrbFlight(agentOpen: boolean, chatOpen: boolean, fromLog = fa
     if (agentOpen) {
       // Asked for again while flying home: back to the panel from where it is.
       if (f) { if (f.dir === 'close') { f.reverse(); setMorph((m) => m && { ...m, phase: 'open' }); } }
-      else if (!before.chat) start('open');
+      else start('open');
     } else if (f) {
       // A session took the panel mid-flight: there is no panel of the agent's to become, or to leave.
       if (chatOpen) { f.cancel(); flight.current = null; setMorph(null); }

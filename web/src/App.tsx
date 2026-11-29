@@ -868,7 +868,7 @@ export function App() {
           layout={layout}
           banners={snapshot.banners}
           now={now}
-          onOpen={go}
+          onOpen={selectFromCanvas}
           onBack={closeChat}
           onNewSession={startIn}
           accounts={accounts.accounts}
@@ -896,7 +896,7 @@ export function App() {
           layout={layout}
           banners={snapshot.banners}
           now={now}
-          onOpen={go}
+          onOpen={selectFromCanvas}
           onBack={closeChat}
           onNewSession={startIn}
           accounts={accounts.accounts}

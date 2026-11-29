@@ -20,8 +20,9 @@ const header = (page: Page) => page.evaluate(() => {
   const bar = document.querySelector('.chat-screen .cs-bar')!;
   const h1 = bar.querySelector<HTMLElement>('.cs-heading h1')!;
   const text = bar.querySelector<HTMLElement>('.cs-heading .cs-title-text') ?? h1;
-  return { titleRight: text.getBoundingClientRect().right, h1Right: h1.getBoundingClientRect().right,
-    buttonsLeft: bar.querySelector('.cs-window')!.getBoundingClientRect().left, cut: text.scrollWidth > text.clientWidth, tooltip: h1.title, shown: text.textContent };
+  const title = h1.getBoundingClientRect();
+  const controls = bar.querySelector('.cs-window')!.getBoundingClientRect();
+  return { clearOfButtons: title.right <= controls.left || title.top >= controls.bottom, cut: text.scrollWidth > text.clientWidth, tooltip: h1.title, shown: text.textContent };
 });
 
 test('delegated: the agent\'s handoff ends "Delegated" with chips to its sessions; a long title gives way to the buttons', async () => {
@@ -50,7 +51,7 @@ test('delegated: the agent\'s handoff ends "Delegated" with chips to its session
 
     // The agent panel's long title: cut with an ellipsis before the buttons, whole in its tooltip.
     const agentBar = await header(page);
-    expect(agentBar.h1Right).toBeLessThanOrEqual(agentBar.buttonsLeft);
+    expect(agentBar.clearOfButtons).toBe(true);
     expect(agentBar.cut).toBe(true);
     expect(agentBar.tooltip).toBe(agentBar.shown);
     expect(agentBar.tooltip).toMatch(/^Send this to the hostly session/);
@@ -59,9 +60,10 @@ test('delegated: the agent\'s handoff ends "Delegated" with chips to its session
 
     // A chip opens that session's chat; its own header holds at this width too.
     await live.click();
+    await expect(page.locator('.log-flight')).toBeAttached();
     await expect(page.locator('.chat-screen .cs-heading h1')).toHaveText('Enable account deletion approvals on Hostly');
     const sessionBar = await header(page);
-    expect(sessionBar.h1Right).toBeLessThanOrEqual(sessionBar.buttonsLeft);
+    expect(sessionBar.clearOfButtons).toBe(true);
     expect(sessionBar.tooltip).toBe('Enable account deletion approvals on Hostly');
     await page.locator('.chat-screen .cs-bar').screenshot({ path: 'e2e/shots/delegated-session-header-380.png' });
   } finally {

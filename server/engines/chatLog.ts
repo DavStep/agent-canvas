@@ -20,6 +20,9 @@ function capTool(item: Tool, output: string): Tool {
   let kept = body.slice(-MAX_OUTPUT);
   const nl = kept.indexOf('\n');
   if (nl !== -1 && nl < LINE_SLACK && nl < kept.length - 1) kept = kept.slice(nl + 1);
+  // A V8 substring can retain the entire original string. Detach a small tail from a
+  // large result without copying the ordinary, already bounded streaming buffer on every append.
+  if (output.length > 2 * MAX_OUTPUT) kept = structuredClone(kept);
   return { ...item, output: TRIMMED + kept, outputDropped: (item.outputDropped ?? 0) + body.length - kept.length };
 }
 
@@ -34,20 +37,25 @@ function appended(item: ChatItem, field: 'text' | 'output', chunk: string): Chat
     the drops of the output it replaced. The same output (a status change) keeps it. */
 function ownCount(before: ChatItem | undefined, item: ChatItem): ChatItem {
   if (item.kind !== 'tool' || item.outputDropped === undefined || before?.kind !== 'tool' || before.output === item.output) return item;
+  // A history reader can send an already trimmed replacement. Its count travels with its tail.
+  if (item.output?.startsWith(TRIMMED)) return item;
   const { outputDropped: _replaced, ...rest } = item;
   return rest;
 }
 
-const capped = (item: ChatItem): ChatItem =>
-  item.kind === 'tool' && item.output !== null && item.output.length > MAX_OUTPUT ? capTool(item, item.output) : item;
+export function capChatItem(item: ChatItem): ChatItem {
+  if (item.kind !== 'tool' || item.output === null || item.output.length <= MAX_OUTPUT) return item;
+  if (item.outputDropped && item.output.length <= MAX_OUTPUT + TRIMMED.length && item.output.startsWith(TRIMMED)) return item;
+  return capTool(item, item.output);
+}
 
 export function applyUpdate(state: ChatState, u: ChatUpdate): ChatState {
   switch (u.op) {
     case 'reset':
-      return u.state.items.some((i) => capped(i) !== i) ? { ...u.state, items: u.state.items.map(capped) } : u.state;
+      return u.state.items.some((i) => capChatItem(i) !== i) ? { ...u.state, items: u.state.items.map(capChatItem) } : u.state;
     case 'upsert': {
       const at = state.items.findIndex((i) => i.id === u.item.id);
-      const item = capped(ownCount(state.items[at], u.item));
+      const item = capChatItem(ownCount(state.items[at], u.item));
       const items = at === -1 ? [...state.items, item] : state.items.with(at, item);
       return { ...state, items };
     }
@@ -59,7 +67,7 @@ export function applyUpdate(state: ChatState, u: ChatUpdate): ChatState {
       return next ? { ...state, items: state.items.with(at, next) } : state;
     }
     case 'older':
-      return { ...state, items: [...u.items.map(capped), ...state.items], hasOlder: u.hasOlder };
+      return { ...state, items: [...u.items.map(capChatItem), ...state.items], hasOlder: u.hasOlder };
     case 'meta':
       // The patch's type has no items, but it crosses IPC: never let one through.
       return { ...state, ...u.patch, items: state.items };

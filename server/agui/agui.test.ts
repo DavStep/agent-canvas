@@ -10,6 +10,18 @@ import type { CanvasApi } from '../agent/tools.ts';
 const types = (es: AguiEvent[]) => es.map((e) => e.type);
 
 describe('the agent chat as AG-UI events', () => {
+  it('opening the same chat again gets an independent stream after a partial run', () => {
+    const sent: AguiEvent[] = [];
+    const hub = createAguiHub({ send: e => { sent.push(e); return true; } });
+    const begin = { op: 'meta', patch: { turn: 'running' } } as const;
+    const first = hub.chatStream('agent');
+    first(begin);
+    first(begin);
+    hub.chatStream('agent')(begin);
+    expect(types(sent)).toEqual([EventType.RUN_STARTED, EventType.RUN_STARTED]);
+    expect(sent[0]!.runId).not.toBe(sent[1]!.runId);
+  });
+
   it('a turn is a run: text streams, a tool call has its args, end and result', () => {
     const t = createChatTranslator('agent-1', { now: () => 1, newId: () => 'run-1' });
     const out: AguiEvent[] = [];

@@ -31,7 +31,6 @@
 .desktop .board-navigation[data-sessions-visible="false"] .board-window-drag {
   background: var(--shell-surface); border-end-end-radius: var(--corner); }
 .desktop .board-navigation[data-sessions-visible="false"] + .canvas-area > :is(.explorer, .pv-left) { margin-top: 44px; }
-.navrail .brand { margin: 8px 0; }
 .navrail { flex: 0 0 var(--nav-width); display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 7px 0 10px;
   position: relative; z-index: 1; }
 .board-navigation { anchor-name: --board-navigation; position: relative; z-index: 3; display: flex; flex: none; --corner: 5px; }
@@ -65,7 +64,6 @@
 .nav-accounts .avatar > span { width: 30px; height: 30px; background: #798787; color: white; }
 @media (max-height: 560px) {
   .navrail { gap: 2px; padding-block: 4px; }
-  .navrail .brand { margin-block: 4px; }
   .nav-accounts { gap: 2px; }
 }
 .usage-ring svg { width: 33px; height: 33px; fill: none; stroke: #404040; stroke-width: 2.2; }

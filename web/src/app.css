@@ -29,10 +29,6 @@
 /* ---------- board status and navigation ---------- */
 .counts { display: flex; align-items: center; gap: 8px; height: 16px; font-size: 12px; line-height: 16px; color: var(--muted); white-space: nowrap; }
 .counts .sep { color: var(--chart-quiet); }
-/* The rail centers the planet; its rings paint beyond the ball's box. */
-.brand { flex: none; position: relative; display: block; width: 20px; height: 20px; }
-.brand-planet { position: absolute; inset: 0; }
-.brand { --orb-ring-ink: color-mix(in oklch, var(--orb-ink) 90%, oklch(0.5 0 0)); } /* the logo: white and light grey, no hue */
 /* What waits on the owner, beside the counts: a chip that opens the list (NeedsYou.tsx). Amber
    with a dot when anything needs them, green with a tick when all of it is finished work, and a
    quiet "✓ all clear" with no dot when nothing waits; purple with an eye when, with nothing
@@ -417,7 +413,6 @@ button.needs-chip:hover, button.needs-chip[aria-expanded="true"], button.needs-c
 .cr[data-variant="agent"] :is(.cr-gaze, .cr-still) { filter: hue-rotate(150deg) saturate(.8); }
 .cr[data-variant="agent"].is-quiet :is(.cr-gaze, .cr-still) { filter: grayscale(1); }
 :is(.card.is-selected > .card-head, .rail-row.is-selected) > .cr[data-variant="agent"].is-quiet :is(.cr-gaze, .cr-still) { filter: hue-rotate(150deg) saturate(.8); }
-.cr[data-provider="orchestrator"].is-quiet :is(.cr-gaze, .cr-still) { filter: saturate(.8); opacity: 1; }
 .cr-attention { position: absolute; top: 4%; right: 4%; width: max(3px, 12%); aspect-ratio: 1; border-radius: 50%; background: var(--orb-warning); }
 
 .bob { animation: bob 1.2s steps(1, end) infinite; }
@@ -447,13 +442,17 @@ button.needs-chip:hover, button.needs-chip[aria-expanded="true"], button.needs-c
 .running-sessions strong, .running-sessions button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .running-sessions button span { color: var(--muted); }
 
-/* The first chat in a project has the same footprint as a session and takes its accent from the zone. */
-.project-chat-card { text-align: left; background-color: var(--surface); }
-.project-chat-card:not(.is-needs, .is-done, .is-answered, .is-selected) {
-  border-color: color-mix(in oklch, var(--zone-hue) 40%, var(--card-border));
-  background: linear-gradient(145deg, color-mix(in oklch, var(--zone-hue) 11%, var(--panel)), var(--panel) 75%);
+/* The pinned project card leads with the canvas globe, then the handoff and session facts. */
+.project-chat-card { text-align: left; }
+.card.project-chat-card:where(:not(.is-needs, .is-done, .is-interrupted, .is-ready-continue, .is-answered)) {
+  background: radial-gradient(ellipse at 10% 0%, var(--row-hover), var(--surface) 74%);
 }
-.project-chat-excerpt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 400 12px/18px var(--font-sans); }
+.project-chat-card .card-head { align-items: center; gap: 9px; }
+.project-chat-card .card-head .cr { order: -1; margin-right: 0; }
+.project-chat-card .card-head .title { padding: 0; color: var(--foreground); font-weight: 600; }
+.project-chat-excerpt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  margin-top: 4px; overflow-wrap: anywhere; color: var(--muted); font: 400 12px/17px var(--font-sans); }
+.project-chat-card .meta { margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--border); }
 
 /* ---------- card slots (web/src/canvas/cardSlots.ts): Tidy in the zone label, the "Earlier" fold ---------- */
 /* Tidy joins the label's quiet group: muted like Files and "+", full ink while the zone is hovered or focused. */

@@ -120,10 +120,12 @@ function NeuralVoices({ bridge, settings, status }: { bridge: VoiceBridge; setti
   const [playing, setPlaying] = useState<NeuralVoiceId | null>(null);
   const [waiting, setWaiting] = useState<NeuralVoiceId | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => () => stopNeural(), []);
+  const previewRequest = useRef(0);
+  useEffect(() => () => { previewRequest.current++; stopNeural(); }, []);
   const unavailable = status?.state === 'unavailable';
   const play = async (id: NeuralVoiceId) => {
     setError(null);
+    const request = ++previewRequest.current;
     if (playing === id || waiting === id) { stopNeural(); setPlaying(null); setWaiting(null); return; }
     stopNeural();
     setPlaying(null);
@@ -131,13 +133,15 @@ function NeuralVoices({ bridge, settings, status }: { bridge: VoiceBridge; setti
     if (s?.state !== 'ready') {
       setWaiting(id);
       s = await bridge.neuralDownload();
-      setWaiting((w) => (w === id ? null : w));
+      if (request !== previewRequest.current) return;
+      setWaiting(null);
       if (s.state !== 'ready') { setError(s.error ?? 'The voices did not download.'); return; }
     }
     setPlaying(id);
     const speech = speakNeural(bridge, PREVIEW_LINE, { voice: id, speed: settings.speed, volume: settings.volume });
     const outcome = await speech.done;
-    setPlaying((p) => (p === id ? null : p));
+    if (request !== previewRequest.current) return;
+    setPlaying(null);
     if (outcome.kind === 'failed') setError(outcome.error);
   };
   return (
@@ -149,18 +153,24 @@ function NeuralVoices({ bridge, settings, status }: { bridge: VoiceBridge; setti
       <div className="voice-cards" role="radiogroup" aria-labelledby="voice-local" data-testid="voice-cards">
         {NEURAL_VOICES.map((v) => {
           const on = settings.neuralVoice === v.id;
+          const previewLabel = playing === v.id || waiting === v.id ? `Stop preview of ${v.name}` : `Preview ${v.name}`;
           return (
             <div key={v.id} className={`voice-card${on ? ' is-on' : ''}`}>
-              <button type="button" role="radio" aria-checked={on} className="voice-card-pick" onClick={() => saveVoiceSettings({ neuralVoice: v.id })}>
-                <span className="voice-card-dot" aria-hidden="true" />
+              <label className="voice-card-pick">
+                <input type="radio" name="local-neural-voice" checked={on} onChange={() => saveVoiceSettings({ neuralVoice: v.id })} />
+                <svg className="voice-choice-check" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="m3 8 3.2 3.2L13 4.5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
                 <span className="voice-card-text">
                   <span className="voice-card-name">{v.name}</span>
                   <span className="pf-quiet">{v.description}</span>
                 </span>
-              </button>
-              <button type="button" className="t-btn outline voice-card-preview" aria-label={`Preview ${v.name}`} disabled={unavailable}
+              </label>
+              <button type="button" className="voice-card-preview" aria-label={previewLabel} title={previewLabel} disabled={unavailable}
                 data-testid={`voice-preview-${v.id}`} onClick={() => void play(v.id)}>
-                {waiting === v.id ? 'Getting…' : playing === v.id ? 'Stop' : 'Preview'}
+                {waiting === v.id ? 'Getting…' : <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+                  {playing === v.id ? <rect x="3.5" y="3.5" width="9" height="9" rx="1.5" /> : <path d="M4.5 2.5 13 8l-8.5 5.5z" />}
+                </svg>}
               </button>
             </div>
           );

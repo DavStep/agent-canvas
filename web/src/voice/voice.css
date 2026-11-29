@@ -110,19 +110,21 @@ button.stage-card-title:hover { text-decoration: underline; text-underline-offse
 /* A voice picker with its Preview button beside it. */
 .voice-pick-controls { display: inline-flex; align-items: center; gap: 8px; }
 .voice-hint { margin: 0; }
-/* The local voices as cards, one under another: the picked one filled (no edge stripe), a dot as its mark. */
-.pf-setting > .voice-cards { display: flex; flex-direction: column; gap: 6px; }
-.voice-card { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 8px 4px 4px; border: 1px solid var(--card-border); border-radius: 10px; }
+/* Local voices share one list inside the settings card. */
+.pf-setting > .voice-cards { --sel-fill: var(--shell-selection); display: flex; flex-direction: column; gap: 2px; }
+.voice-card { display: flex; align-items: center; gap: 8px; min-width: 0; padding-right: 8px; border-radius: 8px; }
 .voice-card:hover { background: var(--row-hover); }
-.voice-card.is-on { background: var(--sel-fill); border-color: color-mix(in oklch, var(--highlight) 30%, var(--card-border)); }
-.voice-card-pick { flex: 1; display: flex; align-items: flex-start; gap: 10px; min-width: 0; padding: 8px 6px 8px 8px; border: 0; border-radius: 7px;
-  background: transparent; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
-.voice-card-pick:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.voice-card-dot { flex: none; width: 10px; height: 10px; margin-top: 4px; box-sizing: border-box; border: 1.5px solid var(--control-border); border-radius: 50%; }
-.voice-card.is-on .voice-card-dot { border: 3px solid var(--highlight); }
+.voice-card.is-on { background: var(--sel-fill); }
+.voice-card-pick { position: relative; flex: 1; display: flex; align-items: flex-start; gap: 8px; min-width: 0; padding: 8px 10px; border-radius: inherit; color: var(--foreground); }
+.voice-card-pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.voice-card-pick:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
+.voice-choice-check { flex: none; margin-top: 2px; visibility: hidden; }
+.voice-card.is-on .voice-choice-check { visibility: visible; }
 .voice-card-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .voice-card-name { font-size: 13px; line-height: 18px; font-weight: 500; }
-.pf-card .t-btn.outline.voice-card-preview { flex: none; height: 26px; padding: 0 10px; }
+.voice-card-preview { flex: none; display: grid; place-items: center; min-width: 28px; height: 28px; padding: 0 7px; border: 0; border-radius: 999px; background: var(--surface); color: var(--muted); font: inherit; font-size: 11px; }
+.voice-card-preview:hover:not(:disabled) { background: var(--chip); color: var(--foreground); }
+.voice-card-preview:disabled { opacity: .65; }
 .voice-cards-error { margin: 2px 0 0; }
 /* The download's progress, as the usage bars draw theirs. */
 .voice-progress { display: block; width: 120px; height: 6px; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--card-border); overflow: hidden; }

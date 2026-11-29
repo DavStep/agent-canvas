@@ -5,9 +5,11 @@
 .us { --us-overhead: var(--chart-1); --us-work: var(--chart-2); display: flex; flex-direction: column; gap: 12px; }
 .us-head { margin-bottom: 4px; }
 .us-card { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px 14px; overflow: visible; }
-.us-card > .us-table:first-child { margin-top: 0; }
-.us-headline { font-size: 14px; line-height: 20px; color: var(--ink-soft); }
-.us-headline strong { font-weight: 600; color: var(--foreground); font-variant-numeric: normal; }
+.us-headline { font-size: 13px; line-height: 18px; font-weight: 600; }
+.us-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 102px), 1fr)); gap: 12px;
+  margin: 4px 0; }
+.us-metrics dt { color: var(--muted); font-size: 12px; }
+.us-metrics dd { margin: 3px 0 0; font-size: 20px; line-height: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .us-key { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 2px; vertical-align: 0; background: var(--us-overhead); }
 .us-key.is-work { background: var(--us-work); }
@@ -32,7 +34,8 @@
 .us-tip-title { color: var(--nav-ink); font-weight: 500; }
 
 /* The table: numbers in columns, so tabular figures right-aligned. */
-.us-table { width: 100%; margin-top: 10px; border-collapse: collapse; table-layout: fixed; font-size: 12px; line-height: 16px; }
+.us-table-scroll { overflow-x: auto; }
+.us-table { width: 100%; min-width: 620px; border-collapse: collapse; table-layout: fixed; font-size: 12px; line-height: 16px; }
 .us-table th, .us-table td { padding: 5px 0 5px 8px; text-align: right; white-space: nowrap; font-weight: 400; }
 .us-table th:first-child { width: 31%; padding-left: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
 .us-table td { font: 400 11px/16px var(--font-mono); color: var(--ink-soft); }

@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createSource, type RunningSource } from '../server/main.ts';
-import { AGENT_CONNECTIONS, agentDirectory, type AgentConnection } from '../shared/agentConnection.ts';
+import { AGENT_CONNECTIONS, agentDirectory, isAgentDirectory, type AgentConnection } from '../shared/agentConnection.ts';
 import { hasAgentKey, keyLookup, readAgentKey, saveAgentKey } from './agentKeys.ts';
 import { agentExtras, agentFolder } from '../server/agent/agent.ts';
 import { findFolders } from '../server/agent/folders.ts';
@@ -29,7 +29,7 @@ import { SettingsFile } from '../server/settingsFile.ts';
 import { applyDefaults } from '../shared/settings.ts';
 import { allowedProfiles, catalogProfiles, chooseProfile, profileId, restrictOptions } from '../shared/modelPolicy.ts';
 import type { AppSettings, NewSessionRequest } from '../shared/bridge.ts';
-import type { ImageRef, Provider } from '../shared/chat.ts';
+import type { ChatUpdate, ImageRef, Provider } from '../shared/chat.ts';
 import type { LookItem, SessionView, Snapshot } from '../shared/types.ts';
 import { gatherAccounts } from './accounts.ts';
 import { createProjectGit } from './projectGit.ts';
@@ -535,10 +535,15 @@ const voice = createVoiceMain({
 function registerIpc(source: RunningSource['source'], all: Engines, sessions: SessionsFile, settings: SettingsFile, store: RunStore, notes: ChatNotes): ChatHub {
   const chats = new ChatHub({
     route: router(source, all),
-    push: (cardId, u) => {
-      win?.webContents.send(chatChannel(cardId), u);
-      // The canvas agent's runs also stream as AG-UI events (server/agui/chatToAgui.ts).
-      if (agentIds.has(cardId) || source.snapshot().agent?.id === cardId) agui.hub.chat(cardId, u);
+    stream: cardId => {
+      let agentStream: ((update: ChatUpdate) => void) | undefined;
+      return (update, state) => {
+        win?.webContents.send(chatChannel(cardId), update);
+        if (!agentStream && (isAgentDirectory(agentCwd, state?.cwd ?? '') || agentIds.has(cardId) || source.snapshot().agent?.id === cardId)) {
+          agentStream = agui.hub.chatStream(cardId);
+        }
+        agentStream?.(update);
+      };
     },
     title: (cardId) => cardOf(source.snapshot(), cardId)?.name ?? '',
     notes: (cardId, state) => notes.merge(cardId, state),
@@ -1243,7 +1248,19 @@ async function start(): Promise<void> {
   };
   scheduler?.onChange(push);
   threads.onChange(push);
-  source.onChange(() => { scheduler?.poke(); push(); });
+  source.onChange(() => {
+    // The directory identifies reopened agent chats. Only keep startup ids while an
+    // engine still owns them (including turns running after their panel closed).
+    if (agentIds.size) {
+      const claude = all.claude.owned();
+      const codex = all.codex.owned();
+      for (const id of agentIds) {
+        if (!(id.startsWith(CODEX_PREFIX) ? codex.has(id.slice(CODEX_PREFIX.length)) : claude.has(id))) agentIds.delete(id);
+      }
+    }
+    scheduler?.poke();
+    push();
+  });
   // An image the board shows by path is drawn again when its file changes, and as missing while it is gone.
   const boardFiles = watchBoardFiles({
     items: () => source.snapshot().layout.items ?? [],
@@ -1331,7 +1348,7 @@ function busySessions(): BusySession[] {
   return Object.values(engines).flatMap((engine) => engine.busy().map((b): BusySession => {
     const cardId = engine.provider === 'codex' ? CODEX_PREFIX + b.sessionId : engine.provider === 'acp' ? acpCardId(b.sessionId) : b.sessionId;
     // The agent is no card and has no name of its own.
-    if (agentIds.has(cardId) || snapshot?.agent?.id === cardId) return { title: 'The canvas agent', reason: b.reason };
+    if (agentIds.has(cardId) || snapshot?.agent?.id === cardId || snapshot?.agentThreads?.some(t => t.id === cardId)) return { title: 'The canvas agent', reason: b.reason };
     const name = cards.find((c) => c.id === cardId)?.name;
     return { title: name || (engine.provider === 'codex' ? 'A Codex chat' : engine.provider === 'acp' ? 'An ACP agent chat' : 'A Claude session'), reason: b.reason };
   }));

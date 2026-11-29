@@ -9,7 +9,7 @@ export function HandoffChips({ handoffs, title, onOpen }: {
   handoffs: readonly Handoff[];
   /** A session's title, or null when there is no such session (any more). */
   title?: (id: string) => string | null;
-  onOpen?: (id: string) => void;
+  onOpen?: (id: string, trigger: HTMLButtonElement, keyboard: boolean) => void;
 }) {
   return <ul className="t-handoffs" aria-label="Handed to">
     {handoffs.map((h) => {
@@ -18,7 +18,7 @@ export function HandoffChips({ handoffs, title, onOpen }: {
       const key = h.id ?? `name:${h.name}`;
       return <li key={key}>
         {live !== null && onOpen
-          ? <button type="button" className="t-handoff" title={`Open ${name}`} onClick={() => onOpen(h.id!)}><Arrow /><span>{name}</span></button>
+          ? <button type="button" className="t-handoff" title={`Open ${name}`} onClick={e => onOpen(h.id!, e.currentTarget, e.detail === 0)}><Arrow /><span>{name}</span></button>
           : <span className="t-handoff is-gone" title={h.id ? `${name} is no longer on the canvas` : `${name}: not started yet`}><Arrow /><span>{name}</span></span>}
       </li>;
     })}

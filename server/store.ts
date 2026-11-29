@@ -20,7 +20,7 @@ import { ACP_PREFIX } from '../shared/acp.ts';
 import type { ChatEngine, Engine } from './engines/engine.ts';
 import { hostOf, processTable, type ProcInfo } from './engines/host.ts';
 import { foreignFile, lineage, ownerOf, RELEASING_NOTE, type OwnerContext } from './engines/ownership.ts';
-import { recentClaude, type RecentSession } from './engines/recent.ts';
+import { RecentClaudeIndex, type RecentSession } from './engines/recent.ts';
 import { recentView, toView, type ReplyTracker } from './state.ts';
 import { promptLine } from '../shared/attachments.ts';
 import { limitPending, limitReady } from '../shared/interruption.ts';
@@ -101,7 +101,7 @@ export class Store implements Source {
   private readonly minGapMs: number;
   private readonly probe: Probe;
   private readonly onPersist?: StoreOptions['onPersist'];
-  private readonly recentLimit: number;
+  private readonly recentIndex: RecentClaudeIndex;
   private readonly engines: StoreEngines;
   private readonly appPid: number | null;
   private readonly processes: (pids: number[]) => Promise<Map<number, ProcInfo>>;
@@ -153,7 +153,7 @@ export class Store implements Source {
     this.minGapMs = opts.minGapMs ?? DEFAULT_MIN_GAP_MS;
     this.probe = opts.probe ?? defaultProbe;
     this.onPersist = opts.onPersist;
-    this.recentLimit = opts.recentLimit ?? DEFAULT_RECENT;
+    this.recentIndex = new RecentClaudeIndex(this.projectsDir, opts.recentLimit ?? DEFAULT_RECENT);
     this.engines = opts.engines ?? {};
     this.appPid = opts.appPid ?? null;
     this.agentCwd = opts.agentCwd ?? null;
@@ -242,7 +242,7 @@ export class Store implements Source {
     this.watcher?.close();
     this.watcher = null;
     this.again = false;
-    return this.running ?? Promise.resolve();
+    return (this.running ?? Promise.resolve()).then(() => { if (!this.timer) this.recentIndex.close(); });
   }
 
   /**
@@ -375,7 +375,7 @@ export class Store implements Source {
 
   private async readRecent(): Promise<void> {
     try {
-      this.recent = await recentClaude(this.projectsDir, this.recentLimit);
+      this.recent = await this.recentIndex.read(this.timer !== null);
     } catch (err) {
       process.stderr.write(`agent-canvas: recent Claude sessions failed: ${(err as Error).message}\n`);
     }

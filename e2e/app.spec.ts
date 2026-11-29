@@ -18,6 +18,21 @@ const settled = (page: Page): Promise<void> => page.evaluate(async () => {
   await Promise.allSettled(finite.map((a) => a.finished));
 });
 
+/** Sample in the renderer from the click's first frame, including when the test runner is busy. */
+const widthsOnClick = (page: Page, selector: string) => page.evaluate(selector => new Promise<number>(resolve => {
+  document.addEventListener('click', () => {
+    const widths = new Set<number>();
+    const until = performance.now() + 650;
+    function measure(now: number) {
+      const element = document.querySelector(selector);
+      if (element) widths.add(Math.round(element.getBoundingClientRect().width));
+      if (now < until) requestAnimationFrame(measure);
+      else resolve(widths.size);
+    }
+    requestAnimationFrame(measure);
+  }, { capture: true, once: true });
+}), selector);
+
 /** Ends the app as a signal does: busy sessions are stopped at once rather than left to finish
     in the background, as ⌘Q would. */
 async function closeApp(app: ElectronApplication): Promise<void> {
@@ -58,9 +73,6 @@ test('demo canvas renders', async () => {
 
     await expect(page.locator('.zone')).toHaveCount(4);
     await expect(page.locator('article.card')).toHaveCount(11);
-    // The mark is the agent's planet; the app's name is its label, not words beside it.
-    await expect(page.getByRole('img', { name: 'Agent canvas' })).toBeVisible();
-    await expect(page.locator('.navrail .brand')).toHaveText('');
     await expect(page).toHaveTitle(/Agent canvas$/);
     // The page runs sandboxed, with the bridge and nothing else from Node.
     expect(await page.evaluate(() => typeof (window as { require?: unknown }).require)).toBe('undefined');
@@ -121,18 +133,17 @@ test('the sidebar holds board status while the canvas keeps its full height', as
     const page = await app.firstWindow();
     const toggle = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
     const rail = page.getByRole('navigation', { name: 'Canvas navigation' });
-    const planet = rail.getByRole('img', { name: 'Agent canvas' });
     const counts = page.locator('.board-sessions .counts');
     const drag = page.locator('.board-window-drag');
     const nav = page.locator('.board-navigation');
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(planet).toBeVisible();
     await expect(rail.getByRole('button', { name: 'Toggle Sessions sidebar' })).toBeVisible();
     await expect(counts).toBeInViewport({ ratio: 1 });
     const working = counts.getByRole('button', { name: /running sessions/ });
     await working.click();
     const running = page.getByRole('complementary', { name: 'Running sessions' });
     await expect(running).toBeInViewport({ ratio: 1 });
+    await settled(page);
     expect((await running.boundingBox())!.x).toBe((await nav.boundingBox())!.width + 6);
     await page.keyboard.press('Escape');
     await toggle.click();
@@ -141,10 +152,9 @@ test('the sidebar holds board status while the canvas keeps its full height', as
     expect((await page.locator('.workspace').boundingBox())!.y).toBe(0);
     expect((await drag.boundingBox())!.width).toBe(88);
     const railBox = (await rail.boundingBox())!;
-    for (const item of [planet, toggle]) {
-      const box = (await item.boundingBox())!;
-      expect(box.x + box.width / 2).toBe(railBox.x + railBox.width / 2);
-    }
+    const box = (await toggle.boundingBox())!;
+    expect(box.x + box.width / 2).toBe(railBox.x + railBox.width / 2);
+    expect(box.y - railBox.y).toBeLessThanOrEqual(8);
     for (const name of ['Search zones, sessions…', 'New session']) {
       const button = nav.getByRole('button', { name, exact: true });
       const box = (await button.boundingBox())!;
@@ -162,7 +172,6 @@ test('the sidebar holds board status while the canvas keeps its full height', as
     await page.screenshot({ path: 'e2e/shots/board-toolbar-folded.png', clip: { x: 0, y: 0, width: 820, height: 365 }, scale: 'css' });
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(planet).toBeVisible();
     await expect(rail.getByRole('button', { name: 'Toggle Sessions sidebar' })).toBeVisible();
     await expect(counts).toBeInViewport({ ratio: 1 });
   } finally { await closeApp(app); }
@@ -1230,8 +1239,10 @@ test('profile: both demo accounts with plans and usage bars, Refresh, and Open a
     await expect(codex.locator('.pf-window-row').filter({ hasText: 'Available resets' })).toHaveText('Available resets2');
     await expect(claude.locator('.pf-email')).toHaveText('demo@example.com');
     await expect(claude.locator('.pf-window-label')).toHaveText(['5 h', 'Weekly']);
-    await expect(claude.locator('.pf-window-text').first()).toHaveText(/^12% used · resets \w{3} \d{2}:\d{2}$/);
+    await expect(claude.locator('.pf-window-text').first()).toHaveText('12% used');
+    await expect(claude.locator('.pf-window-reset').first()).toHaveText(/^Resets \w{3} \d{2}:\d{2}$/);
     await expect(codex.locator('.pf-window-text').nth(1)).toHaveText('Not reported');
+    await expect(codex.getByRole('meter', { name: 'Weekly used' })).toHaveCount(0);
     await expect(claude.getByRole('meter', { name: 'Weekly used' })).toHaveAttribute('aria-valuenow', '40');
 
     await profile.getByRole('button', { name: 'Refresh' }).click();
@@ -1289,6 +1300,16 @@ test('settings: a sidebar shows one section at a time, arrow keys move through i
     const size = async () => { const b = (await settings.locator('.pf-sheet').boundingBox())!; return [b.width, b.height]; };
     await settled(page);
     const first = await size();
+    await expect(settings.locator('.pf-sheet')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(nav).toHaveCSS('backdrop-filter', /blur\(19px\)/);
+    await expect(nav).toHaveCSS('background-color', 'rgba(38, 38, 38, 0.62)');
+    await expect(settings.locator('.pf-main')).toHaveCSS('background-color', 'rgb(24, 24, 24)');
+    const media = await page.context().newCDPSession(page);
+    await media.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] });
+    await expect(nav).toHaveCSS('backdrop-filter', 'none');
+    await expect(nav).toHaveCSS('background-color', 'rgb(20, 20, 20)');
+    await media.send('Emulation.setEmulatedMedia', { features: [] });
+    await media.detach();
 
     // Up and Down walk the sidebar and show each section; Home and End jump to the ends.
     await nav.getByRole('button', { name: 'Account' }).focus();
@@ -1325,6 +1346,16 @@ test('settings: a sidebar shows one section at a time, arrow keys move through i
       await expect(settings.getByRole('button', { name: 'Close' })).toBeInViewport();
       await page.screenshot({ path: `e2e/shots/settings-${name.toLowerCase()}-1100.png` });
     }
+    // At 150% zoom the provider cards stack and the wide usage table scrolls inside its card.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(1.5));
+    await nav.getByRole('button', { name: 'Account' }).click();
+    const cards = settings.locator('.pf-panel');
+    await settled(page);
+    expect((await cards.nth(1).boundingBox())!.y).toBeGreaterThan((await cards.first().boundingBox())!.y);
+    await nav.getByRole('button', { name: 'Usage' }).click();
+    await expect(settings.getByRole('table', { name: 'Usage by source' })).toBeVisible();
+    expect(await settings.locator('.us-table-scroll').evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(await settings.locator('.pf-body').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await settings.getByRole('button', { name: 'Close' }).click();
     await expect(settings).toHaveCount(0);
     expect(errors).toEqual([]);
@@ -2447,12 +2478,12 @@ test('motion: the header toggle opens a collapsed preview out from under the cha
     await chat.screenshot({ path: 'e2e/shots/preview-toggle-off.png', scale: 'css' });
 
     // Opening: the canvas passes through widths in between as the dock comes out.
+    const openingWidths = widthsOnClick(page, '.workspace');
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await expect(toggle).toHaveAttribute('title', 'Hide preview (⇧⌘P)');
     await expect(pane).toHaveClass(/pv-right/);
-    const widths = new Set<number>();
-    await expect.poll(async () => { widths.add(await canvasWidth()); return widths.size; }, { intervals: [10] }).toBeGreaterThan(2);
+    expect(await openingWidths).toBeGreaterThan(2);
     await settled(page);
     const docked = await canvasWidth();
     expect(docked).toBeLessThan(whole - 200);
@@ -2550,15 +2581,16 @@ test('motion: the header toggle opens a collapsed preview out from under the cha
     // Another session mid-way: its preview is collapsed, so this one leaves; and back here it is
     // still open (its choice lasts this run).
     const codexTitle = await chat.locator('.cs-heading h1').textContent();
+    const sidebar = page.getByRole('complementary', { name: 'Session sidebar' });
     await toggle.click();
-    await page.locator('[data-card-id="demo-purchases"]').click();
+    await sidebar.getByRole('button', { name: /Purchases unavailable in production/ }).click();
     await expect(chat.locator('.cs-heading h1')).not.toHaveText(codexTitle!);
     await settled(page);
     await page.waitForTimeout(250);
     await expect(pane).toHaveCount(0);
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await expect.poll(async () => (await previewView(app))?.visible).toBe(false);
-    await page.locator('[data-card-id="demo-codex"]').click();
+    await sidebar.getByTitle(codexTitle!, { exact: true }).click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await expect(pane).toHaveCount(1);
     await settled(page);
@@ -2581,7 +2613,7 @@ test('motion: the header toggle opens a collapsed preview out from under the cha
 
     // Reduced motion: open and closed in one step each.
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.locator('[data-card-id="demo-codex"]').click();
+    await sidebar.getByTitle(codexTitle!, { exact: true }).click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await expect(pane).toHaveCount(1);
     await giveCapture();
@@ -2635,19 +2667,32 @@ test('motion: the agent\'s ball leaves its rings and becomes its panel, flies ho
     // Out: one layer carries the ball, alone, to the panel's place; its rings stay in the corner,
     // dimmed, an empty socket. The panel is laid out under it, ready to type in, but not seen until
     // the layer lands.
+    const openingWidths = widthsOnClick(page, '.agent-flight-shape');
+    const firstFrame = orb.evaluate(button => new Promise(resolve => {
+      button.addEventListener('click', () => {
+        const until = performance.now() + 1200;
+        function read(now: number) {
+          const root = document.querySelector('.app')!;
+          if (!document.querySelector('.agent-flight-shape') && now < until) { requestAnimationFrame(read); return; }
+          const desk = root.querySelector('.chat-screen.is-agent .desk');
+          resolve({
+            phase: root.getAttribute('data-morph'),
+            shapes: document.querySelectorAll('.agent-flight .agent-flight-shape').length,
+            balls: document.querySelectorAll('.agent-flight-orb canvas').length,
+            rings: document.querySelectorAll('.agent-flight-orb canvas[data-ring]').length,
+            socket: !!button.querySelector('.agent-orb.is-socket'),
+            buttonOpacity: getComputedStyle(button).opacity,
+            deskOpacity: desk && getComputedStyle(desk).opacity,
+          });
+        }
+        requestAnimationFrame(read);
+      }, { once: true });
+    }));
     await orb.click();
-    await expect(shell).toHaveAttribute('data-morph', 'open');
-    await expect(layer).toHaveCount(1);
-    await expect(layer.locator('.agent-flight-shape')).toHaveCount(1);
-    await expect(layer.locator('.agent-flight-orb canvas')).toHaveCount(1);
-    await expect(layer.locator('.agent-flight-orb canvas[data-ring]')).toHaveCount(0);
-    await expect(agent).toHaveCount(1);
-    expect(await orb.evaluate(seen)).toBe('1');
-    await expect(globe).toHaveClass(/\bis-socket\b/);
-    expect(await agent.locator('.desk').evaluate(seen)).toBe('0');
-    const shape = layer.locator('.agent-flight-shape');
-    const sizes = new Set<number>();
-    await expect.poll(async () => { const b = await shape.boundingBox().catch(() => null); if (b) sizes.add(Math.round(b.width)); return sizes.size; }, { intervals: [10] }).toBeGreaterThan(2);
+    const [start, widths] = await Promise.all([firstFrame, openingWidths]);
+    expect(start).toEqual({ phase: 'open', shapes: 1, balls: 1, rings: 0,
+      socket: true, buttonOpacity: '1', deskOpacity: '0' });
+    expect(widths).toBeGreaterThan(2);
     // Landed: the layer is gone and the real panel shows, exactly where the layer stood.
     await expect(layer).toHaveCount(0);
     await expect(page.getByTestId('agent-start')).toBeVisible();
@@ -2703,11 +2748,12 @@ test('motion: the agent\'s ball leaves its rings and becomes its panel, flies ho
     await settled(page);
     expect(await chat.evaluate(seen)).toBe('1');
     expect(await chat.locator('.desk').evaluate(seen)).toBe('1');
-    // With a panel already open the orb does not fly: the agent's chat swaps in, and out.
+    // Calling the agent from an open session still launches the orb.
     await orb.click();
+    await expect(layer).toHaveCount(1);
+    await expect(shell).toHaveAttribute('data-morph', 'open');
     await expect(page.getByTestId('agent-start')).toBeVisible();
-    expect(await layer.count()).toBe(0);
-    expect(await morph()).toBeNull();
+    await atRest(true);
     await page.locator('.card', { hasText: 'Purchases unavailable in production' }).click();
     await expect(chat.locator('.cs-heading h1')).toHaveText('Purchases unavailable in production');
     await chat.getByRole('button', { name: 'Close chat' }).click();
@@ -3043,7 +3089,8 @@ test('project explorer: a zone\'s Files button opens its folder on the left, fol
     const explorer = page.getByRole('complementary', { name: 'Files in sailcloth-io' });
     await expect(explorer).toBeVisible();
     await expect(files).toHaveAttribute('aria-pressed', 'true');
-    // Docked left of the canvas, inside the same area.
+    // Once its travel from the Files button finishes, the explorer docks left of the canvas.
+    await settled(page);
     const [ex, ws] = [(await explorer.boundingBox())!, (await page.locator('.workspace').boundingBox())!];
     expect(ex.x + ex.width).toBeLessThanOrEqual(ws.x);
 
@@ -3294,7 +3341,7 @@ test('profile: usage shows the overhead of the canvas agent and orchestrators ag
     await page.locator('.navrail').getByRole('button', { name: 'Profile and usage' }).click();
     await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Usage', exact: true }).click();
     const usage = page.getByRole('dialog', { name: 'Settings' }).getByRole('region', { name: 'Usage' });
-    await expect(usage.locator('.us-headline')).toHaveText(/^Agent canvas overhead: [\d.]+[KMB]? tokens \(≈ \$[\d.,]+ · [\d.]+% of all usage\) in the last 7 days$/);
+    await expect(usage.locator('.us-headline')).toHaveText(/^Agent canvas overhead in the last 7 days$/);
     await expect(usage.locator('.us-chart path.us-bar.is-work')).toHaveCount(7);
     await expect(usage.getByRole('rowheader', { name: /^Orchestrator · storefront/ })).toBeVisible();
     await page.waitForTimeout(400);
