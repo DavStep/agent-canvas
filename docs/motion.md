@@ -19,7 +19,7 @@ does not go in.
 | Exits for surfaces React unmounts (the dialogs) | `web/src/useClosing.ts` plus `.is-closing` in `motion.css` |
 | Exits for side panels (the chat panel, the preview, the project explorer), and "it just opened" | `web/src/useLingering.ts` (`Lingering`, `useLingering`, `useArriving`) plus `.is-closing` and `.is-*-opening` in `motion.css` |
 | How far open a side is: the chat panel's column, a dock's width | `--panel-open` and `--dock-open`, registered in `web/src/theme.css`, used in `app.css`, `chat.css`, `explorer.css` |
-| The canvas agent's ball leaving its rings to become its panel, and flying home into them | `web/src/agent/morph.ts` (the frames and the layer), `web/src/agent/useOrbFlight.ts` (when, and what the page hides meanwhile) |
+| Docked chat | Right-edge CSS transitions in `web/src/motion.css` and the exit lifetime in `web/src/useLingering.ts` |
 | Stagger order | `--i` set inline by `Zone.tsx` (zone index) and `Card.tsx` (card index in its zone); rows in the explorer take theirs once, when they arrive (`web/src/explorer/cascade.ts`) |
 
 `motion.css` has three parts. **Feel** is how controls look at rest, hovered, pressed and focused,
@@ -40,7 +40,8 @@ reader is unreachable (`.app.is-stale`).
 | `--t-slow` 280 ms | | small entrances (a row, a banner) |
 | `--t-enter` 340 ms | | main entrances (card, toast, counter pop) |
 | `--t-exit` 140 ms | | every exit; must match `EXIT_MS` in `useClosing.ts` |
-| `--t-panel` 320 ms, `--t-panel-exit` 200 ms | | a side panel travelling its own width in and out; the exit must match `PANEL_EXIT_MS` in `useLingering.ts` |
+| `--t-panel` 320 ms, `--t-chat-exit` 220 ms | | docked chat opening and closing. The exit matches `CHAT_EXIT_MS` in `useLingering.ts`. |
+| `--t-panel-exit` 200 ms | | exit for the other docks, matching `PANEL_EXIT_MS`. |
 | `--stagger` 34 ms | | delay per card; zones use 55 ms; both are capped (10 cards, 8 zones) |
 | `--stagger-row` 16 ms | | delay per row in a list (the explorer's tree, the Git changes, the activity log), capped at 10 rows, so the last row starts within 160 ms |
 | `--t-wait` 160 ms | | how long a read may take before the page says it is loading; see "Lists and loading" |
@@ -48,9 +49,7 @@ reader is unreachable (`.app.is-stale`).
 | `--t-globe-turn` 20 s, `--t-globe-working` 8 s | | one turn of the agent's idle globe at rest, and while the agent works (read by `agent/idleGlobe.ts`) |
 
 Exits are always shorter than entrances. Nothing the owner is waiting on takes longer than about
-400 ms; the view's trip is 360 ms (`GLIDE_MS`). The one longer thing is the agent's ball's flight
-(460 ms out, 500 ms home of which the last third is its landing, `FLIGHT_MS` in `morph.ts`), and the panel under it takes typing from the
-first frame.
+400 ms; the view's trip is 360 ms (`GLIDE_MS`).
 
 ## The vocabulary
 
@@ -63,7 +62,6 @@ Reuse these keyframes before writing a new one.
 | `rise`, `drop-in`, `step-in`, `reveal` | this row arrived (from below, above, the left, or unfolded) | thread items, waiting tags, tool rows and live calls, opened details |
 | `bubble` | you sent this | your own message |
 | `menu-in`, `dialog-in` / `dialog-out`, `toast-pop` | a surface opened or closed | menus (the panel header's thread menu under "New thread ⌄" and its "⋯" menu, the top bar's update panel), dialogs, undo toast |
-| `panel-in` / `panel-out` | the panel came into focus, or left | the chat panel, on top of the slide its column gives it |
 | `dock-in` / `dock-out` | a dock opened beside the canvas, or closed | a preview docked left, the project explorer and the file opened beside it: the width eases, so the canvas gives way (the preview beside the chat does the same with a transition, see "Side panels") |
 | `unfold`, `turn-in` | this opened under its heading | the preview's controls, and the chevron that closes them |
 | `turn` | asked again | the explorer's Reload arrow, once for each press |
@@ -214,51 +212,11 @@ between `0` and its own height with `interpolate-size: allow-keywords`, clipped 
 moves. It is `hidden` when folded, so its way out is a transition with `display … allow-discrete`
 and its way in the `unfold` keyframes. Do not fold anything inside a zone this way.
 
-## The shared-element morph
+## Docked chat
 
-Pressing the agent's globe or ⌘J brings the ball out of its rings into the panel, including when another chat is already open. Closing sends it home into the rings. Its rings and landing belong to the globe. The Activity log uses the shorter gesture below.
+The panel unfolds from the right edge in 320 ms. Its curved leading edge widens as the surface glides into the dock. Closing draws it back in 220 ms. The source portrait stays in place. Selecting another conversation in the open dock fades its contents in over 120 ms.
 
-- **The rings stay; only the ball flies.** While the agent's panel is open, and while the ball is
-  in the air either way, the button is a socket (`.agent-orb.is-socket`, `socket` in
-  `AgentButton`): `idleGlobe.ts` draws its rings alone, whole (`setBall(false)`), at 0.36 opacity,
-  still orbiting; the state's glow and badge go with the ball. The rings answer the ball on the
-  flight's own clock, never after it (`ringKeyframes`, `rippleKeyframes` in `morph.ts`, played by
-  `fly` beside the layer and reversed with it): opening, they dim as the ball lifts off, done by
-  `RING_LIFT`; closing, they hold dim, wake from `RING_WAKE` (60%), are full at contact (`DOCK`) and
-  swell a touch with the landing's squash, while a faint ripple runs out from the socket at that
-  same moment and fades with the wobble. Their own CSS fade stands aside while `.app[data-morph]`
-  is set. A call's globe never leaves.
-- **One layer, measured once (FLIP).** `useOrbFlight` reads the ball's box (its 64px globe, not
-  the hit area) and the panel's (the panel's final place is worked out, since its column is still
-  opening), then `fly` appends one fixed layer to `body`: a surface laid out at the panel's size
-  and the ball, a ringless idle globe of its own that keeps turning in flight. Only `transform`,
-  `border-radius`, `border-width` and `opacity` change after that; nothing on the page is measured
-  again.
-- **The frames are computed, not eased between two ends.** `flightFrames` samples the flight
-  about once a frame: the centre follows a bowed path (a quadratic curve, `BOW`), the size grows
-  by ratio so it stays a small round thing for most of the trip and blooms on arrival, and the
-  corners and border are divided by the scale so they stay round and a pixel wide. The surface
-  shows only once it is clearly larger than the ball (`BLOOM`), so the ball leaves and lands
-  bare. The ball is drawn out along its way by its speed (`STRETCH_PER_SPEED`, at most 20%,
-  turned to its path and back so the planet itself never turns), and rides the surface to where
-  the panel draws its own globe beside the title. Home, the surface holds while the panel's
-  content fades on it, gathers into the ball, and the ball flies home still moving
-  (`ARRIVAL_SPEED`), reaching its socket at `DOCK`; then it runs on past it by up to
-  `OVERSHOOT_PX` along its way in, squashes (`SQUASH`), springs back a touch short and wobbles
-  round again (`settle`), ending exactly in place.
-- **The real things are swapped in under it.** While the layer flies, `.app[data-morph]` hides
-  the panel's surface and content; the panel is laid out and focused throughout, so typing works
-  from the first frame. On landing the layer is removed in the same step the real surface shows
-  (`flushSync`), its content fades in, and the layer's ball stays a moment over the panel's own
-  globe. Going home, the leaving panel (a lingering one) stays put as `fixed` while its column
-  closes around it.
-- **Interruptions turn it round.** The page's state changes at once, as always; only the layer
-  is in the air. Closed again before it lands, or opened again on the way home: the same
-  animations are reversed from where they are (`back`, `open`). A session taking the panel
-  mid-flight cancels the layer there and then. A new flight clears any layer left (its ball
-  stopped), and a timer lands one whose frames stopped coming, so nothing can be left over the
-  page.
-- **Reduced motion.** The panel opens immediately and the rings dim in place. A page without the globe button opens the panel directly.
+CSS transitions on translation, opacity and a rounded inset reverse from the current frame. Text retains its final dimensions and the board reserves the dock width once. The chat stays mounted and inert for its exit. Reduce Motion makes either action immediate.
 
 ## Opening a window from a control
 
@@ -276,17 +234,7 @@ visible rows and a scroll buffer build the full row contents.
 
 The subscription limits popover uses the same reveal at the bottom of the rail. Its surface gathers toward the ring that opened it on close. Reduced motion opens and closes it immediately.
 
-For a longer trip, use one recognizable mark at both ends. A log entry lends its portrait to the
-chat header along a shallow arc, then the panel opens outward from the mark. The return is shorter
-(275 ms versus 395 ms). It restores the selected entry's scroll position and focus before the
-portrait lands. Selecting another chat from a card, sidebar row or log entry sends its portrait into the existing panel. Closing returns it to the source. A log entry also restores the log’s scroll position and keyboard focus.
-
-Keep the travel and surface reveal independent. Measure both ends once, give the compositor
-transform, opacity and rounded inset frames, and leave the content at reading size. The real chat
-can receive input during the trip. A reversal reuses the flying layer. Resizing or requesting
-reduced motion settles it immediately. The board gives up its column when the surface lands.
-Use this for another transition when the destination has a visible place for the source mark,
-such as a thumbnail opening its image viewer.
+A selected log entry opens the right-hand chat dock. Closing restores the log's scroll position and keyboard focus to the entry.
 
 ## Adding motion
 

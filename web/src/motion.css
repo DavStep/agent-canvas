@@ -298,33 +298,29 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .cp-images li { animation: wake var(--t-slow) var(--ease-spring); }
 
   /* ---------- the chat ---------- */
-  /* The panel's column opens and closes (--panel-open, app.css): that slides the panel in from
-     the page's right edge and narrows the canvas beside it, in one movement; out is shorter and
-     accelerates away. On top of the slide the panel comes into focus. Its entrance plays only
-     when the panel opens (.is-panel-opening, App.tsx), its exit on the copy that lingers
-     (.is-closing, useLingering.ts). Full screen only fades (a native view lies over it). */
-  /* The board changes width once. Only the entering conversation moves. */
-  .app.is-panel-opening > .chat-screen.is-panel { animation: panel-in var(--t-panel) var(--ease-snap) backwards; }
-  .chat-screen.is-panel.is-closing { position: fixed; right: 0; top: 0; bottom: 0; z-index: 4; animation: panel-out var(--t-panel-exit) var(--ease-in) forwards; pointer-events: none; }
+  /* All docked chats keep their final layout. CSS reverses each transition from its
+     current frame when the owner changes direction. Only a newly opened dock enters. */
+  .app > .chat-screen.is-panel {
+    --chat-fold: inset(37% 0 37% 85% round 50% 12% 12% 50%);
+    clip-path: inset(-12px -12px -12px -12px round var(--radius-pane));
+    translate: 0 0;
+    transition: translate var(--t-panel) var(--ease-chat), clip-path var(--t-panel) var(--ease-chat), opacity var(--t-panel) var(--ease-chat);
+  }
+  @starting-style {
+    .app.is-panel-opening > .chat-screen.is-panel { clip-path: var(--chat-fold); translate: 20% 0; opacity: .4; }
+  }
+  .app > .chat-screen.is-panel.is-closing {
+    position: fixed; inset: 0 0 0 auto; z-index: 4; pointer-events: none;
+    clip-path: var(--chat-fold); translate: 20% 0; opacity: .4;
+    transition-duration: var(--t-chat-exit); transition-timing-function: var(--ease-in);
+  }
   .chat-screen.is-full { animation: fade-in 200ms var(--ease-out); }
   .chat-screen.is-full.is-closing { animation: fade-out var(--t-exit) var(--ease-in) forwards; pointer-events: none; }
   /* Another chat taking the panel is new content in a panel that stays: its header fades in and
      its conversation rises (both are keyed by the chat, ChatScreen.tsx). */
   .chat-screen > .cs-bar { animation: fade-in var(--t-slow) var(--ease-out) backwards; }
   .chat-screen > .desk { animation: rise var(--t-slow) var(--ease-snap) backwards; }
-  :is(.log-who, .cr)[data-flying] { opacity: 0; }
-  .app > .chat-screen.is-panel.is-closing:has(.log-mark) { animation: none; opacity: 0; }
-  .app[data-log-chat] { transition: none; }
-  .app[data-log-chat] > .chat-screen.is-panel,
-  .app[data-log-chat] > .chat-screen.is-panel > :is(.desk,.cs-bar) { animation: none; }
-  /* Keep the desk behind the droplet until the chat fills its space. Both layouts
-     are committed once at each end. The canvas is never resized on the frame clock. */
-  .app.has-panel[data-log-flying] { --panel-open: 0; }
-  .app[data-log-flying] > .chat-screen.is-panel { position: fixed; right: 0; top: 0; bottom: 0; z-index: 41; }
-  .app[data-log-chat] > .chat-screen.is-panel.is-closing {
-    position: fixed; right: 0; top: 0; bottom: 0; animation: none; pointer-events: none;
-  }
-
+  .app > .chat-screen.is-panel > :is(.desk,.cs-bar) { animation: fade-in var(--t-fast) var(--ease-out); }
 
   /* ---------- the preview ---------- */
   /* Docked, it opens as the panel does: its width eases (--dock-open, chat.css), so the canvas
@@ -384,10 +380,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .pv-handle .pv-icon[aria-expanded="true"] > svg { animation: turn-in var(--t-slow) var(--ease-spring); }
   .pv-handle .pv-icon[aria-expanded="false"] > svg { animation: settle var(--t-base) var(--ease-spring); }
 
-  /* ---------- the canvas agent's orb becoming its panel (agent/morph.ts) ---------- */
-  /* While the layer flies, the button it left (or is coming home to) is unseen, and so is the
-     panel it is turning into: laid out, focused, but only its place. On landing the panel's
-     surface is simply there (the layer stood exactly on it) and its content fades in. */
+  /* ---------- the canvas agent's globe ---------- */
   /* The idle globe turns on its own canvas (agent/idleGlobe.ts: 12 fps at rest, up to 30 at work, a still frame with
      reduced motion, at --t-globe-turn a turn, --t-globe-working at work). Here only its hand-off
      to a call's letter globe: the call's globe fades in over it as the planet fades out, and when
@@ -402,24 +395,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   /* The bare globe answers a hover by brightening, growing a touch and glowing a little more (agent.css). */
   .agent-btn .agent-orb { transition: opacity var(--t-slow) var(--ease-out), filter var(--t-base) var(--ease-out), scale var(--t-base) var(--ease-out),
     --orb-tone var(--t-slow) var(--ease-out), --orb-glow var(--t-base) var(--ease-out); }
-  /* In flight the corner's rings are the flight's (morph.ts ringKeyframes, on its own clock): they
-     dim as the ball lifts off and wake as it comes in, full at contact. Their own fade stands
-     aside meanwhile, so landing does not play it again after the ball has settled. */
-  .app[data-morph] .agent-orb .agent-idle-globe { transition: none; }
-  /* The dock's ripple: a ring of light in the rings' ink that runs out from the socket the moment
-     the ball touches it and fades with its wobble (morph.ts rippleKeyframes, on the flight's clock). */
-  .agent-dock-ripple { position: absolute; left: 50%; top: 50%; translate: -50% -50%; border-radius: 50%; pointer-events: none; opacity: 0;
-    box-shadow: 0 0 0 1px color-mix(in oklch, var(--orb-ring-ink, var(--orb-ink)) 55%, transparent), 0 0 16px 2px color-mix(in oklch, var(--orb-ink) 20%, transparent); }
-  .app:is([data-morph="open"], [data-morph="rest"]) > .chat-screen.is-agent { animation: none; }
-  .app[data-morph="open"] > .chat-screen.is-agent { background: transparent; border-color: transparent; box-shadow: none; }
-  .app[data-morph="open"] > .chat-screen.is-agent > * { opacity: 0; }
-  .app:not([data-morph="open"]) > .chat-screen.is-agent > :is(.cs-bar, .desk) { transition: opacity var(--t-base) var(--ease-out); }
-  /* Going home: the leaving panel stays where it stood while its column closes, bare of its
-     surface (the layer is that now), and its content fades before the layer has gathered. */
-  .app[data-morph="close"] > .chat-screen.is-agent.is-closing { position: fixed; z-index: 41; left: var(--morph-x); top: var(--morph-y); width: var(--morph-w); height: var(--morph-h);
-    margin: 0; animation: none; background: transparent; border-color: transparent; box-shadow: none; }
-  .app[data-morph="close"] > .chat-screen.is-agent.is-closing > * { animation: fade-out 90ms var(--ease-in) forwards; }
-  .app:is([data-morph="open"], [data-morph="back"], [data-morph="home"]) > .chat-screen.is-agent.is-closing { visibility: hidden; }
   /* What arrives in the thread rises into place; your own message pops from the composer's corner. */
   .thread-col > * { animation: rise var(--t-slow) var(--ease-snap) backwards; }
   .thread-col > .t-you { transform-origin: bottom right; animation: bubble var(--t-enter) var(--ease-spring) backwards; }
@@ -512,8 +487,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 /* The opened image is never faded: it is there at once, and only grows the last few percent. */
 @keyframes img-pop { from { scale: 0.94; } }
 /* The slide is the panel's column opening (app.css); these are the rest of it. */
-@keyframes panel-in { from { opacity: 0; filter: blur(6px); } }
-@keyframes panel-out { to { opacity: 0; filter: blur(4px); } }
 /* A dock's width from nothing and back (--dock-open); clipped while it is narrower than its content. */
 @keyframes dock-in { from { --dock-open: 0; opacity: 0; overflow: hidden; } to { overflow: hidden; } }
 @keyframes dock-out { from { overflow: hidden; } to { --dock-open: 0; opacity: 0; overflow: hidden; } }
@@ -529,17 +502,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 @keyframes beat { 0%, 55%, 100% { scale: 1; } 25% { scale: 1.5; } }
 /* One-shot, on one element: the only place a shadow is animated. Loops never repaint. */
 @keyframes ask-ring { from { box-shadow: 0 0 0 0 color-mix(in oklch, var(--orb-warning) 50%, transparent); } to { box-shadow: 0 0 0 12px transparent; } }
-
-/* The agent's planet while its panel is open, or its ball in flight (morph.ts): the ball has left,
-   and its rings stay in the corner as an empty socket, dimmed, still turning; the state's glow
-   and badge go with the ball (agent.css). Coming home they fade back to full as it docks. A fade, so it stays
-   with reduced motion too, where the panel itself fades in rather than flying. */
-.agent-orb .agent-idle-globe { transition: opacity var(--t-slow) var(--ease-out); }
-.agent-orb.is-socket .agent-idle-globe { opacity: 0.36; }
-.agent-btn.is-socket .agent-badge { opacity: 0; }
-@media (prefers-reduced-motion: reduce) {
-  .app > .chat-screen.is-agent.is-panel { animation: fade-in var(--t-base) var(--ease-out); }
-}
 
 /* ================================ 3. Quiet ================================ */
 /* Unreachable reader: nothing may look live (see app.css). */
@@ -699,7 +661,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   }
   dialog[open]:not(.is-closing), [popover="auto"]:popover-open, .menu,
   [role="dialog"]:not(dialog, [popover], .is-closing), .chat-screen.is-full:not(.is-closing),
-  .app.is-panel-opening:not([data-log-chat], [data-morph]) > .chat-screen.is-panel,
   .app.is-explorer-opening .explorer, .ex-viewer:not(.is-closing), .voice-stage,
   .app.is-preview-opening .preview-window:not(.is-closing) {
     animation: liquid-window-in var(--t-log-open) var(--ease-snap) backwards;
@@ -707,7 +668,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .app.is-explorer-opening .explorer { animation-duration: var(--t-panel); }
   dialog[open] > :is(.ns-panel, .pf-sheet), dialog.is-closing > :is(.ns-panel, .pf-sheet) { animation: none; }
   dialog[open].is-closing { animation: liquid-window-out var(--t-exit) var(--ease-in) both; }
-  .app:not([data-log-chat], [data-morph]) > .chat-screen.is-panel.is-closing,
   .explorer.is-closing, .ex-viewer.is-closing {
     animation: liquid-window-out var(--t-panel-exit) var(--ease-in) both;
   }

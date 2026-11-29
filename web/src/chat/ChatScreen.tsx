@@ -6,7 +6,7 @@ import { Creature } from '../creature/Creature.tsx';
 // Browser) on the right, with the rail and the preview resizable. The conversation is the same
 // element in both, so switching keeps the open chat and the composer's draft. App handles Esc:
 // full screen → panel → canvas.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
 import type { AccountsView } from '../../../shared/account.ts';
 import { busyElsewhere, type ProviderBanner } from '../../../shared/banners.ts';
 import type { ChatItem, ChatState, Provider } from '../../../shared/chat.ts';
@@ -161,7 +161,6 @@ export interface ChatScreenProps {
   };
   /** A fresh request when the chat is opened from a keyboard-focused canvas control. */
   focusHeading?: { id: string } | null;
-  logMark?: ReactNode;
   sessionId: string;
   /** Docked right of the canvas, or the whole window. */
   mode: ChatMode;
@@ -190,7 +189,7 @@ export interface ChatScreenProps {
 }
 
 export function ChatScreen({
-  sessionId, agent, projectIds, preview, focusHeading, logMark, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued,
+  sessionId, agent, projectIds, preview, focusHeading, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued,
 }: ChatScreenProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -321,7 +320,7 @@ export function ChatScreen({
           heading={heading}
           title={title}
           location={agent ? undefined : folder}
-          mark={logMark ? <span className="log-mark" aria-hidden="true">{logMark}</span> : projectOrchestrator ? <Creature provider="orchestrator" state={portraitState} size={24} /> : !agent && session ? <Creature {...creatureOf(session)} state={portraitState} size={24} /> : undefined}
+          mark={projectOrchestrator ? <Creature provider="orchestrator" state={portraitState} size={24} /> : !agent && session ? <Creature {...creatureOf(session)} state={portraitState} size={24} /> : undefined}
           titleMenu={agent ? {
             label: 'Threads',
             content: <AgentThreads threads={agent.threads} current={sessionId} connection={agentMeta(agent.info, connection)} now={now}

@@ -9,6 +9,8 @@ import { instant } from './useClosing.ts';
 
 /** How long a side panel's exit runs (--t-panel-exit in theme.css). */
 export const PANEL_EXIT_MS = 200;
+/** Docked chat only (--t-chat-exit). */
+export const CHAT_EXIT_MS = 220;
 /** How long its entrance runs (--t-panel), with a frame or two to spare. */
 export const PANEL_ENTER_MS = 360;
 

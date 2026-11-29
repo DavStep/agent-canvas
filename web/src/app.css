@@ -7,11 +7,7 @@
    narrows to make room; the panel's width comes from --panel-w, kept between 380 px and what
    leaves the canvas 320 px (with its 8 px gutters). While the chat is full screen the canvas
    stays laid out underneath, unseen and inert. The minimum width is the window's own. */
-/* The panel's column is always there, as wide as the panel is open (--panel-open, 0 to 1: a
-   number motion.css can ease, so the canvas narrows and widens with it). The panel itself keeps
-   its full width throughout (chat.css) and is clipped by the page while its column is narrower,
-   which is what slides it in from the edge; clip, not hidden, so nothing focused in it can ever
-   scroll the page sideways. */
+/* The board reserves the dock width in one step. The chat paints its entrance at its final size. */
 .app {
   background: var(--shell-surface);
   display: grid; grid-template-rows: minmax(0, 1fr);
@@ -503,10 +499,6 @@ button.needs-chip:hover, button.needs-chip[aria-expanded="true"], button.needs-c
 .activity-log li button:hover { background: var(--row-hover); }
 .activity-log li button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .log-who { display: grid; place-items: center; width: 20px; height: 20px; }
-.log-mark { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; }
-.log-flight { position: fixed; inset: auto; padding: 0; margin: 0; border: 0; overflow: visible; background: transparent; pointer-events: none; }
-.log-flight > i { position: absolute; inset: 0; background: var(--panel); border: 1px solid var(--card-border); border-radius: 60% 48% 46% 58%; }
-.log-flight .log-mark { position: relative; }
 .log-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .log-text, .log-meta { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
 .log-meta { align-items: flex-end; }
