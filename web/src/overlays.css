@@ -196,9 +196,20 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .ms-label small { margin-left: auto; color: var(--muted); font: 400 11px var(--font-mono); }
 .ms-label:has(.ms-all) small { margin-left: 0; }
 .ms-row:has(+ .ms-models) { padding-bottom: 8px; border-bottom: 1px solid var(--border); }
-/* The tick means "in the menu", a choice: the selection colour, not the live-session green. */
-.ms-models input { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--highlight); }
-.ms-models input:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+/* Settings checkboxes keep the native input and label for keyboard and pointer interaction. */
+.pf-settings input[type="checkbox"] { flex: none; width: 15px; height: 15px; margin: 0; }
+@media (forced-colors: none) {
+  .pf-settings input[type="checkbox"] {
+    appearance: none; display: inline-grid; place-items: center; box-sizing: border-box;
+    border: 1px solid var(--control-border); border-radius: 4px; background: var(--surface);
+  }
+  .pf-settings input[type="checkbox"]:checked { background: var(--chip); color: var(--foreground); }
+  .pf-settings input[type="checkbox"]:checked::after {
+    content: ""; width: 9px; height: 7px; background: currentColor;
+    clip-path: polygon(0 51%, 14% 34%, 39% 63%, 85% 0, 100% 14%, 41% 100%);
+  }
+  .pf-settings input[type="checkbox"]:disabled { opacity: .65; }
+}
 /* Settings → Models: the allowed pairs as rounded rows with a quiet ×, and the inline picker that adds one. */
 .ms-legend { margin-bottom: 6px; }
 .ms-pairs { list-style: none; max-height: 196px; overflow-y: auto; margin: 0 -6px; padding: 0; }
@@ -227,17 +238,23 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .acp-status.is-missing i { background: var(--orb-warning); }
 .acp-status code { overflow-wrap: anywhere; font: 400 11px/16px var(--font-mono); color: var(--foreground); user-select: all; }
 .acp-visibility { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; color: var(--nav-ink); }
-.acp-visibility input { accent-color: var(--highlight); }
 .pf-card .acp-form { display: grid; gap: 8px; }
 .acp-form label { display: grid; gap: 4px; }
 .acp-form :is(input, textarea) { width: 100%; box-sizing: border-box; padding: 7px 10px; background: var(--surface); color: var(--foreground); border: 1px solid var(--control-border); border-radius: 6px; font: inherit; font-size: 12px; resize: vertical; }
 .acp-form :is(input, textarea):focus-visible { outline: 2px solid var(--ring); }
 .pf-card .acp-form-bar { display: flex; flex-direction: row; align-items: center; gap: 8px; }
 .acp-spacer { flex: 1; }
-.pf-switch { flex: none; position: relative; width: 34px; height: 20px; margin-left: auto; border: 0; border-radius: 999px; background: var(--chip); transition: background 160ms var(--ease-out); }
-.pf-switch i { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--foreground); transition: transform 160ms var(--ease-out); }
-.pf-switch.is-on { background: var(--live); }
-.pf-switch.is-on i { transform: translateX(14px); background: var(--sidebar); }
+.pf-switch { position: relative; flex: none; width: 36px; height: 28px; margin-left: auto; padding: 0; border: 0; border-radius: 999px; background: transparent; }
+.pf-switch::before { content: ""; position: absolute; inset: 5px 2px; border: 1px solid var(--control-border); border-radius: inherit; background: var(--surface); }
+.pf-switch i { position: absolute; top: 8px; left: 5px; width: 12px; height: 12px; border-radius: 50%; background: var(--muted); }
+.pf-switch.is-on::before { background: var(--control-border); }
+.pf-switch.is-on i { transform: translateX(14px); background: var(--foreground); }
+@media (forced-colors: active) {
+  .pf-switch::before { forced-color-adjust: none; background: ButtonFace; border-color: ButtonText; }
+  .pf-switch i { forced-color-adjust: none; background: ButtonText; }
+  .pf-switch.is-on::before { background: Highlight; border-color: Highlight; }
+  .pf-switch.is-on i { background: HighlightText; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .zone-new, .pf-switch, .pf-switch i { transition: none; }
