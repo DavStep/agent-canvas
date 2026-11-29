@@ -370,6 +370,67 @@ describe('routines', () => {
   });
 });
 
+describe('five chats cut off by one usage limit (the resume routine)', () => {
+  const five = (resetsAt: number) => ['a', 'b', 'c', 'd', 'e'].map((id) => card({ id, name: `Chat ${id}`, ...limitHit(resetsAt) }));
+
+  it('continues each in its own chat at the reset, and the cap of 2 starts two at a time', async () => {
+    const t = await setup({ sessions: five(T0 + HOUR) });
+    t.runs.apply({ type: 'setMaxRunning', folder: 'app', max: 2 }, 'owner');
+    const r = t.clock.setRoutine('resume-limit', true)!;
+    await t.clock.tick();
+    expect(t.runs.runs()).toHaveLength(0); // still held
+    t.set(T0 + HOUR + 1);
+    await t.clock.tick();
+    await Promise.resolve();
+    expect(t.runs.runs().map((x) => x.target)).toEqual(['a', 'b', 'c', 'd', 'e'].map((id) => ({ kind: 'session', id })));
+    expect(t.runs.runs().every((x) => /interrupted \(a usage limit\)/.test(x.prompt) && !x.message)).toBe(true);
+    expect(t.store.get(r.id)!.history).toHaveLength(1);
+    expect(t.store.get(r.id)!.history[0]!.detail).toBe('Continuing 5 chats: “Chat a”, “Chat b”, “Chat c”…');
+    const first = evaluate({ runs: t.runs.runs(), sessions: t.sessions.list, maxRunning: t.runs.maxRunning(), now: t.now() });
+    expect(first.ready).toHaveLength(2);
+    expect(first.views.filter((v) => v.status === 'queued').map((v) => v.reason)).toEqual(Array(3).fill('Queued: 2 of 2 running in app'));
+    // The two are sent and work; the next tick queues nothing more, even before their cards catch up.
+    for (const id of first.ready) { await t.runs.markStarting(id); await t.runs.markStarted(id, t.runs.run(id)!.target.kind === 'session' ? (t.runs.run(id)!.target as { id: string }).id : ''); }
+    await t.clock.tick();
+    expect(t.runs.runs()).toHaveLength(5);
+    const started = t.runs.runs().filter((x) => x.state === 'started').map((x) => (x.target as { id: string }).id);
+    t.sessions.list = t.sessions.list.map((c) => (started.includes(c.id) ? card({ id: c.id, state: 'working', stateSince: t.now() }) : c));
+    const second = evaluate({ runs: t.runs.runs(), sessions: t.sessions.list, maxRunning: t.runs.maxRunning(), now: t.now() });
+    expect(second.ready).toEqual([]);
+    // They finish: the next two start.
+    t.advance(20_000);
+    t.sessions.list = t.sessions.list.map((c) => (started.includes(c.id) ? card({ id: c.id, stateSince: t.now() }) : c));
+    const third = evaluate({ runs: t.runs.runs(), sessions: t.sessions.list, maxRunning: t.runs.maxRunning(), now: t.now() });
+    expect(third.ready).toHaveLength(2);
+  });
+
+  it('a reset while the app was closed: they continue on the next launch, once', async () => {
+    const dir = await tempDir();
+    const first = await setup({ dir, sessions: five(T0 + HOUR) });
+    first.clock.setRoutine('resume-limit', true);
+    await first.clock.stop();
+    const second = await setup({ dir, sessions: five(T0 + HOUR), deps: { now: () => T0 + 5 * HOUR } });
+    await second.clock.tick();
+    expect(second.runs.runs()).toHaveLength(5);
+    await second.clock.tick();
+    expect(second.runs.runs()).toHaveLength(5);
+  });
+
+  it('chats cut off before the routine was on, whose limit had already reset, are left for the owner', async () => {
+    const t = await setup({ sessions: five(T0 - MIN) });
+    t.clock.setRoutine('resume-limit', true);
+    await t.clock.tick();
+    expect(t.runs.runs()).toHaveLength(0);
+  });
+
+  it('off, nothing continues', async () => {
+    const t = await setup({ sessions: five(T0 + HOUR) });
+    t.set(T0 + 2 * HOUR);
+    await t.clock.tick();
+    expect(t.runs.runs()).toHaveLength(0);
+  });
+});
+
 describe('parseScheduleOp', () => {
   it('keeps only known fields and refuses the rest', () => {
     expect(parseScheduleOp({ type: 'pause', id: 'sch-1', paused: true, extra: 1 })).toEqual({ type: 'pause', id: 'sch-1', paused: true });

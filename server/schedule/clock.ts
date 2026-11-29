@@ -36,6 +36,8 @@ export class ScheduleError extends Error {}
 export interface ClockRuns {
   queue(draft: RunDraft): QueuedRun;
   run(id: string): QueuedRun | undefined;
+  /** Every run, sent ones included (the resume routine checks what it already continued). */
+  runs(): readonly QueuedRun[];
   onChange(cb: () => void): () => void;
 }
 
@@ -317,6 +319,9 @@ export class ScheduleClock {
     if (this.stopped) return;
     const now = this.now();
     const jobs: Promise<unknown>[] = [];
+    const resume = this.deps.store.all().find((s) => s.routine === 'resume-limit' && !s.paused);
+    // Chats whose limit reset after the routine was switched on, also while the app was closed.
+    if (resume) for (const run of this.continueCutOff(resume.updatedAt)) this.limitQueued(run);
     for (const s of this.deps.store.all()) {
       if (s.paused || s.done || this.firing.has(s.id) || s.routine === 'resume-limit') continue;
       const held = this.heldFor(this.providerOf(s.target, s.routine));
@@ -479,13 +484,7 @@ export class ScheduleClock {
   private async routine(s: Schedule): Promise<Result> {
     switch (s.routine) {
       case 'resume-limit': {
-        const now = this.now();
-        const ready = this.deps.sessions().filter((v) => v.interruption && isInterrupted(v) && v.interruption.kind === 'limit'
-          && limitReady(v.interruption, now) && v.owner !== 'elsewhere');
-        const runs: QueuedRun[] = [];
-        for (const v of ready) {
-          try { runs.push(this.deps.runs.queue({ target: { kind: 'session', id: v.id }, after: [], prompt: continuePrompt(v.interruption!), by: 'owner' })); } catch { /* already queued */ }
-        }
+        const runs = this.continueCutOff(null);
         if (runs.length === 0) return { outcome: 'skipped', detail: 'No chat is waiting on a usage limit that has reset.' };
         const first = runs[0]!;
         return { outcome: 'queued', detail: this.continuingWords(runs), runId: first.id, ...(first.target.kind === 'session' ? { sessionId: first.target.id } : {}) };
@@ -499,6 +498,32 @@ export class ScheduleClock {
       default:
         throw new ScheduleError('This routine has nothing to do.');
     }
+  }
+
+  /**
+   * The resume routine's work: a Continue, through the run queue, for each chat on the canvas a
+   * usage limit cut off whose limit has reset (`since`: only limits still holding at that time, or
+   * hit after it; null: every one, for Run now). Each goes as its own run for the chat, so each
+   * project's max running decides how many start at once and the rest wait their turn. A chat
+   * already continued after its interruption, or with a run waiting, is left alone, so a card that
+   * has not caught up yet is never continued twice; one another app holds waits for the owner there.
+   */
+  private continueCutOff(since: number | null): QueuedRun[] {
+    const now = this.now();
+    const all = this.deps.runs.runs();
+    const runs: QueuedRun[] = [];
+    for (const v of this.deps.sessions()) {
+      const i = v.interruption;
+      if (!i || i.kind !== 'limit' || !isInterrupted(v) || !limitReady(i, now) || v.owner === 'elsewhere') continue;
+      if (since !== null && (i.resetsAt ?? i.at) <= since) continue;
+      const handled = all.some((r) => r.target.kind === 'session' && r.target.id === v.id && !r.message
+        && (r.state !== 'started' || (r.startedAt ?? 0) >= i.at));
+      if (handled) continue;
+      try {
+        runs.push(this.deps.runs.queue({ target: { kind: 'session', id: v.id }, after: [], prompt: continuePrompt(i), by: 'owner' }));
+      } catch { /* it waits on other chats already: that run continues it */ }
+    }
+    return runs;
   }
 
   private queue(draft: RunDraft): QueuedRun {
