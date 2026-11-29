@@ -702,3 +702,21 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .board-sessions, .agent-travel { transition: translate var(--drawer-time) var(--ease-drawer); }
   .board-navigation[data-sessions-visible="false"] .board-sessions { translate: -100% 0; }
 }
+
+/* ---------- a session's artifacts (web/src/artifacts, artifacts.css) ---------- */
+/* The viewer rises over the conversation it covers and a tab's content fades in under the tabs; a
+   thread or a comment box unfolds where it is anchored; the "Comment" button pops beside the
+   selection that called it; the note of how a comment went rises and stays a moment. Hovers fade
+   as every control's do. Nothing loops, so a card's strip costs nothing while the board is still.
+   With reduce motion all of it simply appears. */
+@media (prefers-reduced-motion: no-preference) {
+  .card-artifact, .af-chip, .af-tab, .af-link, .af-reply, .af-pick, .af-look-open, .af-gallery button, .af-diff .ln button.no {
+    transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out);
+  }
+  .af-panel { animation: rise var(--t-slow) var(--ease-snap) backwards; }
+  .af-col { animation: fade-in var(--t-base) var(--ease-out) backwards; }
+  .af-thread, .af-draft { animation: reveal var(--t-slow) var(--ease-snap) backwards; }
+  .af-pick { animation: menu-in var(--t-base) var(--ease-spring) backwards; }
+  .af-toast { animation: rise var(--t-slow) var(--ease-snap) backwards; }
+  .af-region { transition: outline-width var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out); }
+}

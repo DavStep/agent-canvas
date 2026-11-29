@@ -35,6 +35,7 @@ import { ResizeHandle } from './ResizeHandle.tsx';
 import { Thread } from './Thread.tsx';
 import { chatBlocks, useChat } from './useChat.ts';
 import { QueuedMessages } from './QueuedMessages.tsx';
+import { ChatArtifacts } from '../artifacts/ArtifactStrip.tsx';
 import type { RunView } from '../../../shared/runs.ts';
 import { modelLabel } from '../../../shared/modelLabel.ts';
 
@@ -353,6 +354,7 @@ export function ChatScreen({
           <p className="desk-note">Opening…</p>
         ) : (
           <>
+            {!agent && session && <ChatArtifacts sessionId={sessionId} sessionName={providerName} look={attentionOf(session) === 'look'} onLooked={() => { markSeen([session.id]).catch(() => {}); }} />}
             <Thread
               key={`thread-${sessionId}`}
               sessionId={sessionId}

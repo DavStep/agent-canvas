@@ -58,7 +58,8 @@ export function WidgetCard({ widget, place, header }: { widget: Widget; place: '
   );
 }
 
-function BlockView({ block }: { block: Block }) {
+/** One block of the catalogue (also drawn by a session's artifacts, web/src/artifacts). */
+export function BlockView({ block }: { block: Block }) {
   if (!block || typeof block !== 'object' || !KNOWN.has((block as { type?: string }).type ?? '')) {
     return <p className="agui-fallback">{(block as { title?: string })?.title ?? 'A block this version cannot show.'}</p>;
   }

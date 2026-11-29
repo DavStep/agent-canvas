@@ -1,0 +1,143 @@
+/* A session's artifacts (web/src/artifacts): the strip on its card and at the top of its chat, the
+   viewer over the conversation, and comment threads under what they are about. Surfaces are the
+   chat's own neutrals; colour only says a state (resolved, failed, added, removed). State is a
+   dot, an icon or a word and a picked row is a filled row: no side stripes. Motion is in
+   motion.css ("a session's artifacts"). */
+
+/* ---------- on the card: icons with counts ---------- */
+.card-artifacts { display: flex; align-items: center; gap: 2px; margin: 8px -4px -4px; padding-top: 6px; border-top: 1px solid var(--border);
+  font: 400 11px/16px var(--font-mono); color: var(--muted); }
+.card-facts + .card-artifacts { margin-top: 4px; padding-top: 0; border-top: 0; }
+.card-artifact { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 5px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; }
+button.card-artifact:hover { background: var(--row-hover); color: var(--foreground); }
+.card-artifact.is-open { margin-left: auto; color: var(--nav-ink); }
+
+/* ---------- in the chat: named chips ---------- */
+.desk:has(> .af-panel) { position: relative; }
+.af-strip { flex: none; display: flex; align-items: center; gap: 4px; width: calc(100% - 64px); max-width: 680px; margin: 10px auto 0; min-height: 28px; overflow-x: auto; }
+.af-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border: 1px solid var(--border); border-radius: var(--radius-control);
+  background: transparent; color: var(--nav-ink); font: 500 12px/16px var(--font-sans); }
+.af-chip:hover { background: var(--row-hover); color: var(--foreground); border-color: var(--card-border); }
+.af-chip-count { color: var(--muted); font: 400 11px/16px var(--font-mono); }
+.af-strip-open { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding-left: 8px; color: var(--muted); font: 400 11px/16px var(--font-mono); white-space: nowrap; }
+.af-look-open { margin-left: 4px; padding: 1px 8px; border: 1px solid var(--look-edge); border-radius: 999px; background: transparent; color: var(--look-ink); font: 500 11px/16px var(--font-sans); }
+.af-look-open:hover { background: color-mix(in oklch, var(--status-look) 12%, transparent); }
+
+/* ---------- the viewer ---------- */
+.af-panel { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; min-height: 0; border-radius: inherit; background: var(--background); color: var(--foreground); }
+.af-panel-top { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--shell-edge); }
+.af-tabs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; }
+.af-tab { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: var(--radius-control); background: transparent;
+  color: var(--muted); font: 500 12px/16px var(--font-sans); }
+.af-tab:hover { background: var(--row-hover); color: var(--foreground); }
+.af-tab[aria-selected="true"] { background: var(--sel-fill, var(--row-hover)); color: var(--foreground); }
+.af-tab-open, .af-badge { display: inline-flex; align-items: center; gap: 3px; color: var(--nav-ink); font: 400 10px/14px var(--font-mono); }
+.af-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 32px 28px; outline: none; }
+.af-col { width: 100%; max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; font: 400 13px/20px var(--font-sans); color: var(--ink-soft); }
+.af-walk-top h2 { font: 600 16px/22px var(--font-sans); color: var(--foreground); letter-spacing: -0.005em; }
+.af-walk, .af-diffs, .af-tasks { display: flex; flex-direction: column; gap: 16px; }
+.af-hint, .af-note { color: var(--muted); font-size: 12px; line-height: 16px; }
+.af-note { padding: 8px 10px; border-radius: var(--radius-control); background: var(--surface); }
+.af-sub { font: 500 12px/16px var(--font-sans); color: var(--muted); }
+.af-link { padding: 0 2px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font: 400 12px/16px var(--font-sans); }
+.af-link:hover { color: var(--foreground); text-decoration: underline; }
+.t-btn.af-small { height: 26px; padding: 0 10px; font-size: 12px; }
+.af-toast { position: absolute; left: 50%; bottom: 14px; translate: -50% 0; max-width: calc(100% - 32px); padding: 6px 12px; border: 1px solid var(--card-border); border-radius: 999px;
+  background: var(--panel); box-shadow: var(--card-shadow); font-size: 12px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- text that can be commented on ---------- */
+.af-doc { position: relative; display: flex; flex-direction: column; gap: 12px; }
+.af-section { display: flex; flex-direction: column; gap: 8px; }
+.af-section-text { cursor: text; }
+::highlight(af-anchor) { background-color: color-mix(in oklch, var(--highlight) 22%, transparent); }
+::highlight(af-anchor-on) { background-color: color-mix(in oklch, var(--highlight) 46%, transparent); }
+.af-pick { position: absolute; z-index: 2; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid var(--control-border); border-radius: var(--radius-control);
+  background: var(--panel); box-shadow: var(--lift-shadow); color: var(--foreground); font: 500 12px/16px var(--font-sans); }
+.af-pick:hover { background: var(--accent); }
+
+/* ---------- threads and the comment box ---------- */
+.af-thread, .af-draft { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--card-border); border-radius: 10px; background: var(--surface);
+  font: 400 13px/18px var(--font-sans); color: var(--ink-soft); white-space: normal; }
+.af-thread.is-resolved { background: transparent; border-color: var(--border); }
+.af-thread-top { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; line-height: 16px; }
+.af-state { flex: none; display: inline-flex; align-items: center; gap: 5px; font-weight: 500; color: var(--foreground); }
+.af-state > i { width: 7px; height: 7px; border-radius: 50%; background: var(--foreground); }
+.af-state.is-resolved { color: var(--done-ink); }
+.af-thread-on { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.af-thread-actions { display: inline-flex; gap: 8px; margin-left: auto; flex: none; }
+.af-thread-fold { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.af-quote { padding: 6px 10px; border-radius: 8px; background: color-mix(in oklch, var(--foreground) 5%, transparent); color: var(--muted); font-size: 12px; line-height: 17px;
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.af-quote-jump { display: inline; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; }
+.af-quote-jump:hover { color: var(--foreground); }
+.af-quote-code { font: 400 12px/18px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.af-msgs { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.af-msg-top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.af-msg-top b { font-weight: 600; color: var(--foreground); }
+.af-went.is-failed { color: var(--interrupt-ink); }
+.af-went.is-steered, .af-went.is-sent { color: var(--done-ink); }
+.af-msg-text { margin-top: 2px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--foreground); }
+.af-msg-reply { margin-top: 2px; }
+.af-reply { align-self: flex-start; height: 26px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-control); background: transparent; color: var(--muted); font: 400 12px/16px var(--font-sans); }
+.af-reply:hover { background: var(--row-hover); color: var(--foreground); }
+.af-box { display: flex; flex-direction: column; gap: 6px; }
+.af-box textarea { width: 100%; min-height: 54px; max-height: 200px; padding: 8px 10px; border: 1px solid var(--control-border); border-radius: var(--radius-control); background: var(--background);
+  color: var(--foreground); font: 400 13px/18px var(--font-sans); resize: vertical; field-sizing: content; }
+.af-box textarea:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.af-box-row { display: flex; align-items: center; gap: 6px; }
+.af-box-row .t-btn { height: 28px; padding: 0 12px; font-size: 12px; }
+.af-box-hint, .af-box-error { flex: 1; min-width: 0; font-size: 11px; line-height: 16px; color: var(--muted); }
+.af-box-error { color: var(--interrupt-ink); }
+
+/* ---------- the diff ---------- */
+.af-summary { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.af-file { border: 1px solid var(--card-border); border-radius: 10px; overflow: hidden; }
+.af-file-top { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--border); background: var(--surface); font: 400 12px/18px var(--font-mono); }
+.af-file-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; color: var(--foreground); }
+.af-file-edits { color: var(--muted); font-size: 11px; }
+.af-file > .af-note { margin: 8px; }
+.af-diff { padding: 4px 0; }
+.af-diff .ln { grid-template-columns: 44px 16px minmax(0, 1fr); }
+.af-diff .ln .tx { overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; }
+.af-diff .ln button.no { height: 20px; border: 0; background: transparent; font: inherit; cursor: pointer; border-radius: 4px; }
+.af-diff .ln button.no:hover, .af-diff.is-picking .ln:hover button.no { color: var(--foreground); background: color-mix(in oklch, var(--foreground) 10%, transparent); }
+.af-diff .ln.is-noted { box-shadow: inset 0 0 0 999px color-mix(in oklch, var(--highlight) 9%, transparent); }
+.af-diff .ln.is-picked { box-shadow: inset 0 0 0 999px color-mix(in oklch, var(--highlight) 20%, transparent); }
+.af-diff .ln.is-picked button.no, .af-diff .ln.is-noted button.no { color: var(--foreground); }
+.af-diff.is-picking { user-select: none; }
+.af-diff .af-thread, .af-diff .af-draft { margin: 6px 12px 8px 44px; }
+.af-more { display: block; margin: 4px 12px 4px 60px; }
+.af-gone { display: flex; flex-direction: column; gap: 8px; }
+.af-file > .af-gone { padding: 8px 12px 12px; }
+
+/* ---------- the walkthrough's evidence ---------- */
+.af-checks .agui-status li { grid-template-columns: 10px minmax(0, 1fr) auto; }
+.af-evidence { display: flex; flex-direction: column; gap: 10px; }
+.af-stage { display: flex; flex-direction: column; gap: 8px; }
+.af-stage-frame { position: relative; align-self: flex-start; max-width: 100%; border: 1px solid var(--card-border); border-radius: 10px; overflow: hidden; background: var(--surface); line-height: 0; }
+.af-stage-frame img { display: block; max-width: 100%; width: auto; height: auto; max-height: min(62vh, 640px); }
+.af-stage-frame > .af-note { margin: 12px; line-height: 16px; }
+.af-stage-draw { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
+.af-region { position: absolute; border-radius: 3px; outline: 1.5px solid var(--highlight); background: color-mix(in oklch, var(--highlight) 10%, transparent); pointer-events: none; }
+.af-region.is-lit { outline-width: 2.5px; background: color-mix(in oklch, var(--highlight) 22%, transparent); }
+.af-region.is-resolved { outline-style: dashed; }
+.af-region.is-draft { outline-color: var(--foreground); background: color-mix(in oklch, var(--foreground) 12%, transparent); }
+.af-region > b { position: absolute; top: -9px; left: -9px; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px;
+  background: var(--highlight); color: var(--background); font: 600 10px/1 var(--font-mono); }
+.af-stage-video { display: block; max-width: 100%; max-height: min(62vh, 640px); border: 1px solid var(--card-border); border-radius: 10px; background: #000; }
+.af-stage-meta { display: flex; align-items: center; gap: 10px; }
+.af-stage-name { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.af-stage-name b { font-weight: 500; color: var(--foreground); }
+.af-stage-name span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 11px; }
+.af-gallery { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+.af-gallery button { position: relative; display: block; width: 100%; padding: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.af-gallery button:hover { border-color: var(--control-border); }
+.af-gallery button[aria-pressed="true"] { outline: 2px solid var(--foreground); outline-offset: 1px; }
+.af-gallery img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.af-clip { display: grid; place-items: center; align-content: center; gap: 6px; aspect-ratio: 4 / 3; padding: 6px; color: var(--muted); font: 400 11px/14px var(--font-mono); overflow-wrap: anywhere; text-align: center; }
+.af-badge { position: absolute; right: 4px; bottom: 4px; padding: 1px 6px; border-radius: 999px; background: var(--panel); color: var(--foreground); }
+
+@media (forced-colors: active) {
+  .af-tab[aria-selected="true"], .af-diff .ln.is-picked { outline: 2px solid Highlight; outline-offset: -2px; }
+  .af-region { outline-color: Highlight; }
+}

@@ -18,6 +18,7 @@ import { UserItem } from './items/UserItem.tsx';
 import { QuestionCard } from './QuestionCard.tsx';
 import type { LookItem, SessionInterruption } from '../../../shared/types.ts';
 import { LookList } from './LookList.tsx';
+import { LookOpen } from '../artifacts/LookOpen.tsx';
 import { countdown, interruptionLabel, limitLine, limitReady, resetClock } from '../../../shared/interruption.ts';
 import { useLiveNow } from './useLiveNow.ts';
 import { resetFromText } from '../../../shared/resetTime.ts';
@@ -382,6 +383,7 @@ export function Thread(p: ThreadProps) {
             <div className="t-done is-look" role="status">
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.6" /><circle cx="6" cy="6" r="1.8" /></svg>
               <b>To look at</b>{ending.tookMs !== null && <span>· in {tookLabel(ending.tookMs)}</span>}
+              <LookOpen sessionId={p.sessionId} />
             </div>
           ) : ending.label === 'Delegated' ? (
             // Handed to other sessions: its own calm colour and a hand-off arrow; nothing to check.

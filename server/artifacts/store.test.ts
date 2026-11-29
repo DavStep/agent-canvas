@@ -29,6 +29,7 @@ const tool = (over: Partial<Tool> & Pick<Tool, 'name'>): Tool =>
   ({ kind: 'tool', id: `t${++n}`, at: Date.now(), tool: 'other', target: '', status: 'done', output: null, exitCode: null, diffs: [], ...over });
 const says = (text: string): ChatItem => ({ kind: 'assistant', id: `a${++n}`, at: Date.now(), text, streaming: false });
 const chat = (items: ChatItem[], cwd = '/p') => ({ items, cwd });
+const onCanvas = (id: string): SessionView => ({ id, state: 'idle', stateSince: 1, cwd: '/p', name: id, startedAt: 0 } as SessionView);
 const edit = (file: string, unified = '@@ -1 +1 @@\n-a\n+b\n') => tool({ name: 'Edit', tool: 'edit', target: file, diffs: [{ path: file, unified, added: 1, removed: 1 }] });
 
 describe('where artifacts live', () => {
@@ -67,7 +68,7 @@ describe('capture into the store', () => {
     await s.flush();
 
     const again = store();
-    await again.load();
+    await again.syncSessions([onCanvas('s1')]);
     expect(again.counts().s1).toMatchObject({ plan: true, files: 2, tasks: { done: 1, total: 2 } });
   });
 
@@ -225,6 +226,35 @@ describe('evidence', () => {
   });
 });
 
+describe('memory', () => {
+  test("only the sessions in use are held whole; every other card keeps its counts and nothing else", async () => {
+    const s = store();
+    const big = `@@ -1 +1 @@\n-a\n+${'x'.repeat(200_000)}\n`;
+    for (let i = 0; i < 12; i++) await s.ingestChat(`s${i}`, chat([edit(`/p/f${i}.ts`, big)]));
+    await s.flush();
+    expect(Object.keys(s.counts())).toHaveLength(12);
+    expect(s.loaded()).toBeLessThanOrEqual(3);
+    // What was let go of was written first: it reads back whole, and its count of changes never goes backwards.
+    const rev = s.counts().s0!.rev;
+    const got = await s.get('s0');
+    expect(got.files[0]!.unified).toHaveLength(big.length);
+    expect(got.rev).toBeGreaterThanOrEqual(rev);
+    expect(s.loaded()).toBeLessThanOrEqual(3);
+  });
+
+  test('a new run reads a session only when it is on the canvas', async () => {
+    const s = store();
+    await s.ingestChat('s1', chat([edit('/p/a.ts')]));
+    await s.ingestChat('gone', chat([edit('/p/b.ts')]));
+    await s.flush();
+    const again = store();
+    await again.load();
+    expect(again.counts()).toEqual({});
+    await again.syncSessions([onCanvas('s1')]);
+    expect(Object.keys(again.counts())).toEqual(['s1']);
+  });
+});
+
 describe('comments', () => {
   test('threads keep their anchor, how they went and whether they are resolved, across a relaunch', async () => {
     const s = store();
@@ -235,7 +265,7 @@ describe('comments', () => {
     expect(s.counts().s1).toMatchObject({ open: 1 });
 
     const again = store();
-    await again.load();
+    await again.syncSessions([onCanvas('s1')]);
     expect(again.counts().s1).toMatchObject({ open: 1 });
     const threads = await again.comments('s1');
     expect(threads.map((t) => [t.anchor.kind, t.resolved])).toEqual([['text', false], ['diff', true]]);
@@ -272,7 +302,7 @@ describe('the demo', () => {
   test("its stand-ins read back as a session's own artifacts would", async () => {
     await writeDemoArtifacts(root, { 'canvas-after.png': PNG, 'purchase-sheet.png': PNG });
     const s = store();
-    await s.load();
+    await s.syncSessions([onCanvas('demo-purchases'), onCanvas('demo-reconnect')].map((v) => ({ ...v, cwd: '/Users/demo/Documents/garden-sim' })));
     expect(s.counts()['demo-purchases']).toMatchObject({ plan: true, tasks: { done: 5, total: 5 }, files: 3, media: 2, walkthrough: true });
     expect(s.counts()['demo-reconnect']).toMatchObject({ plan: true, tasks: { done: 1, total: 3 }, files: 1, media: 0, walkthrough: false });
     const got = await s.get('demo-purchases');

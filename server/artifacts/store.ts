@@ -92,12 +92,18 @@ interface Rec {
   manifest: ManifestResult | null;
   comments: readonly CommentThread[];
   rev: number;
-  /** What the last look at the snapshot saw of the session: nothing new means nothing to do. */
-  seen: string;
   saving: NodeJS.Timeout | null;
   /** One change to the record at a time. */
   busy: Promise<unknown>;
+  /** Changes running or waiting: a record is only let go of when there are none. */
+  pending: number;
 }
+
+/** What stays in memory for every session on the canvas: its counts, never its diffs or threads. */
+interface Summary { counts: ArtifactCounts; queued: boolean }
+
+/** Whole records kept in memory at once (the chats being read or looked at); the rest are on disk. */
+const MAX_LOADED = 3;
 
 export interface SessionMeta { cwd?: string | null; name?: string; startedAt?: number | null }
 
@@ -174,12 +180,14 @@ export class ArtifactStore {
   readonly root: string;
   private readonly home: string;
   private readonly now: () => number;
+  /** The few whole records in use, least recently used first (see MAX_LOADED). */
   private readonly recs = new Map<string, Rec>();
   private readonly loading = new Map<string, Promise<Rec>>();
+  private readonly summaries = new Map<string, Summary>();
   private readonly listeners = new Set<() => void>();
   private telling: NodeJS.Timeout | null = null;
-  /** Sessions looked at and found to have nothing, by what they looked like then. */
-  private readonly nothing = new Map<string, string>();
+  /** What the last look at the snapshot saw of each session: nothing new means nothing to do. */
+  private readonly seen = new Map<string, string>();
   private syncing: Promise<void> | null = null;
   private syncAgain: { sessions: readonly SessionView[]; runs: readonly RunView[] } | null = null;
 
@@ -204,10 +212,7 @@ export class ArtifactStore {
   /** The counts of every session that has something, by card id. */
   counts(): Record<string, ArtifactCounts> {
     const out: Record<string, ArtifactCounts> = {};
-    for (const rec of this.recs.values()) {
-      const c = this.countsOf(rec);
-      if (hasArtifacts(c)) out[rec.sessionId] = c;
-    }
+    for (const [id, s] of this.summaries) if (hasArtifacts(s.counts)) out[id] = s.counts;
     return out;
   }
 
@@ -350,25 +355,29 @@ export class ArtifactStore {
   private async syncOnce(sessions: readonly SessionView[], runs: readonly RunView[]): Promise<void> {
     for (const s of sessions) {
       const seen = `${s.state}:${s.stateSince}:${s.completedAt ?? ''}:${s.look?.map((l) => l.path ?? '').join('|') ?? ''}`;
-      const known = this.recs.get(s.id);
-      if (known?.seen === seen || (!known && this.nothing.get(s.id) === seen)) continue;
+      if (this.seen.get(s.id) === seen) continue;
+      this.seen.set(s.id, seen);
       const look = (s.look ?? []).flatMap((l) => (l.path ? [{ src: l.path }] : []));
-      // A session never seen, with nothing to look at and no folder of its own: nothing to load.
-      if (!known && look.length === 0 && !this.loading.has(s.id) && !(await exists(this.dirOf(s.id)))) { this.nothing.set(s.id, seen); continue; }
+      // A session with nothing kept, nothing to look at and no folder of its own: nothing to load.
+      if (!this.summaries.has(s.id) && look.length === 0 && !this.loading.has(s.id) && !(await exists(this.dirOf(s.id)))) continue;
       const rec = await this.rec(s.id);
-      rec.seen = seen;
       await this.change(rec, async () => {
         this.applyMeta(rec, { cwd: s.cwd || null, name: s.name, startedAt: s.startedAt });
         if (look.length > 0) await this.collect(rec, look, null);
         await this.scanOwn(rec);
       });
     }
-    for (const rec of this.recs.values()) {
-      const settled = settleDeliveries(rec.comments, runs, this.now());
-      if (settled === rec.comments) continue;
-      rec.comments = settled;
-      this.touch(rec);
-      await this.saveComments(rec).catch((err: unknown) => this.opts.log?.(`comments not saved: ${(err as Error).message}`));
+    // Only a session with a comment still queued is read for this.
+    for (const [id, summary] of [...this.summaries]) {
+      if (!summary.queued) continue;
+      const rec = await this.rec(id);
+      await this.change(rec, async () => {
+        const settled = settleDeliveries(rec.comments, runs, this.now());
+        if (settled === rec.comments) return;
+        rec.comments = settled;
+        this.touch(rec);
+        await this.saveComments(rec).catch((err: unknown) => this.opts.log?.(`comments not saved: ${(err as Error).message}`));
+      });
     }
   }
 
@@ -647,20 +656,10 @@ export class ArtifactStore {
 
   // ── Keeping ─────────────────────────────────────────────────────────────────────────────
 
-  /** Sessions with artifacts from earlier runs: their counts show before any chat is opened. Also
-      clears inbox folders nothing adopted for two weeks. */
+  /** Start of a run: clears inbox folders nothing adopted for two weeks. What earlier runs kept
+      for a session is read when that session is on the canvas (syncSessions), not before. */
   async load(): Promise<void> {
-    const entries = await fs.readdir(this.root, { withFileTypes: true }).catch(() => []);
-    for (const e of entries) {
-      if (!e.isDirectory() || e.name.startsWith('.')) continue;
-      if (e.name === INBOX_DIR) { await this.sweepInbox(path.join(this.root, e.name)); continue; }
-      const text = await fs.readFile(path.join(this.root, e.name, APP_DIR, 'index.json'), 'utf8').catch(() => null);
-      if (text === null) continue;
-      let id: unknown;
-      try { id = (JSON.parse(text) as { sessionId?: unknown }).sessionId; } catch { continue; }
-      if (typeof id === 'string' && id !== '' && sessionKey(id) === e.name) await this.rec(id).catch(() => {});
-    }
-    this.tell();
+    await this.sweepInbox(path.join(this.root, INBOX_DIR));
   }
 
   private async sweepInbox(inbox: string): Promise<void> {
@@ -674,13 +673,48 @@ export class ArtifactStore {
 
   private rec(sessionId: string): Promise<Rec> {
     const known = this.recs.get(sessionId);
-    if (known) return Promise.resolve(known);
+    if (known) {
+      // Most recently used last.
+      this.recs.delete(sessionId);
+      this.recs.set(sessionId, known);
+      return Promise.resolve(known);
+    }
     let loading = this.loading.get(sessionId);
     if (!loading) {
-      loading = this.read(sessionId).then((rec) => { this.recs.set(sessionId, rec); this.loading.delete(sessionId); return rec; });
+      loading = this.read(sessionId).then((rec) => {
+        this.recs.set(sessionId, rec);
+        this.loading.delete(sessionId);
+        this.summarise(rec);
+        return rec;
+      }, (err: unknown) => { this.loading.delete(sessionId); throw err; });
       this.loading.set(sessionId, loading);
     }
     return loading;
+  }
+
+  private summarise(rec: Rec): void {
+    this.summaries.set(rec.sessionId, {
+      counts: this.countsOf(rec),
+      queued: rec.comments.some((t) => t.messages.some((m) => m.delivery?.state === 'queued')),
+    });
+  }
+
+  /** Lets go of the records used least recently, each written first. A session's diffs, plan and
+      comment threads are in memory only while it is being read or looked at; its counts stay. */
+  private trim(): void {
+    if (this.recs.size <= MAX_LOADED) return;
+    let over = this.recs.size - MAX_LOADED;
+    for (const rec of [...this.recs.values()]) {
+      if (over <= 0) break;
+      if (rec.pending > 0) continue;
+      over--;
+      const dirty = rec.saving !== null;
+      if (rec.saving !== null) { clearTimeout(rec.saving); rec.saving = null; }
+      const drop = () => { if (rec.pending === 0 && rec.saving === null && this.recs.get(rec.sessionId) === rec) this.recs.delete(rec.sessionId); };
+      if (!dirty) { drop(); continue; }
+      rec.pending++;
+      void this.saveIndex(rec).catch((err: unknown) => this.opts.log?.(`artifacts not saved: ${(err as Error).message}`)).finally(() => { rec.pending--; drop(); });
+    }
   }
 
   private async read(sessionId: string): Promise<Rec> {
@@ -693,7 +727,8 @@ export class ArtifactStore {
     if (commentsText !== null) { try { comments = parseThreads((JSON.parse(commentsText) as { threads?: unknown }).threads); } catch { /* damaged: start empty */ } }
     const rec: Rec = {
       sessionId, dir, index: indexText === null ? emptyIndex(sessionId) : readIndex(indexText, sessionId),
-      manifest: null, comments, rev: 1, seen: '', saving: null, busy: Promise.resolve(),
+      // The count of changes carries on from what the page last heard, so a reread is never mistaken for old news.
+      manifest: null, comments, rev: (this.summaries.get(sessionId)?.counts.rev ?? 0) + 1, saving: null, busy: Promise.resolve(), pending: 0,
     };
     if (indexText !== null || commentsText !== null || await exists(dir)) await this.scanOwn(rec).catch(() => {});
     return rec;
@@ -701,7 +736,8 @@ export class ArtifactStore {
 
   /** Runs one change to a record after the ones before it. */
   private change<T>(rec: Rec, fn: () => Promise<T>): Promise<T> {
-    const run = rec.busy.then(fn, fn);
+    rec.pending++;
+    const run = rec.busy.then(fn, fn).finally(() => { rec.pending--; this.trim(); });
     rec.busy = run.catch(() => {});
     return run;
   }
@@ -709,6 +745,7 @@ export class ArtifactStore {
   private touch(rec: Rec): void {
     rec.rev++;
     rec.index.updatedAt = this.now();
+    this.summarise(rec);
     if (rec.saving === null) {
       rec.saving = setTimeout(() => {
         rec.saving = null;
@@ -744,6 +781,9 @@ export class ArtifactStore {
     // The folder now exists: its index names the session, so the comments are found on the next launch.
     await this.saveIndex(rec);
   }
+
+  /** How many sessions are held whole right now (tests). */
+  loaded(): number { return this.recs.size; }
 
   /** Writes what is still waiting (tests, and the end of a run). */
   async flush(): Promise<void> {
