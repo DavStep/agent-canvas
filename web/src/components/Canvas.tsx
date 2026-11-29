@@ -539,7 +539,7 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
         }} onNewSession={onNewLinkedSession} board={board} scale={() => view.transform.k} runs={runs} sessions={sessions} ref={links} />
       </div>
       {opened && <LinkedBoardView key={opened.id} run={opened} runs={runs} sessions={sessions} now={now}
-        project={grouping.parent.get(opened.id)?.name ?? opened.folder} selectedId={selectedId}
+        project={grouping.parent.get(opened.id)!} zoom={view.transform.k} selectedId={selectedId}
         onSelect={onSelect} onBack={closeBoard}
         onRename={title => { void changeBoard({ type:'groupRun', id:opened.id, zoneId:grouping.parent.get(opened.id)!.id, title }); }}
         onUngroup={() => { void changeBoard({ type:'ungroupRun', id:opened.id }); }}/>}

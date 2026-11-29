@@ -170,7 +170,7 @@ function draw(points: Pt[], target: Port) {
   return { d, start, arrow, mid, points };
 }
 
-export function routeLinks(lines: readonly Line[], cards: Map<string, Box>, obstacles: Box[] = []) {
+export function routeLinks(lines: readonly Pick<Line, 'key' | 'from' | 'to'>[], cards: Map<string, Box>, obstacles: Box[] = []) {
   const routes = new Map<string, ReturnType<typeof draw>>();
   const rects = [...cards.values(), ...obstacles].map(b => ({
     left: b.x - CLEAR, top: b.y - CLEAR, right: b.x + b.width + CLEAR, bottom: b.y + b.height + CLEAR,
