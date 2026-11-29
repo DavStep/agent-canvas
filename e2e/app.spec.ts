@@ -177,6 +177,47 @@ test('the sidebar holds board status while the canvas keeps its full height', as
   } finally { await closeApp(app); }
 });
 
+test('Sessions overlays the same zone throughout a toggle and releases it on close', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const toggle = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
+    const zone = page.locator('.zone').first();
+    await expect(zone).toBeVisible();
+    await settled(page);
+    const initial = await zone.boundingBox();
+    for (const expanded of [false, true]) {
+      const sample = page.evaluate(() => new Promise<number[][]>(resolve => {
+        document.addEventListener('click', () => {
+          const points: number[][] = [];
+          const end = performance.now() + 400;
+          const zone = document.querySelector('.zone')!;
+          const pane = document.querySelector('.board-sessions')!;
+          function frame(now: number) {
+            const r = zone.getBoundingClientRect();
+            points.push([r.x, r.y, r.width, r.height, pane.getBoundingClientRect().x]);
+            if (now < end) requestAnimationFrame(frame);
+            else resolve(points);
+          }
+          requestAnimationFrame(frame);
+        }, { capture: true, once: true });
+      }));
+      await toggle.press('Enter');
+      const frames = await sample;
+      expect(new Set(frames.map(point => point.slice(0, 4).join(','))).size).toBe(1);
+      expect(new Set(frames.map(point => point[4])).size).toBeGreaterThan(2);
+      expect(await zone.boundingBox()).toEqual(initial);
+      await expect(toggle).toHaveAttribute('aria-expanded', String(expanded));
+      expect(await page.locator('#board-sessions').evaluate(el => el.hasAttribute('inert'))).toBe(!expanded);
+      expect(await page.evaluate(() => !!document.elementFromPoint(140, 220)?.closest('#board-sessions'))).toBe(expanded);
+    }
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await toggle.click();
+    expect(await page.locator('#board-sessions').evaluate(el => el.getAnimations().length)).toBe(0);
+    expect(await zone.boundingBox()).toEqual(initial);
+  } finally { await closeApp(app); }
+});
+
 test('dialogs and popovers start at the invoking control and settle at their real size', async () => {
   const app = await launch();
   try {
@@ -1722,7 +1763,7 @@ test('panel: the canvas keeps its zoom and keys beside it, the edge resizes it (
     await page.mouse.wheel(0, -240);
     await expect.poll(() => board.getAttribute('style')).not.toBe(before);
     const scrolled = await board.getAttribute('style');
-    await workspace.click({ position: { x: 6, y: ws.height - 6 } });
+    await workspace.click({ position: { x: ws.width - 8, y: ws.height - 6 } });
     await expect(screen).toBeVisible();
     await page.keyboard.press('f');
     await expect.poll(() => board.getAttribute('style')).not.toBe(scrolled);

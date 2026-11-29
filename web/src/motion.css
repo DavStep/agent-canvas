@@ -676,3 +676,19 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   [popover="auto"]:popover-open { clip-path: var(--drop-open); translate: 0 0; opacity: 1; }
   [popover="auto"]:not(:popover-open) { clip-path: var(--drop-seed); translate: var(--drop-dx) var(--drop-dy); opacity: 0; interactivity: inert; }
 }
+
+
+/* Sessions slides over the board from behind the fixed rail. Clip and translation
+   use the same curve so the left edge of the reveal stays flush with the rail. */
+@media (prefers-reduced-motion: no-preference) {
+  .board-navigation .board-sessions {
+    translate: 0 0; clip-path: inset(0);
+    transition: translate var(--t-panel) var(--ease-chat), clip-path var(--t-panel) var(--ease-chat),
+      visibility 0s;
+  }
+  .board-navigation[data-sessions-visible="false"] .board-sessions {
+    translate: -100% 0; clip-path: inset(0 0 0 100%);
+    transition-duration: var(--t-chat-exit), var(--t-chat-exit), 0s;
+    transition-delay: 0s, 0s, var(--t-chat-exit);
+  }
+}

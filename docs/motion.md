@@ -212,6 +212,10 @@ between `0` and its own height with `interpolate-size: allow-keywords`, clipped 
 moves. It is `hidden` when folded, so its way out is a transition with `display … allow-discrete`
 and its way in the `unfold` keyframes. Do not fold anything inside a zone this way.
 
+## Sessions sidebar
+
+Sessions slides over the left edge of the board in 320 ms and closes in 220 ms. The icon rail and canvas viewport keep their dimensions. Translation and clipping share one curve, so a second toggle reverses the visible pane in place. Reduce Motion changes the visibility immediately.
+
 ## Docked chat
 
 The panel unfolds from the right edge in 320 ms. Its curved leading edge widens as the surface glides into the dock. Closing draws it back in 220 ms. The source portrait stays in place. Selecting another conversation in the open dock fades its contents in over 120 ms.

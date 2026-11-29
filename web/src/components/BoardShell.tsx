@@ -262,14 +262,15 @@ export function BoardShell(props: BoardShellProps) {
   const { sessions, connected } = props;
   const total = sessions?.length ?? null;
   const working = sessions?.filter((s) => s.state === 'working').length ?? 0;
-  // In compact layouts the sidebar opens over the canvas. Auto leaves it tucked away there.
+  // Auto follows the responsive navigation width. Explicit toggles take effect immediately.
   const [sidebar, setSidebar] = useState<'auto' | 'open' | 'closed'>('auto');
-  const sidebarRef = useRef<HTMLElement>(null);
-  const [sessionsVisible, setSessionsVisible] = useState(true);
+  const navigation = useRef<HTMLDivElement>(null);
+  const [autoVisible, setAutoVisible] = useState(true);
+  const sessionsVisible = sidebar === 'auto' ? autoVisible : sidebar === 'open';
   useLayoutEffect(() => {
-    const pane = sidebarRef.current;
+    const pane = navigation.current;
     if (!pane || typeof ResizeObserver === 'undefined') return;
-    const sync = () => setSessionsVisible(pane.offsetWidth > 0);
+    const sync = () => setAutoVisible(getComputedStyle(pane).getPropertyValue('--sessions-open').trim() === '1');
     sync();
     const observer = new ResizeObserver(sync);
     observer.observe(pane);
@@ -277,11 +278,11 @@ export function BoardShell(props: BoardShellProps) {
   }, []);
   return (
     <div className="board-shell" data-sidebar={sidebar}>
-      <div className="board-navigation" data-sessions-visible={sessionsVisible}>
+      <div ref={navigation} className="board-navigation" data-sessions-visible={sessionsVisible}>
         <div className="board-window-drag" aria-hidden="true" />
         <nav className="navrail" aria-label="Canvas navigation">
           <button className="sidebar-toggle" type="button" aria-label="Toggle Sessions sidebar" title="Toggle Sessions sidebar"
-            aria-controls="board-sessions" aria-expanded={sessionsVisible} onClick={() => setSidebar(sidebarRef.current?.offsetWidth ? 'closed' : 'open')}>
+            aria-controls="board-sessions" aria-expanded={sessionsVisible} onClick={() => setSidebar(sessionsVisible ? 'closed' : 'open')}>
             <CardIcon name="sidebar" />
           </button>
           <button className="board-home" type="button" aria-label="Board" title="Board" onClick={props.onBoard}><CardIcon name="board" /></button>
@@ -315,7 +316,7 @@ export function BoardShell(props: BoardShellProps) {
             <Avatar accounts={props.accounts} onOpen={props.onProfile} />
           </div>
         </nav>
-        <aside id="board-sessions" className="board-sessions" ref={sidebarRef} aria-label="Session sidebar">
+        <aside id="board-sessions" className="board-sessions" inert={!sessionsVisible} aria-hidden={!sessionsVisible || undefined} aria-label="Session sidebar">
           <header className="sessions-summary">
             <h2>Sessions</h2>
             {total !== null && (
