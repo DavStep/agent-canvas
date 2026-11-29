@@ -28,8 +28,6 @@
 .desktop .board-navigation { padding-top: 44px; }
 .desktop .board-window-drag { display: block; position: absolute; inset: 0 auto auto 0; height: 44px;
   width: max(100%, var(--window-button-space, 88px)); -webkit-app-region: drag; }
-.desktop .board-navigation[data-sessions-visible="false"] .board-window-drag {
-  background: var(--shell-surface); border-end-end-radius: var(--corner); }
 .desktop .board-navigation[data-sessions-visible="false"] + .canvas-area > :is(.explorer, .pv-left) { margin-top: 44px; }
 .navrail { flex: 0 0 var(--nav-width); display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 7px 0 10px;
   position: relative; z-index: 1; }
