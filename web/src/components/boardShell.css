@@ -24,21 +24,13 @@
   inset: -44px calc(-1 * var(--paint-right)) 0 calc(-1 * var(--paint-left));
   background: radial-gradient(circle at 1px 1px, var(--grid-dot) 1px, transparent 1.4px);
   background-size: inherit; background-position: var(--paint-left) 44px; }
-.sidebar-toggle { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0;
-  border-radius: var(--radius-control); background: transparent; color: var(--muted); -webkit-app-region: no-drag; }
-.sidebar-toggle:hover { background: var(--row-hover); }
-/* Window controls belong to the navigation surface. When Sessions folds, the
-   titlebar only needs room for the native lights, planet and sidebar toggle. */
-.app .topbar { padding-inline-start: 0; }
-.window-tools { position: relative; isolation: isolate; align-self: stretch; flex: none;
-  width: max-content; min-width: calc(var(--nav-width) + var(--sessions-width));
-  display: flex; align-items: center; gap: 8px; padding-inline: 12px; }
-.desktop .window-tools { padding-inline-start: var(--window-button-space, 88px); }
-.topbar[data-sessions-visible="false"] .window-tools { min-width: var(--nav-width); }
-.topbar[data-sessions-visible="false"] .window-tools::before { content: ''; position: absolute;
-  inset: 0 0 0 var(--nav-width); z-index: -1; pointer-events: none;
-  border-end-end-radius: 5px; background: var(--shell-surface); }
-.topbar .counts { margin-inline-start: 8px; }
+/* Align status to the board while reserving the native traffic lights' space. */
+.app .topbar { padding-inline-start: calc(var(--nav-width) + var(--sessions-width) + 16px); }
+.app .topbar[data-sessions-visible="false"] { padding-inline-start: calc(max(var(--nav-width), var(--window-button-space, 0px)) + 16px); }
+.desktop .topbar[data-sessions-visible="false"]::before { content: ''; position: absolute;
+  inset: 0 auto 0 var(--nav-width); width: max(0px, var(--window-button-space, 88px) - var(--nav-width));
+  z-index: -1; pointer-events: none; border-end-end-radius: 5px; background: var(--shell-surface); }
+.navrail .brand { margin: 8px 0; }
 .navrail { flex: 0 0 var(--nav-width); display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 7px 0 10px;
   position: relative; z-index: 1; }
 .board-navigation { position: relative; z-index: 3; display: flex; flex: none; --corner: 5px; }
@@ -50,7 +42,7 @@
     radial-gradient(circle at 100% 100%, transparent calc(var(--corner) - .5px), #000 calc(var(--corner) + .5px)) top right / var(--corner) var(--corner) no-repeat,
     radial-gradient(circle at 100% 0%, transparent calc(var(--corner) - .5px), #000 calc(var(--corner) + .5px)) bottom right / var(--corner) var(--corner) no-repeat; }
 @media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
-  .board-navigation::before, .topbar[data-sessions-visible="false"] .window-tools::before { background: var(--board-pane); backdrop-filter: var(--board-blur); }
+  .board-navigation::before, .desktop .topbar[data-sessions-visible="false"]::before { background: var(--board-pane); backdrop-filter: var(--board-blur); }
 }
 .navrail::after { content: ''; position: absolute; pointer-events: none; inset: -4px 0 6px auto; width: 1px;
   border-radius: 1px; transform: scaleX(.5); transform-origin: right;
@@ -62,7 +54,7 @@
   color: var(--muted); box-shadow: none; cursor: pointer; }
 .navrail > button:hover, .navrail .menu-wrap > button:hover, .nav-accounts > button:hover { background: var(--row-hover); color: var(--foreground); }
 .navrail .board-home, .navrail .is-open, .navrail .log-button[aria-expanded="true"] { background: var(--shell-selection); color: var(--foreground); }
-.navrail .card-icon, .sidebar-toggle .card-icon { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.45; stroke-linecap: round; stroke-linejoin: round; }
+.navrail .card-icon { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.45; stroke-linecap: round; stroke-linejoin: round; }
 .navrail .jump { gap: 0; }
 .navrail .board-more circle { fill: currentColor; stroke: none; }
 .navrail .jump :is(span,kbd), .navrail .avatar > svg { display: none; }
@@ -70,6 +62,11 @@
 .navrail hr { width: 22px; height: 1px; margin: 4px; border: 0; background: var(--shell-edge); }
 .nav-accounts { margin-top: auto; display: grid; justify-items: center; gap: 9px; }
 .nav-accounts .avatar > span { width: 30px; height: 30px; background: #798787; color: white; }
+@media (max-height: 560px) {
+  .navrail { gap: 2px; padding-block: 4px; }
+  .navrail .brand { margin-block: 4px; }
+  .nav-accounts { gap: 2px; }
+}
 .usage-ring svg { width: 33px; height: 33px; fill: none; stroke: #404040; stroke-width: 2.2; }
 .usage-ring .remaining { stroke: #bcbcbc; stroke-linecap: round; }
 .quota-pop img { width: 18px; height: 18px; object-fit: contain; }

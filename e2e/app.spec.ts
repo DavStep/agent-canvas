@@ -60,7 +60,7 @@ test('demo canvas renders', async () => {
     await expect(page.locator('article.card')).toHaveCount(11);
     // The mark is the agent's planet; the app's name is its label, not words beside it.
     await expect(page.getByRole('img', { name: 'Agent canvas' })).toBeVisible();
-    await expect(page.locator('.topbar .brand')).toHaveText('');
+    await expect(page.locator('.navrail .brand')).toHaveText('');
     await expect(page).toHaveTitle(/Agent canvas$/);
     // The page runs sandboxed, with the bridge and nothing else from Node.
     expect(await page.evaluate(() => typeof (window as { require?: unknown }).require)).toBe('undefined');
@@ -114,21 +114,27 @@ test('glass board opens live sessions and subscription windows from its navigati
   } finally { await closeApp(app); }
 });
 
-test('window controls and status follow the open and folded Sessions pane', async () => {
+test('the planet and Sessions toggle stay in the left rail at either sidebar width', async () => {
   const app = await launch();
   try {
     const page = await app.firstWindow();
     const toggle = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
-    const controls = page.locator('.window-tools');
+    const rail = page.getByRole('navigation', { name: 'Canvas navigation' });
+    const planet = rail.getByRole('img', { name: 'Agent canvas' });
     const counts = page.locator('.topbar .counts');
     const nav = page.locator('.board-navigation');
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect((await controls.boundingBox())!.width).toBe((await nav.boundingBox())!.width);
+    await expect(planet).toBeVisible();
+    await expect(rail.getByRole('button', { name: 'Toggle Sessions sidebar' })).toBeVisible();
+    expect((await counts.boundingBox())!.x).toBe((await nav.boundingBox())!.width + 16);
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    const end = await controls.evaluate(el => el.getBoundingClientRect().right);
-    expect((await counts.boundingBox())!.x - end).toBe(16);
-    expect(end).toBeLessThan(210);
+    expect((await counts.boundingBox())!.x).toBe(104);
+    const railBox = (await rail.boundingBox())!;
+    for (const item of [planet, toggle]) {
+      const box = (await item.boundingBox())!;
+      expect(box.x + box.width / 2).toBe(railBox.x + railBox.width / 2);
+    }
     for (const name of ['Search zones, sessions…', 'New session']) {
       const button = nav.getByRole('button', { name, exact: true });
       const box = (await button.boundingBox())!;
@@ -138,14 +144,17 @@ test('window controls and status follow the open and folded Sessions pane', asyn
     }
     await expect(nav.locator('.new-session')).toHaveCSS('box-shadow', 'none');
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(1.5));
-    await expect.poll(() => controls.evaluate(el => parseFloat(getComputedStyle(el).paddingLeft) * 1.5)).toBeCloseTo(88, 1);
+    await expect.poll(async () => ((await counts.boundingBox())!.x - 16) * 1.5).toBeCloseTo(88, 1);
+    await expect(rail.locator('button.avatar')).toBeInViewport({ ratio: 1 });
     await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getWindowButtonPosition()?.y)).toBe(27);
     await page.mouse.move(815, 360);
     await settled(page);
     await page.screenshot({ path: 'e2e/shots/board-toolbar-folded.png', clip: { x: 0, y: 0, width: 820, height: 365 }, scale: 'css' });
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect((await controls.boundingBox())!.width).toBe((await nav.boundingBox())!.width);
+    await expect(planet).toBeVisible();
+    await expect(rail.getByRole('button', { name: 'Toggle Sessions sidebar' })).toBeVisible();
+    expect((await counts.boundingBox())!.x).toBe((await nav.boundingBox())!.width + 16);
   } finally { await closeApp(app); }
 });
 

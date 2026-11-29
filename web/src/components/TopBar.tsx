@@ -290,13 +290,6 @@ export function TopBar(props: TopBarProps) {
   }, []);
   return (<>
     <header className="topbar" data-sessions-visible={sessionsVisible}>
-      <div className="window-tools">
-        <Planet working={working > 0} />
-        <button className="sidebar-toggle" type="button" aria-label="Toggle Sessions sidebar" title="Toggle Sessions sidebar"
-          aria-controls="board-sessions" aria-expanded={sessionsVisible} onClick={() => setSidebar(sidebarRef.current?.offsetWidth ? 'closed' : 'open')}>
-          <CardIcon name="sidebar" />
-        </button>
-      </div>
       {total !== null && (
         <div className="counts">
           <span>{total} {total === 1 ? 'session' : 'sessions'}</span>
@@ -329,6 +322,11 @@ export function TopBar(props: TopBarProps) {
     <div className="board-shell" data-sidebar={sidebar}>
       <div className="board-navigation">
         <nav className="navrail" aria-label="Canvas navigation">
+          <Planet working={working > 0} />
+          <button className="sidebar-toggle" type="button" aria-label="Toggle Sessions sidebar" title="Toggle Sessions sidebar"
+            aria-controls="board-sessions" aria-expanded={sessionsVisible} onClick={() => setSidebar(sidebarRef.current?.offsetWidth ? 'closed' : 'open')}>
+            <CardIcon name="sidebar" />
+          </button>
           <button className="board-home" type="button" aria-label="Board" title="Board" onClick={props.onBoard}><CardIcon name="board" /></button>
           <JumpBox projectIds={props.projectIds} groups={props.groups} onPick={props.onJump} onPickZone={props.onCentreZone} onHits={props.onSearchHits} enabled={props.active ?? true}
             items={props.boardItems} notes={props.notes} onPickItem={props.onCentreItem} />
