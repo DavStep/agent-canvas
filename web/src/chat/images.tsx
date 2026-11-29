@@ -2,6 +2,7 @@
 // with a viewer that opens any one large) and other files (sent by path, the way the Codex and
 // Claude apps attach them, shown as name chips). Added by paste, drop or the attach button.
 // Shared by the chat composer, the New session dialog and the thread.
+import { useClosing } from '../useClosing.ts';
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react';
 import { MAX_FILES, type FileRef } from '../../../shared/attachments.ts';
 import type { ImageRef } from '../../../shared/chat.ts';
@@ -182,9 +183,10 @@ export function ImageStrip({ images, label, onRemove, className = 'cp-images' }:
 /** One image at a time, as large as the window allows. Esc, the close button or a press outside
     the image closes it; the arrow keys step through several. A modal <dialog>, so it sits above
     the New session dialog too, and keeps focus while open. */
-export function ImageViewer({ images, index, onIndex, onClose }: {
+export function ImageViewer({ images, index, onIndex, onClose: onClosed }: {
   images: ImageRef[]; index: number; onIndex(i: number): void; onClose(): void;
 }) {
+  const { close: onClose, closing } = useClosing(onClosed);
   const dialog = useRef<HTMLDialogElement>(null);
   const opener = useRef<Element | null>(null);
   useEffect(() => {
@@ -207,7 +209,7 @@ export function ImageViewer({ images, index, onIndex, onClose }: {
   return (
     <dialog
       ref={dialog}
-      className="img-viewer"
+      className={`img-viewer${closing ? ' is-closing' : ''}`}
       aria-label={many ? `Image ${index + 1} of ${images.length}` : 'Image'}
       onKeyDown={onKeyDown}
       onCancel={(e) => { e.preventDefault(); e.stopPropagation(); onClose(); }}

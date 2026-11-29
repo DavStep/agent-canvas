@@ -246,21 +246,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .zones-menu { transform-origin: top right; }
   /* The native popover stays in the top layer through its exit. Its type keeps its
      final metrics. Chromium can reverse the same rounded clip from the current pose. */
-  .activity-log {
-    --log-seed: inset(0 calc(100% - 26px) calc(100% - 20px) 4px round 48% 58% 94% 58%);
-    clip-path: var(--log-seed); opacity: 0; pointer-events: none;
-    transition: clip-path var(--t-log-close) var(--ease-in), opacity 55ms var(--ease-in) 155ms,
-      display var(--t-log-close) allow-discrete, overlay var(--t-log-close) allow-discrete;
-  }
-  .activity-log:not(:popover-open) { interactivity: inert; }
-  .activity-log:popover-open {
-    pointer-events: auto; opacity: 1;
-    clip-path: inset(-12px -24px -40px -24px round var(--radius-card));
-    transition: clip-path var(--t-log-open) cubic-bezier(.34,.02,.14,1), opacity 65ms ease-out;
-  }
-  @starting-style {
-    .activity-log:popover-open { clip-path: var(--log-seed); opacity: 0; }
-  }
   /* A small pre-shaped neck stretches across the six-pixel gap and pinches off.
      Its contour is painted once. Only the transform and opacity change. */
   .log-button::after {
@@ -272,18 +257,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .log-button[aria-expanded="true"]::after { animation: log-neck var(--t-log-open); }
   .log-button[data-used][aria-expanded="false"]::after { animation: log-neck-home var(--t-log-close); }
   .activity-log:popover-open > :is(h2,ol,p) { animation: log-ink var(--t-log-open) backwards; }
-  .quota-pop {
-    opacity: 0; transform: translate(-9px, 5px) scale(.90,.94); transform-origin: bottom left;
-    transition: transform var(--t-log-close) var(--ease-in), opacity var(--t-fast),
-      overlay var(--t-log-close) allow-discrete, display var(--t-log-close) allow-discrete;
-  }
-  .quota-pop:not(:popover-open) { interactivity: inert; }
-  .quota-pop:popover-open {
-    opacity: 1; transform: none;
-    transition: transform var(--t-log-open) var(--ease-snap), opacity var(--t-fast);
-  }
-  @starting-style { .quota-pop:popover-open { opacity: 0; transform: translate(-9px, 5px) scale(.90,.94); } }
-  .running-sessions:popover-open, .update-panel:popover-open, .up-pop:popover-open { transform-origin: top right; animation: menu-in 170ms var(--ease-snap); }
   /* The Update popover's changelog lines follow one another in, as the log's entries do; the
      dot of its hold note breathes while sessions are still working on the app. */
   .up-pop:popover-open .up-log li { animation: reveal var(--t-slow) var(--ease-snap) backwards; animation-delay: calc(min(var(--i, 0), 8) * var(--stagger-row)); }
@@ -337,7 +310,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
      its conversation rises (both are keyed by the chat, ChatScreen.tsx). */
   .chat-screen > .cs-bar { animation: fade-in var(--t-slow) var(--ease-out) backwards; }
   .chat-screen > .desk { animation: rise var(--t-slow) var(--ease-snap) backwards; }
-  .log-who[data-flying] { opacity: 0; }
+  :is(.log-who, .cr)[data-flying] { opacity: 0; }
   .app > .chat-screen.is-panel.is-closing:has(.log-mark) { animation: none; opacity: 0; }
   .app[data-log-chat] { transition: none; }
   .app[data-log-chat] > .chat-screen.is-panel,
@@ -710,3 +683,44 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   100% { opacity: 0; transform: scale(1,.1); }
 }
 @keyframes log-ink { 0%,23% { opacity: 0; } 82%,100% { opacity: 1; } }
+
+/* Window surfaces grow from the invoking control. The rounded clip keeps text at reading
+   size. Only the small seed travels the full distance, then the window fills in around it. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(dialog, [popover="auto"], .menu, [role="dialog"], .chat-screen, .explorer, .ex-viewer, .preview-window, .voice-stage) {
+    --drop-x: 50%; --drop-y: 10%; --drop-dx: 0px; --drop-dy: 0px;
+    --drop-seed: inset(calc(var(--drop-y) - 9px) calc(100% - var(--drop-x) - 9px)
+      calc(100% - var(--drop-y) - 9px) calc(var(--drop-x) - 9px) round 48%);
+    --drop-open: inset(-18px -28px -36px -28px round var(--radius-pane));
+  }
+  @keyframes liquid-window-in {
+    from { clip-path: var(--drop-seed); translate: var(--drop-dx) var(--drop-dy); opacity: .55; }
+    25% { clip-path: inset(calc(var(--drop-y) * .94 - 11px) calc((100% - var(--drop-x)) * .94 - 13px)
+      calc((100% - var(--drop-y)) * .94 - 11px) calc(var(--drop-x) * .94 - 13px) round 45% 58% 40% 56%);
+      translate: calc(var(--drop-dx) * .34) calc(var(--drop-dy) * .34); opacity: 1; }
+    to { clip-path: var(--drop-open); translate: 0 0; opacity: 1; }
+  }
+  @keyframes liquid-window-out {
+    from { clip-path: var(--drop-open); translate: 0 0; opacity: 1; }
+    to { clip-path: var(--drop-seed); translate: var(--drop-dx) var(--drop-dy); opacity: .35; }
+  }
+  dialog[open]:not(.is-closing), [popover="auto"]:popover-open, .menu,
+  [role="dialog"]:not(dialog, [popover], .is-closing), .chat-screen.is-full:not(.is-closing),
+  .app.is-panel-opening:not([data-log-chat], [data-morph]) > .chat-screen.is-panel,
+  .app.is-explorer-opening .explorer, .ex-viewer:not(.is-closing), .voice-stage,
+  .app.is-preview-opening .preview-window:not(.is-closing) {
+    animation: liquid-window-in var(--t-log-open) var(--ease-snap) backwards;
+  }
+  dialog[open] > :is(.ns-panel, .pf-sheet), dialog.is-closing > :is(.ns-panel, .pf-sheet) { animation: none; }
+  dialog[open].is-closing { animation: liquid-window-out var(--t-exit) var(--ease-in) both; }
+  .app:not([data-log-chat], [data-morph]) > .chat-screen.is-panel.is-closing,
+  .explorer.is-closing, .ex-viewer.is-closing {
+    animation: liquid-window-out var(--t-panel-exit) var(--ease-in) both;
+  }
+  [popover="auto"], dialog.jump-dialog {
+    transition: display var(--t-log-close) allow-discrete, overlay var(--t-log-close) allow-discrete,
+      clip-path var(--t-log-close) var(--ease-in), translate var(--t-log-close) var(--ease-in), opacity var(--t-log-close);
+  }
+  [popover="auto"]:popover-open { clip-path: var(--drop-open); translate: 0 0; opacity: 1; }
+  [popover="auto"]:not(:popover-open) { clip-path: var(--drop-seed); translate: var(--drop-dx) var(--drop-dy); opacity: 0; interactivity: inert; }
+}

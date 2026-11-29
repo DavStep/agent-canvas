@@ -47,7 +47,7 @@ export interface RailProps {
   layout: Layout;
   currentId: string;
   now: number;
-  onOpen(id: string): void;
+  onOpen(id: string, trigger: HTMLButtonElement, keyboard: boolean): void;
   /** "+ New session" (⌘N), in the zone filtered to when there is one. */
   onNewSession(zone: ZoneLayout | null): void;
 }
@@ -87,7 +87,7 @@ export const Rail = memo(function Rail({ projectIds, sessions, layout, currentId
                   className={`rail-row${quiet ? ' is-idle' : ''}${detail === 'answered' && isDone(s) ? ' is-answered' : g.key === 'needs' ? ' is-needs' : g.key === 'done' ? ' is-done' : g.key === 'interrupted' ? (s.interruption && limitReady(s.interruption, now) ? ' is-ready-continue' : ' is-interrupted') : ''}${s.id === currentId ? ' is-selected' : ''}`}
                   aria-current={s.id === currentId ? 'page' : undefined}
                   title={titleOf(s)}
-                  onClick={() => onOpen(s.id)}
+                  onClick={e => onOpen(s.id, e.currentTarget, e.detail === 0)}
                 >
                   <Creature {...(projectIds?.has(s.id) ? { provider: 'orchestrator' as const } : creatureOf(s))} label={s.acp?.name} state={isDone(s) ? 'done' : s.state} size={20} />
                   <span className="body">

@@ -16,6 +16,8 @@ import { AgentStart } from './agent/AgentStart.tsx';
 import { useAgentInfo } from './agent/useAgentInfo.ts';
 import { useOrbFlight } from './agent/useOrbFlight.ts';
 import { agentBridge, chatBridge, newSessionBridge, layoutOp, markSeen, updateApp, useAppUpdate, useSnapshot } from './bridge.ts';
+import { Creature } from './creature/Creature.tsx';
+import { creatureOf } from './creature/generate.ts';
 import { isDone, titleOf } from './briefing.ts';
 import { layoutWithPending, reconcilePending, type PendingOp } from './canvas/drag.ts';
 import { GRID } from './canvas/snap.ts';
@@ -581,21 +583,38 @@ export function App() {
     };
   }, [modalOpen, chatOpen, closeChat]);
 
-  const selectFromCanvas = (id: string, trigger: HTMLElement, keyboard: boolean) => {
+  const selectFromCanvas = useCallback((id: string, trigger: HTMLElement, keyboard: boolean) => {
+    const session = sessions?.find(s => s.id === id);
+    if (session) {
+      const icon = trigger.querySelector<HTMLElement>('.cr') ?? trigger;
+      const mark = projectIds.has(id) ? { provider: 'orchestrator' as const } : creatureOf(session);
+      setLogRoute({ id, icon, box: icon.getBoundingClientRect(),
+        mark: <Creature {...mark} size={20} state={isDone(session) ? 'done' : session.state} />,
+        restore() {
+          const card = workspace.current?.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(id)}"]`);
+          const visible = trigger.isConnected && trigger.getClientRects().length &&
+            !trigger.closest('dialog:not([open]), [popover]:not(:popover-open), [inert]');
+          const origin = visible && clearing.current !== id ? trigger : card;
+          const focus = origin ?? document.querySelector<HTMLElement>('button.jump');
+          focus?.focus({ preventScroll: true });
+          return focus?.querySelector<HTMLElement>('.cr') ?? focus;
+        },
+      });
+    }
     setOpener({ id, trigger, keyboard });
     go(id);
-  };
+  }, [go, projectIds, sessions]);
   /** A new session in a zone's folder (its "+", or the rail filtered to it), or in the latest folder. */
   // The project explorer: one zone's folder at a time; its Files button again, Esc or × closes it.
   const explorerZone = explorerId !== null ? zones.find((z) => z.id === explorerId) : undefined;
   const explorerRoot = explorerZone && sessions ? zoneFolder(explorerZone, sessions) : null;
   const toggleExplorer = (zone: ZoneLayout) => setExplorerId((id) => (id === zone.id ? null : zone.id));
   const startIn = useCallback((zone: ZoneLayout | null) => setNewSession({ cwd: zone && sessions ? zoneFolder(zone, sessions) : null }), [sessions]);
-  const openSidebarChat = useCallback((id: string) => {
+  const openBoardChat = useCallback((id: string, trigger: HTMLElement, keyboard: boolean) => {
     setMode('panel');
-    go(id);
+    selectFromCanvas(id, trigger, keyboard);
     setRequest({ kind: 'card', id, focus: false });
-  }, [go]);
+  }, [selectFromCanvas]);
 
   // The preview leaves as the panel does: it stays for its exit, with the props it closed with.
   const preview = useLingering(previewId && workspace.current && area.current ? (
@@ -672,12 +691,13 @@ export function App() {
       // Reserve the overlay before React lays out the chat. The canvas only
       // changes width when the portrait lands, including on a slower first mount.
       if (!chatOpen) trigger.closest('.app')?.setAttribute('data-log-flying', '');
-      setLogRoute({ ...source, id, opening: !chatOpen,
+      setLogRoute({ ...source, id,
         revealCard: target === AGENT_ID ? undefined : () => setRequest({ kind: 'card', id, focus: false }),
       });
       if (target === AGENT_ID) setAgentPanel(AGENT_PANEL);
       setMode('panel');
-      selectFromCanvas(target, trigger, keyboard);
+      setOpener({ id: target, trigger, keyboard });
+      go(target);
     }}
   />;
   return (<AguiProvider><CallProvider inputs={callInputs}>
@@ -692,7 +712,7 @@ export function App() {
           onBoard={closeChat}
           refreshAccounts={accounts.refresh}
           sidebar={sessions && layout && <Rail sessions={sessions} layout={layout} projectIds={projectIds}
-            currentId={selectedId ?? ''} now={now} onOpen={openSidebarChat}
+            currentId={selectedId ?? ''} now={now} onOpen={openBoardChat}
             onNewSession={startIn} />}
           projectIds={projectIds}
           active={!full}
@@ -701,7 +721,7 @@ export function App() {
           // Opening one is the canvas agent's open_session: the chat, and the view travelling to its card.
           onOpenWaiting={(id, trigger, keyboard) => { selectFromCanvas(id, trigger, keyboard); setRequest({ kind: 'card', id, focus: false }); }}
           groups={groups}
-          onJump={(id) => { go(id); setRequest({ kind: 'card', id }); }}
+          onJump={openBoardChat}
           onSearchHits={setSearchHits}
           zones={zones}
           onCentreZone={(id) => setRequest({ kind: 'zone', id })}

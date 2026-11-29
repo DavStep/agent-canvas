@@ -72,11 +72,11 @@ function Changelog({ notes }: { notes?: UpdateNotes }) {
 }
 
 function SessionRow({ s, files, state, now, onOpen }: {
-  s: SessionView; files?: string[]; state: string; now: number; onOpen?(id: string): void;
+  s: SessionView; files?: string[]; state: string; now: number; onOpen?(id: string, trigger: HTMLElement, keyboard: boolean): void;
 }) {
   return (
     <li>
-      <button type="button" className="up-row" onClick={e => { hidePanel(e); onOpen?.(s.id); }} title={`Open ${titleOf(s)}`}>
+      <button type="button" className="up-row" onClick={e => { onOpen?.(s.id, e.currentTarget, e.detail === 0); hidePanel(e); }} title={`Open ${titleOf(s)}`}>
         <span className="up-who"><Creature {...creatureOf(s)} state={s.state} size={20} /></span>
         <span className="up-text">
           <strong>{titleOf(s)}</strong>
@@ -104,7 +104,7 @@ export function UpdateButton({ update, onUpdate, onInstallNow, onCancel, session
   /** The board's sessions, for those working on the app. */
   sessions?: readonly SessionView[];
   /** Opens a session's chat (and travels to its card). */
-  onOpen?(id: string): void;
+  onOpen?(id: string, trigger: HTMLElement, keyboard: boolean): void;
   now?: number;
 }) {
   if (!update || update.status === 'current' || !onUpdate) return null;

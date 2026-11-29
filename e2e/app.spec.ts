@@ -96,6 +96,7 @@ test('glass board opens live sessions and subscription windows from its navigati
     await nav.locator('.nav-accounts').screenshot({ path: 'e2e/shots/navigation-accounts.png' });
     await sidebar.getByRole('button', { name: /Purchases unavailable in production/ }).click();
     await expect(page.locator('.is-panel .cs-heading h1')).toHaveText('Purchases unavailable in production');
+    await expect(page.locator('.log-flight')).toBeAttached();
     await expect(sidebar.locator('[aria-current="page"]')).toContainText('Purchases unavailable');
     await settled(page);
     const panel = page.locator('.app > .is-panel');
@@ -155,6 +156,43 @@ test('the planet and Sessions toggle stay in the left rail at either sidebar wid
     await expect(planet).toBeVisible();
     await expect(rail.getByRole('button', { name: 'Toggle Sessions sidebar' })).toBeVisible();
     expect((await counts.boundingBox())!.x).toBe((await nav.boundingBox())!.width + 16);
+  } finally { await closeApp(app); }
+});
+
+test('dialogs and popovers start at the invoking control and settle at their real size', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const nav = page.getByRole('navigation', { name: 'Canvas navigation' });
+    // Listen in the renderer so the check sees even the first frames on a slow CI machine.
+    await page.evaluate(() => {
+      document.addEventListener('animationstart', e => {
+        const surface = e.target;
+        if (e.animationName !== 'liquid-window-in' || !(surface instanceof HTMLElement)) return;
+        const rect = surface.getBoundingClientRect(), css = getComputedStyle(surface);
+        const shift = css.translate.split(' ').map(parseFloat);
+        const x = rect.left - (shift[0] || 0) + parseFloat(css.getPropertyValue('--drop-x')) * rect.width / 100 + parseFloat(css.getPropertyValue('--drop-dx'));
+        const y = rect.top - (shift[1] || 0) + parseFloat(css.getPropertyValue('--drop-y')) * rect.height / 100 + parseFloat(css.getPropertyValue('--drop-dy'));
+        surface.dataset.measuredOrigin = JSON.stringify({ x, y, clip: css.clipPath });
+      });
+    });
+    for (const [trigger, selector, shortcut] of [
+      [nav.getByRole('button', { name: /Codex limits/ }), '#subscription-limits', ''],
+      [nav.getByRole('button', { name: 'Profile and usage' }), 'dialog.pf', ''],
+      [nav.locator('.jump'), '.jump-dialog', 'Meta+k'],
+      [nav.getByRole('button', { name: 'Log', exact: true }), '#activity-log', ''],
+    ] as const) {
+      const box = (await trigger.boundingBox())!;
+      if (shortcut) await page.keyboard.press(shortcut); else await trigger.click();
+      const window = page.locator(selector);
+      await expect(window).toHaveAttribute('data-measured-origin', /inset/);
+      const origin = JSON.parse((await window.getAttribute('data-measured-origin'))!);
+      expect(Math.abs(origin.x - box.x - box.width / 2)).toBeLessThan(2);
+      expect(Math.abs(origin.y - box.y - box.height / 2)).toBeLessThan(2);
+      await settled(page);
+      await page.keyboard.press('Escape');
+      await expect(window).toBeHidden();
+    }
   } finally { await closeApp(app); }
 });
 
@@ -2249,7 +2287,7 @@ test('motion: a card dragged to another zone, and the cards it displaces, move t
   }
 });
 
-test('motion: the panel slides in beside a canvas that gives way, swaps its chat without arriving again, and leaves with an exit', async () => {
+test('motion: a card flies into its panel, a second card flies into the open chat, and closing returns its portrait', async () => {
   const app = await launch();
   try {
     const page = await app.firstWindow();
@@ -2269,6 +2307,7 @@ test('motion: the panel slides in beside a canvas that gives way, swaps its chat
     await page.locator('.card', { hasText: 'Purchases unavailable in production' }).click();
     await expect(screen).toHaveClass(/\bis-panel\b/);
     await expect(shell).toHaveClass(/\bis-panel-opening\b/);
+    await expect(page.locator('.log-flight')).toBeAttached();
     expect((await screen.boundingBox())!.width).toBe(390);
     expect(await canvasWidth()).toBe(whole - 398);
     await settled(page);
@@ -2282,11 +2321,9 @@ test('motion: the panel slides in beside a canvas that gives way, swaps its chat
     await page.locator('.card', { hasText: 'Enable account deletion approvals on Hostly' }).click();
     await expect(screen.locator('.cs-heading h1')).toHaveText('Enable account deletion approvals on Hostly');
     expect(await screen.evaluate((el, was) => el === was, panel)).toBe(true);
-    expect(await screen.evaluate((el) => ({
-      arriving: el.getAnimations().some((a) => (a as CSSAnimation).animationName === 'panel-in'),
-      opacity: getComputedStyle(el).opacity,
-    }))).toEqual({ arriving: false, opacity: '1' });
-    expect(await screen.locator('.desk').evaluate((el) => el.getAnimations().some((a) => (a as CSSAnimation).animationName === 'rise'))).toBe(true);
+    await expect(page.locator('.log-flight')).toBeAttached();
+    await expect(screen.locator('.log-mark')).toBeVisible();
+    await settled(page);
     expect(await canvasWidth()).toBe(whole - 398);
 
     // Closing: the panel stays for its exit, out of reach, then is gone and the canvas has its room back.

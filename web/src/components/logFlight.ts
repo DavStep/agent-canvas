@@ -1,4 +1,4 @@
-// A log entry lends its portrait to the chat header. Measure both ends once. Chromium
+// The selected card, result or list row lends its portrait to the chat header. Measure both ends once. Chromium
 // interpolates a handful of transforms and rounded clips while the conversation stays laid out.
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { instant } from '../useClosing.ts';
@@ -7,10 +7,10 @@ export interface LogSource {
   mark: ReactNode;
   box: DOMRect;
   icon: HTMLElement;
-  /** Reopen the native popover, restore the row's scroll position and focus it. */
+  /** Restore the issuing control and return the visible landing target for its portrait. */
   restore(): HTMLElement | null;
 }
-export interface LogRoute extends LogSource { id: string; opening: boolean; revealCard?(): void }
+export interface LogRoute extends LogSource { id: string; revealCard?(): void }
 export const LOG_CHAT_EXIT_MS = 275;
 const OPEN_MS = 395;
 
@@ -107,7 +107,7 @@ export function useLogFlight(route: LogRoute | null, id: string | null, full: bo
       if (returning) clear();
       else route?.revealCard?.();
     }
-    if (full || !panel || !mark || instant() || document.hidden || (!returning && (!route.opening || was === route))) {
+    if (full || !panel || !mark || !panel.animate || instant() || document.hidden || (!returning && was === route)) {
       document.querySelector('.app[data-log-flying]')?.removeAttribute('data-log-flying');
       if (returning || was !== route) land(); else stop();
       return;

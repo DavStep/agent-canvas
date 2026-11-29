@@ -40,7 +40,7 @@ export interface TopBarProps {
   onOpenWaiting(id: string, trigger: HTMLElement, keyboard: boolean): void;
   /** Zones on the canvas with their cards in canvas order, for the search box. */
   groups: ZoneGroup[];
-  onJump(id: string): void;
+  onJump(id: string, trigger: HTMLElement, keyboard: boolean): void;
   /** What the search box finds, for the canvas to light up; null when nothing is typed. */
   onSearchHits?(hits: SearchHits | null): void;
   /** Zones on the canvas, for the zones menu. */
@@ -298,7 +298,7 @@ export function TopBar(props: TopBarProps) {
           <aside id="running-sessions" popover="auto" className="running-sessions" aria-label="Running sessions">
             <h2>Running sessions</h2>
             {props.groups.flatMap(g => g.cards).filter(s => s.state === 'working').map(s =>
-              <button type="button" key={s.id} onClick={e => { e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover(); props.onJump(s.id); }}>
+              <button type="button" key={s.id} onClick={e => { props.onJump(s.id, e.currentTarget, e.detail === 0); e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover(); }}>
                 <strong>{titleOf(s)}</strong><span>{s.recentSteps?.findLast(t => t.status === 'running')?.label || s.activity || s.folder}</span>
               </button>)}
             {!working && <p>No running sessions</p>}
@@ -308,7 +308,7 @@ export function TopBar(props: TopBarProps) {
       {sessions && connected && <NeedsChip sessions={sessions} now={props.now ?? Date.now()} onOpen={props.onOpenWaiting} />}
       {props.limit && (
         // Opens the session it holds, the soonest to reset first.
-        <button type="button" className="limit-note" data-testid="limit-note" onClick={() => props.onJump(props.limit!.firstId)}
+        <button type="button" className="limit-note" data-testid="limit-note" onClick={e => props.onJump(props.limit!.firstId, e.currentTarget, e.detail === 0)}
           title={`${props.limit.count === 1 ? 'A session is' : `${props.limit.count} sessions are`} waiting for a usage limit to reset`}>
           <i aria-hidden="true">!</i>{activeLimitLabel(props.limit, props.now ?? Date.now())}
         </button>

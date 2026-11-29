@@ -22,10 +22,14 @@ import './components/boardShell.css';
 import './motion.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { installWindowMotion } from './windowMotion.ts';
 import { App } from './App.tsx';
 
 // Inside the app the top bar doubles as the title bar (see .desktop in app.css).
 if (window.canvas) document.documentElement.classList.add('desktop');
+
+const stopWindowMotion = installWindowMotion();
+if (import.meta.hot) import.meta.hot.dispose(stopWindowMotion);
 
 const root = createRoot(document.getElementById('root')!);
 

@@ -80,7 +80,7 @@ export interface JumpBoxProps {
   projectIds?: ReadonlySet<string>;
   /** The zones on the canvas with their cards, in canvas order. */
   groups: ZoneGroup[];
-  onPick(id: string): void;
+  onPick(id: string, trigger: HTMLElement, keyboard: boolean): void;
   onPickZone(id: string): void;
   /** The matches to light up on the canvas while a query is typed; null when there is none. */
   onHits?(hits: SearchHits | null): void;
@@ -124,11 +124,20 @@ export function JumpBox({ projectIds, groups, onPick, onPickZone, onHits, enable
   ];
   const current = Math.min(active, Math.max(0, hits.length - 1));
 
-  const show = () => { setOpen(true); setQuery(''); setActive(0); };
+  const [mounted, setMounted] = useState(false);
+  const show = () => { setMounted(true); setOpen(true); setQuery(''); setActive(0); };
   const close = () => { dialog.current?.close(); setOpen(false); };
-  const pick = (hit: Hit) => {
+  // Keep the closed, inert dialog in the top layer for its discrete CSS exit.
+  useEffect(() => {
+    if (!mounted || open) return;
+    const timer = setTimeout(() => setMounted(false), 220);
+    return () => clearTimeout(timer);
+  }, [mounted, open]);
+  const pick = (hit: Hit, trigger: HTMLElement, keyboard: boolean) => {
+    // Read the result's portrait while its modal is still visible.
+    if (hit.kind === 'session') onPick(hit.session.id, trigger, keyboard);
     close();
-    if (hit.kind === 'zone') onPickZone(hit.group.zone.id); else if (hit.kind === 'item') onPickItem?.(hit.item.id); else if (hit.kind === 'note') onPickItem?.(hit.note.id); else onPick(hit.session.id);
+    if (hit.kind === 'zone') onPickZone(hit.group.zone.id); else if (hit.kind === 'item') onPickItem?.(hit.item.id); else if (hit.kind === 'note') onPickItem?.(hit.note.id);
   };
 
   // The canvas lights up what the typed query finds. Keyed by content, so a new snapshot with the
@@ -172,7 +181,7 @@ export function JumpBox({ projectIds, groups, onPick, onPickZone, onHits, enable
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [current, open]);
 
-  const onKeyDown = (e: KeyboardEvent) => {
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
@@ -182,7 +191,7 @@ export function JumpBox({ projectIds, groups, onPick, onPickZone, onHits, enable
     } else if (e.key === 'Enter') {
       e.preventDefault();
       const hit = hits[current];
-      if (hit) pick(hit);
+      if (hit) pick(hit, document.getElementById(optionId(current)) ?? e.currentTarget, true);
     } else if (e.key === 'Escape') {
       // Handled here, so the page does not also close the detail panel.
       e.preventDefault();
@@ -197,8 +206,7 @@ export function JumpBox({ projectIds, groups, onPick, onPickZone, onHits, enable
         aria-keyshortcuts={isMac() ? 'Meta+K' : 'Control+K'}>
         <CardIcon name="search" /><span>Search zones, sessions…</span><kbd>{isMac() ? '⌘K' : 'Ctrl K'}</kbd>
       </button>
-      {open && (
-        <dialog ref={dialog} className="jump-dialog" aria-label="Search canvas"
+      {mounted && <dialog ref={dialog} className="jump-dialog" aria-label="Search canvas"
           onCancel={e => { e.preventDefault(); close(); }}
           onClick={e => { if (e.target === e.currentTarget) close(); }}>
           <div className="jump-field">
@@ -234,7 +242,7 @@ export function JumpBox({ projectIds, groups, onPick, onPickZone, onHits, enable
                 // Keep the combobox focused while a result is pressed.
                 onMouseDown={(e) => e.preventDefault()}
                 onMouseMove={() => { if (i !== current) setActive(i); }}
-                onClick={() => pick(hit)}
+                onClick={e => pick(hit, e.currentTarget, e.detail === 0)}
               >
                 {hit.kind === 'note' ? <>
                   <svg className="i jump-image" width="20" height="20" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2.5h9a1 1 0 0 1 1 1v6l-4 4h-6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Z" /><path d="M13.5 9.5h-3a1 1 0 0 0-1 1v3" /><path d="M5 6h6M5 8.5h3" /></svg>
@@ -261,8 +269,7 @@ export function JumpBox({ projectIds, groups, onPick, onPickZone, onHits, enable
             <span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span><span><kbd>↵</kbd> Open</span>
             {searching && found.sessions.length > 1 && <span className="jump-count">{found.sessions.length} sessions lit on the canvas</span>}
           </footer>
-        </dialog>
-      )}
+      </dialog>}
     </>
   );
 }

@@ -263,6 +263,12 @@ leaves its rings and becomes the panel, and closing sends it home into them. Its
   the agent's chat is in it. Reduced motion, or a page without the button, flies nothing: the
   panel fades in, the ball leaves its rings in place, and the rings fade between full and dimmed.
 
+## Opening a window from a control
+
+A dialog, popover or menu grows from its invoking control. The same rounded seed opens Search, Settings, New session, the Activity log, and the explorer. Register new custom window surfaces with the selectors at the end of `web/src/motion.css`. Native dialogs and auto popovers participate automatically.
+
+`windowMotion.ts` remembers the activation before focus changes, uses the native popover invoker when available, and measures the control and window as the animation starts. A keyboard shortcut uses its toolbar control. A window opened without a recent interaction unfolds in place. CSS moves and expands the rounded clip with the content laid out at its final size. Reduced motion skips the trip.
+
 ## The Activity log
 
 The clock in the navigation rail lends a drop to the log. A small fixed contour stretches across the gap, pinches off,
@@ -271,12 +277,12 @@ and gathers over 220 ms. Display and top-layer removal wait for the closing clip
 keep their final text metrics. Every entry is a named keyboard-accessible button. Only the
 visible rows and a scroll buffer build the full row contents.
 
-The subscription limits popover uses a smaller version at the bottom of the rail. Its surface scales toward the rings on close. Reduced motion opens and closes it immediately.
+The subscription limits popover uses the same reveal at the bottom of the rail. Its surface gathers toward the ring that opened it on close. Reduced motion opens and closes it immediately.
 
 For a longer trip, use one recognizable mark at both ends. A log entry lends its portrait to the
 chat header along a shallow arc, then the panel opens outward from the mark. The return is shorter
 (275 ms versus 395 ms). It restores the selected entry's scroll position and focus before the
-portrait lands. A chat already open swaps its contents in place.
+portrait lands. Selecting another chat from a card, sidebar row or log entry sends its portrait into the existing panel. Closing returns it to the source. A log entry also restores the log’s scroll position and keyboard focus.
 
 Keep the travel and surface reveal independent. Measure both ends once, give the compositor
 transform, opacity and rounded inset frames, and leave the content at reading size. The real chat
