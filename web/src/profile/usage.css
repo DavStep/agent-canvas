@@ -1,6 +1,6 @@
 /* ---------- Settings → Usage (UsageSettings.tsx) ---------- */
-.us { --us-overhead: var(--highlight); --us-total: color-mix(in oklch, var(--chart-2) 45%, var(--foreground));
-  --us-work: var(--muted); display: flex; flex-direction: column; gap: 12px; }
+.us, .us-chart { --us-total: var(--chart-2); --us-overhead: var(--chart-1); --us-work: var(--chart-5); }
+.us { display: flex; flex-direction: column; gap: 12px; }
 .us-head { margin-bottom: 4px; }
 .us-card { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px 14px; overflow: visible; }
 .us-headline { font-size: 13px; line-height: 18px; font-weight: 600; }
@@ -9,17 +9,15 @@
 .us-metrics dt { color: var(--muted); font-size: 12px; }
 .us-metrics dd { margin: 3px 0 0; font-size: 20px; line-height: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-.us-key { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 2px; vertical-align: 0; background: var(--us-overhead); }
+.us-key { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; vertical-align: 0; background: var(--us-overhead); }
 .us-key.is-work { background: var(--us-work); }
-.us-line { display: inline-block; width: 10px; height: 2px; margin-right: 6px; border-radius: 1px; vertical-align: middle; background: var(--us-overhead); }
-.us-line.is-work { background: var(--us-work); }
+.us-key.is-total { background: var(--us-total); }
 
 /* The chart */
 .us-chart { position: relative; margin-top: 10px; border-top: 1px solid var(--card-border); padding-top: 14px; }
 .us-chart:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
 .us-chart svg { display: block; overflow: visible; }
 .us-plot-head, .us-table-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
-.us-line.is-total { background: var(--us-total); }
 .us-legend { list-style: none; display: flex; gap: 14px; margin: 0; padding: 0; font-size: 11px; line-height: 16px; color: var(--muted); }
 .us-tick line { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 5; shape-rendering: crispEdges; }
 .us-tick text, .us-x { fill: var(--muted); font: 400 10px/1 var(--font-mono); }

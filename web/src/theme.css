@@ -7,7 +7,8 @@
   --accent: #373737; --row-hover: #2b2b2b; --chip: #494949; --chip-ink: #f2f2f2;
   --foreground: #f1f1f1; --nav-ink: #dddddd; --muted: #acacac;
   --highlight: oklch(0.78 0.13 305);
-  --chart-1: #9964e5; --chart-2: #20a89b; --chart-3: #d97230; --chart-4: #ca4b85; --chart-5: #398ad6; --chart-6: #57a943;
+  /* Shared by project dots, chart series and their legends. */
+  --chart-1: #b16aff; --chart-2: #00dcc1; --chart-3: #ff943d; --chart-4: #ff559d; --chart-5: #479fff; --chart-6: #74da38;
   --chart-quiet: #777777;
   --pill-info: oklch(0.80 0.09 305); --pill-info-ink: oklch(0.33 0.13 305);
   --pill-positive: oklch(0.83 0.11 162); --pill-positive-ink: oklch(0.32 0.07 162);

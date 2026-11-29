@@ -12,6 +12,10 @@ When changing chat lifetimes, history readers, caches, polling or canvas renderi
 
 Use smoked glass for the navigation pane of Settings and future two-pane dialogs. Use the canvas panel tint (`--board-pane`) and blur (`--board-blur`) over a transparent dialog shell so the canvas shows softly through the sidebar. Give the content pane its own opaque background. Use a solid sidebar when Reduce Transparency or forced colors is active.
 
+## Color accents
+
+Use neutral surfaces and controls. When color identifies a project, data series, or state, give its dot, line, and legend the same vibrant hue at full strength. Use the shared chart palette for series and the semantic state colors for status. Keep labels readable and use lighter tints for supporting fills.
+
 ## No side stripes
 
 Never use left-edge (or right-edge) accent bars or stripes for selection, status or emphasis: no coloured `border-left` / `border-inline-start`, no inset box-shadow with a sideways offset (`inset 2px 0 0 …`), no thin `::before`/`::after` bar, no absolutely positioned stripe. The owner dislikes them. Use these instead: a selected row gets a subtle filled background on the rounded row (`var(--sel-fill)`), a hovered row a fainter one (`var(--row-hover)`), keyboard focus a `:focus-visible` outline in `var(--ring)`, and state a dot, an icon or a word. `web/src/noSideStripes.test.ts` (part of `npm test`) enforces this across `web/src`, inline styles and `mockups/`; a neutral 1px divider between regions or a resize grip goes in its allow-list with a reason, never a coloured accent.

@@ -390,7 +390,9 @@ test('zone editor saves a name, icon and color and cancels an unfinished edit', 
     const name = editor.getByRole('textbox', { name: 'Name', exact: true });
     await expect(name).toBeFocused();
     await name.fill('Game tools');
-    await editor.getByRole('radio', { name: 'Teal' }).check();
+    const teal = editor.getByRole('radio', { name: 'Teal' });
+    const swatchColor = await teal.evaluate(input => getComputedStyle(input.closest('label')!).backgroundColor);
+    await teal.check();
     await editor.getByRole('radio', { name: 'Gamepad' }).check();
     await settled(page);
     await page.screenshot({ path: 'e2e/shots/zone-editor.png' });
@@ -399,7 +401,7 @@ test('zone editor saves a name, icon and color and cancels an unfinished edit', 
     await page.reload();
     const edited = zone.getByRole('button', { name: 'Edit Game tools zone' });
     await expect(edited.locator('svg')).toHaveAttribute('data-icon', 'gamepad');
-    await expect(edited.locator('svg')).toHaveCSS('color', 'rgb(32, 168, 155)');
+    await expect(edited.locator('svg')).toHaveCSS('color', swatchColor);
     await edited.focus();
     await page.keyboard.press('Enter');
     const reopened = page.getByRole('dialog', { name: 'Edit Game tools zone' });
@@ -410,7 +412,7 @@ test('zone editor saves a name, icon and color and cancels an unfinished edit', 
     await hex.fill('#ff9933');
     await hex.press('Escape');
     await expect(edited).toBeFocused();
-    await expect(edited.locator('svg')).toHaveCSS('color', 'rgb(32, 168, 155)');
+    await expect(edited.locator('svg')).toHaveCSS('color', swatchColor);
     await page.getByRole('button', { name: 'Zones', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Game tools', exact: true }).locator('svg')).toHaveAttribute('data-icon', 'gamepad');
   } finally {

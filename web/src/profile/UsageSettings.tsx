@@ -143,7 +143,7 @@ export function UsageChart({ days, unit }: { days: UsageDay[]; unit: 'day' | 'we
       <div className="us-plot-head">
         <h4 className="us-headline">Estimated cost by {unit}</h4>
         <ul className="us-legend" aria-hidden="true">
-          <li><i className="us-line is-total" />Total</li><li><i className="us-line" />Overhead</li>
+          <li><i className="us-key is-total" />Total</li><li><i className="us-key" />Overhead</li>
         </ul>
       </div>
       <svg width={width} height={CHART.height} onPointerMove={pick} onPointerLeave={() => setActive(null)} aria-hidden="true">
@@ -164,8 +164,8 @@ export function UsageChart({ days, unit }: { days: UsageDay[]; unit: 'day' | 'we
           {chart.points.map((p, i) => (
             <g key={days[i]!.day}>
               {(days.length <= 8 || active === i) && <>
-                <circle className="us-point is-total" cx={p.x} cy={p.total} r={active === i ? 4 : 2.8} />
-                <circle className="us-point" cx={p.x} cy={p.overhead} r={active === i ? 4 : 2.8} />
+                <circle className="us-point is-total" cx={p.x} cy={p.total} r={active === i ? 4.5 : 3.25} />
+                <circle className="us-point" cx={p.x} cy={p.overhead} r={active === i ? 4.5 : 3.25} />
               </>}
               {days.length <= 8 && chart.slot >= 58 && (days[i]!.work + days[i]!.overhead) > 0 &&
                 <text className="us-daily-total" x={p.x} y={p.total - 8} textAnchor="middle">{usd(days[i]!.work + days[i]!.overhead)}</text>}
@@ -179,8 +179,8 @@ export function UsageChart({ days, unit }: { days: UsageDay[]; unit: 'day' | 'we
       {day && point && total > 0 && (
         <div className="us-tip" role="status" style={{ left: Math.min(width - 150, Math.max(0, point.x - 75)) }}>
           <span className="us-tip-title">{dayTitle(day.day, unit)} · {usd(day.overhead + day.work)}</span>
-          <span><i className="us-line is-overhead" /><b>{usd(day.overhead)}</b> overhead</span>
-          <span><i className="us-line is-work" /><b>{usd(day.work)}</b> work</span>
+          <span><i className="us-key is-overhead" /><b>{usd(day.overhead)}</b> overhead</span>
+          <span><i className="us-key is-work" /><b>{usd(day.work)}</b> work</span>
         </div>
       )}
     </div>
