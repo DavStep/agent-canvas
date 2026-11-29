@@ -8,6 +8,7 @@ The lag investigation turned up three different costs. Closed chats could retain
 | --- | --- | --- |
 | Chat subscriptions | The last subscriber releases the stream translator and its partial run. A failed read-only open releases the tracked thread and starts no poll. A running turn can continue after its panel closes. | `electron/chats.test.ts`, `server/agui/agui.test.ts`, `server/engines/codex/engine.test.ts` |
 | Saved and live tool output | Keep the final 262,144 UTF-16 code units, with the trim marker and dropped count. Apply the limit before buffering older items and before forwarding large updates to Electron. Normal deltas stay incremental. Keep the provider’s transcript intact. | `server/engines/chatLog.test.ts`, `server/engines/claude/history.test.ts`, `server/engines/codex/engine.test.ts` |
+| ACP agents | When a closed, idle agent that supports history replay stops, release its transcript and reload from the agent on reopen. Keep the transcript for resume-only agents and agents without replay. Route early notifications only while sessions are registering. | `server/engines/acp/engine.test.ts` |
 | Claude history | Read backwards by byte offset. Collect the chunks of an unfinished JSONL record and join them once. Preserve UTF-8 across boundaries and keep tool calls paired with results across pages. | `server/engines/claude/history.test.ts` |
 | Card and file caches | Use a fixed-size digest for answer lookup and Codex change detection. Detach short preview strings from large source strings. Bound transcript lookup hints and project ignore rules. A live card keeps its last known title when a later transcript window contains no title. | `server/adapter/look.test.ts`, `server/adapter/transcript.test.ts`, `shared/recentCache.test.ts` |
 | Idle discovery | Reconcile Claude’s directory index periodically and update changed paths from filesystem events. Reuse Codex per-thread cursors when polling unchanged history. Scope the caches to the sessions being tracked. | `server/engines/recent.test.ts`, `server/adapter/codex.test.ts` |
@@ -22,7 +23,7 @@ The preview regression creates 160 distinct 350,000-character answers in an isol
 This command runs both reproductions and the chat lifecycle checks.
 
 ```sh
-npm test -- server/adapter/look.test.ts server/engines/claude/history.test.ts server/engines/codex/engine.test.ts server/engines/chatLog.test.ts electron/chats.test.ts server/agui/agui.test.ts
+npm test -- server/adapter/look.test.ts server/engines/claude/history.test.ts server/engines/codex/engine.test.ts server/engines/chatLog.test.ts server/engines/acp/engine.test.ts electron/chats.test.ts server/agui/agui.test.ts
 ```
 
 ## Checking the installed app
