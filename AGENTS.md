@@ -8,6 +8,10 @@ For tasks that add or change motion (entrances, exits, hover and press feedback,
 
 When changing chat lifetimes, history readers, caches, polling or canvas rendering, read [the memory regressions and their reproductions](docs/memory-performance.md). Run the checks for the path you changed.
 
+## Safety levels
+
+Each session has a safety level: Strict, Auto or Turbo. Read [how levels map to each provider and who may set them](docs/safety.md) before changing how sessions start, how modes are set or what the engines pass to a provider. Only the owner's own click raises a level. Anything an agent starts goes through `SafetyDesk` (`server/safety/desk.ts`) as `'agent'` and gets at most Auto. Strict fails closed: a command never runs unsandboxed because the sandbox could not start.
+
 ## Dialog sidebars
 
 Use smoked glass for the navigation pane of Settings and future two-pane dialogs. Use the canvas panel tint (`--board-pane`) and blur (`--board-blur`) over a transparent dialog shell so the canvas shows softly through the sidebar. Give the content pane its own opaque background. Use a solid sidebar when Reduce Transparency or forced colors is active.

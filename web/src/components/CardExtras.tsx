@@ -5,11 +5,13 @@
 // say, reads the board's shared `now`, and keeps no timer of its own, so the board stays smooth.
 import type { SessionView } from '../../../shared/types.ts';
 import { CardArtifacts } from '../artifacts/ArtifactStrip.tsx';
+import { SafetyBadge } from '../safety/SafetyBadge.tsx';
 import { ScheduleBadge } from '../schedule/ScheduleBadge.tsx';
 
 /** Small badges beside the card's age. */
 export function CardExtras({ session, now }: { session: SessionView; now: number }) {
   return <>
+    <SafetyBadge session={session} />
     <ScheduleBadge cardId={session.id} now={now} />
   </>;
 }

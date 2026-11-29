@@ -1,6 +1,7 @@
 // The chat model shared by the main process and the page: items, state and the updates between them.
 import type { AcpBadge } from './acp.ts';
 import type { ChatMedia } from './chatMedia.ts';
+import type { SafetyLevel } from './safety.ts';
 /** The built-in providers: their own accounts, keys, defaults and session files. */
 export type Provider = 'claude' | 'codex';
 /** Who runs a session: a built-in provider, or an ACP agent the owner configured (docs/acp.md),
@@ -61,6 +62,12 @@ export interface ChatState {
   browserCapture?: { id: string; src: string } | null;
   plan?: { step: string; status: 'pending' | 'inProgress' | 'completed' }[];
   model: string | null; effort?: string | null; models: ModelOption[]; mode: string; modes: ModeOption[];
+  /** The session's safety level (shared/safety.ts); absent: this chat has none to pick (the canvas
+      agent and the project orchestrators, whose mode the app sets itself). */
+  safety?: SafetyLevel;
+  /** The mode the provider's own configuration starts in, where that matters to the level (Codex:
+      the owner's config.toml), so the page can say what Auto really is. */
+  ownMode?: string | null;
   banner: string | null;          // e.g. signed out, read-only reason
 }
 export type ChatUpdate =

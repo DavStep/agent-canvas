@@ -1,0 +1,58 @@
+/* Safety levels (shared/safety.ts): the card badge, the chat header's control and menu, the New
+   session picker and Turbo's explanation. Surfaces stay neutral; the level's colour is on its
+   icon only, beside the word, so the level reads without colour. No motion of its own: the menu
+   and the dialog use the app's (motion.css). */
+
+.sf-icon, .sf-mark { flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.sf-icon.is-strict { color: var(--safety-strict); }
+.sf-icon.is-turbo { color: var(--safety-turbo); }
+.sf-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ── The card ──────────────────────────────────────────────────────────────────────────────── */
+.sf-badge { display: inline-flex; flex: none; align-items: center; gap: 4px; margin-left: auto; color: var(--ink-soft);
+  font: 500 11px/16px var(--font-sans); white-space: nowrap; }
+.sf-badge + .sch-badge, .sf-badge + .card-age { margin-left: 8px; }
+
+/* ── The chat header ───────────────────────────────────────────────────────────────────────── */
+.cs-icon.sf-chip { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.cs-icon.sf-chip:not(.is-auto) { width: auto; padding: 0 8px 0 6px; color: var(--foreground); font: 500 12px/16px var(--font-sans); }
+.is-panel .cs-window .cs-icon.sf-chip:not(.is-auto) { width: auto; color: var(--foreground); }
+.sf-menu { width: 340px; max-height: min(620px, calc(100vh - 80px)); }
+.sf-level { align-items: flex-start; flex-wrap: wrap; column-gap: 8px; row-gap: 0; }
+.sf-level .sf-icon { margin-top: 3px; }
+.sf-level .name { flex: none; font-weight: 500; }
+.sf-level-hint { flex: 1 1 100%; padding-left: 22px; color: var(--muted); font-size: 11px; line-height: 15px; text-align: left; }
+.sf-level[aria-checked="true"] { background: var(--sel-fill, color-mix(in oklch, var(--foreground) 9%, var(--panel))); }
+.sf-menu-truth { padding: 0 10px 8px; }
+.sf-error { margin: 4px 10px; color: var(--pill-negative); font-size: 12px; line-height: 16px; }
+
+/* ── What a level enforces ─────────────────────────────────────────────────────────────────── */
+.sf-points { list-style: none; display: flex; flex-direction: column; gap: 5px; margin: 0; padding: 0; }
+.sf-points li { display: flex; align-items: flex-start; gap: 7px; color: var(--nav-ink); font-size: 12px; line-height: 16px; }
+.sf-points .sf-mark { margin-top: 2px; }
+.sf-mark.is-held { color: var(--safety-strict); }
+.sf-mark.is-open { color: var(--muted); }
+.sf-points li.is-open { color: var(--muted); }
+.sf-mech { margin-top: 8px; color: var(--muted); font: 400 11px/16px var(--font-mono); overflow-wrap: anywhere; }
+
+/* ── New session ───────────────────────────────────────────────────────────────────────────── */
+.sf-pick { margin-top: 10px; }
+.sf-pick-row { display: flex; align-items: center; gap: 12px; }
+.sf-pick-label { flex: none; color: var(--muted); font-size: 12px; line-height: 16px; font-weight: 500; }
+.sf-seg-btn { gap: 6px; padding: 0 10px 0 8px; }
+.sf-summary { flex: 1; min-width: 0; color: var(--nav-ink); font-size: 12px; line-height: 16px; }
+.sf-details { margin-top: 6px; }
+.sf-details > summary { display: inline-block; cursor: pointer; border-radius: 4px; color: var(--muted); font-size: 11px; line-height: 16px; list-style: none; text-decoration: underline; text-underline-offset: 2px; }
+.sf-details > summary::-webkit-details-marker { display: none; }
+.sf-details > summary:hover { color: var(--foreground); }
+.sf-details > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.sf-details[open] > summary { margin-bottom: 8px; }
+.sf-details[open] { padding-bottom: 2px; }
+
+/* ── Turbo's explanation ───────────────────────────────────────────────────────────────────── */
+.sf-turbo .ns-panel { width: 460px; max-width: calc(100vw - 48px); }
+.sf-turbo .ns-head { gap: 8px; }
+.sf-turbo-lead { margin-top: 12px; color: var(--nav-ink); font-size: 13px; line-height: 18px; }
+.sf-turbo-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0; padding-left: 18px; color: var(--foreground); font-size: 13px; line-height: 18px; }
+.sf-turbo-keeps { margin-top: 12px; color: var(--muted); font-size: 12px; line-height: 17px; }
+.sf-turbo .ns-foot .hint { max-width: 190px; white-space: normal; }

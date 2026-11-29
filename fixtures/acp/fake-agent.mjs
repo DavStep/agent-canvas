@@ -4,6 +4,8 @@
 //   "wait"            streams a little, then waits until session/cancel (stop reason cancelled)
 //   "read <abs path>" asks the client to read that file (fs/read_text_file) and says what it got
 //   "write <name>"    writes <cwd>/<name> through the client (fs/write_text_file)
+//   "sh <command>"    runs that command line in a client terminal without asking permission, and
+//                     says its exit code and output, or why the client would not run it
 //   "limit when <abs path>" / "fail when <abs path>"
 //                     streams a little, waits until that file exists, then ends with stop reason
 //                     max_tokens, or fails the prompt with a usage-limit error
@@ -41,6 +43,17 @@ async function prompt(sessionId, blocks) {
   const text = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
   s.history.push({ role: 'user', text });
   const say = (t) => { update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: t } }); s.history.push({ role: 'agent', text: t }); };
+  const sh = /^sh (.+)$/m.exec(text);
+  if (sh) {
+    try {
+      const { terminalId } = await request('terminal/create', { sessionId, command: sh[1], cwd: s.cwd });
+      const exit = await request('terminal/wait_for_exit', { sessionId, terminalId });
+      const output = await request('terminal/output', { sessionId, terminalId });
+      await request('terminal/release', { sessionId, terminalId });
+      say(`Exit ${exit.exitCode}: ${output.output.trim()}`);
+    } catch (e) { say(`Could not run: ${e.message}`); }
+    return 'end_turn';
+  }
   if (/\bwait\b/.test(text)) {
     say('Waiting…');
     await new Promise((resolve) => { s.cancel = resolve; });

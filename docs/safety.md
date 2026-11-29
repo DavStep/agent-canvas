@@ -1,0 +1,49 @@
+# Safety levels
+
+Each session has a safety level: **Strict**, **Auto** or **Turbo**. The owner picks it in New session and can change it later from the shield in the chat header. The card shows Strict and Turbo as an icon and a word; Auto is quiet. The level is saved with the session's settings (`~/.agent-canvas/sessions.json`, `safety`), so a resumed session keeps it.
+
+The rules live in `shared/safety.ts` (pure), the gate in `server/safety/desk.ts`, the sandbox in `server/safety/`, and the interface in `web/src/safety/`.
+
+## What each level is, per provider
+
+Checked against Claude Code 2.1.330 (Agent SDK 0.3.330), codex-cli 0.154.0 and ACP SDK 2.12.0 on macOS 26.
+
+| | Claude | Codex | ACP agent |
+| --- | --- | --- | --- |
+| **Strict** | `permissionMode: 'default'` (or `plan`), no "Always allow". Claude Code's own sandbox: `sandbox.enabled`, `failIfUnavailable`, `allowUnsandboxedCommands: false`, `autoAllowBashIfSandboxed: false`, `network.allowedDomains: []` with `strictAllowlist`, `filesystem.denyRead` for secrets; `Read(...)` deny rules for the same paths. | `approvalPolicy: 'untrusted'`. Codex's own sandbox through a permissions profile defined on the thread (`agent-canvas-strict`, extends `:workspace`; `agent-canvas-strict-read` extends `:read-only`): network off, deny-read for secrets. Sent on `thread/start`, `thread/resume` and every `turn/start`. | Every `session/request_permission` is shown, without "Always". `terminal/create` runs inside `sandbox-exec` with Agent canvas's own profile (`server/safety/profile.ts`). `fs/*` stays in the session folder. |
+| **Auto** | The mode picked (`auto` by default, `default`, `acceptEdits`, `plan`). No sandbox. | No preset is sent: the owner's Codex config applies as written, whatever it says. A preset the owner picks (Auto, Read only) is sent as before. | As before levels: requests are shown, paths outside the folder ask. |
+| **Turbo** | `bypassPermissions` with `allowDangerouslySkipPermissions`. No sandbox. | `approvalPolicy: 'never'`, `sandbox: 'danger-full-access'`, always sent. | The agent's own allow option is given to each permission request; no sandbox. |
+
+Not enforced, and said so in the interface (`safetyTruth`):
+
+- Claude Strict: read-only commands (`git status`, `ls`) and reads inside the folder run without asking, inside the sandbox. Claude's own file and web tools, MCP servers and hooks are outside the sandbox; the approval covers the first two.
+- Codex Strict: web search and MCP servers are outside the sandbox. A thread already loaded when Strict is picked gets the approval policy and the plain workspace sandbox at once; the deny-read profile applies from its next resume.
+- ACP: whatever the agent does with its own built-in tools, in its own process. Agent canvas can only govern what the agent asks it for.
+- Claude and Codex Strict hide every `.env` under the home folder from commands, the session's own included (their glob rules cannot except one folder). Agent canvas's own profile (ACP) leaves the session's own readable.
+- Codex Auto over a `danger-full-access` config is full access. The picker says so; Strict overrides it for the session.
+
+Strict fails closed. If `sandbox-exec` is missing, refuses the profile or cannot start, the command is not run and the chat says why (`SandboxUnavailable`). Claude Code and Codex stop the command themselves when their sandbox cannot be applied.
+
+## Levels and the old modes
+
+The level is the simple control. The provider's mode picker stays where it was, and the two never contradict each other: picking a level moves the mode to one that fits it, and picking a mode outside the level moves the level (Bypass and Full access are Turbo; a freer mode leaves Strict).
+
+Existing sessions were not migrated on disk. A session with no saved level reads its level from its saved mode: Bypass or Full access is Turbo, everything else is Auto. Strict is never inferred. Full access that is simply the owner's Codex config is Auto.
+
+## Who may set a level
+
+- Only the owner's own click raises a level (New session, the chat header, the mode picker). Turbo is explained once before it is first turned on.
+- A session an agent starts gets at most Auto: `start_task`, `create_chat`, queued and scheduled runs all pass through `SafetyDesk.start(req, 'agent')`. A Turbo level or a Turbo mode in the request is dropped, and the agent is told.
+- `set_safety` lets an agent lower a level. A raise, including Strict back to Auto, is refused.
+- The app's own coordinators (the canvas agent, project orchestrators) have no level.
+
+When you add a way to start or change a session, route it through the desk with the right actor. Never pass `'owner'` for anything that did not come from the page's own bridge call.
+
+## Tests
+
+- `shared/safety.test.ts`: the mapping, migration and no-escalation rules.
+- `server/safety/*.test.ts`: the gate, provider settings, the profile, and the real sandbox (`sandbox.test.ts` runs `sandbox-exec` against throwaway folders under the temp folder).
+- `server/engines/{claude,codex,acp}/safety.test.ts`: what each engine sends per level, resume keeping the level, fail-closed.
+- `web/src/safety/*.test.ts` and `e2e/safety.spec.ts`: the picker, the badge, the header control and Turbo's explanation.
+
+Test the sandbox only against throwaway folders and harmless commands. Never point a test at real secrets.

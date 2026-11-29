@@ -30,7 +30,9 @@ import { activeRules } from '../shared/communicationRules.ts';
 import { applyDefaults } from '../shared/settings.ts';
 import { allowedProfiles, catalogProfiles, chooseProfile, profileId, restrictOptions } from '../shared/modelPolicy.ts';
 import type { AppSettings, NewSessionRequest } from '../shared/bridge.ts';
-import type { ChatUpdate, ImageRef, Provider } from '../shared/chat.ts';
+import type { ChatUpdate, ImageRef, Provider, SessionProvider } from '../shared/chat.ts';
+import { levelOf, type SafetyActor, type SafetyLevel } from '../shared/safety.ts';
+import { actorOfRun, SafetyDesk } from '../server/safety/desk.ts';
 import type { LookItem, SessionView, Snapshot } from '../shared/types.ts';
 import { gatherAccounts } from './accounts.ts';
 import { createProjectGit } from './projectGit.ts';
@@ -440,6 +442,9 @@ const agentIds = new Set<string>();
 /** Set once the sessions file is loaded: starts a session as the New session dialog does. */
 let delegateTask: ((req: TaskRequest) => Promise<string>) | null = null;
 let projectFor: (id: string) => ProjectProfile | undefined = () => undefined;
+/** The safety level saved for a card (shared/safety.ts): null when none was, undefined for the
+    app's own coordinators, which have no level. Set once the sessions file is loaded. */
+let savedSafety: (cardId: string) => SafetyLevel | null | undefined = () => null;
 
 /** What the agent's tools reach of the app. It is built before the store and the engines exist
     (the Claude engine needs it), so each call looks them up when it is made. */
@@ -584,7 +589,35 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     chooseProfile(provider, await profiles(provider), settings.get().defaults[provider], { model, effort });
 
   /** A new session, from the New session dialog or the agent's start_task: the card id. */
-  const start = async (req: NewSessionRequest, options?: StartOptions): Promise<string> => {
+  /** The app's own coordinators (the canvas agent, a project orchestrator) have no safety level. */
+  const isCoordinator = (cardId: string) => agentIds.has(cardId) || !!sessions.role(cardId) || source.snapshot().agent?.id === cardId;
+  savedSafety = cardId => (isCoordinator(cardId) ? undefined : sessions.settings(cardId).safety ?? null);
+  /** The preset the owner's own Codex config stands for: part of Auto, whatever it is. */
+  const ownMode = async (provider: SessionProvider): Promise<string | null> =>
+    provider === 'codex' ? (all.codex as { ownMode?: string | null }).ownMode ?? (await all.codex.options()).mode : null;
+  // Who may set a level, and to what (server/safety/desk.ts): the owner's click any level, anything
+  // else at most Auto for a session it starts, and only ever lower afterwards.
+  const desk = new SafetyDesk({
+    provider: cardId => cardOf(source.snapshot(), cardId)?.provider ?? chats.state(cardId)?.provider ?? null,
+    coordinator: isCoordinator,
+    saved: cardId => sessions.settings(cardId),
+    save: (cardId, patch) => sessions.setSettings(cardId, patch),
+    own: ownMode,
+    apply: async (cardId, level) => {
+      await chats.open(cardId);
+      try {
+        const { engine, engineId } = chats.route(cardId);
+        await engine.setSafety(engineId, level);
+        const state = chats.state(cardId);
+        return { safety: state?.safety, mode: state?.mode ? state.mode : null };
+      } finally { chats.close(cardId); }
+    },
+    changed: () => win?.webContents.send(CHANNELS.onSnapshot, snapshot()),
+  });
+  canvasApi.setSafety = (id, level) => desk.change(id, level, 'agent');
+
+  /** `by`: who asked. Only the page's own New session passes 'owner'; everything else is an agent. */
+  const start = async (req: NewSessionRequest, options?: StartOptions & { by?: SafetyActor }): Promise<string> => {
     // A folder that is gone, or a provider that cannot start (signed out, missing): the dialog
     // says so and stays open. Demo folders are invented, so the demo has its own stand-in.
     await checkStart(req.cwd, options?.project?.connection === 'claude-api' ? { banner: null } : all[req.provider], demo !== null ? demoFolderKind : folderKind);
@@ -592,13 +625,15 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const { model, effort } = await resolved(req.provider, req.model, req.effort);
       req = { ...req, model, effort };
     }
+    // A coordinator's mode is the app's own; any other session starts at the level its asker may have.
+    if (!options?.project) req = (await desk.start(req, options?.by ?? 'agent')).req;
     const id = await all[req.provider].start(req, options);
     const cardId = req.provider === 'codex' ? CODEX_PREFIX + id : req.provider === 'acp' ? acpCardId(id) : id;
     // An ACP card comes from the engine's own records (it said so through onChange).
     if (req.provider !== 'acp') running?.started?.({ id: cardId, provider: req.provider, cwd: req.cwd, title: options?.title, text: req.text, at: Date.now() });
     // The ACP engine keeps its own records of the sessions it started.
     (req.provider === 'acp' ? Promise.resolve() : sessions.recordStarted({ id: cardId, provider: req.provider, cwd: req.cwd, startedAt: Date.now() }))
-      .then(() => sessions.setSettings(cardId, { model: req.model, mode: req.mode, effort: req.effort }))
+      .then(() => sessions.setSettings(cardId, { model: req.model, mode: req.mode, effort: req.effort, ...(req.safety && !options?.project ? { safety: req.safety } : {}) }))
       .catch(logSaveError);
     return cardId;
   };
@@ -624,7 +659,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     // Codex shows Auto for a chat opened read-only (its sandbox is known only once resumed): a
     // saved pick is applied even when it reads the same, so it binds; with none saved, the thread
     // keeps its own sandbox (Full access stays Full access).
-    if (saved.mode !== null && (saved.mode !== state.mode || engine.provider === 'codex')) await engine.setMode(engineId, saved.mode).catch(() => {});
+    // A mode saved before a level was picked never loosens that level when the chat reopens.
+    if (saved.mode !== null && (saved.mode !== state.mode || engine.provider === 'codex') && await desk.restorable(cardId, saved.mode)) await engine.setMode(engineId, saved.mode).catch(() => {});
   };
 
   const demoKeys: Record<Provider, boolean> = { claude: false, codex: false };
@@ -714,7 +750,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     isOrchestrator: id => !!sessions.role(id),
     options: async (p, agent) => p === 'acp' ? all.acp.options(agent) : optionsFor(p),
     validateWorkerProfile: async req => { if (policyOn && req.provider !== "acp") await resolved(req.provider, req.model, req.effort); },
-    create: (req, title) => start(validate.newSession(req), { title }),
+    create: (req, title) => start(validate.newSession(req), { title, by: 'agent' }),
+    setSafety: (id, level) => desk.change(id, level, 'agent'),
     send: (id, text, images) => sendToChat(id, text, images, true),
     rename: async (id, title) => {
       const { engine, engineId } = chats.route(id);
@@ -766,7 +803,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     if (policyOn && (req.provider === 'claude' || req.provider === 'codex') && (req.model !== null || req.effort != null)) {
       await resolved(req.provider, req.model, req.effort ?? null);
     }
-    const preferences = Object.entries({ provider: req.provider, model: req.model, effort: req.effort, mode: req.mode }).filter(([,v]) => v);
+    const preferences = Object.entries({ provider: req.provider, model: req.model, effort: req.effort, mode: req.mode, safety: req.safety }).filter(([,v]) => v);
     const brief = preferences.length ? req.text + '\n\nRequested worker settings: ' + preferences.map(([k,v]) => k + '=' + v).join(', ') : req.text;
     return delegate(req.cwd, brief, [], req.attachments);
   };
@@ -783,7 +820,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       }
       if (t.kind === 'new') {
         const message = await workerMessage(t.provider, text, run.attachments ?? []);
-        return start(validate.newSession({ ...t, ...message }), { title: t.title ?? undefined });
+        // A run the owner queued keeps the level they picked; one an agent queued is capped again here.
+        return start(validate.newSession({ ...t, ...message }), { title: t.title ?? undefined, by: actorOfRun(run.by) });
       }
       const card = source.snapshot().sessions.find(s => s.id === t.id);
       if (!card) throw new NotYet('The session is unavailable');
@@ -794,9 +832,14 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   });
   // A card's thinking level, when the provider's own record has none: what it was started or set to here.
   const withEffort = (list: SessionView[]): SessionView[] => list.map((v) => {
-    if (v.effort) return v;
-    const effort = sessions.settings(v.id).effort;
-    return effort ? { ...v, effort } : v;
+    const saved = sessions.settings(v.id);
+    // The card's level: the one picked, else the one its saved mode stands for (Bypass and Full
+    // access are Turbo, unless Full access is just the owner's Codex config, once that is known).
+    const own = v.provider === 'codex' ? (all.codex as { ownMode?: string | null }).ownMode ?? null : null;
+    const safety = isCoordinator(v.id) ? undefined : saved.safety ?? (v.provider === 'codex' && own === null ? undefined : levelOf(v.provider, saved, own));
+    const next = safety !== undefined && safety !== 'auto' ? { ...v, safety } : v;
+    if (next.effort) return next;
+    return saved.effort ? { ...next, effort: saved.effort } : next;
   });
   const snapshot = () => { const s = source.snapshot(); return { ...s, sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [] }; };
   readSnapshot = snapshot;
@@ -888,8 +931,13 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const t = target(id);
       const m = validate.choice(mode);
       await t.engine.setMode(t.engineId, m);
-      sessions.setSettings(t.cardId, { mode: m }).catch(logSaveError);
+      // The level follows a mode that does not fit it (Bypass is Turbo); both are the owner's pick.
+      const safety = isCoordinator(t.cardId) ? undefined : chats.state(t.cardId)?.safety;
+      sessions.setSettings(t.cardId, { mode: m, ...(safety ? { safety } : {}) }).catch(logSaveError);
+      if (safety) win?.webContents.send(CHANNELS.onSnapshot, snapshot());
     },
+    // The page's own call, so the owner's click: the one way a level is ever raised.
+    setSafety: async (id, level) => { await desk.change(validate.sessionId(id), validate.safetyLevel(level), 'owner'); },
     moveHere: (id) => { const t = target(id); return t.engine.moveHere(t.engineId); },
     projectChat: async cwd => {
       const path = validate.filePath(cwd);
@@ -902,7 +950,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     },
     newSession: async (value, after) => {
       const req = validate.newSession(value);
-      if (after === undefined) return start(req);
+      if (after === undefined) return start(req, { by: 'owner' });
       const upstream = validate.sessionId(after);
       await checkStart(req.cwd, all[req.provider], demo !== null ? demoFolderKind : folderKind);
       await actions.validateWorkerProfile?.(req);
@@ -1108,6 +1156,7 @@ async function createAcpEngine(env: Record<string, string>, recordsFile: string 
     env,
     records: await AcpRecords.load(recordsFile),
     onChange: () => running?.engineChanged?.(),
+    safetyOf: id => savedSafety(acpCardId(id)),
     keepImages: (images) => attachmentStore.keepImages(images),
     // Per-turn tokens, when the agent reports them, go into Settings' usage analytics.
     onTurnUsage: (u) => {
@@ -1150,8 +1199,8 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
     const acp = await createAcpEngine(childEnv(process.env), null);
     return {
       acp,
-      claude: demoEngine('claude', { previewUrl, runTool: demoAgentTool, onAgentTurn: (id, turning) => running?.agentTurn?.(id, turning), onTurn: demoTurns ? demoTurn : undefined }),
-      codex: demoEngine('codex', { previewUrl, runTool: demoAgentTool, onAgentTurn: (id, turning) => running?.agentTurn?.(CODEX_PREFIX + id, turning), onTurn: demoTurns ? demoTurn : undefined }),
+      claude: demoEngine('claude', { safetyOf: id => savedSafety(id), previewUrl, runTool: demoAgentTool, onAgentTurn: (id, turning) => running?.agentTurn?.(id, turning), onTurn: demoTurns ? demoTurn : undefined }),
+      codex: demoEngine('codex', { safetyOf: id => savedSafety(CODEX_PREFIX + id), previewUrl, runTool: demoAgentTool, onAgentTurn: (id, turning) => running?.agentTurn?.(CODEX_PREFIX + id, turning), onTurn: demoTurns ? demoTurn : undefined }),
     };
   }
   const facts = await lookup;
@@ -1167,6 +1216,7 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
     // A rate limit event from either provider: an open profile page reads the accounts again.
     claude: new ClaudeEngine({
       claudeHome, env, elsewhere: (id) => running?.owner(id) === 'elsewhere', onAccountChanged: accountsChanged,
+      safetyOf: id => savedSafety(id), agentFolder: cwd => isAgentDirectory(agentCwd, cwd),
       workingElsewhere: (id) => {
         const s = running?.source.snapshot();
         return busyElsewhere(s ? cardOf(s, id) : undefined);
@@ -1183,6 +1233,7 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
       codexPath: installedCodexPaths(facts.codex)[0] ?? null, resolveCodexPath, env,
       onAccountChanged: () => { accountsChanged(); void running?.refreshCodexLimit?.(); },
       elsewhere: (id) => running?.owner(CODEX_PREFIX + id) === 'elsewhere',
+      safetyOf: id => savedSafety(CODEX_PREFIX + id),
       rules: communicationRules,
     }),
   };

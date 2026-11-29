@@ -59,6 +59,7 @@ const bridge: CanvasBridge = {
   answerQuestion: (sessionId, questionId, answers) => ipcRenderer.invoke(CHANNELS.answerQuestion, sessionId, questionId, answers),
   setModel: (sessionId, model) => ipcRenderer.invoke(CHANNELS.setModel, sessionId, model),
   setMode: (sessionId, mode) => ipcRenderer.invoke(CHANNELS.setMode, sessionId, mode),
+  setSafety: (sessionId, level) => ipcRenderer.invoke(CHANNELS.setSafety, sessionId, level),
   moveHere: (sessionId) => ipcRenderer.invoke(CHANNELS.moveHere, sessionId),
   projectChat: cwd => ipcRenderer.invoke(CHANNELS.projectChat, cwd),
   projectTask: (cwd, text, images) => ipcRenderer.invoke(CHANNELS.projectTask, cwd, text, images),

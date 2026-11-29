@@ -26,7 +26,8 @@ function isTarget(v: unknown): v is RunTarget {
   if (v.kind === 'session') return isStr(v.id) && v.id !== '';
   if (v.kind === 'new') {
     return isStr(v.cwd) && (v.provider === 'claude' || v.provider === 'codex' || v.provider === 'acp')
-      && isNullStr(v.model) && isNullStr(v.effort) && isNullStr(v.mode) && isNullStr(v.title) && (v.agent === undefined || isStr(v.agent));
+      && isNullStr(v.model) && isNullStr(v.effort) && isNullStr(v.mode) && isNullStr(v.title) && (v.agent === undefined || isStr(v.agent))
+      && (v.safety === undefined || v.safety === 'strict' || v.safety === 'auto' || v.safety === 'turbo');
   }
   if (v.kind === 'handoff') {
     return isStr(v.cwd) && isNullStr(v.provider) && isNullStr(v.model) && isNullStr(v.mode);

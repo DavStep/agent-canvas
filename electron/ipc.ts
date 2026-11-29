@@ -15,12 +15,13 @@ import { parseSlotOp } from '../shared/cardSlots.ts';
 import { parseRunOp } from '../shared/runs.ts';
 import { isThreadOp, type ThreadOp } from '../shared/threads.ts';
 import { isPermissionKind, type PermissionKind } from '../shared/permissions.ts';
+import { isSafetyLevel, type SafetyLevel } from '../shared/safety.ts';
 
 type Method = keyof CanvasBridge;
 
 export const BRIDGE_METHODS = [
   'onSnapshot', 'layoutOp', 'markSeen', 'dismissInterruption', 'openChat', 'onChat', 'closeChat', 'loadOlder', 'send', 'interrupt',
-  'answerApproval', 'answerQuestion', 'setModel', 'setMode', 'moveHere', 'newSession', 'projectTask', 'projectChat', 'agentInfo', 'startAgent', 'onOpenSession', 'accounts', 'onAccountsChanged',
+  'answerApproval', 'answerQuestion', 'setModel', 'setMode', 'setSafety', 'moveHere', 'newSession', 'projectTask', 'projectChat', 'agentInfo', 'startAgent', 'onOpenSession', 'accounts', 'onAccountsChanged',
   'options', 'pickFolder', 'preview', 'onPreview', 'onPreviewZoom', 'openExternal', 'canOpenInEditor', 'getSettings', 'setSettings', 'showHost', 'revealFile', 'listFiles', 'previewFile', 'gitStatus', 'gitDiff', 'gitAction',
   'importBoardImage', 'boardChatImage', 'usage', 'runOp',
   'importNoteImage', 'noteChatImage', 'clipboardHasImage', 'importClipboardImage', 'threadOp', 'permissions', 'askPermission',
@@ -54,6 +55,7 @@ export const CHANNELS: Record<Method, string> = {
   answerQuestion: 'canvas:answerQuestion',
   setModel: 'canvas:setModel',
   setMode: 'canvas:setMode',
+  setSafety: 'canvas:setSafety',
   moveHere: 'canvas:moveHere',
   newSession: 'canvas:newSession',
   projectChat: 'canvas:projectChat',
@@ -308,7 +310,13 @@ export const validate = {
     if (effort !== null && !isName(effort)) throw new TypeError('effort must be a name or null');
     const { text, images: imgs } = validate.message(v.text, v.images);
     if (text.trim() === '' && imgs.length === 0) throw new TypeError('a new session needs a first message');
-    return { provider: v.provider, cwd: v.cwd, model: v.model, effort, mode: v.mode, text, images: imgs, ...(v.provider === 'acp' ? { agent: v.agent as string } : {}) };
+    if (v.safety !== undefined && !isSafetyLevel(v.safety)) throw new TypeError('safety must be strict, auto or turbo');
+    return { provider: v.provider, cwd: v.cwd, model: v.model, effort, mode: v.mode, text, images: imgs, ...(v.provider === 'acp' ? { agent: v.agent as string } : {}), ...(v.safety !== undefined ? { safety: v.safety } : {}) };
+  },
+
+  safetyLevel(value: unknown): SafetyLevel {
+    if (!isSafetyLevel(value)) throw new TypeError('safety must be strict, auto or turbo');
+    return value;
   },
 
   /** The first message to the canvas agent: text, images, or both, but not nothing. */

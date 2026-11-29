@@ -10,6 +10,7 @@ import type { NoteImage } from '../../shared/boardNotes.ts';
 import type { RunOp } from '../../shared/runs.ts';
 import type { UsagePeriod, UsageSummary } from '../../shared/usage.ts';
 import type { PermissionKind, PermissionsView } from '../../shared/permissions.ts';
+import type { SafetyLevel } from '../../shared/safety.ts';
 import { NO_UPDATE, type AppUpdateState } from '../../shared/appUpdate.ts';
 
 declare global {
@@ -84,6 +85,7 @@ export const chatBridge = {
     (canvas ? canvas.answerQuestion(id, questionId, answers) : missing()),
   setModel: (id: string, model: string) => (canvas ? canvas.setModel(id, model) : missing()),
   setMode: (id: string, mode: string) => (canvas ? canvas.setMode(id, mode) : missing()),
+  setSafety: (id: string, level: SafetyLevel) => (canvas ? canvas.setSafety(id, level) : missing()),
   moveHere: (id: string): Promise<boolean> => (canvas ? canvas.moveHere(id) : missing()),
 };
 

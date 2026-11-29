@@ -3,6 +3,7 @@
 import type { ProviderAccount } from '../../shared/account.ts';
 import type { NewSessionRequest, ProviderOptions } from '../../shared/bridge.ts';
 import type { ApprovalAnswer, ChatState, ChatUpdate, ImageRef, Provider, SessionProvider } from '../../shared/chat.ts';
+import type { SafetyLevel } from '../../shared/safety.ts';
 import type { SessionInterruption, SessionView } from '../../shared/types.ts';
 
 /** What a session this engine runs is doing that the owner should know of: a turn running, or
@@ -31,6 +32,9 @@ export interface ChatEngine {
   setModel(sessionId: string, model: string): Promise<void>;
   setModelProfile?(sessionId: string, model: string, effort: string): Promise<void>;
   setMode(sessionId: string, mode: string): Promise<void>;
+  /** Moves the session to a safety level (shared/safety.ts) and to a mode that fits it. The
+      engine only carries it out: who may ask is decided before it is called (server/safety/desk.ts). */
+  setSafety(sessionId: string, level: SafetyLevel): Promise<void>;
   moveHere(sessionId: string): Promise<boolean>;
   rename?(sessionId: string, title: string): Promise<void>;
   start(req: NewSessionRequest, options?: StartOptions): Promise<string>;

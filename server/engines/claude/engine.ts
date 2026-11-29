@@ -18,6 +18,7 @@ import { applyEngineUpdate } from '../chatLog.ts';
 import type { ProjectProfile } from '../../agent/project.ts';
 import type { BusySession, Engine, StartOptions } from '../engine.ts';
 import { foreignSessionFile, OPENED_ELSEWHERE } from '../ownership.ts';
+import { levelForMode, levelOfMode, modeFor, type SafetyLevel } from '../../../shared/safety.ts';
 import type { SessionInterruption } from '../../../shared/types.ts';
 import { claudeHistory } from './history.ts';
 import { claudeUpdates, classifyClaudeTool, freshStream, mcpArguments, mcpToolName, type ClaudeSignal, type StreamState } from './map.ts';
@@ -155,6 +156,12 @@ export interface ClaudeEngineOptions {
       started for a chat (a new session and a resume alike). The canvas agent's folder gets its
       MCP servers, system prompt and allowed tools this way (server/agent/agent.ts). */
   extras?: (cwd: string, project?: ProjectProfile) => Partial<Options> | null;
+  /** The safety level saved for a session (shared/safety.ts), or null when none was: asked when
+      a chat is read afresh, so a resumed session keeps its level before any process starts.
+      undefined: the session has no level to pick (the app's own coordinators). */
+  safetyOf?: (sessionId: string) => SafetyLevel | null | undefined;
+  /** Whether a folder is the canvas agent's own: a session there is a coordinator, with no level. */
+  agentFolder?: (cwd: string) => boolean;
   /** The owner's communication rules in force now, or null: read each time a process starts. */
   rules?: () => string | null;
 }
@@ -277,6 +284,8 @@ export class ClaudeEngine implements Engine {
   private readonly foreignFile: (sessionId: string) => Promise<boolean>;
   private readonly projectFor: ClaudeEngineOptions['projectFor'];
   private readonly extras: (cwd: string, project?: ProjectProfile) => Partial<Options> | null;
+  private readonly safetyOf: (sessionId: string) => SafetyLevel | null | undefined;
+  private readonly agentFolder: (cwd: string) => boolean;
   private readonly rules: () => string | null;
   private readonly chats = new Map<string, Chat>();
   /** Every Claude Code process this engine started, until it has exited: running chats, starts
@@ -307,6 +316,8 @@ export class ClaudeEngine implements Engine {
     this.foreignFile = opts.foreignFile ?? ((id) => foreignSessionFile(sessionsDir, id, process.pid));
     this.projectFor = opts.projectFor;
     this.extras = opts.extras ?? (() => null);
+    this.safetyOf = opts.safetyOf ?? (() => null);
+    this.agentFolder = opts.agentFolder ?? (() => false);
     this.rules = opts.rules ?? (() => null);
   }
 
@@ -465,7 +476,47 @@ export class ClaudeEngine implements Engine {
       }
       session.touch();
     }
-    this.apply(chat, { op: 'meta', patch: { mode } });
+    // The level follows a mode that does not fit it (Bypass is Turbo; Auto leaves Strict).
+    const level = chat.state.safety;
+    const next = level === undefined ? undefined : levelForMode('claude', level, mode);
+    this.apply(chat, { op: 'meta', patch: { mode, ...(next !== undefined && next !== level ? { safety: next } : {}) } });
+    if (next !== level) this.sandboxChanged(chat, level, next);
+  }
+
+  /** Moves the chat to a level, and to a mode that fits it. The sandbox is a start-up option of
+      Claude Code, so a process already running takes it up with the next message. */
+  async setSafety(sessionId: string, level: SafetyLevel): Promise<void> {
+    const chat = this.chat(sessionId);
+    const before = chat.state.safety;
+    if (before === level) return;
+    this.apply(chat, { op: 'meta', patch: { safety: level } });
+    // Ask was Strict's own mode: leaving Strict for Auto gives Auto's own mode back, not Ask.
+    const leavesAsk = before === 'strict' && level === 'auto' && chat.state.mode === 'default';
+    const mode = leavesAsk ? FALLBACK_MODE : modeFor('claude', level, chat.state.mode) ?? FALLBACK_MODE;
+    try {
+      if (mode !== chat.state.mode) await this.setMode(sessionId, mode);
+    } catch (err) {
+      this.apply(chat, { op: 'meta', patch: { safety: before } });
+      throw err;
+    }
+    this.sandboxChanged(chat, before, level);
+  }
+
+  /** The app's own coordinators (the canvas agent's folder, a project orchestrator) have no
+      level: the app sets their mode itself. */
+  private coordinator(cwd: string, project: ProjectProfile | undefined): boolean {
+    return !!project || this.agentKey?.cwd === cwd || this.agentFolder(cwd);
+  }
+
+  /** Strict was turned on or off under a running process: the sandbox follows on its next start. */
+  private sandboxChanged(chat: Chat, before: SafetyLevel | undefined, after: SafetyLevel | undefined): void {
+    if ((before === 'strict') === (after === 'strict') || !chat.session?.live) return;
+    chat.restart = true;
+    if (after === 'strict') {
+      this.notice(chat, 'info', chat.session.turn
+        ? 'Strict: every action now asks. The sandbox starts with your next message, once this turn has finished.'
+        : 'Strict: every action now asks, and the sandbox starts with your next message.');
+    }
   }
 
   /** Succeeds once no other program has the session open (session files, via the store); the
@@ -524,7 +575,10 @@ export class ClaudeEngine implements Engine {
 
   async start(req: NewSessionRequest, options: StartOptions = {}): Promise<string> {
     this.refuseIfStopping();
-    const mode = req.mode ?? 'auto';
+    if (req.mode !== null && !isMode(req.mode)) throw new Error(`Unknown Claude permission mode: ${req.mode}`);
+    // The app's own coordinators (a project profile, the canvas agent's folder) have no level.
+    const safety = this.coordinator(req.cwd, options.project) ? undefined : req.safety ?? levelOfMode('claude', req.mode);
+    const mode = safety === undefined ? req.mode ?? 'auto' : modeFor('claude', safety, req.mode) ?? 'auto';
     if (!isMode(mode)) throw new Error(`Unknown Claude permission mode: ${mode}`);
     if (req.effort !== null && !isEffort(req.effort)) throw new Error(`Unknown Claude thinking level: ${req.effort}`);
     const env = await this.sessionEnv(req.cwd, options.project);
@@ -544,7 +598,7 @@ export class ClaudeEngine implements Engine {
       chosenModel: req.model, chosenEffort: req.effort, restart: false, plugins: [],
       state: {
         sessionId: '', provider: 'claude', owner: 'here', title: options.title ?? '', cwd: req.cwd, items: [user], hasOlder: false, turn: 'running',
-        model: req.model, effort: req.effort, models: this.models ?? [], mode, modes: MODES, banner: this.bannerFor('here', req.cwd, options.project), apiKeyAuth: this.agentKey?.cwd === req.cwd || options.project?.connection === 'claude-api',
+        model: req.model, effort: req.effort, models: this.models ?? [], mode, modes: MODES, ...(safety !== undefined ? { safety } : {}), banner: this.bannerFor('here', req.cwd, options.project), apiKeyAuth: this.agentKey?.cwd === req.cwd || options.project?.connection === 'claude-api',
       },
     };
     // A process that never says which session it is would leave the start waiting for ever: it is
@@ -670,6 +724,7 @@ export class ClaudeEngine implements Engine {
     let initialized = false;
     const session: ClaudeSession = this.spawn({
       cwd: s.cwd, resume: s.resume, model: s.model, effort: isEffort(s.effort ?? null) ? s.effort as EffortLevel : null, mode: isMode(s.mode) ? s.mode : FALLBACK_MODE,
+      strict: chat.state.safety === 'strict',
       env: { ...env }, idleMs: this.idleMs, extras: { ...this.extras(s.cwd, chat.project), ...(s.title ? { title: s.title } : {}) }, rules: this.rules(), nextId: (kind) => this.nextId(kind),
     }, {
       message: (m) => {
@@ -737,7 +792,14 @@ export class ClaudeEngine implements Engine {
         return;
       case 'mode':
         // Claude Code moved on by itself (an approved plan leaves plan mode): the picker follows.
-        if (isMode(signal.mode) && signal.mode !== chat.state.mode) this.apply(chat, { op: 'meta', patch: { mode: signal.mode } });
+        if (!isMode(signal.mode) || signal.mode === chat.state.mode) return;
+        if (chat.state.safety === 'strict' && levelForMode('claude', 'strict', signal.mode) !== 'strict') {
+          // Strict stays Strict: a plan approved into a freer mode goes back to asking.
+          this.apply(chat, { op: 'meta', patch: { mode: 'default' } });
+          void chat.session?.setPermissionMode('default').catch(() => {});
+          return;
+        }
+        this.apply(chat, { op: 'meta', patch: { mode: signal.mode } });
         return;
       case 'rateLimit':
         if (keyed) return;
@@ -750,6 +812,15 @@ export class ClaudeEngine implements Engine {
           // The turn is over: whatever still streams or runs in it has stopped.
           this.settleOpen(chat);
           this.apply(chat, { op: 'meta', patch: { turn: 'idle' } });
+          // Strict was turned on mid-turn: this process has no sandbox, so it ends here and the
+          // next message starts one that has.
+          if (chat.restart && chat.state.safety === 'strict' && chat.session && chat.session.asks.length === 0) {
+            const old = chat.session;
+            chat.session = null;
+            chat.restart = false;
+            old.close();
+            this.apply(chat, { op: 'meta', patch: { owner: 'nobody' } });
+          }
         }
     }
   }
@@ -863,6 +934,12 @@ export class ClaudeEngine implements Engine {
     // really starts in, so a saved pick that differs is put back before it starts.
     const lastMode = facts.mode !== null && isMode(facts.mode) && facts.mode !== 'bypassPermissions' ? facts.mode : null;
     const owner: Owner = ownerNow ?? (this.elsewhere(sessionId) ? 'elsewhere' : 'nobody');
+    // The level saved for the session, else the one its mode stands for: a resumed session keeps it.
+    const saved = this.safetyOf(sessionId);
+    const coordinator = saved === undefined || this.coordinator(facts.cwd, project);
+    const shownMode = known?.state.mode ?? lastMode ?? FALLBACK_MODE;
+    const safety = coordinator ? undefined : known?.state.safety ?? saved ?? levelOfMode('claude', shownMode);
+    const mode = safety === undefined ? shownMode : modeFor('claude', safety, shownMode) ?? FALLBACK_MODE;
     return {
       project, id: sessionId, emit: null, session: null, stream: freshStream(), file, cursor: page.cursor, taken,
       newestTaken: new Set(taken), seen, follow: null,
@@ -871,7 +948,7 @@ export class ClaudeEngine implements Engine {
         // A call with no result may still be running in the program that has the session open.
         sessionId, provider: 'claude', owner, title: '', cwd: facts.cwd, items: owner === 'elsewhere' ? page.items : settleLost(page.items),
         hasOlder: page.hasOlder, turn: 'idle', model: known?.chosenModel ?? facts.model, models: this.models ?? [],
-        mode: known?.state.mode ?? lastMode ?? FALLBACK_MODE, modes: MODES, banner: this.bannerFor(owner, facts.cwd, project), apiKeyAuth: this.agentKey?.cwd === facts.cwd || project?.connection === 'claude-api',
+        mode, modes: MODES, ...(safety !== undefined ? { safety } : {}), banner: this.bannerFor(owner, facts.cwd, project), apiKeyAuth: this.agentKey?.cwd === facts.cwd || project?.connection === 'claude-api',
       },
     };
   }

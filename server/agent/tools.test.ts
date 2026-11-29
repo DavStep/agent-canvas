@@ -62,7 +62,7 @@ describe('the canvas tools: which ask', () => {
       'mcp__canvas__canvas_overview', 'mcp__canvas__read_session', 'mcp__canvas__find_folders', 'mcp__canvas__create_zone',
       'mcp__canvas__add_folder_zone', 'mcp__canvas__rename_zone', 'mcp__canvas__hide_zone', 'mcp__canvas__show_zone', 'mcp__canvas__move_session',
       'mcp__canvas__open_session', 'mcp__canvas__add_image', 'mcp__canvas__get_usage_summary',
-      'mcp__canvas__unlink_sessions', 'mcp__canvas__set_max_running', 'mcp__canvas__cancel_queued', 'mcp__canvas__list_open_threads',
+      'mcp__canvas__unlink_sessions', 'mcp__canvas__set_max_running', 'mcp__canvas__cancel_queued', 'mcp__canvas__list_open_threads', 'mcp__canvas__set_safety',
       'mcp__canvas__list_notes', 'mcp__canvas__create_note', 'mcp__canvas__update_note',
       // A knowledge entry is scanned before it is written, and the owner reviews it in Settings.
       'mcp__canvas__save_knowledge', 'mcp__canvas__search_knowledge', 'mcp__canvas__list_schedules',

@@ -12,7 +12,10 @@ import { acpCardId, showsInNewSession, type AcpAgentConfig, type AcpBadge } from
 import { promptLine } from '../../../shared/attachments.ts';
 import type { NewSessionRequest, ProviderOptions } from '../../../shared/bridge.ts';
 import type { ApprovalAnswer, ChatItem, ChatState, ChatUpdate, ImageRef, ModelOption, ModeOption } from '../../../shared/chat.ts';
+import type { SafetyLevel } from '../../../shared/safety.ts';
 import type { SessionInterruption, SessionView } from '../../../shared/types.ts';
+import { isSecretPath } from '../../safety/profile.ts';
+import { prepareSandbox, type PreparedSandbox } from '../../safety/sandbox.ts';
 import { folderOf } from '../../activity.ts';
 import { applyEngineUpdate } from '../chatLog.ts';
 import type { BusySession, ChatEngine, StartOptions } from '../engine.ts';
@@ -73,6 +76,13 @@ export interface AcpEngineOptions {
   handshakeMs?: number;
   shell?: string;
   version?: string;
+  /** The safety level saved for a session (shared/safety.ts), by its local id, or null when none was. */
+  safetyOf?: (id: string) => SafetyLevel | null | undefined;
+  /** Prepares a Strict session's sandbox for a command (server/safety/sandbox.ts by default);
+      it throws when the sandbox cannot start, and the command is then not run. */
+  sandbox?: (o: { cwd: string; key: string }) => Promise<PreparedSandbox>;
+  /** The owner's home folder, where Strict looks for secrets (os.homedir() by default). */
+  home?: string;
   /** The owner's communication rules in force now, or null: read at each session/new, load and resume. */
   rules?: () => string | null;
 }
@@ -281,6 +291,16 @@ export class AcpEngine implements ChatEngine {
     this.remember(run);
   }
 
+  /** The level is the app's own to enforce for an ACP agent: what it asks of the app (permission
+      requests, files, terminals) follows it at once. The agent's own modes stay as they are. */
+  async setSafety(id: string, level: SafetyLevel): Promise<void> {
+    const run = this.runFor(id);
+    if (run.state.safety === level) return;
+    this.apply(run, { op: 'meta', patch: { safety: level } });
+    if (level === 'strict') run.allowedOutside.clear();
+    if (level === 'turbo') this.allowWaiting(run);
+  }
+
   async moveHere(): Promise<boolean> { return true; }
 
   async rename(id: string, title: string): Promise<void> {
@@ -354,6 +374,7 @@ export class AcpEngine implements ChatEngine {
       await this.opts.records.put(record);
       this.pruneUnlisted();
       const run = this.track(record, conn);
+      if (req.safety && req.safety !== run.state.safety) run.state = { ...run.state, safety: req.safety };
       this.setUp(run, res.modes, res.configOptions);
       return run;
     } catch (err) {
@@ -391,7 +412,8 @@ export class AcpEngine implements ChatEngine {
       pending: new Map(), allowedOutside: new Set(), modelConfigId: null, terminalRows: new Map(), stateSince: record.updatedAt, attaching: null,
       state: {
         sessionId: record.id, provider: 'acp', acp: badgeOf(record, agent), owner: conn ? 'here' : 'nobody', title: record.title, cwd: record.cwd,
-        items: [], hasOlder: false, turn: 'idle', plan: [], model: record.model, models: [], mode: record.mode ?? '', modes: [], banner: null,
+        items: [], hasOlder: false, turn: 'idle', plan: [], model: record.model, models: [], mode: record.mode ?? '', modes: [],
+        safety: this.opts.safetyOf?.(record.id) ?? 'auto', banner: null,
       },
     };
     this.runs.set(record.id, run);
@@ -679,6 +701,9 @@ export class AcpEngine implements ChatEngine {
       readTextFile: async (p) => {
         const run = this.runOf(p.sessionId);
         const real = await this.inScope(run, p.path, 'read');
+        if (run.state.safety === 'strict' && isSecretPath(real, { cwd: run.root ?? run.record.cwd, home: await this.home() })) {
+          throw new Error(`Strict does not let this session read ${real}: it looks like a key, a login or another project's .env file`);
+        }
         return { content: await readText(real, p.line, p.limit) };
       },
       writeTextFile: async (p) => {
@@ -690,7 +715,8 @@ export class AcpEngine implements ChatEngine {
       createTerminal: async (p) => {
         const run = this.runOf(p.sessionId);
         const cwd = await this.inScope(run, p.cwd ?? run.record.cwd, 'run a command in');
-        const terminalId = this.terminals.create({ sessionId: p.sessionId, command: p.command, args: p.args, env: p.env, cwd, outputByteLimit: p.outputByteLimit });
+        const sandbox = run.state.safety === 'strict' ? await this.strictSandbox(run) : undefined;
+        const terminalId = this.terminals.create({ sessionId: p.sessionId, command: p.command, args: p.args, env: p.env, cwd, outputByteLimit: p.outputByteLimit, sandbox });
         this.followTerminal(run, terminalId);
         return { terminalId };
       },
@@ -746,7 +772,16 @@ export class AcpEngine implements ChatEngine {
     this.onUpdate(run, { sessionUpdate: 'tool_call_update', ...p.toolCall });
     const tool = run.state.items.find((i) => i.kind === 'tool' && i.id === `tool-${p.toolCall.toolCallId}`);
     const itemId = `approval-${++this.seq}`;
-    const { item, choices } = approvalItem(itemId, p, tool?.kind === 'tool' ? tool : undefined, this.nameOf(run), this.now(), run.record.cwd);
+    const asked = approvalItem(itemId, p, tool?.kind === 'tool' ? tool : undefined, this.nameOf(run), this.now(), run.record.cwd);
+    // Turbo: the owner chose no prompts for this session, so the agent's own allow option is given.
+    if (run.state.safety === 'turbo' && asked.choices.allow !== null) {
+      this.apply(run, { op: 'upsert', item: { ...asked.item, status: 'allowed' } });
+      return Promise.resolve({ outcome: { outcome: 'selected', optionId: asked.choices.allow } });
+    }
+    // Strict: each action is reviewed, so nothing is allowed "always".
+    const strict = run.state.safety === 'strict';
+    const item = strict ? { ...asked.item, alwaysLabel: null } : asked.item;
+    const choices = strict ? { ...asked.choices, always: null } : asked.choices;
     this.apply(run, { op: 'upsert', item });
     if (tool) this.patch(run, tool.id, { status: 'waiting' });
     return new Promise((resolve) => {
@@ -764,7 +799,12 @@ export class AcpEngine implements ChatEngine {
   private async inScope(run: Run, p: string, verb: 'read' | 'write' | 'run a command in'): Promise<string> {
     run.root ??= await fs.realpath(run.record.cwd).catch(() => path.resolve(run.record.cwd));
     const { real, inside } = await locate(run.root, p);
-    if (inside || run.allowedOutside.has(real)) return real;
+    if (inside) return real;
+    // Strict keeps the session in its folder: nothing outside it is asked about, or remembered.
+    if (run.state.safety === 'strict') {
+      throw new Error(`Strict keeps this session in its folder ${run.root}: it cannot ${verb === 'run a command in' ? 'run a command in' : verb} ${real}`);
+    }
+    if (run.allowedOutside.has(real) || run.state.safety === 'turbo') return real;
     const itemId = `approval-${++this.seq}`;
     const what = verb === 'run a command in' ? 'a folder' : 'a file';
     this.apply(run, { op: 'upsert', item: {
@@ -778,6 +818,40 @@ export class AcpEngine implements ChatEngine {
     this.changed(run);
     if (!allowed) throw new Error(`The owner did not allow ${verb === 'run a command in' ? 'running a command in' : verb === 'read' ? 'reading' : 'writing'} ${real}: it is outside the project folder ${run.root}`);
     return real;
+  }
+
+  private homeDir: string | null = null;
+  private async home(): Promise<string> {
+    this.homeDir ??= await fs.realpath(this.opts.home ?? os.homedir()).catch(() => this.opts.home ?? os.homedir());
+    return this.homeDir;
+  }
+
+  /** The sandbox a Strict session's command runs in. When it cannot start, the chat says so and
+      the command is not run: there is no falling back to running it unsandboxed. */
+  private async strictSandbox(run: Run): Promise<PreparedSandbox> {
+    try {
+      return await (this.opts.sandbox ?? prepareSandbox)({ cwd: run.record.cwd, key: run.record.id });
+    } catch (err) {
+      this.notice(run, 'error', errText(err));
+      throw err;
+    }
+  }
+
+  /** Turbo was picked while requests waited: they are allowed, as new ones will be. */
+  private allowWaiting(run: Run): void {
+    for (const [itemId, p] of [...run.pending]) {
+      if (p.kind === 'scope') {
+        run.pending.delete(itemId);
+        p.resolve(true);
+        this.patch(run, itemId, { status: 'allowed' }, 'pending');
+      } else if (p.choices?.allow) {
+        run.pending.delete(itemId);
+        p.resolve({ outcome: { outcome: 'selected', optionId: p.choices.allow } });
+        this.patch(run, itemId, { status: 'allowed' }, 'pending');
+        if (p.toolItemId) this.patch(run, p.toolItemId, { status: 'running' }, 'waiting');
+      }
+    }
+    this.changed(run);
   }
 
   // ── State helpers ─────────────────────────────────────────────────────────────────────
