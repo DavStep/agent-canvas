@@ -232,9 +232,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .needs-menu:popover-open li:nth-child(n + 4) { animation-delay: calc(3 * var(--stagger-row)); }
   .needs-icon { transition: scale var(--t-base) var(--ease-spring), rotate var(--t-base) var(--ease-spring); }
   .needs-row:hover .needs-icon { scale: 1.1; rotate: -6deg; }
-  /* The mark's planet grows a touch with the pointer over it, as the globe button does. */
-  .brand-planet { transition: scale var(--t-base) var(--ease-spring); }
-  .brand:hover .brand-planet { scale: 1.08; }
   /* An update is ready: the pill wakes once; while it builds its dot breathes. */
   .update-app { animation: wake var(--t-enter) var(--ease-spring); }
   .update-app.is-updating i { animation: breathe 1.4s ease-in-out infinite; }

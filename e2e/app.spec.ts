@@ -58,9 +58,6 @@ test('demo canvas renders', async () => {
 
     await expect(page.locator('.zone')).toHaveCount(4);
     await expect(page.locator('article.card')).toHaveCount(11);
-    // The mark is the agent's planet; the app's name is its label, not words beside it.
-    await expect(page.getByRole('img', { name: 'Agent canvas' })).toBeVisible();
-    await expect(page.locator('.navrail .brand')).toHaveText('');
     await expect(page).toHaveTitle(/Agent canvas$/);
     // The page runs sandboxed, with the bridge and nothing else from Node.
     expect(await page.evaluate(() => typeof (window as { require?: unknown }).require)).toBe('undefined');
@@ -121,18 +118,17 @@ test('the sidebar holds board status while the canvas keeps its full height', as
     const page = await app.firstWindow();
     const toggle = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
     const rail = page.getByRole('navigation', { name: 'Canvas navigation' });
-    const planet = rail.getByRole('img', { name: 'Agent canvas' });
     const counts = page.locator('.board-sessions .counts');
     const drag = page.locator('.board-window-drag');
     const nav = page.locator('.board-navigation');
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(planet).toBeVisible();
     await expect(rail.getByRole('button', { name: 'Toggle Sessions sidebar' })).toBeVisible();
     await expect(counts).toBeInViewport({ ratio: 1 });
     const working = counts.getByRole('button', { name: /running sessions/ });
     await working.click();
     const running = page.getByRole('complementary', { name: 'Running sessions' });
     await expect(running).toBeInViewport({ ratio: 1 });
+    await settled(page);
     expect((await running.boundingBox())!.x).toBe((await nav.boundingBox())!.width + 6);
     await page.keyboard.press('Escape');
     await toggle.click();
@@ -141,10 +137,9 @@ test('the sidebar holds board status while the canvas keeps its full height', as
     expect((await page.locator('.workspace').boundingBox())!.y).toBe(0);
     expect((await drag.boundingBox())!.width).toBe(88);
     const railBox = (await rail.boundingBox())!;
-    for (const item of [planet, toggle]) {
-      const box = (await item.boundingBox())!;
-      expect(box.x + box.width / 2).toBe(railBox.x + railBox.width / 2);
-    }
+    const box = (await toggle.boundingBox())!;
+    expect(box.x + box.width / 2).toBe(railBox.x + railBox.width / 2);
+    expect(box.y - railBox.y).toBeLessThanOrEqual(8);
     for (const name of ['Search zones, sessions…', 'New session']) {
       const button = nav.getByRole('button', { name, exact: true });
       const box = (await button.boundingBox())!;
@@ -162,7 +157,6 @@ test('the sidebar holds board status while the canvas keeps its full height', as
     await page.screenshot({ path: 'e2e/shots/board-toolbar-folded.png', clip: { x: 0, y: 0, width: 820, height: 365 }, scale: 'css' });
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(planet).toBeVisible();
     await expect(rail.getByRole('button', { name: 'Toggle Sessions sidebar' })).toBeVisible();
     await expect(counts).toBeInViewport({ ratio: 1 });
   } finally { await closeApp(app); }

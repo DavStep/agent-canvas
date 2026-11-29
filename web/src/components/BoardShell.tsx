@@ -6,7 +6,6 @@ import type { ZoneLayout } from '../../../shared/types.ts';
 import { SubscriptionRings } from '../profile/SubscriptionRings.tsx';
 import { CardIcon } from './CardIcon.tsx';
 import { Avatar } from '../profile/ProfilePage.tsx';
-import { IdleGlobe } from '../agent/IdleGlobe.tsx';
 import { NeedsChip } from './NeedsYou.tsx';
 import type { SessionView } from '../../../shared/types.ts';
 import { JumpBox, type SearchHits, type ZoneGroup } from './JumpBox.tsx';
@@ -75,18 +74,6 @@ export interface BoardShellProps {
   onInstallNow?(): void;
   /** While the update waits: stop it, installing nothing. */
   onCancel?(): void;
-}
-
-/** The app's mark: the canvas agent's planet, ringed (agent/IdleGlobe.tsx), always in the plain
-    ink (what waits is the need-you chip's to say, beside it) and turning faster while sessions
-    work. The name lives in its label, not beside it. */
-function Planet({ working }: { working: boolean }) {
-  const kind = working ? 'working' : 'idle';
-  return (
-    <span className="brand" role="img" aria-label="Agent canvas" title="Agent canvas" data-state={kind} data-testid="brand-planet">
-      <span className="brand-planet"><IdleGlobe kind={kind} crisp /></span>
-    </span>
-  );
 }
 
 /**
@@ -293,7 +280,6 @@ export function BoardShell(props: BoardShellProps) {
       <div className="board-navigation" data-sessions-visible={sessionsVisible}>
         <div className="board-window-drag" aria-hidden="true" />
         <nav className="navrail" aria-label="Canvas navigation">
-          <Planet working={working > 0} />
           <button className="sidebar-toggle" type="button" aria-label="Toggle Sessions sidebar" title="Toggle Sessions sidebar"
             aria-controls="board-sessions" aria-expanded={sessionsVisible} onClick={() => setSidebar(sidebarRef.current?.offsetWidth ? 'closed' : 'open')}>
             <CardIcon name="sidebar" />
