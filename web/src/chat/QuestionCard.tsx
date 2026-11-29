@@ -60,7 +60,10 @@ export const QuestionCard = memo(function QuestionCard({ item, onAnswer }: Quest
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const count = item.questions.length;
+  const existing = item.answers;
+  const questions = item.status === 'pending' && existing
+    ? item.questions.filter(q => !Object.hasOwn(existing, q.id)) : item.questions;
+  const count = questions.length;
 
   if (item.status !== 'pending') {
     const answered = item.questions.filter((q) => wasAnswered(item.answers?.[q.id])).length;
@@ -95,14 +98,14 @@ export const QuestionCard = memo(function QuestionCard({ item, onAnswer }: Quest
   const settled = (q: Question, skips: ReadonlySet<string>): boolean => has(q) || skips.has(q.id) || draft(q.id).skipped;
 
   const at = Math.min(page, count - 1);
-  const current = item.questions[at];
+  const current = questions[at];
   const last = at === count - 1;
   const none = new Set<string>();
-  const ready = item.questions.every((q) => settled(q, none));
-  const untouched = item.questions.every((q) => !settled(q, none));
+  const ready = questions.every((q) => settled(q, none));
+  const untouched = questions.every((q) => !settled(q, none));
 
   // One press answers the whole card with the session's own picks, when every question has one.
-  const picks = item.questions.map(recommendedOf);
+  const picks = questions.map(recommendedOf);
   const canRecommend = count > 0 && picks.every((p) => p !== null);
 
   const send = (answers: Record<string, string>) => {
@@ -114,9 +117,9 @@ export const QuestionCard = memo(function QuestionCard({ item, onAnswer }: Quest
     onAnswer(answers).catch((err: unknown) => setError(err instanceof Error ? err.message : String(err))).finally(() => setBusy(false));
   };
   const submit = (skips: ReadonlySet<string> = none) => {
-    if (busy || !item.questions.every((q) => settled(q, skips))) return;
+    if (busy || !questions.every((q) => settled(q, skips))) return;
     const answers: Record<string, string> = {};
-    for (const q of item.questions) {
+    for (const q of questions) {
       const skipped = skips.has(q.id) || (draft(q.id).skipped && !has(q));
       answers[q.id] = skipped ? SKIPPED : q.isSecret ? secrets.current.get(q.id)?.value ?? '' : answerOf(drafts[q.id]);
     }
@@ -124,7 +127,7 @@ export const QuestionCard = memo(function QuestionCard({ item, onAnswer }: Quest
   };
   const useRecommended = () => {
     if (busy || !canRecommend) return;
-    send(Object.fromEntries(item.questions.map((q, i) => [q.id, picks[i]!])));
+    send(Object.fromEntries(questions.map((q, i) => [q.id, picks[i]!])));
   };
   /** Next on every page but the last, where it answers. */
   const advance = () => {
@@ -153,7 +156,7 @@ export const QuestionCard = memo(function QuestionCard({ item, onAnswer }: Quest
           </button>
         </div>
       )}
-      {item.questions.map((q, i) => {
+      {questions.map((q, i) => {
         const d = draft(q.id);
         const mark = q.multiSelect ? 'mark box' : 'mark';
         const role = q.multiSelect ? 'checkbox' : 'radio';
@@ -162,6 +165,7 @@ export const QuestionCard = memo(function QuestionCard({ item, onAnswer }: Quest
           <fieldset key={q.id} className="t-q" hidden={i !== at}>
             {q.header !== '' && <legend className="t-q-head">{q.header}</legend>}
             <p className="t-q-text">{q.text}</p>
+            {item.replyAsMessage && <p className="t-ask-note">Codex can keep working while you decide.</p>}
             {q.isSecret ? (
               <input
                 className="t-q-input"

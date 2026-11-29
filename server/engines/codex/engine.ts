@@ -13,13 +13,13 @@ import type {
 } from '../../../shared/chat.ts';
 import type { SessionInterruption } from '../../../shared/types.ts';
 import { codexFailure } from '../../interruptions.ts';
-import { applyEngineUpdate, capChatItem } from '../chatLog.ts';
+import { applyEngineUpdate, applyUpdate, capChatItem } from '../chatLog.ts';
 import type { ProjectProfile } from '../../agent/project.ts';
 import type { BusySession, Engine, StartOptions } from '../engine.ts';
 import { withRules } from '../../../shared/communicationRules.ts';
 import { callCanvasTool, codexAgentOptions, type CodexCanvasAgent } from '../../agent/codex.ts';
 import type { DynamicToolCallParams } from './protocol/v2/DynamicToolCallParams.ts';
-import { codexItems, itemUpdates, unwrapShell } from './map.ts';
+import { codexItems, itemUpdates, questionReply, unwrapShell } from './map.ts';
 import type { AskForApproval } from './protocol/v2/AskForApproval.ts';
 import type { CommandExecutionApprovalDecision } from './protocol/v2/CommandExecutionApprovalDecision.ts';
 import type { ConfigReadResponse } from './protocol/v2/ConfigReadResponse.ts';
@@ -31,6 +31,7 @@ import type { ModelListResponse } from './protocol/v2/ModelListResponse.ts';
 import type { RateLimitWindow } from './protocol/v2/RateLimitWindow.ts';
 import type { SandboxMode } from './protocol/v2/SandboxMode.ts';
 import type { SandboxPolicy } from './protocol/v2/SandboxPolicy.ts';
+import type { QueuedSubmission } from './protocol/v2/QueuedSubmission.ts';
 import type { Thread } from './protocol/v2/Thread.ts';
 import type { ThreadAttachmentListResponse } from './protocol/v2/ThreadAttachmentListResponse.ts';
 import type { TurnPlanUpdatedNotification } from './protocol/v2/TurnPlanUpdatedNotification.ts';
@@ -106,6 +107,7 @@ interface ThreadRun {
   manualStopId?: string;
   /** Server requests waiting on the owner, by chat item id. */
   pending: Map<string, Pending>;
+  sendingAnswers: Set<string>;
   /** Items read from history but not shown yet (older than the page, local images not inlined),
       and whether more turns exist. */
   older: ChatItem[];
@@ -359,7 +361,9 @@ export class CodexEngine implements Engine {
       await this.syncBrowserCapture(run, rpc);
       const page = await this.takePage(run);
       if (this.threads.get(run.id) !== run) throw new Error('This Codex chat closed while opening');
-      run.state = { ...run.state, items: [...page, ...run.state.items], hasOlder: run.older.length > 0 || run.more };
+      run.state = applyUpdate(run.state, { op: 'older', items: page, hasOlder: run.older.length > 0 || run.more });
+      await this.restoreQueuedAnswers(run, rpc, page);
+      if (this.threads.get(run.id) !== run) throw new Error('This Codex chat closed while opening');
       run.emit = emit;
       if (run.state.owner === 'elsewhere') this.startPoll(run, rpc);
       return run.state;
@@ -381,9 +385,40 @@ export class CodexEngine implements Engine {
 
   async loadOlder(sessionId: string): Promise<void> {
     const run = this.run(sessionId);
-    if (run.older.length < PAGE && run.more) await this.readTurns(run, run.rpc && !run.rpc.closed ? run.rpc : await this.ensure(), PAGE);
+    const rpc = run.rpc && !run.rpc.closed ? run.rpc : await this.ensure();
+    if (run.older.length < PAGE && run.more) await this.readTurns(run, rpc, PAGE);
     const page = await this.takePage(run);
     this.apply(run, { op: 'older', items: page, hasOlder: run.older.length > 0 || run.more });
+    await this.restoreQueuedAnswers(run, rpc, page);
+  }
+
+  /** Another writer may still have our answer queued when the owner reopens the chat. */
+  private async restoreQueuedAnswers(run: ThreadRun, rpc: RpcClient, page: ChatItem[]): Promise<void> {
+    if (!page.some(i => i.kind === 'question' && i.replyAsMessage) ||
+        !run.state.items.some(i => i.kind === 'question' && i.replyAsMessage && i.status === 'pending')) return;
+    let cursor: string | null = null;
+    do {
+      let queued: { data: QueuedSubmission[]; nextCursor: string | null };
+      try {
+        queued = await rpc.request('thread/queue/list', { threadId: run.id, cursor, limit: 50 });
+      } catch (err) {
+        if (!(err instanceof RpcError && err.code === -32601)) this.notice(run, 'warn', 'Could not check for queued question replies in Codex.');
+        return;
+      }
+      if (this.threads.get(run.id) !== run) return;
+      for (const entry of queued.data) {
+        const id = entry.clientUserMessageId;
+        if (run.state.items.some(i => i.id === id)) continue;
+        for (const part of entry.input) {
+          if (part.type !== 'text') continue;
+          const reply = questionReply(part.text);
+          if (reply.questionAnswers) this.apply(run, { op: 'upsert', item: {
+            kind: 'user', id, at: this.now(), ...reply, queued: true, images: [],
+          } });
+        }
+      }
+      cursor = queued.nextCursor;
+    } while (cursor);
   }
 
   async send(sessionId: string, text: string, images: ImageRef[]): Promise<void> {
@@ -395,7 +430,7 @@ export class CodexEngine implements Engine {
       ...(text !== '' ? [{ type: 'text', text, text_elements: [] }] : []),
       ...images.map((i) => ({ type: 'image', url: i.dataUrl })),
     ];
-    const user = { kind: 'user' as const, id: clientUserMessageId, at: this.now(), text, images };
+    const user = { kind: 'user' as const, id: clientUserMessageId, at: this.now(), ...questionReply(text), images };
     if (run.state.owner === 'elsewhere' || !await this.attach(run, rpc)) {
       try {
         await rpc.request('thread/queue/add', { threadId: run.id, input, clientUserMessageId });
@@ -407,10 +442,15 @@ export class CodexEngine implements Engine {
       if (!run.state.items.some(i => i.id === clientUserMessageId)) this.apply(run, { op: 'upsert', item: { ...user, queued: true } });
       return;
     }
-    this.apply(run, { op: 'upsert', item: user });
+    // A question stays answerable until Codex accepts its reply.
+    const showReply = () => {
+      if (user.questionAnswers && !run.state.items.some(i => i.id === user.id)) this.apply(run, { op: 'upsert', item: user });
+    };
+    if (!user.questionAnswers) this.apply(run, { op: 'upsert', item: user });
     if (run.turnId) {
       try {
         await rpc.request('turn/steer', { threadId: run.id, input, expectedTurnId: run.turnId, clientUserMessageId });
+        showReply();
         return;
       } catch (err) {
         if (run.turnId !== null) {
@@ -430,6 +470,7 @@ export class CodexEngine implements Engine {
         ...(run.state.safety === 'strict' ? this.strictTurn(run)
           : preset ? { approvalPolicy: preset.approvalPolicy, sandboxPolicy: preset.sandboxPolicy } : {}),
       });
+      showReply();
       run.modeChanged = false;
       if (turn.id !== run.lastTurnId && turn.status === 'inProgress') run.turnId = turn.id;
     } catch (err) {
@@ -466,6 +507,23 @@ export class CodexEngine implements Engine {
 
   async answerQuestion(sessionId: string, questionId: string, answers: Record<string, string>): Promise<void> {
     const run = this.run(sessionId);
+    const item = run.state.items.find(i => i.id === questionId);
+    if (item?.kind === 'question' && item.replyAsMessage) {
+      if (item.status !== 'pending' || run.sendingAnswers.has(questionId)) throw new Error('This question is no longer waiting');
+      const rows = item.questions.filter(q => !Object.hasOwn(item.answers ?? {}, q.id)).map(q => {
+        const answer = answers[q.id];
+        if (!answer?.trim()) throw new Error('Choose or type an answer for each question');
+        return { questionItemId: q.id, question: q.text, answer };
+      });
+      run.sendingAnswers.add(questionId);
+      try {
+        const reply = `<send_user_message_question_reply>\n${JSON.stringify(rows)}\n</send_user_message_question_reply>`;
+        await this.send(sessionId, reply, []);
+      } finally {
+        run.sendingAnswers.delete(questionId);
+      }
+      return;
+    }
     const pending = run.pending.get(questionId);
     if (pending?.kind !== 'question') throw new Error('This question is no longer waiting');
     run.pending.delete(questionId);
@@ -474,7 +532,6 @@ export class CodexEngine implements Engine {
     };
     pending.reply(reply);
     // A secret answer goes to Codex only: the thread keeps an empty string in its place.
-    const item = run.state.items.find((i) => i.id === questionId);
     const secret = new Set(item?.kind === 'question' ? item.questions.filter((q) => q.isSecret).map((q) => q.id) : []);
     const kept = Object.fromEntries(Object.entries(answers).map(([id, value]) => [id, secret.has(id) ? '' : value]));
     this.patch(run, questionId, { status: 'answered', answers: kept });
@@ -586,6 +643,7 @@ export class CodexEngine implements Engine {
       mode: run.modePicked || run.state.safety === 'strict' ? run.state.mode : modeOf(resumed.sandbox),
     };
     this.apply(run, { op: 'reset', state });
+    await this.restoreQueuedAnswers(run, rpc, page);
     return true;
   }
 
@@ -839,7 +897,7 @@ export class CodexEngine implements Engine {
 
   private track(thread: Thread, rpc: RpcClient | null, s: { owner: Owner; cwd: string; models: ModelOption[]; model: string | null; mode: ModeId; safety?: SafetyLevel }): ThreadRun {
     const run: ThreadRun = {
-      project: this.agent?.projectFor?.(thread.id), id: thread.id, emit: null, rpc: null, turnId: null, lastTurnId: null, pending: new Map(),
+      project: this.agent?.projectFor?.(thread.id), id: thread.id, emit: null, rpc: null, turnId: null, lastTurnId: null, pending: new Map(), sendingAnswers: new Set(),
       older: [], cursor: null, more: rpc !== null, reads: 'turns', lastUpdatedAt: null, lastStatus: null,
       modeChanged: false, modePicked: false, strictReady: false, modelChosen: false, poll: null, seen: new Map(),
       state: {

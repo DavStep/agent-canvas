@@ -6,6 +6,7 @@ import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promis
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { codexItem } from '../server/engines/codex/map.ts';
 
 /** The demo app, hidden: no window shows, takes focus or bounces the Dock (AGENT_CANVAS_HIDDEN). */
 const launch = (env: Record<string, string> = {}, demo = '--demo'): Promise<ElectronApplication> =>
@@ -143,7 +144,10 @@ test('the sidebar holds board status while the canvas keeps its full height', as
     const drag = page.locator('.board-window-drag');
     const nav = page.locator('.board-navigation');
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(rail.getByRole('button', { name: 'Toggle Sessions sidebar' })).toBeVisible();
+    const openBox = (await toggle.boundingBox())!;
+    expect(openBox.x).toBe(88);
+    expect(openBox.y + openBox.height / 2).toBe(22);
+    await expect(toggle).toHaveCSS('app-region', 'no-drag');
     await expect(counts).toBeInViewport({ ratio: 1 });
     const clear = 'rgba(0, 0, 0, 0)';
     await expect(toggle).not.toHaveCSS('background-color', clear);
@@ -160,11 +164,8 @@ test('the sidebar holds board status while the canvas keeps its full height', as
     await expect(toggle).toHaveCSS('background-color', clear);
     await expect(counts).toBeHidden();
     expect((await page.locator('.workspace').boundingBox())!.y).toBe(0);
-    expect((await drag.boundingBox())!.width).toBe(88);
-    const railBox = (await rail.boundingBox())!;
-    const box = (await toggle.boundingBox())!;
-    expect(box.x + box.width / 2).toBe(railBox.x + railBox.width / 2);
-    expect(box.y - railBox.y).toBeLessThanOrEqual(8);
+    expect(await toggle.boundingBox()).toEqual(openBox);
+    expect((await drag.boundingBox())!.width).toBeGreaterThan(openBox.x + openBox.width);
     for (const name of ['Search zones, sessions…', 'New session']) {
       const button = nav.getByRole('button', { name, exact: true });
       const box = (await button.boundingBox())!;
@@ -174,7 +175,7 @@ test('the sidebar holds board status while the canvas keeps its full height', as
     }
     await expect(nav.locator('.new-session')).toHaveCSS('box-shadow', 'none');
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(1.5));
-    await expect.poll(async () => (await drag.boundingBox())!.width * 1.5).toBeCloseTo(88, 1);
+    await expect.poll(async () => (await toggle.boundingBox())!.x * 1.5).toBeCloseTo(88, 1);
     await expect(rail.locator('button.avatar')).toBeInViewport({ ratio: 1 });
     await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getWindowButtonPosition()?.y)).toBe(27);
     await page.mouse.move(815, 360);
@@ -212,7 +213,7 @@ test('the sidebar curves into the canvas and covers the Mac controls at each zoo
         const points = await nav.evaluate((pane, zoom) => {
           const edge = pane.getBoundingClientRect().right;
           const onPane = (x: number, y: number) => pane.contains(document.elementFromPoint(x, y));
-          const tab = Math.max(88 / zoom, 52 + 2 * 12);
+          const tab = 88 / zoom + 30 + 12;
           return [
             onPane(80 / zoom, 22 + 7 / zoom), // Space around the native button group.
             onPane(tab - 1, 2),               // The tab meets the window top squarely.
@@ -235,7 +236,7 @@ test('the sidebar curves into the canvas and covers the Mac controls at each zoo
             const pixels = image.toBitmap();
             const shade = (x: number, y: number) => pixels[4 * (Math.floor(y * scale) * width + Math.floor(x * scale))];
             const tab = shade(80, 22);
-            return [shade(20, 30), shade(87, 2), shade(87, 42), shade(54, 46), shade(60, 52)].map(pixel => pixel === tab);
+            return [shade(20, 30), shade(129, 2), shade(129, 42), shade(54, 46), shade(60, 52)].map(pixel => pixel === tab);
           }, shot.toString('base64'));
           expect(painted).toEqual([true, true, expanded, true, expanded]);
         }
@@ -1931,6 +1932,44 @@ const cardPositions = (page: import('@playwright/test').Page) => page.evaluate((
     const zone = c.closest<HTMLElement>('.zone')!;
     return [c.dataset.cardId, zone.dataset.zoneId, zone.style.translate, c.offsetLeft, c.offsetTop, zone.offsetWidth, zone.offsetHeight].join(' ');
   }));
+
+test('a saved async Codex question stays interactive in the docked chat after the turn ends', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
+    await page.locator('[data-card-id="demo-codex"]').click();
+    await expect(page.locator('.thread')).toBeVisible();
+    const title = 'Should I install this sidebar change from main with the pending branches left out?';
+    const options = ['Install from main, leaving those branches out', 'Keep the change on main only'];
+    const question = codexItem({
+      type: 'agentMessage', id: 'call-install', text: [title, ...options.map(label => '- ' + label)].join('\n'),
+      questions: [{ title, options }], phase: 'commentary', moderation: null, delivery: null, memoryCitation: null,
+    }, Date.now(), 'call-install');
+    await app.evaluate(({ BrowserWindow, ipcMain }, item) => {
+      const contents = BrowserWindow.getAllWindows()[0]!.webContents;
+      const ch = 'canvas:chat:demo-codex';
+      contents.send(ch, { op: 'upsert', item });
+      contents.send(ch, { op: 'meta', patch: { turn: 'idle' } });
+      // Capture the renderer's actual submission and replay the user message Codex records.
+      ipcMain.removeHandler('canvas:answerQuestion');
+      ipcMain.handle('canvas:answerQuestion', (_e, session, id, answers) => {
+        if (session !== 'demo-codex' || id !== item!.id) throw new Error('Wrong question');
+        contents.send(ch, { op: 'upsert', item: { kind: 'user', id: 'reply', at: Date.now(),
+          text: Object.values(answers).join('\n'), questionAnswers: answers, images: [] } });
+      });
+    }, question);
+    const form = page.getByRole('form', { name: 'Question' });
+    await expect(form.getByText(title)).toHaveCount(1);
+    const submit = form.getByRole('button', { name: 'Answer', exact: true });
+    await expect(submit).toBeDisabled();
+    await form.getByRole('radio', { name: options[1] }).click();
+    await form.screenshot({ path: 'e2e/shots/codex-async-question.png', scale: 'css' });
+    await submit.press('Enter');
+    await expect(page.getByRole('group', { name: 'Question', exact: true })).toContainText(options[1]!);
+    await expect(form).toHaveCount(0);
+  } finally { await closeApp(app); }
+});
 
 test('waiting requests stay reachable by keyboard at minimum window width', async () => {
   const app = await launch({}, '--demo=large');

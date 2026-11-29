@@ -12,7 +12,7 @@ export type ToolKind = 'command' | 'edit' | 'read' | 'search' | 'web' | 'mcp' | 
 export interface FileDiff { path: string; unified: string; added: number; removed: number }
 export interface ImageRef { mime: string; dataUrl: string }
 export type ChatItem =
-  | { kind: 'user'; id: string; at: number; text: string; images: ImageRef[]; queued?: boolean }
+  | { kind: 'user'; id: string; at: number; text: string; images: ImageRef[]; queued?: boolean; questionAnswers?: Record<string, string> }
   | { kind: 'assistant'; id: string; at: number; text: string; streaming: boolean; commentary?: boolean }
   | { kind: 'reasoning'; id: string; at: number; text: string; streaming: boolean; durationMs: number | null }
   | { kind: 'tool'; id: string; at: number; tool: ToolKind; name: string; target: string;
@@ -27,7 +27,7 @@ export type ChatItem =
       action?: { name: string; target: string }; }
   | { kind: 'approval'; id: string; at: number; toolItemId: string | null; title: string; detail: string;
       alwaysLabel: string | null; status: 'pending' | 'allowed' | 'allowedAlways' | 'denied' | 'expired' }
-  | { kind: 'question'; id: string; at: number; questions: Question[];
+  | { kind: 'question'; id: string; at: number; questions: Question[]; replyAsMessage?: boolean;
       status: 'pending' | 'answered' | 'expired'; answers: Record<string, string> | null }
   | { kind: 'notice'; id: string; at: number; level: 'info' | 'warn' | 'error'; text: string };
 export interface Question {

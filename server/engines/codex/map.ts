@@ -87,39 +87,50 @@ function resultMedia(content: JsonValue[]): ChatMedia[] {
 }
 
 /** Async replies are persisted as a user message containing a small JSON envelope. */
-function replyText(text: string): string {
+export function questionReply(text: string): { text: string; questionAnswers?: Record<string, string> } {
   const body = /^<send_user_message_question_reply>\s*([\s\S]*?)\s*<\/send_user_message_question_reply>\s*$/.exec(text)?.[1];
-  if (!body) return text;
-  try {
-    const rows: unknown = JSON.parse(body);
-    if (Array.isArray(rows) && rows.length && rows.every(row => typeof row?.answer === 'string')) {
-      return rows.map(row => row.answer).join('\n');
-    }
-  } catch { /* Keep unrecognised content intact. */ }
-  return text;
+  if (body) {
+    try {
+      const rows: unknown = JSON.parse(body);
+      if (Array.isArray(rows) && rows.length && rows.every(row => typeof row?.answer === 'string')) {
+        const answers = rows.filter(row => typeof row.questionItemId === 'string');
+        return { text: rows.map(row => row.answer).join('\n'),
+          ...(answers.length ? { questionAnswers: Object.fromEntries(answers.map(row => [row.questionItemId, row.answer])) } : {}) };
+      }
+    } catch { /* Keep unrecognised content intact. */ }
+  }
+  return { text };
 }
 
 /** One thread item as a chat item; null for items with nothing to show. */
 export function codexItem(item: ThreadItem, at: number, fallbackId: string): ChatItem | null {
   switch (item.type) {
-    case 'userMessage':
+    case 'userMessage': {
+      const parts = item.content.flatMap((c) => {
+        if (c.type === 'text') return [questionReply(c.text)];
+        if (c.type === 'image' && 'fileId' in c) return [{ text: '[Image preview unavailable]' }];
+        return [];
+      });
+      const answers = parts.flatMap(p => Object.entries(p.questionAnswers ?? {}));
       return {
         // A message this app sent carries our clientUserMessageId; keying on it lets the server's
         // copy replace the item shown when Send was pressed.
         kind: 'user', id: item.clientId ?? item.id, at,
-        text: item.content.flatMap((c) => {
-          if (c.type === 'text') return [replyText(c.text)];
-          if (c.type === 'image' && 'fileId' in c) return ['[Image preview unavailable]'];
-          return [];
-        }).join('\n'),
+        text: parts.map(p => p.text).join('\n'), ...(answers.length ? { questionAnswers: Object.fromEntries(answers) } : {}),
         images: item.content.map(image).filter((i): i is ImageRef => i !== null),
       };
+    }
     case 'agentMessage': {
       const browser = /^::browser-complete\{title="([^"\n]+)"\}\s*$/.exec(item.text);
       if (browser) return { kind: 'notice', id: item.id, at, level: 'info', text: browser[1]! };
-      const questions = (item.questions ?? []).map(q => q.title).filter(title => title && !item.text.includes(title));
-      const text = [item.text, ...questions].filter(Boolean).join('\n\n');
-      return { kind: 'assistant', id: item.id, at, text, streaming: false, ...(item.phase === 'commentary' && !item.questions?.length ? { commentary: true } : {}) };
+      if (item.questions?.length) {
+        return { kind: 'question', id: item.id, at, replyAsMessage: true, status: 'pending', answers: null,
+          questions: item.questions.map((q, index) => ({
+            id: JSON.stringify(['request_user_input_async', item.id, index]), header: '', text: q.title,
+            options: (q.options ?? []).map(label => ({ label, description: '' })), multiSelect: false, allowOther: true,
+          })) };
+      }
+      return { kind: 'assistant', id: item.id, at, text: item.text, streaming: false, ...(item.phase === 'commentary' ? { commentary: true } : {}) };
     }
     case 'plan':
       return { kind: 'assistant', id: item.id, at, text: item.text, streaming: false };

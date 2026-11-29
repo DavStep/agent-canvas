@@ -348,7 +348,7 @@ button.t-tool:hover { background: var(--row-hover); }
 .t-question:not(.is-pending) { padding: 8px 12px; border: 1px solid var(--card-border); border-radius: 10px; }
 .t-q-done { display: flex; gap: 12px; font-size: 12px; line-height: 16px; }
 .t-q-done + .t-q-done { margin-top: 4px; }
-.t-q-done .t-q-head { flex: none; }
+.t-q-done .t-q-head { min-width: 0; overflow-wrap: anywhere; }
 .t-q-answer { color: var(--ink-soft); overflow-wrap: anywhere; }
 
 /* Notices */
