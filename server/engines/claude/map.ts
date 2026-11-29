@@ -132,6 +132,14 @@ export function classifyClaudeTool(name: string, input: unknown): ClaudeToolShap
       const todos = todoList(i.todos);
       return { tool: 'other', target: `${todos.count} ${todos.count === 1 ? 'to-do' : 'to-dos'}, ${todos.done} done`, diffs: [], output: todos.text };
     }
+    // The task tools, as the Artifacts task list replays them (server/artifacts/capture.ts): a new
+    // task by its subject, an update as "#<id> → <status>".
+    case 'TaskCreate':
+      return { tool: 'other', target: str(i.subject) || firstString(i), diffs: [] };
+    case 'TaskUpdate': {
+      const subject = str(i.subject);
+      return { tool: 'other', target: `#${str(i.taskId)}${str(i.status) ? ` → ${str(i.status)}` : ''}${subject ? ` · ${subject}` : ''}`, diffs: [] };
+    }
     case 'Task':
     case 'Agent': {
       const head = firstLine(str(i.prompt));

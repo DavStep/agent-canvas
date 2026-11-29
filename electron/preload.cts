@@ -4,6 +4,7 @@ import electron = require('electron');
 import ipc = require('./ipc.ts');
 import voiceIpc = require('./voice/voiceIpc.ts');
 import aguiChannels = require('../shared/agui/channels.ts');
+import artifactsShared = require('../shared/artifacts.ts');
 import type { CanvasBridge, CanvasFiles, PreviewState, PreviewZoom } from '../shared/bridge.ts';
 import type { ChatUpdate } from '../shared/chat.ts';
 import type { Snapshot } from '../shared/types.ts';
@@ -161,3 +162,20 @@ const agui: import('../shared/agui/events.ts').AguiBridge = {
   answer: (id, result) => { ipcRenderer.send(A.answer, id, result); },
 };
 contextBridge.exposeInMainWorld('canvasAgui', agui);
+
+// A session's artifacts and the owner's comments on them (shared/artifacts.ts, electron/artifacts.ts).
+const AR = artifactsShared.ARTIFACT_CHANNELS;
+const artifacts: import('../shared/artifacts.ts').ArtifactsBridge = {
+  onCounts(cb) {
+    let pushed = false;
+    const off = listen<Record<string, import('../shared/artifacts.ts').ArtifactCounts>>(AR.counts, (c) => { pushed = true; cb(c); });
+    ipcRenderer.invoke(AR.counts).then((c) => { if (!pushed) cb(c); }).catch(() => {});
+    return off;
+  },
+  get: (sessionId) => ipcRenderer.invoke(AR.get, sessionId),
+  comment: (req) => ipcRenderer.invoke(AR.comment, req),
+  resolve: (sessionId, thread, resolved) => ipcRenderer.invoke(AR.resolve, sessionId, thread, resolved),
+  remove: (sessionId, thread) => ipcRenderer.invoke(AR.remove, sessionId, thread),
+  reveal: (sessionId, media) => ipcRenderer.invoke(AR.reveal, sessionId, media),
+};
+contextBridge.exposeInMainWorld('canvasArtifacts', artifacts);

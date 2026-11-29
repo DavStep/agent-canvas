@@ -79,6 +79,8 @@ import { VOICE_CHANNELS } from './voice/voiceIpc.ts';
 import { lookCount, needsCount } from '../shared/attention.ts';
 import { createAguiMain } from './agui.ts';
 import { UI_TOOLS } from '../server/agui/uiTools.ts';
+import { createArtifactsMain } from './artifacts.ts';
+import { artifactsRoot } from '../server/artifacts/store.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(here, '../web/dist');
@@ -496,6 +498,21 @@ const agui = createAguiMain({
   file: demo !== null ? null : path.join(dataPaths().dataHome, 'agent-widgets.json'),
 });
 
+/** Where sessions' artifacts are kept (AGENTS.md "Artifacts"): app data, never a repository. The
+    demo's are in its throwaway profile. Sessions started here are told it as AGENT_CANVAS_ARTIFACTS. */
+const ARTIFACTS_ROOT = demo !== null ? path.join(app.getPath('userData'), 'artifacts') : artifactsRoot(dataPaths().dataHome);
+/** Sessions' plans, task lists, diffs and walkthroughs, and the owner's comments on them (electron/artifacts.ts). */
+const artifacts = createArtifactsMain({
+  window: () => win,
+  trusted: (e) => trusted(e),
+  root: ARTIFACTS_ROOT,
+  demo: demo !== null,
+  sessions: () => readSnapshot?.().sessions ?? [],
+  runs: () => readSnapshot?.().runs ?? [],
+  control: () => canvasApi.control,
+  fetchFile: (url, init) => net.fetch(url, init),
+});
+
 /** The local neural voices (electron/voice/neural/): downloaded on first use into
     ~/Library/Application Support/Agent canvas/voices (the demo's own throwaway folder in a demo
     run, which downloads nothing), spoken by a helper process (neuralWorker.js beside main.js). */
@@ -533,6 +550,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     route: router(source, all),
     push: (cardId, u) => {
       win?.webContents.send(chatChannel(cardId), u);
+      artifacts.chatChanged(cardId, u.op === 'meta' && u.patch.turn === 'idle');
       // The canvas agent's runs also stream as AG-UI events (server/agui/chatToAgui.ts).
       if (agentIds.has(cardId) || source.snapshot().agent?.id === cardId) agui.hub.chat(cardId, u);
     },
@@ -1091,7 +1109,8 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
   const facts = await lookup;
   const resolveCodexPath = () => findCodex({ loginShell: async () => facts.codex, exists: existsSync });
   // Children get the login shell's PATH (a Dock launch has launchd's), asked once with codex.
-  const env = childEnv(process.env, facts.path);
+  // Sessions started here learn where to save evidence (AGENTS.md "Artifacts").
+  const env: Record<string, string> = { ...childEnv(process.env, facts.path), AGENT_CANVAS_ARTIFACTS: ARTIFACTS_ROOT };
   acpPath = env.PATH ?? acpPath;
   const acp = await createAcpEngine(env, path.join(dataPaths().dataHome, 'acp-sessions.json'));
   return {
@@ -1211,7 +1230,11 @@ async function start(): Promise<void> {
   const chats = registerIpc(source, all, sessions, settings, store, chatNotes);
   voice.register();
   agui.register();
-  protocol.handle('canvas-media', request => new URL(request.url).host === 'board' && boardImages !== null
+  artifacts.attach(chats);
+  artifacts.register();
+  protocol.handle('canvas-media', request => new URL(request.url).host === 'artifact'
+    ? artifacts.serve(request)
+    : new URL(request.url).host === 'board' && boardImages !== null
     ? boardImages.serve(request)
     : new URL(request.url).host === 'note' && noteImages !== null
     ? noteImages.serve(request)
@@ -1252,6 +1275,9 @@ async function start(): Promise<void> {
   source.onChange(() => { const s = source.snapshot(); limitResets.update(s.sessions, s.agent ?? null); });
   if (demo === null) void boardImages.sweep();
   if (demo === null) void noteImages.sweep();
+  source.onChange(() => artifacts.sessionsChanged());
+  scheduler?.onChange(() => artifacts.sessionsChanged());
+  void artifacts.start();
   push();
 
   win = createWindow();
