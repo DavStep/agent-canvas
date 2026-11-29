@@ -18,6 +18,21 @@ const settled = (page: Page): Promise<void> => page.evaluate(async () => {
   await Promise.allSettled(finite.map((a) => a.finished));
 });
 
+/** Sample in the renderer from the click's first frame, including when the test runner is busy. */
+const widthsOnClick = (page: Page, selector: string) => page.evaluate(selector => new Promise<number>(resolve => {
+  document.addEventListener('click', () => {
+    const widths = new Set<number>();
+    const until = performance.now() + 650;
+    function measure(now: number) {
+      const element = document.querySelector(selector);
+      if (element) widths.add(Math.round(element.getBoundingClientRect().width));
+      if (now < until) requestAnimationFrame(measure);
+      else resolve(widths.size);
+    }
+    requestAnimationFrame(measure);
+  }, { capture: true, once: true });
+}), selector);
+
 /** Ends the app as a signal does: busy sessions are stopped at once rather than left to finish
     in the background, as ⌘Q would. */
 async function closeApp(app: ElectronApplication): Promise<void> {
@@ -2441,12 +2456,12 @@ test('motion: the header toggle opens a collapsed preview out from under the cha
     await chat.screenshot({ path: 'e2e/shots/preview-toggle-off.png', scale: 'css' });
 
     // Opening: the canvas passes through widths in between as the dock comes out.
+    const openingWidths = widthsOnClick(page, '.workspace');
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await expect(toggle).toHaveAttribute('title', 'Hide preview (⇧⌘P)');
     await expect(pane).toHaveClass(/pv-right/);
-    const widths = new Set<number>();
-    await expect.poll(async () => { widths.add(await canvasWidth()); return widths.size; }, { intervals: [10] }).toBeGreaterThan(2);
+    expect(await openingWidths).toBeGreaterThan(2);
     await settled(page);
     const docked = await canvasWidth();
     expect(docked).toBeLessThan(whole - 200);
@@ -2544,15 +2559,16 @@ test('motion: the header toggle opens a collapsed preview out from under the cha
     // Another session mid-way: its preview is collapsed, so this one leaves; and back here it is
     // still open (its choice lasts this run).
     const codexTitle = await chat.locator('.cs-heading h1').textContent();
+    const sidebar = page.getByRole('complementary', { name: 'Session sidebar' });
     await toggle.click();
-    await page.locator('[data-card-id="demo-purchases"]').click();
+    await sidebar.getByRole('button', { name: /Purchases unavailable in production/ }).click();
     await expect(chat.locator('.cs-heading h1')).not.toHaveText(codexTitle!);
     await settled(page);
     await page.waitForTimeout(250);
     await expect(pane).toHaveCount(0);
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await expect.poll(async () => (await previewView(app))?.visible).toBe(false);
-    await page.locator('[data-card-id="demo-codex"]').click();
+    await sidebar.getByTitle(codexTitle!, { exact: true }).click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await expect(pane).toHaveCount(1);
     await settled(page);
@@ -2575,7 +2591,7 @@ test('motion: the header toggle opens a collapsed preview out from under the cha
 
     // Reduced motion: open and closed in one step each.
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.locator('[data-card-id="demo-codex"]').click();
+    await sidebar.getByTitle(codexTitle!, { exact: true }).click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await expect(pane).toHaveCount(1);
     await giveCapture();
@@ -2629,19 +2645,26 @@ test('motion: the agent\'s ball leaves its rings and becomes its panel, flies ho
     // Out: one layer carries the ball, alone, to the panel's place; its rings stay in the corner,
     // dimmed, an empty socket. The panel is laid out under it, ready to type in, but not seen until
     // the layer lands.
+    const openingWidths = widthsOnClick(page, '.agent-flight-shape');
+    const firstFrame = orb.evaluate(button => new Promise(resolve => {
+      button.addEventListener('click', () => requestAnimationFrame(() => {
+        const root = document.querySelector('.app')!;
+        const desk = root.querySelector('.chat-screen.is-agent .desk');
+        resolve({
+          phase: root.getAttribute('data-morph'),
+          shapes: root.querySelectorAll('.agent-flight .agent-flight-shape').length,
+          balls: root.querySelectorAll('.agent-flight-orb canvas').length,
+          rings: root.querySelectorAll('.agent-flight-orb canvas[data-ring]').length,
+          socket: !!button.querySelector('.agent-orb.is-socket'),
+          buttonOpacity: getComputedStyle(button).opacity,
+          deskOpacity: desk && getComputedStyle(desk).opacity,
+        });
+      }), { once: true });
+    }));
     await orb.click();
-    await expect(shell).toHaveAttribute('data-morph', 'open');
-    await expect(layer).toHaveCount(1);
-    await expect(layer.locator('.agent-flight-shape')).toHaveCount(1);
-    await expect(layer.locator('.agent-flight-orb canvas')).toHaveCount(1);
-    await expect(layer.locator('.agent-flight-orb canvas[data-ring]')).toHaveCount(0);
-    await expect(agent).toHaveCount(1);
-    expect(await orb.evaluate(seen)).toBe('1');
-    await expect(globe).toHaveClass(/\bis-socket\b/);
-    expect(await agent.locator('.desk').evaluate(seen)).toBe('0');
-    const shape = layer.locator('.agent-flight-shape');
-    const sizes = new Set<number>();
-    await expect.poll(async () => { const b = await shape.boundingBox().catch(() => null); if (b) sizes.add(Math.round(b.width)); return sizes.size; }, { intervals: [10] }).toBeGreaterThan(2);
+    expect(await firstFrame).toEqual({ phase: 'open', shapes: 1, balls: 1, rings: 0,
+      socket: true, buttonOpacity: '1', deskOpacity: '0' });
+    expect(await openingWidths).toBeGreaterThan(2);
     // Landed: the layer is gone and the real panel shows, exactly where the layer stood.
     await expect(layer).toHaveCount(0);
     await expect(page.getByTestId('agent-start')).toBeVisible();
