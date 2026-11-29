@@ -283,7 +283,7 @@ export interface IdleGlobeHandle {
   /** A voice's level, 0 to 1: the rings brighten gently with it (in a call). */
   setLevel(level: number): void;
   /** Whether the ball is drawn. Without it (it has flown off to be the agent's panel, morph.ts)
-      the rings stay, whole, nothing in front of or behind them: an empty socket. */
+      the rings keep their original lighting and silhouette. */
   setBall(on: boolean): void;
   dispose(): void;
 }
@@ -339,7 +339,7 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
   /** The voice's level as given, and as the ring shows it (eased, so it never flickers). */
   let level = 0;
   let shown = 0;
-  let ringMap: { map: Map<number, RingCell>; list: { key: number; row: number; col: number; cell: RingCell; seed: number }[] } | null = null;
+  let ringMap: { map: Map<number, RingCell>; list: { row: number; col: number; cell: RingCell; seed: number }[] } | null = null;
   /** How far the ball has turned since it was mounted (radians, never wrapped): the rings'
       particles orbit against it, faster (orbitAngle). Held still with reduced motion. */
   let ringTurn = 0;
@@ -379,7 +379,17 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     // Where the rings cross which cell only changes with the canvas's size; how bright, with time.
     if (ring && !ringMap) {
       const map = ringCells(grid, device, bands!);
-      ringMap = { map, list: [...map].map(([key, cell]) => ({ key, row: Math.floor(key / cells), col: key % cells, cell, seed: lattice(key % cells, Math.floor(key / cells), 7) })) };
+      const list = [];
+      const radius = half * RADIUS;
+      for (const [key, cell] of map) {
+        const row = Math.floor(key / cells), col = key % cells;
+        const x = offset + (col + 0.5) * pitch - device / 2;
+        const y = offset + (row + 0.5) * pitch - device / 2;
+        // Keep the same visible ring dots that pointLevel draws across the face.
+        if (x * x + y * y < radius * radius && (!cell.near || cell.cover < 0.5)) continue;
+        list.push({ row, col, cell, seed: lattice(col, row, 7) });
+      }
+      ringMap = { map, list };
     }
     // The ball and its air fill a box this far out; beyond it there are only the rings.
     const reach = half * 1.12;

@@ -12,6 +12,7 @@ import { AGENT_ID, AGENT_PANEL, afterClose, afterStart, agentChatId, isAgentShor
 import { Rail } from './chat/Rail.tsx';
 import { ActivityLogMenu } from './components/ActivityLogMenu.tsx';
 import { AgentStart } from './agent/AgentStart.tsx';
+import { FLIGHT_MS } from './agent/morph.ts';
 import { useOrbFlight } from './agent/useOrbFlight.ts';
 import { useAgentInfo } from './agent/useAgentInfo.ts';
 import { agentBridge, chatBridge, newSessionBridge, layoutOp, markSeen, updateApp, useAppUpdate, useSnapshot } from './bridge.ts';
@@ -810,7 +811,7 @@ export function App() {
         </BoardShell>
       </div>
       {/* One panel at a time; the one that closes stays for its exit (docs/motion.md). */}
-      <Lingering ms={CHAT_EXIT_MS}>
+      <Lingering ms={morph ? FLIGHT_MS.open : CHAT_EXIT_MS}>
       {openPlan && <PlannedChat run={openPlan} onClose={closeChat} width={panelWidth} onResize={resizePanel} />}
       {draftZone && draftCwd && (
         <AgentStart key={draftCwd} project={draftZone} info={agentInfo}

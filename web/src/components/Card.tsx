@@ -10,6 +10,7 @@ import { interruptionLabel, isInterrupted, limitReady } from '../../../shared/in
 import type { CardWait } from '../links/links.ts';
 import { WaitChip } from '../links/WaitChip.tsx';
 import { modelLabel } from '../../../shared/modelLabel.ts';
+import { CardExtras } from './CardExtras.tsx';
 
 const MAX_SUBS = 4;
 
@@ -182,6 +183,7 @@ export function Card({
   const branch = s.branch && <span className="card-fact" title={`Branch · ${s.branch}`}>
     <CardIcon name="branch" /><span>{s.branch}</span>
   </span>;
+  const extras = <CardExtras session={s} now={now} />;
   return (
     <article
       ref={ref}
@@ -203,11 +205,11 @@ export function Card({
         <div className="meta">
           {wait ? <WaitChip wait={wait} /> : dependencyReady ? <span className="chip linked-ready"><CardIcon name="done"/>Ready</span> : <QuietChips session={s} />}
           {s.acp && <span className="chip card-agent" title={`ACP agent · ${s.acp.name}`}>{s.acp.name}</span>}
-          {branch}{age}
+          {branch}{extras}{age}
         </div>
       ) : (
         <>
-          <div className="run-status"><StateLine session={s} now={now} />{age}</div>
+          <div className="run-status"><StateLine session={s} now={now} />{extras}{age}</div>
           <RunActivity session={s} />
           {wait && <div className="link-wait-row"><WaitChip wait={wait} /></div>}
           {(s.acp || s.model || branch) && <div className="card-facts">

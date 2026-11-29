@@ -1,7 +1,7 @@
 // The canvas agent's planet becoming its panel, and the panel becoming the planet again. Only the
-// ball flies: its rings stay in the corner, dimmed, an empty socket still turning, until it comes
+// ball flies: its rings stay in the corner, an empty socket still turning, until it comes
 // home. One layer over the page carries it (a shared element, FLIP: both ends are measured once,
-// then only the layer moves): the ball, still turning, leaves on a bowed path, stretching along
+// then the dock and globe move by transform): the ball, still turning, leaves on a bowed path, stretching along
 // its way, and blooms into a surface that grows and squares off into the panel, the ball ending
 // at the chat globe when present. Closing gathers the panel and eases the ball into its rings.
 // The frames are plain numbers (tested); `fly` plays them. See docs/motion.md.
@@ -10,23 +10,17 @@ import { mountIdleGlobe, type IdleGlobeKind } from './idleGlobe.ts';
 export interface Box { x: number; y: number; width: number; height: number }
 export type FlightDir = 'open' | 'close';
 
-export const FLIGHT_MS: Record<FlightDir, number> = { open: 460, close: 380 };
+export const FLIGHT_MS: Record<FlightDir, number> = { open: 330, close: 270 };
 /** In flight the ball stretches along its way, by this much per pixel a millisecond, up to `STRETCH_MAX`. */
 const STRETCH_PER_SPEED = 0.05;
 const STRETCH_MAX = 0.2;
-/** The socket's rings while the ball is away (as `.agent-orb.is-socket` in motion.css). */
-export const SOCKET_OPACITY = 0.36;
-/** Closing, when the rings start to wake for the ball coming in: they are full at the end of the return. */
-export const RING_WAKE = 0.6;
-/** Opening, by when the rings have dimmed: as the ball clears them. */
-export const RING_LIFT = 0.3;
 /** Keyframes per flight: about one a frame, so the path and the shape are exact, not eased between two ends. */
 const SAMPLES = 28;
 /** How far the path bows off the straight line, as a share of its length. */
 const BOW = 0.16;
 /** Closing, the surface barely shrinks at first (the power its time is raised to), while the
     panel's content fades on it; then it gathers quickly. */
-const HOLD = 1.3;
+const HOLD = 1.45;
 /** The surface shows only once it is clearly larger than the ball: it fades in over this much of
     its growth (from a third of it on), so the ball leaves, and lands, bare. */
 const BLOOM = 0.12;
@@ -60,8 +54,6 @@ const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 const grown = (a: number, b: number, t: number): number => a * Math.pow(b / a, t);
 const clamp01 = (t: number): number => Math.max(0, Math.min(1, t));
 const smooth = (t: number): number => t * t * (3 - 2 * t);
-const outCubic = (t: number): number => 1 - Math.pow(1 - t, 3);
-const inOutCubic = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const centre = (b: Box): { x: number; y: number } => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
 
 /** The path's control point: the middle of the straight line, pushed off it to the upper side. */
@@ -94,7 +86,7 @@ export function frameAt(plan: FlightPlan, travel: number, grow: number, offset =
   const ride = smooth(clamp01(g));
   const mark = plan.mark;
   const orb = mark === null
-    ? { x: cx, y: cy, scale: lerp(1, 0.6, ride), opacity: 1 - smooth(clamp01(g * 2.5)), stretch: 0, angle: 0 }
+    ? { x: cx, y: cy, scale: lerp(1, 0.6, ride), opacity: 1 - smooth(clamp01((g - 0.76) / 0.24)), stretch: 0, angle: 0 }
     : {
         x: box.x + lerp(width / 2, mark.x + mark.width / 2 - plan.panel.x, ride),
         y: box.y + lerp(height / 2, mark.y + mark.height / 2 - plan.panel.y, ride),
@@ -131,8 +123,8 @@ export function flightFrames(dir: FlightDir, plan: FlightPlan, samples = SAMPLES
   const frames: FlightFrame[] = [];
   for (let i = 0; i <= samples; i++) {
     const t = i / samples;
-    const travel = dir === 'open' ? outCubic(t) : 1 - smooth(t);
-    const growth = dir === 'open' ? inOutCubic(Math.pow(t, 0.9)) : 1 - smooth(Math.pow(t, HOLD));
+    const travel = dir === 'open' ? 1 - (1 - t) ** 2 : 1 - smooth(t);
+    const growth = dir === 'open' ? smooth(1 - (1 - t) ** 1.45) : 1 - smooth(Math.pow(t, HOLD));
     frames.push(frameAt(plan, travel, growth, t));
   }
   stretchBySpeed(frames, FLIGHT_MS[dir]);
@@ -144,20 +136,14 @@ export function flightFrames(dir: FlightDir, plan: FlightPlan, samples = SAMPLES
 const n = (v: number): string => String(Math.round(v * 1000) / 1000);
 const px = (v: number): string => `${Math.round(v * 100) / 100}px`;
 
-/** The surface's keyframes. It is laid out once at the panel's size and only transformed; its
-    corners and border are divided by the scale so they stay round and a pixel wide on screen. */
-export function shapeKeyframes(frames: FlightFrame[], panel: Box): Keyframe[] {
-  return frames.map((f) => {
-    const sx = f.box.width / panel.width;
-    const sy = f.box.height / panel.height;
-    return {
-      offset: f.offset,
-      transform: `translate(${px(f.box.x)}, ${px(f.box.y)}) scale(${n(sx)}, ${n(sy)})`,
-      borderRadius: `${px(f.radius / sx)} / ${px(f.radius / sy)}`,
-      borderWidth: `${px(1 / sy)} ${px(1 / sx)}`,
-      opacity: n(f.opacity),
-    };
-  });
+/** Move the real dock from the globe's bounds to its existing layout box. The chat
+    stays laid out at its final size and its type becomes legible as the surface grows. */
+export function panelKeyframes(frames: FlightFrame[], panel: Box): Keyframe[] {
+  return frames.map(({ box, offset, opacity, radius }) => ({
+    offset, opacity,
+    clipPath: `inset(0 round ${px(radius * panel.width / box.width)} / ${px(radius * panel.height / box.height)})`,
+    transform: `translate(${px(box.x - panel.x)}, ${px(box.y - panel.y)}) scale(${n(box.width / panel.width)}, ${n(box.height / panel.height)})`,
+  }));
 }
 
 /** The ball's keyframes: an element the corner globe's size, moved by its centre, drawn out or
@@ -173,25 +159,12 @@ export function orbKeyframes(frames: FlightFrame[], size: number): Keyframe[] {
   });
 }
 
-/** The stationary rings dim on departure and brighten as the planet comes home. */
-export function ringKeyframes(dir: FlightDir, samples = SAMPLES): Keyframe[] {
-  return Array.from({ length: samples + 1 }, (_, i) => {
-    const t = i / samples;
-    const opacity = dir === 'open' ? lerp(1, SOCKET_OPACITY, smooth(clamp01(t / RING_LIFT)))
-      : lerp(SOCKET_OPACITY, 1, smooth(clamp01((t - RING_WAKE) / (1 - RING_WAKE))));
-    return { offset: t, opacity: n(opacity) };
-  });
-}
-
-/** A surface's two colours. */
-export interface Surface { background: string; border: string }
-
 export interface FlightOptions {
   dir: FlightDir;
   plan: FlightPlan;
   /** The planet's state, for the ball that flies (it keeps turning on the way). */
   kind: IdleGlobeKind;
-  panel: Surface;
+  panel: HTMLElement;
   rings: HTMLCanvasElement | null;
   /** The layer has arrived, as the panel (`open`) or as the button (`close`): show the real one now. */
   onLand(dir: FlightDir): void;
@@ -208,7 +181,6 @@ export interface Flight {
 
 const LAYER = 'agent-flight';
 
-
 /** Takes the last flight's layer away, its turning ball stopped. */
 let clearLast: (() => void) | null = null;
 
@@ -221,12 +193,6 @@ export function fly(o: FlightOptions): Flight | null {
   const layer = document.createElement('div');
   layer.className = LAYER;
   layer.setAttribute('aria-hidden', 'true');
-  const shape = document.createElement('div');
-  shape.className = `${LAYER}-shape`;
-  shape.style.width = px(plan.panel.width);
-  shape.style.height = px(plan.panel.height);
-  shape.style.backgroundColor = o.panel.background;
-  shape.style.borderColor = o.panel.border;
   // The ball alone, without its rings (they stay in the corner), turning as it flies.
   const orb = document.createElement('span');
   orb.className = `agent-orb is-${o.kind} ${LAYER}-orb`;
@@ -236,19 +202,26 @@ export function fly(o: FlightOptions): Flight | null {
   ball.className = 'agent-globe agent-idle-globe';
   ball.setAttribute('aria-hidden', 'true');
   orb.append(ball);
-  layer.append(shape, orb);
+  layer.append(orb);
   document.body.append(layer);
   const globe = typeof IntersectionObserver === 'function' ? mountIdleGlobe(ball, { kind: o.kind, ring: false, follow: o.rings }) : null;
-  const remove = () => { globe?.dispose(); layer.remove(); if (clearLast === remove) clearLast = null; };
-  clearLast = remove;
 
   const frames = flightFrames(o.dir, plan);
-  const shapeFrames = shapeKeyframes(frames, plan.panel);
   const duration = FLIGHT_MS[o.dir];
   const timing: KeyframeAnimationOptions = { duration, easing: 'linear', fill: 'both' };
-  const anims = [shape.animate(shapeFrames, timing), orb.animate(orbKeyframes(frames, plan.glyph), timing)];
-  const rings = o.rings?.animate(ringKeyframes(o.dir), timing);
-  if (rings) anims.push(rings);
+  const traveling = orb.animate(orbKeyframes(frames, plan.glyph), timing);
+  const anims = [traveling, o.panel.animate(panelKeyframes(frames, plan.panel), timing)];
+  const ink = frames.map(({ box, offset }) => ({
+    offset, opacity: smooth(clamp01((box.width - plan.orb.width) / (plan.panel.width - plan.orb.width) * 2.2 - 0.45)),
+  }));
+  for (const child of o.panel.querySelectorAll(':scope > .desk, :scope > .cs-bar')) anims.push(child.animate(ink, timing));
+  const remove = () => {
+    for (const animation of anims) animation.cancel();
+    globe?.dispose();
+    layer.remove();
+    if (clearLast === remove) clearLast = null;
+  };
+  clearLast = remove;
 
   let dir = o.dir;
   let over = false;
@@ -258,8 +231,6 @@ export function fly(o: FlightOptions): Flight | null {
     over = true;
     clearTimeout(timer);
     o.onLand(dir);
-    // The page's own state is there now (rings dim or full): the flight lets go of them.
-    rings?.cancel();
     remove();
   };
   // Frames stop in a window out of view; the timer lands the layer regardless.
@@ -279,7 +250,6 @@ export function fly(o: FlightOptions): Flight | null {
       if (over) return;
       over = true;
       clearTimeout(timer);
-      rings?.cancel();
       remove();
     },
   };

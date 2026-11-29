@@ -25,6 +25,7 @@ export const BRIDGE_METHODS = [
   'importBoardImage', 'boardChatImage', 'usage', 'runOp',
   'importNoteImage', 'noteChatImage', 'clipboardHasImage', 'importClipboardImage', 'threadOp', 'permissions', 'askPermission',
   'onAppUpdate', 'updateApp',
+  'onSchedules', 'scheduleOp', 'scheduleTargets',
 ] as const satisfies readonly Method[];
 
 // A method added to CanvasBridge but not listed above fails to compile here.
@@ -90,6 +91,9 @@ export const CHANNELS: Record<Method, string> = {
   askPermission: 'canvas:askPermission',
   onAppUpdate: 'canvas:appUpdate',
   updateApp: 'canvas:updateApp',
+  onSchedules: 'canvas:schedules',
+  scheduleOp: 'canvas:scheduleOp',
+  scheduleTargets: 'canvas:scheduleTargets',
 };
 
 /** Longest string and list the page may send; far above anything the canvas produces. */

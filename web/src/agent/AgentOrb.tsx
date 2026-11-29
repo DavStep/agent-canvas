@@ -11,7 +11,7 @@ import { IdleGlobe } from './IdleGlobe.tsx';
 /** `globe`: drawn over the turning dot planet (the letter globe, during a voice call). The two
     cross-fade: the planet holds still under the call's globe, and the call's globe stays a
     moment to fade out when the call ends (motion.css). */
-/** `socket`: the ball has flown off to be the agent's panel (morph.ts); its rings stay, dimmed. */
+/** `socket`: the ball has flown off to be the agent's panel (morph.ts); its rings stay in place. */
 export function AgentOrb({ kind, size, globe, listen = false, socket = false }: { kind: OrbKind; size: number; globe?: ReactNode; listen?: boolean; socket?: boolean }) {
   const call = useLingering(globe ? <CallGlobe>{globe}</CallGlobe> : null, EXIT_MS);
   return (
@@ -40,7 +40,7 @@ export interface AgentButtonProps {
       the call's small letter globe (voice/AppCall.tsx). */
   call?: { globe: ReactNode | null; label: string } | null;
   /** The ball is away: the panel is open, or the ball is on its way there or back (morph.ts). Its
-      rings stay in the corner, dimmed and turning, an empty socket it flies home into. */
+      rings stay in the corner, turning at full opacity, an empty socket it flies home into. */
   socket?: boolean;
 }
 
