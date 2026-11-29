@@ -6,6 +6,7 @@ import type { RunStep } from '../../shared/types.ts';
 import { promptLine } from '../../shared/attachments.ts';
 import type { SessionInterruption } from '../../shared/types.ts';
 import { ClaudeTurnTracker, type ClaudeRecord } from '../interruptions.ts';
+import { RecentCache } from '../../shared/recentCache.ts';
 import { commandFiles, findLook } from './look.ts';
 import { handoffsOf, handoffTarget, isHandoffTool, type Handoff } from '../../shared/delegation.ts';
 import { mediaKind } from '../../shared/chatMedia.ts';
@@ -39,10 +40,10 @@ const ANSWER_END = 400;
 const DEFAULT_MAX_BYTES = 400_000;
 
 /** The last title read from each transcript: a long turn can push the title records out of the window. */
-const titles = new Map<string, string>();
+const titles = new RecentCache<string, string>(512);
 
 /** Hits only: a session whose transcript is not written yet is looked up again next time. */
-const found = new Map<string, string>();
+const found = new RecentCache<string, string>(512);
 
 async function isFile(file: string): Promise<boolean> {
   try {
@@ -75,7 +76,7 @@ export async function findTranscript(projectsDir: string, sessionId: string): Pr
   return null;
 }
 
-const cut = (s: string): string => (s.length > MAX_STRING ? s.slice(0, MAX_STRING) : s);
+const cut = (s: string): string => (s.length > MAX_STRING ? structuredClone(s.slice(0, MAX_STRING)) : s);
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
 function cutInput(input: unknown): Record<string, unknown> {
@@ -142,7 +143,7 @@ type Answer = { messageId: string | null; texts: string[]; at: number };
 const answerText = (answers: Answer[], answer: Answer): string =>
   (answer.messageId === null ? answer.texts : answers.filter((a) => a.messageId === answer.messageId).flatMap((a) => a.texts)).join('\n\n');
 
-export async function readTail(file: string, maxBytes: number = DEFAULT_MAX_BYTES): Promise<TranscriptTail> {
+export async function readTail(file: string, maxBytes: number = DEFAULT_MAX_BYTES, previousTitle?: string): Promise<TranscriptTail> {
   const tail: TranscriptTail = { lastPrompt: null, lastAnswer: null, branch: null, model: null, pendingTool: null, lastBlock: null };
   let text: string;
   try {
@@ -222,15 +223,17 @@ export async function readTail(file: string, maxBytes: number = DEFAULT_MAX_BYTE
 
   if (turn.completedAt !== undefined) tail.completedAt = turn.completedAt;
   const title = customTitle ?? aiTitle;
-  if (title !== null) titles.set(file, cut(title));
-  const known = titles.get(file);
-  if (known !== undefined) tail.title = known;
+  const known = title !== null ? cut(title) : previousTitle ?? titles.get(file);
+  if (known !== undefined) {
+    tail.title = known;
+    titles.set(file, known);
+  }
 
   const answer = answers.findLast((a) => a.texts.length > 0);
+  const whole = answer ? answerText(answers, answer) : '';
   if (answer) {
-    const whole = answerText(answers, answer);
     tail.lastAnswer = cut(whole);
-    if (whole.length > MAX_STRING) tail.answerEnd = whole.slice(-ANSWER_END);
+    if (whole.length > MAX_STRING) tail.answerEnd = structuredClone(whole.slice(-ANSWER_END));
   }
   // What the turn made to look at: files its tools read, wrote or named that were written during
   // it, screenshots tools returned inline, and what its answer points to (look.ts).
@@ -248,7 +251,7 @@ export async function readTail(file: string, maxBytes: number = DEFAULT_MAX_BYTE
   const inline = imageResults.filter((r) => r.at > lastPromptAt && turnUses.get(r.id)?.name !== 'Read').length;
   const start = Number.isFinite(promptTime) ? promptTime : firstTime;
   // With no times known no file can be placed in the turn: only inline screenshots and a preview count.
-  const look = await findLook({ start, end: lastTime, files, inline, answer: answer && answer.at > lastPromptAt ? answerText(answers, answer) : '' });
+  const look = await findLook({ start, end: lastTime, files, inline, answer: answer && answer.at > lastPromptAt ? whole : '' });
   if (look.length) tail.look = look;
 
   // Where the turn handed its work: calls to other sessions that went through.

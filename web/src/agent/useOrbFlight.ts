@@ -41,27 +41,24 @@ function measure(dir: FlightDir): Omit<FlightOptions, 'onLand'> | null {
     : page.left + panel.offsetLeft - app.offsetLeft;
   const y = page.top + panel.offsetTop - app.offsetTop;
   const drawn = panel.getBoundingClientRect();
-  const markEl = panel.querySelector<HTMLElement>('.cs-heading .agent-orb');
+  const markEl = panel.querySelector<HTMLElement>('.cs-heading .agent-orb, .agent-start-orb');
   const m = markEl?.getBoundingClientRect();
   const mark = m && m.width > 0 ? { x: x + m.left - drawn.left, y: y + m.top - drawn.top, width: m.width, height: m.height } : null;
-  // The ball's own box, not the button's hit area round it: the ball is what leaves.
-  // Its centre as drawn, its size as laid out (a hover may have grown it a touch).
+  // Measure the visible planet, including the button's hover scale.
   const r = glyph.getBoundingClientRect();
-  const size = glyph.offsetWidth || r.width;
-  const b = { left: r.left + r.width / 2 - size / 2, top: r.top + r.height / 2 - size / 2, width: size, height: size };
-  const kind = (['needs', 'done', 'working'] as const).find((k) => glyph.classList.contains(`is-${k}`)) ?? 'idle';
+  const kind = (['interrupted', 'needs', 'look', 'done', 'working'] as const).find((k) => glyph.classList.contains(`is-${k}`)) ?? 'idle';
   return {
     dir,
     plan: {
-      orb: { x: b.left, y: b.top, width: b.width, height: b.height },
-      glyph: glyph.offsetWidth || 30,
+      orb: { x: r.left, y: r.top, width: r.width, height: r.height },
+      glyph: r.width,
       panel: { x, y, width, height },
       mark,
       radius: parseFloat(style.borderTopLeftRadius) || 14,
     },
     kind,
     panel: { background: style.backgroundColor, border: style.borderTopColor },
-    socket: { rings: glyph.querySelector<HTMLElement>('canvas.agent-idle-globe'), host: button },
+    rings: glyph.querySelector<HTMLCanvasElement>('canvas.agent-idle-globe'),
   };
 }
 
@@ -78,7 +75,7 @@ export function useOrbFlight(agentOpen: boolean, chatOpen: boolean, fromLog = fa
   useLayoutEffect(() => {
     const before = was.current;
     was.current = agentOpen;
-    if (fromLog) {
+    if (fromLog || (!agentOpen && chatOpen)) {
       flight.current?.cancel();
       flight.current = null;
       clearTimeout(rest.current);
@@ -110,10 +107,8 @@ export function useOrbFlight(agentOpen: boolean, chatOpen: boolean, fromLog = fa
       if (f) { if (f.dir === 'close') { f.reverse(); setMorph((m) => m && { ...m, phase: 'open' }); } }
       else start('open');
     } else if (f) {
-      // A session took the panel mid-flight: there is no panel of the agent's to become, or to leave.
-      if (chatOpen) { f.cancel(); flight.current = null; setMorph(null); }
       // Closed again before it arrived: home from where it is. The panel stays unseen throughout.
-      else if (f.dir === 'open') { f.reverse(); setMorph((m) => m && { ...m, phase: 'back' }); }
+      if (f.dir === 'open') { f.reverse(); setMorph((m) => m && { ...m, phase: 'back' }); }
     } else if (!chatOpen) {
       start('close');
     }

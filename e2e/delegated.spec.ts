@@ -60,7 +60,7 @@ test('delegated: the agent\'s handoff ends "Delegated" with chips to its session
 
     // A chip opens that session's chat; its own header holds at this width too.
     await live.click();
-    await expect(page.locator('.log-flight')).toBeAttached();
+    await expect(page.locator('.log-flight')).toHaveCount(0);
     await expect(page.locator('.chat-screen .cs-heading h1')).toHaveText('Enable account deletion approvals on Hostly');
     const sessionBar = await header(page);
     expect(sessionBar.clearOfButtons).toBe(true);

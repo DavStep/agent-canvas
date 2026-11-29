@@ -19,7 +19,7 @@ does not go in.
 | Exits for surfaces React unmounts (the dialogs) | `web/src/useClosing.ts` plus `.is-closing` in `motion.css` |
 | Exits for side panels (the chat panel, the preview, the project explorer), and "it just opened" | `web/src/useLingering.ts` (`Lingering`, `useLingering`, `useArriving`) plus `.is-closing` and `.is-*-opening` in `motion.css` |
 | How far open a side is: the chat panel's column, a dock's width | `--panel-open` and `--dock-open`, registered in `web/src/theme.css`, used in `app.css`, `chat.css`, `explorer.css` |
-| The canvas agent's ball leaving its rings to become its panel, and flying home into them | `web/src/agent/morph.ts` (the frames and the layer), `web/src/agent/useOrbFlight.ts` (when, and what the page hides meanwhile) |
+| Docked chat | Right-edge CSS transitions in `web/src/motion.css` and the exit lifetime in `web/src/useLingering.ts` |
 | Stagger order | `--i` set inline by `Zone.tsx` (zone index) and `Card.tsx` (card index in its zone); rows in the explorer take theirs once, when they arrive (`web/src/explorer/cascade.ts`) |
 
 `motion.css` has three parts. **Feel** is how controls look at rest, hovered, pressed and focused,
@@ -40,7 +40,8 @@ reader is unreachable (`.app.is-stale`).
 | `--t-slow` 280 ms | | small entrances (a row, a banner) |
 | `--t-enter` 340 ms | | main entrances (card, toast, counter pop) |
 | `--t-exit` 140 ms | | every exit; must match `EXIT_MS` in `useClosing.ts` |
-| `--t-panel` 320 ms, `--t-panel-exit` 200 ms | | a side panel travelling its own width in and out; the exit must match `PANEL_EXIT_MS` in `useLingering.ts` |
+| `--t-panel` 320 ms, `--t-chat-exit` 220 ms | | docked chat opening and closing. The exit matches `CHAT_EXIT_MS` in `useLingering.ts`. |
+| `--t-panel-exit` 200 ms | | exit for the other docks, matching `PANEL_EXIT_MS`. |
 | `--stagger` 34 ms | | delay per card; zones use 55 ms; both are capped (10 cards, 8 zones) |
 | `--stagger-row` 16 ms | | delay per row in a list (the explorer's tree, the Git changes, the activity log), capped at 10 rows, so the last row starts within 160 ms |
 | `--t-wait` 160 ms | | how long a read may take before the page says it is loading; see "Lists and loading" |
@@ -48,9 +49,7 @@ reader is unreachable (`.app.is-stale`).
 | `--t-globe-turn` 20 s, `--t-globe-working` 8 s | | one turn of the agent's idle globe at rest, and while the agent works (read by `agent/idleGlobe.ts`) |
 
 Exits are always shorter than entrances. Nothing the owner is waiting on takes longer than about
-400 ms; the view's trip is 360 ms (`GLIDE_MS`). The one longer thing is the agent's ball's flight
-(460 ms out, 500 ms home of which the last third is its landing, `FLIGHT_MS` in `morph.ts`), and the panel under it takes typing from the
-first frame.
+400 ms; the view's trip is 360 ms (`GLIDE_MS`).
 
 ## The vocabulary
 
@@ -63,7 +62,6 @@ Reuse these keyframes before writing a new one.
 | `rise`, `drop-in`, `step-in`, `reveal` | this row arrived (from below, above, the left, or unfolded) | thread items, waiting tags, tool rows and live calls, opened details |
 | `bubble` | you sent this | your own message |
 | `menu-in`, `dialog-in` / `dialog-out`, `toast-pop` | a surface opened or closed | menus (the panel header's thread menu under "New thread ⌄" and its "⋯" menu, the top bar's update panel), dialogs, undo toast |
-| `panel-in` / `panel-out` | the panel came into focus, or left | the chat panel, on top of the slide its column gives it |
 | `dock-in` / `dock-out` | a dock opened beside the canvas, or closed | a preview docked left, the project explorer and the file opened beside it: the width eases, so the canvas gives way (the preview beside the chat does the same with a transition, see "Side panels") |
 | `unfold`, `turn-in` | this opened under its heading | the preview's controls, and the chevron that closes them |
 | `turn` | asked again | the explorer's Reload arrow, once for each press |
@@ -77,7 +75,7 @@ Reuse these keyframes before writing a new one.
 | `stage-light` | the voice call is talking about this | the light a voice call puts on a card, zone, note or preview it points at: a hairline `--stage-edge` and a soft `--stage-glow` that swells as it lands, holds, and fades out over `--t-stage-light`, when the light goes out (also when the owner clicks it, and when the call ends; never a thick outline or a side stripe). No arrow or pointer mark: the view gliding there and the glow are the whole cue (voice/StageOverlay.tsx) |
 | The globe button | hover | the globe button is the bare pixel globe on the canvas (no fill, edge or shadow), 64px (`BUTTON_GLOBE`) in a round 72px hit area, its pixels re-cut at that size (about 2 CSS px each, so more pixels, not larger ones): hover brightens it, grows it a touch and strengthens its glow over `--t-base` (a soft grey glow at rest, the state's hue a little stronger otherwise); press gives as other small controls do. Its state is never an outline and never a tint of the planet, which stays white: a soft radial glow behind the globe (strongest at the centre, gone before the rim) in the state's colour: working the highlight, needs you amber, to look at purple, replied green, interrupted calm red, idle none. A change of state crossfades over `--t-slow` (registered `--orb-tone`, `--orb-glow` in agent.css); with reduced motion it changes at once. The Dock icon follows the same rule (electron/planetIcon.ts, dockAnimator.ts): a white planet on the dark tile, the state a radial glow on the tile brightest behind it, crossfading in 4 images over 280 ms while it may move. Needs you and interrupted add a "!" badge; replied and to look at carry no mark |
 | The idle globe | the canvas agent is here; turning faster, and its brightness breathing, while it works | every globe in the app is this one, scaled (agent/idleGlobe.ts, agent/IdleGlobe.tsx): the globe button's orb (in every state, needs-you included, white, its state a glow behind it: see the globe button), the canvas agent's empty chat, and a call's avatar. A planet of square pixels on whole device pixels, monochrome in `--orb-ink`, about 30 fps on one 2D canvas, about one pixel per 2 CSS px (at most 36 across the ball). It reads as a ball (agent/sphere3d.ts): seen in perspective, lit from the upper left with a soft terminator, its squares dimmer and a device pixel smaller at a time toward the rim, a faint atmosphere on the lit rim (left out below 20 pixels across), turning steadily about a leaning axis. Round it run rings like Saturn's in its equator, so the ball and the rings lean together: the whole planet is turned about 25° on the screen (`ROLL`, its axis to the upper left) and seen from about 24° above the rings' plane (`TILT`), so they show as an open ellipse rising from lower left to upper right. A few concentric bands of dots (a faint inner band, the bright broad one, the Cassini gap, the outer band; two bands with a wider gap below 34 pixels across), brighter toward the viewer and the light, dark where the ball's shadow falls on them; their near half crosses in front of the ball (the ball shows dimmed through it), their far half is hidden where the ball covers it, and their shadow lies across the face in a faint band beside them. They read as their own body: a dark gap of at least 0.4 radii (`RING_CLEARANCE`) between the ball's rim and their inner edge, finer dots than the ball's in their own, slightly cooler ink (`--orb-ring-ink`, mixed from `--orb-ink`, so a tint of the ball tints them too), and a crisp edge where the near half crosses the ball (a cell is the ring's or the ball's). Their particles orbit against the ball's turn and faster: the bright band `RING_SPEED` (2.5) times the ball's pace, at rest or at work, the inner bands a little faster and the outer slower (every band 2 to 3 times), clumps drifting round and bright specks riding the orbit, twinkling a little. The ringed canvas reaches past the globe's box (about 4 times its size, `RING_SPAN`) and takes no clicks, so a button's hit area and badges stay as they were; the globe button's globe (and the Log button above it, which it lines up with) stands 34px in from the workspace's edge, so the rings are never cut off. In a call the rings brighten gently with the owner's voice (the mic level, eased over 0.25 s); the planet itself follows the call: working while the agent thinks, acts or speaks, at rest while it listens. It is the one loop that runs at rest, so it stays slow, small and white, never takes a state colour (the glow behind the agent's orb and its badge do: agent.css), and stops when it is out of view, the window is hidden, the reader is stale, or a call's globe covers it. Reduced motion draws one still frame, rings included: no orbit or drift, the specks held where they are, and the rings do not follow the voice |
-| Settings → Voice's voice cards | hover, picked, downloading | a local voice's card fills faintly on hover (`--row-hover`) and fills with `--sel-fill` when picked, a check beside the selected voice; picking it gives as wide rows do (scale 0.985), its Preview button as small controls do. The download's bar fills its width over `--t-base` between progress updates (voice.css `.voice-progress`). Reduced motion: no transitions, the same fills |
+| Settings → Voice's voice cards | hover, picked, downloading | a picked local voice has a graphite fill and a check. Played waveform bars follow the recording’s playback position; picking it gives as wide rows do (scale 0.985), its Preview button as small controls do. The download's bar fills its width over `--t-base` between progress updates (voice.css `.voice-progress`). Reduced motion: no transitions, the same fills |
 | The pixel globe | the call is listening, thinking or speaking | the voice call's avatar by default: the idle globe above, with its ring, at the call's size (voice/LetterGlobe.tsx `CallAvatar`), docked in the panel and in full view; while a call is on, the globe button shows it too (the same canvas, its ring following the voice). It turns faster while the agent works and holds its resting pace while it listens |
 | The composer's light | a composer's microphone is listening: dictating into a chat, or a call's line open and not muted | a soft spectral dome rising from the composer's bottom edge, centred, blue-white at its core out through teal, green and amber to a red halo, warmer to the left and pinker to the right (chat.css `.cp-glow`, colours `--glow-*`). It follows the microphone's level (voice/micLevel.ts: the listener's meter, the realtime call's own, or a preview's script): one frame loop in chat/ComposerGlow.tsx eases a beam toward the level, rising in about 60 ms and falling in about 300 ms, and sets only the dome's scaleY (from its foot), its opacity and its core's opacity, with a sideways drift of a few pixels. Silence is a faint sliver; loud speech fills about 60% of the box's height and reaches its bottom corners. Off it fades with the beam and the loop stops; it skips frames while the window is hidden. Reduced motion holds a small still glow while listening |
 | A composer's status line | there is something to say: Working, Waiting for you, Listening | fades in over `--t-base`; the dot breathes with the call's while listening |
@@ -214,51 +212,17 @@ between `0` and its own height with `interpolate-size: allow-keywords`, clipped 
 moves. It is `hidden` when folded, so its way out is a transition with `display … allow-discrete`
 and its way in the `unfold` keyframes. Do not fold anything inside a zone this way.
 
-## The shared-element morph
+## Sessions sidebar
 
-Pressing the agent's globe or ⌘J brings the ball out of its rings into the panel, including when another chat is already open. Closing sends it home into the rings. Its rings and landing belong to the globe. The Activity log uses the shorter gesture below.
+Sessions slides over the left edge of the board in 320 ms and closes in 220 ms. A fixed viewport clips the session list and reveals a stationary pane of smoked glass underneath. The globe button travels beside the drawer on the same curve, with its travel capped to the available workspace. A second toggle reverses both from their current positions. The icon rail and canvas viewport keep their dimensions. Reduce Motion changes the visibility immediately.
 
-- **The rings stay; only the ball flies.** While the agent's panel is open, and while the ball is
-  in the air either way, the button is a socket (`.agent-orb.is-socket`, `socket` in
-  `AgentButton`): `idleGlobe.ts` draws its rings alone, whole (`setBall(false)`), at 0.36 opacity,
-  still orbiting; the state's glow and badge go with the ball. The rings answer the ball on the
-  flight's own clock, never after it (`ringKeyframes`, `rippleKeyframes` in `morph.ts`, played by
-  `fly` beside the layer and reversed with it): opening, they dim as the ball lifts off, done by
-  `RING_LIFT`; closing, they hold dim, wake from `RING_WAKE` (60%), are full at contact (`DOCK`) and
-  swell a touch with the landing's squash, while a faint ripple runs out from the socket at that
-  same moment and fades with the wobble. Their own CSS fade stands aside while `.app[data-morph]`
-  is set. A call's globe never leaves.
-- **One layer, measured once (FLIP).** `useOrbFlight` reads the ball's box (its 64px globe, not
-  the hit area) and the panel's (the panel's final place is worked out, since its column is still
-  opening), then `fly` appends one fixed layer to `body`: a surface laid out at the panel's size
-  and the ball, a ringless idle globe of its own that keeps turning in flight. Only `transform`,
-  `border-radius`, `border-width` and `opacity` change after that; nothing on the page is measured
-  again.
-- **The frames are computed, not eased between two ends.** `flightFrames` samples the flight
-  about once a frame: the centre follows a bowed path (a quadratic curve, `BOW`), the size grows
-  by ratio so it stays a small round thing for most of the trip and blooms on arrival, and the
-  corners and border are divided by the scale so they stay round and a pixel wide. The surface
-  shows only once it is clearly larger than the ball (`BLOOM`), so the ball leaves and lands
-  bare. The ball is drawn out along its way by its speed (`STRETCH_PER_SPEED`, at most 20%,
-  turned to its path and back so the planet itself never turns), and rides the surface to where
-  the panel draws its own globe beside the title. Home, the surface holds while the panel's
-  content fades on it, gathers into the ball, and the ball flies home still moving
-  (`ARRIVAL_SPEED`), reaching its socket at `DOCK`; then it runs on past it by up to
-  `OVERSHOOT_PX` along its way in, squashes (`SQUASH`), springs back a touch short and wobbles
-  round again (`settle`), ending exactly in place.
-- **The real things are swapped in under it.** While the layer flies, `.app[data-morph]` hides
-  the panel's surface and content; the panel is laid out and focused throughout, so typing works
-  from the first frame. On landing the layer is removed in the same step the real surface shows
-  (`flushSync`), its content fades in, and the layer's ball stays a moment over the panel's own
-  globe. Going home, the leaving panel (a lingering one) stays put as `fixed` while its column
-  closes around it.
-- **Interruptions turn it round.** The page's state changes at once, as always; only the layer
-  is in the air. Closed again before it lands, or opened again on the way home: the same
-  animations are reversed from where they are (`back`, `open`). A session taking the panel
-  mid-flight cancels the layer there and then. A new flight clears any layer left (its ball
-  stopped), and a timer lands one whose frames stopped coming, so nothing can be left over the
-  page.
-- **Reduced motion.** The panel opens immediately and the rings dim in place. A page without the globe button opens the panel directly.
+## Docked chat
+
+Session chats unfold from the right edge in 320 ms. Its curved leading edge widens as the surface glides into the dock. Closing draws it back in 220 ms. The session portrait stays in place. Selecting another conversation in the open dock fades its contents in over 120 ms.
+
+CSS transitions on translation, opacity and a rounded inset reverse from the current frame. Text retains its final dimensions and the board reserves the dock width once. The chat stays mounted and inert for its exit. Reduce Motion makes either action immediate.
+
+The canvas agent opens from its globe. The ball leaves its rings, flies to the dock, and expands into the chat over 460 ms. Closing gathers the chat and brings the ball back to its rings over 380 ms. The flying planet and the chat globe share the corner planet’s rotation. Toggling mid-flight reverses the movement. Reduce Motion switches directly between the two states.
 
 ## Opening a window from a control
 
@@ -276,17 +240,7 @@ visible rows and a scroll buffer build the full row contents.
 
 The subscription limits popover uses the same reveal at the bottom of the rail. Its surface gathers toward the ring that opened it on close. Reduced motion opens and closes it immediately.
 
-For a longer trip, use one recognizable mark at both ends. A log entry lends its portrait to the
-chat header along a shallow arc, then the panel opens outward from the mark. The return is shorter
-(275 ms versus 395 ms). It restores the selected entry's scroll position and focus before the
-portrait lands. Selecting another chat from a card, sidebar row or log entry sends its portrait into the existing panel. Closing returns it to the source. A log entry also restores the log’s scroll position and keyboard focus.
-
-Keep the travel and surface reveal independent. Measure both ends once, give the compositor
-transform, opacity and rounded inset frames, and leave the content at reading size. The real chat
-can receive input during the trip. A reversal reuses the flying layer. Resizing or requesting
-reduced motion settles it immediately. The board gives up its column when the surface lands.
-Use this for another transition when the destination has a visible place for the source mark,
-such as a thumbnail opening its image viewer.
+A selected log entry opens the right-hand chat dock. Closing restores the log's scroll position and keyboard focus to the entry.
 
 ## Adding motion
 

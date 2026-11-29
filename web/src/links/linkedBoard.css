@@ -1,0 +1,44 @@
+.linked-summary { cursor:pointer }
+.linked-summary .card-head > span { min-width:0 }
+.linked-mark { position:relative; display:block; flex:none; width:40px; height:40px; color:var(--foreground) }
+.linked-mark-connections { position:absolute; right:1px; bottom:1px; width:17px; height:17px; color:var(--muted); opacity:.8 }
+.linked-kind { display:block; color:var(--muted); font:10px/14px var(--font-mono) }
+.linked-status { display:flex; align-items:center; gap:6px; margin-top:8px; font-size:12px }
+.linked-status.is-needs { color:var(--needs-ink) }
+.linked-status.is-done { color:var(--done-ink) }
+.linked-status.is-live svg { color:var(--live) }
+.linked-open { margin-left:auto }
+.linked-view { position:absolute; inset:0; z-index:4; display:flex; flex-direction:column; color:var(--foreground);
+  background:radial-gradient(circle,var(--grid-dot) 1px,transparent 1.3px) 0 0 / 20px 20px,var(--background) }
+.board-navigation[data-sessions-visible="true"] + .canvas-area:not(:has(> :is(.explorer, .pv-left))) .linked-view { inset-inline-start:var(--sessions-width) }
+.linked-scroll { overflow:auto; min-height:0; flex:1; padding:14px 20px 80px; overscroll-behavior:contain }
+.linked-nav { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 14px }
+.linked-nav button,.linked-zone .zone-label button { border:0; border-radius:5px; background:transparent; cursor:pointer }
+.linked-nav button { padding:5px 8px; color:var(--muted) }
+.linked-nav button:hover,.linked-zone .zone-label button:hover { background:var(--row-hover); color:var(--foreground) }
+.linked-zone-space { position:relative; overflow:clip; overflow-clip-margin:4px }
+.zone.linked-zone { width:max-content; transform-origin:top left }
+.linked-zone > .zone-label { cursor:default }
+.linked-zone .linked-mark { width:18px; height:18px }
+.linked-zone .linked-mark-connections { width:8px; height:8px; right:0; bottom:0 }
+.linked-zone .linked-title { color:inherit; font:inherit; text-align:left; padding:0 }
+.linked-title svg { width:11px; height:11px; vertical-align:middle; color:var(--muted) }
+.linked-zone form { display:flex; gap:4px; flex:1; min-width:0; align-items:center }
+.linked-zone form button { color:inherit; font:inherit }
+.linked-result { max-width:48ch; margin:0 0 12px; overflow-wrap:anywhere; user-select:text; color:var(--muted); font-size:12px }
+.linked-graph { position:relative }
+.app:has(.linked-view) .board-view-tools { visibility:hidden }
+.linked-absent { display:grid; gap:8px; text-align:left; overflow-wrap:anywhere }
+.linked-absent :is(span,p) { color:var(--muted) }
+.linked-tracks { position:absolute; inset:0; width:100%; height:100%; overflow:visible; z-index:2; pointer-events:none }
+.linked-tracks g { color:var(--muted) }
+.linked-tracks g[data-state=done] { color:var(--done-ink) }
+.linked-tracks g[data-state=interrupted] { color:var(--interrupt-ink) }
+.linked-tracks g[data-trace=on] { color:var(--highlight) }
+.linked-tracks g[data-trace=off] { opacity:.3 }
+.linked-tracks path { fill:none; stroke-linejoin:round; stroke-linecap:round }
+.linked-tracks .track-base { stroke:var(--surface); stroke-width:3.5 }
+.linked-tracks .track-line { stroke:currentColor; stroke-width:1.5 }
+.linked-tracks .track-arrow { fill:currentColor }
+.linked-tracks circle { fill:var(--surface); stroke:currentColor; stroke-width:1.5 }
+.linked-error { position:absolute; z-index:10; left:16px; bottom:16px; padding:8px 12px; background:var(--panel); color:var(--foreground); border-radius:8px }

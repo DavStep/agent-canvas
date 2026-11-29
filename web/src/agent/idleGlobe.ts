@@ -312,7 +312,9 @@ const crispBall = (level: number): number => Math.min(LEVELS, CRISP_BALL_MIN + M
 const CRISP_BANDS: readonly RingBand[] = [SMALL_RING_BANDS[0]!];
 /** A ring cell's brightness in a crisp mark: nothing where the band only grazes the cell. */
 const crispRing = (cell: RingCell, value: number): number => (cell.cover >= 0.4 ? Math.max(value, CRISP_RING_MIN / LEVELS) : 0);
-export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'idle' as IdleGlobeKind, angle: firstAngle = START_ANGLE, ring = false, crisp = false } = {}): IdleGlobeHandle {
+// Other views of the canvas agent sample its current pose, including while only its rings are drawn.
+const poses = new WeakMap<HTMLCanvasElement, { angle: number; gain: number; ringTurn: number }>();
+export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'idle' as IdleGlobeKind, angle: firstAngle = START_ANGLE, ring = false, crisp = false, follow = null as HTMLCanvasElement | null } = {}): IdleGlobeHandle {
   let ctx: CanvasRenderingContext2D | null = null;
   try { ctx = canvas.getContext('2d'); } catch { ctx = null; }
   const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -343,6 +345,9 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
   let ringTurn = 0;
   let ball = true;
 
+  const pose = { angle, gain: 1, ringTurn };
+  poses.set(canvas, pose);
+
   const readStyle = () => {
     const css = getComputedStyle(canvas);
     ink = css.color || ink;
@@ -362,11 +367,15 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     const pace = crisp ? ratio * 0.75 : ratio;
     const grid = ring ? ringGrid(device, pace) : { ...globeCells(device, pace), planet: device };
     const { cells, pitch, dot, offset } = grid;
-    const gain = 1 + energy * (0.1 + 0.12 * Math.sin(breath * TAU));
+    const source = follow && poses.get(follow);
+    pose.angle = source?.angle ?? angle;
+    pose.gain = source?.gain ?? (1 + energy * (0.1 + 0.12 * Math.sin(breath * TAU)));
+    pose.ringTurn = source?.ringTurn ?? ringTurn;
     const ringGain = 1 + 0.7 * shown;
     const half = grid.planet / 2;
     const planetCells = grid.planet / pitch;
-    const bands = ring ? (crisp ? CRISP_BANDS : bandsFor(planetCells)) : null;
+    // The flying ball leaves the rings in place but keeps the same surface lighting at the handoff.
+    const bands = ring || source ? (crisp ? CRISP_BANDS : bandsFor(planetCells)) : null;
     // Where the rings cross which cell only changes with the canvas's size; how bright, with time.
     if (ring && !ringMap) {
       const map = ringCells(grid, device, bands!);
@@ -391,14 +400,14 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     const ringOf = (key: number, row: number, col: number) => {
       const cell = ringMap?.map.get(key);
       if (!cell) return null;
-      const value = ringValue(cell, ringTurn, lattice(col, row, 7), ringGain, !crisp);
+      const value = ringValue(cell, pose.ringTurn, lattice(col, row, 7), ringGain, !crisp);
       return { cell, value: crisp ? crispRing(cell, value) : value };
     };
     for (let row = lo; ball && row <= hi; row++) {
       const cy = device / 2 - (offset + (row + 0.5) * pitch);
       for (let col = lo; col <= hi; col++) {
         const cx = offset + (col + 0.5) * pitch - device / 2;
-        const { level, size, ring: isRing } = pointLevel(cx / half, cy / half, angle, gain, crisp ? 0 : BAYER[(row & 3) * 4 + (col & 3)]!, ringOf(row * cells + col, row, col), planetCells >= 20, bands);
+        const { level, size, ring: isRing } = pointLevel(cx / half, cy / half, pose.angle, pose.gain, crisp ? 0 : BAYER[(row & 3) * 4 + (col & 3)]!, ringOf(row * cells + col, row, col), planetCells >= 20, bands);
         // size > 0: on the ball (off it, pointLevel draws nothing).
         const shown = crisp && !isRing && size > 0 ? crispBall(level) : level;
         if (shown > 0) put(row, col, shown, crisp && isRing ? 1 : size, isRing);
@@ -408,7 +417,7 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     if (ringMap) {
       for (const { row, col, cell, seed } of ringMap.list) {
         if (ball && row >= lo && row <= hi && col >= lo && col <= hi) continue;
-        const value = ringValue(cell, ringTurn, seed, ringGain, !crisp);
+        const value = ringValue(cell, pose.ringTurn, seed, ringGain, !crisp);
         const level = Math.min(LEVELS, Math.round((crisp ? crispRing(cell, value) : value) * LEVELS + (crisp ? 0 : BAYER[(row & 3) * 4 + (col & 3)]! * 0.5)));
         if (level > 0) put(row, col, level, crisp ? 1 : RING_DOT, true);
       }
@@ -486,9 +495,10 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     setBall(on) {
       if (on === ball) return;
       ball = on;
-      if (!running && !paused) draw();
+      if (!paused) draw();
     },
     dispose() {
+      poses.delete(canvas);
       running = false;
       cancelAnimationFrame(frame);
       staleWatch?.disconnect();

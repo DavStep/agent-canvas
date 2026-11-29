@@ -51,8 +51,10 @@ export function capChatItem(item: ChatItem): ChatItem {
 
 export function applyUpdate(state: ChatState, u: ChatUpdate): ChatState {
   switch (u.op) {
-    case 'reset':
-      return u.state.items.some((i) => capChatItem(i) !== i) ? { ...u.state, items: u.state.items.map(capChatItem) } : u.state;
+    case 'reset': {
+      const items = u.state.items.map(capChatItem);
+      return items.some((item, i) => item !== u.state.items[i]) ? { ...u.state, items } : u.state;
+    }
     case 'upsert': {
       const at = state.items.findIndex((i) => i.id === u.item.id);
       const item = capChatItem(ownCount(state.items[at], u.item));
@@ -72,4 +74,33 @@ export function applyUpdate(state: ChatState, u: ChatUpdate): ChatState {
       // The patch's type has no items, but it crosses IPC: never let one through.
       return { ...state, ...u.patch, items: state.items };
   }
+}
+
+/** Apply before notifying subscribers so a multi-megabyte provider result crosses IPC only
+    as the retained tail. Ordinary streaming deltas stay small and incremental. */
+export function applyEngineUpdate(chat: { state: ChatState; emit: ((u: ChatUpdate) => void) | null }, u: ChatUpdate): void {
+  chat.state = applyUpdate(chat.state, u);
+  if (!chat.emit) return;
+  switch (u.op) {
+    case 'reset':
+      chat.emit({ ...u, state: chat.state });
+      return;
+    case 'older':
+      chat.emit({ ...u, items: chat.state.items.slice(0, u.items.length) });
+      return;
+    case 'upsert':
+      if (u.item.kind === 'tool' && (u.item.output?.length ?? 0) > MAX_OUTPUT) {
+        const item = chat.state.items.find(i => i.id === u.item.id)!;
+        chat.emit({ op: 'upsert', item });
+        return;
+      }
+      break;
+    case 'append':
+      if (u.field === 'output' && u.chunk.length > MAX_OUTPUT) {
+        const item = chat.state.items.find(i => i.id === u.id);
+        if (item) chat.emit({ op: 'upsert', item });
+        return;
+      }
+  }
+  chat.emit(u);
 }

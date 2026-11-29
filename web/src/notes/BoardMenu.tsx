@@ -13,7 +13,7 @@ import { toBoard } from '../board/geometry.ts';
 import { clampMenu } from '../components/ZoneMenu.tsx';
 
 /** What on the canvas has a menu of its own, or is not the empty desk. */
-const NOT_EMPTY = '.card, .zone, [data-item-id], .board-preview, .board-tile, button, a, input, textarea, select, [contenteditable], .menu, dialog, .undo-toast, .agent-button, .orb';
+const NOT_EMPTY = '.linked-view, .card, .zone, [data-item-id], .board-preview, .board-tile, button, a, input, textarea, select, [contenteditable], .menu, dialog, .undo-toast, .agent-button, .orb';
 const NEW_ZONE_NAME = 'New zone';
 
 export interface BoardMenuProps {

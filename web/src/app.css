@@ -7,15 +7,11 @@
    narrows to make room; the panel's width comes from --panel-w, kept between 380 px and what
    leaves the canvas 320 px (with its 8 px gutters). While the chat is full screen the canvas
    stays laid out underneath, unseen and inert. The minimum width is the window's own. */
-/* The panel's column is always there, as wide as the panel is open (--panel-open, 0 to 1: a
-   number motion.css can ease, so the canvas narrows and widens with it). The panel itself keeps
-   its full width throughout (chat.css) and is clipped by the page while its column is narrower,
-   which is what slides it in from the edge; clip, not hidden, so nothing focused in it can ever
-   scroll the page sideways. */
+/* The board reserves the dock width in one step. The chat paints its entrance at its final size. */
 .app {
   background: var(--shell-surface);
   display: grid; grid-template-rows: minmax(0, 1fr);
-  grid-template-columns: minmax(0, 1fr) calc(var(--panel-open) * (clamp(380px, var(--panel-w), 100% - 396px) + 8px));
+  grid-template-columns: minmax(0, 1fr) calc(var(--panel-open) * (clamp(380px, var(--panel-w), 100% - var(--panel-spare)) + 8px));
   /* No floor of its own: the window's minimum is in screen points, and a page zoomed in (⌘+) has
      fewer CSS pixels than that, so a fixed min-width here pushed the right side out of the window. */
   height: 100%; min-width: 0; overflow-x: clip;
@@ -29,60 +25,12 @@
 /* ---------- board status and navigation ---------- */
 .counts { display: flex; align-items: center; gap: 8px; height: 16px; font-size: 12px; line-height: 16px; color: var(--muted); white-space: nowrap; }
 .counts .sep { color: var(--chart-quiet); }
-/* What waits on the owner, beside the counts: a chip that opens the list (NeedsYou.tsx). Amber
-   with a dot when anything needs them, green with a tick when all of it is finished work, and a
-   quiet "✓ all clear" with no dot when nothing waits; purple with an eye when, with nothing
-   needing them, a turn made something to look at. */
-.needs-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 7px 0 8px; border: 1px solid transparent; border-radius: 999px;
-  background: transparent; color: var(--muted); font: 500 12px/16px var(--font-sans); white-space: nowrap; -webkit-app-region: no-drag; anchor-name: --needs-chip; }
-button.needs-chip, .update-app {
+.update-app {
   height: 26px; padding: 0 9px; gap: 6px; border: 1px solid var(--border); border-radius: var(--radius-control);
   background: var(--panel); color: var(--foreground); cursor: pointer;
 }
-button.needs-chip:hover, button.needs-chip[aria-expanded="true"], button.needs-chip:has(+ .needs-menu:popover-open),
 .update-app:hover:enabled, .update-app:has(+ .up-pop:popover-open) { background: var(--row-hover); border-color: var(--control-border); }
-.needs-chip.is-done { color: var(--done-ink); }
-.needs-chip.is-look { color: var(--look-ink); }
-.needs-chip:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.needs-chip.is-clear { padding-left: 2px; font-weight: 400; }
-.needs-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--orb-warning); }
-.needs-tick { flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.needs-chip.is-done .needs-tick, .needs-done-line .needs-tick { color: var(--live); }
 .needs-caret { flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
-/* The list it opens, under the chip: one row per waiting session, its creature, its name, why it
-   waits and for how long; requests first, finished work behind the "✓ N done" line. */
-.needs-menu { position: fixed; position-anchor: --needs-chip; inset: auto; top: min(anchor(top), calc(100vh - min(70vh, 560px) - 8px)); left: min(calc(anchor(--board-navigation right) + 6px), calc(100vw - min(360px, 100vw - 24px) - 8px)); margin: 0;
-  width: 360px; max-width: calc(100vw - 24px); max-height: min(70vh, 560px); overflow: auto; padding: 6px;
-  background: var(--panel); color: var(--foreground); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--card-shadow); -webkit-app-region: no-drag; }
-.needs-menu h2 { margin: 0; padding: 6px 8px 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
-.needs-menu ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.needs-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: inherit; text-align: left; }
-.needs-row:hover { background: var(--needs-fill); }
-.needs-row.is-done:hover { background: var(--done-fill); }
-.needs-row.is-look:hover { background: color-mix(in oklch, var(--status-look) 9%, var(--panel)); }
-.needs-row.is-interrupted:hover { background: var(--interrupt-fill); }
-.needs-row:focus-visible, .needs-done-line:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.needs-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px;
-  color: var(--orb-warning); background: color-mix(in oklch, var(--orb-warning) 8%, var(--panel)); }
-.needs-row.is-done .needs-icon { color: var(--live); background: color-mix(in oklch, var(--live) 8%, var(--panel)); }
-.needs-row.is-look .needs-icon { color: var(--status-look); background: color-mix(in oklch, var(--status-look) 9%, var(--panel)); }
-.needs-row.is-interrupted .needs-icon { color: var(--interrupt-ink); background: color-mix(in oklch, var(--interrupt-ink) 8%, var(--panel)); }
-.needs-lines { flex: 1; display: grid; min-width: 0; gap: 2px; }
-.needs-lines strong, .needs-detail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.needs-lines strong { font: 550 12px/16px var(--font-sans); color: var(--foreground); }
-.needs-lines > span { display: flex; align-items: baseline; min-width: 0; gap: 7px; font: 400 11px/14px var(--font-sans); }
-.needs-lines b { flex: none; font-weight: 500; color: var(--needs-ink); }
-.needs-row.is-done .needs-lines b { color: var(--done-ink); }
-.needs-row.is-interrupted .needs-lines b { color: var(--interrupt-ink); }
-.needs-row.is-look .needs-lines b { color: var(--look-ink); }
-.needs-row.is-ready-continue .needs-lines b { color: var(--ready-ink); }
-.needs-detail, .needs-row small { color: var(--muted); }
-.needs-detail::before { content: '·'; margin-right: 7px; }
-.needs-row small { flex: none; font: 400 11px/16px var(--font-mono); }
-.needs-done-line { display: flex; align-items: center; gap: 6px; width: 100%; margin-top: 4px; padding: 8px; border: 0; border-top: 1px solid var(--border); border-radius: 0 0 8px 8px;
-  background: transparent; color: var(--done-ink); font: 500 12px/16px var(--font-sans); text-align: left; }
-.needs-done-line:hover { background: var(--row-hover); }
-.needs-done-line[aria-expanded="true"] .needs-caret { rotate: 180deg; }
 /* Addition: the reader is unreachable. A hollow dot, so it reads apart from the amber "need you". */
 .conn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--foreground); white-space: nowrap; }
 .conn i { width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--muted); }
@@ -346,7 +294,7 @@ button.needs-chip:hover, button.needs-chip[aria-expanded="true"], button.needs-c
 /* Done: finished, not opened yet. A green hairline and a check; opening the chat clears it. */
 .card.is-done { border-color: var(--done-edge); background: var(--done-fill); }
 .card.is-done:hover { border-color: var(--live); }
-.request-state.is-answered, .request-state.is-answered .card-icon, .needs-row.is-answered .needs-lines b { color: var(--answered-ink); }
+.request-state.is-answered, .request-state.is-answered .card-icon { color: var(--answered-ink); }
 .request-state.is-done { color: var(--done-ink); }
 .request-state.is-done .card-icon { color: var(--live); }
 /* To look at: purple hairline and state line; the activity line says what to look at. */
@@ -503,10 +451,6 @@ button.needs-chip:hover, button.needs-chip[aria-expanded="true"], button.needs-c
 .activity-log li button:hover { background: var(--row-hover); }
 .activity-log li button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .log-who { display: grid; place-items: center; width: 20px; height: 20px; }
-.log-mark { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; }
-.log-flight { position: fixed; inset: auto; padding: 0; margin: 0; border: 0; overflow: visible; background: transparent; pointer-events: none; }
-.log-flight > i { position: absolute; inset: 0; background: var(--panel); border: 1px solid var(--card-border); border-radius: 60% 48% 46% 58%; }
-.log-flight .log-mark { position: relative; }
 .log-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .log-text, .log-meta { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
 .log-meta { align-items: flex-end; }

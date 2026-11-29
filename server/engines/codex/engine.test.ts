@@ -734,6 +734,21 @@ describe('CodexEngine', () => {
       };
     };
 
+    it('releases a failed open and allows the same thread to be reopened', async () => {
+      const { fake, open, engine } = setup();
+      const list = fake.handlers['thread/turns/list']!;
+      const read = fake.handlers['thread/read']!;
+      fake.handlers['thread/turns/list'] = () => new RpcFailure(-32603, 'list failed');
+      fake.handlers['thread/read'] = (p, server) => p.includeTurns ? new RpcFailure(-32603, 'history unavailable') : read(p, server);
+      try {
+        await expect(open()).rejects.toThrow('history unavailable');
+        await expect(engine.setMode(T, 'auto')).rejects.toThrow('This Codex chat is not open');
+        fake.handlers['thread/turns/list'] = list;
+        fake.handlers['thread/read'] = read;
+        expect((await open()).items.length).toBeGreaterThan(0);
+      } finally { await engine.stop(); }
+    });
+
     it('the poll issues no turn-bearing read when nothing changed', async () => {
       const { fake, open } = setup((f) => f.lockedElsewhere.add(T), 5);
       await open();
