@@ -86,6 +86,13 @@ describe('capture into the store', () => {
     ], '/p');
     expect(files.map((f) => f.path)).toEqual(['src/a.ts', '/other/b.ts']);
     expect(files[1]!.unified).toBe('y\n');
+    // Each edit's file header is left out, so a second edit's does not read as changed lines.
+    const header = '--- a/src/a.ts\n+++ b/src/a.ts\n';
+    const twice = changedFiles([
+      { id: '1', at: 1, path: '/p/src/a.ts', unified: `${header}@@ -1 +1 @@\n-a\n+b\n`, added: 1, removed: 1 },
+      { id: '2', at: 2, path: '/p/src/a.ts', unified: `diff --git a/src/a.ts b/src/a.ts\n${header}@@ -9 +9 @@\n-x\n+y\n`, added: 1, removed: 1 },
+    ], '/p');
+    expect(twice[0]!.unified).toBe('@@ -1 +1 @@\n-a\n+b\n@@ -9 +9 @@\n-x\n+y\n');
   });
 });
 

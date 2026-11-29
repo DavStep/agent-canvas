@@ -157,6 +157,13 @@ function readIndex(text: string, sessionId: string): Index {
   };
 }
 
+/** An edit's diff from its first hunk on: the "--- a/x" and "+++ b/x" lines above it would read as
+    a removed and an added line once several edits to a file are put one after another. */
+function hunksOf(unified: string): string {
+  const at = unified.search(/^@@ /m);
+  return at <= 0 ? unified : unified.slice(at);
+}
+
 /** The edits as files: each file's hunks in the order they were made, its path as the owner reads it. */
 export function changedFiles(edits: readonly CapturedEdit[], cwd: string | null): ChangedFile[] {
   const byPath = new Map<string, ChangedFile>();
@@ -167,7 +174,8 @@ export function changedFiles(edits: readonly CapturedEdit[], cwd: string | null)
     file.added += e.added;
     file.removed += e.removed;
     file.edits += 1;
-    if (file.unified.length + e.unified.length <= MAX_FILE_DIFF) file.unified += e.unified.endsWith('\n') || e.unified === '' ? e.unified : `${e.unified}\n`;
+    const hunks = hunksOf(e.unified);
+    if (file.unified.length + hunks.length <= MAX_FILE_DIFF) file.unified += hunks.endsWith('\n') || hunks === '' ? hunks : `${hunks}\n`;
     else file.truncated = true;
     byPath.set(shown, file);
   }

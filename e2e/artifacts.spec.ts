@@ -254,6 +254,7 @@ test('artifacts: "To look at" opens the walkthrough, from the card and from the 
     expect(await stage.locator('.af-stage-frame img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(100);
     // It is put together from what the session saved; nothing claims to be the session's own summary.
     await expect(panel.getByTestId('artifact-walkthrough')).toContainText('it wrote no walkthrough of its own');
+    await page.waitForTimeout(700); // the panel has finished opening
     await page.screenshot({ path: `${SHOTS}/artifacts-look-from-card.png` });
     // Looking is looking: the card is no longer "To look at".
     await expect(preview).not.toHaveClass(/is-look/);
@@ -269,6 +270,7 @@ test('artifacts: "To look at" opens the walkthrough, from the card and from the 
     await expect(panel).toBeVisible();
     await expect(tab(page, 'Walkthrough')).toHaveAttribute('aria-selected', 'true');
     await expect(panel.getByTestId('artifact-gallery').locator('li')).toHaveCount(2);
+    await page.waitForTimeout(700); // the panel has finished opening
     await page.screenshot({ path: `${SHOTS}/artifacts-look-from-chat.png` });
     expect(errors).toEqual([]);
   } finally {
