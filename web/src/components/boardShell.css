@@ -27,7 +27,18 @@
 .sidebar-toggle { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0;
   border-radius: var(--radius-control); background: transparent; color: var(--muted); -webkit-app-region: no-drag; }
 .sidebar-toggle:hover { background: var(--row-hover); }
-.desktop .topbar .counts { margin-inline-start: clamp(8px, 9vw, 140px); }
+/* Window controls belong to the navigation surface. When Sessions folds, the
+   titlebar only needs room for the native lights, planet and sidebar toggle. */
+.app .topbar { padding-inline-start: 0; }
+.window-tools { position: relative; isolation: isolate; align-self: stretch; flex: none;
+  width: max-content; min-width: calc(var(--nav-width) + var(--sessions-width));
+  display: flex; align-items: center; gap: 8px; padding-inline: 12px; }
+.desktop .window-tools { padding-inline-start: var(--window-button-space, 88px); }
+.topbar[data-sessions-visible="false"] .window-tools { min-width: var(--nav-width); }
+.topbar[data-sessions-visible="false"] .window-tools::before { content: ''; position: absolute;
+  inset: 0 0 0 var(--nav-width); z-index: -1; pointer-events: none;
+  border-end-end-radius: 5px; background: var(--shell-surface); }
+.topbar .counts { margin-inline-start: 8px; }
 .navrail { flex: 0 0 var(--nav-width); display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 7px 0 10px;
   position: relative; z-index: 1; }
 .board-navigation { position: relative; z-index: 3; display: flex; flex: none; --corner: 5px; }
@@ -39,19 +50,21 @@
     radial-gradient(circle at 100% 100%, transparent calc(var(--corner) - .5px), #000 calc(var(--corner) + .5px)) top right / var(--corner) var(--corner) no-repeat,
     radial-gradient(circle at 100% 0%, transparent calc(var(--corner) - .5px), #000 calc(var(--corner) + .5px)) bottom right / var(--corner) var(--corner) no-repeat; }
 @media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
-  .board-navigation::before { background: var(--board-pane); backdrop-filter: var(--board-blur); }
+  .board-navigation::before, .topbar[data-sessions-visible="false"] .window-tools::before { background: var(--board-pane); backdrop-filter: var(--board-blur); }
 }
 .navrail::after { content: ''; position: absolute; pointer-events: none; inset: -4px 0 6px auto; width: 1px;
   border-radius: 1px; transform: scaleX(.5); transform-origin: right;
   background: linear-gradient(to bottom, rgb(176 176 176 / 7%), rgb(176 176 176 / 18%) 16px,
     rgb(176 176 176 / 18%) calc(100% - 16px), rgb(176 176 176 / 7%)); }
 .board-shell[data-sidebar="closed"] .navrail::after { display: none; }
-.navrail > button, .navrail .menu-wrap > button, .nav-accounts > button { position: relative; inset: auto; display: grid; place-items: center;
+.navrail > button, .navrail .menu-wrap > button, .nav-accounts > button { position: relative; inset: auto; display: grid; grid-template-columns: 1fr; place-content: center; place-items: center;
   width: 36px; height: 36px; margin: 0; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent;
   color: var(--muted); box-shadow: none; cursor: pointer; }
 .navrail > button:hover, .navrail .menu-wrap > button:hover, .nav-accounts > button:hover { background: var(--row-hover); color: var(--foreground); }
 .navrail .board-home, .navrail .is-open, .navrail .log-button[aria-expanded="true"] { background: var(--shell-selection); color: var(--foreground); }
 .navrail .card-icon, .sidebar-toggle .card-icon { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.45; stroke-linecap: round; stroke-linejoin: round; }
+.navrail .jump { gap: 0; }
+.navrail .board-more circle { fill: currentColor; stroke: none; }
 .navrail .jump :is(span,kbd), .navrail .avatar > svg { display: none; }
 .navrail .zones-menu { inset: 0 auto auto calc(100% + 5px); }
 .navrail hr { width: 22px; height: 1px; margin: 4px; border: 0; background: var(--shell-edge); }

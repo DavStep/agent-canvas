@@ -114,6 +114,41 @@ test('glass board opens live sessions and subscription windows from its navigati
   } finally { await closeApp(app); }
 });
 
+test('window controls and status follow the open and folded Sessions pane', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const toggle = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
+    const controls = page.locator('.window-tools');
+    const counts = page.locator('.topbar .counts');
+    const nav = page.locator('.board-navigation');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect((await controls.boundingBox())!.width).toBe((await nav.boundingBox())!.width);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    const end = await controls.evaluate(el => el.getBoundingClientRect().right);
+    expect((await counts.boundingBox())!.x - end).toBe(16);
+    expect(end).toBeLessThan(210);
+    for (const name of ['Search zones, sessions…', 'New session']) {
+      const button = nav.getByRole('button', { name, exact: true });
+      const box = (await button.boundingBox())!;
+      const icon = (await button.locator('svg').boundingBox())!;
+      expect(Math.abs((box.x + box.width / 2) - (icon.x + icon.width / 2))).toBeLessThan(1);
+      expect(Math.abs((box.y + box.height / 2) - (icon.y + icon.height / 2))).toBeLessThan(1);
+    }
+    await expect(nav.locator('.new-session')).toHaveCSS('box-shadow', 'none');
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(1.5));
+    await expect.poll(() => controls.evaluate(el => parseFloat(getComputedStyle(el).paddingLeft) * 1.5)).toBeCloseTo(88, 1);
+    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getWindowButtonPosition()?.y)).toBe(27);
+    await page.mouse.move(815, 360);
+    await settled(page);
+    await page.screenshot({ path: 'e2e/shots/board-toolbar-folded.png', clip: { x: 0, y: 0, width: 820, height: 365 }, scale: 'css' });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect((await controls.boundingBox())!.width).toBe((await nav.boundingBox())!.width);
+  } finally { await closeApp(app); }
+});
+
 test('activity log reopens a cleared Done and an approval request', async () => {
   const app = await launch();
   try {

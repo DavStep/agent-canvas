@@ -40,7 +40,7 @@ import { createNoteImages, type NoteImages } from './noteImages.ts';
 import { existsSync as fileExists, watchFile, unwatchFile } from 'node:fs';
 import { ChatHub } from './chats.ts';
 import { checkStart, folderKind } from './newSession.ts';
-import { BRIDGE_METHODS, CHANNELS, chatChannel, validate } from './ipc.ts';
+import { BRIDGE_METHODS, CHANNELS, WINDOW_ZOOM_CHANGED, chatChannel, validate } from './ipc.ts';
 import { childEnv, dataPaths, demoProfile, devPageUrl, findCodex, installedCodexPaths, loginShellFacts, resolveAppFile, type ShellFacts } from './paths.ts';
 import { checkPreviewUrl, PreviewController, previewPartition } from './preview.ts';
 import { previewSurfaces, restrictPreviewGuests } from './previewSurface.ts';
@@ -259,6 +259,12 @@ function createWindow(): BrowserWindow {
       webviewTag: false,
       spellcheck: false,
     },
+  });
+  w.webContents.ipc.on(WINDOW_ZOOM_CHANGED, () => {
+    if (process.platform !== 'darwin' || w.isDestroyed()) return;
+    // The titlebar is 44 CSS pixels high. macOS positions its 12-point buttons in window points.
+    const y = Math.max(0, Math.round(22 * w.webContents.getZoomFactor() - 6));
+    w.setWindowButtonPosition({ x: 16, y });
   });
   w.once('ready-to-show', () => reveal(w));
   w.webContents.setWindowOpenHandler(({ url }) => {

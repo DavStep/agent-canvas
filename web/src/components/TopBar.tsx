@@ -278,13 +278,25 @@ export function TopBar(props: TopBarProps) {
   // In compact layouts the sidebar opens over the canvas. Auto leaves it tucked away there.
   const [sidebar, setSidebar] = useState<'auto' | 'open' | 'closed'>('auto');
   const sidebarRef = useRef<HTMLElement>(null);
+  const [sessionsVisible, setSessionsVisible] = useState(true);
+  useLayoutEffect(() => {
+    const pane = sidebarRef.current;
+    if (!pane || typeof ResizeObserver === 'undefined') return;
+    const sync = () => setSessionsVisible(pane.offsetWidth > 0);
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(pane);
+    return () => observer.disconnect();
+  }, []);
   return (<>
-    <header className="topbar">
-      <Planet working={working > 0} />
-      <button className="sidebar-toggle" type="button" aria-label="Toggle Sessions sidebar" title="Toggle Sessions sidebar"
-        aria-controls="board-sessions" onClick={() => setSidebar(sidebarRef.current?.offsetWidth ? 'closed' : 'open')}>
-        <CardIcon name="sidebar" />
-      </button>
+    <header className="topbar" data-sessions-visible={sessionsVisible}>
+      <div className="window-tools">
+        <Planet working={working > 0} />
+        <button className="sidebar-toggle" type="button" aria-label="Toggle Sessions sidebar" title="Toggle Sessions sidebar"
+          aria-controls="board-sessions" aria-expanded={sessionsVisible} onClick={() => setSidebar(sidebarRef.current?.offsetWidth ? 'closed' : 'open')}>
+          <CardIcon name="sidebar" />
+        </button>
+      </div>
       {total !== null && (
         <div className="counts">
           <span>{total} {total === 1 ? 'session' : 'sessions'}</span>
@@ -332,7 +344,7 @@ export function TopBar(props: TopBarProps) {
           />
           {props.activityLog}
           <hr aria-hidden="true" />
-          <button className="tool new-session" type="button" onClick={props.onNewSession} aria-keyshortcuts="Meta+N" title="New session (⌘N)">
+          <button className="new-session" type="button" onClick={props.onNewSession} aria-keyshortcuts="Meta+N" title="New session (⌘N)">
             <svg className="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
             <span className="sr-only">New session</span>
           </button>

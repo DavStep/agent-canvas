@@ -14,6 +14,20 @@ import type { NeuralStatus } from '../shared/neuralVoices.ts';
 const { contextBridge, ipcRenderer } = electron;
 const { CHANNELS, chatChannel } = ipc;
 
+// Native window controls keep their physical width when the renderer zooms.
+if (process.platform === 'darwin') {
+  let lastZoom = 0;
+  const syncWindowChrome = () => {
+    const zoom = electron.webFrame.getZoomFactor();
+    if (zoom === lastZoom || !document.documentElement) return;
+    lastZoom = zoom;
+    document.documentElement.style.setProperty('--window-button-space', `${88 / zoom}px`);
+    ipcRenderer.send(ipc.WINDOW_ZOOM_CHANGED);
+  };
+  window.addEventListener('DOMContentLoaded', syncWindowChrome, { once: true });
+  window.addEventListener('resize', syncWindowChrome);
+}
+
 /** Listens to a pushed channel; the page gets the payload only, never the IPC event. */
 function listen<T>(channel: string, cb: (payload: T) => void): () => void {
   const handler = (_event: Electron.IpcRendererEvent, payload: T) => cb(payload);
