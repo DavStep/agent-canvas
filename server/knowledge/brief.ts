@@ -34,7 +34,7 @@ function writeBack(role: BriefRole, store: KnowledgeStoreInfo, briefId: string):
     '',
     'What to do and why, in a few sentences.',
     '```',
-    `Never put secrets (keys, tokens, passwords), personal details or ${store.kind === 'repo' ? 'machine-local absolute paths' : 'credentials'} in an entry: the app refuses such a file. Leave existing entries alone unless one is wrong. Skip this when there is nothing worth keeping.`,
+    `Never put secrets (keys, tokens, passwords), personal details or ${store.kind === 'repo' ? 'machine-local absolute paths' : 'credentials'} in an entry: the app refuses such a file. Leave existing entries alone unless one is wrong. If you cannot write in that folder (a sandbox), end your final answer with the lesson under the heading "Lesson for the knowledge base" instead, and the orchestrator saves it. Skip this when there is nothing worth keeping.`,
   ].join('\n');
 }
 
@@ -56,7 +56,8 @@ export function renderBlock({ picks, store, role, briefId, reviewed }: BlockInpu
   for (const p of picks) {
     const e = p.entry;
     const head = `${used.length + 1}. ${e.title} [${label(e, p.pinned, reviewed(e.id))}]${e.tags.length > 0 ? ` (tags: ${e.tags.join(', ')})` : ''}`;
-    const body = cut(e.body.replace(/\n{3,}/g, '\n\n'), MAX_ENTRY_CHARS).split('\n').map((l) => (l.trim() === '' ? '' : `   ${l}`)).join('\n');
+    // Indented, and with no code fence of its own, an entry's words cannot pass for the brief's own text.
+    const body = cut(e.body.replace(/\n{3,}/g, '\n\n').replace(/```/g, "'''"), MAX_ENTRY_CHARS).split('\n').map((l) => (l.trim() === '' ? '' : `   ${l}`)).join('\n');
     const full = `${head}\n${body}`;
     if (full.length <= budget) {
       lines.push(full);

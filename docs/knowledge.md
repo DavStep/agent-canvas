@@ -49,7 +49,7 @@ Limits: title 120 characters, up to 8 tags, body 4000 characters, at most 5 pinn
   before it is written and the owner reviews it afterwards.
 - **Workers (Claude, Codex, ACP)**: the file convention above. Every worker brief ends with a
   "Knowledge write-back" paragraph that names the store's folder and gives the front matter with
-  `source: brief:<id>`; the app maps that brief id to the worker's chat.
+  `source: brief:<id>`; the app maps that brief id to the worker's chat. A worker that cannot write there (a sandboxed Codex worker in a worktree) ends its answer with "Lesson for the knowledge base", and the orchestrator saves it with `save_knowledge`.
 - **Code** (later parts, such as reusable workflows): `server/knowledge/hook.ts`.
   `withKnowledge(hook, folder, text, role)` appends the knowledge block to a brief and returns
   `{ text, briefId, attach(sessionId) }`; `hook.store.save(folder, null, { title, body, tags,
