@@ -6,7 +6,7 @@
 // continents travel across a ball while every square stays on whole device pixels, crisp at any
 // size: the button's 64 px globe has about 32 pixels across, the Needs-you strip's 28 px about 14.
 //
-// One 2D canvas, about 30 frames a second, and only while it can be seen: it stops when the window
+// One 2D canvas, 12 frames a second at rest, up to 30 at work, and only while it can be seen: it stops when the window
 // is hidden, when it is scrolled or clipped out of view, while the reader is unreachable
 // (`.app.is-stale`), and while a call's letter globe covers it. With reduced motion it draws one
 // still frame. Its ink is `--orb-ink` and its pace `--t-globe-turn` / `--t-globe-working`
@@ -288,7 +288,8 @@ export interface IdleGlobeHandle {
   dispose(): void;
 }
 
-const FPS = 30;
+const IDLE_FPS = 12;
+const ACTIVE_FPS = 30;
 const ENERGY_MS = 420;
 const BREATH_SECONDS = 2.4;
 /** Where it starts: a coast in view rather than open sea. */
@@ -325,6 +326,7 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
   let running = false;
   let frame = 0;
   let last = 0;
+  let wake: ReturnType<typeof setTimeout> | undefined;
   let drawnAt = -Infinity;
   let ink = '#f1f1f1';
   let ringInk = ink;
@@ -420,8 +422,10 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
   const tick = (now: number) => {
     frame = 0;
     if (!running) return;
-    frame = requestAnimationFrame(tick);
-    const dt = Math.min(0.1, (now - (last || now)) / 1000);
+    const fps = kind === 'working' || level > 0 || shown > 0.01 ? ACTIVE_FPS : IDLE_FPS;
+    if (!frameDue(now, drawnAt, fps)) { frame = requestAnimationFrame(tick); return; }
+    drawnAt = now;
+    const dt = Math.min(0.15, (now - (last || now)) / 1000);
     last = now;
     energy += ((kind === 'working' ? 1 : 0) - energy) * Math.min(1, (dt * 1000) / ENERGY_MS);
     const spin = dt * (idleRate + (workRate - idleRate) * energy);
@@ -429,14 +433,16 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     ringTurn += spin;
     breath = (breath + dt / BREATH_SECONDS) % 1;
     shown += (level - shown) * Math.min(1, dt / 0.25);
-    if (frameDue(now, drawnAt, FPS)) { drawnAt = now; draw(); }
+    draw();
+    // Let the renderer sleep between paints, including on 120 Hz screens.
+    wake = setTimeout(() => { frame = requestAnimationFrame(tick); }, 1000 / fps - 5);
   };
 
   const sync = () => {
-    const live = visible && !paused && !stale && canvas.isConnected && !still?.matches
+    const live = visible && !paused && !stale && document.hasFocus() && canvas.isConnected && !still?.matches
       && (typeof document === 'undefined' || document.visibilityState !== 'hidden');
     if (live && !running) { running = true; last = 0; frame = requestAnimationFrame(tick); }
-    if (!live && running) { running = false; cancelAnimationFrame(frame); frame = 0; }
+    if (!live && running) { running = false; clearTimeout(wake); cancelAnimationFrame(frame); frame = 0; }
     if (!live && !paused) draw();
   };
 
@@ -452,6 +458,8 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     ? new IntersectionObserver((entries) => { visible = entries.at(-1)?.isIntersecting ?? true; sync(); })
     : null;
   seen?.observe(canvas);
+  window.addEventListener('focus', sync);
+  window.addEventListener('blur', sync);
   document.addEventListener('visibilitychange', sync);
   still?.addEventListener?.('change', sync);
 
@@ -486,6 +494,9 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
       staleWatch?.disconnect();
       sizer?.disconnect();
       seen?.disconnect();
+      clearTimeout(wake);
+      window.removeEventListener('focus', sync);
+      window.removeEventListener('blur', sync);
       document.removeEventListener('visibilitychange', sync);
       still?.removeEventListener?.('change', sync);
     },

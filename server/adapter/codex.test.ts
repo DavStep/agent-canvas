@@ -48,6 +48,20 @@ afterEach(() => {
 });
 
 describe('CodexReader', () => {
+  it('refreshes a projected conversation as soon as its history advances independently of the state index', async () => {
+    const home = make([{ id: 'run', updatedAt: NOW }], [{ threadId: 'run', status: 'inProgress', startedAt: NOW / 1000 }]);
+    const history = new DatabaseSync(path.join(home, 'thread_history_1.sqlite'));
+    try {
+      history.exec(`CREATE TABLE thread_history_projection_state (thread_id TEXT PRIMARY KEY, next_rollout_ordinal INTEGER, next_rollout_byte_offset INTEGER);
+        INSERT INTO thread_history_projection_state VALUES ('run', 1, 40)`);
+      const reader = new CodexReader(home);
+      expect((await reader.read(NOW))[0]?.state).toBe('working');
+      history.exec(`UPDATE thread_turns SET status = 'completed';
+        UPDATE thread_history_projection_state SET next_rollout_byte_offset = 80`);
+      expect((await reader.read(NOW + 1))[0]?.state).toBe('idle');
+    } finally { history.close(); }
+  });
+
   it('lists the 40 most recent unarchived user threads', async () => {
     const rows: Row[] = Array.from({ length: 45 }, (_, n) => ({ id: `t${String(n).padStart(2, '0')}`, updatedAt: NOW - n * MIN }));
     rows.push({ id: 'subagent', updatedAt: NOW, threadSource: 'subagent' }, { id: 'exec', updatedAt: NOW, source: 'exec' });

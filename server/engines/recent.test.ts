@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { recentClaude, shortName } from './recent.ts';
+import { RecentClaudeIndex, recentClaude, shortName } from './recent.ts';
 
 const id = (n: number) => `dddddddd-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const line = (r: Record<string, unknown>) => JSON.stringify(r);
@@ -40,6 +40,24 @@ describe('recentClaude', () => {
     expect(recent[0]).toMatchObject({ id: id(45), cwd: '/work/alpha', name: 'Task 45', lastActive: (1_790_000_000 + 45) * 1000 });
     expect(recent.map((r) => r.id)).toEqual(Array.from({ length: 40 }, (_, i) => id(45 - i)));
     expect(await recentClaude(dir, 3)).toHaveLength(3);
+  });
+
+  it('reuses a quiet index and follows edits, old sessions becoming recent, and deletions', async () => {
+    const dir = await projects();
+    const older = await transcript(dir, 'folder', 'old.jsonl', [prompt('Old')], 1);
+    await transcript(dir, 'folder', 'new.jsonl', [prompt('New')], 2);
+    const index = new RecentClaudeIndex(dir, 1);
+    try {
+      expect((await index.read(true))[0]?.id).toBe('new');
+      const stat = vi.spyOn(fs, 'stat');
+      await index.read(true);
+      expect(stat).not.toHaveBeenCalled();
+      await fs.appendFile(older, line({ type: 'custom-title', customTitle: 'Resumed' }) + '\n');
+      await vi.waitFor(async () => expect((await index.read(true))[0]?.name).toBe('Resumed'));
+      expect(stat.mock.calls.every(([file]) => file === older)).toBe(true);
+      await fs.unlink(older);
+      await vi.waitFor(async () => expect((await index.read(true))[0]?.id).toBe('new'));
+    } finally { index.close(); }
   });
 
   it('subagent transcripts excluded', async () => {

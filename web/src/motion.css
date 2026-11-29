@@ -68,6 +68,9 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
     border-image: var(--pane-stroke);
     box-shadow: var(--board-shadow);
   }
+  /* Keep offscreen zones measured for Fit, links and keyboard navigation. They
+     need neither a live backdrop nor typing frames until they approach the viewport. */
+  [data-glass-zones] .zone[data-offscreen]::after { backdrop-filter: none; }
   [data-glass-zones] .card {
     --card-light: transparent;
     box-shadow: var(--board-shadow);
@@ -168,13 +171,14 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .board > .card.is-leaving { position: absolute; z-index: 4; margin: 0; pointer-events: none; animation: card-out var(--t-exit) var(--ease-in) forwards; }
   .card.is-leaving::before, .card.is-leaving::after { animation: none; opacity: 0; }
   /* All cards of the same provider share the loop and the strip of poses used on hover. */
-  .cr[data-provider="codex"] { --portrait-loop: url('./creature/codex-idle.webp'); --portrait-gaze: url('./creature/codex-idle-gaze.webp'); }
-  .cr[data-provider="claude"] { --portrait-loop: url('./creature/claude-idle.webp'); --portrait-gaze: url('./creature/claude-idle-gaze.webp'); }
-  .cr[data-provider="orchestrator"] { --portrait-loop: url('./creature/orchestrator-idle.webp'); --portrait-gaze: url('./creature/orchestrator-idle-gaze.webp'); }
+  .cr[data-provider="codex"] { --portrait-gaze: url('./creature/codex-idle-gaze.webp'); }
+  .cr[data-provider="claude"] { --portrait-gaze: url('./creature/claude-idle-gaze.webp'); }
+  .cr[data-provider="orchestrator"] { --portrait-gaze: url('./creature/orchestrator-idle-gaze.webp'); }
   .cr[data-provider="codex"][data-state="working"] { --portrait-loop: url('./creature/codex-working.webp'); --portrait-gaze: url('./creature/codex-working-gaze.webp'); }
   .cr[data-provider="claude"][data-state="working"] { --portrait-loop: url('./creature/claude-working.webp'); --portrait-gaze: url('./creature/claude-working-gaze.webp'); }
   .cr[data-provider="orchestrator"][data-state="working"] { --portrait-loop: url('./creature/orchestrator-working.webp'); --portrait-gaze: url('./creature/orchestrator-working-gaze.webp'); }
-  .cr .cr-still { content: var(--portrait-loop); transition: visibility 0s var(--t-base); }
+  /* Resting portraits use their still image. A working session types while it can be seen. */
+  .cr .cr-still { content: var(--portrait-loop, normal); transition: visibility 0s var(--t-base); }
   .cr .cr-gaze { display: block; z-index: 1; overflow: hidden; visibility: hidden;
     transition: visibility 0s var(--t-base); }
   .cr .cr-gaze::before { content: ""; display: block; width: 1300%; height: 100%;
@@ -383,7 +387,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   /* While the layer flies, the button it left (or is coming home to) is unseen, and so is the
      panel it is turning into: laid out, focused, but only its place. On landing the panel's
      surface is simply there (the layer stood exactly on it) and its content fades in. */
-  /* The idle globe turns on its own canvas (agent/idleGlobe.ts: about 30 fps, a still frame with
+  /* The idle globe turns on its own canvas (agent/idleGlobe.ts: 12 fps at rest, up to 30 at work, a still frame with
      reduced motion, at --t-globe-turn a turn, --t-globe-working at work). Here only its hand-off
      to a call's letter globe: the call's globe fades in over it as the planet fades out, and when
      the call ends the call's globe lingers to fade out as the planet comes back. */
@@ -541,7 +545,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 .app.is-stale .card::before, .app.is-stale .card::after,
 .app.is-stale .up-hold-title i { animation: none; }
 /* The idle globe's canvas stops turning by itself while .app is .is-stale (idleGlobe.ts watches it). */
-.app.is-stale .cr .cr-still { content: normal; visibility: visible; }
+.zone[data-offscreen] .cr .cr-still, .app.is-stale .cr .cr-still { content: normal; visibility: visible; }
 .app.is-stale .cr :is(.cr-gaze, .cr-question) { display: none; }
 .app.is-stale .card.is-needs::before { opacity: 0.4; }
 .app.is-stale .t-tool .dot.working { animation: none; }

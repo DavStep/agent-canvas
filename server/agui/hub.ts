@@ -8,7 +8,7 @@ import type { ChatUpdate } from '../../shared/chat.ts';
 import { CUSTOM, type AguiEvent, type JsonPatchOperation, type UiAction, type UiAnswer } from '../../shared/agui/events.ts';
 import { applyPatch, EMPTY_UI_STATE, type UiState } from '../../shared/agui/uiState.ts';
 import type { Widget } from '../../shared/agui/widgets.ts';
-import { createChatTranslator, type ChatTranslator } from './chatToAgui.ts';
+import { createChatTranslator } from './chatToAgui.ts';
 
 /** How long a page request waits. */
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -29,7 +29,6 @@ export type AguiHub = ReturnType<typeof createAguiHub>;
 export function createAguiHub(opts: AguiHubOptions) {
   const now = opts.now ?? Date.now;
   let state: UiState = { ...EMPTY_UI_STATE, widgets: { ...(opts.widgets ?? {}) } };
-  const translators = new Map<string, ChatTranslator>();
   const waits = new Map<string, (r: UiAnswer) => void>();
   const listeners = new Set<(e: AguiEvent) => void>();
 
@@ -55,11 +54,10 @@ export function createAguiHub(opts: AguiHubOptions) {
     /** Events as they are sent (tests, the call log). */
     subscribe(l: (e: AguiEvent) => void): () => void { listeners.add(l); return () => listeners.delete(l); },
 
-    /** One update of the canvas agent's chat (`threadId`: its card id): the run events it makes. */
-    chat(threadId: string, u: ChatUpdate): void {
-      let t = translators.get(threadId);
-      if (!t) { t = createChatTranslator(threadId, { now }); translators.set(threadId, t); }
-      for (const e of t(u)) emit(e);
+    /** Owned by the open chat, so closing its last subscription releases even a partial run. */
+    chatStream(threadId: string): (update: ChatUpdate) => void {
+      const translate = createChatTranslator(threadId, { now, newId: randomUUID });
+      return update => { for (const event of translate(update)) emit(event); };
     },
 
     /** The page's report of what it shows: applied to the mirror. A bad patch is dropped; the

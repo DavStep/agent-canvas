@@ -81,7 +81,7 @@ function readThreads(db: DatabaseSync, active: string[]): Thread[] {
   const userThreads = columns.has('thread_source')
     ? "AND (thread_source IS NULL OR thread_source IN ('user', 'agent_created_thread'))"
     : '';
-  const fields = `id, cwd, rollout_path AS rolloutPath, ${projectRoot} AS projectRoot,
+  const fields = `threads.id AS id, cwd, rollout_path AS rolloutPath, ${projectRoot} AS projectRoot,
            substr(${name}, 1, ${MAX_TEXT}) AS name, substr(${preview}, 1, ${MAX_TEXT}) AS preview,
            ${created} AS createdAt, ${updated} AS updatedAt, git_branch AS branch, ${model} AS model, ${effort} AS effort`;
   const visible = `archived = 0 AND source IN ('cli', 'vscode') AND (has_user_event = 1 OR ${preview} <> '') ${userThreads}`;
@@ -105,7 +105,10 @@ function readThreads(db: DatabaseSync, active: string[]): Thread[] {
   const recent = db.prepare(latest).all(THREAD_LIMIT) as unknown as Thread[];
   const missing = active.filter(id => !recent.some(t => t.id === id));
   if (!missing.length) return recent;
-  const extra = db.prepare(`${select} AND id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(missing)) as unknown as Thread[];
+  // Drive the lookup from the short id list. SQLite otherwise favors scanning the
+  // archive's visibility index before testing membership.
+  const extra = db.prepare(`SELECT ${fields} FROM json_each(?) ids CROSS JOIN threads
+    WHERE threads.id = ids.value AND ${visible}`).all(JSON.stringify(missing)) as unknown as Thread[];
   return recent.concat(extra);
 }
 
@@ -275,6 +278,9 @@ function parseRecord(line: string): { type?: unknown; timestamp?: unknown; paylo
 export class CodexReader {
   private readonly rollouts = new Map<string, { mtime: number; history: History | null }>();
 
+  private historyIdentity = '';
+  private histories = new Map<string, { ordinal: number; offset: number; at: number; value: History | null }>();
+
   private activeIndex: { file: string; at: number; ids: string[] } | null = null;
 
   constructor(private readonly home: string) {}
@@ -290,6 +296,13 @@ export class CodexReader {
     const stateFile = databasePath(this.home, files, 'state');
     if (stateFile === null) return [];
     const historyFile = databasePath(this.home, files, 'thread_history');
+    const identity = historyFile && await fs.stat(historyFile, { bigint: true });
+    const key = identity ? `${historyFile}:${identity.dev}:${identity.ino}:${identity.birthtimeNs}` : '';
+    if (key !== this.historyIdentity) {
+      this.histories.clear();
+      this.activeIndex = null;
+      this.historyIdentity = key;
+    }
     const historyDb = historyFile === null ? null : new DatabaseSync(historyFile, { readOnly: true });
     try {
       // The history limit is for idle cards. A long-running turn may have started before
@@ -303,10 +316,27 @@ export class CodexReader {
       let threads: Thread[];
       try { threads = readThreads(stateDb, historyDb ? this.activeIndex?.ids ?? [] : []); }
       finally { stateDb.close(); }
+      // Newer Codex archives record how far each thread has been projected into SQLite.
+      // A write to one conversation should not reparse every other conversation's JSON.
+      const columns = historyDb?.prepare('PRAGMA table_info(thread_history_projection_state)').all().map(row => row.name);
+      const progress = ['thread_id', 'next_rollout_ordinal', 'next_rollout_byte_offset'].every(c => columns?.includes(c))
+        ? historyDb!.prepare('SELECT next_rollout_ordinal AS ordinal, next_rollout_byte_offset AS offset FROM thread_history_projection_state WHERE thread_id = ?') : null;
       const readHistory = historyDb === null ? () => null : historyReader(historyDb);
+      const retained = new Set(threads.map(t => t.id));
+      for (const id of this.histories.keys()) if (!retained.has(id)) this.histories.delete(id);
+      const history = (id: string): History | null => {
+        const mark = progress?.get(id);
+        if (!mark) { this.histories.delete(id); return readHistory(id); }
+        const ordinal = Number(mark.ordinal), offset = Number(mark.offset);
+        const cached = this.histories.get(id);
+        if (cached && cached.ordinal === ordinal && cached.offset === offset && now >= cached.at && now - cached.at < 30_000) return cached.value;
+        const value = readHistory(id);
+        this.histories.set(id, { ordinal, offset, at: now, value });
+        return value;
+      };
       const rolloutPaths = new Set(threads.map((thread) => thread.rolloutPath));
       for (const file of this.rollouts.keys()) if (!rolloutPaths.has(file)) this.rollouts.delete(file);
-      const views = await Promise.all(threads.map((thread) => this.toView(thread, readHistory(thread.id), now)));
+      const views = await Promise.all(threads.map((thread) => this.toView(thread, history(thread.id), now)));
       return views.filter((view, i) => i < THREAD_LIMIT || view.state === 'working' || view.state === 'needs_you');
     } finally {
       historyDb?.close();

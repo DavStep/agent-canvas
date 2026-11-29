@@ -181,7 +181,7 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
   };
   // Zones coming and going, and zones re-rendering (a card arriving), are measured before the
   // browser paints; any other growth or shrinking (fonts, text) is seen by the observer.
-  const zoneEls = useElementMap(measure);
+  const zoneEls = useElementMap(measure, true);
   useLayoutEffect(measure, [groups.map((g) => g.zone.id).join('\n')]);
   // Fonts arriving reflow every card at once; measure then too, not only when the observer reports.
   useEffect(() => {
