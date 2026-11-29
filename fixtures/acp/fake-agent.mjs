@@ -122,6 +122,11 @@ const handlers = {
     const { cwd } = params;
     const sessionId = `fake-${++n}`;
     sessions.set(sessionId, { cwd, history: [], cancel: null, mode: 'ask', model: 'fake-fast' });
+    if (process.env.FAKE_ACP_EARLY === '1') {
+      const chunk = { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Before registration' } };
+      update('unclaimed-session', chunk);
+      update(sessionId, chunk);
+    }
     return { sessionId, modes: modes('ask'), configOptions: config('fake-fast') };
   },
   'session/load': (params) => {

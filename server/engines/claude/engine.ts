@@ -14,7 +14,7 @@ import type {
   ApprovalAnswer, ChatItem, ChatState, ChatUpdate, ImageRef, ModelOption, ModeOption, Owner, Question,
 } from '../../../shared/chat.ts';
 import { findTranscript, readWindow } from '../../adapter/transcript.ts';
-import { applyUpdate } from '../chatLog.ts';
+import { applyEngineUpdate } from '../chatLog.ts';
 import type { ProjectProfile } from '../../agent/project.ts';
 import type { BusySession, Engine, StartOptions } from '../engine.ts';
 import { foreignSessionFile, OPENED_ELSEWHERE } from '../ownership.ts';
@@ -960,8 +960,7 @@ export class ClaudeEngine implements Engine {
 
   private apply(chat: Chat, u: ChatUpdate): void {
     if (u.op === 'meta' && u.patch.turn === 'running') this.interruptions.delete(chat.id);
-    chat.state = applyUpdate(chat.state, u);
-    chat.emit?.(u);
+    applyEngineUpdate(chat, u);
   }
 
   /** Changes fields of one item (optionally only while its status is `onlyFrom`). */

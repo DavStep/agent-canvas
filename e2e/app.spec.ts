@@ -18,6 +18,21 @@ const settled = (page: Page): Promise<void> => page.evaluate(async () => {
   await Promise.allSettled(finite.map((a) => a.finished));
 });
 
+/** Sample in the renderer from the click's first frame, including when the test runner is busy. */
+const widthsOnClick = (page: Page, selector: string) => page.evaluate(selector => new Promise<number>(resolve => {
+  document.addEventListener('click', () => {
+    const widths = new Set<number>();
+    const until = performance.now() + 650;
+    function measure(now: number) {
+      const element = document.querySelector(selector);
+      if (element) widths.add(Math.round(element.getBoundingClientRect().width));
+      if (now < until) requestAnimationFrame(measure);
+      else resolve(widths.size);
+    }
+    requestAnimationFrame(measure);
+  }, { capture: true, once: true });
+}), selector);
+
 /** Ends the app as a signal does: busy sessions are stopped at once rather than left to finish
     in the background, as ⌘Q would. */
 async function closeApp(app: ElectronApplication): Promise<void> {
@@ -31,17 +46,23 @@ async function closeApp(app: ElectronApplication): Promise<void> {
   try { await closed; } finally { clearTimeout(deadline); }
 }
 
-/** The sidebar’s "need you" list, opened from its chip; with `done`, its "✓ N done" rows shown too. */
-async function waitingList(page: Page, done = false) {
-  const menu = page.getByTestId('needs-menu');
-  if (!(await menu.evaluate((el) => el.matches(':popover-open')))) await page.getByTestId('needs-chip').click();
-  await expect(menu).toBeVisible();
-  const line = menu.locator('.needs-done-line');
-  if (done && (await line.count()) > 0 && (await line.getAttribute('aria-expanded')) === 'false') await line.click();
-  return menu;
+const sidebarRows = (page: Page, group: 'Needs you' | 'Done') => page.getByRole('complementary', { name: 'Session sidebar' })
+  .getByRole('region', { name: group, exact: true }).getByRole('button');
+
+async function clickCanvasBackground(page: Page) {
+  const canvas = page.locator('.workspace');
+  const position = await canvas.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    for (let y = box.height - 12; y > 0; y -= 24) {
+      for (let x = 12; x < box.width; x += 24) {
+        const hit = document.elementFromPoint(box.left + x, box.top + y);
+        if (hit === el) return { x, y };
+      }
+    }
+    throw new Error('No exposed canvas background');
+  });
+  await canvas.click({ position });
 }
-/** The chip's name says what waits: "1 needs you, 1 done: show what waits". */
-const chipSays = (page: Page) => page.getByTestId('needs-chip').getAttribute('aria-label');
 
 test('demo canvas renders', async () => {
   const app = await launch();
@@ -58,9 +79,6 @@ test('demo canvas renders', async () => {
 
     await expect(page.locator('.zone')).toHaveCount(4);
     await expect(page.locator('article.card')).toHaveCount(11);
-    // The mark is the agent's planet; the app's name is its label, not words beside it.
-    await expect(page.getByRole('img', { name: 'Agent canvas' })).toBeVisible();
-    await expect(page.locator('.navrail .brand')).toHaveText('');
     await expect(page).toHaveTitle(/Agent canvas$/);
     // The page runs sandboxed, with the bridge and nothing else from Node.
     expect(await page.evaluate(() => typeof (window as { require?: unknown }).require)).toBe('undefined');
@@ -96,7 +114,7 @@ test('glass board opens live sessions and subscription windows from its navigati
     await nav.locator('.nav-accounts').screenshot({ path: 'e2e/shots/navigation-accounts.png' });
     await sidebar.getByRole('button', { name: /Purchases unavailable in production/ }).click();
     await expect(page.locator('.is-panel .cs-heading h1')).toHaveText('Purchases unavailable in production');
-    await expect(page.locator('.log-flight')).toBeAttached();
+    await expect(page.locator('.log-flight')).toHaveCount(0);
     await expect(sidebar.locator('[aria-current="page"]')).toContainText('Purchases unavailable');
     await settled(page);
     const panel = page.locator('.app > .is-panel');
@@ -121,30 +139,32 @@ test('the sidebar holds board status while the canvas keeps its full height', as
     const page = await app.firstWindow();
     const toggle = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
     const rail = page.getByRole('navigation', { name: 'Canvas navigation' });
-    const planet = rail.getByRole('img', { name: 'Agent canvas' });
     const counts = page.locator('.board-sessions .counts');
     const drag = page.locator('.board-window-drag');
     const nav = page.locator('.board-navigation');
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(planet).toBeVisible();
     await expect(rail.getByRole('button', { name: 'Toggle Sessions sidebar' })).toBeVisible();
     await expect(counts).toBeInViewport({ ratio: 1 });
+    const clear = 'rgba(0, 0, 0, 0)';
+    await expect(toggle).not.toHaveCSS('background-color', clear);
     const working = counts.getByRole('button', { name: /running sessions/ });
     await working.click();
     const running = page.getByRole('complementary', { name: 'Running sessions' });
     await expect(running).toBeInViewport({ ratio: 1 });
+    await settled(page);
     expect((await running.boundingBox())!.x).toBe((await nav.boundingBox())!.width + 6);
     await page.keyboard.press('Escape');
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await page.mouse.move(815, 360);
+    await expect(toggle).toHaveCSS('background-color', clear);
     await expect(counts).toBeHidden();
     expect((await page.locator('.workspace').boundingBox())!.y).toBe(0);
     expect((await drag.boundingBox())!.width).toBe(88);
     const railBox = (await rail.boundingBox())!;
-    for (const item of [planet, toggle]) {
-      const box = (await item.boundingBox())!;
-      expect(box.x + box.width / 2).toBe(railBox.x + railBox.width / 2);
-    }
+    const box = (await toggle.boundingBox())!;
+    expect(box.x + box.width / 2).toBe(railBox.x + railBox.width / 2);
+    expect(box.y - railBox.y).toBeLessThanOrEqual(8);
     for (const name of ['Search zones, sessions…', 'New session']) {
       const button = nav.getByRole('button', { name, exact: true });
       const box = (await button.boundingBox())!;
@@ -160,11 +180,135 @@ test('the sidebar holds board status while the canvas keeps its full height', as
     await page.mouse.move(815, 360);
     await settled(page);
     await page.screenshot({ path: 'e2e/shots/board-toolbar-folded.png', clip: { x: 0, y: 0, width: 820, height: 365 }, scale: 'css' });
-    await toggle.click();
+    await toggle.press('Enter');
+    await expect(toggle).not.toHaveCSS('background-color', clear);
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(planet).toBeVisible();
     await expect(rail.getByRole('button', { name: 'Toggle Sessions sidebar' })).toBeVisible();
     await expect(counts).toBeInViewport({ ratio: 1 });
+  } finally { await closeApp(app); }
+});
+
+test('the sidebar curves into the canvas and covers the Mac controls at each zoom', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const nav = page.locator('.board-navigation');
+    const toggle = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
+    await expect(toggle).toBeVisible();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    // Let Chromium hit-test the painted glass, including its curved clip.
+    await page.addStyleTag({ content: `
+      .board-navigation::before { pointer-events: auto; }
+      .desktop .board-window-drag { pointer-events: none; }
+    ` });
+    for (const zoom of [1, .8, 1.5]) {
+      await app.evaluate(({ BrowserWindow }, factor) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(factor), zoom);
+      await expect.poll(() => page.evaluate(() =>
+        parseFloat(document.documentElement.style.getPropertyValue('--window-button-space')))).toBeCloseTo(88 / zoom, 2);
+      for (const expanded of [true, false]) {
+        if ((await toggle.getAttribute('aria-expanded')) !== String(expanded)) await toggle.click();
+        expect((await nav.locator('.navrail').boundingBox())!.width).toBeCloseTo(52, 1);
+        expect((await nav.boundingBox())!.width).toBeCloseTo(expanded ? 278 : 52, 1);
+        const points = await nav.evaluate((pane, zoom) => {
+          const edge = pane.getBoundingClientRect().right;
+          const onPane = (x: number, y: number) => pane.contains(document.elementFromPoint(x, y));
+          const tab = Math.max(88 / zoom, 52 + 2 * 12);
+          return [
+            onPane(80 / zoom, 22 + 7 / zoom), // Space around the native button group.
+            onPane(tab - 1, 2),               // The tab meets the window top squarely.
+            onPane(tab - 1, 22),
+            onPane(tab - 1, 42),
+            onPane(edge + 1, 190),
+            onPane(edge - 1, 190),
+          ];
+        }, zoom);
+        expect(points).toEqual([true, true, true, expanded, false, true]);
+        if (zoom === 1) {
+          await page.mouse.move(600, 350);
+          const shot = await page.screenshot({ path: `e2e/shots/sidebar-corner-${expanded ? 'open' : 'folded'}.png`,
+            clip: { x: 0, y: 0, width: 460, height: 190 } });
+          // Hit-testing alone can pass when Chromium paints the tab as an unclipped rectangle.
+          const painted = await app.evaluate(({ nativeImage }, png) => {
+            const image = nativeImage.createFromBuffer(Buffer.from(png, 'base64'));
+            const { width } = image.getSize();
+            const scale = width / 460;
+            const pixels = image.toBitmap();
+            const shade = (x: number, y: number) => pixels[4 * (Math.floor(y * scale) * width + Math.floor(x * scale))];
+            const tab = shade(80, 22);
+            return [shade(20, 30), shade(87, 2), shade(87, 42), shade(54, 46), shade(60, 52)].map(pixel => pixel === tab);
+          }, shot.toString('base64'));
+          expect(painted).toEqual([true, true, expanded, true, expanded]);
+        }
+      }
+    }
+  } finally { await closeApp(app); }
+});
+
+test('Sessions and the globe glide together over the same zone and reverse in place', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const toggle = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
+    const zone = page.locator('.zone').first();
+    await expect(zone).toBeVisible();
+    await settled(page);
+    const initial = await zone.boundingBox();
+    const pane = page.locator('#board-sessions');
+    const globe = page.getByTestId('agent-orb');
+    const drawer = (await pane.boundingBox())!;
+    const offset = (await globe.boundingBox())!.x - drawer.x;
+    for (const expanded of [false, true]) {
+      const sample = page.evaluate(() => new Promise<number[][]>(resolve => {
+        document.addEventListener('click', () => {
+          const points: number[][] = [];
+          const end = performance.now() + 400;
+          const zone = document.querySelector('.zone')!;
+          const pane = document.querySelector('.board-sessions')!;
+          const globe = document.querySelector('.agent-btn')!;
+          function frame(now: number) {
+            const r = zone.getBoundingClientRect();
+            points.push([r.x, r.y, r.width, r.height, pane.getBoundingClientRect().x, globe.getBoundingClientRect().x]);
+            if (now < end) requestAnimationFrame(frame);
+            else resolve(points);
+          }
+          requestAnimationFrame(frame);
+        }, { capture: true, once: true });
+      }));
+      await toggle.press('Enter');
+      const frames = await sample;
+      expect(new Set(frames.map(point => point.slice(0, 4).join(','))).size).toBe(1);
+      expect(new Set(frames.map(point => point[4])).size).toBeGreaterThan(2);
+      for (const point of frames) expect(Math.abs(point[5]! - point[4]! - offset)).toBeLessThan(1);
+      expect(await zone.boundingBox()).toEqual(initial);
+      await expect(toggle).toHaveAttribute('aria-expanded', String(expanded));
+      expect(await page.locator('#board-sessions').evaluate(el => el.hasAttribute('inert'))).toBe(!expanded);
+      expect(await page.evaluate(() => !!document.elementFromPoint(140, 220)?.closest('#board-sessions'))).toBe(expanded);
+    }
+    // Reverse mid-close and sample both sides of the click in the same frame.
+    const reversal = await toggle.evaluate(async button => {
+      const pane = document.querySelector('#board-sessions')!;
+      const orb = document.querySelector('.agent-btn')!;
+      const positions = () => [pane.getBoundingClientRect().x, orb.getBoundingClientRect().x];
+      const home = positions();
+      (button as HTMLButtonElement).click();
+      const until = performance.now() + 1500;
+      do { await new Promise(requestAnimationFrame); } while (positions()[0]! >= home[0]! - 5 && performance.now() < until);
+      const before = positions();
+      (button as HTMLButtonElement).click();
+      await Promise.resolve();
+      return { home, before, after: positions() };
+    });
+    expect(reversal.before[0]).toBeLessThan(reversal.home[0]! - 5);
+    expect(reversal.before[0]).toBeGreaterThan(reversal.home[0]! - drawer.width);
+    for (const i of [0, 1]) expect(Math.abs(reversal.before[i]! - reversal.after[i]!)).toBeLessThan(1);
+    await settled(page);
+    expect((await globe.boundingBox())!.x).toBeCloseTo(reversal.home[1]!, 1);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await toggle.click();
+    expect(await pane.evaluate(el => el.getAnimations().length)).toBe(0);
+    expect(await globe.evaluate(el => el.parentElement!.getAnimations().length)).toBe(0);
+    expect((await globe.boundingBox())!.x).toBeCloseTo(reversal.home[1]! - drawer.width, 1);
+    expect(await zone.boundingBox()).toEqual(initial);
   } finally { await closeApp(app); }
 });
 
@@ -210,9 +354,9 @@ test('activity log reopens a cleared Done and an approval request', async () => 
   try {
     const page = await app.firstWindow();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
-    await (await waitingList(page, true)).getByRole('button', { name: /Done/ }).click();
-    await page.locator('.workspace').click({ position: { x: 4, y: 4 } });
-    await expect.poll(() => chipSays(page)).not.toMatch(/done/);
+    await sidebarRows(page, 'Done').click();
+    await clickCanvasBackground(page);
+    await expect(sidebarRows(page, 'Done')).toHaveCount(0);
     await page.getByRole('button', { name: 'Close chat' }).click();
     await page.reload();
 
@@ -239,8 +383,7 @@ test('activity log reopens a cleared Done and an approval request', async () => 
     const log = page.getByRole('region', { name: 'Activity log' });
     const done = log.getByRole('button', { name: /Done.*Purchases unavailable/ });
     await expect(done).toBeVisible();
-    await settled(page);
-    await page.screenshot({ path: 'e2e/shots/activity-log.png', scale: 'css' });
+    await page.screenshot({ path: 'e2e/shots/activity-log.png', scale: 'css', animations: 'disabled' });
     await done.press('Enter');
     await expect(log).toBeHidden();
     await expect(page.locator('.cs-heading h1')).toHaveText('Purchases unavailable in production');
@@ -254,7 +397,6 @@ test('activity log reopens a cleared Done and an approval request', async () => 
     const approval = log.getByRole('button', { name: /Approval.*Hostly/ });
     await page.getByRole('button', { name: 'Close chat' }).click();
     await expect(approval).toBeFocused();
-    await settled(page);
     await expect(page.locator('.log-flight')).toHaveCount(0);
     // Slow the renderer down before reversing an opening and reopening it on its way home.
     const cdp = await page.context().newCDPSession(page);
@@ -264,7 +406,6 @@ test('activity log reopens a cleared Done and an approval request', async () => 
     await expect(approval).toBeFocused();
     await approval.press('Enter');
     await expect(page.locator('.cs-heading h1')).toHaveText('Enable account deletion approvals on Hostly');
-    await settled(page);
     await expect(page.locator('.log-flight')).toHaveCount(0);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     await cdp.detach();
@@ -340,7 +481,9 @@ test('zone editor saves a name, icon and color and cancels an unfinished edit', 
     const name = editor.getByRole('textbox', { name: 'Name', exact: true });
     await expect(name).toBeFocused();
     await name.fill('Game tools');
-    await editor.getByRole('radio', { name: 'Teal' }).check();
+    const teal = editor.getByRole('radio', { name: 'Teal' });
+    const swatchColor = await teal.evaluate(input => getComputedStyle(input.closest('label')!).backgroundColor);
+    await teal.check();
     await editor.getByRole('radio', { name: 'Gamepad' }).check();
     await settled(page);
     await page.screenshot({ path: 'e2e/shots/zone-editor.png' });
@@ -349,7 +492,7 @@ test('zone editor saves a name, icon and color and cancels an unfinished edit', 
     await page.reload();
     const edited = zone.getByRole('button', { name: 'Edit Game tools zone' });
     await expect(edited.locator('svg')).toHaveAttribute('data-icon', 'gamepad');
-    await expect(edited.locator('svg')).toHaveCSS('color', 'rgb(32, 168, 155)');
+    await expect(edited.locator('svg')).toHaveCSS('color', swatchColor);
     await edited.focus();
     await page.keyboard.press('Enter');
     const reopened = page.getByRole('dialog', { name: 'Edit Game tools zone' });
@@ -360,7 +503,7 @@ test('zone editor saves a name, icon and color and cancels an unfinished edit', 
     await hex.fill('#ff9933');
     await hex.press('Escape');
     await expect(edited).toBeFocused();
-    await expect(edited.locator('svg')).toHaveCSS('color', 'rgb(32, 168, 155)');
+    await expect(edited.locator('svg')).toHaveCSS('color', swatchColor);
     await page.getByRole('button', { name: 'Zones', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Game tools', exact: true }).locator('svg')).toHaveAttribute('data-icon', 'gamepad');
   } finally {
@@ -1230,8 +1373,10 @@ test('profile: both demo accounts with plans and usage bars, Refresh, and Open a
     await expect(codex.locator('.pf-window-row').filter({ hasText: 'Available resets' })).toHaveText('Available resets2');
     await expect(claude.locator('.pf-email')).toHaveText('demo@example.com');
     await expect(claude.locator('.pf-window-label')).toHaveText(['5 h', 'Weekly']);
-    await expect(claude.locator('.pf-window-text').first()).toHaveText(/^12% used · resets \w{3} \d{2}:\d{2}$/);
+    await expect(claude.locator('.pf-window-text').first()).toHaveText('12% used');
+    await expect(claude.locator('.pf-window-reset').first()).toHaveText(/^Resets \w{3} \d{2}:\d{2}$/);
     await expect(codex.locator('.pf-window-text').nth(1)).toHaveText('Not reported');
+    await expect(codex.getByRole('meter', { name: 'Weekly used' })).toHaveCount(0);
     await expect(claude.getByRole('meter', { name: 'Weekly used' })).toHaveAttribute('aria-valuenow', '40');
 
     await profile.getByRole('button', { name: 'Refresh' }).click();
@@ -1289,6 +1434,16 @@ test('settings: a sidebar shows one section at a time, arrow keys move through i
     const size = async () => { const b = (await settings.locator('.pf-sheet').boundingBox())!; return [b.width, b.height]; };
     await settled(page);
     const first = await size();
+    await expect(settings.locator('.pf-sheet')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(nav).toHaveCSS('backdrop-filter', /blur\(19px\)/);
+    await expect(nav).toHaveCSS('background-color', 'rgba(38, 38, 38, 0.62)');
+    await expect(settings.locator('.pf-main')).toHaveCSS('background-color', 'rgb(24, 24, 24)');
+    const media = await page.context().newCDPSession(page);
+    await media.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] });
+    await expect(nav).toHaveCSS('backdrop-filter', 'none');
+    await expect(nav).toHaveCSS('background-color', 'rgb(20, 20, 20)');
+    await media.send('Emulation.setEmulatedMedia', { features: [] });
+    await media.detach();
 
     // Up and Down walk the sidebar and show each section; Home and End jump to the ends.
     await nav.getByRole('button', { name: 'Account' }).focus();
@@ -1325,6 +1480,16 @@ test('settings: a sidebar shows one section at a time, arrow keys move through i
       await expect(settings.getByRole('button', { name: 'Close' })).toBeInViewport();
       await page.screenshot({ path: `e2e/shots/settings-${name.toLowerCase()}-1100.png` });
     }
+    // At 150% zoom the provider cards stack and the wide usage table scrolls inside its card.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(1.5));
+    await nav.getByRole('button', { name: 'Account' }).click();
+    const cards = settings.locator('.pf-panel');
+    await settled(page);
+    expect((await cards.nth(1).boundingBox())!.y).toBeGreaterThan((await cards.first().boundingBox())!.y);
+    await nav.getByRole('button', { name: 'Usage' }).click();
+    await expect(settings.getByRole('table', { name: 'Usage by source' })).toBeVisible();
+    expect(await settings.locator('.us-table-scroll').evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(await settings.locator('.pf-body').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await settings.getByRole('button', { name: 'Close' }).click();
     await expect(settings).toHaveCount(0);
     expect(errors).toEqual([]);
@@ -1597,7 +1762,7 @@ test('canvas: Tidy canvas asks first, packs the zones in rows, and can be undone
     await menu.getByRole('button', { name: 'Tidy canvas' }).click();
     await confirm.getByRole('button', { name: 'Tidy', exact: true }).click();
     await expect.poll(positions).toEqual(tidy);
-    await page.locator('.workspace').click({ position: { x: 4, y: 4 } });
+    await clickCanvasBackground(page);
     await page.keyboard.press('Meta+z');
     await expect.poll(positions).toEqual(messy);
     await expect(toast).toHaveCount(0);
@@ -1691,7 +1856,7 @@ test('panel: the canvas keeps its zoom and keys beside it, the edge resizes it (
     await page.mouse.wheel(0, -240);
     await expect.poll(() => board.getAttribute('style')).not.toBe(before);
     const scrolled = await board.getAttribute('style');
-    await workspace.click({ position: { x: 6, y: ws.height - 6 } });
+    await workspace.click({ position: { x: ws.width - 8, y: ws.height - 6 } });
     await expect(screen).toBeVisible();
     await page.keyboard.press('f');
     await expect.poll(() => board.getAttribute('style')).not.toBe(scrolled);
@@ -1717,7 +1882,7 @@ test('panel: the canvas keeps its zoom and keys beside it, the edge resizes it (
     await drag(-100);
     await expect.poll(width).toBe(490);
     await drag(-2000);
-    await expect.poll(width).toBe(1440 - 396);
+    await expect.poll(width).toBe(1440 - 320 - 52 - 24);
     expect((await workspace.boundingBox())!.width).toBe(320);
     await drag(2000);
     await expect.poll(width).toBe(380);
@@ -1741,7 +1906,7 @@ test('panel: the canvas keeps its zoom and keys beside it, the edge resizes it (
     await expect(screen.getByRole('button', { name: 'Close chat' })).toBeInViewport();
     await expect(screen.getByRole('button', { name: 'Send' })).toBeInViewport();
     await drag(-2000);
-    await expect.poll(width).toBe(1100 - 396);
+    await expect.poll(width).toBe(1100 - 320 - 52 - 24);
     await drag(2000);
     await expect.poll(width).toBe(380);
     await page.waitForTimeout(300);
@@ -1771,39 +1936,17 @@ test('waiting requests stay reachable by keyboard at minimum window width', asyn
     const page = await app.firstWindow();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
     const sidebar = page.getByRole('complementary', { name: 'Session sidebar' });
-    const chip = sidebar.getByTestId('needs-chip');
-    await expect(chip).toHaveText(/need/);
-    await expect(chip).toBeInViewport({ ratio: 1 });
+    await expect(sidebar.getByText('Session inbox', { exact: true })).toHaveCount(0);
+    const first = sidebarRows(page, 'Needs you').first();
+    await expect(first).toBeInViewport({ ratio: 1 });
     expect((await page.locator('.workspace').boundingBox())!.y).toBe(0);
-    // The chip opens its list by keyboard; focus lands on the first row and arrows walk the rows.
-    await chip.focus();
-    await page.keyboard.press('Enter');
-    const menu = page.getByTestId('needs-menu');
-    await expect(menu).toBeVisible();
-    const rows = menu.locator('.needs-row');
-    expect(await rows.count()).toBeGreaterThan(1);
-    await expect(rows.first()).toBeFocused();
-    await expect.poll(() => menu.evaluate((el) => { const r = el.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight; })).toBe(true);
-    await settled(page);
-    await page.screenshot({ path: 'e2e/shots/queue-1100.png', scale: 'css' });
-    await page.keyboard.press('ArrowDown');
-    await expect(rows.nth(1)).toBeFocused();
-    await page.keyboard.press('ArrowUp');
-    await expect(rows.first()).toBeFocused();
-    const first = await rows.first().locator('strong').textContent();
-    await page.keyboard.press('Enter');
+    const title = await first.getAttribute('title');
+    await first.press('Enter');
     const heading = page.locator('.cs-heading h1');
-    await expect(heading).toHaveText(first!);
+    await expect(heading).toHaveText(title!);
     await expect(heading).toBeFocused();
-    await expect(menu).toBeHidden();
     await page.keyboard.press('Escape');
-    await expect(chip).toBeFocused();
-    // Esc closes the list and gives focus back to the chip.
-    await page.keyboard.press('Enter');
-    await expect(menu).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(menu).toBeHidden();
-    await expect(chip).toBeFocused();
+    await expect(first).toBeFocused();
   } finally {
     await closeApp(app);
   }
@@ -1816,9 +1959,8 @@ test('narrow keyboard approval shows the full command and restores canvas focus'
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
     await page.evaluate(() => localStorage.setItem('agent-canvas:panel-width', '380'));
     await page.reload();
-    const opener = page.getByTestId('needs-chip');
+    const opener = sidebarRows(page, 'Needs you');
     await opener.press('Enter');
-    await (await waitingList(page)).getByRole('button', { name: /Approval requested/ }).press('Enter');
     const panel = page.locator('.chat-screen');
     const heading = panel.locator('h1');
     const ask = panel.getByRole('group', { name: 'Permission request' });
@@ -1844,12 +1986,12 @@ test('narrow keyboard approval shows the full command and restores canvas focus'
     // The finished reply keeps its "Done" while its chat is open; leaving clears it from the list,
     // so Close returns to its card.
     const card = page.locator('[data-card-id="demo-purchases"]');
-    await (await waitingList(page, true)).getByRole('button', { name: /Done/ }).press('Enter');
+    await sidebarRows(page, 'Done').press('Enter');
     await expect(heading).toBeFocused();
-    await expect.poll(() => chipSays(page)).toMatch(/1 done/);
+    await expect(sidebarRows(page, 'Done')).toHaveCount(1);
     await page.keyboard.press('Escape');
     await expect(card).toBeFocused();
-    await expect.poll(() => chipSays(page)).not.toMatch(/done/);
+    await expect(sidebarRows(page, 'Done')).toHaveCount(0);
     // Opened from its card, Close returns to the card.
     await card.focus();
     await card.press('Enter');
@@ -1861,7 +2003,7 @@ test('narrow keyboard approval shows the full command and restores canvas focus'
   }
 });
 
-test('request queue opens the right chat, nothing floats over the canvas, and a finished reply reads Done until its chat is left', async () => {
+test('session sidebar opens the right chat, nothing floats over the canvas, and a finished reply reads Done until its chat is left', async () => {
   const app = await launch();
   try {
     const page = await app.firstWindow();
@@ -1892,17 +2034,23 @@ test('request queue opens the right chat, nothing floats over the canvas, and a 
         return r.left >= box.left - 0.5 && r.right <= box.right + 0.5;
       })))).toBe(true);
 
-    expect(await chipSays(page)).toBe('1 needs you, 1 done: show what waits');
-    const queue = await waitingList(page, true);
-    await expect(queue.locator('.needs-row')).toHaveCount(2);
-    await page.screenshot({ path: 'e2e/shots/needs-menu.png', clip: { x: 0, y: 0, width: 720, height: 320 } });
-    await queue.getByRole('button', { name: /Approval requested/ }).click();
+    const zoneFilter = page.getByRole('combobox', { name: 'Filter by zone' });
+    const requests = sidebarRows(page, 'Needs you');
+    const reply = sidebarRows(page, 'Done');
+    await zoneFilter.selectOption({ label: 'garden-dashboard' });
+    await expect(requests).toHaveCount(0);
+    await expect(reply).toHaveCount(0);
+    await zoneFilter.selectOption({ label: 'All zones' });
+    await expect(requests).toHaveCount(1);
+    await expect(reply).toHaveCount(1);
+    const sidebar = page.getByRole('complementary', { name: 'Session sidebar' });
+    await sidebar.screenshot({ path: 'e2e/shots/session-groups.png', scale: 'css' });
+    await requests.click();
     const screen = page.locator('.chat-screen');
     await expect(screen.locator('.cs-heading h1')).toHaveText('Enable account deletion approvals on Hostly');
     await screen.getByRole('button', { name: 'Close chat' }).click();
 
     // A finished reply is Done: green, with a check, not the amber of a request.
-    const reply = (await waitingList(page, true)).getByRole('button', { name: /Done/ });
     await expect(reply).toHaveCount(1);
     await expect(card('demo-purchases')).toHaveClass(/\bis-done\b/);
     await expect(card('demo-purchases')).not.toHaveClass(/\bis-needs\b/);
@@ -1916,7 +2064,7 @@ test('request queue opens the right chat, nothing floats over the canvas, and a 
     await expect(screen.locator('.cs-heading h1')).toHaveText('Purchases unavailable in production');
     await expect(screen.getByRole('button', { name: 'Mark seen' })).toHaveCount(0);
     await page.waitForTimeout(600);
-    await expect.poll(() => chipSays(page)).toMatch(/1 done/);
+    await expect(sidebarRows(page, 'Done')).toHaveCount(1);
     await expect(card('demo-purchases')).toHaveClass(/\bis-done\b/);
     expect(await card('demo-purchases').boundingBox()).toEqual(doneBox);
     await expect(card('demo-purchases')).toHaveClass(/\bis-selected\b/);
@@ -1929,17 +2077,17 @@ test('request queue opens the right chat, nothing floats over the canvas, and a 
 
     // Turning back to the canvas checks it off there and then: the Done leaves the queue and the
     // card while the chat stays open on it, still the selected card.
-    await page.locator('.workspace').click({ position: { x: 4, y: 4 } });
-    await expect.poll(() => chipSays(page)).not.toMatch(/done/);
+    await clickCanvasBackground(page);
+    await expect(sidebarRows(page, 'Done')).toHaveCount(0);
     await expect(card('demo-purchases')).not.toHaveClass(/\bis-done\b/);
     await expect(screen.locator('.cs-heading h1')).toHaveText('Purchases unavailable in production');
     await expect(card('demo-purchases')).toHaveClass(/\bis-selected\b/);
 
     await screen.getByRole('button', { name: 'Close chat' }).click();
-    await expect.poll(() => chipSays(page)).not.toMatch(/done/);
+    await expect(sidebarRows(page, 'Done')).toHaveCount(0);
     await expect(card('demo-purchases')).not.toHaveClass(/\bis-done\b/);
     // The approval is still waiting: only answering clears a request.
-    await expect((await waitingList(page)).getByRole('button', { name: /Approval requested/ })).toHaveCount(1);
+    await expect(requests).toHaveCount(1);
     expect(errors).toEqual([]);
   } finally {
     await closeApp(app);
@@ -2178,6 +2326,7 @@ test('merged: the panel sits beside a canvas whose cards stay put; full screen k
     // Full screen: the rail and the preview columns drag wider, and the conversation keeps its room.
     await screen.getByRole('button', { name: 'Full screen' }).click();
     await expect(screen).toHaveClass(/\bis-full\b/);
+    await settled(page);
     const rail = screen.locator('.rail');
     const preview = screen.locator('.cs-preview');
     expect((await rail.boundingBox())!.width).toBe(240);
@@ -2227,7 +2376,7 @@ test('motion: a dialog leaves with a short exit, Fit travels and lands, and redu
     const board = page.locator('.board');
     const view = () => board.evaluate((el) => (el as HTMLElement).style.transform);
     // Zoom out, then Fit: the view passes through places between where it was and where it lands.
-    await page.locator('.workspace').hover({ position: { x: 40, y: 40 } });
+    await clickCanvasBackground(page);
     await page.keyboard.down('Meta');
     await page.mouse.wheel(0, 400);
     await page.keyboard.up('Meta');
@@ -2299,7 +2448,7 @@ test('motion: a card dragged to another zone, and the cards it displaces, move t
   }
 });
 
-test('motion: a card flies into its panel, a second card flies into the open chat, and closing returns its portrait', async () => {
+test('motion: a card opens the right dock, another card changes the chat in place, and closing restores the canvas', async () => {
   const app = await launch();
   try {
     const page = await app.firstWindow();
@@ -2319,7 +2468,7 @@ test('motion: a card flies into its panel, a second card flies into the open cha
     await page.locator('.card', { hasText: 'Purchases unavailable in production' }).click();
     await expect(screen).toHaveClass(/\bis-panel\b/);
     await expect(shell).toHaveClass(/\bis-panel-opening\b/);
-    await expect(page.locator('.log-flight')).toBeAttached();
+    await expect(page.locator('.log-flight')).toHaveCount(0);
     expect((await screen.boundingBox())!.width).toBe(390);
     expect(await canvasWidth()).toBe(whole - 398);
     await settled(page);
@@ -2333,8 +2482,8 @@ test('motion: a card flies into its panel, a second card flies into the open cha
     await page.locator('.card', { hasText: 'Enable account deletion approvals on Hostly' }).click();
     await expect(screen.locator('.cs-heading h1')).toHaveText('Enable account deletion approvals on Hostly');
     expect(await screen.evaluate((el, was) => el === was, panel)).toBe(true);
-    await expect(page.locator('.log-flight')).toBeAttached();
-    await expect(screen.locator('.log-mark')).toBeVisible();
+    await expect(page.locator('.log-flight')).toHaveCount(0);
+    await expect(screen.locator('.cs-heading .cr')).toBeVisible();
     await settled(page);
     expect(await canvasWidth()).toBe(whole - 398);
 
@@ -2447,12 +2596,12 @@ test('motion: the header toggle opens a collapsed preview out from under the cha
     await chat.screenshot({ path: 'e2e/shots/preview-toggle-off.png', scale: 'css' });
 
     // Opening: the canvas passes through widths in between as the dock comes out.
+    const openingWidths = widthsOnClick(page, '.workspace');
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await expect(toggle).toHaveAttribute('title', 'Hide preview (⇧⌘P)');
     await expect(pane).toHaveClass(/pv-right/);
-    const widths = new Set<number>();
-    await expect.poll(async () => { widths.add(await canvasWidth()); return widths.size; }, { intervals: [10] }).toBeGreaterThan(2);
+    expect(await openingWidths).toBeGreaterThan(2);
     await settled(page);
     const docked = await canvasWidth();
     expect(docked).toBeLessThan(whole - 200);
@@ -2550,15 +2699,16 @@ test('motion: the header toggle opens a collapsed preview out from under the cha
     // Another session mid-way: its preview is collapsed, so this one leaves; and back here it is
     // still open (its choice lasts this run).
     const codexTitle = await chat.locator('.cs-heading h1').textContent();
+    const sidebar = page.getByRole('complementary', { name: 'Session sidebar' });
     await toggle.click();
-    await page.locator('[data-card-id="demo-purchases"]').click();
+    await sidebar.getByRole('button', { name: /Purchases unavailable in production/ }).click();
     await expect(chat.locator('.cs-heading h1')).not.toHaveText(codexTitle!);
     await settled(page);
     await page.waitForTimeout(250);
     await expect(pane).toHaveCount(0);
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await expect.poll(async () => (await previewView(app))?.visible).toBe(false);
-    await page.locator('[data-card-id="demo-codex"]').click();
+    await sidebar.getByTitle(codexTitle!, { exact: true }).click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await expect(pane).toHaveCount(1);
     await settled(page);
@@ -2581,7 +2731,7 @@ test('motion: the header toggle opens a collapsed preview out from under the cha
 
     // Reduced motion: open and closed in one step each.
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.locator('[data-card-id="demo-codex"]').click();
+    await sidebar.getByTitle(codexTitle!, { exact: true }).click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await expect(pane).toHaveCount(1);
     await giveCapture();
@@ -2635,19 +2785,32 @@ test('motion: the agent\'s ball leaves its rings and becomes its panel, flies ho
     // Out: one layer carries the ball, alone, to the panel's place; its rings stay in the corner,
     // dimmed, an empty socket. The panel is laid out under it, ready to type in, but not seen until
     // the layer lands.
+    const openingWidths = widthsOnClick(page, '.agent-flight-shape');
+    const firstFrame = orb.evaluate(button => new Promise(resolve => {
+      button.addEventListener('click', () => {
+        const until = performance.now() + 1200;
+        function read(now: number) {
+          const root = document.querySelector('.app')!;
+          if (!document.querySelector('.agent-flight-shape') && now < until) { requestAnimationFrame(read); return; }
+          const desk = root.querySelector('.chat-screen.is-agent .desk');
+          resolve({
+            phase: root.getAttribute('data-morph'),
+            shapes: document.querySelectorAll('.agent-flight .agent-flight-shape').length,
+            balls: document.querySelectorAll('.agent-flight-orb canvas').length,
+            rings: document.querySelectorAll('.agent-flight-orb canvas[data-ring]').length,
+            socket: !!button.querySelector('.agent-orb.is-socket'),
+            buttonOpacity: getComputedStyle(button).opacity,
+            deskOpacity: desk && getComputedStyle(desk).opacity,
+          });
+        }
+        requestAnimationFrame(read);
+      }, { once: true });
+    }));
     await orb.click();
-    await expect(shell).toHaveAttribute('data-morph', 'open');
-    await expect(layer).toHaveCount(1);
-    await expect(layer.locator('.agent-flight-shape')).toHaveCount(1);
-    await expect(layer.locator('.agent-flight-orb canvas')).toHaveCount(1);
-    await expect(layer.locator('.agent-flight-orb canvas[data-ring]')).toHaveCount(0);
-    await expect(agent).toHaveCount(1);
-    expect(await orb.evaluate(seen)).toBe('1');
-    await expect(globe).toHaveClass(/\bis-socket\b/);
-    expect(await agent.locator('.desk').evaluate(seen)).toBe('0');
-    const shape = layer.locator('.agent-flight-shape');
-    const sizes = new Set<number>();
-    await expect.poll(async () => { const b = await shape.boundingBox().catch(() => null); if (b) sizes.add(Math.round(b.width)); return sizes.size; }, { intervals: [10] }).toBeGreaterThan(2);
+    const [start, widths] = await Promise.all([firstFrame, openingWidths]);
+    expect(start).toEqual({ phase: 'open', shapes: 1, balls: 1, rings: 0,
+      socket: true, buttonOpacity: '1', deskOpacity: '0' });
+    expect(widths).toBeGreaterThan(2);
     // Landed: the layer is gone and the real panel shows, exactly where the layer stood.
     await expect(layer).toHaveCount(0);
     await expect(page.getByTestId('agent-start')).toBeVisible();
@@ -2663,13 +2826,20 @@ test('motion: the agent\'s ball leaves its rings and becomes its panel, flies ho
     await page.screenshot({ path: 'e2e/shots/agent-panel-landed.png' });
 
     // Home: ⌘J closes it; the layer starts as the panel and lands as the button, which takes focus back.
+    const returning = page.evaluate(() => new Promise(resolve => {
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector('.app[data-morph="close"]')) return;
+        observer.disconnect();
+        const rings = document.querySelector('.agent-btn canvas.agent-idle-globe')!;
+        resolve({ phase: document.querySelector('.app')!.getAttribute('data-morph'),
+          layers: document.querySelectorAll('.agent-flight').length, rings: rings.getAnimations().length,
+          ripple: !!document.querySelector('.agent-dock-ripple') });
+      });
+      observer.observe(document.body, { subtree: true, childList: true });
+    }));
     await page.keyboard.press('Meta+j');
-    await expect(shell).toHaveAttribute('data-morph', 'close');
-    await expect(layer).toHaveCount(1);
+    expect(await returning).toEqual({ phase: 'close', layers: 1, rings: 1, ripple: false });
     await expect(agent).toHaveCount(0);
-    // The rings and the dock's ripple move on the flight's own clock, not after it lands.
-    await expect(orb.locator('.agent-dock-ripple')).toHaveCount(1);
-    expect(await rings.evaluate((el) => el.getAnimations().length)).toBe(1);
     await atRest();
     await expect(orb.locator('.agent-dock-ripple')).toHaveCount(0);
     expect(await rings.evaluate((el) => el.getAnimations().length)).toBe(0);
@@ -2685,7 +2855,9 @@ test('motion: the agent\'s ball leaves its rings and becomes its panel, flies ho
     await orb.click({ clickCount: 3 });
     await expect(page.getByTestId('agent-start')).toBeVisible();
     await atRest(true);
-    expect(await agent.locator('.desk').evaluate(seen)).toBe('1');
+    const desk = agent.locator('.desk');
+    expect(await desk.evaluate(el => getComputedStyle(el).animationName)).toBe('none');
+    expect(await desk.evaluate(seen)).toBe('1');
     await page.keyboard.press('Meta+j');
     await page.keyboard.press('Meta+j');
     await page.keyboard.press('Meta+j');
@@ -2703,11 +2875,12 @@ test('motion: the agent\'s ball leaves its rings and becomes its panel, flies ho
     await settled(page);
     expect(await chat.evaluate(seen)).toBe('1');
     expect(await chat.locator('.desk').evaluate(seen)).toBe('1');
-    // With a panel already open the orb does not fly: the agent's chat swaps in, and out.
+    // Calling the agent from an open session still launches the orb.
     await orb.click();
+    await expect(layer).toHaveCount(1);
+    await expect(shell).toHaveAttribute('data-morph', 'open');
     await expect(page.getByTestId('agent-start')).toBeVisible();
-    expect(await layer.count()).toBe(0);
-    expect(await morph()).toBeNull();
+    await atRest(true);
     await page.locator('.card', { hasText: 'Purchases unavailable in production' }).click();
     await expect(chat.locator('.cs-heading h1')).toHaveText('Purchases unavailable in production');
     await chat.getByRole('button', { name: 'Close chat' }).click();
@@ -2722,7 +2895,7 @@ test('motion: the agent\'s ball leaves its rings and becomes its panel, flies ho
     expect(await morph()).toBeNull();
     expect(await orb.evaluate(seen)).toBe('1');
     await expect(globe).toHaveClass(/\bis-socket\b/);
-    expect(await agent.evaluate((el) => getComputedStyle(el).animationName)).toBe('fade-in');
+    expect(await agent.evaluate((el) => el.getAnimations().length)).toBe(0);
     await page.keyboard.press('Meta+j');
     expect(await agent.count()).toBe(0);
     expect(await layer.count()).toBe(0);
@@ -3043,7 +3216,8 @@ test('project explorer: a zone\'s Files button opens its folder on the left, fol
     const explorer = page.getByRole('complementary', { name: 'Files in sailcloth-io' });
     await expect(explorer).toBeVisible();
     await expect(files).toHaveAttribute('aria-pressed', 'true');
-    // Docked left of the canvas, inside the same area.
+    // Once its travel from the Files button finishes, the explorer docks left of the canvas.
+    await settled(page);
     const [ex, ws] = [(await explorer.boundingBox())!, (await page.locator('.workspace').boundingBox())!];
     expect(ex.x + ex.width).toBeLessThanOrEqual(ws.x);
 
@@ -3294,23 +3468,30 @@ test('profile: usage shows the overhead of the canvas agent and orchestrators ag
     await page.locator('.navrail').getByRole('button', { name: 'Profile and usage' }).click();
     await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Usage', exact: true }).click();
     const usage = page.getByRole('dialog', { name: 'Settings' }).getByRole('region', { name: 'Usage' });
-    await expect(usage.locator('.us-headline')).toHaveText(/^Agent canvas overhead: [\d.]+[KMB]? tokens \(≈ \$[\d.,]+ · [\d.]+% of all usage\) in the last 7 days$/);
-    await expect(usage.locator('.us-chart path.us-bar.is-work')).toHaveCount(7);
+    await expect(usage.getByRole('heading', { name: /^Agent canvas overhead/ })).toHaveText(/^Agent canvas overhead in the last 7 days$/);
+    await expect(usage.locator('.us-chart .us-day-hit')).toHaveCount(7);
     await expect(usage.getByRole('rowheader', { name: /^Orchestrator · storefront/ })).toBeVisible();
     await page.waitForTimeout(400);
     await page.screenshot({ path: 'e2e/shots/usage-dialog-1440.png' });
     await usage.scrollIntoViewIfNeeded();
     await usage.screenshot({ path: 'e2e/shots/usage-7d.png' });
 
-    // A bar's hover names its day and both costs.
-    const bar = usage.locator('.us-chart path.us-bar.is-work').nth(5);
+    const sourceTable = usage.getByRole('table', { name: 'Usage by source' });
+    await sourceTable.screenshot({ path: 'e2e/shots/usage-source-costs.png' });
+    await usage.getByRole('button', { name: 'Tokens', exact: true }).click();
+    await expect(sourceTable.getByRole('columnheader', { name: 'Cache write' })).toBeVisible();
+    await usage.getByRole('button', { name: 'Costs', exact: true }).click();
+    await usage.locator('.us-chart').screenshot({ path: 'e2e/shots/usage-cost-trend.png' });
+
+    // Hovering a day shows its cost split.
+    const bar = usage.locator('.us-chart .us-day-hit').nth(5);
     await bar.hover();
     await expect(usage.locator('.us-tip')).toContainText(/overhead/);
     await usage.locator('.us-chart').screenshot({ path: 'e2e/shots/usage-hover.png' });
 
     await usage.getByLabel('Usage period').selectOption('30d');
-    await expect(usage.locator('.us-headline')).toHaveText(/in the last 30 days$/);
-    await expect(usage.locator('.us-chart path.us-bar.is-work')).toHaveCount(30);
+    await expect(usage.getByRole('heading', { name: /^Agent canvas overhead/ })).toHaveText(/in the last 30 days$/);
+    await expect(usage.locator('.us-chart .us-day-hit')).toHaveCount(30);
     await page.mouse.move(0, 0);
     await usage.screenshot({ path: 'e2e/shots/usage-30d.png' });
     expect(errors).toEqual([]);

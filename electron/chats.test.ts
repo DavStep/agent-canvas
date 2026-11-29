@@ -37,7 +37,7 @@ function setup() {
   const pushed: [string, ChatUpdate][] = [];
   const hub = new ChatHub({
     route: (id) => ({ engine: fake.engine, engineId: id.replace(/^codex:/, '') }),
-    push: (id, u) => pushed.push([id, u]),
+    stream: id => u => pushed.push([id, u]),
     title: (id) => (id === 'codex:t1' ? 'Card name' : ''),
   });
   return { hub, pushed, ...fake };

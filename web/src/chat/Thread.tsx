@@ -284,7 +284,7 @@ export interface ThreadProps {
   /** A session's title by id, for the chips naming where a delegated turn's work went; null: gone. */
   sessionTitle?(id: string): string | null;
   /** Opens that session's chat (a chip). */
-  onOpenSession?(id: string): void;
+  onOpenSession?(id: string, trigger: HTMLButtonElement, keyboard: boolean): void;
   /** Drawn right under a folded turn's final answer (or its summary line), by the turn's key: the
       place for what the turn made (an artifacts strip) to sit beside its answer. */
   answerAside?(turnKey: string): ReactNode;

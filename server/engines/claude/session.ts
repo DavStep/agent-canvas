@@ -3,6 +3,7 @@
 // go after a quiet spell. The SDK does not expose the child's pid, so ownership by pid is left to
 // the session files' ppid rule (Task 5).
 import { withRules } from '../../../shared/communicationRules.ts';
+import { internalSessionOptions } from './internalSession.ts';
 import type {
   AccountInfo, EffortLevel, ModelInfo, Options, PermissionMode, PermissionResult, PermissionUpdate, QueryLike, SDKMessage, SDKUserMessage,
   SdkLike, UsageResponse,
@@ -130,7 +131,7 @@ export class ClaudeSession {
       ...(opts.model !== null ? { model: opts.model } : {}),
       ...(opts.effort != null ? { effort: opts.effort } : {}),
       ...(this.allowsBypass ? { allowDangerouslySkipPermissions: true } : {}),
-      ...(opts.persist === false ? { persistSession: false } : {}),
+      ...(opts.persist === false ? internalSessionOptions() : {}),
     };
     this.q = sdk.query({ prompt: this.prompts, options });
     this.done = this.run();

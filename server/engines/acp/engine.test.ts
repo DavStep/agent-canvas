@@ -21,14 +21,14 @@ let usage: AcpUsage[];
 let turns: AcpTurnUsage[];
 let changes: number;
 
-async function make(env: Record<string, string> = {}, records?: AcpRecords): Promise<AcpEngine> {
+async function make(env: Record<string, string> = {}, records?: AcpRecords, idleMs = 60_000): Promise<AcpEngine> {
   usage = [];
   turns = [];
   changes = 0;
   engine = new AcpEngine({
     agents: () => [agent(env)], resolve: async (a) => a.command, env: { PATH: process.env.PATH ?? '' },
     records: records ?? await AcpRecords.load(null), onUsage: (u) => usage.push(u), onTurnUsage: (u) => turns.push(u), onChange: () => { changes++; },
-    shell: '/bin/sh', idleMs: 60_000,
+    shell: '/bin/sh', idleMs,
   });
   return engine;
 }
@@ -215,6 +215,46 @@ describe('AcpEngine with a stdio ACP agent', () => {
     await until(() => chat.state().turn === 'idle');
     expect(chat.state().items.at(-1)).toMatchObject({ kind: 'assistant', text: 'Read: secret' });
     await fs.rm(outside, { recursive: true, force: true });
+  });
+
+  it('forgets a retired agent session after its card ages out of the records', async () => {
+    const records = await AcpRecords.load(null);
+    const e = await make({ FAKE_ACP_NO_LOAD: '1' }, records, 10);
+    const id = await start(e, 'write a.txt');
+    const chat = await watch(e, id);
+    await until(() => chat.state().turn === 'idle');
+    const first = records.get(id)!;
+    for (let i = 0; i < 500; i++) await records.put({ ...first, id: 'other-' + i });
+    expect(records.get(id)).toBeUndefined();
+    e.close(id);
+    await until(() => !e.owned().has(id));
+    expect(e['runs'].has(id)).toBe(false);
+  });
+
+  it('delivers pre-registration updates and releases the unclaimed ones after session/new', async () => {
+    const e = await make({ FAKE_ACP_EARLY: '1' });
+    const id = await start(e, 'write a.txt');
+    const chat = await watch(e, id);
+    expect(chat.state().items[0]).toMatchObject({ kind: 'assistant', text: 'Before registration' });
+    const conn = e['runs'].get(id)!.conn!;
+    expect(e['starts'].get(conn)?.updates.size).toBe(0);
+    await until(() => chat.state().turn === 'idle');
+  });
+
+  it.each([true, false])('releases closed history on idle shutdown only when it can replay (load=%s)', async canLoad => {
+    const e = await make(canLoad ? {} : { FAKE_ACP_NO_LOAD: '1' }, undefined, 10);
+    const id = await start(e, 'write a.txt');
+    const chat = await watch(e, id);
+    await until(() => chat.state().turn === 'idle');
+    const items = chat.state().items;
+    expect(items.length).toBeGreaterThan(0);
+    e.close(id);
+    await until(() => !e.owned().has(id));
+    // Inspect the idle engine between closing and reopening. Either could otherwise mask retention.
+    expect(e['runs'].get(id)?.state.items.length ?? 0).toBe(canLoad ? 0 : items.length);
+    const reopened = await watch(e, id);
+    if (canLoad) expect(reopened.state().items.at(-1)).toMatchObject({ text: 'An earlier answer' });
+    else expect(reopened.state().items).toEqual(items);
   });
 
   it('a past session loads its history into the chat; an agent without session/load opens read-only and says so', async () => {

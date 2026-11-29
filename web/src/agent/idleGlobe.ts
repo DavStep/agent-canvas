@@ -6,7 +6,7 @@
 // continents travel across a ball while every square stays on whole device pixels, crisp at any
 // size: the button's 64 px globe has about 32 pixels across, the Needs-you strip's 28 px about 14.
 //
-// One 2D canvas, about 30 frames a second, and only while it can be seen: it stops when the window
+// One 2D canvas, 12 frames a second at rest, up to 30 at work, and only while it can be seen: it stops when the window
 // is hidden, when it is scrolled or clipped out of view, while the reader is unreachable
 // (`.app.is-stale`), and while a call's letter globe covers it. With reduced motion it draws one
 // still frame. Its ink is `--orb-ink` and its pace `--t-globe-turn` / `--t-globe-working`
@@ -288,7 +288,8 @@ export interface IdleGlobeHandle {
   dispose(): void;
 }
 
-const FPS = 30;
+const IDLE_FPS = 12;
+const ACTIVE_FPS = 30;
 const ENERGY_MS = 420;
 const BREATH_SECONDS = 2.4;
 /** Where it starts: a coast in view rather than open sea. */
@@ -311,7 +312,9 @@ const crispBall = (level: number): number => Math.min(LEVELS, CRISP_BALL_MIN + M
 const CRISP_BANDS: readonly RingBand[] = [SMALL_RING_BANDS[0]!];
 /** A ring cell's brightness in a crisp mark: nothing where the band only grazes the cell. */
 const crispRing = (cell: RingCell, value: number): number => (cell.cover >= 0.4 ? Math.max(value, CRISP_RING_MIN / LEVELS) : 0);
-export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'idle' as IdleGlobeKind, angle: firstAngle = START_ANGLE, ring = false, crisp = false } = {}): IdleGlobeHandle {
+// Other views of the canvas agent sample its current pose, including while only its rings are drawn.
+const poses = new WeakMap<HTMLCanvasElement, { angle: number; gain: number; ringTurn: number }>();
+export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'idle' as IdleGlobeKind, angle: firstAngle = START_ANGLE, ring = false, crisp = false, follow = null as HTMLCanvasElement | null } = {}): IdleGlobeHandle {
   let ctx: CanvasRenderingContext2D | null = null;
   try { ctx = canvas.getContext('2d'); } catch { ctx = null; }
   const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -325,6 +328,7 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
   let running = false;
   let frame = 0;
   let last = 0;
+  let wake: ReturnType<typeof setTimeout> | undefined;
   let drawnAt = -Infinity;
   let ink = '#f1f1f1';
   let ringInk = ink;
@@ -340,6 +344,9 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
       particles orbit against it, faster (orbitAngle). Held still with reduced motion. */
   let ringTurn = 0;
   let ball = true;
+
+  const pose = { angle, gain: 1, ringTurn };
+  poses.set(canvas, pose);
 
   const readStyle = () => {
     const css = getComputedStyle(canvas);
@@ -360,11 +367,15 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     const pace = crisp ? ratio * 0.75 : ratio;
     const grid = ring ? ringGrid(device, pace) : { ...globeCells(device, pace), planet: device };
     const { cells, pitch, dot, offset } = grid;
-    const gain = 1 + energy * (0.1 + 0.12 * Math.sin(breath * TAU));
+    const source = follow && poses.get(follow);
+    pose.angle = source?.angle ?? angle;
+    pose.gain = source?.gain ?? (1 + energy * (0.1 + 0.12 * Math.sin(breath * TAU)));
+    pose.ringTurn = source?.ringTurn ?? ringTurn;
     const ringGain = 1 + 0.7 * shown;
     const half = grid.planet / 2;
     const planetCells = grid.planet / pitch;
-    const bands = ring ? (crisp ? CRISP_BANDS : bandsFor(planetCells)) : null;
+    // The flying ball leaves the rings in place but keeps the same surface lighting at the handoff.
+    const bands = ring || source ? (crisp ? CRISP_BANDS : bandsFor(planetCells)) : null;
     // Where the rings cross which cell only changes with the canvas's size; how bright, with time.
     if (ring && !ringMap) {
       const map = ringCells(grid, device, bands!);
@@ -389,14 +400,14 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     const ringOf = (key: number, row: number, col: number) => {
       const cell = ringMap?.map.get(key);
       if (!cell) return null;
-      const value = ringValue(cell, ringTurn, lattice(col, row, 7), ringGain, !crisp);
+      const value = ringValue(cell, pose.ringTurn, lattice(col, row, 7), ringGain, !crisp);
       return { cell, value: crisp ? crispRing(cell, value) : value };
     };
     for (let row = lo; ball && row <= hi; row++) {
       const cy = device / 2 - (offset + (row + 0.5) * pitch);
       for (let col = lo; col <= hi; col++) {
         const cx = offset + (col + 0.5) * pitch - device / 2;
-        const { level, size, ring: isRing } = pointLevel(cx / half, cy / half, angle, gain, crisp ? 0 : BAYER[(row & 3) * 4 + (col & 3)]!, ringOf(row * cells + col, row, col), planetCells >= 20, bands);
+        const { level, size, ring: isRing } = pointLevel(cx / half, cy / half, pose.angle, pose.gain, crisp ? 0 : BAYER[(row & 3) * 4 + (col & 3)]!, ringOf(row * cells + col, row, col), planetCells >= 20, bands);
         // size > 0: on the ball (off it, pointLevel draws nothing).
         const shown = crisp && !isRing && size > 0 ? crispBall(level) : level;
         if (shown > 0) put(row, col, shown, crisp && isRing ? 1 : size, isRing);
@@ -406,7 +417,7 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     if (ringMap) {
       for (const { row, col, cell, seed } of ringMap.list) {
         if (ball && row >= lo && row <= hi && col >= lo && col <= hi) continue;
-        const value = ringValue(cell, ringTurn, seed, ringGain, !crisp);
+        const value = ringValue(cell, pose.ringTurn, seed, ringGain, !crisp);
         const level = Math.min(LEVELS, Math.round((crisp ? crispRing(cell, value) : value) * LEVELS + (crisp ? 0 : BAYER[(row & 3) * 4 + (col & 3)]! * 0.5)));
         if (level > 0) put(row, col, level, crisp ? 1 : RING_DOT, true);
       }
@@ -420,8 +431,10 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
   const tick = (now: number) => {
     frame = 0;
     if (!running) return;
-    frame = requestAnimationFrame(tick);
-    const dt = Math.min(0.1, (now - (last || now)) / 1000);
+    const fps = kind === 'working' || level > 0 || shown > 0.01 ? ACTIVE_FPS : IDLE_FPS;
+    if (!frameDue(now, drawnAt, fps)) { frame = requestAnimationFrame(tick); return; }
+    drawnAt = now;
+    const dt = Math.min(0.15, (now - (last || now)) / 1000);
     last = now;
     energy += ((kind === 'working' ? 1 : 0) - energy) * Math.min(1, (dt * 1000) / ENERGY_MS);
     const spin = dt * (idleRate + (workRate - idleRate) * energy);
@@ -429,14 +442,16 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     ringTurn += spin;
     breath = (breath + dt / BREATH_SECONDS) % 1;
     shown += (level - shown) * Math.min(1, dt / 0.25);
-    if (frameDue(now, drawnAt, FPS)) { drawnAt = now; draw(); }
+    draw();
+    // Let the renderer sleep between paints, including on 120 Hz screens.
+    wake = setTimeout(() => { frame = requestAnimationFrame(tick); }, 1000 / fps - 5);
   };
 
   const sync = () => {
-    const live = visible && !paused && !stale && canvas.isConnected && !still?.matches
+    const live = visible && !paused && !stale && document.hasFocus() && canvas.isConnected && !still?.matches
       && (typeof document === 'undefined' || document.visibilityState !== 'hidden');
     if (live && !running) { running = true; last = 0; frame = requestAnimationFrame(tick); }
-    if (!live && running) { running = false; cancelAnimationFrame(frame); frame = 0; }
+    if (!live && running) { running = false; clearTimeout(wake); cancelAnimationFrame(frame); frame = 0; }
     if (!live && !paused) draw();
   };
 
@@ -452,6 +467,8 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     ? new IntersectionObserver((entries) => { visible = entries.at(-1)?.isIntersecting ?? true; sync(); })
     : null;
   seen?.observe(canvas);
+  window.addEventListener('focus', sync);
+  window.addEventListener('blur', sync);
   document.addEventListener('visibilitychange', sync);
   still?.addEventListener?.('change', sync);
 
@@ -478,14 +495,18 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     setBall(on) {
       if (on === ball) return;
       ball = on;
-      if (!running && !paused) draw();
+      if (!paused) draw();
     },
     dispose() {
+      poses.delete(canvas);
       running = false;
       cancelAnimationFrame(frame);
       staleWatch?.disconnect();
       sizer?.disconnect();
       seen?.disconnect();
+      clearTimeout(wake);
+      window.removeEventListener('focus', sync);
+      window.removeEventListener('blur', sync);
       document.removeEventListener('visibilitychange', sync);
       still?.removeEventListener?.('change', sync);
     },
