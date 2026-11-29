@@ -25,6 +25,7 @@ export const BRIDGE_METHODS = [
   'importBoardImage', 'boardChatImage', 'usage', 'runOp',
   'importNoteImage', 'noteChatImage', 'clipboardHasImage', 'importClipboardImage', 'threadOp', 'permissions', 'askPermission',
   'onAppUpdate', 'updateApp',
+  'knowledge',
   'onSchedules', 'scheduleOp', 'scheduleTargets',
 ] as const satisfies readonly Method[];
 
@@ -91,6 +92,7 @@ export const CHANNELS: Record<Method, string> = {
   askPermission: 'canvas:askPermission',
   onAppUpdate: 'canvas:appUpdate',
   updateApp: 'canvas:updateApp',
+  knowledge: 'canvas:knowledge',
   onSchedules: 'canvas:schedules',
   scheduleOp: 'canvas:scheduleOp',
   scheduleTargets: 'canvas:scheduleTargets',

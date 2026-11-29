@@ -102,6 +102,7 @@ const bridge: CanvasBridge = {
     return off;
   },
   updateApp: (action?: string) => ipcRenderer.invoke(CHANNELS.updateApp, action),
+  knowledge: (req) => ipcRenderer.invoke(CHANNELS.knowledge, req),
   onSchedules(cb) {
     let pushed = false;
     const off = listen<Parameters<typeof cb>[0]>(CHANNELS.onSchedules, (s) => { pushed = true; cb(s); });
