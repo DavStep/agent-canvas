@@ -2647,24 +2647,30 @@ test('motion: the agent\'s ball leaves its rings and becomes its panel, flies ho
     // the layer lands.
     const openingWidths = widthsOnClick(page, '.agent-flight-shape');
     const firstFrame = orb.evaluate(button => new Promise(resolve => {
-      button.addEventListener('click', () => requestAnimationFrame(() => {
-        const root = document.querySelector('.app')!;
-        const desk = root.querySelector('.chat-screen.is-agent .desk');
-        resolve({
-          phase: root.getAttribute('data-morph'),
-          shapes: root.querySelectorAll('.agent-flight .agent-flight-shape').length,
-          balls: root.querySelectorAll('.agent-flight-orb canvas').length,
-          rings: root.querySelectorAll('.agent-flight-orb canvas[data-ring]').length,
-          socket: !!button.querySelector('.agent-orb.is-socket'),
-          buttonOpacity: getComputedStyle(button).opacity,
-          deskOpacity: desk && getComputedStyle(desk).opacity,
-        });
-      }), { once: true });
+      button.addEventListener('click', () => {
+        const until = performance.now() + 1200;
+        function read(now: number) {
+          const root = document.querySelector('.app')!;
+          if (!document.querySelector('.agent-flight-shape') && now < until) { requestAnimationFrame(read); return; }
+          const desk = root.querySelector('.chat-screen.is-agent .desk');
+          resolve({
+            phase: root.getAttribute('data-morph'),
+            shapes: document.querySelectorAll('.agent-flight .agent-flight-shape').length,
+            balls: document.querySelectorAll('.agent-flight-orb canvas').length,
+            rings: document.querySelectorAll('.agent-flight-orb canvas[data-ring]').length,
+            socket: !!button.querySelector('.agent-orb.is-socket'),
+            buttonOpacity: getComputedStyle(button).opacity,
+            deskOpacity: desk && getComputedStyle(desk).opacity,
+          });
+        }
+        requestAnimationFrame(read);
+      }, { once: true });
     }));
     await orb.click();
-    expect(await firstFrame).toEqual({ phase: 'open', shapes: 1, balls: 1, rings: 0,
+    const [start, widths] = await Promise.all([firstFrame, openingWidths]);
+    expect(start).toEqual({ phase: 'open', shapes: 1, balls: 1, rings: 0,
       socket: true, buttonOpacity: '1', deskOpacity: '0' });
-    expect(await openingWidths).toBeGreaterThan(2);
+    expect(widths).toBeGreaterThan(2);
     // Landed: the layer is gone and the real panel shows, exactly where the layer stood.
     await expect(layer).toHaveCount(0);
     await expect(page.getByTestId('agent-start')).toBeVisible();
@@ -2720,11 +2726,12 @@ test('motion: the agent\'s ball leaves its rings and becomes its panel, flies ho
     await settled(page);
     expect(await chat.evaluate(seen)).toBe('1');
     expect(await chat.locator('.desk').evaluate(seen)).toBe('1');
-    // With a panel already open the orb does not fly: the agent's chat swaps in, and out.
+    // Calling the agent from an open session still launches the orb.
     await orb.click();
+    await expect(layer).toHaveCount(1);
+    await expect(shell).toHaveAttribute('data-morph', 'open');
     await expect(page.getByTestId('agent-start')).toBeVisible();
-    expect(await layer.count()).toBe(0);
-    expect(await morph()).toBeNull();
+    await atRest(true);
     await page.locator('.card', { hasText: 'Purchases unavailable in production' }).click();
     await expect(chat.locator('.cs-heading h1')).toHaveText('Purchases unavailable in production');
     await chat.getByRole('button', { name: 'Close chat' }).click();

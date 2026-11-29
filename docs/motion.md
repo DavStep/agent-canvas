@@ -216,8 +216,7 @@ and its way in the `unfold` keyframes. Do not fold anything inside a zone this w
 
 ## The shared-element morph
 
-Pressing the agent's globe (or ⌘J) from the bare canvas does not slide a panel in: the ball alone
-leaves its rings and becomes the panel, and closing sends it home into them. Its rings and landing belong to the globe. The Activity log uses the shorter gesture below.
+Pressing the agent's globe or ⌘J brings the ball out of its rings into the panel, including when another chat is already open. Closing sends it home into the rings. Its rings and landing belong to the globe. The Activity log uses the shorter gesture below.
 
 - **The rings stay; only the ball flies.** While the agent's panel is open, and while the ball is
   in the air either way, the button is a socket (`.agent-orb.is-socket`, `socket` in
@@ -259,9 +258,7 @@ leaves its rings and becomes the panel, and closing sends it home into them. Its
   mid-flight cancels the layer there and then. A new flight clears any layer left (its ball
   stopped), and a timer lands one whose frames stopped coming, so nothing can be left over the
   page.
-- **When it does not fly.** A panel already open only swaps its content; the ball is away while
-  the agent's chat is in it. Reduced motion, or a page without the button, flies nothing: the
-  panel fades in, the ball leaves its rings in place, and the rings fade between full and dimmed.
+- **Reduced motion.** The panel opens immediately and the rings dim in place. A page without the globe button opens the panel directly.
 
 ## Opening a window from a control
 
