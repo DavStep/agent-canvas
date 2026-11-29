@@ -3341,7 +3341,7 @@ test('profile: usage shows the overhead of the canvas agent and orchestrators ag
     await page.locator('.navrail').getByRole('button', { name: 'Profile and usage' }).click();
     await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Usage', exact: true }).click();
     const usage = page.getByRole('dialog', { name: 'Settings' }).getByRole('region', { name: 'Usage' });
-    await expect(usage.locator('.us-headline')).toHaveText(/^Agent canvas overhead: [\d.]+[KMB]? tokens \(≈ \$[\d.,]+ · [\d.]+% of all usage\) in the last 7 days$/);
+    await expect(usage.locator('.us-headline')).toHaveText(/^Agent canvas overhead in the last 7 days$/);
     await expect(usage.locator('.us-chart path.us-bar.is-work')).toHaveCount(7);
     await expect(usage.getByRole('rowheader', { name: /^Orchestrator · storefront/ })).toBeVisible();
     await page.waitForTimeout(400);

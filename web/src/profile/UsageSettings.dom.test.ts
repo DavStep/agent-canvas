@@ -33,7 +33,8 @@ describe('UsageSettings', () => {
   it('leads with the overhead for the last 7 days, then the chart and the table by source', async () => {
     const el = await mount();
     expect(usage).toHaveBeenLastCalledWith('7d');
-    expect(el.querySelector('.us-headline')!.textContent).toMatch(/^Agent canvas overhead: [\d.]+[KMB]? tokens \(≈ \$[\d.,]+ · [\d.]+% of all usage\) in the last 7 days$/);
+    expect(el.querySelector('.us-headline')!.textContent).toMatch(/^Agent canvas overhead in the last 7 days$/);
+    expect([...el.querySelectorAll('.us-metrics dd')].map(metric => metric.textContent)).toEqual(['8.1M', '$7.08', '10%']);
     expect(el.querySelectorAll('.us-chart path.us-bar.is-overhead')).toHaveLength(7);
     const rows = [...el.querySelectorAll('.us-table tbody tr')].map(r => r.querySelector('th')!.textContent);
     expect(rows).toEqual([

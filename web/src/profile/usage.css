@@ -5,8 +5,11 @@
 .us { --us-overhead: var(--chart-1); --us-work: var(--chart-2); display: flex; flex-direction: column; gap: 12px; }
 .us-head { margin-bottom: 4px; }
 .us-card { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px 14px; overflow: visible; }
-.us-headline { font-size: 14px; line-height: 20px; color: var(--ink-soft); }
-.us-headline strong { font-weight: 600; color: var(--foreground); font-variant-numeric: normal; }
+.us-headline { font-size: 13px; line-height: 18px; font-weight: 600; }
+.us-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 102px), 1fr)); gap: 12px;
+  margin: 4px 0; }
+.us-metrics dt { color: var(--muted); font-size: 12px; }
+.us-metrics dd { margin: 3px 0 0; font-size: 20px; line-height: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .us-key { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 2px; vertical-align: 0; background: var(--us-overhead); }
 .us-key.is-work { background: var(--us-work); }

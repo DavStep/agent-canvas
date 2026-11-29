@@ -203,6 +203,7 @@ function NoteAppearanceSetting({ value, onChange }: { value: NoteAppearance; onC
         {(Object.keys(noteAppearances) as NoteAppearance[]).map((v) => (
           <label key={v} className={`ns-seg-btn${v === value ? ' is-on' : ''}`}>
             <input type="radio" name="note-appearance" value={v} checked={value === v} onChange={() => onChange(v)} />
+            <span className={`pf-note-swatch is-${v}`} aria-hidden="true" />
             {noteAppearances[v]}
           </label>
         ))}
@@ -349,18 +350,22 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
                 <AcpSettings />
               </>)}
               {section === 'models' && <ModelSettings />}
-              {section === 'canvas' && (
-                <Group label="Canvas settings">
+              {section === 'canvas' && (<>
+                <Group title="Appearance">
                   <NoteAppearanceSetting value={noteAppearance} onChange={onNoteAppearanceChange} />
                   <GlassZonesSwitch on={glassZones} onChange={onGlassZonesChange} />
+                </Group>
+                <Group title="Layout and organization">
                   <SnapSwitch />
                   <CardOrderSettings />
                 </Group>
-              )}
+              </>)}
               {section === 'general' && (<>
-                <Group label="General settings">
+                <Group title="Startup and Dock">
                   <LoginSwitch />
                   <DockIconSwitch />
+                </Group>
+                <Group title="Sessions and permissions">
                   <LimitResetSetting />
                   <Row name="Permissions" hint="Notification access and agent setup">
                     <button type="button" className="t-btn outline" onClick={onPermissions}>Review permissions</button>

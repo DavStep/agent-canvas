@@ -193,6 +193,9 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .ms-models label:hover { background: var(--row-hover); }
 .ms-models label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ms-models label.is-locked { color: var(--muted); }
+.ms-label small { margin-left: auto; color: var(--muted); font: 400 11px var(--font-mono); }
+.ms-label:has(.ms-all) small { margin-left: 0; }
+.ms-row:has(+ .ms-models) { padding-bottom: 8px; border-bottom: 1px solid var(--border); }
 /* The tick means "in the menu", a choice: the selection colour, not the live-session green. */
 .ms-models input { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--highlight); }
 .ms-models input:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
@@ -213,14 +216,16 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .ms-adder-acts { display: flex; gap: 4px; margin-left: auto; }
 .ms-adder .t-btn { height: 28px; padding: 0 10px; font-size: 12px; }
 /* Settings → ACP agents: one rounded row per agent, its state as a dot and a word. */
+.acp-subtitle { padding: 10px 16px 6px; color: var(--muted); font-size: 12px; font-weight: 500; }
+.pf-card .acp-subtitle + .acp-row { border-top-color: transparent; }
 .acp-what { display: grid; gap: 2px; min-width: 0; flex: 1; }
 .acp-name { font-size: 13px; line-height: 18px; font-weight: 500; }
 .acp-cmd { font: 400 11px/16px var(--font-mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.acp-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--muted); min-width: 0; }
+.acp-status { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--muted); min-width: 0; }
 .acp-status i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
 .acp-status.is-found i { background: var(--live); }
 .acp-status.is-missing i { background: var(--orb-warning); }
-.acp-status code { font: 400 11px/16px var(--font-mono); color: var(--foreground); user-select: all; }
+.acp-status code { overflow-wrap: anywhere; font: 400 11px/16px var(--font-mono); color: var(--foreground); user-select: all; }
 .acp-visibility { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; color: var(--nav-ink); }
 .acp-visibility input { accent-color: var(--highlight); }
 .pf-card .acp-form { display: grid; gap: 8px; }
@@ -240,6 +245,10 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 }
 /* The card-order fold choice (Profile → canvas settings), sized as the switch beside its neighbours. */
 .pf-appearance { flex-wrap: wrap; justify-content: space-between; }
+.pf-note-swatch { width: 20px; height: 16px; border-radius: 4px; border: 1px solid var(--control-border); background: var(--panel); }
+.pf-note-swatch.is-paper { background: url('./notes/paper-grain.png') center / 48px, var(--paper-stock);
+  border-radius: 1px; clip-path: polygon(0 0, 75% 0, 100% 28%, 100% 100%, 0 100%); }
+.pf-note-swatch.is-holographic { background: linear-gradient(var(--glass-smoke), var(--glass-smoke)) padding-box, var(--glass-rim) border-box; border-color: transparent; }
 .pf-appearance label { position: relative; }
 .pf-appearance input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
 .pf-appearance label:has(:focus-visible) { outline: 2px solid var(--ring); }

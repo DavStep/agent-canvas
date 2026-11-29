@@ -205,14 +205,14 @@ export function UsageSettings({ canOpen = () => false, onOpenChat }: UsageSettin
       {error !== null && <p className="pf-error" role="alert">Could not read the usage: {error}</p>}
       {s === null ? (error === null && <p className="pf-quiet">Reading the transcripts…</p>) : (<>
         <div className="pf-card us-card">
-          <p className="us-headline">
-            Agent canvas overhead: <strong>{compact(totalTokens(s.overhead))} tokens</strong>{' '}
-            (≈ {usd(s.overhead.cost)} · {percent(s.share)} of all usage) {PERIOD_WORDS[s.period]}
-          </p>
-          <p className="pf-quiet">
-            The canvas agent and the project orchestrators, beside {usd(s.work.cost)} of work in Claude and Codex sessions.
-            {s.backfilling && ' Still reading history from the transcripts, so the totals are growing.'}
-          </p>
+          <h4 className="us-headline">Agent canvas overhead {PERIOD_WORDS[s.period]}</h4>
+          <dl className="us-metrics">
+            <div><dt>Tokens</dt><dd>{compact(totalTokens(s.overhead))}</dd></div>
+            <div><dt>Estimated cost</dt><dd>{usd(s.overhead.cost)}</dd></div>
+            <div><dt>Share of total cost</dt><dd>{percent(s.share)}</dd></div>
+          </dl>
+          <p className="pf-quiet">Includes the canvas agent and project orchestrators. Work sessions account for {usd(s.work.cost)} in estimated cost.</p>
+          {s.backfilling && <p className="pf-quiet" role="status">Reading earlier transcripts…</p>}
           {s.period !== 'today' && <UsageChart days={s.days} unit={s.dayUnit} />}
         </div>
         <div className="pf-card us-card">
