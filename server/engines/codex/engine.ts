@@ -16,6 +16,7 @@ import { codexFailure } from '../../interruptions.ts';
 import { applyEngineUpdate, capChatItem } from '../chatLog.ts';
 import type { ProjectProfile } from '../../agent/project.ts';
 import type { BusySession, Engine, StartOptions } from '../engine.ts';
+import { withRules } from '../../../shared/communicationRules.ts';
 import { callCanvasTool, codexAgentOptions, type CodexCanvasAgent } from '../../agent/codex.ts';
 import type { DynamicToolCallParams } from './protocol/v2/DynamicToolCallParams.ts';
 import { codexItems, itemUpdates, unwrapShell } from './map.ts';
@@ -148,6 +149,19 @@ export interface CodexEngineOptions {
   env?: Record<string, string>;
   /** How long a request may wait for its answer (60 s by default). */
   requestTimeoutMs?: number;
+  /** The owner's communication rules in force now, or null: read at each thread start and resume. */
+  rules?: () => string | null;
+}
+
+/** A thread/start or thread/resume request with the owner's communication rules added to its
+    developer instructions, after any it already has (the canvas agent's own come first and win).
+    The text travels as one JSON-RPC string value; no file or global config is touched. */
+export function withRulesParams<T extends object>(params: T, rules: string | null, configured?: string | null): T & { developerInstructions?: string } {
+  if (rules === null) return params;
+  // A thread's developer instructions replace the config's: the owner's own (config.toml's
+  // developer_instructions) are kept first when the thread brings none of its own.
+  const own = (params as { developerInstructions?: string | null }).developerInstructions ?? configured;
+  return { ...params, developerInstructions: withRules(own, rules) };
 }
 
 const isWriterError = (e: unknown): boolean => e instanceof RpcError && WRITER_ERROR.test(e.message);
@@ -240,6 +254,7 @@ export class CodexEngine implements Engine {
   readonly interruptions = new Map<string, SessionInterruption>();
   private readonly server: CodexServer;
   private readonly agent?: CodexCanvasAgent;
+  private readonly rules: () => string | null;
   private readonly now: () => number;
   private readonly pollMs: number;
   private readonly onAccountChanged: (() => void) | null;
@@ -262,6 +277,7 @@ export class CodexEngine implements Engine {
 
   constructor(opts: CodexEngineOptions) {
     this.agent = opts.agent;
+    this.rules = opts.rules ?? (() => null);
     this.now = opts.now ?? Date.now;
     this.pollMs = opts.pollMs ?? POLL_MS;
     this.onAccountChanged = opts.onAccountChanged ?? null;
@@ -462,7 +478,7 @@ export class CodexEngine implements Engine {
     const models = await this.loadModels(rpc);
     let resumed: ThreadResumeResponse;
     try {
-      resumed = await rpc.request<ThreadResumeResponse>('thread/resume', { threadId: sessionId, excludeTurns: true, ...codexAgentOptions(this.agent, run.state.cwd, false, run.project) });
+      resumed = await rpc.request<ThreadResumeResponse>('thread/resume', await this.rulesParams(rpc, run.state.cwd, { threadId: sessionId, excludeTurns: true, ...codexAgentOptions(this.agent, run.state.cwd, false, run.project) }));
     } catch (err) {
       if (isWriterError(err)) return false;
       throw err;
@@ -517,7 +533,7 @@ export class CodexEngine implements Engine {
     const mode = (req.mode ?? own) as ModeId;
     // The owner's own Codex settings apply unless another preset was picked for this chat.
     const preset = mode === own ? {} : { approvalPolicy: PRESETS[mode].approvalPolicy, sandbox: PRESETS[mode].sandbox };
-    const started = await rpc.request<ThreadStartResponse>('thread/start', { cwd: req.cwd, model, ...preset, ...codexAgentOptions(this.agent, req.cwd, true, options.project) });
+    const started = await rpc.request<ThreadStartResponse>('thread/start', withRulesParams({ cwd: req.cwd, model, ...preset, ...codexAgentOptions(this.agent, req.cwd, true, options.project) }, this.rules(), config.developerInstructions));
     const run = this.track(started.thread, rpc, { owner: 'here', cwd: started.cwd, models, model, mode: mode === own ? modeOf(started.sandbox) : mode });
     run.project = options.project;
     if (options.title) await this.rename(run.id, options.title);
@@ -542,14 +558,24 @@ export class CodexEngine implements Engine {
 
   /** The owner's Codex config as seen from cwd: its model and the preset matching it. Auto and
       no model if it cannot be read. */
-  private async ownConfig(rpc: RpcClient, cwd: string | null): Promise<{ mode: ModeId; model: string | null; effort: string | null }> {
+  private async ownConfig(rpc: RpcClient, cwd: string | null): Promise<{ mode: ModeId; model: string | null; effort: string | null; developerInstructions: string | null }> {
     try {
       const { config } = await rpc.request<ConfigReadResponse>('config/read', { cwd });
       const effort = (config as { model_reasoning_effort?: unknown }).model_reasoning_effort;
-      return { mode: configMode(config), model: typeof config.model === 'string' ? config.model : null, effort: typeof effort === 'string' ? effort : null };
+      const dev = (config as { developer_instructions?: unknown }).developer_instructions;
+      return { mode: configMode(config), model: typeof config.model === 'string' ? config.model : null, effort: typeof effort === 'string' ? effort : null,
+        developerInstructions: typeof dev === 'string' ? dev : null };
     } catch {
-      return { mode: 'auto', model: null, effort: null };
+      return { mode: 'auto', model: null, effort: null, developerInstructions: null };
     }
+  }
+
+  /** A resume's params with the communication rules, when any are on: the owner's configured
+      developer instructions are read first so the thread's value keeps them. */
+  private async rulesParams<T extends object>(rpc: RpcClient, cwd: string, params: T): Promise<T & { developerInstructions?: string }> {
+    const rules = this.rules();
+    if (rules === null || (params as { developerInstructions?: unknown }).developerInstructions) return withRulesParams(params, rules);
+    return withRulesParams(params, rules, (await this.ownConfig(rpc, cwd)).developerInstructions);
   }
 
   lost(sessionId: string): void {
@@ -760,7 +786,7 @@ export class CodexEngine implements Engine {
     const models = await this.loadModels(rpc);
     let resumed: ThreadResumeResponse;
     try {
-      resumed = await rpc.request<ThreadResumeResponse>('thread/resume', { threadId: run.id, excludeTurns: true, ...codexAgentOptions(this.agent, run.state.cwd, false, run.project) });
+      resumed = await rpc.request<ThreadResumeResponse>('thread/resume', await this.rulesParams(rpc, run.state.cwd, { threadId: run.id, excludeTurns: true, ...codexAgentOptions(this.agent, run.state.cwd, false, run.project) }));
     } catch (err) {
       if (!isWriterError(err)) throw err;
       this.apply(run, { op: 'meta', patch: { owner: 'elsewhere', turn: 'idle', banner: this.banner } });

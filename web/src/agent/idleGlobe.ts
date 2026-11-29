@@ -12,7 +12,7 @@
 // still frame. Its ink is `--orb-ink` and its pace `--t-globe-turn` / `--t-globe-working`
 // (theme.css); at work it turns faster and its brightness breathes. See docs/motion.md.
 
-import { atmosphere, AIR, bandAt, bodyPoint, dotShape, project, RING_BANDS, RING_REACH, ringAt, ringShadow, shade, SMALL_RING_BANDS, TILT as SPHERE_TILT, type RingBand, type Vec3 } from './sphere3d.ts';
+import { atmosphere, AIR, bandAt, bodyPoint, dotShape, project, RING_BANDS, RING_REACH, ringAt, ringShadow, shade, SMALL_RING_BANDS, TILT as SPHERE_TILT, type RingBand, type RingSight, type Vec3 } from './sphere3d.ts';
 
 const TAU = Math.PI * 2;
 
@@ -215,13 +215,14 @@ const RING_SAMPLES = 4;
  * `device` pixels across, the planet's box `planet` pixels across, centred): for every cell, the
  * band most of it shows and how much (sampled RING_SAMPLES² times across it, so a band thinner than
  * a cell still shows, fainter), where round, and how it is seen. Keyed by row * cells + col.
- * Cells where the ball covers the far half have none.
+ * The optional rear map stores cells fully hidden by the planet for the ring left behind in flight.
  */
-export function ringCells({ cells, pitch, offset, planet }: { cells: number; pitch: number; offset: number; planet: number }, device: number, bands: readonly RingBand[] = bandsFor(planet / pitch)): Map<number, RingCell> {
+export function ringCells({ cells, pitch, offset, planet }: { cells: number; pitch: number; offset: number; planet: number }, device: number, bands: readonly RingBand[] = bandsFor(planet / pitch), rear?: Map<number, RingCell>): Map<number, RingCell> {
   const out = new Map<number, RingCell>();
   const scale = (planet / 2) * RADIUS;
   const reach = (bands[bands.length - 1]!.outer / RING_BANDS[RING_BANDS.length - 1]!.outer) * Math.max(RING_REACH.x, RING_REACH.y) * scale;
   const per = RING_SAMPLES * RING_SAMPLES;
+  type Sample = { sight: RingSight; band: RingBand };
   for (let row = 0; row < cells; row++) {
     const cy = device / 2 - (offset + (row + 0.5) * pitch);
     if (Math.abs(cy) > reach + pitch) continue;
@@ -229,22 +230,33 @@ export function ringCells({ cells, pitch, offset, planet }: { cells: number; pit
       const cx = offset + (col + 0.5) * pitch - device / 2;
       if (Math.abs(cx) > reach + pitch) continue;
       let hits = 0;
-      let best: { sight: NonNullable<ReturnType<typeof ringAt>>; band: RingBand } | null = null;
+      let best: Sample | null = null;
+      let hiddenSample: Sample | null = null;
+      let hiddenHits = 0;
       for (let j = 0; j < RING_SAMPLES; j++) {
         for (let i = 0; i < RING_SAMPLES; i++) {
           const px = cx + ((i + 0.5) / RING_SAMPLES - 0.5) * pitch;
           const py = cy - ((j + 0.5) / RING_SAMPLES - 0.5) * pitch;
           const at = ringAt(px / scale, py / scale);
-          if (!at || at.hidden) continue;
+          if (!at || (at.hidden && !rear)) continue;
           const band = bandAt(at.r, bands);
           if (!band) continue;
+          if (at.hidden) {
+            hiddenHits++;
+            hiddenSample ??= { sight: at, band };
+            continue;
+          }
           hits++;
           if (!best || (at.near && !best.sight.near)) best = { sight: at, band };
         }
       }
-      if (!best) continue;
-      const { sight, band } = best;
-      out.set(row * cells + col, { near: sight.near, light: sight.light, theta: sight.theta, r: sight.r, cover: hits / per, band });
+      const sample = best ?? hiddenSample;
+      if (!sample) continue;
+      const { sight, band } = sample;
+      const cell = { near: sight.near, light: sight.light, theta: sight.theta, r: sight.r, cover: (best ? hits : hiddenHits) / per, band };
+      const key = row * cells + col;
+      if (best) out.set(key, cell);
+      else rear?.set(key, { ...cell, light: Math.max(0.32, cell.light) });
     }
   }
   return out;
@@ -283,7 +295,7 @@ export interface IdleGlobeHandle {
   /** A voice's level, 0 to 1: the rings brighten gently with it (in a call). */
   setLevel(level: number): void;
   /** Whether the ball is drawn. Without it (it has flown off to be the agent's panel, morph.ts)
-      the rings stay, whole, nothing in front of or behind them: an empty socket. */
+      the rings keep their original lighting and silhouette. */
   setBall(on: boolean): void;
   dispose(): void;
 }
@@ -339,7 +351,7 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
   /** The voice's level as given, and as the ring shows it (eased, so it never flickers). */
   let level = 0;
   let shown = 0;
-  let ringMap: { map: Map<number, RingCell>; list: { key: number; row: number; col: number; cell: RingCell; seed: number }[] } | null = null;
+  let ringMap: { map: Map<number, RingCell>; list: { row: number; col: number; cell: RingCell; seed: number }[] } | null = null;
   /** How far the ball has turned since it was mounted (radians, never wrapped): the rings'
       particles orbit against it, faster (orbitAngle). Held still with reduced motion. */
   let ringTurn = 0;
@@ -378,8 +390,25 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     const bands = ring || source ? (crisp ? CRISP_BANDS : bandsFor(planetCells)) : null;
     // Where the rings cross which cell only changes with the canvas's size; how bright, with time.
     if (ring && !ringMap) {
-      const map = ringCells(grid, device, bands!);
-      ringMap = { map, list: [...map].map(([key, cell]) => ({ key, row: Math.floor(key / cells), col: key % cells, cell, seed: lattice(key % cells, Math.floor(key / cells), 7) })) };
+      const rear = new Map<number, RingCell>();
+      const map = ringCells(grid, device, bands!, rear);
+      const list = [];
+      const radius = half * RADIUS;
+      for (const [key, cell] of map) {
+        const row = Math.floor(key / cells), col = key % cells;
+        const x = offset + (col + 0.5) * pitch - device / 2;
+        const y = offset + (row + 0.5) * pitch - device / 2;
+        // Keep the same visible ring dots that pointLevel draws across the face.
+        if (x * x + y * y < radius * radius && (!cell.near || cell.cover < 0.5)) continue;
+        list.push({ row, col, cell, seed: lattice(col, row, 7) });
+      }
+      // The central box is drawn by pointLevel while the ball is home. Once it flies,
+      // the ring pass also draws these rear dots, with the same orbit and particle sizes.
+      for (const [key, cell] of rear) {
+        const row = Math.floor(key / cells), col = key % cells;
+        list.push({ row, col, cell, seed: lattice(col, row, 7) });
+      }
+      ringMap = { map, list };
     }
     // The ball and its air fill a box this far out; beyond it there are only the rings.
     const reach = half * 1.12;

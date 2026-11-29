@@ -38,6 +38,11 @@ export interface AppSettings {
   limitReset?: 'ask' | 'continue';
   /** Whether the planet in the Dock turns while the app runs (on unless turned off). */
   animateDockIcon?: boolean;
+  /** Chats show a finished turn as its final answer, with the process folded above it (on unless
+      turned off). */
+  cleanAnswers?: boolean;
+  /** How agents are asked to write their replies (shared/communicationRules.ts); on by default. */
+  communicationRules?: import('./communicationRules.ts').CommunicationRules;
 }
 /** What setSettings changes: only the parts given. */
 export interface SettingsPatch {
@@ -51,6 +56,9 @@ export interface SettingsPatch {
   acpAgents?: AcpAgentConfig[];
   limitReset?: 'ask' | 'continue';
   animateDockIcon?: boolean;
+  cleanAnswers?: boolean;
+  /** Whole: on or off, and the text (null: the default). */
+  communicationRules?: import('./communicationRules.ts').CommunicationRules;
 }
 export interface CanvasBridge {
   onSnapshot(cb: (s: Snapshot) => void): () => void;
@@ -127,6 +135,12 @@ export interface CanvasBridge {
   runOp(op: RunOp): Promise<void>;
   /** An open-threads ticket dismissed, restored (the undo) or marked done (shared/threads.ts). */
   threadOp(op: ThreadOp): Promise<void>;
+  /** Scheduled messages and routines (shared/schedule): the current state, then each change. */
+  onSchedules(cb: (s: import('./schedule/types.ts').ScheduleState) => void): () => void;
+  /** A change to the schedules; a refused one rejects with the reason. */
+  scheduleOp(op: import('./schedule/types.ts').ScheduleOp): Promise<unknown>;
+  /** The chats and project folders a schedule can go to, for the picker. */
+  scheduleTargets(): Promise<import('./schedule/types.ts').ScheduleTargets>;
   /** Settings → Usage: the tokens the canvas agent and orchestrators used against the work, for a period. */
   usage(period: UsagePeriod): Promise<UsageSummary>;
   /** What macOS has allowed the app (shared/permissions.ts), read without making macOS ask. */

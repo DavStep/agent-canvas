@@ -24,6 +24,7 @@ import type { ChatControlDeps } from './chatControl.ts';
 import { threadTools, type ThreadsApi } from './threadTools.ts';
 import { noteTools, notesOverview, type NotesApi } from './noteTools.ts';
 import { modelLabel } from '../../shared/modelLabel.ts';
+import { scheduleTools, type SchedulesApi } from '../schedule/tools.ts';
 
 /** Project work the canvas agent hands to an orchestrator, with any requested worker settings. */
 export interface TaskRequest {
@@ -59,6 +60,8 @@ export interface CanvasApi {
   control?: ChatControlDeps;
   /** The board's open threads (threadTools.ts). */
   threads?: ThreadsApi;
+  /** Scheduled messages and routines (server/schedule/tools.ts). */
+  schedules?: SchedulesApi;
   /** Pictures for the owner's notes, copied into the app's data folder (noteTools.ts). */
   notes?: NotesApi;
   /** A voice call's stage (server/voice/stageTools.ts): the page points, shows and pins, and
@@ -483,6 +486,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
   ...controlTools(define),
   ...threadTools(define),
   ...noteTools(define),
+  ...scheduleTools(define),
 ];
 
 /** The tools that run without asking, by the names Claude Code knows them by (`allowedTools`). */

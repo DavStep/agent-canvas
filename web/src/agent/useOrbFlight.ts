@@ -1,9 +1,9 @@
 // When the canvas agent's panel opens its orb flies out and becomes it; when
 // it closes to the canvas the panel becomes the orb and flies home (morph.ts). This reads the two
 // ends from the page, starts the flight, and tells the page what to hide meanwhile:
-//   open   the layer is on its way to the panel: the real panel is laid out but unseen
-//   close  the layer is on its way home: the leaving panel's content fades where it stood
-//   back   it turned round before it arrived and is on its way home: no panel was ever seen
+//   open   the globe travels across the board as the real panel expands and its text fades in
+//   close  the globe returns as the panel gathers
+//   back   it turned round during the opening and is retracing its path
 //   rest   it has just landed as the panel: the panel's own entrance must not play over it
 //   home   it has just landed as the button: what is left of the leaving panel stays unseen
 // Reduced motion opens and closes at once. A change of mind mid-air turns the flight round; a session taking
@@ -57,7 +57,7 @@ function measure(dir: FlightDir): Omit<FlightOptions, 'onLand'> | null {
       radius: parseFloat(style.borderTopLeftRadius) || 14,
     },
     kind,
-    panel: { background: style.backgroundColor, border: style.borderTopColor },
+    panel,
     rings: glyph.querySelector<HTMLCanvasElement>('canvas.agent-idle-globe'),
   };
 }
@@ -107,7 +107,7 @@ export function useOrbFlight(agentOpen: boolean, chatOpen: boolean, fromLog = fa
       if (f) { if (f.dir === 'close') { f.reverse(); setMorph((m) => m && { ...m, phase: 'open' }); } }
       else start('open');
     } else if (f) {
-      // Closed again before it arrived: home from where it is. The panel stays unseen throughout.
+      // A second toggle retraces the globe and dock from their current positions.
       if (f.dir === 'open') { f.reverse(); setMorph((m) => m && { ...m, phase: 'back' }); }
     } else if (!chatOpen) {
       start('close');

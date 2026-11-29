@@ -20,6 +20,7 @@ import './components/update.css';
 import './agui/agui.css';
 import './artifacts/artifacts.css';
 import './components/boardShell.css';
+import './schedule/schedule.css';
 import './motion.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

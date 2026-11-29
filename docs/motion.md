@@ -59,7 +59,7 @@ Reuse these keyframes before writing a new one.
 |---|---|---|
 | `card-in`, `zone-in` | this is new on the desk | cards that are really new (staggered), zones |
 | `card-out` | this left the desk | the copy a removed card leaves behind |
-| `rise`, `drop-in`, `step-in`, `reveal` | this row arrived (from below, above, the left, or unfolded) | thread items, waiting tags, tool rows and live calls, opened details |
+| `rise`, `drop-in`, `step-in`, `reveal` | this row arrived (from below, above, the left, or unfolded) | thread items, waiting tags, tool rows and live calls, opened details, a finished turn's Process opening (it folds back with `process-fold` over `--t-exit`, `PROCESS_EXIT_MS` in `Thread.tsx`; reduced motion: it opens and closes at once) |
 | `bubble` | you sent this | your own message |
 | `menu-in`, `dialog-in` / `dialog-out`, `toast-pop` | a surface opened or closed | menus (the panel header's thread menu under "New thread ⌄" and its "⋯" menu, the top bar's update panel), dialogs, undo toast |
 | `dock-in` / `dock-out` | a dock opened beside the canvas, or closed | a preview docked left, the project explorer and the file opened beside it: the width eases, so the canvas gives way (the preview beside the chat does the same with a transition, see "Side panels") |
@@ -222,7 +222,7 @@ Session chats unfold from the right edge in 320 ms. Its curved leading edge wide
 
 CSS transitions on translation, opacity and a rounded inset reverse from the current frame. Text retains its final dimensions and the board reserves the dock width once. The chat stays mounted and inert for its exit. Reduce Motion makes either action immediate.
 
-The canvas agent opens from its globe. The ball leaves its rings, flies to the dock, and expands into the chat over 460 ms. Closing gathers the chat and brings the ball back to its rings over 380 ms. The flying planet and the chat globe share the corner planet’s rotation. Toggling mid-flight reverses the movement. Reduce Motion switches directly between the two states.
+The canvas agent opens from its globe. The corner rings keep orbiting at full opacity. The departing ball uncovers the rear arc. The ring dots that were already visible keep their shading. The ball leaves its rings, travels on an arc into the right dock, and reveals the live chat during its 330 ms flight. The text fades in as the surface grows. Closing gathers the chat and brings the ball back to its rings over 270 ms. The flying planet and the chat globe share the corner planet’s rotation. Toggling mid-flight reverses the movement. Reduce Motion switches directly between the two states.
 
 ## Opening a window from a control
 

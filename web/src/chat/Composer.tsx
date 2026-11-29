@@ -178,7 +178,7 @@ export function Composer(p: ComposerProps) {
 
   // Only when the chat opens: later changes of autoFocus must not pull focus.
   const focusOnOpen = useRef(p.autoFocus);
-  useEffect(() => { if (focusOnOpen.current) field.current?.focus(); }, []);
+  useEffect(() => { if (focusOnOpen.current) field.current?.focus({ preventScroll: true }); }, []);
 
   // An example prompt replaces what the field holds, ready to be finished or sent.
   const fill = p.fill ?? null;

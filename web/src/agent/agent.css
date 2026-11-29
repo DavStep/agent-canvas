@@ -46,11 +46,12 @@
     content: ""; position: absolute; left: 50%; top: 50%; pointer-events: none;
     width: 212px; height: 154px; transform: translate(-50%, -50%) rotate(-25deg);
     mask-image: radial-gradient(ellipse closest-side, black 44%, rgb(0 0 0 / 86%) 61%, transparent 100%);
+    opacity: 0.85;
     backdrop-filter: blur(11px) brightness(0.5);
   }
 }
 @media (forced-colors: none) and (prefers-reduced-transparency: reduce) {
-  .agent-btn::before { backdrop-filter: none; background: var(--background); }
+  .agent-btn::before { opacity: 1; backdrop-filter: none; background: var(--background); }
 }
 .agent-btn .agent-orb { filter: drop-shadow(0 1px 2px var(--orb-shade)); }
 .agent-btn:hover .agent-orb { filter: brightness(1.25) drop-shadow(0 1px 2px var(--orb-shade)); scale: 1.06; }
@@ -65,11 +66,8 @@
 .agent-badge svg { display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------- the orb in flight (morph.ts) ---------- */
-/* One layer over the page, there only while the orb is becoming the panel or the panel the orb.
-   The surface is laid out once at the panel's size and moved by transform alone. */
+/* The temporary layer carries the globe above the chat as it unfolds. */
 .agent-flight { position: fixed; inset: 0; z-index: 40; overflow: hidden; pointer-events: none; contain: strict; }
-.agent-flight-shape { position: absolute; left: 0; top: 0; box-sizing: border-box; transform-origin: 0 0; will-change: transform;
-  border: 1px solid var(--card-border); background: var(--background); box-shadow: var(--card-shadow); }
 .agent-flight .agent-flight-orb { position: absolute; left: 0; top: 0; transform-origin: 50% 50%; will-change: transform; }
 
 /* ---------- the panel ---------- */
