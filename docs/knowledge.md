@@ -110,3 +110,22 @@ Knowledge write-back: …
 Each brief is recorded; Settings → Knowledge → Recent briefs lists which entries went into which
 brief and links its chat, and "Try a brief" shows what a task would get without recording it.
 Knowledge never stops work: if the store cannot be read, the brief goes out as it was.
+
+## Seeds
+
+This repository's store starts with seven lessons (`server/knowledge/seeds.ts`; `seeds.test.ts`
+keeps the committed files identical and checks they pass the published-repository scan):
+
+- Install the app only from main, with the update script (pinned)
+- No left-edge or right-edge accent bars, ever (pinned)
+- Don't stall on sign-off or waiting: pick the recommended option and keep going (pinned)
+- "To look at" needs real artifacts from the installed app, not a claim
+- Never pitch-shift text-to-speech voices
+- Keep the app light when idle: bounded caches, no re-reading on a timer
+- Neutral surfaces; colour only where it identifies something
+
+## Bounds
+
+A store is read on demand (a brief, a tool call, Settings opening or the window coming back to the
+front), never on a timer. It reads at most 400 entry files of at most 32 KB each; the state file
+keeps 300 briefs and drops the seen marks of entries deleted outside the app.

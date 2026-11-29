@@ -108,6 +108,14 @@ export function KnowledgeSettings({ canOpen, onOpenChat }: { canOpen?(id: string
     return () => { window.removeEventListener('focus', again); document.removeEventListener('visibilitychange', again); };
   }, [folder, load]);
 
+  // The picker's "n new" follows the project shown.
+  useEffect(() => {
+    if (!view) return;
+    const unseen = view.entries.filter((e) => e.unseen).length;
+    setProjects((ps) => ps?.map((p) => (p.folder === view.folder && (p.unseen !== unseen || p.entries !== view.entries.length)
+      ? { ...p, unseen, entries: view.entries.length } : p)) ?? ps);
+  }, [view]);
+
   const apply = (p: Promise<KnowledgeReply>) => p.then((r) => { if ('project' in r) setView(r.project); setError(null); return r; });
 
   const toggle = (e: KnowledgeEntryView) => {

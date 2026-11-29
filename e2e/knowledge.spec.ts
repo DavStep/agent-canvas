@@ -72,6 +72,7 @@ test('knowledge: seeds and a write-back, edit, pin, delete, a refused secret, an
     await expect(written.getByRole('button', { name: 'from “Reconnection dialog and animation issues”' })).toBeVisible();
     await expect(written.locator('.kb-new-word')).toHaveCount(0);
     await expect(kb.getByText('New 0')).toBeVisible();
+    await expect(kb.getByRole('combobox', { name: 'Project' }).locator('option:checked')).toHaveText('garden-sim');
     await page.screenshot({ path: 'e2e/shots/knowledge-write-back.png' });
     await kb.getByText('All 8').click();
 
