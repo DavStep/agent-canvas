@@ -5,6 +5,7 @@ import type { NewSessionRequest, ProviderOptions } from '../../../shared/bridge.
 import { effortFor } from '../../../shared/settings.ts';
 import type { ImageRef, SessionProvider } from '../../../shared/chat.ts';
 import type { Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
+import { DEFAULT_SAFETY, levelForMode, modeAllowed, modeFor, type SafetyLevel } from '../../../shared/safety.ts';
 
 export const CHOOSE_FOLDER = 'Choose folder…';
 /** As the reader's folderOf: a worktree belongs to the repository it was made from. */
@@ -74,11 +75,13 @@ export interface NewSessionForm {
   /** The thinking level; null: the model's own default (or it has none to pick). */
   effort: string | null;
   mode: string | null;
+  /** The safety level (shared/safety.ts): Auto unless the owner picks another. */
+  safety: SafetyLevel;
   text: string;
 }
 
 export function initialForm(provider: SessionProvider, cwd: string | null): NewSessionForm {
-  return { provider, agent: null, cwd, model: null, effort: null, mode: null, text: '' };
+  return { provider, agent: null, cwd, model: null, effort: null, mode: null, safety: DEFAULT_SAFETY, text: '' };
 }
 
 /** What the "Start with" choice is: 'claude', 'codex', or `acp:<agent id>`. Options are kept by it. */
@@ -94,9 +97,31 @@ export function fromChoice(choice: ProviderChoice): { provider: SessionProvider;
 /** An agent may offer no permission modes at all: then there is no mode to pick. */
 const modeOf = (options: ProviderOptions | null): string | null => (options?.mode ? options.mode : null);
 
-/** Another provider: its own default model and mode (or none until its options arrive). */
+/** The mode a level runs in for this provider: Auto goes back to the provider's own default,
+    the other levels keep the current mode when it fits and take their own otherwise. */
+function modeAt(provider: SessionProvider, level: SafetyLevel, current: string | null, options: ProviderOptions | null): string | null {
+  const own = modeOf(options);
+  if (provider === 'acp') return current;
+  if (level === 'auto') return own !== null && modeAllowed(provider, 'auto', own, own) ? own : modeFor(provider, 'auto', current, own);
+  return modeFor(provider, level, current, own);
+}
+
+/** Another provider: its own default model, and its mode for the level already picked (or none
+    until its options arrive). The level stays: it is the owner's choice for this session. */
 export function switchProvider(form: NewSessionForm, choice: ProviderChoice, options: ProviderOptions | null): NewSessionForm {
-  return { ...form, ...fromChoice(choice), model: options?.model ?? null, effort: options?.effort ?? null, mode: modeOf(options) };
+  const next = fromChoice(choice);
+  return { ...form, ...next, model: options?.model ?? null, effort: options?.effort ?? null, mode: options ? modeAt(next.provider, form.safety, modeOf(options), options) : null };
+}
+
+/** Another level: the mode moves to one that fits it, so the two never contradict each other. */
+export function chooseSafety(form: NewSessionForm, options: ProviderOptions | null, safety: SafetyLevel): NewSessionForm {
+  return { ...form, safety, mode: options ? modeAt(form.provider, safety, form.mode, options) : form.mode };
+}
+
+/** Another mode: the level follows one that does not fit it (Bypass and Full access are Turbo,
+    unless Full access is simply the owner's Codex config). */
+export function chooseMode(form: NewSessionForm, options: ProviderOptions | null, mode: string): NewSessionForm {
+  return { ...form, mode, safety: levelForMode(form.provider, form.safety, mode, modeOf(options)) };
 }
 
 /** Another model: the thinking level stays when the model takes it, else the model's own. */
@@ -107,8 +132,10 @@ export function chooseModel(form: NewSessionForm, options: ProviderOptions | nul
 /** A provider's options arrived: the current provider's fill in what is not chosen yet. */
 export function withOptions(form: NewSessionForm, choice: ProviderChoice, options: ProviderOptions): NewSessionForm {
   if (choice !== choiceOf(form) || (form.model !== null && form.mode !== null)) return form;
-  if (form.model !== null) return { ...form, mode: form.mode ?? modeOf(options) };
-  return { ...form, model: options.model, effort: options.effort, mode: form.mode ?? modeOf(options) };
+  // The mode for the level picked while the options were on their way.
+  const mode = form.mode ?? modeAt(form.provider, form.safety, modeOf(options), options);
+  if (form.model !== null) return { ...form, mode };
+  return { ...form, model: options.model, effort: options.effort, mode };
 }
 
 /** A folder and a first message (words, images, files or any of them), and no start already on its way. */
@@ -127,5 +154,7 @@ export function startRequest(form: NewSessionForm, options: ProviderOptions | nu
   return {
     provider: form.provider, cwd: form.cwd, model, effort: form.effort, mode: form.mode, text: withFiles(form.provider, form.text, files), images,
     ...(form.provider === 'acp' ? { agent: form.agent! } : {}),
+    // Auto goes unsaid, as before levels: the request is then exactly what it always was.
+    ...(form.safety !== DEFAULT_SAFETY ? { safety: form.safety } : {}),
   };
 }

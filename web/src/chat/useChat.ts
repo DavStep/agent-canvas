@@ -3,6 +3,7 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import type { ApprovalAnswer, ChatState, ChatUpdate, ImageRef, Owner, Provider, SessionProvider } from '../../../shared/chat.ts';
 import { applyUpdate } from '../../../server/engines/chatLog.ts';
 import { chatBridge } from '../bridge.ts';
+import type { SafetyLevel } from '../../../shared/safety.ts';
 import { isBlockingBanner, READ_ONLY_BANNER, type ProviderBanner } from '../../../shared/banners.ts';
 
 /** The engines' read-only banner; it may be joined to a provider reason with " · ". */
@@ -46,6 +47,8 @@ export interface UseChat {
   answerQuestion(questionId: string, answers: Record<string, string>): Promise<void>;
   setModel(model: string): Promise<void>;
   setMode(mode: string): Promise<void>;
+  /** The owner's own pick of a safety level (shared/safety.ts). */
+  setSafety(level: SafetyLevel): Promise<void>;
   loadOlder(): Promise<void>;
   moveHere(): Promise<boolean>;
 }
@@ -107,11 +110,12 @@ export function useChat(sessionId: string): UseChat {
   const answerQuestion = useCallback((id: string, a: Record<string, string>) => chatBridge.answerQuestion(sessionId, id, a), [sessionId]);
   const setModel = useCallback((model: string) => chatBridge.setModel(sessionId, model), [sessionId]);
   const setMode = useCallback((mode: string) => chatBridge.setMode(sessionId, mode), [sessionId]);
+  const setSafety = useCallback(async (level: SafetyLevel) => { await chatBridge.setSafety(sessionId, level); }, [sessionId]);
   const loadOlder = useCallback(() => chatBridge.loadOlder(sessionId), [sessionId]);
   const moveHere = useCallback(() => chatBridge.moveHere(sessionId), [sessionId]);
 
   // A state from the previous chat never shows under the new one's id.
   const shown = state?.sessionId === sessionId ? state : null;
-  return useMemo(() => ({ state: shown, error, send, interrupt, answerApproval, answerQuestion, setModel, setMode, loadOlder, moveHere }),
-    [shown, error, send, interrupt, answerApproval, answerQuestion, setModel, setMode, loadOlder, moveHere]);
+  return useMemo(() => ({ state: shown, error, send, interrupt, answerApproval, answerQuestion, setModel, setMode, setSafety, loadOlder, moveHere }),
+    [shown, error, send, interrupt, answerApproval, answerQuestion, setModel, setMode, setSafety, loadOlder, moveHere]);
 }
