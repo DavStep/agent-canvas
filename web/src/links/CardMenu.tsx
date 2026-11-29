@@ -15,11 +15,12 @@ export interface CardMenuProps {
   /** Opens "Run after…" for this card (or edits what it waits for). */
   onRunAfter(): void;
   onRemoveWait(): void;
+  groups?: { id: string; label: string; choose(): void }[];
   onRetry(): void;
   onClose(): void;
 }
 
-export function CardMenu({ name, at, wait, failed, onRunAfter, onRemoveWait, onRetry, onClose }: CardMenuProps) {
+export function CardMenu({ name, at, wait, failed, groups, onRunAfter, onRemoveWait, onRetry, onClose }: CardMenuProps) {
   const panel = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState(at);
 
@@ -62,6 +63,8 @@ export function CardMenu({ name, at, wait, failed, onRunAfter, onRemoveWait, onR
       <button type="button" role="menuitem" className="menu-item" onClick={pick(onRunAfter)}>
         <QueueIcon /><span className="name">{wait?.kind === 'wait' ? 'Edit what it waits for…' : 'Run after…'}</span>
       </button>
+      {groups?.map(group => <button key={group.id} type="button" role="menuitem" className="menu-item" onClick={pick(group.choose)}>
+        <span className="name">{group.label}</span></button>)}
       {wait?.kind === 'wait' && failed && (
         <button type="button" role="menuitem" className="menu-item" onClick={pick(onRetry)}><span className="name">Try again</span></button>
       )}

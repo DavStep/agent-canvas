@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wave 1 install · Agent Canvas</title>
+<link rel="stylesheet" href="../../web/src/theme.css">
+<style>
+html, body { height:auto; min-height:100%; overflow:auto }
+body { background-color:#19191b; background-image:radial-gradient(circle,#323234 1px,transparent 1.2px); background-size:19px 19px }
+main { max-width:1400px; margin:auto; padding:30px 32px 20px }
+button { cursor:pointer }
+.top, .heading, .facts, .line, .scenarios, .crumb, .board-heading { display:flex; align-items:center }
+.top { gap:22px; justify-content:space-between; margin-bottom:22px }
+.crumb { gap:10px; color:var(--muted); font-size:13px }
+.crumb button { padding:4px 6px; margin-left:-6px; background:none; border:0; border-radius:6px }
+.crumb button:hover { background:var(--row-hover); color:var(--foreground) }
+h1,h2,h3,p { margin:0 }
+h1,h2 { font-size:27px; line-height:1.25; font-weight:570; letter-spacing:-1px }
+h3 { font-size:16px; font-weight:560; line-height:1.2; letter-spacing:-.4px }
+.scenarios { gap:2px; border:1px solid var(--border); padding:3px; border-radius:9px; background:var(--surface) }
+.scenarios button { padding:5px 10px; border:0; border-radius:6px; background:transparent; color:var(--muted); font-size:11px }
+.scenarios button[aria-pressed=true] { background:var(--shell-selection); color:var(--foreground) }
+.board-heading { gap:12px; margin:18px 0 14px }
+.board-heading .symbol { width:47px; height:47px }
+.board-heading p { margin-top:3px; color:var(--muted); font-size:12px }
+.symbol { flex:none; width:39px; height:39px; display:block }
+.zone { border:1px solid #3e3d40; border-radius:16px; background:#242425d9; padding:16px }
+.zone-name { margin-bottom:13px; font-size:13px; font-weight:550 }
+.zone-name span { color:var(--chart-2); margin-right:7px }
+.project-cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; gap:16px; max-width:1020px }
+.card { min-width:0; position:relative; padding:15px 16px 11px; text-align:left;
+  border:1px solid #48474a; border-radius:15px; background:linear-gradient(145deg,#333334,#272729 86%);
+  box-shadow:inset 0 1px 0 #ffffff0c,0 5px 12px -8px #000b; display:flex; flex-direction:column; gap:10px }
+.faceted { background:radial-gradient(ellipse at 15% 0%,#2c2c2c,transparent 72%),#1f1f20; border-color:#444446 }
+.heading { gap:10px; min-height:40px }
+.heading h3 { flex:1 }
+.identity { color:#b7b3bc; font:10px/14px var(--font-mono); margin-bottom:3px }
+.linked .heading { gap:12px }
+.linked:hover,.card:focus-visible { border-color:var(--highlight) }
+.linked .symbol { color:#eee9f6 }
+.portrait { flex:none; width:45px; height:45px; object-fit:contain }
+.line { gap:7px; font-size:12px; line-height:16px }
+.line .dot { width:7px; height:7px; border-radius:50%; background:var(--live) }
+.line.ready { color:#a9d8bf }
+.line.request { color:var(--needs-ink) }
+.line.wait { color:#ccc5d7 }
+.line svg,.facts svg,.activity svg { flex:none; width:12px; height:12px; vertical-align:-2px }
+.activity { color:#b7b6b9; font-size:12px; line-height:17px }
+.facts { margin-top:auto; padding-top:8px; border-top:1px solid #ffffff18; gap:5px; color:#aaa8ad; font:10px/14px var(--font-mono) }
+.facts .end { margin-left:auto }
+.open-affordance { color:#d3cfd8 }
+.surface { overflow-x:auto }
+.graph { min-width:935px; display:grid; position:relative; isolation:isolate; padding:24px 8px;
+  grid-template-columns:repeat(3,minmax(0,1fr)) .18fr minmax(0,1.15fr);
+  grid-template-rows:auto 100px auto; gap:0 14px; align-items:stretch }
+.session { min-height:152px; padding:14px 14px 11px; z-index:1; justify-content:flex-start }
+.session .heading { align-items:flex-start; justify-content:space-between; min-height:40px }
+.session .heading .portrait { width:39px; height:39px; margin:-3px -4px 0 0 }
+.session .activity { flex:1 }
+.session[data-state="done"] { background:linear-gradient(145deg,#2d302f,#252727); border-color:#454d49 }
+.session[data-state="needs"] { background:linear-gradient(145deg,#39332a,#292727); border-color:#726247 }
+.session[data-worker="3"] { grid-row:3; grid-column:1 }
+.session[data-worker="4"] { grid-row:3; grid-column:2 }
+.session.gate { grid-column:5; grid-row:1 / 4; align-self:center; min-height:180px;
+  background:radial-gradient(ellipse at 12% 0%,#39363f,transparent 78%),#242326; border-color:#625b69 }
+.gate .heading { align-items:center; flex-direction:row-reverse }
+.gate .heading .portrait { width:45px; height:45px; margin:0 }
+.gate .heading h3 { font-size:18px }
+.session.traced { outline:1px solid var(--highlight); outline-offset:0 }
+.wires { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:2 }
+.wire { color:#a6a1b2 }
+.wire[data-state="done"] { color:#86b59f }
+.wire[data-state="needs"] { color:#d7ab66 }
+.wire path { fill:none; stroke:currentColor; stroke-linejoin:round; stroke-linecap:round }
+.wire .sleeve { stroke:#111114; stroke-width:6 }
+.wire .lead { stroke-width:2.2 }
+.wire .direction { fill:currentColor; stroke:none }
+.wire circle { fill:#202022; stroke:currentColor; stroke-width:1.7 }
+.wire .pin { fill:currentColor; stroke:none }
+.wire.traced { color:var(--highlight) }
+.wire.traced .lead { stroke-width:3 }
+.wire.quiet { opacity:.29 }
+.sheet-label { margin:30px 0 12px; color:#bbb7c0; font:11px var(--font-mono) }
+.sheet-label:first-child { margin-top:0 }
+@media(max-width:750px) {
+ main { padding:18px 12px } .top { flex-wrap:wrap; gap:10px }
+ .project-cards { grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr)) }
+ .graph { padding-left:5px } .zone { padding:12px }
+}
+</style>
+<main>
+<div class="top"><div class="crumb" id="location"></div><nav class="scenarios" aria-label="Preview state">
+<button data-state="active">Working</button><button data-state="attention">Needs you</button><button data-state="done">Completed</button></nav></div>
+<div id="preview"></div>
+</main>
+<script>
+const sessions = [
+  ['Answer layout', 'Clean answers view and communication rules', 'Checking the final answer layout', 'Communication rules verified', 'Opus 5.5 High'],
+  ['Safety modes', 'Safety modes: Strict, Auto, Turbo', 'Checking permission defaults', 'Permission defaults verified', 'Fable 5.2 High'],
+  ['Scheduled routines', 'Scheduled messages and routines', 'Testing the schedule runner', 'Schedule runner tested', 'Opus 5.5 High'],
+  ['Project knowledge', 'Project knowledge base', 'Writing the knowledge index', 'Knowledge index written', 'Opus 5.5 High'],
+  ['Artifacts and walkthroughs', 'Artifacts, walkthroughs and steering comments', 'Checking artifact previews', 'Artifact previews checked', 'Opus 5.5 High']
+];
+const sheet = location.hash === '#overview';
+let inside = location.hash === '#board', scenario = 'active';
+const symbols = {
+  branch:'<path d="M4 4v9m0-4c5 0 8-1 8-5"/><circle cx="4" cy="3" r="1.6"/><circle cx="12" cy="3" r="1.6"/><circle cx="4" cy="13" r="1.6"/>',
+  clock:'<circle cx="8" cy="8" r="6.2"/><path d="M8 4v4l2.8 1.8"/>',
+  check:'<path d="m2.5 8 3.4 3.5L13.5 4"/>',
+  request:'<path d="M8 1.6 14 4v4.1c0 3.1-3.6 5.3-6 6.6-2.4-1.3-6-3.5-6-6.6V4zM8 5.5v3m0 2v.2"/>'
+};
+function icon(name) { return '<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+symbols[name]+'</svg>' }
+function portrait(file) { return '<img class="portrait" alt="" src="../../web/src/creature/'+file+'.png">' }
+
+// Three stacked dot-matrix planes give the linked board its own silhouette beside the project's globe.
+function mark(board) {
+  const pixels=[];
+  for(let y=2;y<46;y+=2) for(let x=2;x<46;x+=2) {
+    const dx=x-24,dy=y-23;
+    let level=0;
+    if(board) {
+      for(const center of [32,24,16]) {
+        const distance=Math.abs(dx)/21+Math.abs(y-center)/10;
+        if(distance<=1) level=distance>.76 ? .92 : .35+(22-dx)/112;
+      }
+    } else {
+      const depth=1-(dx*dx+dy*dy)/440;
+      if(depth>=0) level=.15+.78*Math.pow(Math.max(0,-dx/26-dy/58+Math.sqrt(depth)*.35),.7);
+    }
+    if(level>0) pixels.push('<circle cx="'+x+'" cy="'+y+'" r="'+(.4+level*.5).toFixed(2)+'" opacity="'+level.toFixed(2)+'"/>');
+  }
+  return '<svg class="symbol" viewBox="0 0 48 48" fill="currentColor" aria-hidden="true">'+pixels.join('')+'</svg>';
+}
+const boardMark=mark(true), globe=mark(false);
+function workerState(s,i) {
+  if(s==='done' || i===0 || i===3) return 'done';
+  return s==='attention' && i===1 ? 'needs' : 'working';
+}
+function stateLine(type,label) {
+  const glyph={working:'<i class="dot"></i>',done:icon('check'),needs:icon('request'),waiting:icon('clock')};
+  const tone={working:'',done:'ready',needs:'request',waiting:'wait'};
+  return '<div class="line '+tone[type]+'">'+glyph[type]+label+'</div>';
+}
+function facts(model) { return '<div class="facts"><span>'+model+'</span><span class="end">'+icon('branch')+' main</span></div>' }
+function project(s) {
+  const done=s==='done', needs=s==='attention';
+  return `<section class="zone"><div class="zone-name"><span>‹/›</span>agent-canvas</div><div class="project-cards">
+    <article class="card faceted"><div class="heading">${globe}<h3>Project orchestrator</h3></div>
+    ${stateLine('working','Working')}<p class="activity">Coordinating sessions</p>${facts('Fable 5.2 High')}</article>
+    <button class="card faceted linked" data-open><span class="heading">${boardMark}<span><span class="identity">Linked board</span><br><b style="font-size:16px">Wave 1 install</b></span></span>
+    ${stateLine(done?'done':needs?'needs':'working',done?'Installed app verified':needs?'Safety modes needs a decision':'3 working · 2 ready')}
+    <span class="activity">${done?'Launch check passed.':needs?'Choose the default permission mode.':'Install starts when all five sessions finish.'}</span>
+    <span class="facts">6 sessions<span class="end open-affordance">${done?'View result':'Open board'} ↗</span></span></button>
+    <article class="card"><div class="heading"><h3>Liquid tab opening and closing</h3>${portrait('sebastian-violet-typing')}</div>
+    ${stateLine('working','Working')}<p class="activity">Checking tab transitions</p>${facts('Astra 6.2 High')}</article></div></section>`;
+}
+function child(s) {
+  const done=s==='done';
+  const cards=sessions.map(([label,title,activity,result,model],i)=>{
+    const state=workerState(s,i);
+    return `<article class="card session" tabindex="0" data-worker="${i}" data-state="${state}" aria-label="${title}. Feeds Install and verify app." title="${title}">
+    <div class="heading"><h3>${label}</h3>${portrait(state==='working'?'claude-dot-typing':'claude-dot')}</div>
+    ${stateLine(state,{working:'Working',done:'Ready',needs:'Needs you'}[state])}
+    <p class="activity">${state==='done'?result:state==='needs'?'Choose the default permission mode.':activity}</p>${facts(model)}</article>`;
+  }).join('');
+  return `<section aria-label="Wave 1 linked board"><div class="board-heading">${boardMark}<div><h2>Wave 1 install</h2>
+    <p>6 sessions &nbsp;·&nbsp; ${done?'Installed app verified':s==='attention'?'1 needs you · 2 working · 2 ready':'3 working · 2 ready'}</p></div></div>
+    <div class="surface"><div class="graph">${cards}
+    <article class="card session gate" tabindex="0"><div class="heading"><h3>Install and verify app</h3>${portrait('sebastian-violet')}</div>
+    ${stateLine(done?'done':'waiting',done?'Completed':'Queued · 2 of 5 ready')}
+    <p class="activity">${done?'Installed app passed the launch check.':'Build, install, then check launch.'}</p>${facts('Astra 6.2 High')}</article>
+    <svg class="wires" aria-hidden="true"></svg></div></div></section>`;
+}
+function connect(graph) {
+  const origin=graph.getBoundingClientRect(), gate=graph.querySelector('.gate').getBoundingClientRect();
+  const end=gate.left-origin.left-1, middle=gate.top-origin.top+gate.height/2;
+  const tracks=[0,-12,-24,12,24];
+  graph.querySelector('.wires').innerHTML=[...graph.querySelectorAll('[data-worker]')].map((card,i)=>{
+    const box=card.getBoundingClientRect(), upper=i<3, sign=upper?1:-1;
+    const x=box.left-origin.left+box.width*.52, y=(upper?box.bottom:box.top)-origin.top;
+    const lane=middle+tracks[i], bend=Math.min(24,Math.abs(lane-y)-6);
+    const d=`M ${x} ${y} V ${lane-sign*bend} Q ${x} ${lane} ${x+bend} ${lane} H ${end}`;
+    const arrow=end-18;
+    return `<g class="wire" data-wire="${i}" data-state="${card.dataset.state}"><path class="sleeve" d="${d}"/><path class="lead" d="${d}"/>
+      <path class="direction" d="M${arrow-3} ${lane-3.5}l6 3.5-6 3.5z"/>
+      <circle cx="${x}" cy="${y}" r="4"/><circle class="pin" cx="${x}" cy="${y}" r="1.5"/>
+      <circle cx="${end}" cy="${lane}" r="3.8"/></g>`;
+  }).join('');
+}
+function trace(graph,card) {
+  for(const node of graph.querySelectorAll('.session')) node.classList.toggle('traced',node===card);
+  for(const wire of graph.querySelectorAll('.wire')) {
+    const matched=card && (card.classList.contains('gate') || wire.dataset.wire===card.dataset.worker);
+    wire.classList.toggle('traced',!!matched);
+    wire.classList.toggle('quiet',!!card && !matched);
+  }
+}
+const observer=new ResizeObserver(entries=>{
+  for(const {target} of entries) { connect(target); trace(target,target.querySelector('.traced.session')) }
+});
+function render(focus=false) {
+  observer.disconnect();
+  document.querySelectorAll('.scenarios button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.state===scenario)));
+  document.querySelector('#location').innerHTML=inside?'<button data-back>← &nbsp; agent-canvas</button> / &nbsp; Linked board':'Agent Canvas &nbsp; / &nbsp; Project board';
+  const preview=document.querySelector('#preview');
+  if(sheet) {
+    document.querySelector('.top').style.display='none';
+    preview.innerHTML='<p class="sheet-label">Project board</p>'+project('active')+'<p class="sheet-label">Linked board</p>'+child('active')+'<p class="sheet-label">After completion</p>'+project('done');
+  } else preview.innerHTML=inside?child(scenario):project(scenario);
+  for(const graph of preview.querySelectorAll('.graph')) {
+    connect(graph); observer.observe(graph);
+    for(const card of graph.querySelectorAll('.session')) {
+      card.onpointerenter=()=>trace(graph,card);
+      card.onpointerleave=()=>trace(graph,graph.querySelector(':focus-visible.session'));
+      card.onfocus=()=>trace(graph,card);
+      card.onblur=()=>trace(graph,graph.querySelector('.session:hover'));
+    }
+  }
+  if(focus) document.querySelector(inside?'[data-back]':'[data-open]').focus();
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');
+  if(sheet || !b) return;
+  if(b.dataset.state) { scenario=b.dataset.state; render() }
+  else { inside=b.hasAttribute('data-open'); render(true) }
+});
+document.addEventListener('keydown',e=>{
+  if(!sheet && inside && e.key==='Escape') { inside=false; render(true) }
+});
+render();
+</script>
+</html>

@@ -578,6 +578,7 @@ export function App() {
   }, [modalOpen, chatOpen, closeChat]);
 
   const selectFromCanvas = useCallback((id: string, trigger: HTMLElement, keyboard: boolean) => {
+    if (trigger.dataset.archivedSession === id) setStartedId(id);
     setOpener({ id, trigger, keyboard });
     go(id);
   }, [go]);
