@@ -207,19 +207,19 @@ test('the sidebar curves into the canvas and covers the Mac controls at each zoo
         parseFloat(document.documentElement.style.getPropertyValue('--window-button-space')))).toBeCloseTo(88 / zoom, 2);
       for (const expanded of [true, false]) {
         if ((await toggle.getAttribute('aria-expanded')) !== String(expanded)) await toggle.click();
+        expect((await nav.locator('.navrail').boundingBox())!.width).toBeCloseTo(52, 1);
+        expect((await nav.boundingBox())!.width).toBeCloseTo(expanded ? 278 : 52, 1);
         const points = await nav.evaluate((pane, zoom) => {
           const edge = pane.getBoundingClientRect().right;
           const onPane = (x: number, y: number) => pane.contains(document.elementFromPoint(x, y));
           return [
-            onPane(80 / zoom, 22),       // Beyond the green button, still on glass.
-            onPane(edge + 4, 1),         // The inside curve reaches out along the top.
-            onPane(edge + 4, 14),        // The board is exposed below that curve.
-            onPane(edge + 1, 22),        // One straight edge from the title bar down.
-            onPane(edge + 1, 70),
-            onPane(edge - 1, 70),
+            onPane(80 / zoom, 22 + 7 / zoom), // Clearance beyond the green button’s lower corner.
+            onPane(edge + 12, 2),             // The wider curve sweeps along the top.
+            onPane(edge + 1, 190),            // The body of the rail keeps its original width.
+            onPane(edge - 1, 190),
           ];
         }, zoom);
-        expect(points).toEqual([true, true, false, false, false, true]);
+        expect(points).toEqual([true, true, false, true]);
         if (zoom === 1) {
           await page.mouse.move(600, 350);
           await page.screenshot({ path: `e2e/shots/sidebar-corner-${expanded ? 'open' : 'folded'}.png`,
@@ -1868,7 +1868,7 @@ test('panel: the canvas keeps its zoom and keys beside it, the edge resizes it (
     await drag(-100);
     await expect.poll(width).toBe(490);
     await drag(-2000);
-    await expect.poll(width).toBe(1440 - 320 - 88 - 24);
+    await expect.poll(width).toBe(1440 - 320 - 52 - 24);
     expect((await workspace.boundingBox())!.width).toBe(320);
     await drag(2000);
     await expect.poll(width).toBe(380);
@@ -1892,7 +1892,7 @@ test('panel: the canvas keeps its zoom and keys beside it, the edge resizes it (
     await expect(screen.getByRole('button', { name: 'Close chat' })).toBeInViewport();
     await expect(screen.getByRole('button', { name: 'Send' })).toBeInViewport();
     await drag(-2000);
-    await expect.poll(width).toBe(1100 - 320 - 88 - 24);
+    await expect.poll(width).toBe(1100 - 320 - 52 - 24);
     await drag(2000);
     await expect.poll(width).toBe(380);
     await page.waitForTimeout(300);

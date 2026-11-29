@@ -11,9 +11,7 @@ export const PANEL_STEP = 16;
 
 /** Same space as --panel-spare: canvas, navigation rail, and three 8px gutters. */
 export function maxPanelWidth(viewport: number): number {
-  const buttonSpace = typeof document === 'undefined' ? '' : document.documentElement.style.getPropertyValue('--window-button-space');
-  const rail = Math.max(52, parseFloat(buttonSpace) || 0);
-  return Math.max(PANEL_MIN, Math.floor(viewport - CANVAS_MIN - rail - 24));
+  return Math.max(PANEL_MIN, Math.floor(viewport - CANVAS_MIN - 52 - 24));
 }
 
 /** A width the panel can take in a window `viewport` px wide; the panel's minimum wins when both cannot fit. */

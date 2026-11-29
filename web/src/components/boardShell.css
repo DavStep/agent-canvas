@@ -1,5 +1,4 @@
-/* The Mac window buttons and rail icons share one column, even when the page zooms. */
-.app { --nav-width: max(52px, var(--window-button-space, 0px)); --sessions-width: 226px;
+.app { --nav-width: 52px; --sessions-width: 226px;
   --panel-spare: calc(320px + var(--nav-width) + 24px); }
 .board-shell { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; display: flex; position: relative;
   container: board-shell / inline-size; background: var(--background); }
@@ -29,12 +28,15 @@
 .board-window-drag { display: none; }
 .desktop .board-navigation { --nav-top: 44px; }
 .desktop .board-window-drag { display: block; position: absolute; inset: 0 auto auto 0; height: var(--nav-top); z-index: 2; pointer-events: auto;
-  width: 100%; -webkit-app-region: drag; }
+  width: max(100%, var(--window-button-space, 88px)); -webkit-app-region: drag; }
 .desktop .board-navigation + .canvas-area > :is(.explorer, .pv-left) { margin-top: 44px; }
 .navrail { flex: 0 0 var(--nav-width); display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 7px 0 10px;
   position: relative; z-index: 1; }
-.board-navigation { --sessions-open: 1; --nav-top: 0px; --corner: var(--radius-card);
+.board-navigation { --sessions-open: 1; --nav-top: 0px; --controls-width: var(--window-button-space, 0px);
+  --corner-min: 32px;
   --pane-edge: calc(var(--nav-width) + var(--sessions-open) * var(--sessions-width));
+  /* Give the quarter-circle more sweep wherever the window buttons overhang the rail. */
+  --corner: calc(var(--corner-min) + 2 * max(0px, var(--controls-width) - var(--pane-edge)));
   anchor-name: --board-navigation; position: absolute; z-index: 3; inset: 0 auto 0 0;
   width: var(--pane-edge); padding-top: var(--nav-top);
   display: flex; pointer-events: none; }
@@ -42,7 +44,7 @@
 .board-shell[data-sidebar="closed"] .board-navigation { --sessions-open: 0; }
 /* The drawer carries the same inside corner along its straight edge as it slides. */
 .board-navigation::before { content: ''; position: absolute; z-index: -1; pointer-events: none;
-  inset: 0 auto 0 0; width: calc(var(--nav-width) + var(--sessions-width) + var(--corner));
+  inset: 0 auto 0 0; width: calc(var(--corner-min) + max(var(--nav-width) + var(--sessions-width), 2 * var(--controls-width)));
   background: var(--shell-surface);
   clip-path: shape(from 0 0, hline to calc(var(--pane-edge) + var(--corner)),
     arc by calc(-1 * var(--corner)) var(--corner) of var(--corner) ccw,
