@@ -215,14 +215,14 @@ test('the sidebar curves into the canvas and covers the Mac controls at each zoo
           const tab = Math.max(88 / zoom, 52 + 2 * 12);
           return [
             onPane(80 / zoom, 22 + 7 / zoom), // Space around the native button group.
-            onPane(tab - 1, 2),               // The upper and lower outside corners.
+            onPane(tab - 1, 2),               // The tab meets the window top squarely.
             onPane(tab - 1, 22),
             onPane(tab - 1, 42),
             onPane(edge + 1, 190),
             onPane(edge - 1, 190),
           ];
         }, zoom);
-        expect(points).toEqual([true, expanded, true, expanded, false, true]);
+        expect(points).toEqual([true, true, true, expanded, false, true]);
         if (zoom === 1) {
           await page.mouse.move(600, 350);
           const shot = await page.screenshot({ path: `e2e/shots/sidebar-corner-${expanded ? 'open' : 'folded'}.png`,
@@ -237,7 +237,7 @@ test('the sidebar curves into the canvas and covers the Mac controls at each zoo
             const tab = shade(80, 22);
             return [shade(87, 2), shade(87, 42), shade(54, 46), shade(60, 52)].map(pixel => pixel === tab);
           }, shot.toString('base64'));
-          expect(painted).toEqual([false, false, true, false]);
+          expect(painted).toEqual([true, false, true, false]);
         }
       }
     }

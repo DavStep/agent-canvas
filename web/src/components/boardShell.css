@@ -54,7 +54,7 @@
 .desktop .board-navigation::after { content: ''; position: absolute; z-index: -1; pointer-events: none;
   inset: 0 auto auto 0; height: var(--nav-top);
   width: max(var(--window-button-space, 88px), var(--nav-width) + 2 * var(--radius-pane));
-  background: var(--panel); border-radius: 0 var(--radius-pane) var(--radius-pane) 0; }
+  background: var(--panel); border-bottom-right-radius: var(--radius-pane); }
 .desktop .navrail::before { content: ''; position: absolute; z-index: -1; pointer-events: none;
   inset: 0 auto auto 0; width: calc(100% + var(--radius-pane)); height: calc(2 * var(--radius-pane));
   background: linear-gradient(var(--panel) var(--radius-pane), transparent);
