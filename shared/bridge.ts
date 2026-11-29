@@ -127,6 +127,12 @@ export interface CanvasBridge {
   runOp(op: RunOp): Promise<void>;
   /** An open-threads ticket dismissed, restored (the undo) or marked done (shared/threads.ts). */
   threadOp(op: ThreadOp): Promise<void>;
+  /** Scheduled messages and routines (shared/schedule): the current state, then each change. */
+  onSchedules(cb: (s: import('./schedule/types.ts').ScheduleState) => void): () => void;
+  /** A change to the schedules; a refused one rejects with the reason. */
+  scheduleOp(op: import('./schedule/types.ts').ScheduleOp): Promise<unknown>;
+  /** The chats and project folders a schedule can go to, for the picker. */
+  scheduleTargets(): Promise<import('./schedule/types.ts').ScheduleTargets>;
   /** Settings → Usage: the tokens the canvas agent and orchestrators used against the work, for a period. */
   usage(period: UsagePeriod): Promise<UsageSummary>;
   /** What macOS has allowed the app (shared/permissions.ts), read without making macOS ask. */

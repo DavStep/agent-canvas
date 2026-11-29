@@ -13,6 +13,7 @@ import type { RunsApi } from '../runs/api.ts';
 import { RunError } from '../runs/store.ts';
 import { afterArg, afterModeArg, handOffArg } from './linkTools.ts';
 import { ChatControl, queuedSummary, type ChatControlDeps } from './chatControl.ts';
+import { projectScheduleTools, type SchedulesApi } from '../schedule/tools.ts';
 
 export interface ProjectRole { folder: string; connection: AgentConnection }
 export interface ProjectProfile { tools: CanvasTool[]; prompt: string; connection: AgentConnection }
@@ -35,6 +36,8 @@ export interface ProjectActions {
   runs?: RunsApi;
   /** Stopping a worker's turn and messaging a busy worker (chatControl.ts). */
   control?: ChatControlDeps;
+  /** Scheduled messages (server/schedule/tools.ts). */
+  schedules?: SchedulesApi;
 }
 
 const title = z.string().trim().min(1).max(100);
@@ -72,7 +75,8 @@ Assess the difficulty, dependencies, ambiguity and risk. Use a small effort for 
 When a request comes with attachments (images or files, listed by path under "Attachments from the owner"), pass them on in the \`attachments\` of create_chat or continue_chat, with the paths exactly as listed. When you split the work, give each worker the attachments it needs, or all of them if unsure. Never describe an image instead of attaching it.
 A worker that is busy can still be told something: continue_chat queues the message for after its current turn (when: "after_turn", the default for a busy chat) or, for a coordination note it needs now, sends it into the running turn (when: "now"). Never answer a permission request or question a worker put to the owner: a message to such a chat waits behind it. project_chats shows each chat's queued messages; cancel_queued takes one back.
 Stop a worker (stop_chat) only when two chats collide (editing the same files, or one undoing the other) or the owner asked you to. Say which chat you stopped and why, and give a short reason in stop_chat so the owner sees it in the chat. A stopped chat keeps its session and context and can be continued; the work it had done stays on disk, uncommitted. Never stop a chat to make room for your own plan, and never stop a chat running in another app (stop_chat says when that is).
-When work must come after other work (tests after the features, an install once every feature chat is done, a follow-up that needs another chat's answer), pass \`after\` with those chats' ids to create_chat or continue_chat: the app starts it by itself when they have finished, also after an app relaunch, and the canvas shows the wait as a line. \`afterMode: "any"\` starts it on the first to finish; \`handOff: true\` appends their last answers to its prompt. create_chat with \`after\` answers with a plan:<id> that later chats can wait for in turn. To run only so many at once ("at most 4 at a time"), call set_max_running, then queue the chats with \`after: []\`. Never poll project_chats, sleep, or tell a worker to wait until others are quiet: link them instead. A chat whose upstream was interrupted stays waiting and shows blocked; say so rather than working around it.`,
+When work must come after other work (tests after the features, an install once every feature chat is done, a follow-up that needs another chat's answer), pass \`after\` with those chats' ids to create_chat or continue_chat: the app starts it by itself when they have finished, also after an app relaunch, and the canvas shows the wait as a line. \`afterMode: "any"\` starts it on the first to finish; \`handOff: true\` appends their last answers to its prompt. create_chat with \`after\` answers with a plan:<id> that later chats can wait for in turn. To run only so many at once ("at most 4 at a time"), call set_max_running, then queue the chats with \`after: []\`. Never poll project_chats, sleep, or tell a worker to wait until others are quiet: link them instead. A chat whose upstream was interrupted stays waiting and shows blocked; say so rather than working around it.
+For work that should happen later or again and again ("every night at 02:00 run the tests", "in 2 hours check the deploy"), schedule_message schedules a message to a worker, to yourself, or as a new chat, in the owner's local time; list_schedules, update_schedule and cancel_schedule manage this project's schedules. Never sleep or poll to wait for a time.`,
     tools: [
       define({ name: 'project_chats', description: 'Read worker chats in this folder, including manually created chats, with recent context and availability.', shape: {}, safe: true, readOnly: true,
         handler: async () => {
@@ -173,6 +177,7 @@ When work must come after other work (tests after the features, an install once 
           queueOf(actions).apply({ type: 'setMaxRunning', folder: folderOf(role.folder), max }, 'orchestrator');
           return done(max === null ? 'No cap on chats running at once in this project.' : `At most ${max} chat${max === 1 ? '' : 's'} run at once in this project.`);
         } }),
+      ...projectScheduleTools(define, { folder: role.folder, schedules: () => actions.schedules, worker, workers, inProject: async (cwd) => inProject(cwd, await actions.folders(role.folder)) }),
     ],
   };
 }
