@@ -25,6 +25,7 @@ import { threadTools, type ThreadsApi } from './threadTools.ts';
 import { noteTools, notesOverview, type NotesApi } from './noteTools.ts';
 import { modelLabel } from '../../shared/modelLabel.ts';
 import { agentStart, safetyArg, safetyTools } from '../safety/tools.ts';
+import { canvasKnowledgeTools, type KnowledgeHook } from '../knowledge/hook.ts';
 import { scheduleTools, type SchedulesApi } from '../schedule/tools.ts';
 
 /** Project work the canvas agent hands to an orchestrator, with any requested worker settings. */
@@ -69,6 +70,8 @@ export interface CanvasApi {
   schedules?: SchedulesApi;
   /** Pictures for the owner's notes, copied into the app's data folder (noteTools.ts). */
   notes?: NotesApi;
+  /** Each project's knowledge base (server/knowledge, docs/knowledge.md). */
+  knowledge?: KnowledgeHook;
   /** A voice call's stage (server/voice/stageTools.ts): the page points, shows and pins, and
       answers what it did; an error when no call is on. */
   voiceStage?(tool: string, args: Record<string, unknown>): Promise<ToolResult>;
@@ -497,6 +500,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
   ...threadTools(define),
   ...safetyTools(define, (api: CanvasApi, id: string, level) => { if (!api.setSafety) throw new Error('Safety levels are not available here.'); return api.setSafety(id, level); }),
   ...noteTools(define),
+  ...canvasKnowledgeTools(define, zonePath),
   ...scheduleTools(define),
 ];
 

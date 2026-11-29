@@ -164,3 +164,8 @@ export const notesBridge = {
   clipboardHasImage: (): Promise<boolean> => (canvas ? canvas.clipboardHasImage() : Promise.resolve(false)),
   importClipboardImage: (): Promise<NoteImage | null> => (canvas ? canvas.importClipboardImage() : Promise.resolve(null)),
 };
+
+/** Settings → Knowledge (shared/knowledge.ts). */
+export function knowledge(req: import('../../shared/knowledge.ts').KnowledgeRequest): Promise<import('../../shared/knowledge.ts').KnowledgeReply> {
+  return canvas ? canvas.knowledge(req) : missing();
+}

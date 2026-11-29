@@ -22,7 +22,10 @@ output/
 *.p8
 *.mobileprovision
 .claude/settings*.json
-.agent-canvas/
+# App data that may land in a checkout stays out; the project's knowledge base (docs/knowledge.md) is committed.
+.agent-canvas/*
+!.agent-canvas/knowledge/
+.agent-canvas/knowledge/*.tmp
 .codex/
 docs/superpowers/
 agent-canvas-design.md

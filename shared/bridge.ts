@@ -159,6 +159,8 @@ export interface CanvasBridge {
   /** "Update ready": starts the update; while it waits for busy sessions, `install-now`
       quits at once (interrupting them) and `cancel` stops it. */
   updateApp(action?: UpdateAction): Promise<void>;
+  /** Settings → Knowledge: a project's knowledge base (shared/knowledge.ts); a refusal rejects with its reason. */
+  knowledge(req: import('./knowledge.ts').KnowledgeRequest): Promise<import('./knowledge.ts').KnowledgeReply>;
 }
 export type BoardImageImport = { kind: 'bytes'; name: string; data: Uint8Array } | { kind: 'url'; url: string };
 /** A dropped, pasted or picked file's path on disk ('' when it has none, like a pasted

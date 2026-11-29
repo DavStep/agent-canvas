@@ -1427,7 +1427,7 @@ test('settings: a sidebar shows one section at a time, arrow keys move through i
     await page.locator('.navrail').getByRole('button', { name: 'Profile and usage' }).click();
     const settings = page.getByRole('dialog', { name: 'Settings' });
     const nav = settings.getByRole('navigation', { name: 'Settings sections' });
-    await expect(nav.getByRole('button')).toHaveText(['Account', 'Usage', 'Agents', 'Models', 'Canvas', 'General']);
+    await expect(nav.getByRole('button')).toHaveText(['Account', 'Usage', 'Agents', 'Models', 'Knowledge', 'Routines', 'Canvas', 'General']);
     // Account opens first, with the account panels and nothing from the other sections.
     await expect(nav.getByRole('button', { name: 'Account' })).toHaveAttribute('aria-current', 'page');
     await expect(settings.getByRole('region', { name: 'Claude', exact: true })).toBeVisible();
@@ -1472,7 +1472,7 @@ test('settings: a sidebar shows one section at a time, arrow keys move through i
     // At the smallest window the whole sheet shows, and each section scrolls inside it.
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
     await expect.poll(() => page.evaluate(() => innerHeight)).toBe(700);
-    for (const name of ['Account', 'Usage', 'Agents', 'Models', 'Canvas', 'General']) {
+    for (const name of ['Account', 'Usage', 'Agents', 'Models', 'Knowledge', 'Routines', 'Canvas', 'General']) {
       await nav.getByRole('button', { name }).click();
       await settled(page);
       const box = (await settings.locator('.pf-sheet').boundingBox())!;
