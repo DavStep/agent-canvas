@@ -81,10 +81,28 @@ test('glass board opens live sessions and subscription windows from its navigati
     const page = await app.firstWindow();
     const nav = page.getByRole('navigation', { name: 'Canvas navigation' });
     const sidebar = page.getByRole('complementary', { name: 'Session sidebar' });
+    const glass = await page.locator('.board-navigation').evaluate(el => {
+      const pane = getComputedStyle(el, '::before');
+      return { blur: pane.backdropFilter, tint: pane.backgroundColor };
+    });
+    expect(glass.blur).toContain('blur(19px)');
+    expect(glass.tint).toBe('rgba(38, 38, 38, 0.62)');
+    for (const [name, x, y] of [['Codex', 8.031, 8.759], ['Claude', 7.975, 8.703]] as const) {
+      const mark = nav.getByRole('button', { name: new RegExp(name + ' limits') }).locator('svg image');
+      await expect(mark).toHaveAttribute('x', String(x));
+      await expect(mark).toHaveAttribute('y', String(y));
+      expect((await mark.boundingBox())?.width).toBeCloseTo(23, 1);
+    }
+    await nav.locator('.nav-accounts').screenshot({ path: 'e2e/shots/navigation-accounts.png' });
     await sidebar.getByRole('button', { name: /Purchases unavailable in production/ }).click();
     await expect(page.locator('.is-panel .cs-heading h1')).toHaveText('Purchases unavailable in production');
     await expect(sidebar.locator('[aria-current="page"]')).toContainText('Purchases unavailable');
     await settled(page);
+    const panel = page.locator('.app > .is-panel');
+    await expect(panel).toHaveCSS('backdrop-filter', /blur\(19px\)/);
+    expect((await panel.boundingBox())?.y).toBe(8);
+    await expect(panel).toHaveCSS('border-image-source', /url\(/);
+    await expect(sidebar.locator('.dot.working')).toHaveCSS('width', '7px');
     await page.screenshot({ path: 'e2e/shots/glass-board-chat.png', scale: 'css' });
     await nav.getByRole('button', { name: /Codex limits/ }).click();
     const limits = page.getByRole('region', { name: 'Subscription limits' });
@@ -2264,7 +2282,7 @@ test('layout: zoomed in at the smallest window, the whole app fits, the canvas a
       // The moving dot grid extends one tile past the workspace so panning never
       // exposes a seam. Its visible edge is the workspace's own clipping edge.
       const grid = document.querySelector('.workspace > .workspace-grid');
-      const clippedGrid = grid?.parentElement && getComputedStyle(grid.parentElement).overflowX === 'hidden' ? grid : null;
+      const clippedGrid = grid?.parentElement && ['hidden', 'clip'].includes(getComputedStyle(grid.parentElement).overflowX) ? grid : null;
       return [...document.querySelectorAll('body *')].filter((el) => el !== clippedGrid && !el.closest('.board, .zone'))
         .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > vw + 1; })
         .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`);

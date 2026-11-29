@@ -315,40 +315,43 @@ export function TopBar(props: TopBarProps) {
       </div>
     </header>
     <div className="board-shell" data-sidebar={sidebar}>
-      <nav className="navrail" aria-label="Canvas navigation">
-        <button className="board-home" type="button" aria-label="Board" title="Board" onClick={props.onBoard}><CardIcon name="board" /></button>
-        <JumpBox projectIds={props.projectIds} groups={props.groups} onPick={props.onJump} onPickZone={props.onCentreZone} onHits={props.onSearchHits} enabled={props.active ?? true}
-          items={props.boardItems} notes={props.notes} onPickItem={props.onCentreItem} />
-        <ZonesMenu
-          zones={props.zones}
-          removed={props.removedZones}
-          onCentre={props.onCentreZone}
-          onCreate={props.onCreateZone}
-          onDelete={props.onDeleteZone}
-          onRestore={props.onRestoreZone}
-          onMarkAllSeen={props.onMarkAllSeen}
-          onTidy={props.onTidy}
-        />
-        {props.activityLog}
-        <button className="tool new-session" type="button" onClick={props.onNewSession} aria-keyshortcuts="Meta+N" title="New session (⌘N)">
-          <svg className="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
-          <span className="sr-only">New session</span>
-        </button>
-        <button type="button" className="board-more" popoverTarget="board-more" title="More board actions" aria-label="More board actions">
-          <svg className="i" width="17" height="17" viewBox="0 0 16 16" aria-hidden="true">{[3,8,13].map(x => <circle key={x} cx={x} cy="8" r="1" />)}</svg>
-        </button>
-        <div id="board-more" className="board-more-menu" popover="auto">
-          <button className="menu-item" type="button" popoverTarget="board-more" popoverTargetAction="hide" onClick={props.onMarkAllSeen}>Mark all seen</button>
-          <button className="menu-item" type="button" popoverTarget="board-more" popoverTargetAction="hide" onClick={props.onProfile}>Settings</button>
-        </div>
-        <div className="nav-accounts">
-          <SubscriptionRings accounts={props.accounts} now={props.now ?? Date.now()} refresh={props.refreshAccounts} />
-          <Avatar accounts={props.accounts} onOpen={props.onProfile} />
-        </div>
-      </nav>
-      <aside id="board-sessions" className="board-sessions" ref={sidebarRef} aria-label="Session sidebar">
-        <h2>Sessions</h2>{props.sidebar}
-      </aside>
+      <div className="board-navigation">
+        <nav className="navrail" aria-label="Canvas navigation">
+          <button className="board-home" type="button" aria-label="Board" title="Board" onClick={props.onBoard}><CardIcon name="board" /></button>
+          <JumpBox projectIds={props.projectIds} groups={props.groups} onPick={props.onJump} onPickZone={props.onCentreZone} onHits={props.onSearchHits} enabled={props.active ?? true}
+            items={props.boardItems} notes={props.notes} onPickItem={props.onCentreItem} />
+          <ZonesMenu
+            zones={props.zones}
+            removed={props.removedZones}
+            onCentre={props.onCentreZone}
+            onCreate={props.onCreateZone}
+            onDelete={props.onDeleteZone}
+            onRestore={props.onRestoreZone}
+            onMarkAllSeen={props.onMarkAllSeen}
+            onTidy={props.onTidy}
+          />
+          {props.activityLog}
+          <hr aria-hidden="true" />
+          <button className="tool new-session" type="button" onClick={props.onNewSession} aria-keyshortcuts="Meta+N" title="New session (⌘N)">
+            <svg className="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
+            <span className="sr-only">New session</span>
+          </button>
+          <button type="button" className="board-more" popoverTarget="board-more" title="More board actions" aria-label="More board actions">
+            <svg className="i" width="17" height="17" viewBox="0 0 16 16" aria-hidden="true">{[3,8,13].map(x => <circle key={x} cx={x} cy="8" r="1" />)}</svg>
+          </button>
+          <div id="board-more" className="board-more-menu" popover="auto">
+            <button className="menu-item" type="button" popoverTarget="board-more" popoverTargetAction="hide" onClick={props.onMarkAllSeen}>Mark all seen</button>
+            <button className="menu-item" type="button" popoverTarget="board-more" popoverTargetAction="hide" onClick={props.onProfile}>Settings</button>
+          </div>
+          <div className="nav-accounts">
+            <SubscriptionRings accounts={props.accounts} now={props.now ?? Date.now()} refresh={props.refreshAccounts} />
+            <Avatar accounts={props.accounts} onOpen={props.onProfile} />
+          </div>
+        </nav>
+        <aside id="board-sessions" className="board-sessions" ref={sidebarRef} aria-label="Session sidebar">
+          <h2>Sessions</h2>{props.sidebar}
+        </aside>
+      </div>
       {props.children}
       <div className="board-view-tools" aria-label="Canvas view">
         <button className="tool" type="button" onClick={props.onFit} aria-keyshortcuts="F" title="Fit all zones (F)">Fit</button>

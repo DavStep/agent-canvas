@@ -3,9 +3,11 @@ import { barPercent, resetLabel } from './format.ts';
 import codexMark from '../creature/sebastian-violet.png';
 import claudeMark from '../creature/claude-dot.png';
 
+// The artwork has asymmetric transparent padding. These offsets center its visible pixels
+// in the 36-unit ring, as measured in the saved glass-board design.
 const providers = [
-  { id: 'codex', name: 'Codex', mark: codexMark },
-  { id: 'claude', name: 'Claude', mark: claudeMark },
+  { id: 'codex', name: 'Codex', mark: codexMark, x: 8.031, y: 8.759 },
+  { id: 'claude', name: 'Claude', mark: claudeMark, x: 7.975, y: 8.703 },
 ] as const;
 
 function tightestWindow(account?: ProviderAccount): UsageWindow | undefined {
@@ -20,15 +22,16 @@ function tightestWindow(account?: ProviderAccount): UsageWindow | undefined {
 
 export function SubscriptionRings({ accounts, now, refresh }: { accounts: AccountsView | null; now: number; refresh(): void }) {
   return <>
-    {providers.map(({ id, name, mark }) => {
+    {providers.map(({ id, name, mark, x, y }) => {
       const window = tightestWindow(accounts?.[id]);
       const left = window ? 100 - Math.round(barPercent(window.usedPercent)) : null;
       const label = `${name} limits${left === null ? '' : `, ${window?.label}: ${left}% remaining`}`;
       return <button type="button" key={id} className="usage-ring" title={label} aria-label={label} popoverTarget="subscription-limits">
         <svg viewBox="0 0 36 36" aria-hidden="true">
-          <circle cx="18" cy="18" r="15" />
-          {left !== null && left > 0 && <circle className="remaining" cx="18" cy="18" r="15" pathLength="100" strokeDasharray={`${left} 100`} transform="rotate(-90 18 18)" />}
-        </svg><img src={mark} alt="" />
+          <circle cx="18" cy="18" r="14.5" />
+          {left !== null && left > 0 && <circle className="remaining" cx="18" cy="18" r="14.5" pathLength="100" strokeDasharray={`${left} 100`} transform="rotate(-90 18 18)" />}
+          <image href={mark} x={x} y={y} width="25.091" height="17.922" />
+        </svg>
       </button>;
     })}
     <section className="quota-pop" id="subscription-limits" aria-label="Subscription limits" popover="auto"

@@ -69,14 +69,14 @@
 .rail-group + .rail-group { margin-top: 16px; }
 .rail-group h2 { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--muted); }
 .rail-group h2 .n { margin-left: auto; font: 400 11px/16px var(--font-mono); color: var(--muted); }
-.chat-screen .dot { flex: none; display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
-.chat-screen .dot.needs { background: var(--orb-warning); }
-.chat-screen .dot.interrupted { background: var(--interrupt-ink); }
+:is(.chat-screen, .board-sessions) .dot { flex: none; display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
+:is(.chat-screen, .board-sessions) .dot.needs { background: var(--orb-warning); }
+:is(.chat-screen, .board-sessions) .dot.interrupted { background: var(--interrupt-ink); }
 .rail-row.is-interrupted .d > span:first-child { color: var(--interrupt-ink); }
 .rail-row.is-ready-continue .d > span:first-child { color: var(--ready-ink); }
-.chat-screen .dot.working { background: var(--live); }
-.chat-screen .dot.done { box-shadow: inset 0 0 0 1.5px var(--live); }
-.chat-screen .dot.idle { box-shadow: inset 0 0 0 1.5px var(--muted); }
+:is(.chat-screen, .board-sessions) .dot.working { background: var(--live); }
+:is(.chat-screen, .board-sessions) .dot.done { box-shadow: inset 0 0 0 1.5px var(--live); }
+:is(.chat-screen, .board-sessions) .dot.idle { box-shadow: inset 0 0 0 1.5px var(--muted); }
 .rail-row { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 10px; align-items: center; width: 100%; padding: 6px 8px; border-radius: var(--radius-control); }
 .rail-row:hover { background: var(--row-hover); }
 .rail-row .cr { align-self: start; margin-top: 4px; }

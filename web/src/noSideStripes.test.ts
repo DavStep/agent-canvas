@@ -38,6 +38,7 @@ const ALLOWED: { file: string; selector: string; why: string }[] = [
   { file: 'mockups/ledger.html', selector: '.ctrl span', why: '1px lines between segmented top-bar controls' },
   { file: 'mockups/ledger.html', selector: '.brand', why: 'a 1px line between top-bar segments' },
   { file: 'mockups/ledger.html', selector: '.needs-head', why: 'a 1px line between top-bar segments' },
+  { file: 'web/src/components/boardShell.css', selector: '.navrail::after', why: 'neutral divider between the navigation rail and the open Sessions pane' },
   { file: 'web/src/chat/chat.css', selector: '.cs-resize', why: 'the column resize grip: neutral on hover and drag, the focus ring colour on keyboard focus' },
   { file: 'web/src/chat/chat.css', selector: '.panel-edge', why: 'the docked panel resize grip' },
   { file: 'web/src/chat/chat.css', selector: '.pv-size', why: 'the preview resize grip' },

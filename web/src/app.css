@@ -100,9 +100,9 @@ button.needs-chip:hover, button.needs-chip[aria-expanded="true"], button.needs-c
 .conn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--foreground); white-space: nowrap; }
 .conn i { width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--muted); }
 /* A usage limit holds sessions: the soonest reset, in the calm interrupted red; gone on reset. */
-.limit-note { display: inline-flex; align-items: center; gap: 6px; height: 24px; margin-left: 10px; padding: 0 8px; border: 1px solid var(--interrupt-edge); border-radius: 999px;
-  background: var(--interrupt-fill); color: var(--interrupt-ink); font: 500 12px/16px var(--font-mono); white-space: nowrap; cursor: pointer; }
-.limit-note:hover { border-color: var(--interrupt-ink); }
+.limit-note { display: inline-flex; align-items: center; gap: 6px; height: 24px; margin-left: 10px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-control);
+  background: var(--panel); color: var(--foreground); font: 500 12px/16px var(--font-mono); white-space: nowrap; cursor: pointer; }
+.limit-note:hover { border-color: var(--control-border); background: var(--row-hover); }
 .limit-note:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .limit-note i { display: inline-grid; place-items: center; width: 12px; height: 12px; border-radius: 50%; background: var(--interrupt-ink); color: var(--background); font: 700 9px/1 var(--font-sans); font-style: normal; }
 .tools { margin-left: auto; display: flex; align-items: center; gap: 4px; }

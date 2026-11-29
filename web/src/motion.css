@@ -55,7 +55,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
    status light in the same background stack, without another backdrop filter per session. */
 @media (forced-colors: none) {
   [data-glass-zones] .zone::before {
-    z-index: -2;
+    z-index: -2; opacity: .45;
     background: radial-gradient(ellipse 72% 60% at 16% 0%,
       color-mix(in srgb, var(--zone-hue) 6%, transparent), transparent);
     box-shadow: inset 0 0 16px color-mix(in srgb, var(--zone-hue) 10%, transparent);
@@ -63,19 +63,21 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   :where([data-glass-zones]) .zone::after {
     box-sizing: border-box;
     border: 1px solid transparent;
-    backdrop-filter: var(--glass-backdrop);
-    background: var(--board-rim) border-area, linear-gradient(transparent, transparent) padding-box var(--glass-smoke);
+    backdrop-filter: var(--board-blur);
+    background: var(--board-pane) padding-box;
+    border-image: var(--pane-stroke);
     box-shadow: var(--board-shadow);
   }
   [data-glass-zones] .card {
     --card-light: transparent;
     box-shadow: var(--board-shadow);
-    background: var(--board-rim) border-area, linear-gradient(var(--glass-smoke), var(--glass-smoke)) padding-box,
-      radial-gradient(ellipse at 48% 52%, transparent 66%, var(--card-light) 110%) padding-box var(--glass-card-smoke);
+    background: radial-gradient(ellipse at 14% 2%, color-mix(in srgb, var(--card-light) 44%, transparent), transparent 62%) padding-box,
+      linear-gradient(var(--glass-card-smoke), var(--glass-card-smoke)) padding-box;
   }
-  [data-glass-zones] .card:where(:not(.is-selected, :hover)) { border-color: transparent; }
-  [data-glass-zones] .card.is-idle { --glass-card-smoke: color-mix(in srgb, var(--surface) 54%, transparent); }
-  [data-glass-zones] .card.project-chat-card { --glass-smoke: rgb(38 38 38 / 38%); --glass-card-smoke: rgb(30 30 30 / 75%); }
+  [data-glass-zones] .card:not(.is-selected, :hover) { border-color: transparent; border-image: var(--pane-stroke); }
+  [data-glass-zones] .card:hover:not(.is-selected) { border-color: var(--control-border); }
+  [data-glass-zones] .card.is-idle { --glass-card-smoke: rgb(42 42 42 / 67%); }
+  [data-glass-zones] .card.project-chat-card { --glass-card-smoke: rgb(30 30 30 / 75%); }
   [data-glass-zones] .card.is-needs { --card-light: color-mix(in srgb, var(--needs-ink) 15%, transparent); }
   [data-glass-zones] .card.is-interrupted { --card-light: color-mix(in srgb, var(--interrupt-ink) 13%, transparent); }
   [data-glass-zones] .card.is-answered { --card-light: color-mix(in srgb, var(--answered-ink) 17%, transparent); }
