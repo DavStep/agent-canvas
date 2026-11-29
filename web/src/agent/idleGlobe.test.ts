@@ -225,6 +225,17 @@ describe('the rings (ringCells, ringValue, pointLevel, ringGrid)', () => {
     expect(pointLevel(1.7, 0.6, 1, 1, 0, null).level).toBe(0);
   });
 
+  it('draws the full back arc when the planet leaves the corner', () => {
+    const device = Math.round(64 * 2 * RING_SPAN);
+    const grid = ringGrid(device, 2);
+    const occupied = ringCells(grid, device);
+    const empty = ringCells(grid, device, undefined, false);
+    const revealed = [...empty].filter(([key]) => !occupied.has(key));
+    expect(revealed.length).toBeGreaterThan(0);
+    expect(revealed.every(([, cell]) => !cell.near)).toBe(true);
+    for (const cell of empty.values()) expect(cell.light).toBeGreaterThanOrEqual(0.8);
+  });
+
   it('darken the ball where their shadow falls', () => {
     // Somewhere on the lit face the shadow lies; there the ball shows darker.
     let darker = false;

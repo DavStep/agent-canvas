@@ -215,9 +215,9 @@ const RING_SAMPLES = 4;
  * `device` pixels across, the planet's box `planet` pixels across, centred): for every cell, the
  * band most of it shows and how much (sampled RING_SAMPLES² times across it, so a band thinner than
  * a cell still shows, fainter), where round, and how it is seen. Keyed by row * cells + col.
- * Cells where the ball covers the far half have none.
+ * With the ball present its silhouette hides the far arc. An empty ring is lit all the way around.
  */
-export function ringCells({ cells, pitch, offset, planet }: { cells: number; pitch: number; offset: number; planet: number }, device: number, bands: readonly RingBand[] = bandsFor(planet / pitch)): Map<number, RingCell> {
+export function ringCells({ cells, pitch, offset, planet }: { cells: number; pitch: number; offset: number; planet: number }, device: number, bands: readonly RingBand[] = bandsFor(planet / pitch), ballPresent = true): Map<number, RingCell> {
   const out = new Map<number, RingCell>();
   const scale = (planet / 2) * RADIUS;
   const reach = (bands[bands.length - 1]!.outer / RING_BANDS[RING_BANDS.length - 1]!.outer) * Math.max(RING_REACH.x, RING_REACH.y) * scale;
@@ -235,7 +235,7 @@ export function ringCells({ cells, pitch, offset, planet }: { cells: number; pit
           const px = cx + ((i + 0.5) / RING_SAMPLES - 0.5) * pitch;
           const py = cy - ((j + 0.5) / RING_SAMPLES - 0.5) * pitch;
           const at = ringAt(px / scale, py / scale);
-          if (!at || at.hidden) continue;
+          if (!at || (ballPresent && at.hidden)) continue;
           const band = bandAt(at.r, bands);
           if (!band) continue;
           hits++;
@@ -244,7 +244,7 @@ export function ringCells({ cells, pitch, offset, planet }: { cells: number; pit
       }
       if (!best) continue;
       const { sight, band } = best;
-      out.set(row * cells + col, { near: sight.near, light: sight.light, theta: sight.theta, r: sight.r, cover: hits / per, band });
+      out.set(row * cells + col, { near: sight.near, light: ballPresent ? sight.light : 0.8 + 0.2 * sight.light, theta: sight.theta, r: sight.r, cover: hits / per, band });
     }
   }
   return out;
@@ -339,7 +339,8 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
   /** The voice's level as given, and as the ring shows it (eased, so it never flickers). */
   let level = 0;
   let shown = 0;
-  let ringMap: { map: Map<number, RingCell>; list: { key: number; row: number; col: number; cell: RingCell; seed: number }[] } | null = null;
+  type RingGeometry = { map: Map<number, RingCell>; list: { key: number; row: number; col: number; cell: RingCell; seed: number }[] };
+  const ringGeometry = new Map<boolean, RingGeometry>();
   /** How far the ball has turned since it was mounted (radians, never wrapped): the rings'
       particles orbit against it, faster (orbitAngle). Held still with reduced motion. */
   let ringTurn = 0;
@@ -358,7 +359,7 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
   const resize = () => {
     ratio = Math.min(3, Math.max(1, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1));
     const size = Math.round((canvas.clientWidth || 30) * ratio);
-    if (size !== device) { device = size; canvas.width = size; canvas.height = size; ringMap = null; }
+    if (size !== device) { device = size; canvas.width = size; canvas.height = size; ringGeometry.clear(); }
   };
 
   const draw = () => {
@@ -377,9 +378,11 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     // The flying ball leaves the rings in place but keeps the same surface lighting at the handoff.
     const bands = ring || source ? (crisp ? CRISP_BANDS : bandsFor(planetCells)) : null;
     // Where the rings cross which cell only changes with the canvas's size; how bright, with time.
+    let ringMap = ringGeometry.get(ball);
     if (ring && !ringMap) {
-      const map = ringCells(grid, device, bands!);
+      const map = ringCells(grid, device, bands!, ball);
       ringMap = { map, list: [...map].map(([key, cell]) => ({ key, row: Math.floor(key / cells), col: key % cells, cell, seed: lattice(key % cells, Math.floor(key / cells), 7) })) };
+      ringGeometry.set(ball, ringMap);
     }
     // The ball and its air fill a box this far out; beyond it there are only the rings.
     const reach = half * 1.12;
