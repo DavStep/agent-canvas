@@ -383,10 +383,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
      dim as the ball lifts off and wake as it comes in, full at contact. Their own fade stands
      aside meanwhile, so landing does not play it again after the ball has settled. */
   .app[data-morph] .agent-orb .agent-idle-globe { transition: none; }
-  /* The dock's ripple: a ring of light in the rings' ink that runs out from the socket the moment
-     the ball touches it and fades with its wobble (morph.ts rippleKeyframes, on the flight's clock). */
-  .agent-dock-ripple { position: absolute; left: 50%; top: 50%; translate: -50% -50%; border-radius: 50%; pointer-events: none; opacity: 0;
-    box-shadow: 0 0 0 1px color-mix(in oklch, var(--orb-ring-ink, var(--orb-ink)) 55%, transparent), 0 0 16px 2px color-mix(in oklch, var(--orb-ink) 20%, transparent); }
   .app[data-morph] > .chat-screen.is-agent { translate: none; clip-path: none; opacity: 1; transition: none; animation: none; }
   .app[data-morph="open"] > .chat-screen.is-agent > :is(.desk, .cs-bar) { animation: none; }
   .app[data-morph="open"] > .chat-screen.is-agent,
@@ -395,10 +391,12 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   }
   .app[data-morph="open"] > .chat-screen.is-agent > * { opacity: 0; }
   .app:not([data-morph="open"]) > .chat-screen.is-agent > :is(.cs-bar, .desk) { transition: opacity var(--t-base) var(--ease-out); }
+  .app[data-morph="rest"] > .chat-screen.is-agent > .desk:has(.agent-start-orb) { transition: none; animation: none; }
   /* Going home: the leaving panel stays where it stood while its column closes, bare of its
      surface (the layer is that now), and its content fades before the layer has gathered. */
   .app[data-morph="close"] > .chat-screen.is-agent.is-closing { position: fixed; z-index: 41; left: var(--morph-x); top: var(--morph-y); width: var(--morph-w); height: var(--morph-h);
     margin: 0; animation: none; }
+  .app[data-morph="close"] .chat-screen.is-agent .agent-start-orb { visibility: hidden; }
   .app[data-morph="close"] > .chat-screen.is-agent.is-closing > * { animation: fade-out 90ms var(--ease-in) forwards; }
   .app:is([data-morph="open"], [data-morph="back"], [data-morph="home"]) > .chat-screen.is-agent.is-closing { visibility: hidden; }
   /* What arrives in the thread rises into place; your own message pops from the composer's corner. */

@@ -2828,17 +2828,17 @@ test('motion: the agent\'s ball leaves its rings and becomes its panel, flies ho
     // Home: ⌘J closes it; the layer starts as the panel and lands as the button, which takes focus back.
     const returning = page.evaluate(() => new Promise(resolve => {
       const observer = new MutationObserver(() => {
-        const ripple = document.querySelector('.agent-dock-ripple');
-        if (!ripple) return;
+        if (!document.querySelector('.app[data-morph="close"]')) return;
         observer.disconnect();
         const rings = document.querySelector('.agent-btn canvas.agent-idle-globe')!;
         resolve({ phase: document.querySelector('.app')!.getAttribute('data-morph'),
-          layers: document.querySelectorAll('.agent-flight').length, rings: rings.getAnimations().length });
+          layers: document.querySelectorAll('.agent-flight').length, rings: rings.getAnimations().length,
+          ripple: !!document.querySelector('.agent-dock-ripple') });
       });
       observer.observe(document.body, { subtree: true, childList: true });
     }));
     await page.keyboard.press('Meta+j');
-    expect(await returning).toEqual({ phase: 'close', layers: 1, rings: 1 });
+    expect(await returning).toEqual({ phase: 'close', layers: 1, rings: 1, ripple: false });
     await expect(agent).toHaveCount(0);
     await atRest();
     await expect(orb.locator('.agent-dock-ripple')).toHaveCount(0);
