@@ -81,6 +81,8 @@ import { createAguiMain } from './agui.ts';
 import { UI_TOOLS } from '../server/agui/uiTools.ts';
 import { createKnowledgeMain, type KnowledgeMain } from './knowledge.ts';
 import { withKnowledge } from '../server/knowledge/hook.ts';
+import { ScheduleStore } from '../server/schedule/store.ts';
+import { wireSchedules } from './schedules.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(here, '../web/dist');
@@ -179,6 +181,9 @@ let usage: { summary(period: UsagePeriod): Promise<UsageSummary> } | null = null
 /** Each project's knowledge base (electron/knowledge.ts), set at start. */
 let knowledge: KnowledgeMain | null = null;
 let scheduler: RunScheduler | null = null;
+/** Scheduled messages and routines (electron/schedules.ts): the store is loaded in start(), the clock wired in registerIpc. */
+let scheduleStore: ScheduleStore | null = null;
+let schedules: ReturnType<typeof wireSchedules> | null = null;
 let readSnapshot: (() => Snapshot) | null = null;
 /** Open threads (server/threads): the questions left in chats the owner moved on from, and the scan that finds them. */
 let threads: ThreadStore | null = null;
@@ -1022,6 +1027,26 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       },
     }),
   };
+  schedules = wireSchedules({
+    store: scheduleStore!, runs: store, snapshot: () => source.snapshot(), onCards: cb => source.onChange(cb),
+    orchestrator: cwd => sessions.project(cwd)?.id ?? null, projects: () => Object.keys(sessions.projectChats()),
+    agentProvider: () => (settings.get().agentConnection === 'codex-api' ? 'codex' : 'claude'),
+    startAgent: text => handlers.startAgent!(text, []) as Promise<string>,
+    notify: (title, body) => {
+      if (hidden || !Notification.isSupported()) return;
+      const n = new Notification({ title, body });
+      n.on('click', () => { reveal(win); win?.focus(); });
+      n.show();
+    },
+    publish: s => { if (win !== null && !win.isDestroyed()) win.webContents.send(CHANNELS.onSchedules, s); },
+    root: buildInfo?.root ?? null,
+    releaseUnavailable: demo !== null ? 'The demo has no checkout to release.' : !buildInfo ? 'This copy was not built from a checkout.'
+      : !app.isPackaged ? 'Only the installed app releases; this is a development build.' : null,
+    env: () => childEnv(process.env, acpPath),
+  });
+  Object.assign(handlers, schedules.handlers);
+  canvasApi.schedules = schedules.clock;
+  actions.schedules = schedules.clock;
   for (const method of BRIDGE_METHODS) {
     // onChat (chatChannel), onPreview and onAccountsChanged are pushed, and closeChat is a one-way
     // message (below).
@@ -1230,6 +1255,7 @@ async function start(): Promise<void> {
     folders: () => [...Object.keys(sessions.projectChats()), ...source.snapshot().layout.zones.flatMap(z => (z.kind === 'folder' && z.path ? [z.path] : []))],
   });
   canvasApi.knowledge = knowledge.hook;
+  scheduleStore = await ScheduleStore.load(demo === null ? path.join(dataHome, 'schedules.json') : null);
   const chats = registerIpc(source, all, sessions, settings, store, chatNotes);
   voice.register();
   agui.register();
@@ -1274,8 +1300,9 @@ async function start(): Promise<void> {
   // A usage limit that cut sessions off has reset: one notification (a click opens the canvas),
   // and with "Continue cut-off sessions automatically" a queued Continue each (limitResets.ts).
   const limitResets = new LimitResets({
-    choice: () => settings.get().limitReset ?? 'ask',
-    queue: (draft) => store.queue(draft),
+    // Settings → Routines' "Resume cut-off chats" continues them too, and records each reset.
+    choice: () => schedules?.clock.limitChoice(settings.get().limitReset ?? 'ask') ?? settings.get().limitReset ?? 'ask',
+    queue: (draft) => { const run = store.queue(draft); return schedules ? schedules.clock.limitQueued(run) : run; },
     notify: (count) => {
       if (hidden || !Notification.isSupported()) return;
       const n = new Notification(resetNotice(count));
@@ -1323,6 +1350,7 @@ async function start(): Promise<void> {
   }
   running.start();
   scheduler?.start();
+  schedules?.start();
   // The open-threads scan reads the transcripts on disk now and then, and confirms each new
   // candidate with one small Haiku call through the app's own Claude sign-in. Nothing is sent
   // anywhere else; the demo reads nothing and calls no model.
@@ -1379,6 +1407,7 @@ const quitFlow = new QuitFlow({
   // failing does not cut the others short.
   stop: async () => {
     await scheduler?.stop();
+    await schedules?.clock.stop();
     await Promise.allSettled([running?.stop(), threadScanner?.stop() ?? threads?.flush(), ...Object.values(engines ?? {}).map((e) => e.stop())]);
   },
   // A second app.quit() never finishes when the quit began with a signal, so the exit is direct.

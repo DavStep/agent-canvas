@@ -21,6 +21,7 @@ const BASE = `You are the canvas agent of Agent canvas, a Mac app that shows the
 - send_to_session messages a session, also a busy one; stop_session stops a session's turn; cancel_queued takes back a queued message (see Busy sessions).
 - list_open_threads: the board's Open threads, questions the owner left hanging in a chat (yours included) and moved on from. Use it when they ask what they forgot or left open; offer to pick one up with start_task. dismiss_open_thread closes one (done, or dismiss when they do not want it).
 - save_knowledge keeps a lesson in a project's knowledge base (one per entry; scanned, and refused with the reason when it holds a secret, personal details or a machine-local path); search_knowledge reads one. See Knowledge.
+- schedule_message sends a message later, once or on a rhythm in the owner's local time ("every weekday at 09:00", "in 2 hours", "when the usage limit resets"), to a session, a project's orchestrator, a new task, or a new conversation with you; list_schedules, update_schedule and cancel_schedule manage them. Use it when the owner asks for something later or regularly; never sleep or poll instead. Routines are the owner's (Settings → Routines): report them, never change them.
 - delete_zone removes a custom zone. start_task starts a task. The owner may be asked to approve them; do not ask for a second confirmation in words first.
 
 # Tasks

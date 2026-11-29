@@ -102,6 +102,14 @@ const bridge: CanvasBridge = {
   },
   updateApp: (action?: string) => ipcRenderer.invoke(CHANNELS.updateApp, action),
   knowledge: (req) => ipcRenderer.invoke(CHANNELS.knowledge, req),
+  onSchedules(cb) {
+    let pushed = false;
+    const off = listen<Parameters<typeof cb>[0]>(CHANNELS.onSchedules, (s) => { pushed = true; cb(s); });
+    ipcRenderer.invoke(CHANNELS.onSchedules).then((s: Parameters<typeof cb>[0]) => { if (!pushed) cb(s); }).catch(() => {});
+    return off;
+  },
+  scheduleOp: (op) => ipcRenderer.invoke(CHANNELS.scheduleOp, op),
+  scheduleTargets: () => ipcRenderer.invoke(CHANNELS.scheduleTargets),
 };
 
 contextBridge.exposeInMainWorld('canvas', bridge);

@@ -68,6 +68,35 @@ test('the agent answers with live widgets in its chat', async () => {
     await expect(cut).toBeVisible({ timeout: 20_000 });
     await expect.poll(() => boardCss(page)).toMatch(/opacity: var\(--filter-dim\)/);
     await page.screenshot({ path: `${SHOTS}/agui-chat-cutoff-filtered.png` });
+
+    // A resumed thread has no globe in its header. Its planet must still reach the dock
+    // while the actual conversation is becoming readable.
+    const orb = page.getByTestId('agent-orb');
+    await orb.click();
+    await expect(page.locator('.agent-flight')).toHaveCount(0);
+    const crossed = await orb.evaluate(button => new Promise<boolean>(resolve => {
+      const deadline = performance.now() + 1500;
+      (button as HTMLButtonElement).click();
+      const sample = () => {
+        const ball = document.querySelector('.agent-flight-orb');
+        const panel = document.querySelector<HTMLElement>('.chat-screen.is-agent');
+        const thread = panel?.querySelector('.desk');
+        if (ball && panel && thread) {
+          const box = ball.getBoundingClientRect();
+          const dockLeft = innerWidth - panel.offsetWidth - parseFloat(getComputedStyle(panel).marginRight);
+          const ink = Number(getComputedStyle(thread).opacity) * Number(getComputedStyle(panel).opacity);
+          if (box.left + box.width / 2 > dockLeft && Number(getComputedStyle(ball).opacity) > 0.4 && ink > 0.4) {
+            resolve(true);
+            return;
+          }
+        }
+        if (performance.now() >= deadline) resolve(false);
+        else requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    }));
+    expect(crossed).toBe(true);
+    await expect(cut).toBeVisible();
   } finally {
     await closeApp(app);
   }
