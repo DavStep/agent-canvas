@@ -13,7 +13,7 @@ import type { NewSessionRequest, ProviderOptions } from '../../../shared/bridge.
 import type { ApprovalAnswer, ChatItem, ChatState, ChatUpdate, ImageRef, ModelOption, ModeOption } from '../../../shared/chat.ts';
 import type { SessionInterruption, SessionView } from '../../../shared/types.ts';
 import { folderOf } from '../../activity.ts';
-import { applyUpdate } from '../chatLog.ts';
+import { applyEngineUpdate } from '../chatLog.ts';
 import type { BusySession, ChatEngine, StartOptions } from '../engine.ts';
 import { AcpConnection, type ClientHandlers, type SpawnLike } from './connection.ts';
 import { approvalItem, modelsOf, modesOf, recentSteps, stopNotice, UpdateMapper, type Choices } from './map.ts';
@@ -723,8 +723,7 @@ export class AcpEngine implements ChatEngine {
   }
 
   private apply(run: Run, u: ChatUpdate): void {
-    run.state = applyUpdate(run.state, u);
-    run.emit?.(u);
+    applyEngineUpdate(run, u);
   }
 
   private patch(run: Run, id: string, fields: Record<string, unknown>, onlyFrom?: string): void {

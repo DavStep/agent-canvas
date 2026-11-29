@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatItem } from '../../../shared/chat.ts';
+import { MAX_OUTPUT, TRIMMED } from '../chatLog.ts';
 import { claudeHistory, type HistoryPage } from './history.ts';
 
 const BASIC = path.resolve(import.meta.dirname, '../../../fixtures/claude/history-basic.jsonl');
@@ -127,7 +128,8 @@ function bigTranscript(seed: number): { text: string; expected: string[][] } {
       const settle = (toolId: string) => {
         const output = t === 2 && toolId.endsWith('_0') ? `huge ${pad(60_000)}` : `out ${toolId} ${pad(int(300))}`;
         emit(result(toolId, output));
-        expected.find((e) => e[1] === toolId)!.splice(3, 1, output);
+        const shown = output.length > MAX_OUTPUT ? TRIMMED + output.slice(-MAX_OUTPUT) : output;
+        expected.find((e) => e[1] === toolId)!.splice(3, 1, shown);
       };
       for (let n = 0, calls = t === 2 ? 2 : int(4); n < calls; n++) {
         const toolId = `toolu_${t}_${m}_${n}`;
@@ -143,6 +145,24 @@ function bigTranscript(seed: number): { text: string; expected: string[][] } {
 }
 
 describe('claudeHistory', () => {
+  it('keeps only the output tail and assembles a long transcript record with linear copying', async () => {
+    const file = await tempFile();
+    const output = 'x'.repeat(4 * 1024 * 1024) + '尾';
+    const transcript = [prompt('before', 'go'), call('msg', 'tool'), result('tool', output), prompt('after', 'next')].join('\n');
+    await fs.writeFile(file, transcript);
+    const concat = vi.spyOn(Buffer, 'concat');
+    const page = await claudeHistory(file, { limit: 10, before: null });
+    const copied = concat.mock.calls.reduce((n, [parts]) => n + parts.reduce((sum, part) => sum + part.byteLength, 0), 0);
+    expect.soft(copied).toBeLessThanOrEqual(2 * Buffer.byteLength(transcript));
+    expect(page.items.map(i => i.id)).toEqual(['before', 'tool', 'after']);
+    const tool = page.items[1];
+    expect(tool?.kind).toBe('tool');
+    if (tool?.kind !== 'tool') return;
+    expect(tool.output?.length).toBe(MAX_OUTPUT + TRIMMED.length);
+    expect(tool.output).toBe(TRIMMED + output.slice(-MAX_OUTPUT));
+    expect(tool.outputDropped).toBe(output.length - MAX_OUTPUT);
+  });
+
   it('user text and images become one user item', async () => {
     const { items } = await claudeHistory(BASIC, { limit: 200, before: null });
     const users = items.filter((i) => i.kind === 'user');

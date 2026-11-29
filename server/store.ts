@@ -385,7 +385,8 @@ export class Store implements Source {
     const transcript = await findTranscript(this.projectsDir, raw.sessionId);
     const mtimeMs = await mtimeOf(transcript);
     const unchanged = prev !== undefined && prev.transcript === transcript && prev.mtimeMs === mtimeMs && prev.raw.status === raw.status;
-    const tail = unchanged ? prev.tail : transcript === null ? null : await readTail(transcript);
+    const previousTitle = prev && prev.transcript === transcript ? prev.tail?.title : undefined;
+    const tail = unchanged ? prev.tail : transcript === null ? null : await readTail(transcript, undefined, previousTitle);
     const subagents = transcript !== null && (raw.status === 'busy' || raw.status === 'shell')
       ? await readSubagents(transcript, raw.sessionId, raw.statusUpdatedAt)
       : [];
