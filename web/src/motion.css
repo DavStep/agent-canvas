@@ -672,8 +672,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 
   .sessions-viewport { transition: visibility 0s; }
   .board-navigation[data-sessions-visible="false"] .sessions-viewport { transition-delay: var(--drawer-time); }
-  .sessions-viewport::before { clip-path: inset(0); transition: clip-path var(--drawer-time) var(--ease-drawer); }
-  .board-navigation[data-sessions-visible="false"] .sessions-viewport::before { clip-path: inset(0 100% 0 0); }
+  .board-navigation::before { transition: clip-path var(--drawer-time) var(--ease-drawer); }
   .board-sessions, .agent-travel { transition: translate var(--drawer-time) var(--ease-drawer); }
   .board-navigation[data-sessions-visible="false"] .board-sessions { translate: -100% 0; }
 }

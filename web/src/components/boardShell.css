@@ -25,27 +25,35 @@
   background-size: inherit; background-position: var(--paint-left) 0; }
 /* Reserve the native controls and a window drag target only over the navigation. */
 .board-window-drag { display: none; }
-.desktop .board-navigation { --nav-top: 44px; }
-.desktop .board-window-drag { display: block; position: absolute; inset: 0 auto auto 0; height: 44px; z-index: 2; pointer-events: auto;
-  width: max(100%, var(--window-button-space, 88px)); -webkit-app-region: drag; }
+.desktop .board-navigation { --nav-top: 44px; --controls-width: var(--window-button-space, 88px); }
+.desktop .board-window-drag { display: block; position: absolute; inset: 0 auto auto 0; height: var(--nav-top); z-index: 2; pointer-events: auto;
+  width: var(--cap-edge); -webkit-app-region: drag; }
 .desktop .board-navigation + .canvas-area > :is(.explorer, .pv-left) { margin-top: 44px; }
 .navrail { flex: 0 0 var(--nav-width); display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 7px 0 10px;
   position: relative; z-index: 1; }
-.board-navigation { --sessions-open: 1; --nav-top: 0px; --corner: 5px;
+.board-navigation { --sessions-open: 1; --nav-top: 0px; --controls-width: 0px; --corner: var(--radius-card);
+  --pane-edge: calc(var(--nav-width) + var(--sessions-open) * var(--sessions-width));
+  --cap-edge: max(var(--pane-edge), var(--controls-width));
   anchor-name: --board-navigation; position: absolute; z-index: 3; inset: 0 auto 0 0;
-  width: calc(var(--nav-width) + var(--sessions-open) * var(--sessions-width)); padding-top: var(--nav-top);
+  width: var(--pane-edge); padding-top: var(--nav-top);
   display: flex; pointer-events: none; }
 .board-navigation > .navrail { pointer-events: auto; }
 .board-shell[data-sidebar="closed"] .board-navigation { --sessions-open: 0; }
-/* Only the icon rail occupies a permanent strip beside the board. */
+/* One continuous pane behind the rail, Sessions and the native window buttons.
+   The cap curls back into the rail only where the traffic lights overhang it. */
 .board-navigation::before { content: ''; position: absolute; z-index: -1; pointer-events: none;
-  inset: 0 auto 0 0; width: calc(var(--nav-width) + var(--corner));
+  inset: 0 auto 0 0; width: calc(max(var(--nav-width) + var(--sessions-width), var(--controls-width)) + var(--corner));
+  --bend: min(var(--corner), (var(--cap-edge) - var(--pane-edge)) / 2);
   background: var(--shell-surface);
-  mask: linear-gradient(#000 0 0) left / calc(100% - var(--corner)) 100% no-repeat,
-    radial-gradient(circle at 100% 100%, transparent calc(var(--corner) - .5px), #000 calc(var(--corner) + .5px)) top right / var(--corner) var(--corner) no-repeat,
-    radial-gradient(circle at 100% 0%, transparent calc(var(--corner) - .5px), #000 calc(var(--corner) + .5px)) bottom right / var(--corner) var(--corner) no-repeat; }
+  clip-path: shape(from 0 0, hline to calc(var(--cap-edge) + var(--corner)),
+    arc by calc(-1 * var(--corner)) var(--corner) of var(--corner) ccw,
+    vline to calc(max(var(--nav-top), var(--corner)) - var(--bend)),
+    arc by calc(-1 * var(--bend)) var(--bend) of var(--bend) cw,
+    hline to calc(var(--pane-edge) + var(--bend)),
+    arc by calc(-1 * var(--bend)) var(--bend) of var(--bend) ccw,
+    vline to calc(100% - 5px), arc by 5px 5px of 5px ccw, hline to 0, close); }
 @media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
-  .board-navigation::before, .sessions-viewport::before { background: var(--board-pane); backdrop-filter: var(--board-blur); }
+  .board-navigation::before { background: var(--board-pane); backdrop-filter: var(--board-blur); }
 }
 .navrail::after { content: ''; position: absolute; pointer-events: none; inset: -4px 0 6px auto; width: 1px;
   border-radius: 1px; transform: scaleX(.5); transform-origin: right;
@@ -83,18 +91,13 @@
 .quota-window meter { display: block; width: 100%; height: 8px; }
 .quota-window meter::-webkit-meter-optimum-value { background: var(--ink-soft); }
 .quota-pop small { color: var(--muted); }
-/* The stationary viewport clips the sliding list. Its glass samples the same
-   patch of canvas throughout the gesture, even when the list reverses. */
+/* Clip the sliding list at the inside edge of the icon rail. */
 .sessions-viewport { position: absolute; inset: 0 auto 0 var(--nav-width); width: var(--sessions-width);
   overflow: clip; pointer-events: none; }
-.sessions-viewport::before { content: ''; position: absolute; inset: 0; }
 .board-navigation[data-sessions-visible="false"] .sessions-viewport { visibility: hidden; }
 .board-sessions { position: relative; height: 100%;
   display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: var(--nav-top) 0 4px;
   pointer-events: auto; }
-@media (forced-colors: active), (prefers-reduced-transparency: reduce) {
-  .sessions-viewport::before { background: var(--shell-surface); }
-}
 .sessions-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 6px; margin: 4px 12px 12px; }
 .sessions-summary > h2 { flex-basis: 100%; margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.025em; }
 .sessions-summary .counts { flex-basis: 100%; }

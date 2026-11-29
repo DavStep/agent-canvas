@@ -188,6 +188,42 @@ test('the sidebar holds board status while the canvas keeps its full height', as
   } finally { await closeApp(app); }
 });
 
+test('the sidebar curves into the canvas and covers the Mac controls at each zoom', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const nav = page.locator('.board-navigation');
+    const toggle = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
+    await expect(toggle).toBeVisible();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    // Let Chromium hit-test the painted glass, including its curved clip.
+    await page.addStyleTag({ content: `
+      .board-navigation::before { pointer-events: auto; }
+      .desktop .board-window-drag { pointer-events: none; }
+    ` });
+    for (const zoom of [1, .8, 1.5]) {
+      await app.evaluate(({ BrowserWindow }, factor) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(factor), zoom);
+      await expect.poll(() => page.evaluate(() =>
+        parseFloat(document.documentElement.style.getPropertyValue('--window-button-space')))).toBeCloseTo(88 / zoom, 2);
+      for (const expanded of [true, false]) {
+        if ((await toggle.getAttribute('aria-expanded')) !== String(expanded)) await toggle.press('Enter');
+        const points = await nav.evaluate((pane, zoom) => {
+          const edge = pane.getBoundingClientRect().right;
+          const cap = Math.max(edge, 88 / zoom);
+          const onPane = (x: number, y: number) => pane.contains(document.elementFromPoint(x, y));
+          return [
+            onPane(80 / zoom, 22),       // Beyond the green button, still on glass.
+            onPane(cap + 4, 1),          // The inside curve reaches out along the top.
+            onPane(cap + 4, 14),         // The board is exposed below that curve.
+            onPane(edge + 4, 70),        // Only the rail or Sessions remains below the cap.
+          ];
+        }, zoom);
+        expect(points).toEqual([true, true, false, false]);
+      }
+    }
+  } finally { await closeApp(app); }
+});
+
 test('Sessions and the globe glide together over the same zone and reverse in place', async () => {
   const app = await launch();
   try {

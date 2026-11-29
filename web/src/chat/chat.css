@@ -31,7 +31,7 @@
 .desktop .cs-bar button, .desktop .cs-bar a { -webkit-app-region: no-drag; }
 .cs-back { display: inline-flex; align-items: center; gap: 4px; justify-self: start; height: 28px; margin-left: 12px; padding: 0 10px 0 6px; border-radius: var(--radius-control);
   color: var(--nav-ink); font-size: 12px; line-height: 16px; font-weight: 500; }
-.desktop .cs-back { margin-left: 80px; }
+.desktop .cs-back { margin-left: var(--window-button-space, 88px); }
 .cs-back:hover { background: var(--row-hover); color: var(--foreground); }
 .cs-back kbd { margin-left: 6px; }
 .cs-heading { min-width: 0; padding: 0 33px; }
