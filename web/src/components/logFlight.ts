@@ -27,7 +27,17 @@ function flight(panel: HTMLElement, mark: HTMLElement, source: HTMLElement, from
   bead.className = 'log-flight';
   bead.setAttribute('aria-hidden', 'true');
   bead.inert = true;
-  bead.append(mark.cloneNode(true));
+  const copy = mark.cloneNode(true) as HTMLElement;
+  // Cloning a canvas copies its dimensions but leaves the bitmap blank. Carry the current globe
+  // frame from the card, including on first open before the header globe has painted.
+  const globe = copy.querySelector('canvas');
+  const frame = (opening ? source : mark).querySelector('canvas') ?? mark.querySelector('canvas');
+  if (globe && frame && frame.width && frame.height) {
+    globe.width = frame.width;
+    globe.height = frame.height;
+    globe.getContext('2d')?.drawImage(frame, 0, 0);
+  }
+  bead.append(copy);
   Object.assign(bead.style, { left: from.x + 'px', top: from.y + 'px', width: from.width + 'px', height: from.height + 'px' });
   // Manual top-layer placement keeps the flying portrait in front of the returning log.
   bead.popover = 'manual';

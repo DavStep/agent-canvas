@@ -80,7 +80,10 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   [data-glass-zones] .card:not(.is-selected, :hover) { border-color: transparent; border-image: var(--pane-stroke); }
   [data-glass-zones] .card:hover:not(.is-selected) { border-color: var(--control-border); }
   [data-glass-zones] .card.is-idle { --glass-card-smoke: rgb(42 42 42 / 67%); }
-  [data-glass-zones] .card.project-chat-card { --glass-card-smoke: rgb(30 30 30 / 75%); }
+  [data-glass-zones] .card.project-chat-card {
+    --glass-card-smoke: color-mix(in srgb, var(--surface) 82%, transparent);
+    --card-light: color-mix(in srgb, var(--orb-ink) 16%, transparent);
+  }
   [data-glass-zones] .card.is-needs { --card-light: color-mix(in srgb, var(--needs-ink) 15%, transparent); }
   [data-glass-zones] .card.is-interrupted { --card-light: color-mix(in srgb, var(--interrupt-ink) 13%, transparent); }
   [data-glass-zones] .card.is-answered { --card-light: color-mix(in srgb, var(--answered-ink) 17%, transparent); }
@@ -173,10 +176,8 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   /* All cards of the same provider share the loop and the strip of poses used on hover. */
   .cr[data-provider="codex"] { --portrait-gaze: url('./creature/codex-idle-gaze.webp'); }
   .cr[data-provider="claude"] { --portrait-gaze: url('./creature/claude-idle-gaze.webp'); }
-  .cr[data-provider="orchestrator"] { --portrait-gaze: url('./creature/orchestrator-idle-gaze.webp'); }
   .cr[data-provider="codex"][data-state="working"] { --portrait-loop: url('./creature/codex-working.webp'); --portrait-gaze: url('./creature/codex-working-gaze.webp'); }
   .cr[data-provider="claude"][data-state="working"] { --portrait-loop: url('./creature/claude-working.webp'); --portrait-gaze: url('./creature/claude-working-gaze.webp'); }
-  .cr[data-provider="orchestrator"][data-state="working"] { --portrait-loop: url('./creature/orchestrator-working.webp'); --portrait-gaze: url('./creature/orchestrator-working-gaze.webp'); }
   /* Resting portraits use their still image. A working session types while it can be seen. */
   .cr .cr-still { content: var(--portrait-loop, normal); transition: visibility 0s var(--t-base); }
   .cr .cr-gaze { display: block; z-index: 1; overflow: hidden; visibility: hidden;
@@ -196,7 +197,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   }
   /* Follow the working head's leftward shift. Its canvas hides the start of the rise. */
   .cr[data-state="working"] .cr-question { left: 59%; }
-  .cr[data-provider="orchestrator"] .cr-question { top: -14%; }
   .cr[data-watching] .cr-question {
     opacity: 1; transform: rotate(9deg);
     transition: opacity var(--t-base) var(--ease-out) var(--gaze-dwell),
