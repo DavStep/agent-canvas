@@ -13,8 +13,6 @@ import { errorText } from '../preview/BrowserTab.tsx';
 import { ago } from '../ago.ts';
 import { Group } from '../profile/rows.tsx';
 
-/** While the page is open, a new write-back shows within this long. */
-const POLL_MS = 5000;
 
 type Filter = 'all' | 'new' | 'pinned';
 type Projects = Extract<KnowledgeReply, { op: 'projects' }>['projects'];
@@ -102,10 +100,13 @@ export function KnowledgeSettings({ canOpen, onOpenChat }: { canOpen?(id: string
   useEffect(() => {
     if (folder === null) return;
     void load(folder);
-    // A write-back an agent makes while the page is open shows by itself.
-    const timer = setInterval(() => { if (editing === null) void load(folder); }, POLL_MS);
-    return () => clearInterval(timer);
-  }, [folder, load, editing]);
+    // Read on demand, never on a timer (docs/memory-performance.md): a write-back made while the
+    // page is open shows when the window comes back to the front.
+    const again = () => { if (document.visibilityState === 'visible') void load(folder); };
+    window.addEventListener('focus', again);
+    document.addEventListener('visibilitychange', again);
+    return () => { window.removeEventListener('focus', again); document.removeEventListener('visibilitychange', again); };
+  }, [folder, load]);
 
   const apply = (p: Promise<KnowledgeReply>) => p.then((r) => { if ('project' in r) setView(r.project); setError(null); return r; });
 
@@ -239,7 +240,7 @@ export function KnowledgeSettings({ canOpen, onOpenChat }: { canOpen?(id: string
                       </p>
                       <div className="kb-acts">
                         <button type="button" className="t-btn outline" onClick={() => { setEditing(e.id); setEditError(null); }}>Edit</button>
-                        <button type="button" className="t-btn outline kb-delete" onClick={() => remove(e.id, e.title)}
+                        <button type="button" className={`t-btn outline kb-delete${confirming === e.id ? ' is-confirming' : ''}`} onClick={() => remove(e.id, e.title)}
                           onBlur={() => setConfirming((c) => (c === e.id ? null : c))}>{confirming === e.id ? 'Delete for good' : 'Delete'}</button>
                       </div>
                     </div>
@@ -257,7 +258,7 @@ export function KnowledgeSettings({ canOpen, onOpenChat }: { canOpen?(id: string
                 <li key={r.file} className="kb-row kb-refused">
                   <div className="kb-row-text"><code>{r.file}</code><span className="pf-quiet">{r.reason}</span></div>
                   {/^[a-z0-9]+(?:-[a-z0-9]+)*\.md$/.test(r.file) && (
-                    <button type="button" className="t-btn outline kb-delete" onClick={() => remove(r.file.slice(0, -3), r.file)}
+                    <button type="button" className={`t-btn outline kb-delete${confirming === r.file.slice(0, -3) ? ' is-confirming' : ''}`} onClick={() => remove(r.file.slice(0, -3), r.file)}
                       onBlur={() => setConfirming((c) => (c === r.file.slice(0, -3) ? null : c))}>{confirming === r.file.slice(0, -3) ? 'Delete for good' : 'Delete'}</button>
                   )}
                 </li>

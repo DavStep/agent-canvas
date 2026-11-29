@@ -37,11 +37,12 @@
 .kb-detail { padding: 0 12px 12px 10px; }
 .kb-body { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 18px; color: var(--ink-soft); }
 .kb-source { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.kb-link { padding: 0 2px; border: 0; border-radius: 4px; background: transparent; color: var(--highlight); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.kb-link { padding: 0 2px; border: 0; border-radius: 4px; background: transparent; color: var(--foreground); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .kb-acts { display: flex; gap: 8px; margin-top: 10px; }
 .kb .t-btn.outline { height: 28px; padding: 0 12px; font-size: 12px; }
 .kb .t-btn.outline.is-primary { border-color: var(--foreground); background: var(--foreground); color: var(--panel); }
-.kb .t-btn.kb-delete { color: var(--pill-negative); }
+/* Neutral until it asks; the second press is the destructive one. */
+.kb .t-btn.kb-delete.is-confirming { border-color: var(--pill-negative); color: var(--pill-negative); }
 
 .kb-editor { display: grid; gap: 8px; padding: 4px 10px 12px; }
 .kb-new .kb-editor { padding: 0; }

@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { KnowledgeRefused, KnowledgeStore, REPO_DIR } from './store.ts';
+import { KnowledgeRefused, KnowledgeStore, MAX_FILE_BYTES, MAX_FILES, REPO_DIR } from './store.ts';
 import { formatEntry, parseEntry, slug } from './entry.ts';
 import { BLOCK_HEAD } from './brief.ts';
 import { MAX_CHARS, MAX_MATCHED, MAX_PINNED } from './retrieve.ts';
@@ -133,6 +133,33 @@ describe('KnowledgeStore', () => {
     expect(v).toMatchObject({ unseen: false, author: 'owner', session: 'w1' });
     // The seen state lives in app data, never in the repository.
     expect(await fs.readdir(path.join(repo, REPO_DIR))).toEqual(['flaky-test.md']);
+  });
+
+  it('reads a bounded store: too many files or too big a file is listed, never loaded', async () => {
+    const s = store();
+    const dir = path.join(repo, REPO_DIR);
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, 'huge.md'), `---\ntitle: Huge\n---\n${'x'.repeat(MAX_FILE_BYTES + 1)}`);
+    for (let i = 0; i < MAX_FILES + 3; i++) await fs.writeFile(path.join(dir, `e${String(i).padStart(4, '0')}.md`), `---\ntitle: E${i}\n---\nbody`);
+    const { entries, refused } = await s.load(repo);
+    expect(entries.length).toBe(MAX_FILES);
+    expect(refused.map((r) => r.file)).toEqual(['4 more files']);
+    // Sorted by name, huge.md is past the cap; alone it is refused for its size.
+    await fs.rm(dir, { recursive: true });
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, 'huge.md'), `---\ntitle: Huge\n---\n${'x'.repeat(MAX_FILE_BYTES + 1)}`);
+    expect((await s.load(repo)).refused[0]).toMatchObject({ file: 'huge.md', reason: expect.stringMatching(/larger than 32 KB/) });
+  });
+
+  it('forgets the seen state of entries deleted outside the app', async () => {
+    const s = store();
+    const a = await s.save(repo, null, { title: 'A', body: 'a', author: 'agent' });
+    const b = await s.save(repo, null, { title: 'B', body: 'b', author: 'agent' });
+    await s.seen(repo, a.id);
+    await fs.unlink(path.join(repo, REPO_DIR, `${a.id}.md`));
+    await s.seen(repo, b.id);
+    const state = JSON.parse(await fs.readFile(path.join(tmp, 'data', 'knowledge', 'state.json'), 'utf8'));
+    expect(Object.keys(state.seen[repo])).toEqual([b.id]);
   });
 
   it('pins at most MAX_PINNED entries', async () => {

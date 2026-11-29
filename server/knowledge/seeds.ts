@@ -51,4 +51,20 @@ Label dev-build or e2e screenshots as such; never present them as the installed 
     pinned: false,
     body: `Spoken replies keep the voice's own pitch (\`pitch: 1\`). Change only the speaking rate, and only slightly; do not pitch-shift or time-stretch audio to make a voice sound different. Pick a different voice instead (\`web/src/voice/voices.ts\`).`,
   }),
+  seed({
+    id: 'bound-caches-and-polling',
+    title: 'Keep the app light when idle: bounded caches, no re-reading on a timer',
+    tags: ['performance', 'memory', 'polling', 'cache'],
+    pinned: false,
+    body: `Long sessions made the app lag three ways: closed chats kept their state, long tool output was copied many times over while a chat opened, and an idle canvas kept the GPU busy. Release what a closed chat holds, bound every cache and buffer, read files on demand or on a filesystem event rather than on a timer, and keep idle cards and offscreen zones from rendering.
+
+Before changing chat lifetimes, history readers, caches, polling or canvas rendering, read \`docs/memory-performance.md\` and run its checks for the path you changed.`,
+  }),
+  seed({
+    id: 'neutral-surfaces-colour-identifies',
+    title: 'Neutral surfaces; colour only where it identifies something',
+    tags: ['ui', 'design', 'color'],
+    pinned: false,
+    body: `Surfaces and controls stay neutral. Colour is for identifying a project, a data series or a state: then its dot, line and legend use the same vibrant hue at full strength, series take the shared chart palette, and status takes the semantic state colours. Keep labels readable and use lighter tints only for supporting fills. A link, a button or a selected row is not a reason for colour.`,
+  }),
 ];

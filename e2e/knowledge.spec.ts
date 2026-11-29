@@ -29,6 +29,8 @@ const SEEDS = [
   "Don't stall on sign-off or waiting: pick the recommended option and keep going",
   '"To look at" needs real artifacts from the installed app, not a claim',
   'Never pitch-shift text-to-speech voices',
+  'Keep the app light when idle: bounded caches, no re-reading on a timer',
+  'Neutral surfaces; colour only where it identifies something',
 ];
 const WRITE_BACK = 'The reconnection dialog must not stack';
 
@@ -51,7 +53,7 @@ test('knowledge: seeds and a write-back, edit, pin, delete, a refused secret, an
     await expect(kb.getByRole('combobox', { name: 'Project' })).toHaveValue(FOLDER);
     const entries = kb.getByRole('region', { name: 'Entries' });
     const rows = entries.locator('.kb-row');
-    await expect(rows).toHaveCount(6);
+    await expect(rows).toHaveCount(8);
     for (const title of SEEDS) await expect(entries.getByText(title, { exact: true })).toBeVisible();
     // Pinned first; the agent's write-back is New, and says it is an agent's.
     await expect(rows.first().getByRole('button', { name: /^Unpin / })).toHaveAttribute('aria-pressed', 'true');
@@ -71,7 +73,7 @@ test('knowledge: seeds and a write-back, edit, pin, delete, a refused secret, an
     await expect(written.locator('.kb-new-word')).toHaveCount(0);
     await expect(kb.getByText('New 0')).toBeVisible();
     await page.screenshot({ path: 'e2e/shots/knowledge-write-back.png' });
-    await kb.getByText('All 6').click();
+    await kb.getByText('All 8').click();
 
     // Edit a seed.
     const tts = rows.filter({ hasText: SEEDS[4]! });
@@ -101,13 +103,13 @@ test('knowledge: seeds and a write-back, edit, pin, delete, a refused secret, an
     await fresh.getByLabel('Note').fill('Deploy with the release script; the token comes from the keychain.');
     await fresh.getByRole('button', { name: 'Save' }).click();
     await expect(kb.getByRole('status')).toHaveText('Entry added.');
-    await expect(rows).toHaveCount(7);
+    await expect(rows).toHaveCount(9);
 
     // Delete it: the first press asks, the second deletes.
     const added = rows.filter({ hasText: 'Deploy with the token' });
     await added.getByRole('button', { name: 'Delete' }).click();
     await added.getByRole('button', { name: 'Delete for good' }).click();
-    await expect(rows).toHaveCount(6);
+    await expect(rows).toHaveCount(8);
 
     // The orchestrator's brief, with the entries that went in.
     const briefs = kb.getByRole('region', { name: 'Recent briefs' });

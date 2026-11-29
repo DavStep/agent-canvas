@@ -22,6 +22,10 @@ import { renderBlock, type BriefRole } from './brief.ts';
 export const REPO_DIR = path.join('.agent-canvas', 'knowledge');
 /** Briefs remembered for Settings and for resolving a worker's `source: brief:<id>`. */
 const MAX_BRIEFS = 300;
+/** A store is read on demand (a brief, Settings), never on a timer, and never more than this:
+    the files read, and one file's size (an entry's body is at most 4000 characters). */
+export const MAX_FILES = 400;
+export const MAX_FILE_BYTES = 32 * 1024;
 
 export class KnowledgeRefused extends Error {}
 
@@ -88,13 +92,16 @@ export class KnowledgeStore {
     const entries: KnowledgeEntry[] = [];
     const refused: KnowledgeRefusal[] = [];
     const ctx = { inRepo: info.kind === 'repo', personal: this.deps.personal() };
-    for (const name of names) {
+    for (const name of names.slice(0, MAX_FILES)) {
       const file = path.join(info.dir, name);
       const id = name.slice(0, -3);
       let text: string; let at = this.deps.now();
       try {
-        const [content, st] = await Promise.all([fs.readFile(file, 'utf8'), fs.stat(file)]);
-        text = content; at = st.mtimeMs;
+        const st = await fs.stat(file);
+        at = st.mtimeMs;
+        if (!st.isFile()) continue;
+        if (st.size > MAX_FILE_BYTES) { refused.push({ file: name, reason: `Not read: it is larger than ${MAX_FILE_BYTES / 1024} KB; keep one short lesson per entry.`, at }); continue; }
+        text = await fs.readFile(file, 'utf8');
       } catch { continue; }
       if (!ID.test(id)) { refused.push({ file: name, reason: 'Not read: an entry\'s file name is lowercase words joined by hyphens.', at }); continue; }
       const finding = scanText(text, ctx);
@@ -105,6 +112,7 @@ export class KnowledgeStore {
         refused.push({ file: name, reason: `Not read: ${err instanceof EntryError ? err.message : String(err)}.`, at });
       }
     }
+    if (names.length > MAX_FILES) refused.push({ file: `${names.length - MAX_FILES} more files`, reason: `Not read: a store keeps at most ${MAX_FILES} entries. Delete or merge old ones.`, at: this.deps.now() });
     return { info, entries, refused };
   }
 
@@ -172,7 +180,14 @@ export class KnowledgeStore {
   async seen(folder: string, id: string): Promise<void> {
     const { info, entries } = await this.load(folder);
     const e = entries.find((x) => x.id === id);
-    if (e) await this.markSeen(info.folder, e);
+    if (!e) return;
+    const ids = new Set(entries.map((x) => x.id));
+    // Entries deleted outside the app (in git) leave the seen list here too, so it stays small.
+    await this.update((s) => {
+      const mine = (s.seen[info.folder] ??= {});
+      for (const k of Object.keys(mine)) if (!ids.has(k)) delete mine[k];
+      mine[e.id] = hash(e);
+    });
   }
 
   /** Settings → Knowledge's view of a project. */
