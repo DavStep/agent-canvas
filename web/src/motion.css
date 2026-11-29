@@ -379,10 +379,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   /* The bare globe answers a hover by brightening, growing a touch and glowing a little more (agent.css). */
   .agent-btn .agent-orb { transition: opacity var(--t-slow) var(--ease-out), filter var(--t-base) var(--ease-out), scale var(--t-base) var(--ease-out),
     --orb-tone var(--t-slow) var(--ease-out), --orb-glow var(--t-base) var(--ease-out); }
-  /* In flight the corner's rings are the flight's (morph.ts ringKeyframes, on its own clock): they
-     dim as the ball lifts off and wake as it comes in, full at contact. Their own fade stands
-     aside meanwhile, so landing does not play it again after the ball has settled. */
-  .app[data-morph] .agent-orb .agent-idle-globe { transition: none; }
   /* The globe and the dock travel on the same timeline. The live chat is scaled from its
      top-left corner, with no layout or blur recalculation during the flight. */
   .app[data-morph] > .chat-screen.is-agent { transform-origin: top left; translate: none; clip-path: none; opacity: 1; transition: none; animation: none; }
@@ -500,7 +496,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 /* One-shot, on one element: the only place a shadow is animated. Loops never repaint. */
 @keyframes ask-ring { from { box-shadow: 0 0 0 0 color-mix(in oklch, var(--orb-warning) 50%, transparent); } to { box-shadow: 0 0 0 12px transparent; } }
 
-.agent-orb.is-socket .agent-idle-globe { opacity: 0.36; }
 .agent-btn.is-socket .agent-badge { opacity: 0; }
 
 /* ================================ 3. Quiet ================================ */
