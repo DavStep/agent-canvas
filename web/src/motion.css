@@ -438,16 +438,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .desk-note, .t-empty { animation: fade-in 400ms var(--ease-out) 150ms backwards; }
 
   /* ---------- the project explorer ---------- */
-  /* It opens from its own (left) edge as a docked preview does: its width eases, so the canvas
-     gives way as it comes and takes the room back as it goes. Another zone's folder taking its
-     place only fades in. A folder's rows unfold under it. A file opens in its own panel beside
-     the tree, which docks in the same way (it mounts only when a file opens; another file taking
-     its place only fades in) and leaves with the explorer or on its own. */
-  .explorer { animation: fade-in var(--t-slow) var(--ease-out); }
-  /* fade-in stays first in the list while it opens: a name new to the element starts playing, so
-     without it the whole explorer would fade in a second time the moment .is-explorer-opening goes. */
-  .app.is-explorer-opening .explorer { animation: fade-in var(--t-slow) var(--ease-out), dock-in var(--t-panel) var(--ease-snap) backwards; }
-  .ex-viewer { animation: dock-in var(--t-panel) var(--ease-snap) backwards; }
+  /* The liquid window rules own the entrance. Keep the dock exit and the tree-row feedback here. */
   :is(.explorer, .ex-viewer).is-closing { animation: dock-out var(--t-panel-exit) var(--ease-in) forwards; pointer-events: none; }
   .ex-chev, .git-chev, .jv-toggle svg { transition: rotate var(--t-base) var(--ease-snap); }
   .ex-pv-body { animation: fade-in var(--t-slow) var(--ease-out); }
@@ -711,6 +702,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .app.is-preview-opening .preview-window:not(.is-closing) {
     animation: liquid-window-in var(--t-log-open) var(--ease-snap) backwards;
   }
+  .app.is-explorer-opening .explorer { animation-duration: var(--t-panel); }
   dialog[open] > :is(.ns-panel, .pf-sheet), dialog.is-closing > :is(.ns-panel, .pf-sheet) { animation: none; }
   dialog[open].is-closing { animation: liquid-window-out var(--t-exit) var(--ease-in) both; }
   .app:not([data-log-chat], [data-morph]) > .chat-screen.is-panel.is-closing,

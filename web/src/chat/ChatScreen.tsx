@@ -174,7 +174,7 @@ export interface ChatScreenProps {
   layout: Layout;
   banners: Record<Provider, ProviderBanner | null>;
   now: number;
-  onOpen(id: string): void;
+  onOpen(id: string, trigger: HTMLButtonElement, keyboard: boolean): void;
   /** Closes the chat: "Back to canvas" in full screen, × in the panel. */
   onBack(): void;
   onNewSession(zone: ZoneLayout | null): void;
@@ -376,7 +376,7 @@ export function ChatScreen({
               look={session?.look?.length ? { pending: attentionOf(session) === 'look', items: session.look } : null}
               onLook={() => { if (session && attentionOf(session) === 'look') markSeen([session.id]).catch(() => {}); }}
               sessionTitle={(id) => { const s = sessions.find((v) => v.id === id || v.id === `codex:${id}`); return s ? titleOf(s) : null; }}
-              onOpenSession={(id) => { const s = sessions.find((v) => v.id === id || v.id === `codex:${id}`); if (s) onOpen(s.id); }}
+              onOpenSession={(id, trigger, keyboard) => { const s = sessions.find((v) => v.id === id || v.id === `codex:${id}`); if (s) onOpen(s.id, trigger, keyboard); }}
               footer={interruption ? (
                 <InterruptionBanner
                   key={interruption.at}

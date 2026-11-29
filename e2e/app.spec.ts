@@ -3043,7 +3043,8 @@ test('project explorer: a zone\'s Files button opens its folder on the left, fol
     const explorer = page.getByRole('complementary', { name: 'Files in sailcloth-io' });
     await expect(explorer).toBeVisible();
     await expect(files).toHaveAttribute('aria-pressed', 'true');
-    // Docked left of the canvas, inside the same area.
+    // Once its travel from the Files button finishes, the explorer docks left of the canvas.
+    await settled(page);
     const [ex, ws] = [(await explorer.boundingBox())!, (await page.locator('.workspace').boundingBox())!];
     expect(ex.x + ex.width).toBeLessThanOrEqual(ws.x);
 
