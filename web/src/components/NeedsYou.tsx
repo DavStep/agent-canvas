@@ -73,8 +73,7 @@ export interface NeedsChipProps {
   onOpen(id: string, trigger: HTMLElement, keyboard: boolean): void;
 }
 
-/** "● 2 need you ⌄" (amber), "◉ 1 to look at ⌄" (purple, when nothing needs the owner), "✓ 3 done ⌄"
-    (green, only finished work), or a quiet "✓ all clear". */
+/** The sidebar row shows the highest-priority waiting state and its count. */
 export function NeedsChip({ sessions, now, onOpen }: NeedsChipProps) {
   const chip = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLElement>(null);
@@ -105,16 +104,19 @@ export function NeedsChip({ sessions, now, onOpen }: NeedsChipProps) {
     e.preventDefault();
     list[(to + list.length) % list.length]!.focus();
   };
-  const label = state === 'needs' ? `${needs.length} ${needs.length === 1 ? 'needs' : 'need'} you`
+  const count = state === 'needs' ? needs.length : state === 'look' ? look.length : done.length;
+  const action = state === 'needs' ? 'Review requests' : state === 'look' ? 'Review results' : 'Finished sessions';
+  const summary = state === 'needs' ? `${needs.length} ${needs.length === 1 ? 'needs' : 'need'} you`
     : state === 'look' ? `${look.length} to look at` : `${done.length} done`;
   const also = [state === 'needs' && look.length ? `${look.length} to look at` : '', state !== 'done' && done.length ? `${done.length} done` : ''].filter(Boolean);
   return (
     <>
       <button ref={chip} type="button" className={`needs-chip is-${state}`} data-testid="needs-chip" popoverTarget={MENU_ID}
-        aria-haspopup="true" aria-label={`${[label, ...also].join(', ')}: show what waits`}>
+        aria-haspopup="true" aria-label={[action, summary, ...also].join(', ')}>
         {state === 'needs' ? <i className="needs-dot" aria-hidden="true" /> : state === 'look' ? <Eye /> : <Tick />}
-        <span key={label} className="needs-count">{label}</span>
-        <svg className="needs-caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4" /></svg>
+        <span>{action}</span>
+        <span className="needs-count">{count}</span>
+        <svg className="needs-caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="m3.5 2 3 3-3 3" /></svg>
       </button>
       {/* No dialog role: a closed one would read as an open overlay to the preview (PreviewPane's
           OVERLAY), hiding its live page. The popover itself says when it is open. */}

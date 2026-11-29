@@ -223,13 +223,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .canvas-hint { animation: fade-in 600ms var(--ease-out) 200ms backwards; }
 
   /* ---------- top bar ---------- */
-  /* What waits: the chip's words pop when the count changes (keyed by them); its amber dot beats
-     while a request waits, never for finished work alone. The list's rows come in one after
-     another, and a row's creature turns to the pointer as the strip's chips did. */
-  .needs-count { display: inline-block; animation: pop var(--t-enter) var(--ease-spring); }
-  .needs-chip.is-needs .needs-dot { animation: beat 2.4s var(--ease-out) infinite; }
-  .needs-chip .needs-caret, .needs-done-line .needs-caret { transition: rotate var(--t-base) var(--ease-spring); }
-  .needs-chip[aria-expanded="true"] .needs-caret { rotate: 180deg; }
+  .needs-done-line .needs-caret { transition: rotate var(--t-base) var(--ease-spring); }
   .needs-menu:popover-open { transform-origin: top left; animation: menu-in 170ms var(--ease-snap); }
   .needs-menu:popover-open li { animation: reveal var(--t-slow) var(--ease-snap) backwards; }
   .needs-menu:popover-open li:nth-child(2) { animation-delay: calc(1 * var(--stagger-row)); }
@@ -497,7 +491,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 @keyframes halo { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
 @keyframes ripple { from { opacity: 0.9; scale: 1; } to { opacity: 0; scale: 1.07 1.1; } }
 @keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
-@keyframes beat { 0%, 55%, 100% { scale: 1; } 25% { scale: 1.5; } }
 /* One-shot, on one element: the only place a shadow is animated. Loops never repaint. */
 @keyframes ask-ring { from { box-shadow: 0 0 0 0 color-mix(in oklch, var(--orb-warning) 50%, transparent); } to { box-shadow: 0 0 0 12px transparent; } }
 

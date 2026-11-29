@@ -55,7 +55,7 @@ async function waitingList(page: Page, done = false) {
   if (done && (await line.count()) > 0 && (await line.getAttribute('aria-expanded')) === 'false') await line.click();
   return menu;
 }
-/** The chip's name says what waits: "1 needs you, 1 done: show what waits". */
+/** The chip's name says what waits: "Review requests, 1 needs you, 1 done". */
 const chipSays = (page: Page) => page.getByTestId('needs-chip').getAttribute('aria-label');
 
 test('demo canvas renders', async () => {
@@ -1851,7 +1851,7 @@ test('waiting requests stay reachable by keyboard at minimum window width', asyn
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
     const sidebar = page.getByRole('complementary', { name: 'Session sidebar' });
     const chip = sidebar.getByTestId('needs-chip');
-    await expect(chip).toHaveText(/need/);
+    await expect(chip).toHaveText(/^Review requests\d+$/);
     await expect(chip).toBeInViewport({ ratio: 1 });
     expect((await page.locator('.workspace').boundingBox())!.y).toBe(0);
     // The chip opens its list by keyboard; focus lands on the first row and arrows walk the rows.
@@ -1971,7 +1971,7 @@ test('request queue opens the right chat, nothing floats over the canvas, and a 
         return r.left >= box.left - 0.5 && r.right <= box.right + 0.5;
       })))).toBe(true);
 
-    expect(await chipSays(page)).toBe('1 needs you, 1 done: show what waits');
+    expect(await chipSays(page)).toBe('Review requests, 1 needs you, 1 done');
     const queue = await waitingList(page, true);
     await expect(queue.locator('.needs-row')).toHaveCount(2);
     await page.screenshot({ path: 'e2e/shots/needs-menu.png', clip: { x: 0, y: 0, width: 720, height: 320 } });
