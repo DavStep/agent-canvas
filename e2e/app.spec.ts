@@ -2855,7 +2855,9 @@ test('motion: the agent\'s ball leaves its rings and becomes its panel, flies ho
     await orb.click({ clickCount: 3 });
     await expect(page.getByTestId('agent-start')).toBeVisible();
     await atRest(true);
-    expect(await agent.locator('.desk').evaluate(seen)).toBe('1');
+    const desk = agent.locator('.desk');
+    expect(await desk.evaluate(el => getComputedStyle(el).animationName)).toBe('none');
+    expect(await desk.evaluate(seen)).toBe('1');
     await page.keyboard.press('Meta+j');
     await page.keyboard.press('Meta+j');
     await page.keyboard.press('Meta+j');

@@ -391,7 +391,10 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   }
   .app[data-morph="open"] > .chat-screen.is-agent > * { opacity: 0; }
   .app:not([data-morph="open"]) > .chat-screen.is-agent > :is(.cs-bar, .desk) { transition: opacity var(--t-base) var(--ease-out); }
-  .app[data-morph="rest"] > .chat-screen.is-agent > .desk:has(.agent-start-orb) { transition: none; animation: none; }
+  /* Keep the landed globe visible when the flight state clears. Re-enabling the
+     ordinary dock entrance here would fade the whole planet a second time. */
+  .app > .chat-screen.is-agent > .desk:has(.agent-start-orb) { animation: none; }
+  .app[data-morph="rest"] > .chat-screen.is-agent > .desk:has(.agent-start-orb) { transition: none; }
   /* Going home: the leaving panel stays where it stood while its column closes, bare of its
      surface (the layer is that now), and its content fades before the layer has gathered. */
   .app[data-morph="close"] > .chat-screen.is-agent.is-closing { position: fixed; z-index: 41; left: var(--morph-x); top: var(--morph-y); width: var(--morph-w); height: var(--morph-h);
