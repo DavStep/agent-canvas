@@ -198,7 +198,7 @@ test('the sidebar curves into the canvas and covers the Mac controls at each zoo
     await page.emulateMedia({ reducedMotion: 'reduce' });
     // Let Chromium hit-test the painted glass, including its curved clip.
     await page.addStyleTag({ content: `
-      .board-navigation::before { pointer-events: auto; }
+      .board-navigation::before, .desktop .board-navigation::after { pointer-events: auto; }
       .desktop .board-window-drag { pointer-events: none; }
     ` });
     for (const zoom of [1, .8, 1.5]) {
@@ -212,18 +212,32 @@ test('the sidebar curves into the canvas and covers the Mac controls at each zoo
         const points = await nav.evaluate((pane, zoom) => {
           const edge = pane.getBoundingClientRect().right;
           const onPane = (x: number, y: number) => pane.contains(document.elementFromPoint(x, y));
+          const tab = Math.max(88 / zoom, 52 + 2 * 12);
           return [
-            onPane(80 / zoom, 22 + 7 / zoom), // Clearance beyond the green button’s lower corner.
-            onPane(edge + 12, 2),             // The wider curve sweeps along the top.
-            onPane(edge + 1, 190),            // The body of the rail keeps its original width.
+            onPane(80 / zoom, 22 + 7 / zoom), // Space around the native button group.
+            onPane(tab - 1, 2),               // The upper and lower outside corners.
+            onPane(tab - 1, 22),
+            onPane(tab - 1, 42),
+            onPane(edge + 1, 190),
             onPane(edge - 1, 190),
           ];
         }, zoom);
-        expect(points).toEqual([true, true, false, true]);
+        expect(points).toEqual([true, expanded, true, expanded, false, true]);
         if (zoom === 1) {
           await page.mouse.move(600, 350);
-          await page.screenshot({ path: `e2e/shots/sidebar-corner-${expanded ? 'open' : 'folded'}.png`,
+          const shot = await page.screenshot({ path: `e2e/shots/sidebar-corner-${expanded ? 'open' : 'folded'}.png`,
             clip: { x: 0, y: 0, width: 460, height: 190 } });
+          // Hit-testing alone can pass when Chromium paints the tab as an unclipped rectangle.
+          const painted = await app.evaluate(({ nativeImage }, png) => {
+            const image = nativeImage.createFromBuffer(Buffer.from(png, 'base64'));
+            const { width } = image.getSize();
+            const scale = width / 460;
+            const pixels = image.toBitmap();
+            const shade = (x: number, y: number) => pixels[4 * (Math.floor(y * scale) * width + Math.floor(x * scale))];
+            const tab = shade(80, 22);
+            return [shade(87, 2), shade(87, 42), shade(54, 46), shade(60, 52)].map(pixel => pixel === tab);
+          }, shot.toString('base64'));
+          expect(painted).toEqual([false, false, true, false]);
         }
       }
     }

@@ -26,17 +26,14 @@
   background-size: inherit; background-position: var(--paint-left) 0; }
 /* Reserve the native controls and a window drag target only over the navigation. */
 .board-window-drag { display: none; }
-.desktop .board-navigation { --nav-top: 44px; }
+.desktop .board-navigation { --nav-top: 44px; --corner: calc(32px * var(--sessions-open)); }
 .desktop .board-window-drag { display: block; position: absolute; inset: 0 auto auto 0; height: var(--nav-top); z-index: 2; pointer-events: auto;
   width: max(100%, var(--window-button-space, 88px)); -webkit-app-region: drag; }
 .desktop .board-navigation + .canvas-area > :is(.explorer, .pv-left) { margin-top: 44px; }
 .navrail { flex: 0 0 var(--nav-width); display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 7px 0 10px;
   position: relative; z-index: 1; }
-.board-navigation { --sessions-open: 1; --nav-top: 0px; --controls-width: var(--window-button-space, 0px);
-  --corner-min: 32px;
+.board-navigation { --sessions-open: 1; --nav-top: 0px; --corner: 32px;
   --pane-edge: calc(var(--nav-width) + var(--sessions-open) * var(--sessions-width));
-  /* Give the quarter-circle more sweep wherever the window buttons overhang the rail. */
-  --corner: calc(var(--corner-min) + 2 * max(0px, var(--controls-width) - var(--pane-edge)));
   anchor-name: --board-navigation; position: absolute; z-index: 3; inset: 0 auto 0 0;
   width: var(--pane-edge); padding-top: var(--nav-top);
   display: flex; pointer-events: none; }
@@ -44,7 +41,7 @@
 .board-shell[data-sidebar="closed"] .board-navigation { --sessions-open: 0; }
 /* The drawer carries the same inside corner along its straight edge as it slides. */
 .board-navigation::before { content: ''; position: absolute; z-index: -1; pointer-events: none;
-  inset: 0 auto 0 0; width: calc(var(--corner-min) + max(var(--nav-width) + var(--sessions-width), 2 * var(--controls-width)));
+  inset: 0 auto 0 0; width: calc(var(--nav-width) + var(--sessions-width) + 32px);
   background: var(--shell-surface);
   clip-path: shape(from 0 0, hline to calc(var(--pane-edge) + var(--corner)),
     arc by calc(-1 * var(--corner)) var(--corner) of var(--corner) ccw,
@@ -52,10 +49,26 @@
 @media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
   .board-navigation::before { background: var(--board-pane); backdrop-filter: var(--board-blur); }
 }
+/* A fixed tab behind the native controls, with a reverse corner underneath
+   that joins its lower edge to the narrow rail. */
+.desktop .board-navigation::after { content: ''; position: absolute; z-index: -1; pointer-events: none;
+  inset: 0 auto auto 0; height: var(--nav-top);
+  width: max(var(--window-button-space, 88px), var(--nav-width) + 2 * var(--radius-pane));
+  background: var(--panel); border-radius: 0 var(--radius-pane) var(--radius-pane) 0; }
+.desktop .navrail::before { content: ''; position: absolute; z-index: -1; pointer-events: none;
+  inset: 0 auto auto 0; width: calc(100% + var(--radius-pane)); height: calc(2 * var(--radius-pane));
+  background: linear-gradient(var(--panel) var(--radius-pane), transparent);
+  mask: linear-gradient(#000 0 0) left / var(--nav-width) 100% no-repeat,
+    radial-gradient(circle at 100% 100%, transparent calc(var(--radius-pane) - .5px), #000 calc(var(--radius-pane) + .5px))
+      right top / var(--radius-pane) var(--radius-pane) no-repeat; }
 .navrail::after { content: ''; position: absolute; pointer-events: none; inset: -4px 0 6px auto; width: 1px;
   border-radius: 1px; transform: scaleX(.5); transform-origin: right;
   background: linear-gradient(to bottom, rgb(176 176 176 / 7%), rgb(176 176 176 / 18%) 16px,
     rgb(176 176 176 / 18%) calc(100% - 16px), rgb(176 176 176 / 7%)); }
+@media (forced-colors: active) {
+  .desktop .navrail::before { background: Canvas; }
+}
+.desktop .navrail::after { top: var(--radius-pane); }
 .board-shell[data-sidebar="closed"] .navrail::after { display: none; }
 .navrail > button, .navrail .menu-wrap > button, .nav-accounts > button { position: relative; inset: auto; display: grid; grid-template-columns: 1fr; place-content: center; place-items: center;
   width: 36px; height: 36px; margin: 0; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent;
