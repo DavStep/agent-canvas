@@ -1,7 +1,7 @@
 // CodexEngine: Codex chats driven through the one `codex app-server`. Each open thread keeps its
 // ChatState (changed only through applyUpdate), the server requests waiting on the owner, and
 // the running turn. Session ids are Codex thread ids. The engine never archives a thread.
-import { randomUUID } from 'node:crypto';
+import { hash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,7 @@ import type {
 } from '../../../shared/chat.ts';
 import type { SessionInterruption } from '../../../shared/types.ts';
 import { codexFailure } from '../../interruptions.ts';
-import { applyUpdate } from '../chatLog.ts';
+import { applyUpdate, capChatItem } from '../chatLog.ts';
 import type { ProjectProfile } from '../../agent/project.ts';
 import type { BusySession, Engine, StartOptions } from '../engine.ts';
 import { callCanvasTool, codexAgentOptions, type CodexCanvasAgent } from '../../agent/codex.ts';
@@ -124,7 +124,7 @@ interface ThreadRun {
   /** The thinking level picked when the chat started here: sent with each turn/start (null: the model's own). */
   effort?: string | null;
   poll: NodeJS.Timeout | null;
-  /** Raw item JSON last seen by a read-only chat, by item id. */
+  /** Fixed-size fingerprints of the saved items a read-only chat has seen. */
   seen: Map<string, string>;
 }
 
@@ -232,6 +232,8 @@ async function inlineImages(items: ChatItem[]): Promise<ChatItem[]> {
   }
   return out;
 }
+
+const historyFingerprint = (item: ChatItem): string => hash('sha256', JSON.stringify(item), 'base64');
 
 export class CodexEngine implements Engine {
   readonly provider = 'codex' as const;
@@ -858,11 +860,11 @@ export class CodexEngine implements Engine {
     this.apply(run, { op: 'meta', patch: { browserCapture: latest ? { id: latest.id, src: latest.src } : null } });
   }
 
-  /** History items, remembering each raw item so a read-only chat can spot changes later. */
+  /** Cap history before it reaches the page or the buffer of older turns. */
   private remember(run: ThreadRun, turns: Turn[]): ChatItem[] {
-    const items = codexItems(turns);
+    const items = codexItems(turns).map(capChatItem);
     // A chat not held here may be followed later (it can turn up elsewhere while it is open).
-    if (run.state.owner !== 'here') for (const item of items) run.seen.set(item.id, JSON.stringify(item));
+    if (run.state.owner !== 'here') for (const item of items) run.seen.set(item.id, historyFingerprint(item));
     return items;
   }
 
@@ -936,10 +938,10 @@ export class CodexEngine implements Engine {
     }
     if (!run.poll || run.state.owner !== 'elsewhere') return;
     const hidden = new Set(run.older.map((i) => i.id));
-    const changed = codexItems(turns).filter((item) => {
-      const json = JSON.stringify(item);
-      if (hidden.has(item.id) || run.seen.get(item.id) === json) return false;
-      run.seen.set(item.id, json);
+    const changed = codexItems(turns).filter(item => !hidden.has(item.id)).map(capChatItem).filter(item => {
+      const fingerprint = historyFingerprint(item);
+      if (run.seen.get(item.id) === fingerprint) return false;
+      run.seen.set(item.id, fingerprint);
       return true;
     });
     await this.syncBrowserCapture(run, rpc);
