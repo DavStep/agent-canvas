@@ -294,6 +294,11 @@ export class CodexEngine implements Engine {
     });
   }
 
+  /** The preset the owner's own Codex config stands for, once it has been read (null before). */
+  get ownMode(): string | null {
+    return this.own;
+  }
+
   /** Why Codex cards cannot work fully right now (missing program, hung server, a request that
       went unanswered), or null. */
   get banner(): string | null {

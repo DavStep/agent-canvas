@@ -160,6 +160,8 @@ export interface ClaudeEngineOptions {
       a chat is read afresh, so a resumed session keeps its level before any process starts.
       undefined: the session has no level to pick (the app's own coordinators). */
   safetyOf?: (sessionId: string) => SafetyLevel | null | undefined;
+  /** Whether a folder is the canvas agent's own: a session there is a coordinator, with no level. */
+  agentFolder?: (cwd: string) => boolean;
 }
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -281,6 +283,7 @@ export class ClaudeEngine implements Engine {
   private readonly projectFor: ClaudeEngineOptions['projectFor'];
   private readonly extras: (cwd: string, project?: ProjectProfile) => Partial<Options> | null;
   private readonly safetyOf: (sessionId: string) => SafetyLevel | null | undefined;
+  private readonly agentFolder: (cwd: string) => boolean;
   private readonly chats = new Map<string, Chat>();
   /** Every Claude Code process this engine started, until it has exited: running chats, starts
       still waiting for their init, processes replaced (Bypass restart) or let go (lost), and
@@ -311,6 +314,7 @@ export class ClaudeEngine implements Engine {
     this.projectFor = opts.projectFor;
     this.extras = opts.extras ?? (() => null);
     this.safetyOf = opts.safetyOf ?? (() => null);
+    this.agentFolder = opts.agentFolder ?? (() => false);
   }
 
   /** Why Claude cards cannot work right now (signed out), or null. */
@@ -492,10 +496,10 @@ export class ClaudeEngine implements Engine {
     this.sandboxChanged(chat, before, level);
   }
 
-  /** The app's own coordinators (the canvas agent's folder, a project orchestrator) get more
-      query options from `extras`, and have no level: the app sets their mode itself. */
+  /** The app's own coordinators (the canvas agent's folder, a project orchestrator) have no
+      level: the app sets their mode itself. */
   private coordinator(cwd: string, project: ProjectProfile | undefined): boolean {
-    return !!project || this.agentKey?.cwd === cwd || this.extras(cwd, project) !== null;
+    return !!project || this.agentKey?.cwd === cwd || this.agentFolder(cwd);
   }
 
   /** Strict was turned on or off under a running process: the sandbox follows on its next start. */

@@ -17,6 +17,7 @@ import type { Source } from './source.ts';
 import { applyLayoutOp, ensureFolderZones } from './layoutOps.ts';
 import { folderOf } from './activity.ts';
 import { promptLine } from '../shared/attachments.ts';
+import { levelForMode, levelOfMode, modeFor, type SafetyLevel } from '../shared/safety.ts';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -407,6 +408,8 @@ export function demoEngine(provider: Provider, opts: {
   /** A card's scripted turn began, stopped at its approval, finished or was stopped (createDemoSource's
       turn shows it). Off unless asked for: the e2e test of links (AGENT_CANVAS_DEMO_TURNS) needs cards that finish. */
   onTurn?: (sessionId: string, phase: DemoTurnPhase, answer?: string, shots?: boolean) => void;
+  /** The safety level saved for a chat (shared/safety.ts), as the real engines are asked. */
+  safetyOf?: (sessionId: string) => SafetyLevel | null | undefined;
   /** Runs a canvas tool for real (the agent's own handlers over the app), so the agent's scripted
       turns drive the screen through the AG-UI layer as a live agent would (docs/agui.md). */
   runTool?: (name: string, args: Record<string, unknown>) => Promise<{ text: string; isError: boolean }>;
@@ -475,7 +478,7 @@ export function demoEngine(provider: Provider, opts: {
       state: {
         sessionId: id, provider, owner, title: card?.name ?? '', cwd: cwd ?? (card ? (card.folder === '' ? '/Users/demo' : `${HOME}/${card.folder}`) : HOME),
         items, hasOlder: false, turn: running ? 'running' : 'idle', model: DEMO_MODELS[0]!.id, models: DEMO_MODELS,
-        mode: 'auto', modes: DEMO_MODES[provider], banner: owner === 'elsewhere' && provider === 'claude' ? DEMO_READ_ONLY : null,
+        mode: 'auto', modes: DEMO_MODES[provider], safety: opts.safetyOf?.(id) ?? 'auto', banner: owner === 'elsewhere' && provider === 'claude' ? DEMO_READ_ONLY : null,
       },
     };
     chats.set(id, chat);
@@ -692,7 +695,14 @@ export function demoEngine(provider: Provider, opts: {
       apply(get(sessionId), { op: 'meta', patch: { model } });
     },
     async setMode(sessionId, mode) {
-      apply(get(sessionId), { op: 'meta', patch: { mode } });
+      const chat = get(sessionId);
+      const level = chat.state.safety;
+      const next = level === undefined ? undefined : levelForMode(provider, level, mode);
+      apply(chat, { op: 'meta', patch: { mode, ...(next !== undefined && next !== level ? { safety: next } : {}) } });
+    },
+    async setSafety(sessionId, level) {
+      const chat = get(sessionId);
+      apply(chat, { op: 'meta', patch: { safety: level, mode: modeFor(provider, level, chat.state.mode) ?? 'auto' } });
     },
     async moveHere(sessionId) {
       const chat = get(sessionId);
@@ -707,7 +717,10 @@ export function demoEngine(provider: Provider, opts: {
       if (options?.title) chat.state.title = options.title;
       chat.agent = isAgentDirectory(DEMO_AGENT_CWD, req.cwd);
       chat.state.apiKeyAuth = provider === 'claude' && req.cwd === agentDirectory(DEMO_AGENT_CWD, 'claude-api');
-      apply(chat, { op: 'meta', patch: { model: req.model ?? chat.state.model, mode: req.mode ?? chat.state.mode } });
+      // The app's own coordinators have no level; a session gets the one it was started with.
+      const safety = chat.agent || options?.project ? undefined : req.safety ?? levelOfMode(provider, req.mode);
+      chat.state = { ...chat.state, safety };
+      apply(chat, { op: 'meta', patch: { model: req.model ?? chat.state.model, mode: (safety ? modeFor(provider, safety, req.mode) : req.mode) ?? chat.state.mode } });
       await engine.send(id, req.text, req.images);
       return id;
     },

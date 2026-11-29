@@ -24,6 +24,7 @@ import type { ChatControlDeps } from './chatControl.ts';
 import { threadTools, type ThreadsApi } from './threadTools.ts';
 import { noteTools, notesOverview, type NotesApi } from './noteTools.ts';
 import { modelLabel } from '../../shared/modelLabel.ts';
+import { agentStart, safetyArg, safetyTools } from '../safety/tools.ts';
 
 /** Project work the canvas agent hands to an orchestrator, with any requested worker settings. */
 export interface TaskRequest {
@@ -370,6 +371,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
       model: z.string().optional().describe("A model id; leave out for the provider's default"),
       effort: z.string().optional().describe("Thinking level requested with an exact approved model"),
       mode: z.string().optional().describe("A permission mode id; leave out for the provider's default"),
+      safety: safetyArg,
       attachments: attachmentsArg('the task'),
       after: afterArg('the task'),
       afterMode: afterModeArg,
@@ -410,16 +412,20 @@ export const CANVAS_TOOLS: CanvasTool[] = [
       } catch (err) {
         return fail(`The task did not start: ${errText(err)}`);
       }
+      // A task an agent hands on never carries Turbo: a level or a mode that belongs to it is
+      // taken down to Auto here, and the answer says so.
+      const asked = agentStart(provider === 'codex' ? 'codex' : provider === null || provider === 'claude' ? 'claude' : 'acp', args.safety, args.mode ?? null);
       // Waiting for other sessions: queued, and handed to the orchestrator when they finish.
       if (args.after && args.after.length > 0) {
-        const queued = queueTask(api, { cwd, provider, model: args.model ?? null, effort: args.effort, mode: args.mode ?? null, prompt: args.prompt, attachments,
+        const queued = queueTask(api, { cwd, provider, model: args.model ?? null, effort: args.effort, mode: asked.mode, prompt: asked.safety ? `${args.prompt}\n\nRequested safety level for the workers: ${asked.safety}` : args.prompt, attachments,
           after: args.after, afterMode: args.afterMode, handOff: args.handOff });
         if (!queued.isError) api.applyLayout({ type: 'addFolderZone', path: cwd });
-        return queued;
+        return queued.isError ? queued : ok(queued.text + asked.note);
       }
       let id: string;
       try {
-        id = await api.startSession({ provider, cwd, model: args.model ?? null, mode: args.mode ?? null, text: args.prompt,
+        id = await api.startSession({ provider, cwd, model: args.model ?? null, mode: asked.mode, text: args.prompt,
+          ...(asked.safety ? { safety: asked.safety } : {}),
           ...(args.effort !== undefined ? { effort: args.effort } : {}),
           ...(attachments.length > 0 ? { attachments } : {}) });
       } catch (err) {
@@ -428,7 +434,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
       // The folder's zone is on the canvas from now on, and knows its folder.
       api.applyLayout({ type: 'addFolderZone', path: cwd });
       const sent = attachments.length > 0 ? ` with ${attachments.length} attachment${attachments.length === 1 ? '' : 's'}` : '';
-      return ok(`Handed the task${sent} to the project orchestrator for ${cwd}. Its chat id is ${id}.`);
+      return ok(`Handed the task${sent} to the project orchestrator for ${cwd}. Its chat id is ${id}.${asked.note}`);
     },
   }),
   define({
@@ -486,7 +492,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
   ...linkTools(define),
   ...controlTools(define),
   ...threadTools(define),
-  ...safetyTools(define, (api: CanvasApi, id, level) => { if (!api.setSafety) throw new Error('Safety levels are not available here.'); return api.setSafety(id, level); }),
+  ...safetyTools(define, (api: CanvasApi, id: string, level) => { if (!api.setSafety) throw new Error('Safety levels are not available here.'); return api.setSafety(id, level); }),
   ...noteTools(define),
 ];
 
