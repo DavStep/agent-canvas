@@ -9,7 +9,6 @@ import { zonesWithCards } from '../components/Canvas.tsx';
 import { zoneHue, ZoneMark } from '../components/ZoneMark.tsx';
 import { Creature } from '../creature/Creature.tsx';
 import { creatureOf } from '../creature/generate.ts';
-import { NeedsChip, type NeedsChipProps } from '../components/NeedsYou.tsx';
 
 export interface RailGroup { key: 'interrupted' | 'needs' | 'done' | 'working' | 'idle'; label: string; sessions: SessionView[] }
 
@@ -42,13 +41,12 @@ export interface RailProps {
   layout: Layout;
   currentId: string;
   now: number;
-  onOpenWaiting?: NeedsChipProps['onOpen'];
   onOpen(id: string, trigger: HTMLButtonElement, keyboard: boolean): void;
   /** "+ New session" (⌘N), in the zone filtered to when there is one. */
   onNewSession(zone: ZoneLayout | null): void;
 }
 
-export const Rail = memo(function Rail({ projectIds, sessions, layout, currentId, now, onOpen, onOpenWaiting, onNewSession }: RailProps) {
+export const Rail = memo(function Rail({ projectIds, sessions, layout, currentId, now, onOpen, onNewSession }: RailProps) {
   const [zoneId, setZoneId] = useState<string | null>(null);
   const zones = useMemo(() => zonesWithCards(sessions, layout), [sessions, layout]);
   const selected = zones.find(({ zone }) => zone.id === zoneId);
@@ -70,7 +68,6 @@ export const Rail = memo(function Rail({ projectIds, sessions, layout, currentId
           {zones.map(({ zone: z }) => <option key={z.id} value={z.id}>{z.name}</option>)}
         </select>
       </span>
-      {onOpenWaiting && <NeedsChip key={zone?.id ?? ''} sessions={visible} now={now} onOpen={onOpenWaiting} />}
       <div className="rail-sessions">
         {groups.map((g) => (
           <section key={g.key} className="rail-group" aria-label={g.label}>

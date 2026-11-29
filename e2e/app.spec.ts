@@ -46,17 +46,23 @@ async function closeApp(app: ElectronApplication): Promise<void> {
   try { await closed; } finally { clearTimeout(deadline); }
 }
 
-/** The sidebar’s "need you" list, opened from its chip; with `done`, its "✓ N done" rows shown too. */
-async function waitingList(page: Page, done = false) {
-  const menu = page.getByTestId('needs-menu');
-  if (!(await menu.evaluate((el) => el.matches(':popover-open')))) await page.getByTestId('needs-chip').click();
-  await expect(menu).toBeVisible();
-  const line = menu.locator('.needs-done-line');
-  if (done && (await line.count()) > 0 && (await line.getAttribute('aria-expanded')) === 'false') await line.click();
-  return menu;
+const sidebarRows = (page: Page, group: 'Needs you' | 'Done') => page.getByRole('complementary', { name: 'Session sidebar' })
+  .getByRole('region', { name: group, exact: true }).getByRole('button');
+
+async function clickCanvasBackground(page: Page) {
+  const canvas = page.locator('.workspace');
+  const position = await canvas.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    for (let y = box.height - 12; y > 0; y -= 24) {
+      for (let x = 12; x < box.width; x += 24) {
+        const hit = document.elementFromPoint(box.left + x, box.top + y);
+        if (hit === el) return { x, y };
+      }
+    }
+    throw new Error('No exposed canvas background');
+  });
+  await canvas.click({ position });
 }
-/** The chip's name says what waits: "Session inbox, 1 needs you, 1 done". */
-const chipSays = (page: Page) => page.getByTestId('needs-chip').getAttribute('aria-label');
 
 test('demo canvas renders', async () => {
   const app = await launch();
@@ -265,9 +271,9 @@ test('activity log reopens a cleared Done and an approval request', async () => 
   try {
     const page = await app.firstWindow();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
-    await (await waitingList(page, true)).getByRole('button', { name: /Done/ }).click();
-    await page.locator('.workspace').click({ position: { x: 4, y: 4 } });
-    await expect.poll(() => chipSays(page)).not.toMatch(/done/);
+    await sidebarRows(page, 'Done').click();
+    await clickCanvasBackground(page);
+    await expect(sidebarRows(page, 'Done')).toHaveCount(0);
     await page.getByRole('button', { name: 'Close chat' }).click();
     await page.reload();
 
@@ -294,8 +300,7 @@ test('activity log reopens a cleared Done and an approval request', async () => 
     const log = page.getByRole('region', { name: 'Activity log' });
     const done = log.getByRole('button', { name: /Done.*Purchases unavailable/ });
     await expect(done).toBeVisible();
-    await settled(page);
-    await page.screenshot({ path: 'e2e/shots/activity-log.png', scale: 'css' });
+    await page.screenshot({ path: 'e2e/shots/activity-log.png', scale: 'css', animations: 'disabled' });
     await done.press('Enter');
     await expect(log).toBeHidden();
     await expect(page.locator('.cs-heading h1')).toHaveText('Purchases unavailable in production');
@@ -309,7 +314,6 @@ test('activity log reopens a cleared Done and an approval request', async () => 
     const approval = log.getByRole('button', { name: /Approval.*Hostly/ });
     await page.getByRole('button', { name: 'Close chat' }).click();
     await expect(approval).toBeFocused();
-    await settled(page);
     await expect(page.locator('.log-flight')).toHaveCount(0);
     // Slow the renderer down before reversing an opening and reopening it on its way home.
     const cdp = await page.context().newCDPSession(page);
@@ -319,7 +323,6 @@ test('activity log reopens a cleared Done and an approval request', async () => 
     await expect(approval).toBeFocused();
     await approval.press('Enter');
     await expect(page.locator('.cs-heading h1')).toHaveText('Enable account deletion approvals on Hostly');
-    await settled(page);
     await expect(page.locator('.log-flight')).toHaveCount(0);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     await cdp.detach();
@@ -1850,39 +1853,17 @@ test('waiting requests stay reachable by keyboard at minimum window width', asyn
     const page = await app.firstWindow();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
     const sidebar = page.getByRole('complementary', { name: 'Session sidebar' });
-    const chip = sidebar.getByTestId('needs-chip');
-    await expect(chip).toHaveText(/^Session inbox\d+$/);
-    await expect(chip).toBeInViewport({ ratio: 1 });
+    await expect(sidebar.getByText('Session inbox', { exact: true })).toHaveCount(0);
+    const first = sidebarRows(page, 'Needs you').first();
+    await expect(first).toBeInViewport({ ratio: 1 });
     expect((await page.locator('.workspace').boundingBox())!.y).toBe(0);
-    // The chip opens its list by keyboard; focus lands on the first row and arrows walk the rows.
-    await chip.focus();
-    await page.keyboard.press('Enter');
-    const menu = page.getByTestId('needs-menu');
-    await expect(menu).toBeVisible();
-    const rows = menu.locator('.needs-row');
-    expect(await rows.count()).toBeGreaterThan(1);
-    await expect(rows.first()).toBeFocused();
-    await expect.poll(() => menu.evaluate((el) => { const r = el.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight; })).toBe(true);
-    await settled(page);
-    await page.screenshot({ path: 'e2e/shots/queue-1100.png', scale: 'css' });
-    await page.keyboard.press('ArrowDown');
-    await expect(rows.nth(1)).toBeFocused();
-    await page.keyboard.press('ArrowUp');
-    await expect(rows.first()).toBeFocused();
-    const first = await rows.first().locator('strong').textContent();
-    await page.keyboard.press('Enter');
+    const title = await first.getAttribute('title');
+    await first.press('Enter');
     const heading = page.locator('.cs-heading h1');
-    await expect(heading).toHaveText(first!);
+    await expect(heading).toHaveText(title!);
     await expect(heading).toBeFocused();
-    await expect(menu).toBeHidden();
     await page.keyboard.press('Escape');
-    await expect(chip).toBeFocused();
-    // Esc closes the list and gives focus back to the chip.
-    await page.keyboard.press('Enter');
-    await expect(menu).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(menu).toBeHidden();
-    await expect(chip).toBeFocused();
+    await expect(first).toBeFocused();
   } finally {
     await closeApp(app);
   }
@@ -1895,9 +1876,8 @@ test('narrow keyboard approval shows the full command and restores canvas focus'
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
     await page.evaluate(() => localStorage.setItem('agent-canvas:panel-width', '380'));
     await page.reload();
-    const opener = page.getByTestId('needs-chip');
+    const opener = sidebarRows(page, 'Needs you');
     await opener.press('Enter');
-    await (await waitingList(page)).getByRole('button', { name: /Approval requested/ }).press('Enter');
     const panel = page.locator('.chat-screen');
     const heading = panel.locator('h1');
     const ask = panel.getByRole('group', { name: 'Permission request' });
@@ -1923,12 +1903,12 @@ test('narrow keyboard approval shows the full command and restores canvas focus'
     // The finished reply keeps its "Done" while its chat is open; leaving clears it from the list,
     // so Close returns to its card.
     const card = page.locator('[data-card-id="demo-purchases"]');
-    await (await waitingList(page, true)).getByRole('button', { name: /Done/ }).press('Enter');
+    await sidebarRows(page, 'Done').press('Enter');
     await expect(heading).toBeFocused();
-    await expect.poll(() => chipSays(page)).toMatch(/1 done/);
+    await expect(sidebarRows(page, 'Done')).toHaveCount(1);
     await page.keyboard.press('Escape');
     await expect(card).toBeFocused();
-    await expect.poll(() => chipSays(page)).not.toMatch(/done/);
+    await expect(sidebarRows(page, 'Done')).toHaveCount(0);
     // Opened from its card, Close returns to the card.
     await card.focus();
     await card.press('Enter');
@@ -1940,7 +1920,7 @@ test('narrow keyboard approval shows the full command and restores canvas focus'
   }
 });
 
-test('request queue opens the right chat, nothing floats over the canvas, and a finished reply reads Done until its chat is left', async () => {
+test('session sidebar opens the right chat, nothing floats over the canvas, and a finished reply reads Done until its chat is left', async () => {
   const app = await launch();
   try {
     const page = await app.firstWindow();
@@ -1972,23 +1952,22 @@ test('request queue opens the right chat, nothing floats over the canvas, and a 
       })))).toBe(true);
 
     const zoneFilter = page.getByRole('combobox', { name: 'Filter by zone' });
-    const inbox = page.getByTestId('needs-chip');
-    await expect(inbox).toHaveText('Session inbox2');
-    expect((await inbox.boundingBox())!.y).toBeGreaterThan((await zoneFilter.boundingBox())!.y);
+    const requests = sidebarRows(page, 'Needs you');
+    const reply = sidebarRows(page, 'Done');
     await zoneFilter.selectOption({ label: 'garden-dashboard' });
-    await expect(inbox).toHaveText('Inbox empty');
+    await expect(requests).toHaveCount(0);
+    await expect(reply).toHaveCount(0);
     await zoneFilter.selectOption({ label: 'All zones' });
-    expect(await chipSays(page)).toBe('Session inbox, 1 needs you, 1 done');
-    const queue = await waitingList(page, true);
-    await expect(queue.locator('.needs-row')).toHaveCount(2);
-    await page.screenshot({ path: 'e2e/shots/needs-menu.png', clip: { x: 0, y: 0, width: 720, height: 320 } });
-    await queue.getByRole('button', { name: /Approval requested/ }).click();
+    await expect(requests).toHaveCount(1);
+    await expect(reply).toHaveCount(1);
+    const sidebar = page.getByRole('complementary', { name: 'Session sidebar' });
+    await sidebar.screenshot({ path: 'e2e/shots/session-groups.png', scale: 'css' });
+    await requests.click();
     const screen = page.locator('.chat-screen');
     await expect(screen.locator('.cs-heading h1')).toHaveText('Enable account deletion approvals on Hostly');
     await screen.getByRole('button', { name: 'Close chat' }).click();
 
     // A finished reply is Done: green, with a check, not the amber of a request.
-    const reply = (await waitingList(page, true)).getByRole('button', { name: /Done/ });
     await expect(reply).toHaveCount(1);
     await expect(card('demo-purchases')).toHaveClass(/\bis-done\b/);
     await expect(card('demo-purchases')).not.toHaveClass(/\bis-needs\b/);
@@ -2002,7 +1981,7 @@ test('request queue opens the right chat, nothing floats over the canvas, and a 
     await expect(screen.locator('.cs-heading h1')).toHaveText('Purchases unavailable in production');
     await expect(screen.getByRole('button', { name: 'Mark seen' })).toHaveCount(0);
     await page.waitForTimeout(600);
-    await expect.poll(() => chipSays(page)).toMatch(/1 done/);
+    await expect(sidebarRows(page, 'Done')).toHaveCount(1);
     await expect(card('demo-purchases')).toHaveClass(/\bis-done\b/);
     expect(await card('demo-purchases').boundingBox()).toEqual(doneBox);
     await expect(card('demo-purchases')).toHaveClass(/\bis-selected\b/);
@@ -2015,28 +1994,17 @@ test('request queue opens the right chat, nothing floats over the canvas, and a 
 
     // Turning back to the canvas checks it off there and then: the Done leaves the queue and the
     // card while the chat stays open on it, still the selected card.
-    const canvas = page.locator('.workspace');
-    const position = await canvas.evaluate(el => {
-      const box = el.getBoundingClientRect();
-      for (let y = box.height - 12; y > 0; y -= 24) {
-        for (let x = 12; x < box.width; x += 24) {
-          const hit = document.elementFromPoint(box.left + x, box.top + y);
-          if (hit === el) return { x, y };
-        }
-      }
-      throw new Error('No exposed canvas background');
-    });
-    await canvas.click({ position });
-    await expect.poll(() => chipSays(page)).not.toMatch(/done/);
+    await clickCanvasBackground(page);
+    await expect(sidebarRows(page, 'Done')).toHaveCount(0);
     await expect(card('demo-purchases')).not.toHaveClass(/\bis-done\b/);
     await expect(screen.locator('.cs-heading h1')).toHaveText('Purchases unavailable in production');
     await expect(card('demo-purchases')).toHaveClass(/\bis-selected\b/);
 
     await screen.getByRole('button', { name: 'Close chat' }).click();
-    await expect.poll(() => chipSays(page)).not.toMatch(/done/);
+    await expect(sidebarRows(page, 'Done')).toHaveCount(0);
     await expect(card('demo-purchases')).not.toHaveClass(/\bis-done\b/);
     // The approval is still waiting: only answering clears a request.
-    await expect((await waitingList(page)).getByRole('button', { name: /Approval requested/ })).toHaveCount(1);
+    await expect(requests).toHaveCount(1);
     expect(errors).toEqual([]);
   } finally {
     await closeApp(app);
