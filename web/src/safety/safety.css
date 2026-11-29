@@ -17,7 +17,7 @@
 .cs-icon.sf-chip { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
 .cs-icon.sf-chip:not(.is-auto) { width: auto; padding: 0 8px 0 6px; color: var(--foreground); font: 500 12px/16px var(--font-sans); }
 .is-panel .cs-window .cs-icon.sf-chip:not(.is-auto) { width: auto; color: var(--foreground); }
-.sf-menu { width: 340px; }
+.sf-menu { width: 340px; max-height: min(620px, calc(100vh - 80px)); }
 .sf-level { align-items: flex-start; flex-wrap: wrap; column-gap: 8px; row-gap: 0; }
 .sf-level .sf-icon { margin-top: 3px; }
 .sf-level .name { flex: none; font-weight: 500; }

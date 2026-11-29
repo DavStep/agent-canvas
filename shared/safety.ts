@@ -139,7 +139,7 @@ const open = (text: string): SafetyPoint => ({ held: false, text });
 
 const CLAUDE_MODE_WORDS: Record<string, string> = {
   auto: 'Claude decides when to ask: a classifier approves routine work and stops for what looks risky',
-  default: 'Claude asks before edits, commands and web requests',
+  default: 'Claude asks before edits, web requests and commands that change something',
   acceptEdits: 'Claude edits files in this folder without asking, and asks before other commands',
   plan: 'Claude reads and plans, and does not edit',
   bypassPermissions: 'Claude never asks',
@@ -151,9 +151,10 @@ export function safetyTruth(provider: SessionProvider, level: SafetyLevel, ctx: 
   const mode = ctx.mode ?? null;
   if (provider === 'claude') {
     if (level === 'strict') return {
-      summary: 'Claude asks before every action, and its commands run in a sandbox with no network.',
+      summary: 'Claude asks before anything that changes something, and its commands run in a sandbox with no network.',
       points: [
-        held('Every edit, command and web request waits for your answer.'),
+        held('Every edit, web request and command that changes something waits for your answer.'),
+        open('Read-only commands (git status, ls, cat) and reads inside this folder run without asking; they still run inside the sandbox.'),
         held('Commands can write only in this folder and a temp folder.'),
         held('Commands cannot read keys, keychains or cloud logins, or .env files under your home folder (this session’s own included).'),
         held('Commands have no network.'),

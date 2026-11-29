@@ -59,7 +59,7 @@ describe('the card badge', () => {
     const strict = await badge('strict');
     expect(strict?.textContent).toBe('Strict');
     expect(strict?.querySelector('svg')).not.toBeNull();
-    expect(strict?.getAttribute('title')).toBe('Strict · Claude asks before every action, and its commands run in a sandbox with no network.');
+    expect(strict?.getAttribute('title')).toBe('Strict · Claude asks before anything that changes something, and its commands run in a sandbox with no network.');
     act(() => root?.unmount());
     const turbo = await badge('turbo');
     expect(turbo?.textContent).toBe('Turbo');
@@ -91,7 +91,7 @@ describe('the picker tells the truth per provider', () => {
 
   it('Claude Strict names its sandbox and what the sandbox does not cover', async () => {
     const text = await pick('claude', 'Claude', 'strict', 'default');
-    expect(text).toContain('Claude asks before every action, and its commands run in a sandbox with no network.');
+    expect(text).toContain('Claude asks before anything that changes something, and its commands run in a sandbox with no network.');
     expect(text).toContain('Not enforced: Claude’s own file and web tools are not sandboxed');
     expect(text).toContain('Claude Code’s own sandbox (Seatbelt)');
   });
