@@ -1,10 +1,14 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from 'react';
 import type { RunView } from '../../../shared/runs.ts';
-import type { SessionView } from '../../../shared/types.ts';
+import type { SessionView, ZoneLayout } from '../../../shared/types.ts';
 import { needsOwner, plainText, titleOf } from '../briefing.ts';
 import { Card, type CardProps } from '../components/Card.tsx';
 import { IdleGlobe } from '../agent/IdleGlobe.tsx';
 import { CardIcon } from '../components/CardIcon.tsx';
+import { COLUMN_GAP } from '../../../shared/cardSlots.ts';
+import { groupLinkedSlots } from '../canvas/linkedSlots.ts';
+import { zoneHue } from '../components/ZoneMark.tsx';
+import { routeLinks } from './routes.ts';
 import { CanvasLinks } from './CanvasLinks.tsx';
 import { cardWaits, isPlanned } from './links.ts';
 import type { BoardRun } from './boardGrouping.ts';
@@ -45,71 +49,71 @@ export function LinkedBoardCard({ run, byId, open, hit, ref }: {
   </button>;
 }
 
-type Track = { x: number; y: number; end: number; lane: number; d: string };
-export function LinkedBoardView({ run, runs, sessions, project, now, selectedId, onSelect, onBack, onUngroup, onRename }: {
-  run: BoardRun; runs?: RunView[]; sessions: SessionView[]; project: string; now: number; selectedId: string | null;
+export function LinkedBoardView({ run, runs, sessions, project, zoom, now, selectedId, onSelect, onBack, onUngroup, onRename }: {
+  run: BoardRun; runs?: RunView[]; sessions: SessionView[]; project: ZoneLayout; zoom: number; now: number; selectedId: string | null;
   onSelect: CardProps['onSelect']; onBack(): void; onUngroup(): void; onRename(title: string): void;
 }) {
   const host = useRef<HTMLDivElement>(null);
+  const space = useRef<HTMLDivElement>(null);
+  const zone = useRef<HTMLElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const [name, setName] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
-  const [tracks, setTracks] = useState<Track[]>([]);
+  const [tracks, setTracks] = useState<ReturnType<typeof routeLinks>>(() => new Map());
   const byId = useMemo(() => new Map(sessions.map(s => [s.id, s])), [sessions]);
   const waits = useMemo(() => cardWaits(runs), [runs]);
   const count = run.edges.length;
-  // A small fan-in has two rows feeding the middle. A larger one scrolls vertically.
-  const tall = count > 8;
-  const top = Math.ceil(count / 2);
-  const ids = run.edges.map(e => e.from);
   const target = run.node ?? '@destination';
-  const membership = JSON.stringify([...ids, target]);
+  // Status updates do not change the layout. Rebuild it only when the membership changes.
+  const membership = JSON.stringify(run.edges.map(edge => edge.from));
+  const { columns, links } = useMemo(() => {
+    const sources: string[] = JSON.parse(membership);
+    const links = sources.map(from => ({ key: from, from, to: target }));
+    const slots = groupLinkedSlots({ columns: [[...sources, target]], earlier: [] }, links);
+    return { columns: slots.columns, links };
+  }, [membership, target]);
   useLayoutEffect(() => { back.current?.focus({ preventScroll: true }); }, []);
+  // Match the project canvas transform exactly. The scroll container needs its scaled bounds.
+  useLayoutEffect(() => {
+    const section = zone.current!;
+    const wrapper = space.current!;
+    function size() {
+      wrapper.style.width = `${section.offsetWidth * zoom}px`;
+      wrapper.style.height = `${section.offsetHeight * zoom}px`;
+    }
+    size();
+    const observer = new ResizeObserver(size);
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, [zoom]);
   useLayoutEffect(() => {
     const graph = host.current!;
-    const sources = [...graph.querySelectorAll<HTMLElement>('[data-source]')];
-    const gate = graph.querySelector<HTMLElement>('.linked-gate')!;
-    const measure = () => {
-      const frame = graph.getBoundingClientRect(), dest = gate.getBoundingClientRect();
-      const end = dest.left - frame.left, center = dest.top - frame.top + dest.height / 2;
-      const pitch = Math.min(11, (dest.height - 16) / Math.max(1, count));
-      setTracks(sources.map((el, i) => {
-        const box = el.getBoundingClientRect(), upper = i < top;
-        const x = (tall ? box.right : box.left + box.width / 2) - frame.left;
-        const y = (tall ? box.top + box.height / 2 : upper ? box.bottom : box.top) - frame.top;
-        const order = !tall && upper ? top - 1 - i : i;
-        const lane = center + (order - (count - 1) / 2) * pitch;
-        const radius = Math.min(24, Math.abs(lane - y));
-        const d = tall ? `M${x} ${y} C${x + (end-x)*.48} ${y} ${x + (end-x)*.52} ${lane} ${end} ${lane}`
-          : `M${x} ${y} V${lane + (upper ? -radius : radius)} Q${x} ${lane} ${x + radius} ${lane} H${end}`;
-        return { x, y, end, lane, d };
-      }));
-    };
+    const nodes = [...graph.querySelectorAll<HTMLElement>('[data-linked-node]')];
+    function measure() {
+      const boxes = new Map(nodes.map(el => [el.dataset.linkedNode!, {
+        x: el.offsetLeft, y: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight,
+      }]));
+      setTracks(routeLinks(links, boxes));
+    }
     measure();
     const observer = new ResizeObserver(measure);
-    for (const el of [graph, gate, ...sources]) observer.observe(el);
+    for (const el of nodes) observer.observe(el);
     return () => observer.disconnect();
-  }, [membership, tall, top, count]);
+  }, [links]);
 
-  function node(id: string, index?: number) {
-    const isGate = index === undefined;
+  const doneIds = new Set(run.edges.filter(edge => edge.state === 'done').map(edge => edge.from));
+  function node(id: string) {
+    const isGate = id === target;
     const session = byId.get(id);
     let wait = waits.get(id);
     if (isGate && wait?.kind === 'wait' && wait.runId === run.id && run.status === 'waiting') {
-      const ready = run.edges.filter(edge => edge.state === 'done').length;
-      wait = { ...wait, reason: run.mode === 'any' ? 'Waiting for any session' : `Waiting · ${ready} of ${count} ready` };
+      wait = { ...wait, reason: run.mode === 'any' ? 'Waiting for any session' : `Waiting · ${doneIds.size} of ${count} ready` };
     }
-    let style: CSSProperties;
-    if (index === undefined) {
-      style = tall ? { gridColumn: 3, gridRow: `1 / span ${count}`, minHeight: count * 7 + 20 } : { gridColumn: top + 2, gridRow: 2 };
-    } else {
-      style = tall ? { gridColumn: 1, gridRow: index + 1 } : { gridColumn: index % top + 1, gridRow: index < top ? 1 : 3 };
-    }
-    return <div key={id} data-source={isGate ? undefined : id} className={`linked-node${isGate ? ' linked-gate' : ''}`} style={style}
+    return <div key={id} data-linked-node={id} className={isGate ? 'linked-gate' : undefined}
       onPointerEnter={() => setHovered(id)} onPointerLeave={() => setHovered(null)}
       onFocus={() => setFocused(id)} onBlur={() => setFocused(null)}>
-      {session ? <Card session={session} selected={selectedId === id} now={now} onSelect={onSelect} wait={wait} dependencyReady={index !== undefined && run.edges[index]?.state === 'done'}/>
+      {session ? <Card session={session} selected={selectedId === id} now={now} onSelect={onSelect} wait={wait} dependencyReady={doneIds.has(id)}/>
         : id !== '@destination' && !isPlanned(id)
           ? <button type="button" className="card linked-absent" data-archived-session={id} onClick={e => onSelect(id, e.currentTarget, e.detail === 0)}>
               <strong>{isGate ? run.board.title : id}</strong><span>Open session history ↗</span></button>
@@ -124,30 +128,33 @@ export function LinkedBoardView({ run, runs, sessions, project, now, selectedId,
       e.preventDefault(); e.stopPropagation(); onBack();
     }}>
     <header className="linked-nav">
-      <button type="button" ref={back} onClick={onBack}>← {project}</button>
+      <button type="button" ref={back} onClick={onBack}>← {project.name}</button>
       <button type="button" title="Return the sessions to the project board" onClick={onUngroup}>Ungroup</button>
     </header>
-    <div className="linked-scroll"><div className="linked-heading"><BoardMark/><div>
-      {name === null ? <button type="button" className="linked-title" title="Rename linked board" onClick={() => setName(run.board.title)}>{run.board.title} <CardIcon name="edit"/></button>
+    <div className="linked-scroll"><div ref={space} className="linked-zone-space">
+      <section ref={zone} className="zone linked-zone" aria-label={run.board.title}
+      style={{ transform: `scale(${zoom})`, '--zone-hue': zoneHue(project), '--column-gap': `${COLUMN_GAP}px` } as CSSProperties}>
+      <header className="zone-label"><BoardMark/>
+      {name === null ? <button type="button" className="name linked-title" aria-label={`Rename linked board · ${run.board.title}`} title={run.board.title} onClick={() => setName(run.board.title)}>{run.board.title} <CardIcon name="edit"/></button>
         : <form onSubmit={e => { e.preventDefault(); if (name.trim()) { onRename(name.trim()); setName(null); } }}>
-          <input autoFocus aria-label="Board name" maxLength={120} value={name} onChange={e => setName(e.target.value)}
+          <input className="zone-rename" autoFocus aria-label="Board name" maxLength={120} value={name} onChange={e => setName(e.target.value)}
             onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setName(null); } }}/>
           <button disabled={!name.trim()}>Save</button></form>}
-      <p>{count + 1} sessions · {status.label}</p></div></div>
+      <span className="n">{count + 1} sessions · {status.label}</span></header>
       {run.board.result?.text && <p className="linked-result">{plainText(run.board.result.text)}</p>}
-      <div ref={host} className={`linked-graph${tall ? ' is-tall' : ''}`} style={{ '--columns': top } as CSSProperties}>
-        {ids.map((id, i) => node(id, i))}{node(target)}
-        <svg className="linked-tracks" aria-hidden="true">{tracks.map((t, i) => {
-          const edge = run.edges[i];
-          if (!edge) return null;
+      <div ref={host} className="cards linked-graph">
+        {columns.map((column, i) => <div key={i} className="col">{column.map(node)}</div>)}
+        <svg className="linked-tracks" aria-hidden="true">{run.edges.map(edge => {
+          const t = tracks.get(edge.from);
+          if (!t) return null;
           const state = run.board.result && run.mode === 'all' ? 'done' : edge.state;
           return <g key={edge.from} data-state={state} data-trace={active === null ? undefined : active === target || active === edge.from ? 'on' : 'off'}>
             <path className="track-base" d={t.d}/><path className="track-line" d={t.d}/>
-            <circle cx={t.x} cy={t.y} r="3.5"/><circle cx={t.end} cy={t.lane} r="3"/>
-            <path className="track-arrow" d={`M ${t.end-13} ${t.lane-3} l5 3 -5 3z`}/></g>;
+            <circle cx={t.start.x} cy={t.start.y} r="2.5"/>
+            <path className="track-arrow" d={t.arrow}/></g>;
         })}</svg>
-        <CanvasLinks insideBoard board={host} scale={() => 1} runs={runs} sessions={sessions}/>
+        <CanvasLinks insideBoard board={host} scale={() => zoom} runs={runs} sessions={sessions}/>
       </div>
-    </div>
+    </section></div></div>
   </section>;
 }
