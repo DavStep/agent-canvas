@@ -3,6 +3,7 @@ import type { RunView } from '../../../shared/runs.ts';
 import type { SessionView } from '../../../shared/types.ts';
 import { needsOwner, plainText, titleOf } from '../briefing.ts';
 import { Card, type CardProps } from '../components/Card.tsx';
+import { IdleGlobe } from '../agent/IdleGlobe.tsx';
 import { CardIcon } from '../components/CardIcon.tsx';
 import { CanvasLinks } from './CanvasLinks.tsx';
 import { cardWaits, isPlanned } from './links.ts';
@@ -22,9 +23,13 @@ function summary(run: BoardRun, byId: ReadonlyMap<string, SessionView>) {
 }
 
 function BoardMark() {
-  return <svg className="linked-mark" viewBox="0 0 40 40" aria-hidden="true">
-    {[25,19,13].map(y => <path key={y} d={`M3 ${y} 20 ${y-8} 37 ${y} 20 ${y+8} Z`}/>)}
-  </svg>;
+  return <span className="linked-mark" aria-hidden="true">
+    <IdleGlobe kind="idle" ring={false} paused />
+    <svg className="linked-mark-connections" viewBox="0 0 18 18" focusable="false">
+      <path d="m4 9 9-5m-9 5 9 5" fill="none" stroke="currentColor" strokeWidth="1.7"/>
+      <g fill="currentColor"><circle cx="4" cy="9" r="2.5"/><circle cx="13" cy="4" r="2.5"/><circle cx="13" cy="14" r="2.5"/></g>
+    </svg>
+  </span>;
 }
 
 export function LinkedBoardCard({ run, byId, open, hit, ref }: {

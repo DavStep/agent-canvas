@@ -112,23 +112,15 @@ const symbols = {
 function icon(name) { return '<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+symbols[name]+'</svg>' }
 function portrait(file) { return '<img class="portrait" alt="" src="../../web/src/creature/'+file+'.png">' }
 
-// Three stacked dot-matrix planes give the linked board its own silhouette beside the project's globe.
 function mark(board) {
   const pixels=[];
   for(let y=2;y<46;y+=2) for(let x=2;x<46;x+=2) {
     const dx=x-24,dy=y-23;
-    let level=0;
-    if(board) {
-      for(const center of [32,24,16]) {
-        const distance=Math.abs(dx)/21+Math.abs(y-center)/10;
-        if(distance<=1) level=distance>.76 ? .92 : .35+(22-dx)/112;
-      }
-    } else {
-      const depth=1-(dx*dx+dy*dy)/440;
-      if(depth>=0) level=.15+.78*Math.pow(Math.max(0,-dx/26-dy/58+Math.sqrt(depth)*.35),.7);
-    }
+    const depth=1-(dx*dx+dy*dy)/440;
+    const level=depth>=0 ? .15+.78*Math.pow(Math.max(0,-dx/26-dy/58+Math.sqrt(depth)*.35),.7) : 0;
     if(level>0) pixels.push('<circle cx="'+x+'" cy="'+y+'" r="'+(.4+level*.5).toFixed(2)+'" opacity="'+level.toFixed(2)+'"/>');
   }
+  if(board) pixels.push('<g transform="translate(26 26) scale(1.2)"><circle cx="9" cy="9" r="9" fill="var(--surface)"/><path d="m4 9 9-5m-9 5 9 5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="4" cy="9" r="2.5"/><circle cx="13" cy="4" r="2.5"/><circle cx="13" cy="14" r="2.5"/></g>');
   return '<svg class="symbol" viewBox="0 0 48 48" fill="currentColor" aria-hidden="true">'+pixels.join('')+'</svg>';
 }
 const boardMark=mark(true), globe=mark(false);
