@@ -46,10 +46,10 @@
 @media (forced-colors: none) {
   .agent-btn::before {
     content: ""; position: absolute; left: 50%; top: 50%; pointer-events: none;
-    width: 160px; height: 100px; transform: translate(-50%, -50%) rotate(-25deg);
+    width: 166px; height: 106px; transform: translate(-50%, -50%) rotate(-25deg);
     --feather-edge: rgb(0 0 0 / 16%) 85%, rgb(0 0 0 / 3%) 94%, transparent 100%;
-    mask-image: radial-gradient(circle 47px, black 43%, rgb(0 0 0 / 82%) 58%, var(--feather-edge)),
-      radial-gradient(ellipse 80px 44px at 50% calc(50% + 5px), black 54%, rgb(0 0 0 / 80%) 66%, var(--feather-edge));
+    mask-image: radial-gradient(circle 50px, black 43%, rgb(0 0 0 / 82%) 58%, var(--feather-edge)),
+      radial-gradient(ellipse 83px 47px at 50% calc(50% + 5px), black 54%, rgb(0 0 0 / 80%) 66%, var(--feather-edge));
     backdrop-filter: blur(11px) brightness(0.46);
   }
 }
