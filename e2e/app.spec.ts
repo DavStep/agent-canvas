@@ -1742,7 +1742,7 @@ test('canvas: Tidy canvas asks first, packs the zones in rows, and can be undone
     await menu.getByRole('button', { name: 'Tidy canvas' }).click();
     await confirm.getByRole('button', { name: 'Tidy', exact: true }).click();
     await expect.poll(positions).toEqual(tidy);
-    await page.locator('.workspace').click({ position: { x: 4, y: 4 } });
+    await clickCanvasBackground(page);
     await page.keyboard.press('Meta+z');
     await expect.poll(positions).toEqual(messy);
     await expect(toast).toHaveCount(0);
