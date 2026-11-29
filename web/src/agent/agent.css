@@ -46,12 +46,9 @@
 @media (forced-colors: none) {
   .agent-btn::before {
     content: ""; position: absolute; left: 50%; top: 50%; pointer-events: none;
-    width: 212px; height: 154px; transform: translate(-50%, -50%) rotate(-25deg);
-    /* A soft cast shadow falls below the lit face and reaches under the near ring. */
-    background: radial-gradient(ellipse 76px 38px at 50% calc(50% + 7px),
-      rgb(0 0 0 / 72%) 12%, rgb(0 0 0 / 48%) 56%, transparent);
-    mask-image: radial-gradient(ellipse closest-side, black 54%, rgb(0 0 0 / 88%) 68%, transparent 100%);
-    backdrop-filter: blur(11px) brightness(0.5);
+    width: 220px; height: 160px; transform: translate(-50%, -50%) rotate(-25deg);
+    mask-image: radial-gradient(ellipse closest-side, black 47%, rgb(0 0 0 / 86%) 64%, transparent 100%);
+    backdrop-filter: blur(12px) brightness(0.45);
   }
 }
 @media (forced-colors: none) and (prefers-reduced-transparency: reduce) {
