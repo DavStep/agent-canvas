@@ -141,8 +141,17 @@ test('Settings → Voice, and the microphone in the permissions sheet', async ()
     await expect(cards.getByRole('radio', { name: /Butler/ })).toBeChecked();
     for (const name of ['Butler', 'Warm', 'Clear', 'Natural']) await expect(voice.getByRole('button', { name: `Preview ${name}` })).toBeVisible();
     await expect(voice.getByTestId('voice-download-status')).toHaveText(/Not downloaded yet · 107 MB/);
-    await expect(voice.getByLabel('Speed')).toHaveValue('1');
-    await expect(voice.getByLabel('Volume')).toHaveValue('1');
+    const speed = voice.getByRole('slider', { name: 'Speed' });
+    const volume = voice.getByRole('slider', { name: 'Volume' });
+    await expect(speed).toHaveValue('1');
+    await speed.press('ArrowRight');
+    await expect(speed).toHaveAttribute('aria-valuetext', '1.05×');
+    await speed.press('ArrowLeft');
+    await expect(speed).toHaveValue('1');
+    await volume.click({ position: { x: 80, y: 14 } });
+    await expect(volume).toHaveAttribute('aria-valuetext', '50%');
+    await volume.press('End');
+    await expect(volume).toHaveValue('1');
     await cards.getByRole('radio', { name: /Butler/ }).focus();
     await page.keyboard.press('ArrowDown');
     await expect(cards.getByRole('radio', { name: /Warm/ })).toBeChecked();
@@ -151,6 +160,12 @@ test('Settings → Voice, and the microphone in the permissions sheet', async ()
     await expect(cards.getByRole('radio', { name: /Butler/ })).not.toBeChecked();
     await page.waitForTimeout(300);
     await voice.screenshot({ path: 'e2e/shots/voice-settings-local.png' });
+    await voice.getByRole('button', { name: 'Preview Butler' }).click();
+    const sample = voice.getByRole('button', { name: 'Stop preview of Butler' });
+    await expect(sample.locator('.voice-wave rect.played').first()).toBeVisible();
+    await sample.click();
+    await expect(voice.getByRole('button', { name: 'Preview Butler' })).toBeVisible();
+    await expect(cards.getByRole('radio', { name: /Clear/ })).toBeChecked();
     await cards.getByRole('radio', { name: /Butler/ }).click();
 
     // The Mac's voices: nothing picked is the butler, a British man (Daniel on a Mac without

@@ -287,8 +287,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .pf-panel + .pf-panel { animation-delay: 120ms; }
   /* Settings → Models: a pair added rises into its list; a removed one fades before the list closes up. */
   .ms-pair.is-new, .ms-adder, .acp-form { animation: rise var(--t-slow) var(--ease-snap); }
-  /* Settings → Usage: the bars beside the one under the pointer dim, they do not blink. */
-  .us-bar { transition: opacity var(--t-fast) var(--ease-out); }
   .ms-pair.is-closing { animation: card-out var(--t-exit) var(--ease-in) forwards; pointer-events: none; }
   .ms-remove, .ms-add { transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), scale var(--t-base) var(--ease-spring); }
   :is(.ms-remove, .ms-add):active:not(:disabled) { scale: 0.94; transition-duration: 60ms; }

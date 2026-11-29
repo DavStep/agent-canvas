@@ -3240,23 +3240,30 @@ test('profile: usage shows the overhead of the canvas agent and orchestrators ag
     await page.locator('.navrail').getByRole('button', { name: 'Profile and usage' }).click();
     await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Usage', exact: true }).click();
     const usage = page.getByRole('dialog', { name: 'Settings' }).getByRole('region', { name: 'Usage' });
-    await expect(usage.locator('.us-headline')).toHaveText(/^Agent canvas overhead in the last 7 days$/);
-    await expect(usage.locator('.us-chart path.us-bar.is-work')).toHaveCount(7);
+    await expect(usage.getByRole('heading', { name: /^Agent canvas overhead/ })).toHaveText(/^Agent canvas overhead in the last 7 days$/);
+    await expect(usage.locator('.us-chart .us-day-hit')).toHaveCount(7);
     await expect(usage.getByRole('rowheader', { name: /^Orchestrator · storefront/ })).toBeVisible();
     await page.waitForTimeout(400);
     await page.screenshot({ path: 'e2e/shots/usage-dialog-1440.png' });
     await usage.scrollIntoViewIfNeeded();
     await usage.screenshot({ path: 'e2e/shots/usage-7d.png' });
 
-    // A bar's hover names its day and both costs.
-    const bar = usage.locator('.us-chart path.us-bar.is-work').nth(5);
+    const sourceTable = usage.getByRole('table', { name: 'Usage by source' });
+    await sourceTable.screenshot({ path: 'e2e/shots/usage-source-costs.png' });
+    await usage.getByRole('button', { name: 'Tokens', exact: true }).click();
+    await expect(sourceTable.getByRole('columnheader', { name: 'Cache write' })).toBeVisible();
+    await usage.getByRole('button', { name: 'Costs', exact: true }).click();
+    await usage.locator('.us-chart').screenshot({ path: 'e2e/shots/usage-cost-trend.png' });
+
+    // Hovering a day shows its cost split.
+    const bar = usage.locator('.us-chart .us-day-hit').nth(5);
     await bar.hover();
     await expect(usage.locator('.us-tip')).toContainText(/overhead/);
     await usage.locator('.us-chart').screenshot({ path: 'e2e/shots/usage-hover.png' });
 
     await usage.getByLabel('Usage period').selectOption('30d');
-    await expect(usage.locator('.us-headline')).toHaveText(/in the last 30 days$/);
-    await expect(usage.locator('.us-chart path.us-bar.is-work')).toHaveCount(30);
+    await expect(usage.getByRole('heading', { name: /^Agent canvas overhead/ })).toHaveText(/in the last 30 days$/);
+    await expect(usage.locator('.us-chart .us-day-hit')).toHaveCount(30);
     await page.mouse.move(0, 0);
     await usage.screenshot({ path: 'e2e/shots/usage-30d.png' });
     expect(errors).toEqual([]);

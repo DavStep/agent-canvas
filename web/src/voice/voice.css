@@ -110,26 +110,40 @@ button.stage-card-title:hover { text-decoration: underline; text-underline-offse
 /* A voice picker with its Preview button beside it. */
 .voice-pick-controls { display: inline-flex; align-items: center; gap: 8px; }
 .voice-hint { margin: 0; }
-/* Local voices share one list inside the settings card. */
-.pf-setting > .voice-cards { --sel-fill: var(--shell-selection); display: flex; flex-direction: column; gap: 2px; }
-.voice-card { display: flex; align-items: center; gap: 8px; min-width: 0; padding-right: 8px; border-radius: 8px; }
-.voice-card:hover { background: var(--row-hover); }
-.voice-card.is-on { background: var(--sel-fill); }
-.voice-card-pick { position: relative; flex: 1; display: flex; align-items: flex-start; gap: 8px; min-width: 0; padding: 8px 10px; border-radius: inherit; color: var(--foreground); }
+/* Four samples form a two-column listening shelf, falling to one at large zoom. */
+.pf-setting > .voice-cards { --sel-fill: var(--shell-selection); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: 8px; }
+.voice-card { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; padding: 10px 12px 8px; border-radius: 10px; background: var(--surface); }
+.voice-card.is-on { background: var(--sel-fill); box-shadow: inset 0 0 0 1px var(--control-border); }
+.voice-card-pick { position: relative; display: flex; flex: 1; flex-direction: row-reverse; align-items: flex-start; gap: 6px; border-radius: 4px; color: var(--foreground); }
 .voice-card-pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.voice-card-pick:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
+.voice-card-pick:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 3px; }
 .voice-choice-check { flex: none; margin-top: 2px; visibility: hidden; }
 .voice-card.is-on .voice-choice-check { visibility: visible; }
-.voice-card-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.voice-card-name { font-size: 13px; line-height: 18px; font-weight: 500; }
-.voice-card-preview { flex: none; display: grid; place-items: center; min-width: 28px; height: 28px; padding: 0 7px; border: 0; border-radius: 999px; background: var(--surface); color: var(--muted); font: inherit; font-size: 11px; }
-.voice-card-preview:hover:not(:disabled) { background: var(--chip); color: var(--foreground); }
-.voice-card-preview:disabled { opacity: .65; }
+.voice-card-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.voice-card-name { font-size: 14px; line-height: 19px; font-weight: 600; }
+.voice-card-preview { display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 30px; margin-top: 9px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--nav-ink); }
+.voice-play-icon { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--chip); }
+.voice-card-preview:hover .voice-play-icon { color: var(--surface); background: var(--foreground); }
+.voice-wave { flex: 1; min-width: 0; height: 24px; fill: var(--chart-quiet); }
+.voice-card.is-on .voice-wave { fill: var(--muted); }
+.voice-wave rect.played { fill: var(--foreground); }
+.voice-duration { color: var(--muted); font: 10px var(--font-mono); }
 .voice-cards-error { margin: 2px 0 0; }
 /* The download's progress, as the usage bars draw theirs. */
 .voice-progress { display: block; width: 120px; height: 6px; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--card-border); overflow: hidden; }
 .voice-progress i { display: block; height: 100%; border-radius: 999px; background: var(--highlight); }
-.voice-slider input { width: 160px; accent-color: var(--highlight); }
+.voice-slider input { width: 160px; height: 28px; margin: 0; }
+@media (forced-colors: none) {
+  .voice-slider input { appearance: none; background: transparent; border-radius: 5px; }
+  .voice-slider input::-webkit-slider-runnable-track {
+    height: 3px; border-radius: 999px;
+    background: linear-gradient(to right, var(--muted) var(--range-fill), var(--control-border) var(--range-fill));
+  }
+  .voice-slider input::-webkit-slider-thumb {
+    appearance: none; width: 11px; height: 11px; margin-top: -4px; border-radius: 50%;
+    background: var(--foreground);
+  }
+}
 .voice-slider-value { min-width: 44px; font: 400 11px/16px var(--font-mono); color: var(--muted); text-align: right; }
 
 /* ---------- the stage pointer (the reference video's arrow) ---------- */
