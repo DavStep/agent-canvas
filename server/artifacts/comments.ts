@@ -100,17 +100,21 @@ export interface Delivered { delivery: Delivery; note: string }
 export async function deliverComment(control: ChatControlDeps, sessionId: string, prompt: string, attachments: string[] = []): Promise<Delivered> {
   const waiting = (): string[] => (control.runs?.messages(sessionId) ?? []).map((r) => r.id);
   const before = new Set(waiting());
-  const working = control.session(sessionId)?.state === 'working';
+  const card = control.session(sessionId);
+  const working = card?.state === 'working';
+  // A turn another app runs cannot be steered from here, even while this app watches it: the
+  // comment waits in the session's queue for it to be free. Everything else is sent now.
+  const when = card?.owner === 'elsewhere' ? 'after_turn' : 'now';
   let said: string;
   try {
-    said = await new ChatControl(control, 'owner').message(sessionId, { prompt, attachments, when: 'now' });
+    said = await new ChatControl(control, 'owner').message(sessionId, { prompt, attachments, when });
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
     return { delivery: { state: 'failed', error }, note: `Not sent: ${error}` };
   }
   const run = waiting().find((id) => !before.has(id));
   if (run) {
-    const why = /^Not sent now: (.*?)\. Queued/.exec(said)?.[1];
+    const why = /^Not sent now: (.*?)\. Queued/.exec(said)?.[1] ?? (card?.owner === 'elsewhere' ? 'it is open in another app' : undefined);
     return { delivery: { state: 'queued', run }, note: why ? `Queued (${why}): it goes out by itself once the session is free.` : 'Queued: it goes out by itself once the session is free.' };
   }
   if (working || said.startsWith('Sent into')) return { delivery: { state: 'steered' }, note: 'Sent into its running turn: it reads it as it goes.' };

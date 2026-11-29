@@ -37,7 +37,7 @@ describe('artifacts as catalogue blocks', () => {
       { label: 'Version installed', value: '0.2.31' },
       { label: 'Checks', value: '1 passed', detail: '1 skipped', tone: 'ok' },
       { label: 'Files changed', value: '1', detail: '+3 −1' },
-      { label: 'Evidence', value: '2', detail: '1 screenshots, 1 recordings' },
+      { label: 'Evidence', value: '2', detail: '1 screenshot, 1 recording' },
     ] });
     expect(walkthroughStats({ ...w, version: undefined, checks: [], media: [] }, { files: [], media: [] })).toBeNull();
   });

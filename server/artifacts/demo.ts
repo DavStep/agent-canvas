@@ -1,6 +1,7 @@
 // The demo's artifacts: stand-ins written into its throwaway profile as a session would leave
 // them, so the store reads them the ordinary way. One finished session with a plan, its to-dos,
-// a diff and a walkthrough.json with two screenshots; one working session part-way through.
+// a diff and a walkthrough.json with two screenshots; one working session part-way through; and
+// one that another app is running (a comment on it can only be queued), with a plan and to-dos.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { CapturedEdit } from './capture.ts';
@@ -81,6 +82,24 @@ export async function writeDemoArtifacts(root: string, shots: Record<string, Buf
   const working = path.join(root, sessionKey('demo-reconnect'));
   await fs.mkdir(path.join(done, APP_DIR), { recursive: true });
   await fs.mkdir(path.join(working, APP_DIR), { recursive: true });
+  const elsewhere = path.join(root, sessionKey('demo-dbviz'));
+  await fs.mkdir(path.join(elsewhere, APP_DIR), { recursive: true });
+  await fs.writeFile(path.join(elsewhere, APP_DIR, 'index.json'), JSON.stringify({
+    v: 1, sessionId: 'demo-dbviz', name: 'Database visualization dashboard', cwd: `${HOME}/garden-dashboard`,
+    plan: {
+      title: 'Plan', at: now - 20 * MIN, source: 'message',
+      markdown: 'Plan for the dashboard:\n\n1. Map the schema and the size of each table.\n2. Draw the table sizes as a bar chart, largest first.\n3. Add a filter by schema.',
+    },
+    tasks: {
+      at: now - 11 * MIN,
+      items: [
+        { label: 'Map the database schema', status: 'active' },
+        { label: 'Build the table size chart', status: 'done' },
+        { label: 'Filter by schema', status: 'pending' },
+      ],
+    },
+    edits: [], media: [], checks: [], version: null, answer: null, manifestFrom: null, updatedAt: now - 11 * MIN,
+  }));
   const cwd = `${HOME}/garden-sim`;
   const names = Object.keys(shots);
   for (const [name, bytes] of Object.entries(shots)) await fs.writeFile(path.join(done, name), bytes);

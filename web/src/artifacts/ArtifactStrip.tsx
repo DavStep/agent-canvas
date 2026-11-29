@@ -100,14 +100,14 @@ export function ChatArtifacts({ sessionId, sessionName, look = false, onLooked }
     requestAnimationFrame(() => strip.current?.querySelector<HTMLElement>(`[data-tab="${was}"]`)?.focus({ preventScroll: true }));
   };
   return <>
-    <div ref={strip} className="af-strip" role="toolbar" aria-label="Artifacts" data-testid="chat-artifacts">
+    <div ref={strip} className="af-strip" role="toolbar" aria-label="Artifacts" data-testid="chat-artifacts"><div className="af-strip-row">
       {tabsOf(counts).map((t) => (
         <button key={t} type="button" className="af-chip" data-tab={t} title={tabTitle(t, counts)} onClick={() => setTab(t)}>
           <ArtifactIcon name={t} />{TAB_LABEL[t]}{tabCount(t, counts) && <span className="af-chip-count">{tabCount(t, counts)}</span>}
         </button>
       ))}
-      {counts.open > 0 && <span className="af-strip-open" data-testid="open-comments"><ArtifactIcon name="comment" size={12} />{counts.open} open</span>}
-    </div>
+      {counts.open > 0 && <span className="af-strip-open" data-testid="open-comments" title={`${counts.open} open ${counts.open === 1 ? 'comment' : 'comments'}`}><ArtifactIcon name="comment" size={12} />{counts.open} open</span>}
+    </div></div>
     {tab !== null && <ArtifactsPanel sessionId={sessionId} sessionName={sessionName} counts={counts} tab={tab} onTab={setTab} onClose={close} />}
   </>;
 }

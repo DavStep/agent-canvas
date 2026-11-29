@@ -10,6 +10,8 @@ const clip = (s: string, max: number): string => {
   return t.length > max ? `${t.slice(0, max - 1)}…` : t || '–';
 };
 
+const plural = (n: number, word: string): string => (n === 1 ? word : `${word}s`);
+
 const STEPS_PER_BLOCK = 20;
 
 /** The task list as timelines of at most twenty steps (the catalogue's limit), progress on the first. */
@@ -64,7 +66,7 @@ export function walkthroughStats(w: Walkthrough, a: Pick<SessionArtifacts, 'file
   const shown = w.media.length;
   if (shown > 0) {
     const videos = a.media.filter((m) => w.media.includes(m.id) && m.kind === 'video').length;
-    items.push({ label: 'Evidence', value: String(shown), detail: videos === 0 ? (shown === 1 ? 'screenshot' : 'screenshots') : videos === shown ? (shown === 1 ? 'recording' : 'recordings') : `${shown - videos} screenshots, ${videos} recordings` });
+    items.push({ label: 'Evidence', value: String(shown), detail: videos === 0 ? plural(shown, 'screenshot') : videos === shown ? plural(shown, 'recording') : `${shown - videos} ${plural(shown - videos, 'screenshot')}, ${videos} ${plural(videos, 'recording')}` });
   }
   return items.length > 0 ? { type: 'stats', items: items.slice(0, 6) } : null;
 }

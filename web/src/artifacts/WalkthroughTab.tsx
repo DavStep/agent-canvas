@@ -80,11 +80,9 @@ function Stage({ media, threads }: { media: MediaArtifact; threads: readonly Med
       ) : (
         <video ref={video} className="af-stage-video" src={artifactMediaUrl(api.sessionId, media, 'full')} controls preload="metadata" />
       )}
+      {media.caption && <p className="af-stage-caption">{media.caption}</p>}
       <div className="af-stage-meta">
-        <div className="af-stage-name">
-          {media.caption && <b>{media.caption}</b>}
-          <span title={media.from === 'saved' ? media.name : `Copied from ${media.from}`}>{media.name}</span>
-        </div>
+        <span className="af-stage-name" title={media.from === 'saved' ? media.name : `Copied from ${media.from}`}>{media.name}</span>
         <button type="button" className="af-link" onClick={() => { artifactsBridge()?.reveal(api.sessionId, media.id).catch(() => {}); }}>Show in Finder</button>
         {!draft && (media.kind === 'image'
           ? <button type="button" className="t-btn outline af-small" onClick={() => setDraft({ region: null })}>Comment</button>

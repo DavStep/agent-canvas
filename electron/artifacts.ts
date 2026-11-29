@@ -40,6 +40,8 @@ export interface ArtifactsMainOptions {
 const THUMB_MAX = 480;
 /** A chat that keeps changing is read again at most this often; a turn that ends is read at once. */
 const CAPTURE_MS = 1500;
+/** After a comment is queued, the queue is read once more this much later. */
+const QUEUE_RECHECK_MS = 4000;
 /** Between sessions read in the background (a turn that finished with its chat closed). */
 const BACKGROUND_GAP_MS = 400;
 
@@ -255,6 +257,9 @@ export function createArtifactsMain(opts: ArtifactsMainOptions) {
     const deps: ChatControlDeps = { ...control, attachments: async (paths) => paths.map((p) => ({ name: path.basename(p), path: p, mime: 'image/png' })) };
     const { delivery, note } = await deliverComment(deps, sessionId, prompt, attachments);
     const updated = (await store.setDelivery(sessionId, thread.id, message.id, delivery)) ?? thread;
+    // A queued comment taken back within moments of being queued is too new to call gone when the
+    // queue says so (server/artifacts/comments.ts): the queue is read once more, a little later.
+    if (delivery.state === 'queued') setTimeout(() => { void store.syncSessions(opts.sessions(), opts.runs()); }, QUEUE_RECHECK_MS).unref?.();
     return { thread: updated, comments: await store.comments(sessionId), note };
   }
 

@@ -72,6 +72,12 @@ describe('routing a comment', () => {
   test('a turn another app runs, and a session waiting on its owner, queue too', async () => {
     const elsewhere = control(session({ state: 'working', owner: 'elsewhere' }), { runsHere: false, steers: true });
     expect((await deliverComment(elsewhere.deps, 's1', 'x')).delivery.state).toBe('queued');
+    // Watched here while the other app runs it: still not this app's turn to steer.
+    const watched = control(session({ state: 'working', owner: 'elsewhere' }), { runsHere: true, steers: true });
+    const r = await deliverComment(watched.deps, 's1', 'x');
+    expect(r.delivery.state).toBe('queued');
+    expect(r.note).toBe('Queued (it is open in another app): it goes out by itself once the session is free.');
+    expect(watched.sent).toEqual([]);
     const asking = control(session({ state: 'needs_you', need: 'permission' }));
     expect((await deliverComment(asking.deps, 's1', 'x')).delivery.state).toBe('queued');
     expect(asking.sent).toEqual([]);

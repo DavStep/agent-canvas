@@ -31,3 +31,34 @@ Feature work lands on main before installing; never install from side worktrees.
 - Starting or leaving work on a branch that is not on main yet: `npm run work -- <branch> pending "<what was done; what is left>"`. Update the note as it changes.
 - Merged into main and finished: `npm run work -- <branch> done "<what it holds>"`. Abandoned: `npm run work -- remove <branch>`.
 - `npm run work` lists it with what the update would say. `npm run update-app` and `npm run install-app` go through it (`scripts/install-source.ts`): they name pending work that would be left out. A pending note can stay through an update when Git confirms its branch is fully on main and its registered worktrees are clean. Unverifiable pending branches, unmerged done entries and unreadable lines still block installation. `--allow-pending` overrides only when leaving that work out is intended; say so. After an install, done entries that are on main are cleared.
+
+## Artifacts
+
+Verification screenshots, recordings and a session's walkthrough go in app data, never in the repo: screenshots of the owner's canvas are private and the repo is public. The app shows them on the session's card and in its chat (Plan, Tasks, Diff, Walkthrough), where the owner can comment on them.
+
+- A session's folder is `~/.agent-canvas/artifacts/<session id>/`, next to `~/.agent-canvas/attachments/`. Sessions the app starts get the root as `$AGENT_CANVAS_ARTIFACTS`. The id is the provider's own: Claude Code's session id (`$CLAUDE_CODE_SESSION_ID`), a Codex thread id, an ACP session's record id (the card id without its `codex:` or `acp:` prefix).
+- A session that does not know its id saves into `$AGENT_CANVAS_ARTIFACTS/inbox/<short-name>/` (or `~/.agent-canvas/artifacts/inbox/<short-name>/`) and names that folder in its answer; the app copies what is there into the session's own folder. Inbox folders older than 14 days are removed.
+- Images (png, jpg, jpeg, gif, webp) and videos (mp4, webm, mov, m4v) saved in the session's folder show in its Walkthrough with no further step. The app also copies in what a session names in a command or an answer: an image or video path, and a folder whose name says evidence (`/tmp/verify-*`, `screenshots`, `shots`, `evidence`, `artifacts`, `recordings`, `captures`, `walkthroughs`, `proof`), so they survive `/tmp` being cleared. `.canvas/` and `captured/` inside a session's folder are the app's own; do not write there.
+- A walkthrough is declared by a `walkthrough.json` in that folder (or in a named evidence folder):
+
+  ```json
+  {
+    "v": 1,
+    "title": "Reconnect dialog fades out",
+    "summary": "Markdown: what was done and how it was checked.",
+    "version": "0.2.31",
+    "checks": [
+      { "label": "npm test", "status": "pass", "detail": "412 passed" },
+      { "label": "Safari", "status": "skip", "detail": "No device at hand" }
+    ],
+    "media": [
+      { "file": "after.png", "caption": "The dialog after the fix" },
+      { "file": "clips/run.mp4" }
+    ]
+  }
+  ```
+
+  Only `title` is required. `status` is `pass`, `fail` or `skip`. `version` is the version installed and checked, when there is one. `media[].file` is relative to the manifest's folder (no absolute path, no `..`, no hidden folder); media it does not list still show, after the listed ones. The file is data only: nothing in it is run, and its Markdown is sanitised. The schema is `server/artifacts/manifest.ts`.
+- Without a manifest the app puts a walkthrough together from the evidence it found, the test and check commands the session ran, and its last answer. A session with no evidence and no checks has no walkthrough, and the app claims none.
+- Say in the caption or the summary when evidence comes from a dev or e2e build; never present it as the installed app.
+- The code is in `shared/artifacts.ts`, `server/artifacts/`, `electron/artifacts.ts` and `web/src/artifacts/`. Main and the page keep only counts for sessions whose chat is not open; a plan, a diff, thumbnails and comment threads are read when a chat's viewer opens and let go when it closes (`docs/memory-performance.md`).

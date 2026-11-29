@@ -16,6 +16,12 @@ const PLAN_SOURCE = { 'plan-mode': 'From plan mode', message: 'From a message th
 
 const clean = (err: unknown): string => (err as Error).message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '');
 
+/** The plan's own text already opens with its title as a heading. */
+const titled = (markdown: string, title: string): boolean => {
+  const first = markdown.split('\n').find((l) => l.trim() !== '') ?? '';
+  return /^#{1,6}\s/.test(first) && first.replace(/^#{1,6}\s+/, '').trim() === title.trim();
+};
+
 /** Open threads per tab, for the small count beside each tab's name. */
 function openByTab(threads: readonly CommentThread[]): Partial<Record<ArtifactTab, number>> {
   const out: Partial<Record<ArtifactTab, number>> = {};
@@ -111,7 +117,7 @@ export function ArtifactsPanel({ sessionId, sessionName, counts, tab, onTab, onC
             : shown === null ? <p className="desk-note">Nothing is kept for this session yet.</p>
             : <div className="af-col" key={shown}>
               {shown === 'plan' && (data.plan
-                ? <><header className="af-walk-top"><h2>{data.plan.title}</h2><p className="af-hint">{PLAN_SOURCE[data.plan.source]}. Select any text to comment on it.</p></header>
+                ? <><header className="af-walk-top">{!titled(data.plan.markdown, data.plan.title) && <h2>{data.plan.title}</h2>}<p className="af-hint">{PLAN_SOURCE[data.plan.source]}. Select any text to comment on it.</p></header>
                   <CommentableDoc where="plan" markdown={data.plan.markdown} /></>
                 : <p className="af-note">This session has no plan.</p>)}
               {shown === 'tasks' && (data.tasks && data.tasks.items.length > 0

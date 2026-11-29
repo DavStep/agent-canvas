@@ -302,9 +302,10 @@ describe('the demo', () => {
   test("its stand-ins read back as a session's own artifacts would", async () => {
     await writeDemoArtifacts(root, { 'canvas-after.png': PNG, 'purchase-sheet.png': PNG });
     const s = store();
-    await s.syncSessions([onCanvas('demo-purchases'), onCanvas('demo-reconnect')].map((v) => ({ ...v, cwd: '/Users/demo/Documents/garden-sim' })));
+    await s.syncSessions([onCanvas('demo-purchases'), onCanvas('demo-reconnect'), onCanvas('demo-dbviz')].map((v) => ({ ...v, cwd: '/Users/demo/Documents/garden-sim' })));
     expect(s.counts()['demo-purchases']).toMatchObject({ plan: true, tasks: { done: 5, total: 5 }, files: 3, media: 2, walkthrough: true });
     expect(s.counts()['demo-reconnect']).toMatchObject({ plan: true, tasks: { done: 1, total: 3 }, files: 1, media: 0, walkthrough: false });
+    expect(s.counts()['demo-dbviz']).toMatchObject({ plan: true, tasks: { done: 1, total: 3 }, files: 0, walkthrough: false });
     const got = await s.get('demo-purchases');
     expect(got.walkthrough).toMatchObject({ title: 'Purchases work in production', version: '1.8.2', source: 'manifest' });
     expect(got.media.map((m) => m.caption)).toEqual(['The shop after the fix', 'The purchase sheet with live prices']);

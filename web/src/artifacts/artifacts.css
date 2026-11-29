@@ -14,7 +14,11 @@ button.card-artifact:hover { background: var(--row-hover); color: var(--foregrou
 
 /* ---------- in the chat: named chips ---------- */
 .desk:has(> .af-panel) { position: relative; }
-.af-strip { flex: none; display: flex; align-items: center; gap: 4px; width: calc(100% - 64px); max-width: 680px; margin: 10px auto 0; min-height: 28px; overflow-x: auto; }
+.af-strip { flex: none; width: calc(100% - 32px); max-width: 712px; margin: 10px auto 0; container-type: inline-size; }
+.af-strip-row { display: flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 16px; overflow-x: auto; }
+.af-strip-row::-webkit-scrollbar, .af-tabs::-webkit-scrollbar { display: none; }
+/* A docked chat at its narrowest: the names stay, their icons go. */
+@container (max-width: 400px) { .af-chip > .card-icon { display: none; } .af-strip-row { padding: 0 8px; } }
 .af-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border: 1px solid var(--border); border-radius: var(--radius-control);
   background: transparent; color: var(--nav-ink); font: 500 12px/16px var(--font-sans); }
 .af-chip:hover { background: var(--row-hover); color: var(--foreground); border-color: var(--card-border); }
@@ -24,7 +28,7 @@ button.card-artifact:hover { background: var(--row-hover); color: var(--foregrou
 .af-look-open:hover { background: color-mix(in oklch, var(--status-look) 12%, transparent); }
 
 /* ---------- the viewer ---------- */
-.af-panel { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; min-height: 0; border-radius: inherit; background: var(--background); color: var(--foreground); }
+.af-panel { container-type: inline-size; position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; min-height: 0; border-radius: inherit; background: var(--background); color: var(--foreground); }
 .af-panel-top { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--shell-edge); }
 .af-tabs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; }
 .af-tab { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: var(--radius-control); background: transparent;
@@ -33,6 +37,7 @@ button.card-artifact:hover { background: var(--row-hover); color: var(--foregrou
 .af-tab[aria-selected="true"] { background: var(--sel-fill, var(--row-hover)); color: var(--foreground); }
 .af-tab-open, .af-badge { display: inline-flex; align-items: center; gap: 3px; color: var(--nav-ink); font: 400 10px/14px var(--font-mono); }
 .af-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 32px 28px; outline: none; }
+@container (max-width: 460px) { .af-tab > .card-icon { display: none; } .af-tab { padding: 0 7px; gap: 4px; } .af-tabs { gap: 0; } .af-body { padding: 16px 16px 24px; } }
 .af-col { width: 100%; max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; font: 400 13px/20px var(--font-sans); color: var(--ink-soft); }
 .af-walk-top h2 { font: 600 16px/22px var(--font-sans); color: var(--foreground); letter-spacing: -0.005em; }
 .af-walk, .af-diffs, .af-tasks { display: flex; flex-direction: column; gap: 16px; }
@@ -111,7 +116,10 @@ button.card-artifact:hover { background: var(--row-hover); color: var(--foregrou
 .af-file > .af-gone { padding: 8px 12px 12px; }
 
 /* ---------- the walkthrough's evidence ---------- */
-.af-checks .agui-status li { grid-template-columns: 10px minmax(0, 1fr) auto; }
+.af-checks .agui-status li { grid-template-columns: 10px minmax(0, 1fr); align-items: baseline; row-gap: 0; }
+.af-checks .agui-row-label { white-space: normal; overflow: visible; }
+.af-checks .agui-status .agui-dot { align-self: center; }
+.af-checks .agui-row-detail { grid-column: 2; max-width: none; white-space: normal; overflow: visible; text-align: left; }
 .af-evidence { display: flex; flex-direction: column; gap: 10px; }
 .af-stage { display: flex; flex-direction: column; gap: 8px; }
 .af-stage-frame { position: relative; align-self: flex-start; max-width: 100%; border: 1px solid var(--card-border); border-radius: 10px; overflow: hidden; background: var(--surface); line-height: 0; }
@@ -126,9 +134,8 @@ button.card-artifact:hover { background: var(--row-hover); color: var(--foregrou
   background: var(--highlight); color: var(--background); font: 600 10px/1 var(--font-mono); }
 .af-stage-video { display: block; max-width: 100%; max-height: min(62vh, 640px); border: 1px solid var(--card-border); border-radius: 10px; background: #000; }
 .af-stage-meta { display: flex; align-items: center; gap: 10px; }
-.af-stage-name { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; font-size: 12px; line-height: 16px; color: var(--muted); }
-.af-stage-name b { font-weight: 500; color: var(--foreground); }
-.af-stage-name span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 11px; }
+.af-stage-caption { font-weight: 500; color: var(--foreground); }
+.af-stage-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 400 11px/16px var(--font-mono); }
 .af-gallery { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
 .af-gallery button { position: relative; display: block; width: 100%; padding: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
 .af-gallery button:hover { border-color: var(--control-border); }
