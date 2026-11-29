@@ -2008,7 +2008,18 @@ test('request queue opens the right chat, nothing floats over the canvas, and a 
 
     // Turning back to the canvas checks it off there and then: the Done leaves the queue and the
     // card while the chat stays open on it, still the selected card.
-    await page.locator('.workspace').click({ position: { x: 4, y: 4 } });
+    const canvas = page.locator('.workspace');
+    const position = await canvas.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      for (let y = box.height - 12; y > 0; y -= 24) {
+        for (let x = 12; x < box.width; x += 24) {
+          const hit = document.elementFromPoint(box.left + x, box.top + y);
+          if (hit === el) return { x, y };
+        }
+      }
+      throw new Error('No exposed canvas background');
+    });
+    await canvas.click({ position });
     await expect.poll(() => chipSays(page)).not.toMatch(/done/);
     await expect(card('demo-purchases')).not.toHaveClass(/\bis-done\b/);
     await expect(screen.locator('.cs-heading h1')).toHaveText('Purchases unavailable in production');
