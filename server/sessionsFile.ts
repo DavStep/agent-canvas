@@ -5,9 +5,14 @@ import { isAgentConnection } from '../shared/agentConnection.ts';
 import type { ProjectRole } from './agent/project.ts';
 import type { Provider } from '../shared/chat.ts';
 import { loadJson, saveJsonAtomic } from './persist.ts';
+import { isSafetyLevel, type SafetyLevel } from '../shared/safety.ts';
 
 export interface StartedSession { id: string; provider: Provider; cwd: string; startedAt: number }
-export interface ChatSettings { model: string | null; mode: string | null; effort?: string | null }
+export interface ChatSettings {
+  model: string | null; mode: string | null; effort?: string | null;
+  /** The safety level picked for the chat (shared/safety.ts); absent: none was, and the mode says. */
+  safety?: SafetyLevel;
+}
 interface ProjectChat extends ProjectRole { id: string }
 interface SessionsData { projects?: ProjectChat[]; version: 1; started: StartedSession[]; settings: Record<string, ChatSettings> }
 
@@ -26,7 +31,7 @@ function isStarted(v: unknown): v is StartedSession {
 function isSessionsData(v: unknown): v is SessionsData {
   return isRecord(v) && v.version === 1 && Array.isArray(v.started) && v.started.every(isStarted) && isRecord(v.settings)
     && (v.projects === undefined || (Array.isArray(v.projects) && v.projects.every(p => isRecord(p) && typeof p.id === 'string' && typeof p.folder === 'string' && isAgentConnection(p.connection))))
-    && Object.values(v.settings).every((s) => isRecord(s) && isNullableString(s.model) && isNullableString(s.mode) && (s.effort === undefined || isNullableString(s.effort)));
+    && Object.values(v.settings).every((s) => isRecord(s) && isNullableString(s.model) && isNullableString(s.mode) && (s.effort === undefined || isNullableString(s.effort)) && (s.safety === undefined || isSafetyLevel(s.safety)));
 }
 
 export class SessionsFile {
@@ -70,7 +75,7 @@ export class SessionsFile {
   setSettings(id: string, patch: Partial<ChatSettings>): Promise<void> {
     const { [id]: previous, ...rest } = this.data.settings;
     const prev = previous ?? { model: null, mode: null };
-    const next: ChatSettings = { model: patch.model !== undefined ? patch.model : prev.model, mode: patch.mode !== undefined ? patch.mode : prev.mode, ...((patch.effort !== undefined || prev.effort !== undefined) ? { effort: patch.effort !== undefined ? patch.effort : prev.effort } : {}) };
+    const next: ChatSettings = { model: patch.model !== undefined ? patch.model : prev.model, mode: patch.mode !== undefined ? patch.mode : prev.mode, ...((patch.effort !== undefined || prev.effort !== undefined) ? { effort: patch.effort !== undefined ? patch.effort : prev.effort } : {}), ...((patch.safety ?? prev.safety) !== undefined ? { safety: patch.safety ?? prev.safety } : {}) };
     // Re-inserted last, so the least recently changed are the ones dropped past the cap.
     const entries = Object.entries({ ...rest, [id]: next }).slice(-MAX_SETTINGS);
     this.data = { ...this.data, settings: Object.fromEntries(entries) };

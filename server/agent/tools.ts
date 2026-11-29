@@ -29,6 +29,8 @@ import { modelLabel } from '../../shared/modelLabel.ts';
 export interface TaskRequest {
   /** 'claude', 'codex' or a configured ACP agent's id (as acp:<id>), checked by start_task. */
   provider: string | null; cwd: string; model: string | null; effort?: string | null; mode: string | null; text: string;
+  /** The safety level asked for (shared/safety.ts); never Turbo: start_task caps it at Auto. */
+  safety?: import('../../shared/safety.ts').SafetyLevel;
   /** Images and files to hand on, already copied into the app's attachments folder. */
   attachments?: Attachment[];
 }
@@ -57,6 +59,8 @@ export interface CanvasApi {
   runs?: RunsApi;
   /** Stopping a session's turn and messaging a busy session (chatControl.ts). */
   control?: ChatControlDeps;
+  /** Lowers a session's safety level as an agent; a raise is refused (server/safety/desk.ts). */
+  setSafety?(id: string, level: import('../../shared/safety.ts').SafetyLevel): Promise<import('../../shared/safety.ts').SafetyLevel>;
   /** The board's open threads (threadTools.ts). */
   threads?: ThreadsApi;
   /** Pictures for the owner's notes, copied into the app's data folder (noteTools.ts). */
@@ -482,6 +486,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
   ...linkTools(define),
   ...controlTools(define),
   ...threadTools(define),
+  ...safetyTools(define, (api: CanvasApi, id, level) => { if (!api.setSafety) throw new Error('Safety levels are not available here.'); return api.setSafety(id, level); }),
   ...noteTools(define),
 ];
 

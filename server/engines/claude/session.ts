@@ -7,6 +7,7 @@ import type {
   SdkLike, UsageResponse,
 } from './sdk.ts';
 import { usage } from './sdk.ts';
+import { claudeStrictDenyRules, claudeStrictSandbox } from '../../safety/providers.ts';
 
 /** A canUseTool call shown to the owner. */
 export interface Ask {
@@ -39,6 +40,9 @@ export interface SessionOptions {
   /** Always passed: with none, Claude Code starts in its own default (Ask), which asks for every
       command, also in a session the owner runs in Auto. */
   mode: PermissionMode;
+  /** A Strict session (shared/safety.ts): commands run in Claude Code's own sandbox, with no
+      network and no secrets, or the process does not run them at all; nothing is allowed "always". */
+  strict?: boolean;
   env: Record<string, string>;
   idleMs: number;
   /** False for a query that only answers account questions: no transcript is written. */
@@ -51,6 +55,18 @@ export interface SessionOptions {
 }
 
 const CLOSED_MESSAGE = 'Agent canvas closed this session';
+
+/** The query options only a Strict session has: the sandbox, and deny rules that keep Claude's
+    own Read tool (which the sandbox does not cover) away from the same secrets. Inline settings
+    a caller already passes keep their other keys. */
+function strictOptions(settings: Options['settings']): Pick<Options, 'sandbox' | 'settings'> {
+  const base = typeof settings === 'object' && settings !== null ? settings : {};
+  const permissions = (base as { permissions?: { deny?: string[] } }).permissions ?? {};
+  return {
+    sandbox: claudeStrictSandbox(),
+    settings: { ...base, permissions: { ...permissions, deny: [...(permissions.deny ?? []), ...claudeStrictDenyRules()] } } as Options['settings'],
+  };
+}
 
 /** Messages for the CLI, in order; iterating waits for the next one until the queue ends. */
 class PromptQueue implements AsyncIterable<SDKUserMessage> {
@@ -95,7 +111,9 @@ export class ClaudeSession {
   readonly done: Promise<void>;
 
   constructor(sdk: SdkLike, private readonly opts: SessionOptions, private readonly hooks: SessionHooks) {
-    this.allowsBypass = opts.mode === 'bypassPermissions';
+    // Strict never runs prompt-free, whatever mode it was handed.
+    const mode: PermissionMode = opts.strict && opts.mode !== 'plan' ? 'default' : opts.mode;
+    this.allowsBypass = mode === 'bypassPermissions';
     const pinned = opts.model?.startsWith('claude-') && opts.effort != null;
     const options: Options = {
       systemPrompt: { type: 'preset', preset: 'claude_code' },
@@ -109,7 +127,8 @@ export class ClaudeSession {
         CLAUDE_CODE_EFFORT_LEVEL: opts.effort!,
       } : opts.env,
       includePartialMessages: true,
-      permissionMode: opts.mode,
+      permissionMode: mode,
+      ...(opts.strict ? strictOptions(opts.extras?.settings) : {}),
       canUseTool: (toolName, input, o) => this.canUseTool(toolName, input, o),
       ...(opts.resume !== null ? { resume: opts.resume } : {}),
       ...(opts.model !== null ? { model: opts.model } : {}),
@@ -231,8 +250,9 @@ export class ClaudeSession {
     const kind = toolName === 'AskUserQuestion' ? 'question' : 'approval';
     const ask: Ask = {
       id: this.opts.nextId(kind), kind, toolName, input, toolUseID: o.toolUseID,
-      // A rule that would grant more than this call (or a plugin's call) offers no "Always allow".
-      suggestions: o.suppressAlwaysAllowRule ? [] : o.suggestions ?? [],
+      // A rule that would grant more than this call (or a plugin's call) offers no "Always allow";
+      // nor does Strict, where each action is reviewed.
+      suggestions: o.suppressAlwaysAllowRule || this.opts.strict ? [] : o.suggestions ?? [],
       title: o.title ?? null, reason: o.decisionReason ?? null, blockedPath: o.blockedPath ?? null,
     };
     return new Promise((resolve) => {

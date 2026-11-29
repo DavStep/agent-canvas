@@ -59,6 +59,9 @@ export interface SessionView {
   startedAt: number;       // epoch ms
   branch: string | null;
   model: string | null;
+  /** The safety level picked for it here (shared/safety.ts), or the one its saved mode stands for;
+      absent: Auto, or a session with no level (the app's own coordinators). */
+  safety?: import('./safety.ts').SafetyLevel;
   /** The thinking level it runs at, when known (saved chat settings, Codex's thread); absent: unknown. */
   effort?: string | null;
   lastPrompt: string | null;   // at most 2000 chars

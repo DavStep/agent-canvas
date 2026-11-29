@@ -15,6 +15,8 @@ import type { UsagePeriod, UsageSummary } from './usage.ts';
 export interface NewSessionRequest {
   provider: SessionProvider; cwd: string; model: string | null; effort: string | null; mode: string | null; text: string; images: ImageRef[];
   agent?: string;
+  /** The safety level picked (shared/safety.ts); absent: read from the mode, as before levels. */
+  safety?: import('./safety.ts').SafetyLevel;
 }
 /** What the New session dialog offers for a provider before any chat exists, with its defaults
     (the owner's saved ones from Settings, where the provider still offers them). */
@@ -68,6 +70,9 @@ export interface CanvasBridge {
   answerQuestion(sessionId: string, questionId: string, answers: Record<string, string>): Promise<void>;
   setModel(sessionId: string, model: string): Promise<void>;
   setMode(sessionId: string, mode: string): Promise<void>;
+  /** The owner's own pick of a safety level for a session (shared/safety.ts). Only the page calls
+      this: nothing an agent can reach does, so a raise is always the owner's click. */
+  setSafety(sessionId: string, level: import('./safety.ts').SafetyLevel): Promise<void>;
   moveHere(sessionId: string): Promise<boolean>;
   projectChat(cwd: string): Promise<string | null>;
   projectTask(cwd: string, text: string, images: ImageRef[]): Promise<string>;

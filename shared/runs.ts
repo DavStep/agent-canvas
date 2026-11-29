@@ -12,6 +12,8 @@ export type RunTarget =
   | {
     kind: 'new'; cwd: string; provider: SessionProvider; model: string | null; effort: string | null; mode: string | null;
     title: string | null; agent?: string;
+    /** The safety level it starts at (shared/safety.ts); absent: read from the mode. */
+    safety?: import('./safety.ts').SafetyLevel;
   }
   /** Hands the prompt to the project orchestrator for `cwd` (the canvas agent's start_task). */
   | {

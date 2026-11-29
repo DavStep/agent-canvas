@@ -4,6 +4,7 @@
 // to the agent's byte limit from the end, cut on a character boundary.
 import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { sandboxed, type PreparedSandbox } from '../../safety/sandbox.ts';
 
 /** Kept when the agent names no limit: enough for any build log an agent reads back. */
 export const DEFAULT_OUTPUT_LIMIT = 1024 * 1024;
@@ -19,6 +20,9 @@ export interface CreateTerminal {
   /** Already checked against the session's folder by the engine. */
   cwd: string;
   outputByteLimit?: number | null;
+  /** A Strict session's sandbox (server/safety/sandbox.ts): the command runs inside it. The
+      engine prepares it first, and creates no terminal when it cannot. */
+  sandbox?: PreparedSandbox;
 }
 
 interface Term {
@@ -61,8 +65,10 @@ export class Terminals {
     const id = `term-${randomUUID()}`;
     const shell = this.opts.shell ?? '/bin/zsh';
     const line = [req.command, ...(req.args ?? []).map(shellQuote)].join(' ');
-    const env = { ...this.opts.env(), ...Object.fromEntries((req.env ?? []).map((e) => [e.name, e.value])) };
-    const child = (this.opts.spawn ?? nodeSpawn)(shell, ['-c', line], { cwd: req.cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+    // The sandbox's own variables (its temp folder) go last: the agent cannot point them elsewhere.
+    const env = { ...this.opts.env(), ...Object.fromEntries((req.env ?? []).map((e) => [e.name, e.value])), ...(req.sandbox?.env ?? {}) };
+    const run = req.sandbox ? sandboxed(req.sandbox, shell, ['-c', line]) : { command: shell, args: ['-c', line] };
+    const child = (this.opts.spawn ?? nodeSpawn)(run.command, run.args, { cwd: req.cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     let settle!: (e: TerminalExit) => void;
     const exited = new Promise<TerminalExit>((resolve) => { settle = resolve; });
     const term: Term = {

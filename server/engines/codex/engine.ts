@@ -44,6 +44,9 @@ import type { Turn } from './protocol/v2/Turn.ts';
 import type { TurnError } from './protocol/v2/TurnError.ts';
 import type { TurnStartResponse } from './protocol/v2/TurnStartResponse.ts';
 import { RpcError, type RpcClient } from './rpc.ts';
+import os from 'node:os';
+import { levelForMode, levelOfMode, modeFor, type SafetyLevel } from '../../../shared/safety.ts';
+import { CODEX_STRICT_PROFILE, CODEX_STRICT_READ_PROFILE, codexStrictStart } from '../../safety/providers.ts';
 import { CodexMissingError, CodexServer, CodexStartError, defaultSpawn, type SpawnLike } from './server.ts';
 
 export { MISSING_BANNER, NO_ANSWER_BANNER, NOT_STARTED_BANNER, READ_ONLY_BANNER } from '../../../shared/banners.ts';
@@ -119,6 +122,10 @@ interface ThreadRun {
   /** The owner picked a mode here (or main restored a saved one): a resume, eager or lazy, keeps
       it rather than the thread's own sandbox. */
   modePicked: boolean;
+  /** The thread was started or resumed here with Strict's permissions profiles defined on it, so
+      a turn can name one. A thread already loaded when Strict was picked has none until it is
+      next resumed: its turns then get Strict's approval policy and the plain sandbox preset. */
+  strictReady: boolean;
   /** The owner picked a model here: a resume keeps it rather than the thread's own. */
   modelChosen: boolean;
   /** The thinking level picked when the chat started here: sent with each turn/start (null: the model's own). */
@@ -148,6 +155,11 @@ export interface CodexEngineOptions {
   env?: Record<string, string>;
   /** How long a request may wait for its answer (60 s by default). */
   requestTimeoutMs?: number;
+  /** The safety level saved for a thread (shared/safety.ts), or null when none was: asked when a
+      chat opens, so a resumed thread keeps its level. undefined: it has none to pick. */
+  safetyOf?: (threadId: string) => SafetyLevel | null | undefined;
+  /** The owner's home folder, where Strict's profile looks for secrets (os.homedir() by default). */
+  home?: string;
 }
 
 const isWriterError = (e: unknown): boolean => e instanceof RpcError && WRITER_ERROR.test(e.message);
@@ -242,6 +254,10 @@ export class CodexEngine implements Engine {
   private readonly pollMs: number;
   private readonly onAccountChanged: (() => void) | null;
   private readonly elsewhere: (threadId: string) => boolean;
+  private readonly safetyOf: (threadId: string) => SafetyLevel | null | undefined;
+  private readonly home: string;
+  /** The preset matching the owner's own Codex config, as last read. */
+  private own: ModeId | null = null;
   private readonly withoutAttachments = new WeakSet<RpcClient>();
   private readonly threads = new Map<string, ThreadRun>();
   private loaded = new Set<string>();
@@ -264,6 +280,8 @@ export class CodexEngine implements Engine {
     this.pollMs = opts.pollMs ?? POLL_MS;
     this.onAccountChanged = opts.onAccountChanged ?? null;
     this.elsewhere = opts.elsewhere ?? (() => false);
+    this.safetyOf = opts.safetyOf ?? (() => null);
+    this.home = opts.home ?? os.homedir();
     this.missing = opts.codexPath === null;
     this.server = new CodexServer({
       codexPath: opts.resolveCodexPath ?? opts.codexPath,
@@ -359,7 +377,9 @@ export class CodexEngine implements Engine {
       const { turn } = await rpc.request<TurnStartResponse>('turn/start', {
         threadId: run.id, input, model: run.state.model, clientUserMessageId,
         ...(run.effort ? { effort: run.effort } : {}),
-        ...(preset ? { approvalPolicy: preset.approvalPolicy, sandboxPolicy: preset.sandboxPolicy } : {}),
+        // Strict goes out with every turn, so nothing a thread kept from before can loosen it.
+        ...(run.state.safety === 'strict' ? this.strictTurn(run)
+          : preset ? { approvalPolicy: preset.approvalPolicy, sandboxPolicy: preset.sandboxPolicy } : {}),
       });
       run.modeChanged = false;
       if (turn.id !== run.lastTurnId && turn.status === 'inProgress') run.turnId = turn.id;
@@ -435,7 +455,43 @@ export class CodexEngine implements Engine {
     if (!isMode(mode)) throw new Error(`Unknown Codex permission preset: ${mode}`);
     run.modePicked = true;
     run.modeChanged = true; // sent with the next turn/start
-    this.apply(run, { op: 'meta', patch: { mode } });
+    // The level follows a mode that does not fit it (Full access is Turbo, unless it is simply
+    // the owner's Codex config).
+    const level = run.state.safety;
+    const next = level === undefined ? undefined : levelForMode('codex', level, mode, run.state.ownMode);
+    this.apply(run, { op: 'meta', patch: { mode, ...(next !== undefined && next !== level ? { safety: next } : {}) } });
+  }
+
+  /** Moves the thread to a level, and to a preset that fits it; both go out with the next turn. */
+  async setSafety(sessionId: string, level: SafetyLevel): Promise<void> {
+    const run = this.run(sessionId);
+    if (run.state.safety === level) return;
+    const mode = (modeFor('codex', level, run.state.mode, run.state.ownMode) ?? 'auto') as ModeId;
+    run.modePicked = true;
+    run.modeChanged = true;
+    this.apply(run, { op: 'meta', patch: { safety: level, mode } });
+    if (level === 'strict' && run.rpc && !run.rpc.closed && !run.strictReady) {
+      this.notice(run, 'info', 'Strict: Codex now asks before each command, and its sandbox keeps writes in this folder with no network. Reads of keys and .env files are blocked from the next time this chat is opened.');
+    }
+  }
+
+  /** What a Strict turn is started with: the approval policy, and the permissions profile where
+      the thread has it defined, else the plain sandbox preset (writes and network confined). */
+  private strictTurn(run: ThreadRun): Record<string, unknown> {
+    const readOnly = run.state.mode === 'read-only';
+    return run.strictReady
+      ? { approvalPolicy: 'untrusted', permissions: readOnly ? CODEX_STRICT_READ_PROFILE : CODEX_STRICT_PROFILE }
+      : { approvalPolicy: 'untrusted', sandboxPolicy: PRESETS[readOnly ? 'read-only' : 'auto'].sandboxPolicy };
+  }
+
+  /** What a Strict thread is started or resumed with (null: the thread is not Strict). */
+  private strictThread(run: Pick<ThreadRun, 'state'>): ReturnType<typeof codexStrictStart> | null {
+    return run.state.safety === 'strict' ? codexStrictStart(this.home, run.state.mode === 'read-only') : null;
+  }
+
+  /** The app's own coordinators (the canvas agent, a project orchestrator) have no level. */
+  private coordinator(cwd: string, project: ProjectProfile | undefined): boolean {
+    return !!project || (!!this.agent && cwd === this.agent.cwd);
   }
 
   async moveHere(sessionId: string): Promise<boolean> {
@@ -446,11 +502,12 @@ export class CodexEngine implements Engine {
     const models = await this.loadModels(rpc);
     let resumed: ThreadResumeResponse;
     try {
-      resumed = await rpc.request<ThreadResumeResponse>('thread/resume', { threadId: sessionId, excludeTurns: true, ...codexAgentOptions(this.agent, run.state.cwd, false, run.project) });
+      resumed = await rpc.request<ThreadResumeResponse>('thread/resume', { threadId: sessionId, excludeTurns: true, ...codexAgentOptions(this.agent, run.state.cwd, false, run.project), ...(this.strictThread(run) ?? {}) });
     } catch (err) {
       if (isWriterError(err)) return false;
       throw err;
     }
+    run.strictReady = run.state.safety === 'strict';
     this.stopPoll(run);
     this.claim(run, rpc);
     // History from the server that now holds it, replacing the read-only copy.
@@ -477,7 +534,7 @@ export class CodexEngine implements Engine {
       ...run.state, owner: 'here', banner: this.banner, items: page, hasOlder: run.older.length > 0 || run.more,
       turn: 'idle', models,
       model: run.modelChosen ? run.state.model : this.pickModel(resumed.model, models),
-      mode: run.modePicked ? run.state.mode : modeOf(resumed.sandbox),
+      mode: run.modePicked || run.state.safety === 'strict' ? run.state.mode : modeOf(resumed.sandbox),
     };
     this.apply(run, { op: 'reset', state });
     return true;
@@ -498,11 +555,18 @@ export class CodexEngine implements Engine {
     const config = await this.ownConfig(rpc, req.cwd);
     const own = config.mode;
     const model = req.model ?? this.pickModel(config.model, models);
-    const mode = (req.mode ?? own) as ModeId;
-    // The owner's own Codex settings apply unless another preset was picked for this chat.
-    const preset = mode === own ? {} : { approvalPolicy: PRESETS[mode].approvalPolicy, sandbox: PRESETS[mode].sandbox };
+    // Auto is the owner's Codex config as written; a level picked for this chat binds over it.
+    const safety = this.coordinator(req.cwd, options.project) ? undefined : req.safety ?? levelOfMode('codex', req.mode, own);
+    const mode = (safety === undefined ? req.mode ?? own : modeFor('codex', safety, req.mode ?? (safety === 'auto' ? own : null), own) ?? own) as ModeId;
+    const strict = safety === 'strict' ? codexStrictStart(this.home, mode === 'read-only') : null;
+    // The owner's own Codex settings apply unless another preset was picked for this chat; Turbo
+    // always sends its own, so it never depends on what the config's approval policy is.
+    const preset = strict ?? (mode === own && safety !== 'turbo' ? {} : { approvalPolicy: PRESETS[mode].approvalPolicy, sandbox: PRESETS[mode].sandbox });
     const started = await rpc.request<ThreadStartResponse>('thread/start', { cwd: req.cwd, model, ...preset, ...codexAgentOptions(this.agent, req.cwd, true, options.project) });
-    const run = this.track(started.thread, rpc, { owner: 'here', cwd: started.cwd, models, model, mode: mode === own ? modeOf(started.sandbox) : mode });
+    const run = this.track(started.thread, rpc, { owner: 'here', cwd: started.cwd, models, model, mode: mode === own && !strict ? modeOf(started.sandbox) : mode, safety });
+    run.strictReady = strict !== null;
+    // A level the owner picked binds every later turn too, also after a resume.
+    if (safety !== undefined && safety !== 'auto') run.modePicked = true;
     run.project = options.project;
     if (options.title) await this.rename(run.id, options.title);
     run.more = false;
@@ -530,7 +594,8 @@ export class CodexEngine implements Engine {
     try {
       const { config } = await rpc.request<ConfigReadResponse>('config/read', { cwd });
       const effort = (config as { model_reasoning_effort?: unknown }).model_reasoning_effort;
-      return { mode: configMode(config), model: typeof config.model === 'string' ? config.model : null, effort: typeof effort === 'string' ? effort : null };
+      this.own = configMode(config);
+      return { mode: this.own, model: typeof config.model === 'string' ? config.model : null, effort: typeof effort === 'string' ? effort : null };
     } catch {
       return { mode: 'auto', model: null, effort: null };
     }
@@ -713,14 +778,15 @@ export class CodexEngine implements Engine {
     }
   }
 
-  private track(thread: Thread, rpc: RpcClient | null, s: { owner: Owner; cwd: string; models: ModelOption[]; model: string | null; mode: ModeId }): ThreadRun {
+  private track(thread: Thread, rpc: RpcClient | null, s: { owner: Owner; cwd: string; models: ModelOption[]; model: string | null; mode: ModeId; safety?: SafetyLevel }): ThreadRun {
     const run: ThreadRun = {
       project: this.agent?.projectFor?.(thread.id), id: thread.id, emit: null, rpc: null, turnId: null, lastTurnId: null, pending: new Map(),
       older: [], cursor: null, more: rpc !== null, reads: 'turns', lastUpdatedAt: null, lastStatus: null,
-      modeChanged: false, modePicked: false, modelChosen: false, poll: null, seen: new Map(),
+      modeChanged: false, modePicked: false, strictReady: false, modelChosen: false, poll: null, seen: new Map(),
       state: {
         sessionId: thread.id, provider: 'codex', owner: s.owner, title: thread.name || thread.preview || '', cwd: s.cwd,
         items: [], hasOlder: false, turn: 'idle', model: s.model, models: s.models, mode: s.mode, modes: MODES,
+        ...(s.safety !== undefined ? { safety: s.safety, ownMode: this.own } : {}),
         banner: this.banner,
       },
     };
@@ -744,7 +810,7 @@ export class CodexEngine implements Engine {
     const models = await this.loadModels(rpc);
     let resumed: ThreadResumeResponse;
     try {
-      resumed = await rpc.request<ThreadResumeResponse>('thread/resume', { threadId: run.id, excludeTurns: true, ...codexAgentOptions(this.agent, run.state.cwd, false, run.project) });
+      resumed = await rpc.request<ThreadResumeResponse>('thread/resume', { threadId: run.id, excludeTurns: true, ...codexAgentOptions(this.agent, run.state.cwd, false, run.project), ...(this.strictThread(run) ?? {}) });
     } catch (err) {
       if (!isWriterError(err)) throw err;
       this.apply(run, { op: 'meta', patch: { owner: 'elsewhere', turn: 'idle', banner: this.banner } });
@@ -758,7 +824,8 @@ export class CodexEngine implements Engine {
       owner: 'here', banner: this.banner, models,
       model: run.modelChosen ? run.state.model : this.pickModel(resumed.model, models),
     };
-    if (!run.modeChanged && resumed?.sandbox) patch.mode = modeOf(resumed.sandbox);
+    run.strictReady = run.state.safety === 'strict';
+    if (!run.modeChanged && run.state.safety !== 'strict' && resumed?.sandbox) patch.mode = modeOf(resumed.sandbox);
     this.apply(run, { op: 'meta', patch });
     return true;
   }
@@ -874,7 +941,19 @@ export class CodexEngine implements Engine {
       lazy resume does not replace it with the thread's own sandbox. */
   private async openReadOnly(sessionId: string, rpc: RpcClient, models: ModelOption[], owner: 'elsewhere' | 'nobody'): Promise<ThreadRun> {
     const { thread } = await rpc.request<ThreadReadResponse>('thread/read', { threadId: sessionId, includeTurns: false });
-    const run = this.track(thread, null, { owner, cwd: thread.cwd, models, model: this.pickModel(thread.model, models), mode: 'auto' });
+    // The level saved for the thread, else Auto; main's restore of a saved mode moves it (a saved
+    // Full access from before levels reads as Turbo, unless it is just the owner's Codex config).
+    const project = this.agent?.projectFor?.(sessionId);
+    const saved = this.safetyOf(sessionId);
+    if (this.own === null) await this.ownConfig(rpc, thread.cwd);
+    const safety = saved === undefined || this.coordinator(thread.cwd, project) ? undefined : saved ?? 'auto';
+    const run = this.track(thread, null, { owner, cwd: thread.cwd, models, model: this.pickModel(thread.model, models), mode: 'auto', safety });
+    // A level that was picked binds: its preset goes out with the first turn, over the thread's own.
+    if (safety === 'strict' || safety === 'turbo') {
+      run.state = { ...run.state, mode: (modeFor('codex', safety, null) ?? 'auto') as ModeId };
+      run.modePicked = true;
+      run.modeChanged = true;
+    }
     // Auto stands in until the resume says the thread's own sandbox, which then shows and runs
     // (Full access stays Full access). A pick, or main's restore of a saved one, binds instead.
     run.lastUpdatedAt = thread.updatedAt;
