@@ -143,7 +143,10 @@ test('the sidebar holds board status while the canvas keeps its full height', as
     const drag = page.locator('.board-window-drag');
     const nav = page.locator('.board-navigation');
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(rail.getByRole('button', { name: 'Toggle Sessions sidebar' })).toBeVisible();
+    const openBox = (await toggle.boundingBox())!;
+    expect(openBox.x).toBe(88);
+    expect(openBox.y + openBox.height / 2).toBe(22);
+    await expect(toggle).toHaveCSS('app-region', 'no-drag');
     await expect(counts).toBeInViewport({ ratio: 1 });
     const clear = 'rgba(0, 0, 0, 0)';
     await expect(toggle).not.toHaveCSS('background-color', clear);
@@ -160,11 +163,8 @@ test('the sidebar holds board status while the canvas keeps its full height', as
     await expect(toggle).toHaveCSS('background-color', clear);
     await expect(counts).toBeHidden();
     expect((await page.locator('.workspace').boundingBox())!.y).toBe(0);
-    expect((await drag.boundingBox())!.width).toBe(88);
-    const railBox = (await rail.boundingBox())!;
-    const box = (await toggle.boundingBox())!;
-    expect(box.x + box.width / 2).toBe(railBox.x + railBox.width / 2);
-    expect(box.y - railBox.y).toBeLessThanOrEqual(8);
+    expect(await toggle.boundingBox()).toEqual(openBox);
+    expect((await drag.boundingBox())!.width).toBeGreaterThan(openBox.x + openBox.width);
     for (const name of ['Search zones, sessions…', 'New session']) {
       const button = nav.getByRole('button', { name, exact: true });
       const box = (await button.boundingBox())!;
@@ -174,7 +174,7 @@ test('the sidebar holds board status while the canvas keeps its full height', as
     }
     await expect(nav.locator('.new-session')).toHaveCSS('box-shadow', 'none');
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(1.5));
-    await expect.poll(async () => (await drag.boundingBox())!.width * 1.5).toBeCloseTo(88, 1);
+    await expect.poll(async () => (await toggle.boundingBox())!.x * 1.5).toBeCloseTo(88, 1);
     await expect(rail.locator('button.avatar')).toBeInViewport({ ratio: 1 });
     await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getWindowButtonPosition()?.y)).toBe(27);
     await page.mouse.move(815, 360);
@@ -212,7 +212,7 @@ test('the sidebar curves into the canvas and covers the Mac controls at each zoo
         const points = await nav.evaluate((pane, zoom) => {
           const edge = pane.getBoundingClientRect().right;
           const onPane = (x: number, y: number) => pane.contains(document.elementFromPoint(x, y));
-          const tab = Math.max(88 / zoom, 52 + 2 * 12);
+          const tab = 88 / zoom + 30 + 12;
           return [
             onPane(80 / zoom, 22 + 7 / zoom), // Space around the native button group.
             onPane(tab - 1, 2),               // The tab meets the window top squarely.
@@ -235,7 +235,7 @@ test('the sidebar curves into the canvas and covers the Mac controls at each zoo
             const pixels = image.toBitmap();
             const shade = (x: number, y: number) => pixels[4 * (Math.floor(y * scale) * width + Math.floor(x * scale))];
             const tab = shade(80, 22);
-            return [shade(20, 30), shade(87, 2), shade(87, 42), shade(54, 46), shade(60, 52)].map(pixel => pixel === tab);
+            return [shade(20, 30), shade(129, 2), shade(129, 42), shade(54, 46), shade(60, 52)].map(pixel => pixel === tab);
           }, shot.toString('base64'));
           expect(painted).toEqual([true, true, expanded, true, expanded]);
         }
