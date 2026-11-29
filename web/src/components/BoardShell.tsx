@@ -6,8 +6,6 @@ import type { ZoneLayout } from '../../../shared/types.ts';
 import { SubscriptionRings } from '../profile/SubscriptionRings.tsx';
 import { CardIcon } from './CardIcon.tsx';
 import { Avatar } from '../profile/ProfilePage.tsx';
-import { IdleGlobe } from '../agent/IdleGlobe.tsx';
-import { NeedsChip } from './NeedsYou.tsx';
 import type { SessionView } from '../../../shared/types.ts';
 import { JumpBox, type SearchHits, type ZoneGroup } from './JumpBox.tsx';
 import type { BoardItem } from '../../../shared/boardItems.ts';
@@ -33,11 +31,9 @@ export interface BoardShellProps {
   onCentreItem?(id: string): void;
   /** False while a chat covers the canvas. */
   active?: boolean;
-  /** Every session, null until the reader answers: the counts and the "need you" chip read them. */
+  /** Every session, null until the reader answers: the session summary reads them. */
   sessions: readonly SessionView[] | null;
   connected: boolean;
-  /** Opens a waiting session's chat from the chip's list; focus returns to `trigger` on close. */
-  onOpenWaiting(id: string, trigger: HTMLElement, keyboard: boolean): void;
   /** Zones on the canvas with their cards in canvas order, for the search box. */
   groups: ZoneGroup[];
   onJump(id: string, trigger: HTMLElement, keyboard: boolean): void;
@@ -75,18 +71,6 @@ export interface BoardShellProps {
   onInstallNow?(): void;
   /** While the update waits: stop it, installing nothing. */
   onCancel?(): void;
-}
-
-/** The app's mark: the canvas agent's planet, ringed (agent/IdleGlobe.tsx), always in the plain
-    ink (what waits is the need-you chip's to say, beside it) and turning faster while sessions
-    work. The name lives in its label, not beside it. */
-function Planet({ working }: { working: boolean }) {
-  const kind = working ? 'working' : 'idle';
-  return (
-    <span className="brand" role="img" aria-label="Agent canvas" title="Agent canvas" data-state={kind} data-testid="brand-planet">
-      <span className="brand-planet"><IdleGlobe kind={kind} crisp /></span>
-    </span>
-  );
 }
 
 /**
@@ -275,14 +259,15 @@ export function BoardShell(props: BoardShellProps) {
   const { sessions, connected } = props;
   const total = sessions?.length ?? null;
   const working = sessions?.filter((s) => s.state === 'working').length ?? 0;
-  // In compact layouts the sidebar opens over the canvas. Auto leaves it tucked away there.
+  // Auto follows the responsive navigation width. Explicit toggles take effect immediately.
   const [sidebar, setSidebar] = useState<'auto' | 'open' | 'closed'>('auto');
-  const sidebarRef = useRef<HTMLElement>(null);
-  const [sessionsVisible, setSessionsVisible] = useState(true);
+  const navigation = useRef<HTMLDivElement>(null);
+  const [autoVisible, setAutoVisible] = useState(true);
+  const sessionsVisible = sidebar === 'auto' ? autoVisible : sidebar === 'open';
   useLayoutEffect(() => {
-    const pane = sidebarRef.current;
+    const pane = navigation.current;
     if (!pane || typeof ResizeObserver === 'undefined') return;
-    const sync = () => setSessionsVisible(pane.offsetWidth > 0);
+    const sync = () => setAutoVisible(getComputedStyle(pane).getPropertyValue('--sessions-open').trim() === '1');
     sync();
     const observer = new ResizeObserver(sync);
     observer.observe(pane);
@@ -290,12 +275,11 @@ export function BoardShell(props: BoardShellProps) {
   }, []);
   return (
     <div className="board-shell" data-sidebar={sidebar}>
-      <div className="board-navigation" data-sessions-visible={sessionsVisible}>
+      <div ref={navigation} className="board-navigation" data-sessions-visible={sessionsVisible}>
         <div className="board-window-drag" aria-hidden="true" />
         <nav className="navrail" aria-label="Canvas navigation">
-          <Planet working={working > 0} />
           <button className="sidebar-toggle" type="button" aria-label="Toggle Sessions sidebar" title="Toggle Sessions sidebar"
-            aria-controls="board-sessions" aria-expanded={sessionsVisible} onClick={() => setSidebar(sidebarRef.current?.offsetWidth ? 'closed' : 'open')}>
+            aria-controls="board-sessions" aria-expanded={sessionsVisible} onClick={() => setSidebar(sessionsVisible ? 'closed' : 'open')}>
             <CardIcon name="sidebar" />
           </button>
           <button className="board-home" type="button" aria-label="Board" title="Board" onClick={props.onBoard}><CardIcon name="board" /></button>
@@ -329,38 +313,39 @@ export function BoardShell(props: BoardShellProps) {
             <Avatar accounts={props.accounts} onOpen={props.onProfile} />
           </div>
         </nav>
-        <aside id="board-sessions" className="board-sessions" ref={sidebarRef} aria-label="Session sidebar">
-          <header className="sessions-summary">
-            <h2>Sessions</h2>
-            {total !== null && (
-              <div className="counts">
-                <span>{total} {total === 1 ? 'session' : 'sessions'}</span>
-                <span className="sep">·</span>
-                <button className="working-count" type="button" popoverTarget="running-sessions" disabled={!working} aria-label={`Show ${working} running sessions`}>{working} working</button>
-                <aside id="running-sessions" popover="auto" className="running-sessions" aria-label="Running sessions">
-                  <h2>Running sessions</h2>
-                  {props.groups.flatMap(g => g.cards).filter(s => s.state === 'working').map(s =>
-                    <button type="button" key={s.id} onClick={e => { props.onJump(s.id, e.currentTarget, e.detail === 0); e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover(); }}>
-                      <strong>{titleOf(s)}</strong><span>{s.recentSteps?.findLast(t => t.status === 'running')?.label || s.activity || s.folder}</span>
-                    </button>)}
-                  {!working && <p>No running sessions</p>}
-                </aside>
-              </div>
-            )}
-            {sessions && connected && <NeedsChip sessions={sessions} now={props.now ?? Date.now()} onOpen={props.onOpenWaiting} />}
-            {props.limit && (
-              // Opens the session it holds, the soonest to reset first.
-              <button type="button" className="limit-note" data-testid="limit-note" onClick={e => props.onJump(props.limit!.firstId, e.currentTarget, e.detail === 0)}
-                title={`${props.limit.count === 1 ? 'A session is' : `${props.limit.count} sessions are`} waiting for a usage limit to reset`}>
-                <i aria-hidden="true">!</i>{activeLimitLabel(props.limit, props.now ?? Date.now())}
-              </button>
-            )}
-            {!connected && <span className="conn" role="status"><i />Reconnecting…</span>}
-          </header>
-          {props.sidebar}
-          <UpdateButton update={props.update} onUpdate={props.onUpdate} onInstallNow={props.onInstallNow} onCancel={props.onCancel}
-            sessions={props.groups.flatMap(g => g.cards)} onOpen={props.onJump} now={props.now} />
-        </aside>
+        <div className="sessions-viewport">
+          <aside id="board-sessions" className="board-sessions" inert={!sessionsVisible} aria-hidden={!sessionsVisible || undefined} aria-label="Session sidebar">
+            <header className="sessions-summary">
+              <h2>Sessions</h2>
+              {total !== null && (
+                <div className="counts">
+                  <span>{total} {total === 1 ? 'session' : 'sessions'}</span>
+                  <span className="sep">·</span>
+                  <button className="working-count" type="button" popoverTarget="running-sessions" disabled={!working} aria-label={`Show ${working} running sessions`}>{working} working</button>
+                  <aside id="running-sessions" popover="auto" className="running-sessions" aria-label="Running sessions">
+                    <h2>Running sessions</h2>
+                    {props.groups.flatMap(g => g.cards).filter(s => s.state === 'working').map(s =>
+                      <button type="button" key={s.id} onClick={e => { props.onJump(s.id, e.currentTarget, e.detail === 0); e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover(); }}>
+                        <strong>{titleOf(s)}</strong><span>{s.recentSteps?.findLast(t => t.status === 'running')?.label || s.activity || s.folder}</span>
+                      </button>)}
+                    {!working && <p>No running sessions</p>}
+                  </aside>
+                </div>
+              )}
+              {props.limit && (
+                // Opens the session it holds, the soonest to reset first.
+                <button type="button" className="limit-note" data-testid="limit-note" onClick={e => props.onJump(props.limit!.firstId, e.currentTarget, e.detail === 0)}
+                  title={`${props.limit.count === 1 ? 'A session is' : `${props.limit.count} sessions are`} waiting for a usage limit to reset`}>
+                  <i aria-hidden="true">!</i>{activeLimitLabel(props.limit, props.now ?? Date.now())}
+                </button>
+              )}
+              {!connected && <span className="conn" role="status"><i />Reconnecting…</span>}
+            </header>
+            {props.sidebar}
+            <UpdateButton update={props.update} onUpdate={props.onUpdate} onInstallNow={props.onInstallNow} onCancel={props.onCancel}
+              sessions={props.groups.flatMap(g => g.cards)} onOpen={props.onJump} now={props.now} />
+          </aside>
+        </div>
       </div>
       {props.children}
       <div className="board-view-tools" aria-label="Canvas view">

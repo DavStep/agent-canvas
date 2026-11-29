@@ -4,6 +4,7 @@
 // to. A screenshot a tool returned inline counts as it is. A local preview address counts when the
 // answer gives it as running now. Plans ("I'll save the screenshots to /tmp/after"), the word
 // "screenshots" and paths to older files are not something to look at. Read by shared/attention.ts.
+import { hash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -73,12 +74,15 @@ const cache = new Map<string, { at: number; items: LookItem[] }>();
 const CACHE_MS = 30_000;
 
 export async function findLook(clues: LookClues, opts: { home?: string; stat?: Stat; list?: List; now?: number } = {}): Promise<LookItem[]> {
-  const key = JSON.stringify(clues);
+  // Retain a digest per turn. The answer in these clues can be hundreds of KB.
+  const key = opts.stat || opts.list || opts.home !== undefined ? null : hash('sha256', JSON.stringify(clues), 'base64');
   const now = opts.now ?? Date.now();
-  const hit = opts.stat ? undefined : cache.get(key);
+  const hit = key === null ? undefined : cache.get(key);
   if (hit && now - hit.at < CACHE_MS) return hit.items;
-  const items = await look(clues, opts.home ?? os.homedir(), opts.stat ?? realStat, opts.list ?? realList);
-  if (!opts.stat) {
+  const matches = await look(clues, opts.home ?? os.homedir(), opts.stat ?? realStat, opts.list ?? realList);
+  // Regex matches and normalized paths can be V8 slices of the entire answer.
+  const items = matches.length ? structuredClone(matches) : matches;
+  if (key !== null) {
     cache.set(key, { at: now, items });
     if (cache.size > 200) cache.delete(cache.keys().next().value!);
   }

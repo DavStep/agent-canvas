@@ -1,3 +1,4 @@
+import { internalSessionOptions } from './engines/claude/internalSession.ts';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
@@ -56,6 +57,24 @@ function makeStore(home: string, opts: Partial<Pick<StoreOptions, 'codexHome' | 
 }
 
 describe('Store', () => {
+  it('keeps account checks off the board while discovering genuine chats in the same home folder', async () => {
+    const home = await claudeHome();
+    const { store } = makeStore(home);
+    const helper = internalSessionOptions();
+    const cwd = '/Users/owner';
+    await writeSession(home, 1, 1, 'busy', { cwd, sessionId: helper.sessionId });
+    await store.poll();
+    expect(store.snapshot()).toMatchObject({ sessions: [], layout: { zones: [] } });
+
+    await writeSession(home, 2, 2, 'idle', { cwd });
+    await store.poll();
+    expect(store.snapshot().sessions.map(session => session.id)).toEqual([sid(2)]);
+    expect(store.snapshot().layout.zones.map(zone => zone.id)).toEqual(['folder:owner']);
+    await fs.unlink(path.join(home, 'sessions', '1.json'));
+    await store.poll();
+    expect(store.snapshot().sessions.map(session => session.id)).toEqual([sid(2)]);
+  });
+
   it('yields no sessions for an empty sessions folder', async () => {
     const { store } = makeStore(await claudeHome());
     await store.poll();

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { answerClues, commandFiles, findLook, type LookClues } from './look.ts';
 
@@ -16,6 +17,25 @@ function disk(entries: Record<string, { dir?: true; mtime?: number }>) {
 const clues = (patch: Partial<LookClues>): LookClues => ({ start: T0, end: T1, files: [], inline: 0, answer: '', ...patch });
 
 describe('look: what a finished turn made to look at', () => {
+  it('cached previews release the long answers that supplied their URLs', () => {
+    // Isolate the heap measurement from Vitest and keep all 160 entries inside the cache.
+    const script = `
+      import { findLook } from ${JSON.stringify(new URL('./look.ts', import.meta.url).href)};
+      global.gc();
+      const start = process.memoryUsage().heapUsed;
+      for (let i = 0; i < 160; i++) {
+        const url = 'http://localhost:4000/' + i;
+        const items = await findLook({ start: i, end: i + 1, files: [], inline: 0, answer: 'p'.repeat(350000) + '\\nPreview ' + url });
+        if (items[0]?.url !== url) throw new Error('missing preview');
+      }
+      global.gc();
+      console.log(process.memoryUsage().heapUsed - start);
+    `;
+    const bytes = Number(execFileSync(process.execPath, ['--expose-gc', '--import', 'tsx', '--input-type=module', '-e', script], { encoding: 'utf8' }));
+    // Keeping the source strings retains more than 50 MiB. Allow room for Node and its JIT.
+    expect(bytes).toBeLessThan(12 * 1024 * 1024);
+  });
+
   it('plans are not things to look at: future-tense sentences give no paths or previews', () => {
     const { paths, previews } = answerClues([
       'I started the install; the app will quit and reopen.',

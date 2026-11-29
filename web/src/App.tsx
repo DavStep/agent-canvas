@@ -9,15 +9,13 @@ import { PlannedChat } from './links/PlannedChat.tsx';
 import type { SearchHits } from './components/JumpBox.tsx';
 import type { ImageRef } from '../../shared/chat.ts';
 import { AGENT_ID, AGENT_PANEL, afterClose, afterStart, agentChatId, isAgentShortcut, newConversation, orbState, projectDraftId } from './agent/agent.ts';
-import { LOG_CHAT_EXIT_MS, useLogFlight, type LogRoute } from './components/logFlight.ts';
 import { Rail } from './chat/Rail.tsx';
 import { ActivityLogMenu } from './components/ActivityLogMenu.tsx';
 import { AgentStart } from './agent/AgentStart.tsx';
-import { useAgentInfo } from './agent/useAgentInfo.ts';
+import { FLIGHT_MS } from './agent/morph.ts';
 import { useOrbFlight } from './agent/useOrbFlight.ts';
+import { useAgentInfo } from './agent/useAgentInfo.ts';
 import { agentBridge, chatBridge, newSessionBridge, layoutOp, markSeen, updateApp, useAppUpdate, useSnapshot } from './bridge.ts';
-import { Creature } from './creature/Creature.tsx';
-import { creatureOf } from './creature/generate.ts';
 import { isDone, titleOf } from './briefing.ts';
 import { layoutWithPending, reconcilePending, type PendingOp } from './canvas/drag.ts';
 import { GRID } from './canvas/snap.ts';
@@ -50,7 +48,7 @@ import { PermissionsSheet } from './onboarding/PermissionsSheet.tsx';
 import { ProfilePage } from './profile/ProfilePage.tsx';
 import { useAccounts } from './profile/useAccounts.ts';
 import { sortCards } from './order.ts';
-import { Lingering, PANEL_ENTER_MS, PANEL_EXIT_MS, useArriving, useLingering } from './useLingering.ts';
+import { CHAT_EXIT_MS, Lingering, PANEL_ENTER_MS, PANEL_EXIT_MS, useArriving, useLingering } from './useLingering.ts';
 import { useOpenThreads } from './threads/useOpenThreads.tsx';
 import { activeLimit } from '../../shared/interruption.ts';
 import { CallAgentButton, CallKeeper } from './voice/AppCall.tsx';
@@ -153,9 +151,7 @@ export function App() {
   const now = useNow(snapshot?.generatedAt);
   const [selectedId, setSelectedId] = useState<string | null>(() => idFromHash(window.location.hash));
   const { layout, send } = useLayoutOps(snapshot?.layout ?? null);
-  const [logRoute, setLogRoute] = useState<LogRoute | null>(null);
-  const clearLogRoute = useCallback(() => setLogRoute(null), []);
-  const [opener, setOpener] = useState<{ id: string; trigger: HTMLElement; keyboard: boolean } | null>(null);
+  const [opener, setOpener] = useState<{ id: string; trigger: HTMLElement; keyboard: boolean; restore?: () => void } | null>(null);
   const workspace = useRef<HTMLElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLDivElement>(null);
@@ -279,10 +275,13 @@ export function App() {
   const threads = snapshot?.openThreads;
   const keptZones = useMemo(() => {
     const ids = new Set([...savedZones, ...board.zoneIds, ...notes.zoneIds]);
+    for (const run of snapshot?.runs ?? []) {
+      if (run.board) { ids.add(run.board.zoneId); ids.add(`folder:${run.folder}`); }
+    }
     const folders = new Set(threads?.map((t) => t.folder));
     for (const zone of layout?.zones ?? []) if (zone.folder !== null && folders.has(zone.folder)) ids.add(zone.id);
     return ids;
-  }, [savedZones, board.zoneIds, notes.zoneIds, layout?.zones, threads]);
+  }, [savedZones, board.zoneIds, notes.zoneIds, layout?.zones, threads, snapshot?.runs]);
   const groups = useMemo(() => boardSessions && layout ? zonesWithCards(boardSessions, layout, keptZones) : [], [boardSessions, layout, keptZones]);
   const links = useMemo(() => linesOf(snapshot?.runs), [snapshot?.runs]);
   const keep = useMemo(() => {
@@ -447,21 +446,21 @@ export function App() {
   // However the chat closed (Esc, ×, Back, its session gone), the next one opens as the panel.
   useEffect(() => { if (!chatOpen) setMode('panel'); }, [chatOpen]);
   // The panel's entrance plays when the panel opens (or comes back from full screen), not when
-  // one chat takes another's place in it. The agent's panel arrives as its orb instead.
+  // one chat takes another's place in it.
   const panelArriving = useArriving(chatOpen && !full, PANEL_ENTER_MS);
-  const panelSession = agentOpen ? agentId ?? AGENT_ID : selectedId;
-  const logChat = logRoute !== null && (logRoute.id === panelSession || !chatOpen);
-  const morph = useOrbFlight(agentOpen, chatOpen, logChat);
-  useLogFlight(logRoute, chatOpen ? panelSession : null, full, clearLogRoute);
+  const morph = useOrbFlight(agentOpen, chatOpen, Boolean(opener?.restore));
+  const morphBox = morph && { '--morph-x': `${morph.box.x}px`, '--morph-y': `${morph.box.y}px`,
+    '--morph-w': `${morph.box.width}px`, '--morph-h': `${morph.box.height}px` };
   useLayoutEffect(() => {
     if (chatOpen || !opener) return;
-    if (logChat) { setOpener(null); return; }
+    if (opener.restore) { opener.restore(); setOpener(null); return; }
     // A finished reply leaves the queue as its chat closes. Its canvas card is still a return target.
-    const target = opener.trigger.isConnected && clearing.current !== opener.id ? opener.trigger
+    const target = opener.trigger.isConnected && opener.trigger.checkVisibility?.() !== false &&
+      !opener.trigger.closest('dialog:not([open]), [popover]:not(:popover-open), [inert]') && clearing.current !== opener.id ? opener.trigger
       : workspace.current?.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(opener.id)}"]`);
     (target ?? document.querySelector<HTMLElement>('button.jump'))?.focus({ preventScroll: true });
     setOpener(null);
-  }, [chatOpen, opener, logChat]);
+  }, [chatOpen, opener]);
   // Closing is a history step back to the canvas, as opening is one; panel ↔ full screen never is.
   const closeChat = useCallback(() => { go(null); setMode('panel'); }, [go]);
   // Open threads: notes beside the chats that left a question open, dragged into a chat or onto a zone.
@@ -518,7 +517,7 @@ export function App() {
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
-      if (e.key === 'Escape' && document.querySelector('[popover]:popover-open:not(.log-flight)')) return;
+      if (e.key === 'Escape' && document.querySelector('[popover]:popover-open')) return;
       if (explorerId !== null && !chatOpen && e.key === 'Escape') {
         e.preventDefault();
         closeExplorer();
@@ -584,26 +583,10 @@ export function App() {
   }, [modalOpen, chatOpen, closeChat]);
 
   const selectFromCanvas = useCallback((id: string, trigger: HTMLElement, keyboard: boolean) => {
-    const session = sessions?.find(s => s.id === id);
-    if (session) {
-      const icon = trigger.querySelector<HTMLElement>('.cr') ?? trigger;
-      const mark = projectIds.has(id) ? { provider: 'orchestrator' as const } : creatureOf(session);
-      setLogRoute({ id, icon, box: icon.getBoundingClientRect(),
-        mark: <Creature {...mark} size={20} state={isDone(session) ? 'done' : session.state} />,
-        restore() {
-          const card = workspace.current?.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(id)}"]`);
-          const visible = trigger.isConnected && trigger.getClientRects().length &&
-            !trigger.closest('dialog:not([open]), [popover]:not(:popover-open), [inert]');
-          const origin = visible && clearing.current !== id ? trigger : card;
-          const focus = origin ?? document.querySelector<HTMLElement>('button.jump');
-          focus?.focus({ preventScroll: true });
-          return focus?.querySelector<HTMLElement>('.cr') ?? focus;
-        },
-      });
-    }
+    if (trigger.dataset.archivedSession === id) setStartedId(id);
     setOpener({ id, trigger, keyboard });
     go(id);
-  }, [go, projectIds, sessions]);
+  }, [go]);
   /** A new session in a zone's folder (its "+", or the rail filtered to it), or in the latest folder. */
   // The project explorer: one zone's folder at a time; its Files button again, Esc or × closes it.
   const explorerZone = explorerId !== null ? zones.find((z) => z.id === explorerId) : undefined;
@@ -657,7 +640,6 @@ export function App() {
     onAgentStarted: (id) => setAgentPanel(afterStart(id)),
   };
   const appClass = `app${connected ? '' : ' is-stale'}${chatOpen ? ' has-panel' : ''}${full ? ' is-under' : ''}${panelArriving ? ' is-panel-opening' : ''}${previewArriving ? ' is-preview-opening' : ''}${explorerArriving ? ' is-explorer-opening' : ''}`;
-  const morphBox = morph && { '--morph-x': `${morph.box.x}px`, '--morph-y': `${morph.box.y}px`, '--morph-w': `${morph.box.width}px`, '--morph-h': `${morph.box.height}px` };
   // The canvas agent's hands on the screen (web/src/agui, docs/agui.md).
   const uiControls: UiControls = {
     selectedId, agentOpen, mode, panelWidth, explorerId, previewId, settingsOpen: profileOpen,
@@ -686,17 +668,12 @@ export function App() {
     sessions={sessions}
     agent={agent}
     projectIds={projectIds}
-    onOpen={(id, trigger, keyboard, source) => {
+    onOpen={(id, trigger, keyboard, restore) => {
       const target = id === agent?.id ? AGENT_ID : id;
-      // Reserve the overlay before React lays out the chat. The canvas only
-      // changes width when the portrait lands, including on a slower first mount.
-      if (!chatOpen) trigger.closest('.app')?.setAttribute('data-log-flying', '');
-      setLogRoute({ ...source, id,
-        revealCard: target === AGENT_ID ? undefined : () => setRequest({ kind: 'card', id, focus: false }),
-      });
+      if (target !== AGENT_ID) setRequest({ kind: 'card', id, focus: false });
       if (target === AGENT_ID) setAgentPanel(AGENT_PANEL);
       setMode('panel');
-      setOpener({ id: target, trigger, keyboard });
+      setOpener({ id: target, trigger, keyboard, restore });
       go(target);
     }}
   />;
@@ -705,7 +682,7 @@ export function App() {
     <WidgetDataProvider value={widgetData}>
     <CallKeeper panelOpen={agentOpen} openPanel={openThreadAgent} />
     <div className={appClass} data-note-appearance={noteAppearance} data-glass-zones={glassZones || undefined}
-      data-log-chat={logChat || undefined} data-morph={morph?.phase} style={{ '--panel-w': panelWidthCss(panelWidth), ...morphBox } as CSSProperties}>
+      data-morph={morph?.phase} style={{ '--panel-w': panelWidthCss(panelWidth), ...morphBox } as CSSProperties}>
       <div className="app-under" inert={full} aria-hidden={full || undefined}>
         <BoardShell
           activityLog={activityLog}
@@ -718,8 +695,6 @@ export function App() {
           active={!full}
           sessions={sessions}
           connected={connected}
-          // Opening one is the canvas agent's open_session: the chat, and the view travelling to its card.
-          onOpenWaiting={(id, trigger, keyboard) => { selectFromCanvas(id, trigger, keyboard); setRequest({ kind: 'card', id, focus: false }); }}
           groups={groups}
           onJump={openBoardChat}
           onSearchHits={setSearchHits}
@@ -812,8 +787,10 @@ export function App() {
                 dropZone={board.dropZone}
               />
             )}
-            <CallAgentButton orb={orbState(agent, connected)} open={agentOpen} onToggle={toggleAgent}
-              socket={agentOpen || morph?.phase === 'open' || morph?.phase === 'close' || morph?.phase === 'back'} />
+            <div className="agent-travel">
+              <CallAgentButton orb={orbState(agent, connected)} open={agentOpen} onToggle={toggleAgent}
+                socket={agentOpen || morph?.phase === 'close' || morph?.phase === 'back'} />
+            </div>
             {board.overlay}
             {notes.overlay}
             <BoardMenu workspace={workspace} enabled={!full && !modalOpen} onNewNote={notes.createAt} onNewZone={newZoneAt} onNewSession={() => startIn(null)} />
@@ -834,7 +811,7 @@ export function App() {
         </BoardShell>
       </div>
       {/* One panel at a time; the one that closes stays for its exit (docs/motion.md). */}
-      <Lingering ms={logChat ? LOG_CHAT_EXIT_MS + 50 : PANEL_EXIT_MS}>
+      <Lingering ms={morph ? FLIGHT_MS.open : CHAT_EXIT_MS}>
       {openPlan && <PlannedChat run={openPlan} onClose={closeChat} width={panelWidth} onResize={resizePanel} />}
       {draftZone && draftCwd && (
         <AgentStart key={draftCwd} project={draftZone} info={agentInfo}
@@ -857,7 +834,6 @@ export function App() {
       {agentId !== null && snapshot && sessions && layout && (
         <ChatScreen
           sessionId={agentId}
-          logMark={logChat ? logRoute?.mark : null}
           fill={openThreads.fill?.sessionId === agentId ? openThreads.fill : null}
           agent={{ session: agent, info: agentInfo, threads: snapshot.agentThreads ?? NO_THREADS, onPickThread: (id) => setAgentPanel(afterStart(id)), onNewConversation: () => setAgentPanel(newConversation()) }}
           mode="panel"
@@ -868,7 +844,7 @@ export function App() {
           layout={layout}
           banners={snapshot.banners}
           now={now}
-          onOpen={go}
+          onOpen={selectFromCanvas}
           onBack={closeChat}
           onNewSession={startIn}
           accounts={accounts.accounts}
@@ -878,7 +854,6 @@ export function App() {
       {chatId !== null && !agentOpen && snapshot && sessions && layout && (
         <ChatScreen
           sessionId={chatId}
-          logMark={logChat ? logRoute?.mark : null}
           fill={openThreads.fill?.sessionId === chatId ? openThreads.fill : null}
           queued={queuedFor(snapshot.runs, chatId)}
           projectIds={projectIds}
@@ -896,7 +871,7 @@ export function App() {
           layout={layout}
           banners={snapshot.banners}
           now={now}
-          onOpen={go}
+          onOpen={selectFromCanvas}
           onBack={closeChat}
           onNewSession={startIn}
           accounts={accounts.accounts}

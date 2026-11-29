@@ -1,3 +1,4 @@
+import { isInternalClaudeSession } from './internalSession.ts';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -949,6 +950,7 @@ describe('ClaudeEngine', () => {
       // No session was running: a short query answered, without a transcript, and was closed.
       expect(sdk.queries).toHaveLength(1);
       expect(sdk.last.options).toMatchObject({ persistSession: false, env: childEnv(process.env) });
+      expect(isInternalClaudeSession(sdk.last.options.sessionId ?? '')).toBe(true);
       expect(sdk.last.prompts).toEqual([]);
       expect(sdk.last.closed).toBe(true);
     });

@@ -19,19 +19,22 @@ export interface CanvasLinksProps {
   /** The cards drawn, planned ones included. */
   sessions: SessionView[];
   onNewSession?(from: string, zoneId?: string): void;
+  onGroup?(run: RunView, title: string, member: string): void;
+  /** The linked board draws its own routed tracks. */
+  insideBoard?: boolean;
   ref?: Ref<ConnectorsHandle>;
 }
 
 type Menu = { id: string; x: number; y: number };
 type Dialog = { to: string; from: string[] };
 
-export function CanvasLinks({ board, scale, runs, sessions, onNewSession, ref }: CanvasLinksProps) {
+export function CanvasLinks({ board, scale, runs, sessions, onNewSession, onGroup, insideBoard, ref }: CanvasLinksProps) {
   const connectors = useRef<ConnectorsHandle>(null);
   useImperativeHandle(ref, () => ({ kick: (ms?: number) => connectors.current?.kick(ms) }), []);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
-  const lines = useMemo(() => linesOf(runs), [runs]);
+  const lines = useMemo(() => insideBoard ? [] : linesOf(runs?.filter(r => !r.board)), [runs, insideBoard]);
   const waits = useMemo(() => cardWaits(runs), [runs]);
   const byId = useMemo(() => new Map(sessions.map((s) => [s.id, s])), [sessions]);
 
@@ -102,6 +105,7 @@ export function CanvasLinks({ board, scale, runs, sessions, onNewSession, ref }:
   }, [board, ownerPlans]);
 
   const menuWait = menu ? waits.get(menu.id) ?? null : null;
+  const candidates = onGroup && menu ? runs?.filter(r => !r.board && r.edges.length && (r.node === menu.id || r.edges.some(edge => edge.from === menu.id))) ?? [] : [];
   const menuRun = menu ? runFor(menu.id) : null;
   const failed = !!menuRun?.error && menuRun.status === 'blocked' && !menuRun.edges.some((e) => e.state === 'interrupted');
   return (
@@ -124,6 +128,11 @@ export function CanvasLinks({ board, scale, runs, sessions, onNewSession, ref }:
           at={menu}
           wait={menuWait}
           failed={failed}
+          groups={candidates.map(run => {
+            const title = run.target.kind === 'handoff' || !run.node ? plannedName(run) : nameOf(run.node);
+            return { id:run.id, label: candidates.length === 1 ? 'Group into linked board' : `Group into linked board · ${title}`,
+              choose: () => onGroup?.(run, title, menu.id) };
+          })}
           onRunAfter={() => setDialog({ to: menu.id, from: [] })}
           onRemoveWait={() => {
             if (menuWait?.kind === 'message') for (const id of menuWait.runIds ?? []) runOp({ type: 'cancelRun', id }).catch(() => {});

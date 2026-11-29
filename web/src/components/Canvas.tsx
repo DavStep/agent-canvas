@@ -21,6 +21,9 @@ import type { ZoneSlots } from '../../../shared/cardSlots.ts';
 import type { RunView } from '../../../shared/runs.ts';
 import { CanvasLinks } from '../links/CanvasLinks.tsx';
 import type { ConnectorsHandle } from '../links/Connectors.tsx';
+import { runOp } from '../bridge.ts';
+import { boardGrouping, memberOf } from '../links/boardGrouping.ts';
+import { LinkedBoardView } from '../links/LinkedBoard.tsx';
 import { cardWaits } from '../links/links.ts';
 
 /** First placement waits this long after the last size change, so it saves settled sizes. */
@@ -158,6 +161,18 @@ export function checkMissing(request: ViewRequest, generatedAt: number, missing:
 }
 
 export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, onLayoutOp, onNewSession, onNewLinkedSession, onExplore, exploringId = null, boardPreviews, boardTile, projectChats, view, request, onRequestDone, generatedAt, onTidied, search, zoneItems, freeItems, dropZone = null, cardSlots, onTidyZone, onPlaceCard, runs }: CanvasProps) {
+  const [boardId, setBoardId] = useState<string | null>(null);
+  const [boardError, setBoardError] = useState('');
+  const grouping = useMemo(() => boardGrouping(runs, groups), [runs, groups]);
+  const opened = boardId ? grouping.boards.get(boardId) : undefined;
+  const changeBoard = (op: Parameters<typeof runOp>[0]) => {
+    setBoardError('');
+    return runOp(op).catch((error: Error) => setBoardError(error.message));
+  };
+  const closeBoard = () => {
+    setBoardId(null);
+    requestAnimationFrame(() => board.current?.querySelector<HTMLButtonElement>(`[data-linked-run="${CSS.escape(boardId ?? '')}"]`)?.focus({ preventScroll:true }));
+  };
   const waits = useMemo(() => cardWaits(runs), [runs]);
   const links = useRef<ConnectorsHandle>(null);
   const [sizes, setSizes] = useState<Map<string, Size>>(new Map());
@@ -181,7 +196,7 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
   };
   // Zones coming and going, and zones re-rendering (a card arriving), are measured before the
   // browser paints; any other growth or shrinking (fonts, text) is seen by the observer.
-  const zoneEls = useElementMap(measure);
+  const zoneEls = useElementMap(measure, true);
   useLayoutEffect(measure, [groups.map((g) => g.zone.id).join('\n')]);
   // Fonts arriving reflow every card at once; measure then too, not only when the observer reports.
   useEffect(() => {
@@ -291,6 +306,17 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
   const missing = useRef<MissingTarget>(null);
   useLayoutEffect(() => {
     if (request === null) return;
+    if (request.kind === 'card') {
+      const owner = opened && memberOf(opened, request.id) ? opened : grouping.folded.get(request.id);
+      if (owner) {
+        if (boardId !== owner.id) { setBoardId(owner.id); return; }
+        const card = board.current?.parentElement?.querySelector<HTMLElement>(`.linked-view [data-card-id="${CSS.escape(request.id)}"]`);
+        card?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+        if (request.focus !== false) card?.focus({ preventScroll: true });
+        onRequestDone(); return;
+      }
+    }
+    if (opened) { setBoardId(null); return; }
     if (request.kind === 'fit') {
       const tile = board.current?.parentElement?.querySelector<HTMLElement>('.pv-canvas');
       const withTile = tile ? [...rects, { x: Number(tile.dataset.boardX), y: Number(tile.dataset.boardY), width: tile.offsetWidth, height: tile.offsetHeight }] : rects;
@@ -451,9 +477,11 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
   const menuZone = menu ? groups.find((g) => g.zone.id === menu.id)?.zone ?? null : null;
   return (
     <>
-      {sessions.length === 0 && <p className="canvas-hint">Start a session in Claude Code or Codex to see it here.</p>}
+      {sessions.length === 0 && grouping.boards.size === 0 && <p className="canvas-hint">Start a session in Claude Code or Codex to see it here.</p>}
       <div
         ref={board}
+        inert={!!opened}
+        style={opened ? { visibility: 'hidden' } : undefined}
         className={`board${drag ? ' is-dragging' : ''}${snap ? ' is-snapping' : ''}${search ? ' is-searching' : ''}`}
         onFocus={onFocus}
       >
@@ -472,7 +500,10 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
               previews={boardPreviews?.(zone)}
               tile={boardTile?.(zone) ?? null}
               boardItems={zoneItems?.(zone)}
-              sessions={cards}
+              sessionCount={cards.length}
+              linkedBoards={grouping.byZone.get(zone.id)}
+              onOpenBoard={id => { setBoardError(''); setBoardId(id); }}
+              sessions={grouping.cardsByZone.get(zone.id) ?? cards}
               at={at.get(zone.id) ?? null}
               selectedId={selectedId}
               now={now}
@@ -502,8 +533,17 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
           );
         })}
         {freeItems}
-        <CanvasLinks onNewSession={onNewLinkedSession} board={board} scale={() => view.transform.k} runs={runs} sessions={sessions} ref={links} />
+        <CanvasLinks onGroup={(run, title, member) => {
+          const zone = groups.find(g => g.cards.some(s => s.id === run.node)) ?? groups.find(g => g.cards.some(s => s.id === member));
+          if (zone) void changeBoard({ type: 'groupRun', id: run.id, zoneId: zone.zone.id, title: title.slice(0,120) });
+        }} onNewSession={onNewLinkedSession} board={board} scale={() => view.transform.k} runs={runs} sessions={sessions} ref={links} />
       </div>
+      {opened && <LinkedBoardView key={opened.id} run={opened} runs={runs} sessions={sessions} now={now}
+        project={grouping.parent.get(opened.id)!} zoom={view.transform.k} selectedId={selectedId}
+        onSelect={onSelect} onBack={closeBoard}
+        onRename={title => { void changeBoard({ type:'groupRun', id:opened.id, zoneId:grouping.parent.get(opened.id)!.id, title }); }}
+        onUngroup={() => { void changeBoard({ type:'ungroupRun', id:opened.id }); }}/>}
+      {boardError && <div className="linked-error" role="alert">{boardError} <button onClick={() => setBoardError('')}>Dismiss</button></div>}
       {menuZone && menu && (
         <ZoneMenu
           key={menuZone.id}

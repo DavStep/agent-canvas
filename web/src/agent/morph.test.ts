@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DOCK, FLIGHT_MS, flightFrames, frameAt, orbKeyframes, RING_LIFT, RING_WAKE, ringKeyframes, rippleKeyframes, settle, shapeKeyframes, SOCKET_OPACITY, type FlightPlan } from './morph.ts';
+import { FLIGHT_MS, flightFrames, frameAt, orbKeyframes, RING_LIFT, RING_WAKE, ringKeyframes, panelKeyframes, SOCKET_OPACITY, type FlightPlan } from './morph.ts';
 
 // The demo window: the orb in the canvas's bottom-left corner, the panel docked right.
 const plan: FlightPlan = {
@@ -37,7 +37,9 @@ describe('frameAt', () => {
   });
 
   it('without a mark on the panel, the orb fades on the surface instead of travelling to one', () => {
-    const f = frameAt({ ...plan, mark: null }, 1, 1);
+    const plain = { ...plan, mark: null };
+    expect(frameAt(plain, 0.8, 0.75).orb.opacity).toBe(1);
+    const f = frameAt(plain, 1, 1);
     expect(f.orb.opacity).toBe(0);
     near(f.orb.x, centre(plan.panel).x);
   });
@@ -70,7 +72,7 @@ describe('flightFrames', () => {
     expect(Math.min(...off)).toBeGreaterThan(-0.01);
   });
 
-  it('closing: starts as the panel, runs a few pixels past its socket, springs back, and ends exactly as the ball, round', () => {
+  it('closing: the ball slows to a round, centered landing', () => {
     const frames = flightFrames('close', plan);
     near(frames[0]!.box.width, plan.panel.width);
     near(frames[0]!.box.height, plan.panel.height);
@@ -79,16 +81,11 @@ describe('flightFrames', () => {
     near(last.orb.scale, 1);
     expect(last.orb.stretch).toBe(0);
     expect(last.opacity).toBe(0);
-    // Landed, it overshoots down and to the left (the way it came in) by a few pixels, no more.
     const home = centre(plan.orb);
-    const landed = frames.filter((f) => f.offset > DOCK);
-    const past = Math.max(...landed.map((f) => Math.hypot(f.orb.x - home.x, f.orb.y - home.y)));
-    expect(past).toBeGreaterThan(5);
-    expect(past).toBeLessThan(15);
-    expect(landed.some((f) => f.orb.x < home.x && f.orb.y > home.y)).toBe(true);
-    // It squashes as it lands and rebounds a little long before it settles round.
-    expect(Math.min(...landed.map((f) => f.orb.stretch))).toBeLessThan(-0.1);
-    expect(Math.max(...landed.map((f) => f.orb.stretch))).toBeGreaterThan(0);
+    const distance = frames.map(f => Math.hypot(f.orb.x - home.x, f.orb.y - home.y));
+    for (let i = 1; i < frames.length; i++) expect(distance[i]!).toBeLessThanOrEqual(distance[i - 1]!);
+    expect(Math.min(...frames.map(f => f.orb.stretch))).toBe(0);
+    expect(distance.at(-2)!).toBeLessThan(distance.at(-3)! / 2);
     // While the panel's content fades on it, the surface has barely moved.
     const early = frames.find((f) => f.offset * FLIGHT_MS.close >= 60)!;
     expect(early.box.width).toBeGreaterThan(plan.panel.width * 0.85);
@@ -104,34 +101,26 @@ describe('flightFrames', () => {
     }
   });
 
-  it('the landing starts and ends at rest', () => {
-    expect(settle(0)).toEqual({ run: 0, squash: 0 });
-    near(settle(1).run, 0); near(settle(1).squash, 0);
-  });
-
-  it('both ways fit the time a morph may take; the trip home is shorter than the way out, its landing aside', () => {
+  it('both ways fit the time a morph may take; the trip home is shorter than the way out, including its landing', () => {
     for (const ms of Object.values(FLIGHT_MS)) {
-      expect(ms).toBeGreaterThanOrEqual(350);
-      expect(ms).toBeLessThanOrEqual(500);
+      expect(ms).toBeGreaterThanOrEqual(240);
+      expect(ms).toBeLessThanOrEqual(350);
     }
-    expect(FLIGHT_MS.close * DOCK).toBeLessThan(FLIGHT_MS.open);
+    expect(FLIGHT_MS.close).toBeLessThan(FLIGHT_MS.open);
   });
 });
 
 describe('keyframes', () => {
-  it('the surface is only transformed: at the button it is the panel scaled down, its corners and border undone by the scale', () => {
-    const [first] = shapeKeyframes(flightFrames('open', plan), plan.panel);
-    expect(first).toEqual({
-      offset: 0,
-      transform: 'translate(24px, 828px) scale(0.086, 0.062)',
-      borderRadius: '280px / 388px',
-      borderWidth: '16.17px 11.67px',
-      opacity: '0',
+  it('carries the real panel from the round globe to its resting layout', () => {
+    const frames = panelKeyframes(flightFrames('open', plan), plan.panel);
+    expect(frames[0]).toEqual({
+      offset: 0, opacity: 0, transform: 'translate(-848px, 712px) scale(0.086, 0.062)',
+      clipPath: 'inset(0 round 280px / 388px)',
     });
-    const last = shapeKeyframes(flightFrames('open', plan), plan.panel).at(-1)!;
-    expect(last.transform).toBe('translate(872px, 116px) scale(1, 1)');
-    expect(last.borderRadius).toBe('14px / 14px');
-    expect(last.borderWidth).toBe('1px 1px');
+    expect(frames.at(-1)).toEqual({
+      offset: 1, opacity: 1, transform: 'translate(0px, 0px) scale(1, 1)',
+      clipPath: 'inset(0 round 14px / 14px)',
+    });
   });
 
   it('the ball is moved by its centre, and drawn out along its way without turning the planet', () => {
@@ -147,7 +136,6 @@ describe('keyframes', () => {
 describe('the rings and the dock, on the flight\'s clock', () => {
   const at = (frames: Keyframe[], t: number) => frames.reduce((best, k) => (Math.abs(Number(k.offset) - t) < Math.abs(Number(best.offset) - t) ? k : best));
   const opacity = (k: Keyframe) => Number(k.opacity);
-  const scale = (k: Keyframe) => Number(/scale\(([\d.]+)\)/.exec(String(k.transform))![1]);
 
   it('opening: the rings dim as the ball lifts off, done by the time it clears them, and stay dim', () => {
     const ring = ringKeyframes('open');
@@ -157,34 +145,10 @@ describe('the rings and the dock, on the flight\'s clock', () => {
     expect(opacity(ring.at(-1)!)).toBeCloseTo(SOCKET_OPACITY, 2);
   });
 
-  it('closing: the rings hold dim, wake from about 60% of the flight, and are full at contact, not after the settle', () => {
+  it('restores the rings to full opacity without changing their shape', () => {
     const ring = ringKeyframes('close');
-    expect(RING_WAKE).toBeGreaterThanOrEqual(0.55);
-    expect(RING_WAKE).toBeLessThan(DOCK);
-    expect(opacity(at(ring, 0))).toBeCloseTo(SOCKET_OPACITY, 2);
     expect(opacity(at(ring, RING_WAKE - 0.05))).toBeCloseTo(SOCKET_OPACITY, 2);
-    expect(opacity(at(ring, (RING_WAKE + DOCK) / 2))).toBeGreaterThan(SOCKET_OPACITY + 0.1);
-    for (const k of ring.filter((k) => Number(k.offset) >= DOCK)) expect(opacity(k)).toBe(1);
-    // They swell with the landing's squash and are back to size when it ends.
-    const swell = Math.max(...ring.map(scale));
-    expect(swell).toBeGreaterThan(1.02);
-    expect(swell).toBeLessThan(1.1);
-    expect(Number(ring.find((k) => scale(k) === swell)!.offset)).toBeGreaterThan(DOCK);
-    expect(scale(ring.at(-1)!)).toBe(1);
-  });
-
-  it('the ripple is born at contact, brightest there, and fades out with the wobble by the end', () => {
-    const ripple = rippleKeyframes();
-    for (const k of ripple.filter((k) => Number(k.offset) < DOCK)) expect(opacity(k)).toBe(0);
-    const brightest = ripple.reduce((a, b) => (opacity(b) > opacity(a) ? b : a));
-    expect(Number(brightest.offset)).toBe(DOCK);
-    const after = ripple.filter((k) => Number(k.offset) >= DOCK);
-    for (let i = 1; i < after.length; i++) {
-      expect(opacity(after[i]!)).toBeLessThanOrEqual(opacity(after[i - 1]!));
-      expect(scale(after[i]!)).toBeGreaterThanOrEqual(scale(after[i - 1]!));
-    }
-    expect(opacity(ripple.at(-1)!)).toBe(0);
-    // Offsets only ever go forward (the keyframes are valid).
-    for (let i = 1; i < ripple.length; i++) expect(Number(ripple[i]!.offset)).toBeGreaterThanOrEqual(Number(ripple[i - 1]!.offset));
+    expect(opacity(ring.at(-1)!)).toBe(1);
+    for (const frame of ring) expect(frame.transform).toBeUndefined();
   });
 });
