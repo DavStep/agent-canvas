@@ -1,5 +1,5 @@
 // The canvas agent's planet becoming its panel, and the panel becoming the planet again. Only the
-// ball flies: its rings stay in the corner, dimmed, an empty socket still turning, until it comes
+// ball flies: its rings stay in the corner, an empty socket still turning, until it comes
 // home. One layer over the page carries it (a shared element, FLIP: both ends are measured once,
 // then the dock and globe move by transform): the ball, still turning, leaves on a bowed path, stretching along
 // its way, and blooms into a surface that grows and squares off into the panel, the ball ending
@@ -14,12 +14,6 @@ export const FLIGHT_MS: Record<FlightDir, number> = { open: 330, close: 270 };
 /** In flight the ball stretches along its way, by this much per pixel a millisecond, up to `STRETCH_MAX`. */
 const STRETCH_PER_SPEED = 0.05;
 const STRETCH_MAX = 0.2;
-/** The socket's rings while the ball is away (as `.agent-orb.is-socket` in motion.css). */
-export const SOCKET_OPACITY = 0.36;
-/** Closing, when the rings start to wake for the ball coming in: they are full at the end of the return. */
-export const RING_WAKE = 0.6;
-/** Opening, by when the rings have dimmed: as the ball clears them. */
-export const RING_LIFT = 0.3;
 /** Keyframes per flight: about one a frame, so the path and the shape are exact, not eased between two ends. */
 const SAMPLES = 28;
 /** How far the path bows off the straight line, as a share of its length. */
@@ -165,16 +159,6 @@ export function orbKeyframes(frames: FlightFrame[], size: number): Keyframe[] {
   });
 }
 
-/** The stationary rings dim on departure and brighten as the planet comes home. */
-export function ringKeyframes(dir: FlightDir, samples = SAMPLES): Keyframe[] {
-  return Array.from({ length: samples + 1 }, (_, i) => {
-    const t = i / samples;
-    const opacity = dir === 'open' ? lerp(1, SOCKET_OPACITY, smooth(clamp01(t / RING_LIFT)))
-      : lerp(SOCKET_OPACITY, 1, smooth(clamp01((t - RING_WAKE) / (1 - RING_WAKE))));
-    return { offset: t, opacity: n(opacity) };
-  });
-}
-
 export interface FlightOptions {
   dir: FlightDir;
   plan: FlightPlan;
@@ -231,7 +215,6 @@ export function fly(o: FlightOptions): Flight | null {
     offset, opacity: smooth(clamp01((box.width - plan.orb.width) / (plan.panel.width - plan.orb.width) * 2.2 - 0.45)),
   }));
   for (const child of o.panel.querySelectorAll(':scope > .desk, :scope > .cs-bar')) anims.push(child.animate(ink, timing));
-  if (o.rings) anims.push(o.rings.animate(ringKeyframes(o.dir), timing));
   const remove = () => {
     for (const animation of anims) animation.cancel();
     globe?.dispose();
@@ -248,7 +231,6 @@ export function fly(o: FlightOptions): Flight | null {
     over = true;
     clearTimeout(timer);
     o.onLand(dir);
-    // The page's own state is there now (rings dim or full): the flight lets go of them.
     remove();
   };
   // Frames stop in a window out of view; the timer lands the layer regardless.

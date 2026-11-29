@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FLIGHT_MS, flightFrames, frameAt, orbKeyframes, RING_LIFT, RING_WAKE, ringKeyframes, panelKeyframes, SOCKET_OPACITY, type FlightPlan } from './morph.ts';
+import { FLIGHT_MS, flightFrames, frameAt, orbKeyframes, panelKeyframes, type FlightPlan } from './morph.ts';
 
 // The demo window: the orb in the canvas's bottom-left corner, the panel docked right.
 const plan: FlightPlan = {
@@ -130,25 +130,5 @@ describe('keyframes', () => {
     expect(back).toBeCloseTo(-a!, 2);
     expect(along! * across!).toBeCloseTo(1, 2);
     expect(String(frames.at(-1)!.transform)).toMatch(/^translate\(883px, 121px\) .* scale\(0\.6\)$/);
-  });
-});
-
-describe('the rings and the dock, on the flight\'s clock', () => {
-  const at = (frames: Keyframe[], t: number) => frames.reduce((best, k) => (Math.abs(Number(k.offset) - t) < Math.abs(Number(best.offset) - t) ? k : best));
-  const opacity = (k: Keyframe) => Number(k.opacity);
-
-  it('opening: the rings dim as the ball lifts off, done by the time it clears them, and stay dim', () => {
-    const ring = ringKeyframes('open');
-    expect(opacity(ring[0]!)).toBe(1);
-    expect(opacity(at(ring, RING_LIFT / 2))).toBeLessThan(0.8);
-    expect(opacity(at(ring, RING_LIFT))).toBeCloseTo(SOCKET_OPACITY, 2);
-    expect(opacity(ring.at(-1)!)).toBeCloseTo(SOCKET_OPACITY, 2);
-  });
-
-  it('restores the rings to full opacity without changing their shape', () => {
-    const ring = ringKeyframes('close');
-    expect(opacity(at(ring, RING_WAKE - 0.05))).toBeCloseTo(SOCKET_OPACITY, 2);
-    expect(opacity(ring.at(-1)!)).toBe(1);
-    for (const frame of ring) expect(frame.transform).toBeUndefined();
   });
 });
