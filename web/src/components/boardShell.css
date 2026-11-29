@@ -26,13 +26,16 @@
   background-size: inherit; background-position: var(--paint-left) 0; }
 /* Reserve the native controls and a window drag target only over the navigation. */
 .board-window-drag { display: none; }
-.desktop .board-navigation { --nav-top: 44px; --corner: calc(32px * var(--sessions-open)); }
+/* Folded, extend the same glass just far enough for the native buttons and its two bends. */
+.desktop .board-navigation { --nav-top: 44px; --corner: calc(32px * var(--sessions-open));
+  --tab-round: calc((1 - var(--sessions-open)) * var(--radius-pane));
+  --tab-overhang: calc((1 - var(--sessions-open)) * max(var(--window-button-space, 88px) - var(--nav-width), 2 * var(--radius-pane))); }
 .desktop .board-window-drag { display: block; position: absolute; inset: 0 auto auto 0; height: var(--nav-top); z-index: 2; pointer-events: auto;
   width: max(100%, var(--window-button-space, 88px)); -webkit-app-region: drag; }
 .desktop .board-navigation + .canvas-area > :is(.explorer, .pv-left) { margin-top: 44px; }
 .navrail { flex: 0 0 var(--nav-width); display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 7px 0 10px;
   position: relative; z-index: 1; }
-.board-navigation { --sessions-open: 1; --nav-top: 0px; --corner: 32px;
+.board-navigation { --sessions-open: 1; --nav-top: 0px; --corner: 32px; --tab-round: 0px; --tab-overhang: 0px;
   --pane-edge: calc(var(--nav-width) + var(--sessions-open) * var(--sessions-width));
   anchor-name: --board-navigation; position: absolute; z-index: 3; inset: 0 auto 0 0;
   width: var(--pane-edge); padding-top: var(--nav-top);
@@ -41,33 +44,22 @@
 .board-shell[data-sidebar="closed"] .board-navigation { --sessions-open: 0; }
 /* The drawer carries the same inside corner along its straight edge as it slides. */
 .board-navigation::before { content: ''; position: absolute; z-index: -1; pointer-events: none;
-  inset: 0 auto 0 0; width: calc(var(--nav-width) + var(--sessions-width) + 32px);
+  inset: 0 auto 0 0; width: max(calc(var(--nav-width) + var(--sessions-width) + 32px), var(--window-button-space, 0px));
   background: var(--shell-surface);
-  clip-path: shape(from 0 0, hline to calc(var(--pane-edge) + var(--corner)),
+  clip-path: shape(from 0 0, hline to calc(var(--pane-edge) + var(--tab-overhang) + var(--corner)),
     arc by calc(-1 * var(--corner)) var(--corner) of var(--corner) ccw,
+    vline to calc(max(var(--nav-top), var(--corner)) - var(--tab-round)),
+    arc by calc(-1 * var(--tab-round)) var(--tab-round) of var(--tab-round) cw,
+    hline to calc(var(--pane-edge) + var(--tab-round)),
+    arc by calc(-1 * var(--tab-round)) var(--tab-round) of var(--tab-round) ccw,
     vline to calc(100% - 5px), arc by 5px 5px of 5px ccw, hline to 0, close); }
 @media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
   .board-navigation::before { background: var(--board-pane); backdrop-filter: var(--board-blur); }
 }
-/* A fixed tab behind the native controls, with a reverse corner underneath
-   that joins its lower edge to the narrow rail. */
-.desktop .board-navigation::after { content: ''; position: absolute; z-index: -1; pointer-events: none;
-  inset: 0 auto auto 0; height: var(--nav-top);
-  width: max(var(--window-button-space, 88px), var(--nav-width) + 2 * var(--radius-pane));
-  background: var(--panel); border-bottom-right-radius: var(--radius-pane); }
-.desktop .navrail::before { content: ''; position: absolute; z-index: -1; pointer-events: none;
-  inset: 0 auto auto 0; width: calc(100% + var(--radius-pane)); height: calc(2 * var(--radius-pane));
-  background: linear-gradient(var(--panel) var(--radius-pane), transparent);
-  mask: linear-gradient(#000 0 0) left / var(--nav-width) 100% no-repeat,
-    radial-gradient(circle at 100% 100%, transparent calc(var(--radius-pane) - .5px), #000 calc(var(--radius-pane) + .5px))
-      right top / var(--radius-pane) var(--radius-pane) no-repeat; }
 .navrail::after { content: ''; position: absolute; pointer-events: none; inset: -4px 0 6px auto; width: 1px;
   border-radius: 1px; transform: scaleX(.5); transform-origin: right;
   background: linear-gradient(to bottom, rgb(176 176 176 / 7%), rgb(176 176 176 / 18%) 16px,
     rgb(176 176 176 / 18%) calc(100% - 16px), rgb(176 176 176 / 7%)); }
-@media (forced-colors: active) {
-  .desktop .navrail::before { background: Canvas; }
-}
 .desktop .navrail::after { top: var(--radius-pane); }
 .board-shell[data-sidebar="closed"] .navrail::after { display: none; }
 .navrail > button, .navrail .menu-wrap > button, .nav-accounts > button { position: relative; inset: auto; display: grid; grid-template-columns: 1fr; place-content: center; place-items: center;

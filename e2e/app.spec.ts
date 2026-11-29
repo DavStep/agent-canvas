@@ -198,7 +198,7 @@ test('the sidebar curves into the canvas and covers the Mac controls at each zoo
     await page.emulateMedia({ reducedMotion: 'reduce' });
     // Let Chromium hit-test the painted glass, including its curved clip.
     await page.addStyleTag({ content: `
-      .board-navigation::before, .desktop .board-navigation::after { pointer-events: auto; }
+      .board-navigation::before { pointer-events: auto; }
       .desktop .board-window-drag { pointer-events: none; }
     ` });
     for (const zoom of [1, .8, 1.5]) {
@@ -235,9 +235,9 @@ test('the sidebar curves into the canvas and covers the Mac controls at each zoo
             const pixels = image.toBitmap();
             const shade = (x: number, y: number) => pixels[4 * (Math.floor(y * scale) * width + Math.floor(x * scale))];
             const tab = shade(80, 22);
-            return [shade(87, 2), shade(87, 42), shade(54, 46), shade(60, 52)].map(pixel => pixel === tab);
+            return [shade(20, 30), shade(87, 2), shade(87, 42), shade(54, 46), shade(60, 52)].map(pixel => pixel === tab);
           }, shot.toString('base64'));
-          expect(painted).toEqual([true, false, true, false]);
+          expect(painted).toEqual([true, true, expanded, true, expanded]);
         }
       }
     }
