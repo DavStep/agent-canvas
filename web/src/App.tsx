@@ -1,4 +1,4 @@
-// The page: top bar (one row) and canvas; opening a card opens its chat in a panel docked right
+// The page: Sessions sidebar and canvas; opening a card opens its chat in a panel docked right
 // of the canvas, which narrows and stays in use. The panel's Full screen gives the chat the whole
 // window; the canvas stays mounted (hidden) under it, so going back finds the same pan and zoom.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -30,7 +30,7 @@ import { UiController, type UiControls } from './agui/UiController.tsx';
 import { WidgetDataProvider, type WidgetData } from './agui/Widget.tsx';
 import { GhostStage, SpeechPredictor } from './agui/Predictive.tsx';
 import { useCardSlots, type CardTidy } from './canvas/useCardSlots.ts';
-import { TopBar } from './components/TopBar.tsx';
+import { BoardShell } from './components/BoardShell.tsx';
 import { UndoToast } from './components/UndoToast.tsx';
 import { ChatScreen, type ChatMode } from './chat/ChatScreen.tsx';
 import { loadPanelWidth, panelWidthCss, savePanelWidth } from './chat/panelWidth.ts';
@@ -707,7 +707,7 @@ export function App() {
     <div className={appClass} data-note-appearance={noteAppearance} data-glass-zones={glassZones || undefined}
       data-log-chat={logChat || undefined} data-morph={morph?.phase} style={{ '--panel-w': panelWidthCss(panelWidth), ...morphBox } as CSSProperties}>
       <div className="app-under" inert={full} aria-hidden={full || undefined}>
-        <TopBar
+        <BoardShell
           activityLog={activityLog}
           onBoard={closeChat}
           refreshAccounts={accounts.refresh}
@@ -831,7 +831,7 @@ export function App() {
           <SpeechPredictor />
           {openThreads.toast}
         </div>
-        </TopBar>
+        </BoardShell>
       </div>
       {/* One panel at a time; the one that closes stays for its exit (docs/motion.md). */}
       <Lingering ms={logChat ? LOG_CHAT_EXIT_MS + 50 : PANEL_EXIT_MS}>

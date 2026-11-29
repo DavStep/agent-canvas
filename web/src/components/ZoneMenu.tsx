@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { ZONE_ICONS, isZoneColor, type ZoneIcon } from '../../../shared/zoneAppearance.ts';
 import { hueToken, ZoneMark } from './ZoneMark.tsx';
 import type { ZoneLayout } from '../../../shared/types.ts';
-import { focusLeaves } from './TopBar.tsx';
+import { focusLeaves } from './BoardShell.tsx';
 import { removeNote } from './Zone.tsx';
 
 /** Keeps a menu of size w×h opened at (x, y) inside a window of vw×vh, with a margin. */

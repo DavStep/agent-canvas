@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { focusLeaves } from './TopBar.tsx';
+import { focusLeaves } from './BoardShell.tsx';
 
 /** A stand-in for the menu's wrapper element: it contains the nodes listed. */
 const menu = (...inside: object[]) => ({ contains: (n: unknown) => inside.includes(n as object) });

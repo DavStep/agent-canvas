@@ -303,7 +303,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
      (.is-closing, useLingering.ts). Full screen only fades (a native view lies over it). */
   /* The board changes width once. Only the entering conversation moves. */
   .app.is-panel-opening > .chat-screen.is-panel { animation: panel-in var(--t-panel) var(--ease-snap) backwards; }
-  .chat-screen.is-panel.is-closing { position: fixed; right: 0; top: 44px; bottom: 0; z-index: 4; animation: panel-out var(--t-panel-exit) var(--ease-in) forwards; pointer-events: none; }
+  .chat-screen.is-panel.is-closing { position: fixed; right: 0; top: 0; bottom: 0; z-index: 4; animation: panel-out var(--t-panel-exit) var(--ease-in) forwards; pointer-events: none; }
   .chat-screen.is-full { animation: fade-in 200ms var(--ease-out); }
   .chat-screen.is-full.is-closing { animation: fade-out var(--t-exit) var(--ease-in) forwards; pointer-events: none; }
   /* Another chat taking the panel is new content in a panel that stays: its header fades in and
@@ -318,9 +318,9 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   /* Keep the desk behind the droplet until the chat fills its space. Both layouts
      are committed once at each end. The canvas is never resized on the frame clock. */
   .app.has-panel[data-log-flying] { --panel-open: 0; }
-  .app[data-log-flying] > .chat-screen.is-panel { position: fixed; right: 0; top: 44px; bottom: 0; z-index: 41; }
+  .app[data-log-flying] > .chat-screen.is-panel { position: fixed; right: 0; top: 0; bottom: 0; z-index: 41; }
   .app[data-log-chat] > .chat-screen.is-panel.is-closing {
-    position: fixed; right: 0; top: 44px; bottom: 0; animation: none; pointer-events: none;
+    position: fixed; right: 0; top: 0; bottom: 0; animation: none; pointer-events: none;
   }
 
 

@@ -142,10 +142,9 @@ describe('the pinned project chat', () => {
 });
 
 describe('the canvas agent', () => {
-  it('the orb is a button on the canvas, not in the top bar, that names the agent and its state', async () => {
+  it('the orb is a button on the canvas that names the agent and its state', async () => {
     await render();
     expect(orb().closest('.workspace')).not.toBeNull();
-    expect(q('.topbar [data-testid="agent-orb"]')).toBeNull();
     expect(orb().title).toBe('Canvas agent (⌘J)');
     expect(orb().getAttribute('aria-label')).toBe('Canvas agent');
     expect(orb().getAttribute('aria-expanded')).toBe('false');

@@ -19,7 +19,7 @@ import { activeLimitLabel, type ActiveLimit } from '../../../shared/interruption
 import type { AppUpdateState } from '../../../shared/appUpdate.ts';
 import { UpdateButton } from './UpdatePopover.tsx';
 
-export interface TopBarProps {
+export interface BoardShellProps {
   children: ReactNode;
   sidebar: ReactNode;
   activityLog: ReactNode;
@@ -271,7 +271,7 @@ function ZoomButton({ view, onReset }: { view: PanZoom; onReset(): void }) {
   );
 }
 
-export function TopBar(props: TopBarProps) {
+export function BoardShell(props: BoardShellProps) {
   const { sessions, connected } = props;
   const total = sessions?.length ?? null;
   const working = sessions?.filter((s) => s.state === 'working').length ?? 0;
@@ -288,39 +288,10 @@ export function TopBar(props: TopBarProps) {
     observer.observe(pane);
     return () => observer.disconnect();
   }, []);
-  return (<>
-    <header className="topbar" data-sessions-visible={sessionsVisible}>
-      {total !== null && (
-        <div className="counts">
-          <span>{total} {total === 1 ? 'session' : 'sessions'}</span>
-          <span className="sep">·</span>
-          <button className="working-count" type="button" popoverTarget="running-sessions" disabled={!working} aria-label={`Show ${working} running sessions`}>{working} working</button>
-          <aside id="running-sessions" popover="auto" className="running-sessions" aria-label="Running sessions">
-            <h2>Running sessions</h2>
-            {props.groups.flatMap(g => g.cards).filter(s => s.state === 'working').map(s =>
-              <button type="button" key={s.id} onClick={e => { props.onJump(s.id, e.currentTarget, e.detail === 0); e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover(); }}>
-                <strong>{titleOf(s)}</strong><span>{s.recentSteps?.findLast(t => t.status === 'running')?.label || s.activity || s.folder}</span>
-              </button>)}
-            {!working && <p>No running sessions</p>}
-          </aside>
-        </div>
-      )}
-      {sessions && connected && <NeedsChip sessions={sessions} now={props.now ?? Date.now()} onOpen={props.onOpenWaiting} />}
-      {props.limit && (
-        // Opens the session it holds, the soonest to reset first.
-        <button type="button" className="limit-note" data-testid="limit-note" onClick={e => props.onJump(props.limit!.firstId, e.currentTarget, e.detail === 0)}
-          title={`${props.limit.count === 1 ? 'A session is' : `${props.limit.count} sessions are`} waiting for a usage limit to reset`}>
-          <i aria-hidden="true">!</i>{activeLimitLabel(props.limit, props.now ?? Date.now())}
-        </button>
-      )}
-      {!connected && <span className="conn" role="status"><i />Reconnecting…</span>}
-      <div className="tools">
-        <UpdateButton update={props.update} onUpdate={props.onUpdate} onInstallNow={props.onInstallNow} onCancel={props.onCancel}
-          sessions={props.groups.flatMap(g => g.cards)} onOpen={props.onJump} now={props.now} />
-      </div>
-    </header>
+  return (
     <div className="board-shell" data-sidebar={sidebar}>
-      <div className="board-navigation">
+      <div className="board-navigation" data-sessions-visible={sessionsVisible}>
+        <div className="board-window-drag" aria-hidden="true" />
         <nav className="navrail" aria-label="Canvas navigation">
           <Planet working={working > 0} />
           <button className="sidebar-toggle" type="button" aria-label="Toggle Sessions sidebar" title="Toggle Sessions sidebar"
@@ -359,7 +330,36 @@ export function TopBar(props: TopBarProps) {
           </div>
         </nav>
         <aside id="board-sessions" className="board-sessions" ref={sidebarRef} aria-label="Session sidebar">
-          <h2>Sessions</h2>{props.sidebar}
+          <header className="sessions-summary">
+            <h2>Sessions</h2>
+            {total !== null && (
+              <div className="counts">
+                <span>{total} {total === 1 ? 'session' : 'sessions'}</span>
+                <span className="sep">·</span>
+                <button className="working-count" type="button" popoverTarget="running-sessions" disabled={!working} aria-label={`Show ${working} running sessions`}>{working} working</button>
+                <aside id="running-sessions" popover="auto" className="running-sessions" aria-label="Running sessions">
+                  <h2>Running sessions</h2>
+                  {props.groups.flatMap(g => g.cards).filter(s => s.state === 'working').map(s =>
+                    <button type="button" key={s.id} onClick={e => { props.onJump(s.id, e.currentTarget, e.detail === 0); e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover(); }}>
+                      <strong>{titleOf(s)}</strong><span>{s.recentSteps?.findLast(t => t.status === 'running')?.label || s.activity || s.folder}</span>
+                    </button>)}
+                  {!working && <p>No running sessions</p>}
+                </aside>
+              </div>
+            )}
+            {sessions && connected && <NeedsChip sessions={sessions} now={props.now ?? Date.now()} onOpen={props.onOpenWaiting} />}
+            {props.limit && (
+              // Opens the session it holds, the soonest to reset first.
+              <button type="button" className="limit-note" data-testid="limit-note" onClick={e => props.onJump(props.limit!.firstId, e.currentTarget, e.detail === 0)}
+                title={`${props.limit.count === 1 ? 'A session is' : `${props.limit.count} sessions are`} waiting for a usage limit to reset`}>
+                <i aria-hidden="true">!</i>{activeLimitLabel(props.limit, props.now ?? Date.now())}
+              </button>
+            )}
+            {!connected && <span className="conn" role="status"><i />Reconnecting…</span>}
+          </header>
+          {props.sidebar}
+          <UpdateButton update={props.update} onUpdate={props.onUpdate} onInstallNow={props.onInstallNow} onCancel={props.onCancel}
+            sessions={props.groups.flatMap(g => g.cards)} onOpen={props.onJump} now={props.now} />
         </aside>
       </div>
       {props.children}
@@ -368,5 +368,5 @@ export function TopBar(props: TopBarProps) {
         <ZoomButton view={props.view} onReset={props.onResetZoom} />
       </div>
     </div>
-  </>);
+  );
 }

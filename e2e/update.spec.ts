@@ -1,4 +1,4 @@
-// The top bar's Update pill and popover, in the hidden demo app (AGENT_CANVAS_DEMO_UPDATE): what
+// The sidebar's Update pill and popover, in the hidden demo app (AGENT_CANVAS_DEMO_UPDATE): what
 // the update brings comes first; under it, what holds the update (the sessions still working on the
 // app, their uncommitted files) or what a built update waits for, and the ways on.
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test';
@@ -27,7 +27,9 @@ async function shot(page: Page, panel: Locator, name: string): Promise<void> {
   const pill = (await page.getByTestId('update-app').boundingBox())!;
   const width = await page.evaluate(() => window.innerWidth);
   const x = Math.max(0, Math.min(box.x, pill.x) - 16);
-  await page.screenshot({ path: `e2e/shots/${name}.png`, clip: { x, y: 0, width: Math.min(box.x + box.width + 16, width) - x, height: box.y + box.height + 16 } });
+  const y = Math.max(0, Math.min(box.y, pill.y) - 16);
+  const bottom = Math.max(box.y + box.height, pill.y + pill.height);
+  await page.screenshot({ path: `e2e/shots/${name}.png`, clip: { x, y, width: Math.min(box.x + box.width + 16, width) - x, height: bottom - y + 12 } });
 }
 
 test('update popover: the changelog first, then Update now; once built it says what it waits for', async () => {
@@ -49,7 +51,7 @@ test('update popover: the changelog first, then Update now; once built it says w
     await expect(panel.getByTestId('update-hold')).toHaveCount(0);
     await shot(page, panel, 'update-popover-ready');
 
-    // At the minimum window the popover still fits beside the top bar's controls.
+    // At the minimum window the popover still fits beside the sidebar's controls.
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1100, 700));
     await settled(page);
     const box = (await panel.boundingBox())!;

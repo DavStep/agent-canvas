@@ -574,7 +574,7 @@ dialog.img-viewer::backdrop { background: oklch(0 0 0 / 78%); }
 /* One surface like the canvas next to it: the header, then the conversation and its composer. */
 /* Its width is the column's when fully open (app.css), stated here so it holds while the column
    opens and closes around it: the conversation is laid out once, not on every frame. */
-.chat-screen.is-panel { position: relative; grid-column: 2; grid-row: 2; min-width: 0; min-height: 0; margin: 0;
+.chat-screen.is-panel { position: relative; grid-column: 2; grid-row: 1; min-width: 0; min-height: 0; margin: 0;
   width: clamp(380px, var(--panel-w), 100vw - 396px);
   display: flex; flex-direction: column;
   background: var(--background); border: 1px solid var(--shell-edge); border-right-width: 0; border-radius: var(--radius-pane) 0 0 var(--radius-pane); }

@@ -31,7 +31,7 @@ async function closeApp(app: ElectronApplication): Promise<void> {
   try { await closed; } finally { clearTimeout(deadline); }
 }
 
-/** The top bar's "need you" list, opened from its chip; with `done`, its "✓ N done" rows shown too. */
+/** The sidebar’s "need you" list, opened from its chip; with `done`, its "✓ N done" rows shown too. */
 async function waitingList(page: Page, done = false) {
   const menu = page.getByTestId('needs-menu');
   if (!(await menu.evaluate((el) => el.matches(':popover-open')))) await page.getByTestId('needs-chip').click();
@@ -115,22 +115,31 @@ test('glass board opens live sessions and subscription windows from its navigati
   } finally { await closeApp(app); }
 });
 
-test('the planet and Sessions toggle stay in the left rail at either sidebar width', async () => {
+test('the sidebar holds board status while the canvas keeps its full height', async () => {
   const app = await launch();
   try {
     const page = await app.firstWindow();
     const toggle = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
     const rail = page.getByRole('navigation', { name: 'Canvas navigation' });
     const planet = rail.getByRole('img', { name: 'Agent canvas' });
-    const counts = page.locator('.topbar .counts');
+    const counts = page.locator('.board-sessions .counts');
+    const drag = page.locator('.board-window-drag');
     const nav = page.locator('.board-navigation');
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await expect(planet).toBeVisible();
     await expect(rail.getByRole('button', { name: 'Toggle Sessions sidebar' })).toBeVisible();
-    expect((await counts.boundingBox())!.x).toBe((await nav.boundingBox())!.width + 16);
+    await expect(counts).toBeInViewport({ ratio: 1 });
+    const working = counts.getByRole('button', { name: /running sessions/ });
+    await working.click();
+    const running = page.getByRole('complementary', { name: 'Running sessions' });
+    await expect(running).toBeInViewport({ ratio: 1 });
+    expect((await running.boundingBox())!.x).toBe((await nav.boundingBox())!.width + 6);
+    await page.keyboard.press('Escape');
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect((await counts.boundingBox())!.x).toBe(104);
+    await expect(counts).toBeHidden();
+    expect((await page.locator('.workspace').boundingBox())!.y).toBe(0);
+    expect((await drag.boundingBox())!.width).toBe(88);
     const railBox = (await rail.boundingBox())!;
     for (const item of [planet, toggle]) {
       const box = (await item.boundingBox())!;
@@ -145,7 +154,7 @@ test('the planet and Sessions toggle stay in the left rail at either sidebar wid
     }
     await expect(nav.locator('.new-session')).toHaveCSS('box-shadow', 'none');
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(1.5));
-    await expect.poll(async () => ((await counts.boundingBox())!.x - 16) * 1.5).toBeCloseTo(88, 1);
+    await expect.poll(async () => (await drag.boundingBox())!.width * 1.5).toBeCloseTo(88, 1);
     await expect(rail.locator('button.avatar')).toBeInViewport({ ratio: 1 });
     await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getWindowButtonPosition()?.y)).toBe(27);
     await page.mouse.move(815, 360);
@@ -155,7 +164,7 @@ test('the planet and Sessions toggle stay in the left rail at either sidebar wid
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await expect(planet).toBeVisible();
     await expect(rail.getByRole('button', { name: 'Toggle Sessions sidebar' })).toBeVisible();
-    expect((await counts.boundingBox())!.x).toBe((await nav.boundingBox())!.width + 16);
+    await expect(counts).toBeInViewport({ ratio: 1 });
   } finally { await closeApp(app); }
 });
 
@@ -1692,7 +1701,8 @@ test('panel: the canvas keeps its zoom and keys beside it, the edge resizes it (
     await expect(screen.locator('.cs-heading h1')).toHaveText('Enable account deletion approvals on Hostly');
     await expect(screen).toHaveClass(/\bis-panel\b/);
 
-    // The left edge resizes the panel: wider by dragging left, never past leaving the canvas 320 px.
+    // Resize once the card portrait has landed and the edge is available.
+    await settled(page);
     expect(await width()).toBe(390);
     const drag = async (dx: number) => {
       const e = (await screen.locator('.panel-edge').boundingBox())!;
@@ -1760,14 +1770,11 @@ test('waiting requests stay reachable by keyboard at minimum window width', asyn
   try {
     const page = await app.firstWindow();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
-    // One row: no strip under the top bar, and the chip and every control fit the window.
-    await expect(page.locator('.brief')).toHaveCount(0);
-    const chip = page.getByTestId('needs-chip');
+    const sidebar = page.getByRole('complementary', { name: 'Session sidebar' });
+    const chip = sidebar.getByTestId('needs-chip');
     await expect(chip).toHaveText(/need/);
-    const bar = (await page.locator('.topbar').boundingBox())!;
-    expect(await page.locator('.topbar').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    expect(bar.height).toBe(44);
-    expect((await page.locator('.workspace').boundingBox())!.y).toBeLessThan(bar.y + bar.height + 1);
+    await expect(chip).toBeInViewport({ ratio: 1 });
+    expect((await page.locator('.workspace').boundingBox())!.y).toBe(0);
     // The chip opens its list by keyboard; focus lands on the first row and arrows walk the rows.
     await chip.focus();
     await page.keyboard.press('Enter');
@@ -1819,8 +1826,13 @@ test('narrow keyboard approval shows the full command and restores canvas focus'
     await expect(heading).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(ask.locator('code')).toHaveText('ssh hostly systemctl restart api');
-    // The title gives way to the header's buttons (cut with an ellipsis), its whole text in the tooltip.
-    expect(await heading.evaluate((el) => el.getBoundingClientRect().right <= el.closest('.cs-bar')!.querySelector('.cs-window')!.getBoundingClientRect().left)).toBe(true);
+    // The glass header puts the title below the controls. Both remain inside the narrow panel.
+    expect(await heading.evaluate((el) => {
+      const title = el.getBoundingClientRect();
+      const bar = el.closest('.cs-bar')!;
+      const controls = bar.querySelector('.cs-window')!.getBoundingClientRect();
+      return title.top >= controls.bottom && title.right <= bar.getBoundingClientRect().right;
+    })).toBe(true);
     await expect(heading).toHaveAttribute('title', 'Enable account deletion approvals on Hostly');
     expect(await ask.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.screenshot({ path: 'e2e/shots/approval-380.png', scale: 'css' });

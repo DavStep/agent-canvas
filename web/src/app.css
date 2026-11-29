@@ -14,7 +14,7 @@
    scroll the page sideways. */
 .app {
   background: var(--shell-surface);
-  display: grid; grid-template-rows: 44px minmax(0, 1fr);
+  display: grid; grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr) calc(var(--panel-open) * (clamp(380px, var(--panel-w), 100% - 396px) + 8px));
   /* No floor of its own: the window's minimum is in screen points, and a page zoomed in (⌘+) has
      fewer CSS pixels than that, so a fixed min-width here pushed the right side out of the window. */
@@ -26,12 +26,7 @@
 .app .workspace { margin-right: 8px; }
 .app.is-under > .app-under { visibility: hidden; }
 
-/* ---------- top bar (outer room) ---------- */
-.topbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; padding: 0 16px 0 20px; min-width: 0; }
-/* Addition (desktop app): the top bar is the window's title bar, so it leaves room for the
-   traffic lights and drags the window everywhere but its controls. */
-.desktop .topbar { padding-left: 88px; -webkit-app-region: drag; user-select: none; }
-.desktop .topbar .tools { -webkit-app-region: no-drag; }
+/* ---------- board status and navigation ---------- */
 .counts { display: flex; align-items: center; gap: 8px; height: 16px; font-size: 12px; line-height: 16px; color: var(--muted); white-space: nowrap; }
 .counts .sep { color: var(--chart-quiet); }
 /* The rail centers the planet; its rings paint beyond the ball's box. */
@@ -60,7 +55,7 @@ button.needs-chip:hover, button.needs-chip[aria-expanded="true"], button.needs-c
 .needs-caret { flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
 /* The list it opens, under the chip: one row per waiting session, its creature, its name, why it
    waits and for how long; requests first, finished work behind the "✓ N done" line. */
-.needs-menu { position: fixed; position-anchor: --needs-chip; inset: auto; top: calc(anchor(bottom) + 6px); left: anchor(left); margin: 0;
+.needs-menu { position: fixed; position-anchor: --needs-chip; inset: auto; top: min(anchor(top), calc(100vh - min(70vh, 560px) - 8px)); left: min(calc(anchor(--board-navigation right) + 6px), calc(100vw - min(360px, 100vw - 24px) - 8px)); margin: 0;
   width: 360px; max-width: calc(100vw - 24px); max-height: min(70vh, 560px); overflow: auto; padding: 6px;
   background: var(--panel); color: var(--foreground); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--card-shadow); -webkit-app-region: no-drag; }
 .needs-menu h2 { margin: 0; padding: 6px 8px 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
@@ -96,12 +91,11 @@ button.needs-chip:hover, button.needs-chip[aria-expanded="true"], button.needs-c
 .conn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--foreground); white-space: nowrap; }
 .conn i { width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--muted); }
 /* A usage limit holds sessions: the soonest reset, in the calm interrupted red; gone on reset. */
-.limit-note { display: inline-flex; align-items: center; gap: 6px; height: 24px; margin-left: 10px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-control);
+.limit-note { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-control);
   background: var(--panel); color: var(--foreground); font: 500 12px/16px var(--font-mono); white-space: nowrap; cursor: pointer; }
 .limit-note:hover { border-color: var(--control-border); background: var(--row-hover); }
 .limit-note:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .limit-note i { display: inline-grid; place-items: center; width: 12px; height: 12px; border-radius: 50%; background: var(--interrupt-ink); color: var(--background); font: 700 9px/1 var(--font-sans); font-style: normal; }
-.tools { margin-left: auto; display: flex; align-items: center; gap: 4px; }
 /* The checkout this app is built from changed: a calm pill offering the update, its dot the live
    green ("ready"); while it builds the pill reads Updating… and cannot be pressed again. */
 .update-app { display: inline-flex; align-items: center; margin-right: 8px; font: 500 12px/16px var(--font-sans); white-space: nowrap; }
@@ -131,21 +125,6 @@ button.needs-chip:hover, button.needs-chip[aria-expanded="true"], button.needs-c
 .tool:hover { background: var(--row-hover); color: var(--foreground); }
 .tool.mono { font-size: 11px; }
 .tool.is-open { background: var(--row-hover); color: var(--foreground); }
-/* A narrow page (a small window, or one zoomed in, which has fewer CSS pixels than the window has
-   points): the counts give way first, then the search box, and the key hints go, so every control
-   stays inside the window. */
-.counts { min-width: 0; overflow: hidden; flex-shrink: 1000; }
-.tools { min-width: 0; }
-.tools > :not(.jump) { flex: none; }
-.topbar .jump { flex: 0 1 auto; min-width: 72px; overflow: hidden; white-space: nowrap; }
-@media (max-width: 1180px) {
-  .topbar { gap: 10px; }
-  .topbar .jump { width: 160px; }
-  /* "Update" alone, so the "need you" chip keeps its words. */
-  .update-app .update-more { display: none; }
-}
-@media (max-width: 1000px) { .topbar .tool kbd, .topbar .jump kbd { display: none; } }
-
 /* ---------- jump box and zones menu (addition, Task 7) ---------- */
 .menu-wrap { position: relative; }
 .menu { position: absolute; top: calc(100% + 6px); z-index: 20; padding: 4px; border: 1px solid var(--card-border); border-radius: 10px;
@@ -459,9 +438,9 @@ button.needs-chip:hover, button.needs-chip[aria-expanded="true"], button.needs-c
   .card, .jump, .board, .zone { transition: none; }
 }
 
-.working-count { background: transparent; border: 0; padding: 0; color: inherit; font: inherit; -webkit-app-region: no-drag; }
+.working-count { anchor-name: --working-count; background: transparent; border: 0; padding: 0; color: inherit; font: inherit; -webkit-app-region: no-drag; }
 .working-count:hover:enabled { color: var(--foreground); text-decoration: underline; }
-.running-sessions { position: fixed; inset: 48px 12px auto auto; margin: 0; width: 300px; max-height: 60vh; overflow: auto; padding: 12px; background: var(--panel); color: var(--foreground); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--card-shadow); -webkit-app-region: no-drag; }
+.running-sessions { position: fixed; position-anchor: --working-count; inset: anchor(top) auto auto min(calc(anchor(--board-navigation right) + 6px), calc(100vw - 308px)); margin: 0; width: 300px; max-height: 60vh; overflow: auto; padding: 12px; background: var(--panel); color: var(--foreground); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--card-shadow); -webkit-app-region: no-drag; }
 .running-sessions h2 { font-size: 13px; padding: 4px 8px 8px; }
 .running-sessions button { background: transparent; color: inherit; border: 0; display: grid; width: 100%; gap: 3px; padding: 7px 8px; text-align: left; border-radius: 6px; }
 .running-sessions button:hover { background: var(--row-hover); }

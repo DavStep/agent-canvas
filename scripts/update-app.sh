@@ -38,7 +38,7 @@ if [[ -z $AC_UPDATE_DETACHED ]]; then
   # Checked here first, so a refusal shows in the terminal at once.
   check_source || exit 1
   AC_UPDATE_DETACHED=1 nohup perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' zsh "${0:A}" >>"$LOG" 2>&1 </dev/null &
-  print "Updating Agent canvas in the background; progress in $LOG (the app shows it in its top bar)"
+  print "Updating Agent canvas in the background; progress in $LOG (the app shows it in the Sessions sidebar)"
   exit 0
 fi
 
@@ -98,7 +98,7 @@ asked=0
 if running; then
   was_running=1
   state waiting
-  say "built; waiting for Agent canvas to finish its busy sessions (it quits by itself; Install now and Cancel are in its top bar)"
+  say "built; waiting for Agent canvas to finish its busy sessions (it quits by itself; Install now and Cancel are in the Sessions sidebar)"
   acked=0
   for (( i = 0; i < WAIT_SECONDS; i++ )); do
     running || break
@@ -121,7 +121,7 @@ if running; then
     state put-off "Sessions were still busy after $(( WAIT_SECONDS / 60 )) min, so the update was put off."
     # An older copy hid itself while it waited to quit: bring it back.
     (( asked )) && open -a "$APP"
-    notify "Sessions were still busy after $(( WAIT_SECONDS / 60 )) min, so the update was put off. It is offered again in the top bar."
+    notify "Sessions were still busy after $(( WAIT_SECONDS / 60 )) min, so the update was put off. It is offered again in the Sessions sidebar."
     exit 1
   fi
 fi

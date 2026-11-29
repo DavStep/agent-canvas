@@ -1,4 +1,4 @@
-/* The top bar's Update pill and its popover (UpdatePopover.tsx). The pill's dot says the state:
+/* The sidebar's Update pill and its popover (UpdatePopover.tsx). The pill's dot says the state:
    green ready, a quiet grey on hold, a green ring queued, red after a failed run, breathing green
    while it builds or waits (motion.css). The popover is the Activity log's panel: the changelog
    first, then what holds the update in rows like the log's, then the actions. */
@@ -10,7 +10,7 @@
 .update-app[data-tone="building"] { color: var(--muted); }
 .update-app:disabled { background: transparent; border-color: transparent; }
 
-.up-pop { position: fixed; inset: 48px 12px auto auto; margin: 0; width: min(380px, calc(100vw - 24px)); max-height: min(78vh, 620px);
+.up-pop { position: fixed; position-anchor: --update-app; inset: auto auto anchor(bottom) min(calc(anchor(--board-navigation right) + 6px), calc(100vw - min(380px, 100vw - 24px) - 8px)); margin: 0; width: min(380px, calc(100vw - 24px)); max-height: min(78vh, 620px);
   display: flex; flex-direction: column; padding: 0; overflow: hidden;
   border: 1px solid var(--card-border); border-radius: var(--radius-card); background: var(--panel); color: var(--foreground);
   box-shadow: var(--lift-shadow); -webkit-app-region: no-drag; text-align: left; }

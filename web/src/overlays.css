@@ -2,7 +2,7 @@
    and the two modal dialogs. Same tokens as app.css and chat.css; shapes from mockups/desktop-chat.html. */
 
 /* Line icons outside the chat screen (chat.css scopes its own to .chat-screen). */
-.topbar svg.i, dialog svg.i, .zone-new svg.i { flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.navrail svg.i, dialog svg.i, .zone-new svg.i { flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------- entry points ---------- */
 .tools-sep { width: 1px; height: 16px; margin: 0 6px; background: var(--border); }
@@ -15,7 +15,6 @@
 .avatar:hover { background: var(--row-hover); color: var(--foreground); }
 .avatar > span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--foreground);
   font-size: 11px; line-height: 16px; font-weight: 600; }
-.desktop .topbar .avatar { -webkit-app-region: no-drag; }
 .cs-account { justify-self: end; display: flex; align-items: center; gap: 4px; margin-right: 12px; }
 .cs-account .cs-actions { margin-right: 4px; }
 
