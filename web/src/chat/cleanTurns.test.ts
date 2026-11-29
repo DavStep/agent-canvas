@@ -101,11 +101,18 @@ describe('clean answers: what the thread draws', () => {
     expect(JSON.stringify(blocks)).not.toContain('Checking:');
   });
 
-  it('open: exactly the blocks of the old view, with the Process row above them', () => {
+  it('open: the blocks of the old view, with the Process row above them', () => {
     const old = threadBlocks(turn, at(100));
     const open = threadBlocks(turn, at(100), { turns: foldedTurns(turn, true), isOpen: () => true });
     expect(open.filter((b) => b.type !== 'process')).toEqual(old);
     expect(types(open).indexOf('process')).toBe(types(open).indexOf('who') + 1);
+  });
+
+  it('open: an Activity disclosure does not nest inside the Process; command groups stay', () => {
+    const codex = [user('Why?'), say('Looking.', 1, { commentary: true }), tool(2, 'read'), tool(3), say('Because.', 9)];
+    expect(types(threadBlocks(codex, at(100)))).toContain('work');
+    const open = threadBlocks(codex, at(100), { turns: foldedTurns(codex, true), isOpen: () => true });
+    expect(types(open)).toEqual(['day', 'item', 'who', 'process', 'item', 'tools', 'item']);
   });
 
   it('off: unchanged', () => {

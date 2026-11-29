@@ -75,10 +75,12 @@ export function threadBlocks(items: ChatItem[], now: number, fold?: ThreadFold):
   // items it holds are left out while it is closed, so they are never drawn (or mounted).
   const heads = new Map<string, { turn: FoldedTurn; open: boolean }>();
   const hidden = new Set<string>();
+  // An open process is the whole process: no Activity disclosure nests inside it.
+  const shown = new Set<string>();
   for (const turn of fold?.turns ?? []) {
     const open = fold!.isOpen(turn.key);
     heads.set(turn.headId, { turn, open });
-    if (!open) for (const id of turn.hidden) hidden.add(id);
+    for (const id of turn.hidden) (open ? shown : hidden).add(id);
   }
   // A tool waiting on a pending approval is drawn inside the approval card.
   const held = new Map<string, string>();
@@ -126,6 +128,12 @@ export function threadBlocks(items: ChatItem[], now: number, fold?: ThreadFold):
   const compact: ThreadBlock[] = [];
   let progress: ActivityBlock[] = [];
   for (const block of out) {
+    if (shown.size > 0 && blockIds(block).some((id) => shown.has(id))) {
+      compact.push(...progress);
+      progress = [];
+      compact.push(block);
+      continue;
+    }
     const routine = block.type === 'tools' && block.items.every(t => t.status === 'done' && !t.exitCode && !t.media?.length);
     if (routine || (block.type === 'item' && (block.item.kind === 'reasoning' ||
       (block.item.kind === 'assistant' && block.item.commentary && !block.item.text.includes(']('))))) {
