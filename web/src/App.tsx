@@ -588,11 +588,14 @@ export function App() {
   const explorerRoot = explorerZone && sessions ? zoneFolder(explorerZone, sessions) : null;
   const toggleExplorer = (zone: ZoneLayout) => setExplorerId((id) => (id === zone.id ? null : zone.id));
   const startIn = useCallback((zone: ZoneLayout | null) => setNewSession({ cwd: zone && sessions ? zoneFolder(zone, sessions) : null }), [sessions]);
-  const openBoardChat = useCallback((id: string, trigger: HTMLElement, keyboard: boolean) => {
-    setMode('panel');
+  const openWaitingChat = useCallback((id: string, trigger: HTMLElement, keyboard: boolean) => {
     selectFromCanvas(id, trigger, keyboard);
     setRequest({ kind: 'card', id, focus: false });
   }, [selectFromCanvas]);
+  const openBoardChat = useCallback((id: string, trigger: HTMLElement, keyboard: boolean) => {
+    setMode('panel');
+    openWaitingChat(id, trigger, keyboard);
+  }, [openWaitingChat]);
 
   // The preview leaves as the panel does: it stays for its exit, with the props it closed with.
   const preview = useLingering(previewId && workspace.current && area.current ? (
@@ -685,13 +688,12 @@ export function App() {
           refreshAccounts={accounts.refresh}
           sidebar={sessions && layout && <Rail sessions={sessions} layout={layout} projectIds={projectIds}
             currentId={selectedId ?? ''} now={now} onOpen={openBoardChat}
+            onOpenWaiting={connected ? openWaitingChat : undefined}
             onNewSession={startIn} />}
           projectIds={projectIds}
           active={!full}
           sessions={sessions}
           connected={connected}
-          // Opening one is the canvas agent's open_session: the chat, and the view travelling to its card.
-          onOpenWaiting={(id, trigger, keyboard) => { selectFromCanvas(id, trigger, keyboard); setRequest({ kind: 'card', id, focus: false }); }}
           groups={groups}
           onJump={openBoardChat}
           onSearchHits={setSearchHits}

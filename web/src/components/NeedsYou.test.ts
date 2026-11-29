@@ -25,9 +25,9 @@ describe('the top bar\'s "need you" chip', () => {
     expect(html).toContain('popover="auto"');
   });
 
-  it('reads a quiet "all clear", no dot and no list, when nothing waits', () => {
+  it('reads a quiet "Inbox empty", no dot and no list, when nothing waits', () => {
     const html = render([busy]);
-    expect(html).toContain('all clear');
+    expect(html).toContain('Inbox empty');
     expect(html).not.toContain('needs-dot');
     expect(html).not.toContain('popover');
     expect(waitingState([busy])).toBeNull();
@@ -62,7 +62,7 @@ describe('the top bar\'s "need you" chip', () => {
     // Both: the chip counts what needs the owner; the done ones fold behind "✓ 1 done" at the bottom.
     const both = render([plain, asks]);
     expect(chip(both)).toContain('1 needs you');
-    expect(chip(both)).toContain('aria-label="Review requests, 1 needs you, 1 done"');
+    expect(chip(both)).toContain('aria-label="Session inbox, 1 needs you, 1 done"');
     expect(both).toMatch(/class="needs-done-line"[^>]*>.*1 done/);
     expect(both).toContain('Pick a cache');
     expect(both).not.toContain('Ship it');
@@ -89,7 +89,7 @@ describe('the top bar\'s "need you" chip', () => {
     // With a real request the chip is amber and counts it; its name says the rest.
     const withNeeds = render([shots, asks, plain]);
     expect(chip(withNeeds)).toContain('1 needs you');
-    expect(chip(withNeeds)).toContain('aria-label="Review requests, 1 needs you, 1 to look at, 1 done"');
+    expect(chip(withNeeds)).toContain('aria-label="Session inbox, 1 needs you, 1 to look at, 1 done"');
     expect(waitingOrder([plain, shots, asks]).map((s) => s.id)).toEqual(['q', 's', 'p']);
   });
 });

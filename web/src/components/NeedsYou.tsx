@@ -1,4 +1,4 @@
-// The top bar's "need you" chip and what it opens: every session waiting on the owner, why, and how
+// The selected zone's session inbox shows what is waiting on the owner, why, and how
 // long, the requests first, then what a turn made to look at (purple); finished work with nothing
 // to check folds into a "✓ N done" line at the bottom. One rule decides which is which everywhere
 // (shared/attention.ts, via briefing.ts).
@@ -73,7 +73,7 @@ export interface NeedsChipProps {
   onOpen(id: string, trigger: HTMLElement, keyboard: boolean): void;
 }
 
-/** The sidebar row shows the highest-priority waiting state and its count. */
+/** The sidebar row shows the total inbox count with the highest-priority state marker. */
 export function NeedsChip({ sessions, now, onOpen }: NeedsChipProps) {
   const chip = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLElement>(null);
@@ -87,7 +87,7 @@ export function NeedsChip({ sessions, now, onOpen }: NeedsChipProps) {
   const state = waitingState(waiting);
 
   if (state === null) {
-    return <span className="needs-chip is-clear" data-testid="needs-chip" role="status"><Tick />all clear</span>;
+    return <span className="needs-chip is-clear" data-testid="needs-chip" role="status"><Tick />Inbox empty</span>;
   }
   // Finished work alone is listed outright; next to anything else it folds behind its line.
   const doneOpen = shown.length === 0 || showDone;
@@ -104,18 +104,16 @@ export function NeedsChip({ sessions, now, onOpen }: NeedsChipProps) {
     e.preventDefault();
     list[(to + list.length) % list.length]!.focus();
   };
-  const count = state === 'needs' ? needs.length : state === 'look' ? look.length : done.length;
-  const action = state === 'needs' ? 'Review requests' : state === 'look' ? 'Review results' : 'Finished sessions';
   const summary = state === 'needs' ? `${needs.length} ${needs.length === 1 ? 'needs' : 'need'} you`
     : state === 'look' ? `${look.length} to look at` : `${done.length} done`;
   const also = [state === 'needs' && look.length ? `${look.length} to look at` : '', state !== 'done' && done.length ? `${done.length} done` : ''].filter(Boolean);
   return (
     <>
       <button ref={chip} type="button" className={`needs-chip is-${state}`} data-testid="needs-chip" popoverTarget={MENU_ID}
-        aria-haspopup="true" aria-label={[action, summary, ...also].join(', ')}>
+        aria-haspopup="true" aria-label={['Session inbox', summary, ...also].join(', ')}>
         {state === 'needs' ? <i className="needs-dot" aria-hidden="true" /> : state === 'look' ? <Eye /> : <Tick />}
-        <span>{action}</span>
-        <span className="needs-count">{count}</span>
+        <span>Session inbox</span>
+        <span className="needs-count">{waiting.length}</span>
         <svg className="needs-caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="m3.5 2 3 3-3 3" /></svg>
       </button>
       {/* No dialog role: a closed one would read as an open overlay to the preview (PreviewPane's

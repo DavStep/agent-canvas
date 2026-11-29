@@ -6,7 +6,6 @@ import type { ZoneLayout } from '../../../shared/types.ts';
 import { SubscriptionRings } from '../profile/SubscriptionRings.tsx';
 import { CardIcon } from './CardIcon.tsx';
 import { Avatar } from '../profile/ProfilePage.tsx';
-import { NeedsChip } from './NeedsYou.tsx';
 import type { SessionView } from '../../../shared/types.ts';
 import { JumpBox, type SearchHits, type ZoneGroup } from './JumpBox.tsx';
 import type { BoardItem } from '../../../shared/boardItems.ts';
@@ -32,11 +31,9 @@ export interface BoardShellProps {
   onCentreItem?(id: string): void;
   /** False while a chat covers the canvas. */
   active?: boolean;
-  /** Every session, null until the reader answers: the counts and the "need you" chip read them. */
+  /** Every session, null until the reader answers: the session summary reads them. */
   sessions: readonly SessionView[] | null;
   connected: boolean;
-  /** Opens a waiting session's chat from the chip's list; focus returns to `trigger` on close. */
-  onOpenWaiting(id: string, trigger: HTMLElement, keyboard: boolean): void;
   /** Zones on the canvas with their cards in canvas order, for the search box. */
   groups: ZoneGroup[];
   onJump(id: string, trigger: HTMLElement, keyboard: boolean): void;
@@ -334,7 +331,6 @@ export function BoardShell(props: BoardShellProps) {
                 </aside>
               </div>
             )}
-            {sessions && connected && <NeedsChip sessions={sessions} now={props.now ?? Date.now()} onOpen={props.onOpenWaiting} />}
             {props.limit && (
               // Opens the session it holds, the soonest to reset first.
               <button type="button" className="limit-note" data-testid="limit-note" onClick={e => props.onJump(props.limit!.firstId, e.currentTarget, e.detail === 0)}

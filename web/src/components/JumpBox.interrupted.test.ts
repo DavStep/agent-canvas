@@ -19,7 +19,7 @@ describe('finding interrupted sessions', () => {
   });
 
   it('the rail lists them in their own group, ahead of Needs you', () => {
-    const groups = railGroups([cut, asks, idle], { version: 1, zones: [], assignments: {} }, null);
+    const groups = railGroups([cut, asks, idle]);
     expect(groups.map((g) => [g.key, g.sessions.map((s) => s.id)])).toEqual([['interrupted', ['cut']], ['needs', ['asks']], ['idle', ['idle']]]);
   });
 });

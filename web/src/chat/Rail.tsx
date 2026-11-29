@@ -9,17 +9,12 @@ import { zonesWithCards } from '../components/Canvas.tsx';
 import { zoneHue, ZoneMark } from '../components/ZoneMark.tsx';
 import { Creature } from '../creature/Creature.tsx';
 import { creatureOf } from '../creature/generate.ts';
+import { NeedsChip, type NeedsChipProps } from '../components/NeedsYou.tsx';
 
 export interface RailGroup { key: 'interrupted' | 'needs' | 'done' | 'working' | 'idle'; label: string; sessions: SessionView[] }
 
-/** Sessions (already in card order) grouped for the rail, only the chosen zone's when one is. */
-export function railGroups(sessions: SessionView[], layout: Layout, zoneId: string | null): RailGroup[] {
-  let inZone = sessions;
-  if (zoneId !== null) {
-    const cards = zonesWithCards(sessions, layout).find(g => g.zone.id === zoneId)?.cards ?? [];
-    const keep = new Set(cards.map(s => s.id));
-    inZone = sessions.filter(s => keep.has(s.id));
-  }
+/** Groups the sessions visible under the current zone filter. */
+export function railGroups(inZone: SessionView[]): RailGroup[] {
   const groups: RailGroup[] = [
     { key: 'interrupted', label: 'Interrupted', sessions: inZone.filter(isInterrupted) },
     { key: 'needs', label: 'Needs you', sessions: inZone.filter((s) => isBlocked(s) && !isInterrupted(s)) },
@@ -47,32 +42,35 @@ export interface RailProps {
   layout: Layout;
   currentId: string;
   now: number;
+  onOpenWaiting?: NeedsChipProps['onOpen'];
   onOpen(id: string, trigger: HTMLButtonElement, keyboard: boolean): void;
   /** "+ New session" (⌘N), in the zone filtered to when there is one. */
   onNewSession(zone: ZoneLayout | null): void;
 }
 
-export const Rail = memo(function Rail({ projectIds, sessions, layout, currentId, now, onOpen, onNewSession }: RailProps) {
+export const Rail = memo(function Rail({ projectIds, sessions, layout, currentId, now, onOpen, onOpenWaiting, onNewSession }: RailProps) {
   const [zoneId, setZoneId] = useState<string | null>(null);
-  const zones = useMemo(() => zonesWithCards(sessions, layout).map(g => g.zone), [sessions, layout]);
-  const zone = zones.find((z) => z.id === zoneId) ?? null;
-  const filterId = zone?.id ?? null;
-  const groups = useMemo(() => railGroups(sessions, layout, filterId), [sessions, layout, filterId]);
+  const zones = useMemo(() => zonesWithCards(sessions, layout), [sessions, layout]);
+  const selected = zones.find(({ zone }) => zone.id === zoneId);
+  const zone = selected?.zone ?? null;
+  const visible = selected?.cards ?? sessions;
+  const groups = useMemo(() => railGroups(visible), [visible]);
 
   return (
     <nav className="rail" aria-label="Sessions">
       <span className="rail-filter">
         <span className="hues" aria-hidden="true">
           {zone ? <span style={{ '--zone-hue': zoneHue(zone) } as CSSProperties}><ZoneMark icon={zone.icon} /></span>
-            : zones.slice(0, 4).map((z) => <i key={z.id} style={{ background: zoneHue(z) }} />)}
+            : zones.slice(0, 4).map(({ zone: z }) => <i key={z.id} style={{ background: zoneHue(z) }} />)}
         </span>
         <span className="label">{zone ? zone.name : 'All zones'}</span>
         <Chevron />
         <select aria-label="Filter by zone" value={zone?.id ?? ''} onChange={(e) => setZoneId(e.target.value === '' ? null : e.target.value)}>
           <option value="">All zones</option>
-          {zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
+          {zones.map(({ zone: z }) => <option key={z.id} value={z.id}>{z.name}</option>)}
         </select>
       </span>
+      {onOpenWaiting && <NeedsChip key={zone?.id ?? ''} sessions={visible} now={now} onOpen={onOpenWaiting} />}
       <div className="rail-sessions">
         {groups.map((g) => (
           <section key={g.key} className="rail-group" aria-label={g.label}>
