@@ -2733,52 +2733,160 @@ test('motion: the header toggle opens a collapsed preview out from under the cha
   }
 });
 
-test('motion: the right edge opens and reverses while the globe stays in place', async () => {
+test('motion: the agent\'s ball leaves its rings and becomes its panel, flies home into them when it closes, and turns round or ends cleanly when interrupted', async () => {
   const app = await launch();
   try {
     const page = await app.firstWindow();
+    const errors: string[] = [];
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.locator('.card').first()).toBeVisible();
+    await settled(page);
+    const shell = page.locator('.app');
     const orb = page.getByTestId('agent-orb');
-    const panel = page.locator('.app > .is-panel');
-    await expect(orb).toBeVisible();
-    await settled(page);
-    const home = await orb.boundingBox();
-    // Give the leading edge time to move before reversing it, then reopen mid-exit.
-    const phases = await orb.evaluate(button => new Promise<string[]>((resolve, reject) => {
-      const phases: string[] = [];
-      const timeout = setTimeout(() => { document.removeEventListener('transitionrun', sample); reject(Error(phases.join(', '))); }, 2500);
-      function sample(e: TransitionEvent) {
-        const surface = e.target;
-        if (!(surface instanceof HTMLElement) || !surface.matches('.app > .chat-screen.is-panel') || e.propertyName !== 'clip-path') return;
-        phases.push(surface.classList.contains('is-closing') ? 'closing' : 'opening');
-        if (phases.length === 3) {
-          clearTimeout(timeout);
-          document.removeEventListener('transitionrun', sample);
-          resolve(phases);
-        } else {
-          setTimeout(() => (button as HTMLButtonElement).click(), phases.length === 1 ? 110 : 35);
-        }
+    const agent = page.locator('.chat-screen.is-agent');
+    const layer = page.locator('.agent-flight');
+    const morph = () => shell.getAttribute('data-morph');
+    const seen = (el: Element) => getComputedStyle(el).opacity;
+    const home = (await orb.boundingBox())!;
+    const globe = orb.locator('.agent-orb');
+    const rings = globe.locator('.agent-idle-globe');
+    /** Nothing of a flight is left: no layer, no phase, the button whole and where it was; its ball
+        home in its rings, or (the agent's panel open) away, the rings dimmed. */
+    const atRest = async (open = false) => {
+      await expect(layer).toHaveCount(0);
+      await expect.poll(morph).toBeNull();
+      expect(await orb.evaluate(seen)).toBe('1');
+      expect(await orb.boundingBox()).toEqual(home);
+      if (open) {
+        await expect(globe).toHaveClass(/\bis-socket\b/);
+        await expect.poll(async () => Number(await rings.evaluate(seen))).toBeCloseTo(0.36, 2);
+      } else {
+        await expect(globe).not.toHaveClass(/\bis-socket\b/);
+        await expect.poll(() => rings.evaluate(seen)).toBe('1');
       }
-      document.addEventListener('transitionrun', sample);
-      (button as HTMLButtonElement).click();
-    }));
-    expect(phases).toEqual(['opening', 'closing', 'opening']);
-    await settled(page);
-    await expect(panel).toHaveCount(1);
-    await expect(orb).toHaveAttribute('aria-expanded', 'true');
-    expect(await orb.boundingBox()).toEqual(home);
-    await expect(orb.locator('canvas.agent-idle-globe')).toBeVisible();
-    await expect(page.locator('.agent-flight, .log-flight, .is-socket')).toHaveCount(0);
-    await page.keyboard.press('Escape');
-    await expect(panel).toHaveCount(0);
-    await expect(orb).toBeFocused();
+    };
 
+    // Out: one layer carries the ball, alone, to the panel's place; its rings stay in the corner,
+    // dimmed, an empty socket. The panel is laid out under it, ready to type in, but not seen until
+    // the layer lands.
+    const openingWidths = widthsOnClick(page, '.agent-flight-shape');
+    const firstFrame = orb.evaluate(button => new Promise(resolve => {
+      button.addEventListener('click', () => {
+        const until = performance.now() + 1200;
+        function read(now: number) {
+          const root = document.querySelector('.app')!;
+          if (!document.querySelector('.agent-flight-shape') && now < until) { requestAnimationFrame(read); return; }
+          const desk = root.querySelector('.chat-screen.is-agent .desk');
+          resolve({
+            phase: root.getAttribute('data-morph'),
+            shapes: document.querySelectorAll('.agent-flight .agent-flight-shape').length,
+            balls: document.querySelectorAll('.agent-flight-orb canvas').length,
+            rings: document.querySelectorAll('.agent-flight-orb canvas[data-ring]').length,
+            socket: !!button.querySelector('.agent-orb.is-socket'),
+            buttonOpacity: getComputedStyle(button).opacity,
+            deskOpacity: desk && getComputedStyle(desk).opacity,
+          });
+        }
+        requestAnimationFrame(read);
+      }, { once: true });
+    }));
+    await orb.click();
+    const [start, widths] = await Promise.all([firstFrame, openingWidths]);
+    expect(start).toEqual({ phase: 'open', shapes: 1, balls: 1, rings: 0,
+      socket: true, buttonOpacity: '1', deskOpacity: '0' });
+    expect(widths).toBeGreaterThan(2);
+    // Landed: the layer is gone and the real panel shows, exactly where the layer stood.
+    await expect(layer).toHaveCount(0);
+    await expect(page.getByTestId('agent-start')).toBeVisible();
+    await settled(page);
+    expect(await agent.locator('.desk').evaluate(seen)).toBe('1');
+    expect(await agent.evaluate(seen)).toBe('1');
+    const stood = (await agent.boundingBox())!;
+    expect(stood).toMatchObject({ x: 1440 - 8 - 390, width: 390 });
+    await expect(page.getByLabel('Message the canvas agent')).toBeFocused();
+    // While it is open the rings wait in the corner at about a third, still there.
+    await expect(globe).toHaveClass(/\bis-socket\b/);
+    await expect.poll(async () => Number(await rings.evaluate(seen))).toBeCloseTo(0.36, 2);
+    await page.screenshot({ path: 'e2e/shots/agent-panel-landed.png' });
+
+    // Home: ⌘J closes it; the layer starts as the panel and lands as the button, which takes focus back.
+    const returning = page.evaluate(() => new Promise(resolve => {
+      const observer = new MutationObserver(() => {
+        const ripple = document.querySelector('.agent-dock-ripple');
+        if (!ripple) return;
+        observer.disconnect();
+        const rings = document.querySelector('.agent-btn canvas.agent-idle-globe')!;
+        resolve({ phase: document.querySelector('.app')!.getAttribute('data-morph'),
+          layers: document.querySelectorAll('.agent-flight').length, rings: rings.getAnimations().length });
+      });
+      observer.observe(document.body, { subtree: true, childList: true });
+    }));
+    await page.keyboard.press('Meta+j');
+    expect(await returning).toEqual({ phase: 'close', layers: 1, rings: 1 });
+    await expect(agent).toHaveCount(0);
+    await atRest();
+    await expect(orb.locator('.agent-dock-ripple')).toHaveCount(0);
+    expect(await rings.evaluate((el) => el.getAnimations().length)).toBe(0);
+    await expect(orb).toBeFocused();
+    await expect(orb).toHaveAttribute('aria-expanded', 'false');
+
+    // A fast double click opens and closes before it has arrived: it turns round mid-air.
+    await orb.dblclick();
+    await expect(agent).toHaveCount(0);
+    await atRest();
+    expect(await page.evaluate(() => window.location.hash)).toBe('');
+    // And three clicks leave it open, having turned round twice.
+    await orb.click({ clickCount: 3 });
+    await expect(page.getByTestId('agent-start')).toBeVisible();
+    await atRest(true);
+    expect(await agent.locator('.desk').evaluate(seen)).toBe('1');
+    await page.keyboard.press('Meta+j');
+    await page.keyboard.press('Meta+j');
+    await page.keyboard.press('Meta+j');
+    await expect(agent).toHaveCount(0);
+    await atRest();
+
+    // A session opened mid-flight takes the panel: the layer ends there and then, and the
+    // session's chat is an ordinary panel.
+    await orb.click();
+    await expect(layer).toHaveCount(1);
+    await page.locator('.card', { hasText: 'Purchases unavailable in production' }).click();
+    const chat = page.locator('.chat-screen');
+    await expect(chat.locator('.cs-heading h1')).toHaveText('Purchases unavailable in production');
+    await atRest();
+    await settled(page);
+    expect(await chat.evaluate(seen)).toBe('1');
+    expect(await chat.locator('.desk').evaluate(seen)).toBe('1');
+    // Calling the agent from an open session still launches the orb.
+    await orb.click();
+    await expect(layer).toHaveCount(1);
+    await expect(shell).toHaveAttribute('data-morph', 'open');
+    await expect(page.getByTestId('agent-start')).toBeVisible();
+    await atRest(true);
+    await page.locator('.card', { hasText: 'Purchases unavailable in production' }).click();
+    await expect(chat.locator('.cs-heading h1')).toHaveText('Purchases unavailable in production');
+    await chat.getByRole('button', { name: 'Close chat' }).click();
+    await expect(chat).toHaveCount(0);
+    await atRest();
+
+    // Reduced motion: no flight either way; the panel fades in, the ball leaves its rings in place.
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await orb.press('Enter');
-    await expect(panel).toBeVisible();
-    expect(await panel.evaluate(el => el.getAnimations().length)).toBe(0);
-    await orb.press('Enter');
-    await expect(panel).toHaveCount(0);
-  } finally { await closeApp(app); }
+    await orb.click();
+    await expect(page.getByTestId('agent-start')).toBeVisible();
+    expect(await layer.count()).toBe(0);
+    expect(await morph()).toBeNull();
+    expect(await orb.evaluate(seen)).toBe('1');
+    await expect(globe).toHaveClass(/\bis-socket\b/);
+    expect(await agent.evaluate((el) => el.getAnimations().length)).toBe(0);
+    await page.keyboard.press('Meta+j');
+    expect(await agent.count()).toBe(0);
+    expect(await layer.count()).toBe(0);
+    expect(errors).toEqual([]);
+  } finally {
+    await closeApp(app);
+  }
 });
 
 test('a capture detaches, and a playable preview keeps its score across drops, scaling and closing chat', async () => {

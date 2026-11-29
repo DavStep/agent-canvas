@@ -282,6 +282,9 @@ export interface IdleGlobeHandle {
   setPaused(paused: boolean): void;
   /** A voice's level, 0 to 1: the rings brighten gently with it (in a call). */
   setLevel(level: number): void;
+  /** Whether the ball is drawn. Without it (it has flown off to be the agent's panel, morph.ts)
+      the rings stay, whole, nothing in front of or behind them: an empty socket. */
+  setBall(on: boolean): void;
   dispose(): void;
 }
 
@@ -338,6 +341,7 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
   /** How far the ball has turned since it was mounted (radians, never wrapped): the rings'
       particles orbit against it, faster (orbitAngle). Held still with reduced motion. */
   let ringTurn = 0;
+  let ball = true;
 
   const readStyle = () => {
     const css = getComputedStyle(canvas);
@@ -390,7 +394,7 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
       const value = ringValue(cell, ringTurn, lattice(col, row, 7), ringGain, !crisp);
       return { cell, value: crisp ? crispRing(cell, value) : value };
     };
-    for (let row = lo; row <= hi; row++) {
+    for (let row = lo; ball && row <= hi; row++) {
       const cy = device / 2 - (offset + (row + 0.5) * pitch);
       for (let col = lo; col <= hi; col++) {
         const cx = offset + (col + 0.5) * pitch - device / 2;
@@ -400,10 +404,10 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
         if (shown > 0) put(row, col, shown, crisp && isRing ? 1 : size, isRing);
       }
     }
-    // Draw the rings outside the ball's box.
+    // The rings out past the ball's box; with the ball gone, all of them.
     if (ringMap) {
       for (const { row, col, cell, seed } of ringMap.list) {
-        if (row >= lo && row <= hi && col >= lo && col <= hi) continue;
+        if (ball && row >= lo && row <= hi && col >= lo && col <= hi) continue;
         const value = ringValue(cell, ringTurn, seed, ringGain, !crisp);
         const level = Math.min(LEVELS, Math.round((crisp ? crispRing(cell, value) : value) * LEVELS + (crisp ? 0 : BAYER[(row & 3) * 4 + (col & 3)]! * 0.5)));
         if (level > 0) put(row, col, level, crisp ? 1 : RING_DOT, true);
@@ -478,6 +482,11 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     },
     setLevel(next) {
       level = Number.isFinite(next) ? Math.max(0, Math.min(1, next)) : 0;
+    },
+    setBall(on) {
+      if (on === ball) return;
+      ball = on;
+      if (!running && !paused) draw();
     },
     dispose() {
       running = false;

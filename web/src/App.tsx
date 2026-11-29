@@ -12,6 +12,7 @@ import { AGENT_ID, AGENT_PANEL, afterClose, afterStart, agentChatId, isAgentShor
 import { Rail } from './chat/Rail.tsx';
 import { ActivityLogMenu } from './components/ActivityLogMenu.tsx';
 import { AgentStart } from './agent/AgentStart.tsx';
+import { useOrbFlight } from './agent/useOrbFlight.ts';
 import { useAgentInfo } from './agent/useAgentInfo.ts';
 import { agentBridge, chatBridge, newSessionBridge, layoutOp, markSeen, updateApp, useAppUpdate, useSnapshot } from './bridge.ts';
 import { isDone, titleOf } from './briefing.ts';
@@ -446,6 +447,9 @@ export function App() {
   // The panel's entrance plays when the panel opens (or comes back from full screen), not when
   // one chat takes another's place in it.
   const panelArriving = useArriving(chatOpen && !full, PANEL_ENTER_MS);
+  const morph = useOrbFlight(agentOpen, chatOpen, Boolean(opener?.restore));
+  const morphBox = morph && { '--morph-x': `${morph.box.x}px`, '--morph-y': `${morph.box.y}px`,
+    '--morph-w': `${morph.box.width}px`, '--morph-h': `${morph.box.height}px` };
   useLayoutEffect(() => {
     if (chatOpen || !opener) return;
     if (opener.restore) { opener.restore(); setOpener(null); return; }
@@ -677,7 +681,7 @@ export function App() {
     <WidgetDataProvider value={widgetData}>
     <CallKeeper panelOpen={agentOpen} openPanel={openThreadAgent} />
     <div className={appClass} data-note-appearance={noteAppearance} data-glass-zones={glassZones || undefined}
-      style={{ '--panel-w': panelWidthCss(panelWidth) } as CSSProperties}>
+      data-morph={morph?.phase} style={{ '--panel-w': panelWidthCss(panelWidth), ...morphBox } as CSSProperties}>
       <div className="app-under" inert={full} aria-hidden={full || undefined}>
         <BoardShell
           activityLog={activityLog}
@@ -783,7 +787,8 @@ export function App() {
               />
             )}
             <div className="agent-travel">
-              <CallAgentButton orb={orbState(agent, connected)} open={agentOpen} onToggle={toggleAgent} />
+              <CallAgentButton orb={orbState(agent, connected)} open={agentOpen} onToggle={toggleAgent}
+                socket={agentOpen || morph?.phase === 'close' || morph?.phase === 'back'} />
             </div>
             {board.overlay}
             {notes.overlay}

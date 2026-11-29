@@ -218,9 +218,11 @@ Sessions slides over the left edge of the board in 320 ms and closes in 220 ms. 
 
 ## Docked chat
 
-The panel unfolds from the right edge in 320 ms. Its curved leading edge widens as the surface glides into the dock. Closing draws it back in 220 ms. The source portrait stays in place. Selecting another conversation in the open dock fades its contents in over 120 ms.
+Session chats unfold from the right edge in 320 ms. Its curved leading edge widens as the surface glides into the dock. Closing draws it back in 220 ms. The session portrait stays in place. Selecting another conversation in the open dock fades its contents in over 120 ms.
 
 CSS transitions on translation, opacity and a rounded inset reverse from the current frame. Text retains its final dimensions and the board reserves the dock width once. The chat stays mounted and inert for its exit. Reduce Motion makes either action immediate.
+
+The canvas agent opens from its globe. The ball leaves its rings, flies to the dock, and expands into the chat over 460 ms. Closing gathers the chat and brings the ball back to its rings over 500 ms, including the landing. Toggling mid-flight reverses the movement. Reduce Motion switches directly between the two states.
 
 ## Opening a window from a control
 
