@@ -1239,8 +1239,10 @@ test('profile: both demo accounts with plans and usage bars, Refresh, and Open a
     await expect(codex.locator('.pf-window-row').filter({ hasText: 'Available resets' })).toHaveText('Available resets2');
     await expect(claude.locator('.pf-email')).toHaveText('demo@example.com');
     await expect(claude.locator('.pf-window-label')).toHaveText(['5 h', 'Weekly']);
-    await expect(claude.locator('.pf-window-text').first()).toHaveText(/^12% used · resets \w{3} \d{2}:\d{2}$/);
+    await expect(claude.locator('.pf-window-text').first()).toHaveText('12% used');
+    await expect(claude.locator('.pf-window-reset').first()).toHaveText(/^Resets \w{3} \d{2}:\d{2}$/);
     await expect(codex.locator('.pf-window-text').nth(1)).toHaveText('Not reported');
+    await expect(codex.getByRole('meter', { name: 'Weekly used' })).toHaveCount(0);
     await expect(claude.getByRole('meter', { name: 'Weekly used' })).toHaveAttribute('aria-valuenow', '40');
 
     await profile.getByRole('button', { name: 'Refresh' }).click();
@@ -1344,6 +1346,16 @@ test('settings: a sidebar shows one section at a time, arrow keys move through i
       await expect(settings.getByRole('button', { name: 'Close' })).toBeInViewport();
       await page.screenshot({ path: `e2e/shots/settings-${name.toLowerCase()}-1100.png` });
     }
+    // At 150% zoom the provider cards stack and the wide usage table scrolls inside its card.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(1.5));
+    await nav.getByRole('button', { name: 'Account' }).click();
+    const cards = settings.locator('.pf-panel');
+    await settled(page);
+    expect((await cards.nth(1).boundingBox())!.y).toBeGreaterThan((await cards.first().boundingBox())!.y);
+    await nav.getByRole('button', { name: 'Usage' }).click();
+    await expect(settings.getByRole('table', { name: 'Usage by source' })).toBeVisible();
+    expect(await settings.locator('.us-table-scroll').evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(await settings.locator('.pf-body').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await settings.getByRole('button', { name: 'Close' }).click();
     await expect(settings).toHaveCount(0);
     expect(errors).toEqual([]);

@@ -116,7 +116,12 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .pf-section-head + .pf-group { margin-top: 16px; }
 .pf-group-title { margin: 0 0 6px 2px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--nav-ink); }
 .pf-group-hint { margin: -2px 0 8px 2px; }
-.pf-card { border: 1px solid var(--card-border); border-radius: 12px; background: var(--panel); box-shadow: var(--card-shadow); overflow: hidden; }
+.pf-card, .pf-panel { border: 1px solid var(--card-border); border-radius: var(--radius-card); background: var(--panel); box-shadow: var(--card-shadow); }
+@media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
+  .pf-card, .pf-panel { background: var(--glass-card-smoke) padding-box; border-color: transparent;
+    border-image: var(--pane-stroke); box-shadow: var(--board-shadow); }
+}
+.pf-card { overflow: hidden; }
 /* Every row has its divider above it; the card clips the first one. */
 .pf-card-in { margin-top: -1px; }
 .pf-card .pf-setting { display: flex; flex-direction: row; align-items: center; gap: 16px; min-height: 56px; box-sizing: border-box; margin: 0; padding: 11px 16px; border-top: 1px solid var(--border); }
@@ -143,23 +148,24 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .pf-refresh .i.is-spinning { animation: pf-spin 900ms linear infinite; }
 @keyframes pf-spin { to { transform: rotate(360deg); } }
 .pf-error { margin-top: 12px; font-size: 12px; line-height: 16px; color: var(--pill-negative); }
-.pf-panels { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
-.pf-panel { min-width: 0; padding: 14px 16px 16px; border: 1px solid var(--card-border); border-radius: 12px; background: var(--panel); box-shadow: var(--card-shadow); }
+.pf-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; margin-top: 18px; }
+.pf-panel { min-width: 0; padding: 14px 16px 16px; }
 .pf-panel.is-out { background: var(--idle-fill); box-shadow: none; }
 .pf-panel-head { display: flex; align-items: center; gap: 8px; }
-.pf-panel-head h3 { font-size: 13px; line-height: 18px; font-weight: 600; }
-.pf-mark { width: 8px; height: 8px; border-radius: 2px; background: var(--cr-claude); }
-.pf-panel.is-codex .pf-mark { background: var(--cr-codex); }
-.pf-panel.is-out .pf-mark { background: var(--chart-quiet); }
+.pf-panel-head h3 { font-size: 14px; line-height: 20px; font-weight: 600; }
+.pf-mark { flex: none; width: 24px; height: 22px; background: url('./creature/claude-dot.png') center / contain no-repeat; }
+.pf-panel.is-codex .pf-mark { background-image: url('./creature/sebastian-violet.png'); }
+.pf-panel.is-out .pf-mark { filter: grayscale(1); }
 .pf-plan { margin-left: auto; padding: 0 8px; border-radius: 999px; background: var(--chip); color: var(--chip-ink); font-size: 11px; line-height: 18px; font-weight: 500; }
 .pf-plan.is-out { background: transparent; box-shadow: inset 0 0 0 1px var(--control-border); color: var(--muted); }
-.pf-email { margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 11px/16px var(--font-mono); color: var(--muted); }
+.pf-email { margin-top: 4px; overflow-wrap: anywhere; font: 400 12px/17px var(--font-sans); color: var(--muted); user-select: text; }
 .pf-windows { list-style: none; display: flex; flex-direction: column; gap: 14px; margin-top: 16px; }
-.pf-window-row { display: flex; align-items: baseline; gap: 8px; }
+.pf-window-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .pf-panel > .pf-window-row { margin-top: 14px; }
 .pf-window-label { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--nav-ink); }
 .pf-window-text { margin-left: auto; font: 400 11px/16px var(--font-mono); color: var(--muted); white-space: nowrap; }
-.pf-window-text.is-quiet { color: var(--chart-quiet); }
+.pf-window:has(.pf-bar) .pf-window-text { color: var(--foreground); }
+.pf-window-reset { margin-top: 4px; font-size: 11px; line-height: 16px; color: var(--muted); }
 .pf-bar { height: 6px; margin-top: 6px; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--card-border); overflow: hidden; }
 .pf-bar i { display: block; height: 100%; border-radius: 999px; background: var(--bar-hue); }
 .pf-quiet { font-size: 12px; line-height: 16px; color: var(--muted); }
@@ -173,7 +179,7 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .pf-body .ms-panels { margin-top: 0; }
 .ms-panel { display: flex; flex-direction: column; gap: 4px; padding-bottom: 12px; }
 .ms-panel .pf-panel-head { margin-bottom: 4px; }
-.ms-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ms-row { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 30px; }
 .ms-row .picker { min-width: 0; max-width: 70%; }
 .ms-row .picker { overflow: hidden; text-overflow: ellipsis; }
 .ms-label { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--nav-ink); }

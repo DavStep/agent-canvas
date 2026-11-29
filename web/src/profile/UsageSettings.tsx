@@ -65,7 +65,7 @@ function UsageTable({ s }: { s: UsageSummary }) {
     { key: 'work', name: 'Work sessions, for context', totals: s.work, rows: s.rows.filter(r => r.group === 'work') },
   ] as const;
   return (
-    <table className="us-table">
+    <table className="us-table" aria-label="Usage by source">
       <thead>
         <tr>
           <th scope="col">Source</th><th scope="col">Turns</th><th scope="col">Input</th><th scope="col">Output</th>
@@ -216,7 +216,7 @@ export function UsageSettings({ canOpen = () => false, onOpenChat }: UsageSettin
           {s.period !== 'today' && <UsageChart days={s.days} unit={s.dayUnit} />}
         </div>
         <div className="pf-card us-card">
-          <UsageTable s={s} />
+          <div className="us-table-scroll"><UsageTable s={s} /></div>
           <TopTurns s={s} canOpen={canOpen} onOpen={onOpenChat} />
         </div>
         <p className="pf-quiet us-note">
