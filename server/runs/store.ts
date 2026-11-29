@@ -48,7 +48,9 @@ export function isRun(v: unknown): v is QueuedRun {
     && (v.state === 'waiting' || v.state === 'starting' || v.state === 'started' || v.state === 'failed')
     && (v.startedAt === undefined || typeof v.startedAt === 'number') && (v.startedId === undefined || isStr(v.startedId))
     && (v.error === undefined || isStr(v.error))
-    && (v.message === undefined || (v.message === true && v.target.kind === 'session' && v.after.length === 0));
+    && (v.message === undefined || (v.message === true && v.target.kind === 'session' && v.after.length === 0))
+    && (v.workflow === undefined || (isRecord(v.workflow) && isStr(v.workflow.run) && isStr(v.workflow.step)))
+    && (v.hold === undefined || (isRecord(v.hold) && (v.hold.status === 'waiting' || v.hold.status === 'blocked') && isStr(v.hold.reason)));
 }
 
 function isRunsFile(v: unknown): v is RunsFile {
@@ -76,6 +78,9 @@ export interface RunDraft {
   attachments?: RunAttachment[];
   /** A message for a busy chat (QueuedRun.message): a session target, after []. */
   message?: boolean;
+  /** A workflow step (QueuedRun.workflow), and the hold it starts with. */
+  workflow?: import('../../shared/runs.ts').RunWorkflowTag;
+  hold?: import('../../shared/runs.ts').RunHold;
 }
 
 /** A refused change, in words for the owner or the agent. */
@@ -148,6 +153,8 @@ export class RunStore {
       id: newRunId(), target: draft.target, after, mode: draft.mode ?? 'all', prompt, handOff: draft.handOff ?? false,
       ...(draft.attachments && draft.attachments.length > 0 ? { attachments: draft.attachments } : {}),
       by: draft.by, createdAt: this.now(), state: 'waiting', ...(draft.message ? { message: true as const } : {}),
+      ...(draft.workflow ? { workflow: { run: draft.workflow.run, step: draft.workflow.step } } : {}),
+      ...(draft.hold ? { hold: { status: draft.hold.status, reason: draft.hold.reason.slice(0, 300) } } : {}),
     };
     this.list = [...this.list, run];
     this.changed();
@@ -270,6 +277,28 @@ export class RunStore {
     const gone = new Set(ids);
     this.list = this.list.filter((r) => !gone.has(r.id));
     this.changed();
+  }
+
+  // ── The workflow runner's moves (server/workflows/runner.ts) ───────────────────────────────
+
+  /** Holds a run not sent yet, or lets it go (null). A run already on its way is left alone. */
+  setHold(id: string, hold: import('../../shared/runs.ts').RunHold | null): void {
+    const run = this.run(id);
+    if (!run || run.state === 'started' || run.state === 'starting') return;
+    const same = hold === null ? run.hold === undefined : run.hold?.status === hold.status && run.hold.reason === hold.reason;
+    if (same) return;
+    this.replace(id, { hold: hold === null ? undefined : { status: hold.status, reason: hold.reason.slice(0, 300) } });
+  }
+
+  /** What a run not sent yet waits for, set outright (a skipped step's downstreams); unlike
+      unlink, a run left waiting for nothing stays. */
+  setAfter(id: string, after: string[]): void {
+    const run = this.run(id);
+    if (!run || run.state === 'started' || run.state === 'starting') return;
+    const next = [...new Set(after)].filter((a) => a !== targetNode(run)).slice(0, MAX_AFTER);
+    if (next.length === run.after.length && next.every((a, i) => a === run.after[i])) return;
+    if (wouldCycle(this.list.filter((r) => r !== run), next, targetNode(run) ?? id)) throw new RunError(loopText);
+    this.replace(id, { after: next });
   }
 
   /** Resolves when every save asked for so far is written. */
