@@ -356,7 +356,7 @@ export function Explorer({ zone, root, onClose, onOpenChat, closing }: ExplorerP
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
-  const floating = area - width - GAP - Math.min(viewerWidth, VIEWER_MAX) - GAP < CANVAS_MIN;
+  const floating = area - width - GAP - VIEWER_MIN - GAP < CANVAS_MIN;
 
   // The file's panel leaves as the explorer does: it stays for its exit (docs/motion.md).
   const viewer = useLingering(file === null ? null : (

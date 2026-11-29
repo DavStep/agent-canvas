@@ -84,6 +84,12 @@
   .board-shell[data-sidebar="open"] .board-navigation { margin-inline-end: calc(-1 * var(--sessions-width)); }
   .board-shell[data-sidebar="open"] .board-sessions { display: flex; }
 }
+/* With Files open, give a smaller window room for the tree, file preview and
+   interactive board. An explicitly opened Sessions pane still honors its toggle. */
+@container board-shell (max-width: 1150px) {
+  .board-shell[data-sidebar="auto"]:has(.explorer) .board-sessions,
+  .board-shell[data-sidebar="auto"]:has(.explorer) .navrail::after { display: none; }
+}
 .board-view-tools { position: absolute; z-index: 1; right: 17px; bottom: 17px; display: flex; align-items: center; padding: 2px;
   border: 1px solid var(--shell-edge); border-radius: var(--radius-control); background: var(--panel); }
 .board-view-tools .tool { height: 23px; font: 11px var(--font-mono); }

@@ -3011,6 +3011,9 @@ test('project explorer: a zone\'s Files button opens its folder on the left, fol
 
     // Beside a chat at the smallest window: the explorer left, the chat right, the canvas between.
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
+    // Resizing keeps the pan position. Fit the projects into the exposed board before picking one.
+    await page.getByRole('button', { name: 'Fit', exact: true }).click();
+    await settled(page);
     await page.locator('.card', { hasText: 'Purchases unavailable in production' }).click();
     const chat = page.locator('.chat-screen.is-panel');
     await expect(chat).toBeVisible();

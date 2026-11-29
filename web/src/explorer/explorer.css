@@ -58,7 +58,7 @@
 .ex-viewer {
   --sel-fill: var(--shell-selection);
   position: relative; order: -2; flex: 0 0 calc(var(--dock-open) * var(--fv-w)); margin-right: calc((var(--dock-open) - 1) * 8px);
-  max-width: calc(100% - var(--ex-w) - 8px - 320px); min-width: 0; min-height: 0;
+  max-width: calc(100% - var(--ex-w) - 16px - 320px); min-width: 0; min-height: 0;
   display: flex; flex-direction: column;
   background: var(--background); color: var(--foreground); border: 1px solid var(--shell-edge); border-radius: var(--radius-pane);
 }
