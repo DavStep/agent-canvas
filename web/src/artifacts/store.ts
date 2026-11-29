@@ -42,6 +42,9 @@ function start(): void {
   });
 }
 
+// Listening starts with the page, not with the first card, so the counts are here when cards first draw.
+if (typeof window !== 'undefined') start();
+
 function subscribe(cb: () => void): () => void {
   start();
   listeners.add(cb);

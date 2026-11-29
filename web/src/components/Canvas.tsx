@@ -289,8 +289,14 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
 
   // With no remembered view the page frames the board itself (at most 100%) until the owner moves it.
   const rectsKey = JSON.stringify(rects);
+  // A chat docked beside the board narrows it for a while; a zone changing size meanwhile (a card
+  // gaining a row) leaves the framing as it is, so closing the chat returns to the same canvas.
+  const framed = useRef(false);
   useLayoutEffect(() => {
-    if (view.pristine && rects.length > 0) view.frame(rects);
+    if (!view.pristine || rects.length === 0) return;
+    if (framed.current && board.current?.closest('.has-panel')) return;
+    framed.current = true;
+    view.frame(rects);
   }, [rectsKey, view.pristine]);
 
   // The canvas rect of a card: its zone's position plus where it sits inside the zone.

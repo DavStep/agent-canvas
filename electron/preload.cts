@@ -173,11 +173,14 @@ contextBridge.exposeInMainWorld('canvasAgui', agui);
 
 // A session's artifacts and the owner's comments on them (shared/artifacts.ts, electron/artifacts.ts).
 const AR = artifactsShared.ARTIFACT_CHANNELS;
+// Asked for before the page's own script runs, so cards draw with their strip the first time and
+// do not grow a row a moment after they appear.
+const firstCounts: Promise<Record<string, import('../shared/artifacts.ts').ArtifactCounts> | null> = ipcRenderer.invoke(AR.counts).catch(() => null);
 const artifacts: import('../shared/artifacts.ts').ArtifactsBridge = {
   onCounts(cb) {
     let pushed = false;
     const off = listen<Record<string, import('../shared/artifacts.ts').ArtifactCounts>>(AR.counts, (c) => { pushed = true; cb(c); });
-    ipcRenderer.invoke(AR.counts).then((c) => { if (!pushed) cb(c); }).catch(() => {});
+    void firstCounts.then((c) => { if (c && !pushed) cb(c); });
     return off;
   },
   get: (sessionId) => ipcRenderer.invoke(AR.get, sessionId),
