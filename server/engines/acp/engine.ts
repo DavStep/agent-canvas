@@ -2,6 +2,7 @@
 // agent serves all of its sessions. A session's chat lives here (ChatState, changed only through
 // applyUpdate), with its permission requests, its queued messages, and the folder its fs and
 // terminal requests are confined to. Cards come from views(), over the sessions' records.
+import { rulesBlock } from '../../../shared/communicationRules.ts';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -72,6 +73,15 @@ export interface AcpEngineOptions {
   handshakeMs?: number;
   shell?: string;
   version?: string;
+  /** The owner's communication rules in force now, or null: read at each session/new, load and resume. */
+  rules?: () => string | null;
+}
+
+/** ACP has no standard field for added instructions in the protocol version this app speaks, so the
+    rules go in `_meta.systemPrompt.append`, which Claude Code's ACP adapter (claude-agent-acp)
+    appends to its system prompt. Agents that know no such key ignore it (Gemini CLI, codex-acp). */
+export function acpRulesMeta(rules: string | null): { _meta?: { systemPrompt: { append: string } } } {
+  return rules === null ? {} : { _meta: { systemPrompt: { append: rulesBlock(rules) } } };
 }
 
 type PendingKind = 'permission' | 'scope';
@@ -334,7 +344,7 @@ export class AcpEngine implements ChatEngine {
     const starts = this.starts.get(conn)!;
     starts.count++;
     try {
-      const res = await conn.request('session/new', { cwd: req.cwd, mcpServers: [] });
+      const res = await conn.request('session/new', { cwd: req.cwd, mcpServers: [], ...acpRulesMeta(this.opts.rules?.() ?? null) });
       const at = this.now();
       const record: AcpRecord = {
         id: randomUUID(), agent: agent.id, agentName: agent.name, icon: agent.icon, sessionId: res.sessionId, cwd: req.cwd,
@@ -441,11 +451,11 @@ export class AcpEngine implements ChatEngine {
         // The history comes again as updates, before load answers: it replaces what was shown.
         run.mapper.reset();
         this.apply(run, { op: 'reset', state: { ...run.state, items: [], plan: [] } });
-        const res = await conn.request('session/load', { sessionId: run.record.sessionId, cwd: run.record.cwd, mcpServers: [] });
+        const res = await conn.request('session/load', { sessionId: run.record.sessionId, cwd: run.record.cwd, mcpServers: [], ...acpRulesMeta(this.opts.rules?.() ?? null) });
         for (const u of run.mapper.close(run.state.items)) this.apply(run, u);
         this.setUp(run, res?.modes, res?.configOptions);
       } else {
-        const res = await conn.request('session/resume', { sessionId: run.record.sessionId, cwd: run.record.cwd, mcpServers: [] });
+        const res = await conn.request('session/resume', { sessionId: run.record.sessionId, cwd: run.record.cwd, mcpServers: [], ...acpRulesMeta(this.opts.rules?.() ?? null) });
         this.setUp(run, res.modes, res.configOptions);
         if (run.state.items.length === 0) this.notice(run, 'info', `${name} continues this conversation, but cannot show its earlier messages.`);
       }

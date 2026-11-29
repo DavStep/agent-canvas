@@ -155,6 +155,8 @@ export interface ClaudeEngineOptions {
       started for a chat (a new session and a resume alike). The canvas agent's folder gets its
       MCP servers, system prompt and allowed tools this way (server/agent/agent.ts). */
   extras?: (cwd: string, project?: ProjectProfile) => Partial<Options> | null;
+  /** The owner's communication rules in force now, or null: read each time a process starts. */
+  rules?: () => string | null;
 }
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -275,6 +277,7 @@ export class ClaudeEngine implements Engine {
   private readonly foreignFile: (sessionId: string) => Promise<boolean>;
   private readonly projectFor: ClaudeEngineOptions['projectFor'];
   private readonly extras: (cwd: string, project?: ProjectProfile) => Partial<Options> | null;
+  private readonly rules: () => string | null;
   private readonly chats = new Map<string, Chat>();
   /** Every Claude Code process this engine started, until it has exited: running chats, starts
       still waiting for their init, processes replaced (Bypass restart) or let go (lost), and
@@ -304,6 +307,7 @@ export class ClaudeEngine implements Engine {
     this.foreignFile = opts.foreignFile ?? ((id) => foreignSessionFile(sessionsDir, id, process.pid));
     this.projectFor = opts.projectFor;
     this.extras = opts.extras ?? (() => null);
+    this.rules = opts.rules ?? (() => null);
   }
 
   /** Why Claude cards cannot work right now (signed out), or null. */
@@ -666,7 +670,7 @@ export class ClaudeEngine implements Engine {
     let initialized = false;
     const session: ClaudeSession = this.spawn({
       cwd: s.cwd, resume: s.resume, model: s.model, effort: isEffort(s.effort ?? null) ? s.effort as EffortLevel : null, mode: isMode(s.mode) ? s.mode : FALLBACK_MODE,
-      env: { ...env }, idleMs: this.idleMs, extras: { ...this.extras(s.cwd, chat.project), ...(s.title ? { title: s.title } : {}) }, nextId: (kind) => this.nextId(kind),
+      env: { ...env }, idleMs: this.idleMs, extras: { ...this.extras(s.cwd, chat.project), ...(s.title ? { title: s.title } : {}) }, rules: this.rules(), nextId: (kind) => this.nextId(kind),
     }, {
       message: (m) => {
         if (chat.session !== session) return;

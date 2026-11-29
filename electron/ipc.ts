@@ -1,6 +1,7 @@
 import { catalogProfiles, profileId } from '../shared/modelPolicy.ts';
 import { acpAgentList, isAcpAgentId } from '../shared/acp.ts';
 import { isAgentConnection } from '../shared/agentConnection.ts';
+import { cleanRulesText, DEFAULT_COMMUNICATION_RULES } from '../shared/communicationRules.ts';
 // Channel names and argument checks shared by the main process and the preload. The preload is
 // bundled from this file, so runtime imports must also be sandbox-safe.
 import type { CanvasBridge, NewSessionRequest, PreviewCommand, PreviewRect, SettingsPatch } from '../shared/bridge.ts';
@@ -390,6 +391,18 @@ export const validate = {
     if (v.animateDockIcon !== undefined) {
       if (typeof v.animateDockIcon !== 'boolean') throw new TypeError('animateDockIcon must be true or false');
       out.animateDockIcon = v.animateDockIcon;
+    }
+    if (v.cleanAnswers !== undefined) {
+      if (typeof v.cleanAnswers !== 'boolean') throw new TypeError('cleanAnswers must be true or false');
+      out.cleanAnswers = v.cleanAnswers;
+    }
+    if (v.communicationRules !== undefined) {
+      const r = record(v.communicationRules, 'communicationRules');
+      if (typeof r.on !== 'boolean') throw new TypeError('communicationRules.on must be true or false');
+      if (r.text !== null && typeof r.text !== 'string') throw new TypeError('communicationRules.text must be text or null');
+      // Kept as cleaned text (no control characters, capped); empty text means the default again.
+      const text = r.text === null ? null : cleanRulesText(r.text);
+      out.communicationRules = { on: r.on, text: text === '' || text === DEFAULT_COMMUNICATION_RULES ? null : text };
     }
     if (v.defaults !== undefined) {
       const d = record(v.defaults, 'defaults');

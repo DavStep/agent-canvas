@@ -86,7 +86,7 @@ export class FakeAppServer {
   ];
 
   /** What config/read answers: the owner's config.toml. */
-  config: { sandbox_mode: string | null; approval_policy: string | null; model?: string | null; model_reasoning_effort?: string | null } = { sandbox_mode: null, approval_policy: null, model: null };
+  config: { sandbox_mode: string | null; approval_policy: string | null; model?: string | null; model_reasoning_effort?: string | null; developer_instructions?: string | null } = { sandbox_mode: null, approval_policy: null, model: null };
 
   readonly handlers: Record<string, Handler> = {
     'config/read': () => ({ config: this.config, origins: {}, layers: null }),

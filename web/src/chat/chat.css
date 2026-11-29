@@ -227,6 +227,12 @@ button.t-handoff:hover { background: color-mix(in oklch, var(--status-handoff) 2
 .t-activity .is-waiting { color: var(--orb-warning); }
 .t-activity .is-bad { color: var(--pill-negative); }
 .t-activity + .t-log { margin-top: 4px; }
+/* Clean answers: a finished turn's process folded above its answer (cleanTurns.ts). The toggle is
+   the Activity disclosure's quiet row; a turn that ended on tools says what it did under it. */
+.t-process { margin-bottom: 10px; }
+.t-process-toggle .chev { margin-left: -2px; }
+.t-process-summary { margin: 2px 0 0; font-size: 14px; line-height: 22px; color: var(--foreground); }
+.t-process-body { margin-bottom: 4px; }
 .t-log { border: 1px solid var(--card-border); border-radius: 10px; background: var(--surface); overflow: hidden; }
 .t-log > * + * { border-top: 1px solid var(--card-border); }
 .t-tool { display: grid; grid-template-columns: 16px minmax(40px, max-content) minmax(0, 1fr) auto; align-items: center; column-gap: 8px; width: 100%; height: 36px; padding: 0 12px 0 10px;

@@ -38,6 +38,11 @@ export interface AppSettings {
   limitReset?: 'ask' | 'continue';
   /** Whether the planet in the Dock turns while the app runs (on unless turned off). */
   animateDockIcon?: boolean;
+  /** Chats show a finished turn as its final answer, with the process folded above it (on unless
+      turned off). */
+  cleanAnswers?: boolean;
+  /** How agents are asked to write their replies (shared/communicationRules.ts); on by default. */
+  communicationRules?: import('./communicationRules.ts').CommunicationRules;
 }
 /** What setSettings changes: only the parts given. */
 export interface SettingsPatch {
@@ -51,6 +56,9 @@ export interface SettingsPatch {
   acpAgents?: AcpAgentConfig[];
   limitReset?: 'ask' | 'continue';
   animateDockIcon?: boolean;
+  cleanAnswers?: boolean;
+  /** Whole: on or off, and the text (null: the default). */
+  communicationRules?: import('./communicationRules.ts').CommunicationRules;
 }
 export interface CanvasBridge {
   onSnapshot(cb: (s: Snapshot) => void): () => void;
