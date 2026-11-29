@@ -202,6 +202,20 @@ describe('CodexEngine', () => {
     } finally { await off.engine.stop(); }
   });
 
+  it("communication rules keep the owner's own developer_instructions from config.toml first, on start and resume", async () => {
+    const { fake, engine } = setup((f) => { f.config = { ...f.config, developer_instructions: 'Use British spelling.' }; }, 60_000, undefined, undefined, () => 'Be terse.');
+    try {
+      await engine.start({ provider: 'codex', cwd: '/work/demo', model: null, effort: null, mode: null, text: 'Hi', images: [] });
+      expect(fake.requests('thread/start')[0].developerInstructions).toBe(`Use British spelling.\n\n${rulesBlock('Be terse.')}`);
+    } finally { await engine.stop(); }
+    const again = setup((f) => { f.config = { ...f.config, developer_instructions: 'Use British spelling.' }; }, 60_000, undefined, undefined, () => 'Be terse.');
+    try {
+      await again.open();
+      await again.engine.send(T, 'hi', []);
+      expect(again.fake.requests('thread/resume')[0].developerInstructions).toBe(`Use British spelling.\n\n${rulesBlock('Be terse.')}`);
+    } finally { await again.engine.stop(); }
+  });
+
   it("communication rules follow a project orchestrator's own developer instructions", () => {
     expect(withRulesParams({ threadId: T, developerInstructions: 'Coordinate this project.' }, 'Be terse.').developerInstructions)
       .toBe(`Coordinate this project.\n\n${rulesBlock('Be terse.')}`);
