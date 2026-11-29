@@ -49,17 +49,44 @@ export function capChatItem(item: ChatItem): ChatItem {
   return capTool(item, item.output);
 }
 
+/** Codex async replies can arrive live, in another app, or on a different history page.
+    Match only explicit replies to the question IDs they carry. */
+function resolveQuestionReplies(items: ChatItem[]): ChatItem[] {
+  const replies = new Map<string, string>();
+  for (const item of items) {
+    if (item.kind === 'user' && item.questionAnswers) {
+      for (const [id, answer] of Object.entries(item.questionAnswers)) replies.set(id, answer);
+    }
+  }
+  if (!replies.size) return items;
+  return items.map(item => {
+    if (item.kind !== 'question' || !item.replyAsMessage || item.status !== 'pending') return item;
+    const answers = { ...item.answers };
+    let changed = false;
+    for (const q of item.questions) {
+      const answer = replies.get(q.id);
+      if (answer !== undefined && answer !== answers[q.id]) {
+        answers[q.id] = answer;
+        changed = true;
+      }
+    }
+    if (!changed) return item;
+    return { ...item, answers, status: item.questions.every(q => Object.hasOwn(answers, q.id)) ? 'answered' : 'pending' };
+  });
+}
+
 export function applyUpdate(state: ChatState, u: ChatUpdate): ChatState {
   switch (u.op) {
     case 'reset': {
-      const items = u.state.items.map(capChatItem);
+      const items = resolveQuestionReplies(u.state.items.map(capChatItem));
       return items.some((item, i) => item !== u.state.items[i]) ? { ...u.state, items } : u.state;
     }
     case 'upsert': {
       const at = state.items.findIndex((i) => i.id === u.item.id);
       const item = capChatItem(ownCount(state.items[at], u.item));
       const items = at === -1 ? [...state.items, item] : state.items.with(at, item);
-      return { ...state, items };
+      const hasReplies = (item.kind === 'user' && item.questionAnswers !== undefined) || (item.kind === 'question' && item.replyAsMessage);
+      return { ...state, items: hasReplies ? resolveQuestionReplies(items) : items };
     }
     case 'append': {
       // A chunk for an item this side never saw (dropped, or before a reset) is ignored.
@@ -69,7 +96,7 @@ export function applyUpdate(state: ChatState, u: ChatUpdate): ChatState {
       return next ? { ...state, items: state.items.with(at, next) } : state;
     }
     case 'older':
-      return { ...state, items: [...u.items.map(capChatItem), ...state.items], hasOlder: u.hasOlder };
+      return { ...state, items: resolveQuestionReplies([...u.items.map(capChatItem), ...state.items]), hasOlder: u.hasOlder };
     case 'meta':
       // The patch's type has no items, but it crosses IPC: never let one through.
       return { ...state, ...u.patch, items: state.items };

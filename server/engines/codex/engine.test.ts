@@ -418,6 +418,70 @@ describe('CodexEngine', () => {
     });
   });
 
+  const installQuestion = {
+    type: 'agentMessage', id: 'call-install', phase: 'commentary',
+    text: 'Install from main?\n- Install now\n- Keep on main',
+    questions: [{ title: 'Install from main?', options: ['Install now', 'Keep on main'] }],
+  };
+  const installKey = '["request_user_input_async","call-install",0]';
+  const installAnswer = { [installKey]: 'Keep on main' };
+  const replyEnvelope = '<send_user_message_question_reply>\n' + JSON.stringify([
+    { questionItemId: installKey, question: 'Install from main?', answer: 'Keep on main' },
+  ]) + '\n</send_user_message_question_reply>';
+
+  it.each(['running', 'finished'])('shows a live async question and submits once with the turn %s', async phase => {
+    const { engine, fake, open, current, item, until } = setup();
+    await open();
+    await engine.send(T, 'Move the toggle', []);
+    fake.write({ method: 'item/completed', params: { threadId: T, item: installQuestion } });
+    await until(() => item('question'));
+    expect(item('question')).toMatchObject({ status: 'pending', answers: null, questions: [
+      { id: installKey, text: 'Install from main?', options: [{ label: 'Install now' }, { label: 'Keep on main' }], allowOther: true },
+    ] });
+    if (phase === 'finished') {
+      fake.write({ method: 'turn/completed', params: { threadId: T, turn: { id: 'turn-a1', status: 'completed' } } });
+      await until(() => current().turn === 'idle');
+    }
+    expect(fake.requests('turn/start')).toHaveLength(1);
+    expect(fake.requests('turn/steer')).toHaveLength(0);
+    expect(item('question')?.status).toBe('pending');
+    const send = engine.answerQuestion(T, 'call-install', installAnswer);
+    await expect(engine.answerQuestion(T, 'call-install', installAnswer)).rejects.toThrow();
+    await send;
+    expect(fake.requests(phase === 'running' ? 'turn/steer' : 'turn/start').at(-1)?.input).toEqual([textInput(replyEnvelope)]);
+    expect(item('question')).toMatchObject({ status: 'answered', answers: installAnswer });
+    expect(item('user', i => i.text === 'Keep on main')).toBeDefined();
+    await expect(engine.answerQuestion(T, 'call-install', installAnswer)).rejects.toThrow();
+  });
+
+  it('restores a saved question, retries a rejected answer, and recognises the queued or delivered reply on reopen', async () => {
+    const { engine, fake, open, item } = setup(f => {
+      f.lockedElsewhere.add(T);
+      f.thread.turns.at(-1).items.push(installQuestion);
+    });
+    await open();
+    const add = fake.handlers['thread/queue/add']!;
+    fake.handlers['thread/queue/add'] = () => new RpcFailure(-32603, 'Queue unavailable');
+    await expect(engine.answerQuestion(T, 'call-install', installAnswer)).rejects.toThrow('Queue unavailable');
+    expect(item('question')?.status).toBe('pending');
+    fake.handlers['thread/queue/add'] = add;
+    await engine.answerQuestion(T, 'call-install', installAnswer);
+    const queued = fake.requests('thread/queue/add').at(-1)!;
+    expect(queued.input).toEqual([textInput(replyEnvelope)]);
+    fake.handlers['thread/queue/list'] = () => ({ data: [queued], nextCursor: null });
+    engine.close(T);
+    await open();
+    expect(item('question')).toMatchObject({ status: 'answered', answers: installAnswer });
+    expect(item('user', u => u.text === 'Keep on main')?.queued).toBe(true);
+    engine.close(T);
+    fake.handlers['thread/queue/list'] = () => ({ data: [], nextCursor: null });
+    fake.thread.turns.at(-1).items.push({ type: 'userMessage', id: 'reply', clientId: queued.clientUserMessageId, content: queued.input });
+    await open();
+    expect(item('question')).toMatchObject({ status: 'answered', answers: installAnswer });
+    expect(item('user', u => u.text === 'Keep on main')?.queued).toBeUndefined();
+    await engine.stop();
+  });
+
   it('requestUserInput → question item; answer sends {answers}', async () => {
     const { fake, engine, open, item, until } = setup();
     await open();
