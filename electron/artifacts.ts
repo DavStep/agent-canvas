@@ -13,7 +13,7 @@ import type { RunView } from '../shared/runs.ts';
 import type { SessionView } from '../shared/types.ts';
 import type { ChatControlDeps } from '../server/agent/chatControl.ts';
 import { deliverComment, parseAnchor, parseCommentText } from '../server/artifacts/comments.ts';
-import { writeDemoArtifacts } from '../server/artifacts/demo.ts';
+import { writeDemoArtifacts, writeDemoStrips } from '../server/artifacts/demo.ts';
 import { ArtifactStore } from '../server/artifacts/store.ts';
 
 /** What this needs of the open chats (electron/chats.ts). */
@@ -321,6 +321,8 @@ export function createArtifactsMain(opts: ArtifactsMainOptions) {
           'canvas-after.png': demoShot(840, 440, [122, 92, 255]),
           'purchase-sheet.png': demoShot(640, 440, [52, 199, 120]),
         }).catch((err: unknown) => process.stderr.write(`agent-canvas: demo artifacts not written: ${(err as Error).message}\n`));
+        // Test-only: every demo card gets a strip, to measure the board with one on each card.
+        if (process.env.AGENT_CANVAS_DEMO_ARTIFACTS === 'all') await writeDemoStrips(opts.root, opts.sessions().map((s) => s.id)).catch(() => {});
       }
       await store.load();
       sessionsChanged();

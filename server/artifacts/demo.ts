@@ -160,3 +160,21 @@ export async function writeDemoArtifacts(root: string, shots: Record<string, Buf
     media: [], checks: [], version: null, answer: null, manifestFrom: null, updatedAt: now - 2 * MIN,
   }));
 }
+
+/** Test-only (AGENT_CANVAS_DEMO_ARTIFACTS=all): a plan, a task list and a changed file for every
+    session named that has nothing yet, so the board can be measured with a strip on each card. */
+export async function writeDemoStrips(root: string, ids: readonly string[], now = Date.now()): Promise<void> {
+  for (const [n, id] of ids.entries()) {
+    const dir = path.join(root, sessionKey(id), APP_DIR);
+    if (await fs.stat(path.join(dir, 'index.json')).then(() => true, () => false)) continue;
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, 'index.json'), JSON.stringify({
+      v: 1, sessionId: id, name: id, cwd: HOME,
+      plan: { title: 'Plan', markdown: 'Plan:\n\n1. Read it\n2. Change it\n3. Check it', at: now, source: 'message' },
+      tasks: { at: now, items: [{ label: 'Read it', status: 'done' }, { label: 'Change it', status: n % 2 ? 'done' : 'active' }, { label: 'Check it', status: 'pending' }] },
+      edits: [edit(`strip-${n}`, now, `${HOME}/src/file-${n}.ts`, RECONNECT_DIFF)],
+      media: [], checks: [], version: null, answer: null, manifestFrom: null, updatedAt: now,
+    }));
+  }
+}
+
