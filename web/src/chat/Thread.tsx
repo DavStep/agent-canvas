@@ -2,6 +2,7 @@
 // grouped, approvals and questions in place. It follows the newest item until the owner
 // scrolls up, and loads older pages near the top.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { requestMessage, type AgentRequest } from '../../../shared/agentRequests.ts';
 import type { AcpBadge } from '../../../shared/acp.ts';
 import type { ApprovalAnswer, ChatItem, SessionProvider } from '../../../shared/chat.ts';
 import { Creature } from '../creature/Creature.tsx';
@@ -253,6 +254,7 @@ function answeredTurn(items: ChatItem[]): boolean {
 }
 
 export interface ThreadProps {
+  request?: AgentRequest;
   sessionId: string;
   provider: SessionProvider;
   /** An ACP session's agent: its name and icon stand in for the provider's. */
@@ -335,6 +337,23 @@ export function Thread(p: ThreadProps) {
     else if (prepended) el.scrollTop = el.scrollHeight - fromBottom.current;
     fromBottom.current = el.scrollHeight - el.scrollTop;
   }, [p.items]);
+
+  const revealed = useRef<AgentRequest>(undefined);
+  useLayoutEffect(() => {
+    const task = p.request;
+    if (!task || task.thread !== p.sessionId || revealed.current === task) return;
+    const id = requestMessage(task, p.items);
+    if (id) {
+      const bubble = column.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id)}"]`);
+      if (bubble) {
+        follow.current = false;
+        bubble.scrollIntoView({ block: 'center', behavior: 'instant' });
+        revealed.current = task;
+      }
+    } else if (p.hasOlder && p.items.length && task.at <= p.items[0]!.at) {
+      loadOlder();
+    }
+  }, [p.request, p.items, p.sessionId, p.hasOlder]);
 
   // The thread also grows without a new item (a row opened, an image loaded): stay at the
   // bottom then too while following.

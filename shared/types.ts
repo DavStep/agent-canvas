@@ -1,5 +1,7 @@
+import type { AgentRequest } from './agentRequests.ts';
 import type { Handoff } from './delegation.ts';
 import type { OpenThread } from './threads.ts';
+import type { ZoneSize } from './zoneSize.ts';
 import type { ZoneIcon } from './zoneAppearance.ts';
 import type { ProviderBanner } from './banners.ts';
 import type { AcpBadge } from './acp.ts';
@@ -85,6 +87,7 @@ export interface ZoneLayout {
   id: string; name: string; kind: 'folder' | 'custom';
   folder: string | null;       // set for kind 'folder'
   x: number | null; y: number | null;   // null until the page places it
+  size?: ZoneSize;             // absent when the zone fits its contents automatically
   hueIndex: number;            // 0-5 chart tokens in creation order, 6 = quiet grey, never reassigned
   color?: string;              // hex override of the assigned chart color
   icon?: ZoneIcon;             // square on older layouts
@@ -97,6 +100,8 @@ export interface ZoneLayout {
 }
 export interface Layout {
   version: 1; zones: ZoneLayout[]; assignments: Record<string, string>; // sessionId -> zoneId
+  /** Chats removed from this canvas, keyed by provider session ID. Titles identify them when restoring. */
+  archivedChats?: Record<string, string>;
   /** Images (and other things) kept on the board, free or in a zone (shared/boardItems.ts); absent on older layouts. */
   items?: BoardItem[];
   /** Each zone's card slots, by zone id (shared/cardSlots.ts); absent on older layouts. */
@@ -130,6 +135,7 @@ export function agentThreads(views: readonly SessionView[], max = 30): AgentThre
 }
 
 export interface Snapshot {
+  agentRequests?: AgentRequest[];
   activityLog?: ActivityEntry[];
   generatedAt: number; demo: boolean; sessions: SessionView[]; layout: Layout;
   /** Why a provider's cards cannot work fully now (e.g. "Codex not found", signed out), or null;
@@ -149,6 +155,7 @@ export interface Snapshot {
   openThreads?: OpenThread[];
 }
 export type LayoutOp =
+  | { type: 'resizeZone'; id: string; size: ZoneSize | null }
   | { type: 'moveZone'; id: string; x: number; y: number }
   | { type: 'createZone'; name: string }
   | { type: 'renameZone'; id: string; name: string }
@@ -159,6 +166,7 @@ export type LayoutOp =
   /** A zone for a folder on disk (an absolute path), before any session has run there: creates
       `folder:<name>`, or brings a removed one back, and records the path on it. */
   | { type: 'addFolderZone'; path: string }
+  | { type: 'archiveChat'; id: string; title: string | null } // null restores the chat
   | { type: 'assign'; sessionId: string; zoneId: string | null }
   | ItemOp
   | SlotOp

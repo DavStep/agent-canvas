@@ -288,6 +288,9 @@ describe('Claude safety levels: changing the level of a session', () => {
     await engine.setSafety(S, 'strict');
     await engine.setMode(S, 'plan');
     expect(current()).toMatchObject({ safety: 'strict', mode: 'plan' });
+    await engine.setMode(S, 'plan', 'permissions');
+    expect(current()).toMatchObject({ safety: 'auto', mode: 'plan' });
+    await engine.setSafety(S, 'strict');
     await engine.setMode(S, 'acceptEdits');
     expect(current()).toMatchObject({ safety: 'auto', mode: 'acceptEdits' });
   });

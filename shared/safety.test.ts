@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   capForAgent, DEFAULT_SAFETY, isSafetyLevel, isTurboMode, levelForMode, levelOf, levelOfMode, mayChange, modeAllowed, modeFor, raises,
-  resolveStart, SAFETY_LEVELS, safetyTruth, TURBO_EXPLANATION,
+  resolveStart, SAFETY_LEVELS, safetyTruth,
 } from './safety.ts';
 
 describe('safety levels', () => {
@@ -187,12 +187,5 @@ describe('the truth per provider', () => {
     }
     expect(safetyTruth('acp', 'strict', { agent: 'Gemini' }).mechanism).toMatch(/sandbox-exec/);
     expect(safetyTruth('acp', 'turbo', { agent: 'Gemini' }).summary).toMatch(/approves Gemini’s requests without asking/);
-  });
-
-  it('Turbo’s one-time explanation says what it removes and that agents never get it', () => {
-    expect(TURBO_EXPLANATION.removes).toHaveLength(3);
-    expect(TURBO_EXPLANATION.removes.join(' ')).toMatch(/Approval prompts/);
-    expect(TURBO_EXPLANATION.removes.join(' ')).toMatch(/sandbox/);
-    expect(TURBO_EXPLANATION.keeps).toMatch(/sessions an agent starts never get Turbo/);
   });
 });

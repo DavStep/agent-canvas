@@ -83,12 +83,12 @@ export interface CanvasBridge {
   setSafety(sessionId: string, level: import('./safety.ts').SafetyLevel): Promise<void>;
   moveHere(sessionId: string): Promise<boolean>;
   projectChat(cwd: string): Promise<string | null>;
-  projectTask(cwd: string, text: string, images: ImageRef[]): Promise<string>;
+  projectTask(cwd: string, text: string, images: ImageRef[], profile?: string): Promise<string>;
   newSession(req: NewSessionRequest, after?: string): Promise<string>; // the new card's id, planned while waiting
   /** Whether the canvas agent can run, and what it is connected to. */
   agentInfo(): Promise<{ connection: AgentConnection; available: boolean; reason: string | null }>;
   /** The first message of a new conversation with the canvas agent: starts its session and returns the card id (later messages use send()). */
-  startAgent(text: string, images: ImageRef[]): Promise<string>;
+  startAgent(text: string, images: ImageRef[], profile?: string): Promise<string>;
   /** The canvas agent's open_session: open this card as a click on it does, and travel to it. */
   onOpenSession(cb: (sessionId: string) => void): () => void;
   accounts(): Promise<AccountsView>;

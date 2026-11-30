@@ -19,6 +19,7 @@ export interface CanvasLinksProps {
   runs: readonly RunView[] | undefined;
   /** The cards drawn, planned ones included. */
   sessions: SessionView[];
+  onArchive(id: string, title: string): void;
   onNewSession?(from: string, zoneId?: string): void;
   onGroup?(run: RunView, title: string, member: string): void;
   /** The linked board draws its own routed tracks. */
@@ -29,7 +30,7 @@ export interface CanvasLinksProps {
 type Menu = { id: string; x: number; y: number };
 type Dialog = { to: string; from: string[] };
 
-export function CanvasLinks({ board, scale, runs, sessions, onNewSession, onGroup, insideBoard, ref }: CanvasLinksProps) {
+export function CanvasLinks({ board, scale, runs, sessions, onArchive, onNewSession, onGroup, insideBoard, ref }: CanvasLinksProps) {
   const connectors = useRef<ConnectorsHandle>(null);
   useImperativeHandle(ref, () => ({ kick: (ms?: number) => connectors.current?.kick(ms) }), []);
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -136,6 +137,7 @@ export function CanvasLinks({ board, scale, runs, sessions, onNewSession, onGrou
               choose: () => onGroup?.(run, title, menu.id) };
           })}
           onRunAfter={() => setDialog({ to: menu.id, from: [] })}
+          onArchive={byId.has(menu.id) && !isPlanned(menu.id) ? () => onArchive(menu.id, nameOf(menu.id)) : undefined}
           onSchedule={isPlanned(menu.id) ? undefined : () => setScheduling(menu.id)}
           onRemoveWait={() => {
             if (menuWait?.kind === 'message') for (const id of menuWait.runIds ?? []) runOp({ type: 'cancelRun', id }).catch(() => {});

@@ -5,8 +5,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Layout, LayoutOp, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import { sameSlots, type ZoneSlots } from '../../../shared/cardSlots.ts';
+import { zoneColumns } from '../../../shared/zoneSize.ts';
 import { estimateCard } from '../components/Zone.tsx';
-import { arrangeZone, moveCard, shownSlots, tidyZone } from './cardSlots.ts';
+import { arrangeZone, moveCard, shownSlots, tidyZone, wrapSlots } from './cardSlots.ts';
 import { dependencyKey, groupLinkedSlots } from './linkedSlots.ts';
 import type { Line } from '../links/links.ts';
 import { useSlotSettings } from './slotSettings.ts';
@@ -119,8 +120,8 @@ export function useCardSlots({ links, groups, layout, send, now, keep }: CardSlo
   }, [arranged]);
 
   const cardsOf = useMemo(() => new Map(groups.map((g) => [g.zone.id, g.cards])), [groups]);
-  const latest = useRef({ arranged, cardsOf, now, foldAfterMs, keep, localLinks });
-  latest.current = { arranged, cardsOf, now, foldAfterMs, keep, localLinks };
+  const latest = useRef({ arranged, cardsOf, now, foldAfterMs, keep, localLinks, layout });
+  latest.current = { arranged, cardsOf, now, foldAfterMs, keep, localLinks, layout };
 
   const shown = useCallback((zoneId: string) => {
     const slots = arranged.get(zoneId);
@@ -145,7 +146,21 @@ export function useCardSlots({ links, groups, layout, send, now, keep }: CardSlo
 
   const move = useCallback((zoneId: string, id: string, col: number, before: string | null) => {
     const slots = latest.current.arranged.get(zoneId) ?? { columns: [], earlier: [] };
-    const next = moveCard(slots, id, col, before);
+    const width = latest.current.layout?.zones.find(zone => zone.id === zoneId)?.size?.width;
+    const limit = width === undefined ? undefined : zoneColumns(width);
+    let base = slots;
+    if (limit !== undefined) {
+      const present = new Set(latest.current.cardsOf.get(zoneId)?.map(card => card.id));
+      const visible = shownSlots(slots, present);
+      const wrapped = wrapSlots(visible, limit);
+      if (wrapped !== visible) {
+        // A drop adopts the visible grid. Keep absent sessions as reusable holes at the end.
+        base = { columns: wrapped.columns, earlier: slots.earlier };
+        const last = base.columns.at(-1);
+        if (last) last.push(...slots.columns.flat().filter(card => !present.has(card)));
+      }
+    }
+    const next = moveCard(base, id, col, before, limit);
     if (!sameSlots(slots, next)) send({ type: 'setSlots', zoneId, slots: next }).catch(() => {});
   }, [send]);
 

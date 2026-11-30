@@ -66,7 +66,7 @@ function type(text: string): void {
   field.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-const button = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === name)!;
+const button = (name: string) => [...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name)!;
 
 describe('NewSessionDialog under StrictMode', () => {
   it('can still send to the orchestrator from the manual New session dialog', async () => {

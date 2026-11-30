@@ -27,7 +27,6 @@ function mediaLabel(t: MediaThread, n: number): string {
 
 function Stage({ media, threads }: { media: MediaArtifact; threads: readonly MediaThread[] }) {
   const api = useArtifactsApi();
-  const frame = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const from = useRef<{ x: number; y: number } | null>(null);
   const [drawing, setDrawing] = useState<Region | null>(null);
@@ -38,18 +37,18 @@ function Stage({ media, threads }: { media: MediaArtifact; threads: readonly Med
   useEffect(() => { setDraft(null); setDrawing(null); setFailed(false); }, [media.id]);
 
   const at = (e: PointerEvent): { x: number; y: number } => {
-    const r = frame.current!.getBoundingClientRect();
+    const r = e.currentTarget.getBoundingClientRect();
     return { x: (e.clientX - r.left) / Math.max(1, r.width), y: (e.clientY - r.top) / Math.max(1, r.height) };
   };
-  const onDown = (e: PointerEvent<HTMLDivElement>) => {
+  const onDown = (e: PointerEvent<HTMLImageElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
     from.current = at(e);
     setDrawing(null);
   };
-  const onMove = (e: PointerEvent<HTMLDivElement>) => { if (from.current) setDrawing(regionOf(from.current, at(e), 0.004)); };
-  const onUp = (e: PointerEvent<HTMLDivElement>) => {
+  const onMove = (e: PointerEvent<HTMLImageElement>) => { if (from.current) setDrawing(regionOf(from.current, at(e), 0.004)); };
+  const onUp = (e: PointerEvent<HTMLImageElement>) => {
     if (!from.current) return;
     const region = regionOf(from.current, at(e));
     from.current = null;
@@ -65,12 +64,13 @@ function Stage({ media, threads }: { media: MediaArtifact; threads: readonly Med
   return (
     <div className="af-stage" data-testid="artifact-stage" data-media={media.id}>
       {media.kind === 'image' ? (
-        <div className="af-stage-frame" ref={frame}>
+        <div className="af-stage-frame">
           {failed
             ? <p className="af-note">This screenshot could not be shown. Its file may have been removed.</p>
-            : <img src={artifactMediaUrl(api.sessionId, media, 'full')} alt={media.caption ?? media.name} draggable={false} decoding="async" onError={() => setFailed(true)}
+            : <img data-testid="region-surface" data-chat-media={media.name} tabIndex={0} src={artifactMediaUrl(api.sessionId, media, 'full')} alt={media.caption ?? media.name} draggable={false} decoding="async" onError={() => setFailed(true)}
+                onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => { from.current = null; setDrawing(null); }}
                 {...(media.width && media.height ? { width: media.width, height: media.height } : {})} />}
-          {!failed && <div className="af-stage-draw" data-testid="region-surface" aria-hidden="true" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => { from.current = null; setDrawing(null); }}>
+          {!failed && <div className="af-stage-draw" aria-hidden="true">
             {regions.filter((t) => !t.resolved || t.id === lit).map((t) => (
               <span key={t.id} className={`af-region${t.id === lit ? ' is-lit' : ''}${t.resolved ? ' is-resolved' : ''}`} style={box(t.anchor.region!)} data-testid="region-mark"><b>{number(t)}</b></span>
             ))}
@@ -78,7 +78,7 @@ function Stage({ media, threads }: { media: MediaArtifact; threads: readonly Med
           </div>}
         </div>
       ) : (
-        <video ref={video} className="af-stage-video" src={artifactMediaUrl(api.sessionId, media, 'full')} controls preload="metadata" />
+        <video data-chat-media={media.name} ref={video} className="af-stage-video" src={artifactMediaUrl(api.sessionId, media, 'full')} controls preload="metadata" />
       )}
       {media.caption && <p className="af-stage-caption">{media.caption}</p>}
       <div className="af-stage-meta">

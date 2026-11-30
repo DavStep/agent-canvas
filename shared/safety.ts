@@ -1,8 +1,7 @@
 // A session's safety level: Strict (review each action, commands sandboxed, no network), Auto
 // (the provider's own default: what every session ran in before levels existed) or Turbo (no
-// prompts, for trusted repos). The level is the simple control; each provider's permission mode
-// stays beside it and the two never contradict: every level names the modes it permits, and a
-// mode outside them moves the level.
+// prompts, for trusted repos). The permissions picker presents each provider preset once,
+// with Strict as an additional choice.
 // Pure, shared by the main process and the page: no `node:` imports.
 import type { SessionProvider } from './chat.ts';
 
@@ -10,13 +9,6 @@ export type SafetyLevel = 'strict' | 'auto' | 'turbo';
 export const SAFETY_LEVELS: readonly SafetyLevel[] = ['strict', 'auto', 'turbo'];
 export const DEFAULT_SAFETY: SafetyLevel = 'auto';
 export const SAFETY_LABEL: Record<SafetyLevel, string> = { strict: 'Strict', auto: 'Auto', turbo: 'Turbo' };
-/** One line under each choice in the picker. */
-export const SAFETY_HINT: Record<SafetyLevel, string> = {
-  strict: 'Review each action. Commands are sandboxed, with no network.',
-  auto: "The provider's usual behaviour.",
-  turbo: 'No prompts. For repos you trust.',
-};
-
 export const isSafetyLevel = (v: unknown): v is SafetyLevel => v === 'strict' || v === 'auto' || v === 'turbo';
 
 const RANK: Record<SafetyLevel, number> = { strict: 0, auto: 1, turbo: 2 };
@@ -257,16 +249,3 @@ export function safetyTruth(provider: SessionProvider, level: SafetyLevel, ctx: 
     mechanism: 'ACP: session/request_permission shown; no sandbox.',
   };
 }
-
-/** What Turbo takes away, said once before the owner first turns it on. */
-export const TURBO_EXPLANATION = {
-  title: 'Turn on Turbo for this session?',
-  lead: 'Turbo is for repos you trust. In this session it removes:',
-  removes: [
-    'Approval prompts: commands, edits and web requests run without waiting for you.',
-    'The sandbox: commands run with your full access to this Mac and the network.',
-    'The pause before risky actions: nothing stops to check with you first.',
-  ],
-  keeps: 'It applies to this session only. New sessions start in Auto, and sessions an agent starts never get Turbo.',
-  confirm: 'Turn on Turbo',
-} as const;

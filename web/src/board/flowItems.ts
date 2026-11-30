@@ -22,7 +22,7 @@ const byBottom = (a: Tile, b: Tile): number => (a.top + a.height) - (b.top + b.h
 const byTop = (a: Tile, b: Tile): number => a.top - b.top || a.col - b.col;
 
 /** Every card into the shortest of the card columns, below any tile it would overlap. */
-function place(items: StackItem[], count: number, cols: number, tiles: Tile[], threads = new Map<string, ItemTile[]>()): Placed[][] {
+function place(items: StackItem[], count: number, cols: number, tiles: Tile[], threads = new Map<string, ItemTile[]>(), limit = Infinity): Placed[][] {
   const columns: Placed[][] = Array.from({ length: cols }, () => []);
   const next = new Array<number>(cols).fill(0);
   const sorted = [...tiles].sort(byBottom);
@@ -34,11 +34,13 @@ function place(items: StackItem[], count: number, cols: number, tiles: Tile[], t
     // A card with a slot stays in its column; the others take the shortest.
     for (let j = item.col ?? 0; j < (item.col === undefined ? count : item.col + 1); j++) {
       const start = next[j]!;
-      let y = notes.length ? Math.max(start, next[j + 1] ?? 0) : start;
+      const beside = j + 1 < limit;
+      const cardHeight = notes.length && !beside ? item.cardH + CARD_GAP + stackHeight : item.cardH;
+      let y = notes.length && beside ? Math.max(start, next[j + 1] ?? 0) : start;
       // A spacer before the card has its own CSS gap, even at zero height.
       if (y > start) y = Math.max(y, start + CARD_GAP);
       for (const t of sorted) {
-        const clearance = Math.max(covers(t, j) ? item.cardH : 0, covers(t, j + 1) ? stackHeight : 0);
+        const clearance = Math.max(covers(t, j) ? cardHeight : 0, beside && covers(t, j + 1) ? stackHeight : 0);
         if (clearance <= 0) continue;
         const below = t.top + t.height + CARD_GAP;
         if (y < below && y + clearance + CARD_GAP > t.top) y = Math.max(below, start + CARD_GAP);
@@ -48,9 +50,9 @@ function place(items: StackItem[], count: number, cols: number, tiles: Tile[], t
     columns[best]!.push({ id: item.id, y: bestY, h: item.cardH });
     next[best] = bestY + item.cardH + CARD_GAP;
     if (notes.length) {
-      const col = best + 1;
+      const col = best + 1 < limit ? best + 1 : best;
       columns[col] ??= [];
-      let top = bestY;
+      let top = col === best ? next[best]! : bestY;
       for (const note of notes) {
         const tile = { id: note.id, col, span: 1, top, height: note.height };
         tiles.push(tile);
@@ -86,7 +88,7 @@ function separate(tiles: Tile[]): Tile[] {
  * The zone's columns with every tile placed, and where each tile is drawn. A tile's column is kept
  * within reach of what is already there: at most one past the last column cards or tiles use.
  */
-export function flowTiles(items: StackItem[], boxes: ItemTile[]): { columns: FlowEntry[][]; tiles: Map<string, PlacedTile> } {
+export function flowTiles(items: StackItem[], boxes: ItemTile[], limit = Infinity): { columns: FlowEntry[][]; tiles: Map<string, PlacedTile> } {
   const count = columnsFor(items);
   let reach = count;
   const raw: Tile[] = [];
@@ -100,7 +102,7 @@ export function flowTiles(items: StackItem[], boxes: ItemTile[]): { columns: Flo
       continue;
     }
     const span = tileSpan(b.width);
-    const col = Math.max(0, Math.min(reach, Math.round(b.col)));
+    const col = Math.max(0, Math.min(reach, limit - span, Math.round(b.col)));
     reach = Math.max(reach, col + span);
     raw.push({ id: b.id, col, span, top: Math.max(0, b.top), height: b.height });
   }
@@ -119,7 +121,7 @@ export function flowTiles(items: StackItem[], boxes: ItemTile[]): { columns: Flo
     snapped.push({ ...t, top: edge });
   }
   const tiles = separate(snapped);
-  const placed = place(items, count, cols, tiles, threads);
+  const placed = place(items, count, cols, tiles, threads, limit);
   const columns = placed.map((column, j): FlowEntry[] => {
     const mine = tiles.filter((t) => covers(t, j)).sort(byTop);
     const out: FlowEntry[] = [];
@@ -141,9 +143,9 @@ const PREVIEW = '\0preview';
 
 /** zoneFlow's flow with the zone's images as further tiles: the preview's tile where flowCards
     would put it, and each image's place. Without images it is flowCards itself. */
-export function flowZone(items: StackItem[], preview: TileBox | null, images: ItemTile[]): ZoneFlow & { items: Map<string, PlacedTile> } {
-  if (images.length === 0) return { ...flowCards(items, preview), items: new Map() };
-  const { columns, tiles } = flowTiles(items, preview ? [{ ...preview, id: PREVIEW }, ...images] : images);
+export function flowZone(items: StackItem[], preview: TileBox | null, images: ItemTile[], limit?: number): ZoneFlow & { items: Map<string, PlacedTile> } {
+  if (images.length === 0) return { ...flowCards(items, preview, limit), items: new Map() };
+  const { columns, tiles } = flowTiles(items, preview ? [{ ...preview, id: PREVIEW }, ...images] : images, limit);
   const tile = tiles.get(PREVIEW) ?? null;
   tiles.delete(PREVIEW);
   return { columns, tile, items: tiles };

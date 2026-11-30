@@ -121,7 +121,7 @@ export function chooseSafety(form: NewSessionForm, options: ProviderOptions | nu
 /** Another mode: the level follows one that does not fit it (Bypass and Full access are Turbo,
     unless Full access is simply the owner's Codex config). */
 export function chooseMode(form: NewSessionForm, options: ProviderOptions | null, mode: string): NewSessionForm {
-  return { ...form, mode, safety: levelForMode(form.provider, form.safety, mode, modeOf(options)) };
+  return { ...form, mode, safety: levelForMode(form.provider, form.provider === 'acp' ? form.safety : 'auto', mode, modeOf(options)) };
 }
 
 /** Another model: the thinking level stays when the model takes it, else the model's own. */

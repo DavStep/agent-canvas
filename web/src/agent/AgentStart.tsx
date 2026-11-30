@@ -3,6 +3,8 @@ import { Creature } from '../creature/Creature.tsx';
 // docked panel a chat uses, holding one line on what the agent does, example prompts that fill
 // the message field, and the chat's own composer, whose send starts the agent's session.
 import { useState, type CSSProperties } from 'react';
+import { allowedProfiles, chooseProfile, profileId } from '../../../shared/modelPolicy.ts';
+import { useSettings } from '../settings.ts';
 import type { ImageRef } from '../../../shared/chat.ts';
 import { maxPanelWidth } from '../chat/panelWidth.ts';
 import { MetaLine, PanelHeader } from '../chat/PanelHeader.tsx';
@@ -12,6 +14,7 @@ import { AGENT_LEAD, AGENT_PROMPTS, agentBlocked, agentMeta, type AgentInfo } fr
 import { AgentThreads } from './AgentThreads.tsx';
 import { IdleGlobe } from './IdleGlobe.tsx';
 import { NEW_THREAD } from './threadTitle.ts';
+import type { AgentRequest } from '../../../shared/agentRequests.ts';
 import type { AgentThread } from '../../../shared/types.ts';
 import { useCallApi, useCallState } from '../voice/useCall.tsx';
 import type { ZoneLayout } from '../../../shared/types.ts';
@@ -25,8 +28,10 @@ export interface AgentStartProps {
   info: AgentInfo | null;
   project?: ZoneLayout;
   /** Sends the first message: starts the agent's session, and the panel moves to its chat. */
-  onStart(text: string, images: ImageRef[]): Promise<void>;
+  onStart(text: string, images: ImageRef[], profile?: string): Promise<void>;
   /** The agent's threads, for the title's menu; picking one opens it. */
+  onRequest?(task: AgentRequest): void;
+  requests?: readonly AgentRequest[];
   threads?: readonly AgentThread[];
   onPickThread?(id: string): void;
   now?: number;
@@ -39,8 +44,16 @@ export interface AgentStartProps {
   closing?: boolean;
 }
 
-export function AgentStart({ info, project, onStart, threads, onPickThread, now, onLogIn, onClose, panelWidth, onPanelResize, closing }: AgentStartProps) {
+export function AgentStart({ info, project, onStart, threads, requests, onRequest, onPickThread, now, onLogIn, onClose, panelWidth, onPanelResize, closing }: AgentStartProps) {
   const [fill, setFill] = useState<{ text: string } | null>(null);
+  const settings = useSettings();
+  const connection = settings?.agentConnection ?? info?.connection;
+  const provider = connection === 'codex-api' ? 'codex' : 'claude';
+  const [pick, setPick] = useState<string | null>(null);
+  const profiles = settings?.availableModelProfiles?.[provider]
+    ? allowedProfiles(provider, settings.modelPermissions?.[provider]) : null;
+  const selected = profiles && (profiles.find(p => profileId(p) === pick)
+    ?? chooseProfile(provider, profiles, settings?.defaults[provider]));
   const blocked = agentBlocked(info);
   const callApi = useCallApi();
   const call = useCallState();
@@ -53,7 +66,7 @@ export function AgentStart({ info, project, onStart, threads, onPickThread, now,
         mark={project ? <Creature provider="orchestrator" state="idle" size={24} /> : undefined}
         titleMenu={project ? undefined : {
           label: 'Threads',
-          content: <AgentThreads threads={threads ?? []} current={null} connection={agentMeta(info)} now={now ?? Date.now()} onPick={(id) => onPickThread?.(id)} />,
+          content: <AgentThreads onRequest={onRequest} requests={requests} threads={threads ?? []} current={null} connection={agentMeta(info)} now={now ?? Date.now()} onPick={(id) => onPickThread?.(id)} />,
         }}
         more={project ? <p className="cs-menu-foot cs-meta"><MetaLine parts={[project.name]} /></p> : undefined}
         onNew={project ? undefined : {
@@ -85,11 +98,12 @@ export function AgentStart({ info, project, onStart, threads, onPickThread, now,
           </div>
         )}
         <Composer
-          provider={info?.connection === 'codex-api' ? 'codex' : 'claude'}
+          provider={provider}
           name={project ? 'the project orchestrator' : 'the canvas agent'}
           predictive={!project}
           models={[]}
-          model={null}
+          model={selected?.model ?? null}
+          effort={selected?.effort}
           modes={[]}
           mode=""
           running={false}
@@ -97,9 +111,9 @@ export function AgentStart({ info, project, onStart, threads, onPickThread, now,
           offHint={project ? 'Project chat unavailable' : "The canvas agent can't run right now"}
           fill={fill}
           autoFocus
-          onSend={onStart}
+          onSend={(text, images) => onStart(text, images, selected ? profileId(selected) : undefined)}
           onStop={nothing}
-          onModel={nothing}
+          onModel={async id => setPick(id)}
           onMode={nothing}
           mic={project ? undefined : <MicButton disabled={blocked !== null} />}
           placeholder={project ? undefined : AGENT_PLACEHOLDER}

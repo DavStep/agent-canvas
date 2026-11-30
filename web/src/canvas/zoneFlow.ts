@@ -60,11 +60,11 @@ function place(items: StackItem[], count: number, cols: number, tile: TileBox & 
  * The zone's columns with the tile placed in them, or stackCards' columns when there is no tile.
  * The tile's column is kept within reach of the cards (at most one past their last column).
  */
-export function flowCards(items: StackItem[], tile: TileBox | null): ZoneFlow {
+export function flowCards(items: StackItem[], tile: TileBox | null, limit = Infinity): ZoneFlow {
   if (tile === null) return { columns: stackCards(items).map((c) => c.map((id) => ({ id }))), tile: null };
   const count = columnsFor(items);
   const span = tileSpan(tile.width);
-  const col = Math.max(0, Math.min(count, Math.round(tile.col)));
+  const col = Math.max(0, Math.min(count, limit - span, Math.round(tile.col)));
   const cols = Math.max(count, col + span);
   const raw = { ...tile, col, span, top: Math.max(0, tile.top) };
   // Snap: the top of the tile meets the lowest card above it in the columns it covers.

@@ -281,3 +281,11 @@ when "Animate Dock icon" is off, with Reduce Motion, while no window shows, whil
 locked or the Mac asleep, and in Low Power Mode or when the Mac runs hot. The bundle's icon
 (`npm run icon`) is the loop's first frame at rest, so a quit or a crash changes nothing but the
 motion.
+
+## Request globes
+
+Each accepted message to the canvas agent launches a small pixel globe from the corner rings.
+Up to three globes keep their places above the rings. The overflow count opens the rest.
+Completion brings a globe back to the centre over `--t-enter`. A stopped request leaves
+without the return flight. Reduce Motion adds and removes the globes immediately. Their
+faces are still, so more requests do not start more animation loops.

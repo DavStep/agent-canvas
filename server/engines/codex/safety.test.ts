@@ -248,6 +248,8 @@ describe('Codex safety levels: changing the level of a thread', () => {
       expect(current()).toMatchObject({ safety: 'strict', mode: 'read-only' });
       await engine.setMode(T, 'auto');
       expect(current()).toMatchObject({ safety: 'strict', mode: 'auto' });
+      await engine.setMode(T, 'auto', 'permissions');
+      expect(current()).toMatchObject({ safety: 'auto', mode: 'auto' });
       await engine.setMode(T, 'full-access');
       expect(current()).toMatchObject({ safety: 'turbo', mode: 'full-access' });
     } finally { await engine.stop(); }

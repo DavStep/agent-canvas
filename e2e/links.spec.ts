@@ -133,3 +133,31 @@ test('links: a card menu queues a prompt with "Run after…", and Remove the wai
     await closeApp(app);
   }
 });
+
+test('archive chat from the card menu, keep it archived on reload, and restore it', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const card = page.locator('.card[data-card-id="demo-mcp"]');
+    const row = page.locator('.rail-row[title="Dashboard as MCP"]');
+    await card.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Archive chat' }).click();
+    await expect(card).toHaveCount(0);
+    await expect(row).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator('article.card').first()).toBeVisible();
+    await expect(card).toHaveCount(0);
+    await page.getByRole('button', { name: 'More board actions' }).click();
+    await page.getByText('Archived chats (1)', { exact: true }).click();
+    await page.getByRole('button', { name: 'Restore Dashboard as MCP' }).click();
+    await expect(card).toBeVisible();
+    await expect(row).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await card.focus();
+    await page.keyboard.press('Shift+F10');
+    await page.keyboard.press('ArrowUp');
+    await expect(page.getByRole('menuitem', { name: 'Archive chat' })).toBeFocused();
+  } finally {
+    await closeApp(app);
+  }
+});

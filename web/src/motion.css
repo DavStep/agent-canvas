@@ -727,3 +727,15 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .ab-progress i { transition: width var(--t-base) var(--ease-out); }
 }
 .app.is-stale .ab .ab-dot { animation: none; }
+
+/* A submitted request separates from the globe. Only a finished request flies home. */
+@media (prefers-reduced-motion: no-preference) {
+  .app:not(.is-stale) .request-moon { animation: moon-launch var(--t-enter) var(--ease-snap) backwards; }
+  .app:not(.is-stale) .request-moon[data-status="done"] { animation: moon-return var(--t-enter) var(--ease-in) both; }
+  @keyframes moon-launch {
+    from { translate: calc(0px - var(--moon-x)) calc(0px - var(--moon-y)); scale: .3; opacity: 0; }
+  }
+  @keyframes moon-return {
+    to { translate: calc(0px - var(--moon-x)) calc(0px - var(--moon-y)); scale: .24; opacity: 0; }
+  }
+}

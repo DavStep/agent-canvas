@@ -1,5 +1,5 @@
 // Board chrome: window status, navigation, the Sessions sidebar and view controls.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { PanZoom } from '../canvas/usePanZoom.ts';
 import type { AccountsView } from '../../../shared/account.ts';
 import type { ZoneLayout } from '../../../shared/types.ts';
@@ -48,6 +48,8 @@ export interface BoardShellProps {
   /** Deletes a custom zone, or takes a folder zone off the canvas. */
   onDeleteZone(id: string): void;
   onRestoreZone(id: string): void;
+  archivedChats?: Record<string, string>;
+  onRestoreChat(id: string): void;
   onMarkAllSeen(): void;
   /** Packs every zone into tidy rows (after the menu's confirm); an undo follows on the canvas. */
   onTidy(): void;
@@ -65,6 +67,7 @@ export interface BoardShellProps {
   now?: number;
   /** Whether the checkout this app is built from has changed (shared/appUpdate.ts). */
   update?: AppUpdateState;
+  updateSessions?: readonly SessionView[];
   /** "Update ready": rebuilds, quits (busy sessions finish first), installs and reopens. */
   onUpdate?(): void;
   /** While the update waits for busy sessions: install at once, interrupting them. */
@@ -257,6 +260,8 @@ function ZoomButton({ view, onReset }: { view: PanZoom; onReset(): void }) {
 
 export function BoardShell(props: BoardShellProps) {
   const { sessions, connected } = props;
+  const archived = useMemo(() => Object.entries(props.archivedChats ?? {}), [props.archivedChats]);
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const total = sessions?.length ?? null;
   const working = sessions?.filter((s) => s.state === 'working').length ?? 0;
   // Auto follows the responsive navigation width. Explicit toggles take effect immediately.
@@ -305,6 +310,14 @@ export function BoardShell(props: BoardShellProps) {
             <svg className="i" width="17" height="17" viewBox="0 0 16 16" aria-hidden="true">{[3,8,13].map(x => <circle key={x} cx={x} cy="8" r="1" />)}</svg>
           </button>
           <div id="board-more" className="board-more-menu" popover="auto">
+            {archived.length > 0 && <details className="board-archive" onToggle={e => setArchiveOpen(e.currentTarget.open)}>
+              <summary className="menu-item"><CardIcon name="archive" />Archived chats ({archived.length})</summary>
+              {archiveOpen && <div className="menu-zones">{archived.map(([id, title]) =>
+                <div className="menu-row is-removed" key={id}>
+                  <span className="menu-item is-static"><span className="name" title={title}>{title}</span></span>
+                  <button className="menu-item del restore" type="button" aria-label={`Restore ${title}`} onClick={() => props.onRestoreChat(id)}>Restore</button>
+                </div>)}</div>}
+            </details>}
             <button className="menu-item" type="button" popoverTarget="board-more" popoverTargetAction="hide" onClick={props.onMarkAllSeen}>Mark all seen</button>
             <button className="menu-item" type="button" popoverTarget="board-more" popoverTargetAction="hide" onClick={props.onProfile}>Settings</button>
           </div>
@@ -343,7 +356,7 @@ export function BoardShell(props: BoardShellProps) {
             </header>
             {props.sidebar}
             <UpdateButton update={props.update} onUpdate={props.onUpdate} onInstallNow={props.onInstallNow} onCancel={props.onCancel}
-              sessions={props.groups.flatMap(g => g.cards)} onOpen={props.onJump} now={props.now} />
+              sessions={props.updateSessions} onOpen={props.onJump} now={props.now} />
           </aside>
         </div>
       </div>

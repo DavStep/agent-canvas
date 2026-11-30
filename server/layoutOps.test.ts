@@ -53,6 +53,17 @@ describe('ensureFolderZones', () => {
 });
 
 describe('applyLayoutOp', () => {
+  it('archives individual chats on an older layout and restores one without changing its zone assignment', () => {
+    const base = { ...empty(), assignments: { a: 'folder:a' } };
+    const op = { type: 'archiveChat', id: 'a', title: 'First chat' } as const;
+    const one = applyLayoutOp(base, op);
+    expect(applyLayoutOp(one, op)).toBe(one);
+    const two = applyLayoutOp(one, { ...op, id: 'b' });
+    const restored = applyLayoutOp(JSON.parse(JSON.stringify(two)), { ...op, title: null });
+    expect(restored).toEqual({ ...base, archivedChats: { b: 'First chat' } });
+    expect(applyLayoutOp(restored, { ...op, title: null })).toBe(restored);
+  });
+
   it('createZone adds a custom zone with a custom:<8 hex> id and the next hue', () => {
     const base = ensureFolderZones(empty(), ['a']);
     const { layout, id } = createCustom(base, '  Waiting on review  ');
