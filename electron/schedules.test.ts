@@ -37,7 +37,7 @@ describe('the nightly release\'s checks', () => {
     const prompt = (r as { prompt: string }).prompt;
     expect(prompt).toMatch(/3 unreleased commits touching the app since v0\.2\.27/);
     expect(prompt).toMatch(/npm run update-app with no flags\. Never pass --allow-pending, --allow-unmerged or --allow-dirty/);
-    expect(f.calls).toContain('node --import tsx scripts/install-source.ts');
+    expect(f.calls).toContain('node --import tsx scripts/install-source.ts --source-only');
     expect(f.calls.some((c) => c.includes('rev-list --count v0.2.27..main --'))).toBe(true);
   });
 

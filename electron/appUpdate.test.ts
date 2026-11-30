@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { appRoots, endNote, parseRun, sourceStamp, uncommittedInputs, updateNotes, UpdateWatch, type UpdateLaunch, type UpdateRun } from './appUpdate.ts';
-import { changeKind, changeText, inRoots, newerVersion, releaseOf, type AppUpdateState } from '../shared/appUpdate.ts';
+import { changeKind, changeText, inRoots, releaseOf, type AppUpdateState } from '../shared/appUpdate.ts';
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true }); });
@@ -241,6 +241,15 @@ describe('updateNotes (the popover\'s changelog)', () => {
     // Neither known: no changelog, but still the next version.
     expect(await updateNotes(root, '0.1.0', null)).toEqual({ installed: '0.1.0', next: '0.2.13', releases: [] });
     expect((await updateNotes(root, '0.2.13', null)).next).toBeNull();
+    const current = () => updateNotes(root, '0.0.1', built, 1);
+    const watch = new UpdateWatch({ built, stamp: async () => 'different', notes: current,
+      launch: vi.fn(() => ({ onExit() {} })), publish: () => {} });
+    await watch.check();
+    expect(watch.state.status).toBe('current'); // main points back to legacy 0.2.13
+    commit('Release v0.0.1', 'package.json', '{"version":"0.0.1","releaseBuild":1}');
+    expect((await updateNotes(root, '0.2.13', built)).next).toBe('0.0.1');
+    expect((await current()).next).toBeNull();
+
   });
 
   it('appRoots lists the checkout first, then its worktrees', async () => {
@@ -264,9 +273,6 @@ describe('updateNotes (the popover\'s changelog)', () => {
     expect(releaseOf('Release 0.2.12')).toBe('0.2.12');
     expect(releaseOf('Release v1.0.0')).toBe('1.0.0');
     expect(releaseOf('Release notes for the popover')).toBeNull();
-    expect(newerVersion('0.2.12', '0.2.11')).toBe(true);
-    expect(newerVersion('0.10.0', '0.9.9')).toBe(true);
-    expect(newerVersion('0.2.11', '0.2.11')).toBe(false);
     expect(inRoots('/work/app/web', ['/work/app'])).toBe(true);
     expect(inRoots('/work/apple', ['/work/app'])).toBe(false);
   });

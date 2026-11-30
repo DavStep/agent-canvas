@@ -47,7 +47,7 @@ BIN="$APP/Contents/MacOS/Agent canvas"
 WAIT_SECONDS=$(( ${UPDATE_WAIT_MIN:-30} * 60 ))
 # An app that has not answered by then predates the waiting pill: ask it to quit as before.
 ACK_SECONDS=${UPDATE_ACK_SECONDS:-15}
-INPUTS=(web electron server shared build package.json package-lock.json vite.config.ts tsconfig.json electron-builder.yml scripts/build-electron.ts)
+INPUTS=(web electron server shared build package.json package-lock.json vite.config.ts tsconfig.json electron-builder.yml scripts/build-electron.ts scripts/package-mac.ts)
 
 say() { print "$(date '+%Y-%m-%d %H:%M:%S') $*"; }
 notify() { osascript -e "display notification \"$1\" with title \"Agent canvas update\"" >/dev/null 2>&1; }

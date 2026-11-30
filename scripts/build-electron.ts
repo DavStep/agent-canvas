@@ -9,8 +9,11 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { build, type BuildOptions } from 'esbuild';
+import manifest from '../package.json' with { type: 'json' };
+import type { AppRelease } from '../shared/releaseVersion.ts';
 import { sourceStamp } from '../electron/appUpdate.ts';
 
+const pkg: AppRelease = manifest;
 const root = path.resolve(import.meta.dirname, '..');
 const stamp = await sourceStamp(root);
 /** The commit on main the build is from: the popover's changelog lists what main gained since. */
@@ -30,7 +33,7 @@ const common: BuildOptions = {
 
 await Promise.all([
   build({ ...common, entryPoints: ['electron/main.ts'], outfile: 'dist-electron/main.js', format: 'esm',
-    define: { __AC_BUILD__: JSON.stringify({ root, stamp, commit }) } }),
+    define: { __AC_BUILD__: JSON.stringify({ root, stamp, commit, releaseBuild: pkg.releaseBuild }) } }),
   build({ ...common, entryPoints: ['electron/preload.cts'], outfile: 'dist-electron/preload.cjs', format: 'cjs' }),
   build({ ...common, entryPoints: ['electron/previewClip.cts'], outfile: 'dist-electron/previewClip.cjs', format: 'cjs' }),
   build({ ...common, entryPoints: ['electron/previewPreload.cts'], outfile: 'dist-electron/previewPreload.cjs', format: 'cjs' }),

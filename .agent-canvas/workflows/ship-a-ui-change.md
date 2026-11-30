@@ -67,7 +67,7 @@ Merge and release the change for this task: {{task}}
 
 1. In the branch's worktree, merge current main in again (keeping both sides) and rerun npm run typecheck and npm test.
 2. Merge the branch into main without rewriting history. Never force-push. Work in the main checkout only when its working tree is clean; never git stash, checkout, reset, restore or clean there.
-3. Release the next patch: look at the latest tag at that moment and take the next free 0.2.N (never reuse a number). Set it in package.json and the lock file, commit only those two files as "Release 0.2.N", check main did not move meanwhile, tag v0.2.N, and push main and the tag.
+3. Follow docs/releases.md. Advance the patch version and build number, update the lockfile and CHANGELOG.md, commit those three files as "Release vX.Y.Z", run the privacy checks and publish with npm run release.
 4. Mark the ledger: npm run work -- <branch> done "<what it holds>; released in 0.2.N".
 
 ## Install from main

@@ -14,14 +14,16 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
-import { changeKind, changeText, newerVersion, NO_UPDATE, releaseOf, type AppUpdateState, type UpdateBusy, type UpdateNotes, type UpdatePhase, type UpdateRelease } from '../shared/appUpdate.ts';
+import { changeKind, changeText, NO_UPDATE, releaseOf, type AppUpdateState, type UpdateBusy, type UpdateNotes, type UpdatePhase, type UpdateRelease } from '../shared/appUpdate.ts';
+
+import { newerRelease, type AppRelease } from '../shared/releaseVersion.ts';
 
 const exec = promisify(execFile);
 
 /** What goes into the app: changing anything else (docs, tests, mockups) offers no update. */
 export const BUILD_INPUTS = [
   'web', 'electron', 'server', 'shared', 'build', 'package.json', 'package-lock.json', 'vite.config.ts', 'tsconfig.json',
-  'electron-builder.yml', 'scripts/build-electron.ts',
+  'electron-builder.yml', 'scripts/build-electron.ts', 'scripts/package-mac.ts',
 ];
 const NOT_INPUTS = [':(exclude,glob)**/*.test.*', ':(exclude,glob)**/fixtures/**'];
 
@@ -74,14 +76,14 @@ const MAX_CHANGES = 200;
  * the build inputs, grouped by the "Release x.y.z" commits after them, newest release first. The
  * bump commits themselves are left out. `next` is main's version when it is newer than this app's.
  */
-export async function updateNotes(root: string, installed: string, built: string | null): Promise<UpdateNotes> {
+export async function updateNotes(root: string, installed: string, built: string | null, releaseBuild?: number): Promise<UpdateNotes> {
   const git = gitIn(root);
   let main = 'main';
   try { await git(['rev-parse', '--verify', '--quiet', 'main^{commit}']); } catch { main = 'HEAD'; }
   let next: string | null = null;
   try {
-    const v: unknown = (JSON.parse(await git(['show', `${main}:package.json`])) as { version?: unknown }).version;
-    if (typeof v === 'string' && newerVersion(v, installed)) next = v;
+    const candidate: AppRelease = JSON.parse(await git(['show', `${main}:package.json`]));
+    if (newerRelease(candidate, { version: installed, releaseBuild })) next = candidate.version;
   } catch { /* no package.json on main */ }
   let base: string | null = null;
   for (const ref of [built, `v${installed}`]) {
@@ -252,11 +254,12 @@ export class UpdateWatch {
           this.deps.stamp(), this.deps.uncommitted?.() ?? Promise.resolve([]), this.deps.roots?.() ?? Promise.resolve([]),
         ]);
         this.roots = roots;
-        const status = now !== null && now !== this.deps.built ? 'available' : 'current';
-        if (status === 'available' && now !== this.notesAt) {
+        const changed = now !== null && now !== this.deps.built;
+        if (changed && now !== this.notesAt) {
           this.notes = await this.deps.notes?.().catch(() => null) ?? null;
-          this.notesAt = now;
+          this.notesAt = this.notes ? now : null;
         }
+        const status = changed && (!this.deps.notes || this.notes?.next) ? 'available' : 'current';
         if (this.current.status === 'updating') return;
         if (status === 'current') this.unqueue();
         const failed = status === 'available' && this.current.failed;
