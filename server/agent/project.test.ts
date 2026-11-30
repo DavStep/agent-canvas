@@ -149,6 +149,9 @@ describe('project orchestration: stopping and messaging busy workers', async () 
     ];
     const runStore = await RunStore.load(null);
     const runs = {
+      hasPlan: (id: string) => runStore.run(id)?.target.kind === 'new',
+      resolvePlan: (id: string) => runStore.resolvePlan(id),
+      assignment: (key: string) => runStore.runs().find(r => r.requestKey === key && r.state !== 'started'),
       views: () => evaluate({ runs: runStore.runs(), sessions: cards, maxRunning: {}, now: Date.now() }).views,
       maxRunning: () => runStore.maxRunning(), apply: runStore.apply.bind(runStore), queue: runStore.queue.bind(runStore), messages: (id: string) => runStore.messagesFor(id),
     };
@@ -173,6 +176,18 @@ describe('project orchestration: stopping and messaging busy workers', async () 
     const call = (name: string, args = {}) => profile.tools.find(t => t.name === name)!.handler({} as CanvasApi, args);
     return { profile, call, sent, notes, runStore, cards: () => cards };
   }
+
+  it('a replay reports a failed or cancelled assignment and leaves the queue alone', async () => {
+    const { call, runStore } = await withControl();
+    const args = { provider: 'codex', title: 'Parser', prompt: 'Fix the parser', after: [] };
+    expect((await call('create_chat', args)).isError).toBe(false);
+    const id = runStore.runs()[0]!.id;
+    await runStore.markFailed(id, 'Worker unavailable');
+    expect((await call('create_chat', args)).isError).toBe(true);
+    runStore.apply({ type: 'cancelRun', id }, 'owner');
+    expect((await call('create_chat', args)).isError).toBe(true);
+    expect(runStore.runs()).toHaveLength(0);
+  });
 
   it('stop_chat and continue_chat ask the owner as create_chat does; cancel_queued does not', async () => {
     const { profile } = await withControl();
