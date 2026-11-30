@@ -29,6 +29,10 @@ export interface ChatEngine {
   interrupt(sessionId: string): Promise<void>;
   answerApproval(sessionId: string, approvalId: string, answer: ApprovalAnswer): Promise<void>;
   answerQuestion(sessionId: string, questionId: string, answers: Record<string, string>): Promise<void>;
+  /** Asks the owner on an approval card in the session's chat, for something one of the app's own
+      tools gates (the browser desk: a site outside localhost, a script). Resolves with the owner's
+      answer; 'deny' when the turn is stopped, the chat goes away or the engine stops. */
+  askOwner?(sessionId: string, ask: import('../browser/offer.ts').OwnerAsk): Promise<ApprovalAnswer>;
   setModel(sessionId: string, model: string): Promise<void>;
   setModelProfile?(sessionId: string, model: string, effort: string): Promise<void>;
   setMode(sessionId: string, mode: string): Promise<void>;

@@ -19,6 +19,7 @@ import { prepareSandbox, type PreparedSandbox } from '../../safety/sandbox.ts';
 import { folderOf } from '../../activity.ts';
 import { applyEngineUpdate } from '../chatLog.ts';
 import type { BusySession, ChatEngine, StartOptions } from '../engine.ts';
+import type { OwnerAsk, SessionToolsOffer, StdioServer } from '../../browser/offer.ts';
 import { AcpConnection, type ClientHandlers, type SpawnLike } from './connection.ts';
 import { approvalItem, modelsOf, modesOf, recentSteps, stopNotice, UpdateMapper, type Choices } from './map.ts';
 import type { AcpRecord, AcpRecords } from './records.ts';
@@ -85,7 +86,14 @@ export interface AcpEngineOptions {
   home?: string;
   /** The owner's communication rules in force now, or null: read at each session/new, load and resume. */
   rules?: () => string | null;
+  /** The app's own tools for a work session (the browser desk, server/browser/offer.ts): a stdio
+      MCP server the agent starts for the session. Asked at session/new, load and resume. */
+  sessionTools?: SessionToolsOffer;
 }
+
+/** A session's offered stdio server as session/new, load and resume take it (ACP's McpServerStdio). */
+const mcpServersOf = (tools: StdioServer | null): acp.McpServer[] =>
+  (tools ? [{ name: tools.name, command: tools.command, args: tools.args, env: Object.entries(tools.env).map(([name, value]) => ({ name, value })) }] : []);
 
 /** ACP has no standard field for added instructions in the protocol version this app speaks, so the
     rules go in `_meta.systemPrompt.append`, which Claude Code's ACP adapter (claude-agent-acp)
@@ -94,13 +102,15 @@ export function acpRulesMeta(rules: string | null): { _meta?: { systemPrompt: { 
   return rules === null ? {} : { _meta: { systemPrompt: { append: rulesBlock(rules) } } };
 }
 
-type PendingKind = 'permission' | 'scope';
+type PendingKind = 'permission' | 'scope' | 'ask';
 interface Pending {
   kind: PendingKind;
   toolItemId: string | null;
   choices: Choices | null;
   /** A permission: the agent's answer. A scope ask: true to allow. */
   resolve(answer: acp.RequestPermissionResponse | boolean): void;
+  /** An ask of the app's own (askOwner): the owner's answer, and whether "Always allow" was offered. */
+  ask?: { always: boolean; answer(a: ApprovalAnswer): void };
 }
 
 interface PendingStarts {
@@ -129,6 +139,8 @@ interface Run {
   stateSince: number;
   /** Set while it attaches (load/resume), so two callers share one attach. */
   attaching: Promise<void> | null;
+  /** The app's own tools offered to this session's agent process (opts.sessionTools), if any. */
+  tools?: StdioServer | null;
 }
 
 const badgeOf = (r: AcpRecord, agent: AcpAgentConfig | undefined): AcpBadge =>
@@ -238,6 +250,10 @@ export class AcpEngine implements ChatEngine {
 
   async interrupt(id: string): Promise<void> {
     const run = this.runFor(id);
+    // An ask of the app's own waits on no agent request: Stop denies it whatever the turn does.
+    const asks = [...run.pending].filter(([, p]) => p.kind === 'ask');
+    for (const [itemId, p] of asks) this.expire(run, itemId, p);
+    if (asks.length > 0) this.changed(run);
     if (!run.turn || !run.conn) return;
     // The spec: every permission still waiting is answered `cancelled`; the turn then ends with
     // stop reason `cancelled`.
@@ -249,7 +265,11 @@ export class AcpEngine implements ChatEngine {
     const run = this.runFor(id);
     const p = run.pending.get(approvalId);
     if (!p) throw new Error('This approval is no longer waiting');
-    if (p.kind === 'scope') {
+    if (p.kind === 'ask') {
+      if (answer === 'allowAlways' && !p.ask?.always) throw new Error('"Always allow" is not offered for this request');
+      run.pending.delete(approvalId);
+      p.ask?.answer(answer);
+    } else if (p.kind === 'scope') {
       run.pending.delete(approvalId);
       p.resolve(answer !== 'deny');
       if (answer === 'allowAlways') {
@@ -265,6 +285,22 @@ export class AcpEngine implements ChatEngine {
     this.patch(run, approvalId, { status: answer === 'allow' ? 'allowed' : answer === 'allowAlways' ? 'allowedAlways' : 'denied' });
     if (p.toolItemId) this.patch(run, p.toolItemId, { status: answer === 'deny' ? 'denied' : 'running' }, 'waiting');
     this.changed(run);
+  }
+
+  /** An approval card for something one of the app's own tools gates (ChatEngine.askOwner). It
+      waits like a scope ask: answered through answerApproval, denied when the turn is stopped or
+      ends, the agent's process ends or the engine stops. "Always allow" is the asker's to remember. */
+  askOwner(id: string, ask: OwnerAsk): Promise<ApprovalAnswer> {
+    const run = this.runs.get(id);
+    if (!run || !run.conn || run.conn.closed || this.stopping) return Promise.resolve('deny');
+    const itemId = `approval-${++this.seq}`;
+    this.apply(run, { op: 'upsert', item: {
+      kind: 'approval', id: itemId, at: this.now(), toolItemId: null, title: ask.title, detail: ask.detail, alwaysLabel: ask.alwaysLabel, status: 'pending',
+    } });
+    return new Promise<ApprovalAnswer>((resolve) => {
+      run.pending.set(itemId, { kind: 'ask', toolItemId: null, choices: null, resolve: () => {}, ask: { always: ask.alwaysLabel !== null, answer: resolve } });
+      this.changed(run);
+    });
   }
 
   async answerQuestion(): Promise<void> {
@@ -350,6 +386,10 @@ export class AcpEngine implements ChatEngine {
     this.stopping = true;
     for (const t of this.idleTimers.values()) clearTimeout(t);
     this.idleTimers.clear();
+    for (const run of this.runs.values()) {
+      for (const [itemId, p] of run.pending) if (p.kind === 'ask') this.expire(run, itemId, p);
+      this.releaseTools(run);
+    }
     this.terminals.releaseAll();
     const conns = await Promise.allSettled([...this.conns.values()]);
     await Promise.allSettled(conns.flatMap((c) => (c.status === 'fulfilled' ? [c.value.stop()] : [])));
@@ -363,8 +403,12 @@ export class AcpEngine implements ChatEngine {
   private async newRun(conn: AcpConnection, agent: AcpAgentConfig, req: NewSessionRequest, options: StartOptions): Promise<Run> {
     const starts = this.starts.get(conn)!;
     starts.count++;
+    // The record's id is not known before session/new answers: the offer asks for it when it is used.
+    let recordId: string | null = null;
+    // Never for a coordinator (a project orchestrator): only ordinary work sessions get the tools.
+    const tools = options.project ? null : this.opts.sessionTools?.stdio({ provider: 'acp', id: () => recordId, cwd: req.cwd }) ?? null;
     try {
-      const res = await conn.request('session/new', { cwd: req.cwd, mcpServers: [], ...acpRulesMeta(this.opts.rules?.() ?? null) });
+      const res = await conn.request('session/new', { cwd: req.cwd, mcpServers: mcpServersOf(tools), ...acpRulesMeta(this.opts.rules?.() ?? null) });
       const at = this.now();
       const record: AcpRecord = {
         id: randomUUID(), agent: agent.id, agentName: agent.name, icon: agent.icon, sessionId: res.sessionId, cwd: req.cwd,
@@ -374,10 +418,13 @@ export class AcpEngine implements ChatEngine {
       await this.opts.records.put(record);
       this.pruneUnlisted();
       const run = this.track(record, conn);
+      recordId = record.id;
+      run.tools = tools;
       if (req.safety && req.safety !== run.state.safety) run.state = { ...run.state, safety: req.safety };
       this.setUp(run, res.modes, res.configOptions);
       return run;
     } catch (err) {
+      if (recordId === null) tools?.release();
       this.scheduleIdle(agent.id);
       throw err;
     } finally {
@@ -393,8 +440,15 @@ export class AcpEngine implements ChatEngine {
       if (!listed.has(id) && !run.conn && !run.emit && !run.turn && !run.pending.size && !run.attaching && !run.queue.length) {
         this.runs.delete(id);
         this.interruptions.delete(id);
+        this.releaseTools(run);
       }
     }
+  }
+
+  /** The session's tools offer ends with the process that ran its server, or with the run. */
+  private releaseTools(run: Run): void {
+    run.tools?.release();
+    run.tools = null;
   }
 
   private runFor(id: string): Run {
@@ -468,16 +522,19 @@ export class AcpEngine implements ChatEngine {
     }
     run.conn = conn;
     this.bySession.set(run.record.sessionId, run.record.id);
+    // One offer per run: a session that still has its own is not offered a second.
+    run.tools ??= this.opts.sessionTools?.stdio({ provider: 'acp', id: () => run.record.id, cwd: run.record.cwd }) ?? null;
+    const mcpServers = mcpServersOf(run.tools);
     try {
       if (conn.canLoad) {
         // The history comes again as updates, before load answers: it replaces what was shown.
         run.mapper.reset();
         this.apply(run, { op: 'reset', state: { ...run.state, items: [], plan: [] } });
-        const res = await conn.request('session/load', { sessionId: run.record.sessionId, cwd: run.record.cwd, mcpServers: [], ...acpRulesMeta(this.opts.rules?.() ?? null) });
+        const res = await conn.request('session/load', { sessionId: run.record.sessionId, cwd: run.record.cwd, mcpServers, ...acpRulesMeta(this.opts.rules?.() ?? null) });
         for (const u of run.mapper.close(run.state.items)) this.apply(run, u);
         this.setUp(run, res?.modes, res?.configOptions);
       } else {
-        const res = await conn.request('session/resume', { sessionId: run.record.sessionId, cwd: run.record.cwd, mcpServers: [], ...acpRulesMeta(this.opts.rules?.() ?? null) });
+        const res = await conn.request('session/resume', { sessionId: run.record.sessionId, cwd: run.record.cwd, mcpServers, ...acpRulesMeta(this.opts.rules?.() ?? null) });
         this.setUp(run, res.modes, res.configOptions);
         if (run.state.items.length === 0) this.notice(run, 'info', `${name} continues this conversation, but cannot show its earlier messages.`);
       }
@@ -488,6 +545,7 @@ export class AcpEngine implements ChatEngine {
       this.remember(run);
     } catch (err) {
       run.conn = null;
+      this.releaseTools(run);
       fail(`${name} could not reopen this conversation: ${errText(err)}`);
     }
     this.changed();
@@ -661,6 +719,8 @@ export class AcpEngine implements ChatEngine {
       for (const item of run.state.items) if (item.kind === 'tool' && (item.status === 'running' || item.status === 'waiting')) this.apply(run, { op: 'upsert', item: { ...item, status: 'failed' } });
       run.conn = null;
       run.turn = false;
+      // The process that ran the session's tools server is gone: the next attach offers afresh.
+      this.releaseTools(run);
       if (busy && !this.stopping) {
         this.notice(run, 'error', `${this.nameOf(run)} stopped unexpectedly (${reason}). Your next message starts it again.`);
         this.interruptions.set(run.record.id, { kind: 'killed', reason: `${this.nameOf(run)} stopped unexpectedly`, at: this.now(), resetsAt: null });
@@ -872,7 +932,8 @@ export class AcpEngine implements ChatEngine {
 
   private expire(run: Run, itemId: string, p: Pending): void {
     run.pending.delete(itemId);
-    p.resolve(p.kind === 'scope' ? false : { outcome: { outcome: 'cancelled' } });
+    if (p.kind === 'ask') p.ask?.answer('deny');
+    else p.resolve(p.kind === 'scope' ? false : { outcome: { outcome: 'cancelled' } });
     this.patch(run, itemId, { status: 'expired' }, 'pending');
     if (p.toolItemId) this.patch(run, p.toolItemId, { status: 'failed' }, 'waiting');
   }
