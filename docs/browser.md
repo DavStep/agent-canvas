@@ -49,6 +49,7 @@ names an element by `ref` (from `browser_read`'s snapshot), a CSS `selector`, or
 | `browser_record` | `action` (`start`, `stop`), `name?`, `caption?`, `target?` | Records a WebM with the pointer and each action marked, into the artifacts folder. |
 | `browser_evaluate` | `script`, `target?` | Runs JavaScript inside the driven page and returns its result as JSON. |
 | `browser_upload` | element, `files[]`, `target?` | Sets a file input's files. |
+| `browser_resize` | `width`, `height`, `target?` | A new size: a page's viewport (1280 × 800 to begin with) or the launched app's window (1440 × 900; no smaller than 1100 × 700). |
 | `browser_close` | | Closes the session's browser; its profile is gone. |
 | `browser_walkthrough` | `title?`, `summary?`, `version?`, `checks?` | Writes or updates the session's `walkthrough.json` with a summary, pass/fail checks and every screenshot and recording saved so far, with their captions. |
 | `app_launch` | `build?` (`installed`, `packaged`, `dev`), `checkout?`, `fixture?` | Starts a separate demo instance of Agent canvas and reports its version; then drive it with the `browser_*` tools on target `app`. |

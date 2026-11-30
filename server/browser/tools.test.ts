@@ -42,7 +42,7 @@ describe('the browser tools', () => {
     expect(BROWSER_SERVER).toBe('canvas_browser');
     expect(BROWSER_TOOLS.map((t) => t.name)).toEqual([
       'browser_open', 'browser_click', 'browser_type', 'browser_press', 'browser_wait', 'browser_read', 'browser_screenshot',
-      'browser_record', 'browser_evaluate', 'browser_upload', 'browser_close', 'browser_walkthrough', 'app_launch', 'app_close', 'app_verify',
+      'browser_record', 'browser_evaluate', 'browser_upload', 'browser_resize', 'browser_close', 'browser_walkthrough', 'app_launch', 'app_close', 'app_verify',
     ]);
     expect(browserToolId('app_verify')).toBe('mcp__canvas_browser__app_verify');
     expect(toolByName('browser_nope')).toBeUndefined();
@@ -85,6 +85,8 @@ describe('the browser tools', () => {
     expect(bad('browser_record', { action: 'pause' })).toBe(false);
     expect(bad('browser_wait', { ms: 999_999 })).toBe(false);
     expect(bad('browser_upload', { selector: 'input', files: [] })).toBe(false);
+    expect(bad('browser_resize', { width: 100, height: 800 })).toBe(false);
+    expect(bad('browser_resize', { width: 1100, height: 700, target: 'app' })).toBe(true);
     expect(bad('app_launch', { build: 'running' })).toBe(false);
     expect(bad('app_launch', { fixture: 'mine' })).toBe(false);
     expect(bad('browser_walkthrough', { checks: [{ label: 'a', status: 'maybe' }] })).toBe(false);

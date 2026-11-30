@@ -560,6 +560,14 @@ export class BrowserDesk {
         await this.act(s, surface, 'upload', `Chose ${real.length} file${real.length === 1 ? '' : 's'} for`, () => surface.upload(elTarget, real));
         return join(`Set ${real.length} file${real.length === 1 ? '' : 's'} on ${describeTarget(elTarget)}.`, await this.facts(s, surface));
       },
+      resize: async (target, width, height) => {
+        const surface = this.surfaceFor(s, target);
+        let now = { width, height };
+        await this.act(s, surface, 'resize', `Resized to ${width} × ${height}`, async () => { now = await surface.resize(width, height); });
+        const exact = now.width === width && now.height === height;
+        return join(`The ${surface.target === 'app' ? 'window' : 'page'} is now ${now.width} × ${now.height}.${exact ? '' : ` It did not take ${width} × ${height} (the app's window has a minimum size).`}`,
+          surface.recording ? 'The recording that is running keeps the size it began with.' : null, await this.facts(s, surface));
+      },
       close: async () => {
         if (!s.page) return 'No browser was open.';
         const recording = s.page.surface.recording;

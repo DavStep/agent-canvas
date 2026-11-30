@@ -22,6 +22,7 @@ export interface SessionOps {
   record(target: BrowserTarget | undefined, action: 'start' | 'stop', o: { name?: string | undefined; caption?: string | undefined }): Promise<string>;
   evaluate(target: BrowserTarget | undefined, script: string): Promise<string>;
   upload(target: BrowserTarget | undefined, el: ElementTarget, files: string[]): Promise<string>;
+  resize(target: BrowserTarget | undefined, width: number, height: number): Promise<string>;
   close(): Promise<string>;
   walkthrough(w: { title?: string | undefined; summary?: string | undefined; version?: string | undefined; checks?: CheckItem[] | undefined }): Promise<string>;
   appLaunch(o: { build: AppBuild; checkout?: string | undefined; fixture: FixtureName }): Promise<string>;
@@ -135,6 +136,12 @@ export const BROWSER_TOOLS: BrowserTool[] = [
     description: 'Sets the files of a file input in the driven page. Only files inside this session\'s working folder or its artifacts folder can be uploaded.',
     shape: { ...element, files: z.array(z.string()).min(1).max(10).describe('Absolute paths'), target },
     run: (ops, a) => ops.upload(a.target, el(a), a.files),
+  }),
+  define({
+    name: 'browser_resize',
+    description: 'Gives the driven page a new size in CSS pixels: a web page\'s viewport (1280 × 800 to begin with), or the window of the Agent canvas instance you launched (1440 × 900 to begin with; it goes no smaller than 1100 × 700). Use it to check a layout at more than one size.',
+    shape: { width: z.number().int().min(320).max(3840), height: z.number().int().min(240).max(2400), target },
+    run: (ops, a) => ops.resize(a.target, a.width, a.height),
   }),
   define({
     name: 'browser_close',

@@ -269,6 +269,12 @@ test('browser agent: app_verify launches the dev build as a separate instance, s
     const read = await tools.call('browser_read', { mode: 'text', selector: 'article.card' });
     expect(read.text).toContain('<page-content source="Agent canvas');
     expect((await tools.call('browser_screenshot', { name: 'large-canvas', caption: 'The large demo fixture (dev build, separate instance)' })).isError).toBe(false);
+    // The window at its smallest, as the owner might have it; smaller than that it does not go.
+    expect((await tools.call('browser_resize', { width: 1100, height: 700 })).text).toContain('The window is now 1100 × 700.');
+    const small = await tools.call('browser_screenshot', { name: 'large-canvas-1100', caption: 'The same at 1100 × 700 (dev build, separate instance)' });
+    const smallShot = /Saved the screenshot to (.+\.png)/.exec(small.text)![1]!;
+    expect(fs.readFileSync(smallShot).readUInt32BE(16)).toBeGreaterThanOrEqual(1100);
+    expect((await tools.call('browser_resize', { width: 800, height: 500 })).text).toContain('It did not take 800 × 500');
     await page.screenshot({ path: `${SHOTS}/browser-live-view-app.png` });
     const closed = await tools.call('app_close');
     expect(closed.text).toContain(`Ended the Agent canvas instance this session started (pid ${inner})`);

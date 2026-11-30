@@ -246,6 +246,12 @@ describe.skipIf(!testBrowserReady())('the desk driving the real Chromium', { tim
     expect(click.action!.box!.w).toBeGreaterThan(0);
     expect(r.views.at(-1)).toMatchObject({ phase: 'driving', target: 'page', url: site.url(), title: 'Fixture', viewport: { width: 1280, height: 800 } });
 
+    // Another size: the viewport, and the picture the owner watches, follow.
+    expect((await r.call('browser_resize', { width: 900, height: 700 })).text).toContain('The page is now 900 × 700.');
+    expect((await r.call('browser_evaluate', { script: '[innerWidth, innerHeight]' })).text).toContain('900,\n  700');
+    expect(r.views.at(-1)).toMatchObject({ viewport: { width: 900, height: 700 } });
+    await r.call('browser_resize', { width: 1280, height: 800 });
+
     const missing = await r.call('browser_click', { text: 'No such button', target: 'page' });
     expect(missing.isError).toBe(true);
     expect(r.views.at(-1)!.action).toMatchObject({ kind: 'click', status: 'failed' });

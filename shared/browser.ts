@@ -13,7 +13,7 @@ export const browserToolId = (name: string): string => `mcp__${BROWSER_SERVER}__
 export type BrowserTarget = 'page' | 'app';
 
 export type BrowserActionKind =
-  | 'open' | 'click' | 'type' | 'press' | 'wait' | 'read' | 'screenshot' | 'record' | 'evaluate' | 'upload' | 'launch' | 'close';
+  | 'open' | 'click' | 'type' | 'press' | 'wait' | 'read' | 'screenshot' | 'record' | 'evaluate' | 'upload' | 'launch' | 'close' | 'resize';
 
 /** A place in the frame, as fractions of its width and height (0–1). */
 export interface BrowserPoint { x: number; y: number }

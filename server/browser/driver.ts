@@ -74,6 +74,8 @@ export class Surface {
   readonly dialogs: string[] = [];
   onFrame: ((f: SurfaceFrame) => void) | null = null;
   onPage: (() => void) | null = null;
+  /** How this surface's window is resized when it is not a page's viewport (the app's window). */
+  resizer: ((width: number, height: number) => Promise<void>) | null = null;
 
   constructor(page: Page, readonly target: BrowserTarget, private readonly downloadsDir: string | null) {
     this.page = page;
@@ -172,6 +174,15 @@ export class Surface {
       this.lastFrameAt = Date.now();
       this.onFrame?.({ data, ...size });
     } catch { /* the page is going away */ }
+  }
+
+  /** Gives the page a new size: a web page's viewport, or the launched app's window. The live
+      picture follows; a recording keeps the size it began with. */
+  async resize(width: number, height: number): Promise<{ width: number; height: number }> {
+    if (this.resizer) await this.resizer(width, height);
+    else await this.page.setViewportSize({ width, height });
+    if (this.recordingPath === null && this.casting) await this.syncCast();
+    return this.size();
   }
 
   async startRecording(file: string): Promise<void> {
@@ -454,6 +465,11 @@ export class AppInstance {
 
   private constructor(private readonly app: ElectronApplication, page: Page, readonly spec: LaunchSpec, readonly version: string | null, readonly userData: string, readonly packaged: boolean) {
     this.surface = new Surface(page, 'app', null);
+    // The instance's own window, through its main process: the page has no viewport to set.
+    this.surface.resizer = async (width, height) => {
+      await this.app.evaluate(({ BrowserWindow }, s) => { BrowserWindow.getAllWindows()[0]?.setContentSize(s.width, s.height); }, { width, height });
+      await page.waitForFunction((s) => Math.abs(window.innerWidth - s.width) <= 2 && Math.abs(window.innerHeight - s.height) <= 2, { width, height }, { timeout: 3000 }).catch(() => {});
+    };
   }
 
   static async launch(pw: PlaywrightLike, spec: LaunchSpec): Promise<AppInstance> {
