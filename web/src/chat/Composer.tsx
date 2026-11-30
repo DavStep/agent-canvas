@@ -23,8 +23,7 @@ import { namedModels } from '../../../shared/modelLabel.ts';
 import { useSettings } from '../settings.ts';
 import { AttachButton, FileStrip, ImageStrip, useAttachments } from './images.tsx';
 import { ComposerGlow } from './ComposerGlow.tsx';
-import { canDictate, startDictation, withSpoken } from './dictation.ts';
-import { useCallState } from '../voice/useCall.tsx';
+import { useComposerDictation } from './useComposerDictation.tsx';
 
 export { Picker } from './Picker.tsx';
 export { admitAttachments, admitImages, IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGES } from './images.tsx';
@@ -106,14 +105,6 @@ export function composerStatus(s: { listening: boolean; running: boolean; waitin
   return null;
 }
 
-export function MicIcon() {
-  return (
-    <svg className="i" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-    </svg>
-  );
-}
-
 export function Composer(p: ComposerProps) {
   const [text, setText] = useState('');
   const agui = useAgui();
@@ -132,35 +123,8 @@ export function Composer(p: ComposerProps) {
   const ready = canSend(text, images, p.blocked, files) && !sending;
   const name = p.name ?? (p.provider === 'codex' ? 'Codex' : 'Claude');
 
-  // Dictation: the words heard go after what the field held when the utterance began.
-  const call = useCallState();
-  const [dictateOk, setDictateOk] = useState(false);
-  const [dictating, setDictating] = useState(false);
-  const stopDictating = useRef<(() => void) | null>(null);
-  const spokenBase = useRef('');
-  useEffect(() => {
-    if (p.mic !== undefined) return;
-    let live = true;
-    void canDictate().then((ok) => { if (live) setDictateOk(ok); });
-    return () => { live = false; };
-  }, [p.mic]);
-  const endDictating = () => { stopDictating.current?.(); stopDictating.current = null; };
-  useEffect(() => endDictating, []);
-  // A call takes the microphone; a blocked chat takes nothing.
-  useEffect(() => { if (call.on || p.blocked !== null) endDictating(); }, [call.on, p.blocked]);
-  const dictate = () => {
-    if (dictating) { endDictating(); return; }
-    setError(null);
-    spokenBase.current = field.current?.value ?? text;
-    setDictating(true);
-    stopDictating.current = startDictation({
-      onPartial: (heard) => setText(withSpoken(spokenBase.current, heard)),
-      onFinal: (heard) => { const next = withSpoken(spokenBase.current, heard); spokenBase.current = next; setText(next); },
-      onEnd: (reason) => { setDictating(false); stopDictating.current = null; if (reason) setError(reason); },
-    });
-    field.current?.focus();
-  };
-  const status = composerStatus({ listening: dictating, running: p.running, waiting: !!p.waiting });
+  const dictation = useComposerDictation({ field, onText: setText, onError: setError, disabled: p.blocked !== null, enabled: p.mic === undefined });
+  const status = composerStatus({ listening: dictation.listening, running: p.running, waiting: !!p.waiting });
 
   // Only when the chat opens: later changes of autoFocus must not pull focus.
   const focusOnOpen = useRef(p.autoFocus);
@@ -190,7 +154,7 @@ export function Composer(p: ComposerProps) {
 
   const send = async () => {
     if (!ready) return;
-    endDictating();
+    dictation.stop();
     setSending(true);
     setError(null);
     try {
@@ -224,8 +188,8 @@ export function Composer(p: ComposerProps) {
   return (
     <div className="composer-wrap">
       {p.predictive && <PredictedSuggestions onPick={() => setText('')} />}
-      <div className={`composer${p.blocked !== null ? ' is-blocked' : ''}${dictating ? ' is-listening' : ''}`} onDragOver={attach.onDragOver} onDrop={attach.onDrop}>
-        <ComposerGlow active={dictating} />
+      <div className={`composer${p.blocked !== null ? ' is-blocked' : ''}${dictation.listening ? ' is-listening' : ''}`} onDragOver={attach.onDragOver} onDrop={attach.onDrop}>
+        <ComposerGlow active={dictation.listening} />
         {status && (
           <p className={`cp-status is-${status.tone}`} role="status" data-testid="composer-status">
             <span className="cp-dot" aria-hidden="true" />{status.word}
@@ -241,7 +205,7 @@ export function Composer(p: ComposerProps) {
           placeholder={p.blocked !== null ? p.offHint ?? 'Sending is off' : p.queueInCodex ? 'Queue a message in Codex…' : p.placeholder ?? `Message ${name}…`}
           aria-label={`Message ${name}`}
           disabled={p.blocked !== null}
-          onChange={(e) => { setText(e.target.value); if (dictating) spokenBase.current = e.target.value; }}
+          onChange={e => dictation.edit(e.target.value)}
           onKeyDown={onKeyDown}
           onPaste={attach.onPaste}
         />
@@ -260,13 +224,7 @@ export function Composer(p: ComposerProps) {
             disabled={p.blocked !== null || !!p.queueInCodex} onMode={v => run(p.onMode(v))}
             onSafety={level => { if (p.onSafety) run(p.onSafety(level)); }} />
           <span className="cp-end">
-            {p.mic ?? (dictateOk && (
-              <button type="button" className={`cp-round cp-mic${dictating ? ' is-on' : ''}`} data-testid="composer-dictate"
-                aria-label={dictating ? 'Stop dictating' : 'Dictate'} title={dictating ? 'Stop dictating' : 'Dictate'} aria-pressed={dictating}
-                disabled={p.blocked !== null || (call.on && !dictating)} onClick={dictate}>
-                <MicIcon />
-              </button>
-            ))}
+            {p.mic ?? dictation.button}
             {p.running ? (
               <button type="button" className="cp-round send is-stop" aria-label="Stop" onClick={() => run(p.onStop())}>
                 <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="4.5" width="7" height="7" rx="1.5" /></svg>

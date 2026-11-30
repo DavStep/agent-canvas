@@ -363,3 +363,39 @@ test('dictation writes the owner’s words into a chat’s field as they speak',
     await closeApp(app);
   }
 });
+
+test('New session dictates an editable first message and starts with the transcript', async () => {
+  const app = await launch({ AGENT_CANVAS_DEMO_LISTENER: '1' });
+  try {
+    const page = await app.firstWindow();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1100, 700));
+    await page.locator('.navrail').getByRole('button', { name: /New session/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'New session' });
+    const field = dialog.getByLabel('First message');
+    const mic = dialog.getByRole('button', { name: 'Dictate', exact: true });
+    await expect(mic).toBeEnabled();
+    await expect(dialog.getByRole('button', { name: 'Start' })).toBeDisabled();
+    await dialog.getByRole('radio', { name: 'Codex' }).click();
+    if (process.env.AGENT_CANVAS_E2E_SHOTS) {
+      await dialog.screenshot({ path: `${process.env.AGENT_CANVAS_E2E_SHOTS}/new-session.png` });
+    }
+    await field.fill('Please');
+    await mic.click();
+    await expect(dialog.getByRole('status')).toHaveText('Listening');
+    await hear(app, { type: 'partial', text: 'review the' });
+    await expect(field).toHaveValue('Please review the');
+    await hear(app, { type: 'final', text: 'review the latest changes.' });
+    await expect(field).toHaveValue('Please review the latest changes.');
+    if (process.env.AGENT_CANVAS_E2E_SHOTS) {
+      await dialog.screenshot({ path: `${process.env.AGENT_CANVAS_E2E_SHOTS}/dictating.png` });
+    }
+    await dialog.getByRole('button', { name: 'Stop dictating' }).click();
+    await field.press('End');
+    await field.pressSequentially(' Thanks.');
+    await field.press('Enter');
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('.chat-screen .t-you')).toContainText('Please review the latest changes. Thanks.');
+  } finally {
+    await closeApp(app);
+  }
+});
