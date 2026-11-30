@@ -69,22 +69,34 @@ function workerProvider(name: string): { provider: SessionProvider; agent?: stri
 }
 
 // Profiles are rebuilt on resume. Share in-flight and recent successful creates across those profiles.
-const recentCreates = new WeakMap<ProjectActions, Map<string, { at: number; result: Promise<ToolResult> }>>();
-async function createOnce(actions: ProjectActions, key: string, start: () => Promise<ToolResult>): Promise<ToolResult> {
+const recentCreates = new WeakMap<ProjectActions, Map<string, { at: number; result: Promise<ToolResult>; plan?: string }>>();
+async function createOnce(actions: ProjectActions, key: string, start: (remember: (runId: string) => void) => Promise<ToolResult>): Promise<ToolResult> {
   let recent = recentCreates.get(actions);
   if (!recent) { recent = new Map(); recentCreates.set(actions, recent); }
   const now = Date.now();
   for (const [id, entry] of recent) if (now - entry.at > 120_000) recent.delete(id);
   const prior = recent.get(key);
-  if (prior) { actions.observe?.('replayed'); return prior.result; }
-  const result = start();
+  if (prior) {
+    if (prior.plan && actions.runs?.hasPlan) {
+      const alias = planId(prior.plan);
+      const queued = actions.runs.assignment?.(key);
+      if (queued?.state === 'failed' || (!actions.runs.hasPlan(prior.plan) && (actions.runs.resolvePlan?.(alias) ?? alias) === alias)) {
+        actions.observe?.('refused');
+        throw new Error(`The original assignment ${alias} failed or was removed. Check the queue before creating another worker.`);
+      }
+    }
+    actions.observe?.('replayed');
+    return prior.result;
+  }
+  let plan: string | undefined;
+  const result = start(id => { plan = id; });
   recent.set(key, { at: Infinity, result });
   try {
     const response = await result;
     if (recent.size > 256) {
       for (const [id, entry] of recent) if (entry.at !== Infinity && recent.size > 256) recent.delete(id);
     }
-    recent.set(key, { at: Date.now(), result });
+    recent.set(key, { at: Date.now(), result, plan });
     return response;
   } catch (err) { recent.delete(key); actions.observe?.('refused'); throw err; }
 }
@@ -144,10 +156,11 @@ ${ARTIFACTS_BRIEF}`,
           after: afterArg('the chat'), afterMode: afterModeArg, handOff: handOffArg }, safe: false,
         handler: async (_, args) => {
           const key = createHash('sha256').update(JSON.stringify([role.folder, args])).digest('hex');
-          return createOnce(actions, key, async () => {
+          return createOnce(actions, key, async remember => {
             const waiting = actions.runs?.assignment?.(key);
             if (waiting?.state === 'failed') throw new Error(`The original assignment ${planId(waiting.id)} failed: ${waiting.error ?? 'see the queue'}. Retry or amend that run.`);
             if (waiting) {
+              remember(waiting.id);
               actions.observe?.('replayed');
               return done(`Planned "${args.title}" as ${planId(waiting.id)}: this assignment already exists.`);
             }
@@ -166,6 +179,7 @@ ${ARTIFACTS_BRIEF}`,
                 target: { kind: 'new', cwd, provider: p.provider, ...(p.agent ? { agent: p.agent } : {}), model: args.model ?? null, effort: args.effort ?? null, mode: asked.mode, title: args.title, ...(asked.safety ? { safety: asked.safety } : {}) },
                 after: args.after!, requestKey: key, mode: args.afterMode, prompt: brief.text, handOff: args.handOff, attachments: kept, by: 'orchestrator',
               }));
+              remember(run.id);
               actions.delegated?.(role.folder);
               actions.observe?.('created');
               if (args.verification) actions.observe?.('verified');
