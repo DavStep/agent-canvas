@@ -90,14 +90,17 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   [data-glass-zones] .card.is-look { --card-light: color-mix(in srgb, var(--look-ink) 11%, transparent); }
 }
 
-/* The project globe sits directly on the zone. Linked-board summary cards keep their surface. */
-.zone .card.project-chat-card.orchestrator-launcher {
+/* The orchestrator is recessed into both solid and glass zones. */
+.zone .card.project-chat-card.orchestrator-card {
   --pane-stroke: none;
-  background: transparent; border-color: transparent; border-image: none; box-shadow: none;
+  background: var(--sidebar); border-image: none; box-shadow: inset 0 3px 8px rgb(0 0 0 / 28%);
 }
-.zone .orchestrator-launcher::before, .zone .orchestrator-launcher::after { content: none; }
-.orchestrator-launcher:is(:hover, .is-selected, .is-hit-active) canvas { filter: brightness(1.2); }
-.zone .orchestrator-launcher:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.zone .orchestrator-card::before, .zone .orchestrator-card::after { content: none; }
+.zone .card.orchestrator-card:is(:hover, .is-selected) {
+  background: color-mix(in srgb, var(--sidebar) 82%, var(--panel));
+}
+.orchestrator-card:has(.orchestrator-open:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+.orchestrator-open:focus-visible { outline: none; }
 
 /* A zone under a dragged card, and a zone in the hand, are a touch larger than life. */
 .zone.is-drop { scale: 1.012; }

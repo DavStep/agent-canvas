@@ -111,7 +111,7 @@ function stepTime(step: RunStep): string {
   return seconds < 60 ? `${Math.round(seconds * 10) / 10}s` : `${Math.floor(seconds / 60)}m ${Math.floor(seconds % 60)}s`;
 }
 
-function RunActivity({ session: s }: { session: SessionView }) {
+export function RunActivity({ session: s }: { session: SessionView }) {
   const activity = hasActivity(s) ? plainText(s.state === 'needs_you' ? requestDetail(s) || s.activity! : s.activity!) : null;
   const steps = s.recentSteps ?? [];
   if (!activity && !steps.length) return null;

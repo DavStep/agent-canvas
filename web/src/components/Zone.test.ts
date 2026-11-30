@@ -42,15 +42,18 @@ describe('Zone placement', () => {
 
 describe('Zone cards', () => {
   it('pins the coordinator once above the workers and preserves its approval state', () => {
-    const sessions = [session({ id: 'worker' }), session({ id: 'coordinator', state: 'needs_you', need: 'permission' })];
+    const sessions = [session({ id: 'worker' }), session({ id: 'coordinator', state: 'needs_you', need: 'permission',
+      activity: 'Approve the release?', recentSteps: [{ kind: 'command', label: 'Ran checks', status: 'done', durationMs: 1200 }] })];
     const html = renderToStaticMarkup(createElement(Zone, { zone, sessions, projectChatId: 'coordinator',
       hasProjectChat: true, onSelect: () => {}, selectedId: 'coordinator', now: 0, at: null }));
-    const launcher = html.match(/<button[^>]*class="[^"]*orchestrator-launcher[^"]*"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? '';
-    expect(launcher).toContain('aria-label="Project orchestrator in Zone"');
-    expect(launcher).toContain('aria-description="Approval requested"');
-    expect(launcher).toContain('aria-current="true"');
-    expect(launcher).toMatch(/><canvas [^>]*><\/canvas><\/button>$/);
-    expect(launcher).not.toContain('data-ring');
+    const card = html.match(/<article[^>]*class="[^"]*orchestrator-card[^"]*"[^>]*>[\s\S]*?<\/article>/)?.[0] ?? '';
+    expect(card).toContain('aria-label="Project orchestrator in Zone"');
+    expect(card).toContain('Approval requested');
+    expect(card).toContain('Ran checks');
+    expect(card).toContain('Approve the release?');
+    expect(card).toContain('1.2s');
+    expect(card).toContain('aria-current="true"');
+    expect(card).not.toContain('data-ring');
     expect(html.match(/data-card-id="coordinator"/g)).toHaveLength(1);
     expect(html.indexOf('data-card-id="coordinator"')).toBeLessThan(html.indexOf('data-card-id="worker"'));
   });
