@@ -13,12 +13,3 @@ export function SafetyIcon({ level, size = 12 }: { level: SafetyLevel; size?: nu
     </svg>
   );
 }
-
-/** A tick (enforced) or an open ring (not enforced) before a line of what a level does. */
-export function HeldMark({ held }: { held: boolean }) {
-  return (
-    <svg className={`sf-mark ${held ? 'is-held' : 'is-open'}`} width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
-      {held ? <path d="M3.5 8.4 6.6 11.4 12.6 4.9" /> : <circle cx="8" cy="8" r="4.25" />}
-    </svg>
-  );
-}

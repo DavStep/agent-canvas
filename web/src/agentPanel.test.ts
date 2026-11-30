@@ -110,7 +110,7 @@ describe('the pinned project chat', () => {
     await type('Find the chat that worked on the parser');
     const depth = window.history.state.depth;
     await click(q('button[aria-label="Send"]'));
-    expect(projectTask).toHaveBeenCalledWith('/work/alpha', 'Find the chat that worked on the parser', []);
+    expect(projectTask).toHaveBeenCalledWith('/work/alpha', 'Find the chat that worked on the parser', [], undefined);
     expect(window.location.hash).toBe('#coordinator');
     expect(window.history.state.depth).toBe(depth);
     expect(q('.thread')?.textContent).toContain('Hello from coordinator');
@@ -194,7 +194,7 @@ describe('the canvas agent', () => {
     await click(orb());
     await type('Give me a report by zone');
     await click(q('button[aria-label="Send"]'));
-    expect(startAgent).toHaveBeenCalledWith('Give me a report by zone', []);
+    expect(startAgent).toHaveBeenCalledWith('Give me a report by zone', [], undefined);
     expect(q('[data-testid="agent-start"]')).toBeNull();
     expect(openChat).toHaveBeenCalledWith('agent-1');
     const panel = q('.chat-screen')!;
@@ -225,7 +225,7 @@ describe('the canvas agent', () => {
     await click(q('[data-testid="agent-new"]'));
     await type('start over');
     await click(q('button[aria-label="Send"]'));
-    expect(startAgent).toHaveBeenCalledWith('start over', []);
+    expect(startAgent).toHaveBeenCalledWith('start over', [], undefined);
     expect(q('.thread')?.textContent).toContain('Hello from agent-1');
   });
 

@@ -153,11 +153,11 @@ ${ARTIFACTS_BRIEF}`,
             const kept = await actions.attachments(attachments ?? []);
             const pending = runs.views().some(r => r.status !== 'started' && r.node === id);
             // A chat with a message queued already waits for more, and takes the new message.
-            queued(() => pending
+            const run = queued(() => pending
               ? runs.apply({ type: 'link', from: after, to: id, prompt, ...(afterMode ? { mode: afterMode } : {}), ...(handOff !== undefined ? { handOff } : {}) }, 'orchestrator')!
               : runs.queue({ target: { kind: 'session', id }, after, mode: afterMode, prompt, handOff, attachments: kept, by: 'orchestrator' }));
             actions.delegated?.(role.folder);
-            return done(`Queued for ${s.name} (${id}): ${startsWhen(after, afterMode)}.`);
+            return done(`Queued for ${s.name} (${id}, run ${run.id}): ${startsWhen(after, afterMode)}.`);
           }
           if (actions.control) {
             const text = await new ChatControl(actions.control, 'orchestrator').message(id, { prompt, attachments, when });

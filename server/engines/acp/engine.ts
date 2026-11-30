@@ -63,6 +63,7 @@ export interface AcpEngineOptions {
   /** The environment agent processes and terminals start from (childEnv). */
   env: Record<string, string>;
   records: AcpRecords;
+  onTaskUpdate?(sessionId: string, update: ChatUpdate): void;
   /** The cards changed (a turn began or ended, a permission waits): the source republishes. */
   onChange?(): void;
   onUsage?(u: AcpUsage): void;
@@ -862,6 +863,7 @@ export class AcpEngine implements ChatEngine {
 
   private apply(run: Run, u: ChatUpdate): void {
     applyEngineUpdate(run, u);
+    this.opts.onTaskUpdate?.(run.record.id, u);
   }
 
   private patch(run: Run, id: string, fields: Record<string, unknown>, onlyFrom?: string): void {

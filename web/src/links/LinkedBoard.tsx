@@ -49,8 +49,9 @@ export function LinkedBoardCard({ run, byId, open, hit, ref }: {
   </button>;
 }
 
-export function LinkedBoardView({ run, runs, sessions, project, zoom, now, selectedId, onSelect, onBack, onUngroup, onRename }: {
+export function LinkedBoardView({ run, runs, sessions, project, zoom, now, selectedId, archivedChats, onArchive, onSelect, onBack, onUngroup, onRename }: {
   run: BoardRun; runs?: RunView[]; sessions: SessionView[]; project: ZoneLayout; zoom: number; now: number; selectedId: string | null;
+  archivedChats?: Record<string, string>; onArchive(id: string, title: string): void;
   onSelect: CardProps['onSelect']; onBack(): void; onUngroup(): void; onRename(title: string): void;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -69,10 +70,11 @@ export function LinkedBoardView({ run, runs, sessions, project, zoom, now, selec
   const membership = JSON.stringify(run.edges.map(edge => edge.from));
   const { columns, links } = useMemo(() => {
     const sources: string[] = JSON.parse(membership);
-    const links = sources.map(from => ({ key: from, from, to: target }));
-    const slots = groupLinkedSlots({ columns: [[...sources, target]], earlier: [] }, links);
+    const visible = (id: string) => !archivedChats || !Object.hasOwn(archivedChats, id);
+    const links = visible(target) ? sources.filter(visible).map(from => ({ key: from, from, to: target })) : [];
+    const slots = groupLinkedSlots({ columns: [[...sources, target].filter(visible)], earlier: [] }, links);
     return { columns: slots.columns, links };
-  }, [membership, target]);
+  }, [membership, target, archivedChats]);
   useLayoutEffect(() => { back.current?.focus({ preventScroll: true }); }, []);
   // Match the project canvas transform exactly. The scroll container needs its scaled bounds.
   useLayoutEffect(() => {
@@ -153,7 +155,7 @@ export function LinkedBoardView({ run, runs, sessions, project, zoom, now, selec
             <circle cx={t.start.x} cy={t.start.y} r="2.5"/>
             <path className="track-arrow" d={t.arrow}/></g>;
         })}</svg>
-        <CanvasLinks insideBoard board={host} scale={() => zoom} runs={runs} sessions={sessions}/>
+        <CanvasLinks onArchive={onArchive} insideBoard board={host} scale={() => zoom} runs={runs} sessions={sessions}/>
       </div>
     </section></div></div>
   </section>;

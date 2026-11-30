@@ -16,7 +16,7 @@ import type {
 import { findTranscript, readWindow } from '../../adapter/transcript.ts';
 import { applyEngineUpdate } from '../chatLog.ts';
 import type { ProjectProfile } from '../../agent/project.ts';
-import type { BusySession, Engine, StartOptions } from '../engine.ts';
+import type { BusySession, Engine, StartOptions, TaskUpdate } from '../engine.ts';
 import { foreignSessionFile, OPENED_ELSEWHERE } from '../ownership.ts';
 import { levelForMode, levelOfMode, modeFor, type SafetyLevel } from '../../../shared/safety.ts';
 import type { SessionInterruption } from '../../../shared/types.ts';
@@ -130,6 +130,7 @@ interface Chat {
 
 
 export interface ClaudeEngineOptions {
+  onTaskUpdate?(sessionId: string, update: TaskUpdate): void;
   projectFor?(id: string): ProjectProfile | undefined;
   agentKey?: { cwd: string; read(): Promise<string> };
   sdk?: SdkLike;
@@ -300,7 +301,10 @@ export class ClaudeEngine implements Engine {
   private readonly rateLimits = new Map<string, SDKRateLimitInfo>();
   private seq = 0;
 
+  private readonly onTaskUpdate: ClaudeEngineOptions['onTaskUpdate'];
+
   constructor(opts: ClaudeEngineOptions) {
+    this.onTaskUpdate = opts.onTaskUpdate;
     this.sdk = opts.sdk ?? realSdk;
     this.now = opts.now ?? Date.now;
     this.idleMs = opts.idleMs ?? IDLE_MS;
@@ -462,7 +466,7 @@ export class ClaudeEngine implements Engine {
     this.apply(chat, { op: 'meta', patch: { model, effort } });
   }
 
-  async setMode(sessionId: string, mode: string): Promise<void> {
+  async setMode(sessionId: string, mode: string, source?: 'permissions'): Promise<void> {
     const chat = this.chat(sessionId);
     if (!isMode(mode)) throw new Error(`Unknown Claude permission mode: ${mode}`);
     const session = chat.session?.live ? chat.session : null;
@@ -478,7 +482,7 @@ export class ClaudeEngine implements Engine {
     }
     // The level follows a mode that does not fit it (Bypass is Turbo; Auto leaves Strict).
     const level = chat.state.safety;
-    const next = level === undefined ? undefined : levelForMode('claude', level, mode);
+    const next = level === undefined ? undefined : levelForMode('claude', source === 'permissions' ? 'auto' : level, mode);
     this.apply(chat, { op: 'meta', patch: { mode, ...(next !== undefined && next !== level ? { safety: next } : {}) } });
     if (next !== level) this.sandboxChanged(chat, level, next);
   }
@@ -808,6 +812,7 @@ export class ClaudeEngine implements Engine {
         return;
       case 'turnEnd':
         if (!keyed && (signal.signedOut || !signal.failed)) this.setSignedOut(!!signal.signedOut);
+        this.onTaskUpdate?.(chat.id, { op: 'queuedTurns', remaining: signal.queued, failed: signal.failed });
         if (signal.queued === 0) {
           // The turn is over: whatever still streams or runs in it has stopped.
           this.settleOpen(chat);
@@ -1038,6 +1043,7 @@ export class ClaudeEngine implements Engine {
   private apply(chat: Chat, u: ChatUpdate): void {
     if (u.op === 'meta' && u.patch.turn === 'running') this.interruptions.delete(chat.id);
     applyEngineUpdate(chat, u);
+    this.onTaskUpdate?.(chat.id, u);
   }
 
   /** Changes fields of one item (optionally only while its status is `onlyFrom`). */

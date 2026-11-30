@@ -76,6 +76,17 @@ describe('flowTiles', () => {
     expect(far.tiles.get('a')!.col).toBe(0);
   });
 
+  it('stacks a thread below its source in a narrow zone and brings distant tiles into the same column', () => {
+    const items = withHeights(cards(100, 125).map(card => ({ ...card, col: 0 })));
+    const image = { id: 'image', col: 3, top: 0, width: 232, height: 80 };
+    const thread = { ...image, id: 'thread', beside: 'c0', height: 150 };
+    const flow = flowZone(items, null, [image, thread], 1);
+    expect(flow.columns).toHaveLength(1);
+    expect(flow.items.get('image')).toEqual({ col: 0, top: 0, span: 1 });
+    expect(flow.items.get('thread')).toEqual({ col: 0, top: 80 + 100 + 2 * CARD_GAP, span: 1 });
+    expect(tops(flow.columns).get('c1')!.y).toBe(80 + 100 + 150 + 3 * CARD_GAP);
+  });
+
   it('a wide image spans the columns its width needs', () => {
     const items = withHeights(cards(100, 100, 100, 100));
     const flow = flowTiles(items, [{ id: 'w', col: 0, top: 0, width: COLUMN_STEP + 100, height: 90 }]);

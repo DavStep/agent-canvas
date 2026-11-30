@@ -1,5 +1,6 @@
 // The app: one window showing the canvas, the Dock badge, open-at-login, the chat engines, and the
 // IPC handlers behind window.canvas. `electron dist-electron/main.js [--demo | --demo=large]`.
+import { AgentRequests } from './agentRequests.ts';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, net, Notification, powerMonitor, protocol, session, shell, utilityProcess, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { spawn } from 'node:child_process';
 import { closeSync, existsSync, openSync } from 'node:fs';
@@ -19,7 +20,7 @@ import type { CanvasApi, TaskRequest } from '../server/agent/tools.ts';
 import { DEMO_AGENT_CWD, demoEngine, demoFolderKind, type DemoTurnPhase, type DemoVariant } from '../server/demo.ts';
 import { ClaudeEngine } from '../server/engines/claude/engine.ts';
 import { CodexEngine } from '../server/engines/codex/engine.ts';
-import type { ChatEngine, Engine, StartOptions } from '../server/engines/engine.ts';
+import type { ChatEngine, Engine, StartOptions, TaskUpdate } from '../server/engines/engine.ts';
 import { AcpEngine } from '../server/engines/acp/engine.ts';
 import { AcpRecords } from '../server/engines/acp/records.ts';
 import { findProgram } from '../server/engines/acp/which.ts';
@@ -37,13 +38,14 @@ import type { LookItem, SessionView, Snapshot } from '../shared/types.ts';
 import { gatherAccounts } from './accounts.ts';
 import { createProjectGit } from './projectGit.ts';
 import { canvasRoots, createProjectFiles } from './files.ts';
+import { showMediaMenu } from './mediaMenu.ts';
 import { serveChatMedia } from './chatMedia.ts';
 import { createBoardImages, watchBoardFiles, type BoardImages } from './boardImages.ts';
 import { createNoteImages, type NoteImages } from './noteImages.ts';
 import { existsSync as fileExists, watchFile, unwatchFile } from 'node:fs';
 import { ChatHub } from './chats.ts';
 import { checkStart, folderKind } from './newSession.ts';
-import { BRIDGE_METHODS, CHANNELS, WINDOW_ZOOM_CHANGED, chatChannel, validate } from './ipc.ts';
+import { BRIDGE_METHODS, CHANNELS, CHAT_MEDIA_MENU, WINDOW_FULLSCREEN_CHANGED, WINDOW_ZOOM_CHANGED, chatChannel, validate } from './ipc.ts';
 import { childEnv, dataPaths, demoProfile, devPageUrl, findCodex, installedCodexPaths, loginShellFacts, resolveAppFile, type ShellFacts } from './paths.ts';
 import { checkPreviewUrl, PreviewController, previewPartition } from './preview.ts';
 import { previewSurfaces, restrictPreviewGuests } from './previewSurface.ts';
@@ -277,11 +279,18 @@ function createWindow(): BrowserWindow {
       spellcheck: false,
     },
   });
+  const sendFullscreen = (active: boolean) => w.webContents.send(WINDOW_FULLSCREEN_CHANGED, active);
+  w.on('enter-full-screen', () => sendFullscreen(true));
+  w.on('leave-full-screen', () => sendFullscreen(false));
+  w.webContents.on('dom-ready', () => sendFullscreen(w.isFullScreen()));
   w.webContents.ipc.on(WINDOW_ZOOM_CHANGED, () => {
     if (process.platform !== 'darwin' || w.isDestroyed()) return;
     // The titlebar is 44 CSS pixels high. macOS positions its 12-point buttons in window points.
     const y = Math.max(0, Math.round(22 * w.webContents.getZoomFactor() - 6));
     w.setWindowButtonPosition({ x: 16, y });
+  });
+  w.webContents.ipc.on(CHAT_MEDIA_MENU, (event, target) => {
+    if (event.senderFrame === w.webContents.mainFrame && isAppUrl(w.webContents.getURL())) showMediaMenu(w, target);
   });
   w.once('ready-to-show', () => reveal(w));
   w.webContents.setWindowOpenHandler(({ url }) => {
@@ -441,6 +450,17 @@ const agentCwd = demo !== null ? DEMO_AGENT_CWD : agentFolder(dataPaths().dataHo
 /** Images and files handed on with tasks, copied here so a vanished temp file cannot lose them. */
 const attachmentStore = new AttachmentStore(path.join(dataPaths().dataHome, 'attachments'));
 /** The agent conversations started in this run, for the quit dialog's wording. */
+const requests = new AgentRequests();
+let taskPushPending = false;
+function taskChanged(id: string, update: TaskUpdate): void {
+  if (!requests.update(id, update) || taskPushPending) return;
+  taskPushPending = true;
+  queueMicrotask(() => {
+    taskPushPending = false;
+    if (readSnapshot) win?.webContents.send(CHANNELS.onSnapshot, readSnapshot());
+  });
+}
+const codexTask = (id: string, u: ChatUpdate) => taskChanged(CODEX_PREFIX + id, u);
 const agentIds = new Set<string>();
 /** Set once the sessions file is loaded: starts a session as the New session dialog does. */
 let delegateTask: ((req: TaskRequest) => Promise<string>) | null = null;
@@ -591,7 +611,14 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   const resolved = async (provider: Provider, model: string | null, effort: string | null) =>
     chooseProfile(provider, await profiles(provider), settings.get().defaults[provider], { model, effort });
 
-  /** A new session, from the New session dialog or the agent's start_task: the card id. */
+  const coordinatorModel = async (provider: Provider, profile?: string) => {
+    if (!policyOn) return { model: null, effort: null };
+    const available = await profiles(provider);
+    if (profile === undefined) return chooseProfile(provider, available, settings.get().defaults[provider]);
+    const selected = available.find(p => profileId(p) === profile);
+    if (!selected) throw new Error('This model and thinking level is no longer enabled for the selected connection.');
+    return selected;
+  };
   /** The app's own coordinators (the canvas agent, a project orchestrator) have no safety level. */
   const isCoordinator = (cardId: string) => agentIds.has(cardId) || !!sessions.role(cardId) || source.snapshot().agent?.id === cardId;
   savedSafety = cardId => (isCoordinator(cardId) ? undefined : sessions.settings(cardId).safety ?? null);
@@ -776,7 +803,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     return role && projectProfile(role, actions);
   };
   const handoffs = new ProjectHandoffs();
-  const delegate = async (cwd: string, text: string, images: ImageRef[], attachments: Attachment[] = []) => {
+  const delegate = async (cwd: string, text: string, images: ImageRef[], attachments: Attachment[] = [], profile?: string) => {
     const [folder] = await actions.folders(cwd);
     if (!folder) throw new Error('Choose a project folder.');
     if (folder === agentCwd || folder.startsWith(agentCwd + path.sep)) throw new Error('Choose a project folder.');
@@ -796,7 +823,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const { provider, reason } = await agentStatus(connection);
       if (reason) throw new Error(reason);
       const project = projectProfile({ folder, connection }, actions);
-      const id = await start({ provider, cwd: folder, model: null, effort: null, mode: provider === 'codex' ? 'full-access' : 'bypassPermissions', text: brief, images: shown },
+      const { model, effort } = await coordinatorModel(provider, profile);
+      const id = await start({ provider, cwd: folder, model, effort, mode: provider === 'codex' ? 'full-access' : 'bypassPermissions', text: brief, images: shown },
         { project, title: `Project orchestrator · ${path.basename(folder) || folder}` });
       await sessions.recordProject({ folder, connection, id });
       win?.webContents.send(CHANNELS.onSnapshot, snapshot());
@@ -847,7 +875,30 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     if (next.effort) return next;
     return saved.effort ? { ...next, effort: saved.effort } : next;
   });
-  const snapshot = () => { const s = source.snapshot(); return { ...s, sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [] }; };
+  const snapshot = () => {
+    const s = source.snapshot();
+    const busyByEngine = new Map<ChatEngine, Map<string, string>>();
+    const agentRequests = requests.views(id => {
+      const provider = id.startsWith(CODEX_PREFIX) ? 'codex' : isAcpCardId(id) ? 'acp' : 'claude';
+      const engine: ChatEngine = all[provider];
+      const engineId = provider === 'claude' ? id : id.slice(provider === 'codex' ? CODEX_PREFIX.length : ACP_PREFIX.length);
+      let busy = busyByEngine.get(engine);
+      if (!busy) {
+        busy = new Map(engine.busy().map(b => [b.sessionId, b.reason]));
+        busyByEngine.set(engine, busy);
+      }
+      const reason = busy.get(engineId);
+      if (reason) return reason === 'turn' ? 'working' : 'waiting';
+      const view = cardOf(s, id);
+      if (engine.interruptions?.has(engineId) || view?.need === 'interrupted') return 'interrupted';
+      if (view?.owner === 'elsewhere') {
+        if (view.state === 'working') return 'working';
+        if (view.state === 'needs_you' && view.need !== 'reply') return 'waiting';
+      }
+      return 'done';
+    }, id => store.run(id));
+    return { ...s, agentRequests, sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [] };
+  };
   readSnapshot = snapshot;
   // The project explorer reads only the folders the canvas shows. The demo's folders are
   // invented; AGENT_CANVAS_DEMO_FILES (the e2e test's) stands in for every one of them.
@@ -909,7 +960,15 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const t = target(id);
       const m = validate.message(text, images);
       if (policyOn) await restore(t.cardId);
-      return t.engine.send(t.engineId, m.text, m.images);
+      const agent = agentIds.has(t.cardId) || isAgentDirectory(agentCwd, chats.state(t.cardId)?.cwd ?? '')
+        || source.snapshot().agentThreads?.some(thread => thread.id === t.cardId);
+      const at = Date.now();
+      await t.engine.send(t.engineId, m.text, m.images);
+      if (agent) {
+        const message = chats.state(t.cardId)?.items.findLast(i => i.kind === 'user' && i.text === m.text && i.at >= at);
+        requests.add(t.cardId, m.text, message?.at ?? at, message?.id);
+        win?.webContents.send(CHANNELS.onSnapshot, snapshot());
+      }
     },
     interrupt: (id) => { const t = target(id); return t.engine.interrupt(t.engineId); },
     answerApproval: (id, approvalId, answer) => {
@@ -936,7 +995,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     setMode: async (id, mode) => {
       const t = target(id);
       const m = validate.choice(mode);
-      await t.engine.setMode(t.engineId, m);
+      await t.engine.setMode(t.engineId, m, 'permissions');
       // The level follows a mode that does not fit it (Bypass is Turbo); both are the owner's pick.
       const safety = isCoordinator(t.cardId) ? undefined : chats.state(t.cardId)?.safety;
       sessions.setSettings(t.cardId, { mode: m, ...(safety ? { safety } : {}) }).catch(logSaveError);
@@ -950,9 +1009,9 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const [folder] = await actions.folders(path);
       return folder ? sessions.project(folder)?.id ?? null : null;
     },
-    projectTask: (cwd, text, images) => {
+    projectTask: (cwd, text, images, profile) => {
       const m = validate.agentMessage(text, images);
-      return delegate(validate.filePath(cwd), m.text, m.images);
+      return delegate(validate.filePath(cwd), m.text, m.images, [], profile === undefined ? undefined : validate.choice(profile));
     },
     newSession: async (value, after) => {
       const req = validate.newSession(value);
@@ -975,19 +1034,22 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const { reason } = await agentStatus(connection);
       return { connection, available: reason === null, reason };
     },
-    startAgent: async (text, images) => {
+    startAgent: async (text, images, profile) => {
       const m = validate.agentMessage(text, images);
       const connection = settings.get().agentConnection;
       const { provider, reason } = await agentStatus(connection);
       if (reason) throw new Error(reason);
       const cwd = agentDirectory(agentCwd, connection);
       if (demo === null) await fs.mkdir(cwd, { recursive: true, mode: 0o700 });
-      const selected = policyOn ? await resolved(provider, null, null) : { model: null, effort: null };
+      const { model, effort } = await coordinatorModel(provider, profile === undefined ? undefined : validate.choice(profile));
+      const at = Date.now();
       const engineId = await all[provider].start({
-        provider, cwd, ...selected, mode: provider === 'claude' ? 'bypassPermissions' : 'full-access', ...m,
+        provider, cwd, model, effort, mode: provider === 'claude' ? 'bypassPermissions' : 'full-access', ...m,
       });
       const id = provider === 'codex' ? CODEX_PREFIX + engineId : engineId;
       agentIds.add(id);
+      requests.add(id, m.text, at);
+      sessions.setSettings(id, { model, effort }).catch(logSaveError);
       running?.started?.({ id, provider, cwd, text: m.text, at: Date.now() });
       return id;
     },
@@ -1172,6 +1234,7 @@ async function createAcpEngine(env: Record<string, string>, recordsFile: string 
     env,
     records: await AcpRecords.load(recordsFile),
     onChange: () => running?.engineChanged?.(),
+    onTaskUpdate: (id, u) => taskChanged(acpCardId(id), u),
     safetyOf: id => savedSafety(acpCardId(id)),
     keepImages: (images) => attachmentStore.keepImages(images),
     // Per-turn tokens, when the agent reports them, go into Settings' usage analytics.
@@ -1215,8 +1278,8 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
     const acp = await createAcpEngine(childEnv(process.env), null);
     return {
       acp,
-      claude: demoEngine('claude', { safetyOf: id => savedSafety(id), previewUrl, runTool: demoAgentTool, onAgentTurn: (id, turning) => running?.agentTurn?.(id, turning), onTurn: demoTurns ? demoTurn : undefined }),
-      codex: demoEngine('codex', { safetyOf: id => savedSafety(CODEX_PREFIX + id), previewUrl, runTool: demoAgentTool, onAgentTurn: (id, turning) => running?.agentTurn?.(CODEX_PREFIX + id, turning), onTurn: demoTurns ? demoTurn : undefined }),
+      claude: demoEngine('claude', { onTaskUpdate: taskChanged, safetyOf: id => savedSafety(id), previewUrl, runTool: demoAgentTool, onAgentTurn: (id, turning) => running?.agentTurn?.(id, turning), onTurn: demoTurns ? demoTurn : undefined }),
+      codex: demoEngine('codex', { onTaskUpdate: codexTask, safetyOf: id => savedSafety(CODEX_PREFIX + id), previewUrl, runTool: demoAgentTool, onAgentTurn: (id, turning) => running?.agentTurn?.(CODEX_PREFIX + id, turning), onTurn: demoTurns ? demoTurn : undefined }),
     };
   }
   const facts = await lookup;
@@ -1231,6 +1294,7 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
     // Whether another program has a session open is the store's call, as of its last poll.
     // A rate limit event from either provider: an open profile page reads the accounts again.
     claude: new ClaudeEngine({
+      onTaskUpdate: taskChanged,
       claudeHome, env, elsewhere: (id) => running?.owner(id) === 'elsewhere', onAccountChanged: accountsChanged,
       safetyOf: id => savedSafety(id), agentFolder: cwd => isAgentDirectory(agentCwd, cwd),
       workingElsewhere: (id) => {
@@ -1245,6 +1309,7 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
       rules: communicationRules,
     }),
     codex: new CodexEngine({
+      onTaskUpdate: codexTask,
       agent: { projectFor: id => projectFor(CODEX_PREFIX + id), cwd: agentDirectory(agentCwd, 'codex-api'), api: canvasApi, auth: keyLookup('codex') },
       codexPath: installedCodexPaths(facts.codex)[0] ?? null, resolveCodexPath, env,
       onAccountChanged: () => { accountsChanged(); void running?.refreshCodexLimit?.(); },

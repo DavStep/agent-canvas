@@ -139,6 +139,7 @@ interface ThreadRun {
 }
 
 export interface CodexEngineOptions {
+  onTaskUpdate?(sessionId: string, update: ChatUpdate): void;
   agent?: CodexCanvasAgent;
   codexPath: string | null;
   /** Recheck installed binaries before each new app-server process. */
@@ -293,7 +294,10 @@ export class CodexEngine implements Engine {
   /** Set by stop(): the app server is not started again. */
   private stopping = false;
 
+  private readonly onTaskUpdate: CodexEngineOptions['onTaskUpdate'];
+
   constructor(opts: CodexEngineOptions) {
+    this.onTaskUpdate = opts.onTaskUpdate;
     this.agent = opts.agent;
     this.rules = opts.rules ?? (() => null);
     this.now = opts.now ?? Date.now;
@@ -556,7 +560,7 @@ export class CodexEngine implements Engine {
     this.apply(run, { op: 'meta', patch: { model, effort } });
   }
 
-  async setMode(sessionId: string, mode: string): Promise<void> {
+  async setMode(sessionId: string, mode: string, source?: 'permissions'): Promise<void> {
     const run = this.run(sessionId);
     if (!isMode(mode)) throw new Error(`Unknown Codex permission preset: ${mode}`);
     run.modePicked = true;
@@ -564,7 +568,7 @@ export class CodexEngine implements Engine {
     // The level follows a mode that does not fit it (Full access is Turbo, unless it is simply
     // the owner's Codex config).
     const level = run.state.safety;
-    const next = level === undefined ? undefined : levelForMode('codex', level, mode, run.state.ownMode);
+    const next = level === undefined ? undefined : levelForMode('codex', source === 'permissions' ? 'auto' : level, mode, run.state.ownMode);
     this.apply(run, { op: 'meta', patch: { mode, ...(next !== undefined && next !== level ? { safety: next } : {}) } });
   }
 
@@ -1315,6 +1319,7 @@ export class CodexEngine implements Engine {
   private apply(run: ThreadRun, u: ChatUpdate): void {
     if (u.op === 'meta' && u.patch.turn === 'running') this.interruptions.delete(run.id);
     applyEngineUpdate(run, u);
+    this.onTaskUpdate?.(run.id, u);
   }
 
   /** Changes fields of one item (optionally only while its status is `onlyFrom`). */

@@ -10,6 +10,9 @@ import type { SessionInterruption, SessionView } from '../../shared/types.ts';
     an approval or a question waiting on the owner. */
 export interface BusySession { sessionId: string; reason: 'turn' | 'approval' | 'question' }
 
+/** A Claude result can finish one submission while more are queued on the same process. */
+export type TaskUpdate = ChatUpdate | { op: 'queuedTurns'; remaining: number; failed: boolean };
+
 export interface StartOptions {
   title?: string;
   project?: import('../agent/project.ts').ProjectProfile;
@@ -31,7 +34,8 @@ export interface ChatEngine {
   answerQuestion(sessionId: string, questionId: string, answers: Record<string, string>): Promise<void>;
   setModel(sessionId: string, model: string): Promise<void>;
   setModelProfile?(sessionId: string, model: string, effort: string): Promise<void>;
-  setMode(sessionId: string, mode: string): Promise<void>;
+  /** Picking an ordinary preset in Permissions leaves Strict. Restoring its saved underlying mode keeps Strict. */
+  setMode(sessionId: string, mode: string, source?: 'permissions'): Promise<void>;
   /** Moves the session to a safety level (shared/safety.ts) and to a mode that fits it. The
       engine only carries it out: who may ask is decided before it is called (server/safety/desk.ts). */
   setSafety(sessionId: string, level: SafetyLevel): Promise<void>;

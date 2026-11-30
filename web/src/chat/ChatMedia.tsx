@@ -14,10 +14,10 @@ export function MediaPreview({ media }: { media: ChatMedia }) {
   const url = direct ? src : `canvas-media://item/?${new URLSearchParams({ session, src })}`;
   const label = media.label || (direct ? kind : src.split('/').pop()) || kind;
   if (failed === url) return <span className="media-missing">{label} · Preview unavailable</span>;
-  if (kind === 'video') return <video className="chat-video" controls preload="metadata" src={url} aria-label={label} onError={() => setFailed(url)} />;
+  if (kind === 'video') return <video data-chat-media="" className="chat-video" controls preload="metadata" src={url} aria-label={label} onError={() => setFailed(url)} />;
   return <>
     <button type="button" className="chat-image" aria-label={`View ${label}`} onClick={() => setOpen(true)}>
-      <img loading="lazy" referrerPolicy="no-referrer" src={url} alt={label} onError={() => setFailed(url)} />
+      <img data-chat-media="" loading="lazy" referrerPolicy="no-referrer" src={url} alt={label} onError={() => setFailed(url)} />
     </button>
     {open && createPortal(<ImageViewer images={[{ mime: 'image/*', dataUrl: url }]} index={0} onIndex={() => {}} onClose={() => setOpen(false)} />, document.body)}
   </>;

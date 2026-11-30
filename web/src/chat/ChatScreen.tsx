@@ -10,6 +10,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import type { AccountsView } from '../../../shared/account.ts';
 import { busyElsewhere, type ProviderBanner } from '../../../shared/banners.ts';
 import type { ChatItem, ChatState, Provider } from '../../../shared/chat.ts';
+import type { AgentRequest } from '../../../shared/agentRequests.ts';
 import type { AgentThread, Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import { dismissInterruption, markSeen, openExternal, showHost } from '../bridge.ts';
 import { continuePrompt, isInterrupted } from '../../../shared/interruption.ts';
@@ -18,7 +19,6 @@ import { agentMeta, type AgentInfo } from '../agent/agent.ts';
 import { AgentThreads } from '../agent/AgentThreads.tsx';
 import { threadTitle } from '../agent/threadTitle.ts';
 import { closeMenu, CollapseIcon, MetaLine, PanelHeader } from './PanelHeader.tsx';
-import { useChatSafety } from '../safety/ChatSafety.tsx';
 import { useCallApi, useCallState } from '../voice/useCall.tsx';
 import { AGENT_PLACEHOLDER, CallLayer, MicButton } from '../voice/CallLayer.tsx';
 import { attentionOf, titleOf } from '../briefing.ts';
@@ -141,6 +141,9 @@ function PreviewToggle({ open, available, onToggle }: { open: boolean; available
 export interface AgentChat {
   session: SessionView | null;
   info: AgentInfo | null;
+  request?: AgentRequest;
+  onRequest?(task: AgentRequest): void;
+  requests?: readonly AgentRequest[];
   threads: readonly AgentThread[];
   onPickThread(id: string): void;
   onNewConversation(): void;
@@ -198,8 +201,6 @@ export function ChatScreen({
   }, [focusHeading]);
   const projectOrchestrator = projectIds?.has(sessionId);
   const chat = useChat(sessionId);
-  // The session's safety level in the header, and Turbo's explanation before a mode that is Turbo.
-  const safety = useChatSafety({ state: chat.state, setSafety: chat.setSafety, setMode: chat.setMode });
   const { state } = chat;
   const panels = usePanelWidths();
   const columns = { '--rail-w': `${panels.widths.rail}px`, '--preview-w': `${panels.widths.preview}px` } as CSSProperties;
@@ -310,7 +311,6 @@ export function ChatScreen({
             <div className="cs-meta">{metaParts}</div>
           </div></div>
           <div className="cs-account">
-            {safety.control}
             {session && <HeaderActions session={session} />}
             <Avatar accounts={accounts} onOpen={onProfile} />
             <button type="button" className="cs-icon" aria-label="Exit full screen" title="Exit full screen" onClick={() => onMode('panel')}>
@@ -327,7 +327,7 @@ export function ChatScreen({
           mark={projectOrchestrator ? <Creature provider="orchestrator" state={portraitState} size={24} /> : !agent && session ? <Creature {...creatureOf(session)} state={portraitState} size={24} /> : undefined}
           titleMenu={agent ? {
             label: 'Threads',
-            content: <AgentThreads threads={agent.threads} current={sessionId} connection={agentMeta(agent.info, connection)} now={now}
+            content: <AgentThreads onRequest={agent.onRequest} requests={agent.requests} threads={agent.threads} current={sessionId} connection={agentMeta(agent.info, connection)} now={now}
               onPick={agent.onPickThread} onNew={agent.onNewConversation} />,
           } : undefined}
           more={!agent ? (
@@ -336,7 +336,7 @@ export function ChatScreen({
               {session && <HeaderActions session={session} menu />}
             </>
           ) : undefined}
-          tools={<>{safety.control}{toggle && <PreviewToggle open={dockOpen} available={hasPreview} onToggle={toggle} />}</>}
+          tools={toggle && <PreviewToggle open={dockOpen} available={hasPreview} onToggle={toggle} />}
           onNew={agent ? { label: 'New thread', run: agent.onNewConversation, testId: 'agent-new' } : undefined}
           expand={agent ? widen : { label: 'Full screen', run: () => onMode('full') }}
           onMinimise={agent ? onBack : undefined}
@@ -360,6 +360,7 @@ export function ChatScreen({
           <>
             {!agent && session && <ChatArtifacts sessionId={sessionId} sessionName={providerName} look={attentionOf(session) === 'look'} onLooked={() => { markSeen([session.id]).catch(() => {}); }} />}
             <Thread
+              request={agent?.request}
               key={`thread-${sessionId}`}
               sessionId={sessionId}
               provider={provider}
@@ -443,7 +444,10 @@ export function ChatScreen({
               onSend={chat.send}
               onStop={chat.interrupt}
               onModel={chat.setModel}
-              onMode={safety.setMode}
+              onMode={chat.setMode}
+              safety={state.safety}
+              ownMode={state.ownMode}
+              onSafety={chat.setSafety}
               fill={fill}
               mic={agent && !projectOrchestrator ? <MicButton /> : undefined}
               placeholder={agent && !projectOrchestrator ? AGENT_PLACEHOLDER : undefined}
@@ -452,7 +456,6 @@ export function ChatScreen({
           </>
         )}
         {agent && !projectOrchestrator && <CallLayer onClose={onBack} />}
-        {safety.dialog}
       </section>
 
       {full && <ResizeHandle panel="preview" width={panels.widths.preview} onResize={panels.set} />}

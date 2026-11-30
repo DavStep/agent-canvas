@@ -722,3 +722,15 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .wf-dot { transition: background-color var(--t-base) var(--ease-out), box-shadow var(--t-base) var(--ease-out); }
   .wf-step-edit { animation: reveal var(--t-slow) var(--ease-snap) backwards; }
 }
+
+/* A submitted request separates from the globe. Only a finished request flies home. */
+@media (prefers-reduced-motion: no-preference) {
+  .app:not(.is-stale) .request-moon { animation: moon-launch var(--t-enter) var(--ease-snap) backwards; }
+  .app:not(.is-stale) .request-moon[data-status="done"] { animation: moon-return var(--t-enter) var(--ease-in) both; }
+  @keyframes moon-launch {
+    from { translate: calc(0px - var(--moon-x)) calc(0px - var(--moon-y)); scale: .3; opacity: 0; }
+  }
+  @keyframes moon-return {
+    to { translate: calc(0px - var(--moon-x)) calc(0px - var(--moon-y)); scale: .24; opacity: 0; }
+  }
+}

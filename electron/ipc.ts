@@ -1,3 +1,4 @@
+import { isZoneSize } from '../shared/zoneSize.ts';
 import { catalogProfiles, profileId } from '../shared/modelPolicy.ts';
 import { acpAgentList, isAcpAgentId } from '../shared/acp.ts';
 import { isAgentConnection } from '../shared/agentConnection.ts';
@@ -36,6 +37,8 @@ type Unlisted = Exclude<Method, (typeof BRIDGE_METHODS)[number]>;
 const allListed: [Unlisted] extends [never] ? true : Unlisted = true;
 void allListed;
 
+export const WINDOW_FULLSCREEN_CHANGED = 'canvas:window-fullscreen-changed';
+export const CHAT_MEDIA_MENU = 'canvas:chat-media-menu';
 export const WINDOW_ZOOM_CHANGED = 'canvas:window-zoom-changed';
 
 /** One channel per method. `onSnapshot`, `onAppUpdate`, `onChat`, `onPreview`, `onPreviewZoom`, `onOpenSession` and `onAccountsChanged` are pushed by the main process on
@@ -181,6 +184,11 @@ export const validate = {
   layoutOp(value: unknown): LayoutOp {
     const v = record(value, 'layout op');
     switch (v.type) {
+      case 'resizeZone':
+        if (isString(v.id) && (v.size === null || isZoneSize(v.size))) {
+          return { type: 'resizeZone', id: v.id, size: v.size && { width: v.size.width, minHeight: v.size.minHeight } };
+        }
+        break;
       case 'moveZone':
         if (isString(v.id) && isNumber(v.x) && isNumber(v.y)) return { type: 'moveZone', id: v.id, x: v.x, y: v.y };
         break;
@@ -203,6 +211,9 @@ export const validate = {
         break;
       case 'addFolderZone':
         if (isName(v.path) && v.path.startsWith('/') && !v.path.includes('\0')) return { type: 'addFolderZone', path: v.path };
+        break;
+      case 'archiveChat':
+        if (isName(v.id) && (v.title === null || isName(v.title))) return { type: 'archiveChat', id: v.id, title: v.title };
         break;
       case 'assign':
         if (isString(v.sessionId) && (v.zoneId === null || isString(v.zoneId))) {

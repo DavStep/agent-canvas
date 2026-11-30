@@ -2,7 +2,7 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -242,6 +242,37 @@ test('the sidebar curves into the canvas and covers the Mac controls at each zoo
         }
       }
     }
+  } finally { await closeApp(app); }
+});
+
+test('native fullscreen merges the title controls into the rail and restores the windowed toggle on exit', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const toggle = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
+    const board = page.getByRole('button', { name: 'Board', exact: true });
+    const drag = page.locator('.board-window-drag');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await toggle.click();
+    const windowed = await toggle.boundingBox();
+    // Drive the native notifications without moving a hidden test window into a macOS Space.
+    await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.emit('enter-full-screen'); });
+    await expect(drag).toBeHidden();
+    await expect(toggle).toHaveCSS('width', '36px');
+    await expect(toggle).toHaveCSS('height', '36px');
+    const first = (await toggle.boundingBox())!;
+    const second = (await board.boundingBox())!;
+    expect(first.x).toBe(second.x);
+    expect(first.y).toBeLessThan(10);
+    expect(first.y + first.height).toBeLessThan(second.y);
+    await expect(page.locator('.board-navigation')).toHaveCSS('padding-top', '0px');
+    await toggle.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(await toggle.boundingBox()).toEqual(first);
+    await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.emit('leave-full-screen'); });
+    await expect(drag).toBeVisible();
+    expect(await toggle.boundingBox()).toEqual(windowed);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   } finally { await closeApp(app); }
 });
 
@@ -934,6 +965,64 @@ test('running sessions open from the canvas, and a local video plays in the dock
   } finally { await closeApp(app); }
 });
 
+test('chat media menus copy the selected image or frame and save the original bytes', async () => {
+  const app = await launch();
+  const dir = await mkdtemp(path.join(tmpdir(), 'canvas-media-menu-'));
+  try {
+    const page = await app.firstWindow();
+    await page.locator('[data-card-id="demo-purchases"]').click();
+    const screen = page.locator('.chat-screen');
+    const png = Buffer.from(await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1]!), 'base64');
+    await screen.locator('input[type=file]').setInputFiles({ name: 'chart.png', mimeType: 'image/png', buffer: png });
+    await screen.locator('input[type=file]').setInputFiles(path.resolve('fixtures/media/preview.webm'));
+    await screen.getByLabel('Message Claude').fill('Review both files');
+    await screen.getByRole('button', { name: 'Send', exact: true }).click();
+
+    // Exercise the real menu callbacks. Substitute the OS picker and clipboard so
+    // this hidden test writes only into its own directory and leaves the pasteboard alone.
+    const observed = await app.evaluateHandle(({ BrowserWindow, Menu, dialog }, directory) => {
+      const wc = BrowserWindow.getAllWindows()[0]!.webContents;
+      const result = { action: '', menus: [] as string[][], copies: [] as [string, number, number][] };
+      wc.copyImageAt = (x, y) => { result.copies.push(['image', x, y]); };
+      wc.copyVideoFrameAt = (x, y) => { result.copies.push(['video', x, y]); };
+      Menu.prototype.popup = function () {
+        result.menus.push(this.items.map(i => i.label));
+        this.items.find(i => i.enabled && i.label === result.action)?.click();
+      };
+      dialog.showSaveDialog = async (_window, opts?: Electron.SaveDialogOptions) => ({
+        canceled: false, filePath: directory + '/' + opts?.defaultPath,
+      });
+      return result;
+    }, dir);
+    const thumb = screen.getByRole('button', { name: 'View image 1' });
+    const video = screen.getByLabel('preview.webm', { exact: true });
+    await expect.poll(() => video.evaluate(el => (el as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2);
+    await observed.evaluate(r => { r.action = 'Save Video As…'; });
+    await video.click({ button: 'right', position: { x: 10, y: 10 } });
+    const original = await readFile('fixtures/media/preview.webm');
+    await expect.poll(async () => (await readFile(path.join(dir, 'preview.webm')).catch(() => null))?.equals(original)).toBe(true);
+    await observed.evaluate(r => { r.action = 'Copy Video Frame'; });
+    await video.click({ button: 'right', position: { x: 10, y: 10 } });
+    await expect.poll(() => observed.evaluate(r => r.copies.map(c => c[0]))).toEqual(['video']);
+    await observed.evaluate(r => { r.action = 'Copy Image'; });
+    await thumb.press('Shift+F10');
+    await expect.poll(() => observed.evaluate(r => r.copies.map(c => c[0]))).toEqual(['video', 'image']);
+    await thumb.click();
+    const image = page.getByRole('dialog', { name: 'Image', exact: true }).locator('.img-stage img');
+    await observed.evaluate(r => { r.action = 'Save Image As…'; });
+    await image.click({ button: 'right' });
+    await expect.poll(async () => (await readFile(path.join(dir, 'image.png')).catch(() => null))?.equals(png)).toBe(true);
+    expect(await observed.evaluate(r => r.menus)).toEqual([
+      ['Copy Video Frame', 'Save Video As…'], ['Copy Video Frame', 'Save Video As…'],
+      ['Copy Image', 'Save Image As…'], ['Copy Image', 'Save Image As…'],
+    ]);
+    await expect(image).toBeVisible();
+  } finally {
+    await closeApp(app);
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('a long command run stays compact and opens to the failed command output', async () => {
   const app = await launch();
   try {
@@ -1230,7 +1319,7 @@ test('new session: folders most recent first, provider defaults, Start once ther
     await dialog.getByRole('radio', { name: 'Codex' }).click();
     await expect(dialog.getByLabel('Model')).toHaveValue('demo-large');
     await expect(dialog.getByLabel('Permissions')).toHaveValue('auto');
-    await expect(dialog.getByLabel('Permissions').locator('option')).toHaveText(['Read only', 'Auto', 'Full access']);
+    await expect(dialog.getByLabel('Permissions').locator('option')).toHaveText(['Strict', 'Read only', 'Auto', 'Full access']);
     await dialog.getByRole('radio', { name: 'Claude' }).click();
     await expect(dialog.getByLabel('Permissions')).toHaveValue('auto');
 
@@ -1501,6 +1590,32 @@ test('settings: a sidebar shows one section at a time, arrow keys move through i
   }
 });
 
+test('the new canvas agent thread keeps the Codex model picked before its first message', async () => {
+  const app = await launch({ AGENT_CANVAS_DEMO_MODEL_POLICY: '1' });
+  try {
+    const page = await app.firstWindow();
+    await page.evaluate(() => window.canvas!.setSettings({ agentConnection: 'codex-api', agentKey: { provider: 'codex', key: 'demo-key' } }));
+    await page.reload();
+    await page.getByTestId('agent-orb').click();
+    const model = page.getByRole('combobox', { name: 'Model and thinking' });
+    await expect(model).toHaveValue('gpt-6.2-astra|high');
+    await model.selectOption({ label: 'Sol 6.2 High' });
+    await expect(model).toHaveValue('gpt-6.2-sol|high');
+    await test.info().attach('Draft with Sol selected', { body: await page.locator('.chat-screen .cp-bar').screenshot(), contentType: 'image/png' });
+    const field = page.getByRole('textbox', { name: 'Message the canvas agent' });
+    await field.fill('Report on my canvas');
+    await field.press('Enter');
+    await expect(page.locator('.thread')).toContainText('Report on my canvas');
+    await expect(model).toHaveValue('gpt-6.2-sol|high');
+    await page.keyboard.press('Meta+j');
+    await expect(model).toHaveCount(0);
+    await page.getByTestId('agent-orb').click();
+    await expect(model).toHaveValue('gpt-6.2-sol|high');
+    await page.getByTestId('agent-new').click();
+    await expect(model).toHaveValue('gpt-6.2-astra|high');
+  } finally { await closeApp(app); }
+});
+
 test('settings: switch canvas agent API connections and start conversations with each', async () => {
   const app = await launch();
   try {
@@ -1646,6 +1761,53 @@ test('settings: a default model and thinking level open New session with them, a
     await expect(dialog.getByLabel('Model').locator('option')).toHaveText(['Fable 5.2 Mini']);
     await expect(dialog.getByLabel('Thinking')).toHaveValue('low');
     expect(errors).toEqual([]);
+  } finally {
+    await closeApp(app);
+  }
+});
+
+test('zone corner resizes at canvas zoom, reflows cards live and restores auto size', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const zone = page.locator('[data-zone-id="folder:garden-sim"]');
+    const grip = zone.getByRole('button', { name: 'Resize garden-sim zone' });
+    await expect(grip).toBeAttached();
+    const cols = zone.locator(':scope > .cards > .col');
+    const geometry = () => zone.evaluate((el: HTMLElement) => ({
+      width: el.offsetWidth, height: el.offsetHeight, scale: el.getBoundingClientRect().width / el.offsetWidth,
+    }));
+    await settled(page);
+    const original = await geometry();
+    const before = await cols.count();
+    expect(before).toBeGreaterThan(1);
+    const ids = () => zone.locator('.card[data-card-id]').evaluateAll(els => els.map(el => el.getAttribute('data-card-id')).sort());
+    const cards = await ids();
+    const box = (await grip.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - (original.width - 264) * original.scale, y, { steps: 6 });
+    await expect(cols).toHaveCount(1);
+    await page.mouse.up();
+    await expect.poll(async () => (await geometry()).width).toBeLessThan(270);
+    await expect(zone.locator(':scope > .cards > .col').first().locator('article.card')).toHaveCount(5);
+    expect((await geometry()).height).toBeGreaterThan(original.height);
+    expect(await ids()).toEqual(cards);
+    await page.reload();
+    await expect(cols).toHaveCount(1);
+    await grip.press('ArrowRight');
+    await expect(cols).toHaveCount(2);
+    const wider = await geometry();
+    await grip.press('ArrowDown');
+    await expect.poll(async () => (await geometry()).height).toBe(wider.height + 32);
+    await settled(page);
+    if (process.env.ZONE_RESIZE_SHOT) await page.screenshot({ path: process.env.ZONE_RESIZE_SHOT });
+    await grip.press('Enter');
+    await expect(cols).toHaveCount(before);
+    await expect.poll(async () => (await geometry()).width).toBe(original.width);
+    expect(await ids()).toEqual(cards);
   } finally {
     await closeApp(app);
   }
@@ -3108,6 +3270,7 @@ test('board preview: dragged and resized inside its zone, the page stays live an
   const app = await launch();
   try {
     const page = await app.firstWindow();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.locator('[data-card-id="demo-preview"]').click();
     await expect(page.locator('.thread')).toBeVisible();
     // A capture gives the session a preview, opened from the header; its Browser tab then opens the game.
@@ -3131,6 +3294,9 @@ test('board preview: dragged and resized inside its zone, the page stays live an
     const zoneName = await page.locator(`.zone[data-zone-id="${zoneId}"]`).getAttribute('aria-label');
     await panel.getByRole('combobox', { name: 'Add to board' }).selectOption({ label: zoneName! });
     await page.getByRole('complementary', { name: 'Chat panel' }).getByRole('button', { name: 'Close chat' }).click();
+    // The open Sessions sidebar can cover the preview handle at the fitted zoom.
+    const sidebar = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
+    if (await sidebar.getAttribute('aria-expanded') === 'true') await sidebar.click();
     const tile = page.locator(`.zone[data-zone-id="${zoneId}"] .board-tile .pv-board`);
     await expect(tile).toBeVisible();
     await settled(page);
@@ -3193,6 +3359,9 @@ test('board preview: dragged and resized inside its zone, the page stays live an
     await guest('score = 9');
     // Fit includes thread notes and the resized preview. Wait for a reachable drop point
     // while the camera travels and the zones settle after reload.
+    if (await sidebar.getAttribute('aria-expanded') === 'true') await sidebar.click();
+    // Reserve this zone's height so lifting the preview leaves the destination under the pointer.
+    await page.getByRole('button', { name: `Resize ${zoneName} zone` }).press('ArrowDown');
     await page.getByRole('button', { name: 'Fit', exact: true }).click();
     const targetSpot = () => page.evaluate((home) => {
       const ws = document.querySelector('.workspace')!.getBoundingClientRect();
@@ -3216,6 +3385,9 @@ test('board preview: dragged and resized inside its zone, the page stays live an
     await page.mouse.down();
     await page.mouse.move(spot!.x, spot!.y, { steps: 10 });
     await expect(other.locator('.board-tile-slot')).toBeVisible();
+    // Making room for the preview can push the destination down past another zone.
+    const destination = (await other.boundingBox())!;
+    await page.mouse.move(destination.x + destination.width / 3, destination.y + Math.min(40, destination.height / 3));
     await page.mouse.up();
     await expect(other.locator('.board-tile .pv-board')).toBeVisible();
     await expect.poll(async () => (await pins())[0]!.zone).toBe(spot!.id);

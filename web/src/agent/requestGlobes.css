@@ -1,0 +1,35 @@
+/* Coordinates are relative to the centre of the corner globe's 72px hit area. */
+.request-moon {
+  position: absolute; left: calc(20px + var(--moon-x)); bottom: calc(20px - var(--moon-y));
+  width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent;
+  display: grid; place-items: center; padding: 0; pointer-events: auto;
+  --moon-tone: var(--orb-accent);
+}
+.request-moon[data-slot="0"] { --moon-x: -16px; --moon-y: -67px; }
+.request-moon[data-slot="1"] { --moon-x: 22px; --moon-y: -79px; }
+.request-moon[data-slot="2"] { --moon-x: 59px; --moon-y: -66px; }
+.request-moon[data-status="waiting"] { --moon-tone: var(--orb-warning); }
+.request-moon[data-status="interrupted"] { --moon-tone: var(--interrupt-ink); }
+.request-moon[data-status="queued"] { --moon-tone: var(--muted); }
+.request-moon[data-status="done"] { --moon-tone: var(--live); pointer-events: none; }
+.request-planet { position: relative; width: 22px; height: 22px; border-radius: 50%; background: var(--background);
+  box-shadow: 0 0 9px color-mix(in oklch, var(--moon-tone) 32%, transparent); }
+.request-mark { position: absolute; right: 0; top: 0; width: 13px; height: 13px; border-radius: 50%;
+  background: var(--moon-tone); color: var(--background); font: 700 10px/13px var(--font-mono); }
+.request-caption { display: none; position: absolute; left: 2px; bottom: calc(100% + 4px); width: max-content; max-width: 220px;
+  padding: 6px 9px; border: 1px solid var(--card-border); border-radius: 7px; background: var(--panel);
+  text-align: left; color: var(--foreground); box-shadow: var(--lift-shadow); pointer-events: none; }
+.request-caption strong { font: 500 12px/16px var(--font-sans); overflow-wrap: anywhere; }
+.request-caption small { font: 400 10px/14px var(--font-mono); color: var(--muted); }
+.request-moon:is(:hover, :focus-visible) { z-index: 2; }
+.request-moon:is(:hover, :focus-visible) .request-caption { display: grid; }
+.request-moon:focus-visible, .request-more:focus-visible { outline: 2px solid var(--ring); }
+.request-more { position: absolute; left: 39px; bottom: 138px; anchor-name: --request-more; pointer-events: auto;
+  padding: 4px 7px; color: var(--foreground); background: var(--panel); border: 1px solid var(--card-border);
+  border-radius: 999px; font: 500 11px/14px var(--font-mono); }
+.request-menu { pointer-events: auto; position-anchor: --request-more; top: auto; left: anchor(left); bottom: calc(anchor(top) + 5px); }
+@container board-shell (max-width: 630px) {
+  .request-moon[data-slot="2"] { --moon-x: 1px; --moon-y: -113px; }
+  .request-more { left: 20px; bottom: 164px; }
+}
+.cs-menu.request-menu { max-height: min(420px, calc(100dvh - 200px)); }

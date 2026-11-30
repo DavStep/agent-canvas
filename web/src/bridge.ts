@@ -100,7 +100,7 @@ export const previewBridge = {
 /** The New session dialog's calls. */
 export const newSessionBridge = {
   projectChat: (cwd: string): Promise<string | null> => canvas ? canvas.projectChat(cwd) : missing(),
-  projectTask: (cwd: string, text: string, images: ImageRef[]): Promise<string> => canvas ? canvas.projectTask(cwd, text, images) : missing(),
+  projectTask: (...args: Parameters<CanvasBridge['projectTask']>): Promise<string> => canvas ? canvas.projectTask(...args) : missing(),
   options: (provider: SessionProvider, agent?: string): Promise<ProviderOptions> => (canvas ? canvas.options(provider, agent) : missing()),
   pickFolder: (): Promise<string | null> => (canvas ? canvas.pickFolder() : missing()),
   start: (req: NewSessionRequest, after?: string): Promise<string> => (canvas ? canvas.newSession(req, after) : missing()),
@@ -109,7 +109,7 @@ export const newSessionBridge = {
 /** The canvas agent's own calls; once it has a session, its chat goes through chatBridge. */
 export const agentBridge = {
   info: (): ReturnType<CanvasBridge['agentInfo']> => (canvas ? canvas.agentInfo() : missing()),
-  start: (text: string, images: ImageRef[]): Promise<string> => (canvas ? canvas.startAgent(text, images) : missing()),
+  start: (...args: Parameters<CanvasBridge['startAgent']>): Promise<string> => (canvas ? canvas.startAgent(...args) : missing()),
   /** The agent's open_session asks for a card; outside the app nothing asks. */
   onOpenSession: (cb: (id: string) => void): (() => void) => (canvas ? canvas.onOpenSession(cb) : () => {}),
 };

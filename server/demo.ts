@@ -402,6 +402,7 @@ export type DemoTurnPhase = 'working' | 'waiting' | 'done' | 'stopped';
 /** A scripted Engine for demo mode: each message plays a turn with streamed text, an edit, and a
     command that waits for approval. Nothing is read or written, and no process is started. */
 export function demoEngine(provider: Provider, opts: {
+  onTaskUpdate?(sessionId: string, update: ChatUpdate): void;
   stepMs?: number; now?: () => number; previewUrl?: string;
   /** The agent's turn began or ended, or a card's turn began (createDemoSource's agentTurn shows it on the snapshot). */
   onAgentTurn?: (sessionId: string, running: boolean) => void;
@@ -425,6 +426,7 @@ export function demoEngine(provider: Provider, opts: {
   const apply = (chat: DemoChat, u: ChatUpdate) => {
     chat.state = applyUpdate(chat.state, u);
     chat.emit?.(u);
+    opts.onTaskUpdate?.(chat.state.sessionId, u);
   };
   const upsert = (chat: DemoChat, item: ChatItem) => apply(chat, { op: 'upsert', item });
   const find = (chat: DemoChat, id: string) => chat.state.items.find((i) => i.id === id);
@@ -710,10 +712,10 @@ export function demoEngine(provider: Provider, opts: {
     async setModel(sessionId, model) {
       apply(get(sessionId), { op: 'meta', patch: { model } });
     },
-    async setMode(sessionId, mode) {
+    async setMode(sessionId, mode, source) {
       const chat = get(sessionId);
       const level = chat.state.safety;
-      const next = level === undefined ? undefined : levelForMode(provider, level, mode);
+      const next = level === undefined ? undefined : levelForMode(provider, source === 'permissions' ? 'auto' : level, mode);
       apply(chat, { op: 'meta', patch: { mode, ...(next !== undefined && next !== level ? { safety: next } : {}) } });
     },
     async setSafety(sessionId, level) {
@@ -736,7 +738,7 @@ export function demoEngine(provider: Provider, opts: {
       // The app's own coordinators have no level; a session gets the one it was started with.
       const safety = chat.agent || options?.project ? undefined : req.safety ?? levelOfMode(provider, req.mode);
       chat.state = { ...chat.state, safety };
-      apply(chat, { op: 'meta', patch: { model: req.model ?? chat.state.model, mode: (safety ? modeFor(provider, safety, req.mode) : req.mode) ?? chat.state.mode } });
+      apply(chat, { op: 'meta', patch: { model: req.model ?? chat.state.model, effort: req.effort, mode: (safety ? modeFor(provider, safety, req.mode) : req.mode) ?? chat.state.mode } });
       await engine.send(id, req.text, req.images);
       return id;
     },
