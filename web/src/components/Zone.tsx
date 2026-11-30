@@ -4,7 +4,6 @@ import type { Conversations } from '../canvas/conversations.ts';
 import { needsOwner } from '../briefing.ts';
 import { memberOf, type BoardRun } from '../links/boardGrouping.ts';
 import { LinkedBoardCard } from '../links/LinkedBoard.tsx';
-import { Creature } from '../creature/Creature.tsx';
 // A zone: a tinted region with a label, a project marker, a count and its cards in tidy columns.
 // The label is the zone's handle: drag it to move the zone, double-click it (or Enter) to rename.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type KeyboardEvent, type PointerEvent, type Ref } from 'react';
@@ -19,7 +18,7 @@ import { useElementMap } from '../canvas/useElementMap.ts';
 import { zoneHue, ZoneMark } from './ZoneMark.tsx';
 import { newSessionBridge } from '../bridge.ts';
 import { projectDraftId } from '../agent/agent.ts';
-import { Card } from './Card.tsx';
+import { Card, OrchestratorFace } from './Card.tsx';
 import { instant } from '../useClosing.ts';
 import { PANEL_EXIT_MS } from '../useLingering.ts';
 import type { CardWait } from '../links/links.ts';
@@ -189,9 +188,6 @@ export function Zone({
   const pinnedId = hasProjectChat ? projectChatId ?? aliasId : undefined;
   const coordinator = pinnedId ? byId.get(pinnedId) ?? sessionsById?.get(pinnedId) : undefined;
   const pinSlot = hasProjectChat && !(pinnedId && archivedChats && Object.hasOwn(archivedChats, pinnedId)) ? projectDraftId(zone.id) : null;
-  const headerOrchestrator = conversations && pinSlot && !coordinator
-    && !sectionLinks?.some(edge => edge.from === pinSlot || edge.to === pinSlot)
-    && !boardItems.some(item => item.beside === pinSlot);
   // With slots, each card keeps its column and its place in it; the orchestrator heads the first.
   const slotKey = slots && JSON.stringify(slots.columns);
   const items = useMemo(() => {
@@ -208,9 +204,9 @@ export function Zone({
       const id = `linked:${run.id}`;
       list.unshift({ id, cardH: cardH[id] ?? 156, col: 0 });
     }
-    if (pinSlot && !headerOrchestrator) list.unshift({ id: pinSlot, cardH: cardH[pinSlot] ?? (coordinator ? estimateCard(coordinator) : 82), ...(slots ? { col: 0 } : {}) });
+    if (pinSlot) list.unshift({ id: pinSlot, cardH: cardH[pinSlot] ?? (coordinator ? estimateCard(coordinator) : 112), ...(slots ? { col: 0 } : {}) });
     return list;
-  }, [sessions, byId, slotKey, cardH, pinnedId, pinSlot, coordinator, linkedBoards, headerOrchestrator]);
+  }, [sessions, byId, slotKey, cardH, pinnedId, pinSlot, coordinator, linkedBoards]);
   // The "Earlier" fold: idle cards folded away at the zone's end. A search that finds one opens it.
   const folded = slots?.earlier.filter((id) => id !== pinnedId && byId.has(id)) ?? [];
   const foldShown = folded.length > 0 && (foldOpen || (search?.cards !== undefined && folded.some((id) => search.cards!.has(id))));
@@ -326,8 +322,7 @@ export function Zone({
         className={`card project-chat-card${selected ? ' is-selected' : ''}`} data-card-id={id}
         aria-label={`Project orchestrator in ${zone.name}`} aria-current={selected || undefined}
         onClick={e => onSelect(pinnedId ?? id, e.currentTarget, e.detail === 0)}>
-        <span className="card-head"><strong className="title">Project orchestrator</strong><Creature provider="orchestrator" state="idle" size={40} /></span>
-        <span className="meta">{pinnedId ? 'Open conversation' : 'Start a conversation'}</span>
+        <OrchestratorFace />
       </button>;
     }
     if (!s) return null;
@@ -392,12 +387,6 @@ export function Zone({
         {editing
           ? <RenameField name={zone.name} onDone={finishRename} />
           : <span className="name" title={zone.name}>{zone.name}</span>}
-        {headerOrchestrator && !editing && <button type="button" className="zone-orchestrator" data-card-id={pinSlot!} aria-current={selectedId === (pinnedId ?? pinSlot) || undefined}
-          title="Open project orchestrator" aria-label={`Project orchestrator in ${zone.name}`}
-          onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}
-          onClick={e => onSelect(pinnedId ?? pinSlot!, e.currentTarget, e.detail === 0)}>
-          <Creature provider="orchestrator" state="idle" size={20} />Orchestrator
-        </button>}
         <span className="n" key={sessionCount}>{sessionCount}</span>
         {onTidy && !editing && (
           <button

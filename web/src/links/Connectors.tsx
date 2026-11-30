@@ -208,7 +208,7 @@ export function Connectors({ board, scale, lines, nameOf, onLink, onNewSession, 
     return { x: (e.clientX - b.left) / k, y: (e.clientY - b.top) / k };
   };
   const cardUnder = (hit: Element | null, from: string): string | null => {
-    const el = hit?.closest<HTMLElement>('.card[data-card-id], .zone-orchestrator[data-card-id]');
+    const el = hit?.closest<HTMLElement>('.card[data-card-id]');
     const id = el && board.current?.contains(el) ? el.dataset.cardId ?? null : null;
     return id !== null && id !== from ? id : null;
   };

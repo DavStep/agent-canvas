@@ -105,7 +105,7 @@ describe('the pinned project chat', () => {
     await click(q('button[aria-label^="Project orchestrator in"]'));
     expect(q('dialog')).toBeNull();
     expect(q('.chat-screen.is-panel .cs-heading h1')?.textContent).toBe('Project orchestrator');
-    expect(q('.zone-orchestrator[aria-current="true"]')).not.toBeNull();
+    expect(q('.project-chat-card[aria-current="true"]')).not.toBeNull();
     expect(projectTask).not.toHaveBeenCalled();
     await type('Find the chat that worked on the parser');
     const depth = window.history.state.depth;

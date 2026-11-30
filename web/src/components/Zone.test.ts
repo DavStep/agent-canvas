@@ -47,6 +47,8 @@ describe('Zone cards', () => {
       hasProjectChat: true, onSelect: () => {}, selectedId: 'coordinator', now: 0, at: null }));
     expect(html).toContain('Project orchestrator');
     expect(html).toContain('Approval requested');
+    expect(html).toContain('class="orchestrator-face"');
+    expect(html).toContain('data-ring="on"');
     expect(html).toMatch(/<div class="cards"><div class="col"><article class="card is-needs project-chat-card is-selected"/);
     expect(html.match(/data-card-id="coordinator"/g)).toHaveLength(1);
     expect(html.indexOf('data-card-id="coordinator"')).toBeLessThan(html.indexOf('data-card-id="worker"'));
