@@ -474,6 +474,7 @@
 .zone-band + .zone-band > .zone-band-title { border-top: 1px solid var(--border); }
 .card[data-conversation] .card-head { min-height: 32px; }
 .conversation-grid { display: grid; gap: 12px var(--column-gap); align-items: start; }
+.conversation-grid > .orchestrator-launcher { align-self: center; }
 .conversation-status { display: flex; align-items: center; gap: 6px; min-height: 20px; margin-top: 4px; }
 .conversation-status .state { min-width: 0; margin: 0; }
 .conversation-pin { margin-left: auto; color: var(--muted); font-size: 12px; }
