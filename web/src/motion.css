@@ -380,6 +380,10 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
      to a call's letter globe: the call's globe fades in over it as the planet fades out, and when
      the call ends the call's globe lingers to fade out as the planet comes back. */
   .agent-orb .agent-idle-globe { transition: opacity var(--t-slow) var(--ease-out); }
+  /* The board's globes (a project orchestrator's card) turn on their canvases too, all from one clock
+     and one loop (agent/boardGlobes.ts: 12 fps, --t-globe-board a turn, a still frame with reduced
+     motion). Their picture follows their size on the screen, and a change of picture cross-fades
+     over --t-base inside the canvas, so there is nothing for CSS to move. */
   .agent-call-slot { animation: fade-in var(--t-slow) var(--ease-out); }
   .agent-call-slot.is-closing { animation: fade-out var(--t-exit) var(--ease-in) forwards; }
   /* A change of state crossfades the glow behind the globe (agent.css: --orb-tone, --orb-glow). At
@@ -517,7 +521,8 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 /* Unreachable reader: nothing may look live (see app.css). */
 .app.is-stale .card::before, .app.is-stale .card::after,
 .app.is-stale .up-hold-title i { animation: none; }
-/* The idle globe's canvas stops turning by itself while .app is .is-stale (idleGlobe.ts watches it). */
+/* The idle globe's canvas stops turning by itself while .app is .is-stale (idleGlobe.ts watches it),
+   and so do the board's globes (boardGlobes.ts). */
 .zone[data-offscreen] .cr .cr-still, .app.is-stale .cr .cr-still { content: normal; visibility: visible; }
 .app.is-stale .cr :is(.cr-gaze, .cr-question) { display: none; }
 .app.is-stale .card.is-needs::before { opacity: 0.4; }

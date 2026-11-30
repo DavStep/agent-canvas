@@ -100,7 +100,7 @@ export const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(
 /** Grey steps a pixel can take; between two, the cell's place in a 4 × 4 ordered pattern decides. */
 export const LEVELS = 6;
 /** The planet's radius, as a share of half the canvas: the atmosphere just fits outside it. */
-const RADIUS = 1 / (1 + AIR);
+export const RADIUS = 1 / (1 + AIR);
 
 /** How bright the rings' dots are at most (`gain` brightens them, with the voice in a call), and
     their size: finer than the ball's, so they read as particles of their own. They are drawn in
@@ -305,7 +305,7 @@ const ACTIVE_FPS = 30;
 const ENERGY_MS = 420;
 const BREATH_SECONDS = 2.4;
 /** Where it starts: a coast in view rather than open sea. */
-const START_ANGLE = 0.9;
+export const START_ANGLE = 0.9;
 
 /**
  * Draws the turning globe on `canvas`, which CSS sizes (square). Returns a handle; dispose() stops
@@ -320,7 +320,7 @@ const CRISP_RING_MIN = 3;
 const CRISP_BALL_MIN = 2;
 /** A crisp mark's ball, its grey steps lifted (the darkest CRISP_BALL_MIN, each step up one more), so
     its face reads light at a glance while the land and the terminator still show as it turns. */
-const crispBall = (level: number): number => Math.min(LEVELS, CRISP_BALL_MIN + Math.round(level * 0.9));
+export const crispBall = (level: number): number => Math.min(LEVELS, CRISP_BALL_MIN + Math.round(level * 0.9));
 const CRISP_BANDS: readonly RingBand[] = [SMALL_RING_BANDS[0]!];
 /** A ring cell's brightness in a crisp mark: nothing where the band only grazes the cell. */
 const crispRing = (cell: RingCell, value: number): number => (cell.cover >= 0.4 ? Math.max(value, CRISP_RING_MIN / LEVELS) : 0);

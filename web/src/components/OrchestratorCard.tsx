@@ -1,7 +1,6 @@
 import { useId, useRef, type CSSProperties, type PointerEvent } from 'react';
 import type { SessionView } from '../../../shared/types.ts';
-import { orbState } from '../agent/agent.ts';
-import { IdleGlobe } from '../agent/IdleGlobe.tsx';
+import { BoardGlobe } from '../agent/BoardGlobe.tsx';
 import { plainText } from '../briefing.ts';
 import type { CardWait } from '../links/links.ts';
 import { WaitChip } from '../links/WaitChip.tsx';
@@ -33,7 +32,7 @@ export function OrchestratorCard({ ref, cardId, style, onPointerDown, zoneName, 
     onFocus={e => { if (e.target === e.currentTarget) opener.current?.focus({ preventScroll: true }); }}
     onClick={e => { if (opener.current) onOpen(opener.current, e.detail === 0); }}>
     <div className="orchestrator-head">
-      <span className="orchestrator-globe"><IdleGlobe kind={orbState(session).kind} ring={false} crisp paused /></span>
+      <span className="orchestrator-globe"><BoardGlobe /></span>
       <div>
         <button className="orchestrator-open" type="button" ref={opener} aria-current={selected || undefined} aria-label={`Project orchestrator in ${zoneName}`}
           aria-describedby={detailId}>
