@@ -165,6 +165,11 @@ export const notesBridge = {
   importClipboardImage: (): Promise<NoteImage | null> => (canvas ? canvas.importClipboardImage() : Promise.resolve(null)),
 };
 
+/** Settings → Workflows and the board's step actions (shared/workflows.ts). */
+export function workflows(req: import('../../shared/workflows.ts').WorkflowRequest): Promise<import('../../shared/workflows.ts').WorkflowReply> {
+  return canvas ? canvas.workflows(req) : missing();
+}
+
 /** Settings → Knowledge (shared/knowledge.ts). */
 export function knowledge(req: import('../../shared/knowledge.ts').KnowledgeRequest): Promise<import('../../shared/knowledge.ts').KnowledgeReply> {
   return canvas ? canvas.knowledge(req) : missing();

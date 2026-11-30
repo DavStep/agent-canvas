@@ -57,6 +57,8 @@ export interface ClockDeps {
   agentProvider(): Provider;
   /** A new conversation with the canvas agent; resolves with its id. */
   startAgent(prompt: string): Promise<string>;
+  /** Starts a reusable workflow for a task (server/workflows); resolves with its first step's queued run. */
+  startWorkflow?(req: { cwd: string; workflow: string; task: string; by: RunBy }): Promise<{ runId: string; name: string }>;
   /** The nightly release's checks (git, the ledger, busy sessions); absent where it cannot run. */
   release?(): Promise<ReleaseCheck>;
   /** Why the nightly release cannot run on this copy (not built from a checkout), else null. */
@@ -456,6 +458,11 @@ export class ScheduleClock {
         const id = await this.deps.startAgent(s.prompt);
         return { outcome: 'sent', detail: 'Sent to the canvas agent', sessionId: id };
       }
+      case 'workflow': {
+        if (!this.deps.startWorkflow) throw new ScheduleError('Workflows are not available here.');
+        const started = await this.deps.startWorkflow({ cwd: t.cwd, workflow: t.workflow, task: s.prompt, by });
+        return { outcome: 'queued', detail: `Starting the workflow “${started.name}” in ${base(t.cwd)}`, runId: started.runId };
+      }
       case 'routine': return this.routine(s);
     }
   }
@@ -548,6 +555,8 @@ export class ScheduleClock {
         return p === 'claude' || p === 'codex' ? p : this.deps.agentProvider();
       }
       case 'agent': return this.deps.agentProvider();
+      // Each step's own provider: the workflow runner holds a step while its limit holds.
+      case 'workflow': return null;
       case 'routine': return routine === 'nightly-release' ? this.deps.agentProvider() : null;
     }
   }
@@ -566,7 +575,7 @@ export class ScheduleClock {
 
   private checkTarget(t: ScheduleTarget): void {
     if (t.kind === 'session' && !this.deps.sessions().some((c) => c.id === t.id)) throw new ScheduleError(`No chat on the canvas has the id ${t.id}.`);
-    if ((t.kind === 'project' || t.kind === 'new') && !path.isAbsolute(t.cwd)) throw new ScheduleError('Give the folder as an absolute path.');
+    if ((t.kind === 'project' || t.kind === 'new' || t.kind === 'workflow') && !path.isAbsolute(t.cwd)) throw new ScheduleError('Give the folder as an absolute path.');
   }
 
   /** The first due time of a new or changed schedule; checks a cron's rhythm and a one-off's time. */
@@ -603,6 +612,7 @@ export class ScheduleClock {
       case 'project': return `the orchestrator of ${base(t.cwd)}`;
       case 'new': return `a new ${t.provider === 'acp' ? (t.agent ?? 'ACP') : t.provider === 'codex' ? 'Codex' : 'Claude'} chat in ${base(t.cwd)}`;
       case 'agent': return 'the canvas agent';
+      case 'workflow': return `the workflow “${t.workflow}” in ${base(t.cwd)}`;
       case 'routine': return s.routine === 'resume-limit' ? 'the chats a limit cut off' : 'the orchestrator of the app’s checkout';
     }
   }

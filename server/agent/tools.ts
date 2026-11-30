@@ -27,6 +27,8 @@ import { modelLabel } from '../../shared/modelLabel.ts';
 import { agentStart, safetyArg, safetyTools } from '../safety/tools.ts';
 import { canvasKnowledgeTools, type KnowledgeHook } from '../knowledge/hook.ts';
 import { scheduleTools, type SchedulesApi } from '../schedule/tools.ts';
+import { runWorkflow, workflowArg, workflowTools } from '../workflows/tools.ts';
+import type { WorkflowsApi } from '../workflows/service.ts';
 
 /** Project work the canvas agent hands to an orchestrator, with any requested worker settings. */
 export interface TaskRequest {
@@ -72,6 +74,8 @@ export interface CanvasApi {
   notes?: NotesApi;
   /** Each project's knowledge base (server/knowledge, docs/knowledge.md). */
   knowledge?: KnowledgeHook;
+  /** Reusable workflows (server/workflows, docs/workflows.md). */
+  workflows?: WorkflowsApi;
   /** A voice call's stage (server/voice/stageTools.ts): the page points, shows and pins, and
       answers what it did; an error when no call is on. */
   voiceStage?(tool: string, args: Record<string, unknown>): Promise<ToolResult>;
@@ -382,6 +386,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
       after: afterArg('the task'),
       afterMode: afterModeArg,
       handOff: handOffArg,
+      workflow: workflowArg.optional().describe('Instead of handing the task to the orchestrator: run this reusable workflow for it (list_workflows names them). Its steps start as linked chats in the folder, each with the settings its template gives (provider, model, effort and mode are then ignored; safety "strict" makes every step Strict).'),
     },
     safe: false,
     handler: async (api, args) => {
@@ -401,6 +406,17 @@ export const CANVAS_TOOLS: CanvasTool[] = [
       }
       const kind = await api.folderKind(cwd);
       if (kind !== 'dir') return fail(kind === 'file' ? `${cwd} is a file, not a folder.` : `The folder ${cwd} does not exist.`);
+      // A workflow: its steps go on the queue as this agent's, each at most Auto.
+      if (args.workflow !== undefined) {
+        const known = new Set(api.snapshot().sessions.map((s) => s.id));
+        const plans = new Set((api.runs?.views() ?? []).filter((r) => r.status !== 'started' && r.node).map((r) => r.node!));
+        const missing = (args.after ?? []).find((id) => !known.has(id) && !plans.has(id));
+        if (missing) return fail(`No session has the id ${missing}. canvas_overview lists them.`);
+        const text = await runWorkflow(api.workflows, { folder: cwd, workflow: args.workflow, task: args.prompt, by: 'agent',
+          ...(args.safety === 'strict' ? { safety: 'strict' as const } : {}), ...(args.after?.length ? { after: args.after } : {}) });
+        api.applyLayout({ type: 'addFolderZone', path: cwd });
+        return ok(text);
+      }
       let provider: string | null = null;
       if (args.provider !== undefined) {
         const named = parseProviderName(args.provider);
@@ -502,6 +518,19 @@ export const CANVAS_TOOLS: CanvasTool[] = [
   ...noteTools(define),
   ...canvasKnowledgeTools(define, zonePath),
   ...scheduleTools(define),
+  ...workflowTools(define, async (api, args) => {
+    if ((args.folder === undefined) === (args.zoneId === undefined)) throw new Error('Give either folder or zoneId.');
+    if (args.zoneId !== undefined) {
+      const snap = api.snapshot();
+      const zone = zoneOf(snap, args.zoneId);
+      if (!zone) throw new Error(`No zone has the id ${args.zoneId}. canvas_overview lists the zones.`);
+      const known = zonePath(zone, snap.sessions);
+      if (known === null) throw new Error(`The zone "${zone.name}" has no known folder. Give the folder's absolute path instead.`);
+      return known;
+    }
+    if (!path.isAbsolute(args.folder!)) throw new Error(`${args.folder} is not an absolute path.`);
+    return path.resolve(args.folder!);
+  }),
 ];
 
 /** The tools that run without asking, by the names Claude Code knows them by (`allowedTools`). */

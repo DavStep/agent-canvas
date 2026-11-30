@@ -22,6 +22,7 @@ import { VoiceSettings } from './VoiceSettings.tsx';
 import { ModelSettings } from './ModelSettings.tsx';
 import { UsageSettings } from './UsageSettings.tsx';
 import { KnowledgeSettings } from '../knowledge/KnowledgeSettings.tsx';
+import { WorkflowsSettings } from '../workflows/WorkflowsSettings.tsx';
 import { RoutinesSettings } from '../schedule/RoutinesSettings.tsx';
 import { Group, Row, Switch } from './rows.tsx';
 import type { Accounts } from './useAccounts.ts';
@@ -237,6 +238,7 @@ export const SECTIONS = [
   { id: 'agents', label: 'Agents' },
   { id: 'models', label: 'Models' },
   { id: 'knowledge', label: 'Knowledge' },
+  { id: 'workflows', label: 'Workflows' },
   { id: 'routines', label: 'Routines' },
   { id: 'canvas', label: 'Canvas' },
   { id: 'general', label: 'General' },
@@ -250,6 +252,7 @@ const ICONS: Record<SectionId, ReactNode> = {
   agents: <><rect x="3" y="4.5" width="10" height="8" rx="2" /><path d="M8 2.5v2M6 8.5v.5M10 8.5v.5" /></>,
   models: <><path d="M8 2.5 13 5v6l-5 2.5L3 11V5z" /><path d="M3 5l5 2.5L13 5M8 7.5v6" /></>,
   knowledge: <><path d="M3 3.5h3.5A1.5 1.5 0 0 1 8 5v8a1.5 1.5 0 0 0-1.5-1.5H3zM13 3.5H9.5A1.5 1.5 0 0 0 8 5v8a1.5 1.5 0 0 1 1.5-1.5H13z" /></>,
+  workflows: <><rect x="2" y="5.5" width="4" height="5" rx="1" /><rect x="10" y="5.5" width="4" height="5" rx="1" /><path d="M6 8h4" /></>,
   routines: <><circle cx="8" cy="9" r="5" /><path d="M8 6.5V9l1.8 1.2M3 3.5 4.6 2M13 3.5 11.4 2" /></>,
   canvas: <><rect x="2.5" y="3" width="5" height="4.5" rx="1" /><rect x="8.5" y="3" width="5" height="7" rx="1" /><rect x="2.5" y="8.5" width="5" height="4.5" rx="1" /></>,
   general: <><path d="M3 5h10M3 11h10" /><circle cx="6" cy="5" r="1.5" /><circle cx="10" cy="11" r="1.5" /></>,
@@ -335,6 +338,8 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
               <UsageSettings canOpen={canOpenChat} onOpenChat={onOpenChat && ((id) => { onClose(); onOpenChat(id); })} />
             ) : section === 'knowledge' ? (
               <KnowledgeSettings canOpen={canOpenChat} onOpenChat={onOpenChat && ((id) => { onClose(); onOpenChat(id); })} />
+            ) : section === 'workflows' ? (
+              <WorkflowsSettings />
             ) : (<>
               <header className="pf-section-head">
                 <h3 className="pf-section-title">{title}</h3>

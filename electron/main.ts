@@ -88,6 +88,7 @@ import { createArtifactsMain } from './artifacts.ts';
 import { createBrowserMain } from './browser.ts';
 import { artifactsRoot } from '../server/artifacts/store.ts';
 import { createKnowledgeMain, type KnowledgeMain } from './knowledge.ts';
+import { createWorkflowsMain, type WorkflowsMain } from './workflows.ts';
 import { withKnowledge } from '../server/knowledge/hook.ts';
 import { ScheduleStore } from '../server/schedule/store.ts';
 import { wireSchedules } from './schedules.ts';
@@ -188,6 +189,8 @@ async function clipboardImage(): Promise<Blob | null> {
 let usage: { summary(period: UsagePeriod): Promise<UsageSummary> } | null = null;
 /** Each project's knowledge base (electron/knowledge.ts), set at start. */
 let knowledge: KnowledgeMain | null = null;
+/** Reusable workflows (electron/workflows.ts), set at start once the run queue is loaded. */
+let workflowsMain: WorkflowsMain | null = null;
 let scheduler: RunScheduler | null = null;
 /** Scheduled messages and routines (electron/schedules.ts): the store is loaded in start(), the clock wired in registerIpc. */
 let scheduleStore: ScheduleStore | null = null;
@@ -825,6 +828,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     },
     attachments: paths => attachmentStore.keep(paths),
     knowledge: knowledge?.hook,
+    workflows: workflowsMain?.service,
     orchestratorId: folder => sessions.project(folder)?.id ?? null,
     // A turn that handed work on finishes without "Done": the workers' own cards report back.
     delegated: folder => {
@@ -878,6 +882,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     store,
     sessions: () => source.snapshot().sessions,
     orchestrator: cwd => sessions.project(cwd)?.id ?? null,
+    // A workflow step's prompt is filled when it is sent, with the answers of the steps before it.
+    compose: run => workflowsMain?.runner.compose(run) ?? null,
     launch: async (run, text) => {
       if (quitFlow.phase !== 'idle') throw new NotYet('Agent Canvas is quitting');
       const t = run.target;
@@ -1175,6 +1181,11 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       if (img === null) return null;
       return noteImages.importBytes(`Pasted image.${img.type.split('/')[1]?.replace('jpeg', 'jpg').replace(/\+.*$/, '') ?? 'png'}`, new Uint8Array(await img.arrayBuffer()));
     },
+    onWorkflows: () => workflowsMain?.state() ?? { runs: [] },
+    workflows: (value) => {
+      if (workflowsMain === null) throw new Error('Agent canvas is still starting');
+      return workflowsMain.handle(value);
+    },
     knowledge: (value) => {
       if (knowledge === null) throw new Error('Agent canvas is still starting');
       return knowledge.handle(value);
@@ -1199,6 +1210,11 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     orchestrator: cwd => sessions.project(cwd)?.id ?? null, projects: () => Object.keys(sessions.projectChats()),
     agentProvider: () => (settings.get().agentConnection === 'codex-api' ? 'codex' : 'claude'),
     startAgent: text => handlers.startAgent!(text, []) as Promise<string>,
+    startWorkflow: async ({ cwd, workflow, task, by }) => {
+      if (!workflowsMain) throw new Error('Workflows are not available yet.');
+      const run = await workflowsMain.service.start({ folder: cwd, workflow, task, by });
+      return { runId: workflowsMain.runner.runs().find(r => r.id === run.id)!.steps[0]!.runId, name: run.name };
+    },
     notify: (title, body) => {
       if (hidden || !Notification.isSupported()) return;
       const n = new Notification({ title, body });
@@ -1439,6 +1455,17 @@ async function start(): Promise<void> {
     folders: () => [...Object.keys(sessions.projectChats()), ...source.snapshot().layout.zones.flatMap(z => (z.kind === 'folder' && z.path ? [z.path] : []))],
   });
   canvasApi.knowledge = knowledge.hook;
+  workflowsMain = await createWorkflowsMain({
+    demo: demo !== null, dataDir: path.join(demo !== null ? app.getPath('userData') : dataHome, 'workflows'),
+    runsFile: demo === null ? path.join(dataHome, 'workflow-runs.json') : null,
+    queue: store, views: () => scheduler?.views() ?? [], sessions: () => source.snapshot().sessions,
+    // Stop run stops a step's turn as the owner's Stop button does.
+    stopTurn: id => canvasApi.control ? canvasApi.control.interrupt(id) : Promise.resolve(),
+    knowledge: () => knowledge?.hook,
+    folders: () => [...Object.keys(sessions.projectChats()), ...source.snapshot().layout.zones.flatMap(z => (z.kind === 'folder' && z.path ? [z.path] : []))],
+    publish: s => { if (win !== null && !win.isDestroyed()) win.webContents.send(CHANNELS.onWorkflows, s); },
+  });
+  canvasApi.workflows = workflowsMain.service;
   scheduleStore = await ScheduleStore.load(demo === null ? path.join(dataHome, 'schedules.json') : null);
   const chats = registerIpc(source, all, sessions, settings, store, chatNotes);
   voice.register();
@@ -1466,6 +1493,7 @@ async function start(): Promise<void> {
     win?.webContents.send(CHANNELS.onSnapshot, s);
   };
   scheduler?.onChange(push);
+  scheduler?.onChange(() => workflowsMain?.runner.poke());
   threads.onChange(push);
   source.onChange(() => {
     // The directory identifies reopened agent chats. Only keep startup ids while an
@@ -1478,6 +1506,7 @@ async function start(): Promise<void> {
       }
     }
     scheduler?.poke();
+    workflowsMain?.runner.poke();
     push();
   });
   // An image the board shows by path is drawn again when its file changes, and as missing while it is gone.
@@ -1603,6 +1632,7 @@ const quitFlow = new QuitFlow({
   // failing does not cut the others short.
   stop: async () => {
     await scheduler?.stop();
+    await workflowsMain?.stop();
     await schedules?.clock.stop();
     await Promise.allSettled([running?.stop(), threadScanner?.stop() ?? threads?.flush(), browser.stop(), ...Object.values(engines ?? {}).map((e) => e.stop())]);
   },

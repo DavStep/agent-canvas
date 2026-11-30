@@ -24,6 +24,9 @@ export interface SchedulerDeps {
   /** Sends the run's prompt (or starts its session, or hands it to the orchestrator); resolves
       with the card id of the session it went to. Throws NotYet to be tried again later. */
   launch(run: QueuedRun, text: string): Promise<string>;
+  /** The text a run sends, when something other than its own prompt decides it (a workflow step's
+      template, filled with the answers of the steps before it). */
+  compose?(run: QueuedRun, sessions: readonly SessionView[]): string | null;
   now?(): number;
   tickMs?: number;
 }
@@ -104,7 +107,7 @@ export class RunScheduler {
     for (const id of ready) {
       const run = store.run(id);
       if (!run || run.state !== 'waiting') continue;
-      const text = promptFor(run, sessions);
+      const text = this.deps.compose?.(run, sessions) ?? promptFor(run, sessions);
       const job = this.send(run, text).catch((err: unknown) => {
         process.stderr.write(`agent-canvas: could not save queued run: ${(err as Error).message}\n`);
       });

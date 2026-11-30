@@ -712,6 +712,17 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .af-region { transition: outline-width var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out); }
 }
 
+/* ---------- workflows (web/src/workflows, workflows.css) ---------- */
+/* A step's row on its card fades in under the card's body; its buttons fade their hovers as every
+   control's do; a step's dot eases to its new colour when the step moves on, so a run read across
+   the board changes calmly. Nothing loops. With reduce motion all of it simply appears. */
+@media (prefers-reduced-motion: no-preference) {
+  .card-workflow { animation: fade-in var(--t-base) var(--ease-out) backwards; }
+  .wf-act, .wf-icon, .wf-chip-check { transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out); }
+  .wf-dot { transition: background-color var(--t-base) var(--ease-out), box-shadow var(--t-base) var(--ease-out); }
+  .wf-step-edit { animation: reveal var(--t-slow) var(--ease-snap) backwards; }
+}
+
 /* ---------- the agent's browser, live (web/src/browser, browser.css) ---------- */
 /* The dot beside "… is driving this browser" breathes while the agent has the browser (starting,
    downloading, driving): still going. Each new action rings once where it clicked (the mark is

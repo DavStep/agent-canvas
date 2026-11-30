@@ -23,6 +23,7 @@ export function isTarget(v: unknown): v is ScheduleTarget {
     case 'new':
       return isPath(v.cwd) && (v.provider === 'claude' || v.provider === 'codex' || v.provider === 'acp')
         && isNullStr(v.model) && isNullStr(v.effort) && isNullStr(v.mode) && isNullStr(v.title) && (v.agent === undefined || isId(v.agent));
+    case 'workflow': return isPath(v.cwd) && isStr(v.workflow) && v.workflow.trim() !== '' && v.workflow.length <= 120;
     case 'agent': case 'routine': return true;
     default: return false;
   }
@@ -78,6 +79,7 @@ function copyTarget(t: ScheduleTarget): ScheduleTarget {
       ...(t.agent !== undefined ? { agent: t.agent } : {}),
     };
     case 'agent': return { kind: 'agent' };
+    case 'workflow': return { kind: 'workflow', cwd: t.cwd, workflow: t.workflow };
     case 'routine': return { kind: 'routine' };
   }
 }

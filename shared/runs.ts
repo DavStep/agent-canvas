@@ -64,7 +64,15 @@ export interface QueuedRun {
       may wait for one chat, each sent as its own turn in order once the chat is free; the
       project's max running never holds one back. Always a session target with nothing in `after`. */
   message?: true;
+  /** A step of a workflow run (server/workflows): the runner fills its prompt when it is sent. */
+  workflow?: RunWorkflowTag;
+  /** Set by the workflow runner: holds a run whose upstreams are done (a step waiting for the
+      owner's look, one after a failed step, a usage limit). Kept on disk with the run. */
+  hold?: RunHold;
 }
+
+export interface RunWorkflowTag { run: string; step: string }
+export interface RunHold { status: 'waiting' | 'blocked'; reason: string }
 
 /** How one upstream stands, for its connector line. */
 export type EdgeState = 'working' | 'pending' | 'done' | 'interrupted';
@@ -99,6 +107,8 @@ export interface RunView {
   /** A queued message for a busy chat (QueuedRun.message), and its place in that chat's queue (1 = next). */
   message?: true;
   position?: number;
+  /** The workflow run and step it is (QueuedRun.workflow). */
+  workflow?: RunWorkflowTag;
 }
 
 /** The page's (and the tools') changes to the queue; main checks each (parseRunOp). */

@@ -130,6 +130,7 @@ export function evaluate({ runs, sessions, maxRunning, orchestrator, now }: Eval
       ...(run.error !== undefined ? { error: run.error } : {}),
       ...(run.message ? { message: true as const } : {}),
       ...(placeOf.has(run.id) ? { position: placeOf.get(run.id)! } : {}),
+      ...(run.workflow ? { workflow: run.workflow } : {}),
     };
     const pendingNode = run.target.kind === 'session' ? run.target.id
       : run.target.kind === 'new' ? planId(run.id)
@@ -149,6 +150,12 @@ export function evaluate({ runs, sessions, maxRunning, orchestrator, now }: Eval
     }
     if (run.state === 'failed') {
       views.push({ ...base, node: pendingNode, status: 'blocked', reason: `Did not start: ${run.error ?? 'unknown error'}` });
+      continue;
+    }
+
+    // The workflow runner's hold: the owner's look, a failed step before it, a usage limit.
+    if (run.hold) {
+      views.push({ ...base, node: pendingNode, status: run.hold.status, reason: run.hold.reason });
       continue;
     }
 

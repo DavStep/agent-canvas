@@ -20,6 +20,8 @@ export type ScheduleTarget =
   }
   /** A new conversation with the canvas agent. */
   | { kind: 'agent' }
+  /** A reusable workflow (server/workflows) run in `cwd`, by id or name; the prompt is its task. */
+  | { kind: 'workflow'; cwd: string; workflow: string }
   /** A built-in routine's own work (RoutineId): what it does is decided when it runs. */
   | { kind: 'routine' };
 

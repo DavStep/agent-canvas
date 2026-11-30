@@ -26,6 +26,8 @@ output/
 .agent-canvas/*
 !.agent-canvas/knowledge/
 .agent-canvas/knowledge/*.tmp
+!.agent-canvas/workflows/
+.agent-canvas/workflows/*.tmp
 .codex/
 docs/superpowers/
 agent-canvas-design.md

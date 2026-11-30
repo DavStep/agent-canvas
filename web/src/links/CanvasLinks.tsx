@@ -57,6 +57,8 @@ export function CanvasLinks({ board, scale, runs, sessions, onArchive, onNewSess
     const host = board.current;
     if (!host) return;
     const cardOf = (e: Event): HTMLElement | null => {
+      // A workflow step's own buttons on the card (web/src/workflows) are theirs, not the card's.
+      if (e.target instanceof Element && e.target.closest('.wf-acts')) return null;
       const el = e.target instanceof Element ? e.target.closest<HTMLElement>('.card[data-card-id]') : null;
       return el && host.contains(el) ? el : null;
     };
