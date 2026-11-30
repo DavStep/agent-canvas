@@ -7,6 +7,7 @@
 .run-menu, .project-run { color: var(--foreground); background: var(--panel); border: 1px solid var(--control-border); border-radius: 9px; font: 12px/1.5 var(--font-sans); }
 /* The browser's top layer keeps text at interface size while the zone underneath zooms. */
 .run-menu {
+  --sel-fill: var(--accent);
   --run-menu-width: min(328px, calc(100vw - 16px));
   position: fixed; inset: auto; margin: 0; width: var(--run-menu-width); max-height: min(400px, calc(50dvh - 12px));
   top: calc(anchor(bottom) + 6px); left: clamp(8px, calc(anchor(right) - var(--run-menu-width)), calc(100vw - var(--run-menu-width) - 8px));
@@ -14,7 +15,7 @@
   border-radius: 11px; box-shadow: var(--lift-shadow); text-align: left; user-select: none;
 }
 .run-menu button, .run-actions button, .project-run .pv-failure button { color: inherit; background: transparent; border: 0; border-radius: 5px; padding: 4px 7px; cursor: pointer; font: inherit; }
-.run-menu button { display: flex; width: 100%; gap: 10px; align-items: center; padding: 7px 9px; text-align: left; }
+.run-menu button { display: flex; width: 100%; gap: 10px; align-items: center; padding: 7px 9px; text-align: left; border-radius: 10px; corner-shape: squircle; }
 .run-menu .run-target { min-height: 48px; }
 .run-target-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; background: var(--surface); color: var(--nav-ink); }
 .run-menu .card-icon { display: block; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -26,10 +27,14 @@
 .run-menu code { display: block; margin-top: 2px; }
 .run-menu footer { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--card-border); }
 .run-menu footer button { color: var(--nav-ink); min-height: 32px; }
-.run-menu button:hover { background: var(--accent); }
+.run-menu button:hover:where(:enabled) { background: var(--shell-selection); }
+.run-menu button:focus-visible { background: var(--sel-fill); outline: none; }
+@media (forced-colors: active), (prefers-contrast: more) {
+  .run-menu button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+}
 .run-menu code, .run-detail { font: 11px/1.5 var(--font-mono); overflow-wrap: anywhere; color: var(--muted); }
 .run-actions button:hover { background: var(--row-hover); }
-.run-menu button:focus-visible, .project-run :focus-visible, .project-run:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.project-run :focus-visible, .project-run:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .run-menu p, .run-editor p { margin: 6px; overflow-wrap: anywhere; }
 .project-run { display: flex; flex-direction: column; gap: 6px; padding: 10px; margin-bottom: 12px; min-width: 212px; }
 .run-actions { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
