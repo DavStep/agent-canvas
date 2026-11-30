@@ -137,6 +137,7 @@
 .board-more-menu { position: fixed; position-anchor: --board-more; inset: anchor(top) auto auto calc(anchor(right) + 6px);
   margin: 0; padding: 4px; width: 165px; border: 1px solid var(--card-border); border-radius: var(--radius-control);
   background: var(--panel); color: var(--foreground); box-shadow: var(--lift-shadow); }
+.board-more-menu:has(.board-archive[open]) { width: min(320px, 70vw); }
 .app > .is-panel .thread-col { margin: 0 auto auto; }
 .app > .is-panel .t-day { justify-content: center; margin: 3px 0 18px; font-family: var(--font-sans); }
 .app > .is-panel :is(.t-day, .t-done)::before, .app > .is-panel :is(.t-day, .t-done)::after { display: none; }

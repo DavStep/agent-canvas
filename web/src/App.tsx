@@ -244,7 +244,10 @@ export function App() {
   // What the search box finds while a query is typed: lit on the canvas, the rest dimmed.
   const [searchHits, setSearchHits] = useState<SearchHits | null>(null);
   const rawSessions = snapshot?.sessions;
-  const sessions = useMemo(() => rawSessions ? sortCards(rawSessions) : null, [rawSessions]);
+  const archivedChats = layout?.archivedChats;
+  const sessions = useMemo(() => rawSessions ? sortCards(archivedChats
+    ? rawSessions.filter(s => !Object.hasOwn(archivedChats, s.id)) : rawSessions) : null, [rawSessions, archivedChats]);
+  const [archiveError, setArchiveError] = useState('');
   const planned = useMemo(() => plannedCards(snapshot?.runs), [snapshot?.runs]);
   const boardSessions = useMemo(() => sessions && planned.length ? [...sessions, ...planned] : sessions, [sessions, planned]);
   const planId = selectedId && isPlanId(selectedId) ? selectedId : null;
@@ -252,7 +255,7 @@ export function App() {
   const planOpen = !!planId && (!!openPlan || startedId === planId);
   // Only what really needs the owner counts (shared/attention.ts): finished work alone is done.
   const waiting = sessions ? needsCount(sessions) : 0;
-  const selected = sessions?.find((s) => s.id === selectedId) ?? null;
+  const selected = rawSessions?.find((s) => s.id === selectedId) ?? null;
   const projectIds = useMemo(() => new Set(Object.values(snapshot?.projectChats ?? {})), [snapshot?.projectChats]);
   const isProjectChat = selectedId !== null && projectIds.has(selectedId);
   const inLog = snapshot?.activityLog?.some(entry => entry.sessionId === selectedId);
@@ -707,6 +710,11 @@ export function App() {
             setZonesBeforeCreate(new Set(layout?.zones.map((z) => z.id) ?? []));
             send({ type: 'createZone', name }).catch(() => setZonesBeforeCreate(null));
           }}
+          updateSessions={rawSessions}
+          archivedChats={archivedChats}
+          onRestoreChat={id => {
+            send({ type: 'archiveChat', id, title: null }).catch(() => setArchiveError('Could not restore the chat.'));
+          }}
           removedZones={removedZones}
           onDeleteZone={(id) => {
             const custom = layout?.zones.find((z) => z.id === id)?.kind === 'custom';
@@ -748,6 +756,10 @@ export function App() {
                 layout={layout}
                 selectedId={selectedId}
                 now={now}
+                onArchive={(id, title) => {
+                  if (selectedId === id) closeChat();
+                  send({ type: 'archiveChat', id, title: title.slice(0, 240) }).catch(() => setArchiveError('Could not archive the chat.'));
+                }}
                 onSelect={selectFromCanvas}
                 onLayoutOp={send}
                 onNewSession={startIn}
@@ -791,6 +803,9 @@ export function App() {
               <CallAgentButton orb={orbState(agent, connected)} open={agentOpen} onToggle={toggleAgent}
                 socket={agentOpen || morph?.phase === 'close' || morph?.phase === 'back'} />
             </div>
+            {archiveError && <div className="undo-toast" role="alert">
+              <span>{archiveError}</span><button type="button" className="menu-btn" onClick={() => setArchiveError('')}>Dismiss</button>
+            </div>}
             {board.overlay}
             {notes.overlay}
             <BoardMenu workspace={workspace} enabled={!full && !modalOpen} onNewNote={notes.createAt} onNewZone={newZoneAt} onNewSession={() => startIn(null)} />

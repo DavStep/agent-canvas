@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { clampMenu } from '../components/ZoneMenu.tsx';
+import { CardIcon } from '../components/CardIcon.tsx';
 import type { CardWait } from './links.ts';
 import { AlarmIcon } from '../schedule/ScheduleBadge.tsx';
 
@@ -20,10 +21,11 @@ export interface CardMenuProps {
   onRetry(): void;
   /** Opens "Schedule a message…" for this chat (web/src/schedule); absent for a planned card. */
   onSchedule?(): void;
+  onArchive?(): void;
   onClose(): void;
 }
 
-export function CardMenu({ name, at, wait, failed, groups, onRunAfter, onRemoveWait, onRetry, onSchedule, onClose }: CardMenuProps) {
+export function CardMenu({ name, at, wait, failed, groups, onRunAfter, onRemoveWait, onRetry, onSchedule, onArchive, onClose }: CardMenuProps) {
   const panel = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState(at);
 
@@ -79,6 +81,12 @@ export function CardMenu({ name, at, wait, failed, groups, onRunAfter, onRemoveW
           <span className="name">{wait.kind === 'message' ? ((wait.count ?? 1) > 1 ? `Cancel the ${wait.count} queued messages` : 'Cancel the queued message') : 'Remove the wait'}</span>
         </button>
       )}
+      {onArchive && <>
+        <div className="menu-sep" role="separator" />
+        <button type="button" role="menuitem" className="menu-item" onClick={pick(onArchive)}>
+          <CardIcon name="archive" /><span className="name">Archive chat</span>
+        </button>
+      </>}
     </div>,
     document.body,
   );

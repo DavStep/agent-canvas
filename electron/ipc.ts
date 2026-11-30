@@ -201,6 +201,9 @@ export const validate = {
       case 'addFolderZone':
         if (isName(v.path) && v.path.startsWith('/') && !v.path.includes('\0')) return { type: 'addFolderZone', path: v.path };
         break;
+      case 'archiveChat':
+        if (isName(v.id) && (v.title === null || isName(v.title))) return { type: 'archiveChat', id: v.id, title: v.title };
+        break;
       case 'assign':
         if (isString(v.sessionId) && (v.zoneId === null || isString(v.zoneId))) {
           return { type: 'assign', sessionId: v.sessionId, zoneId: v.zoneId };

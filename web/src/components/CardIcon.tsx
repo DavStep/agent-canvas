@@ -2,6 +2,7 @@ import type { NeedKind } from '../../../shared/types.ts';
 
 // Small outline glyphs share the stroke and 16 px grid of the canvas controls.
 const icons = {
+  archive: 'M2 2.5h12v3H2zM3 5.5v8h10v-8M6 8h4',
   sidebar: 'M2 3h12v10H2zM6 3v10',
   board: 'M2 2h5v6H2zM9 2h5v4H9zM2 10h5v4H2zM9 8h5v6H9z',
   zones: 'm8 2 6 3.5L8 9 2 5.5ZM2 8.5 8 12l6-3.5M2 11.5 8 15l6-3.5',

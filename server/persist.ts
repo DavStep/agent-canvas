@@ -77,6 +77,7 @@ export function isLayout(v: unknown): v is Layout {
     && v.version === 1
     && Array.isArray(v.zones) && v.zones.every(isZone)
     && isRecord(v.assignments) && Object.values(v.assignments).every((z) => typeof z === 'string')
+    && (v.archivedChats === undefined || (isRecord(v.archivedChats) && Object.values(v.archivedChats).every(t => typeof t === 'string')))
     // Board items are checked one by one when loaded (withCleanItems): a bad one never costs the layout.
     && (v.items === undefined || Array.isArray(v.items))
     // Card slots likewise (withCleanSlots): a damaged zone's slots are dropped, never the layout.

@@ -77,6 +77,7 @@ export interface ZoneProps {
   onExplore?(): void;
   /** This zone's explorer is open: its Files button stays lit. */
   exploring?: boolean;
+  archivedChats?: Record<string, string>;
   projectChatId?: string;
   sessionsById?: ReadonlyMap<string, SessionView>;
   unresolvedFolder?: string;
@@ -142,7 +143,7 @@ const NO_BOARDS: BoardRun[] = [];
 const NO_ITEMS: readonly ZoneItem[] = [];
 
 export function Zone({
-  zone, measuredSize, previews, tile = null, boardItems = NO_ITEMS, sessions, sessionCount = sessions.length, linkedBoards = NO_BOARDS, onOpenBoard, projectChatId, sessionsById, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
+  zone, measuredSize, previews, tile = null, boardItems = NO_ITEMS, sessions, sessionCount = sessions.length, linkedBoards = NO_BOARDS, onOpenBoard, archivedChats, projectChatId, sessionsById, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
   dragCard = null, dropTarget = false, moving = false, lifted = false, index = 0, onRendered, search = null, slots, onTidy, waits, ref,
 }: ZoneProps) {
   const [editing, setEditing] = useState(false);
@@ -180,7 +181,7 @@ export function Zone({
   const aliasId = alias && alias.folder === unresolvedFolder && alias.key === registryKey ? alias.id : undefined;
   const pinnedId = hasProjectChat ? projectChatId ?? aliasId : undefined;
   const coordinator = pinnedId ? byId.get(pinnedId) ?? sessionsById?.get(pinnedId) : undefined;
-  const pinSlot = hasProjectChat ? projectDraftId(zone.id) : null;
+  const pinSlot = hasProjectChat && !(pinnedId && archivedChats && Object.hasOwn(archivedChats, pinnedId)) ? projectDraftId(zone.id) : null;
   // With slots, each card keeps its column and its place in it; the orchestrator heads the first.
   const slotKey = slots && JSON.stringify(slots.columns);
   const items = useMemo(() => {

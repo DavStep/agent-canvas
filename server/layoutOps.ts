@@ -114,6 +114,17 @@ export function applyLayoutOp(layout: Layout, op: LayoutOp): Layout {
       return { ...layout, zones: layout.zones.map((z) => (z.id === id ? { ...rest, path: folderPath } : z)) };
     }
 
+    case 'archiveChat': {
+      const archive = layout.archivedChats ?? {};
+      if (op.title === null) {
+        if (!Object.hasOwn(archive, op.id)) return layout;
+        const { [op.id]: removed, ...archivedChats } = archive;
+        return { ...layout, archivedChats };
+      }
+      if (Object.hasOwn(archive, op.id)) return layout;
+      return { ...layout, archivedChats: { ...archive, [op.id]: op.title } };
+    }
+
     case 'assign': {
       if (op.zoneId === null) {
         if (!(op.sessionId in layout.assignments)) return layout;

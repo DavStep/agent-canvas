@@ -97,6 +97,8 @@ export interface ZoneLayout {
 }
 export interface Layout {
   version: 1; zones: ZoneLayout[]; assignments: Record<string, string>; // sessionId -> zoneId
+  /** Chats removed from this canvas, keyed by provider session ID. Titles identify them when restoring. */
+  archivedChats?: Record<string, string>;
   /** Images (and other things) kept on the board, free or in a zone (shared/boardItems.ts); absent on older layouts. */
   items?: BoardItem[];
   /** Each zone's card slots, by zone id (shared/cardSlots.ts); absent on older layouts. */
@@ -159,6 +161,7 @@ export type LayoutOp =
   /** A zone for a folder on disk (an absolute path), before any session has run there: creates
       `folder:<name>`, or brings a removed one back, and records the path on it. */
   | { type: 'addFolderZone'; path: string }
+  | { type: 'archiveChat'; id: string; title: string | null } // null restores the chat
   | { type: 'assign'; sessionId: string; zoneId: string | null }
   | ItemOp
   | SlotOp

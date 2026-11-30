@@ -47,6 +47,7 @@ export interface CanvasProps {
   now: number;
   onSelect(id: string, trigger: HTMLElement, keyboard: boolean): void;
   /** Sends a layout op to the reader; the layout passed in already shows it. */
+  onArchive(id: string, title: string): void;
   onLayoutOp(op: LayoutOp): Promise<void>;
   /** A zone label's "+": a new session in that zone's folder. Shown for zones that have one. */
   onNewSession?(zone: ZoneLayout): void;
@@ -160,7 +161,7 @@ export function checkMissing(request: ViewRequest, generatedAt: number, missing:
   return missing.generatedAt === generatedAt ? { drop: false, missing } : { drop: true, missing: null };
 }
 
-export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, onLayoutOp, onNewSession, onNewLinkedSession, onExplore, exploringId = null, boardPreviews, boardTile, projectChats, view, request, onRequestDone, generatedAt, onTidied, search, zoneItems, freeItems, dropZone = null, cardSlots, onTidyZone, onPlaceCard, runs }: CanvasProps) {
+export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, onArchive, onLayoutOp, onNewSession, onNewLinkedSession, onExplore, exploringId = null, boardPreviews, boardTile, projectChats, view, request, onRequestDone, generatedAt, onTidied, search, zoneItems, freeItems, dropZone = null, cardSlots, onTidyZone, onPlaceCard, runs }: CanvasProps) {
   const [boardId, setBoardId] = useState<string | null>(null);
   const [boardError, setBoardError] = useState('');
   const grouping = useMemo(() => boardGrouping(runs, groups), [runs, groups]);
@@ -522,6 +523,7 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
               onNewSession={onNewSession && cwd !== null ? () => onNewSession(zone) : undefined}
               onExplore={onExplore && cwd !== null ? () => onExplore(zone) : undefined}
               exploring={exploringId === zone.id}
+              archivedChats={layout.archivedChats}
               projectChatId={projectChatId}
               sessionsById={sessionsById}
               unresolvedFolder={registryKey && !projectChatId ? projectFolder ?? undefined : undefined}
@@ -541,14 +543,14 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
           );
         })}
         {freeItems}
-        <CanvasLinks onGroup={(run, title, member) => {
+        <CanvasLinks onArchive={onArchive} onGroup={(run, title, member) => {
           const zone = groups.find(g => g.cards.some(s => s.id === run.node)) ?? groups.find(g => g.cards.some(s => s.id === member));
           if (zone) void changeBoard({ type: 'groupRun', id: run.id, zoneId: zone.zone.id, title: title.slice(0,120) });
         }} onNewSession={onNewLinkedSession} board={board} scale={() => view.transform.k} runs={runs} sessions={sessions} ref={links} />
       </div>
       {opened && <LinkedBoardView key={opened.id} run={opened} runs={runs} sessions={sessions} now={now}
         project={grouping.parent.get(opened.id)!} zoom={view.transform.k} selectedId={selectedId}
-        onSelect={onSelect} onBack={closeBoard}
+        archivedChats={layout.archivedChats} onArchive={onArchive} onSelect={onSelect} onBack={closeBoard}
         onRename={title => { void changeBoard({ type:'groupRun', id:opened.id, zoneId:grouping.parent.get(opened.id)!.id, title }); }}
         onUngroup={() => { void changeBoard({ type:'ungroupRun', id:opened.id }); }}/>}
       {boardError && <div className="linked-error" role="alert">{boardError} <button onClick={() => setBoardError('')}>Dismiss</button></div>}
