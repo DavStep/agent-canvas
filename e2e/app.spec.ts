@@ -145,9 +145,9 @@ test('the sidebar holds board status while the canvas keeps its full height', as
     const nav = page.locator('.board-navigation');
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     const openBox = (await toggle.boundingBox())!;
-    expect(openBox.x + openBox.width / 2).toBe((await rail.boundingBox())!.width / 2);
-    const dragBox = (await drag.boundingBox())!;
-    expect(openBox.y).toBeGreaterThanOrEqual(dragBox.y + dragBox.height);
+    expect(openBox.x).toBe(88);
+    expect(openBox.y + openBox.height / 2).toBe(22);
+    await expect(toggle).toHaveCSS('app-region', 'no-drag');
     await expect(counts).toBeInViewport({ ratio: 1 });
     const clear = 'rgba(0, 0, 0, 0)';
     await expect(toggle).not.toHaveCSS('background-color', clear);
@@ -175,7 +175,7 @@ test('the sidebar holds board status while the canvas keeps its full height', as
     }
     await expect(nav.locator('.new-session')).toHaveCSS('box-shadow', 'none');
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(1.5));
-    expect(await toggle.boundingBox()).toEqual(openBox);
+    await expect.poll(async () => (await toggle.boundingBox())!.x * 1.5).toBeCloseTo(88, 1);
     await expect(rail.locator('button.avatar')).toBeInViewport({ ratio: 1 });
     await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getWindowButtonPosition()?.y)).toBe(27);
     await page.mouse.move(815, 360);
@@ -189,13 +189,15 @@ test('the sidebar holds board status while the canvas keeps its full height', as
   } finally { await closeApp(app); }
 });
 
-test('the Sessions sidebar has a straight edge from top to bottom at each zoom', async () => {
+test('the sidebar curves into the canvas and covers the Mac controls at each zoom', async () => {
   const app = await launch();
   try {
     const page = await app.firstWindow();
     const nav = page.locator('.board-navigation');
     const toggle = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
+    await expect(toggle).toBeVisible();
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    // Let Chromium hit-test the painted glass, including its curved clip.
     await page.addStyleTag({ content: `
       .board-navigation::before { pointer-events: auto; }
       .desktop .board-window-drag { pointer-events: none; }
@@ -206,15 +208,71 @@ test('the Sessions sidebar has a straight edge from top to bottom at each zoom',
         parseFloat(document.documentElement.style.getPropertyValue('--window-button-space')))).toBeCloseTo(88 / zoom, 2);
       for (const expanded of [true, false]) {
         if ((await toggle.getAttribute('aria-expanded')) !== String(expanded)) await toggle.click();
+        expect((await nav.locator('.navrail').boundingBox())!.width).toBeCloseTo(52, 1);
         expect((await nav.boundingBox())!.width).toBeCloseTo(expanded ? 278 : 52, 1);
-        const edges = await nav.evaluate(pane => {
-          const { right, bottom } = pane.getBoundingClientRect();
+        const points = await nav.evaluate((pane, zoom) => {
+          const edge = pane.getBoundingClientRect().right;
           const onPane = (x: number, y: number) => pane.contains(document.elementFromPoint(x, y));
-          return [1, 22, 50, bottom / 2, bottom - 1].map(y => [onPane(right - 1, y), onPane(right + 1, y)]);
-        });
-        for (const edge of edges) expect(edge).toEqual([true, false]);
+          const tab = 88 / zoom + 30 + 12;
+          return [
+            onPane(80 / zoom, 22 + 7 / zoom), // Space around the native button group.
+            onPane(tab - 1, 2),               // The tab meets the window top squarely.
+            onPane(tab - 1, 22),
+            onPane(tab - 1, 42),
+            onPane(edge + 1, 190),
+            onPane(edge - 1, 190),
+          ];
+        }, zoom);
+        expect(points).toEqual([true, true, true, expanded, false, true]);
+        if (zoom === 1) {
+          await page.mouse.move(600, 350);
+          const shot = await page.screenshot({ path: `e2e/shots/sidebar-corner-${expanded ? 'open' : 'folded'}.png`,
+            clip: { x: 0, y: 0, width: 460, height: 190 } });
+          // Hit-testing alone can pass when Chromium paints the tab as an unclipped rectangle.
+          const painted = await app.evaluate(({ nativeImage }, png) => {
+            const image = nativeImage.createFromBuffer(Buffer.from(png, 'base64'));
+            const { width } = image.getSize();
+            const scale = width / 460;
+            const pixels = image.toBitmap();
+            const shade = (x: number, y: number) => pixels[4 * (Math.floor(y * scale) * width + Math.floor(x * scale))];
+            const tab = shade(80, 22);
+            return [shade(20, 30), shade(129, 2), shade(129, 42), shade(54, 46), shade(60, 52)].map(pixel => pixel === tab);
+          }, shot.toString('base64'));
+          expect(painted).toEqual([true, true, expanded, true, expanded]);
+        }
       }
     }
+  } finally { await closeApp(app); }
+});
+
+test('native fullscreen merges the title controls into the rail and restores the windowed toggle on exit', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const toggle = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
+    const board = page.getByRole('button', { name: 'Board', exact: true });
+    const drag = page.locator('.board-window-drag');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await toggle.click();
+    const windowed = await toggle.boundingBox();
+    // Drive the native notifications without moving a hidden test window into a macOS Space.
+    await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.emit('enter-full-screen'); });
+    await expect(drag).toBeHidden();
+    await expect(toggle).toHaveCSS('width', '36px');
+    await expect(toggle).toHaveCSS('height', '36px');
+    const first = (await toggle.boundingBox())!;
+    const second = (await board.boundingBox())!;
+    expect(first.x).toBe(second.x);
+    expect(first.y).toBeLessThan(10);
+    expect(first.y + first.height).toBeLessThan(second.y);
+    await expect(page.locator('.board-navigation')).toHaveCSS('padding-top', '0px');
+    await toggle.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(await toggle.boundingBox()).toEqual(first);
+    await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.emit('leave-full-screen'); });
+    await expect(drag).toBeVisible();
+    expect(await toggle.boundingBox()).toEqual(windowed);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   } finally { await closeApp(app); }
 });
 

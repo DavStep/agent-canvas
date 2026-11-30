@@ -43,7 +43,7 @@ import { createNoteImages, type NoteImages } from './noteImages.ts';
 import { existsSync as fileExists, watchFile, unwatchFile } from 'node:fs';
 import { ChatHub } from './chats.ts';
 import { checkStart, folderKind } from './newSession.ts';
-import { BRIDGE_METHODS, CHANNELS, WINDOW_ZOOM_CHANGED, chatChannel, validate } from './ipc.ts';
+import { BRIDGE_METHODS, CHANNELS, WINDOW_FULLSCREEN_CHANGED, WINDOW_ZOOM_CHANGED, chatChannel, validate } from './ipc.ts';
 import { childEnv, dataPaths, demoProfile, devPageUrl, findCodex, installedCodexPaths, loginShellFacts, resolveAppFile, type ShellFacts } from './paths.ts';
 import { checkPreviewUrl, PreviewController, previewPartition } from './preview.ts';
 import { previewSurfaces, restrictPreviewGuests } from './previewSurface.ts';
@@ -257,7 +257,7 @@ function createWindow(): BrowserWindow {
   const w = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1100, minHeight: 700,
     title: 'Agent canvas',
-    titleBarStyle: process.platform === 'darwin' ? 'customButtonsOnHover' : 'hiddenInset',
+    titleBarStyle: 'hiddenInset',
     // Centres the traffic lights in the 44 px top bar.
     trafficLightPosition: { x: 16, y: 16 },
     backgroundColor: '#0f0f0f',
@@ -274,6 +274,10 @@ function createWindow(): BrowserWindow {
       spellcheck: false,
     },
   });
+  const sendFullscreen = (active: boolean) => w.webContents.send(WINDOW_FULLSCREEN_CHANGED, active);
+  w.on('enter-full-screen', () => sendFullscreen(true));
+  w.on('leave-full-screen', () => sendFullscreen(false));
+  w.webContents.on('dom-ready', () => sendFullscreen(w.isFullScreen()));
   w.webContents.ipc.on(WINDOW_ZOOM_CHANGED, () => {
     if (process.platform !== 'darwin' || w.isDestroyed()) return;
     // The titlebar is 44 CSS pixels high. macOS positions its 12-point buttons in window points.

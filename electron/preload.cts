@@ -15,6 +15,10 @@ import type { NeuralStatus } from '../shared/neuralVoices.ts';
 const { contextBridge, ipcRenderer } = electron;
 const { CHANNELS, chatChannel } = ipc;
 
+ipcRenderer.on(ipc.WINDOW_FULLSCREEN_CHANGED, (_event, active: boolean) => {
+  document.documentElement?.toggleAttribute('data-window-fullscreen', active);
+});
+
 // Native window controls keep their physical width when the renderer zooms.
 if (process.platform === 'darwin') {
   let lastZoom = 0;

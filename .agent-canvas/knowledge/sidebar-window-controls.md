@@ -1,5 +1,5 @@
 ---
-title: "Keep the canvas sidebar edge straight"
+title: "Windowed and fullscreen sidebar controls"
 tags: [sidebar, window-controls]
 author: agent
 source: none
@@ -8,4 +8,4 @@ updated: 2026-11-30
 pinned: false
 ---
 
-Keep the Sessions toggle in the icon rail and the sidebar edge straight from top to bottom in both positions. The macOS window controls should appear when the pointer reaches their usual upper-left location.
+In a normal window, keep the macOS traffic lights and Sessions toggle together in the glass title tab. In native fullscreen, the rail reaches the top of the window. Sessions becomes its first regular button, above Board, and retains the drawer’s open or closed state when switching modes.

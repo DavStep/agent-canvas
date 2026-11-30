@@ -35,6 +35,7 @@ type Unlisted = Exclude<Method, (typeof BRIDGE_METHODS)[number]>;
 const allListed: [Unlisted] extends [never] ? true : Unlisted = true;
 void allListed;
 
+export const WINDOW_FULLSCREEN_CHANGED = 'canvas:window-fullscreen-changed';
 export const WINDOW_ZOOM_CHANGED = 'canvas:window-zoom-changed';
 
 /** One channel per method. `onSnapshot`, `onAppUpdate`, `onChat`, `onPreview`, `onPreviewZoom`, `onOpenSession` and `onAccountsChanged` are pushed by the main process on
