@@ -1,6 +1,7 @@
 import type { AgentRequest } from './agentRequests.ts';
 import type { Handoff } from './delegation.ts';
 import type { OpenThread } from './threads.ts';
+import type { ZoneSize } from './zoneSize.ts';
 import type { ZoneIcon } from './zoneAppearance.ts';
 import type { ProviderBanner } from './banners.ts';
 import type { AcpBadge } from './acp.ts';
@@ -86,6 +87,7 @@ export interface ZoneLayout {
   id: string; name: string; kind: 'folder' | 'custom';
   folder: string | null;       // set for kind 'folder'
   x: number | null; y: number | null;   // null until the page places it
+  size?: ZoneSize;             // absent when the zone fits its contents automatically
   hueIndex: number;            // 0-5 chart tokens in creation order, 6 = quiet grey, never reassigned
   color?: string;              // hex override of the assigned chart color
   icon?: ZoneIcon;             // square on older layouts
@@ -153,6 +155,7 @@ export interface Snapshot {
   openThreads?: OpenThread[];
 }
 export type LayoutOp =
+  | { type: 'resizeZone'; id: string; size: ZoneSize | null }
   | { type: 'moveZone'; id: string; x: number; y: number }
   | { type: 'createZone'; name: string }
   | { type: 'renameZone'; id: string; name: string }

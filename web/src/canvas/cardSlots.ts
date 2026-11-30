@@ -130,10 +130,10 @@ export function tidyZone(slots: ZoneSlots, cards: SessionView[], ctx: Pick<Arran
 
 /** A card dragged to column `col`, before the card `before` (null: the column's end). A column
     past the last opens a new one, up to five. */
-export function moveCard(slots: ZoneSlots, id: string, col: number, before: string | null): ZoneSlots {
+export function moveCard(slots: ZoneSlots, id: string, col: number, before: string | null, limit = MAX_COLUMNS): ZoneSlots {
   const columns = slots.columns.map((c) => c.filter((x) => x !== id));
   const earlier = slots.earlier.filter((x) => x !== id);
-  const to = Math.max(0, Math.min(col, columns.length, MAX_COLUMNS - 1));
+  const to = Math.max(0, Math.min(col, columns.length, limit - 1));
   if (to === columns.length) columns.push([]);
   const target = columns[to]!;
   const at = before === null ? -1 : target.indexOf(before);
@@ -147,4 +147,22 @@ export function shownSlots(slots: ZoneSlots, present: ReadonlySet<string>): Zone
   const columns = slots.columns.map((c) => c.filter((id) => present.has(id)));
   while (columns.length > 0 && columns[columns.length - 1]!.length === 0) columns.pop();
   return { columns, earlier: slots.earlier.filter((id) => present.has(id)) };
+}
+
+/** Wrap the visible slots in reading order when the new width changes the column count.
+    Keep the original slots for auto size. A manual drop can adopt the wrapped columns. */
+export function wrapSlots(slots: ZoneSlots, limit: number): ZoneSlots {
+  const columns = slots.columns;
+  const count = Math.min(limit, columns.reduce((total, column) => total + column.length, 0));
+  if (count === columns.length) return slots;
+  const wrapped = Array.from({ length: count }, (): string[] => []);
+  const rows = Math.max(0, ...columns.map(column => column.length));
+  let index = 0;
+  for (let row = 0; row < rows; row++) {
+    for (const column of columns) {
+      const id = column[row];
+      if (id !== undefined) wrapped[index++ % count]!.push(id);
+    }
+  }
+  return { columns: wrapped, earlier: slots.earlier };
 }

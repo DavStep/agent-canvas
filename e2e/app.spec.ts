@@ -1708,6 +1708,53 @@ test('settings: a default model and thinking level open New session with them, a
   }
 });
 
+test('zone corner resizes at canvas zoom, reflows cards live and restores auto size', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const zone = page.locator('[data-zone-id="folder:garden-sim"]');
+    const grip = zone.getByRole('button', { name: 'Resize garden-sim zone' });
+    await expect(grip).toBeAttached();
+    const cols = zone.locator(':scope > .cards > .col');
+    const geometry = () => zone.evaluate((el: HTMLElement) => ({
+      width: el.offsetWidth, height: el.offsetHeight, scale: el.getBoundingClientRect().width / el.offsetWidth,
+    }));
+    await settled(page);
+    const original = await geometry();
+    const before = await cols.count();
+    expect(before).toBeGreaterThan(1);
+    const ids = () => zone.locator('.card[data-card-id]').evaluateAll(els => els.map(el => el.getAttribute('data-card-id')).sort());
+    const cards = await ids();
+    const box = (await grip.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - (original.width - 264) * original.scale, y, { steps: 6 });
+    await expect(cols).toHaveCount(1);
+    await page.mouse.up();
+    await expect.poll(async () => (await geometry()).width).toBeLessThan(270);
+    await expect(zone.locator(':scope > .cards > .col').first().locator('article.card')).toHaveCount(5);
+    expect((await geometry()).height).toBeGreaterThan(original.height);
+    expect(await ids()).toEqual(cards);
+    await page.reload();
+    await expect(cols).toHaveCount(1);
+    await grip.press('ArrowRight');
+    await expect(cols).toHaveCount(2);
+    const wider = await geometry();
+    await grip.press('ArrowDown');
+    await expect.poll(async () => (await geometry()).height).toBe(wider.height + 32);
+    await settled(page);
+    if (process.env.ZONE_RESIZE_SHOT) await page.screenshot({ path: process.env.ZONE_RESIZE_SHOT });
+    await grip.press('Enter');
+    await expect(cols).toHaveCount(before);
+    await expect.poll(async () => (await geometry()).width).toBe(original.width);
+    expect(await ids()).toEqual(cards);
+  } finally {
+    await closeApp(app);
+  }
+});
+
 test('profile: Snap to grid makes a dragged zone land with its corner between four dots', async () => {
   const app = await launch();
   try {
@@ -3188,6 +3235,9 @@ test('board preview: dragged and resized inside its zone, the page stays live an
     const zoneName = await page.locator(`.zone[data-zone-id="${zoneId}"]`).getAttribute('aria-label');
     await panel.getByRole('combobox', { name: 'Add to board' }).selectOption({ label: zoneName! });
     await page.getByRole('complementary', { name: 'Chat panel' }).getByRole('button', { name: 'Close chat' }).click();
+    // The open Sessions sidebar can cover the preview handle at the fitted zoom.
+    const sidebar = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
+    if (await sidebar.getAttribute('aria-expanded') === 'true') await sidebar.click();
     const tile = page.locator(`.zone[data-zone-id="${zoneId}"] .board-tile .pv-board`);
     await expect(tile).toBeVisible();
     await settled(page);

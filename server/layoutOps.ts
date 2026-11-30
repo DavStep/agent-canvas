@@ -1,5 +1,6 @@
 // Pure layout operations. Imported by the reader and by the browser page,
 // so this file must not import anything from `node:`.
+import { isZoneSize } from '../shared/zoneSize.ts';
 import { isZoneColor, isZoneIcon } from '../shared/zoneAppearance.ts';
 import type { Layout, LayoutOp, SessionView, ZoneLayout } from '../shared/types.ts';
 import { folderOf } from './activity.ts';
@@ -47,6 +48,10 @@ function replaceZone(layout: Layout, id: string, patch: Partial<ZoneLayout>): La
 
 export function applyLayoutOp(layout: Layout, op: LayoutOp): Layout {
   switch (op.type) {
+    case 'resizeZone':
+      if (op.size !== null && !isZoneSize(op.size)) return layout;
+      return replaceZone(layout, op.id, { size: op.size ?? undefined });
+
     case 'moveZone':
       if (!Number.isFinite(op.x) || !Number.isFinite(op.y)) return layout;
       return replaceZone(layout, op.id, { x: op.x, y: op.y });

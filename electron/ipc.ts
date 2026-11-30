@@ -1,3 +1,4 @@
+import { isZoneSize } from '../shared/zoneSize.ts';
 import { catalogProfiles, profileId } from '../shared/modelPolicy.ts';
 import { acpAgentList, isAcpAgentId } from '../shared/acp.ts';
 import { isAgentConnection } from '../shared/agentConnection.ts';
@@ -179,6 +180,11 @@ export const validate = {
   layoutOp(value: unknown): LayoutOp {
     const v = record(value, 'layout op');
     switch (v.type) {
+      case 'resizeZone':
+        if (isString(v.id) && (v.size === null || isZoneSize(v.size))) {
+          return { type: 'resizeZone', id: v.id, size: v.size && { width: v.size.width, minHeight: v.size.minHeight } };
+        }
+        break;
       case 'moveZone':
         if (isString(v.id) && isNumber(v.x) && isNumber(v.y)) return { type: 'moveZone', id: v.id, x: v.x, y: v.y };
         break;

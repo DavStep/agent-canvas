@@ -1,4 +1,5 @@
 // Atomic JSON files in the data folder, their validators, and a debounced, one-at-a-time saver.
+import { isZoneSize } from '../shared/zoneSize.ts';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { isZoneColor, isZoneIcon } from '../shared/zoneAppearance.ts';
@@ -64,6 +65,7 @@ function isZone(v: unknown): v is ZoneLayout {
     && (v.kind === 'folder' || v.kind === 'custom')
     && (v.folder === null || typeof v.folder === 'string')
     && isCoord(v.x) && isCoord(v.y)
+    && (v.size === undefined || isZoneSize(v.size))
     && (v.color === undefined || isZoneColor(v.color))
     && (v.icon === undefined || isZoneIcon(v.icon))
     && Number.isInteger(v.hueIndex) && (v.hueIndex as number) >= 0 && (v.hueIndex as number) <= 6

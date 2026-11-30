@@ -5,6 +5,9 @@ import { Creature } from '../creature/Creature.tsx';
 // The label is the zone's handle: drag it to move the zone, double-click it (or Enter) to rename.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type KeyboardEvent, type PointerEvent, type Ref } from 'react';
 import type { SessionView, ZoneLayout } from '../../../shared/types.ts';
+import { MIN_ZONE_HEIGHT, zoneColumns, zoneSize, type ZoneSize } from '../../../shared/zoneSize.ts';
+import { DRAG_THRESHOLD, trackDrag } from '../canvas/drag.ts';
+import { wrapSlots } from '../canvas/cardSlots.ts';
 import { columnAt, COLUMN_GAP, COLUMN_STEP, type TileBox } from '../canvas/zoneFlow.ts';
 import { useTileLive } from '../preview/boardTile.ts';
 import { flowZone } from '../board/flowItems.ts';
@@ -51,6 +54,7 @@ export interface BoardTile extends TileBox { node: ReactNode }
 
 export interface ZoneProps {
   zone: ZoneLayout;
+  onResize?(size: ZoneSize | null): void;
   measuredSize?: { w: number; h: number };
   previews?: ReactNode;
   /** The open board preview, when it belongs here; cards flow around it (zoneFlow.ts). */
@@ -143,9 +147,12 @@ const NO_BOARDS: BoardRun[] = [];
 const NO_ITEMS: readonly ZoneItem[] = [];
 
 export function Zone({
-  zone, measuredSize, previews, tile = null, boardItems = NO_ITEMS, sessions, sessionCount = sessions.length, linkedBoards = NO_BOARDS, onOpenBoard, archivedChats, projectChatId, sessionsById, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
+  zone, measuredSize, onResize, previews, tile = null, boardItems = NO_ITEMS, sessions, sessionCount = sessions.length, linkedBoards = NO_BOARDS, onOpenBoard, archivedChats, projectChatId, sessionsById, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
   dragCard = null, dropTarget = false, moving = false, lifted = false, index = 0, onRendered, search = null, slots, onTidy, waits, ref,
 }: ZoneProps) {
+  const [draftSize, setDraftSize] = useState<ZoneSize | null>(null);
+  const sizePreference = draftSize ?? zone.size;
+  const limit = sizePreference && zoneColumns(sizePreference.width);
   const [editing, setEditing] = useState(false);
   const [foldOpen, setFoldOpen] = useState(false);
   const label = useRef<HTMLElement>(null);
@@ -188,11 +195,12 @@ export function Zone({
     const height = (s: SessionView) => cardH[s.id] ?? estimateCard(s);
     const list: { id: string; cardH: number; col?: number }[] = [];
     if (slots) {
-      slots.columns.forEach((column, col) => {
+      const grid = limit === undefined ? slots : wrapSlots(slots, limit);
+      grid.columns.forEach((column, col) => {
         for (const id of column) { const s = byId.get(id); if (s && id !== pinnedId) list.push({ id, cardH: height(s), col }); }
       });
     } else {
-      for (const s of sessions) if (s.id !== pinnedId) list.push({ id: s.id, cardH: height(s) });
+      for (const s of sessions) if (s.id !== pinnedId) list.push({ id: s.id, cardH: height(s), col: limit === undefined ? undefined : list.length % limit });
     }
     for (const run of linkedBoards) {
       const id = `linked:${run.id}`;
@@ -200,7 +208,7 @@ export function Zone({
     }
     if (pinSlot) list.unshift({ id: pinSlot, cardH: cardH[pinSlot] ?? (coordinator ? estimateCard(coordinator) : 82), ...(slots ? { col: 0 } : {}) });
     return list;
-  }, [sessions, byId, slotKey, cardH, pinnedId, pinSlot, coordinator, linkedBoards]);
+  }, [sessions, byId, slotKey, limit, cardH, pinnedId, pinSlot, coordinator, linkedBoards]);
   // The "Earlier" fold: idle cards folded away at the zone's end. A search that finds one opens it.
   const folded = slots?.earlier.filter((id) => id !== pinnedId && byId.has(id)) ?? [];
   const foldShown = folded.length > 0 && (foldOpen || (search?.cards !== undefined && folded.some((id) => search.cards!.has(id))));
@@ -236,7 +244,7 @@ export function Zone({
   const held = live?.over !== undefined;
   const over = held && live.over?.zone === zone.id ? live.over : null;
   const room: TileBox | null = over
-    ? { col: columnAt(over.x, items.length), top: over.y, width: over.width, height: over.height }
+    ? { col: limit === undefined ? columnAt(over.x, items.length) : Math.round(over.x / COLUMN_STEP), top: over.y, width: over.width, height: over.height }
     : held ? null : resting;
   const roomKey = room && `${room.col} ${Math.round(room.top)} ${room.width} ${room.height}`;
   const restKey = resting && `${resting.col} ${resting.top} ${resting.width} ${resting.height}`;
@@ -247,8 +255,8 @@ export function Zone({
     tile.beside && tile.beside === pinnedId && pinSlot ? { ...tile, beside: pinSlot } : tile
   ), [boardItems, hand, zone.id, pinnedId, pinSlot]);
   const tilesKey = JSON.stringify(itemTiles);
-  const flow = useMemo(() => flowZone(items, room, itemTiles), [items, roomKey, tilesKey]);
-  const rest = useMemo(() => (held && resting ? flowZone(items, resting, itemTiles).tile : flow.tile), [items, held, restKey, flow, tilesKey]);
+  const flow = useMemo(() => flowZone(items, room, itemTiles, limit), [items, roomKey, tilesKey, limit]);
+  const rest = useMemo(() => (held && resting ? flowZone(items, resting, itemTiles, limit).tile : flow.tile), [items, held, restKey, flow, tilesKey, limit]);
   const columns = flow.columns;
   // A change of room restacks cards: they glide to their new slots before paint.
   const flowKey = JSON.stringify(columns);
@@ -286,11 +294,11 @@ export function Zone({
       className={`zone${flags}${foldShown ? ' is-earlier-open' : ''}`}
       // Positioned by the translate property, so a zone pushed down by a neighbour glides there,
       // and scale (entrance, lift) stays about the zone's own middle.
-      style={{ '--column-gap': `${COLUMN_GAP}px`, '--zone-w': measuredSize && `${measuredSize.w}px`, '--zone-h': measuredSize && `${measuredSize.h}px`,
+      style={{ minWidth: sizePreference?.width, minHeight: sizePreference?.minHeight, '--column-gap': `${COLUMN_GAP}px`, '--zone-w': measuredSize && `${measuredSize.w}px`, '--zone-h': measuredSize && `${measuredSize.h}px`,
         '--zone-hue': zoneHue(zone), '--i': index, translate: `${at?.x ?? 0}px ${at?.y ?? 0}px` } as CSSProperties}
       aria-label={zone.name}
       data-zone-id={zone.id}
-      data-live-resize={hand?.size || live?.size ? '' : undefined}
+      data-live-resize={draftSize || hand?.size || live?.size ? '' : undefined}
       onContextMenu={onMenu && !editing ? (e) => { e.preventDefault(); onMenu({ x: e.clientX, y: e.clientY }); } : undefined}
     >
       <header
@@ -431,7 +439,7 @@ export function Zone({
           </button>
           {drawFold && (
             <div className="cards zone-earlier-cards" ref={foldCards} inert={!foldShown}>
-              {Array.from({ length: Math.max(1, Math.min(folded.length, items.reduce((n, it) => Math.max(n, (it.col ?? 0) + 1), 0))) }).map((_, col, all) => (
+              {Array.from({ length: Math.max(1, Math.min(folded.length, limit ?? items.reduce((n, it) => Math.max(n, (it.col ?? 0) + 1), 0))) }).map((_, col, all) => (
                 <div className="col" key={col}>
                   {folded.filter((_, i) => i % all.length === col).map((id) => (
                     <Card
@@ -451,6 +459,44 @@ export function Zone({
             </div>
           )}
         </div>
+      )}
+      {onResize && (
+        <button type="button" className="zone-resize" aria-label={`Resize ${zone.name} zone`}
+          title="Drag or use arrow keys to resize. Double-click or press Enter to fit contents."
+          onPointerDown={e => {
+            if (e.button !== 0) return;
+            const el = e.currentTarget.closest<HTMLElement>('.zone')!;
+            const width = el.offsetWidth;
+            const height = el.offsetHeight;
+            const scale = el.getBoundingClientRect().width / width;
+            const resized = (dx: number, dy: number) => zoneSize(width + dx / scale,
+              Math.abs(dy) < DRAG_THRESHOLD ? zone.size?.minHeight ?? MIN_ZONE_HEIGHT : height + dy / scale);
+            trackDrag(e.nativeEvent, e.currentTarget, {
+              frameMoves: true,
+              onMove: (dx, dy) => setDraftSize(resized(dx, dy)),
+              onDrop: (dx, dy) => { onResize(resized(dx, dy)); setDraftSize(null); },
+              onCancel: () => setDraftSize(null),
+            });
+          }}
+          onKeyDown={e => {
+            const el = e.currentTarget.closest<HTMLElement>('.zone')!;
+            const height = zone.size?.minHeight ?? MIN_ZONE_HEIGHT;
+            let size: ZoneSize;
+            switch (e.key) {
+              case 'ArrowLeft': size = zoneSize(el.offsetWidth - COLUMN_STEP, height); break;
+              case 'ArrowRight': size = zoneSize(el.offsetWidth + COLUMN_STEP, height); break;
+              case 'ArrowUp': size = zoneSize(el.offsetWidth, el.offsetHeight - 32); break;
+              case 'ArrowDown': size = zoneSize(el.offsetWidth, el.offsetHeight + 32); break;
+              default: return;
+            }
+            e.preventDefault();
+            e.stopPropagation();
+            onResize(size);
+          }}
+          onDoubleClick={() => onResize(null)}
+          onClick={e => { if (e.detail === 0) onResize(null); }}>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeLinecap="round" aria-hidden="true"><path d="m3 9 6-6m-2 6 2-2" /></svg>
+        </button>
       )}
     </section>
   );

@@ -389,7 +389,7 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
     if (r.left >= w.left && r.right <= w.right && r.top >= w.top && r.bottom <= w.bottom) return;
     const zoneId = el.closest<HTMLElement>('.zone')?.dataset.zoneId;
     const rect = el.dataset.cardId ? cardRect(el.dataset.cardId ?? '')
-      : el.matches('.zone-label') ? rects.find((z) => z.id === zoneId) : undefined;
+      : el.matches('.zone-label, .zone-resize') ? rects.find((z) => z.id === zoneId) : undefined;
     if (rect) view.centerOn(rect);
   };
 
@@ -506,6 +506,7 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
               zone={zone}
               index={index}
               measuredSize={sizes.get(zone.id)}
+              onResize={size => { onLayoutOp({ type: 'resizeZone', id: zone.id, size }).catch((error: Error) => setBoardError(error.message)); }}
               previews={boardPreviews?.(zone)}
               tile={boardTile?.(zone) ?? null}
               boardItems={zoneItems?.(zone)}

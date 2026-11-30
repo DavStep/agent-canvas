@@ -191,6 +191,12 @@
 .zone { position: absolute; min-width: 264px; min-height: 96px; padding: 40px 16px 16px; border-radius: var(--radius-card); }
 .zone::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); }
 .zone.is-unplaced { visibility: hidden; }
+.zone-resize { position: absolute; right: 1px; bottom: 1px; width: 22px; height: 22px; display: grid; place-items: center;
+  border: 0; border-radius: 6px; color: var(--muted); background: transparent; cursor: nwse-resize; touch-action: none; }
+.zone-resize svg { opacity: 0; }
+.zone:is(:hover, :focus-within, [data-live-resize]) .zone-resize svg { opacity: 1; }
+.zone-resize:hover { color: var(--foreground); }
+.zone-resize:focus-visible { outline: 2px solid var(--ring); }
 /* Addition (Task 7): zones sit at the board origin and are placed by transform; a zone moved
    aside by a grown neighbour (or returning) glides, except while anything is being dragged. */
 .zone { left: 0; top: 0; transition: translate 160ms var(--ease-out), box-shadow 160ms var(--ease-out); }
