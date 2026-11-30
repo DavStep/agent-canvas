@@ -1,0 +1,245 @@
+// The app's own tools on an ACP agent (server/browser/offer.ts), against the stdio stub agent:
+// which sessions are offered the stdio server, how long an offer lasts, and the approval card an
+// app tool asks the owner on (askOwner).
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { AcpAgentConfig } from '../../../shared/acp.ts';
+import type { ChatItem, ChatState, ChatUpdate } from '../../../shared/chat.ts';
+import type { ProjectProfile } from '../../agent/project.ts';
+import type { OwnerAsk, SessionRef, SessionToolsOffer } from '../../browser/offer.ts';
+import { applyUpdate } from '../chatLog.ts';
+import { AcpEngine, type AcpEngineOptions } from './engine.ts';
+import { AcpRecords } from './records.ts';
+
+const STUB = fileURLToPath(new URL('../../../fixtures/acp/fake-agent.mjs', import.meta.url));
+const SERVER = 'canvas_browser';
+const ASK: OwnerAsk = { title: 'Let the browser open example.com?', detail: 'https://example.com/pricing', alwaysLabel: null };
+
+// Each test runs its own copy of the stub: engine.test.ts ends agents with `pkill -f <the stub's
+// path>`, which would end this file's agents too when the two files run side by side.
+let agent: AcpAgentConfig;
+let root: string;
+let dir: string;
+let outside: string;
+let log: string;
+const engines: AcpEngine[] = [];
+
+/** An offer that records who asked, what each asker's id was at that moment, and each release. */
+function offer() {
+  const refs: SessionRef[] = [];
+  const idsWhenAsked: (string | null)[] = [];
+  const released: number[] = [];
+  const sessionTools: SessionToolsOffer = {
+    claude: () => { throw new Error('ACP agents take a stdio server'); },
+    stdio: (ref) => {
+      const n = refs.push(ref);
+      idsWhenAsked.push(ref.id());
+      return { name: SERVER, command: '/fake/node', args: ['browser-mcp.js', `--offer=${n}`], env: { CANVAS_BROWSER_TOKEN: `token-${n}`, CANVAS_BROWSER_PORT: '4100' }, release: () => { released.push(n); } };
+    },
+  };
+  return { sessionTools, refs, idsWhenAsked, released };
+}
+/** The offer as ACP's stdio McpServer: env as a list of name and value. */
+const server = (n: number) => ({
+  name: SERVER, command: '/fake/node', args: ['browser-mcp.js', `--offer=${n}`],
+  env: [{ name: 'CANVAS_BROWSER_TOKEN', value: `token-${n}` }, { name: 'CANVAS_BROWSER_PORT', value: '4100' }],
+});
+
+async function make(over: Partial<AcpEngineOptions> = {}): Promise<AcpEngine> {
+  const engine = new AcpEngine({
+    agents: () => [agent], resolve: async (a) => a.command, env: { PATH: process.env.PATH ?? '' },
+    records: await AcpRecords.load(null), shell: '/bin/sh', idleMs: 60_000, ...over,
+  });
+  engines.push(engine);
+  return engine;
+}
+
+async function watch(e: AcpEngine, id: string): Promise<{ state: () => ChatState }> {
+  let state: ChatState | null = null;
+  const queued: ChatUpdate[] = [];
+  const s = await e.open(id, (u) => { if (state) state = applyUpdate(state, u); else queued.push(u); });
+  state = queued.reduce(applyUpdate, s);
+  return { state: () => state! };
+}
+
+const until = async (cond: () => boolean, ms = 8000) => {
+  const end = Date.now() + ms;
+  while (!cond()) {
+    if (Date.now() > end) throw new Error('timed out');
+    await new Promise((r) => setTimeout(r, 10));
+  }
+};
+
+const start = (e: AcpEngine, text: string, options?: Parameters<AcpEngine['start']>[1]) =>
+  e.start({ provider: 'acp', agent: 'fake', cwd: dir, model: null, effort: null, mode: null, text, images: [] }, options);
+const approvals = (s: ChatState) => s.items.filter((i): i is Extract<ChatItem, { kind: 'approval' }> => i.kind === 'approval');
+/** What the agent was sent for session/new and session/load, in order. */
+const sent = async () => (await fs.readFile(log, 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as { method: string; params: { mcpServers: unknown } });
+
+beforeEach(async () => {
+  root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'acp-tools-')));
+  dir = path.join(root, 'project');
+  outside = path.join(root, 'outside');
+  log = path.join(root, 'params.jsonl');
+  for (const d of [dir, outside]) await fs.mkdir(d, { recursive: true });
+  await fs.writeFile(path.join(dir, 'README.md'), '# Fake readme\n');
+  await fs.writeFile(path.join(outside, 'notes.txt'), 'made-up notes\n');
+  await fs.copyFile(STUB, path.join(root, 'tools-agent.mjs'));
+  agent = { id: 'fake', name: 'Fake Agent', command: process.execPath, args: [path.join(root, 'tools-agent.mjs')], env: { FAKE_ACP_PARAMS_LOG: log }, icon: 'agent' };
+});
+afterEach(async () => {
+  await Promise.all(engines.splice(0).map((e) => e.stop()));
+  await fs.rm(root, { recursive: true, force: true });
+});
+
+describe('ACP session tools: who is offered them, and for how long', () => {
+  it('a new work session is created with the stdio server; its id is unknown until the session exists', async () => {
+    const { sessionTools, refs, idsWhenAsked, released } = offer();
+    const e = await make({ sessionTools });
+    const id = await start(e, 'write a.txt');
+    expect((await sent())[0]).toMatchObject({ method: 'session/new', params: { cwd: dir, mcpServers: [server(1)] } });
+    expect(refs).toHaveLength(1);
+    expect(refs[0]).toMatchObject({ provider: 'acp', cwd: dir });
+    expect(idsWhenAsked).toEqual([null]);
+    expect(refs[0]!.id()).toBe(id);
+    expect(released).toEqual([]);
+    // Quit: the offer is released.
+    await e.stop();
+    expect(released).toEqual([1]);
+  });
+
+  it('a reopened session is loaded with a new offer, by its own id: the one its old process ran ended with that process', async () => {
+    const { sessionTools, refs, idsWhenAsked, released } = offer();
+    const records = await AcpRecords.load(null);
+    const first = await make({ sessionTools, records });
+    const id = await start(first, 'write a.txt');
+    const chat = await watch(first, id);
+    await until(() => chat.state().turn === 'idle');
+    await first.stop();
+    expect(released).toEqual([1]);
+
+    const again = await make({ sessionTools, records });
+    await watch(again, id);
+    const load = (await sent()).find((l) => l.method === 'session/load');
+    expect(load?.params.mcpServers).toEqual([server(2)]);
+    expect(refs[1]).toMatchObject({ provider: 'acp', cwd: dir });
+    expect(idsWhenAsked).toEqual([null, id]);
+    // Opened again while it runs: no second offer for the same run.
+    await watch(again, id);
+    expect(refs).toHaveLength(2);
+  });
+
+  it('the agent’s process ending releases the offer its server ran on', async () => {
+    const { sessionTools, released } = offer();
+    const e = await make({ sessionTools });
+    const id = await start(e, 'wait');
+    const chat = await watch(e, id);
+    await until(() => chat.state().items.some((i) => i.kind === 'assistant'));
+    const { execSync } = await import('node:child_process');
+    execSync(`pkill -f ${JSON.stringify(agent.args[0])}`);
+    await until(() => chat.state().owner === 'nobody');
+    expect(released).toEqual([1]);
+  });
+
+  it('an offer of nothing, and no offer at all, send no servers', async () => {
+    const none = await make({ sessionTools: { claude: () => null, stdio: () => null } });
+    await start(none, 'write a.txt');
+    const plain = await make();
+    await start(plain, 'write b.txt');
+    expect((await sent()).map((l) => l.params.mcpServers)).toEqual([[], []]);
+  });
+
+  it('a project orchestrator is never offered them', async () => {
+    const project = { connection: 'claude-login', prompt: 'Coordinate this project.', tools: [] } as unknown as ProjectProfile;
+    const { sessionTools, refs } = offer();
+    const e = await make({ sessionTools });
+    await start(e, 'write a.txt', { project });
+    expect((await sent())[0]?.params.mcpServers).toEqual([]);
+    expect(refs).toEqual([]);
+  });
+});
+
+describe('ACP askOwner: an app tool asks the owner on an approval card', () => {
+  it('shows the card as given, counts as waiting on the owner, and answers allow and deny through answerApproval', async () => {
+    const e = await make();
+    const id = await start(e, 'wait');
+    const chat = await watch(e, id);
+    await until(() => chat.state().items.some((i) => i.kind === 'assistant'));
+    const asked = e.askOwner(id, ASK);
+    const card = approvals(chat.state())[0]!;
+    expect(card).toMatchObject({ kind: 'approval', toolItemId: null, title: ASK.title, detail: ASK.detail, alwaysLabel: null, status: 'pending' });
+    expect(e.busy()).toEqual([{ sessionId: id, reason: 'approval' }]);
+    expect(e.views().find((v) => v.id === `acp:${id}`)).toMatchObject({ state: 'needs_you', need: 'permission' });
+    // No "Always allow" was offered for this one.
+    await expect(e.answerApproval(id, card.id, 'allowAlways')).rejects.toThrow('"Always allow" is not offered for this request');
+    await e.answerApproval(id, card.id, 'allow');
+    expect(await asked).toBe('allow');
+    expect(approvals(chat.state())[0]).toMatchObject({ status: 'allowed' });
+    expect(e.busy()).toEqual([{ sessionId: id, reason: 'turn' }]);
+
+    const again = e.askOwner(id, ASK);
+    await e.answerApproval(id, approvals(chat.state())[1]!.id, 'deny');
+    expect(await again).toBe('deny');
+    expect(approvals(chat.state())[1]).toMatchObject({ status: 'denied' });
+  });
+
+  it('"Always allow" is the asker’s to remember: it grants the session no path outside its folder', async () => {
+    const e = await make();
+    const file = path.join(outside, 'notes.txt');
+    const id = await start(e, 'wait');
+    const chat = await watch(e, id);
+    await until(() => chat.state().items.some((i) => i.kind === 'assistant'));
+    // The detail's first line is what a scope ask would remember: an owner ask must not.
+    const asked = e.askOwner(id, { title: 'Let the browser upload this file?', detail: `${file}\n\nTo example.com.`, alwaysLabel: 'this file, for this session' });
+    const card = approvals(chat.state())[0]!;
+    expect(card).toMatchObject({ alwaysLabel: 'this file, for this session' });
+    await e.answerApproval(id, card.id, 'allowAlways');
+    expect(await asked).toBe('allowAlways');
+    expect(approvals(chat.state())[0]).toMatchObject({ status: 'allowedAlways' });
+    await e.interrupt(id);
+    await until(() => chat.state().turn === 'idle');
+    // The agent now reads that very file: the owner is still asked.
+    await e.send(id, `read ${file}`, []);
+    await until(() => approvals(chat.state()).length === 2);
+    expect(approvals(chat.state())[1]).toMatchObject({ title: 'Allow Fake Agent to read a file outside the project folder?', status: 'pending' });
+    await e.answerApproval(id, approvals(chat.state())[1]!.id, 'deny');
+    await until(() => chat.state().turn === 'idle');
+  });
+
+  it('Stop denies it and the card expires; so does the turn ending', async () => {
+    const e = await make();
+    const id = await start(e, 'wait');
+    const chat = await watch(e, id);
+    await until(() => chat.state().items.some((i) => i.kind === 'assistant'));
+    const asked = e.askOwner(id, ASK);
+    await e.interrupt(id);
+    expect(await asked).toBe('deny');
+    expect(approvals(chat.state())[0]).toMatchObject({ status: 'expired' });
+    await until(() => chat.state().turn === 'idle');
+    expect(e.busy()).toEqual([]);
+
+    await e.send(id, 'write a.txt', []);
+    const again = e.askOwner(id, ASK);
+    await until(() => chat.state().turn === 'idle');
+    expect(await again).toBe('deny');
+    expect(approvals(chat.state())[1]).toMatchObject({ status: 'expired' });
+  });
+
+  it('quitting denies it; a session with no process here is denied at once, with no card', async () => {
+    const records = await AcpRecords.load(null);
+    const e = await make({ records });
+    expect(await e.askOwner('no-such-session', ASK)).toBe('deny');
+    const id = await start(e, 'wait');
+    const chat = await watch(e, id);
+    await until(() => chat.state().items.some((i) => i.kind === 'assistant'));
+    const asked = e.askOwner(id, ASK);
+    await e.stop();
+    expect(await asked).toBe('deny');
+    expect(approvals(chat.state())[0]).toMatchObject({ status: 'expired' });
+    expect(await e.askOwner(id, ASK)).toBe('deny');
+    expect(approvals(chat.state())).toHaveLength(1);
+  });
+});

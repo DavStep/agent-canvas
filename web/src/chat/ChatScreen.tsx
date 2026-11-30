@@ -23,6 +23,7 @@ import { useCallApi, useCallState } from '../voice/useCall.tsx';
 import { AGENT_PLACEHOLDER, CallLayer, MicButton } from '../voice/CallLayer.tsx';
 import { attentionOf, titleOf } from '../briefing.ts';
 import { usePreviewActivity, type ToolSelection } from '../preview/PreviewWorkspace.tsx';
+import { useBrowserPresence } from '../browser/store.ts';
 import { MediaSession } from './ChatMedia.tsx';
 import { Avatar } from '../profile/ProfilePage.tsx';
 import { resumeCommand } from '../resume.ts';
@@ -122,15 +123,21 @@ export function isPreviewShortcut(e: { key: string; metaKey: boolean; ctrlKey: b
 }
 export const NO_PREVIEW_TIP = 'No preview yet: it appears once this chat runs a command or opens a page';
 
+export const DRIVING_TIP = 'The agent is driving a browser: show it (⇧⌘P)';
+
 /** The header's preview toggle: pressed while this chat's preview is open; dimmed, and still
-    focusable with its reason, while the chat has nothing to show yet. */
-function PreviewToggle({ open, available, onToggle }: { open: boolean; available: boolean; onToggle(open: boolean): void }) {
+    focusable with its reason, while the chat has nothing to show yet. While the agent drives its
+    browser behind a closed preview, a dot on it says so (web/src/browser). */
+function PreviewToggle({ open, available, driving, onToggle }: { open: boolean; available: boolean; driving: boolean; onToggle(open: boolean): void }) {
   const off = !open && !available;
+  const live = driving && !open;
   return (
     <button type="button" className="cs-icon cs-preview-toggle" aria-label="Preview" aria-pressed={open} aria-disabled={off || undefined}
-      aria-keyshortcuts="Shift+Meta+P" title={off ? NO_PREVIEW_TIP : `${open ? 'Hide' : 'Show'} preview (⇧⌘P)`}
+      aria-description={live ? 'The agent is driving a browser' : undefined} data-driving={live || undefined}
+      aria-keyshortcuts="Shift+Meta+P" title={off ? NO_PREVIEW_TIP : live ? DRIVING_TIP : `${open ? 'Hide' : 'Show'} preview (⇧⌘P)`}
       onClick={() => { if (!off) onToggle(!open); }}>
       <PreviewIcon />
+      {live && <i className="cs-toggle-live" aria-hidden="true" />}
     </button>
   );
 }
@@ -264,8 +271,10 @@ export function ChatScreen({
   const otherPreview = !!preview?.pinned && preview.pinned !== sessionId;
   // Collapsed until the owner opens it with the header's toggle (or ⇧⌘P).
   const dockOpen = !agent && !otherPreview && (preview?.pinned === sessionId || preview?.chosen === true);
-  // Something to show: a page, a capture, or work in this turn.
-  const hasPreview = active || !!localUrl || !!state?.browserCapture || calls.length > 0;
+  const browserPresence = useBrowserPresence(sessionId);
+  const agentBrowser = browserPresence !== 'none';
+  // Something to show: a page, a capture, the agent's own browser, or work in this turn.
+  const hasPreview = active || !!localUrl || !!state?.browserCapture || calls.length > 0 || agentBrowser;
   const toggle = !full && !agent && preview ? preview.onToggle : null;
   const latestToggle = useRef({ toggle, dockOpen, hasPreview });
   latestToggle.current = { toggle, dockOpen, hasPreview };
@@ -336,7 +345,7 @@ export function ChatScreen({
               {session && <HeaderActions session={session} menu />}
             </>
           ) : undefined}
-          tools={toggle && <PreviewToggle open={dockOpen} available={hasPreview} onToggle={toggle} />}
+          tools={toggle && <PreviewToggle open={dockOpen} available={hasPreview} driving={browserPresence === 'driving'} onToggle={toggle} />}
           onNew={agent ? { label: 'New thread', run: agent.onNewConversation, testId: 'agent-new' } : undefined}
           expand={agent ? widen : { label: 'Full screen', run: () => onMode('full') }}
           onMinimise={agent ? onBack : undefined}

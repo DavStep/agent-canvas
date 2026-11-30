@@ -24,6 +24,10 @@ Not enforced, and said so in the interface (`safetyTruth`):
 
 Strict fails closed. If `sandbox-exec` is missing, refuses the profile or cannot start, the command is not run and the chat says why (`SandboxUnavailable`). Claude Code and Codex stop the command themselves when their sandbox cannot be applied.
 
+### The session's browser
+
+The browser tools (docs/browser.md) follow the same level. Strict: the browser opens localhost, and the owner is asked for every other site, for a script run in the page by a Codex or ACP session, and before a dev or packaged build of Agent canvas is launched. Auto: sites the session's task names open, the owner is asked about the rest (once per site when they say "always"), and a script is asked about once per origin. Turbo: no questions. A session with no saved level counts as Auto. At every level the browser has an empty profile, a page can never cause a question, and what a page says is returned as marked, untrusted content. The gate is `server/browser/gate.ts`.
+
 ## Levels and the old modes
 
 New session and the chat composer use one Permissions dropdown. Strict adds the provider’s sandbox to a compatible mode, including Plan or Read only when already selected. Selecting an ordinary provider preset exits Strict. Full access explicitly enables Turbo and gets its one-time confirmation. An inherited Codex full-access configuration also displays Full access. ACP agents can additionally offer their own workflow modes under Agent mode.

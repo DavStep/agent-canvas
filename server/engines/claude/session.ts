@@ -22,6 +22,8 @@ export interface Ask {
   title: string | null;
   reason: string | null;
   blockedPath: string | null;
+  /** Set for an ask of the app's own (askOwner), which no canUseTool call stands behind: what its card says. */
+  owner?: import('../../browser/offer.ts').OwnerAsk;
 }
 
 export interface SessionHooks {
@@ -189,6 +191,27 @@ export class ClaudeSession {
     this.waiting.delete(id);
     w.resolve(result);
     return true;
+  }
+
+  /** An ask of the app's own (ChatEngine.askOwner): it waits with the canUseTool calls, shows
+      through the same hook and is answered the same way; a process that ends denies it. */
+  askOwner(owner: NonNullable<Ask['owner']>): Promise<PermissionResult> {
+    if (this.over || this.closing) return Promise.resolve({ behavior: 'deny', message: CLOSED_MESSAGE });
+    const ask: Ask = {
+      id: this.opts.nextId('approval'), kind: 'approval', toolName: '', input: {}, toolUseID: '', suggestions: [],
+      title: owner.title, reason: null, blockedPath: null, owner,
+    };
+    return new Promise((resolve) => {
+      this.waiting.set(ask.id, { ask, resolve });
+      this.hooks.ask(ask);
+    });
+  }
+
+  /** The owner pressed Stop: the app's own asks have no signal of the SDK's to end them, so they are denied here. */
+  denyOwnerAsks(): void {
+    for (const [id, w] of [...this.waiting]) {
+      if (w.ask.owner && this.answer(id, { behavior: 'deny', message: CLOSED_MESSAGE })) this.hooks.askGone(id);
+    }
   }
 
   /** Chat use: the idle countdown starts again. */

@@ -17,13 +17,14 @@ import { findTranscript, readWindow } from '../../adapter/transcript.ts';
 import { applyEngineUpdate } from '../chatLog.ts';
 import type { ProjectProfile } from '../../agent/project.ts';
 import type { BusySession, Engine, StartOptions, TaskUpdate } from '../engine.ts';
+import type { OwnerAsk, SessionToolsOffer } from '../../browser/offer.ts';
 import { foreignSessionFile, OPENED_ELSEWHERE } from '../ownership.ts';
 import { levelForMode, levelOfMode, modeFor, type SafetyLevel } from '../../../shared/safety.ts';
 import type { SessionInterruption } from '../../../shared/types.ts';
 import { claudeHistory } from './history.ts';
 import { claudeUpdates, classifyClaudeTool, freshStream, mcpArguments, mcpToolName, type ClaudeSignal, type StreamState } from './map.ts';
 import {
-  realSdk, type AccountInfo, type EffortLevel, type Options, type PermissionMode, type PermissionResult, type PermissionUpdate, type PermissionUpdateDestination,
+  realMcp, realSdk, type McpLike, type AccountInfo, type EffortLevel, type Options, type PermissionMode, type PermissionResult, type PermissionUpdate, type PermissionUpdateDestination,
   type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage, type SdkLike, type UsageResponse,
 } from './sdk.ts';
 import { ClaudeSession, type Ask } from './session.ts';
@@ -165,6 +166,12 @@ export interface ClaudeEngineOptions {
   agentFolder?: (cwd: string) => boolean;
   /** The owner's communication rules in force now, or null: read each time a process starts. */
   rules?: () => string | null;
+  /** The app's own tools for a work session (the browser desk, server/browser/offer.ts): an
+      in-process MCP server and the tool ids that run without Claude Code asking. Asked each time
+      a process starts for a chat; never for the app's own coordinators or an account query. */
+  sessionTools?: SessionToolsOffer;
+  /** Builds the in-process MCP server of sessionTools (the SDK's by default; tests inject a fake). */
+  mcp?: McpLike;
 }
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -288,6 +295,8 @@ export class ClaudeEngine implements Engine {
   private readonly safetyOf: (sessionId: string) => SafetyLevel | null | undefined;
   private readonly agentFolder: (cwd: string) => boolean;
   private readonly rules: () => string | null;
+  private readonly sessionTools?: SessionToolsOffer;
+  private readonly mcp: McpLike;
   private readonly chats = new Map<string, Chat>();
   /** Every Claude Code process this engine started, until it has exited: running chats, starts
       still waiting for their init, processes replaced (Bypass restart) or let go (lost), and
@@ -323,6 +332,8 @@ export class ClaudeEngine implements Engine {
     this.safetyOf = opts.safetyOf ?? (() => null);
     this.agentFolder = opts.agentFolder ?? (() => false);
     this.rules = opts.rules ?? (() => null);
+    this.sessionTools = opts.sessionTools;
+    this.mcp = opts.mcp ?? realMcp;
   }
 
   /** Why Claude cards cannot work right now (signed out), or null. */
@@ -415,6 +426,7 @@ export class ClaudeEngine implements Engine {
   async interrupt(sessionId: string): Promise<void> {
     const chat = this.chat(sessionId);
     chat.session?.touch();
+    chat.session?.denyOwnerAsks();
     if (chat.session?.live && chat.session.turn) await chat.session.interrupt();
   }
 
@@ -422,7 +434,7 @@ export class ClaudeEngine implements Engine {
     const chat = this.chat(sessionId);
     const ask = chat.session?.ask(approvalId);
     if (!ask || ask.kind !== 'approval') throw new Error('This approval is no longer waiting');
-    if (answer === 'allowAlways' && ask.suggestions.length === 0) throw new Error('"Always allow" is not offered for this request');
+    if (answer === 'allowAlways' && (ask.owner ? ask.owner.alwaysLabel === null : ask.suggestions.length === 0)) throw new Error('"Always allow" is not offered for this request');
     const result: PermissionResult = answer === 'deny' ? { behavior: 'deny', message: DENIED }
       : answer === 'allowAlways' ? { behavior: 'allow', updatedInput: ask.input, updatedPermissions: ask.suggestions }
         : { behavior: 'allow', updatedInput: ask.input };
@@ -430,6 +442,17 @@ export class ClaudeEngine implements Engine {
     chat.session!.touch();
     this.patch(chat, approvalId, { status: answer === 'allow' ? 'allowed' : answer === 'allowAlways' ? 'allowedAlways' : 'denied' });
     this.patch(chat, ask.toolUseID, { status: answer === 'deny' ? 'denied' : 'running' }, 'waiting');
+  }
+
+  /** An approval card for something one of the app's own tools gates (ChatEngine.askOwner). It
+      waits in the session with Claude Code's own asks and is answered through answerApproval;
+      Stop, the process ending and quitting deny it. "Always allow" is the asker's to remember. */
+  async askOwner(sessionId: string, ask: OwnerAsk): Promise<ApprovalAnswer> {
+    const session = this.chats.get(sessionId)?.session;
+    if (!session?.live || this.stopping) return 'deny';
+    const result = await session.askOwner(ask);
+    // answerApproval names the rules to keep (none here) only for "Always allow".
+    return result.behavior !== 'allow' ? 'deny' : result.updatedPermissions ? 'allowAlways' : 'allow';
   }
 
   async answerQuestion(sessionId: string, questionId: string, answers: Record<string, string>): Promise<void> {
@@ -729,7 +752,7 @@ export class ClaudeEngine implements Engine {
     const session: ClaudeSession = this.spawn({
       cwd: s.cwd, resume: s.resume, model: s.model, effort: isEffort(s.effort ?? null) ? s.effort as EffortLevel : null, mode: isMode(s.mode) ? s.mode : FALLBACK_MODE,
       strict: chat.state.safety === 'strict',
-      env: { ...env }, idleMs: this.idleMs, extras: { ...this.extras(s.cwd, chat.project), ...(s.title ? { title: s.title } : {}) }, rules: this.rules(), nextId: (kind) => this.nextId(kind),
+      env: { ...env }, idleMs: this.idleMs, extras: { ...this.withSessionTools(chat, s.cwd, this.extras(s.cwd, chat.project)), ...(s.title ? { title: s.title } : {}) }, rules: this.rules(), nextId: (kind) => this.nextId(kind),
     }, {
       message: (m) => {
         if (chat.session !== session) return;
@@ -754,6 +777,20 @@ export class ClaudeEngine implements Engine {
       },
     });
     return session;
+  }
+
+  /** A work session's query options with the app's own tools (sessionTools): their in-process MCP
+      server beside any the extras bring, and their allowed tool ids after the extras' own. The
+      app's coordinators (the canvas agent, a project orchestrator) get none. */
+  private withSessionTools(chat: Chat, cwd: string, extras: Partial<Options> | null): Partial<Options> | null {
+    if (!this.sessionTools || this.coordinator(cwd, chat.project)) return extras;
+    const offered = this.sessionTools.claude({ provider: 'claude', id: () => (chat.id !== '' ? chat.id : null), cwd });
+    if (!offered) return extras;
+    return {
+      ...extras,
+      mcpServers: { ...extras?.mcpServers, [offered.name]: this.mcp.server(offered.name, offered.tools) },
+      allowedTools: [...(extras?.allowedTools ?? []), ...offered.allowed],
+    };
   }
 
   private async loadModels(session: ClaudeSession): Promise<void> {
@@ -858,6 +895,13 @@ export class ClaudeEngine implements Engine {
   }
 
   private showAsk(chat: Chat, a: Ask): void {
+    if (a.owner) {
+      // An ask of the app's own (askOwner): the card says what the asker gave, about no tool call.
+      this.apply(chat, { op: 'upsert', item: {
+        kind: 'approval', id: a.id, at: this.now(), toolItemId: null, title: a.owner.title, detail: a.owner.detail, alwaysLabel: a.owner.alwaysLabel, status: 'pending',
+      } });
+      return;
+    }
     if (a.kind === 'question') {
       const raw = Array.isArray(a.input.questions) ? (a.input.questions as Record<string, unknown>[]) : [];
       const questions: Question[] = raw.map((q) => {

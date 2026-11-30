@@ -18,6 +18,9 @@ import { BOARD_MAX, BOARD_MIN, type BoardPreview } from './boardPreviews.ts';
 import { tileLive } from './boardTile.ts';
 import type { ZoneLayout } from '../../../shared/types.ts';
 import { pageOf, sessionPages } from './sessionPages.ts';
+import { browserShown } from '../../../shared/browser.ts';
+import { driverName } from '../browser/AgentBrowser.tsx';
+import { browserViewOf } from '../browser/store.ts';
 
 const EMPTY: ChatItem[] = [];
 type Place = 'left' | 'canvas' | 'right';
@@ -149,8 +152,10 @@ export function PreviewWorkspace({ session, title, workspace, area, fullSlot, bo
   };
   const addToZone = (zone: string, at?: ZonePlace) => {
     const page = pageOf(sessionPages, session);
-    const automatic = localUrl && !fullSlot ? 'browser' : state?.browserCapture ? 'capture' : 'live';
-    const tab = boardPin?.tab ?? choice ?? automatic;
+    const automatic = browserShown(browserViewOf(session)) ? 'agent' : localUrl && !fullSlot ? 'browser' : state?.browserCapture ? 'capture' : 'live';
+    // The agent's browser is never saved on the board: Live work stands in for it there.
+    const shownTab = boardPin?.tab ?? choice ?? automatic;
+    const tab = shownTab === 'agent' ? 'live' : shownTab;
     // Another zone: its first slot, as a preview has always arrived.
     const slot = at ?? (boardPin?.zone === zone ? { left: boardPin.left, col: boardPin.col, top: boardPin.top } : { col: 0, top: 0 });
     onAddToBoard({ session, title, zone, tab, width: boardPin?.width ?? size.width, height: boardPin?.height ?? size.height,
@@ -332,7 +337,8 @@ export function PreviewWorkspace({ session, title, workspace, area, fullSlot, bo
 
   const pane = (
     <MediaSession.Provider value={session}>
-        <PreviewPane onTypedAddress={boardPin ? onBoardAddress : undefined} handle={handle} expanded={expanded} onCollapse={() => setExpanded(false)} onExpand={() => setExpanded(true)} sessionId={session} choice={boardPin ? boardPin.tab : choice} onChoose={tab => { setChoice(tab); pageOf(sessionPages, session).tab = tab; if (boardPin) onBoardTab(tab); }}
+        <PreviewPane onTypedAddress={boardPin ? onBoardAddress : undefined} handle={handle} expanded={expanded} onCollapse={() => setExpanded(false)} onExpand={() => setExpanded(true)} sessionId={session} choice={boardPin && choice !== 'agent' ? boardPin.tab : choice} agentName={driverName(state?.provider, state?.acp?.name)}
+          onChoose={tab => { setChoice(tab); pageOf(sessionPages, session).tab = tab === 'agent' ? undefined : tab; if (boardPin && tab !== 'agent') onBoardTab(tab); }}
           boardPicker={!wide && zones.length > 0 && <select className="pv-board-picker" aria-label="Add to board" value=""
             onChange={e => addToZone(e.target.value)}>
             <option value="" disabled>{boardPin ? 'Move to board…' : 'Add to board…'}</option>
