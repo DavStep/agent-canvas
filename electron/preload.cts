@@ -5,6 +5,7 @@ import ipc = require('./ipc.ts');
 import voiceIpc = require('./voice/voiceIpc.ts');
 import aguiChannels = require('../shared/agui/channels.ts');
 import artifactsShared = require('../shared/artifacts.ts');
+import browserShared = require('../shared/browser.ts');
 import type { CanvasBridge, CanvasFiles, PreviewState, PreviewZoom } from '../shared/bridge.ts';
 import type { ChatUpdate } from '../shared/chat.ts';
 import type { Snapshot } from '../shared/types.ts';
@@ -192,3 +193,23 @@ const artifacts: import('../shared/artifacts.ts').ArtifactsBridge = {
   reveal: (sessionId, media) => ipcRenderer.invoke(AR.reveal, sessionId, media),
 };
 contextBridge.exposeInMainWorld('canvasArtifacts', artifacts);
+
+// A session's browser while an agent drives it (shared/browser.ts, electron/browser.ts): its small
+// view, frames for the one session watched, and the owner's Stop.
+const BR = browserShared.BROWSER_CHANNELS;
+const browser: import('../shared/browser.ts').BrowserBridge = {
+  onViews(cb) {
+    let pushed = false;
+    const off = listen<Record<string, import('../shared/browser.ts').BrowserView>>(BR.views, (v) => { pushed = true; cb(v); });
+    void ipcRenderer.invoke(BR.views).then((v) => { if (v && !pushed) cb(v); }, () => {});
+    return off;
+  },
+  watch(sessionId, cb) {
+    const off = listen<import('../shared/browser.ts').BrowserFrame>(BR.frame, (f) => { if (f.sessionId === sessionId) cb(f); });
+    ipcRenderer.send(BR.watch, sessionId);
+    return () => { off(); ipcRenderer.send(BR.unwatch, sessionId); };
+  },
+  stop: (sessionId) => ipcRenderer.invoke(BR.stop, sessionId),
+  allow: (sessionId) => ipcRenderer.invoke(BR.allow, sessionId),
+};
+contextBridge.exposeInMainWorld('canvasBrowser', browser);

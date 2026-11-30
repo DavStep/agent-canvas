@@ -22,7 +22,9 @@ const common: BuildOptions = {
   target: 'node24',
   sourcemap: true,
   logLevel: 'warning',
-  external: ['electron', '@anthropic-ai/claude-agent-sdk'],
+  // playwright-core (the browser agent, server/browser) loads its own files at run time: it ships
+  // as a module beside the app's others and is loaded on first use.
+  external: ['electron', '@anthropic-ai/claude-agent-sdk', 'playwright-core'],
 };
 
 await Promise.all([

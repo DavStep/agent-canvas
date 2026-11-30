@@ -83,6 +83,7 @@ import { lookCount, needsCount } from '../shared/attention.ts';
 import { createAguiMain } from './agui.ts';
 import { UI_TOOLS } from '../server/agui/uiTools.ts';
 import { createArtifactsMain } from './artifacts.ts';
+import { createBrowserMain } from './browser.ts';
 import { artifactsRoot } from '../server/artifacts/store.ts';
 import { createKnowledgeMain, type KnowledgeMain } from './knowledge.ts';
 import { withKnowledge } from '../server/knowledge/hook.ts';
@@ -528,6 +529,32 @@ const artifacts = createArtifactsMain({
   fetchFile: (url, init) => net.fetch(url, init),
 });
 
+/** The browser agent (electron/browser.ts, docs/browser.md): the sessions' browser tools, their
+    live view, and the separate app instance for "verify in the installed app". Chromium is
+    downloaded on first use into ~/Library/Application Support/Agent canvas/browser (the demo's
+    own throwaway folder, which downloads nothing unless a test names a folder). What it asks of
+    the chats is bound once they exist (registerIpc). */
+let browserAsk: (cardId: string, ask: import('../server/browser/offer.ts').OwnerAsk) => Promise<import('../shared/chat.ts').ApprovalAnswer> = async () => 'deny';
+let browserSafety: (cardId: string) => SafetyLevel | null = () => null;
+let browserTask: (cardId: string) => string = () => '';
+const browser = createBrowserMain({
+  window: () => win,
+  trusted: (e) => trusted(e),
+  dir: process.env.AGENT_CANVAS_BROWSER_DIR || (demo !== null ? path.join(app.getPath('userData'), 'browser') : path.join(app.getPath('appData'), 'Agent canvas', 'browser')),
+  canDownload: demo === null || process.env.AGENT_CANVAS_BROWSER_DIR !== undefined,
+  artifactsDir: (cardId) => artifacts.store.dirOf(cardId),
+  // Read again at once, so a screenshot or a recording shows on the card and in the Walkthrough.
+  artifactsChanged: (cardId) => {
+    const s = readSnapshot?.().sessions.find((x) => x.id === cardId);
+    void artifacts.store.get(cardId, s ? { cwd: s.cwd || null, name: s.name, startedAt: s.startedAt } : {}).catch(() => {});
+  },
+  safety: (cardId) => browserSafety(cardId),
+  taskText: (cardId) => browserTask(cardId),
+  sessionName: (cardId) => readSnapshot?.().sessions.find((x) => x.id === cardId)?.name || null,
+  ask: (cardId, ask) => browserAsk(cardId, ask),
+});
+process.on('exit', () => { void browser.stop(); });
+
 /** The local neural voices (electron/voice/neural/): downloaded on first use into
     ~/Library/Application Support/Agent canvas/voices (the demo's own throwaway folder in a demo
     run, which downloads nothing), spoken by a helper process (neuralWorker.js beside main.js). */
@@ -592,6 +619,17 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   /** The app's own coordinators (the canvas agent, a project orchestrator) have no safety level. */
   const isCoordinator = (cardId: string) => agentIds.has(cardId) || !!sessions.role(cardId) || source.snapshot().agent?.id === cardId;
   savedSafety = cardId => (isCoordinator(cardId) ? undefined : sessions.settings(cardId).safety ?? null);
+  // The browser desk reads a session's level as its chat shows it, asks the owner on an approval
+  // card in that chat, and takes the sites a task names from the prompts the owner sent.
+  browserSafety = cardId => chats.state(cardId)?.safety ?? savedSafety(cardId) ?? null;
+  browserTask = cardId => [
+    cardOf(source.snapshot(), cardId)?.lastPrompt ?? '',
+    ...(chats.state(cardId)?.items ?? []).flatMap(i => (i.kind === 'user' ? [i.text] : [])),
+  ].join('\n');
+  browserAsk = async (cardId, ask) => {
+    const { engine, engineId } = chats.route(cardId);
+    return engine.askOwner ? engine.askOwner(engineId, ask) : 'deny';
+  };
   /** The preset the owner's own Codex config stands for: part of Auto, whatever it is. */
   const ownMode = async (provider: SessionProvider): Promise<string | null> =>
     provider === 'codex' ? (all.codex as { ownMode?: string | null }).ownMode ?? (await all.codex.options()).mode : null;
@@ -1157,6 +1195,7 @@ async function createAcpEngine(env: Record<string, string>, recordsFile: string 
     records: await AcpRecords.load(recordsFile),
     onChange: () => running?.engineChanged?.(),
     safetyOf: id => savedSafety(acpCardId(id)),
+    sessionTools: browser.offer,
     keepImages: (images) => attachmentStore.keepImages(images),
     // Per-turn tokens, when the agent reports them, go into Settings' usage analytics.
     onTurnUsage: (u) => {
@@ -1226,6 +1265,7 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
       projectFor: id => projectFor(id),
       agentKey: { cwd: agentDirectory(agentCwd, 'claude-api'), read: () => readAgentKey('claude') },
       extras: agentExtras({ cwd: agentCwd, api: canvasApi, voiceGate: (tool, args) => voice.voiceGate(tool, args), toolRan: (name, args, r) => agui.hub.toolRan(name, args, !r.isError, r.text) }),
+      sessionTools: browser.offer,
       rules: communicationRules,
     }),
     codex: new CodexEngine({
@@ -1234,6 +1274,7 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
       onAccountChanged: () => { accountsChanged(); void running?.refreshCodexLimit?.(); },
       elsewhere: (id) => running?.owner(CODEX_PREFIX + id) === 'elsewhere',
       safetyOf: id => savedSafety(CODEX_PREFIX + id),
+      sessionTools: browser.offer,
       rules: communicationRules,
     }),
   };
@@ -1339,6 +1380,11 @@ async function start(): Promise<void> {
   agui.register();
   artifacts.attach(chats);
   artifacts.register();
+  browser.register();
+  // Test-only: the demo sessions named get the browser tools' MCP server (e2e/browser.spec.ts).
+  if (demo !== null && process.env.AGENT_CANVAS_DEMO_BROWSER) {
+    await browser.offerDemo(process.env.AGENT_CANVAS_DEMO_BROWSER.split(',').map(s => s.trim()).filter(Boolean), path.join(app.getPath('userData'), 'browser-mcp.json'));
+  }
   protocol.handle('canvas-media', request => new URL(request.url).host === 'artifact'
     ? artifacts.serve(request)
     : new URL(request.url).host === 'board' && boardImages !== null
@@ -1416,8 +1462,8 @@ async function start(): Promise<void> {
   preview = createPreview(win);
   appUpdate.start();
   // A reloaded or crashed page has no chats open any more, and no pane for the preview to cover.
-  win.webContents.on('did-navigate', () => { chats.closeAll(); preview?.show(null); });
-  win.webContents.on('render-process-gone', () => { chats.closeAll(); preview?.show(null); });
+  win.webContents.on('did-navigate', () => { chats.closeAll(); preview?.show(null); browser.unwatchAll(); });
+  win.webContents.on('render-process-gone', () => { chats.closeAll(); preview?.show(null); browser.unwatchAll(); });
   // Signed out on day one: after `claude` then /login in a terminal, the chats come back without
   // a restart. Demo engines are never signed out.
   if (demo === null) {
@@ -1493,7 +1539,7 @@ const quitFlow = new QuitFlow({
   stop: async () => {
     await scheduler?.stop();
     await schedules?.clock.stop();
-    await Promise.allSettled([running?.stop(), threadScanner?.stop() ?? threads?.flush(), ...Object.values(engines ?? {}).map((e) => e.stop())]);
+    await Promise.allSettled([running?.stop(), threadScanner?.stop() ?? threads?.flush(), browser.stop(), ...Object.values(engines ?? {}).map((e) => e.stop())]);
   },
   // A second app.quit() never finishes when the quit began with a signal, so the exit is direct.
   exit: () => {
