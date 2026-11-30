@@ -119,6 +119,11 @@ export class ClaudeSession {
   /** A turn is running (or queued) from a send until a result with nothing queued after it. */
   turn = false;
   readonly allowsBypass: boolean;
+  /** A mode was set on this process after it started: what it reported at start is out of date. */
+  modeSet = false;
+  /** The owner picked Bypass and this process cannot enter it (it was not started for it): it is
+      kept in Ask and the app allows what it asks, until the next message starts one that can. */
+  appAllows = false;
   private readonly prompts = new PromptQueue();
   private readonly q: QueryLike;
   private readonly waiting = new Map<string, { ask: Ask; resolve: (r: PermissionResult) => void }>();
@@ -227,8 +232,9 @@ export class ClaudeSession {
     return this.q.setModel(model);
   }
 
-  setPermissionMode(mode: PermissionMode): Promise<void> {
-    return this.q.setPermissionMode(mode);
+  async setPermissionMode(mode: PermissionMode): Promise<void> {
+    await this.q.setPermissionMode(mode);
+    this.modeSet = true;
   }
 
   supportedModels(): Promise<ModelInfo[]> {

@@ -68,6 +68,11 @@ export interface ChatState {
   /** The mode the provider's own configuration starts in, where that matters to the level (Codex:
       the owner's config.toml), so the page can say what Auto really is. */
   ownMode?: string | null;
+  /** A permissions pick the turn that is running cannot take up itself (Codex sets them per turn;
+      Claude Code enters Bypass only in a process started for it): the provider starts it with the
+      next turn. `allowing`: until then Agent canvas allows what the turn asks for, as the pick
+      says. Absent or null: the provider runs under the mode shown. */
+  modeNext?: { allowing: boolean } | null;
   banner: string | null;          // e.g. signed out, read-only reason
 }
 export type ChatUpdate =

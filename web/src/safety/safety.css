@@ -12,3 +12,7 @@
 .sf-turbo .ns-head { gap: 8px; }
 .sf-turbo-lead { margin-top: 12px; color: var(--nav-ink); font-size: 13px; line-height: 18px; }
 .sf-turbo .ns-foot { justify-content: flex-end; }
+
+/* A permissions pick the running turn cannot take up: the menu says when it starts. */
+.picker-note { color: var(--muted); font-weight: 400; }
+.picker-note::before { content: "·"; margin-right: 4px; }

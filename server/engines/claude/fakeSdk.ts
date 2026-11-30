@@ -41,7 +41,8 @@ export class FakeSdk implements SdkLike {
   slowClose = false;
   /** When set, close() ends a query's messages only when the test calls finishClose(). */
   holdClose = false;
-  /** When set, setPermissionMode('bypassPermissions') fails, as on a process not started for it. */
+  /** When set, setPermissionMode('bypassPermissions') fails, as on a process not started for it.
+      That is what the real Claude Code does (checked on 2.1.330); set it in tests of a live change. */
   refuseBypass = false;
   /** The mode a process reports at init when none is passed: Claude Code's own default. */
   defaultMode: NonNullable<Options['permissionMode']> = 'auto';

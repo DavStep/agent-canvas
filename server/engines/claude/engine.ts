@@ -493,21 +493,51 @@ export class ClaudeEngine implements Engine {
     const chat = this.chat(sessionId);
     if (!isMode(mode)) throw new Error(`Unknown Claude permission mode: ${mode}`);
     const session = chat.session?.live ? chat.session : null;
+    // Bypass picked while a turn runs in a process that cannot enter it (ClaudeSession.appAllows).
+    let waits = false;
     if (session) {
       try {
         await session.setPermissionMode(mode);
       } catch (err) {
-        // Bypass needs a process started for it; others failing is a real error.
+        // Bypass needs a process started for it (Claude Code refuses the switch otherwise: "the
+        // session was not launched with --dangerously-skip-permissions"); others failing is a
+        // real error, and the menu stays where it was.
         if (mode !== 'bypassPermissions' || session.allowsBypass) throw err;
-        chat.restart = true;
+        chat.restart = true; // the next message starts a process that has Bypass
+        waits = !!session.turn || session.asks.length > 0;
+        // Until then every call that needs a yes comes to the app, which gives it (allowsMeanwhile):
+        // Ask mode routes them all here, where Auto's classifier or Plan would refuse some itself.
+        session.appAllows = true;
+        await session.setPermissionMode('default').catch(() => {});
       }
+      if (mode !== 'bypassPermissions') session.appAllows = false;
       session.touch();
     }
     // The level follows a mode that does not fit it (Bypass is Turbo; Auto leaves Strict).
     const level = chat.state.safety;
     const next = level === undefined ? undefined : levelForMode('claude', source === 'permissions' ? 'auto' : level, mode);
-    this.apply(chat, { op: 'meta', patch: { mode, ...(next !== undefined && next !== level ? { safety: next } : {}) } });
+    const was = chat.state.modeNext;
+    this.apply(chat, { op: 'meta', patch: {
+      mode, ...(next !== undefined && next !== level ? { safety: next } : {}),
+      ...(waits ? { modeNext: { allowing: true } } : was ? { modeNext: null } : {}),
+    } });
+    if (waits && !was) {
+      this.notice(chat, 'info', 'Full access: Claude Code can only enter Bypass in a process started for it, so it starts with your next message. Until this turn ends, Agent canvas allows what Claude asks for. A prompt that is already waiting is still yours to answer.');
+    }
     if (next !== level) this.sandboxChanged(chat, level, next);
+  }
+
+  /** Whether an ask of Claude Code's is allowed for the owner without a prompt: only while the
+      owner's Bypass pick waits for the process that can carry it (setMode). Questions and the
+      app's own asks are still shown. */
+  private allowsMeanwhile(chat: Chat, session: ClaudeSession, ask: Ask): boolean {
+    return session.appAllows && ask.kind === 'approval' && !ask.owner && chat.state.mode === 'bypassPermissions';
+  }
+
+  /** The turn Bypass waited on is over, or its process is gone: the next message starts a
+      process that has it. */
+  private bypassNoLongerWaits(chat: Chat): void {
+    if (chat.state.modeNext) this.apply(chat, { op: 'meta', patch: { modeNext: null } });
   }
 
   /** Moves the chat to a level, and to a mode that fits it. The sandbox is a start-up option of
@@ -762,11 +792,19 @@ export class ClaudeEngine implements Engine {
           void this.loadModels(session);
         }
         if (chat.id === '') return; // nothing to show before the session has an id
-        if (session.turn && chat.state.turn === 'idle') this.apply(chat, { op: 'meta', patch: { turn: 'running' } });
+        if (session.turn && chat.state.turn === 'idle') {
+          // A turn in a process the app allows for (Bypass waits for the next one): the menu says so.
+          this.apply(chat, { op: 'meta', patch: { turn: 'running', ...(session.appAllows && chat.state.mode === 'bypassPermissions' ? { modeNext: { allowing: true } } : {}) } });
+        }
         this.onMessage(chat, m);
       },
       ask: (a) => {
-        if (chat.session === session) this.showAsk(chat, a);
+        if (chat.session !== session) return;
+        if (this.allowsMeanwhile(chat, session, a)) {
+          session.answer(a.id, { behavior: 'allow', updatedInput: a.input });
+          return;
+        }
+        this.showAsk(chat, a);
       },
       askGone: (id) => {
         if (chat.session === session) this.patch(chat, id, { status: 'expired' }, 'pending');
@@ -821,7 +859,9 @@ export class ClaudeEngine implements Engine {
         chat.plugins = signal.plugins;
         // The mode the process really started in, which Claude Code may lower (Auto where the
         // account cannot have it): the picker shows it, and the chat says so.
-        if (isMode(signal.mode) && signal.mode !== chat.state.mode) {
+        // A mode picked since the process started (its start-up report can arrive after the
+        // pick) is the newer fact: the picker keeps it.
+        if (isMode(signal.mode) && signal.mode !== chat.state.mode && !chat.session?.modeSet) {
           if (isMode(chat.state.mode)) this.notice(chat, 'warn', `Claude Code started in ${modeLabel(signal.mode)}, not ${modeLabel(chat.state.mode)}.`);
           this.apply(chat, { op: 'meta', patch: { mode: signal.mode } });
         }
@@ -834,6 +874,8 @@ export class ClaudeEngine implements Engine {
       case 'mode':
         // Claude Code moved on by itself (an approved plan leaves plan mode): the picker follows.
         if (!isMode(signal.mode) || signal.mode === chat.state.mode) return;
+        // The app's own move to Ask while Bypass waits for its process is not a pick to show.
+        if (chat.session?.appAllows) return;
         if (chat.state.safety === 'strict' && levelForMode('claude', 'strict', signal.mode) !== 'strict') {
           // Strict stays Strict: a plan approved into a freer mode goes back to asking.
           this.apply(chat, { op: 'meta', patch: { mode: 'default' } });
@@ -854,6 +896,7 @@ export class ClaudeEngine implements Engine {
           // The turn is over: whatever still streams or runs in it has stopped.
           this.settleOpen(chat);
           this.apply(chat, { op: 'meta', patch: { turn: 'idle' } });
+          this.bypassNoLongerWaits(chat);
           // Strict was turned on mid-turn: this process has no sandbox, so it ends here and the
           // next message starts one that has.
           if (chat.restart && chat.state.safety === 'strict' && chat.session && chat.session.asks.length === 0) {
@@ -871,6 +914,7 @@ export class ClaudeEngine implements Engine {
   private ended(chat: Chat, error: Error | null): void {
     const wasBusy = chat.state.turn === 'running' || chat.state.items.some((i) => (i.kind === 'approval' || i.kind === 'question') && i.status === 'pending');
     chat.session = null;
+    this.bypassNoLongerWaits(chat);
     for (const i of chat.state.items) {
       if ((i.kind === 'approval' || i.kind === 'question') && i.status === 'pending') this.apply(chat, { op: 'upsert', item: { ...i, status: 'expired' } });
     }

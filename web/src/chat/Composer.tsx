@@ -65,6 +65,8 @@ export interface ComposerProps {
   mode: string;
   safety?: SafetyLevel;
   ownMode?: string | null;
+  /** The permissions pick waits for the next turn (ChatState.modeNext). */
+  modeNext?: { allowing: boolean } | null;
   onSafety?(level: SafetyLevel): Promise<void>;
   running: boolean;
   queueInCodex?: boolean;
@@ -220,7 +222,7 @@ export function Composer(p: ComposerProps) {
             <Picker label="Model" value={p.model} options={namedModels(p.provider, visibleModels(p.models, p.provider === 'acp' ? null : shown?.shownModels[p.provider], p.model))} disabled={p.blocked !== null || !!p.queueInCodex}
               onChange={(v) => run(p.onModel(v))} />
           )}
-          <PermissionsPicker provider={provider} modes={p.modes} mode={p.mode} level={p.safety} own={p.ownMode}
+          <PermissionsPicker provider={provider} modes={p.modes} mode={p.mode} level={p.safety} own={p.ownMode} next={p.modeNext}
             disabled={p.blocked !== null || !!p.queueInCodex} onMode={v => run(p.onMode(v))}
             onSafety={level => { if (p.onSafety) run(p.onSafety(level)); }} />
           <span className="cp-end">

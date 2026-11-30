@@ -456,6 +456,7 @@ export function ChatScreen({
               onMode={chat.setMode}
               safety={state.safety}
               ownMode={state.ownMode}
+              modeNext={state.modeNext}
               onSafety={chat.setSafety}
               fill={fill}
               mic={agent && !projectOrchestrator ? <MicButton /> : undefined}

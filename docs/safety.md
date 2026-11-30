@@ -34,6 +34,21 @@ New session and the chat composer use one Permissions dropdown. Strict adds the 
 
 Existing sessions were not migrated on disk. A session with no saved level reads its level from its saved mode: Bypass or Full access is Turbo, everything else is Auto. Strict is never inferred. Full access that is simply the owner's Codex config is Auto.
 
+## Changing permissions while a session runs
+
+The owner's pick in the Permissions menu takes effect for the session's next action, with no restart. "Full access" in that menu is the Turbo level: the provider's prompt-free mode (Claude: Bypass; Codex: the Full access preset), picked by the owner. How each provider takes a change, checked against Claude Code 2.1.330, codex-cli 0.154.0 and ACP SDK 2.12.0 with real processes:
+
+| | A turn is running | Idle |
+| --- | --- | --- |
+| **Claude** | `setPermissionMode` reaches the running process and applies from its next tool call, raising or lowering. One exception: Claude Code refuses Bypass in a process not started for it ("not launched with --dangerously-skip-permissions"). Then the process is put in Ask and Agent canvas allows what it asks for, until the next message starts a process that has Bypass. | The same call; a refused Bypass starts with the next message's process. |
+| **Codex** | Codex takes approval policy and sandbox per turn and cannot change a turn that is running (a `turn/start` sent meanwhile steers the turn and changes the thread's settings, and the turn goes on asking as before). The pick goes out with the next `turn/start`. Raised to Full access, Agent canvas allows the command and edit approvals the running turn asks for meanwhile. Lowered (to Auto, Read only or Strict), the running turn cannot be tightened: it finishes as it started, and the chat says to press Stop to end it now. | Sent with the next `turn/start`. |
+| **ACP** | The level is the app's own to enforce, so each permission request, file and terminal call follows it as it arrives. The agent's own mode changes with `session/set_mode`. | The same. |
+
+- While a pick waits for the next turn, the chat's state carries `modeNext` (`shared/chat.ts`), the menu shows "next turn" beside the pick with the reason in its tooltip, and a notice in the chat says what happens until then. It is cleared when the turn ends. The menu never shows a mode as in force that the session is not running under.
+- A prompt that is already waiting when the level is raised stays the owner's to answer, on every provider. The new level applies to everything asked after it. Questions (`AskUserQuestion`, Codex's `requestUserInput`) are always shown.
+- The menu shows the session's state, not the click. A change the provider refuses throws, the menu stays where it was, and the composer shows the reason. If Codex reports other settings than the preset a turn was started with (`thread/settings/updated`), the menu follows what Codex runs under and the chat says so.
+- Allowing on the owner's behalf happens only in the engines, only while `modeNext.allowing` is set, and only a Full access pick sets it. That pick reaches an engine only through the page's own bridge call or the desk as `'owner'`, so the rules below are unchanged.
+
 ## Who may set a level
 
 - Only the owner's own click raises a level (the Permissions menu). Turbo is explained once before it is first turned on.
@@ -48,6 +63,7 @@ When you add a way to start or change a session, route it through the desk with 
 - `shared/safety.test.ts`: the mapping, migration and no-escalation rules.
 - `server/safety/*.test.ts`: the gate, provider settings, the profile, and the real sandbox (`sandbox.test.ts` runs `sandbox-exec` against throwaway folders under the temp folder).
 - `server/engines/{claude,codex,acp}/safety.test.ts`: what each engine sends per level, resume keeping the level, fail-closed.
+- `server/engines/{claude,codex}/liveMode.test.ts` (and the Turbo cases of the ACP file): a running session's permissions changed in both directions, the waiting prompt left to the owner, the menu following what the provider runs under, and an agent's raise still refused.
 - `web/src/safety/*.test.ts` and `e2e/safety.spec.ts`: the Permissions menu, the badge and full access confirmation.
 
 Test the sandbox only against throwaway folders and harmless commands. Never point a test at real secrets.

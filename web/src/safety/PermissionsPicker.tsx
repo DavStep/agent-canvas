@@ -9,16 +9,20 @@ interface Props {
   mode: string | null;
   level?: SafetyLevel;
   own?: string | null;
+  /** The pick waits for the next turn (ChatState.modeNext): the running turn cannot take it up. */
+  next?: { allowing: boolean } | null;
   disabled: boolean;
   push?: boolean;
   onMode(mode: string): void;
   onSafety(level: SafetyLevel): void;
 }
 
-export function PermissionsPicker({ provider, modes, mode, level, own, disabled, push, onMode, onSafety }: Props) {
+export function PermissionsPicker({ provider, modes, mode, level, own, next, disabled, push, onMode, onSafety }: Props) {
   const gate = useTurboGate();
+  // The menu never claims a mode the turn is not running under: a pick that waits says so.
+  const waits = next ? { note: 'next turn', title: nextTurnTip(provider, next.allowing) } : null;
   if (!level) return modes.length > 0 && <Picker label="Permissions" value={mode ?? ''} options={modes}
-    disabled={disabled} push={push} onChange={onMode} />;
+    disabled={disabled} push={push} onChange={onMode} note={waits?.note} title={waits?.title} />;
 
   // ACP agents define their own workflow modes independently of the permissions Canvas enforces.
   const agentModes = provider === 'acp' && modes.length > 0;
@@ -42,8 +46,16 @@ export function PermissionsPicker({ provider, modes, mode, level, own, disabled,
     : safetyTruth(provider, level, { mode, own }).summary;
   return <>
     {agentModes && <Picker label="Agent mode" value={mode ?? ''} options={modes} onChange={onMode} disabled={disabled} push={push} />}
-    <Picker label="Permissions" title={tip} value={value} options={options} disabled={disabled} push={push && !agentModes}
+    <Picker label="Permissions" title={waits?.title ?? tip} note={waits?.note} value={value} options={options} disabled={disabled} push={push && !agentModes}
       onChange={id => { void pick(id); }} />
     {gate.dialog}
   </>;
+}
+
+/** Why a pick shows "next turn", and what happens until then. */
+export function nextTurnTip(provider: SessionProvider, allowing: boolean): string {
+  const who = provider === 'claude' ? 'Claude Code' : provider === 'codex' ? 'Codex' : 'The agent';
+  return allowing
+    ? `${who} takes this up with the next turn. Until this turn ends, Agent canvas allows what it asks for.`
+    : `${who} takes this up with the next turn. The turn that is running keeps the permissions it started with.`;
 }

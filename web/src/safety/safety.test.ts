@@ -158,3 +158,42 @@ describe('provider permissions', () => {
     expect(onSafety).toHaveBeenCalledWith('strict');
   });
 });
+
+describe('a pick that waits for the next turn', () => {
+  const CODEX = [{ id: 'read-only', label: 'Read only' }, { id: 'auto', label: 'Auto' }, { id: 'full-access', label: 'Full access' }];
+  const picker = (over: Partial<Parameters<typeof PermissionsPicker>[0]> = {}) => createElement(PermissionsPicker, {
+    provider: 'codex', level: 'turbo', mode: 'full-access', modes: CODEX, disabled: false, onMode: vi.fn(), onSafety: vi.fn(), ...over,
+  });
+  const note = () => document.querySelector('[data-testid="picker-note"]');
+
+  it('says "next turn" beside the pick, and why, while the running turn cannot take it up', async () => {
+    await mount(picker({ next: { allowing: true } }));
+    expect(permissions().selectedOptions[0]?.text).toBe('Full access');
+    expect(note()?.textContent).toBe('next turn');
+    expect(document.querySelector('.picker')?.getAttribute('title')).toBe('Codex takes this up with the next turn. Until this turn ends, Agent canvas allows what it asks for.');
+    // The menu keeps its name for assistive technology, and says the same there.
+    expect(permissions().getAttribute('aria-description')).toMatch(/^next turn\. Codex takes this up with the next turn/);
+  });
+
+  it('a lower pick that waits says the turn keeps what it started with', async () => {
+    await mount(picker({ level: 'auto', mode: 'auto', next: { allowing: false } }));
+    expect(note()?.textContent).toBe('next turn');
+    expect(document.querySelector('.picker')?.getAttribute('title')).toBe('Codex takes this up with the next turn. The turn that is running keeps the permissions it started with.');
+  });
+
+  it('shows no note once the provider runs under the pick', async () => {
+    await mount(picker({ next: null }));
+    expect(note()).toBeNull();
+    expect(permissions().getAttribute('aria-description')).toBeNull();
+  });
+
+  it('the menu shows the session’s state, not the click: a change that was not applied leaves it where it was', async () => {
+    const onMode = vi.fn();
+    await mount(picker({ onMode }));
+    await select('auto');
+    expect(onMode).toHaveBeenCalledWith('auto');
+    // Nothing changed the session (the apply failed): the control is back on what it runs under.
+    expect(permissions().value).toBe('full-access');
+    expect(permissions().selectedOptions[0]?.text).toBe('Full access');
+  });
+});

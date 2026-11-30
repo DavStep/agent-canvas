@@ -134,6 +134,13 @@ interface ThreadRun {
       a turn can name one. A thread already loaded when Strict was picked has none until it is
       next resumed: its turns then get Strict's approval policy and the plain sandbox preset. */
   strictReady: boolean;
+  /** What the turn that is running started under, when this app started it. Codex takes approval
+      policy and sandbox per turn: a pick made while it runs reaches only the next one. */
+  turnUnder: { mode: string; safety: SafetyLevel | undefined } | null;
+  /** The preset the running turn was started with, checked against what Codex says it applied. */
+  sentPreset: ModeId | null;
+  /** A turn/start of this app's own is on its way: the turn that starts is the one it asked for. */
+  starting?: boolean;
   /** The owner picked a model here: a resume keeps it rather than the thread's own. */
   modelChosen: boolean;
   /** The thinking level picked when the chat started here: sent with each turn/start (null: the model's own). */
@@ -230,6 +237,18 @@ function configMode(config: { sandbox_mode: SandboxMode | null }): ModeId {
   if (config.sandbox_mode === 'danger-full-access') return 'full-access';
   if (config.sandbox_mode === 'read-only') return 'read-only';
   return 'auto';
+}
+
+/** What the Permissions menu calls a mode at a level. */
+function permissionsLabel(mode: string, safety: SafetyLevel | undefined): string {
+  const label = MODES.find((m) => m.id === mode)?.label ?? mode;
+  if (safety !== 'strict') return label;
+  return mode === 'read-only' ? `Strict (${label})` : 'Strict';
+}
+
+/** Whether a plain "accept" is among what Codex offers for a command (absent: the standard set). */
+function offersAccept(params: CommandApproval): boolean {
+  return params.availableDecisions == null || params.availableDecisions.includes('accept');
 }
 
 function modeOf(sandbox: SandboxPolicy | null | undefined): ModeId {
@@ -480,6 +499,9 @@ export class CodexEngine implements Engine {
     }
     this.apply(run, { op: 'meta', patch: { turn: 'running', plan: [] } });
     const preset = run.modeChanged && isMode(run.state.mode) ? PRESETS[run.state.mode] : null;
+    // Set before the request: Codex reports the settings it applied as soon as it has them.
+    run.sentPreset = preset && run.state.safety !== 'strict' && !run.project ? run.state.mode as ModeId : null;
+    run.starting = true;
     try {
       const { turn } = await rpc.request<TurnStartResponse>('turn/start', {
         threadId: run.id, input, model: run.state.model, clientUserMessageId,
@@ -491,11 +513,17 @@ export class CodexEngine implements Engine {
       });
       showReply();
       run.modeChanged = false;
+      // This turn carries the pick (or the thread already had it): nothing waits for the next one.
+      run.turnUnder = { mode: run.state.mode, safety: run.state.safety };
+      if (run.state.modeNext) this.apply(run, { op: 'meta', patch: { modeNext: null } });
       if (turn.id !== run.lastTurnId && turn.status === 'inProgress') run.turnId = turn.id;
     } catch (err) {
+      run.sentPreset = null;
       this.apply(run, { op: 'meta', patch: { turn: 'idle' } });
       this.notice(run, 'error', `Not sent: ${err instanceof Error ? err.message : String(err)}`);
       throw err;
+    } finally {
+      run.starting = false;
     }
   }
 
@@ -614,8 +642,11 @@ export class CodexEngine implements Engine {
     // The level follows a mode that does not fit it (Full access is Turbo, unless it is simply
     // the owner's Codex config).
     const level = run.state.safety;
+    const before = run.state.mode;
     const next = level === undefined ? undefined : levelForMode('codex', source === 'permissions' ? 'auto' : level, mode, run.state.ownMode);
     this.apply(run, { op: 'meta', patch: { mode, ...(next !== undefined && next !== level ? { safety: next } : {}) } });
+    // A saved pick put back as it was (main's restore) changes nothing a turn could be told of.
+    if (before !== mode || next !== level) this.pickedMidTurn(run);
   }
 
   /** Moves the thread to a level, and to a preset that fits it; both go out with the next turn. */
@@ -626,9 +657,70 @@ export class CodexEngine implements Engine {
     run.modePicked = true;
     run.modeChanged = true;
     this.apply(run, { op: 'meta', patch: { safety: level, mode } });
+    if (this.pickedMidTurn(run)) return;
     if (level === 'strict' && run.rpc && !run.rpc.closed && !run.strictReady) {
       this.notice(run, 'info', 'Strict: Codex now asks before each command, and its sandbox keeps writes in this folder with no network. Reads of keys and .env files are blocked from the next time this chat is opened.');
     }
+  }
+
+  /** A pick made while a turn runs. Codex takes approval policy and sandbox per turn and has no
+      way to change a turn that is running (codex-cli 0.154.0: a turn/start sent meanwhile steers
+      the turn and changes the thread's settings, yet the turn keeps asking as before). So the
+      pick goes out with the next turn, the chat says so, and for Full access Agent canvas allows
+      what the running turn asks for meanwhile. A prompt already waiting stays the owner's.
+      Answers whether it said so. */
+  private pickedMidTurn(run: ThreadRun): boolean {
+    if (run.turnId === null || !run.rpc || run.rpc.closed) return false;
+    const under = run.turnUnder;
+    if (under && under.mode === run.state.mode && under.safety === run.state.safety) {
+      // Back to what the turn runs under: nothing waits any more.
+      run.modeChanged = false;
+      if (run.state.modeNext) this.apply(run, { op: 'meta', patch: { modeNext: null } });
+      return false;
+    }
+    const allowing = run.state.mode === 'full-access' && run.state.safety !== 'strict';
+    const was = run.state.modeNext;
+    this.apply(run, { op: 'meta', patch: { modeNext: { allowing } } });
+    const picked = permissionsLabel(run.state.mode, run.state.safety);
+    const running = under ? permissionsLabel(under.mode, under.safety) : null;
+    if (allowing) {
+      if (!was?.allowing) this.notice(run, 'info', `${picked}: Codex sets permissions per turn, so it takes this up with the next turn. Until this turn ends, Agent canvas allows what it asks for. A prompt that is already waiting is still yours to answer.`);
+    } else {
+      this.notice(run, 'info', `${picked} starts with the next turn: Codex cannot change the permissions of a turn that is running. ${running ? `This turn finishes with ${running}` : 'This turn finishes as it started'}; press Stop to end it now.`);
+    }
+    return true;
+  }
+
+  /** Whether an approval Codex asks for is allowed for the owner without a prompt: only while
+      the owner's Full access pick waits for the next turn (pickedMidTurn). */
+  private allowsMeanwhile(threadId: string, rpc: RpcClient): boolean {
+    const run = this.threads.get(threadId);
+    return !!run && run.rpc === rpc && run.turnId !== null && run.state.modeNext?.allowing === true && run.state.mode === 'full-access';
+  }
+
+  /** The turn is over (or its server is gone): no pick waits on it any more. */
+  private turnGone(run: ThreadRun): void {
+    run.turnUnder = null;
+    run.sentPreset = null;
+    if (run.state.modeNext) this.apply(run, { op: 'meta', patch: { modeNext: null } });
+  }
+
+  /** Codex reports the settings a thread runs under whenever they change. After a turn started
+      with a preset they must be that preset's: if Codex kept something else (a managed
+      requirement, another program), the menu follows what is true and the chat says why. */
+  private settingsReported(run: ThreadRun, settings: { approvalPolicy?: unknown; sandboxPolicy?: SandboxPolicy | null } | undefined): void {
+    const sent = run.sentPreset;
+    if (!sent || !settings?.sandboxPolicy || run.state.mode !== sent) return;
+    const actual = modeOf(settings.sandboxPolicy);
+    const asks = settings.approvalPolicy !== 'never';
+    if (actual === sent && (sent !== 'full-access' || !asks)) return;
+    run.sentPreset = null;
+    const level = run.state.safety;
+    const next = level === undefined ? undefined : levelForMode('codex', 'auto', actual, run.state.ownMode);
+    const picked = permissionsLabel(sent, level);
+    this.apply(run, { op: 'meta', patch: { mode: actual, ...(next !== undefined && next !== level ? { safety: next } : {}) } });
+    run.turnUnder = { mode: actual, safety: next };
+    this.notice(run, 'error', `${picked} was not applied: Codex is running this chat with ${permissionsLabel(actual, next)}${actual === sent ? ' and still asks before commands' : ''}. The Permissions menu shows what it runs under.`);
   }
 
   /** What a Strict turn is started with: the approval policy, and the permissions profile where
@@ -1004,7 +1096,7 @@ export class CodexEngine implements Engine {
     const run: ThreadRun = {
       project: this.agent?.projectFor?.(thread.id), id: thread.id, emit: null, rpc: null, turnId: null, lastTurnId: null, pending: new Map(), sendingAnswers: new Set(),
       older: [], cursor: null, more: rpc !== null, reads: 'turns', lastUpdatedAt: null, lastStatus: null,
-      modeChanged: false, modePicked: false, strictReady: false, modelChosen: false, poll: null, seen: new Map(),
+      modeChanged: false, modePicked: false, turnUnder: null, sentPreset: null, strictReady: false, modelChosen: false, poll: null, seen: new Map(),
       state: {
         sessionId: thread.id, provider: 'codex', owner: s.owner, title: thread.name || titleFromPreview(thread.preview ?? ''), cwd: s.cwd,
         items: [], hasOlder: false, turn: 'idle', model: s.model, models: s.models, mode: s.mode, modes: MODES,
@@ -1253,7 +1345,7 @@ export class CodexEngine implements Engine {
       const tools = typeof params?.threadId === 'string' ? this.tools.get(params.threadId) : undefined;
       return tools !== undefined && params.serverName === tools.name ? { action: 'accept', content: {}, _meta: null } : { action: 'decline', content: null, _meta: null };
     });
-    rpc.onRequest('item/commandExecution/requestApproval', (params: CommandApproval, id) => this.waitForOwner(rpc, id, params.threadId, 'approval', (run, itemId) => {
+    rpc.onRequest('item/commandExecution/requestApproval', (params: CommandApproval, id) => this.allowsMeanwhile(params.threadId, rpc) && offersAccept(params) ? { decision: 'accept' } : this.waitForOwner(rpc, id, params.threadId, 'approval', (run, itemId) => {
       const decisions = decisionsFor(params);
       const title = params.kind === 'writeStdin' ? 'Send input to the running command?'
         : params.networkApprovalContext ? 'Allow network access?' : 'Allow this command?';
@@ -1265,7 +1357,7 @@ export class CodexEngine implements Engine {
       this.patch(run, params.itemId, { status: 'waiting' }, 'running');
       return { kind: 'approval', toolItemId: params.itemId, decisions };
     }));
-    rpc.onRequest('item/fileChange/requestApproval', (params: FileChangeRequestApprovalParams, id) => this.waitForOwner(rpc, id, params.threadId, 'approval', (run, itemId) => {
+    rpc.onRequest('item/fileChange/requestApproval', (params: FileChangeRequestApprovalParams, id) => this.allowsMeanwhile(params.threadId, rpc) ? { decision: 'accept' } : this.waitForOwner(rpc, id, params.threadId, 'approval', (run, itemId) => {
       const tool = run.state.items.find((i) => i.id === params.itemId);
       const detail = [tool?.kind === 'tool' ? tool.target : '', params.reason ?? '', params.grantRoot ? `Write access to ${params.grantRoot}` : '']
         .filter((s) => s !== '').join('\n\n');
@@ -1340,9 +1432,17 @@ export class CodexEngine implements Engine {
       case 'turn/started':
         run.turnId = (params.turn as Turn).id;
         this.apply(run, { op: 'meta', patch: { turn: 'running', plan: [] } });
+        // A turn something else started (another program, Codex's own queue) carries no pick
+        // made here: a pick still waiting goes on waiting for the next turn this app starts.
+        if (!run.starting && run.modeChanged && !run.state.modeNext) {
+          this.apply(run, { op: 'meta', patch: { modeNext: { allowing: run.state.mode === 'full-access' && run.state.safety !== 'strict' } } });
+        }
         return;
       case 'turn/completed':
         this.turnEnded(run, params.turn as Turn);
+        return;
+      case 'thread/settings/updated':
+        this.settingsReported(run, params.threadSettings);
         return;
       case 'thread/name/updated':
         if (typeof params.threadName === 'string') this.apply(run, { op: 'meta', patch: { title: params.threadName } });
@@ -1354,6 +1454,7 @@ export class CodexEngine implements Engine {
         for (const [itemId, p] of run.pending) if (p.local) this.expire(run, itemId, p);
         run.rpc = null;
         this.loaded.delete(run.id);
+        this.turnGone(run);
         this.apply(run, { op: 'meta', patch: { owner: 'nobody', turn: 'idle' } });
         return;
       case 'error':
@@ -1389,6 +1490,7 @@ export class CodexEngine implements Engine {
       this.notice(run, manual ? 'info' : 'error', manual ? 'Stopped' : 'Interrupted before it finished');
       if (!manual && !this.stopping) this.interrupted(run, { kind: 'killed', reason: 'Codex interrupted the turn before it finished', at: this.now(), resetsAt: null });
     }
+    this.turnGone(run);
     this.apply(run, { op: 'meta', patch: { turn: 'idle' } });
     if (!run.emit && run.pending.size === 0) this.release(run);
   }
@@ -1405,6 +1507,7 @@ export class CodexEngine implements Engine {
       this.settleOpen(run);
       run.rpc = null;
       run.turnId = null;
+      this.turnGone(run);
       if (wasBusy) this.notice(run, 'error', `Codex stopped unexpectedly (${reason.message}). Your next message starts it again.`);
       if (wasBusy && !this.stopping) this.interrupted(run, { kind: 'error', reason: `Codex stopped unexpectedly (${reason.message})`, at: this.now(), resetsAt: null });
       this.apply(run, { op: 'meta', patch: { turn: 'idle', owner: 'nobody', banner: this.banner } });

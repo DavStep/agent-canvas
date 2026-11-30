@@ -237,15 +237,33 @@ describe('ACP safety levels', () => {
       expect(approvals(chat.state())).toHaveLength(1);
     });
 
-    it('picked while a request waits: it is allowed, as new ones will be', async () => {
+    it('picked while a request waits: that prompt stays the owner’s to answer, and what is asked after it is allowed', async () => {
       const e = await make();
       const id = await start(e, 'Check the project');
       const chat = await watch(e, id);
       await until(() => approvals(chat.state()).length === 1);
       await e.setSafety(id, 'turbo');
+      await new Promise((r) => setTimeout(r, 50));
+      // The turn is still running and still waits on the owner for the request it had already made.
+      expect(chat.state().turn).toBe('running');
+      expect(approvals(chat.state())[0]!.status).toBe('pending');
+      await e.answerApproval(id, approvals(chat.state())[0]!.id, 'allow');
       await until(() => chat.state().turn === 'idle');
-      expect(approvals(chat.state())[0]!.status).toBe('allowed');
-      expect(lastSaid(chat.state())).toMatchObject({ text: ' Done. The command printed fake-ok.' });
+      await e.send(id, 'Check the project', []);
+      await until(() => chat.state().turn === 'idle' && approvals(chat.state()).length === 2);
+      expect(approvals(chat.state()).map((a) => a.status)).toEqual(['allowed', 'allowed']);
+    });
+
+    it('lowered again: the next request waits for the owner, with no restart', async () => {
+      const e = await make();
+      const id = await start(e, 'Check the project', 'turbo');
+      const chat = await watch(e, id);
+      await until(() => chat.state().turn === 'idle' && approvals(chat.state()).length === 1);
+      await e.setSafety(id, 'auto');
+      await e.send(id, 'Check the project', []);
+      await until(() => approvals(chat.state()).length === 2);
+      expect(approvals(chat.state())[1]!.status).toBe('pending');
+      expect(chat.state().turn).toBe('running');
     });
   });
 });

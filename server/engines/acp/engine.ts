@@ -330,13 +330,14 @@ export class AcpEngine implements ChatEngine {
   }
 
   /** The level is the app's own to enforce for an ACP agent: what it asks of the app (permission
-      requests, files, terminals) follows it at once. The agent's own modes stay as they are. */
+      requests, files, terminals) follows it at once, in the middle of a turn too. A request that
+      is already waiting when the level is raised stays the owner's to answer; everything after
+      it follows the new level. The agent's own modes stay as they are. */
   async setSafety(id: string, level: SafetyLevel): Promise<void> {
     const run = this.runFor(id);
     if (run.state.safety === level) return;
     this.apply(run, { op: 'meta', patch: { safety: level } });
     if (level === 'strict') run.allowedOutside.clear();
-    if (level === 'turbo') this.allowWaiting(run);
   }
 
   async moveHere(): Promise<boolean> { return true; }
@@ -898,23 +899,6 @@ export class AcpEngine implements ChatEngine {
       this.notice(run, 'error', errText(err));
       throw err;
     }
-  }
-
-  /** Turbo was picked while requests waited: they are allowed, as new ones will be. */
-  private allowWaiting(run: Run): void {
-    for (const [itemId, p] of [...run.pending]) {
-      if (p.kind === 'scope') {
-        run.pending.delete(itemId);
-        p.resolve(true);
-        this.patch(run, itemId, { status: 'allowed' }, 'pending');
-      } else if (p.choices?.allow) {
-        run.pending.delete(itemId);
-        p.resolve({ outcome: { outcome: 'selected', optionId: p.choices.allow } });
-        this.patch(run, itemId, { status: 'allowed' }, 'pending');
-        if (p.toolItemId) this.patch(run, p.toolItemId, { status: 'running' }, 'waiting');
-      }
-    }
-    this.changed(run);
   }
 
   // ── State helpers ─────────────────────────────────────────────────────────────────────
