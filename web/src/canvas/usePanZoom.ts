@@ -11,6 +11,12 @@ export interface DOMRectLike { x: number; y: number; width: number; height: numb
 type Size = { width: number; height: number };
 type Point = { x: number; y: number };
 
+/** The drawer overlays the workspace, so its right edge is also the board's visible left edge. */
+export function exposedLeft(workspace: HTMLElement, bounds = workspace.getBoundingClientRect()): number {
+  const nav = workspace.closest('.board-shell')?.querySelector('.board-navigation');
+  return Math.max(bounds.left, Math.min(bounds.right, nav?.getBoundingClientRect().right ?? bounds.left));
+}
+
 export const MIN_K = 0.3;
 export const MAX_K = 2;
 export const FIT_MARGIN = 48;
@@ -258,15 +264,17 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
     // Frames stop in a window that goes out of view; the timer lands the view regardless.
     trip.current = { frame: requestAnimationFrame(step), timer: setTimeout(land, GLIDE_MS + 120), to };
   };
-  const viewport = (): Size => ({ width: ref.current?.clientWidth ?? 0, height: ref.current?.clientHeight ?? 0 });
+  const viewport = () => {
+    const el = ref.current;
+    if (!el) return { width: 0, height: 0, inset: 0 };
+    const bounds = el.getBoundingClientRect();
+    const inset = exposedLeft(el, bounds) - bounds.left;
+    return { width: Math.max(0, el.clientWidth - inset), height: el.clientHeight, inset };
+  };
   const fitExposed = (bounds: DOMRectLike[], maxK?: number, margin?: number) => {
     const size = viewport();
-    const el = ref.current;
-    const sidebar = el?.closest('.board-shell')?.querySelector('.board-navigation[data-sessions-visible="true"]');
-    const left = el && sidebar ? Math.max(0, sidebar.getBoundingClientRect().right - el.getBoundingClientRect().left) : 0;
-    const inset = left < size.width ? left : 0;
-    const t = fitTransform(bounds, { ...size, width: size.width - inset }, maxK, margin);
-    return t && { ...t, x: t.x + inset };
+    const t = fitTransform(bounds, size, maxK, margin);
+    return t && { ...t, x: t.x + size.inset };
   };
 
   useEffect(() => {
@@ -414,23 +422,28 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
     },
     panAtEdge({ clientX, clientY }, elapsedMs) {
       flushPan();
-      const bounds = ref.current?.getBoundingClientRect();
-      if (!bounds || clientX < bounds.left || clientX >= bounds.right || clientY < bounds.top || clientY >= bounds.bottom) return;
+      const el = ref.current;
+      if (!el) return;
+      const bounds = el.getBoundingClientRect();
+      const left = exposedLeft(el, bounds);
+      if (clientX < left || clientX >= bounds.right || clientY < bounds.top || clientY >= bounds.bottom) return;
       const edge = 32;
       const speed = (p: number, low: number, high: number) =>
         Math.max(0, 1 - (p - low) / edge) - Math.max(0, 1 - (high - p) / edge);
       // Screen pixels per millisecond. A delayed frame must not leap across the board.
       const step = 0.55 * Math.min(32, elapsedMs);
-      const dx = speed(clientX, bounds.left, bounds.right) * step;
+      const dx = speed(clientX, left, bounds.right) * step;
       const dy = speed(clientY, bounds.top, bounds.bottom) * step;
       if (dx || dy) set({ ...view.transform, x: view.transform.x + dx, y: view.transform.y + dy });
     },
     zoomTo(k) {
-      const { width, height } = viewport();
-      glide(zoomAbout(heading(), k, { x: width / 2, y: height / 2 }));
+      const { width, height, inset } = viewport();
+      glide(zoomAbout(heading(), k, { x: inset + width / 2, y: height / 2 }));
     },
     centerOn(rect) {
-      glide(centerTransform(rect, viewport(), heading().k));
+      const size = viewport();
+      const to = centerTransform(rect, size, heading().k);
+      glide({ ...to, x: to.x + size.inset });
     },
     glideTo(t) {
       glide(t);

@@ -12,7 +12,7 @@ import { tidyMoves, tidyOps, type ZoneMove } from '../canvas/tidyZones.ts';
 import { readSnap, snapToGrid, useSnap } from '../canvas/snap.ts';
 import { useElementMap } from '../canvas/useElementMap.ts';
 import { zoneFolder } from '../newSession/form.ts';
-import type { DOMRectLike, PanZoom } from '../canvas/usePanZoom.ts';
+import { exposedLeft, type DOMRectLike, type PanZoom } from '../canvas/usePanZoom.ts';
 import { Zone, type BoardTile } from './Zone.tsx';
 import { ZoneMenu } from './ZoneMenu.tsx';
 import { freeItemRects, itemRect, dragZoneAt, zoneOffset } from '../board/geometry.ts';
@@ -409,7 +409,7 @@ export function Canvas({ conversations, groups, sessions, layout, selectedId, no
     if (!(el instanceof HTMLElement) || !el.matches(':focus-visible') || !workspace) return;
     const r = el.getBoundingClientRect();
     const w = workspace.getBoundingClientRect();
-    if (r.left >= w.left && r.right <= w.right && r.top >= w.top && r.bottom <= w.bottom) return;
+    if (r.left >= exposedLeft(workspace, w) && r.right <= w.right && r.top >= w.top && r.bottom <= w.bottom) return;
     const zoneId = el.closest<HTMLElement>('.zone')?.dataset.zoneId;
     if (el.dataset.resizeCard && board.current) {
       const point = board.current.getBoundingClientRect();

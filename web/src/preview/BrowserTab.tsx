@@ -73,6 +73,7 @@ export function BrowserTab({ barSlot, localUrl, page, covered, onOpened, onEditA
     // What the page is seen through: the canvas for a tile on it, the area beside the chat for a
     // dock (which slides out from under the chat's edge, its rest clipped).
     const port = workspace ?? el.closest<HTMLElement>('.canvas-area');
+    const nav = port?.closest('.board-shell')?.querySelector('.board-navigation');
     const zone = el.closest<HTMLElement>('.zone');
     const board = zone?.closest<HTMLElement>('.board');
     const place = () => {
@@ -84,7 +85,7 @@ export function BrowserTab({ barSlot, localUrl, page, covered, onOpened, onEditA
       if (!r.width || !r.height || !zoom) { hide(); return; }
       const bounds = { x: r.left + el.clientLeft * zoom, y: r.top + el.clientTop * zoom, width: el.clientWidth * zoom, height: el.clientHeight * zoom };
       const edge = port?.getBoundingClientRect();
-      const x = Math.max(bounds.x, edge ? edge.left + port!.clientLeft : bounds.x);
+      const x = Math.max(bounds.x, edge ? edge.left + port!.clientLeft : bounds.x, nav?.getBoundingClientRect().right ?? 0);
       const y = Math.max(bounds.y, edge ? edge.top + port!.clientTop : bounds.y);
       const width = Math.min(bounds.x + bounds.width, edge ? edge.left + port!.clientLeft + port!.clientWidth : Infinity) - x;
       const height = Math.min(bounds.y + bounds.height, edge ? edge.top + port!.clientTop + port!.clientHeight : Infinity) - y;
@@ -96,12 +97,11 @@ export function BrowserTab({ barSlot, localUrl, page, covered, onOpened, onEditA
     const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
     watch?.observe(el);
     if (port) watch?.observe(port);
+    if (nav) watch?.observe(nav);
     // A dock can move without resizing its page when the explorer, sidebar or chat changes width.
     if (port && !workspace) {
       const board = port.querySelector('.workspace');
-      const nav = port.closest('.board-shell')?.querySelector('.board-navigation');
       if (board) watch?.observe(board);
-      if (nav) watch?.observe(nav);
     }
     if (zone) watch?.observe(zone);
     // A zone's translate/entrance, or a dock opening and closing beside the chat, moves the frame

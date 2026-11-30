@@ -258,3 +258,36 @@ for (const zoom of [0.53, 1.5]) test(`mixed zone: exact edges, orchestrator drag
     await expect(page.locator('.chat-screen')).toBeVisible();
   } finally { await closeApp(app); }
 });
+
+test('a zone can group its chats, keep both section headings clear, and return to its saved layout', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const garden = zone(page, 'garden-sim');
+    const edit = garden.getByRole('button', { name: 'Edit garden-sim zone' });
+    await expect(garden.locator('article.card').first()).toBeVisible();
+    const positions = () => garden.locator(':scope > .cards .card').evaluateAll(cards =>
+      Object.fromEntries(cards.map(card => [card.getAttribute('data-card-id'), [(card as HTMLElement).offsetLeft, (card as HTMLElement).offsetTop]])));
+    await settled(page);
+    const before = await positions();
+    await edit.click();
+    await page.getByRole('button', { name: 'Group cards into sections' }).click();
+    const headers = garden.locator('[data-section]');
+    await expect(headers).toHaveText(['Priority', 'Recent conversations']);
+    await page.reload();
+    await expect(headers).toHaveCount(2);
+    const clear = () => garden.locator(':scope > .cards').evaluate(area => {
+      const cards = [...area.querySelectorAll('.card')].map(el => el.getBoundingClientRect());
+      return [...area.querySelectorAll('[data-section]')].every(el => {
+        const h = el.getBoundingClientRect();
+        return cards.every(c => c.right <= h.left || c.left >= h.right || c.bottom <= h.top || c.top >= h.bottom);
+      });
+    });
+    await settled(page);
+    expect(await clear()).toBe(true);
+    await edit.click();
+    await page.getByRole('button', { name: 'Use manual card positions' }).click();
+    await expect(headers).toHaveCount(0);
+    await expect.poll(positions).toEqual(before);
+  } finally { await closeApp(app); }
+});

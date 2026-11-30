@@ -227,7 +227,7 @@
 .zone-edit { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin: -4px; border: 0; border-radius: 5px; background: transparent; cursor: pointer; }
 .zone-edit:hover { background: var(--accent); }
 .zone-label .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.zone-label .n { flex: none; margin-left: auto; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; transition: color 120ms var(--ease-out); }
+.zone-label .n { flex: none; margin-left: auto; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 /* The count, folder and "+" are one quiet group: always shown in muted ink, full ink while the zone is hovered or focused. */
 :is(.zone:hover, .zone-label:focus-within) > .zone-label :is(.n, .zone-files:not([aria-pressed="true"]), .zone-new),
 .zone-label :is(.zone-files, .zone-new):focus-visible { color: var(--foreground); }
@@ -490,12 +490,9 @@
 .activity-log time { color: var(--muted); font-family: var(--font-mono); font-size: 10px; line-height: 14px; white-space: nowrap; }
 
 .zone .zone-sections { display: block; }
-.zone-band + .zone-band { margin-top: var(--section-gap); }
-.zone-band-title { height: var(--section-header); display: flex; align-items: center; margin: 0;
+.zone-band-title { display: flex; align-items: center; margin: 0;
   font: 600 12px/16px var(--font-sans); color: var(--nav-ink); }
-.zone-band + .zone-band > .zone-band-title { border-top: 1px solid var(--border); }
 .card[data-conversation] .card-head { min-height: 32px; }
-.conversation-grid { display: grid; gap: 12px var(--column-gap); align-items: start; }
 .conversation-status { display: flex; align-items: center; gap: 6px; min-height: 20px; margin-top: 4px; }
 .conversation-status .state { min-width: 0; margin: 0; }
 .conversation-pin { margin-left: auto; color: var(--muted); font-size: 12px; }

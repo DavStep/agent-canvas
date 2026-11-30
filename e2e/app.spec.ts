@@ -15,7 +15,7 @@ const launch = (env: Record<string, string> = {}, demo = '--demo'): Promise<Elec
 /** Waits until every one-shot animation and transition on the page has played (docs/motion.md);
     loops (the live dot, the needs-you halo) never end and are left out. */
 const settled = (page: Page): Promise<void> => page.evaluate(async () => {
-  const finite = document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number));
+  const finite = document.getAnimations().filter((a) => a.playState !== 'paused' && Number.isFinite(a.effect?.getComputedTiming().endTime as number));
   await Promise.allSettled(finite.map((a) => a.finished));
 });
 
@@ -947,6 +947,7 @@ test('running sessions open from the canvas, and a local video plays in the dock
     await expect(page.locator('.preview-window .pv-call.is-running')).toBeVisible();
     await screen.getByRole('button', { name: 'Close chat' }).click();
 
+    await page.getByRole('button', { name: 'Fit', exact: true }).click();
     await page.locator('[data-card-id="demo-purchases"]').click();
     await screen.locator('input[type=file]').setInputFiles(path.resolve('fixtures/media/preview.webm'));
     await screen.getByLabel('Message Claude').fill('Review this recording');
@@ -2740,15 +2741,13 @@ test('layout: zoomed in at the smallest window, the whole app fits, the canvas a
       const box = (await page.locator(selector).first().boundingBox())!;
       expect(box.x + box.width, selector).toBeLessThanOrEqual(vw + 1);
     };
-    await settled(page);
-    expect(await outside()).toEqual([]);
+    await expect.poll(outside).toEqual([]);
     await insideRight('button.avatar');
 
     await page.keyboard.press('Meta+J');
     const agent = page.getByRole('complementary', { name: 'Chat panel' });
     await expect(agent).toBeVisible();
-    await settled(page);
-    expect(await outside()).toEqual([]);
+    await expect.poll(outside).toEqual([]);
     await insideRight('.chat-screen .cs-bar');
     await insideRight('.chat-screen .composer');
     await page.keyboard.press('Meta+J');
@@ -2756,8 +2755,7 @@ test('layout: zoomed in at the smallest window, the whole app fits, the canvas a
 
     await page.locator('[data-card-id="demo-codex"]').click();
     await expect(page.locator('.chat-screen .thread')).toBeVisible();
-    await settled(page);
-    expect(await outside()).toEqual([]);
+    await expect.poll(outside).toEqual([]);
     await insideRight('.chat-screen .composer');
     await insideRight('.chat-screen .cs-window');
   } finally {
@@ -3224,8 +3222,12 @@ test('a capture detaches, and a playable preview keeps its score across drops, s
     const guestZoom = () => app.evaluate(({ webContents }, u) => webContents.getAllWebContents().find(w => w.getURL() === u)!.getZoomFactor(), url);
     await expect.poll(async () => Math.abs((await guestZoom()) / (await canvasScale()) - 1)).toBeLessThan(0.01);
     const wholePage = await guestSize();
-    await page.locator('.workspace').dispatchEvent('wheel', { deltaX: 190, deltaY: 0 });
-    const edge = await page.locator('.workspace').evaluate(el => Math.round(el.getBoundingClientRect().left + el.clientLeft));
+    const edge = await page.locator('.workspace').evaluate(el => Math.round(Math.max(
+      el.getBoundingClientRect().left + el.clientLeft, document.querySelector('.board-navigation')!.getBoundingClientRect().right)));
+    const beforeClip = (await panel.locator('.pv-frame').boundingBox())!;
+    const pan = Math.round(beforeClip.x + beforeClip.width / 2 - edge);
+    await page.locator('.workspace').dispatchEvent('wheel', { deltaX: pan, deltaY: 0 });
+    await expect.poll(async () => (await panel.locator('.pv-frame').boundingBox())!.x).toBeCloseTo(beforeClip.x - pan, 0);
     await expect.poll(async () => (await previewView(app))?.bounds.x).toBe(edge);
     const gameFrame = (await panel.locator('.pv-frame').boundingBox())!;
     expect(gameFrame.x).toBeLessThan(edge);
@@ -3237,7 +3239,7 @@ test('a capture detaches, and a playable preview keeps its score across drops, s
     const clipTop = await page.locator('.workspace').evaluate(el => Math.round(el.getBoundingClientRect().top + el.clientTop));
     await expect.poll(async () => (await previewView(app))?.bounds.y).toBe(clipTop);
     expect(await guestSize()).toEqual(wholePage);
-    await page.locator('.workspace').dispatchEvent('wheel', { deltaX: -190, deltaY: -170 });
+    await page.locator('.workspace').dispatchEvent('wheel', { deltaX: -pan, deltaY: -170 });
     await expect.poll(guestSize).toEqual(wholePage);
     expect(await score(false)).toBe('1');
     // Renderer screenshots include the capture. The interactive browser is a separate native surface.
@@ -3542,11 +3544,10 @@ test('project explorer: a zone\'s Files button opens its folder on the left, fol
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
     // Resizing keeps the pan position. Fit the projects into the exposed board before picking one.
     await page.getByRole('button', { name: 'Fit', exact: true }).click();
-    await settled(page);
     await page.locator('.card', { hasText: 'Purchases unavailable in production' }).click();
     const chat = page.locator('.chat-screen.is-panel');
     await expect(chat).toBeVisible();
-    await settled(page);
+    await expect.poll(() => page.locator('.workspace').evaluate(el => Math.round(el.getBoundingClientRect().width))).toBeGreaterThanOrEqual(300);
     const [ex2, ws2, chat2] = [(await explorer.boundingBox())!, (await page.locator('.workspace').boundingBox())!, (await chat.boundingBox())!];
     expect(ex2.x + ex2.width).toBeLessThanOrEqual(ws2.x);
     expect(ws2.x + ws2.width).toBeLessThanOrEqual(chat2.x);
@@ -3688,9 +3689,18 @@ test('preview on the board: ⌘ wheel and ⌘= over its page zoom the canvas, ne
     const before = await zoomLabel();
     const pageZoom = await guest<number>('zoom');
 
+    const visiblePoint = () => page.locator('.pv-frame').evaluate(frame => {
+      const page = frame.getBoundingClientRect();
+      const nav = document.querySelector('.board-navigation')!.getBoundingClientRect();
+      const k = page.width / (frame as HTMLElement).offsetWidth;
+      return { x: Math.floor(((Math.max(page.left, nav.right) + Math.min(page.right, innerWidth)) / 2 - page.left) / k),
+        y: Math.floor(((Math.max(0, page.top) + Math.min(page.bottom, innerHeight)) / 2 - page.top) / k) };
+    });
+    const navRight = await page.locator('.board-navigation').evaluate(el => el.getBoundingClientRect().right);
+    await expect.poll(async () => (await previewView(app))!.bounds.x).toBeGreaterThanOrEqual(Math.floor(navRight));
     // ⌘ + wheel over the page: the canvas zooms in; the page neither scrolls nor zooms.
     // One notch (a step of about 28%), leaving room under the 200% cap for ⌘= below.
-    await guest('send', { type: 'mouseWheel', x: 200, y: 150, deltaX: 0, deltaY: 120, modifiers: ['meta'], canScroll: true });
+    await guest('send', { type: 'mouseWheel', ...await visiblePoint(), deltaX: 0, deltaY: 120, modifiers: ['meta'], canScroll: true });
     await expect.poll(zoomLabel).not.toBe(before);
     await expect.poll(canvasK).toBeGreaterThan(1);
     expect(await guest('state')).toEqual({ scrollY: 0, scale: 1 });
@@ -3700,13 +3710,13 @@ test('preview on the board: ⌘ wheel and ⌘= over its page zoom the canvas, ne
 
     // A plain wheel scrolls the page and leaves the canvas where it is.
     const zoomed = await zoomLabel();
-    await guest('send', { type: 'mouseWheel', x: 200, y: 150, deltaX: 0, deltaY: -240, canScroll: true });
+    await guest('send', { type: 'mouseWheel', ...await visiblePoint(), deltaX: 0, deltaY: -240, canScroll: true });
     await expect.poll(() => guest<{ scrollY: number }>('state').then((s) => s.scrollY)).toBeGreaterThan(0);
     expect(await zoomLabel()).toBe(zoomed);
 
     // ⌘= and ⌘0 with the page focused zoom the canvas, not the page.
-    await guest('send', { type: 'mouseDown', x: 200, y: 150, button: 'left', clickCount: 1 });
-    await guest('send', { type: 'mouseUp', x: 200, y: 150, button: 'left', clickCount: 1 });
+    await guest('send', { type: 'mouseDown', ...await visiblePoint(), button: 'left', clickCount: 1 });
+    await guest('send', { type: 'mouseUp', ...await visiblePoint(), button: 'left', clickCount: 1 });
     await guest('send', { type: 'keyDown', keyCode: '=', modifiers: ['meta'] });
     await expect.poll(canvasK).toBeGreaterThan(k * 1.1);
     await guest('send', { type: 'keyDown', keyCode: '0', modifiers: ['meta'] });

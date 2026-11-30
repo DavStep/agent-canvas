@@ -533,6 +533,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
    Cards that change slot (a Tidy, a drop, a new card filling a hole) glide there with cardGlide.ts;
    the fold reveals its cards and rim together. Reduced motion: all at once. */
 @media (prefers-reduced-motion: no-preference) {
+  .zone-label .n { transition: color var(--t-fast) var(--ease-out); }
   .zone-tidy, .zone-earlier-toggle, .zone-tidy-action {
     transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), scale var(--t-base) var(--ease-spring);
   }
