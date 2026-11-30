@@ -47,6 +47,7 @@ reader is unreachable (`.app.is-stale`).
 | `--t-wait` 160 ms | | how long a read may take before the page says it is loading; see "Lists and loading" |
 | `--t-stage-light` 4 s, `--t-call-breathe` 2.8 s | | how long a voice call's light stays on what it points at before it fades out (`STAGE_LIGHT_MS`), and its status dot breathing while it listens |
 | `--t-globe-turn` 20 s, `--t-globe-working` 8 s | | one turn of the agent's idle globe at rest, and while the agent works (read by `agent/idleGlobe.ts`) |
+| `--t-pointer-ring` 520 ms | | the ring that spreads once from where the agent clicked or typed, in the Agent browser's live picture |
 
 Exits are always shorter than entrances. Nothing the owner is waiting on takes longer than about
 400 ms; the view's trip is 360 ms (`GLIDE_MS`).
@@ -69,6 +70,7 @@ Reuse these keyframes before writing a new one.
 | `wake`, `settle` | this control is now live or chosen | Send and Start becoming ready, the chosen segment or option |
 | `ripple`, `ask-ring` | look here, once | a card turning needs-you or done, an approval arriving |
 | `halo` | still waiting on you | needs-you cards, for as long as they wait |
+| `pointer-ring` | the agent acted here | the mark on the Agent browser's live picture where the agent just clicked or typed: one ring spreading from the dot, once per action (web/src/browser). Not drawn while a recording runs (the recorded picture carries the driver's own marks). The status dot beside "is driving this browser" uses `breathe`. With reduce motion: a still dot and a still mark |
 | `breathe` | still going | Stop while a turn runs; a running tool call's dot (the row itself stays still: no bar, no glow); the Git button whose action is running; the shapes standing in for a list that is still being read |
 | `link-flow` | the session this waits for is still working | a link line's dash, flowing toward the card that waits (docs/links.md); still once done, under reduced motion, and when the reader is stale |
 | `nudge` | that did not work | error lines |
