@@ -1,12 +1,11 @@
 // The Live work tab: the current turn's tool calls in order, and the shown one in full (a
 // command's output, an edit's whole diff, the excerpt a read returned).
-import { useLayoutEffect, useRef } from 'react';
 import type { ChatItem, ChatState } from '../../../shared/chat.ts';
 import { MediaPreview } from '../chat/ChatMedia.tsx';
 import { DiffView } from '../chat/DiffView.tsx';
 import { ToolMeta, toolRowLabel, toolRowText, type ToolItem } from '../chat/items/ToolRow.tsx';
 import { clock } from '../chat/Thread.tsx';
-import { stripAnsi } from './findLocalUrl.ts';
+import { TerminalOutput } from './TerminalOutput.tsx';
 
 const isTool = (i: ChatItem): i is ToolItem => i.kind === 'tool';
 
@@ -42,14 +41,6 @@ export function editorUrl(path: string, cwd: string): string | null {
   const steps = abs.split('/').filter((s) => s !== '' && s !== '.');
   if (steps.length === 0 || steps.includes('..')) return null;
   return `vscode://file/${steps.map(encodeURIComponent).join('/')}`;
-}
-
-/** Long outputs show their last lines. */
-const MAX_OUTPUT_LINES = 2000;
-function outputText(text: string): string {
-  const clean = stripAnsi(text);
-  const lines = clean.split('\n');
-  return lines.length <= MAX_OUTPUT_LINES ? clean : `…\n${lines.slice(-MAX_OUTPUT_LINES).join('\n')}`;
 }
 
 /** The file an edit or a read is about. */
@@ -88,28 +79,16 @@ function StatusIcon({ status }: { status: ToolItem['status'] }) {
 
 function Detail({ item, cwd, canOpenInEditor, onOpenInEditor }: { item: ToolItem; cwd: string; canOpenInEditor: boolean; onOpenInEditor(url: string): void }) {
   const label = toolRowLabel(item);
-  const out = useRef<HTMLPreElement>(null);
   const path = filePath(item);
   const url = canOpenInEditor && path !== null ? editorUrl(path, cwd) : null;
-  const output = item.output !== null && item.output !== '' ? outputText(item.output) : null;
-
-  // A command's output streams in: keep its newest lines in view unless the owner scrolled up.
-  const atBottom = useRef(true);
-  useLayoutEffect(() => {
-    const el = out.current;
-    if (el && atBottom.current) el.scrollTop = el.scrollHeight;
-  }, [output]);
-  useLayoutEffect(() => { atBottom.current = true; }, [item.id]);
+  const output = item.output || null;
 
   let body;
   if (item.diffs.length > 0) {
     body = <div className="pv-diffs">{item.diffs.map((d) => <DiffView key={d.path} diff={d} showPath={item.diffs.length > 1} full />)}</div>;
   } else if (output !== null) {
     body = (
-      <pre ref={out} className="pv-output" onScroll={(e) => {
-        const el = e.currentTarget;
-        atBottom.current = el.scrollHeight - el.clientHeight - el.scrollTop < 24;
-      }}>{output}</pre>
+      <TerminalOutput key={item.id} output={output} />
     );
   } else {
     body = <p className="pv-note">{item.status === 'running' ? 'Running…' : item.status === 'waiting' ? 'Waiting for you to allow it.' : 'No output.'}</p>;

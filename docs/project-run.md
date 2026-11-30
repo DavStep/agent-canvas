@@ -1,0 +1,27 @@
+# Project Run
+
+Use the play button beside the session count in a folder zone. With one target it launches directly. Its arrow opens setup. With several targets the play button opens the list and puts the project's default first. The same controls appear in an empty folder zone. Each result opens below the header. Hide closes the result panel. Select a running target again to focus it.
+
+Choose **Edit run setup** to edit `.agent-canvas/run.json` inside the zone. The editor can insert sample targets. The file uses ordinary JSON beside the project's knowledge and workflows.
+
+```json
+{
+  "default": "local",
+  "targets": {
+    "local": { "name": "Local", "type": "web", "command": "npm run dev", "cwd": "frontend", "url": "http://localhost:5173" },
+    "staging": { "name": "Staging", "type": "url", "url": "https://staging.example.invalid" },
+    "check": { "name": "Check", "type": "terminal", "command": "npm test" },
+    "test": null
+  }
+}
+```
+
+- **web** starts a foreground command and opens its loopback web UI. Omit `url` to use the first HTTP loopback address with a port printed by the process. Output stays accessible in the result. A configured address retries briefly during startup.
+- **url** opens the given HTTP(S) address in the board preview. An environment target performs ordinary browser navigation. It has no deploy command or process controls.
+- **terminal** starts a foreground command and displays stdout, stderr and exit status. Both command types accept a project-relative `cwd`, defaulting to the project folder. Stop and Restart operate on the process group Canvas created. Retry starts a failed command again. Canvas stops its Run processes when it quits.
+
+Discovery reads the project root on initial display and on relevant file changes. It considers the package scripts `dev`, `start`, `serve`, `preview` and `test`, using the declared package manager or the npm, pnpm, Yarn or Bun lockfile. Without package-manager evidence it uses npm. For a project without a recognized start script it also looks for `dev.sh`, `server.js` and `server.mjs`. Explicit URL evidence includes an absolute package homepage and literal `LOCAL_URL`, `STAGING_URL` and `PRODUCTION_URL` entries in `.env.example`.
+
+Each inferred target has a stable ID shown in Edit. Define that ID to replace the suggestion, or set its value to `null` to keep it hidden. Removing an override restores discovery for that ID. Discovery never writes the file. The editor checks for intervening hand edits before saving.
+
+Run and Save require a trusted click or keyboard activation on the corresponding control in the owner's canvas. The main process checks the board folder and reads the current target from disk. A changed setup invalidates a pending launch. There is no agent tool for Run or Save. Like a package script, a configured command executes local project code with the owner's process permissions. Use foreground commands that serve their UI or write to stdout.

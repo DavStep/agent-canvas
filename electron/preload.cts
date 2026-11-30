@@ -2,6 +2,7 @@
 // load only `electron`, so build-electron bundles ipc.ts into this file.
 import electron = require('electron');
 import ipc = require('./ipc.ts');
+import runGesture = require('./projectRunGesture.ts');
 import voiceIpc = require('./voice/voiceIpc.ts');
 import aguiChannels = require('../shared/agui/channels.ts');
 import artifactsShared = require('../shared/artifacts.ts');
@@ -62,7 +63,18 @@ function listen<T>(channel: string, cb: (payload: T) => void): () => void {
   return () => { ipcRenderer.removeListener(channel, handler); };
 }
 
+const clickedRun = runGesture.projectRunGesture();
+
 const bridge: CanvasBridge = {
+  projectRunOutput: (root, visible) => ipcRenderer.invoke(CHANNELS.projectRunOutput, root, visible),
+  projectRunWatch: (root, on) => ipcRenderer.invoke(CHANNELS.projectRunWatch, root, on),
+  onProjectRun: (root, cb) => listen(CHANNELS.onProjectRun + ':' + root, cb),
+  projectRunAction: (root, action) => {
+    if (!clickedRun(root, action)) return Promise.reject(new Error('Choose this action on the project board.'));
+    return ipcRenderer.invoke(CHANNELS.projectRunAction, root, action);
+  },
+  projectRunPreview: (instance, root, cmd) => ipcRenderer.invoke(CHANNELS.projectRunPreview, instance, root, cmd),
+  onRunPreview: (instance, cb) => listen(CHANNELS.onRunPreview + ':' + instance, cb),
   onSnapshot(cb) {
     let pushed = false;
     const off = listen<Snapshot>(CHANNELS.onSnapshot, (s) => { pushed = true; cb(s); });

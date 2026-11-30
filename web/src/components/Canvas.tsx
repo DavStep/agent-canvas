@@ -542,6 +542,7 @@ export function Canvas({ conversations, groups, sessions, layout, selectedId, no
               sectionLinks={sectionLinks}
               orderVersion={orderVersion + (zoneOrderVersions[zone.id] ?? 0)}
               ref={zoneEls.refFor(zone.id)}
+              projectFolder={projectFolder ?? undefined}
               zone={zone}
               index={index}
               measuredSize={sizes.get(zone.id)}

@@ -1,0 +1,118 @@
+// The actual empty folder zone in plain headless Chromium. Only the native preview is a
+// stand-in: check the placement IPC against Chromium's independently measured DOM rectangles.
+import { build } from 'esbuild';
+import { chromium } from 'playwright-core';
+import path from 'node:path';
+import { expect, it } from 'vitest';
+import { chromiumLaunchOptions } from '../../../server/browser/driver.ts';
+import { BrowserInstaller } from '../../../server/browser/install.ts';
+import { TEST_BROWSER_DIR, testBrowserReady } from '../../../server/browser/testBrowser.ts';
+import type { PreviewCommand } from '../../../shared/bridge.ts';
+import type { ProjectRunState, RunTarget } from '../../../shared/projectRun.ts';
+
+const rootDir = path.resolve(import.meta.dirname, '../../..');
+const fixture = `
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { Zone } from './web/src/components/Zone.tsx';
+import { projectRunGesture } from './electron/projectRunGesture.ts';
+const gesture = projectRunGesture();
+window.canvas = {
+  onProjectRun(root, cb) { window.push = cb; return () => {}; }, projectRunWatch: async () => {},
+  projectRunAction: (root, op) => {
+    if (!gesture(root, op)) return Promise.reject(new Error('Owner click required'));
+    return window.act(op);
+  },
+  onRunPreview: () => () => {}, projectRunPreview: (instance, root, cmd) => window.place(cmd),
+};
+const app = createRoot(document.querySelector('.board'));
+window.draw = (x, y, width) => app.render(<Zone projectFolder="/fixture" zone={{id:'folder:p',name:'Fixture',kind:'folder',folder:'p', size:{width,minHeight:96}}}
+  sessions={[]} sessionCount={0} onTidy={()=>{}} onExplore={()=>{}} onNewSession={()=>{}} at={{x,y}} now={0} selectedId={null} onSelect={()=>{}}/>);
+window.draw(24,32,430);
+`;
+it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards clicks, edits invalid setup, and anchors terminal and preview as the board changes', async () => {
+  const executable = await new BrowserInstaller({ dir: TEST_BROWSER_DIR, canDownload: false }).installed('chromium');
+  const browser = await chromium.launch(chromiumLaunchOptions(executable!));
+  try {
+    const page = await browser.newPage({ viewport: { width: 1100, height: 700 } });
+    const errors: string[] = [];
+    page.on('pageerror', e => errors.push(e.message));
+    const bundle = await build({ stdin: { contents: fixture, loader: 'tsx', resolveDir: rootDir }, bundle: true, write: false,
+      format: 'esm', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' }, loader: { '.css': 'empty', '.svg': 'dataurl', '.png': 'empty' } });
+    await page.setContent('<main class="workspace"><div class="board"></div></main>');
+    for (const file of ['theme.css', 'app.css', 'chat/chat.css', 'projectRun/projectRun.css']) await page.addStyleTag({ path: path.join(rootDir, 'web/src', file) });
+    await page.addStyleTag({ content: '.workspace{width:1040px;height:640px}.board{transform-origin:0 0}.zone{transition:none}' });
+    const calls: string[] = [];
+    let placement: Extract<PreviewCommand, { kind: 'show' }> | undefined;
+    await page.exposeFunction('place', (cmd: PreviewCommand | { kind: 'open' }) => {
+      if (cmd.kind === 'show') placement = cmd;
+      if (cmd.kind === 'open') calls.push('preview');
+      return { url: 'http://localhost:4321/', loading: false, error: null, canGoBack: false };
+    });
+    const terminal: RunTarget = { id: 'one', name: 'Check', type: 'terminal', command: 'pwd' };
+    const env: RunTarget = { id: 'two', name: 'Staging', type: 'url', url: 'http://localhost:4321/' };
+    const state: ProjectRunState = { selected: null, setup: { targets: [terminal], revision: 'a'.repeat(64), text: null }, results: [], output: '' };
+    const push = () => page.evaluate(s => (window as unknown as { push(s: ProjectRunState): void }).push(s), state);
+    await page.exposeFunction('act', async (op: { id: string; kind: string }) => {
+      calls.push(op.kind + ' ' + op.id);
+      const target = state.setup.targets.find(t => t.id === op.id)!;
+      state.results = [{ target, status: target.type === 'url' ? 'open' : 'finished', instance: target.id, url: target.type === 'url' ? target.url : undefined }];
+      state.selected = op.id; state.output = 'Fixture terminal output';
+      await push();
+    });
+    await page.addScriptTag({ type: 'module', content: bundle.outputFiles[0]!.text });
+    await page.waitForFunction(() => typeof (window as unknown as { push?: unknown }).push === 'function');
+    await push();
+    const run = page.getByRole('button', { name: 'Run Fixture', exact: true });
+    await run.evaluate(el => (el as HTMLButtonElement).click());
+    await page.getByRole('alert').filter({ hasText: 'Owner click required' }).waitFor();
+    expect(calls).toEqual([]);
+    await run.focus();
+    await page.keyboard.press('Enter');
+    const output = page.locator('.zone .pv-output');
+    await output.waitFor();
+    expect(await output.innerText()).toBe('Fixture terminal output');
+    expect(calls).toEqual(['start one']);
+    async function transform(pan: string, x: number, y: number, width: number) {
+      await page.evaluate(({ pan, x, y, width }) => {
+        document.querySelector<HTMLElement>('.board')!.style.transform = pan;
+        (window as unknown as { draw(x: number, y: number, width: number): void }).draw(x, y, width);
+      }, { pan, x, y, width });
+    }
+    async function inside(selector: string) {
+      return page.locator(selector).evaluate(el => {
+        const b = el.getBoundingClientRect(), z = el.closest('.zone')!.getBoundingClientRect();
+        return b.width > 0 && b.height > 0 && b.left >= z.left && b.right <= z.right && b.top >= z.top && b.bottom <= z.bottom;
+      });
+    }
+    const before = await output.boundingBox();
+    await transform('translate(60px,40px) scale(.8)', 85, 60, 570);
+    await expect.poll(() => output.boundingBox()).not.toEqual(before);
+    expect(await inside('.pv-output')).toBe(true);
+    state.setup.targets.push(env); await push();
+    await run.click();
+    const option = page.getByRole('button', { name: /Staging.*Open http/ });
+    await option.waitFor();
+    expect(calls).toEqual(['start one']);
+    await option.click();
+    await page.locator('.project-run .pv-frame').waitFor();
+    for (const [pan, x, y, width] of [['translate(20px,15px) scale(1)', 24, 32, 430], ['translate(45px,30px) scale(.6)', 90, 70, 600]] as const) {
+      await transform(pan, x, y, width);
+      await expect.poll(async () => {
+        const b = await page.locator('.pv-frame').evaluate(el => {
+          const r = el.getBoundingClientRect(), h = el as HTMLElement, k = r.width / h.offsetWidth;
+          return { x: r.left + h.clientLeft * k, y: r.top + h.clientTop * k, width: h.clientWidth * k, height: h.clientHeight * k };
+        });
+        return !!placement?.bounds && Object.entries(b).every(([key, value]) => Math.abs(value - placement!.bounds![key as keyof typeof b]) < 1);
+      }).toBe(true);
+      expect(await inside('.project-run .pv-frame')).toBe(true);
+    }
+    expect(calls).toEqual(['start one', 'start two', 'preview']);
+    state.setup = { targets: [], revision: '', text: '{oops', error: 'Invalid JSON' }; await push();
+    await run.click();
+    await page.getByText('Invalid JSON', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Edit run setup…' }).click();
+    expect(await page.getByRole('textbox', { name: 'Run configuration JSON' }).inputValue()).toBe('{oops');
+    expect(errors).toEqual([]);
+  } finally { await browser.close(); }
+}, 30000);

@@ -37,6 +37,8 @@ import { actorOfRun, SafetyDesk } from '../server/safety/desk.ts';
 import type { LookItem, SessionView, Snapshot } from '../shared/types.ts';
 import { gatherAccounts } from './accounts.ts';
 import { createProjectGit } from './projectGit.ts';
+import { ProjectRuns } from './projectRuns.ts';
+import { Terminals } from '../server/engines/acp/terminals.ts';
 import { canvasRoots, createProjectFiles } from './files.ts';
 import { showMediaMenu } from './mediaMenu.ts';
 import { serveChatMedia } from './chatMedia.ts';
@@ -171,6 +173,13 @@ let engines: Engines | null = null;
 let settingsFile: SettingsFile | null = null;
 /** Where the ACP agents' commands are looked for: the login shell's PATH. */
 let acpPath = process.env.PATH ?? '';
+let projectRuns: ProjectRuns | undefined;
+const runPreviews = new Map<string, PreviewController>();
+function detachProjectRuns() {
+  projectRuns?.detachAll();
+  for (const view of runPreviews.values()) void view.clear();
+  runPreviews.clear();
+}
 let preview: PreviewController | null = null;
 /** The turning planet in the Dock (dockIcon.ts); none in a hidden test run, which has no Dock. */
 let dockIcon: DockIcon | null = null;
@@ -237,12 +246,12 @@ function openOutside(url: string): void {
 }
 
 /** The Browser tab's view, added over the window's page and placed by the page. */
-function createPreview(w: BrowserWindow): PreviewController {
+function createPreview(w: BrowserWindow, instance?: string): PreviewController {
   return new PreviewController({
     ...previewSurfaces(w, here, event => { if (!w.isDestroyed()) w.webContents.send(CHANNELS.onPreviewZoom, event); }),
-    openExternal: openOutside,
+    openExternal: instance ? () => {} : openOutside,
     scale: () => w.webContents.getZoomFactor(),
-    changed: (state) => { if (!w.isDestroyed()) w.webContents.send(CHANNELS.onPreview, state); },
+    changed: (state) => { if (!w.isDestroyed()) w.webContents.send(instance ? CHANNELS.onRunPreview + ':' + instance : CHANNELS.onPreview, state); },
   }, previewPartition(demo !== null));
 }
 
@@ -318,7 +327,7 @@ function createWindow(): BrowserWindow {
 
 /** Every call must come from the canvas page in our window. */
 function trusted(e: IpcMainInvokeEvent | IpcMainEvent): boolean {
-  return win !== null && e.sender === win.webContents && e.senderFrame !== null && isAppUrl(e.senderFrame.url);
+  return win !== null && e.sender === win.webContents && e.senderFrame === e.sender.mainFrame && e.senderFrame !== null && isAppUrl(e.senderFrame.url);
 }
 
 /** The engine for a card is chosen by its provider; Codex engines know a thread by its bare id. */
@@ -943,6 +952,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   const demoFiles = demo !== null ? process.env.AGENT_CANVAS_DEMO_FILES : undefined;
   const projectOptions = { roots: () => canvasRoots(source.snapshot()), onDisk: demoFiles ? () => demoFiles : undefined };
   const projectFiles = createProjectFiles(projectOptions);
+  const runsOnBoard = projectRuns = new ProjectRuns(projectOptions, new Terminals({ env: () => childEnv(process.env, acpPath) }),
+    (root, state) => { if (win && !win.isDestroyed()) win.webContents.send(CHANNELS.onProjectRun + ':' + root, state); });
   const projectGit = createProjectGit(projectOptions);
   const handlers: Partial<Record<(typeof BRIDGE_METHODS)[number], (...args: unknown[]) => unknown>> = {
     onSnapshot: snapshot,
@@ -1146,6 +1157,31 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     gitStatus: projectGit.status,
     gitDiff: projectGit.diff,
     gitAction: projectGit.act,
+    projectRunOutput: (root, visible) => {
+      if (typeof root !== 'string' || typeof visible !== 'boolean') throw new Error('Invalid output subscription.');
+      runsOnBoard.output(root, visible);
+    },
+    projectRunWatch: (root, on) => {
+      if (typeof root !== 'string' || typeof on !== 'boolean') throw new Error('Invalid project subscription.');
+      return runsOnBoard.watch(root, on);
+    },
+    projectRunAction: (root, op) => {
+      if (demo || typeof root !== 'string') throw new Error('Use Run on the installed project board.');
+      return runsOnBoard.action(root, op);
+    },
+    projectRunPreview: (instance, root, value) => {
+      if (typeof root !== 'string' || typeof instance !== 'string' || !win || !value || typeof value !== 'object' || !('kind' in value)) throw new Error('Invalid Run preview.');
+      let view = runPreviews.get(instance);
+      if (value.kind === 'clear') { runPreviews.delete(instance); return view?.clear(); }
+      const result = runsOnBoard.result(root, instance);
+      if (!result.url) throw new Error('Waiting for a preview address.');
+      if (!view) { view = createPreview(win, instance); runPreviews.set(instance, view); }
+      if (value.kind === 'open') return view.navigate(result.url, { typed: result.target.type === 'url' });
+      if (value.kind === 'reload') return view.reload();
+      const cmd = validate.preview(value);
+      if (cmd.kind !== 'show') throw new Error('Invalid Run preview action.');
+      return view.show(cmd.bounds, cmd.clip, cmd.zoom);
+    },
     listFiles: (root, dir) => projectFiles.list(root, dir),
     previewFile: (root, file) => projectFiles.preview(root, file),
     // Board images: dropped or pasted bytes, or a dropped web address fetched once (boardImages.ts).
@@ -1233,7 +1269,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   for (const method of BRIDGE_METHODS) {
     // onChat (chatChannel), onPreview and onAccountsChanged are pushed, and closeChat is a one-way
     // message (below).
-    if (method === 'onChat' || method === 'onPreview' || method === 'onAccountsChanged' || method === 'closeChat') continue;
+    if (method === 'onProjectRun' || method === 'onRunPreview' || method === 'onChat' || method === 'onPreview' || method === 'onAccountsChanged' || method === 'closeChat') continue;
     const fn = handlers[method] ?? (() => { throw new Error('not yet'); });
     ipcMain.handle(CHANNELS[method], (e, ...args: unknown[]) => {
       if (!trusted(e)) throw new Error('refused');
@@ -1556,8 +1592,8 @@ async function start(): Promise<void> {
   preview = createPreview(win);
   appUpdate.start();
   // A reloaded or crashed page has no chats open any more, and no pane for the preview to cover.
-  win.webContents.on('did-navigate', () => { chats.closeAll(); preview?.show(null); browser.unwatchAll(); });
-  win.webContents.on('render-process-gone', () => { chats.closeAll(); preview?.show(null); browser.unwatchAll(); });
+  win.webContents.on('did-navigate', () => { chats.closeAll(); preview?.show(null); browser.unwatchAll(); detachProjectRuns(); });
+  win.webContents.on('render-process-gone', () => { chats.closeAll(); preview?.show(null); browser.unwatchAll(); detachProjectRuns(); });
   // Signed out on day one: after `claude` then /login in a terminal, the chats come back without
   // a restart. Demo engines are never signed out.
   if (demo === null) {
@@ -1634,7 +1670,7 @@ const quitFlow = new QuitFlow({
     await scheduler?.stop();
     await workflowsMain?.stop();
     await schedules?.clock.stop();
-    await Promise.allSettled([running?.stop(), threadScanner?.stop() ?? threads?.flush(), browser.stop(), ...Object.values(engines ?? {}).map((e) => e.stop())]);
+    await Promise.allSettled([projectRuns?.close(), running?.stop(), threadScanner?.stop() ?? threads?.flush(), browser.stop(), ...Object.values(engines ?? {}).map((e) => e.stop())]);
   },
   // A second app.quit() never finishes when the quit began with a signal, so the exit is direct.
   exit: () => {

@@ -1,0 +1,19 @@
+.run-buttons { display: inline-flex; align-items: center; gap: 4px; }
+.run-buttons .run-options { width: 15px; }
+.run-menu, .project-run { color: var(--foreground); background: var(--panel); border: 1px solid var(--control-border); border-radius: 9px; font: 12px/1.5 var(--font-sans); }
+.run-menu { position: absolute; z-index: 5; top: 36px; right: 10px; width: min(300px, calc(100% - 20px)); max-height: 320px; overflow: auto; padding: 4px; box-shadow: var(--lift-shadow); }
+.run-menu button, .run-actions button, .project-run .pv-failure button { color: inherit; background: transparent; border: 0; border-radius: 5px; padding: 4px 7px; cursor: pointer; font: inherit; }
+.run-menu button { display: grid; width: 100%; gap: 2px; text-align: left; }
+.run-menu code, .run-detail { font: 11px/1.5 var(--font-mono); overflow-wrap: anywhere; color: var(--muted); }
+.run-menu button:hover, .run-actions button:hover { background: var(--row-hover); }
+.run-menu button:focus-visible, .project-run :focus-visible, .project-run:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.run-menu p, .run-editor p { margin: 6px; overflow-wrap: anywhere; }
+.project-run { display: flex; flex-direction: column; gap: 6px; padding: 10px; margin-bottom: 12px; min-width: 212px; }
+.run-actions { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+.run-actions strong { margin-right: auto; }
+.run-actions span, .run-menu small { font-weight: 400; color: var(--muted); }
+.project-run .pv-frame { height: 300px; flex: none; margin: 0; }
+.project-run .pv-output { flex: none; max-height: 230px; min-height: 68px; padding: 5px; user-select: text; }
+.run-detail, .run-editor label, .run-editor p, .run-error, .project-run .pv-output { contain: inline-size; }
+.run-editor textarea { display: block; margin-top: 6px; width: 100%; min-height: 180px; resize: vertical; background: var(--surface); color: var(--foreground); border: 1px solid var(--control-border); border-radius: 6px; padding: 6px; font: 11px/1.5 var(--font-mono); }
+.run-error { margin: 4px 0; color: var(--pill-negative); overflow-wrap: anywhere; font-size: 12px; }

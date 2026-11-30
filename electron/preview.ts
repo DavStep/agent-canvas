@@ -101,6 +101,9 @@ export function checkPreviewUrl(raw: string, typed: boolean): string {
   return url.href;
 }
 
+// Controllers share the Electron partition. Install its download listener just once.
+const hardenedSessions = new WeakSet<object>();
+
 export class PreviewController {
   /** The one live view. A switch to another session's page, the first page after a start or a
       clear, gets a brand-new view: no document, history or events of the last page come with it. */
@@ -118,8 +121,6 @@ export class PreviewController {
   private failedUrl: string | null = null;
   /** Navigates waiting for their new view's first commit, or its load to end (or for the view to be replaced). */
   private waiting: (() => void)[] = [];
-  /** Sessions already given their handlers (views of one partition share one). */
-  private readonly hardened = new WeakSet<object>();
 
   constructor(private readonly host: PreviewHost, private readonly partition: string = PREVIEW_PARTITION) {}
 
@@ -267,8 +268,8 @@ export class PreviewController {
   private configure(view: PreviewView): void {
     const wc = view.webContents;
     const live = () => this.view === view;
-    if (!this.hardened.has(wc.session)) {
-      this.hardened.add(wc.session);
+    if (!hardenedSessions.has(wc.session)) {
+      hardenedSessions.add(wc.session);
       // Camera, microphone, notifications, location, clipboard, MIDI…: all refused, asked or checked.
       wc.session.setPermissionRequestHandler((_wc, _permission, cb) => cb(false));
       wc.session.setPermissionCheckHandler(() => false);

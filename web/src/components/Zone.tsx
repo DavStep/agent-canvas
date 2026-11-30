@@ -1,3 +1,4 @@
+import { ProjectRun } from '../projectRun/ProjectRun.tsx';
 import { zonePlace } from '../../../shared/boardItems.ts';
 import { conversationSections } from '../canvas/conversationSections.ts';
 import type { Conversations } from '../canvas/conversations.ts';
@@ -61,6 +62,7 @@ export interface ZoneProps {
   conversations?: Conversations;
   sectionLinks?: readonly { from: string; to: string }[];
   orderVersion?: number;
+  projectFolder?: string;
   zone: ZoneLayout;
   onResize?(size: ZoneSize | null): void;
   measuredSize?: { w: number; h: number };
@@ -193,7 +195,7 @@ const NO_BOARDS: BoardRun[] = [];
 const NO_ITEMS: readonly ZoneItem[] = [];
 
 export function Zone({
-  conversations, sectionLinks, orderVersion, zone, measuredSize, onResize, previews, tile = null, boardItems = NO_ITEMS, sessions, sessionCount = sessions.length, linkedBoards = NO_BOARDS, onOpenBoard, archivedChats, projectChatId, sessionsById, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
+  conversations, sectionLinks, orderVersion, projectFolder, zone, measuredSize, onResize, previews, tile = null, boardItems = NO_ITEMS, sessions, sessionCount = sessions.length, linkedBoards = NO_BOARDS, onOpenBoard, archivedChats, projectChatId, sessionsById, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
   dragCard = null, dropTarget = false, moving = false, lifted = false, index = 0, onRendered, search = null, slots, onTidy, waits, ref, onFrameCard, onResizeStart,
 }: ZoneProps) {
   const [draftSize, setDraftSize] = useState<ZoneSize | null>(null);
@@ -202,6 +204,7 @@ export function Zone({
   const [resizingCard, setResizingCard] = useState<{ id: string; frame: CardFrame } | null>(null);
   const [editing, setEditing] = useState(false);
   const [foldOpen, setFoldOpen] = useState(false);
+  const [runHeader, setRunHeader] = useState<HTMLSpanElement | null>(null);
   const label = useRef<HTMLElement>(null);
   useBoardDeparture(label, 'zone', zone.id);
   const [cardH, setCardH] = useState<Heights>({});
@@ -430,6 +433,7 @@ export function Zone({
           ? <RenameField name={zone.name} onDone={finishRename} />
           : <span className="name" title={zone.name}>{zone.name}</span>}
         <span className="n" key={sessionCount}>{sessionCount}</span>
+        {projectFolder && !editing && <span ref={setRunHeader} className="run-buttons" />}
         {onTidy && !editing && (
           <button
             type="button"
@@ -477,6 +481,7 @@ export function Zone({
           </button>
         )}
       </header>
+      {projectFolder && <ProjectRun key={projectFolder} root={projectFolder} name={zone.name} header={runHeader} />}
       {previews}
       <div className={sections ? "cards zone-sections" : "cards"} style={{ minWidth: `max(var(--held-width, 0px), ${flow.width}px)`, minHeight: `max(var(--held-height, 0px), ${flow.height}px)` }}>
         <ZoneItemsLayer items={boardItems} placed={flow.boxes} hand={hand} zone={zone.id} refFor={cardEls.refFor} />

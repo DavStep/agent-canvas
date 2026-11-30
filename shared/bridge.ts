@@ -113,6 +113,12 @@ export interface CanvasBridge {
   setSettings(s: SettingsPatch): Promise<void>;
   /** "Show in Finder" for a file sent with a message: selects it in a Finder window. */
   revealFile(path: string): Promise<void>;
+  projectRunOutput(root: string, visible: boolean): Promise<void>;
+  projectRunWatch(root: string, on: boolean): Promise<void>;
+  onProjectRun(root: string, cb: (state: import('./projectRun.ts').ProjectRunState) => void): () => void;
+  projectRunAction(root: string, action: import('./projectRun.ts').ProjectRunAction): Promise<void>;
+  projectRunPreview(instance: string, root: string, cmd: Extract<PreviewCommand, { kind: 'show' }> | { kind: 'open' | 'reload' | 'clear' }): Promise<PreviewState>;
+  onRunPreview(instance: string, cb: (state: PreviewState) => void): () => void;
   gitStatus(root: string): Promise<import('./projectGit.ts').GitStatus>;
   gitDiff(root: string, file: string): Promise<string>;
   gitAction(root: string, action: import('./projectGit.ts').GitAction): Promise<void>;
