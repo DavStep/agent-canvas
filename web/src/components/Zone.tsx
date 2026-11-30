@@ -1,3 +1,7 @@
+import { conversationSections } from '../canvas/conversationSections.ts';
+import { flowSections, SECTION_HEADER, SECTION_GAP } from '../canvas/sectionFlow.ts';
+import type { Conversations } from '../canvas/conversations.ts';
+import { needsOwner } from '../briefing.ts';
 import { memberOf, type BoardRun } from '../links/boardGrouping.ts';
 import { LinkedBoardCard } from '../links/LinkedBoard.tsx';
 import { Creature } from '../creature/Creature.tsx';
@@ -5,7 +9,7 @@ import { Creature } from '../creature/Creature.tsx';
 // The label is the zone's handle: drag it to move the zone, double-click it (or Enter) to rename.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type KeyboardEvent, type PointerEvent, type Ref } from 'react';
 import type { SessionView, ZoneLayout } from '../../../shared/types.ts';
-import { columnAt, COLUMN_GAP, COLUMN_STEP, type TileBox } from '../canvas/zoneFlow.ts';
+import { columnAt, COLUMN_GAP, COLUMN_STEP, type FlowEntry, type TileBox } from '../canvas/zoneFlow.ts';
 import { useTileLive } from '../preview/boardTile.ts';
 import { flowZone } from '../board/flowItems.ts';
 import { useItemLive } from '../board/itemLive.ts';
@@ -50,6 +54,9 @@ const sameHeights = (a: Heights, b: Heights) => {
 export interface BoardTile extends TileBox { node: ReactNode }
 
 export interface ZoneProps {
+  conversations?: Conversations;
+  sectionLinks?: readonly { from: string; to: string }[];
+  orderVersion?: number;
   zone: ZoneLayout;
   measuredSize?: { w: number; h: number };
   previews?: ReactNode;
@@ -143,7 +150,7 @@ const NO_BOARDS: BoardRun[] = [];
 const NO_ITEMS: readonly ZoneItem[] = [];
 
 export function Zone({
-  zone, measuredSize, previews, tile = null, boardItems = NO_ITEMS, sessions, sessionCount = sessions.length, linkedBoards = NO_BOARDS, onOpenBoard, archivedChats, projectChatId, sessionsById, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
+  conversations, sectionLinks, orderVersion, zone, measuredSize, previews, tile = null, boardItems = NO_ITEMS, sessions, sessionCount = sessions.length, linkedBoards = NO_BOARDS, onOpenBoard, archivedChats, projectChatId, sessionsById, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
   dragCard = null, dropTarget = false, moving = false, lifted = false, index = 0, onRendered, search = null, slots, onTidy, waits, ref,
 }: ZoneProps) {
   const [editing, setEditing] = useState(false);
@@ -182,6 +189,9 @@ export function Zone({
   const pinnedId = hasProjectChat ? projectChatId ?? aliasId : undefined;
   const coordinator = pinnedId ? byId.get(pinnedId) ?? sessionsById?.get(pinnedId) : undefined;
   const pinSlot = hasProjectChat && !(pinnedId && archivedChats && Object.hasOwn(archivedChats, pinnedId)) ? projectDraftId(zone.id) : null;
+  const headerOrchestrator = conversations && pinSlot && !coordinator
+    && !sectionLinks?.some(edge => edge.from === pinSlot || edge.to === pinSlot)
+    && !boardItems.some(item => item.beside === pinSlot);
   // With slots, each card keeps its column and its place in it; the orchestrator heads the first.
   const slotKey = slots && JSON.stringify(slots.columns);
   const items = useMemo(() => {
@@ -198,9 +208,9 @@ export function Zone({
       const id = `linked:${run.id}`;
       list.unshift({ id, cardH: cardH[id] ?? 156, col: 0 });
     }
-    if (pinSlot) list.unshift({ id: pinSlot, cardH: cardH[pinSlot] ?? (coordinator ? estimateCard(coordinator) : 82), ...(slots ? { col: 0 } : {}) });
+    if (pinSlot && !headerOrchestrator) list.unshift({ id: pinSlot, cardH: cardH[pinSlot] ?? (coordinator ? estimateCard(coordinator) : 82), ...(slots ? { col: 0 } : {}) });
     return list;
-  }, [sessions, byId, slotKey, cardH, pinnedId, pinSlot, coordinator, linkedBoards]);
+  }, [sessions, byId, slotKey, cardH, pinnedId, pinSlot, coordinator, linkedBoards, headerOrchestrator]);
   // The "Earlier" fold: idle cards folded away at the zone's end. A search that finds one opens it.
   const folded = slots?.earlier.filter((id) => id !== pinnedId && byId.has(id)) ?? [];
   const foldShown = folded.length > 0 && (foldOpen || (search?.cards !== undefined && folded.some((id) => search.cards!.has(id))));
@@ -247,11 +257,32 @@ export function Zone({
     tile.beside && tile.beside === pinnedId && pinSlot ? { ...tile, beside: pinSlot } : tile
   ), [boardItems, hand, zone.id, pinnedId, pinSlot]);
   const tilesKey = JSON.stringify(itemTiles);
-  const flow = useMemo(() => flowZone(items, room, itemTiles), [items, roomKey, tilesKey]);
-  const rest = useMemo(() => (held && resting ? flowZone(items, resting, itemTiles).tile : flow.tile), [items, held, restKey, flow, tilesKey]);
-  const columns = flow.columns;
-  // A change of room restacks cards: they glide to their new slots before paint.
-  const flowKey = JSON.stringify(columns);
+  // Re-rank on return, a deliberate refresh, or a membership/link/pin change. Live status
+  // and card sizes still update, without moving a conversation while the owner reads it.
+  const membership = useMemo(() => JSON.stringify(items.map(it => it.id).sort()), [items]);
+  const localEdges = useMemo(() => {
+    const itemIds = new Set(items.map(it => it.id));
+    return (sectionLinks ?? []).map(e => ({
+      from: e.from === pinnedId && pinSlot ? pinSlot : e.from,
+      to: e.to === pinnedId && pinSlot ? pinSlot : e.to,
+    })).filter(e => itemIds.has(e.from) && itemIds.has(e.to));
+  }, [sectionLinks, membership, pinnedId, pinSlot]);
+  const topology = JSON.stringify(localEdges);
+  const sections = useMemo(() => conversations && conversationSections(items.map(it => {
+    const board = linkedBoards.find(r => it.id === `linked:${r.id}`);
+    const priority = board && (board.status === 'blocked' || [board.node, ...board.edges.map(e => e.from)].some(id => {
+      const member = id ? sessionsById?.get(id) : undefined;
+      return member && needsOwner(member);
+    }));
+    return { id: it.id, session: it.id === pinSlot ? coordinator : byId.get(it.id), priority };
+  }), localEdges, conversations), [membership, topology, conversations?.pins, conversations?.messages, !!conversations, orderVersion, selectedId === null, pinnedId]);
+  const arrange = (preview: TileBox | null) => sections
+    ? flowSections(sections, items, preview, itemTiles)
+    : flowZone(items, preview, itemTiles);
+  const flow = useMemo(() => arrange(room), [sections, items, roomKey, tilesKey]);
+  const rest = useMemo(() => (held && resting ? arrange(resting).tile : flow.tile), [sections, items, held, restKey, flow, tilesKey]);
+  const bands = 'bands' in flow ? flow.bands : [{ name: '', columns: flow.columns, header: 0 }];
+  const flowKey = JSON.stringify(bands);
   useLayoutEffect(() => { onRendered?.(); }, [flowKey]);
 
   // A zone placed after it first rendered keeps `is-placing` (no transition) until two frames
@@ -279,6 +310,49 @@ export function Zone({
     }
   };
   const flags = `${placed ? (glides ? '' : ' is-placing') : ' is-unplaced'}${dropTarget ? ' is-drop' : ''}${moving ? ' is-moving' : ''}${lifted || (held && home) || (hand?.home === zone.id && (hand.over !== undefined || hand.size !== undefined)) ? ' is-lifted' : ''}${searchClass(search, zone.id, search?.zones)}`;
+
+  const renderEntry = (entry: FlowEntry, n: number) => {
+    if (!('id' in entry)) return <div key={`gap-${n}`} className="board-tile-room" style={{ height: entry.gap }} aria-hidden="true" />;
+    const id = entry.id;
+    const linked = linkedBoards.find(run => id === `linked:${run.id}`);
+    if (linked) return <LinkedBoardCard key={id} ref={cardEls.refFor(id)} run={linked} byId={sessionsById ?? byId}
+      hit={!!search?.cards && [...search.cards].some(card => memberOf(linked, card))}
+      open={() => onOpenBoard?.(linked.id)}/>;
+    const pinned = id === pinSlot;
+    const s = pinned ? coordinator : byId.get(id);
+    if (!s && pinned) {
+      const selected = selectedId === (pinnedId ?? pinSlot);
+      return <button type="button" key={id} ref={cardEls.refFor(id)}
+        className={`card project-chat-card${selected ? ' is-selected' : ''}`} data-card-id={id}
+        aria-label={`Project orchestrator in ${zone.name}`} aria-current={selected || undefined}
+        onClick={e => onSelect(pinnedId ?? id, e.currentTarget, e.detail === 0)}>
+        <span className="card-head"><strong className="title">Project orchestrator</strong><Creature provider="orchestrator" state="idle" size={40} /></span>
+        <span className="meta">{pinnedId ? 'Open conversation' : 'Start a conversation'}</span>
+      </button>;
+    }
+    if (!s) return null;
+    return (
+      <Card
+        key={id}
+        session={s}
+        conversation={conversations && { message: conversations.messages[s.id], pinned: conversations.pins.includes(s.id) }}
+        orchestrator={pinned}
+        canvasId={pinned && !byId.has(s.id) ? id : s.id}
+        selected={s.id === selectedId}
+        now={now}
+        onSelect={onSelect}
+        onPointerDown={!pinned && onCardPointerDown ? (e) => onCardPointerDown(id, e) : undefined}
+        dragging={dragCard === id}
+        index={order.get(id) ?? 0}
+        searchClass={searchClass(search, s.id, search?.cards)}
+        wait={waits?.get(s.id) ?? null}
+        ref={cardEls.refFor(id)}
+      />
+    );
+  };
+  const renderColumns = (columns: FlowEntry[][]) => columns.map((column, col) => (
+    <div className="col" key={col}>{column.map(renderEntry)}</div>
+  ));
 
   return (
     <section
@@ -318,13 +392,19 @@ export function Zone({
         {editing
           ? <RenameField name={zone.name} onDone={finishRename} />
           : <span className="name" title={zone.name}>{zone.name}</span>}
+        {headerOrchestrator && !editing && <button type="button" className="zone-orchestrator" data-card-id={pinSlot!} aria-current={selectedId === (pinnedId ?? pinSlot) || undefined}
+          title="Open project orchestrator" aria-label={`Project orchestrator in ${zone.name}`}
+          onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}
+          onClick={e => onSelect(pinnedId ?? pinSlot!, e.currentTarget, e.detail === 0)}>
+          <Creature provider="orchestrator" state="idle" size={20} />Orchestrator
+        </button>}
         <span className="n" key={sessionCount}>{sessionCount}</span>
         {onTidy && !editing && (
           <button
             type="button"
             className="zone-tidy"
             aria-label={`Tidy ${zone.name}`}
-            title="Tidy cards · group linked chats and sort by recent activity"
+            title={conversations ? "Refresh conversation order" : "Tidy cards · group linked chats and sort by recent activity"}
             // As the "+": no zone drag, no rename.
             onPointerDown={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
@@ -367,7 +447,9 @@ export function Zone({
         )}
       </header>
       {previews}
-      <div className="cards">
+      <div className={sections ? 'cards zone-sections' : 'cards'} style={sections ? {
+        '--section-header': `${SECTION_HEADER}px`, '--section-gap': `${SECTION_GAP}px`,
+      } as CSSProperties : undefined}>
         {/* At its static place (the cards area's corner), moved to its slot by translate. */}
         <ZoneItemsLayer items={boardItems} placed={flow.items} hand={hand} />
         {home && rest && (
@@ -377,48 +459,15 @@ export function Zone({
           <i className="board-tile-slot" aria-hidden="true" data-col={flow.tile.col} data-top={flow.tile.top}
             style={{ translate: `${flow.tile.col * COLUMN_STEP}px ${flow.tile.top}px`, width: room.width, height: room.height }} />
         )}
-        {columns.map((column, col) => (
-          <div className="col" key={col}>
-            {column.map((entry, n) => {
-              if (!('id' in entry)) return <div key={`gap-${n}`} className="board-tile-room" style={{ height: entry.gap }} aria-hidden="true" />;
-              const id = entry.id;
-              const linked = linkedBoards.find(run => id === `linked:${run.id}`);
-              if (linked) return <LinkedBoardCard key={id} ref={cardEls.refFor(id)} run={linked} byId={sessionsById ?? byId}
-                hit={!!search?.cards && [...search.cards].some(card => memberOf(linked, card))}
-                open={() => onOpenBoard?.(linked.id)}/>;
-              const pinned = id === pinSlot;
-              const s = pinned ? coordinator : byId.get(id);
-              if (!s && pinned) {
-                const selected = selectedId === (pinnedId ?? pinSlot);
-                return <button type="button" key={id} ref={cardEls.refFor(id)}
-                  className={`card project-chat-card${selected ? ' is-selected' : ''}`} data-card-id={id}
-                  aria-label={`Project orchestrator in ${zone.name}`} aria-current={selected || undefined}
-                  onClick={e => onSelect(pinnedId ?? id, e.currentTarget, e.detail === 0)}>
-                  <span className="card-head"><strong className="title">Project orchestrator</strong><Creature provider="orchestrator" state="idle" size={40} /></span>
-                  <span className="meta">{pinnedId ? 'Open conversation' : 'Start a conversation'}</span>
-                </button>;
-              }
-              if (!s) return null;
-              return (
-                <Card
-                  key={id}
-                  session={s}
-                  orchestrator={pinned}
-                  canvasId={pinned && !byId.has(s.id) ? id : s.id}
-                  selected={s.id === selectedId}
-                  now={now}
-                  onSelect={onSelect}
-                  onPointerDown={!pinned && onCardPointerDown ? (e) => onCardPointerDown(id, e) : undefined}
-                  dragging={dragCard === id}
-                  index={order.get(id) ?? 0}
-                  searchClass={searchClass(search, s.id, search?.cards)}
-                  wait={waits?.get(s.id) ?? null}
-                  ref={cardEls.refFor(id)}
-                />
-              );
-            })}
-          </div>
-        ))}
+        {sections ? bands.map(band => (
+          <section className="zone-band" key={band.name} data-section={band.name} aria-label={band.name}>
+            {band.header > 0 && <h3 className="zone-band-title">{band.name}</h3>}
+            {itemTiles.length || room || held ? <div className="cards">{renderColumns(band.columns)}</div> :
+              <div className="conversation-grid" style={{ gridTemplateColumns: `repeat(${Math.max(1, band.columns.length)}, 232px)` }}>
+                {sections.find(section => section.name === band.name)?.ids.map((id, i) => renderEntry({ id }, i))}
+              </div>}
+          </section>
+        )) : renderColumns(bands[0]!.columns)}
       </div>
       {folded.length > 0 && (
         <div className={`zone-earlier${foldShown ? ' is-open' : ''}`}>
@@ -431,12 +480,13 @@ export function Zone({
           </button>
           {drawFold && (
             <div className="cards zone-earlier-cards" ref={foldCards} inert={!foldShown}>
-              {Array.from({ length: Math.max(1, Math.min(folded.length, items.reduce((n, it) => Math.max(n, (it.col ?? 0) + 1), 0))) }).map((_, col, all) => (
+              {Array.from({ length: Math.max(1, Math.min(folded.length, conversations ? 3 : Infinity, items.reduce((n, it) => Math.max(n, (it.col ?? 0) + 1), 0))) }).map((_, col, all) => (
                 <div className="col" key={col}>
                   {folded.filter((_, i) => i % all.length === col).map((id) => (
                     <Card
                       key={id}
                       session={byId.get(id)!}
+                      conversation={conversations && { message: conversations.messages[id], pinned: conversations.pins.includes(id) }}
                       selected={id === selectedId}
                       now={now}
                       onSelect={onSelect}

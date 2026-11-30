@@ -9,6 +9,7 @@ import type { SessionInterruption } from '../../shared/types.ts';
 import { ClaudeTurnTracker } from '../interruptions.ts';
 
 export interface RecentSession {
+  lastPromptAt?: number;
   completedAt?: number;
   id: string;
   cwd: string;
@@ -99,7 +100,11 @@ async function readEnds(file: string, size: number): Promise<{ head: string; tai
 async function parse(c: Candidate): Promise<RecentSession | null> {
   const { head, tail } = await readEnds(c.file, c.size);
   const first = records(head);
-  const all = [...first, ...records(tail)];
+  const tailRecords = records(tail);
+  const all = [...first, ...tailRecords];
+  // On a truncated file, the first prompt cannot establish when the owner last spoke.
+  const lastPrompt = (c.size <= HEAD_BYTES + TAIL_BYTES ? first : tailRecords).findLast(r => !r.isSidechain && promptText(r) !== null);
+  const lastPromptAt = Date.parse(str(lastPrompt?.timestamp) ?? '');
   // A transcript that is all sidechain is a subagent's.
   if (first.length > 0 && first.every((r) => r.isSidechain === true)) return null;
   const main = all.filter((r) => r.isSidechain !== true);
@@ -114,12 +119,13 @@ async function parse(c: Candidate): Promise<RecentSession | null> {
   const model = main.map((r) => (r.type === 'assistant' ? str(r.message?.model) : null)).findLast((m) => m !== null && m !== '<synthetic>') ?? null;
   // How the last turn ended, from the end of the file: no process runs it now. A tail window with
   // no whole record (one huge line) says nothing.
-  const end = tail === '' ? first : records(tail);
+  const end = tail === '' ? first : tailRecords;
   const turn = new ClaudeTurnTracker();
   for (const record of end) turn.add(record);
   const interruption = turn.result(false);
   return {
     ...(interruption ? { interruption } : {}),
+    ...(Number.isFinite(lastPromptAt) ? { lastPromptAt } : {}),
     ...(turn.completedAt !== undefined ? { completedAt: turn.completedAt } : {}),
     id: c.id, cwd, name: shortName(title ?? aiTitle ?? summary ?? prompt ?? ''), startedAt: started ?? c.mtimeMs, lastActive: c.mtimeMs,
     branch: branch === 'HEAD' ? null : branch, model,

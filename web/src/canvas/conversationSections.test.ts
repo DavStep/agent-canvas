@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest';
+import { session } from '../testSession.ts';
+import { conversationSections } from './conversationSections.ts';
+import { flowSections, SECTION_HEADER, SECTION_GAP } from './sectionFlow.ts';
+
+const prefs = { pins: ['pin'], messages: { old: 110, new: 160 }, manualZones: [] };
+describe('conversation sections', () => {
+  it('keeps a whole dependency family with the decision, followed by a pin, then conversations in message order', () => {
+    const make = (id: string, props = {}) => ({ id, session: session({ id, ...props }) });
+    const chats = [make('old', { stateSince: 880 }), make('new'), make('pin'), make('consumer'),
+      make('gate', { state: 'needs_you', need: 'permission' }), make('source'), make('legacy', { stateSince: 999 }),
+      make('external', { lastPromptAt: 140, stateSince: 1000 })];
+    expect(conversationSections(chats, [{ from: 'gate', to: 'consumer' }, { from: 'source', to: 'consumer' }], prefs)).toEqual([
+      { name: 'Priority', ids: ['gate', 'source', 'consumer', 'pin'] },
+      { name: 'Recent conversations', ids: ['new', 'external', 'old', 'legacy'] },
+    ]);
+  });
+
+  it('places thread notes with their source and offsets a recent preview below the priority band', () => {
+    const sections = [{ name: 'Priority' as const, ids: ['gate'] }, { name: 'Recent conversations' as const, ids: ['chat'] }];
+    const cards = [{ id: 'gate', cardH: 80 }, { id: 'chat', cardH: 90 }];
+    const note = { id: 'thread', col: 0, top: 0, width: 210, height: 140, beside: 'gate' };
+    const preview = { col: 0, top: 700, width: 190, height: 150 };
+    const flow = flowSections(sections, cards, preview, [note]);
+    expect(flow.items.get('thread')).toMatchObject({ col: 1, top: SECTION_HEADER });
+    expect(flow.tile!.top).toBeGreaterThanOrEqual(SECTION_HEADER * 2 + note.height + SECTION_GAP);
+    expect(flow.bands.flatMap(b => b.columns.flat()).filter(e => 'id' in e)).toEqual([{ id: 'gate' }, { id: 'chat' }]);
+  });
+});

@@ -48,6 +48,18 @@ afterEach(() => {
 });
 
 describe('CodexReader', () => {
+  it('uses the timestamp of the last user item even after later tool activity', async () => {
+    const home = make([{ id: 'chat', updatedAt: NOW }], [{ threadId: 'chat', status: 'completed', startedAt: NOW / 1000 }]);
+    const history = new DatabaseSync(path.join(home, 'thread_history_1.sqlite'));
+    try {
+      history.exec('ALTER TABLE thread_items ADD COLUMN created_at_ms INTEGER');
+      const insert = history.prepare('INSERT INTO thread_items VALUES (?, ?, ?, ?, ?)');
+      insert.run('chat', 1, 'userMessage', JSON.stringify({ content: [{ type: 'text', text: 'Hello' }] }), NOW - MIN);
+      insert.run('chat', 2, 'commandExecution', '{}', NOW);
+      expect((await new CodexReader(home).read(NOW))[0]?.lastPromptAt).toBe(NOW - MIN);
+    } finally { history.close(); }
+  });
+
   it('refreshes a projected conversation as soon as its history advances independently of the state index', async () => {
     const home = make([{ id: 'run', updatedAt: NOW }], [{ threadId: 'run', status: 'inProgress', startedAt: NOW / 1000 }]);
     const history = new DatabaseSync(path.join(home, 'thread_history_1.sqlite'));

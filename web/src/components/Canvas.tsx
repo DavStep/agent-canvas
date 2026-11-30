@@ -24,7 +24,8 @@ import type { ConnectorsHandle } from '../links/Connectors.tsx';
 import { runOp } from '../bridge.ts';
 import { boardGrouping, memberOf } from '../links/boardGrouping.ts';
 import { LinkedBoardView } from '../links/LinkedBoard.tsx';
-import { cardWaits } from '../links/links.ts';
+import { toggleChoice, type Conversations } from '../canvas/conversations.ts';
+import { cardWaits, linesOf } from '../links/links.ts';
 
 /** First placement waits this long after the last size change, so it saves settled sizes. */
 const SETTLE_MS = 300;
@@ -40,6 +41,7 @@ type Drag =
   | { kind: 'card'; id: string; from: string; over: string | null };
 
 export interface CanvasProps {
+  conversations?: Conversations;
   groups: ReturnType<typeof zonesWithCards>;
   sessions: SessionView[];
   layout: Layout;
@@ -161,7 +163,20 @@ export function checkMissing(request: ViewRequest, generatedAt: number, missing:
   return missing.generatedAt === generatedAt ? { drop: false, missing } : { drop: true, missing: null };
 }
 
-export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, onArchive, onLayoutOp, onNewSession, onNewLinkedSession, onExplore, exploringId = null, boardPreviews, boardTile, projectChats, view, request, onRequestDone, generatedAt, onTidied, search, zoneItems, freeItems, dropZone = null, cardSlots, onTidyZone, onPlaceCard, runs }: CanvasProps) {
+export function Canvas({ conversations, groups, sessions, layout, selectedId, now, onSelect, onArchive, onLayoutOp, onNewSession, onNewLinkedSession, onExplore, exploringId = null, boardPreviews, boardTile, projectChats, view, request, onRequestDone, generatedAt, onTidied, search, zoneItems, freeItems, dropZone = null, cardSlots, onTidyZone, onPlaceCard, runs }: CanvasProps) {
+  const [orderVersion, setOrderVersion] = useState(0);
+  const [zoneOrderVersions, setZoneOrderVersions] = useState<Record<string, number>>({});
+  useEffect(() => {
+    const refresh = () => setOrderVersion(n => n + 1);
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, []);
+  const sectionLinks = useMemo(() => linesOf(runs?.filter(r => !r.board)), [runs]);
+  const sectioned = (id: string) => !!conversations && !conversations.manualZones.includes(id);
+  const tidy = (id: string) => {
+    if (sectioned(id)) setZoneOrderVersions(prev => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
+    else onTidyZone?.(id);
+  };
   const [boardId, setBoardId] = useState<string | null>(null);
   const [boardError, setBoardError] = useState('');
   const grouping = useMemo(() => boardGrouping(runs, groups), [runs, groups]);
@@ -439,6 +454,7 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
       return id !== null && id !== from ? id : null;
     };
     const el = e.currentTarget;
+    const originalSection = el.closest<HTMLElement>('[data-section]')?.dataset.section;
     let over: string | null = null;
     const release = () => {
       el.style.translate = '';
@@ -471,7 +487,16 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
           const zoneId = to === `folder:${session.folder}` ? null : to;
           onLayoutOp({ type: 'assign', sessionId: session.id, zoneId }).catch(() => {});
         }
-        if (into !== null && zoneEl && onPlaceCard) {
+        if (into && sectioned(into) && conversations) {
+          const band = document.elementsFromPoint(ev.clientX, ev.clientY)
+            .filter(hit => !el.contains(hit))
+            .map(el => el.closest<HTMLElement>('[data-section]'))
+            .find(el => el?.closest<HTMLElement>('[data-zone-id]')?.dataset.zoneId === into);
+          if (band && (to !== null || band.dataset.section !== originalSection)
+            && (band.dataset.section === 'Priority') !== conversations.pins.includes(session.id)) {
+            toggleChoice('pins', session.id);
+          }
+        } else if (into !== null && zoneEl && onPlaceCard) {
           const slot = slotAt(zoneEl, ev.clientX, ev.clientY, session.id);
           onPlaceCard(into, session.id, slot.col, slot.before);
         }
@@ -502,6 +527,9 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
           return (
             <Zone
               key={zone.id}
+              conversations={sectioned(zone.id) ? conversations : undefined}
+              sectionLinks={sectionLinks}
+              orderVersion={orderVersion + (zoneOrderVersions[zone.id] ?? 0)}
               ref={zoneEls.refFor(zone.id)}
               zone={zone}
               index={index}
@@ -538,12 +566,12 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
               search={search ?? null}
               waits={waits}
               slots={cardSlots?.(zone.id)}
-              onTidy={onTidyZone && cards.length > 1 ? () => onTidyZone(zone.id) : undefined}
+              onTidy={onTidyZone && cards.length > 1 ? () => tidy(zone.id) : undefined}
             />
           );
         })}
         {freeItems}
-        <CanvasLinks onArchive={onArchive} onGroup={(run, title, member) => {
+        <CanvasLinks pins={conversations?.pins} onPin={conversations ? id => toggleChoice('pins', id) : undefined} onArchive={onArchive} onGroup={(run, title, member) => {
           const zone = groups.find(g => g.cards.some(s => s.id === run.node)) ?? groups.find(g => g.cards.some(s => s.id === member));
           if (zone) void changeBoard({ type: 'groupRun', id: run.id, zoneId: zone.zone.id, title: title.slice(0,120) });
         }} onNewSession={onNewLinkedSession} board={board} scale={() => view.transform.k} runs={runs} sessions={sessions} ref={links} />
@@ -558,10 +586,11 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
         <ZoneMenu
           key={menuZone.id}
           zone={menuZone}
+          mode={conversations ? { sectioned: sectioned(menuZone.id), toggle: () => toggleChoice('manualZones', menuZone.id) } : undefined}
           onSave={(values) => onLayoutOp({ type: 'editZone', id: menuZone.id, ...values })}
           at={menu}
           onClose={closeMenu}
-          onTidy={onTidyZone && (groups.find((g) => g.zone.id === menuZone.id)?.cards.length ?? 0) > 1 ? () => onTidyZone(menuZone.id) : undefined}
+          onTidy={onTidyZone && (groups.find((g) => g.zone.id === menuZone.id)?.cards.length ?? 0) > 1 ? () => tidy(menuZone.id) : undefined}
           // A custom zone is deleted; a folder zone is hidden until one of its sessions runs again.
           onDelete={() => {
             const op: LayoutOp = menuZone.kind === 'custom'

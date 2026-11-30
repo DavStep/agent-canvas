@@ -28,6 +28,7 @@ interface Thread {
 }
 
 interface History {
+  lastPromptAt?: number;
   recentSteps?: RunStep[];
   commentary?: string | null;
   status: string;
@@ -144,14 +145,17 @@ function historyReader(db: DatabaseSync): (id: string) => History | null {
     SELECT status, started_at AS startedAt, completed_at AS completedAt, ${errorColumn} AS error
     FROM thread_turns WHERE thread_id = ? ORDER BY rollout_ordinal DESC LIMIT 1
   `);
+  const itemColumns = db.prepare('PRAGMA table_info(thread_items)').all();
+  const promptTime = itemColumns.some(c => c.name === 'created_at_ms') ? 'created_at_ms' : 'NULL';
   const prompt = db.prepare(`
     WITH last_message AS (
-      SELECT item_json FROM thread_items WHERE thread_id = ? AND item_type = 'userMessage'
+      SELECT item_json, ${promptTime} AS at FROM thread_items WHERE thread_id = ? AND item_type = 'userMessage'
       ORDER BY rollout_ordinal DESC LIMIT 1
     )
-    SELECT substr(group_concat(json_extract(part.value, '$.text'), char(10)), 1, ${MAX_TEXT}) AS message
-    FROM last_message, json_each(last_message.item_json, '$.content') AS part
-    WHERE json_extract(part.value, '$.type') = 'text'
+    SELECT at, (SELECT substr(group_concat(json_extract(part.value, '$.text'), char(10)), 1, ${MAX_TEXT})
+                FROM json_each(last_message.item_json, '$.content') AS part
+                WHERE json_extract(part.value, '$.type') = 'text') AS message
+    FROM last_message
   `);
   const answer = db.prepare(`
     SELECT substr(json_extract(item_json, '$.text'), 1, ${MAX_TEXT}) AS message
@@ -190,6 +194,7 @@ function historyReader(db: DatabaseSync): (id: string) => History | null {
     if (row === undefined) return null;
     const { error, ...turn } = row;
     const asked = question.get(id)?.questions;
+    const last = prompt.get(id);
     return {
       ...turn,
       interruption: turn.status === 'failed'
@@ -205,7 +210,8 @@ function historyReader(db: DatabaseSync): (id: string) => History | null {
         return [{ kind, label: label.trim().replace(/\s+/g, ' ').slice(0, 160), status,
           ...(typeof row.durationMs === 'number' && row.durationMs >= 0 ? { durationMs: row.durationMs } : {}) }];
       }),
-      lastPrompt: said(prompt.get(id)?.message), lastAnswer: text(answer.get(id)?.message),
+      ...(typeof last?.at === 'number' && last.at > 0 ? { lastPromptAt: last.at } : {}),
+      lastPrompt: said(last?.message), lastAnswer: text(answer.get(id)?.message),
       question: typeof asked === 'string' ? questionOf(JSON.parse(asked)) : null,
     };
   };
@@ -241,6 +247,7 @@ async function rolloutHistory(file: string): Promise<History | null> {
         history.interruption = codexFailure({ message: event.message, codexErrorInfo: event.codex_error_info }, (timestamp ?? 0) * 1000);
         break;
       case 'user_message':
+        if (timestamp !== null) history.lastPromptAt = timestamp * 1000;
         history.lastPrompt = said(event.message);
         history.question = null; // An answer arrives as a user message.
         break;
@@ -249,6 +256,7 @@ async function rolloutHistory(file: string): Promise<History | null> {
         if (!item) break;
         const content = Array.isArray(item.content) ? item.content.flatMap(part => typeof part?.text === 'string' ? [part.text] : []).join('\n') : '';
         if (item.type === 'UserMessage') {
+          if (timestamp !== null) history.lastPromptAt = timestamp * 1000;
           history.lastPrompt = said(content) ?? history.lastPrompt;
           history.question = null;
         } else if (item.type === 'AgentMessage') {
@@ -394,6 +402,7 @@ export class CodexReader {
       branch: thread.branch === 'HEAD' ? null : thread.branch,
       model: thread.model,
       ...(thread.effort ? { effort: thread.effort } : {}),
+      ...(history?.lastPromptAt ? { lastPromptAt: history.lastPromptAt } : {}),
       lastPrompt: history?.lastPrompt ?? said(thread.preview),
       lastAnswer: history?.lastAnswer ?? null,
       subagents: [],

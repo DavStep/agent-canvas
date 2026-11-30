@@ -24,13 +24,15 @@ export interface CanvasLinksProps {
   onGroup?(run: RunView, title: string, member: string): void;
   /** The linked board draws its own routed tracks. */
   insideBoard?: boolean;
+  pins?: string[];
+  onPin?(id: string): void;
   ref?: Ref<ConnectorsHandle>;
 }
 
 type Menu = { id: string; x: number; y: number };
 type Dialog = { to: string; from: string[] };
 
-export function CanvasLinks({ board, scale, runs, sessions, onArchive, onNewSession, onGroup, insideBoard, ref }: CanvasLinksProps) {
+export function CanvasLinks({ board, scale, runs, sessions, onArchive, onNewSession, onGroup, insideBoard, pins, onPin, ref }: CanvasLinksProps) {
   const connectors = useRef<ConnectorsHandle>(null);
   useImperativeHandle(ref, () => ({ kick: (ms?: number) => connectors.current?.kick(ms) }), []);
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -130,6 +132,7 @@ export function CanvasLinks({ board, scale, runs, sessions, onArchive, onNewSess
           name={nameOf(menu.id)}
           at={menu}
           wait={menuWait}
+          pin={onPin && byId.has(menu.id) ? { active: !!pins?.includes(menu.id), toggle: () => onPin(menu.id) } : undefined}
           failed={failed}
           groups={candidates.map(run => {
             const title = run.target.kind === 'handoff' || !run.node ? plannedName(run) : nameOf(run.node);

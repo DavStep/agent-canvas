@@ -48,6 +48,7 @@ export function Connectors({ board, scale, lines, nameOf, onLink, onNewSession, 
   const port = useRef<HTMLButtonElement>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   /** The card under the pointer, any card: its lines show their ×. */
+  const [focused, setFocused] = useState<string | null>(null);
   const [near, setNear] = useState<string | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
@@ -72,15 +73,19 @@ export function Connectors({ board, scale, lines, nameOf, onLink, onNewSession, 
     const origin = host.getBoundingClientRect();
     const boxes = new Map<string, Box>();
     const obstacles: Box[] = [];
+    const sectionCards = new Set<string>();
     let paths = previous.current?.paths;
     if (lines.length) {
-      for (const el of host.querySelectorAll<HTMLElement>('.card[data-card-id], .board-item-tile, .board-item-free, .board-tile, .zone-label')) {
+      for (const el of host.querySelectorAll<HTMLElement>('.card[data-card-id], .board-item-tile, .board-item-free, .board-tile, .zone-label, .zone-band-title')) {
         const r = boxOf(origin, el, k);
         if (!r.width || !r.height) continue;
         // Panning can introduce subpixel noise in otherwise identical board coordinates.
         const snap = (value: number) => Math.round(value * 16) / 16;
         const box = { x: snap(r.x), y: snap(r.y), width: snap(r.width), height: snap(r.height) };
-        if (el.dataset.cardId) boxes.set(el.dataset.cardId, box);
+        if (el.dataset.cardId) {
+          boxes.set(el.dataset.cardId, box);
+          if (el.hasAttribute('data-conversation')) sectionCards.add(el.dataset.cardId);
+        }
         else obstacles.push(box);
       }
       const geometry = JSON.stringify([lines.map(l => [l.key, l.from, l.to]), [...boxes], obstacles]);
@@ -98,6 +103,10 @@ export function Connectors({ board, scale, lines, nameOf, onLink, onNewSession, 
       const c = paths?.get(g.dataset.key!);
       if (!c) { g.style.display = 'none'; continue; }
       g.style.display = '';
+      const from = boxes.get(g.dataset.from!), to = boxes.get(g.dataset.to!);
+      const adjacent = from && to && Math.abs(from.y - to.y) < Math.min(from.height, to.height) / 2
+        && Math.abs(from.x - to.x) <= Math.max(from.width, to.width) + 50;
+      g.toggleAttribute('data-distant', !adjacent && sectionCards.has(g.dataset.from!) && sectionCards.has(g.dataset.to!));
       if (g.querySelector('.link-path')?.getAttribute('d') === c.d) continue;
       for (const p of g.querySelectorAll<SVGPathElement>('.link-path, .link-hit')) p.setAttribute('d', c.d);
       g.querySelector('.link-arrow')?.setAttribute('d', c.arrow);
@@ -174,11 +183,17 @@ export function Connectors({ board, scale, lines, nameOf, onLink, onNewSession, 
       const next = e.relatedTarget instanceof Element ? e.relatedTarget : null;
       if (!next || !host.contains(next)) { setHovered(null); setNear(null); }
     };
+    const focus = (e: FocusEvent) => setFocused(e.target instanceof Element ? e.target.closest<HTMLElement>('.card')?.dataset.cardId ?? null : null);
+    const blur = () => setFocused(null);
+    host.addEventListener('focusin', focus);
+    host.addEventListener('focusout', blur);
     host.addEventListener('animationstart', animate);
     host.addEventListener('transitionrun', transition);
     host.addEventListener('pointerover', over);
     host.addEventListener('pointerleave', leave);
     return () => {
+      host.removeEventListener('focusin', focus);
+      host.removeEventListener('focusout', blur);
       host.removeEventListener('animationstart', animate);
       host.removeEventListener('transitionrun', transition);
       host.removeEventListener('pointerover', over);
@@ -193,7 +208,7 @@ export function Connectors({ board, scale, lines, nameOf, onLink, onNewSession, 
     return { x: (e.clientX - b.left) / k, y: (e.clientY - b.top) / k };
   };
   const cardUnder = (hit: Element | null, from: string): string | null => {
-    const el = hit?.closest<HTMLElement>('.card[data-card-id]');
+    const el = hit?.closest<HTMLElement>('.card[data-card-id], .zone-orchestrator[data-card-id]');
     const id = el && board.current?.contains(el) ? el.dataset.cardId ?? null : null;
     return id !== null && id !== from ? id : null;
   };
@@ -248,7 +263,7 @@ export function Connectors({ board, scale, lines, nameOf, onLink, onNewSession, 
         {lines.map((l) => {
           const label = `${nameOf(l.to)} runs after ${nameOf(l.from)}`;
           return (
-            <g key={l.key} className={`link-line is-${l.state}${near !== null && (l.from === near || l.to === near) ? ' is-near' : ''}`} data-key={l.key} data-from={l.from} data-to={l.to} data-state={l.state} data-run={l.runId}>
+            <g key={l.key} className={`link-line is-${l.state}${(l.from === near || l.to === near || l.from === focused || l.to === focused) ? ' is-near' : ''}`} data-key={l.key} data-from={l.from} data-to={l.to} data-state={l.state} data-run={l.runId}>
               <title>{label}</title>
               <path className="link-hit" />
               <path className="link-path" />

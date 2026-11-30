@@ -102,10 +102,10 @@ const chips = () => [...document.querySelectorAll<HTMLButtonElement>('.agent-chi
 describe('the pinned project chat', () => {
   it('opens in the dock, accepts the first message, and continues in the provider chat', async () => {
     await render();
-    await click(q('.cards .project-chat-card'));
+    await click(q('button[aria-label^="Project orchestrator in"]'));
     expect(q('dialog')).toBeNull();
     expect(q('.chat-screen.is-panel .cs-heading h1')?.textContent).toBe('Project orchestrator');
-    expect(q('.project-chat-card.is-selected')).not.toBeNull();
+    expect(q('.zone-orchestrator[aria-current="true"]')).not.toBeNull();
     expect(projectTask).not.toHaveBeenCalled();
     await type('Find the chat that worked on the parser');
     const depth = window.history.state.depth;
@@ -122,7 +122,7 @@ describe('the pinned project chat', () => {
   it('resumes an existing chat found through a checkout without sending a message', async () => {
     projectChat.mockResolvedValue('existing');
     await render();
-    await click(q('.project-chat-card'));
+    await click(q('button[aria-label^="Project orchestrator in"]'));
     expect(openChat).toHaveBeenCalledWith('existing');
     expect(projectTask).not.toHaveBeenCalled();
   });
@@ -131,7 +131,7 @@ describe('the pinned project chat', () => {
     let finish!: (id: string) => void;
     projectTask.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
     await render();
-    await click(q('.project-chat-card'));
+    await click(q('button[aria-label^="Project orchestrator in"]'));
     await type('Review the tests');
     await click(q('button[aria-label="Send"]'));
     await click(q('[data-card-id="one"]'));

@@ -18,6 +18,7 @@ export interface AcpRecord {
   title: string;
   startedAt: number;
   updatedAt: number;
+  lastPromptAt?: number;
   lastPrompt: string | null;
   lastAnswer: string | null;
   model: string | null;

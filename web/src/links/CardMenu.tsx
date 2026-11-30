@@ -21,11 +21,12 @@ export interface CardMenuProps {
   onRetry(): void;
   /** Opens "Schedule a message…" for this chat (web/src/schedule); absent for a planned card. */
   onSchedule?(): void;
+  pin?: { active: boolean; toggle(): void };
   onArchive?(): void;
   onClose(): void;
 }
 
-export function CardMenu({ name, at, wait, failed, groups, onRunAfter, onRemoveWait, onRetry, onSchedule, onArchive, onClose }: CardMenuProps) {
+export function CardMenu({ name, at, wait, failed, groups, onRunAfter, onRemoveWait, onRetry, onSchedule, pin, onArchive, onClose }: CardMenuProps) {
   const panel = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState(at);
 
@@ -68,6 +69,9 @@ export function CardMenu({ name, at, wait, failed, groups, onRunAfter, onRemoveW
       <button type="button" role="menuitem" className="menu-item" onClick={pick(onRunAfter)}>
         <QueueIcon /><span className="name">{wait?.kind === 'wait' ? 'Edit what it waits for…' : 'Run after…'}</span>
       </button>
+      {pin && <button type="button" role="menuitem" className="menu-item" onClick={pick(pin.toggle)}>
+        <span aria-hidden="true">☆</span><span className="name">{pin.active ? 'Unpin from Priority' : 'Pin to Priority'}</span>
+      </button>}
       {onSchedule && <button type="button" role="menuitem" className="menu-item" onClick={pick(onSchedule)}>
         <AlarmIcon /><span className="name">Schedule a message…</span>
       </button>}

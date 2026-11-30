@@ -17,6 +17,7 @@ export interface TranscriptTail {
   completedAt?: number;
   /** The session's title: one the owner gave (custom-title), else the app's own (ai-title). */
   title?: string;
+  lastPromptAt?: number;
   lastPrompt: string | null;
   lastAnswer: string | null;
   /** The last words of an answer longer than lastAnswer keeps. */
@@ -249,6 +250,7 @@ export async function readTail(file: string, maxBytes: number = DEFAULT_MAX_BYTE
   }
   // A Read's image is its file, checked above; any other tool's is a screenshot with no file.
   const inline = imageResults.filter((r) => r.at > lastPromptAt && turnUses.get(r.id)?.name !== 'Read').length;
+  if (Number.isFinite(promptTime)) tail.lastPromptAt = promptTime;
   const start = Number.isFinite(promptTime) ? promptTime : firstTime;
   // With no times known no file can be placed in the turn: only inline screenshots and a preview count.
   const look = await findLook({ start, end: lastTime, files, inline, answer: answer && answer.at > lastPromptAt ? whole : '' });

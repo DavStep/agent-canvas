@@ -24,11 +24,12 @@ export interface ZoneMenuProps {
   onClose(): void;
   /** Tidy the zone's cards by recent activity (shown when it has cards to order). */
   onTidy?(): void;
+  mode?: { sectioned: boolean; toggle(): void };
 }
 
 const colorNames = ['Purple', 'Teal', 'Orange', 'Pink', 'Blue', 'Green', 'Gray'];
 
-export function ZoneMenu({ zone, at, onSave, onDelete, onClose, onTidy }: ZoneMenuProps) {
+export function ZoneMenu({ zone, at, onSave, onDelete, onClose, onTidy, mode }: ZoneMenuProps) {
   const panel = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState(at);
   const [palette] = useState(() => {
@@ -142,9 +143,12 @@ export function ZoneMenu({ zone, at, onSave, onDelete, onClose, onTidy }: ZoneMe
               })}
             </div>
           </fieldset>
+          {mode && <button type="button" className="zone-tidy-action" onClick={() => { mode.toggle(); onClose(); }}>
+            {mode.sectioned ? 'Use manual card positions' : 'Group cards into sections'}
+          </button>}
           {error && <p role="alert">{error}</p>}
           <footer>
-            {onTidy && <button className="zone-tidy-action" type="button" title="Group linked chats and sort by recent activity" onClick={() => { onTidy(); onClose(); }}>Tidy cards</button>}
+            {onTidy && <button className="zone-tidy-action" type="button" title="Group linked chats and sort by recent activity" onClick={() => { onTidy(); onClose(); }}>{mode?.sectioned ? 'Refresh order' : 'Tidy cards'}</button>}
             <button className="zone-remove" type="button" onClick={() => setConfirming(true)}>{custom ? 'Delete…' : 'Remove…'}</button>
             <button className="menu-btn" type="button" onClick={onClose}>Cancel</button>
             <button className="menu-btn zone-save" type="submit" disabled={saving || !name.trim() || !validColor}>Save</button>
