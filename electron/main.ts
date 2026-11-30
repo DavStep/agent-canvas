@@ -938,7 +938,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     setMode: async (id, mode) => {
       const t = target(id);
       const m = validate.choice(mode);
-      await t.engine.setMode(t.engineId, m);
+      await t.engine.setMode(t.engineId, m, 'permissions');
       // The level follows a mode that does not fit it (Bypass is Turbo); both are the owner's pick.
       const safety = isCoordinator(t.cardId) ? undefined : chats.state(t.cardId)?.safety;
       sessions.setSettings(t.cardId, { mode: m, ...(safety ? { safety } : {}) }).catch(logSaveError);

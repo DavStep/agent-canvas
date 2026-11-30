@@ -7,15 +7,15 @@ import type { ProviderOptions } from '../../../shared/bridge.ts';
 import type { Layout, SessionView } from '../../../shared/types.ts';
 import { newSessionBridge } from '../bridge.ts';
 import { AUTO_EFFORT, effortChoices, visibleModels } from '../../../shared/settings.ts';
-import { composerKey, Picker, ThinkingIcon } from '../chat/Composer.tsx';
+import { composerKey, ThinkingIcon } from '../chat/Composer.tsx';
 import { useSettings } from '../settings.ts';
 import { AttachButton, FileStrip, ImageStrip, useAttachments } from '../chat/images.tsx';
 import { zoneHue, ZoneMark } from '../components/ZoneMark.tsx';
 import { useClosing } from '../useClosing.ts';
 import { errorText } from '../preview/BrowserTab.tsx';
 import { canStart, choiceOf, chooseModel, chooseMode, chooseSafety, folderChoices, fromChoice, initialForm, startRequest, switchProvider, withOptions, type NewSessionForm, type ProviderChoice } from './form.ts';
-import { SafetyPicker } from '../safety/SafetyPicker.tsx';
-import { useTurboGate } from '../safety/turbo.tsx';
+import { Picker } from '../chat/Picker.tsx';
+import { PermissionsPicker } from '../safety/PermissionsPicker.tsx';
 import { namedModels } from '../../../shared/modelLabel.ts';
 
 /** `missing`: why it cannot be chosen (an ACP agent not installed), else null. */
@@ -101,14 +101,6 @@ export function NewSessionDialog({ sessions, layout, cwd, after, onClose, onStar
     setForm((f) => switchProvider(f, next, options[next] ?? null));
   };
 
-  // Turbo is only ever the owner's own pick, here: as a level or as the mode that is Turbo, and
-  // the first time through its explanation (web/src/safety/turbo.tsx).
-  const turbo = useTurboGate();
-  const pick = async (next: NewSessionForm) => {
-    if (next.safety === 'turbo' && form.safety !== 'turbo' && !(await turbo.confirm())) return;
-    setForm((f) => ({ ...f, safety: next.safety, mode: next.mode }));
-  };
-
   const chooseFolder = (value: string) => {
     setError(null);
     if (value !== CHOOSE) { setForm((f) => ({ ...f, cwd: value })); return; }
@@ -189,9 +181,6 @@ export function NewSessionDialog({ sessions, layout, cwd, after, onClose, onStar
           </span>
         </div>
 
-        {!orchestrate && <SafetyPicker provider={form.provider} name={name} level={form.safety} mode={form.mode} own={current?.mode || null} disabled={starting}
-          onPick={(safety) => { void pick(chooseSafety(form, current, safety)); }} />}
-
         <div className="composer ns-composer" onDragOver={attach.onDragOver} onDrop={attach.onDrop}>
           <ImageStrip images={attach.images} label="Images to send" onRemove={attach.remove} />
           <FileStrip files={attach.files} label="Files to send" onRemove={attach.removeFile} />
@@ -218,10 +207,10 @@ export function NewSessionDialog({ sessions, layout, cwd, after, onClose, onStar
               <Picker label="Thinking" icon={<ThinkingIcon />} value={form.effort ?? AUTO_EFFORT} options={thinking} disabled={starting}
                 onChange={(effort) => setForm((f) => ({ ...f, effort: effort === AUTO_EFFORT ? null : effort }))} />
             )}
-            {!orchestrate && current && form.mode !== null && (
-              <Picker label="Permissions" value={form.mode} options={current.modes} disabled={starting} push={form.model === null}
-                onChange={(mode) => { void pick(chooseMode(form, current, mode)); }} />
-            )}
+            {!orchestrate && <PermissionsPicker provider={form.provider} modes={current?.modes ?? []} mode={form.mode}
+              level={form.safety} own={current?.mode} disabled={starting} push={form.model === null}
+              onSafety={level => setForm(f => chooseSafety(f, current, level))}
+              onMode={mode => setForm(f => chooseMode(f, current, mode))} />}
           </div>
         </div>
 
@@ -233,7 +222,6 @@ export function NewSessionDialog({ sessions, layout, cwd, after, onClose, onStar
           </button>
         </footer>
       </div>
-      {turbo.dialog}
     </dialog>
   );
 }

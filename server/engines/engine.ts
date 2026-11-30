@@ -31,7 +31,8 @@ export interface ChatEngine {
   answerQuestion(sessionId: string, questionId: string, answers: Record<string, string>): Promise<void>;
   setModel(sessionId: string, model: string): Promise<void>;
   setModelProfile?(sessionId: string, model: string, effort: string): Promise<void>;
-  setMode(sessionId: string, mode: string): Promise<void>;
+  /** Picking an ordinary preset in Permissions leaves Strict. Restoring its saved underlying mode keeps Strict. */
+  setMode(sessionId: string, mode: string, source?: 'permissions'): Promise<void>;
   /** Moves the session to a safety level (shared/safety.ts) and to a mode that fits it. The
       engine only carries it out: who may ask is decided before it is called (server/safety/desk.ts). */
   setSafety(sessionId: string, level: SafetyLevel): Promise<void>;

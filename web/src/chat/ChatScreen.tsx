@@ -18,7 +18,6 @@ import { agentMeta, type AgentInfo } from '../agent/agent.ts';
 import { AgentThreads } from '../agent/AgentThreads.tsx';
 import { threadTitle } from '../agent/threadTitle.ts';
 import { closeMenu, CollapseIcon, MetaLine, PanelHeader } from './PanelHeader.tsx';
-import { useChatSafety } from '../safety/ChatSafety.tsx';
 import { useCallApi, useCallState } from '../voice/useCall.tsx';
 import { AGENT_PLACEHOLDER, CallLayer, MicButton } from '../voice/CallLayer.tsx';
 import { attentionOf, titleOf } from '../briefing.ts';
@@ -198,8 +197,6 @@ export function ChatScreen({
   }, [focusHeading]);
   const projectOrchestrator = projectIds?.has(sessionId);
   const chat = useChat(sessionId);
-  // The session's safety level in the header, and Turbo's explanation before a mode that is Turbo.
-  const safety = useChatSafety({ state: chat.state, setSafety: chat.setSafety, setMode: chat.setMode });
   const { state } = chat;
   const panels = usePanelWidths();
   const columns = { '--rail-w': `${panels.widths.rail}px`, '--preview-w': `${panels.widths.preview}px` } as CSSProperties;
@@ -310,7 +307,6 @@ export function ChatScreen({
             <div className="cs-meta">{metaParts}</div>
           </div></div>
           <div className="cs-account">
-            {safety.control}
             {session && <HeaderActions session={session} />}
             <Avatar accounts={accounts} onOpen={onProfile} />
             <button type="button" className="cs-icon" aria-label="Exit full screen" title="Exit full screen" onClick={() => onMode('panel')}>
@@ -336,7 +332,7 @@ export function ChatScreen({
               {session && <HeaderActions session={session} menu />}
             </>
           ) : undefined}
-          tools={<>{safety.control}{toggle && <PreviewToggle open={dockOpen} available={hasPreview} onToggle={toggle} />}</>}
+          tools={toggle && <PreviewToggle open={dockOpen} available={hasPreview} onToggle={toggle} />}
           onNew={agent ? { label: 'New thread', run: agent.onNewConversation, testId: 'agent-new' } : undefined}
           expand={agent ? widen : { label: 'Full screen', run: () => onMode('full') }}
           onMinimise={agent ? onBack : undefined}
@@ -443,7 +439,10 @@ export function ChatScreen({
               onSend={chat.send}
               onStop={chat.interrupt}
               onModel={chat.setModel}
-              onMode={safety.setMode}
+              onMode={chat.setMode}
+              safety={state.safety}
+              ownMode={state.ownMode}
+              onSafety={chat.setSafety}
               fill={fill}
               mic={agent && !projectOrchestrator ? <MicButton /> : undefined}
               placeholder={agent && !projectOrchestrator ? AGENT_PLACEHOLDER : undefined}
@@ -452,7 +451,6 @@ export function ChatScreen({
           </>
         )}
         {agent && !projectOrchestrator && <CallLayer onClose={onBack} />}
-        {safety.dialog}
       </section>
 
       {full && <ResizeHandle panel="preview" width={panels.widths.preview} onResize={panels.set} />}

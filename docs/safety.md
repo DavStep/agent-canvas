@@ -1,6 +1,6 @@
 # Safety levels
 
-Each session has a safety level: **Strict**, **Auto** or **Turbo**. The owner picks it in New session and can change it later from the shield in the chat header. The card shows Strict and Turbo as an icon and a word; Auto is quiet. The level is saved with the session's settings (`~/.agent-canvas/sessions.json`, `safety`), so a resumed session keeps it.
+Each session has a safety level: **Strict**, **Auto** or **Turbo**. The owner picks it in New session and can change it later from the same Permissions menu in the chat composer. The card shows Strict and Full access as an icon and a word; Auto is quiet. The level is saved with the session's settings (`~/.agent-canvas/sessions.json`, `safety`), so a resumed session keeps it.
 
 The rules live in `shared/safety.ts` (pure), the gate in `server/safety/desk.ts`, the sandbox in `server/safety/`, and the interface in `web/src/safety/`.
 
@@ -26,13 +26,13 @@ Strict fails closed. If `sandbox-exec` is missing, refuses the profile or cannot
 
 ## Levels and the old modes
 
-The level is the simple control. The provider's mode picker stays where it was, and the two never contradict each other: picking a level moves the mode to one that fits it, and picking a mode outside the level moves the level (Bypass and Full access are Turbo; a freer mode leaves Strict).
+New session and the chat composer use one Permissions dropdown. Strict adds the provider’s sandbox to a compatible mode, including Plan or Read only when already selected. Selecting an ordinary provider preset exits Strict. Full access explicitly enables Turbo and gets its one-time confirmation. An inherited Codex full-access configuration also displays Full access. ACP agents can additionally offer their own workflow modes under Agent mode.
 
 Existing sessions were not migrated on disk. A session with no saved level reads its level from its saved mode: Bypass or Full access is Turbo, everything else is Auto. Strict is never inferred. Full access that is simply the owner's Codex config is Auto.
 
 ## Who may set a level
 
-- Only the owner's own click raises a level (New session, the chat header, the mode picker). Turbo is explained once before it is first turned on.
+- Only the owner's own click raises a level (the Permissions menu). Turbo is explained once before it is first turned on.
 - A session an agent starts gets at most Auto: `start_task`, `create_chat`, queued and scheduled runs all pass through `SafetyDesk.start(req, 'agent')`. A Turbo level or a Turbo mode in the request is dropped, and the agent is told.
 - `set_safety` lets an agent lower a level. A raise, including Strict back to Auto, is refused.
 - The app's own coordinators (the canvas agent, project orchestrators) have no level.
@@ -44,6 +44,6 @@ When you add a way to start or change a session, route it through the desk with 
 - `shared/safety.test.ts`: the mapping, migration and no-escalation rules.
 - `server/safety/*.test.ts`: the gate, provider settings, the profile, and the real sandbox (`sandbox.test.ts` runs `sandbox-exec` against throwaway folders under the temp folder).
 - `server/engines/{claude,codex,acp}/safety.test.ts`: what each engine sends per level, resume keeping the level, fail-closed.
-- `web/src/safety/*.test.ts` and `e2e/safety.spec.ts`: the picker, the badge, the header control and Turbo's explanation.
+- `web/src/safety/*.test.ts` and `e2e/safety.spec.ts`: the Permissions menu, the badge and full access confirmation.
 
 Test the sandbox only against throwaway folders and harmless commands. Never point a test at real secrets.

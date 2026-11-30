@@ -556,7 +556,7 @@ export class CodexEngine implements Engine {
     this.apply(run, { op: 'meta', patch: { model, effort } });
   }
 
-  async setMode(sessionId: string, mode: string): Promise<void> {
+  async setMode(sessionId: string, mode: string, source?: 'permissions'): Promise<void> {
     const run = this.run(sessionId);
     if (!isMode(mode)) throw new Error(`Unknown Codex permission preset: ${mode}`);
     run.modePicked = true;
@@ -564,7 +564,7 @@ export class CodexEngine implements Engine {
     // The level follows a mode that does not fit it (Full access is Turbo, unless it is simply
     // the owner's Codex config).
     const level = run.state.safety;
-    const next = level === undefined ? undefined : levelForMode('codex', level, mode, run.state.ownMode);
+    const next = level === undefined ? undefined : levelForMode('codex', source === 'permissions' ? 'auto' : level, mode, run.state.ownMode);
     this.apply(run, { op: 'meta', patch: { mode, ...(next !== undefined && next !== level ? { safety: next } : {}) } });
   }
 

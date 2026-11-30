@@ -462,7 +462,7 @@ export class ClaudeEngine implements Engine {
     this.apply(chat, { op: 'meta', patch: { model, effort } });
   }
 
-  async setMode(sessionId: string, mode: string): Promise<void> {
+  async setMode(sessionId: string, mode: string, source?: 'permissions'): Promise<void> {
     const chat = this.chat(sessionId);
     if (!isMode(mode)) throw new Error(`Unknown Claude permission mode: ${mode}`);
     const session = chat.session?.live ? chat.session : null;
@@ -478,7 +478,7 @@ export class ClaudeEngine implements Engine {
     }
     // The level follows a mode that does not fit it (Bypass is Turbo; Auto leaves Strict).
     const level = chat.state.safety;
-    const next = level === undefined ? undefined : levelForMode('claude', level, mode);
+    const next = level === undefined ? undefined : levelForMode('claude', source === 'permissions' ? 'auto' : level, mode);
     this.apply(chat, { op: 'meta', patch: { mode, ...(next !== undefined && next !== level ? { safety: next } : {}) } });
     if (next !== level) this.sandboxChanged(chat, level, next);
   }

@@ -8,6 +8,9 @@
 // left, and on the right a round grey microphone and a round white Send (Stop while a turn runs).
 // The microphone dictates into the field (dictation.ts), or for the canvas agent starts a call;
 // while it listens a light rises from the box's foot with the voice (ComposerGlow.tsx).
+import { PermissionsPicker } from '../safety/PermissionsPicker.tsx';
+import { Picker } from './Picker.tsx';
+import type { SafetyLevel } from '../../../shared/safety.ts';
 import { useAgui } from '../agui/useAgui.tsx';
 import { PredictedSuggestions, usePrediction } from '../agui/Predictive.tsx';
 import { allowedProfiles, profileId, profileLabel } from '../../../shared/modelPolicy.ts';
@@ -23,6 +26,7 @@ import { ComposerGlow } from './ComposerGlow.tsx';
 import { canDictate, startDictation, withSpoken } from './dictation.ts';
 import { useCallState } from '../voice/useCall.tsx';
 
+export { Picker } from './Picker.tsx';
 export { admitAttachments, admitImages, IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGES } from './images.tsx';
 
 export function composerKey(e: { key: string; shiftKey: boolean; isComposing: boolean; keyCode: number }): 'send' | 'newline' | 'none' {
@@ -44,33 +48,12 @@ export function canSend(text: string, images: ImageRef[], blocked: string | null
   return blocked === null && (text.trim() !== '' || images.length > 0 || files.length > 0);
 }
 
-function Chevron() {
-  return <svg className="i" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" /></svg>;
-}
-
 /** The thinking menu's mark: a small spark beside the level. */
 export function ThinkingIcon() {
   return (
     <svg className="i" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
       <path d="M6 1.5v2M6 8.5v2M1.5 6h2M8.5 6h2M3 3l1.2 1.2M7.8 7.8 9 9M9 3 7.8 4.2M4.2 7.8 3 9" />
     </svg>
-  );
-}
-
-/** A quiet button-look over a native select, so the menu is the system's own. */
-export function Picker({ label, value, options, onChange, disabled, push, icon }: {
-  label: string; value: string; options: { id: string; label: string }[]; onChange(v: string): void; disabled: boolean; push?: boolean;
-  /** Drawn before the current choice, to say what the menu picks (the thinking level). */
-  icon?: ReactNode;
-}) {
-  const current = options.find((o) => o.id === value)?.label ?? (value || label);
-  return (
-    <span className={`picker${push ? ' push' : ''}${disabled ? ' is-disabled' : ''}`} title={label}>
-      {icon}{current}<Chevron />
-      <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
-        {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-      </select>
-    </span>
   );
 }
 
@@ -81,6 +64,9 @@ export interface ComposerProps {
   effort?: string | null;
   modes: ModeOption[];
   mode: string;
+  safety?: SafetyLevel;
+  ownMode?: string | null;
+  onSafety?(level: SafetyLevel): Promise<void>;
   running: boolean;
   queueInCodex?: boolean;
   /** Why sending is off (read only, provider banner), or null. */
@@ -270,10 +256,9 @@ export function Composer(p: ComposerProps) {
             <Picker label="Model" value={p.model} options={namedModels(p.provider, visibleModels(p.models, p.provider === 'acp' ? null : shown?.shownModels[p.provider], p.model))} disabled={p.blocked !== null || !!p.queueInCodex}
               onChange={(v) => run(p.onModel(v))} />
           )}
-          {p.modes.length > 0 && (
-            <Picker label="Permissions" value={p.mode} options={p.modes} disabled={p.blocked !== null || !!p.queueInCodex}
-              onChange={(v) => run(p.onMode(v))} />
-          )}
+          <PermissionsPicker provider={provider} modes={p.modes} mode={p.mode} level={p.safety} own={p.ownMode}
+            disabled={p.blocked !== null || !!p.queueInCodex} onMode={v => run(p.onMode(v))}
+            onSafety={level => { if (p.onSafety) run(p.onSafety(level)); }} />
           <span className="cp-end">
             {p.mic ?? (dictateOk && (
               <button type="button" className={`cp-round cp-mic${dictating ? ' is-on' : ''}`} data-testid="composer-dictate"

@@ -1203,7 +1203,7 @@ test('new session: folders most recent first, provider defaults, Start once ther
     await dialog.getByRole('radio', { name: 'Codex' }).click();
     await expect(dialog.getByLabel('Model')).toHaveValue('demo-large');
     await expect(dialog.getByLabel('Permissions')).toHaveValue('auto');
-    await expect(dialog.getByLabel('Permissions').locator('option')).toHaveText(['Read only', 'Auto', 'Full access']);
+    await expect(dialog.getByLabel('Permissions').locator('option')).toHaveText(['Strict', 'Read only', 'Auto', 'Full access']);
     await dialog.getByRole('radio', { name: 'Claude' }).click();
     await expect(dialog.getByLabel('Permissions')).toHaveValue('auto');
 

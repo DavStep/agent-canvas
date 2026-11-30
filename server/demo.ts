@@ -694,10 +694,10 @@ export function demoEngine(provider: Provider, opts: {
     async setModel(sessionId, model) {
       apply(get(sessionId), { op: 'meta', patch: { model } });
     },
-    async setMode(sessionId, mode) {
+    async setMode(sessionId, mode, source) {
       const chat = get(sessionId);
       const level = chat.state.safety;
-      const next = level === undefined ? undefined : levelForMode(provider, level, mode);
+      const next = level === undefined ? undefined : levelForMode(provider, source === 'permissions' ? 'auto' : level, mode);
       apply(chat, { op: 'meta', patch: { mode, ...(next !== undefined && next !== level ? { safety: next } : {}) } });
     },
     async setSafety(sessionId, level) {
