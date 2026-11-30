@@ -12,6 +12,7 @@ import { tidyMoves, tidyOps, type ZoneMove } from '../canvas/tidyZones.ts';
 import { readSnap, snapToGrid, useSnap } from '../canvas/snap.ts';
 import { useElementMap } from '../canvas/useElementMap.ts';
 import { zoneFolder } from '../newSession/form.ts';
+import { boardScale } from '../agent/boardGlobes.ts';
 import { exposedLeft, type DOMRectLike, type PanZoom } from '../canvas/usePanZoom.ts';
 import { Zone, type BoardTile } from './Zone.tsx';
 import { ZoneMenu } from './ZoneMenu.tsx';
@@ -198,6 +199,8 @@ export function Canvas({ conversations, groups, sessions, layout, selectedId, no
 
   useLayoutEffect(() => view.watch(({ x, y, k }) => {
     if (board.current) board.current.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
+    // The board's globes pick their picture from the size they have on the screen (agent/boardGlobes.ts).
+    boardScale(k);
   }), [view.watch]);
 
   const measure = () => {

@@ -47,6 +47,7 @@ reader is unreachable (`.app.is-stale`).
 | `--t-wait` 160 ms | | how long a read may take before the page says it is loading; see "Lists and loading" |
 | `--t-stage-light` 4 s, `--t-call-breathe` 2.8 s | | how long a voice call's light stays on what it points at before it fades out (`STAGE_LIGHT_MS`), and its status dot breathing while it listens |
 | `--t-globe-turn` 20 s, `--t-globe-working` 8 s | | one turn of the agent's idle globe at rest, and while the agent works (read by `agent/idleGlobe.ts`) |
+| `--t-globe-board` 30 s | | one turn of a globe on the board (a project orchestrator's card), read by `agent/boardGlobes.ts`; slower than the corner globe, as there can be many |
 | `--t-pointer-ring` 520 ms | | the ring that spreads once from where the agent clicked or typed, in the Agent browser's live picture |
 
 Exits are always shorter than entrances. Nothing the owner is waiting on takes longer than about
@@ -77,6 +78,7 @@ Reuse these keyframes before writing a new one.
 | `stage-light` | the voice call is talking about this | the light a voice call puts on a card, zone, note or preview it points at: a hairline `--stage-edge` and a soft `--stage-glow` that swells as it lands, holds, and fades out over `--t-stage-light`, when the light goes out (also when the owner clicks it, and when the call ends; never a thick outline or a side stripe). No arrow or pointer mark: the view gliding there and the glow are the whole cue (voice/StageOverlay.tsx) |
 | The globe button | hover | the globe button is the bare pixel globe on the canvas (no fill, edge or shadow), 64px (`BUTTON_GLOBE`) in a round 72px hit area, its pixels re-cut at that size (about 2 CSS px each, so more pixels, not larger ones): hover brightens it, grows it a touch and strengthens its glow over `--t-base` (a soft grey glow at rest, the state's hue a little stronger otherwise); press gives as other small controls do. Its state is never an outline and never a tint of the planet, which stays white: a soft radial glow behind the globe (strongest at the centre, gone before the rim) in the state's colour: working the highlight, needs you amber, to look at purple, done green, interrupted calm red, idle none. The shoulder badge identifies working, approval, question, answered, terminal prompt, to look at, done, or interrupted. A change of state crossfades over `--t-slow` (registered `--orb-tone`, `--orb-glow` in agent.css); with reduced motion it changes at once. The Dock icon follows the same rule (electron/planetIcon.ts, dockAnimator.ts): a white planet on the dark tile, the state a radial glow on the tile brightest behind it, crossfading in 4 images over 280 ms while it may move. Needs you and interrupted add a "!" badge; replied and to look at carry no mark |
 | The idle globe | the canvas agent is here; turning faster, and its brightness breathing, while it works | every globe in the app is this one, scaled (agent/idleGlobe.ts, agent/IdleGlobe.tsx): the globe button's orb (in every state, needs-you included, white, its state a glow behind it: see the globe button), the canvas agent's empty chat, and a call's avatar. A planet of square pixels on whole device pixels, monochrome in `--orb-ink`, about 30 fps on one 2D canvas, about one pixel per 2 CSS px (at most 36 across the ball). It reads as a ball (agent/sphere3d.ts): seen in perspective, lit from the upper left with a soft terminator, its squares dimmer and a device pixel smaller at a time toward the rim, a faint atmosphere on the lit rim (left out below 20 pixels across), turning steadily about a leaning axis. Round it run rings like Saturn's in its equator, so the ball and the rings lean together: the whole planet is turned about 25° on the screen (`ROLL`, its axis to the upper left) and seen from about 24° above the rings' plane (`TILT`), so they show as an open ellipse rising from lower left to upper right. A few concentric bands of dots (a faint inner band, the bright broad one, the Cassini gap, the outer band; two bands with a wider gap below 34 pixels across), brighter toward the viewer and the light, dark where the ball's shadow falls on them; their near half crosses in front of the ball (the ball shows dimmed through it), their far half is hidden where the ball covers it, and their shadow lies across the face in a faint band beside them. They read as their own body: a dark gap of at least 0.4 radii (`RING_CLEARANCE`) between the ball's rim and their inner edge, finer dots than the ball's in their own, slightly cooler ink (`--orb-ring-ink`, mixed from `--orb-ink`, so a tint of the ball tints them too), and a crisp edge where the near half crosses the ball (a cell is the ring's or the ball's). Their particles orbit against the ball's turn and faster: the bright band `RING_SPEED` (2.5) times the ball's pace, at rest or at work, the inner bands a little faster and the outer slower (every band 2 to 3 times), clumps drifting round and bright specks riding the orbit, twinkling a little. The ringed canvas reaches past the globe's box (about 4 times its size, `RING_SPAN`) and takes no clicks, so a button's hit area and badges stay as they were; the globe button's globe (and the Log button above it, which it lines up with) stands 34px in from the workspace's edge, so the rings are never cut off. In a call the rings brighten gently with the owner's voice (the mic level, eased over 0.25 s); the planet itself follows the call: working while the agent thinks, acts or speaks, at rest while it listens. It is the one loop that runs at rest, so it stays slow, small and white, never takes a state colour (the glow behind the agent's orb and its badge do: agent.css), and stops when it is out of view, the window is hidden, the reader is stale, or a call's globe covers it. Reduced motion draws one still frame, rings included: no orbit or drift, the specks held where they are, and the rings do not follow the voice |
+| The board's globes | this project has an orchestrator; it turns as the corner globe does | the ringless planet on a project orchestrator's card (agent/BoardGlobe.tsx, agent/boardGlobes.ts): the crisp idle globe, turning slowly about the same leaning axis under the same still light, one turn in `--t-globe-board`. See "Globes on the board" below for how its picture follows the zoom and what it costs |
 | Settings → Voice's voice cards | hover, picked, downloading | a picked local voice has a graphite fill and a check. Played waveform bars follow the recording’s playback position; picking it gives as wide rows do (scale 0.985), its Preview button as small controls do. The download's bar fills its width over `--t-base` between progress updates (voice.css `.voice-progress`). Reduced motion: no transitions, the same fills |
 | The pixel globe | the call is listening, thinking or speaking | the voice call's avatar by default: the idle globe above, with its ring, at the call's size (voice/LetterGlobe.tsx `CallAvatar`), docked in the panel and in full view; while a call is on, the globe button shows it too (the same canvas, its ring following the voice). It turns faster while the agent works and holds its resting pace while it listens |
 | The composer's light | a composer's microphone is listening: dictating into a chat, or a call's line open and not muted | a soft spectral dome rising from the composer's bottom edge, centred, blue-white at its core out through teal, green and amber to a red halo, warmer to the left and pinker to the right (chat.css `.cp-glow`, colours `--glow-*`). It follows the microphone's level (voice/micLevel.ts: the listener's meter, the realtime call's own, or a preview's script): one frame loop in chat/ComposerGlow.tsx eases a beam toward the level, rising in about 60 ms and falling in about 300 ms, and sets only the dome's scaleY (from its foot), its opacity and its core's opacity, with a sideways drift of a few pixels. Silence is a faint sliver; loud speech fills about 60% of the box's height and reaches its bottom corners. Off it fades with the beam and the loop stops; it skips frames while the window is hidden. Reduced motion holds a small still glow while listening |
@@ -281,10 +283,52 @@ locked or the Mac asleep, and in Low Power Mode or when the Mac runs hot. The bu
 (`npm run icon`) is the loop's first frame at rest, so a quit or a crash changes nothing but the
 motion.
 
+## Globes on the board
+
+A project orchestrator's card carries the canvas agent's planet without its rings (58px). It turns,
+and its picture follows the size it has on the screen, which is its box times the board's zoom
+(nothing on the board is scaled back against the zoom). All of it is `agent/boardGlobes.ts`.
+
+| On the screen | Picture | Motion |
+|---|---|---|
+| from 36px across (the 58px globe from about 62% zoom) | `detail`: the crisp planet, land, terminator and air | turns, 12 frames a second |
+| 22 to 36px (about 38% to 62%) | `simple`: the same ball without its air, at its resting pose | still |
+| under 22px (below about 38%) | `dot`: a smooth lit disc, no squares | still |
+
+- **Why these edges.** The squares keep the size they have at 100% (about 1.5 CSS px), so the count
+  across is the size. Under about 24 across a coast is a square or two and a turn reads as flicker,
+  so the planet holds still; under about 15 the squares no longer make a circle, so it is a disc.
+- **The squares do not scale.** The picture is cut again for the size on the screen with the same
+  pitch (`boardGrid`): closer, the planet has more squares, not larger ones; further, fewer. Its
+  brightness is the same at every zoom, and it is never a shrunken copy of the large picture, which
+  shimmers. At 100% it is square for square the idle globe's crisp, ringless picture.
+- **No popping.** While the view moves, the picture a globe has is only scaled, by the compositor,
+  with the rest of the board. It is cut again when the view has rested for 140 ms (`SETTLE_MS`), or
+  on the way once it is 1.5 times off its size (`DRIFT`), then to one of a few shared sizes. A new
+  picture cross-fades over the old one in `--t-base`, inside the canvas. A tier is kept 2px past its
+  edge either way (`TIER_SLACK`), so a zoom that rests on an edge does not flip between two. The
+  globe's box never changes: nothing here moves the layout.
+- **Whole pixels at rest.** A pan or a zoom leaves the board at a fraction of a device pixel, where
+  the squares would blur into their gaps. Once the view rests, each canvas in view is given its
+  picture's exact size and an offset of under half a device pixel (`place`: inline `width`,
+  `height` and `translate` on the canvas only), so one of its pixels is one of the screen's.
+- **One clock, one loop, one picture.** Every globe shows the same turn, so the planet is drawn once
+  a frame for each size in view (one, as a rule) and copied to every globe in view. The loop runs
+  only while a turning globe is in view, the window is shown and has focus, and the reader is
+  reachable; otherwise nothing is scheduled at all, which is always the case below about 62% zoom.
+  The clock is the field's: a globe cut again for another zoom, or scrolled back into view, shows
+  the turn the others show, and after a pause the turn carries on from where it stopped. React is
+  never told: a globe is one canvas mounted once, with no state and no props.
+- **Reduced motion**: one still picture, still the right one for the size, swapped without a fade.
+- State is not on the globe. The planet is white in every state, as everywhere; the card's state
+  line and chips say what the orchestrator is doing, at every zoom and with motion off.
+
 ## Request globes
 
 Each accepted message to the canvas agent launches a small pixel globe from the corner rings.
 Up to three globes keep their places above the rings. The overflow count opens the rest.
 Completion brings a globe back to the centre over `--t-enter`. A stopped request leaves
 without the return flight. Reduce Motion adds and removes the globes immediately. Their
-faces are still, so more requests do not start more animation loops.
+faces are still, so more requests do not start more animation loops. They stay still on purpose:
+at 22px they are at the size where a globe on the board stops turning too (see above), and their
+motion is the flight out and back.
