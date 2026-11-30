@@ -12,4 +12,4 @@ The owner wants to find the chats they recently spoke in, see which work has pri
 
 The owner wants the ordering to be visible in the placement of the chat cards inside each board. Explore in-place sections and dependency links between those cards.
 
-Keep the project orchestrator in the first slot. The owner prefers a larger, borderless card with a subtle inner shadow. Use the neutral chat-card palette and keep the zone’s dot pattern out of the activity log. Keep its ringless globe, current status and recent tool activity visible. Clicking the card opens the project conversation.
+Keep the project orchestrator in the first slot. The owner prefers a larger, borderless card with a subtle inner shadow. Use a slightly darker shade of the neutral chat-card palette and keep the zone’s dot pattern out of the activity log. Keep its ringless globe, current status and recent tool activity visible. Clicking the card opens the project conversation.
