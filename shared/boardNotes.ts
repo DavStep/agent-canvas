@@ -19,6 +19,7 @@ export const MAX_NOTES = 200;
 export const MAX_NOTE_TITLE = 160;
 export const MAX_NOTE_TEXT = 20_000;
 export const MAX_NOTE_IMAGES = 12;
+export const NOTE_IMAGE_MIN_WIDTH = 48;
 /** A note opens about a card wide, with room for a few lines. */
 export const NOTE_WIDTH = 248;
 export const NOTE_HEIGHT = 152;
@@ -35,6 +36,8 @@ export interface NoteImage {
   id: string;
   src: ImageSource;
   name: string;
+  /** Preferred thumbnail width in canvas pixels. Omitted for automatic sizing. */
+  displayWidth?: number;
   /** Its own size in pixels, once known, so its thumbnail keeps its shape. */
   natural?: { width: number; height: number };
 }
@@ -66,6 +69,7 @@ export type NoteOp =
   | { type: 'addNote'; note: NoteItem }
   | { type: 'moveNote'; id: string; place: ItemPlace }
   | { type: 'resizeNote'; id: string; width: number; height: number }
+  | { type: 'resizeNoteImage'; id: string; imageId: string; width: number; editedAt: number }
   | { type: 'editNote'; id: string; patch: NotePatch }
   | { type: 'removeNote'; id: string };
 
@@ -81,9 +85,12 @@ export const isNoteTitle = (v: unknown): v is string => typeof v === 'string' &&
 const isW = (v: unknown): v is number => isNum(v) && v >= NOTE_MIN_W && v <= NOTE_MAX;
 const isH = (v: unknown): v is number => isNum(v) && v >= NOTE_MIN_H && v <= NOTE_MAX;
 
+const isImageWidth = (v: unknown): v is number => isNum(v) && Number.isInteger(v) && v >= NOTE_IMAGE_MIN_WIDTH && v <= NOTE_MAX;
+
 export function isNoteImage(v: unknown): v is NoteImage {
   return isRecord(v) && typeof v.id === 'string' && NOTE_IMAGE_ID.test(v.id) && isImageSource(v.src)
     && typeof v.name === 'string' && v.name.length <= MAX_NAME
+    && (v.displayWidth === undefined || isImageWidth(v.displayWidth))
     && (v.natural === undefined || isNatural(v.natural));
 }
 
@@ -95,9 +102,11 @@ export function cleanNoteImages(v: unknown): NoteImage[] {
   for (const img of v) {
     if (!isNoteImage(img) || seen.has(img.id)) continue;
     seen.add(img.id);
-    out.push(img.natural
-      ? { id: img.id, src: img.src, name: img.name, natural: { width: img.natural.width, height: img.natural.height } }
-      : { id: img.id, src: img.src, name: img.name });
+    out.push({
+      id: img.id, src: img.src, name: img.name,
+      ...(img.natural && { natural: { width: img.natural.width, height: img.natural.height } }),
+      ...(img.displayWidth !== undefined && { displayWidth: img.displayWidth }),
+    });
     if (out.length >= MAX_NOTE_IMAGES) break;
   }
   return out;
@@ -195,6 +204,9 @@ export function parseNoteOp(v: Record<string, unknown>): NoteOp | null {
     case 'resizeNote':
       return isNoteId(v.id) && isNum(v.width) && isNum(v.height)
         ? { type: 'resizeNote', id: v.id, width: clampW(v.width), height: clampH(v.height) } : null;
+    case 'resizeNoteImage':
+      return isNoteId(v.id) && typeof v.imageId === 'string' && NOTE_IMAGE_ID.test(v.imageId) && isImageWidth(v.width) && isNum(v.editedAt)
+        ? { type: 'resizeNoteImage', id: v.id, imageId: v.imageId, width: v.width, editedAt: v.editedAt } : null;
     case 'editNote': {
       if (!isNoteId(v.id) || !isRecord(v.patch)) return null;
       const p = v.patch;
@@ -229,7 +241,7 @@ export function parseNoteOp(v: Record<string, unknown>): NoteOp | null {
 }
 
 export const isNoteOpType = (t: unknown): t is NoteOp['type'] =>
-  t === 'addNote' || t === 'moveNote' || t === 'resizeNote' || t === 'editNote' || t === 'removeNote';
+  t === 'addNote' || t === 'moveNote' || t === 'resizeNote' || t === 'resizeNoteImage' || t === 'editNote' || t === 'removeNote';
 
 function replaceNote(layout: Layout, id: string, update: (note: NoteItem) => NoteItem): Layout {
   const notes = layout.notes ?? [];
@@ -258,6 +270,12 @@ export function applyNoteOp(layout: Layout, op: NoteOp): Layout {
     case 'resizeNote':
       if (!isNum(op.width) || !isNum(op.height)) return layout;
       return replaceNote(layout, op.id, (n) => ({ ...n, width: clampW(op.width), height: clampH(op.height) }));
+    case 'resizeNoteImage':
+      if (!isImageWidth(op.width) || !isNum(op.editedAt)) return layout;
+      return replaceNote(layout, op.id, (n) => {
+        if (!n.images?.some(img => img.id === op.imageId && img.displayWidth !== op.width)) return n;
+        return { ...n, editedAt: op.editedAt, images: n.images.map(img => img.id === op.imageId ? { ...img, displayWidth: op.width } : img) };
+      });
     case 'editNote':
       return replaceNote(layout, op.id, (n) => {
         const next: NoteItem = { ...n };

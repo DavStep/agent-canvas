@@ -56,6 +56,21 @@ describe('note ops', () => {
     expect(layout.notes).toEqual([]);
   });
 
+  it('resizes the addressed thumbnail and keeps its width through edits and duplication', () => {
+    const images = [pic('ni:aaaaaaaa'), pic('ni:bbbbbbbb')];
+    const note = newNote(free, { images });
+    const op = { type: 'resizeNoteImage', id: note.id, imageId: images[0]!.id, width: 96, editedAt: 10 } as const;
+    expect(parseNoteOp(op)).toEqual(op);
+    for (const width of [0, -2, Infinity, NaN, NOTE_MAX + 1]) expect(parseNoteOp({ ...op, width })).toBeNull();
+    const layout = applyLayoutOp({ ...empty(), notes: [note] }, op);
+    const resized = layout.notes![0]!;
+    expect(resized.images).toEqual([{ ...images[0], displayWidth: 96 }, images[1]]);
+    expect(parseNoteOp({ type: 'editNote', id: note.id, patch: { images: resized.images } }))
+      .toMatchObject({ patch: { images: resized.images } });
+    expect(duplicateNote(resized, free).images).toEqual(resized.images);
+    expect(applyLayoutOp(layout, { ...op, imageId: 'ni:cccccccc' })).toBe(layout);
+  });
+
   it('an unchanged note keeps the same layout object (no save)', () => {
     const note = newNote(free, { text: 'same' });
     const layout = applyLayoutOp(empty(), { type: 'addNote', note });

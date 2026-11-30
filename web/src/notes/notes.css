@@ -8,7 +8,7 @@
 .board-note.is-lifted { box-shadow: inset 0 0 0 1px var(--selection-edge), var(--lift-shadow); }
 .board-note.is-file-over { box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--highlight) 70%, var(--card-border)), 0 0 0 3px color-mix(in oklch, var(--highlight) 22%, transparent), var(--card-shadow); }
 
-.bn-content { flex: none; min-height: 0; box-sizing: border-box; padding: 2px 14px 16px; flex-grow: 1; user-select: text; cursor: text;
+.bn-content { flex: none; min-height: 0; box-sizing: border-box; padding-block: 2px 16px; flex-grow: 1; user-select: text; cursor: text;
   font: 400 13px/19px var(--font-sans); overflow-wrap: anywhere; }
 .bn-header { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 3px; padding: 6px 14px 5px 10px; cursor: grab; }
 .bn-title, .bn-title-field { flex: 1 1 38px; min-width: 0; width: 0; padding: 3px 4px; border: 0; border-radius: 4px;
@@ -44,17 +44,21 @@
   background: transparent; color: var(--note-ink); font: inherit; outline: none; }
 .bn-field::placeholder { color: var(--note-muted); }
 
-/* Pictures: one fills the width in its own shape; several sit in a grid of squares. */
-.bn-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 6px; margin-top: 10px; }
-.bn-pics:has(> .bn-pic:only-child) { grid-template-columns: 1fr; }
-.bn-pic { position: relative; aspect-ratio: 4 / 3; border-radius: 8px; overflow: hidden; background: var(--surface); }
-.bn-pics:not(:has(> .bn-pic:only-child)) .bn-pic { aspect-ratio: 1 !important; }
+/* Automatic thumbnails share columns. A manually sized picture wraps with its neighbours. */
+.bn-pics { display: flex; flex-wrap: wrap; align-items: flex-start; margin-top: 10px; }
+.bn-pic { container: note-picture / size; flex: none; min-height: 32px; max-width: 100%; min-width: 0; position: relative; border-radius: 8px; overflow: hidden; background: var(--surface); }
 .bn-pic-open { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
-.bn-pic-open img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.bn-pics:has(> .bn-pic:only-child) .bn-pic-open img { object-fit: contain; }
+.bn-pic-open img { display: block; width: 100%; height: 100%; }
 .bn-pic-open:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: 8px; }
-.bn-pic-remove.bi-tool { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; opacity: 0; pointer-events: none; }
-.bn-pic:is(:hover, :focus-within) .bn-pic-remove { opacity: 1; pointer-events: auto; }
+.bn-pic .bi-tool { position: absolute; right: 4px; opacity: 0; pointer-events: none; }
+.bn-pic-remove.bi-tool { top: 4px; width: 20px; height: 20px; }
+.bn-pic-resize.bi-tool { bottom: 4px; cursor: nwse-resize; touch-action: none; user-select: none; }
+.bn-pic:is(:hover, :focus-within, [data-resizing]) .bi-tool { opacity: 1; pointer-events: auto; }
+@container note-picture (max-height: 50px) {
+  .bn-pic-remove.bi-tool { left: 2px; right: auto; }
+  .bn-pic-resize.bi-tool { right: 2px; width: 20px; height: 20px; }
+}
+.board-note:has(.bn-pic[data-resizing]) { min-height: min-content; }
 
 /* Colour, attach, duplicate and delete: over its top corner while it is hovered or focused. */
 .bn-tools { margin-left: auto; display: flex; gap: 3px; opacity: 0; pointer-events: none; }

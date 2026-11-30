@@ -229,6 +229,7 @@ export function useBoardNotes({ layout, send, workspace, view, search }: BoardNo
       onHue={(hueIndex) => sendOp({ type: 'editNote', id: note.id, patch: { hueIndex } })}
       onGrow={(height) => sendOp({ type: 'resizeNote', id: note.id, width: note.width, height })}
       onAddFiles={(files) => { void addFiles(note.id, files); }}
+      onResizeImage={(imageId, width) => sendOp({ type: 'resizeNoteImage', id: note.id, imageId, width, editedAt: Date.now() })}
       onRemoveImage={(imageId) => {
         const now = latest.current.notes.find((n) => n.id === note.id) ?? note;
         sendOp({ type: 'editNote', id: note.id, patch: { images: (now.images ?? []).filter((img) => img.id !== imageId), editedAt: Date.now() } });

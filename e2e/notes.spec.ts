@@ -1,6 +1,8 @@
 // The board's own menu and the owner's notes, in the hidden demo app: right-click on the empty
 // desk makes a zone (named at once) or a note; a note is written in place and kept on reload,
 // found by search, deleted with an undo, takes a pasted picture, and drops into a chat's composer.
+import os from 'node:os';
+import path from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 
 const launch = (): Promise<ElectronApplication> =>
@@ -226,7 +228,7 @@ test('notes: written in place, kept on reload, ticked, found by search, deleted 
   }
 });
 
-test('notes: a pasted picture shows as a thumbnail that opens large, and can be removed', async () => {
+test('notes: pasted pictures resize independently, survive reload, open large and can be removed', async () => {
   const app = await launch();
   try {
     const page = await app.firstWindow();
@@ -248,7 +250,42 @@ test('notes: a pasted picture shows as a thumbnail that opens large, and can be 
     await expect.poll(() => pics.locator('img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
     await page.keyboard.press('Escape');
     await settled(page);
-    await page.screenshot({ path: 'e2e/shots/note-picture.png' });
+    const handle = note.getByRole('slider', { name: 'Resize hero.png' });
+    await handle.focus();
+    const start = (await pics.boundingBox())!;
+    const corner = (await handle.boundingBox())!;
+    const x = corner.x + corner.width / 2;
+    const y = corner.y + corner.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - start.width / 2, y, { steps: 8 });
+    await expect.poll(async () => (await pics.boundingBox())!.width / start.width).toBeCloseTo(0.5, 1);
+    await page.mouse.up();
+    await expect(note.getByRole('textbox')).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: 'Image' })).toHaveCount(0);
+    const saved = Number(await handle.getAttribute('aria-valuenow'));
+    await page.reload();
+    await expect(handle).toHaveAttribute('aria-valuenow', String(saved));
+    const resized = (await pics.boundingBox())!;
+    expect(resized.width / resized.height).toBeCloseTo(320 / 200, 1);
+
+    await note.focus();
+    await pasteImage(page, png, 'second.png');
+    const other = note.getByRole('slider', { name: 'Resize second.png' });
+    await other.focus();
+    await other.press('End');
+    await expect(other).toHaveAttribute('aria-valuenow', (await other.getAttribute('aria-valuemax'))!);
+    await expect(handle).toHaveAttribute('aria-valuenow', String(saved));
+    await other.press('Home');
+    await other.press('ArrowRight');
+    await expect(other).toHaveAttribute('aria-valuenow', '56');
+    const secondPicture = note.getByRole('button', { name: 'Open second.png' });
+    const second = (await secondPicture.boundingBox())!;
+    expect(second.width).toBeLessThan(resized.width);
+    expect(second.width / second.height).toBeCloseTo(320 / 200, 1);
+    await handle.focus();
+    const artifacts = process.env.AGENT_CANVAS_ARTIFACTS ?? path.join(os.homedir(), '.agent-canvas/artifacts');
+    await note.screenshot({ path: path.join(artifacts, process.env.CODEX_THREAD_ID ?? 'inbox/note-resizing', 'resized-note-e2e.png') });
 
     await pics.click();
     const viewer = page.getByRole('dialog', { name: 'Image' });
@@ -260,7 +297,7 @@ test('notes: a pasted picture shows as a thumbnail that opens large, and can be 
     // Kept on reload, then removed.
     await page.reload();
     await expect(page.locator('[aria-label="Note: Untitled"]').getByRole('button', { name: 'Open hero.png' })).toBeVisible();
-    await page.locator('[aria-label="Note: Untitled"]').hover();
+    await pics.focus();
     await page.getByRole('button', { name: 'Remove hero.png from the note' }).click();
     await expect(page.locator('[aria-label="Note: Untitled"]').getByRole('button', { name: 'Open hero.png' })).toHaveCount(0);
     expect(errors).toEqual([]);
@@ -336,6 +373,18 @@ for (const zoom of [0.53, 1.5]) test(`notes: the grabbed point stays under the p
     await expect(note.locator('img')).toBeVisible();
     await page.keyboard.press('Escape');
     await settled(page);
+
+    const handle = note.getByRole('slider', { name: 'Resize pasted.png' });
+    await handle.focus();
+    const grip = (await handle.boundingBox())!;
+    const gripX = grip.x + grip.width / 2;
+    const gripY = grip.y + grip.height / 2;
+    const beforeResize = Number(await handle.getAttribute('aria-valuenow'));
+    await page.mouse.move(gripX, gripY);
+    await page.mouse.down();
+    await page.mouse.move(gripX - 48 * zoom, gripY, { steps: 6 });
+    await page.mouse.up();
+    expect(Math.abs(Number(await handle.getAttribute('aria-valuenow')) - (beforeResize - 48))).toBeLessThanOrEqual(2);
 
     const body = (await note.locator('.bn-text p').boundingBox())!;
     await page.mouse.move(body.x + 2 * zoom, body.y + body.height / 2);

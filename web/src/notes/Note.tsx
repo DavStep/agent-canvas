@@ -10,10 +10,13 @@ import { ImageViewer } from '../chat/images.tsx';
 import { dropFrom } from '../board/itemLive.ts';
 import { hueToken } from '../components/ZoneMark.tsx';
 import { useClosing } from '../useClosing.ts';
+import { NotePicture } from './NotePicture.tsx';
 import { NoteBody } from './NoteBody.tsx';
 
 /** How long typing rests before it is saved. */
 const SAVE_MS = 400;
+const CONTENT_PADDING = 14;
+const PICTURE_GAP = 6;
 const HUE_NAMES = ['Purple', 'Teal', 'Amber', 'Rose', 'Blue', 'Green', 'Plain'];
 
 export interface NoteProps {
@@ -33,6 +36,7 @@ export interface NoteProps {
   /** Grown to fit what it holds (canvas px), never shrunk by itself. */
   onGrow(height: number): void;
   onAddFiles(files: File[]): void;
+  onResizeImage(id: string, width: number): void;
   onRemoveImage(id: string): void;
 }
 
@@ -41,7 +45,7 @@ const hasFiles = (dt: DataTransfer | null): boolean => !!dt && [...dt.types].inc
 
 export const noteHue = (hueIndex: number): string => `var(${hueToken(hueIndex)})`;
 
-export function Note({ note, searchClass = '', fresh = false, onFreshDone, onMoveStart, onResizeStart, onRemove, onDuplicate, onTitle, onText, onHue, onGrow, onAddFiles, onRemoveImage }: NoteProps) {
+export function Note({ note, searchClass = '', fresh = false, onFreshDone, onMoveStart, onResizeStart, onRemove, onDuplicate, onTitle, onText, onHue, onGrow, onAddFiles, onResizeImage, onRemoveImage }: NoteProps) {
   const el = useRef<HTMLElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -161,6 +165,8 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onMov
   }, [onAddFiles]);
 
   const images = note.images ?? [];
+  const pictureSpace = note.width - CONTENT_PADDING * 2;
+  const columns = images.length < 2 ? 1 : Math.max(1, Math.floor((pictureSpace + PICTURE_GAP) / (68 + PICTURE_GAP)));
   const title = noteTitle(note);
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.target !== e.currentTarget) return;
@@ -227,7 +233,7 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onMov
           </button>
         </div>
       </header>
-      <div className="bn-content" onClick={(e) => {
+      <div className="bn-content" style={{ paddingInline: CONTENT_PADDING }} onClick={(e) => {
         if (!editing && !window.getSelection()?.toString() && !(e.target as Element).closest('button, a, label, input, .bn-pics')) setEditing(true);
       }}>
         {editing ? (
@@ -245,18 +251,11 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onMov
           <NoteBody text={note.text} onToggle={(n) => onText(toggleTask(note.text, n))} />
         )}
         {images.length > 0 && (
-          <div className="bn-pics" role="list" aria-label="Pictures">
+          <div className="bn-pics" role="list" aria-label="Pictures" style={{ gap: PICTURE_GAP }}>
             {images.map((img, i) => (
-              <div key={img.id} className="bn-pic" role="listitem" style={img.natural ? { aspectRatio: `${img.natural.width} / ${img.natural.height}` } : undefined}>
-                <button type="button" className="bn-pic-open" aria-label={`Open ${img.name}`} title={img.name}
-                  onPointerDown={stopPress} onClick={() => setViewing(i)}>
-                  <img src={noteImageUrl(note.id, img.id, 'thumb')} alt="" draggable={false} decoding="async" referrerPolicy="no-referrer" />
-                </button>
-                <button type="button" className="bn-pic-remove bi-tool" aria-label={`Remove ${img.name} from the note`} title="Remove picture"
-                  onPointerDown={stopPress} onClick={() => onRemoveImage(img.id)}>
-                  <svg className="i" width="10" height="10" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8" /></svg>
-                </button>
-              </div>
+              <NotePicture key={img.id} image={img} noteId={note.id} availableWidth={pictureSpace}
+                columns={columns} gap={PICTURE_GAP} single={images.length === 1}
+                onOpen={() => setViewing(i)} onRemove={() => onRemoveImage(img.id)} onResize={width => onResizeImage(img.id, width)} />
             ))}
           </div>
         )}
