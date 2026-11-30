@@ -487,6 +487,7 @@ export class CodexEngine implements Engine {
         // Strict goes out with every turn, so nothing a thread kept from before can loosen it.
         ...(run.state.safety === 'strict' ? this.strictTurn(run)
           : preset ? { approvalPolicy: preset.approvalPolicy, sandboxPolicy: preset.sandboxPolicy } : {}),
+        ...(run.project ? { environments: [], sandboxPolicy: PRESETS['read-only'].sandboxPolicy } : {}),
       });
       showReply();
       run.modeChanged = false;
@@ -669,7 +670,11 @@ export class CodexEngine implements Engine {
     }
     this.resuming.add(run.id);
     try {
-      return await rpc.request<ThreadResumeResponse>('thread/resume', await this.rulesParams(rpc, run.state.cwd, this.withTools(params, tools)));
+      const offered = this.withTools(params, tools);
+      const scoped = run.project
+        ? this.withDisabledServers(offered, (await this.ownConfig(rpc, run.state.cwd, true)).mcpServers)
+        : offered;
+      return await rpc.request<ThreadResumeResponse>('thread/resume', await this.rulesParams(rpc, run.state.cwd, scoped));
     } catch (err) {
       if (!had) this.releaseTools(run.id);
       throw err;
@@ -743,7 +748,7 @@ export class CodexEngine implements Engine {
     if (req.mode !== null && !isMode(req.mode)) throw new Error(`Unknown Codex permission preset: ${req.mode}`);
     const rpc = await this.ensure();
     const models = await this.loadModels(rpc);
-    const config = await this.ownConfig(rpc, req.cwd);
+    const config = await this.ownConfig(rpc, req.cwd, !!options.project);
     const own = config.mode;
     const model = req.model ?? this.pickModel(config.model, models);
     // Auto is the owner's Codex config as written; a level picked for this chat binds over it.
@@ -756,7 +761,9 @@ export class CodexEngine implements Engine {
     // The thread's id is not known before thread/start answers: the offer asks for it when it is used.
     let threadId: string | null = null;
     const tools = this.coordinator(req.cwd, options.project) ? null : this.sessionTools?.stdio({ provider: 'codex', id: () => threadId, cwd: req.cwd }) ?? null;
-    const started = await rpc.request<ThreadStartResponse>('thread/start', withRulesParams(this.withTools({ cwd: req.cwd, model, ...preset, ...codexAgentOptions(this.agent, req.cwd, true, options.project) }, tools), this.rules(), config.developerInstructions))
+    const offered = this.withTools({ cwd: req.cwd, model, ...preset, ...codexAgentOptions(this.agent, req.cwd, true, options.project) }, tools);
+    const scoped = options.project ? this.withDisabledServers(offered, config.mcpServers) : offered;
+    const started = await rpc.request<ThreadStartResponse>('thread/start', withRulesParams(scoped, this.rules(), config.developerInstructions))
       .catch((err: unknown) => { tools?.release(); throw err; });
     const run = this.track(started.thread, rpc, { owner: 'here', cwd: started.cwd, models, model, mode: mode === own && !strict ? modeOf(started.sandbox) : mode, safety });
     threadId = run.id;
@@ -787,17 +794,24 @@ export class CodexEngine implements Engine {
 
   /** The owner's Codex config as seen from cwd: its model and the preset matching it. Auto and
       no model if it cannot be read. */
-  private async ownConfig(rpc: RpcClient, cwd: string | null): Promise<{ mode: ModeId; model: string | null; effort: string | null; developerInstructions: string | null }> {
+  private async ownConfig(rpc: RpcClient, cwd: string | null, forProject = false): Promise<{ mcpServers: string[]; mode: ModeId; model: string | null; effort: string | null; developerInstructions: string | null }> {
     try {
       const { config } = await rpc.request<ConfigReadResponse>('config/read', { cwd });
       const effort = (config as { model_reasoning_effort?: unknown }).model_reasoning_effort;
       const dev = (config as { developer_instructions?: unknown }).developer_instructions;
       this.own = configMode(config);
       return { mode: this.own, model: typeof config.model === 'string' ? config.model : null, effort: typeof effort === 'string' ? effort : null,
-        developerInstructions: typeof dev === 'string' ? dev : null };
-    } catch {
-      return { mode: 'auto', model: null, effort: null, developerInstructions: null };
+        mcpServers: forProject ? Object.keys(config.mcp_servers ?? {}) : [], developerInstructions: typeof dev === 'string' ? dev : null };
+    } catch (err) {
+      if (forProject) throw err;
+      return { mode: 'auto', model: null, effort: null, developerInstructions: null, mcpServers: [] };
     }
+  }
+
+  /** Project routing tools are dynamic tools. An installed MCP server belongs to work chats. */
+  private withDisabledServers<T extends object>(params: T, servers: string[]): T {
+    const disabled = Object.fromEntries(servers.map(id => [`mcp_servers.${id}.enabled`, false]));
+    return { ...params, config: { ...(params as { config?: object }).config, ...disabled } };
   }
 
   /** A resume's params with the communication rules, when any are on: the owner's configured

@@ -7,7 +7,7 @@ Stop, and model and permission pickers. Beside the chat, **Live work** shows the
 and reads of the running turn, and **Browser** shows the app the session is building. A profile
 page shows both accounts and how much of each plan's usage is left.
 
-The canvas shows every live session plus each provider's 40 most recently used ones.
+The canvas shows every live session plus each provider's 40 most recently used ones. The **Process reports** zone collects daily notes on coordination costs, repeated assignments and task timing. Manage their schedule in **Settings → Routines**. [How reports and retention work](docs/schedules.md#routines)
 
 ![Demo canvas with invented project folders and sessions](docs/screenshots/demo-1440.png)
 

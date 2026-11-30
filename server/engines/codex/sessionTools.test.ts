@@ -129,14 +129,17 @@ describe('Codex session tools: who is offered them', () => {
     const { sessionTools, refs } = offer();
     const { fake, engine, open } = setup({ sessionTools, agent });
     try {
+      Object.assign(fake.config, { mcp_servers: { project_tools: { command: '/tool' } } });
       await engine.start(request({ cwd }));
       expect(Object.keys(fake.requests('thread/start')[0].config)).toEqual(['model_providers.canvas_openai']);
       await engine.start(request(), { project });
-      expect(Object.keys(fake.requests('thread/start')[1].config)).toEqual(['model_providers.canvas_openai']);
+      expect(fake.requests('thread/start')[1].config).toMatchObject({ 'model_providers.canvas_openai': expect.any(Object), 'features.shell_tool': false, 'features.multi_agent': false, 'mcp_servers.project_tools.enabled': false });
+      expect(fake.requests('thread/start')[1].config).not.toHaveProperty(KEY);
       // Reopened by its thread id: still the orchestrator, still without them.
       await open('orchestrator');
       await engine.send('orchestrator', 'Carry on', []);
-      expect(Object.keys(fake.requests('thread/resume')[0].config)).toEqual(['model_providers.canvas_openai']);
+      expect(fake.requests('thread/resume')[0].config).toMatchObject({ 'model_providers.canvas_openai': expect.any(Object), 'features.shell_tool': false, 'features.multi_agent': false, 'mcp_servers.project_tools.enabled': false });
+      expect(fake.requests('thread/resume')[0].config).not.toHaveProperty(KEY);
       expect(refs).toEqual([]);
     } finally { await engine.stop(); }
   });

@@ -34,7 +34,7 @@ export type ScheduleWhen =
   /** When a usage limit that holds its provider resets: once, or each time (`repeat`). */
   | { kind: 'limitReset'; repeat: boolean };
 
-export const ROUTINE_IDS = ['resume-limit', 'nightly-release', 'morning-summary'] as const;
+export const ROUTINE_IDS = ['resume-limit', 'nightly-release', 'morning-summary', 'process-report'] as const;
 export type RoutineId = typeof ROUTINE_IDS[number];
 
 /** What became of one run. queued: in the run queue, not sent yet. sent: delivered (or started).

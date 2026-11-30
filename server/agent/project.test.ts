@@ -106,6 +106,17 @@ describe('project orchestration', () => {
     expect(prompt).toMatch(/attachments.*create_chat or continue_chat/);
   });
 
+  it('coalesces concurrent copies of a worker assignment across profile rebuilds', async () => {
+    const { actions } = setup();
+    const role = { connection: 'claude-api' as const, folder: '/work/a' };
+    const create = () => projectProfile(role, actions).tools.find(t => t.name === 'create_chat')!
+      .handler({} as CanvasApi, { provider: 'codex', title: 'Parser', prompt: 'Fix and verify the parser' });
+    const results = await Promise.all([create(), create()]);
+    expect(results[1]).toEqual(results[0]);
+    expect(results[0]?.isError).toBe(false);
+    expect(actions.create).toHaveBeenCalledTimes(1);
+  });
+
   it('serializes same-project handoffs and recovers from a failure while other projects proceed', async () => {
     const handoffs = new ProjectHandoffs();
     const events: string[] = [];

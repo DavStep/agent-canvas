@@ -31,9 +31,10 @@ function nameIn(snap: Snapshot, id: string): string {
 }
 
 /** Every id must be a session on the canvas, or a planned session still to start. */
-export function checkUpstreams(snap: Snapshot, ids: readonly string[]): string | null {
+export function checkUpstreams(snap: Snapshot, ids: readonly string[], runs?: CanvasApi['runs']): string | null {
   for (const id of ids) {
     if (isPlanId(id)) {
+      if (runs?.hasPlan?.(runOfPlan(id)) || (runs?.resolvePlan?.(id) ?? id) !== id) continue;
       if (!snap.runs?.some((r) => r.id === runOfPlan(id) && r.status !== 'started')) return `No planned session is ${id}. canvas_overview lists the queue.`;
       continue;
     }
@@ -54,7 +55,7 @@ export function queueTask(api: CanvasApi, task: {
 }): ToolResult {
   if (!api.runs) return fail(NO_QUEUE);
   const snap = api.snapshot();
-  const bad = checkUpstreams(snap, task.after);
+  const bad = checkUpstreams(snap, task.after, api.runs);
   if (bad) return fail(bad);
   const target: RunTarget = { kind: 'handoff', cwd: task.cwd, provider: task.provider, model: task.model, ...(task.effort !== undefined ? { effort: task.effort } : {}), mode: task.mode };
   try {
@@ -118,7 +119,7 @@ export function linkTools(define: typeof Define): CanvasTool[] {
       handler: async (api, args) => {
         if (!api.runs) return fail(NO_QUEUE);
         const snap = api.snapshot();
-        const bad = checkUpstreams(snap, [args.to, ...args.after]);
+        const bad = checkUpstreams(snap, [args.to, ...args.after], api.runs);
         if (bad) return fail(bad);
         try {
           const run = api.runs.apply({ type: 'link', from: args.after, to: args.to, ...(args.prompt !== undefined ? { prompt: args.prompt } : {}),

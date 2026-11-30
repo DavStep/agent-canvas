@@ -119,7 +119,9 @@ The project orchestrator (server/agent/project.ts) works the same way:
 - `create_chat` and `continue_chat` take `after`. A planned chat is answered as `plan:<id>`.
 - It has its own `set_max_running`.
 
-Its prompt tells it to sequence work with these tools rather than by polling.
+The worker that implements a change owns its routine checks and evidence. A separate verifier should name the independent review, changed build, integration target or owner request that warrants another chat. A workflow runs when the owner requests that pipeline. Codex project coordinators use the project routing tools, with shell execution, code editing, nested agents and configured MCP servers restricted. `project_chats` returns short excerpts by default and accepts a worker ID for more context.
+
+Identical project create requests share an in-flight result and a short two-minute replay window. A pending queued assignment also keeps its request key across a restart. A queued brief amendment appends instructions and attachments by default. Explicit replacement requires `queuedBrief: "replace"`. Started plan IDs resolve to their session while the run is retained and through a bounded recent mapping (up to 1,024 entries for two days). Dependencies start through the scheduler without status polling.
 
 Max running has no on-canvas control yet; only the agents set it.
 

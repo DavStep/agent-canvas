@@ -2,8 +2,7 @@
 
 A schedule sends a prompt later, once or on a rhythm, in the owner's local time zone: to a chat on
 the canvas, to a project's orchestrator, as a new chat in a folder, or to a new conversation with
-the canvas agent. Built-in routines are schedules made from a template. Nothing is scheduled by
-default, and every routine is off until the owner turns it on.
+the canvas agent. Built-in routines are schedules made from a template. Daily process reports are enabled on first use. The owner can pause, reschedule or delete the routine in Settings → Routines. The other built-ins start disabled.
 
 | Piece | File |
 |---|---|
@@ -56,6 +55,12 @@ gap; one a fall-back repeats runs once, the first time. Recurring runs are at le
   Three failures in a row pause a recurring schedule, with the reason, and post one notification.
 
 ## Routines
+
+**Daily process report** (`process-report`) publishes at 09:00 local time in the **Process reports** board zone. **Run now** and the canvas agent’s `publish_process_report` tool use the same operation. It coalesces simultaneous requests and publishes at most once per local date, without starting a chat. A quiet week or an incomplete usage backfill skips publication.
+
+The note compares two consecutive seven-day periods ending yesterday. Existing usage history supplies estimated coordination and worker costs. New local counters track project routing, declared independent checks, duplicate creates, failures, linked-step queue time and elapsed time for completed top-level Canvas requests. The comparison includes sample sizes because the task mix can change. A pre-rollout week of usage is saved when available. Routing and timing begin at rollout.
+
+Daily counters live in the app’s data folder in `process-reports.json` for 35 calendar days. They contain aggregate counts and durations. Original report notes expire after 14 days, including after relaunch or while publication is paused. Editing a note’s content or duplicating it keeps a copy. See `server/agent/processReports.ts` and its tests.
 
 - **Resume cut-off chats when the limit resets** (`resume-limit`): for each chat on the canvas a
   usage limit cut off whose limit resets after the routine was switched on, a Continue goes through

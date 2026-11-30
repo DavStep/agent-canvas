@@ -29,6 +29,7 @@ export interface SchedulerDeps {
   compose?(run: QueuedRun, sessions: readonly SessionView[]): string | null;
   now?(): number;
   tickMs?: number;
+  onStarted?(run: QueuedRun, at: number): void;
 }
 
 export class RunScheduler {
@@ -139,6 +140,7 @@ export class RunScheduler {
     }
     this.notBefore.delete(run.id);
     await store.markStarted(run.id, startedId);
+    this.deps.onStarted?.(run, this.now());
   }
 
   private publish(views: RunView[]): void {

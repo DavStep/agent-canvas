@@ -112,7 +112,9 @@ describe('CodexEngine', () => {
     try {
       await open();
       await engine.send(T, 'Coordinate work', []);
-      expect(fake.requests('thread/resume')[0]).toMatchObject({ developerInstructions: project.prompt });
+      expect(fake.requests('thread/resume')[0]).toMatchObject({ developerInstructions: project.prompt,
+        config: { 'features.shell_tool': false, 'features.multi_agent': false, 'features.plugins': false } });
+      expect(fake.requests('turn/start')[0]).toMatchObject({ environments: [], sandboxPolicy: { type: 'readOnly' } });
       fake.write({ id: 209, method: 'item/tool/call',
         params: { threadId: T, turnId: 'turn-a1', callId: 'c209', namespace: null, tool: 'canvas_overview', arguments: {} } });
       await until(() => fake.replyTo(209));

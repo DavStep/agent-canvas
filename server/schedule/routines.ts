@@ -1,4 +1,4 @@
-// The built-in routines offered in Settings → Routines. Each is off until the owner turns it on;
+// The built-in routines offered in Settings → Routines. Process reports start enabled in the real app;
 // turning one on makes a schedule from its template, which can then be paused, edited (its time),
 // run now or deleted like any other. What each does:
 // - resume-limit: when a usage limit that cut chats off resets, each continues in its own chat
@@ -40,6 +40,14 @@ export const ROUTINES: Record<RoutineId, RoutineTemplate> = {
     title: 'Nightly: release and install if main has unreleased commits',
     description: 'At 02:00, when main has commits since the last release, nothing is mid-work and the install checks pass, the project orchestrator releases the next patch and runs npm run update-app. It never overrides a refusal.',
     when: { kind: 'cron', cron: '0 2 * * *' },
+    target: { kind: 'routine' },
+    prompt: '',
+  },
+  'process-report': {
+    id: 'process-report',
+    title: 'Daily process report',
+    description: 'Gather routing, elapsed time and usage in the Process reports board zone. Edited notes stay, and other reports expire after 14 days.',
+    when: { kind: 'cron', cron: '0 9 * * *' },
     target: { kind: 'routine' },
     prompt: '',
   },

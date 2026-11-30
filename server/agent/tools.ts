@@ -60,6 +60,7 @@ export interface CanvasApi {
   openSession(id: string): void;
   /** Settings → Usage: this app's own agents' tokens against the work sessions' (server/usage). */
   usageSummary?(period: UsagePeriod): Promise<UsageSummary>;
+  publishProcessReport?(): Promise<string | null>;
   /** Links between sessions and their queued prompts (linkTools.ts); the snapshot carries their views. */
   runs?: RunsApi;
   /** Stopping a session's turn and messaging a busy session (chatControl.ts). */
@@ -410,7 +411,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
       if (args.workflow !== undefined) {
         const known = new Set(api.snapshot().sessions.map((s) => s.id));
         const plans = new Set((api.runs?.views() ?? []).filter((r) => r.status !== 'started' && r.node).map((r) => r.node!));
-        const missing = (args.after ?? []).find((id) => !known.has(id) && !plans.has(id));
+        const missing = (args.after ?? []).find((id) => !known.has(api.runs?.resolvePlan?.(id) ?? id) && !plans.has(id));
         if (missing) return fail(`No session has the id ${missing}. canvas_overview lists them.`);
         const text = await runWorkflow(api.workflows, { folder: cwd, workflow: args.workflow, task: args.prompt, by: 'agent',
           ...(args.safety === 'strict' ? { safety: 'strict' as const } : {}), ...(args.after?.length ? { after: args.after } : {}) });
@@ -515,6 +516,12 @@ export const CANVAS_TOOLS: CanvasTool[] = [
   ...controlTools(define),
   ...threadTools(define),
   ...safetyTools(define, (api: CanvasApi, id: string, level) => { if (!api.setSafety) throw new Error('Safety levels are not available here.'); return api.setSafety(id, level); }),
+  define({
+    name: 'publish_process_report',
+    description: 'Publish today’s measured routing and usage report in the Process reports board zone. Repeated calls reuse today’s report.',
+    shape: {}, safe: true,
+    handler: async api => api.publishProcessReport ? ok(await api.publishProcessReport() ?? 'No reportable activity yet, or usage is still loading.') : fail('Process reports are unavailable.'),
+  }),
   ...noteTools(define),
   ...canvasKnowledgeTools(define, zonePath),
   ...scheduleTools(define),

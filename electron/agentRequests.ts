@@ -16,6 +16,8 @@ interface Pending {
 /** Only the short request label and the work still outstanding survive the send.
     Main owns these so switching panels or reloading the renderer doesn't lose a request. */
 export class AgentRequests {
+  constructor(private readonly finished?: (request: AgentRequest) => void) {}
+
   private pending: Pending[] = [];
   private recent: AgentRequest[] = [];
 
@@ -94,7 +96,10 @@ export class AgentRequests {
       if (status === 'done' && p.stopped) status = 'stopped';
       p.request = { ...p.request, status };
       if (p.sessions.size || p.runs.size) active.push(p);
-      else this.recent.push(p.request);
+      else {
+        this.recent.push(p.request);
+        this.finished?.(p.request);
+      }
     }
     this.pending = active;
     this.recent = this.recent.slice(-40);

@@ -39,7 +39,7 @@ Existing sessions were not migrated on disk. A session with no saved level reads
 - Only the owner's own click raises a level (the Permissions menu). Turbo is explained once before it is first turned on.
 - A session an agent starts gets at most Auto: `start_task`, `create_chat`, queued and scheduled runs all pass through `SafetyDesk.start(req, 'agent')`. A Turbo level or a Turbo mode in the request is dropped, and the agent is told.
 - `set_safety` lets an agent lower a level. A raise, including Strict back to Auto, is refused.
-- The app's own coordinators (the canvas agent, project orchestrators) have no level.
+- The app's own coordinators (the canvas agent, project orchestrators) have no level. On Codex, project orchestrators start and resume with project routing tools and disabled execution, nested-agent and configured MCP tools. Their turns request a read-only sandbox and an empty environment list.
 
 When you add a way to start or change a session, route it through the desk with the right actor. Never pass `'owner'` for anything that did not come from the page's own bridge call.
 

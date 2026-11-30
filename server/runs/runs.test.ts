@@ -336,3 +336,32 @@ describe('RunScheduler', () => {
     expect(again).not.toHaveBeenCalled();
   });
 });
+
+describe('worker assignments', () => {
+  it('keeps amendments and attachments and resolves a retired planned chat across a restart', async () => {
+    const file = await tempFile();
+    const store = await RunStore.load(file);
+    const target = { kind: 'new', cwd: '/work/app', provider: 'codex', model: null, effort: null, mode: null, title: 'Verify' } as const;
+    const draft = { target, after: [], requestKey: 'key', prompt: 'Run checks', by: 'orchestrator' } as const;
+    const queue = () => store.queue({ ...draft, after: [] });
+    const planned = queue();
+    expect(queue().id).toBe(planned.id);
+    const alias = planId(planned.id);
+    await store.markStarted(planned.id, 'live');
+    store.retire([planned.id]);
+    await store.flush();
+    const reopened = await RunStore.load(file);
+    const run = reopened.queue({ target: { kind: 'session', id: 'qa' }, after: [alias], prompt: 'Verify build', by: 'orchestrator',
+      attachments: [{ path: '/first', name: 'first', mime: null }] });
+    expect(run.after).toEqual(['live']);
+    const amend = { target: run.target, after: [alias], prompt: 'Check touch', by: 'orchestrator', amend: 'append',
+      attachments: [{ path: '/second', name: 'second', mime: null }] } as const;
+    for (let i = 0; i < 2; i++) {
+      const updated = reopened.queue({ ...amend, after: [...amend.after], attachments: [...amend.attachments] });
+      expect(updated).toMatchObject({ id: run.id, prompt: 'Verify build\n\nCheck touch', after: ['live'] });
+      expect(updated.attachments?.map(a => a.name)).toEqual(['first', 'second']);
+    }
+    expect(reopened.queue({ ...amend, amend: 'replace', after: [], attachments: [], prompt: 'Updated brief' }).prompt).toBe('Updated brief');
+    await reopened.flush();
+  });
+});

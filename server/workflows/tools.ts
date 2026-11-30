@@ -97,7 +97,7 @@ export function projectWorkflowTools(define: typeof Define, deps: ProjectWorkflo
     }),
     define({
       name: 'run_workflow',
-      description: 'Runs a reusable workflow for a task: each step becomes a worker chat, linked so it starts by itself once the steps it waits for are done (also after an app relaunch, within the project’s max running). Use it when the owner names a workflow, or when the work matches one closely; otherwise create chats yourself. A failed or interrupted step blocks what comes after it until the owner retries or skips it. The owner may be asked first.',
+      description: 'Runs a reusable workflow for a task: each step becomes a worker chat, linked so it starts by itself once the steps it waits for are done (also after an app relaunch, within the project’s max running). Use it when the owner names or requests the pipeline. For ordinary tasks keep routine verification with the same worker. A failed or interrupted step blocks what comes after it until the owner retries or skips it. The owner may be asked first.',
       shape: {
         workflow: workflowArg,
         task: z.string().trim().min(1).max(20_000).describe('What the run is for, complete in itself: every step gets it.'),

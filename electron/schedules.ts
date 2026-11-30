@@ -31,6 +31,7 @@ export interface WireDeps {
   projects(): string[];
   agentProvider(): Provider;
   startAgent(prompt: string): Promise<string>;
+  publishProcessReport?(): Promise<string | null>;
   /** Starts a reusable workflow (electron/workflows.ts) for a schedule whose target is one. */
   startWorkflow?(req: { cwd: string; workflow: string; task: string; by: RunBy }): Promise<{ runId: string; name: string }>;
   notify(title: string, body: string): void;
@@ -56,6 +57,7 @@ export function wireSchedules(deps: WireDeps) {
     orchestrator: deps.orchestrator,
     agentProvider: deps.agentProvider,
     startAgent: deps.startAgent,
+    publishProcessReport: deps.publishProcessReport,
     ...(deps.startWorkflow ? { startWorkflow: deps.startWorkflow } : {}),
     notify: deps.notify,
     ...(deps.root !== null && deps.releaseUnavailable === null

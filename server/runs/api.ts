@@ -6,6 +6,9 @@ import type { RunDraft } from './store.ts';
 export interface RunsApi {
   /** Every run as the canvas shows it, with its status and reason. */
   views(): RunView[];
+  resolvePlan?(id: string): string;
+  hasPlan?(id: string): boolean;
+  assignment?(key: string): QueuedRun | undefined;
   maxRunning(): Readonly<Record<string, number>>;
   /** A change, as the page makes them; throws a RunError with a sentence when it cannot be done. */
   apply(op: RunOp, by: RunBy): QueuedRun | null;

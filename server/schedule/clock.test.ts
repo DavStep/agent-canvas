@@ -314,7 +314,7 @@ describe('routines', () => {
   it('are off until turned on, and nothing is scheduled by default', async () => {
     const t = await setup();
     expect(t.store.all()).toEqual([]);
-    expect(t.clock.routines().map((r) => [r.id, r.scheduleId])).toEqual([['resume-limit', null], ['nightly-release', null], ['morning-summary', null]]);
+    expect(t.clock.routines().map((r) => [r.id, r.scheduleId])).toEqual([['resume-limit', null], ['nightly-release', null], ['morning-summary', null], ['process-report', null]]);
     expect(t.clock.limitChoice('ask')).toBe('ask');
   });
 
@@ -357,6 +357,18 @@ describe('routines', () => {
     const t = await setup({ deps: { releaseUnavailable: () => 'This copy was not built from a checkout.' } });
     expect(() => t.clock.setRoutine('nightly-release', true)).toThrow(/not built from a checkout/);
     expect(t.clock.routines()[1]!.unavailable).toMatch(/checkout/);
+  });
+
+  it('publishes the process note through the canvas agent reporting operation without starting a turn', async () => {
+    const publishProcessReport = vi.fn(async () => 'Published one note');
+    const t = await setup({ deps: { publishProcessReport } });
+    const routine = t.clock.setRoutine('process-report', true)!;
+    expect(wallDate(routine.nextAt!, ZONE).hour).toBe(9);
+    t.set(routine.nextAt!);
+    await t.clock.tick();
+    expect(publishProcessReport).toHaveBeenCalledTimes(1);
+    expect(t.startAgent).not.toHaveBeenCalled();
+    expect(t.store.get(routine.id)!.history[0]?.outcome).toBe('sent');
   });
 
   it('morning-summary starts a canvas agent conversation', async () => {

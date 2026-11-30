@@ -38,7 +38,7 @@ describe('agentExtras', () => {
       'canvas_overview', 'read_session', 'find_folders', 'create_zone', 'add_folder_zone', 'rename_zone', 'hide_zone', 'show_zone',
       'move_session', 'open_session', 'delete_zone', 'start_task', 'add_image', 'remove_image', 'get_usage_summary',
       'link_sessions', 'unlink_sessions', 'set_max_running', 'stop_session', 'send_to_session', 'cancel_queued', 'list_open_threads', 'dismiss_open_thread', 'set_safety',
-      'list_notes', 'create_note', 'update_note', 'delete_note',
+      'publish_process_report', 'list_notes', 'create_note', 'update_note', 'delete_note',
       // Each project's knowledge base (server/knowledge/hook.ts).
       'save_knowledge', 'search_knowledge',
       'schedule_message', 'list_schedules', 'update_schedule', 'cancel_schedule', 'list_workflows', 'list_workflow_runs',

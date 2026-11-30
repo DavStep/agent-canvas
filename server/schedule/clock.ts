@@ -57,6 +57,7 @@ export interface ClockDeps {
   agentProvider(): Provider;
   /** A new conversation with the canvas agent; resolves with its id. */
   startAgent(prompt: string): Promise<string>;
+  publishProcessReport?(): Promise<string | null>;
   /** Starts a reusable workflow for a task (server/workflows); resolves with its first step's queued run. */
   startWorkflow?(req: { cwd: string; workflow: string; task: string; by: RunBy }): Promise<{ runId: string; name: string }>;
   /** The nightly release's checks (git, the ledger, busy sessions); absent where it cannot run. */
@@ -490,6 +491,11 @@ export class ScheduleClock {
 
   private async routine(s: Schedule): Promise<Result> {
     switch (s.routine) {
+      case 'process-report': {
+        if (!this.deps.publishProcessReport) throw new ScheduleError('Process reports are unavailable.');
+        const report = await this.deps.publishProcessReport();
+        return report ? { outcome: 'sent', detail: report } : { outcome: 'skipped', detail: 'No reportable activity yet, or usage is still loading.' };
+      }
       case 'resume-limit': {
         const runs = this.continueCutOff(null);
         if (runs.length === 0) return { outcome: 'skipped', detail: 'No chat is waiting on a usage limit that has reset.' };

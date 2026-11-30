@@ -19,7 +19,16 @@ export function codexAgentOptions(agent: CodexCanvasAgent | undefined, cwd: stri
   if (!agent || (!project && cwd !== agent.cwd)) return {};
   return {
     modelProvider: 'canvas_openai',
+    ...(project && start ? { environments: [], selectedCapabilityRoots: [] } : {}),
     config: {
+      ...(project ? {
+        'features.shell_tool': false, 'features.unified_exec': false,
+        'features.multi_agent': false, 'features.multi_agent_v2': false,
+        'features.apps': false, 'features.plugins': false, 'features.computer_use': false,
+        'features.browser_use': false, 'features.view_image': false,
+        'features.code_mode': false, 'features.code_mode_only': false,
+        'features.skill_mcp_dependency_install': false, web_search: 'disabled',
+      } : {}),
       'model_providers.canvas_openai': {
         name: 'OpenAI API', base_url: 'https://api.openai.com/v1', wire_api: 'responses', auth: agent.auth,
       },

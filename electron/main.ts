@@ -73,6 +73,7 @@ import { LimitResets, resetNotice } from '../server/limitResets.ts';
 import type { RunsApi } from '../server/runs/api.ts';
 import { planId } from '../shared/runs.ts';
 import { checkUpstreams } from '../server/agent/linkTools.ts';
+import { ProcessReports } from '../server/agent/processReports.ts';
 import { UsageStore } from '../server/usage/store.ts';
 import { demoUsageSummary } from '../server/usage/demo.ts';
 import type { UsagePeriod, UsageSummary } from '../shared/usage.ts';
@@ -460,7 +461,8 @@ const agentCwd = demo !== null ? DEMO_AGENT_CWD : agentFolder(dataPaths().dataHo
 /** Images and files handed on with tasks, copied here so a vanished temp file cannot lose them. */
 const attachmentStore = new AttachmentStore(path.join(dataPaths().dataHome, 'attachments'));
 /** The agent conversations started in this run, for the quit dialog's wording. */
-const requests = new AgentRequests();
+let reports: ProcessReports | undefined;
+const requests = new AgentRequests(request => reports?.record(request.status === 'done' ? 'completed' : 'stopped', Date.now() - request.at));
 let taskPushPending = false;
 function taskChanged(id: string, update: TaskUpdate): void {
   if (!requests.update(id, update) || taskPushPending) return;
@@ -768,6 +770,9 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     maxRunning: () => store.maxRunning(),
     apply: (op, by) => store.apply(op, by),
     queue: draft => store.queue(draft),
+    resolvePlan: id => store.resolvePlan(id),
+    hasPlan: id => store.run(id)?.target.kind === 'new',
+    assignment: key => store.runs().find(r => r.requestKey === key && r.state !== 'started'),
     messages: id => store.messagesFor(id),
   };
   canvasApi.runs = runs;
@@ -820,6 +825,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   };
   canvasApi.control = control;
   const actions: ProjectActions = {
+    observe: event => reports?.record(event),
     runs,
     control,
     sessions: () => source.snapshot().sessions,
@@ -889,6 +895,9 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
 
   scheduler = new RunScheduler({
     store,
+    onStarted: (run, at) => {
+      if (run.after.length) reports?.record('linkedStarts', at - run.createdAt);
+    },
     sessions: () => source.snapshot().sessions,
     orchestrator: cwd => sessions.project(cwd)?.id ?? null,
     // A workflow step's prompt is filled when it is sent, with the answers of the steps before it.
@@ -1249,6 +1258,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     store: scheduleStore!, runs: store, snapshot: () => source.snapshot(), onCards: cb => source.onChange(cb),
     orchestrator: cwd => sessions.project(cwd)?.id ?? null, projects: () => Object.keys(sessions.projectChats()),
     agentProvider: () => (settings.get().agentConnection === 'codex-api' ? 'codex' : 'claude'),
+    publishProcessReport: () => reports!.publish(),
     startAgent: text => handlers.startAgent!(text, []) as Promise<string>,
     startWorkflow: async ({ cwd, workflow, task, by }) => {
       if (!workflowsMain) throw new Error('Workflows are not available yet.');
@@ -1507,7 +1517,17 @@ async function start(): Promise<void> {
   });
   canvasApi.workflows = workflowsMain.service;
   scheduleStore = await ScheduleStore.load(demo === null ? path.join(dataHome, 'schedules.json') : null);
+  reports = await ProcessReports.open(demo === null ? path.join(dataHome, 'process-reports.json') : null, {
+    layout: () => source.snapshot().layout,
+    apply: op => source.applyLayout(op),
+    usage: () => usage!.summary('30d'),
+  });
+  canvasApi.publishProcessReport = () => reports!.publish();
   const chats = registerIpc(source, all, sessions, settings, store, chatNotes);
+  if (demo === null) await reports.initializeRoutine(async () => {
+    if (!scheduleStore!.all().some(s => s.routine === 'process-report')) schedules!.clock.setRoutine('process-report', true);
+    await scheduleStore!.flush();
+  });
   voice.register();
   agui.register();
   artifacts.attach(chats);
@@ -1674,6 +1694,7 @@ const quitFlow = new QuitFlow({
     await scheduler?.stop();
     await workflowsMain?.stop();
     await schedules?.clock.stop();
+    await reports?.stop();
     await Promise.allSettled([projectRuns?.close(), running?.stop(), threadScanner?.stop() ?? threads?.flush(), browser.stop(), ...Object.values(engines ?? {}).map((e) => e.stop())]);
   },
   // A second app.quit() never finishes when the quit began with a signal, so the exit is direct.

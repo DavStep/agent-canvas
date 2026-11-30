@@ -2,6 +2,7 @@
 // app's data folder so a relaunch picks them up again. Changes from the owner and the agents come
 // as RunOps; the scheduler moves a run through starting and started, and each of those is on
 // disk before the run is sent, so a run is never sent twice (docs/links.md).
+import { MAX_FILES } from '../../shared/attachments.ts';
 import { randomUUID } from 'node:crypto';
 import {
   isPlanId, MAX_AFTER, MAX_PROMPT, MAX_RUNNING_LIMIT, planId, runOfPlan, targetNode, wouldCycle,
@@ -9,7 +10,9 @@ import {
 } from '../../shared/runs.ts';
 import { loadJson, saveJsonAtomic } from '../persist.ts';
 
-export interface RunsFile { version: 1; runs: QueuedRun[]; maxRunning: Record<string, number> }
+interface PlanReceipt { run: string; session: string; at: number }
+
+export interface RunsFile { version: 1; runs: QueuedRun[]; maxRunning: Record<string, number>; plans?: PlanReceipt[] }
 
 /** A run the app was sending when it closed: it may or may not have arrived, so it is not sent again. */
 export const CLOSED_WHILE_STARTING = 'Agent canvas closed while this was being sent. Check the session, then try again or remove it.';
@@ -78,6 +81,8 @@ export interface RunDraft {
   attachments?: RunAttachment[];
   /** A message for a busy chat (QueuedRun.message): a session target, after []. */
   message?: boolean;
+  amend?: 'append' | 'replace';
+  requestKey?: string;
   /** A workflow step (QueuedRun.workflow), and the hold it starts with. */
   workflow?: import('../../shared/runs.ts').RunWorkflowTag;
   hold?: import('../../shared/runs.ts').RunHold;
@@ -91,6 +96,7 @@ const pending = (r: QueuedRun): boolean => r.state !== 'started';
 
 export class RunStore {
   private list: QueuedRun[];
+  private plans: PlanReceipt[] = [];
   private limits: Record<string, number>;
   private readonly listeners = new Set<() => void>();
   private chain: Promise<void> = Promise.resolve();
@@ -106,6 +112,8 @@ export class RunStore {
     const raw = await loadJson<RunsFile>(file, { version: 1, runs: [], maxRunning: {} }, isRunsFile);
     const data = afterRelaunch(raw.runs, raw.maxRunning, now());
     const store = new RunStore(file, data, now);
+    if (Array.isArray(raw.plans)) store.plans = raw.plans.filter(p => p && typeof p.run === 'string' &&
+      typeof p.session === 'string' && Number.isFinite(p.at) && now() - p.at < KEEP_STARTED_MS).slice(-1024);
     // Runs caught mid-send are failed on disk at once.
     if (data.runs.length !== raw.runs.length || data.runs.some((r, i) => r !== raw.runs[i])) await store.save();
     return store;
@@ -113,6 +121,12 @@ export class RunStore {
 
   runs(): readonly QueuedRun[] { return this.list; }
   run(id: string): QueuedRun | undefined { return this.list.find((r) => r.id === id); }
+  resolvePlan(id: string): string {
+    if (!isPlanId(id)) return id;
+    const run = runOfPlan(id);
+    return this.run(run)?.startedId ?? this.plans.find(p => p.run === run && this.now() - p.at < KEEP_STARTED_MS)?.session ?? id;
+  }
+
   maxRunning(): Readonly<Record<string, number>> { return this.limits; }
 
   onChange(cb: () => void): () => void {
@@ -140,17 +154,35 @@ export class RunStore {
     const prompt = draft.prompt.trim();
     if (prompt === '' && !draft.attachments?.length) throw new RunError('A queued run needs a prompt: what to send when it starts.');
     if (prompt.length > MAX_PROMPT) throw new RunError('That prompt is too long.');
-    const after = [...new Set(draft.after)];
+    const after = [...new Set(draft.after.map(id => this.resolvePlan(id)))];
+    if (draft.requestKey && draft.target.kind === 'new') {
+      const existing = this.list.find(r => r.requestKey === draft.requestKey && r.state !== 'started');
+      if (existing) return existing;
+    }
     if (after.length > MAX_AFTER) throw new RunError(`A run can wait for at most ${MAX_AFTER} sessions.`);
     if (draft.message) {
       if (draft.target.kind !== 'session' || after.length > 0) throw new RunError('A queued message goes to one chat and waits for nothing but its turn.');
     } else if (draft.target.kind === 'session') {
-      if (this.pendingFor(draft.target.id)) throw new RunError('That session already has a queued run; link to it to add more to wait for.');
+      const existing = this.pendingFor(draft.target.id);
+      if (isPlanId(draft.target.id) && (!existing || !draft.amend)) throw new RunError('This plan already started. Refresh its chat id.');
+      if (existing && draft.amend) {
+        if (existing.workflow) throw new RunError('This brief belongs to a workflow step.');
+        let full = prompt;
+        if (draft.amend === 'append') {
+          const repeated = existing.prompt === prompt || existing.prompt.endsWith('\n\n' + prompt);
+          full = repeated ? existing.prompt : existing.prompt + '\n\n' + prompt;
+        }
+        if (full.length > MAX_PROMPT) throw new RunError('The amended brief is too long.');
+        const files = [...new Map([...(existing.attachments ?? []), ...(draft.attachments ?? [])].map(a => [a.path, a])).values()];
+        if (files.length > MAX_FILES) throw new RunError(`An amended brief can include at most ${MAX_FILES} attachments.`);
+        return this.link({ type: 'link', from: after, to: draft.target.id, prompt: full, mode: draft.mode, handOff: draft.handOff }, draft.by, files);
+      }
+      if (existing) throw new RunError('That session already has a queued run; link to it to add more to wait for.');
       if (wouldCycle(this.list, after, draft.target.id)) throw new RunError(loopText);
     }
     for (const a of after) if (isPlanId(a) && !this.run(runOfPlan(a))) throw new RunError(`No planned session is ${a}.`);
     const run: QueuedRun = {
-      id: newRunId(), target: draft.target, after, mode: draft.mode ?? 'all', prompt, handOff: draft.handOff ?? false,
+      id: newRunId(), ...(draft.requestKey && { requestKey: draft.requestKey }), target: draft.target, after, mode: draft.mode ?? 'all', prompt, handOff: draft.handOff ?? false,
       ...(draft.attachments && draft.attachments.length > 0 ? { attachments: draft.attachments } : {}),
       by: draft.by, createdAt: this.now(), state: 'waiting', ...(draft.message ? { message: true as const } : {}),
       ...(draft.workflow ? { workflow: { run: draft.workflow.run, step: draft.workflow.step } } : {}),
@@ -161,32 +193,35 @@ export class RunStore {
     return run;
   }
 
+  private link(op: Extract<RunOp, { type: 'link' }>, by: RunBy, attachments?: RunAttachment[]): QueuedRun {
+    const from = [...new Set(op.from.map(id => this.resolvePlan(id)))];
+    if (from.includes(op.to)) throw new RunError('A session cannot wait for itself.');
+    const existing = this.pendingFor(op.to);
+    if (!existing) {
+      if (isPlanId(op.to)) throw new RunError(`No planned session is ${op.to}.`);
+      return this.queue({ target: { kind: 'session', id: op.to }, after: from, mode: op.mode, prompt: op.prompt ?? '', handOff: op.handOff, by });
+    }
+    if (existing.state === 'starting') throw new RunError('That run is being sent.');
+    const node = targetNode(existing) ?? op.to;
+    const added = from.filter((f) => !existing.after.includes(f));
+    if (wouldCycle(this.list.filter((r) => r !== existing), [...existing.after, ...added], node)) throw new RunError(loopText);
+    if (existing.after.length + added.length > MAX_AFTER) throw new RunError(`A run can wait for at most ${MAX_AFTER} sessions.`);
+    const prompt = op.prompt?.trim();
+    return this.replace(existing.id, {
+      after: [...existing.after, ...added],
+      ...(prompt ? { prompt } : {}),
+      ...(attachments?.length ? { attachments } : {}),
+      ...(op.mode ? { mode: op.mode } : {}),
+      ...(op.handOff !== undefined ? { handOff: op.handOff } : {}),
+      // A failed run linked again waits again.
+      ...(existing.state === 'failed' ? { state: 'waiting' as const, error: undefined } : {}),
+    });
+  }
+
   /** The owner's or an agent's change. Throws a RunError with a sentence when it cannot be done. */
   apply(op: RunOp, by: RunBy): QueuedRun | null {
     switch (op.type) {
-      case 'link': {
-        const from = [...new Set(op.from)];
-        if (from.includes(op.to)) throw new RunError('A session cannot wait for itself.');
-        const existing = this.pendingFor(op.to);
-        if (!existing) {
-          if (isPlanId(op.to)) throw new RunError(`No planned session is ${op.to}.`);
-          return this.queue({ target: { kind: 'session', id: op.to }, after: from, mode: op.mode, prompt: op.prompt ?? '', handOff: op.handOff, by });
-        }
-        if (existing.state === 'starting') throw new RunError('That run is being sent.');
-        const node = targetNode(existing) ?? op.to;
-        const added = from.filter((f) => !existing.after.includes(f));
-        if (wouldCycle(this.list.filter((r) => r !== existing), [...existing.after, ...added], node)) throw new RunError(loopText);
-        if (existing.after.length + added.length > MAX_AFTER) throw new RunError(`A run can wait for at most ${MAX_AFTER} sessions.`);
-        const prompt = op.prompt?.trim();
-        return this.replace(existing.id, {
-          after: [...existing.after, ...added],
-          ...(prompt ? { prompt } : {}),
-          ...(op.mode ? { mode: op.mode } : {}),
-          ...(op.handOff !== undefined ? { handOff: op.handOff } : {}),
-          // A failed run linked again waits again.
-          ...(existing.state === 'failed' ? { state: 'waiting' as const, error: undefined } : {}),
-        });
-      }
+      case 'link': return this.link({ ...op, to: this.resolvePlan(op.to) }, by);
       case 'unlink': {
         const run = this.pendingFor(op.to) ?? this.list.find((r) => r.state === 'started' && (r.startedId === op.to || targetNode(r) === op.to) && r.after.includes(op.from));
         if (!run || !run.after.includes(op.from)) throw new RunError('There is no such link.');
@@ -247,6 +282,10 @@ export class RunStore {
   /** Sent: a planned session's waiters now wait for the session it became. */
   markStarted(id: string, startedId: string): Promise<void> {
     const plan = planId(id);
+    if (this.run(id)?.target.kind === 'new') {
+      this.plans = this.plans.filter(p => p.run !== id && this.now() - p.at < KEEP_STARTED_MS).slice(-1023);
+      this.plans.push({ run: id, session: startedId, at: this.now() });
+    }
     this.list = this.list.map((r) => {
       if (r.id === id) return { ...r, state: 'started' as const, startedAt: this.now(), startedId, error: undefined };
       return r.after.includes(plan) ? { ...r, after: [...new Set(r.after.map((a) => (a === plan ? startedId : a)))] } : r;
@@ -336,7 +375,7 @@ export class RunStore {
     const file = this.file;
     this.chain = this.chain
       .catch(() => {}) // A later write retries the whole current queue.
-      .then(() => saveJsonAtomic(file, { version: 1, runs: this.list, maxRunning: this.limits } satisfies RunsFile));
+      .then(() => saveJsonAtomic(file, { version: 1, runs: this.list, maxRunning: this.limits, ...(this.plans.length ? { plans: this.plans } : {}) } satisfies RunsFile));
     return this.chain;
   }
 }
