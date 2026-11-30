@@ -25,6 +25,8 @@ asarUnpack:
   - node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/**
   # The voice call's on-device listener (electron/voice/listen.swift) is a program too.
   - dist-electron/voice/**
+  # The title bar's fix while the window is shared (electron/sharingBadge.m), a native module.
+  - dist-electron/sharingBadge.node
   # The local voices' runtime (electron/voice/neural/): a native module and its library load
   # from disk, not from inside app.asar.
   - node_modules/onnxruntime-node/bin/**

@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { RUN_FILE, targetDetail, type ProjectRunAction, type ProjectRunState, type RunTarget } from '../../../shared/projectRun.ts';
 import { errorText } from '../preview/BrowserTab.tsx';
 import { TerminalOutput } from '../preview/TerminalOutput.tsx';
+import { CardIcon } from '../components/CardIcon.tsx';
 import { RunPreview } from './RunPreview.tsx';
 import './projectRun.css';
 
@@ -11,6 +12,9 @@ const examples = {
   web: { name: 'Local', type: 'web', command: 'npm run dev', cwd: '.', url: 'http://localhost:5173' },
   url: { name: 'Environment', type: 'url', url: 'http://localhost:3000' },
 };
+function Chevron() {
+  return <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg>;
+}
 type Draft = { text: string; previous: string | null };
 export function ProjectRun({ root, name, header }: { root: string; name: string; header: HTMLElement | null }) {
   const [state, setState] = useState<ProjectRunState | null>(null);
@@ -21,6 +25,8 @@ export function ProjectRun({ root, name, header }: { root: string; name: string;
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const panel = useRef<HTMLElement>(null);
+  const menuId = useId();
+  const anchorName = `--run-${menuId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const picker = useRef<HTMLDivElement>(null);
   const runButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -31,15 +37,10 @@ export function ProjectRun({ root, name, header }: { root: string; name: string;
     void bridge.projectRunWatch(root, true).catch(e => { if (live) setError(errorText(e)); });
     return () => { live = false; off(); void bridge.projectRunWatch(root, false).catch(() => {}); };
   }, [root]);
-  useEffect(() => {
-    if (!menu) return;
-    picker.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
-    const outside = (e: PointerEvent) => {
-      if (e.target instanceof Node && !picker.current?.contains(e.target) && !header?.contains(e.target)) setMenu(false);
-    };
-    document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
-  }, [menu, header]);
+  useLayoutEffect(() => {
+    if (menu) picker.current?.querySelector<HTMLButtonElement>('button:enabled')?.focus({ preventScroll: true });
+  }, [menu]);
+  const hideMenu = () => picker.current?.hidePopover();
   const setup = state?.setup;
   const only = setup?.targets.length === 1 ? setup.targets[0] : undefined;
   const result = state?.results.find(r => r.target.id === state.selected);
@@ -52,12 +53,12 @@ export function ProjectRun({ root, name, header }: { root: string; name: string;
     return () => { if (outputVisible) void bridge.projectRunOutput(root, false).catch(() => {}); };
   }, [root, outputVisible]);
   const focusPanel = () => requestAnimationFrame(() => panel.current?.focus({ preventScroll: true }));
-  const close = () => { setDraft(null); setMenu(false); setShow(false); setError(''); runButton.current?.focus({ preventScroll: true }); };
+  const close = () => { setDraft(null); hideMenu(); setShow(false); setError(''); runButton.current?.focus({ preventScroll: true }); };
   const act = async (op: ProjectRunAction) => {
     setBusy(true); setError('');
     try {
       await window.canvas!.projectRunAction(root, op);
-      setMenu(false); setDraft(null);
+      hideMenu(); setDraft(null);
       setShow(op.kind !== 'save');
       if (op.kind !== 'save') { if (op.kind !== 'focus' && op.kind !== 'stop') setLogs(false); focusPanel(); }
       else runButton.current?.focus({ preventScroll: true });
@@ -67,7 +68,7 @@ export function ProjectRun({ root, name, header }: { root: string; name: string;
   const start = (target: RunTarget) => { if (setup) void act({ kind: 'start', id: target.id, revision: setup.revision }); };
   const edit = () => {
     setDraft({ text: setup?.text ?? '{\n  "targets": {}\n}\n', previous: setup?.text ?? null });
-    setMenu(false); setError('');
+    hideMenu(); setError('');
   };
   const addExample = (type: keyof typeof examples) => {
     try {
@@ -80,27 +81,48 @@ export function ProjectRun({ root, name, header }: { root: string; name: string;
     } catch (e) { setError(errorText(e)); }
   };
   return <>
-    {header && createPortal(<span className="run-buttons" data-run-root={root}
+    {header && createPortal(<span className="run-trigger" style={{ anchorName }} data-run-root={root}
       onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>
-      <button ref={runButton} type="button" className="zone-tidy" aria-label={`Run ${name}`}
-        title={only ? `${only.name} · ${targetDetail(only)}` : 'Run project'} disabled={busy}
+      <button ref={runButton} type="button" aria-label={`Run ${name}`}
+        title={only ? `${only.name} · ${targetDetail(only)}` : 'Choose a run target'} disabled={busy}
+        popoverTarget={only ? undefined : menuId} aria-haspopup={only ? undefined : 'dialog'}
         aria-expanded={only ? undefined : menu} data-run-revision={setup?.revision} data-run-action={only && 'start'} data-run-id={only?.id}
-        onClick={() => only ? start(only) : setMenu(!menu)}>
-        <svg className="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m5 3 8 5-8 5z"/></svg>
+        onClick={only ? () => start(only) : undefined}>
+        <svg width="11" height="12" viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor" d="M2.7 1.8 10 6l-7.3 4.2z"/></svg>
+        Run{!only && <Chevron/>}
       </button>
-      {only && <button type="button" className="zone-tidy run-options" title="Run targets and setup" aria-label={`Run options for ${name}`}
-        aria-expanded={menu} onClick={() => setMenu(!menu)}>⌄</button>}
+      {only && <button type="button" className="run-options" title="Run targets and setup" aria-label={`Run options for ${name}`}
+        aria-haspopup="dialog" aria-expanded={menu} popoverTarget={menuId}><Chevron/></button>}
     </span>, header)}
-    {menu && <div ref={picker} className="run-menu" data-no-pan data-run-root={root} role="dialog" aria-label={`Run targets for ${name}`}
-      onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); setMenu(false); runButton.current?.focus(); } }}>
-      {setup?.targets.map(t => <button type="button" key={t.id} disabled={busy} data-run-action="start" data-run-revision={setup?.revision} data-run-id={t.id} onClick={() => start(t)}>
-        <strong>{t.name}{setup.defaultId === t.id && <small> · default</small>}</strong><code>{targetDetail(t)}</code></button>)}
-      {!setup?.targets.length && <p>{setup?.error ?? (state ? 'No run targets yet. Add a command or environment URL.' : error || 'Reading project…')}</p>}
-      {state && <button type="button" onClick={edit}>Edit run setup…</button>}
-      {state?.results.filter(r => !setup?.targets.some(t => t.id === r.target.id)).map(r =>
-        <button type="button" key={r.instance} data-run-action="focus" data-run-id={r.target.id}
-          onClick={() => void act({ kind: 'focus', id: r.target.id })}>Show {r.target.name} · {r.status}</button>)}
-    </div>}
+    <div ref={picker} id={menuId} style={{ positionAnchor: anchorName }} popover="auto" className="run-menu" data-no-pan data-run-root={root}
+      role={menu ? 'dialog' : undefined} aria-label={`Run targets for ${name}`}
+      onToggle={e => setMenu(e.newState === 'open')}
+      onKeyDown={e => {
+        if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+        const options = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled')];
+        const index = options.indexOf(document.activeElement as HTMLButtonElement);
+        const next = e.key === 'Home' ? 0 : e.key === 'End' ? options.length - 1
+          : (index + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
+        e.preventDefault(); e.stopPropagation(); options[next]?.focus();
+      }}>
+      {menu && <>
+        {setup?.targets.map(t => {
+          const active = state?.results.find(r => r.target.id === t.id && (r.status === 'running' || r.status === 'open'));
+          return <button className="run-target" type="button" key={t.id}
+            aria-description={t.type === 'url' ? 'Open environment URL' : t.type === 'web' ? 'Start local web preview' : 'Run in project terminal'} disabled={busy} data-run-action="start" data-run-revision={setup.revision} data-run-id={t.id} onClick={() => start(t)}>
+            <span className="run-target-icon"><CardIcon name={t.type === 'url' ? 'globe' : t.type === 'web' ? 'webPreview' : 'command'}/></span>
+            <span className="run-target-text"><span className="run-target-title"><strong>{t.name}</strong>
+              {active ? <small>{active.status === 'running' ? 'Running' : 'Open'}</small> : setup.defaultId === t.id && <small>Default</small>}</span>
+              <code>{targetDetail(t)}</code></span>
+          </button>;
+        })}
+        {!setup?.targets.length && <p>{setup?.error ?? (state ? 'No run targets yet. Add a command or environment URL.' : error || 'Reading project…')}</p>}
+        {state?.results.filter(r => !setup?.targets.some(t => t.id === r.target.id)).map(r =>
+          <button type="button" key={r.instance} data-run-action="focus" data-run-id={r.target.id}
+            onClick={() => void act({ kind: 'focus', id: r.target.id })}>Show {r.target.name} · {r.status}</button>)}
+        {state && <footer><button type="button" onClick={edit}><CardIcon name="edit"/>Edit run setup…</button></footer>}
+      </>}
+    </div>
     {draft ? <section className="project-run run-editor" data-run-root={root} data-no-pan aria-label="Edit run setup">
       <label><strong>{RUN_FILE}</strong><textarea aria-label="Run configuration JSON" value={draft.text} spellCheck={false} autoFocus
         onChange={e => setDraft({ ...draft, text: e.target.value })}/></label>

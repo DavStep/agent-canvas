@@ -1,12 +1,40 @@
-.run-buttons { display: inline-flex; align-items: center; gap: 4px; }
-.run-buttons .run-options { width: 15px; }
+.run-buttons, .run-trigger, .run-trigger button { display: inline-flex; align-items: center; flex: none; }
+.run-trigger { height: 22px; margin: -3px -2px; border: 1px solid var(--card-border); border-radius: 6px; background: var(--surface); }
+.run-trigger button { height: 100%; gap: 4px; border: 0; border-radius: 5px; padding: 0 5px; color: var(--nav-ink); background: transparent; font: 500 11px/1 var(--font-sans); cursor: pointer; }
+.run-trigger .run-options { padding: 0 4px; }
+.run-trigger button:is(:hover, [aria-expanded="true"]) { color: var(--foreground); background: var(--accent); }
+.run-trigger button:focus-visible { outline: 2px solid var(--ring); }
 .run-menu, .project-run { color: var(--foreground); background: var(--panel); border: 1px solid var(--control-border); border-radius: 9px; font: 12px/1.5 var(--font-sans); }
-.run-menu { position: absolute; z-index: 5; top: 36px; right: 10px; width: min(300px, calc(100% - 20px)); max-height: 320px; overflow: auto; padding: 4px; box-shadow: var(--lift-shadow); }
+/* The browser's top layer keeps text at interface size while the zone underneath zooms. */
+.run-menu {
+  --sel-fill: var(--accent);
+  --run-menu-width: min(328px, calc(100vw - 16px));
+  position: fixed; inset: auto; margin: 0; width: var(--run-menu-width); max-height: min(400px, calc(50dvh - 12px));
+  top: calc(anchor(bottom) + 6px); left: clamp(8px, calc(anchor(right) - var(--run-menu-width)), calc(100vw - var(--run-menu-width) - 8px));
+  position-try-fallbacks: flip-block; overflow: auto; overscroll-behavior: contain; padding: 5px;
+  border-radius: 11px; box-shadow: var(--lift-shadow); text-align: left; user-select: none;
+}
 .run-menu button, .run-actions button, .project-run .pv-failure button { color: inherit; background: transparent; border: 0; border-radius: 5px; padding: 4px 7px; cursor: pointer; font: inherit; }
-.run-menu button { display: grid; width: 100%; gap: 2px; text-align: left; }
+.run-menu button { display: flex; width: 100%; gap: 10px; align-items: center; padding: 7px 9px; text-align: left; border-radius: 10px; corner-shape: squircle; }
+.run-menu .run-target { min-height: 48px; }
+.run-target-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; background: var(--surface); color: var(--nav-ink); }
+.run-menu .card-icon { display: block; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.run-target-icon .card-icon { width: 16px; height: 16px; }
+.run-target-text { flex: 1; min-width: 0; }
+.run-target-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.run-target-title strong { font: 600 13px/18px var(--font-sans); overflow-wrap: anywhere; }
+.run-target-title small { flex: none; font: 11px/16px var(--font-sans); }
+.run-menu code { display: block; margin-top: 2px; }
+.run-menu footer { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--card-border); }
+.run-menu footer button { color: var(--nav-ink); min-height: 32px; }
+.run-menu button:hover:where(:enabled) { background: var(--shell-selection); }
+.run-menu button:focus-visible { background: var(--sel-fill); outline: none; }
+@media (forced-colors: active), (prefers-contrast: more) {
+  .run-menu button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+}
 .run-menu code, .run-detail { font: 11px/1.5 var(--font-mono); overflow-wrap: anywhere; color: var(--muted); }
-.run-menu button:hover, .run-actions button:hover { background: var(--row-hover); }
-.run-menu button:focus-visible, .project-run :focus-visible, .project-run:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.run-actions button:hover { background: var(--row-hover); }
+.project-run :focus-visible, .project-run:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .run-menu p, .run-editor p { margin: 6px; overflow-wrap: anywhere; }
 .project-run { display: flex; flex-direction: column; gap: 6px; padding: 10px; margin-bottom: 12px; min-width: 212px; }
 .run-actions { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
