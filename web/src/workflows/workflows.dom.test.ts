@@ -98,6 +98,8 @@ describe('Settings → Workflows', () => {
     expect(el.querySelector('[data-workflow="fix-a-bug"] .kb-meta')!.textContent).toBe('Reproduce → Fix → Review');
     // The run in this project, with its failed step's buttons.
     expect(el.querySelector('[data-run="wf-1"] [data-step="reproduce"]')!.textContent).toContain('Retry step');
+    // Stop run once for the run, not on every step.
+    expect([...el.querySelectorAll('[data-run="wf-1"] button')].filter((b) => b.textContent === 'Stop run')).toHaveLength(1);
   });
 
   it('starts a run for a task as the owner', async () => {

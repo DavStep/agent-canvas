@@ -302,13 +302,15 @@ export function WorkflowsSettings() {
                           <i className={`wf-dot is-${toneOf(s.state)}`} aria-hidden="true" />
                           <span className="wf-run-step-title">{s.title}</span>
                           <span className="pf-quiet">{s.state === 'done' || s.state === 'working' ? STEP_STATE_LABEL[s.state] : s.reason}</span>
-                          <StepActions run={r} step={s} />
+                          <StepActions run={r} step={s} stop={false} />
                         </li>
                       ))}
                     </ol>
-                    {(r.status === 'done' || r.status === 'stopped') && (
-                      <div className="kb-acts"><button type="button" className="t-btn outline" onClick={() => { runAction({ op: 'dismiss', run: r.id }).catch((err: unknown) => setNotice(errorText(err))); }}>Clear</button></div>
-                    )}
+                    <div className="kb-acts">
+                      {r.status === 'done' || r.status === 'stopped'
+                        ? <button type="button" className="t-btn outline" onClick={() => { runAction({ op: 'dismiss', run: r.id }).catch((err: unknown) => setNotice(errorText(err))); }}>Clear</button>
+                        : <button type="button" className="t-btn outline" aria-label={`Stop run: ${r.name}`} onClick={() => { runAction({ op: 'stop', run: r.id }).catch((err: unknown) => setNotice(errorText(err))); }}>Stop run</button>}
+                    </div>
                   </div>
                 </li>
               ))}

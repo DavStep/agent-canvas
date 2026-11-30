@@ -30,8 +30,8 @@ export function StepDots({ run, current }: { run: WorkflowRunView; current?: str
   );
 }
 
-/** The owner's buttons for a step (and Stop run), and the refusal when one is refused. */
-export function StepActions({ run, step, compact = false }: { run: WorkflowRunView; step: WorkflowStepView; compact?: boolean }) {
+/** The owner's buttons for a step (and Stop run, unless the run shows its own), and the refusal when one is refused. */
+export function StepActions({ run, step, compact = false, stop = true }: { run: WorkflowRunView; step: WorkflowStepView; compact?: boolean; stop?: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const act = (e: MouseEvent, op: Parameters<typeof runAction>[0]) => {
@@ -41,7 +41,7 @@ export function StepActions({ run, step, compact = false }: { run: WorkflowRunVi
     runAction(op).catch((err: unknown) => setError(errorText(err))).finally(() => setBusy(false));
   };
   const keep = (e: PointerEvent) => e.stopPropagation();
-  const stoppable = run.status !== 'done' && run.status !== 'stopped';
+  const stoppable = stop && run.status !== 'done' && run.status !== 'stopped';
   // Only a step that needs the owner shows buttons; Stop run comes with them.
   if (step.actions.length === 0) return null;
   // Continue leads when the step waits for a look; otherwise the step's own fixes, then Stop run.
