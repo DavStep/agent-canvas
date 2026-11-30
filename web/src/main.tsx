@@ -14,6 +14,7 @@ import './notes/appearance.css';
 import './notes/notes.css';
 import './profile/usage.css';
 import './knowledge/knowledge.css';
+import './workflows/workflows.css';
 import './threads/threads.css';
 import './links/links.css';
 import './voice/voice.css';

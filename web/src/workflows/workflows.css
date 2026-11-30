@@ -1,0 +1,92 @@
+/* Reusable workflows (web/src/workflows): the row on a step's card, and Settings → Workflows.
+   Surfaces are neutral; colour only says a step's state, with the board's own state colours (live
+   working, amber needs the owner, red failed or blocked, done). State is a dot and a word, a
+   picked row is a filled row: no side stripes. Motion is in motion.css ("workflows"). */
+
+/* ---------- on a step's card ---------- */
+.card-workflow { display: grid; gap: 6px; margin: 8px -4px -2px; padding: 6px 4px 0; border-top: 1px solid var(--border); min-width: 0; }
+.wf-line { display: flex; align-items: center; gap: 6px; min-width: 0; font: 400 11px/16px var(--font-sans); color: var(--muted); }
+.wf-glyph { flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.wf-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--nav-ink); }
+.wf-step { flex: none; font-family: var(--font-mono); }
+.wf-state { flex: none; margin-left: auto; font-weight: 600; }
+.wf-state.is-live { color: var(--live); }
+.wf-state.is-needs { color: var(--needs-ink); }
+.wf-state.is-bad { color: var(--pill-negative); }
+.wf-state.is-done { color: var(--done-ink); }
+.wf-state.is-quiet { color: var(--muted); }
+.wf-why { margin: 0; font-size: 11px; line-height: 15px; color: var(--ink-soft); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* A dot per step, the card's own ringed: the run read left to right. */
+.wf-dots { flex: none; display: inline-flex; align-items: center; gap: 3px; }
+.wf-dot { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: color-mix(in oklch, var(--muted) 55%, transparent); }
+.wf-dot.is-live { background: var(--live); }
+.wf-dot.is-needs { background: var(--orb-warning); }
+.wf-dot.is-bad { background: var(--pill-negative); }
+.wf-dot.is-done { background: var(--done-ink); }
+.wf-dot.is-skipped { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); }
+.wf-dot.is-current { box-shadow: 0 0 0 1.5px var(--panel), 0 0 0 2.5px currentColor; color: var(--nav-ink); }
+
+.wf-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.wf-act { height: 24px; padding: 0 9px; border: 1px solid var(--control-border); border-radius: var(--radius-control); background: transparent;
+  color: var(--nav-ink); font: 500 11px/16px var(--font-sans); cursor: pointer; }
+.wf-act:hover:not(:disabled) { background: var(--row-hover); color: var(--foreground); }
+.wf-act:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.wf-act.is-lead { border-color: var(--foreground); background: var(--foreground); color: var(--panel); }
+.wf-act.is-lead:hover:not(:disabled) { background: var(--foreground); color: var(--panel); filter: brightness(1.08); }
+.wf-act.is-stop { margin-left: auto; border-color: transparent; color: var(--muted); }
+.wf-act:disabled { opacity: .55; cursor: default; }
+.wf-act-error { flex-basis: 100%; font-size: 11px; line-height: 15px; color: var(--pill-negative); }
+.wf-acts.is-compact .wf-act { height: 22px; padding: 0 8px; }
+
+/* ---------- Settings → Workflows ---------- */
+.wf-source { flex: none; font-size: 11px; line-height: 16px; color: var(--muted); }
+.wf-read-steps, .wf-run-steps { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.wf-read-steps li, .wf-run-steps li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; font-size: 12px; line-height: 18px; }
+.wf-run-step-title { font-weight: 500; color: var(--foreground); }
+.wf-run-steps .wf-acts { margin-left: auto; }
+.wf-run-steps .wf-act.is-stop { margin-left: 0; }
+.wf-look-word { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; color: var(--needs-ink); }
+.wf-look-word i { width: 6px; height: 6px; border-radius: 50%; background: var(--orb-warning); }
+.wf-file { margin-top: 8px; }
+.wf-run { display: grid; gap: 8px; margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--card-border); }
+.wf .wf-field { display: grid; gap: 4px; min-width: 0; }
+.wf textarea { width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--control-border); border-radius: 6px; background: var(--surface);
+  color: var(--foreground); font: inherit; font-size: 12px; line-height: 18px; resize: vertical; }
+.wf textarea:focus-visible, .wf select:focus-visible { outline: 2px solid var(--ring); }
+.wf-run-row .kb-title-line { flex-wrap: wrap; }
+.wf-run-row .wf-state { margin-left: 0; font-size: 11px; line-height: 16px; }
+
+.wf-editor { margin-top: 16px; display: grid; gap: 12px; }
+.wf-editor .pf-group { margin-top: 0; }
+.wf-editor-head { display: grid; gap: 10px; padding: 12px 14px; }
+.wf-chain { margin: 0; font-family: var(--font-mono); font-size: 11px; }
+.wf-step-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.wf-step-edit { display: grid; gap: 10px; margin: 0; padding: 12px 14px; border: 1px solid var(--card-border); border-radius: var(--radius-card); background: var(--panel); min-width: 0; }
+.wf-step-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.wf-step-num { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--card-border); font: 600 11px/1 var(--font-mono); color: var(--nav-ink); }
+.wf-step-title { font-weight: 500; }
+.wf-step-id { flex: 0 0 120px; font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+.wf-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); }
+.wf-icon svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.wf-icon:hover:not(:disabled) { background: var(--row-hover); color: var(--foreground); }
+.wf-icon:focus-visible { outline: 2px solid var(--ring); }
+.wf-icon:disabled { opacity: .35; }
+.wf-step-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.wf-step-grid label { display: grid; gap: 4px; min-width: 0; }
+.wf-step-grid .pf-select { margin-left: 0; width: 100%; height: 30px; }
+.wf-waits { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.wf-waits-none { color: var(--nav-ink); }
+.wf-chip-check { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: var(--radius-control);
+  border: 1px solid var(--control-border); color: var(--nav-ink); font-size: 12px; cursor: pointer; }
+.wf-chip-check input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
+.wf-chip-check:has(:checked) { background: var(--sel-fill, var(--row-hover)); border-color: var(--card-border); color: var(--foreground); }
+.wf-chip-check:has(:focus-visible) { outline: 2px solid var(--ring); }
+.wf-look { font-size: 12px; }
+.wf-step-edit code, .wf-chain code { padding: 0 3px; border-radius: 4px; background: var(--surface); font: 500 10px/14px var(--font-mono); }
+.wf-problems { margin: 0; padding: 0 0 0 16px; display: grid; gap: 2px; font-size: 12px; line-height: 16px; color: var(--pill-negative); }
+.wf-editor-bar { position: sticky; bottom: 0; padding: 8px 0; background: linear-gradient(transparent, var(--panel) 30%); }
+@container (max-width: 560px) { .wf-step-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1200px) { .wf-step-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wf-step-id { flex-basis: 96px; } }
