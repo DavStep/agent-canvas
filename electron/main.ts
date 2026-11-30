@@ -257,7 +257,7 @@ function createWindow(): BrowserWindow {
   const w = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1100, minHeight: 700,
     title: 'Agent canvas',
-    titleBarStyle: 'hiddenInset',
+    titleBarStyle: process.platform === 'darwin' ? 'customButtonsOnHover' : 'hiddenInset',
     // Centres the traffic lights in the 44 px top bar.
     trafficLightPosition: { x: 16, y: 16 },
     backgroundColor: '#0f0f0f',

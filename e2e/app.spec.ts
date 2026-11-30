@@ -145,9 +145,9 @@ test('the sidebar holds board status while the canvas keeps its full height', as
     const nav = page.locator('.board-navigation');
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     const openBox = (await toggle.boundingBox())!;
-    expect(openBox.x).toBe(88);
-    expect(openBox.y + openBox.height / 2).toBe(22);
-    await expect(toggle).toHaveCSS('app-region', 'no-drag');
+    expect(openBox.x + openBox.width / 2).toBe((await rail.boundingBox())!.width / 2);
+    const dragBox = (await drag.boundingBox())!;
+    expect(openBox.y).toBeGreaterThanOrEqual(dragBox.y + dragBox.height);
     await expect(counts).toBeInViewport({ ratio: 1 });
     const clear = 'rgba(0, 0, 0, 0)';
     await expect(toggle).not.toHaveCSS('background-color', clear);
@@ -175,7 +175,7 @@ test('the sidebar holds board status while the canvas keeps its full height', as
     }
     await expect(nav.locator('.new-session')).toHaveCSS('box-shadow', 'none');
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(1.5));
-    await expect.poll(async () => (await toggle.boundingBox())!.x * 1.5).toBeCloseTo(88, 1);
+    expect(await toggle.boundingBox()).toEqual(openBox);
     await expect(rail.locator('button.avatar')).toBeInViewport({ ratio: 1 });
     await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getWindowButtonPosition()?.y)).toBe(27);
     await page.mouse.move(815, 360);
@@ -189,15 +189,13 @@ test('the sidebar holds board status while the canvas keeps its full height', as
   } finally { await closeApp(app); }
 });
 
-test('the sidebar curves into the canvas and covers the Mac controls at each zoom', async () => {
+test('the Sessions sidebar has a straight edge from top to bottom at each zoom', async () => {
   const app = await launch();
   try {
     const page = await app.firstWindow();
     const nav = page.locator('.board-navigation');
     const toggle = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
-    await expect(toggle).toBeVisible();
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    // Let Chromium hit-test the painted glass, including its curved clip.
     await page.addStyleTag({ content: `
       .board-navigation::before { pointer-events: auto; }
       .desktop .board-window-drag { pointer-events: none; }
@@ -208,38 +206,13 @@ test('the sidebar curves into the canvas and covers the Mac controls at each zoo
         parseFloat(document.documentElement.style.getPropertyValue('--window-button-space')))).toBeCloseTo(88 / zoom, 2);
       for (const expanded of [true, false]) {
         if ((await toggle.getAttribute('aria-expanded')) !== String(expanded)) await toggle.click();
-        expect((await nav.locator('.navrail').boundingBox())!.width).toBeCloseTo(52, 1);
         expect((await nav.boundingBox())!.width).toBeCloseTo(expanded ? 278 : 52, 1);
-        const points = await nav.evaluate((pane, zoom) => {
-          const edge = pane.getBoundingClientRect().right;
+        const edges = await nav.evaluate(pane => {
+          const { right, bottom } = pane.getBoundingClientRect();
           const onPane = (x: number, y: number) => pane.contains(document.elementFromPoint(x, y));
-          const tab = 88 / zoom + 30 + 12;
-          return [
-            onPane(80 / zoom, 22 + 7 / zoom), // Space around the native button group.
-            onPane(tab - 1, 2),               // The tab meets the window top squarely.
-            onPane(tab - 1, 22),
-            onPane(tab - 1, 42),
-            onPane(edge + 1, 190),
-            onPane(edge - 1, 190),
-          ];
-        }, zoom);
-        expect(points).toEqual([true, true, true, expanded, false, true]);
-        if (zoom === 1) {
-          await page.mouse.move(600, 350);
-          const shot = await page.screenshot({ path: `e2e/shots/sidebar-corner-${expanded ? 'open' : 'folded'}.png`,
-            clip: { x: 0, y: 0, width: 460, height: 190 } });
-          // Hit-testing alone can pass when Chromium paints the tab as an unclipped rectangle.
-          const painted = await app.evaluate(({ nativeImage }, png) => {
-            const image = nativeImage.createFromBuffer(Buffer.from(png, 'base64'));
-            const { width } = image.getSize();
-            const scale = width / 460;
-            const pixels = image.toBitmap();
-            const shade = (x: number, y: number) => pixels[4 * (Math.floor(y * scale) * width + Math.floor(x * scale))];
-            const tab = shade(80, 22);
-            return [shade(20, 30), shade(129, 2), shade(129, 42), shade(54, 46), shade(60, 52)].map(pixel => pixel === tab);
-          }, shot.toString('base64'));
-          expect(painted).toEqual([true, true, expanded, true, expanded]);
-        }
+          return [1, 22, 50, bottom / 2, bottom - 1].map(y => [onPane(right - 1, y), onPane(right + 1, y)]);
+        });
+        for (const edge of edges) expect(edge).toEqual([true, false]);
       }
     }
   } finally { await closeApp(app); }
