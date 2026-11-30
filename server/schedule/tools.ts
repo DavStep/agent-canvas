@@ -20,6 +20,8 @@ import type { SessionView } from '../../shared/types.ts';
 import type { Schedule, ScheduleDraft, ScheduleTarget, ScheduleView, ScheduleWhen } from '../../shared/schedule/types.ts';
 import { clockWords, nextWords, parseWhen, whenWords } from '../../shared/schedule/words.ts';
 import type { CanvasApi, CanvasTool, define as Define } from '../agent/tools.ts';
+import { findWorkflow } from '../../shared/workflows.ts';
+import type { WorkflowsApi } from '../workflows/service.ts';
 
 /** What the tools need of the schedules (ScheduleClock implements it). */
 export interface SchedulesApi {
@@ -75,6 +77,16 @@ function newTarget(folder: string, args: { provider?: string; model?: string; ef
   };
 }
 
+/** A workflow schedule's target: the workflow must exist in the folder's project now. */
+async function workflowTarget(folder: string, wanted: string | undefined, workflows: WorkflowsApi | undefined): Promise<ScheduleTarget> {
+  if (!wanted?.trim()) throw new Error('Name the workflow (list_workflows lists them).');
+  if (!workflows) throw new Error('Workflows are not available here.');
+  const list = await workflows.list(folder);
+  const w = findWorkflow(list, wanted);
+  if (!w) throw new Error(`No workflow “${wanted}” in this project. There are: ${list.map((x) => x.name).join(', ') || 'none'}.`);
+  return { kind: 'workflow', cwd: folder, workflow: w.id };
+}
+
 const routineRefusal = 'That is a routine: the owner switches routines in Settings → Routines.';
 
 /** The canvas agent's schedule tools. */
@@ -82,12 +94,13 @@ export function scheduleTools(define: typeof Define): CanvasTool[] {
   return [
     define({
       name: 'schedule_message',
-      description: 'Schedules a message to send later, once or on a rhythm, in the owner\'s local time: to a session on the canvas (to: "session", with its id), to a project\'s orchestrator as a task (to: "project", with the project folder), as a new chat in a folder (to: "new_task", with the folder and optionally provider, model, effort and mode), or to a new conversation with you (to: "canvas_agent"). When it comes due it goes through the run queue as the same message sent by hand would: a busy session gets it after its turn, a project at its max running holds it, and while a usage limit holds its provider it waits for the reset. It answers with the schedule id and the next run in words. The owner may be asked to approve it.',
+      description: 'Schedules a message to send later, once or on a rhythm, in the owner\'s local time: to a session on the canvas (to: "session", with its id), to a project\'s orchestrator as a task (to: "project", with the project folder), as a new chat in a folder (to: "new_task", with the folder and optionally provider, model, effort and mode), as a reusable workflow\'s run in a folder with the message as its task (to: "workflow", with the folder and the workflow\'s name or id from list_workflows), or to a new conversation with you (to: "canvas_agent"). When it comes due it goes through the run queue as the same message sent by hand would: a busy session gets it after its turn, a project at its max running holds it, and while a usage limit holds its provider it waits for the reset. It answers with the schedule id and the next run in words. The owner may be asked to approve it.',
       shape: {
         prompt: promptArg, when: whenArg,
-        to: z.enum(['session', 'project', 'new_task', 'canvas_agent']),
+        to: z.enum(['session', 'project', 'new_task', 'canvas_agent', 'workflow']),
         session: z.string().optional().describe('For to "session": its id from canvas_overview.'),
-        folder: z.string().optional().describe('For to "project" or "new_task": an absolute folder path.'),
+        folder: z.string().optional().describe('For to "project", "new_task" or "workflow": an absolute folder path.'),
+        workflow: z.string().max(120).optional().describe('For to "workflow": its name or id (list_workflows).'),
         provider: z.string().optional().describe('For new_task: claude (default), codex, or acp:<id>.'),
         model: z.string().optional(), effort: z.string().optional(), mode: z.string().optional(),
         title: titleArg,
@@ -100,11 +113,11 @@ export function scheduleTools(define: typeof Define): CanvasTool[] {
           if (!args.session) throw new Error('Give the session\'s id.');
           if (!api.snapshot().sessions.some((v) => v.id === args.session)) throw new Error(`No session has the id ${args.session}. canvas_overview lists them.`);
           target = { kind: 'session', id: args.session };
-        } else if (args.to === 'project' || args.to === 'new_task') {
+        } else if (args.to === 'project' || args.to === 'new_task' || args.to === 'workflow') {
           if (!args.folder || !path.isAbsolute(args.folder)) throw new Error('Give the folder as an absolute path (find_folders finds one).');
           const folder = path.resolve(args.folder);
           if (await api.folderKind(folder) !== 'dir') throw new Error(`${folder} is not a folder on this Mac.`);
-          target = args.to === 'project' ? { kind: 'project', cwd: folder } : newTarget(folder, args);
+          target = args.to === 'project' ? { kind: 'project', cwd: folder } : args.to === 'workflow' ? await workflowTarget(folder, args.workflow, api.workflows) : newTarget(folder, args);
         } else {
           target = { kind: 'agent' };
         }
@@ -180,6 +193,8 @@ export interface ProjectScheduleDeps {
   workers(): Promise<SessionView[]>;
   /** A checkout belonging to this project. */
   inProject(cwd: string): Promise<boolean>;
+  /** Reusable workflows, for to: "workflow". */
+  workflows?(): WorkflowsApi | undefined;
 }
 
 /** A project orchestrator's schedule tools: the same names and parameters, for its own project. */
@@ -198,7 +213,7 @@ export function projectScheduleTools(define: typeof Define, deps: ProjectSchedul
       const t = v.target;
       if (t.kind === 'session') return ids.has(t.id);
       if (t.kind === 'project') return path.resolve(t.cwd) === path.resolve(deps.folder);
-      if (t.kind === 'new') return deps.inProject(t.cwd);
+      if (t.kind === 'new' || t.kind === 'workflow') return deps.inProject(t.cwd);
       return false;
     }));
     return views.filter((_, i) => kept[i]);
@@ -211,11 +226,12 @@ export function projectScheduleTools(define: typeof Define, deps: ProjectSchedul
   return [
     define({
       name: 'schedule_message',
-      description: 'Schedules a message to send later in this project, once or on a rhythm, in the owner\'s local time: to a worker chat (to: "session", with its id from project_chats), to yourself as a task (to: "project"), or as a new worker chat (to: "new_task", with a checkout of this project as folder, defaulting to the primary one, and optionally provider, model, effort and mode). When due it goes through the run queue as continue_chat or create_chat would: a busy chat gets it after its turn, the project\'s max running holds it, and while a usage limit holds its provider it waits for the reset. The owner may be asked to approve it.',
+      description: 'Schedules a message to send later in this project, once or on a rhythm, in the owner\'s local time: to a worker chat (to: "session", with its id from project_chats), to yourself as a task (to: "project"), as a new worker chat (to: "new_task", with a checkout of this project as folder, defaulting to the primary one, and optionally provider, model, effort and mode), or as a reusable workflow\'s run with the message as its task (to: "workflow", with its name or id from list_workflows). When due it goes through the run queue as continue_chat or create_chat would: a busy chat gets it after its turn, the project\'s max running holds it, and while a usage limit holds its provider it waits for the reset. The owner may be asked to approve it.',
       shape: {
         prompt: promptArg, when: whenArg,
-        to: z.enum(['session', 'project', 'new_task']),
+        to: z.enum(['session', 'project', 'new_task', 'workflow']),
         session: z.string().optional().describe('For to "session": a worker chat id from project_chats.'),
+        workflow: z.string().max(120).optional().describe('For to "workflow": its name or id (list_workflows).'),
         folder: z.string().optional().describe('For to "new_task": a checkout of this project (absolute path); defaults to the primary folder.'),
         provider: z.string().optional().describe('For new_task: claude (default), codex, or acp:<id>.'),
         model: z.string().optional(), effort: z.string().optional(), mode: z.string().optional(),
@@ -231,6 +247,10 @@ export function projectScheduleTools(define: typeof Define, deps: ProjectSchedul
           target = { kind: 'session', id: args.session };
         } else if (args.to === 'project') {
           target = { kind: 'project', cwd: deps.folder };
+        } else if (args.to === 'workflow') {
+          const folder = args.folder ? path.resolve(args.folder) : deps.folder;
+          if (args.folder && !await deps.inProject(folder)) throw new Error('Choose a checkout belonging to this project.');
+          target = await workflowTarget(folder, args.workflow, deps.workflows?.());
         } else {
           const folder = args.folder ? path.resolve(args.folder) : deps.folder;
           if (args.folder && !await deps.inProject(folder)) throw new Error('Choose a checkout belonging to this project.');

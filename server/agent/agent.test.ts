@@ -41,7 +41,7 @@ describe('agentExtras', () => {
       'list_notes', 'create_note', 'update_note', 'delete_note',
       // Each project's knowledge base (server/knowledge/hook.ts).
       'save_knowledge', 'search_knowledge',
-      'schedule_message', 'list_schedules', 'update_schedule', 'cancel_schedule',
+      'schedule_message', 'list_schedules', 'update_schedule', 'cancel_schedule', 'list_workflows', 'list_workflow_runs',
       // A voice call's stage (server/voice/stageTools.ts).
       'point_at', 'show_card', 'pin_card', 'clear_stage', 'read_stage',
       // The screen (server/agui/uiTools.ts, docs/agui.md).

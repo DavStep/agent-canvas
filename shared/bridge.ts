@@ -146,6 +146,10 @@ export interface CanvasBridge {
   scheduleOp(op: import('./schedule/types.ts').ScheduleOp): Promise<unknown>;
   /** The chats and project folders a schedule can go to, for the picker. */
   scheduleTargets(): Promise<import('./schedule/types.ts').ScheduleTargets>;
+  /** Reusable workflows (shared/workflows.ts): the runs, then each change. */
+  onWorkflows(cb: (s: import('./workflows.ts').WorkflowState) => void): () => void;
+  /** Settings → Workflows and the board's step actions; a refusal rejects with its reason. */
+  workflows(req: import('./workflows.ts').WorkflowRequest): Promise<import('./workflows.ts').WorkflowReply>;
   /** Settings → Usage: the tokens the canvas agent and orchestrators used against the work, for a period. */
   usage(period: UsagePeriod): Promise<UsageSummary>;
   /** What macOS has allowed the app (shared/permissions.ts), read without making macOS ask. */

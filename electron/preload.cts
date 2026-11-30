@@ -112,6 +112,13 @@ const bridge: CanvasBridge = {
   },
   scheduleOp: (op) => ipcRenderer.invoke(CHANNELS.scheduleOp, op),
   scheduleTargets: () => ipcRenderer.invoke(CHANNELS.scheduleTargets),
+  onWorkflows(cb) {
+    let pushed = false;
+    const off = listen<Parameters<typeof cb>[0]>(CHANNELS.onWorkflows, (s) => { pushed = true; cb(s); });
+    ipcRenderer.invoke(CHANNELS.onWorkflows).then((s: Parameters<typeof cb>[0]) => { if (!pushed) cb(s); }).catch(() => {});
+    return off;
+  },
+  workflows: (req) => ipcRenderer.invoke(CHANNELS.workflows, req),
 };
 
 contextBridge.exposeInMainWorld('canvas', bridge);

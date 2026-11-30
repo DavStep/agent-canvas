@@ -597,6 +597,21 @@ export function demoEngine(provider: Provider, opts: {
   }
 
   /** `shots`: the turn took screenshots (the owner asked for them), which main takes of the window. */
+  /** A workflow step's turn (server/workflows): a short look, then an answer that ends with its
+      "Step result" line. The task can ask a step to fail with "[demo fail: <step title>]" (only
+      its first attempt fails, so Retry step goes on). */
+  function playStep(chat: DemoChat, text: string): void {
+    const title = /step \d+ of \d+ \(“([^”]+)”\)/.exec(text)?.[1] ?? 'this step';
+    const fail = text.toLowerCase().includes(`[demo fail: ${title.toLowerCase()}]`) && !/being tried again/.test(text);
+    const read = nextId(chat, 't');
+    later(chat, [
+      () => upsert(chat, { kind: 'tool', id: read, at: now(), tool: 'read', name: 'Read', target: 'AGENTS.md', status: 'done', output: DEMO_READ, exitCode: null, diffs: [] }),
+      () => finish(chat, fail
+        ? `I could not finish “${title}”: two tests still fail after the change.\n\nStep result: failed: two tests still fail`
+        : `Finished “${title}”. Checked the change against AGENTS.md; nothing is left for this step.\n\nStep result: done`),
+    ]);
+  }
+
   function finish(chat: DemoChat, text: string, shots = false): void {
     upsert(chat, { kind: 'assistant', id: nextId(chat, 'a'), at: now(), text, streaming: false });
     apply(chat, { op: 'meta', patch: { turn: 'idle' } });
@@ -634,7 +649,8 @@ export function demoEngine(provider: Provider, opts: {
       else {
         opts.onAgentTurn?.(sessionId, true);
         opts.onTurn?.(sessionId, chat.waiting ? 'waiting' : 'working');
-        if (!chat.waiting) play(chat);
+        if (!chat.waiting && /Step result: done/.test(text) && /of the workflow “/.test(text)) playStep(chat, text);
+        else if (!chat.waiting) play(chat);
       }
     },
     async interrupt(sessionId) {
