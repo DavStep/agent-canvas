@@ -11,3 +11,5 @@ pinned: false
 The owner wants to find the chats they recently spoke in, see which work has priority and understand dependencies at a glance. Saved card positions and the time a session entered its current state answer different questions from when the owner last sent a message. Keep those meanings explicit when designing board order and timestamps.
 
 The owner wants the ordering to be visible in the placement of the chat cards inside each board. Explore in-place sections and dependency links between those cards.
+
+Keep the project orchestrator in the first slot. The owner prefers a larger, borderless card with a subtle inner shadow. Use a flat, slightly darker shade of the neutral chat-card palette and keep the zone’s dot pattern out of the activity log. Keep its ringless globe, current status and recent tool activity visible. Clicking the card opens the project conversation.

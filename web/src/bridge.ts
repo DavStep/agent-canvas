@@ -1,4 +1,5 @@
 // The page's access to the main process: window.canvas, set by the app's preload.
+import { recordMessage } from './canvas/conversations.ts';
 import { useEffect, useState } from 'react';
 import type { ThreadOp } from '../../shared/threads.ts';
 import type { AccountsView } from '../../shared/account.ts';
@@ -72,17 +73,24 @@ export function showHost(sessionId: string): Promise<void> {
   return canvas ? canvas.showHost(sessionId) : missing();
 }
 
+async function ownerMessage<T>(result: Promise<T>, idOf: (value: T) => string): Promise<T> {
+  const at = Date.now();
+  const value = await result;
+  recordMessage(idOf(value), at);
+  return value;
+}
+
 /** One chat's calls. Outside the app every call fails and no update ever comes. */
 export const chatBridge = {
   open: (id: string) => (canvas ? canvas.openChat(id) : missing()),
   onChat: (id: string, cb: (u: ChatUpdate) => void): (() => void) => (canvas ? canvas.onChat(id, cb) : () => {}),
   close: (id: string): void => { canvas?.closeChat(id); },
   loadOlder: (id: string) => (canvas ? canvas.loadOlder(id) : missing()),
-  send: (id: string, text: string, images: ImageRef[]) => (canvas ? canvas.send(id, text, images) : missing()),
+  send: (id: string, text: string, images: ImageRef[]) => (canvas ? ownerMessage(canvas.send(id, text, images), () => id) : missing()),
   interrupt: (id: string) => (canvas ? canvas.interrupt(id) : missing()),
   answerApproval: (id: string, approvalId: string, answer: ApprovalAnswer) => (canvas ? canvas.answerApproval(id, approvalId, answer) : missing()),
   answerQuestion: (id: string, questionId: string, answers: Record<string, string>) =>
-    (canvas ? canvas.answerQuestion(id, questionId, answers) : missing()),
+    (canvas ? ownerMessage(canvas.answerQuestion(id, questionId, answers), () => id) : missing()),
   setModel: (id: string, model: string) => (canvas ? canvas.setModel(id, model) : missing()),
   setMode: (id: string, mode: string) => (canvas ? canvas.setMode(id, mode) : missing()),
   setSafety: (id: string, level: SafetyLevel) => (canvas ? canvas.setSafety(id, level) : missing()),
@@ -100,10 +108,10 @@ export const previewBridge = {
 /** The New session dialog's calls. */
 export const newSessionBridge = {
   projectChat: (cwd: string): Promise<string | null> => canvas ? canvas.projectChat(cwd) : missing(),
-  projectTask: (...args: Parameters<CanvasBridge['projectTask']>): Promise<string> => canvas ? canvas.projectTask(...args) : missing(),
+  projectTask: (...args: Parameters<CanvasBridge['projectTask']>): Promise<string> => canvas ? ownerMessage(canvas.projectTask(...args), id => id) : missing(),
   options: (provider: SessionProvider, agent?: string): Promise<ProviderOptions> => (canvas ? canvas.options(provider, agent) : missing()),
   pickFolder: (): Promise<string | null> => (canvas ? canvas.pickFolder() : missing()),
-  start: (req: NewSessionRequest, after?: string): Promise<string> => (canvas ? canvas.newSession(req, after) : missing()),
+  start: (req: NewSessionRequest, after?: string): Promise<string> => (canvas ? ownerMessage(canvas.newSession(req, after), id => id) : missing()),
 };
 
 /** The canvas agent's own calls; once it has a session, its chat goes through chatBridge. */

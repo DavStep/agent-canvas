@@ -259,6 +259,15 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
     trip.current = { frame: requestAnimationFrame(step), timer: setTimeout(land, GLIDE_MS + 120), to };
   };
   const viewport = (): Size => ({ width: ref.current?.clientWidth ?? 0, height: ref.current?.clientHeight ?? 0 });
+  const fitExposed = (bounds: DOMRectLike[], maxK?: number, margin?: number) => {
+    const size = viewport();
+    const el = ref.current;
+    const sidebar = el?.closest('.board-shell')?.querySelector('.board-navigation[data-sessions-visible="true"]');
+    const left = el && sidebar ? Math.max(0, sidebar.getBoundingClientRect().right - el.getBoundingClientRect().left) : 0;
+    const inset = left < size.width ? left : 0;
+    const t = fitTransform(bounds, { ...size, width: size.width - inset }, maxK, margin);
+    return t && { ...t, x: t.x + inset };
+  };
 
   useEffect(() => {
     const el = ref.current;
@@ -386,11 +395,11 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
     get pristine() { return view.pristine; },
     watch: view.watch,
     fit(bounds) {
-      const t = fitTransform(bounds, viewport());
+      const t = fitExposed(bounds);
       if (t) glide(t);
     },
     frame(bounds) {
-      const t = fitTransform(bounds, viewport(), 1, FRAME_MARGIN);
+      const t = fitExposed(bounds, 1, FRAME_MARGIN);
       if (!t || !view.pristine) return;
       stop();
       view.paint(t);

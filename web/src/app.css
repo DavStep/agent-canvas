@@ -404,11 +404,22 @@
 .running-sessions strong, .running-sessions button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .running-sessions button span { color: var(--muted); }
 
-/* The pinned project card leads with the canvas globe, then the handoff and session facts. */
+/* Linked-board summaries and the project orchestrator share the first column. */
 .project-chat-card { text-align: left; }
 .card.project-chat-card:where(:not(.is-needs, .is-done, .is-interrupted, .is-ready-continue, .is-answered)) {
   background: radial-gradient(ellipse at 10% 0%, var(--row-hover), var(--surface) 74%);
 }
+.zone .card.orchestrator-card {
+  display: grid; align-content: center; min-height: 112px; padding: 14px; border: 0; cursor: pointer;
+}
+.orchestrator-head { display: flex; align-items: center; gap: 12px; }
+.orchestrator-globe { flex: none; position: relative; width: 58px; height: 58px; }
+.orchestrator-open { display: block; border: 0; padding: 0; background: transparent; color: var(--foreground);
+  font: 600 14px/20px var(--font-sans); text-align: left; cursor: pointer; }
+.orchestrator-head .state { margin-top: 2px; }
+.orchestrator-hint { color: var(--muted); font: 400 12px/18px var(--font-sans); }
+.zone .orchestrator-card[data-fixed-size] { min-height: 0; }
+.orchestrator-card .run-steps, .orchestrator-card .project-chat-excerpt { margin-top: 10px; }
 .project-chat-card .card-head { align-items: center; gap: 9px; }
 .project-chat-card .card-head .cr { order: -1; margin-right: 0; }
 .project-chat-card .card-head .title { padding: 0; color: var(--foreground); font-weight: 600; }
@@ -477,3 +488,17 @@
 .log-event[data-tone="look"] { color: var(--look-ink); }
 .log-event[data-tone="interrupted"] { color: var(--interrupt-ink); }
 .activity-log time { color: var(--muted); font-family: var(--font-mono); font-size: 10px; line-height: 14px; white-space: nowrap; }
+
+.zone .zone-sections { display: block; }
+.zone-band + .zone-band { margin-top: var(--section-gap); }
+.zone-band-title { height: var(--section-header); display: flex; align-items: center; margin: 0;
+  font: 600 12px/16px var(--font-sans); color: var(--nav-ink); }
+.zone-band + .zone-band > .zone-band-title { border-top: 1px solid var(--border); }
+.card[data-conversation] .card-head { min-height: 32px; }
+.conversation-grid { display: grid; gap: 12px var(--column-gap); align-items: start; }
+.conversation-status { display: flex; align-items: center; gap: 6px; min-height: 20px; margin-top: 4px; }
+.conversation-status .state { min-width: 0; margin: 0; }
+.conversation-pin { margin-left: auto; color: var(--muted); font-size: 12px; }
+.conversation-age { font: 11px/16px var(--font-mono); color: var(--muted); }
+
+.zone:has(.zone-sections) > .zone-label .name { font-weight: 600; font-size: 13px; }

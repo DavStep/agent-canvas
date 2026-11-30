@@ -201,6 +201,7 @@ export class AcpEngine implements ChatEngine {
         ...(working && run ? { recentSteps: recentSteps(run.state.items) } : {}),
         rawStatus: waiting ? 'waiting' : working ? 'busy' : 'idle',
         stateSince: run?.stateSince ?? r.updatedAt, startedAt: r.startedAt, branch: null, model: modelLabel ?? null,
+        ...(typeof r.lastPromptAt === 'number' && Number.isFinite(r.lastPromptAt) ? { lastPromptAt: r.lastPromptAt } : {}),
         lastPrompt: r.lastPrompt, lastAnswer: r.lastAnswer, subagents: [],
         owner: run?.conn && !run.conn.closed ? 'here' : 'nobody', ownerNote: null, host: null,
       };
@@ -561,7 +562,8 @@ export class AcpEngine implements ChatEngine {
     this.apply(run, { op: 'meta', patch: { turn: 'running', plan: [] } });
     run.turn = true;
     this.cancelIdle(run.record.agent);
-    void this.opts.records.patch(run.record.id, { lastPrompt: structuredClone(promptLine(text).slice(0, TEXT_MAX)), updatedAt: this.now() });
+    const at = this.now();
+    void this.opts.records.patch(run.record.id, { lastPromptAt: at, lastPrompt: structuredClone(promptLine(text).slice(0, TEXT_MAX)), updatedAt: at });
     run.record = this.opts.records.get(run.record.id) ?? run.record;
     this.changed(run);
     conn.request('session/prompt', { sessionId: run.record.sessionId, prompt }).then(

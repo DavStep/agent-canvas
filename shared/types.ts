@@ -66,6 +66,8 @@ export interface SessionView {
   safety?: import('./safety.ts').SafetyLevel;
   /** The thinking level it runs at, when known (saved chat settings, Codex's thread); absent: unknown. */
   effort?: string | null;
+  /** Latest provider user-message timestamp, when observed. May include a delegated prompt. */
+  lastPromptAt?: number;
   lastPrompt: string | null;   // at most 2000 chars
   lastAnswer: string | null;   // at most 2000 chars
   /** The last words of an answer longer than lastAnswer keeps, so a closing question still shows (shared/attention.ts). */

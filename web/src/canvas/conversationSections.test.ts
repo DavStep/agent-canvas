@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import { session } from '../testSession.ts';
+import { conversationSections } from './conversationSections.ts';
+import { zoneGeometry, PREVIEW_ID } from '../board/zoneGeometry.ts';
+
+const prefs = { pins: ['pin'], messages: { old: 110, new: 160 }, groupedZones: [] };
+describe('conversation sections', () => {
+  it('keeps a whole dependency family with the decision, followed by a pin, then conversations in message order', () => {
+    const make = (id: string, props = {}) => ({ id, session: session({ id, ...props }) });
+    const chats = [make('old', { stateSince: 880 }), make('new'), make('pin'), make('consumer'),
+      make('gate', { state: 'needs_you', need: 'permission' }), make('source'), make('legacy', { stateSince: 999 }),
+      make('external', { lastPromptAt: 140, stateSince: 1000 })];
+    expect(conversationSections(chats, [{ from: 'gate', to: 'consumer' }, { from: 'source', to: 'consumer' }], prefs)).toEqual([
+      { name: 'Priority', ids: ['gate', 'source', 'consumer', 'pin'] },
+      { name: 'Recent conversations', ids: ['new', 'external', 'old', 'legacy'] },
+    ]);
+  });
+
+  it('keeps the orchestrator first when priorities or recent messages change', () => {
+    const chats = ['project', 'new'].map(id => ({ id, session: session({ id }) }));
+    const arrange = (list: typeof chats) => conversationSections(list, [], prefs, 'project');
+    expect(arrange(chats)).toEqual([{ name: 'Recent conversations', ids: ['project', 'new'] }]);
+    expect(arrange([...chats, { id: 'pin', session: session({ id: 'pin' }) }])).toEqual([
+      { name: 'Priority', ids: ['project', 'pin'] }, { name: 'Recent conversations', ids: ['new'] },
+    ]);
+  });
+
+  it('places thread notes with their source and offsets a recent preview below the priority band', () => {
+    const sections = [{ name: 'Priority' as const, ids: ['gate'] }, { name: 'Recent conversations' as const, ids: ['chat'] }];
+    const cards = [{ id: 'gate', cardH: 80 }, { id: 'chat', cardH: 90 }];
+    const note = { id: 'thread', col: 0, top: 0, width: 210, height: 140, beside: 'gate' };
+    const preview = { col: 0, top: 700, width: 190, height: 150 };
+    const flow = zoneGeometry(cards, { ...preview, left: 0 }, [note], {}, Infinity, sections);
+    const gate = flow.boxes.get('gate')!;
+    const thread = flow.boxes.get('thread')!;
+    const recent = flow.headers[1]!.box;
+    expect(thread.top).toBe(gate.top);
+    expect(thread.left).toBeGreaterThanOrEqual(gate.left + gate.width);
+    expect(recent.top).toBeGreaterThan(thread.top + thread.height);
+    expect(flow.boxes.get('chat')!.top).toBeGreaterThanOrEqual(recent.top + recent.height);
+    expect(flow.boxes.get(PREVIEW_ID)!.top).toBe(700);
+  });
+});

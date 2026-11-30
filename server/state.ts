@@ -68,6 +68,7 @@ export function toView(
     // A detached HEAD names no branch.
     branch: tail?.branch === 'HEAD' ? null : tail?.branch ?? null,
     model: tail?.model ?? null,
+    ...(tail?.lastPromptAt ? { lastPromptAt: tail.lastPromptAt } : {}),
     lastPrompt: tail?.lastPrompt ?? null,
     lastAnswer: tail?.lastAnswer ?? null,
     ...(tail?.answerEnd ? { answerEnd: tail.answerEnd } : {}),
@@ -86,6 +87,7 @@ export function recentView(r: RecentSession, owner: Owner): SessionView {
     id: r.id, provider: 'claude', hostId: null, name: r.name, cwd: r.cwd, folder: folderOf(r.cwd),
     state: 'idle', need: null, activity: null, rawStatus: '', stateSince: r.lastActive, startedAt: r.startedAt,
     branch: r.branch, model: r.model, lastPrompt: null, lastAnswer: null, subagents: [], owner, ownerNote: null, host: null,
+    ...(r.lastPromptAt ? { lastPromptAt: r.lastPromptAt } : {}),
     ...(r.interruption ? { interruption: r.interruption } : {}),
     ...(r.completedAt !== undefined ? { completedAt: r.completedAt } : {}),
   };

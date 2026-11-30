@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { AgentRequest } from '../../shared/agentRequests.ts';
 import type { AgentThread, Layout, LayoutOp, SessionView, ZoneLayout } from '../../shared/types.ts';
 import { isPlanId, runOfPlan } from '../../shared/runs.ts';
+import { adoptStartedPlans, useConversations } from './canvas/conversations.ts';
 import { linesOf, plannedCards, queuedFor } from './links/links.ts';
 import { PlannedChat } from './links/PlannedChat.tsx';
 import type { SearchHits } from './components/JumpBox.tsx';
@@ -290,12 +291,15 @@ export function App() {
   }, [savedZones, board.zoneIds, notes.zoneIds, layout?.zones, threads, snapshot?.runs]);
   const groups = useMemo(() => boardSessions && layout ? zonesWithCards(boardSessions, layout, keptZones) : [], [boardSessions, layout, keptZones]);
   const links = useMemo(() => linesOf(snapshot?.runs), [snapshot?.runs]);
+  const conversations = useConversations();
+  useEffect(() => adoptStartedPlans(snapshot?.runs), [snapshot?.runs, conversations.messages]);
   const keep = useMemo(() => {
     const ids = new Set(threads?.map((t) => t.sessionId));
+    for (const pinned of conversations.pins) ids.add(pinned);
     for (const { from, to } of links) { ids.add(from); ids.add(to); }
     if (selectedId !== null) ids.add(selectedId);
     return ids;
-  }, [threads, selectedId, links]);
+  }, [threads, selectedId, links, conversations.pins]);
   const cardSlots = useCardSlots({ links, groups, layout, send, now, keep });
   // The zone whose cards the last Tidy re-ordered, while it can still be undone.
   const [cardTidy, setCardTidy] = useState<CardTidy | null>(null);
@@ -765,6 +769,7 @@ export function App() {
             <div ref={grid} className="workspace-grid" aria-hidden="true" />
             {snapshot && sessions && layout && (
               <Canvas
+                conversations={conversations}
                 groups={groups}
                 sessions={boardSessions ?? sessions}
                 layout={layout}

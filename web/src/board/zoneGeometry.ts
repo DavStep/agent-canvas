@@ -4,18 +4,21 @@ import { CARD_GAP, stackCards, type StackItem } from '../canvas/stackCards.ts';
 import { flowZone, type ItemTile } from './flowItems.ts';
 import type { TileBox } from '../canvas/zoneFlow.ts';
 
+import type { ConversationSection } from '../canvas/conversationSections.ts';
+
 export interface Box { left: number; top: number; width: number; height: number }
 export const PREVIEW_ID = '\0preview';
 
 export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles: ItemTile[],
-  frames: Record<string, CardFrame> = {}, available = Infinity) {
+  frames: Record<string, CardFrame> = {}, available = Infinity, sections?: ConversationSection[], heldId?: string) {
   const columns = stackCards(cards);
+  const headers: { name: ConversationSection['name']; box: Box }[] = [];
   const cardById = new Map(cards.map(card => [card.id, card]));
   const notes = new Map<string, ItemTile[]>();
   const fixed: { id: string; box: Box; resizedAt: number }[] = [];
   const boxes = new Map<string, Box>();
   const unanchored: ItemTile[] = [];
-  const anchors = new Set([...cardById.keys(), ...tiles.filter(t => !t.beside).map(t => t.id)]);
+  const anchors = new Set([...cards.filter(c => c.id !== heldId).map(c => c.id), ...tiles.filter(t => !t.beside).map(t => t.id)]);
   for (const tile of tiles) {
     if (tile.beside && anchors.has(tile.beside)) {
       const group = notes.get(tile.beside) ?? [];
@@ -35,7 +38,7 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
   }
   for (const card of cards) {
     const frame = Object.hasOwn(frames, card.id) ? frames[card.id] : undefined;
-    if (frame) fixed.push({ id: card.id, resizedAt: frame.resizedAt ?? 0, box: { ...frame, height: frame.height || card.cardH } });
+    if (frame && card.id !== heldId) fixed.push({ id: card.id, resizedAt: frame.resizedAt ?? 0, box: { ...frame, height: frame.height || card.cardH } });
   }
   let width = 0;
   let height = 0;
@@ -85,15 +88,40 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
   }
   fixed.sort((a, b) => b.resizedAt - a.resizedAt || a.box.top - b.box.top || a.box.left - b.box.left || a.id.localeCompare(b.id));
   for (const entry of fixed) place(entry.id, entry.box);
-  columns.forEach((column, col) => {
+  function layout(group: string[][], origin: number) {
+    let bottom = origin;
+    group.forEach((column, col) => {
+      let top = origin;
+      for (const id of column) {
+        if (id === heldId || boxes.has(id)) continue;
+        const box = { left: col * COLUMN_STEP, top, width: COLUMN_W, height: cardById.get(id)!.cardH };
+        if (fixed.length || notes.size || sections) place(id, box);
+        else put(id, box);
+        const placed = boxes.get(id)!;
+        top = placed.top + placed.height + CARD_GAP;
+        bottom = Math.max(bottom, top - CARD_GAP);
+        for (const note of notes.get(id) ?? []) {
+          const neighbor = boxes.get(note.id)!;
+          bottom = Math.max(bottom, neighbor.top + neighbor.height);
+        }
+      }
+    });
+    return bottom;
+  }
+  if (sections) {
+    const count = Math.max(1, Math.min(3, Math.floor((available + COLUMN_GAP) / COLUMN_STEP),
+      Math.max(1, ...sections.map(section => section.ids.length))));
     let top = 0;
-    for (const id of column) {
-      if (boxes.has(id)) continue;
-      const box = { left: col * COLUMN_STEP, top, width: COLUMN_W, height: cardById.get(id)!.cardH };
-      if (fixed.length || notes.size) place(id, box);
-      else put(id, box);
-      top = boxes.get(id)!.top + box.height + CARD_GAP;
+    for (const section of sections) {
+      const key = '\0section:' + section.name;
+      place(key, { left: 0, top, width: count * COLUMN_STEP - COLUMN_GAP, height: 30 });
+      const header = boxes.get(key)!;
+      headers.push({ name: section.name, box: header });
+      const group: string[][] = Array.from({ length: count }, () => []);
+      section.ids.forEach((id, i) => group[i % count]!.push(id));
+      top = layout(group, header.top + header.height + CARD_GAP) + 16;
     }
-  });
-  return { columns, boxes, width, height };
+    for (const header of headers) boxes.delete('\0section:' + header.name);
+  } else layout(columns, 0);
+  return { columns, boxes, width, height, headers };
 }

@@ -54,7 +54,7 @@ function QuietChips({ session }: { session: SessionView }) {
 }
 
 /** State at a glance, including what a waiting chat needs from the owner. */
-export function StateLine({ session, now = Date.now() }: { session: SessionView; now?: number }) {
+export function StateLine({ session, now = Date.now(), conversation = false }: { session: SessionView; now?: number; conversation?: boolean }) {
   if (session.state === 'working') return <div className="state"><i className="live" />Working</div>;
   // A limit that has reset: calm, with what to do next.
   if (readyToContinue(session, now)) {
@@ -69,9 +69,10 @@ export function StateLine({ session, now = Date.now() }: { session: SessionView;
     </span></div>;
   }
   if (session.state === 'needs_you') {
+    const stateLabel = isDone(session) ? doneLabel(session) : requestLabels[session.need ?? 'reply'];
     const tone = isDone(session) ? finishedTone(session) : '';
     const icon = tone === 'is-answered' ? 'message' : attentionOf(session) === 'look' ? 'look' : requestIcons[session.need ?? 'reply'];
-    return <div className="state"><span className={`request-state ${tone}`.trimEnd()}><CardIcon name={icon} />{isDone(session) ? doneLabel(session) : requestLabels[session.need ?? 'reply']}</span></div>;
+    return <div className="state"><span className={`request-state ${tone}`.trimEnd()}><CardIcon name={icon} />{conversation && stateLabel === 'Done' ? 'New reply' : stateLabel}</span></div>;
   }
   return <div className="state"><QuietChips session={session} /></div>;
 }
@@ -110,7 +111,7 @@ function stepTime(step: RunStep): string {
   return seconds < 60 ? `${Math.round(seconds * 10) / 10}s` : `${Math.floor(seconds / 60)}m ${Math.floor(seconds % 60)}s`;
 }
 
-function RunActivity({ session: s }: { session: SessionView }) {
+export function RunActivity({ session: s }: { session: SessionView }) {
   const activity = hasActivity(s) ? plainText(s.state === 'needs_you' ? requestDetail(s) || s.activity! : s.activity!) : null;
   const steps = s.recentSteps ?? [];
   if (!activity && !steps.length) return null;
@@ -146,10 +147,9 @@ function Subagents({ subs, provider }: { subs: SubagentView[]; provider: Session
 
 export interface CardProps {
   session: SessionView;
-  orchestrator?: boolean;
+  conversation?: { message?: number; pinned: boolean };
   style?: CSSProperties;
   dependencyReady?: boolean;
-  canvasId?: string;
   selected: boolean;
   now: number;
   onSelect(id: string, trigger: HTMLElement, keyboard: boolean): void;
@@ -167,9 +167,9 @@ export interface CardProps {
 }
 
 export function Card({
-  session: s, style, orchestrator = false, dependencyReady = false, canvasId, selected, now, onSelect, onPointerDown, dragging, index = 0, searchClass = '', wait = null, ref,
+  session: s, style, conversation, dependencyReady = false, selected, now, onSelect, onPointerDown, dragging, index = 0, searchClass = '', wait = null, ref,
 }: CardProps) {
-  const title = orchestrator ? 'Project orchestrator' : titleOf(s);
+  const title = titleOf(s);
   const since = ago(s.stateSince, now);
   const openChat = (trigger: HTMLElement, keyboard: boolean) => onSelect(s.id, trigger, keyboard);
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
@@ -188,10 +188,11 @@ export function Card({
   return (
     <article
       ref={ref}
-      className={`card ${stateClass(s, now)}${orchestrator ? ' project-chat-card' : ''}${selected ? ' is-selected' : ''}${dragging ? ' is-dragging' : ''}${wait ? `${wait.kind === 'message' ? ' has-queued' : ' is-waiting'}${wait.blocked ? ' is-blocked' : ''}` : ''}${searchClass}`}
-      style={{ ...style, '--i': index } as CSSProperties}
-      data-card-id={canvasId ?? s.id}
+      className={`card ${stateClass(s, now)}${selected ? ' is-selected' : ''}${dragging ? ' is-dragging' : ''}${wait ? `${wait.kind === 'message' ? ' has-queued' : ' is-waiting'}${wait.blocked ? ' is-blocked' : ''}` : ''}${searchClass}`}
       data-fixed-size={style?.height ? true : undefined}
+      style={{ ...style, '--i': index } as CSSProperties}
+      data-card-id={s.id}
+      data-conversation={conversation ? '' : undefined}
       tabIndex={0}
       aria-current={selected ? 'true' : undefined}
       onClick={(e) => openChat(e.currentTarget, e.detail === 0)}
@@ -200,9 +201,14 @@ export function Card({
     >
       <div className="card-head">
         <h3 className="title" title={title}>{title}</h3>
-        <Creature {...(orchestrator ? { provider: 'orchestrator' as const } : creatureOf(s))} label={s.acp?.name} state={isDone(s) ? 'done' : s.state} size={40} />
+        <Creature {...creatureOf(s)} label={s.acp?.name} state={isDone(s) ? 'done' : s.state} size={conversation ? 24 : 40} />
       </div>
-      {orchestrator && compact && s.lastAnswer && <p className="project-chat-excerpt">{plainText(s.lastAnswer)}</p>}
+      {conversation ? <>
+        <div className="conversation-status">{wait ? <WaitChip wait={wait} /> : <StateLine session={s} now={now} conversation />}
+          {conversation.pinned && <span className="conversation-pin" title="Pinned by you" aria-label="Pinned by you">★ Pinned</span>}{extras}
+        </div>
+        <div className="conversation-age">{conversation.message ? 'You' : s.lastPromptAt ? 'Last prompt' : 'Last active'} · {ago(conversation.message ?? s.lastPromptAt ?? s.stateSince, now)}</div>
+      </> : <>
       {compact ? (
         <div className="meta">
           {wait ? <WaitChip wait={wait} /> : dependencyReady ? <span className="chip linked-ready"><CardIcon name="done"/>Ready</span> : <QuietChips session={s} />}
@@ -224,7 +230,8 @@ export function Card({
           {s.subagents.length > 0 && <Subagents subs={s.subagents} provider={s.provider} />}
         </>
       )}
-      {!orchestrator && <CardExtraRows session={s} now={now} />}
+      </>}
+      <CardExtraRows session={s} now={now} />
     </article>
   );
 }

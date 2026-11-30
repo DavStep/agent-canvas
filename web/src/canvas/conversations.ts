@@ -1,0 +1,58 @@
+// Owner actions on this Mac. Provider state changes and automated turns never update these times.
+import { planId, type RunView } from '../../../shared/runs.ts';
+import { useSyncExternalStore } from 'react';
+
+export interface Conversations {
+  messages: Record<string, number>;
+  pins: string[];
+  groupedZones: string[];
+}
+const key = 'agent-canvas.conversation-order';
+const empty: Conversations = { messages: {}, pins: [], groupedZones: [] };
+let cached: Conversations | undefined;
+const listeners = new Set<() => void>();
+
+function read(): Conversations {
+  if (cached) return cached;
+  try {
+    const value = JSON.parse(localStorage.getItem(key) ?? '{}');
+    const ids = (v: unknown): string[] => Array.isArray(v) ? v.filter(x => typeof x === 'string') : [];
+    cached = {
+      messages: Object.fromEntries(Object.entries(value.messages ?? {}).filter(([, time]) => typeof time === 'number' && time > 0)),
+      pins: ids(value.pins), groupedZones: ids(value.groupedZones),
+    } as Conversations;
+  } catch { cached = empty; }
+  return cached;
+}
+function save(value: Conversations) {
+  cached = value;
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* keep the session's choices in memory */ }
+  for (const fn of listeners) fn();
+}
+const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+export const useConversations = () => useSyncExternalStore(subscribe, read, () => empty);
+export function recordMessage(id: string, at: number) {
+  const state = read();
+  if ((state.messages[id] ?? 0) >= at) return;
+  const entries = Object.entries({ ...state.messages, [id]: at }).sort((a, b) => b[1] - a[1]);
+  save({ ...state, messages: Object.fromEntries(entries.slice(0, 2000)) });
+}
+export function toggleChoice(kind: 'pins' | 'groupedZones', id: string) {
+  const state = read();
+  const ids = state[kind];
+  save({ ...state, [kind]: ids.includes(id) ? ids.filter(v => v !== id) : [...ids, id] });
+}
+
+/** The scheduler replaces a planned card's id when it starts the real chat. */
+export function adoptStartedPlans(runs: readonly RunView[] | undefined) {
+  for (const run of runs ?? []) {
+    if (run.target.kind !== 'new' || !run.startedId) continue;
+    const state = read();
+    const plan = planId(run.id);
+    if (!Object.hasOwn(state.messages, plan) && !state.pins.includes(plan)) continue;
+    const { [plan]: at, ...messages } = state.messages;
+    if (at) messages[run.startedId] = Math.max(at, messages[run.startedId] ?? 0);
+    const pins = [...new Set(state.pins.map(id => id === plan ? run.startedId! : id))];
+    save({ ...state, messages, pins });
+  }
+}

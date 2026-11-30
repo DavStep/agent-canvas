@@ -4,6 +4,7 @@
   container: board-shell / inline-size; background: var(--background); }
 .board-shell > .canvas-area { flex: 1; margin: 0 8px 8px calc(var(--nav-width) + 8px); }
 .board-navigation[data-sessions-visible="true"] + .canvas-area { --preview-sidebar-space: var(--sessions-width); }
+.board-navigation[data-sessions-visible="true"] + .canvas-area > .explorer { margin-left: var(--sessions-width); }
 .board-shell .workspace { border: 0; border-radius: 0; background: transparent; }
 .app[data-glass-zones] .board-shell .workspace { background-image: none; }
 .app[data-glass-zones] { background: #1a1a1a; --grid-dot: rgb(255 255 255 / 6%); }
