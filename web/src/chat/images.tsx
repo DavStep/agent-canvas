@@ -163,7 +163,7 @@ export function ImageStrip({ images, label, onRemove, className = 'cp-images' }:
         {images.map((img, i) => (
           <li key={i}>
             <button type="button" className="img-thumb" aria-label={`View image ${i + 1}`} onClick={() => setOpen(i)}>
-              <img referrerPolicy="no-referrer" src={safeSrc(img)} alt="" />
+              <img data-chat-media="" referrerPolicy="no-referrer" src={safeSrc(img)} alt="" />
             </button>
             {onRemove && (
               <button type="button" className="img-remove" aria-label={`Remove image ${i + 1}`} onClick={() => onRemove(i)}>
@@ -217,7 +217,7 @@ export function ImageViewer({ images, index, onIndex, onClose: onClosed }: {
       onPointerDown={(e) => e.stopPropagation()}
     >
       <div className="img-stage">
-        <img referrerPolicy="no-referrer" src={safeSrc(images[index]!)} alt={`Image ${index + 1}`} />
+        <img data-chat-media="" tabIndex={0} referrerPolicy="no-referrer" src={safeSrc(images[index]!)} alt={`Image ${index + 1}`} />
       </div>
       <div className="img-bar">
         {many && <button type="button" className="img-nav" aria-label="Previous image" onClick={() => step(-1)}>

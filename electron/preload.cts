@@ -33,6 +33,27 @@ if (process.platform === 'darwin') {
   window.addEventListener('resize', syncWindowChrome);
 }
 
+// Use the element's full currentSrc. Chromium can omit large pasted data URLs from
+// its native context-menu event. Keep the menu gesture outside the page's public bridge.
+function mediaMenu(event: MouseEvent | KeyboardEvent) {
+  if (!event.isTrusted || !(event.target instanceof Element)) return;
+  const key = event instanceof KeyboardEvent;
+  if (key && !(event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) return;
+  const media = event.target.closest('[data-chat-media]') ?? event.target.closest('button')?.querySelector('[data-chat-media]');
+  if (!(media instanceof HTMLImageElement || media instanceof HTMLVideoElement) || !media.currentSrc) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const rect = media.getBoundingClientRect();
+  const zoom = electron.webFrame.getZoomFactor();
+  const x = Math.round((key ? rect.left + rect.width / 2 : event.clientX) * zoom);
+  const y = Math.round((key ? rect.top + rect.height / 2 : event.clientY) * zoom);
+  const image = media instanceof HTMLImageElement;
+  ipcRenderer.send(ipc.CHAT_MEDIA_MENU, { kind: image ? 'image' : 'video', src: media.currentSrc,
+    name: media.dataset.chatMedia || '', x, y, canCopy: image ? media.naturalWidth > 0 : media.readyState >= 2 });
+}
+window.addEventListener('contextmenu', mediaMenu, true);
+window.addEventListener('keydown', mediaMenu, true);
+
 /** Listens to a pushed channel; the page gets the payload only, never the IPC event. */
 function listen<T>(channel: string, cb: (payload: T) => void): () => void {
   const handler = (_event: Electron.IpcRendererEvent, payload: T) => cb(payload);

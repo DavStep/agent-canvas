@@ -2,7 +2,7 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -963,6 +963,64 @@ test('running sessions open from the canvas, and a local video plays in the dock
     await video.scrollIntoViewIfNeeded();
     await screen.screenshot({ path: 'e2e/shots/chat-video-380.png', scale: 'css' });
   } finally { await closeApp(app); }
+});
+
+test('chat media menus copy the selected image or frame and save the original bytes', async () => {
+  const app = await launch();
+  const dir = await mkdtemp(path.join(tmpdir(), 'canvas-media-menu-'));
+  try {
+    const page = await app.firstWindow();
+    await page.locator('[data-card-id="demo-purchases"]').click();
+    const screen = page.locator('.chat-screen');
+    const png = Buffer.from(await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1]!), 'base64');
+    await screen.locator('input[type=file]').setInputFiles({ name: 'chart.png', mimeType: 'image/png', buffer: png });
+    await screen.locator('input[type=file]').setInputFiles(path.resolve('fixtures/media/preview.webm'));
+    await screen.getByLabel('Message Claude').fill('Review both files');
+    await screen.getByRole('button', { name: 'Send', exact: true }).click();
+
+    // Exercise the real menu callbacks. Substitute the OS picker and clipboard so
+    // this hidden test writes only into its own directory and leaves the pasteboard alone.
+    const observed = await app.evaluateHandle(({ BrowserWindow, Menu, dialog }, directory) => {
+      const wc = BrowserWindow.getAllWindows()[0]!.webContents;
+      const result = { action: '', menus: [] as string[][], copies: [] as [string, number, number][] };
+      wc.copyImageAt = (x, y) => { result.copies.push(['image', x, y]); };
+      wc.copyVideoFrameAt = (x, y) => { result.copies.push(['video', x, y]); };
+      Menu.prototype.popup = function () {
+        result.menus.push(this.items.map(i => i.label));
+        this.items.find(i => i.enabled && i.label === result.action)?.click();
+      };
+      dialog.showSaveDialog = async (_window, opts?: Electron.SaveDialogOptions) => ({
+        canceled: false, filePath: directory + '/' + opts?.defaultPath,
+      });
+      return result;
+    }, dir);
+    const thumb = screen.getByRole('button', { name: 'View image 1' });
+    const video = screen.getByLabel('preview.webm', { exact: true });
+    await expect.poll(() => video.evaluate(el => (el as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2);
+    await observed.evaluate(r => { r.action = 'Save Video As…'; });
+    await video.click({ button: 'right', position: { x: 10, y: 10 } });
+    const original = await readFile('fixtures/media/preview.webm');
+    await expect.poll(async () => (await readFile(path.join(dir, 'preview.webm')).catch(() => null))?.equals(original)).toBe(true);
+    await observed.evaluate(r => { r.action = 'Copy Video Frame'; });
+    await video.click({ button: 'right', position: { x: 10, y: 10 } });
+    await expect.poll(() => observed.evaluate(r => r.copies.map(c => c[0]))).toEqual(['video']);
+    await observed.evaluate(r => { r.action = 'Copy Image'; });
+    await thumb.press('Shift+F10');
+    await expect.poll(() => observed.evaluate(r => r.copies.map(c => c[0]))).toEqual(['video', 'image']);
+    await thumb.click();
+    const image = page.getByRole('dialog', { name: 'Image', exact: true }).locator('.img-stage img');
+    await observed.evaluate(r => { r.action = 'Save Image As…'; });
+    await image.click({ button: 'right' });
+    await expect.poll(async () => (await readFile(path.join(dir, 'image.png')).catch(() => null))?.equals(png)).toBe(true);
+    expect(await observed.evaluate(r => r.menus)).toEqual([
+      ['Copy Video Frame', 'Save Video As…'], ['Copy Video Frame', 'Save Video As…'],
+      ['Copy Image', 'Save Image As…'], ['Copy Image', 'Save Image As…'],
+    ]);
+    await expect(image).toBeVisible();
+  } finally {
+    await closeApp(app);
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test('a long command run stays compact and opens to the failed command output', async () => {

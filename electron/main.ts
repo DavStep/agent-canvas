@@ -38,13 +38,14 @@ import type { LookItem, SessionView, Snapshot } from '../shared/types.ts';
 import { gatherAccounts } from './accounts.ts';
 import { createProjectGit } from './projectGit.ts';
 import { canvasRoots, createProjectFiles } from './files.ts';
+import { showMediaMenu } from './mediaMenu.ts';
 import { serveChatMedia } from './chatMedia.ts';
 import { createBoardImages, watchBoardFiles, type BoardImages } from './boardImages.ts';
 import { createNoteImages, type NoteImages } from './noteImages.ts';
 import { existsSync as fileExists, watchFile, unwatchFile } from 'node:fs';
 import { ChatHub } from './chats.ts';
 import { checkStart, folderKind } from './newSession.ts';
-import { BRIDGE_METHODS, CHANNELS, WINDOW_FULLSCREEN_CHANGED, WINDOW_ZOOM_CHANGED, chatChannel, validate } from './ipc.ts';
+import { BRIDGE_METHODS, CHANNELS, CHAT_MEDIA_MENU, WINDOW_FULLSCREEN_CHANGED, WINDOW_ZOOM_CHANGED, chatChannel, validate } from './ipc.ts';
 import { childEnv, dataPaths, demoProfile, devPageUrl, findCodex, installedCodexPaths, loginShellFacts, resolveAppFile, type ShellFacts } from './paths.ts';
 import { checkPreviewUrl, PreviewController, previewPartition } from './preview.ts';
 import { previewSurfaces, restrictPreviewGuests } from './previewSurface.ts';
@@ -284,6 +285,9 @@ function createWindow(): BrowserWindow {
     // The titlebar is 44 CSS pixels high. macOS positions its 12-point buttons in window points.
     const y = Math.max(0, Math.round(22 * w.webContents.getZoomFactor() - 6));
     w.setWindowButtonPosition({ x: 16, y });
+  });
+  w.webContents.ipc.on(CHAT_MEDIA_MENU, (event, target) => {
+    if (event.senderFrame === w.webContents.mainFrame && isAppUrl(w.webContents.getURL())) showMediaMenu(w, target);
   });
   w.once('ready-to-show', () => reveal(w));
   w.webContents.setWindowOpenHandler(({ url }) => {

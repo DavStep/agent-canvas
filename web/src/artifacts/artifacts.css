@@ -125,9 +125,9 @@ button.card-artifact:hover { background: var(--row-hover); color: var(--foregrou
 .af-evidence { display: flex; flex-direction: column; gap: 10px; }
 .af-stage { display: flex; flex-direction: column; gap: 8px; }
 .af-stage-frame { position: relative; align-self: flex-start; max-width: 100%; border: 1px solid var(--card-border); border-radius: 10px; overflow: hidden; background: var(--surface); line-height: 0; }
-.af-stage-frame img { display: block; max-width: 100%; width: auto; height: auto; max-height: min(62vh, 640px); }
+.af-stage-frame img { display: block; max-width: 100%; width: auto; height: auto; max-height: min(62vh, 640px); cursor: crosshair; touch-action: none; }
 .af-stage-frame > .af-note { margin: 12px; line-height: 16px; }
-.af-stage-draw { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
+.af-stage-draw { position: absolute; inset: 0; pointer-events: none; }
 .af-region { position: absolute; border-radius: 3px; outline: 1.5px solid var(--highlight); background: color-mix(in oklch, var(--highlight) 10%, transparent); pointer-events: none; }
 .af-region.is-lit { outline-width: 2.5px; background: color-mix(in oklch, var(--highlight) 22%, transparent); }
 .af-region.is-resolved { outline-style: dashed; }
