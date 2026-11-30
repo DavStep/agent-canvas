@@ -7,7 +7,7 @@ export interface ConversationSection { name: 'Priority' | 'Recent conversations'
 
 /** Each local dependency family stays together. Its first ready sources precede their consumers.
  * A priority or pin promotes the family once. Unlinked chats simply follow message order. */
-export function conversationSections(chats: SectionChat[], edges: readonly { from: string; to: string }[], prefs: Conversations): ConversationSection[] {
+export function conversationSections(chats: SectionChat[], edges: readonly { from: string; to: string }[], prefs: Conversations, orchestrator?: string | null): ConversationSection[] {
   const byId = new Map(chats.map(c => [c.id, c]));
   const neighbors = new Map<string, string[]>();
   const parents = new Map<string, string[]>();
@@ -42,6 +42,13 @@ export function conversationSections(chats: SectionChat[], edges: readonly { fro
       const [id] = pending.splice(Math.max(0, next), 1);
       visited.add(id!); dest.push(id!);
     }
+  }
+  // The project chat owns the first slot in the first visible band, just as in manual layout.
+  if (orchestrator && byId.has(orchestrator)) {
+    const firstBand = priority.length ? priority : recent;
+    const previous = priority.includes(orchestrator) ? priority : recent;
+    previous.splice(previous.indexOf(orchestrator), 1);
+    firstBand.unshift(orchestrator);
   }
   const sections: ConversationSection[] = [];
   if (priority.length) sections.push({ name: 'Priority', ids: priority });

@@ -271,7 +271,7 @@ export function Zone({
       return member && needsOwner(member);
     }));
     return { id: it.id, session: it.id === pinSlot ? coordinator : byId.get(it.id), priority };
-  }), localEdges, conversations), [membership, topology, conversations?.pins, conversations?.messages, !!conversations, orderVersion, selectedId === null, pinnedId]);
+  }), localEdges, conversations, pinSlot), [pinSlot, membership, topology, conversations?.pins, conversations?.messages, !!conversations, orderVersion, selectedId === null, pinnedId]);
   const arrange = (preview: TileBox | null) => sections
     ? flowSections(sections, items, preview, itemTiles)
     : flowZone(items, preview, itemTiles);

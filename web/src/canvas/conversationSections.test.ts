@@ -16,6 +16,15 @@ describe('conversation sections', () => {
     ]);
   });
 
+  it('keeps the orchestrator first when priorities or recent messages change', () => {
+    const chats = ['project', 'new'].map(id => ({ id, session: session({ id }) }));
+    const arrange = (list: typeof chats) => conversationSections(list, [], prefs, 'project');
+    expect(arrange(chats)).toEqual([{ name: 'Recent conversations', ids: ['project', 'new'] }]);
+    expect(arrange([...chats, { id: 'pin', session: session({ id: 'pin' }) }])).toEqual([
+      { name: 'Priority', ids: ['project', 'pin'] }, { name: 'Recent conversations', ids: ['new'] },
+    ]);
+  });
+
   it('places thread notes with their source and offsets a recent preview below the priority band', () => {
     const sections = [{ name: 'Priority' as const, ids: ['gate'] }, { name: 'Recent conversations' as const, ids: ['chat'] }];
     const cards = [{ id: 'gate', cardH: 80 }, { id: 'chat', cardH: 90 }];

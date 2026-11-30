@@ -12,4 +12,4 @@ The owner wants to find the chats they recently spoke in, see which work has pri
 
 The owner wants the ordering to be visible in the placement of the chat cards inside each board. Explore in-place sections and dependency links between those cards.
 
-Give a project orchestrator a card inside its zone, with the ringed chat globe above its name. Activating the card opens the project conversation.
+Keep the project orchestrator at the top of the first column in its zone. Show the ringed globe above its name directly on the zone surface. Activating the card opens the project conversation.
