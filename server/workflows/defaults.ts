@@ -197,7 +197,7 @@ Verify the change in the installed Agent canvas for this task: {{task}}
 
 {{previous}}
 
-Check it in the installed app the way the owner will use it: the state most likely to show clipping, an obscured action or competing emphasis, with the pointer and the keyboard, at 1440 × 900 and at the minimum 1100 × 700. Use the app's self-verification tool when you have one.
+Check it in the installed app the way the owner will use it: the state most likely to show clipping, an obscured action or competing emphasis, with the pointer and the keyboard, at 1440 × 900 and at the minimum 1100 × 700. When you have the canvas_browser tools, start with app_verify: it opens a separate demo instance of the installed app and reports its version with screenshots; drive it further with the browser tools.
 
 Save the screenshots (and a short recording when motion changed) in your session's artifacts folder, $AGENT_CANVAS_ARTIFACTS/<your session id>/ (or $AGENT_CANVAS_ARTIFACTS/inbox/<short-name>/ when you do not know the id), with a walkthrough.json that gives the title, the version you checked and each check with pass, fail or skip (AGENTS.md, Artifacts). Never put screenshots in the repository.
 
