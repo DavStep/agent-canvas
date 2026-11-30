@@ -3212,6 +3212,7 @@ test('board preview: dragged and resized inside its zone, the page stays live an
   const app = await launch();
   try {
     const page = await app.firstWindow();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.locator('[data-card-id="demo-preview"]').click();
     await expect(page.locator('.thread')).toBeVisible();
     // A capture gives the session a preview, opened from the header; its Browser tab then opens the game.
@@ -3300,6 +3301,9 @@ test('board preview: dragged and resized inside its zone, the page stays live an
     await guest('score = 9');
     // Fit includes thread notes and the resized preview. Wait for a reachable drop point
     // while the camera travels and the zones settle after reload.
+    if (await sidebar.getAttribute('aria-expanded') === 'true') await sidebar.click();
+    // Reserve this zone's height so lifting the preview leaves the destination under the pointer.
+    await page.getByRole('button', { name: `Resize ${zoneName} zone` }).press('ArrowDown');
     await page.getByRole('button', { name: 'Fit', exact: true }).click();
     const targetSpot = () => page.evaluate((home) => {
       const ws = document.querySelector('.workspace')!.getBoundingClientRect();
@@ -3323,6 +3327,9 @@ test('board preview: dragged and resized inside its zone, the page stays live an
     await page.mouse.down();
     await page.mouse.move(spot!.x, spot!.y, { steps: 10 });
     await expect(other.locator('.board-tile-slot')).toBeVisible();
+    // Making room for the preview can push the destination down past another zone.
+    const destination = (await other.boundingBox())!;
+    await page.mouse.move(destination.x + destination.width / 3, destination.y + Math.min(40, destination.height / 3));
     await page.mouse.up();
     await expect(other.locator('.board-tile .pv-board')).toBeVisible();
     await expect.poll(async () => (await pins())[0]!.zone).toBe(spot!.id);
