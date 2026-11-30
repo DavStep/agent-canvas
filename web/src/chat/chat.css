@@ -673,16 +673,22 @@ dialog.img-viewer::backdrop { background: oklch(0 0 0 / 78%); }
   --add-fill: color-mix(in oklch, var(--live) 11%, transparent); --add-ink: var(--pill-positive);
   --del-fill: color-mix(in oklch, var(--pill-negative) 11%, transparent); --del-ink: var(--pill-negative); }
 .preview-window.pv-full { height: 100%; border: 0; border-radius: 0; }
-/* A dock is as wide as it is open (--dock-open, 1 at rest; motion.css eases it in and out), and
-   takes the gap beside it along, so the canvas gives way and comes back in one movement. */
-.preview-window.pv-left { flex: 0 0 calc(var(--dock-open) * min(var(--pv-width), max(252px, 100% - 100px))); }
-.preview-window.pv-left { order: -1; margin-right: calc((var(--dock-open) - 1) * 8px); }
-/* Beside the chat the dock keeps its whole width and comes out from under the chat's edge: the
-   room it takes is --dock-open of it (the rest hangs past the area, clipped), so the canvas gives
-   way in the same movement and the page inside is cropped while it moves, never laid out narrower. */
-.preview-window.pv-right { --pv-dock-w: min(var(--pv-width), max(252px, 100% - 100px)); flex: 0 0 var(--pv-dock-w);
-  margin-left: calc((var(--dock-open) - 1) * 8px); margin-right: calc((var(--dock-open) - 1) * var(--pv-dock-w));
+/* Docked previews float over the board. Keep their content at reading width as the
+   right dock slides through the edge that also clips its native browser view. */
+.preview-window:is(.pv-left, .pv-right) { position: absolute; top: 8px; bottom: 0; z-index: 2;
+  width: min(var(--pv-width), max(252px, 100% - 100px)); max-width: 100%; }
+.preview-window.pv-left { left: max(anchor(--canvas-workspace left, 0px), var(--preview-sidebar-space, 0px));
+  right: 0; width: auto; max-width: min(var(--pv-width), max(252px, 100% - 100px)); }
+.preview-window.pv-right { right: 0; anchor-name: --right-preview;
+  transform: translateX(calc((1 - var(--dock-open)) * 100%));
   clip-path: inset(0 calc((1 - var(--dock-open)) * 100%) 0 0 round var(--radius-pane)); }
+@media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
+  [data-glass-zones] .preview-window:is(.pv-left, .pv-right) {
+    background: var(--board-pane); backdrop-filter: var(--board-blur);
+    & .pv-toolbar { background: transparent; }
+    & .pv-detail { background: color-mix(in oklch, var(--background) 60%, transparent); }
+  }
+}
 .preview-window.pv-canvas { position: absolute; top: 0; left: 0; transform-origin: top left; z-index: 3; box-shadow: var(--lift-shadow); }
 .preview-window .cs-preview { flex: 1; position: relative; min-width: 0; padding: 0; overflow: hidden; }
 .preview-window .pv-panel { overflow: hidden; }

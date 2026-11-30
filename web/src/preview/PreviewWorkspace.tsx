@@ -136,9 +136,11 @@ export function PreviewWorkspace({ session, title, workspace, area, fullSlot, bo
   const moveTo = (next: Place, origin = tileOrigin({ x: area.clientWidth / 2, y: 52 }, { x: size.width / 2, y: 16 })) => {
     view.hold();
     if (next === 'canvas') {
-      // Removing a dock expands the workspace to the area's origin.
+      // Convert the drop point from the area to the workspace (the explorer can offset it).
+      const port = workspace.getBoundingClientRect();
+      const frame = area.getBoundingClientRect();
       const { x, y, k } = view.transform;
-      setPosition({ x: (origin.x - workspace.clientLeft - x) / k, y: (origin.y - workspace.clientTop - y) / k });
+      setPosition({ x: (origin.x + frame.left - port.left - workspace.clientLeft - x) / k, y: (origin.y + frame.top - port.top - workspace.clientTop - y) / k });
     }
     setPlace(next);
     onPlace();

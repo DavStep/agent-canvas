@@ -307,11 +307,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .app > .chat-screen.is-panel > :is(.desk,.cs-bar) { animation: fade-in var(--t-fast) var(--ease-out); }
 
   /* ---------- the preview ---------- */
-  /* Docked, it opens as the panel does: its width eases (--dock-open, chat.css), so the canvas
-     gives way as it comes and takes the room back as it goes. On the canvas or in a zone it is a
-     thing on the desk, and arrives and leaves as a card does. */
-  .app.is-preview-opening .preview-window.pv-left { animation: dock-in var(--t-panel) var(--ease-snap) backwards; }
-  .preview-window.pv-left.is-closing { animation: dock-out var(--t-panel-exit) var(--ease-in) forwards; pointer-events: none; }
+  .preview-window.pv-left.is-closing { animation: liquid-window-out var(--t-panel-exit) var(--ease-in) both; pointer-events: none; }
   /* Beside the chat (the header's toggle) it slides out from under the chat's edge, its page
      following each frame, and back under it, shorter, when closed. A transition, not keyframes, so
      a toggle pressed mid-way turns it round from where it is. */
@@ -662,7 +658,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   dialog[open]:not(.is-closing), [popover="auto"]:popover-open, .menu,
   [role="dialog"]:not(dialog, [popover], .is-closing), .chat-screen.is-full:not(.is-closing),
   .app.is-explorer-opening .explorer, .ex-viewer:not(.is-closing), .voice-stage,
-  .app.is-preview-opening .preview-window:not(.is-closing) {
+  .app.is-preview-opening .preview-window:not(.pv-right, .is-closing) {
     animation: liquid-window-in var(--t-log-open) var(--ease-snap) backwards;
   }
   .app.is-explorer-opening .explorer { animation-duration: var(--t-panel); }

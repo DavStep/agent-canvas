@@ -62,7 +62,7 @@ Reuse these keyframes before writing a new one.
 | `rise`, `drop-in`, `step-in`, `reveal` | this row arrived (from below, above, the left, or unfolded) | thread items, waiting tags, tool rows and live calls, opened details, a finished turn's Process opening (it folds back with `process-fold` over `--t-exit`, `PROCESS_EXIT_MS` in `Thread.tsx`; reduced motion: it opens and closes at once) |
 | `bubble` | you sent this | your own message |
 | `menu-in`, `dialog-in` / `dialog-out`, `toast-pop` | a surface opened or closed | menus (the panel header's thread menu under "New thread ⌄" and its "⋯" menu, the top bar's update panel), dialogs, undo toast |
-| `dock-in` / `dock-out` | a dock opened beside the canvas, or closed | a preview docked left, the project explorer and the file opened beside it: the width eases, so the canvas gives way (the preview beside the chat does the same with a transition, see "Side panels") |
+| `dock-in` / `dock-out` | a dock opened beside the canvas, or closed | the project explorer and the file opened beside it |
 | `unfold`, `turn-in` | this opened under its heading | the preview's controls, and the chevron that closes them |
 | `turn` | asked again | the explorer's Reload arrow, once for each press |
 | `pop` | this number changed | zone count, the top bar's "need you" chip (keyed by its words) |
@@ -136,10 +136,9 @@ glow around the whole shape, a dot or a word. See "No side stripes" in `AGENTS.m
 
 ## Side panels
 
-The chat panel, a docked preview and the project explorer open beside the canvas, and the canvas
-gives way. All three work the same way.
+Docked previews overlay the canvas. Opening, resizing or closing one keeps the board viewport fixed.
 
-- The chat reserves its column once when opened. Its own transform and opacity carry the entrance. The Sessions sidebar folds when the space beside the chat is narrow. Dragging the chat edge updates the column directly. The preview and explorer still use their registered width properties.
+- The chat reserves its column once when opened. Its own transform and opacity carry the entrance. The Sessions sidebar folds when the space beside the chat is narrow. Dragging the chat edge updates the column directly. The explorer uses its registered width property.
 - **Entering is opening, not appearing.** The entrance plays only while `.app` carries
   `.is-panel-opening`, `.is-preview-opening` or `.is-explorer-opening` (`useArriving`, about one
   entrance long). One chat taking another's place in an open panel is not an opening: the panel
@@ -154,8 +153,8 @@ gives way. All three work the same way.
   reduced motion nothing lingers.
 - **The preview beside the chat slides out from under it.** The header's preview toggle (or
   ⇧⌘P) opens it; it starts collapsed for every session. Docked right it keeps its whole width:
-  `--dock-open` sets how much room it takes and how much of it the clip shows, so it comes out
-  from the chat's edge while the canvas gives way, and goes back under it, shorter, when closed.
+  `--dock-open` sets its translation and visible clip as it slides over the board from the chat’s
+  edge. Closing runs the shorter return trip.
   It is a transition on `--dock-open` (entering from `@starting-style` while `.app` is
   `.is-preview-opening`), not keyframes, so a toggle pressed mid-way turns it round from where
   it is.

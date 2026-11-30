@@ -95,7 +95,14 @@ export function BrowserTab({ barSlot, localUrl, page, covered, onOpened, onEditA
     place();
     const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
     watch?.observe(el);
-    if (workspace) watch?.observe(workspace);
+    if (port) watch?.observe(port);
+    // A dock can move without resizing its page when the explorer, sidebar or chat changes width.
+    if (port && !workspace) {
+      const board = port.querySelector('.workspace');
+      const nav = port.closest('.board-shell')?.querySelector('.board-navigation');
+      if (board) watch?.observe(board);
+      if (nav) watch?.observe(nav);
+    }
     if (zone) watch?.observe(zone);
     // A zone's translate/entrance, or a dock opening and closing beside the chat, moves the frame
     // without resizing it. Follow only while that zone or the dock is moving, and leave the

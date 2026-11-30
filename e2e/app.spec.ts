@@ -1263,6 +1263,9 @@ test('preview: Live work shows the picked edit in full; the Browser tab opens th
     await expect.poll(async () => (await previewView(app))?.visible).toBe(true);
     await settled(page);
     await page.screenshot({ path: 'e2e/shots/docked-app-preview.png', scale: 'css' });
+    await pane.getByRole('tab', { name: 'Live work' }).click();
+    await pane.getByRole('button', { name: 'Preview controls' }).click();
+    await expect(pane.locator('.pv-detail')).toBeVisible();
     await page.getByRole('button', { name: 'Hide preview' }).click();
     await expect(pane).toHaveCount(0);
     await expect.poll(async () => (await previewView(app))?.visible).toBe(false);
@@ -2798,16 +2801,17 @@ test('motion: the header toggle opens a collapsed preview out from under the cha
     const whole = await canvasWidth();
     await chat.screenshot({ path: 'e2e/shots/preview-toggle-off.png', scale: 'css' });
 
-    // Opening: the canvas passes through widths in between as the dock comes out.
+    // The dock opens over a stationary canvas.
     const openingWidths = widthsOnClick(page, '.workspace');
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await expect(toggle).toHaveAttribute('title', 'Hide preview (⇧⌘P)');
     await expect(pane).toHaveClass(/pv-right/);
-    expect(await openingWidths).toBeGreaterThan(2);
+    expect(await openingWidths).toBe(1);
     await settled(page);
-    const docked = await canvasWidth();
-    expect(docked).toBeLessThan(whole - 200);
+    expect(await canvasWidth()).toBe(whole);
+    const fit = (await page.locator('.board-view-tools').boundingBox())!;
+    expect(fit.x + fit.width).toBeLessThanOrEqual((await pane.boundingBox())!.x);
     // At rest nothing is clipped: the whole pane shows, right edge at the area's.
     const rest = await pane.evaluate((el) => {
       const r = el.getBoundingClientRect(); const a = el.parentElement!.getBoundingClientRect();
@@ -3162,6 +3166,12 @@ test('a capture detaches, and a playable preview keeps its score across drops, s
     await drop(area.x + 20, area.y + 36);
     await expect(panel).toHaveClass(/pv-left/);
     await expect(panel.getByRole('img')).toBeVisible();
+    const workspace = page.locator('.workspace');
+    expect(await workspace.boundingBox()).toEqual(area);
+    const gripWidth = (await panel.boundingBox())!.width;
+    await panel.getByRole('button', { name: 'Resize preview' }).press('ArrowLeft');
+    expect((await panel.boundingBox())!.width).toBe(gripWidth - 16);
+    expect(await workspace.boundingBox()).toEqual(area);
     await panel.getByRole('tab', { name: 'Browser' }).click();
     const address = panel.getByLabel('Address');
     await address.fill(url);

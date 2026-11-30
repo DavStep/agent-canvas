@@ -3,12 +3,13 @@
 .board-shell { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; display: flex; position: relative;
   container: board-shell / inline-size; background: var(--background); }
 .board-shell > .canvas-area { flex: 1; margin: 0 8px 8px calc(var(--nav-width) + 8px); }
+.board-navigation[data-sessions-visible="true"] + .canvas-area { --preview-sidebar-space: var(--sessions-width); }
 .board-shell .workspace { border: 0; border-radius: 0; background: transparent; }
 .app[data-glass-zones] .board-shell .workspace { background-image: none; }
 .app[data-glass-zones] { background: #1a1a1a; --grid-dot: rgb(255 255 255 / 6%); }
 .app[data-glass-zones] .board-shell { background: transparent; }
 /* Pan and Fit measure the exposed workspace. Its artwork can continue behind the
-   panels without changing that coordinate system or covering an adjacent preview. */
+   panels without changing that coordinate system. */
 .app[data-glass-zones] .workspace {
   --paint-left: calc(var(--nav-width) + 8px);
   --paint-right: 8px;
@@ -16,8 +17,7 @@
   clip-path: inset(0 calc(-1 * var(--paint-right)) -8px calc(-1 * var(--paint-left)));
 }
 .app[data-glass-zones].has-panel .workspace { --paint-right: calc(clamp(380px, var(--panel-w), 100vw - var(--panel-spare)) + 16px); }
-.app[data-glass-zones] .canvas-area:has(> :is(.explorer, .pv-left)) .workspace { --paint-left: 0px; }
-.app[data-glass-zones] .canvas-area:has(> .pv-right) .workspace { --paint-right: 0px; }
+.app[data-glass-zones] .canvas-area:has(> .explorer) .workspace { --paint-left: 0px; }
 /* Extend the same moving grid with its origin pinned to the workspace. */
 .app[data-glass-zones] .workspace-grid { background-image: none; }
 .app[data-glass-zones] .workspace-grid::before { content: ''; position: absolute;
@@ -34,7 +34,8 @@
   --tab-overhang: calc((1 - var(--sessions-open)) * (var(--title-controls-width) - var(--nav-width))); }
 .desktop:where(:not([data-window-fullscreen])) .board-window-drag { display: block; position: absolute; inset: 0 auto auto 0; height: var(--nav-top); z-index: 2; pointer-events: auto;
   width: max(100%, var(--title-controls-width)); -webkit-app-region: drag; }
-.desktop:where(:not([data-window-fullscreen])) .board-navigation + .canvas-area > :is(.explorer, .pv-left) { margin-top: 44px; }
+.desktop:where(:not([data-window-fullscreen])) .board-navigation + .canvas-area > .explorer { margin-top: 44px; }
+.desktop:where(:not([data-window-fullscreen])) .canvas-area > .pv-left { top: 44px; }
 .navrail { flex: 0 0 var(--nav-width); display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 7px 0 10px;
   position: relative; z-index: 1; }
 .board-navigation { --sessions-open: 1; --nav-top: 0px; --corner: 32px; --tab-round: 0px; --tab-overhang: 0px;
@@ -128,8 +129,8 @@
 .agent-travel { position: absolute; z-index: 30; left: 30px; bottom: 12px;
   width: clamp(0px, 100% - 106px, var(--sessions-width)); height: 72px; pointer-events: none; }
 .agent-travel .agent-btn { left: 0; bottom: 0; pointer-events: auto; }
-.board-navigation[data-sessions-visible="true"] + .canvas-area:not(:has(> :is(.explorer, .pv-left))) .agent-travel { translate: 100% 0; }
-.board-view-tools { position: absolute; z-index: 1; right: 17px; bottom: 17px; display: flex; align-items: center; padding: 2px;
+.board-navigation[data-sessions-visible="true"] + .canvas-area:not(:has(> .explorer)) .agent-travel { translate: 100% 0; }
+.board-view-tools { position: absolute; z-index: 1; right: calc(anchor(--right-preview left, 8px) + 9px); bottom: 17px; display: flex; align-items: center; padding: 2px;
   border: 1px solid var(--shell-edge); border-radius: var(--radius-control); background: var(--panel); }
 .board-view-tools .tool { height: 23px; font: 11px var(--font-mono); }
 .app > .is-panel { margin: 8px 8px 8px 0; border: 1px solid var(--shell-edge); border-radius: var(--radius-card); background-color: var(--shell-surface); box-shadow: var(--board-shadow); }
