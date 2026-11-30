@@ -38,8 +38,8 @@ function fillSlots(slots: (string | null)[], requests: readonly AgentRequest[]) 
   return next.every((id, i) => id === slots[i]) ? slots : next;
 }
 
-function Moon({ task, slot, onPick, onLand }: {
-  task: AgentRequest; slot: number; onPick: PickMoon; onLand(): void;
+function Moon({ task, slot, active, onPick, onLand }: {
+  task: AgentRequest; slot: number; active: boolean; onPick: PickMoon; onLand(): void;
 }) {
   const merging = task.status === 'done';
   const land = useEffectEvent(onLand);
@@ -51,7 +51,7 @@ function Moon({ task, slot, onPick, onLand }: {
     return () => window.clearTimeout(timer);
   }, [merging]);
   return <button type="button" className="request-moon" data-slot={slot} data-status={task.status}
-    inert={merging} aria-label={task.label + ', ' + labels[task.status]} onClick={e => onPick(task, e.currentTarget)}>
+    inert={merging} aria-expanded={active} aria-label={task.label + ', ' + labels[task.status]} onClick={e => onPick(task, e.currentTarget)}>
     <span className="request-planet"><BoardGlobe fixedDetail /></span>
     {(task.status === 'waiting' || task.status === 'interrupted') && <span className="request-mark" aria-hidden="true">!</span>}
     <span className="request-caption" aria-hidden="true">
@@ -60,7 +60,7 @@ function Moon({ task, slot, onPick, onLand }: {
   </button>;
 }
 
-export function RequestGlobes({ requests = empty, onPick }: { requests?: readonly AgentRequest[]; onPick: PickMoon }) {
+export function RequestGlobes({ requests = empty, activeId, onPick }: { requests?: readonly AgentRequest[]; activeId?: string; onPick: PickMoon }) {
   const overflow = useRef<HTMLButtonElement>(null);
   const [slots, setSlots] = useState<(string | null)[]>(() => Array(SLOT_COUNT).fill(null));
   useLayoutEffect(() => setSlots(old => fillSlots(old, requests)), [requests]);
@@ -69,7 +69,7 @@ export function RequestGlobes({ requests = empty, onPick }: { requests?: readonl
   return <>
     {slots.map((id, slot) => {
       const task = requests.find(r => r.id === id);
-      return task && <Moon key={id} task={task} slot={slot} onPick={onPick}
+      return task && <Moon key={id} task={task} slot={slot} active={id === activeId} onPick={onPick}
         onLand={() => setSlots(old => fillSlots(old.map(key => key === id ? null : key), requests))} />;
     })}
     {more > 0 && <>

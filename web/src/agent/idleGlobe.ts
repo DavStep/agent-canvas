@@ -215,9 +215,8 @@ const RING_SAMPLES = 4;
  * `device` pixels across, the planet's box `planet` pixels across, centred): for every cell, the
  * band most of it shows and how much (sampled RING_SAMPLES² times across it, so a band thinner than
  * a cell still shows, fainter), where round, and how it is seen. Keyed by row * cells + col.
- * The optional rear map stores cells fully hidden by the planet for the ring left behind in flight.
  */
-export function ringCells({ cells, pitch, offset, planet }: { cells: number; pitch: number; offset: number; planet: number }, device: number, bands: readonly RingBand[] = bandsFor(planet / pitch), rear?: Map<number, RingCell>): Map<number, RingCell> {
+export function ringCells({ cells, pitch, offset, planet }: { cells: number; pitch: number; offset: number; planet: number }, device: number, bands: readonly RingBand[] = bandsFor(planet / pitch)): Map<number, RingCell> {
   const out = new Map<number, RingCell>();
   const scale = (planet / 2) * RADIUS;
   const reach = (bands[bands.length - 1]!.outer / RING_BANDS[RING_BANDS.length - 1]!.outer) * Math.max(RING_REACH.x, RING_REACH.y) * scale;
@@ -231,32 +230,21 @@ export function ringCells({ cells, pitch, offset, planet }: { cells: number; pit
       if (Math.abs(cx) > reach + pitch) continue;
       let hits = 0;
       let best: Sample | null = null;
-      let hiddenSample: Sample | null = null;
-      let hiddenHits = 0;
       for (let j = 0; j < RING_SAMPLES; j++) {
         for (let i = 0; i < RING_SAMPLES; i++) {
           const px = cx + ((i + 0.5) / RING_SAMPLES - 0.5) * pitch;
           const py = cy - ((j + 0.5) / RING_SAMPLES - 0.5) * pitch;
           const at = ringAt(px / scale, py / scale);
-          if (!at || (at.hidden && !rear)) continue;
+          if (!at || at.hidden) continue;
           const band = bandAt(at.r, bands);
           if (!band) continue;
-          if (at.hidden) {
-            hiddenHits++;
-            hiddenSample ??= { sight: at, band };
-            continue;
-          }
           hits++;
           if (!best || (at.near && !best.sight.near)) best = { sight: at, band };
         }
       }
-      const sample = best ?? hiddenSample;
-      if (!sample) continue;
-      const { sight, band } = sample;
-      const cell = { near: sight.near, light: sight.light, theta: sight.theta, r: sight.r, cover: (best ? hits : hiddenHits) / per, band };
-      const key = row * cells + col;
-      if (best) out.set(key, cell);
-      else rear?.set(key, { ...cell, light: Math.max(0.32, cell.light) });
+      if (!best) continue;
+      const { sight, band } = best;
+      out.set(row * cells + col, { near: sight.near, light: sight.light, theta: sight.theta, r: sight.r, cover: hits / per, band });
     }
   }
   return out;
@@ -294,9 +282,6 @@ export interface IdleGlobeHandle {
   setPaused(paused: boolean): void;
   /** A voice's level, 0 to 1: the rings brighten gently with it (in a call). */
   setLevel(level: number): void;
-  /** Whether the ball is drawn. Without it (it has flown off to be the agent's panel, morph.ts)
-      the rings keep their original lighting and silhouette. */
-  setBall(on: boolean): void;
   dispose(): void;
 }
 
@@ -324,14 +309,14 @@ export const crispBall = (level: number): number => Math.min(LEVELS, CRISP_BALL_
 const CRISP_BANDS: readonly RingBand[] = [SMALL_RING_BANDS[0]!];
 /** A ring cell's brightness in a crisp mark: nothing where the band only grazes the cell. */
 const crispRing = (cell: RingCell, value: number): number => (cell.cover >= 0.4 ? Math.max(value, CRISP_RING_MIN / LEVELS) : 0);
-// Other views of the canvas agent sample its current pose, including while only its rings are drawn.
+// Other views of the canvas agent sample its current pose.
 const poses = new WeakMap<HTMLCanvasElement, { angle: number; gain: number; ringTurn: number }>();
-export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'idle' as IdleGlobeKind, angle: firstAngle = START_ANGLE, ring = false, crisp = false, follow = null as HTMLCanvasElement | null } = {}): IdleGlobeHandle {
+export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'idle' as IdleGlobeKind, ring = false, crisp = false, follow = null as HTMLCanvasElement | null, rings = null as HTMLCanvasElement | null } = {}): IdleGlobeHandle {
   let ctx: CanvasRenderingContext2D | null = null;
   try { ctx = canvas.getContext('2d'); } catch { ctx = null; }
   const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
   let kind = firstKind;
-  let angle = firstAngle;
+  let angle = START_ANGLE;
   let energy = kind === 'working' ? 1 : 0;
   let breath = 0;
   let paused = false;
@@ -355,7 +340,7 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
   /** How far the ball has turned since it was mounted (radians, never wrapped): the rings'
       particles orbit against it, faster (orbitAngle). Held still with reduced motion. */
   let ringTurn = 0;
-  let ball = true;
+  const ringContext = rings?.getContext('2d');
 
   const pose = { angle, gain: 1, ringTurn };
   poses.set(canvas, pose);
@@ -370,7 +355,11 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
   const resize = () => {
     ratio = Math.min(3, Math.max(1, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1));
     const size = Math.round((canvas.clientWidth || 30) * ratio);
-    if (size !== device) { device = size; canvas.width = size; canvas.height = size; ringMap = null; }
+    if (size !== device) {
+      device = size; canvas.width = size; canvas.height = size;
+      if (rings) { rings.width = size; rings.height = size; }
+      ringMap = null;
+    }
   };
 
   const draw = () => {
@@ -386,25 +375,12 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     const ringGain = 1 + 0.7 * shown;
     const half = grid.planet / 2;
     const planetCells = grid.planet / pitch;
-    // The flying ball leaves the rings in place but keeps the same surface lighting at the handoff.
-    const bands = ring || source ? (crisp ? CRISP_BANDS : bandsFor(planetCells)) : null;
+    const bands = ring ? (crisp ? CRISP_BANDS : bandsFor(planetCells)) : null;
     // Where the rings cross which cell only changes with the canvas's size; how bright, with time.
     if (ring && !ringMap) {
-      const rear = new Map<number, RingCell>();
-      const map = ringCells(grid, device, bands!, rear);
+      const map = ringCells(grid, device, bands!);
       const list = [];
-      const radius = half * RADIUS;
       for (const [key, cell] of map) {
-        const row = Math.floor(key / cells), col = key % cells;
-        const x = offset + (col + 0.5) * pitch - device / 2;
-        const y = offset + (row + 0.5) * pitch - device / 2;
-        // Keep the same visible ring dots that pointLevel draws across the face.
-        if (x * x + y * y < radius * radius && (!cell.near || cell.cover < 0.5)) continue;
-        list.push({ row, col, cell, seed: lattice(col, row, 7) });
-      }
-      // The central box is drawn by pointLevel while the ball is home. Once it flies,
-      // the ring pass also draws these rear dots, with the same orbit and particle sizes.
-      for (const [key, cell] of rear) {
         const row = Math.floor(key / cells), col = key % cells;
         list.push({ row, col, cell, seed: lattice(col, row, 7) });
       }
@@ -432,7 +408,7 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
       const value = ringValue(cell, pose.ringTurn, lattice(col, row, 7), ringGain, !crisp);
       return { cell, value: crisp ? crispRing(cell, value) : value };
     };
-    for (let row = lo; ball && row <= hi; row++) {
+    for (let row = lo; row <= hi; row++) {
       const cy = device / 2 - (offset + (row + 0.5) * pitch);
       for (let col = lo; col <= hi; col++) {
         const cx = offset + (col + 0.5) * pitch - device / 2;
@@ -442,18 +418,21 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
         if (shown > 0) put(row, col, shown, crisp && isRing ? 1 : size, isRing);
       }
     }
-    // The rings out past the ball's box; with the ball gone, all of them.
+    // The visible rings beyond the central box.
     if (ringMap) {
       for (const { row, col, cell, seed } of ringMap.list) {
-        if (ball && row >= lo && row <= hi && col >= lo && col <= hi) continue;
+        if (row >= lo && row <= hi && col >= lo && col <= hi) continue;
         const value = ringValue(cell, pose.ringTurn, seed, ringGain, !crisp);
         const level = Math.min(LEVELS, Math.round((crisp ? crispRing(cell, value) : value) * LEVELS + (crisp ? 0 : BAYER[(row & 3) * 4 + (col & 3)]! * 0.5)));
         if (level > 0) put(row, col, level, crisp ? 1 : RING_DOT, true);
       }
     }
     paths.forEach((path, level) => { ctx!.globalAlpha = level / LEVELS; ctx!.fill(path); });
-    ctx.fillStyle = ringInk;
-    ringPaths.forEach((path, level) => { ctx!.globalAlpha = level / LEVELS; ctx!.fill(path); });
+    ringContext?.clearRect(0, 0, device, device);
+    const ringTarget = ringContext ?? ctx;
+    ringTarget.fillStyle = ringInk;
+    ringPaths.forEach((path, level) => { ringTarget.globalAlpha = level / LEVELS; ringTarget.fill(path); });
+    ringTarget.globalAlpha = 1;
     ctx.globalAlpha = 1;
   };
 
@@ -520,11 +499,6 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     },
     setLevel(next) {
       level = Number.isFinite(next) ? Math.max(0, Math.min(1, next)) : 0;
-    },
-    setBall(on) {
-      if (on === ball) return;
-      ball = on;
-      if (!paused) draw();
     },
     dispose() {
       poses.delete(canvas);

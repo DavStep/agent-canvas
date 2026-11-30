@@ -8,7 +8,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { CanvasBridge } from '../../shared/bridge.ts';
 import type { ChatState } from '../../shared/chat.ts';
 import type { Snapshot } from '../../shared/types.ts';
-import * as orbFlight from './agent/morph.ts';
 import { session } from './testSession.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -161,13 +160,9 @@ describe('the canvas agent', () => {
     expect(q('.counts')?.textContent).not.toContain('need');
   });
 
-  it('opens a moon at its original message and reserves the corner flight for the corner button', async ({ onTestFinished }) => {
+  it('toggles the selected request independently of the corner and the other requests', async ({ onTestFinished }) => {
     const task = { id: 'request-7', thread: 'earlier', label: 'Original request', at: 0, messageId: 'earlier-u1', status: 'waiting' as const };
-    first = { ...BASE, sessions: [], layout: { ...BASE.layout, zones: [] }, agent: session({ id: 'latest' }), agentRequests: [task] };
-    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(380);
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600);
-    const fly = vi.spyOn(orbFlight, 'fly').mockReturnValue(null);
+    first = { ...BASE, agent: session({ id: 'latest' }), agentRequests: [task, { ...task, id: 'another' }] };
     const reveal = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
     onTestFinished(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
     await render();
@@ -175,15 +170,19 @@ describe('the canvas agent', () => {
     await click(moon);
     expect(openChat).toHaveBeenCalledWith('earlier');
     expect(reveal.mock.instances).toContain(q('[data-message-id="earlier-u1"]'));
-    expect(orb().classList.contains('is-socket')).toBe(false);
-    expect(fly).not.toHaveBeenCalled();
-    await click(q('button[aria-label="Close chat"]'));
+    const expanded = () => [...document.querySelectorAll('.agent-btn, .request-moon')].map(el => el.getAttribute('aria-expanded'));
+    expect(expanded()).toEqual(['false', 'true', 'false']);
+    await click(q('.request-moon[data-slot="1"]'));
+    expect(expanded()).toEqual(['false', 'false', 'true']);
+    await click(orb());
+    expect(openChat).toHaveBeenCalledWith('latest');
+    expect(expanded()).toEqual(['true', 'false', 'false']);
+    await click(moon);
+    expect(expanded()).toEqual(['false', 'true', 'false']);
+    await click(moon);
+    expect(expanded()).toEqual(['false', 'false', 'false']);
     expect(document.activeElement).toBe(moon);
-    expect(fly).not.toHaveBeenCalled();
-    await click(orb());
-    expect(orb().classList.contains('is-socket')).toBe(true);
-    await click(orb());
-    expect(fly.mock.calls.map(([options]) => options.dir)).toEqual(['open', 'close']);
+    expect(q('.chat-screen')).toBeNull();
   });
 
   it('opens on the empty state in the chat panel: a line, examples that fill the field, no card selected', async () => {

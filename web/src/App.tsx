@@ -15,8 +15,6 @@ import { Rail } from './chat/Rail.tsx';
 import { ActivityLogMenu } from './components/ActivityLogMenu.tsx';
 import { RequestGlobes } from './agent/RequestGlobes.tsx';
 import { AgentStart } from './agent/AgentStart.tsx';
-import { FLIGHT_MS } from './agent/morph.ts';
-import { useOrbFlight } from './agent/useOrbFlight.ts';
 import { useAgentInfo } from './agent/useAgentInfo.ts';
 import { agentBridge, chatBridge, newSessionBridge, layoutOp, markSeen, updateApp, useAppUpdate, useSnapshot } from './bridge.ts';
 import { isDone, titleOf } from './briefing.ts';
@@ -51,7 +49,7 @@ import { PermissionsSheet } from './onboarding/PermissionsSheet.tsx';
 import { ProfilePage } from './profile/ProfilePage.tsx';
 import { useAccounts } from './profile/useAccounts.ts';
 import { sortCards } from './order.ts';
-import { CHAT_EXIT_MS, Lingering, PANEL_ENTER_MS, PANEL_EXIT_MS, useArriving, useLingering } from './useLingering.ts';
+import { CHAT_EXIT_MS, CHAT_FADE_MS, Lingering, PANEL_ENTER_MS, PANEL_EXIT_MS, useArriving, useLingering } from './useLingering.ts';
 import { useOpenThreads } from './threads/useOpenThreads.tsx';
 import { activeLimit } from '../../shared/interruption.ts';
 import { CallAgentButton, CallKeeper } from './voice/AppCall.tsx';
@@ -457,11 +455,9 @@ export function App() {
   useEffect(() => { if (!chatOpen) setMode('panel'); }, [chatOpen]);
   // The panel's entrance plays when the panel opens (or comes back from full screen), not when
   // one chat takes another's place in it.
-  const panelArriving = useArriving(chatOpen && !full, PANEL_ENTER_MS);
-  const cornerAway = agentOpen && !opener?.requestHistory;
-  const morph = useOrbFlight(cornerAway, chatOpen, Boolean(opener?.restore));
-  const morphBox = morph && { '--morph-x': `${morph.box.x}px`, '--morph-y': `${morph.box.y}px`,
-    '--morph-w': `${morph.box.width}px`, '--morph-h': `${morph.box.height}px` };
+  const panelArriving = useArriving(chatOpen && !full, PANEL_ENTER_MS, CHAT_FADE_MS);
+  const activeRequest = agentOpen && opener?.requestHistory ? pickedRequest?.id : undefined;
+  const cornerOpen = agentOpen && !activeRequest;
   useLayoutEffect(() => {
     if (chatOpen || !opener) return;
     if (opener.restore) { opener.restore(); setOpener(null); return; }
@@ -497,6 +493,7 @@ export function App() {
     };
   }, [board.zoneItems, notes.zoneItems, openThreads.zoneItems]);
   const openRequest = (task: AgentRequest, trigger?: HTMLButtonElement) => {
+    if (trigger && activeRequest === task.id) { closeChat(); return; }
     if (trigger) setOpener({ id: AGENT_ID, trigger, keyboard: trigger.matches(':focus-visible'), requestHistory: true });
     setPickedRequest({ ...task });
     setAgentPanel(afterStart(task.thread));
@@ -506,12 +503,13 @@ export function App() {
   useEffect(() => { if (pickedRequest && agentId !== pickedRequest.thread) setPickedRequest(undefined); }, [agentId, pickedRequest]);
   /** The orb, or ⌘J: opens the agent's panel (focus goes back to the orb when it closes), or closes it. */
   const toggleAgent = useCallback((keyboard: boolean) => {
-    if (agentOpen) { closeChat(); return; }
+    if (cornerOpen) { closeChat(); return; }
+    if (activeRequest) { setPickedRequest(undefined); setAgentPanel(AGENT_PANEL); }
     const trigger = document.querySelector<HTMLElement>('button.agent-btn');
     if (trigger) setOpener({ id: AGENT_ID, trigger, keyboard });
     setMode('panel');
     go(AGENT_ID);
-  }, [agentOpen, closeChat, go]);
+  }, [cornerOpen, activeRequest, closeChat, go]);
 
   // ⌘N starts a session anywhere, and ⌘J opens or closes the canvas agent. Esc steps back: full screen → panel → canvas. F fits while
   // the canvas is in view, unless the key was pressed in the panel. Fields, open menus, a focused
@@ -527,7 +525,8 @@ export function App() {
       }
       if (isAgentShortcut(e)) {
         e.preventDefault();
-        toggleAgent(true);
+        if (agentOpen) closeChat();
+        else toggleAgent(true);
         return;
       }
       if (tidied !== null && e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z'
@@ -553,7 +552,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [chatOpen, full, modalOpen, closeChat, toggleAgent, tidied, undoTidy, explorerId, closeExplorer]);
+  }, [agentOpen, chatOpen, full, modalOpen, closeChat, toggleAgent, tidied, undoTidy, explorerId, closeExplorer]);
 
   const boardPin = boardPins.find(p => p.session === boardSession && zones.some(z => z.id === p.zone));
   const shownBoardPin = full && chatId !== boardPin?.session ? undefined : boardPin;
@@ -702,7 +701,7 @@ export function App() {
     <WidgetDataProvider value={widgetData}>
     <CallKeeper panelOpen={agentOpen} openPanel={openThreadAgent} />
     <div className={appClass} data-note-appearance={noteAppearance} data-glass-zones={glassZones || undefined}
-      data-morph={morph?.phase} style={{ '--panel-w': panelWidthCss(panelWidth), ...morphBox } as CSSProperties}>
+      style={{ '--panel-w': panelWidthCss(panelWidth) } as CSSProperties}>
       <div className="app-under" inert={full} aria-hidden={full || undefined}>
         <BoardShell
           activityLog={activityLog}
@@ -819,9 +818,8 @@ export function App() {
               />
             )}
             <div className="agent-travel">
-              <CallAgentButton orb={orbState(agent, connected)} open={agentOpen} onToggle={toggleAgent}
-                socket={cornerAway || morph?.phase === 'close' || morph?.phase === 'back'} />
-              <RequestGlobes requests={snapshot?.agentRequests} onPick={openRequest} />
+              <CallAgentButton orb={orbState(agent, connected)} open={cornerOpen} onToggle={toggleAgent} />
+              <RequestGlobes activeId={activeRequest} requests={snapshot?.agentRequests} onPick={openRequest} />
             </div>
             {archiveError && <div className="undo-toast" role="alert">
               <span>{archiveError}</span><button type="button" className="menu-btn" onClick={() => setArchiveError('')}>Dismiss</button>
@@ -846,7 +844,7 @@ export function App() {
         </BoardShell>
       </div>
       {/* One panel at a time; the one that closes stays for its exit (docs/motion.md). */}
-      <Lingering ms={morph ? FLIGHT_MS.open : CHAT_EXIT_MS}>
+      <Lingering ms={CHAT_EXIT_MS} reducedMs={CHAT_FADE_MS}>
       {openPlan && <PlannedChat run={openPlan} onClose={closeChat} width={panelWidth} onResize={resizePanel} />}
       {draftZone && draftCwd && (
         <AgentStart key={draftCwd} project={draftZone} info={agentInfo}
