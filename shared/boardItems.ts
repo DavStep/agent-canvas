@@ -18,7 +18,13 @@ export type ImageSource =
 
 /** Free on the board at a board point (its top-left corner), or in a zone at a column and a top
     inside the zone's cards area (canvas px), as a board preview's slot is. */
-export type ItemPlace = { zone: null; x: number; y: number } | { zone: string; col: number; top: number };
+export interface ZonePlace { zone: string; col: number; top: number; left?: number; resizedAt?: number }
+export type ItemPlace = { zone: null; x: number; y: number } | ZonePlace;
+
+export function zonePlace(zone: string, x: number, y: number): ZonePlace & { left: number } {
+  const left = Math.round(Math.max(0, Math.min(32768, x)));
+  return { zone, left, col: Math.min(12, Math.round(left / COLUMN_STEP)), top: Math.round(Math.max(0, Math.min(32768, y))) };
+}
 
 export interface ImageItem {
   id: string;
@@ -44,7 +50,7 @@ export type BoardItem = ImageItem;
 export type ItemOp =
   | { type: 'addItem'; item: BoardItem }
   | { type: 'placeItem'; id: string; place: ItemPlace }
-  | { type: 'resizeItem'; id: string; width: number; height: number }
+  | { type: 'resizeItem'; id: string; width: number; height: number; anchor?: ZonePlace }
   /** `caption: null` (or '') takes the caption off. */
   | { type: 'editItem'; id: string; patch: ItemPatch }
   | { type: 'removeItem'; id: string };
@@ -65,7 +71,7 @@ const MAX_PATH = 4096;
 const MAX_COORD = 1_000_000;
 /** As a board preview's slot (web/src/preview/boardPreviews.ts). */
 const MAX_COL = 12;
-const MAX_TOP = 20_000;
+const MAX_TOP = 32768;
 
 /** The image types the board draws, by extension. */
 export const BOARD_IMAGE_TYPES: Readonly<Record<string, string>> = {
@@ -118,7 +124,14 @@ export function isItemPlace(v: unknown): v is ItemPlace {
   if (v.zone === null) return isNum(v.x) && isNum(v.y) && Math.abs(v.x) <= MAX_COORD && Math.abs(v.y) <= MAX_COORD;
   return typeof v.zone === 'string' && v.zone !== '' && v.zone.length <= MAX_NAME * 4
     && Number.isInteger(v.col) && (v.col as number) >= 0 && (v.col as number) <= MAX_COL
+    && (v.resizedAt === undefined || (isNum(v.resizedAt) && Number.isSafeInteger(v.resizedAt) && v.resizedAt >= 0))
+    && (v.left === undefined || (isNum(v.left) && v.left >= 0 && v.left <= MAX_COORD))
     && isNum(v.top) && v.top >= 0 && v.top <= MAX_TOP;
+}
+
+/** A resize can pin the item's currently drawn corner, including one loaded from a legacy slot. */
+export function resizeAnchorOf(v: Record<string, unknown>): { anchor?: ZonePlace } {
+  return isItemPlace(v.anchor) && v.anchor.zone !== null ? { anchor: v.anchor } : {};
 }
 
 export function isBoardItem(v: unknown): v is BoardItem {
@@ -159,7 +172,7 @@ export function parseItemOp(v: Record<string, unknown>): ItemOp | null {
     case 'placeItem':
       return isItemId(v.id) && isItemPlace(v.place) ? { type: 'placeItem', id: v.id, place: v.place } : null;
     case 'resizeItem':
-      return isItemId(v.id) && isSize(v.width) && isSize(v.height) ? { type: 'resizeItem', id: v.id, width: v.width, height: v.height } : null;
+      return isItemId(v.id) && isSize(v.width) && isSize(v.height) ? { type: 'resizeItem', id: v.id, width: v.width, height: v.height, ...resizeAnchorOf(v) } : null;
     case 'editItem': {
       if (!isItemId(v.id) || !isRecord(v.patch)) return null;
       const p = v.patch;
@@ -206,11 +219,11 @@ export function applyItemOp(layout: Layout, op: ItemOp): Layout {
       return replaceItem(layout, op.id, (it) => ({
         ...it, place: op.place.zone === null
           ? { zone: null, x: Math.round(op.place.x), y: Math.round(op.place.y) }
-          : { zone: op.place.zone, col: op.place.col, top: Math.round(op.place.top) },
+          : { ...op.place, top: Math.round(op.place.top) },
       }));
     case 'resizeItem':
       if (!isNum(op.width) || !isNum(op.height)) return layout;
-      return replaceItem(layout, op.id, (it) => ({ ...it, width: clampSize(op.width), height: clampSize(op.height) }));
+      return replaceItem(layout, op.id, (it) => ({ ...it, width: clampSize(op.width), height: clampSize(op.height), ...(op.anchor?.zone === it.place.zone && op.anchor && { place: op.anchor }) }));
     case 'editItem':
       return replaceItem(layout, op.id, (it) => {
         const next: BoardItem = { ...it };
@@ -242,7 +255,7 @@ export function releaseItems(layout: Layout, zone: { id: string; x: number | nul
   return {
     ...layout,
     items: items.map((it) => it.place.zone !== zone.id ? it
-      : { ...it, place: { zone: null, x: Math.round(x0 + 16 + it.place.col * COLUMN_STEP), y: Math.round(y0 + 40 + it.place.top) } }),
+      : { ...it, place: { zone: null, x: Math.round(x0 + 16 + (it.place.left ?? it.place.col * COLUMN_STEP)), y: Math.round(y0 + 40 + it.place.top) } }),
   };
 }
 

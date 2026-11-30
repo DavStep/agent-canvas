@@ -14,11 +14,11 @@ import { notesBridge } from '../bridge.ts';
 import { trackDrag } from '../canvas/drag.ts';
 import { moveBoardItem } from '../board/moveBoardItem.ts';
 import type { PanZoom } from '../canvas/usePanZoom.ts';
-import { COLUMN_STEP } from '../canvas/zoneFlow.ts';
+import { zonePlace } from '../../../shared/boardItems.ts';
 import type { SearchHits } from '../components/JumpBox.tsx';
 import { UndoToast } from '../components/UndoToast.tsx';
 import { searchClass } from '../components/Zone.tsx';
-import { toBoard, zoneUnder } from '../board/geometry.ts';
+import { resizeAnchor, toBoard, zoneUnder } from '../board/geometry.ts';
 import { naturalSize } from '../board/imports.ts';
 import { dropFrom, itemLive } from '../board/itemLive.ts';
 import type { ZoneItem } from '../board/ZoneItems.tsx';
@@ -74,7 +74,7 @@ export function useBoardNotes({ layout, send, workspace, view, search }: BoardNo
     const cards = zone?.querySelector<HTMLElement>(':scope > .cards')?.getBoundingClientRect();
     if (zone && cards) {
       const x = (clientX - cards.left) / k - box.width / 2;
-      return { zone: zone.dataset.zoneId!, col: Math.max(0, Math.round(x / COLUMN_STEP)), top: Math.max(0, Math.round((clientY - cards.top) / k - 20)) };
+      return zonePlace(zone.dataset.zoneId!, x, (clientY - cards.top) / k - 20);
     }
     const board = boardEl();
     const p = board ? toBoard(board, clientX, clientY, k) : { x: 0, y: 0 };
@@ -137,6 +137,7 @@ export function useBoardNotes({ layout, send, workspace, view, search }: BoardNo
 
   const startResize = useCallback((note: NoteItem, e: ReactPointerEvent<HTMLElement>, el: HTMLElement) => {
     const k = view.transform.k;
+    const anchor = resizeAnchor(el);
     const start = { width: note.width, height: el.offsetHeight || note.height };
     let next = start;
     let frame = 0;
@@ -144,20 +145,19 @@ export function useBoardNotes({ layout, send, workspace, view, search }: BoardNo
       frame = 0;
       el.style.width = `${next.width}px`;
       el.style.height = `${next.height}px`;
-      if (note.place.zone !== null) itemLive.set({ id: note.id, home: note.place.zone, size: next });
+      if (note.place.zone !== null) itemLive.set({ id: note.id, home: note.place.zone, anchor, size: next });
     };
     const size = (dx: number, dy: number) => ({ width: clamp(start.width + dx / k, NOTE_MIN_W), height: clamp(start.height + dy / k, NOTE_MIN_H) });
-    el.classList.add('is-resizing');
     view.hold();
     trackDrag(e.nativeEvent, e.currentTarget, {
-      onMove: (dx, dy) => { next = size(dx, dy); if (!frame) frame = requestAnimationFrame(paint); },
+      onMove: (dx, dy) => { el.classList.add('is-resizing'); next = size(dx, dy); if (!frame) frame = requestAnimationFrame(paint); },
       onDrop: (dx, dy) => {
         cancelAnimationFrame(frame);
         next = size(dx, dy);
         paint();
         el.classList.remove('is-resizing');
         itemLive.set(null);
-        sendOp({ type: 'resizeNote', id: note.id, ...next });
+        sendOp({ type: 'resizeNote', id: note.id, ...next, anchor, fixedSize: true });
       },
       onCancel: () => {
         cancelAnimationFrame(frame);
@@ -167,7 +167,6 @@ export function useBoardNotes({ layout, send, workspace, view, search }: BoardNo
         el.style.height = `${start.height}px`;
       },
     });
-    window.addEventListener('pointerup', () => el.classList.remove('is-resizing'), { once: true });
   }, [sendOp, view]);
 
   // ---------- duplicating, and deleting with an undo ----------
@@ -176,7 +175,7 @@ export function useBoardNotes({ layout, send, workspace, view, search }: BoardNo
     const p = note.place;
     const place: ItemPlace = p.zone === null
       ? { zone: null, x: p.x + STEP, y: p.y + STEP }
-      : { zone: p.zone, col: p.col, top: p.top + note.height + 12 };
+      : { zone: p.zone, col: p.col, left: p.left, top: p.top + note.height + 12 };
     const copy = duplicateNote(note, place, Date.now());
     sendOp({ type: 'addNote', note: copy });
     requestAnimationFrame(() => workspace.current?.querySelector<HTMLElement>(`[data-note-id="${CSS.escape(copy.id)}"]`)?.focus({ preventScroll: true }));
@@ -243,7 +242,7 @@ export function useBoardNotes({ layout, send, workspace, view, search }: BoardNo
       const p = note.place;
       if (p.zone === null) continue;
       const list = map.get(p.zone) ?? [];
-      list.push({ id: note.id, col: p.col, top: p.top, width: note.width, height: note.height, node: nodeFor(note) });
+      list.push({ id: note.id, ...p, width: note.width, height: note.height, node: nodeFor(note) });
       map.set(p.zone, list);
     }
     return map;

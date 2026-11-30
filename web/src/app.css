@@ -171,7 +171,7 @@
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 6px); } }
 
 /* ---------- workspace canvas ---------- */
-.workspace { anchor-name: --canvas-workspace; grid-column: 1; grid-row: 2; position: relative; overflow: hidden; margin: 0 0 8px 8px; user-select: none; touch-action: none; overscroll-behavior: none;
+.workspace { anchor-name: --canvas-workspace; grid-column: 1; grid-row: 2; position: relative; overflow: clip; margin: 0 0 8px 8px; user-select: none; touch-action: none; overscroll-behavior: none;
   background-color: var(--background); border: 1px solid var(--card-border); border-radius: var(--radius-card); }
 .workspace-grid { position: absolute; inset: 0 -40px -40px 0; pointer-events: none; will-change: transform; transform-origin: 0 0;
   background-image: radial-gradient(circle at 1px 1px, var(--grid-dot) 1px, transparent 1.4px); background-size: 20px 20px; }
@@ -235,6 +235,14 @@
   background: var(--panel); color: var(--foreground); font: 500 12px/16px var(--font-sans); }
 .zone-rename:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .zone .cards { display: flex; gap: var(--column-gap); align-items: flex-start; }
+.zone > .cards { position: relative; }
+.zone > .cards > .col { display: contents; }
+.zone > .cards > :is(.board-item-tile, .board-tile, .board-tile-slot) { left: 0; top: 0; }
+.card-resize { position: absolute; z-index: 2; width: 18px; height: 18px; display: grid; place-items: center;
+  cursor: nwse-resize; touch-action: none; color: var(--muted); border: 0; background: transparent; }
+.card-resize svg { opacity: 0; }
+.zone:is(:hover, :focus-within) .card-resize svg { opacity: 1; }
+.card-resize:focus-visible { outline: 2px solid var(--ring); }
 .zone .col { display: flex; flex-direction: column; gap: 12px; width: 232px; }
 /* The open board preview takes a slot among the cards (canvas/zoneFlow.ts): it sits at the cards
    area's corner (its static place) and its translate puts it in its slot; the columns keep room

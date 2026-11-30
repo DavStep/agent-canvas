@@ -1,52 +1,44 @@
-// The images kept in a zone, for Zone.tsx: the tiles its cards flow around (flowItems.ts), and
-// the layer that draws each image at its slot inside the cards area, with the dashed slot an image
-// in the hand would land in. Drawn as the board preview's tile is: at the cards area's corner (its
-// static place), moved to its slot by translate.
 import type { ReactNode } from 'react';
-import { COLUMN_STEP } from '../canvas/zoneFlow.ts';
-import type { ItemTile, PlacedTile } from './flowItems.ts';
+import type { ItemTile } from './flowItems.ts';
 import { dropFrom, type ItemLive } from './itemLive.ts';
+import type { Box } from './zoneGeometry.ts';
+import { zonePlace } from '../../../shared/boardItems.ts';
+import { COLUMN_STEP } from '../../../shared/cardSlots.ts';
 
-/** An image in a zone: its saved slot and size, and what to draw there. */
-export interface ZoneItem extends ItemTile {
-  node: ReactNode;
-}
+export interface ZoneItem extends ItemTile { node: ReactNode }
 
-/** The id of the room an image in the hand takes in the zone it is over. */
-export const SLOT_ID = '\0slot';
-
-/** The tiles the zone's cards make room for: its images (one in the hand keeps no room in its
-    own zone, and one being resized has its size now), and the slot of an image held over it. */
 export function itemTilesFor(items: readonly ZoneItem[], hand: ItemLive | null, zone: string): ItemTile[] {
   const tiles: ItemTile[] = [];
   for (const it of items) {
     if (hand?.id === it.id && hand.over !== undefined) continue;
-    const size = hand?.id === it.id ? hand.size : undefined;
-    tiles.push({ id: it.id, col: it.col, top: it.top, width: size?.width ?? it.width, height: size?.height ?? it.height, beside: it.beside });
+    const { id, col, left, top, resizedAt, width, height, beside } = it;
+    tiles.push({ id, col, left, top, resizedAt, width, height, beside, ...(hand?.id === id ? { ...hand.anchor, ...hand.size } : undefined) });
   }
   const over = hand?.over;
-  if (over && over.zone === zone) {
-    tiles.push({ id: SLOT_ID, col: Math.max(0, Math.round(over.x / COLUMN_STEP)), top: Math.max(0, over.y), width: over.width, height: over.height });
+  if (over?.zone === zone && hand) {
+    tiles.push({ id: hand.id, ...zonePlace(zone, over.x, over.y), width: over.width, height: over.height });
+    if (hand.home !== zone && hand.attached) tiles.push(...hand.attached);
   }
   return tiles;
 }
 
-export function ZoneItemsLayer({ items, placed, hand }: { items: readonly ZoneItem[]; placed: ReadonlyMap<string, PlacedTile>; hand: ItemLive | null }) {
-  const slot = placed.get(SLOT_ID);
-  const over = hand?.over;
+export function DropSlot({ box, item }: { box: Box; item?: boolean }) {
+  return <i className={`board-tile-slot${item ? ' board-item-slot' : ''}`} aria-hidden="true"
+    data-left={box.left} data-col={Math.min(12, Math.round(box.left / COLUMN_STEP))} data-top={box.top}
+    style={{ translate: `${box.left}px ${box.top}px`, width: box.width, height: box.height }} />;
+}
+
+export function ZoneItemsLayer({ items, placed, hand, zone, refFor }: {
+  items: readonly ZoneItem[]; placed: ReadonlyMap<string, Box>; hand: ItemLive | null; zone: string; refFor(id: string): (el: HTMLElement | null) => void;
+}) {
+  const slot = hand?.over?.zone === zone && placed.get(hand.id);
   return <>
-    {items.map((it) => {
-      // In the hand, it stays drawn where it rested; the hand's offset is on the image itself.
-      const at = hand?.id === it.id && hand.over !== undefined ? hand.rest ?? { col: it.col, top: it.top } : placed.get(it.id);
+    {items.map(it => {
+      const at = hand?.id === it.id && hand.over !== undefined ? hand.rest : placed.get(it.id);
       if (!at) return null;
-      return (
-        <div key={it.id} className={`board-item-tile${dropFrom.has(it.id) ? ' is-dropped' : ''}`} data-col={at.col} data-top={at.top}
-          style={{ translate: `${at.col * COLUMN_STEP}px ${at.top}px` }}>{it.node}</div>
-      );
+      return <div key={it.id} ref={refFor(it.id)} className={`board-item-tile${dropFrom.has(it.id) ? ' is-dropped' : ''}`}
+        data-left={at.left} data-top={at.top} style={{ translate: `${at.left}px ${at.top}px` }}>{it.node}</div>;
     })}
-    {slot && over && (
-      <i className="board-tile-slot board-item-slot" aria-hidden="true" data-col={slot.col} data-top={slot.top}
-        style={{ translate: `${slot.col * COLUMN_STEP}px ${slot.top}px`, width: over.width, height: over.height }} />
-    )}
+    {slot && <DropSlot box={slot} item />}
   </>;
 }

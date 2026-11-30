@@ -177,6 +177,16 @@ describe('CodexEngine', () => {
     expect(fake.requests('thread/resume')).toEqual([]);
   });
 
+  it('shows a capitalized prompt title when Codex has no thread name', async () => {
+    const { engine, fake, open } = setup(f => { f.thread.name = null; f.thread.preview = 'review the API'; });
+    try {
+      expect((await open()).title).toBe('Review the API');
+      engine.close(T);
+      fake.thread.name = 'review the API';
+      expect((await open()).title).toBe('review the API');
+    } finally { await engine.stop(); }
+  });
+
   it('communication rules: developer instructions on thread/start and thread/resume, read fresh, none when off', async () => {
     let rules: string | null = activeRules({ on: true, text: null });
     const { fake, engine } = setup(() => {}, 60_000, undefined, undefined, () => rules);

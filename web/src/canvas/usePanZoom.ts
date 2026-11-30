@@ -272,6 +272,10 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
     const onWheel = (e: WheelEvent) => {
       if (e.target instanceof Element && e.target.closest('.linked-view')) return;
       if (!e.ctrlKey && !e.metaKey && e.target instanceof Element && e.target.closest('.preview-window .pv-panel')) return;
+      if (!e.ctrlKey && !e.metaKey && e.target instanceof Element) {
+        const content = e.target.closest<HTMLElement>('.board-note[data-fixed-size] .bn-content, .zone .card[data-fixed-size]');
+        if (content && content.scrollHeight > content.clientHeight) return;
+      }
       e.preventDefault();
       const scale = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE_PX : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? el.clientHeight : 1;
       const w = { dx: e.deltaX * scale, dy: e.deltaY * scale, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey };

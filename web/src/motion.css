@@ -91,7 +91,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 }
 
 /* A zone under a dragged card, and a zone in the hand, are a touch larger than life. */
-.zone.is-drop { scale: 1.012; }
+
 .zone.is-moving { scale: 1.008; }
 
 /* Selection takes over the state border; the label still carries the session state. */
@@ -163,7 +163,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
       box-shadow var(--t-base) var(--ease-out), border-color var(--t-base) var(--ease-out), background-color var(--t-base) var(--ease-out), opacity var(--t-base) var(--ease-out); }
   .card:active:not(.is-dragging) { scale: 0.985; }
   /* In the hand: lifted, tilted, and following the pointer with no lag (translate is not eased). */
-  .card.is-dragging { scale: 1.04; rotate: 1.4deg; transform: none;
+  .card.is-dragging, .card.is-lifted { scale: none; rotate: none; transform: none;
     box-shadow: inset 0 1px 0 oklch(1 0 0 / 8%), 0 34px 70px -22px oklch(0 0 0 / 90%);
     transition: scale 200ms var(--ease-spring), rotate 200ms var(--ease-spring), box-shadow 200ms var(--ease-out); }
   /* A card that only moved (a new column, another zone) is drawn in a new element, but it has been
@@ -320,7 +320,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   /* A board tile dropped in another zone is drawn there in a new element; it glides (FLIP in
      PreviewWorkspace.tsx) rather than arriving again. */
   .preview-window:is(.pv-board, .pv-canvas)[data-moved]:not(.is-closing) { animation-name: none; }
-  .zone .board-tile-slot { transition: translate var(--t-fast) var(--ease-snap); animation: fade-in var(--t-fast) var(--ease-out); }
+  .zone .board-tile-slot { animation: fade-in var(--t-fast) var(--ease-out); }
 
   /* ---------- the board: images (web/src/board) ---------- */
   /* A new image lands as a card does; one only changing place (into a zone, out of one) is drawn

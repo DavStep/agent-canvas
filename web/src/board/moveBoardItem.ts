@@ -1,8 +1,8 @@
-import type { ItemPlace } from '../../../shared/boardItems.ts';
+import { zonePlace, type ItemPlace } from '../../../shared/boardItems.ts';
 import { holdItem } from '../canvas/dragItem.ts';
 import { readSnap, snapToGrid } from '../canvas/snap.ts';
 import type { PanZoom } from '../canvas/usePanZoom.ts';
-import { zoneUnder } from './geometry.ts';
+import { dragZoneAt } from './geometry.ts';
 import { dropFrom, itemLive } from './itemLive.ts';
 
 interface MoveOptions {
@@ -18,8 +18,9 @@ interface MoveOptions {
 export function moveBoardItem(down: PointerEvent, capture: Element, el: HTMLElement, ws: HTMLElement, view: PanZoom, o: MoveOptions): void {
   const board = ws.querySelector<HTMLElement>('.board');
   if (!board) return;
+  const targetAt = dragZoneAt(board, view.transform.k);
   const tile = el.closest<HTMLElement>('.board-item-tile');
-  const rest = tile ? { col: Number(tile.dataset.col), top: Number(tile.dataset.top) } : undefined;
+  const rest = tile ? { left: Number(tile.dataset.left), top: Number(tile.dataset.top) } : undefined;
   let zone = o.home;
   let ghost: HTMLElement | undefined;
   let composer: HTMLElement | null = null;
@@ -39,7 +40,7 @@ export function moveBoardItem(down: PointerEvent, capture: Element, el: HTMLElem
       const { clientX: x, clientY: y } = event;
       const bounds = ws.getBoundingClientRect();
       inside = x >= bounds.left && x < bounds.right && y >= bounds.top && y < bounds.bottom;
-      const zoneEl = inside ? zoneUnder(ws, x, y, zone) : null;
+      const zoneEl = inside ? targetAt(x, y, zoom) : null;
       zone = zoneEl?.dataset.zoneId ?? null;
       const cards = zoneEl?.querySelector(':scope > .cards')?.getBoundingClientRect();
       const next = !inside && o.onComposer ? document.elementFromPoint(x, y)?.closest<HTMLElement>('.composer') ?? null : null;
@@ -66,7 +67,7 @@ export function moveBoardItem(down: PointerEvent, capture: Element, el: HTMLElem
       } else if (itemLive.get()?.id === o.id) itemLive.set(null);
     },
     onDrop: ({ at }) => {
-      const slot = zone && ws.querySelector<HTMLElement>(`.zone[data-zone-id="${CSS.escape(zone)}"] > .cards > .board-item-slot`);
+      const over = itemLive.get()?.over;
       const from = el.getBoundingClientRect();
       end();
       if (!inside) {
@@ -75,7 +76,7 @@ export function moveBoardItem(down: PointerEvent, capture: Element, el: HTMLElem
         return;
       }
       const round = readSnap() ? snapToGrid : Math.round;
-      const place = zone && slot ? { zone, col: Number(slot.dataset.col), top: Number(slot.dataset.top) }
+      const place = over ? zonePlace(over.zone, over.x, over.y)
         : { zone: null, x: round(at.x), y: round(at.y) };
       dropFrom.set(o.id, from);
       o.onPlace(place);

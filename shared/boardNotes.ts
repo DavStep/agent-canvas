@@ -7,7 +7,7 @@
 // A note's pictures are always copies in the app's data folder, never files on disk the board
 // watches: a note keeps what was put in it even when the original is moved or deleted.
 // Pure, and safe for the sandboxed preload: no `node:` imports.
-import { isImageSource, isItemPlace, type ImageSource, type ItemPlace } from './boardItems.ts';
+import { isImageSource, isItemPlace, resizeAnchorOf, type ZonePlace, type ImageSource, type ItemPlace } from './boardItems.ts';
 import { COLUMN_STEP } from './cardSlots.ts';
 import type { Layout } from './types.ts';
 
@@ -48,6 +48,8 @@ export interface NoteItem {
   /** Its frame on the board, canvas px. */
   width: number;
   height: number;
+  /** Keep the owner’s chosen size when the contents need scrolling. */
+  fixedSize?: boolean;
   title: string;
   /** Paragraphs with a little Markdown (web/src/notes/NoteBody.tsx). */
   text: string;
@@ -68,7 +70,7 @@ export interface NotePatch {
 export type NoteOp =
   | { type: 'addNote'; note: NoteItem }
   | { type: 'moveNote'; id: string; place: ItemPlace }
-  | { type: 'resizeNote'; id: string; width: number; height: number }
+  | { type: 'resizeNote'; id: string; width: number; height: number; fixedSize?: boolean; anchor?: ZonePlace }
   | { type: 'resizeNoteImage'; id: string; imageId: string; width: number; editedAt: number }
   | { type: 'editNote'; id: string; patch: NotePatch }
   | { type: 'removeNote'; id: string };
@@ -114,6 +116,7 @@ export function cleanNoteImages(v: unknown): NoteImage[] {
 
 export function isNoteItem(v: unknown): v is NoteItem {
   return isRecord(v) && isNoteId(v.id) && isItemPlace(v.place) && isW(v.width) && isH(v.height)
+    && (v.fixedSize === undefined || typeof v.fixedSize === 'boolean')
     && isNoteTitle(v.title) && isNoteText(v.text) && isHue(v.hueIndex)
     && (v.images === undefined || (Array.isArray(v.images) && v.images.length <= MAX_NOTE_IMAGES && v.images.every(isNoteImage)))
     && (v.editedAt === undefined || isNum(v.editedAt));
@@ -203,7 +206,7 @@ export function parseNoteOp(v: Record<string, unknown>): NoteOp | null {
       return isNoteId(v.id) && isItemPlace(v.place) ? { type: 'moveNote', id: v.id, place: v.place } : null;
     case 'resizeNote':
       return isNoteId(v.id) && isNum(v.width) && isNum(v.height)
-        ? { type: 'resizeNote', id: v.id, width: clampW(v.width), height: clampH(v.height) } : null;
+        ? { type: 'resizeNote', id: v.id, width: clampW(v.width), height: clampH(v.height), ...resizeAnchorOf(v), ...(v.fixedSize === true && { fixedSize: true }) } : null;
     case 'resizeNoteImage':
       return isNoteId(v.id) && typeof v.imageId === 'string' && NOTE_IMAGE_ID.test(v.imageId) && isImageWidth(v.width) && isNum(v.editedAt)
         ? { type: 'resizeNoteImage', id: v.id, imageId: v.imageId, width: v.width, editedAt: v.editedAt } : null;
@@ -265,11 +268,11 @@ export function applyNoteOp(layout: Layout, op: NoteOp): Layout {
         ...n,
         place: op.place.zone === null
           ? { zone: null, x: Math.round(op.place.x), y: Math.round(op.place.y) }
-          : { zone: op.place.zone, col: op.place.col, top: Math.round(op.place.top) },
+          : { ...op.place, top: Math.round(op.place.top) },
       }));
     case 'resizeNote':
       if (!isNum(op.width) || !isNum(op.height)) return layout;
-      return replaceNote(layout, op.id, (n) => ({ ...n, width: clampW(op.width), height: clampH(op.height) }));
+      return replaceNote(layout, op.id, (n) => ({ ...n, width: clampW(op.width), height: clampH(op.height), ...(op.anchor && op.anchor.zone === n.place.zone && { place: op.anchor }), ...(op.fixedSize === true && { fixedSize: true }) }));
     case 'resizeNoteImage':
       if (!isImageWidth(op.width) || !isNum(op.editedAt)) return layout;
       return replaceNote(layout, op.id, (n) => {
@@ -307,7 +310,7 @@ export function releaseNotes(layout: Layout, zone: { id: string; x: number | nul
   return {
     ...layout,
     notes: notes.map((n) => (n.place.zone !== zone.id ? n
-      : { ...n, place: { zone: null, x: Math.round(x0 + 16 + n.place.col * COLUMN_STEP), y: Math.round(y0 + 40 + n.place.top) } })),
+      : { ...n, place: { zone: null, x: Math.round(x0 + 16 + (n.place.left ?? n.place.col * COLUMN_STEP)), y: Math.round(y0 + 40 + n.place.top) } })),
   };
 }
 

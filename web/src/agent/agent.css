@@ -44,10 +44,10 @@
 @media (forced-colors: none) {
   .agent-btn::before {
     content: ""; position: absolute; left: 50%; top: 50%; pointer-events: none;
-    width: 212px; height: 154px; transform: translate(-50%, -50%) rotate(-25deg);
+    width: 182px; height: 126px; transform: translate(-50%, -50%) rotate(-25deg);
     mask-image: radial-gradient(ellipse closest-side, black 44%, rgb(0 0 0 / 86%) 61%, transparent 100%);
-    opacity: 0.85;
-    backdrop-filter: blur(11px) brightness(0.5);
+    opacity: 0.72;
+    backdrop-filter: blur(8px) brightness(0.5);
   }
 }
 @media (forced-colors: none) and (prefers-reduced-transparency: reduce) {
@@ -58,12 +58,17 @@
 .agent-btn:hover .agent-orb:is(.is-working, .is-needs, .is-look, .is-done, .is-interrupted) { --orb-glow: 1.4; }
 .agent-orb.is-socket, .agent-btn:hover .agent-orb.is-socket { --orb-glow: 0; }
 .agent-btn:active { transform: scale(0.96); }
-/* The "!" of needs you and interrupted, on the globe's shoulder (45° up its rim, in the 72px hit
-   area): the two states that ask the owner to act, and the two the glow alone tells apart least. */
+/* The state icon sits on the globe's shoulder inside the 72px hit area. */
 .agent-badge { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
   border: 2px solid var(--background); background: var(--orb-warning); color: var(--background); }
-.agent-btn.is-interrupted .agent-badge { background: var(--interrupt-ink); }
-.agent-badge svg { display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.agent-btn:where(.is-working) .agent-badge { background: var(--orb-accent); }
+.agent-btn:where(.is-look) .agent-badge { background: var(--status-look); }
+.agent-btn:where(.is-done) .agent-badge { background: var(--live); }
+.agent-btn:where(.is-interrupted) .agent-badge { background: var(--interrupt-ink); }
+.agent-badge .card-icon { display: block; width: 12px; height: 12px; stroke-width: 1.8; }
+@media (forced-colors: active) {
+  .agent-btn .agent-badge { background: Canvas; border-color: CanvasText; color: CanvasText; }
+}
 
 /* ---------- the orb in flight (morph.ts) ---------- */
 /* The temporary layer carries the globe above the chat as it unfolds. */

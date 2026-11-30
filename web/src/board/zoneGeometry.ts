@@ -1,0 +1,99 @@
+// The same board-pixel rectangles drive drawing, drop feedback and the zone's outer bounds.
+import { COLUMN_GAP, COLUMN_STEP, COLUMN_W, type CardFrame } from '../../../shared/cardSlots.ts';
+import { CARD_GAP, stackCards, type StackItem } from '../canvas/stackCards.ts';
+import { flowZone, type ItemTile } from './flowItems.ts';
+import type { TileBox } from '../canvas/zoneFlow.ts';
+
+export interface Box { left: number; top: number; width: number; height: number }
+export const PREVIEW_ID = '\0preview';
+
+export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles: ItemTile[],
+  frames: Record<string, CardFrame> = {}, available = Infinity) {
+  const columns = stackCards(cards);
+  const cardById = new Map(cards.map(card => [card.id, card]));
+  const notes = new Map<string, ItemTile[]>();
+  const fixed: { id: string; box: Box; resizedAt: number }[] = [];
+  const boxes = new Map<string, Box>();
+  const unanchored: ItemTile[] = [];
+  const anchors = new Set([...cardById.keys(), ...tiles.filter(t => !t.beside).map(t => t.id)]);
+  for (const tile of tiles) {
+    if (tile.beside && anchors.has(tile.beside)) {
+      const group = notes.get(tile.beside) ?? [];
+      group.push(tile);
+      notes.set(tile.beside, group);
+    } else unanchored.push(tile);
+  }
+  // Resolve the original compacted slots for layouts written before pixel placement.
+  const legacy = unanchored.filter(tile => tile.left === undefined);
+  const oldPreview = preview && preview.left === undefined ? preview : null;
+  const old = legacy.length || oldPreview ? flowZone(cards, oldPreview, legacy,
+    Math.max(1, Math.floor((available + COLUMN_GAP) / COLUMN_STEP))) : null;
+  for (const tile of preview ? [...unanchored, { ...preview, id: PREVIEW_ID }] : unanchored) {
+    const saved = tile.id === PREVIEW_ID ? old?.tile : old?.items.get(tile.id);
+    fixed.push({ id: tile.id, resizedAt: tile.resizedAt ?? 0, box: { left: tile.left ?? (saved?.col ?? tile.col) * COLUMN_STEP,
+      top: tile.left === undefined ? saved?.top ?? tile.top : tile.top, width: tile.width, height: tile.height } });
+  }
+  for (const card of cards) {
+    const frame = Object.hasOwn(frames, card.id) ? frames[card.id] : undefined;
+    if (frame) fixed.push({ id: card.id, resizedAt: frame.resizedAt ?? 0, box: { ...frame, height: frame.height || card.cardH } });
+  }
+  let width = 0;
+  let height = 0;
+  function put(id: string, box: Box) {
+    boxes.set(id, box);
+    width = Math.max(width, box.left + box.width);
+    height = Math.max(height, box.top + box.height);
+  }
+  function place(id: string, requested: Box) {
+    // A resize grows from its top-left corner. Folding a narrowed zone can wrap
+    // an anchor that no longer fits, but the width of the object never moves its anchor.
+    const left = requested.left >= available ? 0 : requested.left;
+    const body = { ...requested, left, top: 0 };
+    const group = [{ id, box: body }];
+    const side = left + body.width + COLUMN_GAP;
+    const attached = notes.get(id) ?? [];
+    const beside = attached.every(tile => side + tile.width <= available);
+    let offset = beside ? 0 : body.height + CARD_GAP;
+    for (const tile of attached) {
+      group.push({ id: tile.id, box: { left: beside ? side : left, top: offset, width: tile.width, height: tile.height } });
+      offset += tile.height + CARD_GAP;
+    }
+    // Each horizontal intersection forbids a vertical interval for the whole group.
+    // Merge those in order so skipping one obstacle cannot land in an earlier one.
+    const intervals: [number, number][] = [];
+    for (const { box } of group) {
+      for (const o of boxes.values()) {
+        if (box.left >= o.left + o.width || o.left >= box.left + box.width) continue;
+        intervals.push([o.top - box.top - box.height - CARD_GAP, o.top + o.height + CARD_GAP - box.top]);
+      }
+    }
+    let top = requested.top;
+    for (const [start, end] of intervals.sort((a, b) => a[0] - b[0])) {
+      if (top <= start) break;
+      top = Math.max(top, end);
+    }
+    if (top - requested.top > CARD_GAP && group.length === 1) {
+      // Skimming a neighbour's edge should take a few pixels sideways, not jump an entire row.
+      const nearby = [...boxes.values()].filter(o => requested.top < o.top + o.height && requested.top + body.height > o.top);
+      const edges = nearby.flatMap(o => [o.left - body.width, o.left + o.width])
+        .filter(x => x >= 0 && Math.abs(x - left) <= CARD_GAP && x + body.width <= Math.max(available, left + body.width))
+        .sort((a, b) => Math.abs(left - a) - Math.abs(left - b));
+      const beside = edges.find(x => nearby.every(o => x + body.width <= o.left || x >= o.left + o.width));
+      if (beside !== undefined) { body.left = beside; top = requested.top; }
+    }
+    for (const entry of group) put(entry.id, { ...entry.box, top: top + entry.box.top });
+  }
+  fixed.sort((a, b) => b.resizedAt - a.resizedAt || a.box.top - b.box.top || a.box.left - b.box.left || a.id.localeCompare(b.id));
+  for (const entry of fixed) place(entry.id, entry.box);
+  columns.forEach((column, col) => {
+    let top = 0;
+    for (const id of column) {
+      if (boxes.has(id)) continue;
+      const box = { left: col * COLUMN_STEP, top, width: COLUMN_W, height: cardById.get(id)!.cardH };
+      if (fixed.length || notes.size) place(id, box);
+      else put(id, box);
+      top = boxes.get(id)!.top + box.height + CARD_GAP;
+    }
+  });
+  return { columns, boxes, width, height };
+}

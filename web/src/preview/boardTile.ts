@@ -1,5 +1,6 @@
 // The board preview while it is in the hand: where it is over, and its size while resized. Kept
 // outside React state so the pointer moving re-renders only the zones involved, not the app.
+import type { ZonePlace } from '../../../shared/boardItems.ts';
 import { useSyncExternalStore } from 'react';
 
 export interface TileLive {
@@ -9,6 +10,7 @@ export interface TileLive {
       or null over no zone. Absent while not moved. */
   over?: { zone: string; x: number; y: number; width: number; height: number } | null;
   /** While resized: its size now. */
+  anchor?: ZonePlace;
   size?: { width: number; height: number };
 }
 

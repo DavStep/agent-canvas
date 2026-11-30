@@ -6,7 +6,7 @@ import {
 
 describe('orbState', () => {
   it('is purple "To look at" when the agent\'s finished turn made something to see', () => {
-    expect(orbState(session({ id: 'a', state: 'needs_you', need: 'reply', lastAnswer: 'Here it is.', look: [{ kind: 'image' }] })).kind).toBe('look');
+    expect(orbState(session({ id: 'a', state: 'needs_you', need: 'reply', lastAnswer: 'Here it is.', look: [{ kind: 'image' }] }))).toMatchObject({ kind: 'look', badge: 'look' });
   });
 
   it('is quiet before the first message and while the agent rests', () => {
@@ -16,25 +16,30 @@ describe('orbState', () => {
     expect(orbState(session({ id: 'a', state: 'unknown' })).kind).toBe('idle');
   });
 
-  it('turns amber for a finished reply only when it really needs the owner (shared/attention.ts)', () => {
-    expect(orbState(session({ id: 'a', state: 'needs_you', need: 'reply', lastPrompt: 'Tidy the zones', lastAnswer: 'Tidied the four zones.' })).kind).toBe('done');
-    expect(orbState(session({ id: 'a', state: 'needs_you', need: 'reply', lastPrompt: 'Tidy the zones', lastAnswer: 'Tidied. Should I also remove the empty ones?' })).kind).toBe('needs');
-    expect(orbState(session({ id: 'a', state: 'needs_you', need: 'reply', lastPrompt: 'Which sessions failed today?', lastAnswer: 'Two: the deploy and the backup.' })).kind).toBe('needs');
+  it('distinguishes a question, an answer, and a completed task using the shared reply rules', () => {
+    const completed = { id: 'a', state: 'needs_you', need: 'reply' } as const;
+    expect(orbState(session({ ...completed, lastPrompt: 'Tidy the zones', lastAnswer: 'Tidied the four zones.' })))
+      .toMatchObject({ kind: 'done', badge: 'done', label: 'Done' });
+    expect(orbState(session({ ...completed, lastPrompt: 'Tidy the zones', lastAnswer: 'Tidied. Should I also remove the empty ones?' })))
+      .toMatchObject({ kind: 'needs', badge: 'question', label: 'Question' });
+    expect(orbState(session({ ...completed, lastPrompt: 'Which sessions failed today?', lastAnswer: 'Two of them.' })))
+      .toMatchObject({ kind: 'needs', badge: 'answered', label: 'Answered' });
   });
 
   it('says working, and names the state for a screen reader', () => {
-    expect(orbState(session({ id: 'a', state: 'working' }))).toEqual({ kind: 'working', label: 'Working', name: 'Canvas agent, working' });
+    expect(orbState(session({ id: 'a', state: 'working' }))).toEqual({ kind: 'working', badge: 'working', label: 'Working', name: 'Canvas agent, working' });
   });
 
-  it('is amber only when stopped on the owner; a finished answer is "Replied"', () => {
-    for (const need of ['permission', 'question', 'terminal'] as const) {
-      expect(orbState(session({ id: 'a', state: 'needs_you', need }))).toEqual({ kind: 'needs', label: 'Needs you', name: 'Canvas agent, needs you' });
-    }
-    expect(orbState(session({ id: 'a', state: 'needs_you', need: 'reply' }))).toEqual({ kind: 'done', label: 'Replied', name: 'Canvas agent, replied' });
+  it('distinguishes approval requests, structured questions, and terminal prompts', () => {
+    const blocked = { id: 'a', state: 'needs_you' } as const;
+    expect(orbState(session({ ...blocked, need: 'permission' }))).toMatchObject({ kind: 'needs', badge: 'needs' });
+    expect(orbState(session({ ...blocked, need: 'question' }))).toMatchObject({ kind: 'needs', badge: 'question' });
+    expect(orbState(session({ ...blocked, need: 'terminal' }))).toMatchObject({ kind: 'needs', badge: 'terminal' });
   });
 
   it('says interrupted, apart from needs you, when the turn was cut off', () => {
-    expect(orbState(session({ id: 'a', state: 'needs_you', need: 'interrupted' }))).toEqual({ kind: 'interrupted', label: 'Interrupted', name: 'Canvas agent, interrupted' });
+    expect(orbState(session({ id: 'a', state: 'needs_you', need: 'interrupted' })))
+      .toEqual({ kind: 'interrupted', badge: 'interrupted', label: 'Interrupted', name: 'Canvas agent, interrupted' });
   });
 
   it('shows nothing live while the reader is unreachable', () => {

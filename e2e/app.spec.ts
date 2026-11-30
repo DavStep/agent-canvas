@@ -3356,6 +3356,29 @@ test('board preview: dragged and resized inside its zone, the page stays live an
     await settled(page);
     await page.screenshot({ path: 'e2e/shots/board-preview-placed.png', scale: 'css' });
 
+    // A note and a running native preview share a row at their actual widths.
+    const stored = await tile.evaluate(el => {
+      const wrapper = el.closest<HTMLElement>('.board-tile')!;
+      return { left: Number(wrapper.dataset.left), top: Number(wrapper.dataset.top) };
+    });
+    await page.evaluate(async ({ id, stored, width }) => {
+      await window.canvas!.layoutOp({ type: 'addNote', note: { id: 'note:8acdea91', title: 'Playtest notes',
+        text: 'Score survives moving and resizing the game.', width: 248, height: 152, hueIndex: 6,
+        place: { zone: id, col: 2, left: stored.left + width + 8, top: stored.top } } });
+    }, { id: zoneId, stored, width: saved.width });
+    const adjacent = page.locator('[data-note-id="note:8acdea91"]');
+    const edges = async () => {
+      const n = (await adjacent.boundingBox())!, p = (await tile.boundingBox())!;
+      return { gap: (n.x - p.x - p.width) / k, dy: (n.y - p.y) / k };
+    };
+    await expect.poll(async () => Math.abs((await edges()).gap - 8)).toBeLessThan(1);
+    expect(Math.abs((await edges()).dy)).toBeLessThan(1);
+    await tile.getByRole('button', { name: 'Resize preview' }).press('ArrowRight');
+    await expect.poll(async () => (await pins())[0]!.width).toBe(saved.width + 16);
+    expect(await guest('score')).toBe(7);
+    await tile.getByRole('button', { name: 'Resize preview' }).press('ArrowLeft');
+    await expect.poll(async () => Math.abs((await edges()).gap - 8)).toBeLessThan(1);
+    if (process.env.BOARD_GEOMETRY_SHOTS) await page.screenshot({ path: path.join(process.env.BOARD_GEOMETRY_SHOTS, 'preview-and-note.png') });
     // Slot and size come back with the board.
     await page.reload();
     await expect(page.locator(`.zone[data-zone-id="${zoneId}"] .board-tile .pv-board`)).toBeVisible();
@@ -3370,7 +3393,7 @@ test('board preview: dragged and resized inside its zone, the page stays live an
     // Fit includes thread notes and the resized preview. Wait for a reachable drop point
     // while the camera travels and the zones settle after reload.
     if (await sidebar.getAttribute('aria-expanded') === 'true') await sidebar.click();
-    // Reserve this zone's height so lifting the preview leaves the destination under the pointer.
+    // Keyboard resizing an offscreen zone must leave the shell's viewport in place.
     await page.getByRole('button', { name: `Resize ${zoneName} zone` }).press('ArrowDown');
     await page.getByRole('button', { name: 'Fit', exact: true }).click();
     const targetSpot = () => page.evaluate((home) => {
@@ -3395,9 +3418,10 @@ test('board preview: dragged and resized inside its zone, the page stays live an
     await page.mouse.down();
     await page.mouse.move(spot!.x, spot!.y, { steps: 10 });
     await expect(other.locator('.board-tile-slot')).toBeVisible();
-    // Making room for the preview can push the destination down past another zone.
+    // The destination keeps its original position while the preview makes room.
     const destination = (await other.boundingBox())!;
-    await page.mouse.move(destination.x + destination.width / 3, destination.y + Math.min(40, destination.height / 3));
+    expect(spot!.x).toBeGreaterThanOrEqual(destination.x);
+    expect(spot!.y).toBeGreaterThanOrEqual(destination.y);
     await page.mouse.up();
     await expect(other.locator('.board-tile .pv-board')).toBeVisible();
     await expect.poll(async () => (await pins())[0]!.zone).toBe(spot!.id);
@@ -3791,6 +3815,9 @@ test('board images: dropped on a zone from outside, dragged in from the explorer
     });
     expect(overlaps).toBe(false);
 
+    // The explorer and the Sessions drawer share the left edge.
+    const sidebar = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
+    if (await sidebar.getAttribute('aria-expanded') === 'true') await sidebar.click();
     // 2. An image file dragged from the project explorer onto empty canvas: free, shown by its path.
     await zone.locator('.zone-label').hover();
     await zone.getByRole('button', { name: 'Files in sailcloth-io' }).click();

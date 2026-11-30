@@ -1,5 +1,6 @@
 // Where things are on the board, read from the DOM: the zone under a screen point, a screen point
 // in board coordinates, and the board rectangles of images (for Fit and for search's jump).
+import { zonePlace } from '../../../shared/boardItems.ts';
 import type { DOMRectLike } from '../canvas/usePanZoom.ts';
 
 /** The zone under a screen point; `keep` stays chosen while the point is still on it, so a zone
@@ -32,3 +33,33 @@ export function itemRect(board: HTMLElement, id: string, k: number): DOMRectLike
 /** The rectangles of the images free on the board (those in zones are inside their zone's). */
 export const freeItemRects = (board: HTMLElement, k: number): DOMRectLike[] =>
   [...board.querySelectorAll<HTMLElement>('.board-item-free > [data-item-id]')].map((el) => rectOf(board, el, k));
+
+/** Layout coordinates ignore any in-flight card glide. Folded cards can have extra ancestors. */
+export function zoneOffset(el: HTMLElement): { x: number; y: number } {
+  let x = 0;
+  let y = 0;
+  for (let node: HTMLElement | null = el; node && !node.classList.contains('zone'); node = node.offsetParent as HTMLElement | null) {
+    x += node.offsetLeft;
+    y += node.offsetTop;
+  }
+  return { x, y };
+}
+
+/** While a tile makes room, its growing zone must not swallow the next zone or follow the
+    pointer onto empty canvas. Snapshot the clickable rims once, in board coordinates, so
+    panning and zooming can continue under a stationary hand. */
+export function dragZoneAt(board: HTMLElement, zoom: number) {
+  const zones = [...board.querySelectorAll<HTMLElement>('.zone[data-zone-id]')].reverse()
+    .map(el => ({ el, rect: rectOf(board, el, zoom) }));
+  return (x: number, y: number, k: number) => {
+    const p = toBoard(board, x, y, k);
+    return zones.find(({ rect: r }) => p.x >= r.x && p.x < r.x + r.width &&
+      p.y >= r.y && p.y < r.y + r.height)?.el ?? null;
+  };
+}
+
+export function resizeAnchor(el: HTMLElement) {
+  const tile = el.closest<HTMLElement>('.board-item-tile, .board-tile');
+  const zone = tile?.closest<HTMLElement>('.zone')?.dataset.zoneId;
+  return tile && zone ? { ...zonePlace(zone, Number(tile.dataset.left), Number(tile.dataset.top)), resizedAt: Date.now() } : undefined;
+}

@@ -50,6 +50,7 @@ import os from 'node:os';
 import { levelForMode, levelOfMode, modeFor, type SafetyLevel } from '../../../shared/safety.ts';
 import { CODEX_STRICT_PROFILE, CODEX_STRICT_READ_PROFILE, codexStrictStart } from '../../safety/providers.ts';
 import { CodexMissingError, CodexServer, CodexStartError, defaultSpawn, type SpawnLike } from './server.ts';
+import { titleFromPreview } from './title.ts';
 
 export { MISSING_BANNER, NO_ANSWER_BANNER, NOT_STARTED_BANNER, READ_ONLY_BANNER } from '../../../shared/banners.ts';
 export const QUITTING = 'Agent canvas is quitting';
@@ -905,7 +906,7 @@ export class CodexEngine implements Engine {
       older: [], cursor: null, more: rpc !== null, reads: 'turns', lastUpdatedAt: null, lastStatus: null,
       modeChanged: false, modePicked: false, strictReady: false, modelChosen: false, poll: null, seen: new Map(),
       state: {
-        sessionId: thread.id, provider: 'codex', owner: s.owner, title: thread.name || thread.preview || '', cwd: s.cwd,
+        sessionId: thread.id, provider: 'codex', owner: s.owner, title: thread.name || titleFromPreview(thread.preview ?? ''), cwd: s.cwd,
         items: [], hasOlder: false, turn: 'idle', model: s.model, models: s.models, mode: s.mode, modes: MODES,
         ...(s.safety !== undefined ? { safety: s.safety, ownMode: this.own } : {}),
         banner: this.banner,

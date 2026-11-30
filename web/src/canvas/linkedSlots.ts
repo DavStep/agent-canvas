@@ -71,5 +71,5 @@ export function groupLinkedSlots(slots: ZoneSlots, links: readonly Dependency[],
     stages.forEach((stage, i) => (columns[left + i] ??= []).splice(row, 0, ...stage));
   }
   while (columns.length && !columns.at(-1)!.length) columns.pop();
-  return { columns, earlier: slots.earlier };
+  return { ...slots, columns };
 }

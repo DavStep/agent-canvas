@@ -37,6 +37,7 @@ export function holdItem(down: PointerEvent, capture: Element, el: HTMLElement, 
   const { board, view } = options;
   const rect = el.getBoundingClientRect();
   const grip = localPoint({ x: down.clientX, y: down.clientY }, rect, rect.width / el.offsetWidth || view.transform.k);
+  const home = el.closest<HTMLElement>('.zone')?.querySelector<HTMLElement>(':scope > .cards');
   let last = down;
   let previousFrame = down.timeStamp;
   let frame = 0;
@@ -74,6 +75,9 @@ export function holdItem(down: PointerEvent, capture: Element, el: HTMLElement, 
   function finish() {
     cancelAnimationFrame(frame);
     unwatch?.();
+    board.dispatchEvent(new Event('board-item-release'));
+    home?.style.removeProperty('--held-width');
+    home?.style.removeProperty('--held-height');
     el.classList.remove('is-lifted');
   }
   trackDrag(down, capture, {
@@ -85,6 +89,11 @@ export function holdItem(down: PointerEvent, capture: Element, el: HTMLElement, 
         el.style.translate = '';
         el.classList.add('is-lifted');
         view.hold();
+        board.dispatchEvent(new Event('board-item-lift'));
+        if (home) {
+          home.style.setProperty('--held-width', `${home.offsetWidth}px`);
+          home.style.setProperty('--held-height', `${home.offsetHeight}px`);
+        }
         options.onLift?.();
         unwatch = view.watch(schedule);
       }

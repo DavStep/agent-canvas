@@ -147,6 +147,7 @@ function Subagents({ subs, provider }: { subs: SubagentView[]; provider: Session
 export interface CardProps {
   session: SessionView;
   orchestrator?: boolean;
+  style?: CSSProperties;
   dependencyReady?: boolean;
   canvasId?: string;
   selected: boolean;
@@ -166,7 +167,7 @@ export interface CardProps {
 }
 
 export function Card({
-  session: s, orchestrator = false, dependencyReady = false, canvasId, selected, now, onSelect, onPointerDown, dragging, index = 0, searchClass = '', wait = null, ref,
+  session: s, style, orchestrator = false, dependencyReady = false, canvasId, selected, now, onSelect, onPointerDown, dragging, index = 0, searchClass = '', wait = null, ref,
 }: CardProps) {
   const title = orchestrator ? 'Project orchestrator' : titleOf(s);
   const since = ago(s.stateSince, now);
@@ -188,8 +189,9 @@ export function Card({
     <article
       ref={ref}
       className={`card ${stateClass(s, now)}${orchestrator ? ' project-chat-card' : ''}${selected ? ' is-selected' : ''}${dragging ? ' is-dragging' : ''}${wait ? `${wait.kind === 'message' ? ' has-queued' : ' is-waiting'}${wait.blocked ? ' is-blocked' : ''}` : ''}${searchClass}`}
-      style={{ '--i': index } as CSSProperties}
+      style={{ ...style, '--i': index } as CSSProperties}
       data-card-id={canvasId ?? s.id}
+      data-fixed-size={style?.height ? true : undefined}
       tabIndex={0}
       aria-current={selected ? 'true' : undefined}
       onClick={(e) => openChat(e.currentTarget, e.detail === 0)}

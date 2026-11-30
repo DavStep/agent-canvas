@@ -12,7 +12,7 @@ const MAX_COLUMNS = 5;
 
 /** The tile's place in its zone: its first column and its top. */
 export interface TileSlot { col: number; top: number }
-export interface TileBox extends TileSlot { width: number; height: number }
+export interface TileBox extends TileSlot { left?: number; resizedAt?: number; width: number; height: number }
 
 /** One thing in a column: a card, or the room the tile takes there. */
 export type FlowEntry = { id: string } | { gap: number };

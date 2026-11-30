@@ -12,7 +12,11 @@ export const COLUMN_W = 232;
 export const COLUMN_GAP = 24;
 export const COLUMN_STEP = COLUMN_W + COLUMN_GAP;
 
+export interface CardFrame { resizedAt?: number; left: number; top: number; width: number; height: number }
+
 export interface ZoneSlots {
+  /** Owner-positioned cards, keyed by stable session or project-draft id. */
+  frames?: Record<string, CardFrame>;
   /** The zone's columns, left to right; each its card ids top to bottom. */
   columns: string[][];
   /** Cards folded into "Earlier" at the end of the zone, in the order they were folded. */
@@ -32,6 +36,16 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const isId = (v: unknown): v is string => typeof v === 'string' && v !== '' && v.length <= MAX_ID;
 const isIdList = (v: unknown): v is string[] => Array.isArray(v) && v.length <= MAX_ZONE_SLOTS && v.every(isId);
 
+const pixel = (n: unknown, min: number, max: number) => typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max;
+const validFrame = (v: unknown): v is CardFrame => isRecord(v) && pixel(v.left, 0, 32768) && pixel(v.top, 0, 32768)
+  && (v.resizedAt === undefined || pixel(v.resizedAt, 0, Number.MAX_SAFE_INTEGER))
+  && pixel(v.width, 160, 2400) && (v.height === 0 || pixel(v.height, 64, 2400));
+
+function cleanFrames(value: unknown): Pick<ZoneSlots, 'frames'> {
+  const entries = isRecord(value) ? Object.entries(value).filter((entry): entry is [string, CardFrame] => isId(entry[0]) && validFrame(entry[1])).slice(0, MAX_ZONE_SLOTS) : [];
+  return entries.length ? { frames: Object.fromEntries(entries) } : {};
+}
+
 /** A sent or saved zone's slots, or null when malformed. */
 export function isZoneSlots(v: unknown): v is ZoneSlots {
   return isRecord(v) && Array.isArray(v.columns) && v.columns.length <= MAX_SLOT_COLUMNS
@@ -48,7 +62,7 @@ export function cleanZoneSlots(slots: ZoneSlots): ZoneSlots {
   };
   const columns = slots.columns.slice(0, MAX_SLOT_COLUMNS).map((col) => col.filter(keep));
   while (columns.length > 0 && columns[columns.length - 1]!.length === 0) columns.pop();
-  return { columns, earlier: slots.earlier.filter(keep) };
+  return { columns, earlier: slots.earlier.filter(keep), ...cleanFrames(slots.frames) };
 }
 
 export const sameSlots = (a: ZoneSlots | undefined, b: ZoneSlots | undefined): boolean =>
@@ -59,7 +73,7 @@ export function parseSlotOp(v: Record<string, unknown>): SlotOp | null {
   if (v.type !== 'setSlots' || !isId(v.zoneId)) return null;
   if (v.slots === null) return { type: 'setSlots', zoneId: v.zoneId, slots: null };
   if (!isZoneSlots(v.slots)) return null;
-  return { type: 'setSlots', zoneId: v.zoneId, slots: { columns: v.slots.columns.map((c) => [...c]), earlier: [...v.slots.earlier] } };
+  return { type: 'setSlots', zoneId: v.zoneId, slots: { columns: v.slots.columns.map((c) => [...c]), earlier: [...v.slots.earlier], ...cleanFrames(v.slots.frames) } };
 }
 
 /** setSlots on a layout: a zone's slots replaced, or (null) forgotten. */

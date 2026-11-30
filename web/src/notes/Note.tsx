@@ -101,13 +101,18 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onMov
     const f = field.current;
     if (f) { f.style.height = '0px'; f.style.height = `${f.scrollHeight}px`; }
     if (!node) return;
+    if (note.fixedSize) {
+      if (grownTimer.current !== null) clearTimeout(grownTimer.current);
+      grownTimer.current = null;
+      return;
+    }
     const want = Math.min(NOTE_MAX, node.scrollHeight);
     if (want > node.clientHeight + 1) {
       node.style.height = `${want}px`;
       if (grownTimer.current !== null) clearTimeout(grownTimer.current);
       grownTimer.current = setTimeout(() => { grownTimer.current = null; latest.current.onGrow(want); }, SAVE_MS);
     }
-  }, [draft, editing, note.images, note.width, note.height, note.text, renaming]);
+  }, [draft, editing, note.fixedSize, note.images, note.width, note.height, note.text, renaming]);
   useEffect(() => () => { if (grownTimer.current !== null) clearTimeout(grownTimer.current); }, []);
   // A saved size the note now has (resized, or grown and saved) is its size again.
   useLayoutEffect(() => { if (el.current && grownTimer.current === null) el.current.style.height = `${note.height}px`; }, [note.height]);
@@ -183,7 +188,7 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onMov
       ref={el}
       className={`board-note${editing ? ' is-editing' : ''}${closing ? ' is-closing' : ''}${searchClass}`}
       data-item-id={note.id}
-      data-note-id={note.id}
+      data-note-id={note.id} data-fixed-size={note.fixedSize || undefined}
       data-tinted={note.hueIndex !== NOTE_PLAIN || undefined}
       data-no-pan=""
       tabIndex={0}

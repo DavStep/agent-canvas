@@ -70,6 +70,35 @@ describe('CodexReader', () => {
     expect(views[0]).toMatchObject({ id: 'codex:t00', provider: 'codex', name: 'Thread t00', cwd: '/work/demo', branch: 'main', model: 'demo-mini' });
   });
 
+  it('capitalizes prompt titles on cards and in activity without changing explicit names or messages', async () => {
+    const home = make([{ id: 'auto', updatedAt: NOW }, { id: 'named', updatedAt: NOW - 1 }]);
+    const db = new DatabaseSync(path.join(home, 'state_5.sqlite'));
+    const history = new DatabaseSync(path.join(home, 'thread_history_1.sqlite'));
+    try {
+      db.exec(`UPDATE threads SET title = 'review the API', preview = 'review the API';
+        UPDATE threads SET name = 'review the API' WHERE id = 'named'`);
+      history.exec(`INSERT INTO thread_turns VALUES ('auto', 1, 'completed', 1, 2)`);
+    } finally { db.close(); history.close(); }
+    const views = await new CodexReader(home).read(NOW);
+    expect(views.map(({ name, lastPrompt }) => ({ name, lastPrompt }))).toEqual([
+      { name: 'Review the API', lastPrompt: 'review the API' },
+      { name: 'review the API', lastPrompt: 'review the API' },
+    ]);
+    expect(await recentCodexCompletions(home, 10)).toMatchObject([{ name: 'Review the API' }]);
+  });
+
+  it('uses the original naming fields for older Codex databases', async () => {
+    const home = make([{ id: 'auto', updatedAt: NOW }, { id: 'named', updatedAt: NOW - 1 }]);
+    const db = new DatabaseSync(path.join(home, 'state_5.sqlite'));
+    try {
+      db.exec(`ALTER TABLE threads DROP COLUMN name;
+        ALTER TABLE threads RENAME COLUMN preview TO first_user_message;
+        UPDATE threads SET title = 'écrire sur l’API', first_user_message = 'écrire sur l’API';
+        UPDATE threads SET title = 'api notes' WHERE id = 'named'`);
+    } finally { db.close(); }
+    expect((await new CodexReader(home).read(NOW)).map(v => v.name)).toEqual(['Écrire sur l’API', 'api notes']);
+  });
+
   it('merges legacy timestamps into indexed recent threads before applying the limit', async () => {
     const rows = Array.from({ length: 50 }, (_, i) => ({ id: `t${i}`, updatedAt: NOW - i * MIN }));
     const home = make(rows);

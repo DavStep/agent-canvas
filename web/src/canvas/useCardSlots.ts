@@ -4,7 +4,7 @@
 // owner is away (the window unfocused or hidden for a while) decides what may move by itself.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Layout, LayoutOp, SessionView, ZoneLayout } from '../../../shared/types.ts';
-import { sameSlots, type ZoneSlots } from '../../../shared/cardSlots.ts';
+import { sameSlots, type CardFrame, type ZoneSlots } from '../../../shared/cardSlots.ts';
 import { zoneColumns } from '../../../shared/zoneSize.ts';
 import { estimateCard } from '../components/Zone.tsx';
 import { arrangeZone, moveCard, shownSlots, tidyZone, wrapSlots } from './cardSlots.ts';
@@ -63,7 +63,8 @@ export interface CardSlots {
   /** Put the tidied zone back as it was. */
   undo(t: CardTidy): void;
   /** A card dragged within its zone (or into another) to column `col`, before card `before`. */
-  move(zoneId: string, id: string, col: number, before: string | null): void;
+  move(zoneId: string, id: string, col: number, before: string | null, frame?: CardFrame): void;
+  frame(zoneId: string, id: string, frame: CardFrame): void;
 }
 
 export function useCardSlots({ links, groups, layout, send, now, keep }: CardSlotsArgs): CardSlots {
@@ -144,7 +145,7 @@ export function useCardSlots({ links, groups, layout, send, now, keep }: CardSlo
     send({ type: 'setSlots', zoneId: t.zoneId, slots: t.before }).catch(() => {});
   }, [send]);
 
-  const move = useCallback((zoneId: string, id: string, col: number, before: string | null) => {
+  const move = useCallback((zoneId: string, id: string, col: number, before: string | null, frame?: CardFrame) => {
     const slots = latest.current.arranged.get(zoneId) ?? { columns: [], earlier: [] };
     const width = latest.current.layout?.zones.find(zone => zone.id === zoneId)?.size?.width;
     const limit = width === undefined ? undefined : zoneColumns(width);
@@ -155,14 +156,24 @@ export function useCardSlots({ links, groups, layout, send, now, keep }: CardSlo
       const wrapped = wrapSlots(visible, limit);
       if (wrapped !== visible) {
         // A drop adopts the visible grid. Keep absent sessions as reusable holes at the end.
-        base = { columns: wrapped.columns, earlier: slots.earlier };
+        base = { ...slots, columns: wrapped.columns };
         const last = base.columns.at(-1);
         if (last) last.push(...slots.columns.flat().filter(card => !present.has(card)));
       }
     }
     const next = moveCard(base, id, col, before, limit);
+    const frames = { ...base.frames };
+    if (frame) frames[id] = frame;
+    else delete frames[id];
+    if (Object.keys(frames).length) next.frames = frames;
+    else delete next.frames;
     if (!sameSlots(slots, next)) send({ type: 'setSlots', zoneId, slots: next }).catch(() => {});
   }, [send]);
 
-  return { shown, tidy, undo, move };
+  const frame = useCallback((zoneId: string, id: string, value: CardFrame) => {
+    const slots = latest.current.arranged.get(zoneId) ?? { columns: [], earlier: [] };
+    send({ type: 'setSlots', zoneId, slots: { ...slots, frames: { ...slots.frames, [id]: value } } }).catch(() => {});
+  }, [send]);
+
+  return { shown, tidy, undo, move, frame };
 }

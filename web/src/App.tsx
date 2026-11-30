@@ -622,7 +622,7 @@ export function App() {
       key={previewId} session={previewId} title={previewSession ? titleOf(previewSession) : boardPin?.title ?? 'Preview'}
       boardPin={shownBoardPin} boardSlot={shownBoardPin ? boardSlot : null} zones={zones} onAddToBoard={saveBoardPreview}
       onBoardSize={size => setBoardPins(prev => prev.map(p => p.session === previewId ? { ...p, ...size } : p))}
-      onBoardSlot={(zone, col, top) => setBoardPins(prev => prev.map(p => p.session === previewId ? { ...p, zone, col, top } : p))}
+      onBoardSlot={(zone, col, top, left) => setBoardPins(prev => prev.map(p => p.session === previewId ? { ...p, zone, col, top, left, resizedAt: undefined } : p))}
       onBoardAddress={address => setBoardPins(prev => prev.map(p => p.session === previewId ? { ...p, address } : p))}
       onBoardTab={tab => setBoardPins(prev => prev.map(p => p.session === previewId ? { ...p, tab } : p))}
       workspace={workspace.current} area={area.current} fullSlot={full ? previewSlot : null}
@@ -795,7 +795,7 @@ export function App() {
                 // The open preview (or one playing its exit) takes a slot among the cards.
                 boardTile={zone => {
                   const pin = boardPins.find(p => p.zone === zone.id && (p.session === boardPin?.session || p.session === leavingTile));
-                  return pin ? { col: pin.col, top: pin.top, width: pin.width, height: pin.height, node: <div ref={setBoardSlot} data-no-pan="" data-preview-session={pin.session} /> } : null;
+                  return pin ? { col: pin.col, left: pin.left, resizedAt: pin.resizedAt, top: pin.top, width: pin.width, height: pin.height, node: <div ref={setBoardSlot} data-no-pan="" data-preview-session={pin.session} /> } : null;
                 }}
                 projectChats={snapshot.projectChats}
                 runs={snapshot.runs}
@@ -807,6 +807,7 @@ export function App() {
                 cardSlots={cardSlots.shown}
                 onTidyZone={tidyZoneCards}
                 onPlaceCard={cardSlots.move}
+                onFrameCard={cardSlots.frame}
                 search={searchHits}
                 zoneItems={zoneItems}
                 freeItems={board.freeItems || notes.freeItems || openThreads.freeItems ? <>{board.freeItems}{notes.freeItems}{openThreads.freeItems}</> : null}

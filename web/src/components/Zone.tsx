@@ -1,3 +1,4 @@
+import { zonePlace } from '../../../shared/boardItems.ts';
 import { memberOf, type BoardRun } from '../links/boardGrouping.ts';
 import { LinkedBoardCard } from '../links/LinkedBoard.tsx';
 import { Creature } from '../creature/Creature.tsx';
@@ -8,22 +9,24 @@ import type { SessionView, ZoneLayout } from '../../../shared/types.ts';
 import { MIN_ZONE_HEIGHT, zoneColumns, zoneSize, type ZoneSize } from '../../../shared/zoneSize.ts';
 import { DRAG_THRESHOLD, trackDrag } from '../canvas/drag.ts';
 import { wrapSlots } from '../canvas/cardSlots.ts';
-import { columnAt, COLUMN_GAP, COLUMN_STEP, type TileBox } from '../canvas/zoneFlow.ts';
+import { COLUMN_GAP, COLUMN_STEP, type TileBox } from '../canvas/zoneFlow.ts';
 import { useTileLive } from '../preview/boardTile.ts';
-import { flowZone } from '../board/flowItems.ts';
+import { zoneGeometry, PREVIEW_ID, type Box } from '../board/zoneGeometry.ts';
+import { stackCards } from '../canvas/stackCards.ts';
 import { useItemLive } from '../board/itemLive.ts';
-import { itemTilesFor, ZoneItemsLayer, type ZoneItem } from '../board/ZoneItems.tsx';
+import { DropSlot, itemTilesFor, ZoneItemsLayer, type ZoneItem } from '../board/ZoneItems.tsx';
 import { useBoardDeparture } from '../canvas/useBoardDeparture.ts';
 import { useElementMap } from '../canvas/useElementMap.ts';
 import { zoneHue, ZoneMark } from './ZoneMark.tsx';
 import { newSessionBridge } from '../bridge.ts';
 import { projectDraftId } from '../agent/agent.ts';
 import { Card } from './Card.tsx';
+import { titleOf } from '../briefing.ts';
 import { instant } from '../useClosing.ts';
 import { PANEL_EXIT_MS } from '../useLingering.ts';
 import type { CardWait } from '../links/links.ts';
 import type { SearchHits } from './JumpBox.tsx';
-import type { ZoneSlots } from '../../../shared/cardSlots.ts';
+import type { CardFrame, ZoneSlots } from '../../../shared/cardSlots.ts';
 
 /** A zone's or card's class while a search is typed: ` is-hit` (` is-hit-active` too for the one
     the arrows are on), or nothing when it does not match or no search is on. */
@@ -108,6 +111,8 @@ export interface ZoneProps {
   /** Where the cards sit (web/src/canvas/cardSlots.ts): each column's cards here now, and the
       cards folded into "Earlier". Without it the cards stack shortest column first. */
   slots?: ZoneSlots;
+  onFrameCard?(id: string, frame: CardFrame): void;
+  onResizeStart?(): void;
   /** The label's Tidy: the zone's cards re-ordered by recent activity (with an undo). */
   onTidy?(): void;
   ref?: Ref<HTMLElement>;
@@ -143,16 +148,53 @@ function RenameField({ name, onDone }: { name: string; onDone(name: string | nul
   );
 }
 
+function CardResizeHandle({ id, name, box, hold, preview, save }: {
+  id: string; name: string; box: Box; hold?(): void;
+  preview(frame: CardFrame | null): void; save(frame: CardFrame): void;
+}) {
+  const resized = (dx: number, dy: number): CardFrame => ({
+    left: box.left, top: box.top, resizedAt: Date.now(),
+    width: Math.round(Math.max(160, Math.min(2400, box.width + dx))),
+    height: Math.round(Math.max(64, Math.min(2400, box.height + dy))),
+  });
+  const reset = () => save({ left: box.left, top: box.top, width: 232, height: 0 });
+  return <button type="button" className="card-resize" data-resize-card={id} aria-label={`Resize ${name}`}
+    style={{ left: box.left + box.width - 18, top: box.top + box.height - 18 }}
+    title="Drag or use arrow keys to resize. Double-click or press Enter to fit contents."
+    onDoubleClick={reset}
+    onPointerDown={e => {
+      if (e.button !== 0) return;
+      const grip = e.currentTarget;
+      const scale = grip.getBoundingClientRect().width / grip.offsetWidth;
+      hold?.();
+      trackDrag(e.nativeEvent, grip, { frameMoves: true,
+        onMove: (x, y) => preview(resized(x / scale, y / scale)),
+        onDrop: (x, y) => { save(resized(x / scale, y / scale)); preview(null); },
+        onCancel: () => preview(null),
+      });
+    }}
+    onKeyDown={e => {
+      if (e.key === 'Enter') { e.preventDefault(); reset(); return; }
+      const delta = { ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] }[e.key];
+      if (!delta) return;
+      e.preventDefault();
+      e.stopPropagation();
+      hold?.();
+      save(resized(delta[0]!, delta[1]!));
+    }}><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" aria-hidden="true"><path d="m2 8 6-6m-2 6 2-2" /></svg></button>;
+}
+
 const NO_BOARDS: BoardRun[] = [];
 const NO_ITEMS: readonly ZoneItem[] = [];
 
 export function Zone({
   zone, measuredSize, onResize, previews, tile = null, boardItems = NO_ITEMS, sessions, sessionCount = sessions.length, linkedBoards = NO_BOARDS, onOpenBoard, archivedChats, projectChatId, sessionsById, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
-  dragCard = null, dropTarget = false, moving = false, lifted = false, index = 0, onRendered, search = null, slots, onTidy, waits, ref,
+  dragCard = null, dropTarget = false, moving = false, lifted = false, index = 0, onRendered, search = null, slots, onTidy, waits, ref, onFrameCard, onResizeStart,
 }: ZoneProps) {
   const [draftSize, setDraftSize] = useState<ZoneSize | null>(null);
   const sizePreference = draftSize ?? zone.size;
   const limit = sizePreference && zoneColumns(sizePreference.width);
+  const [resizingCard, setResizingCard] = useState<{ id: string; frame: CardFrame } | null>(null);
   const [editing, setEditing] = useState(false);
   const [foldOpen, setFoldOpen] = useState(false);
   const label = useRef<HTMLElement>(null);
@@ -240,27 +282,31 @@ export function Zone({
   const live = useTileLive(zone.id);
   const home = tile;
   const size = home ? live?.size : undefined;
-  const resting = home && { ...home, ...size };
+  const resting = home && { ...home, ...live?.anchor, ...size };
   const held = live?.over !== undefined;
   const over = held && live.over?.zone === zone.id ? live.over : null;
   const room: TileBox | null = over
-    ? { col: limit === undefined ? columnAt(over.x, items.length) : Math.round(over.x / COLUMN_STEP), top: over.y, width: over.width, height: over.height }
+    ? { ...zonePlace(zone.id, over.x, over.y), width: over.width, height: over.height }
     : held ? null : resting;
-  const roomKey = room && `${room.col} ${Math.round(room.top)} ${room.width} ${room.height}`;
-  const restKey = resting && `${resting.col} ${resting.top} ${resting.width} ${resting.height}`;
-  // Images kept here are tiles too (flowZone is flowCards when there are none).
   const hand = useItemLive(zone.id);
-  // A thread note sits beside the card it came from (the orchestrator's by its pinned slot).
-  const itemTiles = useMemo(() => itemTilesFor(boardItems, hand, zone.id).map((tile) =>
-    tile.beside && tile.beside === pinnedId && pinSlot ? { ...tile, beside: pinSlot } : tile
-  ), [boardItems, hand, zone.id, pinnedId, pinSlot]);
-  const tilesKey = JSON.stringify(itemTiles);
-  const flow = useMemo(() => flowZone(items, room, itemTiles, limit), [items, roomKey, tilesKey, limit]);
-  const rest = useMemo(() => (held && resting ? flowZone(items, resting, itemTiles, limit).tile : flow.tile), [items, held, restKey, flow, tilesKey, limit]);
-  const columns = flow.columns;
-  // A change of room restacks cards: they glide to their new slots before paint.
-  const flowKey = JSON.stringify(columns);
-  useLayoutEffect(() => { onRendered?.(); }, [flowKey]);
+  const itemTiles = useMemo(() => itemTilesFor(boardItems, hand, zone.id).map(tile => {
+    // A note grows in the DOM as the owner types, before its debounced size reaches the layout.
+    if (tile.id.startsWith('note:') && hand?.id !== tile.id) tile.height = cardH[tile.id] ?? tile.height;
+    if (tile.beside && tile.beside === pinnedId && pinSlot) tile.beside = pinSlot;
+    return tile;
+  }), [boardItems, hand, zone.id, pinnedId, pinSlot, cardH]);
+  const frames = useMemo(() => resizingCard ? { ...slots?.frames, [resizingCard.id]: resizingCard.frame } : slots?.frames,
+    [slots?.frames, resizingCard]);
+  const roomKey = room && [room.left, room.col, room.top, room.resizedAt, room.width, room.height].join('/');
+  const available = sizePreference ? sizePreference.width - 32 : Infinity;
+  const movingCard = hand?.over !== undefined && hand.rest && items.some(card => card.id === hand.id) ? hand : null;
+  const flow = useMemo(() => zoneGeometry(movingCard ? items.filter(card => card.id !== movingCard.id) : items,
+    room, itemTiles, frames, available), [items, movingCard, roomKey, itemTiles, frames, available]);
+  const restingPreview = useRef(flow.boxes.get(PREVIEW_ID));
+  if (!held) restingPreview.current = flow.boxes.get(PREVIEW_ID);
+  const rest = held ? restingPreview.current : flow.boxes.get(PREVIEW_ID);
+  const columns = movingCard ? stackCards(items) : flow.columns;
+  useLayoutEffect(() => { onRendered?.(); }, [flow, onRendered]);
 
   // A zone placed after it first rendered keeps `is-placing` (no transition) until two frames
   // later, so the browser has drawn its first position before the glide is switched on.
@@ -298,7 +344,7 @@ export function Zone({
         '--zone-hue': zoneHue(zone), '--i': index, translate: `${at?.x ?? 0}px ${at?.y ?? 0}px` } as CSSProperties}
       aria-label={zone.name}
       data-zone-id={zone.id}
-      data-live-resize={draftSize || hand?.size || live?.size ? '' : undefined}
+      data-live-resize={resizingCard || draftSize || hand?.size || live?.size ? '' : undefined}
       onContextMenu={onMenu && !editing ? (e) => { e.preventDefault(); onMenu({ x: e.clientX, y: e.clientY }); } : undefined}
     >
       <header
@@ -375,31 +421,28 @@ export function Zone({
         )}
       </header>
       {previews}
-      <div className="cards">
-        {/* At its static place (the cards area's corner), moved to its slot by translate. */}
-        <ZoneItemsLayer items={boardItems} placed={flow.items} hand={hand} />
+      <div className="cards" style={{ minWidth: `max(var(--held-width, 0px), ${flow.width}px)`, minHeight: `max(var(--held-height, 0px), ${flow.height}px)` }}>
+        <ZoneItemsLayer items={boardItems} placed={flow.boxes} hand={hand} zone={zone.id} refFor={cardEls.refFor} />
         {home && rest && (
-          <div className="board-tile" style={{ translate: `${rest.col * COLUMN_STEP}px ${rest.top}px` }}>{home.node}</div>
+          <div className="board-tile" data-left={rest.left} data-top={rest.top} style={{ translate: `${rest.left}px ${rest.top}px` }}>{home.node}</div>
         )}
-        {held && over && flow.tile && room && (
-          <i className="board-tile-slot" aria-hidden="true" data-col={flow.tile.col} data-top={flow.tile.top}
-            style={{ translate: `${flow.tile.col * COLUMN_STEP}px ${flow.tile.top}px`, width: room.width, height: room.height }} />
-        )}
+        {over && flow.boxes.has(PREVIEW_ID) && <DropSlot box={flow.boxes.get(PREVIEW_ID)!} />}
         {columns.map((column, col) => (
           <div className="col" key={col}>
-            {column.map((entry, n) => {
-              if (!('id' in entry)) return <div key={`gap-${n}`} className="board-tile-room" style={{ height: entry.gap }} aria-hidden="true" />;
-              const id = entry.id;
+            {column.map(id => {
+              const box = movingCard?.id === id ? { ...movingCard.rest!, width: frames?.[id]?.width ?? 232, height: cardH[id] ?? 82 } : flow.boxes.get(id)!;
+              const style: CSSProperties = { position: 'absolute', left: box.left, top: box.top, width: box.width, height: frames?.[id]?.height || undefined, overflow: frames?.[id]?.height ? 'auto' : undefined };
               const linked = linkedBoards.find(run => id === `linked:${run.id}`);
-              if (linked) return <LinkedBoardCard key={id} ref={cardEls.refFor(id)} run={linked} byId={sessionsById ?? byId}
+              if (linked) return <LinkedBoardCard key={id} ref={cardEls.refFor(id)} style={style} run={linked} byId={sessionsById ?? byId}
                 hit={!!search?.cards && [...search.cards].some(card => memberOf(linked, card))}
                 open={() => onOpenBoard?.(linked.id)}/>;
               const pinned = id === pinSlot;
               const s = pinned ? coordinator : byId.get(id);
               if (!s && pinned) {
                 const selected = selectedId === (pinnedId ?? pinSlot);
-                return <button type="button" key={id} ref={cardEls.refFor(id)}
-                  className={`card project-chat-card${selected ? ' is-selected' : ''}`} data-card-id={id}
+                return <button type="button" key={id} ref={cardEls.refFor(id)} style={style}
+                  onPointerDown={onCardPointerDown && (e => onCardPointerDown(id, e))}
+                  className={`card project-chat-card${selected ? ' is-selected' : ''}`} data-card-id={id} data-fixed-size={style.height ? true : undefined}
                   aria-label={`Project orchestrator in ${zone.name}`} aria-current={selected || undefined}
                   onClick={e => onSelect(pinnedId ?? id, e.currentTarget, e.detail === 0)}>
                   <span className="card-head"><strong className="title">Project orchestrator</strong><Creature provider="orchestrator" state="idle" size={40} /></span>
@@ -410,13 +453,14 @@ export function Zone({
               return (
                 <Card
                   key={id}
+                  style={style}
                   session={s}
                   orchestrator={pinned}
                   canvasId={pinned && !byId.has(s.id) ? id : s.id}
                   selected={s.id === selectedId}
                   now={now}
                   onSelect={onSelect}
-                  onPointerDown={!pinned && onCardPointerDown ? (e) => onCardPointerDown(id, e) : undefined}
+                  onPointerDown={onCardPointerDown ? (e) => onCardPointerDown(id, e) : undefined}
                   dragging={dragCard === id}
                   index={order.get(id) ?? 0}
                   searchClass={searchClass(search, s.id, search?.cards)}
@@ -427,6 +471,14 @@ export function Zone({
             })}
           </div>
         ))}
+        {onFrameCard && !hand?.over && items.map(({ id }) => {
+          const box = flow.boxes.get(id);
+          if (!box || id.startsWith('linked:')) return null;
+          const name = id === pinSlot ? 'Project orchestrator' : byId.has(id) ? titleOf(byId.get(id)!) : 'chat';
+          return <CardResizeHandle key={id} id={id} name={name} box={box} hold={onResizeStart}
+            preview={frame => setResizingCard(frame && { id, frame })}
+            save={frame => onFrameCard(id, frame)} />;
+        })}
       </div>
       {folded.length > 0 && (
         <div className={`zone-earlier${foldShown ? ' is-open' : ''}`}>
@@ -473,7 +525,7 @@ export function Zone({
               Math.abs(dy) < DRAG_THRESHOLD ? zone.size?.minHeight ?? MIN_ZONE_HEIGHT : height + dy / scale);
             trackDrag(e.nativeEvent, e.currentTarget, {
               frameMoves: true,
-              onMove: (dx, dy) => setDraftSize(resized(dx, dy)),
+              onMove: (dx, dy) => { onResizeStart?.(); setDraftSize(resized(dx, dy)); },
               onDrop: (dx, dy) => { onResize(resized(dx, dy)); setDraftSize(null); },
               onCancel: () => setDraftSize(null),
             });

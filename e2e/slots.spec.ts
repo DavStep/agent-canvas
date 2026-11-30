@@ -16,7 +16,7 @@ async function closeApp(app: ElectronApplication): Promise<void> {
 }
 
 const settled = (page: Page): Promise<void> => page.evaluate(async () => {
-  const finite = document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number));
+  const finite = document.getAnimations().filter((a) => a.playState !== 'paused' && Number.isFinite(a.effect?.getComputedTiming().endTime as number));
   await Promise.allSettled(finite.map((a) => a.finished));
 });
 
@@ -154,4 +154,107 @@ test('slots: the Needs you sidebar group opens a session and its card stays wher
   } finally {
     await closeApp(app);
   }
+});
+
+for (const zoom of [0.53, 1.5]) test(`mixed zone: exact edges, orchestrator drag, card resize and reload at ${zoom}x`, async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ reducedMotion: zoom > 1 ? 'reduce' : 'no-preference' });
+    const id = 'folder:garden-dashboard';
+    await expect(zone(page, 'garden-dashboard')).toBeVisible();
+    await page.evaluate(async ({ id, zoom }) => {
+      await window.canvas!.layoutOp({ type: 'moveZone', id, x: 8000, y: 8000 });
+      await window.canvas!.layoutOp({ type: 'resizeZone', id, size: { width: 620, minHeight: 490 } });
+      await window.canvas!.layoutOp({ type: 'addNote', note: { id: 'note:abcd1234', place: { zone: id, left: 0, col: 0, top: 0 },
+        width: 248, height: 152, fixedSize: true, text: Array.from({ length: 15 }, (_, i) => `- [ ] Check ${i + 1}`).join('\n'), title: 'Release notes', hueIndex: 6 } });
+      localStorage.setItem('agent-canvas:view', JSON.stringify({ x: 80 - 8000 * zoom, y: 42 - 8000 * zoom, k: zoom }));
+    }, { id, zoom });
+    await page.reload();
+    const sidebar = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
+    if (await sidebar.getAttribute('aria-expanded') === 'true') await sidebar.click();
+    const target = zone(page, 'garden-dashboard');
+    const area = target.locator(':scope > .cards');
+    const coordinator = target.locator('.project-chat-card').first();
+    const note = target.locator('.board-note');
+    await expect(note).toBeVisible();
+    await expect.poll(() => coordinator.evaluate(el => el.getAnimations().filter(a => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime)).length)).toBe(0);
+    const bounds = () => coordinator.evaluate(el => {
+      const node = el as HTMLElement;
+      return { left: node.offsetLeft, top: node.offsetTop, width: node.offsetWidth, height: node.offsetHeight };
+    });
+    const start = (await coordinator.boundingBox())!;
+    const origin = (await area.boundingBox())!;
+    const grip = { x: 45 * zoom, y: 17 * zoom };
+    await page.mouse.move(start.x + grip.x, start.y + grip.y);
+    await page.mouse.down();
+    const dest = { x: origin.x + 260 * zoom + grip.x, y: origin.y + grip.y + 2 * zoom };
+    await page.mouse.move(dest.x, dest.y, { steps: 12 });
+    const marker = target.locator('.board-item-slot');
+    await expect(marker).toBeVisible();
+    const landing = (await marker.boundingBox())!;
+    expect(Math.abs(landing.x - dest.x + grip.x)).toBeLessThan(2);
+    expect(Math.abs(landing.y - dest.y + grip.y)).toBeLessThan(2);
+    await page.mouse.up();
+    await expect.poll(() => coordinator.evaluate(el => el.getAnimations().filter(a => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime)).length)).toBe(0);
+    let placed = await bounds();
+    expect(Math.abs(placed.left - 260)).toBeLessThanOrEqual(2);
+    expect(Math.abs(placed.top - 2)).toBeLessThanOrEqual(2);
+    await expect(page.locator('.chat-screen')).toHaveCount(0);
+    const handle = target.getByRole('button', { name: 'Resize Project orchestrator', exact: true });
+    for (const [dx, dy] of [[70, 40], [-110, -18]] as const) {
+      const before = placed;
+      const r = (await handle.boundingBox())!;
+      await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(r.x + r.width / 2 + dx * zoom, r.y + r.height / 2 + dy * zoom, { steps: 8 });
+      await page.mouse.up();
+      placed = await bounds();
+      expect([placed.left, placed.top]).toEqual([before.left, before.top]);
+      expect(Math.abs(placed.width - before.width - dx)).toBeLessThanOrEqual(2);
+      expect(Math.abs(placed.height - before.height - dy)).toBeLessThanOrEqual(2);
+    }
+    const r = (await handle.boundingBox())!;
+    await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(r.x + 35, r.y + 28, { steps: 4 });
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    expect(await bounds()).toEqual(placed);
+    // Move the note using an off-centre grip. Check the painted target before release and
+    // its saved rectangle afterward, then shrink it below the height of its contents.
+    const noteHeader = (await note.locator('.bn-title').boundingBox())!;
+    const snapshot = (await note.boundingBox())!;
+    const nx = noteHeader.x + 10 * zoom, ny = noteHeader.y + noteHeader.height / 2;
+    await page.mouse.move(nx, ny);
+    await page.mouse.down();
+    await page.mouse.move(nx + 7 * zoom, ny + 100 * zoom, { steps: 7 });
+    await expect(marker).toBeVisible();
+    const noteLanding = (await marker.boundingBox())!;
+    expect(Math.abs(noteLanding.x - snapshot.x - 7 * zoom)).toBeLessThan(2);
+    expect(Math.abs(noteLanding.y - snapshot.y - 100 * zoom)).toBeLessThan(2);
+    await page.mouse.up();
+    const noteGrip = (await note.locator('.bn-resize').boundingBox())!;
+    const hx = noteGrip.x + noteGrip.width / 2, hy = noteGrip.y + noteGrip.height / 2;
+    await page.mouse.move(hx, hy);
+    await page.mouse.down();
+    await page.mouse.move(hx - 48 * zoom, hy - 48 * zoom, { steps: 8 });
+    await page.mouse.up();
+    const noteBox = () => note.evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight, el.parentElement!.dataset.left, el.parentElement!.dataset.top]);
+    const resizedNote = await noteBox();
+    expect(Math.abs(Number(resizedNote[0]) - 200)).toBeLessThanOrEqual(2);
+    expect(Math.abs(Number(resizedNote[1]) - 104)).toBeLessThanOrEqual(2);
+    expect(await note.locator('.bn-content').evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    await page.reload();
+    await expect.poll(bounds).toEqual(placed);
+    await expect.poll(noteBox).toEqual(resizedNote);
+    await handle.press('ArrowRight');
+    await expect.poll(async () => (await bounds()).width).toBe(placed.width + 16);
+    if (process.env.BOARD_GEOMETRY_SHOTS) {
+      await page.screenshot({ path: `${process.env.BOARD_GEOMETRY_SHOTS}/mixed-zone-${zoom}.png`, scale: 'css' });
+    }
+    await coordinator.click();
+    await expect(page.locator('.chat-screen')).toBeVisible();
+  } finally { await closeApp(app); }
 });

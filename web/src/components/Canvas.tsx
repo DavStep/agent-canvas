@@ -5,7 +5,7 @@ import type { Layout, LayoutOp, SessionView, ZoneLayout } from '../../../shared/
 import type { SearchHits } from './JumpBox.tsx';
 import { zoneIdFor } from '../../../server/layoutOps.ts';
 import { createCardGlide } from '../canvas/cardGlide.ts';
-import { trackDrag, zoneAt, type ZoneRect } from '../canvas/drag.ts';
+import { trackDrag, type ZoneRect } from '../canvas/drag.ts';
 import { placeZones, rowWidthFor } from '../canvas/placeZones.ts';
 import { resolveOverlaps, type ZoneBox } from '../canvas/resolveOverlaps.ts';
 import { tidyMoves, tidyOps, type ZoneMove } from '../canvas/tidyZones.ts';
@@ -15,9 +15,13 @@ import { zoneFolder } from '../newSession/form.ts';
 import type { DOMRectLike, PanZoom } from '../canvas/usePanZoom.ts';
 import { Zone, type BoardTile } from './Zone.tsx';
 import { ZoneMenu } from './ZoneMenu.tsx';
-import { freeItemRects, itemRect } from '../board/geometry.ts';
+import { freeItemRects, itemRect, dragZoneAt, zoneOffset } from '../board/geometry.ts';
 import type { ZoneItem } from '../board/ZoneItems.tsx';
-import type { ZoneSlots } from '../../../shared/cardSlots.ts';
+import { COLUMN_GAP, COLUMN_STEP } from '../../../shared/cardSlots.ts';
+import { zonePlace } from '../../../shared/boardItems.ts';
+import { holdItem } from '../canvas/dragItem.ts';
+import { itemLive } from '../board/itemLive.ts';
+import type { CardFrame, ZoneSlots } from '../../../shared/cardSlots.ts';
 import type { RunView } from '../../../shared/runs.ts';
 import { CanvasLinks } from '../links/CanvasLinks.tsx';
 import type { ConnectorsHandle } from '../links/Connectors.tsx';
@@ -80,7 +84,8 @@ export interface CanvasProps {
   /** A zone's Tidy (its label or its menu): cards re-ordered by recent activity. */
   onTidyZone?(zoneId: string): void;
   /** A card dropped in a zone at column `col`, before card `before` (null: the column's end). */
-  onPlaceCard?(zoneId: string, cardId: string, col: number, before: string | null): void;
+  onPlaceCard?(zoneId: string, cardId: string, col: number, before: string | null, frame?: CardFrame): void;
+  onFrameCard?(zoneId: string, id: string, frame: CardFrame): void;
   /** Queued runs and their links ("B runs after A", web/src/links): lines, waiting cards, planned cards. */
   runs?: RunView[];
 }
@@ -90,17 +95,10 @@ export interface CanvasProps {
 export function slotAt(zone: HTMLElement, x: number, y: number, dragged: string): { col: number; before: string | null } {
   const cols = [...zone.querySelectorAll<HTMLElement>(':scope > .cards > .col')];
   if (cols.length === 0) return { col: 0, before: null };
-  const last = cols[cols.length - 1]!.getBoundingClientRect();
-  let col = 0;
-  if (x > last.right + 12) col = cols.length;
-  else {
-    let best = Infinity;
-    cols.forEach((c, j) => {
-      const r = c.getBoundingClientRect();
-      const d = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
-      if (d < best) { best = d; col = j; }
-    });
-  }
+  const area = zone.querySelector<HTMLElement>(':scope > .cards')!;
+  const r = area.getBoundingClientRect();
+  const scale = zone.getBoundingClientRect().width / zone.offsetWidth;
+  const col = Math.max(0, Math.min(cols.length, Math.floor(((x - r.left) / scale + COLUMN_GAP / 2) / COLUMN_STEP)));
   let before: string | null = null;
   for (const card of cols[col]?.querySelectorAll<HTMLElement>(':scope > .card[data-card-id]:not(.project-chat-card)') ?? []) {
     if (card.dataset.cardId === dragged) continue;
@@ -161,7 +159,7 @@ export function checkMissing(request: ViewRequest, generatedAt: number, missing:
   return missing.generatedAt === generatedAt ? { drop: false, missing } : { drop: true, missing: null };
 }
 
-export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, onArchive, onLayoutOp, onNewSession, onNewLinkedSession, onExplore, exploringId = null, boardPreviews, boardTile, projectChats, view, request, onRequestDone, generatedAt, onTidied, search, zoneItems, freeItems, dropZone = null, cardSlots, onTidyZone, onPlaceCard, runs }: CanvasProps) {
+export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, onArchive, onLayoutOp, onNewSession, onNewLinkedSession, onExplore, exploringId = null, boardPreviews, boardTile, projectChats, view, request, onRequestDone, generatedAt, onTidied, search, zoneItems, freeItems, dropZone = null, cardSlots, onTidyZone, onPlaceCard, onFrameCard, runs }: CanvasProps) {
   const [boardId, setBoardId] = useState<string | null>(null);
   const [boardError, setBoardError] = useState('');
   const grouping = useMemo(() => boardGrouping(runs, groups), [runs, groups]);
@@ -228,7 +226,8 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
     ...savedBoxes,
     ...[...placed].map(([id, p]) => ({ id, ...p, w: sizes.get(id)!.w, h: sizes.get(id)!.h })),
   ]);
-  const at = new Map<string, Point | null>(zones.map((z) => [
+  const frozen = useRef<Map<string, Point | null> | null>(null);
+  const at = frozen.current ?? new Map<string, Point | null>(zones.map((z) => [
     z.id,
     drawn.get(z.id) ?? (z.x !== null && z.y !== null ? { x: z.x, y: z.y } : null),
   ]));
@@ -238,9 +237,6 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
     const s = sizes.get(z.id);
     if (p && s) rects.push({ id: z.id, x: p.x, y: p.y, width: s.w, height: s.h });
   }
-  // Pointer handlers run long after this render; they read the latest geometry from here.
-  const latest = useRef(rects);
-  latest.current = rects;
 
   // Cards that stay on the canvas glide to their new slot (a new column, another zone) instead
   // of arriving again; run after every render of the canvas or of a zone, before the paint.
@@ -248,6 +244,17 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
   cardGlide.current ??= createCardGlide();
   const positions = useRef(at);
   positions.current = at;
+  useLayoutEffect(() => {
+    const el = board.current!;
+    const lift = () => { frozen.current = positions.current; };
+    const release = () => { frozen.current = null; };
+    el.addEventListener('board-item-lift', lift);
+    el.addEventListener('board-item-release', release);
+    return () => {
+      el.removeEventListener('board-item-lift', lift);
+      el.removeEventListener('board-item-release', release);
+    };
+  }, []);
   const heldCard = useRef<(Point & { id: string }) | null>(null);
   const heldZone = useRef<(Point & { id: string }) | null>(null);
   useLayoutEffect(() => {
@@ -308,7 +315,8 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
     const zoneId = el?.closest<HTMLElement>('.zone')?.dataset.zoneId;
     const zone = zoneId === undefined ? undefined : rects.find((r) => r.id === zoneId);
     if (!el || !zone) return null;
-    return { x: zone.x + el.offsetLeft, y: zone.y + el.offsetTop, width: el.offsetWidth, height: el.offsetHeight };
+    const offset = zoneOffset(el);
+    return { x: zone.x + offset.x, y: zone.y + offset.y, width: el.offsetWidth, height: el.offsetHeight };
   };
 
   // Requests wait until their target is measured and placed: a zone just created, say.
@@ -388,16 +396,15 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
     const w = workspace.getBoundingClientRect();
     if (r.left >= w.left && r.right <= w.right && r.top >= w.top && r.bottom <= w.bottom) return;
     const zoneId = el.closest<HTMLElement>('.zone')?.dataset.zoneId;
+    if (el.dataset.resizeCard && board.current) {
+      const point = board.current.getBoundingClientRect();
+      const { k } = view.transform;
+      view.centerOn({ x: (r.left - point.left) / k, y: (r.top - point.top) / k, width: r.width / k, height: r.height / k });
+      return;
+    }
     const rect = el.dataset.cardId ? cardRect(el.dataset.cardId ?? '')
       : el.matches('.zone-label, .zone-resize') ? rects.find((z) => z.id === zoneId) : undefined;
     if (rect) view.centerOn(rect);
-  };
-
-  /** A pointer position in canvas coordinates. The board's origin is canvas (0, 0) on screen. */
-  const toCanvas = (e: { clientX: number; clientY: number }): Point => {
-    const origin = board.current!.getBoundingClientRect();
-    const { k } = view.transform;
-    return { x: (e.clientX - origin.left) / k, y: (e.clientY - origin.top) / k };
   };
 
   const startZoneDrag = (zone: ZoneLayout, e: PointerEvent<HTMLElement>) => {
@@ -431,50 +438,56 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
     });
   };
 
-  const startCardDrag = (session: SessionView, from: string, e: PointerEvent<HTMLElement>) => {
-    if (e.button !== 0) return;
-    const { k } = view.transform;
-    const target = (ev: { clientX: number; clientY: number }) => {
-      const id = zoneAt(toCanvas(ev), latest.current);
-      return id !== null && id !== from ? id : null;
-    };
+  const startCardDrag = (id: string, session: SessionView | undefined, from: string, e: PointerEvent<HTMLElement>) => {
+    const root = board.current;
+    if (e.button !== 0 || !root) return;
     const el = e.currentTarget;
-    let over: string | null = null;
+    const targetAt = dragZoneAt(root, view.transform.k);
+    const rest = { left: el.offsetLeft, top: el.offsetTop };
+    const width = el.offsetWidth;
+    const height = el.offsetHeight;
+    const home = groups.find(g => g.zone.id === from)!.zone;
+    const attached = zoneItems?.(home)?.filter(tile => tile.beside === el.dataset.cardId)
+      .map(({ id: noteId, width, height }) => ({ id: noteId, width, height, beside: id, col: 0, top: 0 }));
+    const savedHeight = cardSlots?.(from)?.frames?.[id]?.height ?? 0;
+    let target: HTMLElement | null = null;
+    let over: string | null = from;
     const release = () => {
+      itemLive.set(null);
       el.style.translate = '';
       heldCard.current = null;
       setDrag(null);
     };
-    trackDrag(e.nativeEvent, el, {
-      frameMoves: true,
-      onMove: (dx, dy, ev) => {
-        const next = target(ev);
-        if (!heldCard.current || over !== next) {
-          view.hold();
-          over = next;
-          setDrag({ kind: 'card', id: session.id, from, over });
-        }
-        const point = { id: session.id, x: dx / k, y: dy / k };
-        heldCard.current = point;
-        el.style.translate = `${point.x}px ${point.y}px`;
+    holdItem(e.nativeEvent, el, el, {
+      board: root, view,
+      onLift: () => setDrag({ kind: 'card', id, from, over: null }),
+      onFrame: ({ event, zoom, grip }) => {
+        target = targetAt(event.clientX, event.clientY, zoom);
+        // The project orchestrator belongs to its folder, including before its first chat.
+        if (!session && target?.dataset.zoneId !== from) target = null;
+        const next = target?.dataset.zoneId ?? null;
+        if (next !== over) setDrag({ kind: 'card', id, from, over: next === from ? null : next });
+        over = next;
+        const r = target?.querySelector(':scope > .cards')?.getBoundingClientRect();
+        itemLive.set({ id, home: from, rest, attached, over: over && r ? {
+          zone: over, x: (event.clientX - r.left) / zoom - grip.x, y: (event.clientY - r.top) / zoom - grip.y, width, height,
+        } : null });
+        heldCard.current = { id: el.dataset.cardId!, x: 0, y: 0 };
         links.current?.kick(0);
       },
-      onDrop: (dx, dy, ev) => {
-        cardGlide.current?.releasedAt(session.id, dx / k, dy / k);
+      onDrop: ({ event }) => {
+        const requested = itemLive.get()?.over;
+        const slot = target && slotAt(target, event.clientX, event.clientY, id);
+        const offset = el.style.translate.split(' ').map(parseFloat);
+        cardGlide.current?.releasedAt(el.dataset.cardId!, offset[0] || 0, offset[1] || 0);
         release();
-        const to = target(ev);
-        // Dropped in a zone (its own or another): it takes the slot under the pointer.
-        const into = to ?? (zoneAt(toCanvas(ev), latest.current) === from ? from : null);
-        const zoneEl = into === null ? null : board.current?.querySelector<HTMLElement>(`.zone[data-zone-id="${CSS.escape(into)}"]`);
-        if (to !== null) {
-          // Back in its own folder's zone: the session simply has no assignment.
-          const zoneId = to === `folder:${session.folder}` ? null : to;
-          onLayoutOp({ type: 'assign', sessionId: session.id, zoneId }).catch(() => {});
-        }
-        if (into !== null && zoneEl && onPlaceCard) {
-          const slot = slotAt(zoneEl, ev.clientX, ev.clientY, session.id);
-          onPlaceCard(into, session.id, slot.col, slot.before);
-        }
+        if (!over || !requested || !slot) return;
+        const point = zonePlace(over, requested.x, requested.y);
+        const frame = { left: point.left, top: point.top, width, height: savedHeight };
+        if (!session) { onFrameCard?.(from, id, frame); return; }
+        if (over !== from) onLayoutOp({ type: 'assign', sessionId: id,
+          zoneId: over === `folder:${session.folder}` ? null : over }).catch(() => {});
+        onPlaceCard?.(over, id, slot.col, slot.before, frame);
       },
       onCancel: release,
     });
@@ -506,6 +519,8 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
               zone={zone}
               index={index}
               measuredSize={sizes.get(zone.id)}
+              onFrameCard={onFrameCard && ((id, frame) => onFrameCard(zone.id, id, frame))}
+              onResizeStart={view.hold}
               onResize={size => { onLayoutOp({ type: 'resizeZone', id: zone.id, size }).catch((error: Error) => setBoardError(error.message)); }}
               previews={boardPreviews?.(zone)}
               tile={boardTile?.(zone) ?? null}
@@ -530,7 +545,7 @@ export function Canvas({ groups, sessions, layout, selectedId, now, onSelect, on
               unresolvedFolder={registryKey && !projectChatId ? projectFolder ?? undefined : undefined}
               registryKey={registryKey}
               hasProjectChat={!!projectFolder}
-              onCardPointerDown={(id, e) => startCardDrag(bySession.get(id)!, zone.id, e)}
+              onCardPointerDown={(id, e) => startCardDrag(id, bySession.get(id), zone.id, e)}
               dragCard={drag?.kind === 'card' && drag.from === zone.id ? drag.id : null}
               dropTarget={(drag?.kind === 'card' && drag.over === zone.id) || dropZone === zone.id}
               moving={drag?.kind === 'zone' && drag.id === zone.id}

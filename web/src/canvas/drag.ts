@@ -28,6 +28,7 @@ function swallowNextClick(): void {
 export function trackDrag(down: PointerEvent, el: Element, h: DragHandlers): void {
   const id = down.pointerId;
   let dragging = false;
+  let canceled = false;
   let pending: PointerEvent | null = null;
   let frame: number | null = null;
   try { el.setPointerCapture(id); } catch { /* the pointer is already gone */ }
@@ -44,11 +45,12 @@ export function trackDrag(down: PointerEvent, el: Element, h: DragHandlers): voi
     window.removeEventListener('pointerup', up);
     window.removeEventListener('pointercancel', cancel);
     window.removeEventListener('blur', abandon);
+    window.removeEventListener('keydown', escape, true);
     el.removeEventListener('lostpointercapture', lost);
     try { el.releasePointerCapture(id); } catch { /* released already */ }
   };
   function move(e: PointerEvent) {
-    if (e.pointerId !== id) return;
+    if (e.pointerId !== id || canceled) return;
     const [dx, dy] = offset(e);
     if (!dragging && !isDrag(dx, dy)) return;
     if (!dragging || !h.frameMoves) {
@@ -68,6 +70,7 @@ export function trackDrag(down: PointerEvent, el: Element, h: DragHandlers): voi
     end();
     if (!dragging) return;
     swallowNextClick();
+    if (canceled) return;
     const [dx, dy] = offset(e);
     h.onDrop(dx, dy, e);
   }
@@ -77,7 +80,16 @@ export function trackDrag(down: PointerEvent, el: Element, h: DragHandlers): voi
   }
   function abandon() {
     end();
-    if (dragging) h.onCancel?.();
+    if (dragging && !canceled) h.onCancel?.();
+  }
+  function escape(e: KeyboardEvent) {
+    if (!dragging || canceled || e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    canceled = true;
+    if (frame !== null) cancelAnimationFrame(frame);
+    pending = null;
+    h.onCancel?.();
   }
   function lost(e: Event) {
     if ((e as PointerEvent).pointerId === id) abandon();
@@ -86,6 +98,7 @@ export function trackDrag(down: PointerEvent, el: Element, h: DragHandlers): voi
   window.addEventListener('pointerup', up);
   window.addEventListener('pointercancel', cancel);
   window.addEventListener('blur', abandon);
+  window.addEventListener('keydown', escape, true);
   el.addEventListener('lostpointercapture', lost);
 }
 

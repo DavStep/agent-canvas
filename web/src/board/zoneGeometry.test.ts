@@ -1,0 +1,79 @@
+import { expect, it } from 'vitest';
+import { zoneGeometry, PREVIEW_ID, type Box } from './zoneGeometry.ts';
+
+const tile = (id: string, left: number, top: number, width: number, height: number) =>
+  ({ id, left, top, col: 0, width, height });
+
+function checkBounds(layout: ReturnType<typeof zoneGeometry>) {
+  const boxes = [...layout.boxes.entries()];
+  expect(layout.width).toBe(Math.max(0, ...boxes.map(([, b]) => b.left + b.width)));
+  expect(layout.height).toBe(Math.max(0, ...boxes.map(([, b]) => b.top + b.height)));
+  for (const [i, [id, a]] of boxes.entries()) {
+    for (const [other, b] of boxes.slice(i + 1)) {
+      const intersects = a.left < b.left + b.width && b.left < a.left + a.width &&
+        a.top < b.top + b.height && b.top < a.top + a.height;
+      expect(intersects, `${id} overlaps ${other}`).toBe(false);
+    }
+  }
+}
+
+it('fits a legacy default note to its visible edge and height', () => {
+  const layout = zoneGeometry([], null, [{ id: 'note', col: 0, top: 0, width: 248, height: 152 }]);
+  expect([layout.width, layout.height]).toEqual([248, 152]);
+});
+
+it('allows an exact side-by-side drop across the old column boundary', () => {
+  for (const width of [128, 231, 232, 233, 248, 255, 256, 257, 489]) {
+    const a = tile('note', 7, 24, width, 152);
+    const b = tile('app', a.left + width, 24, 312, 208);
+    const layout = zoneGeometry([], b, [a]);
+    expect(layout.boxes.get('note')).toMatchObject({ left: 7, top: 24 });
+    expect(layout.boxes.get(PREVIEW_ID)).toMatchObject({ left: b.left, top: 24 });
+    checkBounds(layout);
+  }
+});
+
+it('grows a pinned card from its corner, releases the space on shrink, and keeps attached threads together', () => {
+  const cards = [{ id: 'orchestrator', cardH: 84, col: 0 }, { id: 'chat', cardH: 100, col: 1 }];
+  for (const available of [232, 580, Infinity]) {
+    for (const width of [160, 270, 480, 232]) {
+      const frames = { orchestrator: { left: 14, top: 8, width, height: 72 } };
+      const thread = { ...tile('thread', 0, 0, 232, 127), beside: 'orchestrator' };
+      const flow = zoneGeometry(cards, null, [thread], frames, available);
+      expect(flow.boxes.get('orchestrator')).toMatchObject(frames.orchestrator);
+      checkBounds(flow);
+    }
+  }
+});
+
+it('keeps mixed saved boxes disjoint and contained through repeated width and zone changes', () => {
+  let seed = 513;
+  const next = (max: number) => ((seed = (1664525 * seed + 1013904223) >>> 0) % max);
+  for (let i = 0; i < 120; i++) {
+    const cols = 1 + next(4);
+    const cards = Array.from({ length: 7 }, (_, n) => ({ id: `s${n}`, col: n % cols, cardH: 64 + next(320) }));
+    const make = (id: string) => tile(id, next(700), next(500), 128 + next(370), 64 + next(290));
+    const tiles = [make('a'), make('b'), make('c'), { ...make('q'), beside: 's3' }];
+    const frame: Box = make('frame');
+    const layout = zoneGeometry(cards, make('preview'), tiles, { s1: frame }, cols * 256 - 24);
+    expect(layout.boxes.size).toBe(cards.length + tiles.length + 1);
+    checkBounds(layout);
+  }
+});
+
+it('a shallow horizontal overlap lands at the adjoining edge', () => {
+  const a = tile('a', 0, 0, 248, 152);
+  const b = tile('b', 246, 0, 310, 200);
+  const flow = zoneGeometry([], null, [a, b]);
+  expect(flow.boxes.get('b')).toMatchObject({ left: 248, top: 0 });
+  checkBounds(flow);
+});
+
+it('resizing a lower tile through its neighbour keeps the held corner and reflows the neighbour', () => {
+  const upper = tile('old', 280, 0, 180, 140);
+  const resize = { ...tile('resize', 12, 20, 320, 80), resizedAt: 1 };
+  const flow = zoneGeometry([], null, [upper, resize]);
+  expect(flow.boxes.get('resize')).toMatchObject({ left: 12, top: 20, width: 320 });
+  expect(flow.boxes.get('old')!.top).toBeGreaterThanOrEqual(100);
+  checkBounds(flow);
+});

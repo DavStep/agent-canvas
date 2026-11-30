@@ -1,11 +1,12 @@
 // The canvas agent's orb (the dot-matrix planet, here showing the agent's state) and
 // the round button on the canvas that carries it. The state is a soft glow behind the globe in the
-// state's colour, the planet itself white in every state (agent.css); its name says it in words, and a "!" marks
-// the two states that want the owner to act.
-import type { ReactNode } from 'react';
+// state's colour, the planet itself white in every state (agent.css). A badge and the button's name
+// identify the specific state.
+import type { ComponentProps, ReactNode } from 'react';
+import { CardIcon } from '../components/CardIcon.tsx';
 import { EXIT_MS } from '../useClosing.ts';
 import { useLingering } from '../useLingering.ts';
-import type { OrbKind, OrbState } from './agent.ts';
+import type { OrbBadge, OrbKind, OrbState } from './agent.ts';
 import { IdleGlobe } from './IdleGlobe.tsx';
 
 /** `globe`: drawn over the turning dot planet (the letter globe, during a voice call). The two
@@ -30,6 +31,11 @@ function CallGlobe({ closing, children }: { closing?: boolean; children: ReactNo
     reference video's globe does, inside a round hit area a little larger (agent.css). */
 export const BUTTON_GLOBE = 64;
 
+const BADGE_ICONS = {
+  working: 'ellipsis', needs: 'approval', question: 'question-mark', answered: 'message',
+  terminal: 'command', look: 'look', done: 'check', interrupted: 'exclamation',
+} as const satisfies Record<OrbBadge, ComponentProps<typeof CardIcon>['name']>;
+
 export interface AgentButtonProps {
   orb: OrbState;
   /** The agent's panel is open. */
@@ -45,9 +51,7 @@ export interface AgentButtonProps {
 }
 
 /** The orb as the canvas's own control, pinned to the workspace's bottom-left corner (it stays put
-    while the board pans and zooms). Its state glows behind it, the planet staying white; needs you and
-    interrupted add a "!" (amber and red, the two closest to tell apart without colour). Replied
-    and to look at carry no mark: the colour and the name say it. */
+    while the board pans and zooms). Each active state has an icon on the globe's shoulder. */
 export function AgentButton({ orb, open, onToggle, call, socket = false }: AgentButtonProps) {
   // On a call the call's own globe stands in the corner, so the ball never leaves.
   const away = socket && !call;
@@ -66,9 +70,9 @@ export function AgentButton({ orb, open, onToggle, call, socket = false }: Agent
       onClick={(e) => onToggle(e.detail === 0)}
     >
       <AgentOrb kind={orb.kind} size={BUTTON_GLOBE} globe={call?.globe ?? undefined} listen={Boolean(call)} socket={away} />
-      {(orb.kind === 'needs' || orb.kind === 'interrupted') && (
+      {orb.badge && (
         <span className="agent-badge" aria-hidden="true">
-          <svg width="10" height="10" viewBox="0 0 12 12"><path d="M6 2v5M6 9.6v.4" /></svg>
+          <CardIcon name={BADGE_ICONS[orb.badge]} />
         </span>
       )}
     </button>

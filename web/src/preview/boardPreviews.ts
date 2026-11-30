@@ -10,6 +10,8 @@ export interface BoardPreview {
   height: number;
   /** Its place in the zone's grid (zoneFlow.ts): first column and top. Saved before these
       existed, a preview takes the first slot, where it always sat. */
+  left?: number;
+  resizedAt?: number;
   col: number;
   top: number;
   open?: boolean;
@@ -23,7 +25,7 @@ const KEY = 'agent-canvas:board-previews';
 /** A saved slot, or the first one for a preview saved without (or with a broken) slot. */
 function slotOf(p: { col?: unknown; top?: unknown }): { col: number; top: number } {
   const ok = Number.isInteger(p.col) && (p.col as number) >= 0 && (p.col as number) <= 12
-    && typeof p.top === 'number' && Number.isFinite(p.top) && p.top >= 0 && p.top <= 20_000;
+    && typeof p.top === 'number' && Number.isFinite(p.top) && p.top >= 0 && p.top <= 32768;
   return ok ? { col: p.col as number, top: Math.round(p.top as number) } : { col: 0, top: 0 };
 }
 
@@ -36,7 +38,7 @@ export function readBoardPreviews(): BoardPreview[] {
       && (p.address === null || typeof p.address === 'string' && /^https?:\/\//i.test(p.address))
       && Number.isFinite(p.width) && p.width >= 248 && p.width <= 1600
       && Number.isFinite(p.height) && p.height >= 200 && p.height <= 1200)
-      .map(p => ({ ...p, ...slotOf(p) }));
+      .map(p => ({ ...p, left: Number.isInteger(p.left) && p.left! >= 0 && p.left! <= 32768 ? p.left : undefined, resizedAt: Number.isSafeInteger(p.resizedAt) ? p.resizedAt : undefined, ...slotOf(p) }));
   } catch { return []; }
 }
 

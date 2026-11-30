@@ -150,7 +150,8 @@
 
 /* Base */
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html, body, #root { height: 100%; overflow: hidden; }
+/* The board camera owns scrolling. Focusing an offscreen resize handle must not scroll the app shell. */
+html, body, #root { height: 100%; overflow: clip; }
 body {
   background: var(--sidebar); color: var(--foreground);
   font: 400 13px/18px var(--font-sans); font-variant-numeric: tabular-nums;

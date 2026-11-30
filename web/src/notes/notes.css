@@ -10,6 +10,7 @@
 
 .bn-content { flex: none; min-height: 0; box-sizing: border-box; padding-block: 2px 16px; flex-grow: 1; user-select: text; cursor: text;
   font: 400 13px/19px var(--font-sans); overflow-wrap: anywhere; }
+.board-note:is([data-fixed-size], .is-resizing) .bn-content { flex: 1 1 0; overflow-y: auto; }
 .bn-header { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 3px; padding: 6px 14px 5px 10px; cursor: grab; }
 .bn-title, .bn-title-field { flex: 1 1 38px; min-width: 0; width: 0; padding: 3px 4px; border: 0; border-radius: 4px;
   font: var(--note-title); color: var(--note-ink); background: transparent; text-align: left; }

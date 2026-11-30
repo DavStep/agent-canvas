@@ -4,6 +4,8 @@
 // skips its entrance; a card not seen before keeps its entrance; a card that is gone leaves a copy
 // of itself behind just long enough to play its exit. See docs/motion.md.
 
+import { zoneOffset } from '../board/geometry.ts';
+
 export interface Point { x: number; y: number }
 
 /** How long a card takes to reach its new slot. */
@@ -127,8 +129,9 @@ export function createCardGlide(): CardGlide {
         // In a zone still waiting for its place: it is not gone, and where it was still stands.
         if (zone === undefined || at === null) { if (was) next.set(id, was); continue; }
         const held = drag?.id === id;
+        const offset = zoneOffset(el);
         const cur: Seen = {
-          el, zone, zx: at.x, zy: at.y, ox: el.offsetLeft, oy: el.offsetTop,
+          el, zone, zx: at.x, zy: at.y, ox: offset.x, oy: offset.y,
           dragX: held ? drag.x : 0, dragY: held ? drag.y : 0, anim: null, fromX: 0, fromY: 0, t0: 0,
         };
         next.set(id, cur);

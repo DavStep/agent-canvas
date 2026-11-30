@@ -2,6 +2,8 @@
 // area) or the board point it would land on, and its size while it is resized. Kept outside React
 // state, as the board preview's tileLive is, so the pointer moving re-renders only the zones
 // involved, not the app.
+import type { ItemTile } from './flowItems.ts';
+import type { ZonePlace } from '../../../shared/boardItems.ts';
 import { useSyncExternalStore } from 'react';
 
 export interface ItemLive {
@@ -12,8 +14,10 @@ export interface ItemLive {
       or null over no zone. Absent while it is not moved. */
   over?: { zone: string; x: number; y: number; width: number; height: number } | null;
   /** Where it was drawn in its zone when picked up (its snapped slot), so it stays there meanwhile. */
-  rest?: { col: number; top: number };
+  rest?: { left: number; top: number };
   /** While resized: its size now. */
+  attached?: ItemTile[];
+  anchor?: ZonePlace;
   size?: { width: number; height: number };
 }
 

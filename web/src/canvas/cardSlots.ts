@@ -108,7 +108,7 @@ export function arrangeZone(saved: ZoneSlots | undefined, cards: SessionView[], 
     if (folding && aged(s.id)) earlier.push(s.id);
     else placeCard(columns, s.id, present);
   }
-  return keepSame(saved, cleanZoneSlots({ columns, earlier }));
+  return keepSame(saved, cleanZoneSlots({ ...base, columns, earlier }));
 }
 
 const keepSame = (saved: ZoneSlots | undefined, next: ZoneSlots): ZoneSlots =>
@@ -138,7 +138,7 @@ export function moveCard(slots: ZoneSlots, id: string, col: number, before: stri
   const target = columns[to]!;
   const at = before === null ? -1 : target.indexOf(before);
   target.splice(at < 0 ? target.length : at, 0, id);
-  return cleanZoneSlots({ columns, earlier });
+  return cleanZoneSlots({ ...slots, columns, earlier });
 }
 
 /** What a zone draws from its slots: each column's cards here now (holes skipped; an emptied
@@ -146,7 +146,7 @@ export function moveCard(slots: ZoneSlots, id: string, col: number, before: stri
 export function shownSlots(slots: ZoneSlots, present: ReadonlySet<string>): ZoneSlots {
   const columns = slots.columns.map((c) => c.filter((id) => present.has(id)));
   while (columns.length > 0 && columns[columns.length - 1]!.length === 0) columns.pop();
-  return { columns, earlier: slots.earlier.filter((id) => present.has(id)) };
+  return { ...slots, columns, earlier: slots.earlier.filter((id) => present.has(id)) };
 }
 
 /** Wrap the visible slots in reading order when the new width changes the column count.
@@ -164,5 +164,5 @@ export function wrapSlots(slots: ZoneSlots, limit: number): ZoneSlots {
       if (id !== undefined) wrapped[index++ % count]!.push(id);
     }
   }
-  return { columns: wrapped, earlier: slots.earlier };
+  return { ...slots, columns: wrapped };
 }

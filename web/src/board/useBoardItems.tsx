@@ -10,11 +10,12 @@ import { boardImagesBridge } from '../bridge.ts';
 import { trackDrag } from '../canvas/drag.ts';
 import { moveBoardItem } from './moveBoardItem.ts';
 import type { PanZoom } from '../canvas/usePanZoom.ts';
-import { COLUMN_STEP, COLUMN_W } from '../canvas/zoneFlow.ts';
+import { zonePlace } from '../../../shared/boardItems.ts';
+import { COLUMN_W } from '../canvas/zoneFlow.ts';
 import type { SearchHits } from '../components/JumpBox.tsx';
 import { searchClass } from '../components/Zone.tsx';
 import { BoardImage, CAPTION_H, itemBox } from './BoardImage.tsx';
-import { toBoard, zoneUnder } from './geometry.ts';
+import { resizeAnchor, toBoard, zoneUnder } from './geometry.ts';
 import { incomingFrom, mayBringImage, naturalSize, type Incoming } from './imports.ts';
 import { dropFrom, itemLive } from './itemLive.ts';
 import type { ZoneItem } from './ZoneItems.tsx';
@@ -105,7 +106,7 @@ export function useBoardItems({ layout, send, workspace, view, search, renderIte
     const cards = inZone?.querySelector<HTMLElement>(':scope > .cards')?.getBoundingClientRect();
     if (inZone && cards) {
       const x = (clientX - cards.left) / k - box.width / 2;
-      return { zone: inZone.dataset.zoneId!, col: Math.max(0, Math.round(x / COLUMN_STEP)), top: Math.max(0, Math.round((clientY - cards.top) / k - box.height / 2 + i * STEP)) };
+      return zonePlace(inZone.dataset.zoneId!, x, (clientY - cards.top) / k - box.height / 2 + i * STEP);
     }
     const board = boardEl();
     const p = board ? toBoard(board, clientX, clientY, k) : { x: 0, y: 0 };
@@ -235,6 +236,7 @@ export function useBoardItems({ layout, send, workspace, view, search, renderIte
 
   const startResize = useCallback((item: BoardItem, e: ReactPointerEvent<HTMLElement>, el: HTMLElement) => {
     const k = view.transform.k;
+    const anchor = resizeAnchor(el);
     const start = { width: item.width, height: item.height };
     const image = item.kind === 'image' ? item : null;
     const aspect = image?.natural ? image.natural.width / image.natural.height : item.width / item.height;
@@ -247,17 +249,17 @@ export function useBoardItems({ layout, send, workspace, view, search, renderIte
       el.style.width = `${next.width}px`;
       el.style.height = `${next.height + cap}px`;
       if (pic) pic.style.height = `${next.height}px`;
-      if (item.place.zone !== null) itemLive.set({ id: item.id, home: item.place.zone, size: { width: next.width, height: next.height + cap } });
+      if (item.place.zone !== null) itemLive.set({ id: item.id, home: item.place.zone, anchor, size: { width: next.width, height: next.height + cap } });
     };
     const reset = () => {
       el.style.width = `${start.width}px`;
       el.style.height = `${start.height + cap}px`;
       if (pic) pic.style.height = `${start.height}px`;
     };
-    el.classList.add('is-resizing');
     view.hold();
     trackDrag(e.nativeEvent, e.currentTarget, {
       onMove: (dx, dy, ev) => {
+        el.classList.add('is-resizing');
         next = resized(start, aspect, dx / k, dy / k, ev.shiftKey || image === null);
         if (!frame) frame = requestAnimationFrame(paint);
       },
@@ -267,13 +269,10 @@ export function useBoardItems({ layout, send, workspace, view, search, renderIte
         paint();
         el.classList.remove('is-resizing');
         itemLive.set(null);
-        sendOp({ type: 'resizeItem', id: item.id, ...next });
+        sendOp({ type: 'resizeItem', id: item.id, ...next, anchor });
       },
       onCancel: () => { cancelAnimationFrame(frame); el.classList.remove('is-resizing'); itemLive.set(null); reset(); },
     });
-    // A press with no drag (a click on the corner) leaves it as it was.
-    const release = () => { el.classList.remove('is-resizing'); };
-    window.addEventListener('pointerup', release, { once: true });
   }, [sendOp, view]);
 
   // ---------- taking off, with an undo ----------
@@ -341,7 +340,7 @@ export function useBoardItems({ layout, send, workspace, view, search, renderIte
       const node = nodeFor(item);
       if (node === null) continue;
       const list = map.get(p.zone) ?? [];
-      list.push({ id: item.id, col: p.col, top: p.top, ...boxOf(item), node });
+      list.push({ id: item.id, ...p, ...boxOf(item), node });
       map.set(p.zone, list);
     }
     return map;

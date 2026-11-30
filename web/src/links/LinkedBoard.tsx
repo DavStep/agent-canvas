@@ -36,11 +36,11 @@ function BoardMark() {
   </span>;
 }
 
-export function LinkedBoardCard({ run, byId, open, hit, ref }: {
-  run: BoardRun; byId: ReadonlyMap<string, SessionView>; open(): void; hit?: boolean; ref?: Ref<HTMLButtonElement>;
+export function LinkedBoardCard({ run, byId, open, hit, ref, style }: {
+  run: BoardRun; byId: ReadonlyMap<string, SessionView>; open(): void; style?: CSSProperties; hit?: boolean; ref?: Ref<HTMLButtonElement>;
 }) {
   const { tone, label, detail } = summary(run, byId);
-  return <button type="button" ref={ref} data-linked-run={run.id} data-no-pan=""
+  return <button type="button" ref={ref} style={style} data-linked-run={run.id} data-no-pan=""
     className={`card project-chat-card linked-summary${hit ? ' is-hit' : ''}`} onClick={open}>
     <span className="card-head"><BoardMark/><span><span className="linked-kind">Linked board</span><strong className="title">{run.board.title}</strong></span></span>
     <span className={`linked-status is-${tone}`}><CardIcon name={tone === 'done' ? 'done' : tone === 'needs' ? 'question' : tone === 'live' ? 'tool' : 'clock'}/>{label}</span>

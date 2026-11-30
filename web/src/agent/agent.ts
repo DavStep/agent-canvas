@@ -4,7 +4,7 @@
 import { AGENT_CONNECTIONS, type AgentConnection } from '../../../shared/agentConnection.ts';
 import type { CanvasBridge } from '../../../shared/bridge.ts';
 import type { SessionView } from '../../../shared/types.ts';
-import { attentionOf, type AttentionFacts } from '../../../shared/attention.ts';
+import { replyReason, type AttentionFacts } from '../../../shared/attention.ts';
 
 /** What agentInfo() answers: whether the agent can run, and why not. */
 export type AgentInfo = Awaited<ReturnType<CanvasBridge['agentInfo']>>;
@@ -16,37 +16,48 @@ export const projectDraftId = (zoneId: string) => `@project:${zoneId}`;
 export const AGENT_TITLE = 'Canvas agent';
 
 export type OrbKind = 'idle' | 'working' | 'needs' | 'look' | 'done' | 'interrupted';
+export type OrbBadge = Exclude<OrbKind, 'idle'> | 'question' | 'answered' | 'terminal';
 export interface OrbState {
   kind: OrbKind;
+  /** The mark on the globe's shoulder. */
+  badge?: OrbBadge;
   /** The word beside the orb. */
   label: string;
   /** The button's accessible name: the agent and its state. */
   name: string;
 }
 
-const ORB: Record<OrbKind, OrbState> = {
+const ORB: Record<'idle' | OrbBadge, OrbState> = {
   idle: { kind: 'idle', label: 'Agent', name: AGENT_TITLE },
-  working: { kind: 'working', label: 'Working', name: `${AGENT_TITLE}, working` },
-  needs: { kind: 'needs', label: 'Needs you', name: `${AGENT_TITLE}, needs you` },
-  look: { kind: 'look', label: 'To look at', name: `${AGENT_TITLE}, something to look at` },
-  done: { kind: 'done', label: 'Replied', name: `${AGENT_TITLE}, replied` },
-  interrupted: { kind: 'interrupted', label: 'Interrupted', name: `${AGENT_TITLE}, interrupted` },
+  working: { kind: 'working', badge: 'working', label: 'Working', name: `${AGENT_TITLE}, working` },
+  needs: { kind: 'needs', badge: 'needs', label: 'Needs you', name: `${AGENT_TITLE}, needs you` },
+  question: { kind: 'needs', badge: 'question', label: 'Question', name: `${AGENT_TITLE}, has a question` },
+  answered: { kind: 'needs', badge: 'answered', label: 'Answered', name: `${AGENT_TITLE}, answered your question` },
+  terminal: { kind: 'needs', badge: 'terminal', label: 'Terminal prompt', name: `${AGENT_TITLE}, waiting in the terminal` },
+  look: { kind: 'look', badge: 'look', label: 'To look at', name: `${AGENT_TITLE}, something to look at` },
+  done: { kind: 'done', badge: 'done', label: 'Done', name: `${AGENT_TITLE}, done` },
+  interrupted: { kind: 'interrupted', badge: 'interrupted', label: 'Interrupted', name: `${AGENT_TITLE}, interrupted` },
 };
 
-/** The orb for the agent's session: quiet before its first message and while the reader is
-    unreachable; amber only when it really needs the owner (stopped on an approval or a question,
-    or a finished reply that asks them, answers them or has something to show: shared/attention.ts),
-    "Replied" when it has finished with nothing to check and its chat has not been opened since, and
-    "Interrupted" (calm red) when its turn was cut off by a limit, an error or its process ending. */
+/** The globe uses the same attention rules as the session cards. Its badge and accessible name
+    identify the specific reason, including when a completed reply asks or answers a question. */
 export function orbState(agent: AttentionFacts | null | undefined, connected = true): OrbState {
   if (!agent || !connected) return ORB.idle;
   if (agent.state === 'working') return ORB.working;
-  if (agent.state === 'needs_you') {
-    if (agent.need === 'interrupted') return ORB.interrupted;
-    const a = attentionOf(agent);
-    return a === 'needs' ? ORB.needs : a === 'look' ? ORB.look : ORB.done;
+  if (agent.state !== 'needs_you') return ORB.idle;
+  switch (agent.need) {
+    case 'question': return ORB.question;
+    case 'terminal': return ORB.terminal;
+    case 'interrupted': return ORB.interrupted;
+    case 'reply': {
+      const reason = replyReason(agent);
+      if (reason === 'asks') return ORB.question;
+      if (reason === 'answered') return ORB.answered;
+      if (reason === 'shows') return ORB.look;
+      return ORB.done;
+    }
+    default: return ORB.needs;
   }
-  return ORB.idle;
 }
 
 /** The page's own part of the agent panel: `fresh` after "New conversation" (the empty state is

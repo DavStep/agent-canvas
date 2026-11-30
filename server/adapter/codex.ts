@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import type { ActivityEntry, RunStep, SessionInterruption, SessionView } from '../../shared/types.ts';
 import { codexCutOff, codexFailure } from '../interruptions.ts';
 import { unwrapShell } from '../engines/codex/map.ts';
+import { titleFromPreview } from '../engines/codex/title.ts';
 import { folderOf } from '../activity.ts';
 import { readWindow } from './transcript.ts';
 import { promptLine } from '../../shared/attachments.ts';
@@ -18,8 +19,9 @@ interface Thread {
   cwd: string;
   projectRoot: string | null;
   rolloutPath: string;
-  name: string;
-  preview: string;
+  name: string | null;
+  title: string | null;
+  preview: string | null;
   createdAt: number;
   updatedAt: number;
   branch: string | null;
@@ -49,6 +51,13 @@ const said = (value: unknown): string | null => {
   return t === null ? null : promptLine(t) || null;
 };
 
+function threadTitle(thread: Thread): string {
+  const preview = text(thread.preview);
+  const title = text(thread.title);
+  // Codex can store the first message in both `title` and `preview` when a thread is unnamed.
+  return text(thread.name) ?? (title !== preview ? title : null) ?? titleFromPreview(preview ?? '');
+}
+
 /** The title of the first question an agent message asks, '' when it asks untitled ones, else null.
     Codex asks with `request_user_input_async`: the turn runs on, and only this message tells it. */
 function questionOf(questions: unknown): string | null {
@@ -69,7 +78,7 @@ function databasePath(home: string, files: string[], prefix: string): string | n
 function readThreads(db: DatabaseSync, active: string[]): Thread[] {
   const columns = new Set(db.prepare('PRAGMA table_info(threads)').all().map((column) => column.name));
   const tables = new Set(db.prepare('SELECT name FROM sqlite_schema WHERE type = ?').all('table').map((table) => table.name));
-  const name = columns.has('name') ? "coalesce(nullif(name, ''), title)" : 'title';
+  const name = columns.has('name') ? 'name' : 'NULL';
   const preview = columns.has('preview') ? 'preview' : columns.has('first_user_message') ? 'first_user_message' : 'title';
   const created = columns.has('created_at_ms') ? 'coalesce(created_at_ms, created_at * 1000)' : 'created_at * 1000';
   const updated = columns.has('updated_at_ms') ? 'coalesce(updated_at_ms, updated_at * 1000)' : 'updated_at * 1000';
@@ -82,7 +91,8 @@ function readThreads(db: DatabaseSync, active: string[]): Thread[] {
     ? "AND (thread_source IS NULL OR thread_source IN ('user', 'agent_created_thread'))"
     : '';
   const fields = `threads.id AS id, cwd, rollout_path AS rolloutPath, ${projectRoot} AS projectRoot,
-           substr(${name}, 1, ${MAX_TEXT}) AS name, substr(${preview}, 1, ${MAX_TEXT}) AS preview,
+           substr(${name}, 1, ${MAX_TEXT}) AS name, substr(title, 1, ${MAX_TEXT}) AS title,
+           substr(${preview}, 1, ${MAX_TEXT}) AS preview,
            ${created} AS createdAt, ${updated} AS updatedAt, git_branch AS branch, ${model} AS model, ${effort} AS effort`;
   const visible = `archived = 0 AND source IN ('cli', 'vscode') AND (has_user_event = 1 OR ${preview} <> '') ${userThreads}`;
   const select = `SELECT ${fields} FROM threads WHERE ${visible}`;
@@ -131,7 +141,7 @@ export async function recentCodexCompletions(home: string, limit: number): Promi
     return rows.map(row => {
       const t = byId.get(String(row.thread_id))!;
       const at = Number(row.completed_at) * 1000;
-      return { sessionId: `codex:${t.id}`, kind: 'reply', name: (text(t.name) ?? said(t.preview) ?? '').slice(0, 240),
+      return { sessionId: `codex:${t.id}`, kind: 'reply', name: threadTitle(t).slice(0, 240),
         folder: folderOf(t.projectRoot || t.cwd), at, sourceAt: at };
     });
   } finally { db.close(); }
@@ -380,7 +390,7 @@ export class CodexReader {
       id: `codex:${thread.id}`,
       provider: 'codex',
       hostId: thread.id,
-      name: text(thread.name) ?? said(thread.preview) ?? '',
+      name: threadTitle(thread),
       cwd: thread.cwd,
       folder: folderOf(thread.projectRoot || thread.cwd),
       state,

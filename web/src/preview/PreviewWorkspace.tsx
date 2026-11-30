@@ -4,7 +4,8 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type CSSPro
 import { createPortal } from 'react-dom';
 import type { ChatItem } from '../../../shared/chat.ts';
 import { glideFrom, holdItem } from '../canvas/dragItem.ts';
-import { zoneUnder } from '../board/geometry.ts';
+import { zonePlace, type ZonePlace } from '../../../shared/boardItems.ts';
+import { dragZoneAt, resizeAnchor } from '../board/geometry.ts';
 import { trackDrag } from '../canvas/drag.ts';
 import type { PanZoom } from '../canvas/usePanZoom.ts';
 import { MediaSession } from '../chat/ChatMedia.tsx';
@@ -41,9 +42,9 @@ interface Props {
   boardPin?: BoardPreview;
   zones: ZoneLayout[];
   onAddToBoard(pin: BoardPreview): void;
-  onBoardSize(size: Size): void;
+  onBoardSize(size: Size & Partial<ZonePlace>): void;
   /** The board preview was dropped in a zone's slot (zoneFlow.ts). */
-  onBoardSlot(zone: string, col: number, top: number): void;
+  onBoardSlot(zone: string, col: number, top: number, left: number): void;
   onBoardAddress(url: string): void;
   onBoardTab(tab: PreviewTab): void;
   view: PanZoom;
@@ -146,12 +147,12 @@ export function PreviewWorkspace({ session, title, workspace, area, fullSlot, bo
     onPlace();
     setTarget(null);
   };
-  const addToZone = (zone: string) => {
+  const addToZone = (zone: string, at?: ZonePlace) => {
     const page = pageOf(sessionPages, session);
     const automatic = localUrl && !fullSlot ? 'browser' : state?.browserCapture ? 'capture' : 'live';
     const tab = boardPin?.tab ?? choice ?? automatic;
     // Another zone: its first slot, as a preview has always arrived.
-    const slot = boardPin?.zone === zone ? { col: boardPin.col, top: boardPin.top } : { col: 0, top: 0 };
+    const slot = at ?? (boardPin?.zone === zone ? { left: boardPin.left, col: boardPin.col, top: boardPin.top } : { col: 0, top: 0 });
     onAddToBoard({ session, title, zone, tab, width: boardPin?.width ?? size.width, height: boardPin?.height ?? size.height,
       address: page.typed ? page.url : null, ...slot });
     setExpanded(false);
@@ -162,7 +163,10 @@ export function PreviewWorkspace({ session, title, workspace, area, fullSlot, bo
     const zoneEl = place === 'canvas' && document.elementsFromPoint(event.clientX, event.clientY)
       .find(el => el instanceof HTMLElement && el.hasAttribute('data-zone-id') && workspace.contains(el));
     const zone = zoneEl ? zones.find(z => z.id === zoneEl.getAttribute('data-zone-id')) : undefined;
-    return { place, point: tileOrigin(point, grip), zone };
+    const area = zoneEl && zoneEl.querySelector(':scope > .cards')?.getBoundingClientRect();
+    const k = view.transform.k;
+    const slot = area && zone ? zonePlace(zone.id, (event.clientX - area.left) / k - grip.x, (event.clientY - area.top) / k - grip.y) : undefined;
+    return { place, point: tileOrigin(point, grip), zone, slot };
   };
   // Both the free window and a zone tile follow the same grab point. Only a change of
   // destination updates the labels. The native browser follows the painted element each frame.
@@ -170,6 +174,7 @@ export function PreviewWorkspace({ session, title, workspace, area, fullSlot, bo
     const el = shell.current!;
     const board = workspace.querySelector<HTMLElement>('.board');
     if (!board) return;
+    const targetAt = dragZoneAt(board, view.transform.k);
     const pin = embedded ? boardPin : undefined;
     let zone = pin?.zone ?? null;
     let destinationKey = '';
@@ -177,7 +182,7 @@ export function PreviewWorkspace({ session, title, workspace, area, fullSlot, bo
     const end = () => {
       setHeld(false);
       setTarget(null);
-      if (pin) tileLive.set(null);
+      tileLive.set(null);
     };
     e.preventDefault();
     holdItem(e.nativeEvent, e.currentTarget, el, {
@@ -187,13 +192,13 @@ export function PreviewWorkspace({ session, title, workspace, area, fullSlot, bo
       onFrame: ({ event, grip, zoom }) => {
         const point = pointInArea(event.clientX, event.clientY);
         const place = destination(point);
-        const zoneEl = place === 'canvas' ? zoneUnder(workspace, event.clientX, event.clientY, zone) : null;
+        const zoneEl = place === 'canvas' ? targetAt(event.clientX, event.clientY, zoom) : null;
         zone = zoneEl?.dataset.zoneId ?? null;
-        if (pin && (zone || tileLive.get()?.over !== null)) {
+        if (zone || tileLive.get()?.over !== null) {
           const cards = zoneEl?.querySelector(':scope > .cards')?.getBoundingClientRect();
-          tileLive.set({ home: pin.zone, over: zone && cards ? {
+          tileLive.set({ home: pin?.zone ?? '', over: zone && cards ? {
             zone, x: (event.clientX - cards.left) / zoom - grip.x, y: (event.clientY - cards.top) / zoom - grip.y,
-            width: pin.width, height: pin.height,
+            width: pin?.width ?? size.width, height: pin?.height ?? size.height,
           } : null });
         }
         const key = `${place} ${zone}`;
@@ -205,16 +210,17 @@ export function PreviewWorkspace({ session, title, workspace, area, fullSlot, bo
       afterPaint: notifyBrowser,
       onDrop: ({ event, at }) => {
         const place = destination(pointInArea(event.clientX, event.clientY));
-        const slot = zone && workspace.querySelector<HTMLElement>(`.zone[data-zone-id="${CSS.escape(zone)}"] > .cards > .board-tile-slot:not(.board-item-slot)`);
+        const over = tileLive.get()?.over;
+        const slot = over && zonePlace(over.zone, over.x, over.y);
         const from = el.getBoundingClientRect();
         end();
         if (pin && zone && slot) {
           flip.current = from;
-          onBoardSlot(zone, Number(slot.dataset.col), Number(slot.dataset.top));
+          onBoardSlot(zone, slot.col, slot.top, slot.left);
           setDropped(n => n + 1);
         } else {
           el.style.translate = '';
-          if (!pin && zone) addToZone(zone);
+          if (!pin && zone && slot) addToZone(zone, slot);
           else if (place === 'canvas') { setPosition(at); setPlace(place); onPlace(); }
           else moveTo(place);
         }
@@ -226,19 +232,19 @@ export function PreviewWorkspace({ session, title, workspace, area, fullSlot, bo
     if (e.button !== 0 || (e.target as Element).closest('button,select,label')) return;
     if ((embedded || floating) && shell.current) { dragTile(e); return; }
     e.preventDefault();
-    setResizing(true);
     const r = shell.current!.getBoundingClientRect();
     const k = floating || embedded ? view.transform.k : 1;
     const grip = { x: Math.min(size.width - 24, (e.clientX - r.x) / k), y: (e.clientY - r.y) / k };
     trackDrag(e.nativeEvent, e.currentTarget, {
       onMove: (_, __, event) => {
+        setResizing(true);
         setTarget(dropAt(event, grip));
       },
       onDrop: (_, __, event) => {
         const drop = dropAt(event, grip);
         setResizing(false);
         setTarget(null);
-        if (drop.zone) addToZone(drop.zone.id); else moveTo(drop.place, drop.point);
+        if (drop.zone) addToZone(drop.zone.id, drop.slot); else moveTo(drop.place, drop.point);
       },
       onCancel: () => { setTarget(null); setResizing(false); },
     });
@@ -262,22 +268,23 @@ export function PreviewWorkspace({ session, title, workspace, area, fullSlot, bo
   const resizeTile = (e: ReactPointerEvent<HTMLElement>, axes: 'xy' | 'x' | 'y') => {
     const el = shell.current!;
     const pin = boardPin!;
+    const anchor = resizeAnchor(el);
     let next = { width: pin.width, height: pin.height };
     let frameId = 0;
     const step = () => {
       frameId = 0;
       el.style.width = `${next.width}px`;
       el.style.height = `${next.height}px`;
-      tileLive.set({ home: pin.zone, size: next });
+      tileLive.set({ home: pin.zone, anchor, size: next });
     };
     const end = () => { cancelAnimationFrame(frameId); setHeld(false); tileLive.set(null); };
-    setHeld(true);
     trackDrag(e.nativeEvent, e.currentTarget, {
       onMove: (dx, dy) => {
+        setHeld(true);
         next = boardSize(axes === 'y' ? 0 : dx, axes === 'x' ? 0 : dy);
         if (!frameId) frameId = requestAnimationFrame(step);
       },
-      onDrop: (dx, dy) => { next = boardSize(axes === 'y' ? 0 : dx, axes === 'x' ? 0 : dy); step(); end(); onBoardSize(next); },
+      onDrop: (dx, dy) => { cancelAnimationFrame(frameId); next = boardSize(axes === 'y' ? 0 : dx, axes === 'x' ? 0 : dy); step(); end(); onBoardSize({ ...next, ...anchor }); },
       onCancel: () => { end(); el.style.width = `${pin.width}px`; el.style.height = `${pin.height}px`; },
     });
   };
@@ -286,10 +293,9 @@ export function PreviewWorkspace({ session, title, workspace, area, fullSlot, bo
     e.preventDefault();
     view.hold();
     if (embedded && boardPin && shell.current) { resizeTile(e, axes); return; }
-    setResizing(true);
     const initialWidth = shell.current?.offsetWidth ?? dockWidth;
     trackDrag(e.nativeEvent, e.currentTarget, {
-      onMove: (dx, dy) => resize(dx, dy, initialWidth),
+      onMove: (dx, dy) => { setResizing(true); resize(dx, dy, initialWidth); },
       onDrop: (dx, dy) => { resize(dx, dy, initialWidth); setResizing(false); },
       onCancel: () => setResizing(false),
     });
@@ -389,7 +395,17 @@ export function PreviewWorkspace({ session, title, workspace, area, fullSlot, bo
         onPointerDown={startResize} onKeyDown={e => {
           if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
           e.preventDefault();
-          resize(e.key === 'ArrowLeft' ? -16 : e.key === 'ArrowRight' ? 16 : 0, e.key === 'ArrowUp' ? -16 : e.key === 'ArrowDown' ? 16 : 0);
+          e.stopPropagation();
+          view.hold();
+          const dx = e.key === 'ArrowLeft' ? -16 : e.key === 'ArrowRight' ? 16 : 0;
+          const dy = e.key === 'ArrowUp' ? -16 : e.key === 'ArrowDown' ? 16 : 0;
+          if (embedded && boardPin) {
+            onBoardSize({ width: clamp(boardPin.width + dx, BOARD_MIN.width, BOARD_MAX.width),
+              height: clamp(boardPin.height + dy, BOARD_MIN.height, BOARD_MAX.height), ...resizeAnchor(e.currentTarget) });
+          } else {
+            const scale = floating ? view.transform.k : 1;
+            resize(dx * scale, dy * scale);
+          }
         }}/>}
       {/* On the board the right and bottom edges resize too (the corner button keeps the keys). */}
       {embedded && <>
