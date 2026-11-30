@@ -8,6 +8,7 @@
 // watches: a note keeps what was put in it even when the original is moved or deleted.
 // Pure, and safe for the sandboxed preload: no `node:` imports.
 import { isImageSource, isItemPlace, resizeAnchorOf, type ZonePlace, type ImageSource, type ItemPlace } from './boardItems.ts';
+import { editBlocks, isBlockEdit, reconcileNoteRows, rowsMatchNote, type BlockEdit, type NoteRows } from './noteBlocks.ts';
 import { COLUMN_STEP } from './cardSlots.ts';
 import type { Layout } from './types.ts';
 
@@ -55,6 +56,7 @@ export interface NoteItem {
   text: string;
   hueIndex: number;
   images?: NoteImage[];
+  rows?: NoteRows;
   /** When it was last written to (epoch ms), for the agent's list and for ordering. */
   editedAt?: number;
 }
@@ -72,6 +74,7 @@ export type NoteOp =
   | { type: 'moveNote'; id: string; place: ItemPlace }
   | { type: 'resizeNote'; id: string; width: number; height: number; fixedSize?: boolean; anchor?: ZonePlace }
   | { type: 'resizeNoteImage'; id: string; imageId: string; width: number; editedAt: number }
+  | { type: 'editNoteBlocks'; id: string; edit: BlockEdit; editedAt: number }
   | { type: 'editNote'; id: string; patch: NotePatch }
   | { type: 'removeNote'; id: string };
 
@@ -119,6 +122,7 @@ export function isNoteItem(v: unknown): v is NoteItem {
     && (v.fixedSize === undefined || typeof v.fixedSize === 'boolean')
     && isNoteTitle(v.title) && isNoteText(v.text) && isHue(v.hueIndex)
     && (v.images === undefined || (Array.isArray(v.images) && v.images.length <= MAX_NOTE_IMAGES && v.images.every(isNoteImage)))
+    && (v.rows === undefined || rowsMatchNote(v.rows, { text: v.text, images: v.images as NoteImage[] | undefined }))
     && (v.editedAt === undefined || isNum(v.editedAt));
 }
 
@@ -141,7 +145,12 @@ export function cleanNotes(v: unknown): NoteItem[] {
   const seen = new Set<string>();
   const out: NoteItem[] = [];
   for (const saved of v) {
-    const note = migrateNote(saved);
+    let note = migrateNote(saved);
+    // Recover from bad or newer placement data using the complete legacy projection.
+    if (isRecord(note) && note.rows !== undefined && !isNoteItem(note)) {
+      const { rows: _rows, ...fallback } = note;
+      note = fallback;
+    }
     if (!isNoteItem(note) || seen.has(note.id)) continue;
     seen.add(note.id);
     out.push(note);
@@ -210,6 +219,9 @@ export function parseNoteOp(v: Record<string, unknown>): NoteOp | null {
     case 'resizeNoteImage':
       return isNoteId(v.id) && typeof v.imageId === 'string' && NOTE_IMAGE_ID.test(v.imageId) && isImageWidth(v.width) && isNum(v.editedAt)
         ? { type: 'resizeNoteImage', id: v.id, imageId: v.imageId, width: v.width, editedAt: v.editedAt } : null;
+    case 'editNoteBlocks':
+      return isNoteId(v.id) && isBlockEdit(v.edit) && isNum(v.editedAt)
+        ? { type: 'editNoteBlocks', id: v.id, edit: v.edit, editedAt: v.editedAt } : null;
     case 'editNote': {
       if (!isNoteId(v.id) || !isRecord(v.patch)) return null;
       const p = v.patch;
@@ -244,7 +256,7 @@ export function parseNoteOp(v: Record<string, unknown>): NoteOp | null {
 }
 
 export const isNoteOpType = (t: unknown): t is NoteOp['type'] =>
-  t === 'addNote' || t === 'moveNote' || t === 'resizeNote' || t === 'resizeNoteImage' || t === 'editNote' || t === 'removeNote';
+  t === 'addNote' || t === 'moveNote' || t === 'resizeNote' || t === 'resizeNoteImage' || t === 'editNote' || t === 'editNoteBlocks' || t === 'removeNote';
 
 function replaceNote(layout: Layout, id: string, update: (note: NoteItem) => NoteItem): Layout {
   const notes = layout.notes ?? [];
@@ -279,6 +291,12 @@ export function applyNoteOp(layout: Layout, op: NoteOp): Layout {
         if (!n.images?.some(img => img.id === op.imageId && img.displayWidth !== op.width)) return n;
         return { ...n, editedAt: op.editedAt, images: n.images.map(img => img.id === op.imageId ? { ...img, displayWidth: op.width } : img) };
       });
+    case 'editNoteBlocks':
+      if (!isBlockEdit(op.edit) || !isNum(op.editedAt)) return layout;
+      return replaceNote(layout, op.id, n => {
+        const next = editBlocks(n, op.edit);
+        return next === n ? n : { ...next, editedAt: op.editedAt };
+      });
     case 'editNote':
       return replaceNote(layout, op.id, (n) => {
         const next: NoteItem = { ...n };
@@ -291,7 +309,7 @@ export function applyNoteOp(layout: Layout, op: NoteOp): Layout {
           if (kept.length === 0) delete next.images; else next.images = kept;
         }
         if (editedAt !== undefined && isNum(editedAt)) next.editedAt = editedAt;
-        return next;
+        return reconcileNoteRows(n, next);
       });
     case 'removeNote':
       if (!notes.some((n) => n.id === op.id)) return layout;

@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useState, type DragEvent, type KeyboardEvent, type PointerEvent } from 'react';
 import { NOTE_IMAGE_MIN_WIDTH, noteImageUrl, type NoteImage } from '../../../shared/boardNotes.ts';
 import { trackDrag } from '../canvas/drag.ts';
 
@@ -9,12 +9,14 @@ interface Props {
   columns: number;
   gap: number;
   single: boolean;
+  onDragStart(e: DragEvent): void;
+  onDragEnd(): void;
   onOpen(): void;
   onRemove(): void;
   onResize(width: number): void;
 }
 
-export function NotePicture({ noteId, image, availableWidth, columns, gap, single, onOpen, onRemove, onResize }: Props) {
+export function NotePicture({ noteId, image, availableWidth, columns, gap, single, onDragStart, onDragEnd, onOpen, onRemove, onResize }: Props) {
   const [preview, setPreview] = useState<number | null>(null);
   const customWidth = preview ?? image.displayWidth;
   const width = Math.min(availableWidth, customWidth ?? (availableWidth - (columns - 1) * gap) / columns);
@@ -58,10 +60,11 @@ export function NotePicture({ noteId, image, availableWidth, columns, gap, singl
   const showFull = single || customWidth !== undefined;
   const aspectRatio = image.natural ? `${image.natural.width} / ${image.natural.height}` : '4 / 3';
   return (
-    <div className="bn-pic" role="listitem" data-resizing={preview !== null || undefined}
-      style={{ width: customWidth ?? `calc((100% + ${gap}px) / ${columns} - ${gap}px)`,
+    <div className="bn-pic" data-resizing={preview !== null || undefined}
+      style={{ width,
         aspectRatio: showFull ? aspectRatio : '1' }}>
-      <button type="button" className="bn-pic-open" aria-label={`Open ${image.name}`} title={image.name}
+      <button type="button" className="bn-pic-open" aria-label={`Open ${image.name}`} title={`${image.name} · Click to open, drag to place`} draggable
+        onDragStart={onDragStart} onDragEnd={onDragEnd}
         onClick={onOpen}>
         <img src={noteImageUrl(noteId, image.id, 'thumb')} alt="" draggable={false} decoding="async" referrerPolicy="no-referrer"
           style={{ objectFit: showFull ? 'contain' : 'cover' }} />

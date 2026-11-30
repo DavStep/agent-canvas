@@ -10,6 +10,7 @@ import {
   type NoteImage, type NoteItem,
 } from '../../../shared/boardNotes.ts';
 import type { Layout, LayoutOp } from '../../../shared/types.ts';
+import type { Placement } from '../../../shared/noteBlocks.ts';
 import { notesBridge } from '../bridge.ts';
 import { trackDrag } from '../canvas/drag.ts';
 import { moveBoardItem } from '../board/moveBoardItem.ts';
@@ -90,11 +91,15 @@ export function useBoardNotes({ layout, send, workspace, view, search }: BoardNo
 
   // ---------- pictures ----------
 
-  const addFiles = useCallback(async (id: string, files: File[]) => {
+  const addFiles = useCallback(async (id: string, files: (File | URL)[], at?: Placement) => {
     const errors: string[] = [];
     const kept: NoteImage[] = [];
-    for (const file of files) {
+    for (const file of files.slice(0, MAX_NOTE_IMAGES)) {
       try {
+        if (file instanceof URL) {
+          kept.push(await notesBridge.importUrl(file.href));
+          continue;
+        }
         const natural = await naturalSize(file);
         const img = await notesBridge.importImage(file.name, new Uint8Array(await file.arrayBuffer()));
         kept.push(natural ? { ...img, natural } : img);
@@ -105,9 +110,8 @@ export function useBoardNotes({ layout, send, workspace, view, search }: BoardNo
     // The note as it is now: it may have changed while the copies were made.
     const now = latest.current.notes.find((n) => n.id === id);
     if (now && kept.length > 0) {
-      const images = [...(now.images ?? []), ...kept];
-      if (images.length > MAX_NOTE_IMAGES) errors.push(`A note holds at most ${MAX_NOTE_IMAGES} pictures.`);
-      sendOp({ type: 'editNote', id, patch: { images: images.slice(0, MAX_NOTE_IMAGES), editedAt: Date.now() } });
+      if ((now.images?.length ?? 0) + files.length > MAX_NOTE_IMAGES) errors.push(`A note holds at most ${MAX_NOTE_IMAGES} pictures.`);
+      sendOp({ type: 'editNoteBlocks', id, edit: { kind: 'attach', images: kept, at }, editedAt: Date.now() });
     }
     setNotice(errors.length > 0 ? [...new Set(errors)].join(' · ') : null);
   }, [sendOp]);
@@ -219,22 +223,22 @@ export function useBoardNotes({ layout, send, workspace, view, search }: BoardNo
       fresh={note.id === freshId}
       onFreshDone={freshDone}
       searchClass={searchClass(search, note.id, search?.items)}
+      onInteract={view.hold}
       onMoveStart={(e, el) => startMove(note, e, el)}
       onResizeStart={(e, el) => startResize(note, e, el)}
       onRemove={() => remove(note)}
       onDuplicate={() => duplicate(note)}
       onTitle={(title) => sendOp({ type: 'editNote', id: note.id, patch: { title, editedAt: Date.now() } })}
-      onText={(text) => sendOp({ type: 'editNote', id: note.id, patch: { text, editedAt: Date.now() } })}
+      onBlockEdit={edit => sendOp({ type: 'editNoteBlocks', id: note.id, edit, editedAt: Date.now() })}
       onHue={(hueIndex) => sendOp({ type: 'editNote', id: note.id, patch: { hueIndex } })}
       onGrow={(height) => sendOp({ type: 'resizeNote', id: note.id, width: note.width, height })}
-      onAddFiles={(files) => { void addFiles(note.id, files); }}
-      onResizeImage={(imageId, width) => sendOp({ type: 'resizeNoteImage', id: note.id, imageId, width, editedAt: Date.now() })}
-      onRemoveImage={(imageId) => {
-        const now = latest.current.notes.find((n) => n.id === note.id) ?? note;
-        sendOp({ type: 'editNote', id: note.id, patch: { images: (now.images ?? []).filter((img) => img.id !== imageId), editedAt: Date.now() } });
+      onAddFiles={(files, at) => { view.hold(); void addFiles(note.id, files, at); }}
+      onResizeImage={(imageId, width) => {
+        view.hold();
+        sendOp({ type: 'resizeNoteImage', id: note.id, imageId, width, editedAt: Date.now() });
       }}
     />
-  ), [addFiles, duplicate, freshDone, freshId, remove, search, sendOp, startMove, startResize]);
+  ), [addFiles, duplicate, freshDone, freshId, remove, search, sendOp, startMove, startResize, view]);
 
   const byZone = useMemo(() => {
     const map = new Map<string, ZoneItem[]>();

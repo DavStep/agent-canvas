@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { NoteImage } from '../../shared/boardNotes.ts';
+import { cleanNotes, noteMatches, noteMessageText, type NoteImage } from '../../shared/boardNotes.ts';
 import type { Layout, Snapshot } from '../../shared/types.ts';
 import { applyLayoutOp } from '../layoutOps.ts';
 import { CANVAS_TOOLS, type CanvasApi } from './tools.ts';
@@ -75,6 +75,26 @@ describe('the note tools', () => {
     expect((await run(api, 'update_note', { id, removeImages: ['zzz.png'] })).text).toMatch(/no picture named zzz.png/);
     expect((await run(api, 'update_note', { id })).text).toMatch(/Nothing to change/);
     expect((await run(api, 'update_note', { id: 'note:ffffffffffffffff', text: 'x' })).text).toMatch(/No note/);
+  });
+
+  it('reads every placed caption and preserves image slots when an older caller replaces the body', async () => {
+    const { api, layout } = fakeApi();
+    await run(api, 'create_note', { title: 'Feedback Notes', text: '- List', images: ['/tmp/a.png'] });
+    const { id, images } = layout().notes![0]!;
+    const caption = 'nt:000000000001';
+    api.applyLayout({ type: 'editNoteBlocks', id, edit: { kind: 'addText', id: caption,
+      at: { anchor: images![0]!.id, side: 'right' } }, editedAt: NOW });
+    api.applyLayout({ type: 'editNoteBlocks', id, edit: { kind: 'write', id: caption, text: '**Caption**' }, editedAt: NOW });
+    const note = layout().notes![0]!;
+    expect(noteMatches(note, ['caption', 'a.png'])).toBe(true);
+    expect(noteMessageText(note)).toBe('Feedback Notes\n\n- List\n\n**Caption**');
+    expect(JSON.parse((await run(api, 'list_notes', { id })).text)[0].text).toBe(note.text);
+    await run(api, 'update_note', { id, text: note.text, addImages: ['/tmp/b.png'] });
+    expect(layout().notes![0]!.rows!.slice(0, 2)).toEqual(note.rows);
+    await run(api, 'update_note', { id, text: 'Entire replacement', removeImages: ['a.png'] });
+    const updated = layout().notes![0]!;
+    expect(updated.rows).toEqual([[{ id: 'body', text: 'Entire replacement' }], [{ id: updated.images![0]!.id }]]);
+    expect(cleanNotes([updated])).toEqual([updated]);
   });
 
   it('list_notes reads them all or one; delete_note takes one off', async () => {

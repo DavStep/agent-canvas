@@ -146,7 +146,13 @@ export function noteTools(define: typeof Define): CanvasTool[] {
           if (kept.length + (args.addImages?.length ?? 0) > MAX_NOTE_IMAGES) return fail(`A note holds at most ${MAX_NOTE_IMAGES} pictures.`);
           const added = await keepPictures(api, args.addImages ?? []);
           if (typeof added === 'string') return fail(added);
-          patch.images = [...kept, ...added];
+          // Imports may finish after the owner has resized, moved or attached another picture.
+          const current = noteById(api.snapshot().layout, args.id);
+          if (!current) return fail('The note was removed while importing pictures.');
+          const removed = new Set(note.images?.filter(img => gone.has(img.name)).map(img => img.id));
+          const images = [...(current.images ?? []).filter(img => !removed.has(img.id)), ...added];
+          if (images.length > MAX_NOTE_IMAGES) return fail(`A note holds at most ${MAX_NOTE_IMAGES} pictures.`);
+          patch.images = images;
         }
         if (Object.keys(patch).length === 0) return fail('Nothing to change: give title, text, color, addImages or removeImages.');
         patch.editedAt = api.now();

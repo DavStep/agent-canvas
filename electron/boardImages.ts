@@ -103,6 +103,26 @@ async function readCapped(res: Response, max: number): Promise<Uint8Array> {
   return out;
 }
 
+export async function fetchDroppedImage(value: unknown, fetchImage: BoardImagesOptions['fetch']) {
+  if (typeof value !== 'string' || value.length > 4096) throw new TypeError('not a web address');
+  let url: URL;
+  try { url = new URL(value); } catch { throw new TypeError('not a web address'); }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw refuse('Only web images (http or https) can be fetched.');
+  if (url.username || url.password) throw refuse('That address carries a password; save the image and drop the file instead.');
+  let res: Response;
+  try {
+    // The dropped address itself, once: a redirect elsewhere is refused, and nothing is sent but the request.
+    res = await fetchImage(url.href, { redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), headers: { Accept: 'image/*' } });
+  } catch {
+    throw refuse('That image could not be fetched. Save it and drop the file instead.');
+  }
+  if (!res.ok) throw refuse(`That image could not be fetched (${res.status}).`);
+  const bytes = await readCapped(res, MAX_BOARD_IMAGE_BYTES);
+  const kind = sniffImage(bytes);
+  if (!kind) throw refuse('That address is not an image the board can show.');
+  return { name: nameFromUrl(url, kind.ext), bytes };
+}
+
 export interface BoardImages {
   /** Keeps a copy of dropped or pasted bytes. Refuses anything that is not an image the board draws. */
   importBytes(name: unknown, data: unknown): Promise<ImportedImage>;
@@ -167,23 +187,8 @@ export function createBoardImages(opts: BoardImagesOptions): BoardImages {
     },
 
     importUrl: async (value) => {
-      if (typeof value !== 'string' || value.length > 4096) throw new TypeError('not a web address');
-      let url: URL;
-      try { url = new URL(value); } catch { throw new TypeError('not a web address'); }
-      if (url.protocol !== 'https:' && url.protocol !== 'http:') throw refuse('Only web images (http or https) can be fetched.');
-      if (url.username || url.password) throw refuse('That address carries a password; save the image and drop the file instead.');
-      let res: Response;
-      try {
-        // The dropped address itself, once: a redirect elsewhere is refused, and nothing is sent but the request.
-        res = await opts.fetch(url.href, { redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), headers: { Accept: 'image/*' } });
-      } catch {
-        throw refuse('That image could not be fetched. Save it and drop the file instead.');
-      }
-      if (!res.ok) throw refuse(`That image could not be fetched (${res.status}).`);
-      const bytes = await readCapped(res, MAX_BOARD_IMAGE_BYTES);
-      const kind = sniffImage(bytes);
-      if (!kind) throw refuse('That address is not an image the board can show.');
-      return keep(nameFromUrl(url, kind.ext), bytes);
+      const { name, bytes } = await fetchDroppedImage(value, opts.fetch);
+      return keep(name, bytes);
     },
 
     serve: async (request) => {
