@@ -14,7 +14,7 @@ import { FOLD_CHOICES, setSlotSettings, useSlotSettings } from '../canvas/slotSe
 import { hueToken } from '../components/ZoneMark.tsx';
 import { errorText } from '../preview/BrowserTab.tsx';
 import { Picker } from '../chat/Composer.tsx';
-import { avatarInitial, barPercent, planLabel, resetLabel, usageLine } from './format.ts';
+import { avatarInitial, leftPercent, planLabel, resetLabel, usageLine } from './format.ts';
 import { AcpSettings } from './AcpSettings.tsx';
 import { ChatSettings } from './ChatSettings.tsx';
 import { AgentSettings } from './AgentSettings.tsx';
@@ -69,20 +69,20 @@ function Panel({ account, now }: { account: ProviderAccount; now: number }) {
         <p className="pf-email">{account.email ?? 'No email reported'}</p>
         {account.windows.length > 0 ? (
           <ul className="pf-windows" aria-label={`${name} usage`}>
-            {account.windows.map((w, i) => (
-              <li key={`${w.label}-${i}`} className="pf-window" style={{ '--bar-hue': `var(${hueToken(i)})` } as CSSProperties}>
+            {account.windows.map((w, i) => {
+              const left = leftPercent(w.usedPercent);
+              return <li key={`${w.label}-${i}`} className="pf-window" style={{ '--bar-hue': `var(${hueToken(i)})` } as CSSProperties}>
                 <div className="pf-window-row">
                   <span className="pf-window-label">{w.label}</span>
-                  <span className="pf-window-text">{w.usedPercent === null ? 'Not reported' : `${Math.round(barPercent(w.usedPercent))}% used`}</span>
+                  <span className="pf-window-text">{left === null ? 'Not reported' : `${left}% left`}</span>
                 </div>
-                {w.usedPercent !== null && <div className="pf-bar" role="meter" aria-label={`${w.label} used`} aria-valuemin={0} aria-valuemax={100}
-                  aria-valuenow={Math.round(barPercent(w.usedPercent))}
-                  aria-valuetext={usageLine(w, now)}>
-                  <i style={{ width: `${barPercent(w.usedPercent)}%` }} />
+                {left !== null && <div className="pf-bar" role="meter" aria-label={`${w.label} remaining`} aria-valuemin={0} aria-valuemax={100}
+                  aria-valuenow={left} aria-valuetext={usageLine(w, now)}>
+                  <i style={{ width: `${left}%` }} />
                 </div>}
                 {w.resetsAt !== null && <p className="pf-window-reset">Resets {resetLabel(w.resetsAt, now)}</p>}
-              </li>
-            ))}
+              </li>;
+            })}
           </ul>
         ) : <p className="pf-quiet">Usage not reported</p>}
         {account.provider === 'codex' && <div className="pf-window-row">

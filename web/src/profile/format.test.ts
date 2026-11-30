@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AccountsView, ProviderAccount } from '../../../shared/account.ts';
-import { avatarInitial, barPercent, planLabel, resetLabel, usageLine } from './format.ts';
+import { avatarInitial, barPercent, leftPercent, planLabel, resetLabel, usageLine } from './format.ts';
 
 // Local time is the owner's; the tests pin it so the labels are the same on every machine.
 beforeAll(() => { vi.stubEnv('TZ', 'Europe/Berlin'); });
@@ -10,9 +10,19 @@ const DAY = 86_400_000;
 /** Monday 23 November 2026, 14:00 in Berlin (13:00 UTC). */
 const NOW = Date.UTC(2026, 10, 23, 13, 0);
 
+describe('leftPercent', () => {
+  it('turns the used share into what is left, clamped and whole', () => {
+    expect(leftPercent(92)).toBe(8);
+    expect(leftPercent(12.6)).toBe(87);
+    expect(leftPercent(130)).toBe(0);
+    expect(leftPercent(-5)).toBe(100);
+    expect(leftPercent(null)).toBeNull();
+  });
+});
+
 describe('usageLine', () => {
-  it('usedPercent 10, resets in 3 days → "10% used · resets Thu 14:00"', () => {
-    expect(usageLine({ label: 'Weekly', usedPercent: 10, resetsAt: NOW + 3 * DAY }, NOW)).toBe('10% used · resets Thu 14:00');
+  it('usedPercent 10, resets in 3 days → "90% left · resets Thu 14:00"', () => {
+    expect(usageLine({ label: 'Weekly', usedPercent: 10, resetsAt: NOW + 3 * DAY }, NOW)).toBe('90% left · resets Thu 14:00');
   });
 
   it('a null usage value → "Not reported"', () => {
@@ -21,7 +31,7 @@ describe('usageLine', () => {
   });
 
   it('rounds the percentage and leaves out an unknown reset time', () => {
-    expect(usageLine({ label: '5 h', usedPercent: 12.6, resetsAt: null }, NOW)).toBe('13% used');
+    expect(usageLine({ label: '5 h', usedPercent: 12.6, resetsAt: null }, NOW)).toBe('87% left');
   });
 
   it('says the time in local time, from a UTC instant', () => {

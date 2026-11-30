@@ -17,16 +17,22 @@ export function resetLabel(at: number, now: number): string {
   return at - now >= 6 * DAY ? `${day} ${d.getDate()} ${MONTHS[d.getMonth()]} ${time}` : `${day} ${time}`;
 }
 
-/** "10% used · resets Thu 14:00", or "Not reported" when the provider gave no number. */
+/** "90% left · resets Thu 14:00", or "Not reported" when the provider gave no number. */
 export function usageLine(w: UsageWindow, now: number): string {
-  if (w.usedPercent === null) return 'Not reported';
-  const used = `${Math.round(w.usedPercent)}% used`;
-  return w.resetsAt === null ? used : `${used} · resets ${resetLabel(w.resetsAt, now)}`;
+  const left = leftPercent(w.usedPercent);
+  if (left === null) return 'Not reported';
+  const text = `${left}% left`;
+  return w.resetsAt === null ? text : `${text} · resets ${resetLabel(w.resetsAt, now)}`;
 }
 
 /** The bar's filled share, 0–100. */
 export function barPercent(p: number | null): number {
   return p === null ? 0 : Math.min(100, Math.max(0, p));
+}
+
+/** What is left of a window, a whole 0–100 from the used share; null when not reported. */
+export function leftPercent(usedPercent: number | null): number | null {
+  return usedPercent === null ? null : 100 - Math.round(barPercent(usedPercent));
 }
 
 /** A plan as words: "pro" → "Pro", "claude_team" → "Claude team"; labels already written stay. */
