@@ -41,6 +41,7 @@ import { ProjectRuns } from './projectRuns.ts';
 import { Terminals } from '../server/engines/acp/terminals.ts';
 import { canvasRoots, createProjectFiles } from './files.ts';
 import { showMediaMenu } from './mediaMenu.ts';
+import { keepTitleBarWhileShared } from './sharingBadge.ts';
 import { serveChatMedia } from './chatMedia.ts';
 import { createBoardImages, fetchDroppedImage, watchBoardFiles, type BoardImages } from './boardImages.ts';
 import { createNoteImages, type NoteImages } from './noteImages.ts';
@@ -293,12 +294,15 @@ function createWindow(): BrowserWindow {
   w.on('enter-full-screen', () => sendFullscreen(true));
   w.on('leave-full-screen', () => sendFullscreen(false));
   w.webContents.on('dom-ready', () => sendFullscreen(w.isFullScreen()));
-  w.webContents.ipc.on(WINDOW_ZOOM_CHANGED, () => {
+  const placeWindowButtons = () => {
     if (process.platform !== 'darwin' || w.isDestroyed()) return;
     // The titlebar is 44 CSS pixels high. macOS positions its 12-point buttons in window points.
     const y = Math.max(0, Math.round(22 * w.webContents.getZoomFactor() - 6));
     w.setWindowButtonPosition({ x: 16, y });
-  });
+  };
+  w.webContents.ipc.on(WINDOW_ZOOM_CHANGED, placeWindowButtons);
+  // AppKit lays the buttons out again when another app starts or stops sharing the window.
+  keepTitleBarWhileShared(w, here, placeWindowButtons);
   w.webContents.ipc.on(CHAT_MEDIA_MENU, (event, target) => {
     if (event.senderFrame === w.webContents.mainFrame && isAppUrl(w.webContents.getURL())) showMediaMenu(w, target);
   });
