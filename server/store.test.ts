@@ -42,11 +42,11 @@ async function writeSession(home: string, file: number, n: number, status: strin
   await fs.writeFile(path.join(home, 'sessions', `${file}.json`), JSON.stringify(body));
 }
 
-function makeStore(home: string, opts: Partial<Pick<StoreOptions, 'codexHome' | 'onPersist' | 'replies' | 'probe' | 'minGapMs' | 'recentLimit' | 'engines' | 'appPid' | 'parents' | 'processes' | 'agentCwd'>> = {}) {
+function makeStore(home: string, opts: Partial<Pick<StoreOptions, 'codexHome' | 'onPersist' | 'replies' | 'probe' | 'minGapMs' | 'recentLimit' | 'engines' | 'appPid' | 'parents' | 'processes' | 'agentCwd' | 'layout' | 'folderHints'>> = {}) {
   // Polls in these tests follow each other at once; the 250 ms floor has its own test. Recent
   // (not live) sessions are left out unless a test asks for them.
   const store = new Store({
-    claudeHome: home, codexHome: opts.codexHome, layout: emptyLayout(), replies: opts.replies ?? new ReplyTracker(), onPersist: opts.onPersist,
+    claudeHome: home, codexHome: opts.codexHome, layout: opts.layout ?? emptyLayout(), folderHints: opts.folderHints, replies: opts.replies ?? new ReplyTracker(), onPersist: opts.onPersist,
     probe: opts.probe, minGapMs: opts.minGapMs ?? 0, recentLimit: opts.recentLimit ?? 0,
     engines: opts.engines, appPid: opts.appPid, parents: opts.parents, processes: opts.processes, agentCwd: opts.agentCwd,
   });
@@ -797,5 +797,73 @@ describe('Store: ACP agents', () => {
     interruptions.set('one', { kind: 'limit', reason: 'Usage limit reached', at: 1_790_000_000_500, resetsAt: null });
     store.engineChanged();
     expect(store.snapshot().sessions[0]).toMatchObject({ state: 'needs_you', need: 'interrupted', activity: 'Usage limit reached' });
+  });
+});
+
+describe("a session's folder is its project's", () => {
+  const zoneIds = (store: Store) => store.snapshot().layout.zones.map((z) => z.id);
+
+  it('keeps a session that stepped into its project\'s .agent-canvas/knowledge in the project, with no zone of its own', async () => {
+    const home = await claudeHome();
+    const { store } = makeStore(home, { folderHints: () => ({ startedIn: (id) => (id === sid(1) ? '/work/alpha' : undefined), projects: [] }) });
+    // Claude Code's session file reports the folder of the last `cd`.
+    await writeSession(home, 1, 1, 'busy', { cwd: '/work/alpha/.agent-canvas/knowledge' });
+    await store.poll();
+    expect(store.snapshot().sessions).toMatchObject([{ id: sid(1), cwd: '/work/alpha', folder: 'alpha' }]);
+    expect(zoneIds(store)).toEqual(['folder:alpha']);
+  });
+
+  it('never zones a .agent-canvas folder, even for a session the app has no start record of', async () => {
+    const home = await claudeHome();
+    const { store } = makeStore(home);
+    await writeSession(home, 1, 1, 'busy', { cwd: '/work/beta/.agent-canvas' });
+    await writeSession(home, 2, 2, 'busy', { cwd: '/work/beta/.agent-canvas/workflows' });
+    await store.poll();
+    expect(store.snapshot().sessions.map((s) => [s.cwd, s.folder])).toEqual([['/work/beta', 'beta'], ['/work/beta', 'beta']]);
+    expect(zoneIds(store)).toEqual(['folder:beta']);
+  });
+
+  it('puts a subfolder of a known project, or of the folder a session started in, in that project; a worktree stays a worktree', async () => {
+    const home = await claudeHome();
+    const layout: Layout = { version: 1, zones: [{ id: 'folder:gamma', name: 'gamma', kind: 'folder', folder: 'gamma', x: 0, y: 0, hueIndex: 0, path: '/work/gamma' }], assignments: {} };
+    const { store } = makeStore(home, { layout, folderHints: () => ({ startedIn: (id) => (id === sid(2) ? '/work/alpha' : undefined), projects: ['/work/delta'] }) });
+    await writeSession(home, 1, 1, 'busy', { cwd: '/work/gamma/src/campaign/reference' });
+    await writeSession(home, 2, 2, 'busy', { cwd: '/work/alpha/src' });
+    await writeSession(home, 3, 3, 'busy', { cwd: '/work/delta/docs' });
+    await writeSession(home, 4, 4, 'busy', { cwd: '/work/alpha/.claude/worktrees/fix-a/src' });
+    await store.poll();
+    expect(store.snapshot().sessions.map((s) => [s.cwd, s.folder])).toEqual([
+      ['/work/gamma', 'gamma'], ['/work/alpha', 'alpha'], ['/work/delta', 'delta'], ['/work/alpha/.claude/worktrees/fix-a', 'alpha'],
+    ]);
+    expect(zoneIds(store).sort()).toEqual(['folder:alpha', 'folder:delta', 'folder:gamma']);
+  });
+
+  it('takes the zones older builds made for .agent-canvas folders off on load, re-homing their sessions', async () => {
+    const home = await claudeHome();
+    const zone = (folder: string, extra: object = {}) => ({ id: `folder:${folder}`, name: folder, kind: 'folder' as const, folder, x: 40, y: 50, hueIndex: 1, ...extra });
+    const layout: Layout = {
+      version: 1,
+      zones: [zone('alpha', { x: 0, y: 0 }), zone('knowledge'), zone('.agent-canvas'), zone('workflows', { path: '/work/alpha/.agent-canvas/workflows' })],
+      assignments: { [sid(1)]: 'folder:knowledge', [sid(9)]: 'folder:.agent-canvas' },
+    };
+    const onPersist = vi.fn();
+    const { store } = makeStore(home, { layout, onPersist, folderHints: () => ({ startedIn: () => '/work/alpha', projects: [] }) });
+    await writeSession(home, 1, 1, 'busy', { cwd: '/work/alpha/.agent-canvas/knowledge' });
+    await store.poll();
+    const snap = store.snapshot();
+    expect(snap.layout.zones.map((z) => z.id)).toEqual(['folder:alpha']);
+    expect(snap.layout.zones[0]).toMatchObject({ x: 0, y: 0 });
+    expect(snap.layout.assignments).toEqual({});
+    expect(snap.sessions).toMatchObject([{ id: sid(1), folder: 'alpha' }]);
+    expect(onPersist.mock.calls.at(-1)?.[0].zones.map((z: { id: string }) => z.id)).toEqual(['folder:alpha']);
+  });
+
+  it('keeps a real project named knowledge while it has sessions', async () => {
+    const home = await claudeHome();
+    const layout: Layout = { version: 1, zones: [{ id: 'folder:knowledge', name: 'knowledge', kind: 'folder', folder: 'knowledge', x: 5, y: 6, hueIndex: 0 }], assignments: {} };
+    const { store } = makeStore(home, { layout });
+    await writeSession(home, 1, 1, 'busy', { cwd: '/work/knowledge' });
+    await store.poll();
+    expect(store.snapshot().layout.zones).toMatchObject([{ id: 'folder:knowledge', x: 5, y: 6 }]);
   });
 });

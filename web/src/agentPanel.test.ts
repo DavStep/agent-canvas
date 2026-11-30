@@ -41,6 +41,7 @@ let App: typeof import('./App.tsx').App;
 
 beforeAll(async () => {
   (globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+  Element.prototype.scrollIntoView ??= () => {};
   HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) { this.setAttribute('open', ''); };
   openChat = vi.fn<CanvasBridge['openChat']>(async (id) => chatState(id));
   startAgent = vi.fn<CanvasBridge['startAgent']>(async () => 'agent-1');
@@ -157,6 +158,31 @@ describe('the canvas agent', () => {
     expect(q('[data-card-id="agent-1"]')).toBeNull();
     expect(q('.counts')?.textContent).toContain('1 session');
     expect(q('.counts')?.textContent).not.toContain('need');
+  });
+
+  it('toggles the selected request independently of the corner and the other requests', async ({ onTestFinished }) => {
+    const task = { id: 'request-7', thread: 'earlier', label: 'Original request', at: 0, messageId: 'earlier-u1', status: 'waiting' as const };
+    first = { ...BASE, agent: session({ id: 'latest' }), agentRequests: [task, { ...task, id: 'another' }] };
+    const reveal = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+    onTestFinished(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+    await render();
+    const moon = q<HTMLButtonElement>('.request-moon')!;
+    await click(moon);
+    expect(openChat).toHaveBeenCalledWith('earlier');
+    expect(reveal.mock.instances).toContain(q('[data-message-id="earlier-u1"]'));
+    const expanded = () => [...document.querySelectorAll('.agent-btn, .request-moon')].map(el => el.getAttribute('aria-expanded'));
+    expect(expanded()).toEqual(['false', 'true', 'false']);
+    await click(q('.request-moon[data-slot="1"]'));
+    expect(expanded()).toEqual(['false', 'false', 'true']);
+    await click(orb());
+    expect(openChat).toHaveBeenCalledWith('latest');
+    expect(expanded()).toEqual(['true', 'false', 'false']);
+    await click(moon);
+    expect(expanded()).toEqual(['false', 'true', 'false']);
+    await click(moon);
+    expect(expanded()).toEqual(['false', 'false', 'false']);
+    expect(document.activeElement).toBe(moon);
+    expect(q('.chat-screen')).toBeNull();
   });
 
   it('opens on the empty state in the chat panel: a line, examples that fill the field, no card selected', async () => {

@@ -4,6 +4,7 @@ import { isAgentDirectory } from '../shared/agentConnection.ts';
 // another program.
 import { watch, type FSWatcher } from 'node:fs';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { providerBanner } from '../shared/banners.ts';
 import type { Owner, Provider } from '../shared/chat.ts';
@@ -14,7 +15,8 @@ import { onePerSession, readSessionFiles, type RawSession } from './adapter/sess
 import { readSubagents } from './adapter/subagents.ts';
 import { findTranscript, readTail, type TranscriptTail } from './adapter/transcript.ts';
 import type { Source } from './source.ts';
-import { applyLayoutOp, ensureFolderZones } from './layoutOps.ts';
+import { applyLayoutOp, dropStrayFolderZones, ensureFolderZones } from './layoutOps.ts';
+import { projectRoot, sessionFolder } from '../shared/projectRoot.ts';
 import { folderOf } from './activity.ts';
 import { ACP_PREFIX } from '../shared/acp.ts';
 import type { ChatEngine, Engine } from './engines/engine.ts';
@@ -67,7 +69,13 @@ export interface StoreOptions {
       no card (left out of `sessions`, and no folder zone is made for it); the one started last
       is the snapshot's `agent`. */
   agentCwd?: string;
+  /** Where this app started a session (its card id), and the project folders it knows (the
+      orchestrators'). A card belongs to its project's folder, wherever its shell has stepped since:
+      Claude Code reports the folder of the last `cd`. */
+  folderHints?: () => FolderHints;
 }
+
+export interface FolderHints { startedIn(id: string): string | undefined; projects: readonly string[] }
 
 /** The agent's session as main reported it started, shown until the session files show it. */
 export interface StartedAgent { id: string; cwd: string; provider: Provider; text: string; at: number }
@@ -120,6 +128,7 @@ export class Store implements Source {
   /** `sessions` and the agent's sessions together: what owners are decided and reported over. */
   private views: SessionView[] = [];
   private readonly agentCwd: string | null;
+  private readonly folderHints: (() => FolderHints) | null;
   private agent: SessionView | null = null;
   private agentThreads: AgentThread[] = [];
   /** The conversation the owner started last here: it is the agent even before a poll finds it. */
@@ -157,6 +166,7 @@ export class Store implements Source {
     this.engines = opts.engines ?? {};
     this.appPid = opts.appPid ?? null;
     this.agentCwd = opts.agentCwd ?? null;
+    this.folderHints = opts.folderHints ?? null;
     const parents = opts.parents;
     this.processes = opts.processes ?? (parents
       ? async (pids) => new Map([...await parents(pids)].map(([pid, ppid]) => [pid, { ppid, tty: null, comm: '' }]))
@@ -319,12 +329,7 @@ export class Store implements Source {
     for (const v of acp) this.replies.observe(v.id, v.rawStatus, now);
     this.replies.forget([...next.keys(), ...this.codexSessions.map((s) => s.id), ...acp.map((v) => v.id)]);
     this.entries = next;
-    // The agent is no card, so its folder gets no zone.
-    const folders = new Set([...next.values()].filter((e) => !isAgentDirectory(this.agentCwd, e.raw.cwd)).map((e) => folderOf(e.raw.cwd)));
-    for (const session of this.codexSessions) if (!isAgentDirectory(this.agentCwd, session.cwd)) folders.add(session.folder);
-    for (const r of this.recent) if (!next.has(r.id) && !isAgentDirectory(this.agentCwd, r.cwd)) folders.add(folderOf(r.cwd));
-    for (const v of acp) if (!isAgentDirectory(this.agentCwd, v.cwd)) folders.add(v.folder);
-    this.layout = ensureFolderZones(this.layout, [...folders]);
+    // Publishing gives each card's folder its zone.
     this.publish();
     if (performance.now() - this.lastQuotaCheck >= 60_000) void this.refreshCodexLimit();
   }
@@ -455,8 +460,6 @@ export class Store implements Source {
     const now = Date.now();
     const acp = this.acpViews();
     for (const v of acp) this.replies.observe(v.id, v.rawStatus, now);
-    const folders = acp.filter((v) => !isAgentDirectory(this.agentCwd, v.cwd)).map((v) => v.folder);
-    if (folders.length > 0) this.layout = ensureFolderZones(this.layout, folders);
     this.publish();
   }
 
@@ -557,6 +560,28 @@ export class Store implements Source {
     this.resetTimer.unref?.();
   }
 
+  /**
+   * Each card in its project's folder. A session belongs to the folder it started in (the app's
+   * record, else its transcript's first), or the worktree it moved into, wherever its shell has
+   * stepped since; a folder inside a project the app knows (an orchestrator's, or a zone's
+   * recorded path) is that project. A project's `.agent-canvas` folder is always the project.
+   */
+  private withProjectFolders(views: SessionView[]): SessionView[] {
+    const hints = this.folderHints?.() ?? null;
+    const home = os.homedir();
+    const known = new Set([...(hints?.projects ?? []), ...this.layout.zones.flatMap((z) => (z.kind === 'folder' && z.path ? [z.path] : []))]
+      .map((p) => projectRoot(p)).filter((p) => p.startsWith('/') && p !== home));
+    const roots = [...known];
+    const firstCwd = new Map(this.recent.map((r) => [r.id, r.cwd]));
+    return views.map((v) => {
+      if (v.cwd === '' || isAgentDirectory(this.agentCwd, v.cwd)) return v;
+      const base = sessionFolder(hints?.startedIn(v.id) ?? firstCwd.get(v.id) ?? '', v.cwd);
+      const inKnown = projectRoot(base, roots);
+      const cwd = known.has(inKnown) ? inKnown : base;
+      return cwd === v.cwd ? v : { ...v, cwd, folder: folderOf(cwd) };
+    });
+  }
+
   /** Rebuilds the views, then notifies listeners and persists only what changed. */
   private publish(): void {
     const engineOwned = new Set<string>([
@@ -583,9 +608,13 @@ export class Store implements Source {
     });
     // ACP sessions run only here; their cards come from the engine's own records.
     const acp = this.acpViews().map((v) => (this.replies.needsReply(v.id) && v.state === 'idle' ? { ...v, state: 'needs_you' as const, need: 'reply' as const, activity: 'Finished' } : v));
-    this.views = this.withWaits(this.withInterruptions([...claude, ...recent, ...this.agentStandIn([...claude, ...recent, ...codex]), ...codex, ...acp])).sort(byStart);
+    this.views = this.withWaits(this.withInterruptions(this.withProjectFolders([...claude, ...recent, ...this.agentStandIn([...claude, ...recent, ...codex]), ...codex, ...acp]))).sort(byStart);
     const isAgent = (v: SessionView): boolean => isAgentDirectory(this.agentCwd, v.cwd);
     this.sessions = this.views.filter((v) => !isAgent(v));
+    // Each card's folder gets a zone (the agent is no card, so its folder gets none); zones older
+    // builds made for a project's `.agent-canvas` folder go.
+    const folders = new Set(this.sessions.map((v) => v.folder));
+    this.layout = dropStrayFolderZones(ensureFolderZones(this.layout, [...folders]), folders);
     // The conversation started last here, else the newest one known.
     const agents = this.views.filter(isAgent);
     this.agent = agents.find((v) => v.id === this.startedAgent?.id) ?? agents.at(-1) ?? null;

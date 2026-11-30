@@ -34,6 +34,8 @@ function writeBack(role: BriefRole, store: KnowledgeStoreInfo, briefId: string):
     '',
     'What to do and why, in a few sentences.',
     '```',
+    // A `cd` into the folder persists in Claude Code and would move the session there.
+    'Write the file by its full path from where you are; do not `cd` into that folder.',
     `Never put secrets (keys, tokens, passwords), personal details or ${store.kind === 'repo' ? 'machine-local absolute paths' : 'credentials'} in an entry: the app refuses such a file. Leave existing entries alone unless one is wrong. If you cannot write in that folder (a sandbox), end your final answer with the lesson under the heading "Lesson for the knowledge base" instead, and the orchestrator saves it. Skip this when there is nothing worth keeping.`,
   ].join('\n');
 }

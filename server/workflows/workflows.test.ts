@@ -112,7 +112,7 @@ describe('the shipped "Ship a UI change"', () => {
     const w = parseWorkflowText(SHIP_A_UI_CHANGE).draft;
     expect(w.steps.map((s) => s.id)).toEqual(['implement', 'test', 'review', 'release', 'install', 'verify']);
     const all = w.steps.map((s) => s.prompt).join('\n');
-    for (const rule of ['agent-canvas-ui', 'npm run work --', 'npm run typecheck', 'npm test', 'Release 0.2.N', 'npm run update-app', 'walkthrough.json', 'save_knowledge', 'side', 'motion.css']) expect(all).toContain(rule);
+    for (const rule of ['agent-canvas-ui', 'npm run work --', 'npm run typecheck', 'npm test', 'npm run release', 'npm run update-app', 'walkthrough.json', 'save_knowledge', 'side', 'motion.css']) expect(all).toContain(rule);
     expect(all).not.toMatch(/--allow-(pending|unmerged)/);
     expect(w.steps.find((s) => s.id === 'review')!.review).toBe(true);
     expect(w.steps.every((s) => s.safety === 'auto')).toBe(true);

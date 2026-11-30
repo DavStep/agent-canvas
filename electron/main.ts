@@ -383,7 +383,7 @@ function testNotification(): Promise<void> {
 // rebuild itself once main in that checkout has new commits it lacks. Dev runs and the demo
 // never do; the demo shows the button with AGENT_CANVAS_DEMO_UPDATE=1 (the e2e test's), and
 // pressing it there runs nothing.
-declare const __AC_BUILD__: { root: string; stamp: string | null; commit?: string | null } | undefined;
+declare const __AC_BUILD__: { root: string; stamp: string | null; releaseBuild: number; commit?: string | null } | undefined;
 const buildInfo = typeof __AC_BUILD__ === 'undefined' ? null : __AC_BUILD__;
 // AGENT_CANVAS_DEMO_UPDATE=held: the demo's update is on hold, with uncommitted files in two
 // folders where demo sessions are working.
@@ -441,7 +441,7 @@ const appUpdate = new UpdateWatch({
     : app.isPackaged && demo === null && buildInfo?.stamp && updateScript && existsSync(updateScript) ? buildInfo.stamp : null,
   stamp: () => (demoUpdate ? Promise.resolve('demo-checkout') : sourceStamp(buildInfo!.root)),
   uncommitted: () => (demoUpdate ? Promise.resolve(demoUpdateMode === 'held' ? DEMO_HELD : []) : uncommittedInputs(buildInfo!.root)),
-  notes: () => (demoUpdate ? Promise.resolve(DEMO_NOTES) : updateNotes(buildInfo!.root, app.getVersion(), buildInfo?.commit ?? null)),
+  notes: () => (demoUpdate ? Promise.resolve(DEMO_NOTES) : updateNotes(buildInfo!.root, app.getVersion(), buildInfo!.commit ?? null, buildInfo!.releaseBuild)),
   roots: () => (demoUpdate ? Promise.resolve(DEMO_ROOTS) : appRoots(buildInfo!.root)),
   working: workingOnApp,
   launch: demoUpdate ? () => {
@@ -1461,10 +1461,12 @@ async function start(): Promise<void> {
   });
   const all = await createEngines(claudeHome, shellLookup);
   engines = all;
-  running = await createSource(demo !== null ? { demo, acp: all.acp } : { demo: null, claudeHome, codexHome, dataHome, engines: all, appPid: process.pid, agentCwd });
-  const { source } = running;
   // Demo mode reads and writes nothing.
   const sessions = await SessionsFile.load(demo !== null ? null : path.join(dataHome, 'sessions.json'));
+  // A card stays in the project it was started in, wherever its shell has stepped since.
+  const folderHints = () => ({ startedIn: (id: string) => sessions.startedIn(id), projects: Object.keys(sessions.projectChats()) });
+  running = await createSource(demo !== null ? { demo, acp: all.acp } : { demo: null, claudeHome, codexHome, dataHome, engines: all, appPid: process.pid, agentCwd, folderHints });
+  const { source } = running;
   const settings = await SettingsFile.load(demo !== null ? null : path.join(dataHome, 'settings.json'));
   settingsFile = settings;
   if (demo !== null) usage = { summary: async (period) => demoUsageSummary(period, Date.now(), agentCwd) };

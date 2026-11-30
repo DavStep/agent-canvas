@@ -14,7 +14,7 @@
 /* Its rings' ink rides on text-decoration-color (a canvas draws no text), so idleGlobe.ts reads it
    resolved to a plain colour. */
 .agent-globe { position: absolute; inset: 0; display: block; width: 100%; height: 100%; color: var(--orb-ink); text-decoration-color: var(--orb-ring-ink); }
-.agent-orb.is-on-call .agent-idle-globe { opacity: 0; }
+.agent-orb.is-on-call :is(.agent-idle-globe, .agent-rings) { opacity: 0; }
 /* The agent's state, never an outline and never a tint of the planet: a soft round glow behind the
    globe in the state's colour, strongest at its centre and gone before its rim. Idle has none. */
 .agent-orb::before { content: ""; position: absolute; inset: -14%; border-radius: 50%; pointer-events: none;
@@ -28,7 +28,6 @@
 .agent-orb.is-look { --orb-tone: var(--status-look); }
 .agent-orb.is-done { --orb-tone: var(--live); }
 .agent-orb.is-interrupted { --orb-tone: var(--interrupt-ink); }
-/* The ball away (it is the panel now): its glow goes with it; the rings stay (motion.css). */
 /* ---------- the canvas button ---------- */
 /* The most used tool, so it sits on the canvas, not in the bar: in the workspace's bottom-left
    corner, the pixel globe alone, floating on the dots. Its globe lines up with the Log button above
@@ -58,7 +57,6 @@
 .agent-btn .agent-orb { filter: drop-shadow(0 1px 2px var(--orb-shade)); }
 .agent-btn:hover .agent-orb { filter: brightness(1.25) drop-shadow(0 1px 2px var(--orb-shade)); scale: 1.06; }
 .agent-btn:hover .agent-orb:is(.is-working, .is-needs, .is-look, .is-done, .is-interrupted) { --orb-glow: 1.4; }
-.agent-orb.is-socket, .agent-btn:hover .agent-orb.is-socket { --orb-glow: 0; }
 .agent-btn:active { transform: scale(0.96); }
 /* The state icon sits on the globe's shoulder inside the 72px hit area. */
 .agent-badge { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
@@ -71,11 +69,6 @@
 @media (forced-colors: active) {
   .agent-btn .agent-badge { background: Canvas; border-color: CanvasText; color: CanvasText; }
 }
-
-/* ---------- the orb in flight (morph.ts) ---------- */
-/* The temporary layer carries the globe above the chat as it unfolds. */
-.agent-flight { position: fixed; inset: 0; z-index: 40; overflow: hidden; pointer-events: none; contain: strict; }
-.agent-flight .agent-flight-orb { position: absolute; left: 0; top: 0; transform-origin: 50% 50%; will-change: transform; }
 
 /* ---------- the panel ---------- */
 .is-agent .cs-heading { display: flex; align-items: center; gap: 8px; }

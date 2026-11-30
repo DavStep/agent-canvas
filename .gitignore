@@ -34,3 +34,12 @@ agent-canvas-design.md
 mockups/*.png
 # What agents left on branches, for the update to check (scripts/workLedger.ts): this machine's, never committed.
 /WORK.txt
+# Local credentials, diagnostic output and private canvas captures
+*.key
+*.pfx
+id_rsa
+id_ed25519
+logs/
+screenshots/
+/artifacts/
+recordings/

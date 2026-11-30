@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Layout, SessionView } from '../shared/types.ts';
-import { applyLayoutOp, ensureFolderZones, zoneIdFor } from './layoutOps.ts';
+import { newNote } from '../shared/boardNotes.ts';
+import { zonePlace } from '../shared/boardItems.ts';
+import { applyLayoutOp, dropStrayFolderZones, ensureFolderZones, zoneIdFor } from './layoutOps.ts';
 
 const empty = (): Layout => ({ version: 1, zones: [], assignments: {} });
 
@@ -163,6 +165,11 @@ describe('addFolderZone', () => {
     expect(applyLayoutOp(next, { type: 'addFolderZone', path: '/elsewhere/gamma' }).zones[1]!.path).toBe('/elsewhere/gamma');
   });
 
+  it("a project's .agent-canvas folder stands for the project", () => {
+    const next = applyLayoutOp(empty(), { type: 'addFolderZone', path: '/work/alpha/.agent-canvas/knowledge' });
+    expect(next.zones).toEqual([expect.objectContaining({ id: 'folder:alpha', path: '/work/alpha' })]);
+  });
+
   it('a worktree stands for its repository; a relative path, the root and a scratch folder are no-ops', () => {
     const base = empty();
     const wt = applyLayoutOp(base, { type: 'addFolderZone', path: '/work/alpha/.claude/worktrees/fix-1' });
@@ -187,5 +194,35 @@ describe('zoneIdFor', () => {
     };
     expect(zoneIdFor(session('s1', 'a'), layout)).toBe('folder:a');
     expect(zoneIdFor(session('s2', ''), layout)).toBe('folder:');
+  });
+});
+
+describe('dropStrayFolderZones', () => {
+  const zone = (folder: string, extra: object = {}) => ({ id: `folder:${folder}`, name: folder, kind: 'folder' as const, folder, x: 100, y: 200, hueIndex: 2, ...extra });
+
+  it("takes off zones made for a project's .agent-canvas folder, re-homing their sessions and freeing their notes and slots", () => {
+    const layout: Layout = {
+      version: 1,
+      zones: [zone('alpha'), zone('knowledge'), zone('.agent-canvas'), zone('workflows', { path: '/work/alpha/.agent-canvas/workflows' })],
+      assignments: { s1: 'folder:knowledge', s2: 'folder:alpha' },
+      notes: [newNote(zonePlace('folder:knowledge', 4, 5), { id: 'note-kept', text: 'kept' })],
+      slots: { 'folder:knowledge': { columns: [['s1']], earlier: [] }, 'folder:alpha': { columns: [['s2']], earlier: [] } },
+    };
+    const next = dropStrayFolderZones(layout, new Set(['alpha']));
+    expect(next.zones.map((z) => z.id)).toEqual(['folder:alpha']);
+    expect(next.assignments).toEqual({ s2: 'folder:alpha' });
+    expect(Object.keys(next.slots ?? {})).toEqual(['folder:alpha']);
+    // The note stays on the board, free where the zone was.
+    expect(next.notes).toHaveLength(1);
+    expect(next.notes?.[0]?.place.zone ?? null).toBeNull();
+  });
+
+  it('keeps a real project of that name: one with a path outside .agent-canvas, or with sessions of its own; and a custom zone', () => {
+    const layout: Layout = {
+      version: 1,
+      zones: [zone('knowledge'), zone('workflows', { path: '/work/workflows' }), { ...zone('x'), id: 'custom:00000001', kind: 'custom', name: 'knowledge', folder: null }],
+      assignments: {},
+    };
+    expect(dropStrayFolderZones(layout, new Set(['knowledge']))).toBe(layout);
   });
 });

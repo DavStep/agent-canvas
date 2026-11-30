@@ -22,6 +22,11 @@ describe('folderOf', () => {
   it('uses the project folder of a worktree path', () => {
     expect(folderOf('/Users/me/code/shop/.claude/worktrees/fix-cart')).toBe('shop');
   });
+  it("gives the project, never a folder of its own, for a project's .agent-canvas folder", () => {
+    expect(folderOf('/work/game/.agent-canvas/knowledge')).toBe('game');
+    expect(folderOf('/work/game/.agent-canvas')).toBe('game');
+    expect(folderOf('/work/shop/.claude/worktrees/fix/.agent-canvas/workflows')).toBe('shop');
+  });
   it('gives no folder for a scratch workspace', () => {
     expect(folderOf('/Users/me/Library/Application Support/Claude/scratch-workspaces/abc/x')).toBe('');
   });

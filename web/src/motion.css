@@ -296,22 +296,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .cp-images li { animation: wake var(--t-slow) var(--ease-spring); }
 
   /* ---------- the chat ---------- */
-  /* All docked chats keep their final layout. CSS reverses each transition from its
-     current frame when the owner changes direction. Only a newly opened dock enters. */
-  .app > .chat-screen.is-panel {
-    --chat-fold: inset(37% 0 37% 85% round 50% 12% 12% 50%);
-    clip-path: inset(-12px -12px -12px -12px round var(--radius-pane));
-    translate: 0 0;
-    transition: translate var(--t-panel) var(--ease-chat), clip-path var(--t-panel) var(--ease-chat), opacity var(--t-panel) var(--ease-chat);
-  }
-  @starting-style {
-    .app.is-panel-opening > .chat-screen.is-panel { clip-path: var(--chat-fold); translate: 20% 0; opacity: .4; }
-  }
-  .app > .chat-screen.is-panel.is-closing {
-    position: fixed; inset: 0 0 0 auto; z-index: 4; pointer-events: none;
-    clip-path: var(--chat-fold); translate: 20% 0; opacity: .4;
-    transition-duration: var(--t-chat-exit); transition-timing-function: var(--ease-in);
-  }
   .chat-screen.is-full { animation: fade-in 200ms var(--ease-out); }
   .chat-screen.is-full.is-closing { animation: fade-out var(--t-exit) var(--ease-in) forwards; pointer-events: none; }
   /* Another chat taking the panel is new content in a panel that stays: its header fades in and
@@ -393,16 +377,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   /* The bare globe answers a hover by brightening, growing a touch and glowing a little more (agent.css). */
   .agent-btn .agent-orb { transition: opacity var(--t-slow) var(--ease-out), filter var(--t-base) var(--ease-out), scale var(--t-base) var(--ease-out),
     --orb-tone var(--t-slow) var(--ease-out), --orb-glow var(--t-base) var(--ease-out); }
-  /* The globe and the dock travel on the same timeline. The live chat is scaled from its
-     top-left corner, with no layout or blur recalculation during the flight. */
-  .app[data-morph] > .chat-screen.is-agent { transform-origin: top left; translate: none; clip-path: none; opacity: 1; transition: none; animation: none; }
-  .app:is([data-morph="open"], [data-morph="back"], [data-morph="close"]) > .chat-screen.is-agent { backdrop-filter: none; pointer-events: none; }
-  .app:is([data-morph="open"], [data-morph="back"], [data-morph="close"]) .chat-screen.is-agent :is(.agent-start-orb, .cs-heading .agent-orb) { visibility: hidden; }
-  .app > .chat-screen.is-agent > :is(.cs-bar,.desk) { animation: none; }
-  .app[data-morph] > .chat-screen.is-agent.is-closing {
-    position: fixed; inset: var(--morph-y) auto auto var(--morph-x); width: var(--morph-w); height: var(--morph-h); margin: 0;
-  }
-  .app[data-morph="home"] > .chat-screen.is-agent.is-closing { visibility: hidden; }
   /* What arrives in the thread rises into place; your own message pops from the composer's corner. */
   .thread-col > * { animation: rise var(--t-slow) var(--ease-snap) backwards; }
   .thread-col > .t-you { transform-origin: bottom right; animation: bubble var(--t-enter) var(--ease-spring) backwards; }
@@ -515,7 +489,38 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 /* One-shot, on one element: the only place a shadow is animated. Loops never repaint. */
 @keyframes ask-ring { from { box-shadow: 0 0 0 0 color-mix(in oklch, var(--orb-warning) 50%, transparent); } to { box-shadow: 0 0 0 12px transparent; } }
 
-.agent-btn.is-socket .agent-badge { opacity: 0; }
+/* Keep the chat at its final width. CSS transitions reverse on the existing panel,
+   including when its closing element becomes interactive again. */
+.app > .chat-screen.is-panel {
+  --chat-travel: translateX(calc(100% + 8px));
+  transform: translateX(0); opacity: 1;
+  transition: transform var(--t-chat-enter) var(--ease-chat-in), opacity var(--t-chat-enter) var(--ease-out);
+}
+.app > .chat-screen.is-panel.is-closing {
+  position: fixed; inset: 0 8px 0 auto; z-index: 4; pointer-events: none;
+  transform: var(--chat-travel); opacity: 0;
+  transition: transform var(--t-chat-exit) var(--ease-chat-out), opacity var(--t-chat-exit) var(--ease-in);
+}
+@starting-style {
+  .app.is-panel-opening > .chat-screen.is-panel { transform: var(--chat-travel); opacity: 0; }
+}
+/* The corner renderer paints its rings and face separately on a single clock. */
+.agent-btn .agent-orb > .agent-idle-globe, .agent-btn .agent-call-slot > *, .request-moon .request-planet {
+  transition: opacity var(--planet-fade-time, var(--t-chat-exit)) var(--ease-out);
+}
+.agent-btn[aria-expanded="true"] .agent-orb:not(.is-on-call) > .agent-idle-globe,
+.agent-btn[aria-expanded="true"] .agent-call-slot > *, .request-moon[aria-expanded="true"] .request-planet {
+  opacity: var(--open-planet-opacity); --planet-fade-time: var(--t-chat-enter);
+}
+@media (prefers-reduced-motion: reduce) {
+  .app > .chat-screen.is-panel, .app > .chat-screen.is-panel.is-closing {
+    --chat-travel: none; transform: none;
+    transition: opacity var(--t-chat-fade) var(--ease-out);
+  }
+  .agent-btn .agent-orb > .agent-idle-globe, .agent-btn .agent-call-slot > *, .request-moon .request-planet {
+    transition: opacity var(--t-chat-fade) var(--ease-out);
+  }
+}
 
 /* ================================ 3. Quiet ================================ */
 /* Unreachable reader: nothing may look live (see app.css). */

@@ -21,6 +21,10 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { LEDGER_FILE, readLedger, type Ledger } from './workLedger.ts';
 
+import pkg from '../package.json' with { type: 'json' };
+import { requireInstallable } from './bundle-version.ts';
+import { APP_BUNDLE } from './install-plan.ts';
+
 export const MAIN = 'main';
 export const IGNORE_KEY = 'agent-canvas.install-ignore-branch';
 export const ALLOW_FLAG = '--allow-unmerged';
@@ -28,7 +32,7 @@ export const ALLOW_DIRTY_FLAG = '--allow-dirty';
 export const ALLOW_PENDING_FLAG = '--allow-pending';
 /** What the app is built from (electron/appUpdate.ts BUILD_INPUTS), tests and fixtures left out. */
 const INPUTS = ['web', 'electron', 'server', 'shared', 'build', 'package.json', 'package-lock.json', 'vite.config.ts', 'tsconfig.json',
-  'electron-builder.yml', 'scripts/build-electron.ts', ':(exclude,glob)**/*.test.*', ':(exclude,glob)**/fixtures/**'];
+  'electron-builder.yml', 'scripts/build-electron.ts', 'scripts/package-mac.ts', ':(exclude,glob)**/*.test.*', ':(exclude,glob)**/fixtures/**'];
 
 export interface BranchFacts {
   name: string;
@@ -202,5 +206,6 @@ export function overridesFrom(argv: readonly string[], env: NodeJS.ProcessEnv): 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { allow, allowDirty, allowPending } = overridesFrom(process.argv, process.env);
   const root = path.resolve(import.meta.dirname, '..');
+  if (!process.argv.includes('--source-only')) requireInstallable(pkg, path.join('/Applications', APP_BUNDLE));
   process.exit(report(checkSource(readFacts(root, allow, allowDirty, allowPending)), (l) => process.stderr.write(`${l}\n`)));
 }

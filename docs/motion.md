@@ -40,7 +40,7 @@ reader is unreachable (`.app.is-stale`).
 | `--t-slow` 280 ms | | small entrances (a row, a banner) |
 | `--t-enter` 340 ms | | main entrances (card, toast, counter pop) |
 | `--t-exit` 140 ms | | every exit; must match `EXIT_MS` in `useClosing.ts` |
-| `--t-panel` 320 ms, `--t-chat-exit` 220 ms | | docked chat opening and closing. The exit matches `CHAT_EXIT_MS` in `useLingering.ts`. |
+| `--t-chat-enter` 340 ms, `--t-chat-exit` 220 ms | | docked chat opening and closing. The exit matches `CHAT_EXIT_MS` in `useLingering.ts`. |
 | `--t-panel-exit` 200 ms | | exit for the other docks, matching `PANEL_EXIT_MS`. |
 | `--stagger` 34 ms | | delay per card; zones use 55 ms; both are capped (10 cards, 8 zones) |
 | `--stagger-row` 16 ms | | delay per row in a list (the explorer's tree, the Git changes, the activity log), capped at 10 rows, so the last row starts within 160 ms |
@@ -129,7 +129,7 @@ glow around the whole shape, a dot or a word. See "No side stripes" in `AGENTS.m
    page's state opens and closes (a side panel: Esc, ×, Back, another chat, its session gone) is
    wrapped in `Lingering` instead; see "Side panels". Small things (menus, toasts) just go.
 8. **Reduced motion keeps the information.** Everything that moves is inside the media query; the
-   amber edge, the state line and the selection outline say the same thing without it. Do not put
+   amber edge, the state line and the selection outline say the same thing without it. Short opacity fades can remain. Do not put
    meaning only in a motion.
 9. **Stale means still.** Anything that looks live gets a line in the Quiet block. A canvas that
    animates itself (the idle globe) cannot be stopped from CSS: it watches `.app` for `.is-stale`
@@ -221,11 +221,9 @@ Sessions slides over the left edge of the board in 320 ms and closes in 220 ms. 
 
 ## Docked chat
 
-Session chats unfold from the right edge in 320 ms. Its curved leading edge widens as the surface glides into the dock. Closing draws it back in 220 ms. The session portrait stays in place. Selecting another conversation in the open dock fades its contents in over 120 ms.
+Docked chats slide from the right edge over 340 ms with a small overshoot. Closing uses the mirrored curve over 220 ms. The board reserves or releases its column once. Only the panel’s transform and opacity transition, so text keeps its final width. The closing panel stays mounted and inert. Toggling again reverses from its current position. Reduce Motion replaces both directions with a 90 ms opacity fade.
 
-CSS transitions on translation, opacity and a rounded inset reverse from the current frame. Text retains its final dimensions and the board reserves the dock width once. The chat stays mounted and inert for its exit. Reduce Motion makes either action immediate.
-
-The canvas agent opens from its globe. The corner rings keep orbiting at full opacity. The departing ball uncovers the rear arc. The ring dots that were already visible keep their shading. The ball leaves its rings, travels on an arc into the right dock, and reveals the live chat during its 330 ms flight. The text fades in as the surface grows. Closing gathers the chat and brings the ball back to its rings over 270 ms. The flying planet and the chat globe share the corner planet’s rotation. Toggling mid-flight reverses the movement. Reduce Motion switches directly between the two states.
+The planet that opened the chat fades to 24% opacity. The corner renderer draws its face and rings on separate canvases using one clock. The ring pixels and status badge keep their brightness. Each request has its own toggle and fades independently. Selecting a different request transfers the fade and reveals its original message.
 
 ## Opening a window from a control
 
@@ -328,7 +326,7 @@ and its picture follows the size it has on the screen, which is its box times th
 Each accepted message to the canvas agent launches a small pixel globe from the corner rings.
 Up to three globes keep their places above the rings. The overflow count opens the rest.
 Completion brings a globe back to the centre over `--t-enter`. A stopped request leaves
-without the return flight. Reduce Motion adds and removes the globes immediately. Their
-faces are still, so more requests do not start more animation loops. They stay still on purpose:
-at 22px they are at the size where a globe on the board stops turning too (see above), and their
-motion is the flight out and back.
+without the return flight. Reduce Motion adds and removes the globes immediately. Their fixed 22px faces
+turn on the board globes’ shared clock and follow the same visibility and Reduce Motion rules.
+Status badges stay still. Opening a request reveals its original message in the panel and
+leaves the corner planet in its rings.

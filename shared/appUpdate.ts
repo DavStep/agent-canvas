@@ -65,13 +65,6 @@ export function releaseOf(subject: string): string | null {
   return /^release\s+v?(\d+\.\d+\.\d+)\b/i.exec(subject.trim())?.[1] ?? null;
 }
 
-/** Whether semver `a` is newer than `b` (x.y.z only). */
-export function newerVersion(a: string, b: string): boolean {
-  const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
-  for (let i = 0; i < 3; i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) > (pb[i] ?? 0);
-  return false;
-}
-
 export const NO_UPDATE: AppUpdateState = { status: 'current', failed: false };
 
 export function isAppUpdateState(v: unknown): v is AppUpdateState {

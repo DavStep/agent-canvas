@@ -77,7 +77,9 @@
   --t-fast: 120ms; --t-base: 180ms; --t-slow: 280ms; --t-enter: 340ms; --t-exit: 140ms;
   --t-log-open: 360ms; --t-log-close: 220ms;
   /* A side panel travels its own width: 320 ms in, 200 ms out (PANEL_EXIT_MS in useLingering.ts). */
-  --ease-chat: cubic-bezier(.24,.02,.17,1); --t-chat-exit: 220ms;
+  --ease-chat-in: cubic-bezier(.22,.78,.22,1.09); --ease-chat-out: cubic-bezier(.78,-.09,.78,.22);
+  --t-chat-enter: 340ms; --t-chat-exit: 220ms; --t-chat-fade: 90ms;
+  --open-planet-opacity: .24;
   --t-panel: 320ms; --t-panel-exit: 200ms;
   --stagger: 34ms;
   /* Rows in a list (the explorer's tree, the Git changes) follow one another closer than cards do. */

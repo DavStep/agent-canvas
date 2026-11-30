@@ -2,22 +2,22 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Lingering, useArriving } from './useLingering.ts';
+import { CHAT_FADE_MS, Lingering, useArriving } from './useLingering.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 function Panel({ name, closing }: { name: string; closing?: boolean }) {
   return createElement('div', { className: `panel${closing ? ' is-closing' : ''}` }, name);
 }
-function Page({ a, b, open }: { a?: string; b?: string; open: boolean }) {
-  const arriving = useArriving(open, 360);
+function Page({ a, b, open, reducedMs }: { a?: string; b?: string; open: boolean; reducedMs?: number }) {
+  const arriving = useArriving(open, 360, reducedMs);
   return createElement('div', { className: arriving ? 'page is-opening' : 'page' },
-    createElement(Lingering, { ms: 200 }, a ? createElement(Panel, { name: a }) : null, b ? createElement(Panel, { name: b }) : null));
+    createElement(Lingering, { ms: 200, reducedMs }, a ? createElement(Panel, { name: a }) : null, b ? createElement(Panel, { name: b }) : null));
 }
 
 let host: HTMLElement;
 let root: Root;
-const render = (props: { a?: string; b?: string }) => act(() => { root.render(createElement(Page, { ...props, open: !!(props.a ?? props.b) })); });
+const render = (props: { a?: string; b?: string; reducedMs?: number }) => act(() => { root.render(createElement(Page, { ...props, open: !!(props.a ?? props.b) })); });
 const panel = () => host.querySelector<HTMLElement>('.panel');
 const setMotion = (reduced: boolean | null) => {
   if (reduced === null) delete (window as { matchMedia?: unknown }).matchMedia;
@@ -77,6 +77,26 @@ describe('Lingering', () => {
     render({ a: 'three' });
     expect(host.querySelectorAll('.panel')).toHaveLength(1);
     expect(panel()!.className).toBe('panel');
+  });
+
+  it('lets the chat fade under Reduce Motion and reverse on the same mounted panel', () => {
+    setMotion(true);
+    render({ reducedMs: CHAT_FADE_MS });
+    render({ a: 'chat', reducedMs: CHAT_FADE_MS });
+    expect(host.querySelector('.is-opening')).not.toBeNull();
+    const el = panel();
+    render({ reducedMs: CHAT_FADE_MS });
+    act(() => vi.advanceTimersByTime(35));
+    expect(panel()).toBe(el);
+    render({ a: 'chat', reducedMs: CHAT_FADE_MS });
+    act(() => vi.advanceTimersByTime(CHAT_FADE_MS));
+    expect(panel()).toBe(el);
+    expect(panel()!.className).toBe('panel');
+    render({ reducedMs: CHAT_FADE_MS });
+    act(() => vi.advanceTimersByTime(CHAT_FADE_MS - 1));
+    expect(panel()?.className).toContain('is-closing');
+    act(() => vi.advanceTimersByTime(1));
+    expect(panel()).toBeNull();
   });
 
   it('with reduced motion, and where nothing animates, a closed panel is gone at once', () => {

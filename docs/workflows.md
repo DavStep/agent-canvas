@@ -204,10 +204,7 @@ starts, its brief is recorded, the same way as for the orchestrator's workers (`
 4. **Merge and release**:
    - merge main into the branch and keep both sides;
    - merge to main;
-   - take the next free patch version from the latest tag;
-   - the release commit adds only `package.json` and the lock file;
-   - re-check that main did not move;
-   - tag, push, and never force-push;
+   - follow [the release procedure](releases.md) to advance the version and build number, check privacy, and publish the tag and GitHub Release;
    - mark the ledger done.
 5. **Install from main**: `npm run update-app` only, with no `--allow-pending` or
    `--allow-unmerged`. If the update refuses, the step reports failed with what it named.

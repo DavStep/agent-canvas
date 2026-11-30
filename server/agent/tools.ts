@@ -29,6 +29,7 @@ import { canvasKnowledgeTools, type KnowledgeHook } from '../knowledge/hook.ts';
 import { scheduleTools, type SchedulesApi } from '../schedule/tools.ts';
 import { runWorkflow, workflowArg, workflowTools } from '../workflows/tools.ts';
 import type { WorkflowsApi } from '../workflows/service.ts';
+import { outsideAgentCanvas } from '../../shared/projectRoot.ts';
 
 /** Project work the canvas agent hands to an orchestrator, with any requested worker settings. */
 export interface TaskRequest {
@@ -158,9 +159,11 @@ export function zonePath(zone: ZoneLayout, sessions: SessionView[]): string | nu
   if (!zone.folder) return null;
   const latest = sessions.filter((s) => s.folder === zone.folder && s.cwd !== '').sort((a, b) => b.startedAt - a.startedAt)[0];
   if (!latest) return null;
-  // A session in a worktree stands for the repository the worktree belongs to.
-  const wt = latest.cwd.indexOf('/.claude/worktrees/');
-  return wt === -1 ? latest.cwd : latest.cwd.slice(0, wt);
+  // A session in a worktree stands for the repository the worktree belongs to, and one in the
+  // project's `.agent-canvas` folder for the project.
+  const cwd = outsideAgentCanvas(latest.cwd);
+  const wt = cwd.indexOf('/.claude/worktrees/');
+  return wt === -1 ? cwd : cwd.slice(0, wt);
 }
 
 function overview(snap: Snapshot, now: number, acpAgents: Awaited<ReturnType<NonNullable<CanvasApi['acpAgents']>>>): string {

@@ -62,6 +62,15 @@ export class SessionsFile {
     return this.data.started;
   }
 
+  private startedFolders: { from: StartedSession[]; byId: Map<string, string> } | null = null;
+
+  /** The folder this app started a session in (by card id), if it did. */
+  startedIn(id: string): string | undefined {
+    const from = this.data.started;
+    if (this.startedFolders?.from !== from) this.startedFolders = { from, byId: new Map(from.map((s) => [s.id, s.cwd])) };
+    return this.startedFolders.byId.get(id);
+  }
+
   settings(id: string): ChatSettings {
     return this.data.settings[id] ?? { model: null, mode: null };
   }

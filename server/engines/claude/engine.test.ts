@@ -95,6 +95,25 @@ describe('ClaudeEngine', () => {
     expect(engine.owned().size).toBe(0);
   });
 
+  it("resumes a session in the folder it started in, not the .agent-canvas/knowledge folder its shell last stepped into", async () => {
+    const K = 'bbbbbbbb-0000-4000-8000-0000000000c1';
+    const line = (n: number, cwd: string) => JSON.stringify({ type: 'user', uuid: `u-${n}`, sessionId: K, cwd, timestamp: '2026-11-20T10:00:00.000Z', message: { role: 'user', content: `Step ${n}` } });
+    // A `cd` in Bash persists, so every record after it carries the knowledge folder.
+    const text = [line(1, '/work/game'), line(2, '/work/game/src'), line(3, '/work/game/.agent-canvas/knowledge')].join('\n') + '\n';
+    const { sdk, engine, open } = await setup({ extra: { [K]: text } });
+    expect((await open(K)).cwd).toBe('/work/game');
+    await engine.send(K, 'Go on', []);
+    expect(sdk.last.options).toMatchObject({ resume: K, cwd: '/work/game' });
+  });
+
+  it('resumes a session that moved into a worktree in that worktree', async () => {
+    const W = 'bbbbbbbb-0000-4000-8000-0000000000c2';
+    const line = (n: number, cwd: string) => JSON.stringify({ type: 'user', uuid: `u-${n}`, sessionId: W, cwd, timestamp: '2026-11-20T10:00:00.000Z', message: { role: 'user', content: `Step ${n}` } });
+    const text = [line(1, '/work/game'), line(2, '/work/game/.claude/worktrees/fix-a/src')].join('\n') + '\n';
+    const { open } = await setup({ extra: { [W]: text } });
+    expect((await open(W)).cwd).toBe('/work/game/.claude/worktrees/fix-a');
+  });
+
   it("the environment main built (the login shell's PATH and the allowlist) is what Claude Code gets", async () => {
     const env = { PATH: '/opt/homebrew/bin:/h/.nvm/bin:/usr/bin', HOME: '/h', SSH_AUTH_SOCK: '/tmp/agent.sock' };
     const { sdk, engine, open } = await setup({ env });

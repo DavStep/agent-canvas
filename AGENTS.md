@@ -24,6 +24,10 @@ Use neutral surfaces and controls. When color identifies a project, data series,
 
 Never use left-edge (or right-edge) accent bars or stripes for selection, status or emphasis: no coloured `border-left` / `border-inline-start`, no inset box-shadow with a sideways offset (`inset 2px 0 0 …`), no thin `::before`/`::after` bar, no absolutely positioned stripe. The owner dislikes them. For new or revised dropdowns and selectable lists, use the [Run picker](web/src/projectRun/projectRun.css) as the default. Give the selected row a slightly lighter neutral squircle fill and a softer fill on hover. Keep keyboard focus visible, including when focus moves away from a persistent selection. Use a visible outline in higher contrast and forced colors. Other controls keep their usual focus ring. Show state with a dot, an icon or a word. `web/src/noSideStripes.test.ts` (part of `npm test`) enforces this across `web/src`, inline styles and `mockups/`; a neutral 1px divider between regions or a resize grip goes in its allow-list with a reason, never a coloured accent.
 
+## Versioning
+
+Every installed build gets a new patch version and a higher `releaseBuild`. For a major user-visible change, bump the minor and reset the patch. The new series starts at `v0.0.1` after the `v0.0.0` baseline. Keep published tags. Use the GitHub noreply identity for both author and committer. Follow [the release procedure](docs/releases.md) for the changelog, privacy checks and GitHub Release.
+
 ## Installing the app
 
 Feature work lands on main before installing; never install from side worktrees. Build and install only from `main` in the main checkout (`npm run update-app`, or `npm run install-app`). Work on another branch or worktree is merged into main first, so the next update cannot drop it. Both scripts refuse otherwise, and also while a local branch has commits main lacks that are newer than main; they name what would be left out (`scripts/install-source.ts`). Override with `--allow-unmerged` only when leaving that work out is intended, and say so. A branch that should never count goes in `git config --add agent-canvas.install-ignore-branch <branch>`.

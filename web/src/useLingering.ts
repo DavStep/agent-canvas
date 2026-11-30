@@ -3,7 +3,7 @@
 // `useLingering` keeps the last element it was given, with `closing` set, for as long as the exit
 // in motion.css takes; its props are the ones it closed with. `useArriving` says the opposite: a
 // side has just opened, so its entrance should play (and not when its content is only swapped).
-// With reduced motion nothing lingers and nothing arrives. See docs/motion.md.
+// A surface can opt into a shorter opacity-only transition with reduced motion. See docs/motion.md.
 import { Children, cloneElement, isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { instant } from './useClosing.ts';
 
@@ -11,6 +11,13 @@ import { instant } from './useClosing.ts';
 export const PANEL_EXIT_MS = 200;
 /** Docked chat only (--t-chat-exit). */
 export const CHAT_EXIT_MS = 220;
+/** Opacity-only dock transition with Reduce Motion (--t-chat-fade). */
+export const CHAT_FADE_MS = 90;
+
+function duration(ms: number, reducedMs: number): number {
+  if (!instant()) return ms;
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? reducedMs : 0;
+}
 /** How long its entrance runs (--t-panel), with a frame or two to spare. */
 export const PANEL_ENTER_MS = 360;
 
@@ -18,44 +25,44 @@ export const PANEL_ENTER_MS = 360;
  * The element to draw: `el` while there is one, then the last one with `closing` for `ms`.
  * An element that comes back within that time (same key) is the same one, no longer closing.
  */
-export function useLingering<P extends { closing?: boolean }>(el: ReactElement<P> | null, ms: number): ReactElement<P> | null {
+export function useLingering<P extends { closing?: boolean }>(el: ReactElement<P> | null, ms: number, reducedMs = 0): ReactElement<P> | null {
   const open = el !== null;
   const last = useRef<ReactElement<P> | null>(null);
   const [wasOpen, setWasOpen] = useState(open);
   const [leaving, setLeaving] = useState<ReactElement<P> | null>(null);
   if (open !== wasOpen) {
     setWasOpen(open);
-    setLeaving(open || instant() ? null : last.current);
+    setLeaving(open || !duration(ms, reducedMs) ? null : last.current);
   }
   if (el !== null) last.current = el;
   useEffect(() => {
     if (leaving === null) return;
-    const timer = setTimeout(() => setLeaving(null), ms);
+    const timer = setTimeout(() => setLeaving(null), duration(ms, reducedMs));
     return () => clearTimeout(timer);
-  }, [leaving, ms]);
+  }, [leaving, ms, reducedMs]);
   if (el !== null) return el;
   return leaving === null ? null : cloneElement(leaving, { closing: true } as Partial<P>);
 }
 
 /** True from the render in which `on` turns true, for `ms`. */
-export function useArriving(on: boolean, ms: number): boolean {
+export function useArriving(on: boolean, ms: number, reducedMs = 0): boolean {
   const [was, setWas] = useState(on);
   const [arriving, setArriving] = useState(false);
   if (on !== was) {
     setWas(on);
-    setArriving(on && !instant());
+    setArriving(on && duration(ms, reducedMs) > 0);
   }
   useEffect(() => {
     if (!arriving) return;
-    const timer = setTimeout(() => setArriving(false), ms);
+    const timer = setTimeout(() => setArriving(false), duration(ms, reducedMs));
     return () => clearTimeout(timer);
-  }, [arriving, ms]);
+  }, [arriving, ms, reducedMs]);
   return arriving;
 }
 
 /** Draws the first of its children there is, and lets it linger once there is none. Each child
     keeps the identity of its own place in the list, as it would without this around it. */
-export function Lingering({ ms, children }: { ms: number; children?: ReactNode }): ReactElement | null {
+export function Lingering({ ms, reducedMs, children }: { ms: number; reducedMs?: number; children?: ReactNode }): ReactElement | null {
   const first = Children.toArray(children).find((c) => isValidElement(c)) as ReactElement<{ closing?: boolean }> | undefined;
-  return useLingering(first ?? null, ms);
+  return useLingering(first ?? null, ms, reducedMs);
 }
