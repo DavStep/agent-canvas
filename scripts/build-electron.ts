@@ -1,7 +1,8 @@
 // `node --import tsx scripts/build-electron.ts`: bundles the main process (ESM) and the preload
 // (CommonJS, as sandboxed preloads must be) into dist-electron/, and on macOS the voice call's
-// on-device listener (electron/voice/listen.swift) into dist-electron/voice/listen. The main
-// process gets a stamp of main in the checkout it was built from, for the top bar's "Update ready"
+// on-device listener (electron/voice/listen.swift) into dist-electron/voice/listen, and the title
+// bar's fix while the window is shared (electron/sharingBadge.m) into dist-electron/sharingBadge.node.
+// The main process gets a stamp of main in the checkout it was built from, for the top bar's "Update ready"
 // (electron/appUpdate.ts).
 import { execFile } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
@@ -53,3 +54,16 @@ async function buildListener(): Promise<void> {
   }
 }
 await buildListener();
+
+/** Optional too: without it a shared window shows AppKit's misplaced badge (electron/sharingBadge.m).
+    Node-API is ABI-stable, so the module needs no headers and works with any Electron. */
+async function buildSharingBadge(): Promise<void> {
+  if (process.platform !== 'darwin') return;
+  try {
+    await promisify(execFile)('/usr/bin/clang', ['-O2', '-fobjc-arc', '-bundle', '-undefined', 'dynamic_lookup',
+      '-framework', 'AppKit', '-mmacosx-version-min=12.0', '-o', 'dist-electron/sharingBadge.node', 'electron/sharingBadge.m'], { timeout: 120_000 });
+  } catch (err) {
+    process.stderr.write(`build-electron: the shared-window title bar fix was not built (${(err as Error).message.split('\n')[0]}).\n`);
+  }
+}
+await buildSharingBadge();
