@@ -189,7 +189,7 @@ test('the sidebar holds board status while the canvas keeps its full height', as
   } finally { await closeApp(app); }
 });
 
-test('the sidebar curves into the canvas and covers the Mac controls at each zoom', async () => {
+test('the sidebar meets the window top squarely and covers the Mac controls at each zoom', async () => {
   const app = await launch();
   try {
     const page = await app.firstWindow();
@@ -214,6 +214,7 @@ test('the sidebar curves into the canvas and covers the Mac controls at each zoo
           const edge = pane.getBoundingClientRect().right;
           const onPane = (x: number, y: number) => pane.contains(document.elementFromPoint(x, y));
           const tab = 88 / zoom + 30 + 12;
+          const top = Math.max(edge, tab); // Where the glass ends along the window top.
           return [
             onPane(80 / zoom, 22 + 7 / zoom), // Space around the native button group.
             onPane(tab - 1, 2),               // The tab meets the window top squarely.
@@ -221,24 +222,30 @@ test('the sidebar curves into the canvas and covers the Mac controls at each zoo
             onPane(tab - 1, 42),
             onPane(edge + 1, 190),
             onPane(edge - 1, 190),
+            onPane(top - 1, 1),               // No curve sweeps the glass past its edge at the top.
+            onPane(top + 2, 1),
+            onPane(top + 8, 8),
+            onPane(top + 4, 30),
           ];
         }, zoom);
-        expect(points).toEqual([true, true, true, expanded, false, true]);
+        expect(points).toEqual([true, true, true, expanded, false, true, true, false, false, false]);
         if (zoom === 1) {
           await page.mouse.move(600, 350);
           const shot = await page.screenshot({ path: `e2e/shots/sidebar-corner-${expanded ? 'open' : 'folded'}.png`,
             clip: { x: 0, y: 0, width: 460, height: 190 } });
           // Hit-testing alone can pass when Chromium paints the tab as an unclipped rectangle.
-          const painted = await app.evaluate(({ nativeImage }, png) => {
+          const painted = await app.evaluate(({ nativeImage }, { png, expanded }) => {
             const image = nativeImage.createFromBuffer(Buffer.from(png, 'base64'));
             const { width } = image.getSize();
             const scale = width / 460;
             const pixels = image.toBitmap();
             const shade = (x: number, y: number) => pixels[4 * (Math.floor(y * scale) * width + Math.floor(x * scale))];
             const tab = shade(80, 22);
-            return [shade(20, 30), shade(129, 2), shade(129, 42), shade(54, 46), shade(60, 52)].map(pixel => pixel === tab);
-          }, shot.toString('base64'));
-          expect(painted).toEqual([true, true, expanded, true, expanded]);
+            const top = expanded ? 278 : 130;
+            return [shade(20, 30), shade(129, 2), shade(129, 42), shade(54, 46), shade(60, 52),
+              shade(top + 3, 1), shade(top + 10, 6)].map(pixel => pixel === tab);
+          }, { png: shot.toString('base64'), expanded });
+          expect(painted).toEqual([true, true, expanded, true, expanded, false, false]);
         }
       }
     }
@@ -269,6 +276,23 @@ test('native fullscreen merges the title controls into the rail and restores the
     await toggle.press('Enter');
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(await toggle.boundingBox()).toEqual(first);
+    // The rail and the open drawer reach the top of the screen with a straight edge.
+    await page.addStyleTag({ content: '.board-navigation::before { pointer-events: auto; }' });
+    for (const zoom of [1, .8, 1.5]) {
+      await app.evaluate(({ BrowserWindow }, factor) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(factor), zoom);
+      for (const expanded of [true, false]) {
+        if ((await toggle.getAttribute('aria-expanded')) !== String(expanded)) await toggle.press('Enter');
+        await expect(toggle).toHaveAttribute('aria-expanded', String(expanded));
+        const top = await page.locator('.board-navigation').evaluate(pane => {
+          const edge = pane.getBoundingClientRect().right;
+          const onPane = (x: number, y: number) => pane.contains(document.elementFromPoint(x, y));
+          return [onPane(edge - 1, 1), onPane(edge + 2, 1), onPane(edge + 8, 8), onPane(edge + 4, 30)];
+        });
+        expect(top).toEqual([true, false, false, false]);
+      }
+    }
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(1));
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.press('Enter');
     await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.emit('leave-full-screen'); });
     await expect(drag).toBeVisible();
     expect(await toggle.boundingBox()).toEqual(windowed);
