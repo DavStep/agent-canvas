@@ -3,7 +3,6 @@ import type { CSSProperties, KeyboardEvent, PointerEvent, Ref } from 'react';
 import type { RunStep, SessionView, SubagentView } from '../../../shared/types.ts';
 import { ago } from '../ago.ts';
 import { attentionOf, doneLabel, isAnswered, isDone, plainText, requestDetail, requestLabels, stepLabel, titleOf } from '../briefing.ts';
-import { IdleGlobe } from '../agent/IdleGlobe.tsx';
 import { Creature } from '../creature/Creature.tsx';
 import { creatureOf } from '../creature/generate.ts';
 import { CardIcon, requestIcons } from './CardIcon.tsx';
@@ -146,20 +145,10 @@ function Subagents({ subs, provider }: { subs: SubagentView[]; provider: Session
   );
 }
 
-/** The same entrance to a project's chat before and after its first message. */
-export function OrchestratorFace() {
-  return <span className="orchestrator-face">
-    <span className="orchestrator-planet" aria-hidden="true"><IdleGlobe kind="idle" crisp paused /></span>
-    <strong>Project orchestrator</strong>
-  </span>;
-}
-
 export interface CardProps {
   session: SessionView;
-  orchestrator?: boolean;
   conversation?: { message?: number; pinned: boolean };
   dependencyReady?: boolean;
-  canvasId?: string;
   selected: boolean;
   now: number;
   onSelect(id: string, trigger: HTMLElement, keyboard: boolean): void;
@@ -177,7 +166,7 @@ export interface CardProps {
 }
 
 export function Card({
-  session: s, conversation, orchestrator = false, dependencyReady = false, canvasId, selected, now, onSelect, onPointerDown, dragging, index = 0, searchClass = '', wait = null, ref,
+  session: s, conversation, dependencyReady = false, selected, now, onSelect, onPointerDown, dragging, index = 0, searchClass = '', wait = null, ref,
 }: CardProps) {
   const title = titleOf(s);
   const since = ago(s.stateSince, now);
@@ -198,9 +187,9 @@ export function Card({
   return (
     <article
       ref={ref}
-      className={`card ${stateClass(s, now)}${orchestrator ? ' project-chat-card' : ''}${selected ? ' is-selected' : ''}${dragging ? ' is-dragging' : ''}${wait ? `${wait.kind === 'message' ? ' has-queued' : ' is-waiting'}${wait.blocked ? ' is-blocked' : ''}` : ''}${searchClass}`}
+      className={`card ${stateClass(s, now)}${selected ? ' is-selected' : ''}${dragging ? ' is-dragging' : ''}${wait ? `${wait.kind === 'message' ? ' has-queued' : ' is-waiting'}${wait.blocked ? ' is-blocked' : ''}` : ''}${searchClass}`}
       style={{ '--i': index } as CSSProperties}
-      data-card-id={canvasId ?? s.id}
+      data-card-id={s.id}
       data-conversation={conversation ? '' : undefined}
       tabIndex={0}
       aria-current={selected ? 'true' : undefined}
@@ -208,17 +197,16 @@ export function Card({
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
     >
-      {orchestrator ? <OrchestratorFace /> : <div className="card-head">
+      <div className="card-head">
         <h3 className="title" title={title}>{title}</h3>
         <Creature {...creatureOf(s)} label={s.acp?.name} state={isDone(s) ? 'done' : s.state} size={conversation ? 24 : 40} />
-      </div>}
+      </div>
       {conversation ? <>
         <div className="conversation-status">{wait ? <WaitChip wait={wait} /> : <StateLine session={s} now={now} conversation />}
           {conversation.pinned && <span className="conversation-pin" title="Pinned by you" aria-label="Pinned by you">★ Pinned</span>}{extras}
         </div>
         <div className="conversation-age">{conversation.message ? 'You' : s.lastPromptAt ? 'Last prompt' : 'Last active'} · {ago(conversation.message ?? s.lastPromptAt ?? s.stateSince, now)}</div>
       </> : <>
-      {orchestrator && compact && s.lastAnswer && <p className="project-chat-excerpt">{plainText(s.lastAnswer)}</p>}
       {compact ? (
         <div className="meta">
           {wait ? <WaitChip wait={wait} /> : dependencyReady ? <span className="chip linked-ready"><CardIcon name="done"/>Ready</span> : <QuietChips session={s} />}
@@ -241,7 +229,7 @@ export function Card({
         </>
       )}
       </>}
-      {!orchestrator && <CardExtraRows session={s} now={now} />}
+      <CardExtraRows session={s} now={now} />
     </article>
   );
 }

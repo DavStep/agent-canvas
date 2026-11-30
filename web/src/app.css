@@ -390,15 +390,14 @@
 .running-sessions strong, .running-sessions button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .running-sessions button span { color: var(--muted); }
 
-/* The pinned project card leads with the canvas globe, then the handoff and session facts. */
+/* Linked-board summaries and the project orchestrator share the first column. */
 .project-chat-card { text-align: left; }
 .card.project-chat-card:where(:not(.is-needs, .is-done, .is-interrupted, .is-ready-continue, .is-answered)) {
   background: radial-gradient(ellipse at 10% 0%, var(--row-hover), var(--surface) 74%);
 }
-.orchestrator-face { display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 9px; padding: 6px 0 1px; color: var(--foreground); }
-.orchestrator-planet { position: relative; display: block; width: 52px; height: 52px; }
-.orchestrator-face strong { font: 600 13px/18px var(--font-sans); }
+.zone .card.orchestrator-launcher {
+  width: 76px; height: 76px; margin-inline: auto; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+}
 .project-chat-card .card-head { align-items: center; gap: 9px; }
 .project-chat-card .card-head .cr { order: -1; margin-right: 0; }
 .project-chat-card .card-head .title { padding: 0; color: var(--foreground); font-weight: 600; }

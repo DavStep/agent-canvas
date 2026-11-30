@@ -91,13 +91,13 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 }
 
 /* The project globe sits directly on the zone. Linked-board summary cards keep their surface. */
-.zone .card.project-chat-card:has(> .orchestrator-face) {
+.zone .card.project-chat-card.orchestrator-launcher {
   --pane-stroke: none;
   background: transparent; border-color: transparent; border-image: none; box-shadow: none;
 }
-.zone .card:has(> .orchestrator-face)::before, .zone .card:has(> .orchestrator-face)::after { content: none; }
-.card:is(:hover, .is-selected) > .orchestrator-face strong { text-decoration: underline; text-underline-offset: 3px; }
-.card:has(> .orchestrator-face):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.zone .orchestrator-launcher::before, .zone .orchestrator-launcher::after { content: none; }
+.orchestrator-launcher:is(:hover, .is-selected, .is-hit-active) canvas { filter: brightness(1.2); }
+.zone .orchestrator-launcher:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 /* A zone under a dragged card, and a zone in the hand, are a touch larger than life. */
 .zone.is-drop { scale: 1.012; }

@@ -45,11 +45,12 @@ describe('Zone cards', () => {
     const sessions = [session({ id: 'worker' }), session({ id: 'coordinator', state: 'needs_you', need: 'permission' })];
     const html = renderToStaticMarkup(createElement(Zone, { zone, sessions, projectChatId: 'coordinator',
       hasProjectChat: true, onSelect: () => {}, selectedId: 'coordinator', now: 0, at: null }));
-    expect(html).toContain('Project orchestrator');
-    expect(html).toContain('Approval requested');
-    expect(html).toContain('class="orchestrator-face"');
-    expect(html).toContain('data-ring="on"');
-    expect(html).toMatch(/<div class="cards"><div class="col"><article class="card is-needs project-chat-card is-selected"/);
+    const launcher = html.match(/<button[^>]*class="[^"]*orchestrator-launcher[^"]*"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? '';
+    expect(launcher).toContain('aria-label="Project orchestrator in Zone"');
+    expect(launcher).toContain('aria-description="Approval requested"');
+    expect(launcher).toContain('aria-current="true"');
+    expect(launcher).toMatch(/><canvas [^>]*><\/canvas><\/button>$/);
+    expect(launcher).not.toContain('data-ring');
     expect(html.match(/data-card-id="coordinator"/g)).toHaveLength(1);
     expect(html.indexOf('data-card-id="coordinator"')).toBeLessThan(html.indexOf('data-card-id="worker"'));
   });

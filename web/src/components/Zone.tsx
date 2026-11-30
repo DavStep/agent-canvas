@@ -1,7 +1,7 @@
 import { conversationSections } from '../canvas/conversationSections.ts';
 import { flowSections, SECTION_HEADER, SECTION_GAP } from '../canvas/sectionFlow.ts';
 import type { Conversations } from '../canvas/conversations.ts';
-import { needsOwner } from '../briefing.ts';
+import { doneLabel, isDone, needsOwner, requestLabels } from '../briefing.ts';
 import { memberOf, type BoardRun } from '../links/boardGrouping.ts';
 import { LinkedBoardCard } from '../links/LinkedBoard.tsx';
 // A zone: a tinted region with a label, a project marker, a count and its cards in tidy columns.
@@ -17,8 +17,9 @@ import { useBoardDeparture } from '../canvas/useBoardDeparture.ts';
 import { useElementMap } from '../canvas/useElementMap.ts';
 import { zoneHue, ZoneMark } from './ZoneMark.tsx';
 import { newSessionBridge } from '../bridge.ts';
-import { projectDraftId } from '../agent/agent.ts';
-import { Card, OrchestratorFace } from './Card.tsx';
+import { orbState, projectDraftId } from '../agent/agent.ts';
+import { IdleGlobe } from '../agent/IdleGlobe.tsx';
+import { Card } from './Card.tsx';
 import { instant } from '../useClosing.ts';
 import { PANEL_EXIT_MS } from '../useLingering.ts';
 import type { CardWait } from '../links/links.ts';
@@ -204,9 +205,9 @@ export function Zone({
       const id = `linked:${run.id}`;
       list.unshift({ id, cardH: cardH[id] ?? 156, col: 0 });
     }
-    if (pinSlot) list.unshift({ id: pinSlot, cardH: cardH[pinSlot] ?? (coordinator ? estimateCard(coordinator) : 112), ...(slots ? { col: 0 } : {}) });
+    if (pinSlot) list.unshift({ id: pinSlot, cardH: cardH[pinSlot] ?? 76, ...(slots ? { col: 0 } : {}) });
     return list;
-  }, [sessions, byId, slotKey, cardH, pinnedId, pinSlot, coordinator, linkedBoards]);
+  }, [sessions, byId, slotKey, cardH, pinnedId, pinSlot, linkedBoards]);
   // The "Earlier" fold: idle cards folded away at the zone's end. A search that finds one opens it.
   const folded = slots?.earlier.filter((id) => id !== pinnedId && byId.has(id)) ?? [];
   const foldShown = folded.length > 0 && (foldOpen || (search?.cards !== undefined && folded.some((id) => search.cards!.has(id))));
@@ -314,29 +315,33 @@ export function Zone({
     if (linked) return <LinkedBoardCard key={id} ref={cardEls.refFor(id)} run={linked} byId={sessionsById ?? byId}
       hit={!!search?.cards && [...search.cards].some(card => memberOf(linked, card))}
       open={() => onOpenBoard?.(linked.id)}/>;
-    const pinned = id === pinSlot;
-    const s = pinned ? coordinator : byId.get(id);
-    if (!s && pinned) {
-      const selected = selectedId === (pinnedId ?? pinSlot);
+    if (id === pinSlot) {
+      const target = pinnedId ?? id;
+      const selected = selectedId === target;
+      const globe = orbState(coordinator);
+      const name = `Project orchestrator in ${zone.name}`;
+      const status = coordinator?.state === 'needs_you'
+        ? isDone(coordinator) ? doneLabel(coordinator) : requestLabels[coordinator.need ?? 'reply']
+        : globe.kind === 'working' ? globe.label : undefined;
       return <button type="button" key={id} ref={cardEls.refFor(id)}
-        className={`card project-chat-card${selected ? ' is-selected' : ''}`} data-card-id={id}
-        aria-label={`Project orchestrator in ${zone.name}`} aria-current={selected || undefined}
-        onClick={e => onSelect(pinnedId ?? id, e.currentTarget, e.detail === 0)}>
-        <OrchestratorFace />
+        className={`card project-chat-card orchestrator-launcher${selected ? ' is-selected' : ''}${searchClass(search, target, search?.cards)}`}
+        data-card-id={byId.has(target) ? target : id} aria-current={selected || undefined}
+        aria-label={name} aria-description={status} title={status ? `${name} · ${status}` : name}
+        onClick={e => onSelect(target, e.currentTarget, e.detail === 0)}>
+        <IdleGlobe kind={globe.kind} ring={false} crisp paused />
       </button>;
     }
+    const s = byId.get(id);
     if (!s) return null;
     return (
       <Card
         key={id}
         session={s}
         conversation={conversations && { message: conversations.messages[s.id], pinned: conversations.pins.includes(s.id) }}
-        orchestrator={pinned}
-        canvasId={pinned && !byId.has(s.id) ? id : s.id}
         selected={s.id === selectedId}
         now={now}
         onSelect={onSelect}
-        onPointerDown={!pinned && onCardPointerDown ? (e) => onCardPointerDown(id, e) : undefined}
+        onPointerDown={onCardPointerDown ? (e) => onCardPointerDown(id, e) : undefined}
         dragging={dragCard === id}
         index={order.get(id) ?? 0}
         searchClass={searchClass(search, s.id, search?.cards)}
