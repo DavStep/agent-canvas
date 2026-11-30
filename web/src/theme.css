@@ -69,6 +69,8 @@
      agui/UiController.tsx), the predictor's ghost outline and preview card, a filter's dim, and the
      panel easing to the width the agent asked for. */
   --t-agui-light: 8s; --t-ghost: 220ms; --t-filter: 240ms; --t-panel-resize: 280ms;
+  /* The agent's browser (web/src/browser): the ring where the agent clicked, once per action. */
+  --t-pointer-ring: 520ms;
   --ghost-edge: color-mix(in oklch, var(--highlight) 55%, transparent);
   --filter-dim: .3;
   --t-fast: 120ms; --t-base: 180ms; --t-slow: 280ms; --t-enter: 340ms; --t-exit: 140ms;

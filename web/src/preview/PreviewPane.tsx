@@ -5,11 +5,13 @@ import type { ChatItem, ChatState } from '../../../shared/chat.ts';
 import { openExternal, previewBridge } from '../bridge.ts';
 import type { ToolItem } from '../chat/items/ToolRow.tsx';
 import { MediaPreview } from '../chat/ChatMedia.tsx';
+import { AgentBrowser } from '../browser/AgentBrowser.tsx';
+import { useBrowserPresence } from '../browser/store.ts';
 import { BrowserTab } from './BrowserTab.tsx';
 import { LiveWork } from './LiveWork.tsx';
 import { holder, pageOf, remember, sessionPages, switchCommand } from './sessionPages.ts';
 
-export type PreviewTab = 'live' | 'browser' | 'capture';
+export type PreviewTab = 'live' | 'browser' | 'capture' | 'agent';
 
 /** Anything drawn over the page that the native preview view would hide. */
 const OVERLAY = 'dialog[open]:not(.preview-full-view), [popover]:popover-open, [role="dialog"], [role="alertdialog"], [aria-modal="true"], [data-resizing]';
@@ -52,11 +54,17 @@ export interface PreviewPaneProps {
   onPick(id: string): void;
   /** The pane is still arriving or already leaving: the native view waits until it stands still. */
   moving?: boolean;
+  /** The session's agent, as the Agent browser tab names it ("Claude is driving this browser"). */
+  agentName?: string;
 }
 
-export function PreviewPane({ handle, expanded, boardPicker, onTypedAddress, onCollapse, onExpand, sessionId, localUrl, preferBrowser, choice, onChoose, capture, plan, items, cwd, shown, follow, onFollow, onPick, moving }: PreviewPaneProps) {
-  const automatic = localUrl && preferBrowser ? 'browser' : capture ? 'capture' : 'live';
-  const tab = choice === 'capture' && !capture ? automatic : choice ?? automatic;
+export function PreviewPane({ handle, expanded, boardPicker, onTypedAddress, onCollapse, onExpand, sessionId, localUrl, preferBrowser, choice, onChoose, capture, plan, items, cwd, shown, follow, onFollow, onPick, moving, agentName }: PreviewPaneProps) {
+  // The agent's own browser (web/src/browser): its tab is there while it has one to show, and is
+  // the one shown for as long (an agent thinks between two actions: the pane does not flip away
+  // meanwhile), unless the owner picked another.
+  const agent = useBrowserPresence(sessionId);
+  const automatic = agent !== 'none' ? 'agent' : localUrl && preferBrowser ? 'browser' : capture ? 'capture' : 'live';
+  const tab = (choice === 'capture' && !capture) || (choice === 'agent' && agent === 'none') ? automatic : choice ?? automatic;
   const [canOpenInEditor, setCanOpenInEditor] = useState(false);
   const toolbar = useRef<HTMLDivElement>(null);
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null);
@@ -93,7 +101,7 @@ export function PreviewPane({ handle, expanded, boardPicker, onTypedAddress, onC
 
   const tabButton = (id: PreviewTab, label: string) => (
     <button type="button" role="tab" tabIndex={tab === id ? 0 : -1} onKeyDown={e => {
-      const tabs: PreviewTab[] = capture ? ['live', 'browser', 'capture'] : ['live', 'browser'];
+      const tabs: PreviewTab[] = ['live', 'browser', ...(capture ? ['capture' as const] : []), ...(agent !== 'none' ? ['agent' as const] : [])];
       const index = tabs.indexOf(id);
       const next = e.key === 'ArrowRight' ? (index + 1) % tabs.length
         : e.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length
@@ -122,6 +130,7 @@ export function PreviewPane({ handle, expanded, boardPicker, onTypedAddress, onC
             {tabButton('live', 'Live work')}
             {tabButton('browser', 'Browser')}
             {capture && tabButton('capture', 'Capture')}
+            {agent !== 'none' && tabButton('agent', 'Agent browser')}
           </div>
         </div>)}
         <div id="pv-options" hidden={!expanded}>
@@ -131,8 +140,10 @@ export function PreviewPane({ handle, expanded, boardPicker, onTypedAddress, onC
           <div ref={setBarSlot} />
         </div>
       </div>
-      <div id="pv-panel" className="pv-panel" role="tabpanel" aria-label={tab === 'live' ? 'Live work' : tab === 'capture' ? 'Capture' : 'Browser'}>
-        {tab === 'capture' && capture
+      <div id="pv-panel" className="pv-panel" role="tabpanel" aria-label={tab === 'live' ? 'Live work' : tab === 'capture' ? 'Capture' : tab === 'agent' ? 'Agent browser' : 'Browser'}>
+        {tab === 'agent'
+          ? <AgentBrowser key={sessionId} sessionId={sessionId} who={agentName ?? 'The agent'} />
+          : tab === 'capture' && capture
           ? <div className="pv-capture"><MediaPreview media={{ kind: 'image', src: capture.src, label: 'Browser capture' }} /></div>
           : tab === 'live'
           ? <LiveWork plan={plan} items={items} cwd={cwd} shown={shown} canOpenInEditor={canOpenInEditor} onPick={onPick}
