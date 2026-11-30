@@ -720,7 +720,7 @@ export function demoEngine(provider: Provider, opts: {
       // The app's own coordinators have no level; a session gets the one it was started with.
       const safety = chat.agent || options?.project ? undefined : req.safety ?? levelOfMode(provider, req.mode);
       chat.state = { ...chat.state, safety };
-      apply(chat, { op: 'meta', patch: { model: req.model ?? chat.state.model, mode: (safety ? modeFor(provider, safety, req.mode) : req.mode) ?? chat.state.mode } });
+      apply(chat, { op: 'meta', patch: { model: req.model ?? chat.state.model, effort: req.effort, mode: (safety ? modeFor(provider, safety, req.mode) : req.mode) ?? chat.state.mode } });
       await engine.send(id, req.text, req.images);
       return id;
     },

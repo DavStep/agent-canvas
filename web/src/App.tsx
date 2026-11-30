@@ -264,8 +264,8 @@ export function App() {
   const [agentPanel, setAgentPanel] = useState(AGENT_PANEL);
   const agentId = agentOpen ? agentChatId(agentPanel, agent) : null;
   useEffect(() => { if (!agentOpen) setAgentPanel(afterClose); }, [agentOpen]);
-  const startAgent = useCallback(async (text: string, images: ImageRef[]) => {
-    setAgentPanel(afterStart(await agentBridge.start(text, images)));
+  const startAgent = useCallback(async (text: string, images: ImageRef[], profile?: string) => {
+    setAgentPanel(afterStart(await agentBridge.start(text, images, profile)));
   }, []);
   // Images on the board (web/src/board): free, or kept in a zone, which then stays drawn.
   const board = useBoardItems({ layout, send, workspace, view, search: searchHits });
@@ -815,7 +815,7 @@ export function App() {
       {openPlan && <PlannedChat run={openPlan} onClose={closeChat} width={panelWidth} onResize={resizePanel} />}
       {draftZone && draftCwd && (
         <AgentStart key={draftCwd} project={draftZone} info={agentInfo}
-          onStart={async (text, images) => enterLiveChat(await newSessionBridge.projectTask(draftCwd, text, images))}
+          onStart={async (text, images, profile) => enterLiveChat(await newSessionBridge.projectTask(draftCwd, text, images, profile))}
           onClose={closeChat} panelWidth={panelWidth} onPanelResize={resizePanel} />
       )}
       {agentOpen && agentId === null && (

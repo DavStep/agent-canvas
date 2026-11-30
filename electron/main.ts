@@ -588,7 +588,14 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   const resolved = async (provider: Provider, model: string | null, effort: string | null) =>
     chooseProfile(provider, await profiles(provider), settings.get().defaults[provider], { model, effort });
 
-  /** A new session, from the New session dialog or the agent's start_task: the card id. */
+  const coordinatorModel = async (provider: Provider, profile?: string) => {
+    if (!policyOn) return { model: null, effort: null };
+    const available = await profiles(provider);
+    if (profile === undefined) return chooseProfile(provider, available, settings.get().defaults[provider]);
+    const selected = available.find(p => profileId(p) === profile);
+    if (!selected) throw new Error('This model and thinking level is no longer enabled for the selected connection.');
+    return selected;
+  };
   /** The app's own coordinators (the canvas agent, a project orchestrator) have no safety level. */
   const isCoordinator = (cardId: string) => agentIds.has(cardId) || !!sessions.role(cardId) || source.snapshot().agent?.id === cardId;
   savedSafety = cardId => (isCoordinator(cardId) ? undefined : sessions.settings(cardId).safety ?? null);
@@ -772,7 +779,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     return role && projectProfile(role, actions);
   };
   const handoffs = new ProjectHandoffs();
-  const delegate = async (cwd: string, text: string, images: ImageRef[], attachments: Attachment[] = []) => {
+  const delegate = async (cwd: string, text: string, images: ImageRef[], attachments: Attachment[] = [], profile?: string) => {
     const [folder] = await actions.folders(cwd);
     if (!folder) throw new Error('Choose a project folder.');
     if (folder === agentCwd || folder.startsWith(agentCwd + path.sep)) throw new Error('Choose a project folder.');
@@ -792,7 +799,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const { provider, reason } = await agentStatus(connection);
       if (reason) throw new Error(reason);
       const project = projectProfile({ folder, connection }, actions);
-      const id = await start({ provider, cwd: folder, model: null, effort: null, mode: provider === 'codex' ? 'full-access' : 'bypassPermissions', text: brief, images: shown },
+      const { model, effort } = await coordinatorModel(provider, profile);
+      const id = await start({ provider, cwd: folder, model, effort, mode: provider === 'codex' ? 'full-access' : 'bypassPermissions', text: brief, images: shown },
         { project, title: `Project orchestrator · ${path.basename(folder) || folder}` });
       await sessions.recordProject({ folder, connection, id });
       win?.webContents.send(CHANNELS.onSnapshot, snapshot());
@@ -944,9 +952,9 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const [folder] = await actions.folders(path);
       return folder ? sessions.project(folder)?.id ?? null : null;
     },
-    projectTask: (cwd, text, images) => {
+    projectTask: (cwd, text, images, profile) => {
       const m = validate.agentMessage(text, images);
-      return delegate(validate.filePath(cwd), m.text, m.images);
+      return delegate(validate.filePath(cwd), m.text, m.images, [], profile === undefined ? undefined : validate.choice(profile));
     },
     newSession: async (value, after) => {
       const req = validate.newSession(value);
@@ -969,19 +977,20 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const { reason } = await agentStatus(connection);
       return { connection, available: reason === null, reason };
     },
-    startAgent: async (text, images) => {
+    startAgent: async (text, images, profile) => {
       const m = validate.agentMessage(text, images);
       const connection = settings.get().agentConnection;
       const { provider, reason } = await agentStatus(connection);
       if (reason) throw new Error(reason);
       const cwd = agentDirectory(agentCwd, connection);
       if (demo === null) await fs.mkdir(cwd, { recursive: true, mode: 0o700 });
-      const selected = policyOn ? await resolved(provider, null, null) : { model: null, effort: null };
+      const { model, effort } = await coordinatorModel(provider, profile === undefined ? undefined : validate.choice(profile));
       const engineId = await all[provider].start({
-        provider, cwd, ...selected, mode: provider === 'claude' ? 'bypassPermissions' : 'full-access', ...m,
+        provider, cwd, model, effort, mode: provider === 'claude' ? 'bypassPermissions' : 'full-access', ...m,
       });
       const id = provider === 'codex' ? CODEX_PREFIX + engineId : engineId;
       agentIds.add(id);
+      sessions.setSettings(id, { model, effort }).catch(logSaveError);
       running?.started?.({ id, provider, cwd, text: m.text, at: Date.now() });
       return id;
     },

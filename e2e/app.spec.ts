@@ -1474,6 +1474,32 @@ test('settings: a sidebar shows one section at a time, arrow keys move through i
   }
 });
 
+test('the new canvas agent thread keeps the Codex model picked before its first message', async () => {
+  const app = await launch({ AGENT_CANVAS_DEMO_MODEL_POLICY: '1' });
+  try {
+    const page = await app.firstWindow();
+    await page.evaluate(() => window.canvas!.setSettings({ agentConnection: 'codex-api', agentKey: { provider: 'codex', key: 'demo-key' } }));
+    await page.reload();
+    await page.getByTestId('agent-orb').click();
+    const model = page.getByRole('combobox', { name: 'Model and thinking' });
+    await expect(model).toHaveValue('gpt-6.2-astra|high');
+    await model.selectOption({ label: 'Sol 6.2 High' });
+    await expect(model).toHaveValue('gpt-6.2-sol|high');
+    await test.info().attach('Draft with Sol selected', { body: await page.locator('.chat-screen .cp-bar').screenshot(), contentType: 'image/png' });
+    const field = page.getByRole('textbox', { name: 'Message the canvas agent' });
+    await field.fill('Report on my canvas');
+    await field.press('Enter');
+    await expect(page.locator('.thread')).toContainText('Report on my canvas');
+    await expect(model).toHaveValue('gpt-6.2-sol|high');
+    await page.keyboard.press('Meta+j');
+    await expect(model).toHaveCount(0);
+    await page.getByTestId('agent-orb').click();
+    await expect(model).toHaveValue('gpt-6.2-sol|high');
+    await page.getByTestId('agent-new').click();
+    await expect(model).toHaveValue('gpt-6.2-astra|high');
+  } finally { await closeApp(app); }
+});
+
 test('settings: switch canvas agent API connections and start conversations with each', async () => {
   const app = await launch();
   try {
