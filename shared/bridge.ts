@@ -128,7 +128,7 @@ export interface CanvasBridge {
   boardChatImage(itemId: string): Promise<{ name: string; mime: string; data: Uint8Array }>;
   /** Keeps a copy of a picture dropped, pasted or picked into a note (its bytes) in the app's
       data folder; answers with the picture, for the note's next editNote op. */
-  importNoteImage(name: string, data: Uint8Array): Promise<NoteImage>;
+  importNoteImage(source: string | { url: string }, data?: Uint8Array): Promise<NoteImage>;
   /** A note's picture as a chat takes one (a note dragged into a message). */
   noteChatImage(noteId: string, imageId: string): Promise<{ name: string; mime: string; data: Uint8Array }>;
   /** Whether the system clipboard holds an image now (the board menu's "Paste image as note"). */

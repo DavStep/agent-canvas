@@ -40,7 +40,7 @@ import { createProjectGit } from './projectGit.ts';
 import { canvasRoots, createProjectFiles } from './files.ts';
 import { showMediaMenu } from './mediaMenu.ts';
 import { serveChatMedia } from './chatMedia.ts';
-import { createBoardImages, watchBoardFiles, type BoardImages } from './boardImages.ts';
+import { createBoardImages, fetchDroppedImage, watchBoardFiles, type BoardImages } from './boardImages.ts';
 import { createNoteImages, type NoteImages } from './noteImages.ts';
 import { existsSync as fileExists, watchFile, unwatchFile } from 'node:fs';
 import { ChatHub } from './chats.ts';
@@ -1162,8 +1162,12 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     },
     // Notes' pictures: dropped, pasted or picked bytes, one as a chat takes it, and the
     // clipboard's image for the board menu (noteImages.ts).
-    importNoteImage: (name, data) => {
+    importNoteImage: async (name, data) => {
       if (noteImages === null) throw new Error('Agent canvas is still starting');
+      if (name && typeof name === 'object' && 'url' in name) {
+        const image = await fetchDroppedImage(name.url, (url, init) => net.fetch(url, init));
+        return noteImages.importBytes(image.name, image.bytes);
+      }
       return noteImages.importBytes(name, data);
     },
     noteChatImage: (noteId, imageId) => {

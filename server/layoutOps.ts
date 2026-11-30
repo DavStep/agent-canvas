@@ -140,7 +140,7 @@ export function applyLayoutOp(layout: Layout, op: LayoutOp): Layout {
       return { ...layout, assignments: { ...layout.assignments, [op.sessionId]: op.zoneId } };
     }
 
-    case 'addNote': case 'editNote': case 'removeNote': case 'moveNote': case 'resizeNote': case 'resizeNoteImage':
+    case 'addNote': case 'editNote': case 'removeNote': case 'moveNote': case 'resizeNote': case 'resizeNoteImage': case 'editNoteBlocks':
       return applyNoteOp(layout, op);
 
     case 'setSlots':

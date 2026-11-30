@@ -167,6 +167,7 @@ export const boardImagesBridge = {
 /** Note pictures: copies kept in the app's data folder (electron/noteImages.ts), one as a chat
     takes it, and the clipboard's image for "Paste image as note". */
 export const notesBridge = {
+  importUrl: (url: string): Promise<NoteImage> => (canvas ? canvas.importNoteImage({ url }) : missing()),
   importImage: (name: string, data: Uint8Array): Promise<NoteImage> => (canvas ? canvas.importNoteImage(name, data) : missing()),
   chatImage: (noteId: string, imageId: string): Promise<{ name: string; mime: string; data: Uint8Array }> => (canvas ? canvas.noteChatImage(noteId, imageId) : missing()),
   clipboardHasImage: (): Promise<boolean> => (canvas ? canvas.clipboardHasImage() : Promise.resolve(false)),
