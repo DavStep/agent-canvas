@@ -6,6 +6,7 @@ import { effortFor } from '../../../shared/settings.ts';
 import type { ImageRef, SessionProvider } from '../../../shared/chat.ts';
 import type { Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import { DEFAULT_SAFETY, levelForMode, modeAllowed, modeFor, type SafetyLevel } from '../../../shared/safety.ts';
+import { outsideAgentCanvas } from '../../../shared/projectRoot.ts';
 
 export const CHOOSE_FOLDER = 'Choose folder…';
 /** As the reader's folderOf: a worktree belongs to the repository it was made from. */
@@ -17,8 +18,10 @@ export type FolderChoice =
 
 const lastSegment = (p: string): string => p.split('/').filter((s) => s !== '').at(-1) ?? p;
 
-/** The folder a session's zone stands for: its working directory, or the repository of a worktree. */
-export function rootOf(cwd: string): string {
+/** The folder a session's zone stands for: its working directory, or the repository of a worktree;
+    never the project's own `.agent-canvas` folder. */
+export function rootOf(path: string): string {
+  const cwd = outsideAgentCanvas(path);
   const wt = cwd.indexOf(WORKTREES);
   return wt === -1 ? cwd : cwd.slice(0, wt);
 }

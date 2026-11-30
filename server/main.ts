@@ -14,7 +14,7 @@ import { recentCodexCompletions } from './adapter/codex.ts';
 import { ACTIVITY_LIMIT, ActivityLog, isActivityLog } from './activityLog.ts';
 import type { ActivityEntry, Layout, LookItem } from '../shared/types.ts';
 import type { ChatEngine } from './engines/engine.ts';
-import type { StoreEngines } from './store.ts';
+import type { FolderHints, StoreEngines } from './store.ts';
 
 const SAVE_DEBOUNCE_MS = 300;
 
@@ -27,6 +27,8 @@ export type SourceOptions =
     engines?: StoreEngines; appPid?: number;
     /** The canvas agent's folder: its sessions are no cards (see Store). */
     agentCwd?: string;
+    /** Where sessions were started and the projects known, so a card keeps its project (see Store). */
+    folderHints?: () => FolderHints;
   };
 
 export interface RunningSource {
@@ -142,6 +144,7 @@ async function createBoardSource(opts: SourceOptions): Promise<RunningSource> {
     engines: opts.engines,
     appPid: opts.appPid,
     agentCwd: opts.agentCwd,
+    folderHints: opts.folderHints,
   });
   const { agentCwd } = opts;
   return {

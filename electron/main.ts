@@ -1461,10 +1461,12 @@ async function start(): Promise<void> {
   });
   const all = await createEngines(claudeHome, shellLookup);
   engines = all;
-  running = await createSource(demo !== null ? { demo, acp: all.acp } : { demo: null, claudeHome, codexHome, dataHome, engines: all, appPid: process.pid, agentCwd });
-  const { source } = running;
   // Demo mode reads and writes nothing.
   const sessions = await SessionsFile.load(demo !== null ? null : path.join(dataHome, 'sessions.json'));
+  // A card stays in the project it was started in, wherever its shell has stepped since.
+  const folderHints = () => ({ startedIn: (id: string) => sessions.startedIn(id), projects: Object.keys(sessions.projectChats()) });
+  running = await createSource(demo !== null ? { demo, acp: all.acp } : { demo: null, claudeHome, codexHome, dataHome, engines: all, appPid: process.pid, agentCwd, folderHints });
+  const { source } = running;
   const settings = await SettingsFile.load(demo !== null ? null : path.join(dataHome, 'settings.json'));
   settingsFile = settings;
   if (demo !== null) usage = { summary: async (period) => demoUsageSummary(period, Date.now(), agentCwd) };

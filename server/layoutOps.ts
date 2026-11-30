@@ -7,6 +7,7 @@ import { folderOf } from './activity.ts';
 import { applyNoteOp, releaseNotes } from '../shared/boardNotes.ts';
 import { applyItemOp, releaseItems } from '../shared/boardItems.ts';
 import { applySlotOp, dropSlots } from '../shared/cardSlots.ts';
+import { inAgentCanvas, outsideAgentCanvas } from '../shared/projectRoot.ts';
 
 const MAX_NAME = 60;
 const QUIET_HUE = 6;
@@ -39,6 +40,32 @@ export function ensureFolderZones(layout: Layout, folders: string[]): Layout {
     }];
   }
   return zones === layout.zones ? layout : { ...layout, zones };
+}
+
+/** Folder names inside a project's `.agent-canvas` folder: a zone named after one of them, with no
+    folder of its own and no session there, was made when a session's shell stepped into it. */
+const AGENT_CANVAS_PARTS = new Set(['.agent-canvas', 'knowledge', 'workflows']);
+
+/**
+ * Takes off the folder zones made for a project's `.agent-canvas` folder (older builds zoned a
+ * session by the folder its shell last stepped into, so a session that wrote a knowledge entry
+ * got a "knowledge" zone and an orchestrator draft). A zone recorded with a path in `.agent-canvas`
+ * goes; one named `.agent-canvas`, `knowledge` or `workflows` goes when it has no recorded path
+ * and, but for `.agent-canvas`, no session of its own in `folders` (the folders sessions are in
+ * now): a real project of that name stays. Sessions placed in a removed zone go back to their own
+ * folder's zone, keeping their cards and links; its notes, images and card slots are let go as a
+ * deleted zone's are.
+ */
+export function dropStrayFolderZones(layout: Layout, folders: ReadonlySet<string>): Layout {
+  const stray = layout.zones.filter((z) => z.kind === 'folder' && (z.path !== undefined ? inAgentCanvas(z.path)
+    : z.folder !== null && AGENT_CANVAS_PARTS.has(z.folder) && (z.folder === '.agent-canvas' || !folders.has(z.folder))));
+  if (stray.length === 0) return layout;
+  let next: Layout = layout;
+  for (const zone of stray) {
+    const assignments = Object.fromEntries(Object.entries(next.assignments).filter(([, zoneId]) => zoneId !== zone.id));
+    next = dropSlots(releaseNotes(releaseItems({ ...next, zones: next.zones.filter((z) => z.id !== zone.id), assignments }, zone), zone), zone.id);
+  }
+  return next;
 }
 
 function replaceZone(layout: Layout, id: string, patch: Partial<ZoneLayout>): Layout {
@@ -104,8 +131,10 @@ export function applyLayoutOp(layout: Layout, op: LayoutOp): Layout {
     case 'addFolderZone': {
       // An absolute folder path; its zone is keyed like every folder zone, by the folder's name.
       // A worktree stands for the repository it belongs to, as its sessions do.
-      const worktree = op.path.indexOf('/.claude/worktrees/');
-      const folderPath = (worktree === -1 ? op.path : op.path.slice(0, worktree)).replace(/(?<=.)\/+$/, '');
+      // A project's `.agent-canvas` folder stands for the project.
+      const asked = outsideAgentCanvas(op.path);
+      const worktree = asked.indexOf('/.claude/worktrees/');
+      const folderPath = (worktree === -1 ? asked : asked.slice(0, worktree)).replace(/(?<=.)\/+$/, '');
       const folder = folderPath.startsWith('/') ? folderOf(folderPath) : '';
       if (folder === '') return layout;
       const id = `folder:${folder}`;

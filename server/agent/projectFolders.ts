@@ -2,13 +2,15 @@ import { execFile } from 'node:child_process';
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { outsideAgentCanvas } from '../../shared/projectRoot.ts';
 
 const git = promisify(execFile);
 
 /** A checkout and its linked worktrees share an orchestrator. An explicitly selected subfolder
-    or a non-git folder keeps its own scope. Paths are compared in full, including symlinks. */
+    or a non-git folder keeps its own scope; a project's `.agent-canvas` folder never does. Paths are compared in full, including symlinks. */
 export async function projectFolders(folder: string): Promise<string[]> {
-  const cwd = await realpath(folder);
+  // A project's `.agent-canvas` folder (knowledge, workflows) is the project's, never its own.
+  const cwd = await realpath(outsideAgentCanvas(folder));
   try {
     const { stdout } = await git('/usr/bin/git', ['-C', cwd, 'worktree', 'list', '--porcelain', '-z'], { timeout: 3000 });
     const roots = stdout.split('\0\0').filter(entry => !entry.split('\0').includes('bare'))

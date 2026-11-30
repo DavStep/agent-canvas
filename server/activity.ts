@@ -1,5 +1,6 @@
 // Zone folder for a working directory, and the one-line activity shown on a card.
 import type { NeedKind } from '../shared/types.ts';
+import { outsideAgentCanvas } from '../shared/projectRoot.ts';
 import type { RawSession } from './adapter/sessionFiles.ts';
 import type { TranscriptTail } from './adapter/transcript.ts';
 
@@ -13,7 +14,9 @@ const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
 const lastSegment = (p: string): string => p.split('/').filter((s) => s !== '').at(-1) ?? '';
 
-export function folderOf(cwd: string): string {
+export function folderOf(path: string): string {
+  // A project's `.agent-canvas` folder (knowledge, workflows) is part of the project, never a zone.
+  const cwd = outsideAgentCanvas(path);
   const wt = cwd.indexOf(WORKTREES);
   if (wt !== -1) return lastSegment(cwd.slice(0, wt));
   if (cwd.includes(SCRATCH)) return '';

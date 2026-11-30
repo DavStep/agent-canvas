@@ -20,6 +20,7 @@ import type { BusySession, Engine, StartOptions, TaskUpdate } from '../engine.ts
 import type { OwnerAsk, SessionToolsOffer } from '../../browser/offer.ts';
 import { foreignSessionFile, OPENED_ELSEWHERE } from '../ownership.ts';
 import { levelForMode, levelOfMode, modeFor, type SafetyLevel } from '../../../shared/safety.ts';
+import { sessionFolder } from '../../../shared/projectRoot.ts';
 import type { SessionInterruption } from '../../../shared/types.ts';
 import { claudeHistory } from './history.ts';
 import { claudeUpdates, classifyClaudeTool, freshStream, mcpArguments, mcpToolName, type ClaudeSignal, type StreamState } from './map.ts';
@@ -185,6 +186,29 @@ function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
   return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
 }
 
+/** The folder a session started in: the first `cwd` its transcript records, or ''. */
+export async function firstCwd(file: string): Promise<string> {
+  let handle: fs.FileHandle | null = null;
+  try {
+    handle = await fs.open(file, 'r');
+    const buf = Buffer.alloc(TAIL_BYTES);
+    const { bytesRead } = await handle.read(buf, 0, TAIL_BYTES, 0);
+    for (const line of buf.subarray(0, bytesRead).toString('utf8').split('\n')) {
+      try {
+        const r = JSON.parse(line) as { cwd?: unknown };
+        if (typeof r.cwd === 'string' && r.cwd !== '') return r.cwd;
+      } catch {
+        // a line cut by the window's end
+      }
+    }
+  } catch {
+    // unreadable
+  } finally {
+    await handle?.close();
+  }
+  return '';
+}
+
 /** The session's folder and model, from the transcript's last records. */
 async function tailFacts(file: string): Promise<{ cwd: string; model: string | null; mode: string | null }> {
   let cwd = '';
@@ -206,6 +230,10 @@ async function tailFacts(file: string): Promise<{ cwd: string; model: string | n
     // A long last turn (big tool output) can push its prompt out of the tail: without this the
     // session would resume with no mode at all, and Claude Code's own default asks for everything.
     if (mode === null) mode = await lastPromptMode(file);
+    // Each record carries the folder the shell was in then, and a `cd` in Bash persists, so the
+    // last can be a subfolder or the project's `.agent-canvas/knowledge`: the session resumes in
+    // the folder it started in (or the worktree it moved to) instead.
+    cwd = sessionFolder(await firstCwd(file), cwd);
   } catch {
     // unreadable: the chat still opens
   }
