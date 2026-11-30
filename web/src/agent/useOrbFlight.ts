@@ -63,26 +63,26 @@ function measure(dir: FlightDir): Omit<FlightOptions, 'onLand'> | null {
 }
 
 /**
- * @param agentOpen the agent's panel is open
+ * @param cornerAway the panel is open with the corner globe away
  * @param chatOpen any panel is open (the agent's included)
  */
-export function useOrbFlight(agentOpen: boolean, chatOpen: boolean, fromLog = false): OrbMorph | null {
+export function useOrbFlight(cornerAway: boolean, chatOpen: boolean, fromLog = false): OrbMorph | null {
   const [morph, setMorph] = useState<OrbMorph | null>(null);
   const flight = useRef<Flight | null>(null);
   const rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const was = useRef(agentOpen);
+  const was = useRef(cornerAway);
 
   useLayoutEffect(() => {
     const before = was.current;
-    was.current = agentOpen;
-    if (fromLog || (!agentOpen && chatOpen)) {
+    was.current = cornerAway;
+    if (fromLog || (!cornerAway && chatOpen)) {
       flight.current?.cancel();
       flight.current = null;
       clearTimeout(rest.current);
       setMorph(null);
       return;
     }
-    if (before === agentOpen) return;
+    if (before === cornerAway) return;
     const start = (dir: FlightDir) => {
       if (instant()) return;
       const found = measure(dir);
@@ -102,7 +102,7 @@ export function useOrbFlight(agentOpen: boolean, chatOpen: boolean, fromLog = fa
       setMorph({ phase: dir, box: found.plan.panel });
     };
     const f = flight.current;
-    if (agentOpen) {
+    if (cornerAway) {
       // Asked for again while flying home: back to the panel from where it is.
       if (f) { if (f.dir === 'close') { f.reverse(); setMorph((m) => m && { ...m, phase: 'open' }); } }
       else start('open');
@@ -112,7 +112,7 @@ export function useOrbFlight(agentOpen: boolean, chatOpen: boolean, fromLog = fa
     } else if (!chatOpen) {
       start('close');
     }
-  }, [agentOpen, chatOpen, fromLog]);
+  }, [cornerAway, chatOpen, fromLog]);
 
   useEffect(() => () => { flight.current?.cancel(); flight.current = null; clearTimeout(rest.current); }, []);
   return morph;

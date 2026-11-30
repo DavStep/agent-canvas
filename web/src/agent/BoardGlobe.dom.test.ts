@@ -7,6 +7,7 @@ import { act, createElement, Profiler } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OrchestratorCard } from '../components/OrchestratorCard.tsx';
+import { RequestGlobes } from './RequestGlobes.tsx';
 import { BoardGlobe } from './BoardGlobe.tsx';
 import { boardField, boardScale, SETTLE_MS } from './boardGlobes.ts';
 
@@ -90,6 +91,28 @@ describe('BoardGlobe', () => {
     expect(frames.mock.calls.length).toBeLessThan(3 * 12 + 6);
     expect(boardField().size).toBe(12);
     expect(boardField().kept).toBe(1);
+  });
+
+  it('turns the 22px request moons on the shared clock while their badges stay in place', () => {
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(22);
+    const tasks = ['first', 'second'].map(id => ({ id, thread: id, label: id, at: 1, status: 'waiting' as const }));
+    act(() => root.render(createElement(Profiler, { id: 'moons', onRender: () => { commits++; } },
+      createElement(RequestGlobes, { requests: tasks, onPick() {} }))));
+    const canvases = [...host.querySelectorAll<HTMLCanvasElement>('.request-planet canvas')];
+    const badge = host.querySelector('.request-moon > .request-mark');
+    expect(canvases.map(c => c.width)).toEqual([22, 22]);
+    const mounted = commits;
+    const angle = boardField().angle;
+    vi.advanceTimersByTime(3000);
+    expect(boardField().angle).toBeGreaterThan(angle);
+    expect(canvases.every(c => drawn(c) > 25)).toBe(true);
+    expect(boardField().kept).toBe(1);
+    expect(commits).toBe(mounted);
+    expect(badge?.textContent).toBe('!');
+    expect(host.querySelector('.request-mark')).toBe(badge);
+    act(() => FakeIntersectionObserver.all[0]!.show(false));
+    vi.advanceTimersByTime(200);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('stops out of view and in a hidden window, and asks for nothing while stopped', () => {

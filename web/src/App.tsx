@@ -154,7 +154,7 @@ export function App() {
   const now = useNow(snapshot?.generatedAt);
   const [selectedId, setSelectedId] = useState<string | null>(() => idFromHash(window.location.hash));
   const { layout, send } = useLayoutOps(snapshot?.layout ?? null);
-  const [opener, setOpener] = useState<{ id: string; trigger: HTMLElement; keyboard: boolean; restore?: () => void } | null>(null);
+  const [opener, setOpener] = useState<{ id: string; trigger: HTMLElement; keyboard: boolean; requestHistory?: boolean; restore?: () => void } | null>(null);
   const workspace = useRef<HTMLElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLDivElement>(null);
@@ -458,16 +458,18 @@ export function App() {
   // The panel's entrance plays when the panel opens (or comes back from full screen), not when
   // one chat takes another's place in it.
   const panelArriving = useArriving(chatOpen && !full, PANEL_ENTER_MS);
-  const morph = useOrbFlight(agentOpen, chatOpen, Boolean(opener?.restore));
+  const cornerAway = agentOpen && !opener?.requestHistory;
+  const morph = useOrbFlight(cornerAway, chatOpen, Boolean(opener?.restore));
   const morphBox = morph && { '--morph-x': `${morph.box.x}px`, '--morph-y': `${morph.box.y}px`,
     '--morph-w': `${morph.box.width}px`, '--morph-h': `${morph.box.height}px` };
   useLayoutEffect(() => {
     if (chatOpen || !opener) return;
     if (opener.restore) { opener.restore(); setOpener(null); return; }
     // A finished reply leaves the queue as its chat closes. Its canvas card is still a return target.
+    const fallback = opener.requestHistory ? 'button.agent-btn' : `[data-card-id="${CSS.escape(opener.id)}"]`;
     const target = opener.trigger.isConnected && opener.trigger.checkVisibility?.() !== false &&
       !opener.trigger.closest('dialog:not([open]), [popover]:not(:popover-open), [inert]') && clearing.current !== opener.id ? opener.trigger
-      : workspace.current?.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(opener.id)}"]`);
+      : workspace.current?.querySelector<HTMLElement>(fallback);
     (target ?? document.querySelector<HTMLElement>('button.jump'))?.focus({ preventScroll: true });
     setOpener(null);
   }, [chatOpen, opener]);
@@ -494,11 +496,8 @@ export function App() {
       return items;
     };
   }, [board.zoneItems, notes.zoneItems, openThreads.zoneItems]);
-  const openRequest = (task: AgentRequest) => {
-    if (!agentOpen) {
-      const trigger = document.querySelector<HTMLElement>('button.agent-btn');
-      if (trigger) setOpener({ id: AGENT_ID, trigger, keyboard: !!document.activeElement?.matches(':focus-visible') });
-    }
+  const openRequest = (task: AgentRequest, trigger?: HTMLButtonElement) => {
+    if (trigger) setOpener({ id: AGENT_ID, trigger, keyboard: trigger.matches(':focus-visible'), requestHistory: true });
     setPickedRequest({ ...task });
     setAgentPanel(afterStart(task.thread));
     setMode('panel');
@@ -821,7 +820,7 @@ export function App() {
             )}
             <div className="agent-travel">
               <CallAgentButton orb={orbState(agent, connected)} open={agentOpen} onToggle={toggleAgent}
-                socket={agentOpen || morph?.phase === 'close' || morph?.phase === 'back'} />
+                socket={cornerAway || morph?.phase === 'close' || morph?.phase === 'back'} />
               <RequestGlobes requests={snapshot?.agentRequests} onPick={openRequest} />
             </div>
             {archiveError && <div className="undo-toast" role="alert">

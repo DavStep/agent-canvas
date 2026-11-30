@@ -1,8 +1,8 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import type { AgentRequest } from '../../../shared/agentRequests.ts';
 import { closeMenu } from '../chat/PanelHeader.tsx';
 import { instant } from '../useClosing.ts';
-import { IdleGlobe } from './IdleGlobe.tsx';
+import { BoardGlobe } from './BoardGlobe.tsx';
 import './requestGlobes.css';
 
 const labels: Record<AgentRequest['status'], string> = {
@@ -23,6 +23,8 @@ export function RequestList({ requests, onPick }: { requests: readonly AgentRequ
   </ul>;
 }
 
+type PickMoon = (request: AgentRequest, trigger: HTMLButtonElement) => void;
+
 const empty: readonly AgentRequest[] = [];
 // Each moon keeps its place until its return flight ends. Fill only the vacant slots.
 const SLOT_COUNT = 3;
@@ -37,7 +39,7 @@ function fillSlots(slots: (string | null)[], requests: readonly AgentRequest[]) 
 }
 
 function Moon({ task, slot, onPick, onLand }: {
-  task: AgentRequest; slot: number; onPick(request: AgentRequest): void; onLand(): void;
+  task: AgentRequest; slot: number; onPick: PickMoon; onLand(): void;
 }) {
   const merging = task.status === 'done';
   const land = useEffectEvent(onLand);
@@ -49,8 +51,8 @@ function Moon({ task, slot, onPick, onLand }: {
     return () => window.clearTimeout(timer);
   }, [merging]);
   return <button type="button" className="request-moon" data-slot={slot} data-status={task.status}
-    inert={merging} aria-label={task.label + ', ' + labels[task.status]} onClick={() => onPick(task)}>
-    <span className="request-planet"><IdleGlobe kind="idle" ring={false} paused crisp /></span>
+    inert={merging} aria-label={task.label + ', ' + labels[task.status]} onClick={e => onPick(task, e.currentTarget)}>
+    <span className="request-planet"><BoardGlobe fixedDetail /></span>
     {(task.status === 'waiting' || task.status === 'interrupted') && <span className="request-mark" aria-hidden="true">!</span>}
     <span className="request-caption" aria-hidden="true">
       <strong>{task.label}</strong><small>{labels[task.status]}</small>
@@ -58,7 +60,8 @@ function Moon({ task, slot, onPick, onLand }: {
   </button>;
 }
 
-export function RequestGlobes({ requests = empty, onPick }: { requests?: readonly AgentRequest[]; onPick(request: AgentRequest): void }) {
+export function RequestGlobes({ requests = empty, onPick }: { requests?: readonly AgentRequest[]; onPick: PickMoon }) {
+  const overflow = useRef<HTMLButtonElement>(null);
   const [slots, setSlots] = useState<(string | null)[]>(() => Array(SLOT_COUNT).fill(null));
   useLayoutEffect(() => setSlots(old => fillSlots(old, requests)), [requests]);
   const active = requests.filter(live);
@@ -70,9 +73,9 @@ export function RequestGlobes({ requests = empty, onPick }: { requests?: readonl
         onLand={() => setSlots(old => fillSlots(old.map(key => key === id ? null : key), requests))} />;
     })}
     {more > 0 && <>
-      <button className="request-more" type="button" popoverTarget="request-overflow" aria-label={more + ' more active requests'}>+{more}</button>
+      <button ref={overflow} className="request-more" type="button" popoverTarget="request-overflow" aria-label={more + ' more active requests'}>+{more}</button>
       <div className="cs-menu request-menu" id="request-overflow" popover="auto">
-        <p className="cs-menu-label">Active requests</p><RequestList requests={active} onPick={onPick} />
+        <p className="cs-menu-label">Active requests</p><RequestList requests={active} onPick={task => { if (overflow.current) onPick(task, overflow.current); }} />
       </div>
     </>}
   </>;

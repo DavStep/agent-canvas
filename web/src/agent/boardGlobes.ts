@@ -234,6 +234,8 @@ interface Globe {
   css: number;
   /** On the board: its size on the screen follows the board's zoom. */
   board: boolean;
+  /** A fixed-size request moon keeps its turning face even at 22px. */
+  fixedDetail: boolean;
   ink: string;
   visible: boolean;
   tier: GlobeTier;
@@ -290,11 +292,16 @@ export class GlobeField {
   /** Whether a frame or a timer is waiting: false means the field costs nothing until something changes. */
   get scheduled(): boolean { return this.pending !== 0 || this.sleep !== 0 || this.settle !== 0; }
 
-  add(canvas: GlobeCanvas, { css, board = false, ink, visible = true }: { css: number; board?: boolean; ink: string; visible?: boolean }): BoardGlobe {
+  add(canvas: GlobeCanvas, { css, board = false, fixedDetail = false, ink, visible = true }: {
+    css: number; board?: boolean; fixedDetail?: boolean; ink: string; visible?: boolean;
+  }): BoardGlobe {
     let ctx: Ctx | null = null;
     try { ctx = canvas.getContext('2d'); } catch { ctx = null; }
     const d = css * (board ? this.k : 1);
-    const g: Globe = { canvas, ctx, css, board, ink, visible, tier: tierFor(d), raster: rasterFor(d, this.env.ratio()), from: null, again: false, painted: false, dirty: true };
+    const g: Globe = {
+      canvas, ctx, css, board, fixedDetail, ink, visible, tier: fixedDetail ? 'detail' : tierFor(d),
+      raster: rasterFor(d, this.env.ratio()), from: null, again: false, painted: false, dirty: true,
+    };
     this.globes.add(g);
     // Its first picture at once, so a card never arrives with an empty globe.
     if (visible) this.paint(g, this.env.now());
@@ -387,7 +394,7 @@ export class GlobeField {
   /** Points a globe at the picture for its size now. In view, a change cross-fades. */
   private aim(g: Globe, now: number): void {
     const d = g.css * (g.board ? this.k : 1);
-    const tier = tierFor(d, g.tier);
+    const tier = g.fixedDetail ? 'detail' : tierFor(d, g.tier);
     const exact = rasterFor(d, this.env.ratio());
     // Mid-zoom the picture it has will do while it is near its size; a new one is one of the shared sizes.
     if (this.zooming && g.board && tier === g.tier && !drifted(exact, g.raster)) return;
@@ -630,10 +637,13 @@ function openPage(canvas: HTMLCanvasElement): Page {
 
 /** Puts a globe on `canvas`, which CSS sizes (square). Returns what takes it off again. Every
     globe on the page shares one field, one set of observers and one loop. */
-export function mountBoardGlobe(canvas: HTMLCanvasElement): () => void {
+export function mountBoardGlobe(canvas: HTMLCanvasElement, fixedDetail = false): () => void {
   const p = (page ??= openPage(canvas));
   const box = canvas.parentElement;
-  const globe = p.field.add(canvas, { css: box?.clientWidth || canvas.clientWidth || 58, board: canvas.closest('.board') !== null, ink: getComputedStyle(canvas).color || '#f1f1f1' });
+  const globe = p.field.add(canvas, {
+    fixedDetail, css: box?.clientWidth || canvas.clientWidth || 58,
+    board: canvas.closest('.board') !== null, ink: getComputedStyle(canvas).color || '#f1f1f1',
+  });
   p.handles.set(canvas, globe);
   p.seen.observe(canvas);
   if (box) p.sized?.observe(box);

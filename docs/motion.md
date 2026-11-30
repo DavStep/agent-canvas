@@ -328,7 +328,7 @@ and its picture follows the size it has on the screen, which is its box times th
 Each accepted message to the canvas agent launches a small pixel globe from the corner rings.
 Up to three globes keep their places above the rings. The overflow count opens the rest.
 Completion brings a globe back to the centre over `--t-enter`. A stopped request leaves
-without the return flight. Reduce Motion adds and removes the globes immediately. Their
-faces are still, so more requests do not start more animation loops. They stay still on purpose:
-at 22px they are at the size where a globe on the board stops turning too (see above), and their
-motion is the flight out and back.
+without the return flight. Reduce Motion adds and removes the globes immediately. Their fixed 22px faces
+turn on the board globes’ shared clock and follow the same visibility and Reduce Motion rules.
+Status badges stay still. Opening a request reveals its original message in the panel and
+leaves the corner planet in its rings.
