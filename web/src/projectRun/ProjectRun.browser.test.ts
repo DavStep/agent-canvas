@@ -40,7 +40,7 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
     const bundle = await build({ stdin: { contents: fixture, loader: 'tsx', resolveDir: rootDir }, bundle: true, write: false,
       format: 'esm', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' }, loader: { '.css': 'empty', '.svg': 'dataurl', '.png': 'empty' } });
     await page.setContent('<main class="workspace"><div class="board"></div></main>');
-    for (const file of ['theme.css', 'app.css', 'chat/chat.css', 'projectRun/projectRun.css']) await page.addStyleTag({ path: path.join(rootDir, 'web/src', file) });
+    for (const file of ['theme.css', 'app.css', 'chat/chat.css', 'overlays.css', 'explorer/explorer.css', 'projectRun/projectRun.css']) await page.addStyleTag({ path: path.join(rootDir, 'web/src', file) });
     await page.addStyleTag({ content: '.workspace{width:1040px;height:640px}.board{transform-origin:0 0}.zone{transition:none}' });
     const calls: string[] = [];
     let placement: Extract<PreviewCommand, { kind: 'show' }> | undefined;
@@ -89,10 +89,31 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
     await transform('translate(60px,40px) scale(.8)', 85, 60, 570);
     await expect.poll(() => output.boundingBox()).not.toEqual(before);
     expect(await inside('.pv-output')).toBe(true);
+    state.setup.defaultId = 'local';
+    state.setup.targets.unshift({ id: 'local', type: 'web', name: 'Local', command: 'npm run dev' });
     state.setup.targets.push(env); await push();
     await run.click();
     const option = page.getByRole('button', { name: /Staging.*Open http/ });
     await option.waitFor();
+    const menu = page.getByRole('dialog', { name: 'Run targets for Fixture' });
+    const box = await menu.boundingBox();
+    expect(box!.width).toBeCloseTo(328, 0);
+    const trigger = (await page.locator('.run-trigger').boundingBox())!;
+    expect(box!.y).toBeCloseTo(trigger.y + trigger.height + 6, 0);
+    await page.keyboard.press('ArrowDown');
+    expect(await page.locator(':focus').innerText()).toContain('Check');
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden' });
+    expect(await run.evaluate(el => el === document.activeElement)).toBe(true);
+    await page.keyboard.press('Enter');
+    await menu.waitFor();
+    await transform('translate(0,0) scale(.6)', 12, 920, 290);
+    await expect.poll(async () => {
+      const bounds = await menu.boundingBox(), anchor = await page.locator('.run-trigger').boundingBox();
+      return !!bounds && !!anchor && bounds.x >= 7 && bounds.width === box!.width
+        && Math.abs(bounds.y + bounds.height + 6 - anchor.y) <= 1;
+    }).toBe(true);
+    await transform('translate(60px,40px) scale(.8)', 85, 60, 570);
     expect(calls).toEqual(['start one']);
     await option.click();
     await page.locator('.project-run .pv-frame').waitFor();
