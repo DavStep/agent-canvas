@@ -14,6 +14,7 @@ import { AGENT_LEAD, AGENT_PROMPTS, agentBlocked, agentMeta, type AgentInfo } fr
 import { AgentThreads } from './AgentThreads.tsx';
 import { IdleGlobe } from './IdleGlobe.tsx';
 import { NEW_THREAD } from './threadTitle.ts';
+import type { AgentRequest } from '../../../shared/agentRequests.ts';
 import type { AgentThread } from '../../../shared/types.ts';
 import { useCallApi, useCallState } from '../voice/useCall.tsx';
 import type { ZoneLayout } from '../../../shared/types.ts';
@@ -29,6 +30,8 @@ export interface AgentStartProps {
   /** Sends the first message: starts the agent's session, and the panel moves to its chat. */
   onStart(text: string, images: ImageRef[], profile?: string): Promise<void>;
   /** The agent's threads, for the title's menu; picking one opens it. */
+  onRequest?(task: AgentRequest): void;
+  requests?: readonly AgentRequest[];
   threads?: readonly AgentThread[];
   onPickThread?(id: string): void;
   now?: number;
@@ -41,7 +44,7 @@ export interface AgentStartProps {
   closing?: boolean;
 }
 
-export function AgentStart({ info, project, onStart, threads, onPickThread, now, onLogIn, onClose, panelWidth, onPanelResize, closing }: AgentStartProps) {
+export function AgentStart({ info, project, onStart, threads, requests, onRequest, onPickThread, now, onLogIn, onClose, panelWidth, onPanelResize, closing }: AgentStartProps) {
   const [fill, setFill] = useState<{ text: string } | null>(null);
   const settings = useSettings();
   const connection = settings?.agentConnection ?? info?.connection;
@@ -63,7 +66,7 @@ export function AgentStart({ info, project, onStart, threads, onPickThread, now,
         mark={project ? <Creature provider="orchestrator" state="idle" size={24} /> : undefined}
         titleMenu={project ? undefined : {
           label: 'Threads',
-          content: <AgentThreads threads={threads ?? []} current={null} connection={agentMeta(info)} now={now ?? Date.now()} onPick={(id) => onPickThread?.(id)} />,
+          content: <AgentThreads onRequest={onRequest} requests={requests} threads={threads ?? []} current={null} connection={agentMeta(info)} now={now ?? Date.now()} onPick={(id) => onPickThread?.(id)} />,
         }}
         more={project ? <p className="cs-menu-foot cs-meta"><MetaLine parts={[project.name]} /></p> : undefined}
         onNew={project ? undefined : {

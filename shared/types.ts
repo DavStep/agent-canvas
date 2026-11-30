@@ -1,3 +1,4 @@
+import type { AgentRequest } from './agentRequests.ts';
 import type { Handoff } from './delegation.ts';
 import type { OpenThread } from './threads.ts';
 import type { ZoneIcon } from './zoneAppearance.ts';
@@ -132,6 +133,7 @@ export function agentThreads(views: readonly SessionView[], max = 30): AgentThre
 }
 
 export interface Snapshot {
+  agentRequests?: AgentRequest[];
   activityLog?: ActivityEntry[];
   generatedAt: number; demo: boolean; sessions: SessionView[]; layout: Layout;
   /** Why a provider's cards cannot work fully now (e.g. "Codex not found", signed out), or null;

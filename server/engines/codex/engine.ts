@@ -139,6 +139,7 @@ interface ThreadRun {
 }
 
 export interface CodexEngineOptions {
+  onTaskUpdate?(sessionId: string, update: ChatUpdate): void;
   agent?: CodexCanvasAgent;
   codexPath: string | null;
   /** Recheck installed binaries before each new app-server process. */
@@ -293,7 +294,10 @@ export class CodexEngine implements Engine {
   /** Set by stop(): the app server is not started again. */
   private stopping = false;
 
+  private readonly onTaskUpdate: CodexEngineOptions['onTaskUpdate'];
+
   constructor(opts: CodexEngineOptions) {
+    this.onTaskUpdate = opts.onTaskUpdate;
     this.agent = opts.agent;
     this.rules = opts.rules ?? (() => null);
     this.now = opts.now ?? Date.now;
@@ -1315,6 +1319,7 @@ export class CodexEngine implements Engine {
   private apply(run: ThreadRun, u: ChatUpdate): void {
     if (u.op === 'meta' && u.patch.turn === 'running') this.interruptions.delete(run.id);
     applyEngineUpdate(run, u);
+    this.onTaskUpdate?.(run.id, u);
   }
 
   /** Changes fields of one item (optionally only while its status is `onlyFrom`). */

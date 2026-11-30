@@ -10,6 +10,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import type { AccountsView } from '../../../shared/account.ts';
 import { busyElsewhere, type ProviderBanner } from '../../../shared/banners.ts';
 import type { ChatItem, ChatState, Provider } from '../../../shared/chat.ts';
+import type { AgentRequest } from '../../../shared/agentRequests.ts';
 import type { AgentThread, Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import { dismissInterruption, markSeen, openExternal, showHost } from '../bridge.ts';
 import { continuePrompt, isInterrupted } from '../../../shared/interruption.ts';
@@ -140,6 +141,9 @@ function PreviewToggle({ open, available, onToggle }: { open: boolean; available
 export interface AgentChat {
   session: SessionView | null;
   info: AgentInfo | null;
+  request?: AgentRequest;
+  onRequest?(task: AgentRequest): void;
+  requests?: readonly AgentRequest[];
   threads: readonly AgentThread[];
   onPickThread(id: string): void;
   onNewConversation(): void;
@@ -323,7 +327,7 @@ export function ChatScreen({
           mark={projectOrchestrator ? <Creature provider="orchestrator" state={portraitState} size={24} /> : !agent && session ? <Creature {...creatureOf(session)} state={portraitState} size={24} /> : undefined}
           titleMenu={agent ? {
             label: 'Threads',
-            content: <AgentThreads threads={agent.threads} current={sessionId} connection={agentMeta(agent.info, connection)} now={now}
+            content: <AgentThreads onRequest={agent.onRequest} requests={agent.requests} threads={agent.threads} current={sessionId} connection={agentMeta(agent.info, connection)} now={now}
               onPick={agent.onPickThread} onNew={agent.onNewConversation} />,
           } : undefined}
           more={!agent ? (
@@ -356,6 +360,7 @@ export function ChatScreen({
           <>
             {!agent && session && <ChatArtifacts sessionId={sessionId} sessionName={providerName} look={attentionOf(session) === 'look'} onLooked={() => { markSeen([session.id]).catch(() => {}); }} />}
             <Thread
+              request={agent?.request}
               key={`thread-${sessionId}`}
               sessionId={sessionId}
               provider={provider}

@@ -185,7 +185,7 @@ export function codexItem(item: ThreadItem, at: number, fallbackId: string): Cha
       return {
         kind: 'tool', id: item.id, at, tool: 'other', name: item.namespace ? `${item.namespace}/${item.tool}` : item.tool,
         ...mediaFields((item.contentItems ?? []).flatMap((c): ChatMedia[] => c.type === 'inputImage' ? [{ kind: 'image', src: c.imageUrl }] : [])),
-        target: firstString(item.arguments), status, output: text === '' ? null : text, exitCode: null, diffs: [],
+        target: (isHandoffTool(item.tool) && handoffTarget(item.arguments)) || firstString(item.arguments), status, output: text === '' ? null : text, exitCode: null, diffs: [],
       };
     }
     case 'collabAgentToolCall':

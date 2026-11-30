@@ -2,6 +2,7 @@
 // of the canvas, which narrows and stays in use. The panel's Full screen gives the chat the whole
 // window; the canvas stays mounted (hidden) under it, so going back finds the same pan and zoom.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import type { AgentRequest } from '../../shared/agentRequests.ts';
 import type { AgentThread, Layout, LayoutOp, SessionView, ZoneLayout } from '../../shared/types.ts';
 import { isPlanId, runOfPlan } from '../../shared/runs.ts';
 import { linesOf, plannedCards, queuedFor } from './links/links.ts';
@@ -11,6 +12,7 @@ import type { ImageRef } from '../../shared/chat.ts';
 import { AGENT_ID, AGENT_PANEL, afterClose, afterStart, agentChatId, isAgentShortcut, newConversation, orbState, projectDraftId } from './agent/agent.ts';
 import { Rail } from './chat/Rail.tsx';
 import { ActivityLogMenu } from './components/ActivityLogMenu.tsx';
+import { RequestGlobes } from './agent/RequestGlobes.tsx';
 import { AgentStart } from './agent/AgentStart.tsx';
 import { FLIGHT_MS } from './agent/morph.ts';
 import { useOrbFlight } from './agent/useOrbFlight.ts';
@@ -264,6 +266,7 @@ export function App() {
   // conversation or (before the first message, or after "New conversation") its empty state.
   const agent = snapshot?.agent ?? null;
   const agentOpen = snapshot !== null && selectedId === AGENT_ID;
+  const [pickedRequest, setPickedRequest] = useState<AgentRequest>();
   const [agentPanel, setAgentPanel] = useState(AGENT_PANEL);
   const agentId = agentOpen ? agentChatId(agentPanel, agent) : null;
   useEffect(() => { if (!agentOpen) setAgentPanel(afterClose); }, [agentOpen]);
@@ -487,6 +490,17 @@ export function App() {
       return items;
     };
   }, [board.zoneItems, notes.zoneItems, openThreads.zoneItems]);
+  const openRequest = (task: AgentRequest) => {
+    if (!agentOpen) {
+      const trigger = document.querySelector<HTMLElement>('button.agent-btn');
+      if (trigger) setOpener({ id: AGENT_ID, trigger, keyboard: !!document.activeElement?.matches(':focus-visible') });
+    }
+    setPickedRequest({ ...task });
+    setAgentPanel(afterStart(task.thread));
+    setMode('panel');
+    go(AGENT_ID);
+  };
+  useEffect(() => { if (pickedRequest && agentId !== pickedRequest.thread) setPickedRequest(undefined); }, [agentId, pickedRequest]);
   /** The orb, or ⌘J: opens the agent's panel (focus goes back to the orb when it closes), or closes it. */
   const toggleAgent = useCallback((keyboard: boolean) => {
     if (agentOpen) { closeChat(); return; }
@@ -802,6 +816,7 @@ export function App() {
             <div className="agent-travel">
               <CallAgentButton orb={orbState(agent, connected)} open={agentOpen} onToggle={toggleAgent}
                 socket={agentOpen || morph?.phase === 'close' || morph?.phase === 'back'} />
+              <RequestGlobes requests={snapshot?.agentRequests} onPick={openRequest} />
             </div>
             {archiveError && <div className="undo-toast" role="alert">
               <span>{archiveError}</span><button type="button" className="menu-btn" onClick={() => setArchiveError('')}>Dismiss</button>
@@ -837,6 +852,8 @@ export function App() {
         <AgentStart
           info={agentInfo}
           onStart={startAgent}
+          onRequest={openRequest}
+          requests={snapshot?.agentRequests}
           threads={snapshot?.agentThreads ?? NO_THREADS}
           onPickThread={(id) => setAgentPanel(afterStart(id))}
           now={now}
@@ -850,7 +867,7 @@ export function App() {
         <ChatScreen
           sessionId={agentId}
           fill={openThreads.fill?.sessionId === agentId ? openThreads.fill : null}
-          agent={{ session: agent, info: agentInfo, threads: snapshot.agentThreads ?? NO_THREADS, onPickThread: (id) => setAgentPanel(afterStart(id)), onNewConversation: () => setAgentPanel(newConversation()) }}
+          agent={{ session: agent, info: agentInfo, request: pickedRequest, onRequest: openRequest, requests: snapshot.agentRequests, threads: snapshot.agentThreads ?? NO_THREADS, onPickThread: (id) => setAgentPanel(afterStart(id)), onNewConversation: () => setAgentPanel(newConversation()) }}
           mode="panel"
           onMode={setMode}
           panelWidth={panelWidth}

@@ -10,6 +10,9 @@ import type { SessionInterruption, SessionView } from '../../shared/types.ts';
     an approval or a question waiting on the owner. */
 export interface BusySession { sessionId: string; reason: 'turn' | 'approval' | 'question' }
 
+/** A Claude result can finish one submission while more are queued on the same process. */
+export type TaskUpdate = ChatUpdate | { op: 'queuedTurns'; remaining: number; failed: boolean };
+
 export interface StartOptions {
   title?: string;
   project?: import('../agent/project.ts').ProjectProfile;

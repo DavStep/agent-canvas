@@ -15,7 +15,7 @@ import { LinkedText } from '../Markdown.tsx';
 export const UserItem = memo(function UserItem({ item }: { item: Extract<ChatItem, { kind: 'user' }> }) {
   const { text, files } = splitFiles(item.text);
   return (
-    <div className="t-you">
+    <div className="t-you" data-message-id={item.id}>
       <ImageStrip images={item.images} label="Images sent" className="t-you-images" />
       {files.filter(f => mediaKind(f.path) === 'video').map(f => <MediaPreview key={f.path} media={{ kind: 'video', src: f.path, label: f.name }} />)}
       <FileStrip files={files.filter(f => mediaKind(f.path) !== 'video')} label="Files sent" className="t-you-files" onOpen={(f) => { revealFile(f.path).catch(() => {}); }} />

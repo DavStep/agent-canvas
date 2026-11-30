@@ -402,6 +402,7 @@ export type DemoTurnPhase = 'working' | 'waiting' | 'done' | 'stopped';
 /** A scripted Engine for demo mode: each message plays a turn with streamed text, an edit, and a
     command that waits for approval. Nothing is read or written, and no process is started. */
 export function demoEngine(provider: Provider, opts: {
+  onTaskUpdate?(sessionId: string, update: ChatUpdate): void;
   stepMs?: number; now?: () => number; previewUrl?: string;
   /** The agent's turn began or ended, or a card's turn began (createDemoSource's agentTurn shows it on the snapshot). */
   onAgentTurn?: (sessionId: string, running: boolean) => void;
@@ -425,6 +426,7 @@ export function demoEngine(provider: Provider, opts: {
   const apply = (chat: DemoChat, u: ChatUpdate) => {
     chat.state = applyUpdate(chat.state, u);
     chat.emit?.(u);
+    opts.onTaskUpdate?.(chat.state.sessionId, u);
   };
   const upsert = (chat: DemoChat, item: ChatItem) => apply(chat, { op: 'upsert', item });
   const find = (chat: DemoChat, id: string) => chat.state.items.find((i) => i.id === id);
