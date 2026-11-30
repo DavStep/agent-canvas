@@ -16,8 +16,10 @@ import { fixtureSite, TEST_BROWSER_DIR } from '../server/browser/testBrowser.ts'
 const SHOTS = process.env.AGENT_CANVAS_E2E_SHOTS || 'e2e/shots';
 const SESSION = 'demo-purchases';
 
+// AGENT_CANVAS_E2E_APP names a packaged build's program to run instead of the dev build (the
+// bundle that gets installed: release.noindex/mac-arm64/Agent canvas.app/Contents/MacOS/Agent canvas).
 const launch = (): Promise<ElectronApplication> => electron.launch({
-  args: ['dist-electron/main.js', '--demo'],
+  ...(process.env.AGENT_CANVAS_E2E_APP ? { executablePath: process.env.AGENT_CANVAS_E2E_APP, args: ['--demo'] } : { args: ['dist-electron/main.js', '--demo'] }),
   env: { ...process.env, AGENT_CANVAS_HIDDEN: '1', AGENT_CANVAS_DEMO_BROWSER: SESSION, AGENT_CANVAS_BROWSER_DIR: TEST_BROWSER_DIR } as Record<string, string>,
 });
 
