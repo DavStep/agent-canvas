@@ -93,12 +93,12 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 /* The orchestrator is recessed into both solid and glass zones. */
 .zone .card.project-chat-card.orchestrator-card {
   --pane-stroke: none;
-  background: color-mix(in srgb, var(--background) 45%, transparent);
-  border-image: none; box-shadow: inset 0 2px 4px rgb(0 0 0 / 14%);
+  background: transparent; border-image: none;
+  box-shadow: inset 0 2px 5px rgb(0 0 0 / 20%);
 }
 .zone .orchestrator-card::before, .zone .orchestrator-card::after { content: none; }
 .zone .card.orchestrator-card:is(:hover, .is-selected) {
-  background: var(--idle-fill);
+  box-shadow: inset 0 2px 5px rgb(0 0 0 / 30%);
 }
 .orchestrator-card:has(.orchestrator-open:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
 .orchestrator-open:focus-visible { outline: none; }
