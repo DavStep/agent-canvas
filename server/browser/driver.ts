@@ -375,7 +375,12 @@ export class PageSession {
     this.following = approved;
     const before = this.surface.blocked.length;
     try {
-      const { status } = await this.surface.open(url);
+      const { status } = await this.surface.open(url).catch(async (error: unknown) => {
+        // The redirect guard can start its blank navigation before Chromium finishes open().
+        if (approved || this.surface.blocked.length === before) throw error;
+        await this.surface.current.waitForURL('about:blank', { waitUntil: 'commit', timeout: 5000 });
+        return { status: null };
+      });
       if (approved) { try { this.landed.add(new URL(this.surface.url()).hostname.toLowerCase()); } catch { /* not an address */ } }
       if (approved) return { status, stopped: null };
       // The guard may have taken the page off a redirect's target already.
