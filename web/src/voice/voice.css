@@ -77,33 +77,18 @@
 /* ---------- the stage ---------- */
 .voice-stage { position: absolute; top: 16px; right: 16px; z-index: 32; width: 300px; max-height: calc(100% - 32px); overflow: auto;
   display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
-.stage-card { pointer-events: auto; display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--card-border);
+.stage-card { pointer-events: auto; display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 16px; border: 1px solid var(--card-border);
   border-radius: var(--radius-card); background: var(--panel); box-shadow: var(--lift-shadow); }
 .stage-card.is-lit { border-color: var(--selection-edge); box-shadow: 0 0 0 4px var(--stage-glow), var(--lift-shadow); }
 .stage-card-top { display: flex; align-items: center; gap: 4px; }
-.stage-card button { padding: 0; border: 0; background: transparent; }
-.stage-card-title { flex: 1; min-width: 0; text-align: left; font: 500 13px/18px var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px; }
+.stage-card-top button { padding: 0; border: 0; background: transparent; }
+.stage-card-title { flex: 1; min-width: 0; text-align: left; font: 500 14px/20px var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px; }
 button.stage-card-title:hover { text-decoration: underline; text-underline-offset: 3px; }
 .stage-icon { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 6px; color: var(--muted); }
 .stage-icon:hover { background: var(--row-hover); color: var(--foreground); }
 .stage-icon.is-on { color: var(--highlight); background: color-mix(in oklch, var(--highlight) 12%, transparent); }
-.stage-card-sub { font: 400 11px/16px var(--font-mono); color: var(--muted); }
-.stage-facts { display: flex; flex-direction: column; gap: 4px; }
-.stage-facts > div { display: flex; gap: 8px; font-size: 12px; line-height: 17px; }
-.stage-facts dt { flex: none; width: 92px; color: var(--muted); }
-.stage-facts dd { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.stage-facts .is-needs dd { color: var(--needs-ink); }
-.stage-facts .is-live dd { color: var(--live); }
-.stage-rows { list-style: none; display: flex; flex-direction: column; gap: 2px; }
-.stage-rows li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 6px; margin: 0 -6px; border-radius: 6px; font-size: 12px; line-height: 17px; }
-.stage-rows li:hover { background: var(--row-hover); }
-.stage-row-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stage-row-detail { flex: none; color: var(--muted); font: 400 11px/17px var(--font-mono); }
-.stage-rows .is-needs .stage-row-detail { color: var(--needs-ink); }
-.stage-rows .is-live .stage-row-detail { color: var(--live); }
+.stage-card-sub { margin-top: -10px; font: 400 12px/16px var(--font-sans); color: var(--muted); }
 .voice-stage svg.i { flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.stage-card .us-chart { margin: 0 -4px; }
-.stage-card .us-legend { display: none; }
 
 /* ---------- Settings → Voice ---------- */
 /* A voice picker with its Preview button beside it. */

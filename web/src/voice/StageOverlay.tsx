@@ -7,7 +7,8 @@
 // Adapted from voicestage by snek-git, used with permission (web/js/stage.js and cards.js). See NOTICE.
 import { useEffect, useState } from 'react';
 import type { Layout, Snapshot } from '../../../shared/types.ts';
-import { UsageChart } from '../profile/UsageSettings.tsx';
+import { CardView } from '../widgets/blocks/cards.tsx';
+import { useArrival } from '../widgets/kit/motion.ts';
 import type { StageCard } from './stage.ts';
 import { factsFor, type CardFacts } from './stageFacts.ts';
 import { litSelector, type PreviewPin } from './targets.ts';
@@ -65,24 +66,17 @@ function Card({ card, facts, lit, onOpen }: { card: StageCard; facts: CardFacts 
         <button type="button" className="stage-icon" aria-label={`Take ${title} off the stage`} title="Take off" onClick={() => api.remove(card.id)}><CloseIcon /></button>
       </header>
       {facts?.sub && <p className="stage-card-sub">{facts.sub}</p>}
-      {facts && facts.facts.length > 0 && (
-        <dl className="stage-facts">
-          {facts.facts.map((f) => (
-            <div key={f.label} className={f.tone ? `is-${f.tone}` : undefined}><dt>{f.label}</dt><dd>{f.value}</dd></div>
-          ))}
-        </dl>
-      )}
-      {facts?.bars && facts.bars.length > 1 && <UsageChart days={facts.bars} unit={card.period === 'all' || card.period === '30d' ? 'week' : 'day'} />}
-      {facts && facts.rows.length > 0 && (
-        <ul className="stage-rows">
-          {facts.rows.map((r) => (
-            <li key={r.id} className={r.tone ? `is-${r.tone}` : undefined}><span className="stage-row-label">{r.label}</span><span className="stage-row-detail">{r.detail}</span></li>
-          ))}
-        </ul>
-      )}
+      <StageCardBody card={card} facts={facts} />
       {!facts && <p className="stage-card-sub">Not on the canvas any more.</p>}
     </article>
   );
+}
+
+/** A stage card's facts, drawn by the widget kit (docs/widget-kit.md); its frame shows the title. */
+export function StageCardBody({ card, facts }: { card: StageCard; facts: CardFacts | null }) {
+  const animate = useArrival(`stage:${card.id}:${card.ref ?? ''}`, card.touched);
+  if (!facts || card.kind === 'widget') return null;
+  return <CardView kind={card.kind} refId={card.ref} period={card.period} facts={facts} animate={animate} heading={false} />;
 }
 
 /** How long the light stays on what the call points at; matches --t-stage-light. */
