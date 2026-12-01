@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { regionOf, type MediaArtifact, type Region } from '../../../shared/artifacts.ts';
+import { wheelZoomFactor } from './evidence.ts';
 
 type Point = { x: number; y: number };
 const centre = { x: 0, y: 0 };
@@ -39,8 +40,7 @@ export function ZoomImage({ media, src, marks, onRegion, marking, onFail }: {
   onWheel.current = e => {
     e.preventDefault();
     const r = viewport.current!.getBoundingClientRect();
-    const delta = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
-    zoom(actual * Math.exp(-clamp(delta, 200) * 0.008), { x: e.clientX - r.left - r.width / 2, y: e.clientY - r.top - r.height / 2 });
+    zoom(actual * wheelZoomFactor(e), { x: e.clientX - r.left - r.width / 2, y: e.clientY - r.top - r.height / 2 });
   };
   useEffect(() => {
     const el = viewport.current!;

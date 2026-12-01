@@ -5,6 +5,7 @@ import { checksBlock, walkthroughStats } from './blocks.ts';
 import { ThreadView } from './Comments.tsx';
 import { useArtifactsApi } from './context.ts';
 import { CommentableDoc } from './Docs.tsx';
+import { evidenceGroups } from './evidence.ts';
 import { ArtifactIcon } from './icons.tsx';
 import { WalkthroughViewer, type MediaThread } from './WalkthroughViewer.tsx';
 import { mediaMenu } from './mediaMenu.ts';
@@ -19,7 +20,8 @@ function Tile({ media, comments, open }: { media: MediaArtifact; comments: numbe
     <button type="button" title={label} aria-label={'Open ' + label} aria-haspopup="dialog" onClick={e => open(e.currentTarget)} onContextMenu={menu} onKeyDown={menu}>
       <span className="af-thumb">
         {!failed && <img src={artifactMediaUrl(sessionId, media, 'thumb')} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} />}
-        {failed && <span>Preview unavailable</span>}
+        {/* A recording whose poster could not be made (no decoder for it) still plays in the viewer. */}
+        {failed && <span>{media.kind === 'video' ? 'Recording' : 'Preview unavailable'}</span>}
         {media.kind === 'video' && <span className="af-play" aria-label="Recording">▶</span>}
         {comments > 0 && <span className="af-badge" aria-label={comments + ' open comments'}><ArtifactIcon name="comment" size={12} /> {comments}</span>}
       </span>
@@ -29,21 +31,23 @@ function Tile({ media, comments, open }: { media: MediaArtifact; comments: numbe
   </li>;
 }
 
-function MoreEvidence({ items, children }: { items: MediaArtifact[]; children: React.ReactNode }) {
+function MoreEvidence({ label, items, children }: { label: string; items: MediaArtifact[]; children: React.ReactNode }) {
   const [expanded, setExpanded] = useState(items.length <= 4);
-  return <details open={expanded} onToggle={e => setExpanded(e.currentTarget.open)}>
-    <summary>Also found <span>{items.length}</span></summary>{expanded && children}
+  return <details data-testid="artifact-more" open={expanded} onToggle={e => setExpanded(e.currentTarget.open)}>
+    <summary>{label} <span>{items.length}</span></summary>{expanded && children}
   </details>;
 }
 
 export function WalkthroughTab({ walkthrough: w, artifacts }: { walkthrough: Walkthrough; artifacts: SessionArtifacts }) {
   const api = useArtifactsApi();
-  const media = useMemo(() => w.media.flatMap((id) => artifacts.media.find((m) => m.id === id) ?? []), [w.media, artifacts.media]);
+  const kept = useMemo(() => w.media.flatMap((id) => artifacts.media.find((m) => m.id === id) ?? []), [w.media, artifacts.media]);
+  // Listed media first, then what was only found, tiny and blank images last (evidence.ts). The
+  // viewer steps through them in the order they are drawn.
+  const { primary, other, otherLabel } = useMemo(() => evidenceGroups(kept), [kept]);
+  const media = useMemo(() => [...primary, ...other], [primary, other]);
   const threads = useMemo(() => api.threads.filter((t): t is MediaThread => t.anchor.kind === 'media'), [api.threads]);
   const [viewer, setViewer] = useState<{ id: string; opener: HTMLButtonElement } | null>(null);
   const index = media.findIndex(m => m.id === viewer?.id);
-  const primary = w.source === 'captured' ? media.slice(0, 4) : media.filter(m => m.listed);
-  const other = media.filter(m => !primary.includes(m));
   const grid = (items: MediaArtifact[]) => <ul className="af-gallery" data-testid="artifact-gallery">{items.map(m =>
     <Tile key={m.id + ':' + m.at} media={m} comments={threads.filter(t => !t.resolved && t.anchor.media === m.id).length}
       open={opener => setViewer({ id: m.id, opener })} />)}</ul>;
@@ -64,7 +68,7 @@ export function WalkthroughTab({ walkthrough: w, artifacts }: { walkthrough: Wal
       {media.length > 0 && <section className="af-evidence" aria-label="Screenshots and recordings">
         <h4 className="af-sub">Evidence</h4>
         {primary.length > 0 && grid(primary)}
-        {other.length > 0 && <MoreEvidence items={other}>{grid(other)}</MoreEvidence>}
+        {other.length > 0 && <MoreEvidence label={otherLabel} items={other}>{grid(other)}</MoreEvidence>}
         {viewer && index >= 0 && <WalkthroughViewer media={media} index={index} opener={viewer.opener} checks={w.checks} threads={threads}
           select={id => setViewer({ ...viewer, id })} dismiss={() => setViewer(null)} />}
       </section>}
