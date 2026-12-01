@@ -20,7 +20,7 @@ describe('cardWaits', () => {
   it('keys each waiting run by its card, and leaves sent ones out', () => {
     const waits = cardWaits([view(), view({ id: 'r3', node: 'c', status: 'started' }), view({ id: 'r4', node: 'd', status: 'blocked', reason: 'Blocked: A was interrupted' })]);
     expect([...waits.keys()]).toEqual(['b', 'd']);
-    expect(waits.get('b')).toEqual({ runId: 'r1', kind: 'wait', status: 'waiting', reason: 'Waiting for A', prompt: 'Install the app', blocked: false });
+    expect(waits.get('b')).toEqual({ runId: 'r1', kind: 'wait', status: 'waiting', pendingSources: 1, afterAny: false, reason: 'Waiting for A', prompt: 'Install the app', blocked: false });
     expect(waits.get('d')!.blocked).toBe(true);
     expect(cardWaits(undefined).size).toBe(0);
   });

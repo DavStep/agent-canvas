@@ -73,7 +73,7 @@ export function CanvasLinks({ board, scale, runs, sessions, onArchive, onNewSess
       if (!id || !linkable(id)) return;
       e.preventDefault();
       e.stopPropagation();
-      setMenu({ id, worker: !card!.classList.contains('project-chat-card'), x: e.clientX, y: e.clientY });
+      setMenu({ id, worker: !!card?.dataset.chatKind, x: e.clientX, y: e.clientY });
     };
     const onKey = (e: KeyboardEvent) => {
       const card = cardOf(e);
@@ -83,8 +83,8 @@ export function CanvasLinks({ board, scale, runs, sessions, onArchive, onNewSess
         e.preventDefault();
         e.stopPropagation();
         const r = card.getBoundingClientRect();
-        setMenu({ id, worker: !card!.classList.contains('project-chat-card'), x: r.left + 12, y: r.bottom - 8 });
-      } else if (isPlanned(id) && !ownerPlans.has(id) && !card.hasAttribute('data-infra') && (e.key === 'Enter' || e.key === ' ')) {
+        setMenu({ id, worker: !!card?.dataset.chatKind, x: r.left + 12, y: r.bottom - 8 });
+      } else if (isPlanned(id) && !ownerPlans.has(id) && card.dataset.chatKind !== 'infra' && (e.key === 'Enter' || e.key === ' ')) {
         e.preventDefault();
         e.stopPropagation();
         setDialog({ to: id, from: [] });
@@ -92,7 +92,7 @@ export function CanvasLinks({ board, scale, runs, sessions, onArchive, onNewSess
     };
     const onClick = (e: MouseEvent) => {
       const id = cardOf(e)?.dataset.cardId;
-      if (!id || !isPlanned(id) || ownerPlans.has(id) || cardOf(e)?.hasAttribute('data-infra')) return;
+      if (!id || !isPlanned(id) || ownerPlans.has(id) || cardOf(e)?.dataset.chatKind === 'infra') return;
       e.preventDefault();
       e.stopPropagation();
       setDialog({ to: id, from: [] });
@@ -117,7 +117,7 @@ export function CanvasLinks({ board, scale, runs, sessions, onArchive, onNewSess
   const candidates = onGroup && menu ? runs?.filter(r => !r.board && r.edges.length && (r.node === menu.id || r.edges.some(edge => edge.from === menu.id))) ?? [] : [];
   const { kinds } = useConversations();
   const menuChat = menu?.worker && byId.get(menu.id);
-  const menuKind = menuChat && boardChatKind(menuChat, kinds?.[menu!.id]);
+  const menuKind = menuChat && boardChatKind(menuChat, kinds?.[menuChat.id], menuWait?.chatKind);
   const menuRun = menu ? runFor(menu.id) : null;
   const failed = !!menuRun?.error && menuRun.status === 'blocked' && !menuRun.edges.some((e) => e.state === 'interrupted');
   return (

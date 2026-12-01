@@ -23,13 +23,13 @@ describe('SessionsFile', () => {
     expect(one.started()).toEqual([]);
     expect(one.settings('s1')).toEqual({ model: null, mode: null });
     await one.recordStarted({ id: 'codex:t1', provider: 'codex', cwd: '/work/a', startedAt: 1790000000000 });
-    await one.setSettings('codex:t1', { model: 'demo-large' });
+    await one.setSettings('codex:t1', { model: 'demo-large', chatKind: 'infra' });
     await one.setSettings('codex:t1', { mode: 'full-access' });
     await one.setSettings('s2', { mode: 'plan' });
 
     const two = await SessionsFile.load(file);
     expect(two.started()).toEqual([{ id: 'codex:t1', provider: 'codex', cwd: '/work/a', startedAt: 1790000000000 }]);
-    expect(two.settings('codex:t1')).toEqual({ model: 'demo-large', mode: 'full-access' });
+    expect(two.settings('codex:t1')).toEqual({ model: 'demo-large', mode: 'full-access', chatKind: 'infra' });
     expect(two.settings('s2')).toEqual({ model: null, mode: 'plan' });
   });
 

@@ -2,7 +2,7 @@
 // Only the cards' own heights count. A card with a column of its own (its saved slot,
 // web/src/canvas/cardSlots.ts) goes there instead, in the order given, whatever the heights.
 
-export interface StackItem { id: string; cardH: number; col?: number }
+export interface StackItem { id: string; cardH: number; compact?: boolean; col?: number }
 
 export const CARD_GAP = 12;
 const MAX_COLUMNS = 5;

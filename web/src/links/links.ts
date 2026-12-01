@@ -14,6 +14,7 @@ export interface CardWait {
   reason: string;
   prompt: string;
   blocked: boolean;
+  chatKind?: import('../../../shared/chatKind.ts').ChatKind;
   pendingSources?: number;
   afterAny?: boolean;
   /** Messages: how many are queued, and their run ids, next first. */
@@ -40,7 +41,7 @@ export function cardWaits(runs: readonly RunView[] | undefined): Map<string, Car
   const out = new Map<string, CardWait>();
   for (const r of runs ?? []) {
     if (r.status === 'started' || r.node === null || r.message) continue;
-    out.set(r.node, { runId: r.id, kind: 'wait', ...(r.status === 'waiting' && r.edges.some(e => e.state !== 'done') && { pendingSources: r.edges.filter(e => e.state !== 'done').length, afterAny: r.mode === 'any' }), status: r.status, reason: r.reason, prompt: r.prompt, blocked: r.status === 'blocked' });
+    out.set(r.node, { runId: r.id, kind: 'wait', ...(r.target.kind !== 'handoff' && r.target.chatKind && { chatKind: r.target.chatKind }), ...(r.status === 'waiting' && r.edges.some(e => e.state !== 'done') && { pendingSources: r.edges.filter(e => e.state !== 'done').length, afterAny: r.mode === 'any' }), status: r.status, reason: r.reason, prompt: r.prompt, blocked: r.status === 'blocked' });
   }
   for (const r of runs ?? []) {
     if (!r.message || r.status === 'started' || r.node === null || out.has(r.node)) continue;

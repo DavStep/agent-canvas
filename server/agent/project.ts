@@ -150,12 +150,12 @@ ${ARTIFACTS_BRIEF}`,
             const r = runs.find(v => v.node === id);
             return r ? { waitsFor: { run: r.id, for: r.edges.map(e => e.from), status: r.status, reason: r.reason } } : {};
           };
-          const listed = (requested ? [await worker(requested)] : await workers()).map(({id, name, cwd, branch, provider, model, state, need, owner, lastPrompt, lastAnswer, outcome}) =>
-            ({id, name, cwd, branch, provider, model, state, need, owner, lastPrompt: requested ? lastPrompt : lastPrompt?.slice(0, 180) ?? null, lastAnswer: requested ? lastAnswer : lastAnswer?.slice(0, 180) ?? null,
+          const listed = (requested ? [await worker(requested)] : await workers()).map(({id, name, cwd, branch, provider, model, state, need, owner, lastPrompt, lastAnswer, outcome, chatKind}) =>
+            ({id, name, cwd, branch, provider, model, state, need, owner, ...(chatKind && { kind: chatKind }), lastPrompt: requested ? lastPrompt : lastPrompt?.slice(0, 180) ?? null, lastAnswer: requested ? lastAnswer : lastAnswer?.slice(0, 180) ?? null,
               ...(outcome ? { outcome: outcomeText(outcome) } : {}), ...waits(id), ...queuedSummary(actions.runs, id)}));
           // Chats planned with `after` that have not started yet.
           const planned = requested ? [] : runs.filter(r => r.target.kind === 'new' && folderOf(r.target.cwd) === folderOf(role.folder)).map(r => ({
-            id: planId(r.id), name: r.target.kind === 'new' ? r.target.title : null, planned: true, ...waits(planId(r.id)),
+            id: planId(r.id), name: r.target.kind === 'new' ? r.target.title : null, planned: true, ...(r.target.kind === 'new' && r.target.chatKind && { kind: r.target.chatKind }), ...waits(planId(r.id)),
           }));
           return done(JSON.stringify([...listed, ...planned]));
         } }),

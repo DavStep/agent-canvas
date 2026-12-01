@@ -1,6 +1,7 @@
 import { ProjectRun } from '../projectRun/ProjectRun.tsx';
 import { zonePlace } from '../../../shared/boardItems.ts';
 import { conversationSections, priorityChat } from '../canvas/conversationSections.ts';
+import { INFRA_WIDTH } from '../board/zoneGeometry.ts';
 import { showsInfraChip } from './InfraChip.tsx';
 import { useConversations, type Conversations } from '../canvas/conversations.ts';
 import { needsOwner } from '../briefing.ts';
@@ -265,14 +266,14 @@ export function Zone({
     [sessions, pinnedId, kinds, waits]);
   const items = useMemo(() => {
     const height = (s: SessionView) => cardH[s.id] ?? (chips.has(s.id) ? 44 : estimateCard(s));
-    const list: { id: string; cardH: number; col?: number }[] = [];
+    const list: { id: string; cardH: number; compact?: boolean; col?: number }[] = [];
     if (slots) {
       const grid = limit === undefined ? slots : wrapSlots(slots, limit);
       grid.columns.forEach((column, col) => {
-        for (const id of column) { const s = byId.get(id); if (s && id !== pinnedId) list.push({ id, cardH: height(s), col }); }
+        for (const id of column) { const s = byId.get(id); if (s && id !== pinnedId) list.push({ id, cardH: height(s), compact: chips.has(s.id), col }); }
       });
     } else {
-      for (const s of sessions) if (s.id !== pinnedId) list.push({ id: s.id, cardH: height(s), col: limit === undefined ? undefined : list.length % limit });
+      for (const s of sessions) if (s.id !== pinnedId) list.push({ id: s.id, cardH: height(s), compact: chips.has(s.id), col: limit === undefined ? undefined : list.length % limit });
     }
     for (const run of linkedBoards) {
       const id = `linked:${run.id}`;
@@ -336,12 +337,12 @@ export function Zone({
       const member = id ? sessionsById?.get(id) : undefined;
       return member && needsOwner(member);
     }));
-    return { id: it.id, session: it.id === pinSlot ? coordinator : byId.get(it.id), priority };
+    return { id: it.id, session: it.id === pinSlot ? coordinator : byId.get(it.id), priority, compact: it.compact };
   }), [items, !!conversations, linkedBoards, byId, sessionsById, pinSlot, coordinator]);
   // Re-rank incoming requests and provider messages while the board is in view.
   // Activity text and elapsed-time ticks by themselves do not change order.
   const liveRanks = useMemo(() => selectedId === null && sectionChats ? JSON.stringify(sectionChats.map(chat =>
-    [chat.id, priorityChat(chat), chat.session?.state, chat.session?.lastPromptAt, chat.session?.stateSince])) : '', [selectedId, sectionChats]);
+    [chat.id, chat.compact, priorityChat(chat), chat.session?.state, chat.session?.lastPromptAt, chat.session?.stateSince])) : '', [selectedId, sectionChats]);
   const sections = useMemo(() => conversations && sectionChats && conversationSections(sectionChats, localEdges, conversations, pinSlot),
     [liveRanks, pinSlot, membership, topology, conversations?.pins, conversations?.messages, !!conversations, orderVersion, selectedId === null, pinnedId]);
   const itemTiles = useMemo(() => itemTilesFor(boardItems, hand, zone.id).map(tile => {
@@ -354,7 +355,7 @@ export function Zone({
     const saved = resizingCard ? { ...slots?.frames, [resizingCard.id]: resizingCard.frame } : slots?.frames;
     if (!saved || !chips.size) return saved;
     // Keep the manual anchor. Restore the saved full-card size when the chat needs attention.
-    return Object.fromEntries(Object.entries(saved).map(([id, f]) => [id, chips.has(id) ? { ...f, width: 232, height: 0 } : f]));
+    return Object.fromEntries(Object.entries(saved).map(([id, f]) => [id, chips.has(id) ? { ...f, width: INFRA_WIDTH, height: 0 } : f]));
   }, [slots?.frames, resizingCard, chips]);
   const roomKey = room && [room.left, room.col, room.top, room.resizedAt, room.width, room.height].join('/');
   const available = sizePreference ? sizePreference.width - 32 : Infinity;

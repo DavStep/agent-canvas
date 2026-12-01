@@ -33,8 +33,9 @@ async function setup() {
 describe('the canvas agent\'s schedule tools', () => {
   it('schedule_message reads a friendly time and answers with the next run in words', async () => {
     const t = await setup();
-    const r = await t.tools.schedule_message!.handler(t.api, { prompt: 'Run the tests', when: 'every weekday at 09:00', to: 'session', session: 'a' });
+    const r = await t.tools.schedule_message!.handler(t.api, { kind: 'infra', prompt: 'Run the tests', when: 'every weekday at 09:00', to: 'session', session: 'a' });
     expect(r.isError).toBe(false);
+    expect(t.store.all()[0]?.target).toMatchObject({ kind: 'session', chatKind: 'infra' });
     expect(r.text).toMatch(/^Scheduled sch-\w+ "Run the tests" → “a”: Every weekday at 09:00; next tomorrow at 09:00 · in 21h\./);
     expect(t.store.all()[0]).toMatchObject({ by: 'agent', target: { kind: 'session', id: 'a' }, when: { kind: 'cron', cron: '0 9 * * 1-5' } });
   });

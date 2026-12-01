@@ -36,6 +36,14 @@ function setup() {
 }
 
 describe('project orchestration', () => {
+  it('takes a presentation kind when creating or reassigning a worker', async () => {
+    const { call, actions } = setup();
+    await call('create_chat', { provider: 'codex', title: 'Candidate', prompt: 'Build', kind: 'infra' });
+    expect(actions.create).toHaveBeenCalledWith(expect.anything(), 'Candidate', 'infra');
+    await call('continue_chat', { id: 'manual', prompt: 'Implement the picker', kind: 'task' });
+    expect(actions.send).toHaveBeenCalledWith('manual', fromOrchestrator('Implement the picker'), [], 'task');
+  });
+
   it('includes manual chats in linked checkouts and excludes other projects and orchestrators', async () => {
     const { call } = setup();
     const list = JSON.parse((await call('project_chats')).text);

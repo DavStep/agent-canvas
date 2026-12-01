@@ -11,6 +11,7 @@ import type { CardWait } from '../links/links.ts';
 import { WaitChip } from '../links/WaitChip.tsx';
 import { modelLabel } from '../../../shared/modelLabel.ts';
 import { CardExtraRows, CardExtras } from './CardExtras.tsx';
+import { boardChatKind } from '../../../shared/chatKind.ts';
 import { useConversations } from '../canvas/conversations.ts';
 import { InfraChip, showsInfraChip } from './InfraChip.tsx';
 import { OutcomeChip } from '../outcome/OutcomeBadge.tsx';
@@ -199,7 +200,8 @@ export function Card({
   session: s, style, conversation, dependencyReady = false, selected, now, onSelect, onPointerDown, dragging, index = 0, searchClass = '', wait = null, ref,
 }: CardProps) {
   const title = titleOf(s);
-  const infra = showsInfraChip(s, useConversations().kinds?.[s.id], wait);
+  const kind = boardChatKind(s, useConversations().kinds?.[s.id], wait?.chatKind);
+  const infra = showsInfraChip(s, kind, wait);
   const since = ago(s.stateSince, now);
   const openChat = (trigger: HTMLElement, keyboard: boolean) => onSelect(s.id, trigger, keyboard);
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
@@ -222,6 +224,7 @@ export function Card({
       data-fixed-size={style?.height ? true : undefined}
       style={{ ...style, '--i': index } as CSSProperties}
       data-card-id={s.id}
+      data-chat-kind={kind}
       data-infra={infra ? true : undefined}
       data-conversation={conversation ? '' : undefined}
       tabIndex={0}
@@ -236,7 +239,8 @@ export function Card({
         <Creature {...creatureOf(s)} label={s.acp?.name} state={isDone(s) ? 'done' : s.state} size={conversation ? 24 : 40} />
       </div>
       {conversation ? <>
-        <div className="conversation-status">{wait ? <WaitChip wait={wait} /> : <StateLine session={s} now={now} conversation />}
+        <div className="conversation-status">{wait && !attentionOf(s) ? <WaitChip wait={wait} /> : <StateLine session={s} now={now} conversation />}
+          {wait && attentionOf(s) && <WaitChip wait={wait} />}
           {conversation.pinned && <span className="conversation-pin" title="Pinned by you" aria-label="Pinned by you">★ Pinned</span>}{extras}
         </div>
         <div className="conversation-age">{conversation.message ? 'You' : s.lastPromptAt ? 'Last prompt' : 'Last active'} · {ago(conversation.message ?? s.lastPromptAt ?? s.stateSince, now)}</div>

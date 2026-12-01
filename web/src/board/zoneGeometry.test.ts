@@ -4,6 +4,21 @@ import { zoneGeometry, PREVIEW_ID, type Box } from './zoneGeometry.ts';
 const tile = (id: string, left: number, top: number, width: number, height: number) =>
   ({ id, left, top, col: 0, width, height });
 
+it('packs a three-operation chain in dependency order and wraps it in a narrow zone', () => {
+  const family = ['feature', 'build', 'verify', 'ship'];
+  const cards = family.map((id, i) => ({ id, cardH: i ? 44 : 110, compact: i > 0 }));
+  const sections = [{ name: 'Priority' as const, families: [family] }];
+  const wide = zoneGeometry(cards, null, [], {}, 744, sections);
+  const chips = family.slice(1).map(id => wide.boxes.get(id)!);
+  expect(new Set(chips.map(c => c.top)).size).toBe(1);
+  expect(chips[0]!.left).toBe(0);
+  expect(chips[0]!.width).toBeLessThan(wide.boxes.get('feature')!.width);
+  expect(chips[0]!.left + chips[0]!.width).toBeLessThan(chips[1]!.left);
+  const narrow = zoneGeometry(cards, null, [], {}, 232, sections);
+  expect(narrow.width).toBe(232);
+  checkBounds(narrow);
+});
+
 function checkBounds(layout: ReturnType<typeof zoneGeometry>) {
   const boxes = [...layout.boxes.entries()];
   expect(layout.width).toBe(Math.max(0, ...boxes.map(([, b]) => b.left + b.width)));

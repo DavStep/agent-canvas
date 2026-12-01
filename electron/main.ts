@@ -794,7 +794,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     ? { ...p, steps: p.steps.map(st => (st.chat?.startsWith('plan:') ? { ...st, chat: store.resolvePlan(st.chat) } : st)) } : p);
   const plansApi: PlansApi | undefined = plans ? {
     get: owner => plans!.get(owner), put: plan => plans!.put(plan), remove: owner => plans!.remove(owner), now: () => Date.now(),
-    context: () => ({ sessions: source.snapshot().sessions, runs: runs.views(), plans: boardPlans() }),
+    context: () => ({ sessions: withEffort(source.snapshot().sessions), runs: runs.views(), plans: boardPlans() }),
   } : undefined;
   canvasApi.plans = plansApi;
   /** What the agents' stop and messages to busy chats reach of the engines (server/agent/chatControl.ts). */
@@ -850,7 +850,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     observe: event => reports?.record(event),
     runs,
     control,
-    sessions: () => source.snapshot().sessions,
+    sessions: () => withEffort(source.snapshot().sessions),
     folders: folder => demo !== null ? Promise.resolve([path.resolve(folder)]) : projectFolders(folder),
     isOrchestrator: id => !!sessions.role(id),
     options: async (p, agent) => p === 'acp' ? all.acp.options(agent) : optionsFor(p),

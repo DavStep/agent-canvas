@@ -7,6 +7,7 @@ import type { TileBox } from '../canvas/zoneFlow.ts';
 import type { ConversationSection } from '../canvas/conversationSections.ts';
 
 export interface Box { left: number; top: number; width: number; height: number }
+export const INFRA_WIDTH = 172;
 export const PREVIEW_ID = '\0preview';
 
 export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles: ItemTile[],
@@ -89,7 +90,8 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
   fixed.sort((a, b) => b.resizedAt - a.resizedAt || a.box.top - b.box.top || a.box.left - b.box.left || a.id.localeCompare(b.id));
   for (const entry of fixed) place(entry.id, entry.box);
   const hasCardFrames = Object.keys(frames).length > 0;
-  function layout(group: string[][], origin: number) {
+  const widthOf = (id: string) => cardById.get(id)?.compact ? INFRA_WIDTH : frames[id]?.width ?? COLUMN_W;
+  function layout(group: string[][], origin: number, starts?: number[]) {
     let bottom = origin;
     group.forEach((column, col) => {
       let top = origin;
@@ -98,7 +100,7 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
         // In sections a saved frame provides dimensions. Its manual coordinates
         // remain on disk and take effect again in manual mode.
         const frame = Object.hasOwn(frames, id) ? frames[id] : undefined;
-        const box = { left: col * COLUMN_STEP, top, width: frame?.width ?? COLUMN_W, height: frame?.height || cardById.get(id)!.cardH };
+        const box = { left: starts?.[col] ?? col * COLUMN_STEP, top, width: widthOf(id), height: frame?.height || cardById.get(id)!.cardH };
         if (fixed.length || notes.size || hasCardFrames) place(id, box);
         else put(id, box);
         const placed = boxes.get(id)!;
@@ -122,16 +124,30 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
       const header = boxes.get(key)!;
       headers.push({ name: section.name, box: header });
       top = header.top + header.height + CARD_GAP;
-      let row: string[][] = [];
+      const rowWidth = count * COLUMN_STEP - COLUMN_GAP;
+      let row: string[][] = [], starts: number[] = [];
+      let nextLeft = 0;
       const finishRow = () => {
-        top = layout(row, top) + CARD_GAP;
-        row = [];
+        top = layout(row, top, starts) + CARD_GAP;
+        row = []; starts = []; nextLeft = 0;
       };
+      // A dependency family starts together when it fits. Within a mixed family, keep
+      // successive chips on the same line when the zone has enough room for the chain.
       for (const family of section.families) {
-        if (row.length && row.length + family.length > count) finishRow();
-        for (const id of family) {
+        const span = family.reduce((w, id) => w + widthOf(id) + COLUMN_GAP, -COLUMN_GAP);
+        const mixedChain = family.some(id => cardById.get(id)?.compact) && !cardById.get(family[0]!)?.compact;
+        if (row.length && nextLeft + span > rowWidth && !(mixedChain && span > rowWidth)) finishRow();
+        for (let i = 0; i < family.length; i++) {
+          const id = family[i]!;
+          let needed = widthOf(id);
+          if (cardById.get(id)?.compact && (i === 0 || !cardById.get(family[i - 1]!)?.compact)) {
+            for (let j = i + 1; j < family.length && cardById.get(family[j]!)?.compact; j++) needed += COLUMN_GAP + INFRA_WIDTH;
+            needed = Math.min(needed, rowWidth);
+          }
+          if (row.length && nextLeft + needed > rowWidth) finishRow();
+          starts.push(nextLeft);
           row.push([id]);
-          if (row.length === count) finishRow();
+          nextLeft += widthOf(id) + COLUMN_GAP;
         }
       }
       if (row.length) finishRow();

@@ -28,7 +28,7 @@ function Step({ step, compact, onOpen }: { step: StepView; compact: boolean; onO
   // The glyph pops once when the status changes after the step was first drawn (motion.css), never on arrival.
   const first = useRef(step.status);
   const changed = step.status !== first.current;
-  const tip = [step.word, step.detail].filter(Boolean).join(' · ');
+  const tip = [step.word, step.detail, step.chatKind === 'infra' ? 'Infrastructure chat' : null].filter(Boolean).join(' · ');
   const inner = <>
     <span className={`plan-glyph-box${changed ? ' is-changed' : ''}`} key={step.status}><StepGlyph status={step.status} /></span>
     <span className="plan-step-title">{step.title}</span>

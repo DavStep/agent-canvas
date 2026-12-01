@@ -2,7 +2,7 @@ import type { SessionView } from '../../../shared/types.ts';
 import { needsOwner, isAnswered } from '../briefing.ts';
 import type { Conversations } from './conversations.ts';
 
-export interface SectionChat { id: string; session?: SessionView; priority?: boolean }
+export interface SectionChat { id: string; session?: SessionView; priority?: boolean; compact?: boolean }
 export interface ConversationSection { name: 'Priority' | 'Recent conversations'; families: string[][] }
 
 export function priorityChat({priority, session}: SectionChat): boolean {
@@ -40,7 +40,9 @@ export function conversationSections(chats: SectionChat[], edges: readonly { fro
     if (visited.has(first.id)) continue;
     const family = new Set([first.id]);
     for (const id of family) for (const neighbor of neighbors.get(id) ?? []) family.add(neighbor);
-    const pending = [...family].sort((a, b) => rank.get(a)! - rank.get(b)!);
+    // Where two sources are both ready, keep the operational chain together after its task cards.
+    const pending = [...family].sort((a, b) => Number(!!byId.get(a)?.compact) - Number(!!byId.get(b)?.compact)
+      || rank.get(a)! - rank.get(b)!);
     const ordered: string[] = [];
     const dest = first.rank < 3 ? priority : recent;
     while (pending.length) {

@@ -10,6 +10,7 @@
 // stepStatus below (pending, in progress, needs you, done, failed, blocked). Only a step no chat
 // carries takes a status from the agent. Pure, no `node:` imports: main, the tools and the page
 // share it.
+import { boardChatKind, infraResult, type ChatKind } from './chatKind.ts';
 import type { RunView } from './runs.ts';
 import type { SessionView } from './types.ts';
 import { isPlanId, runOfPlan } from './runs.ts';
@@ -52,6 +53,7 @@ export const STATUS_WORD: Record<StepStatus, string> = {
 };
 
 export interface StepView {
+  chatKind?: ChatKind;
   id: string;
   title: string;
   status: StepStatus;
@@ -106,14 +108,17 @@ function chatStatus(ctx: PlanContext, id: string, since: number, depth: number):
   if (isPlanId(id)) {
     const run = ctx.runs?.find((r) => r.id === runOfPlan(id));
     if (!run) return { status: 'blocked', word: 'Blocked', detail: 'Its queued chat is no longer in the queue' };
+    const kind = run.target.kind === 'new' && boardChatKind({ name: run.target.title ?? '', lastPrompt: run.prompt, chatKind: run.target.chatKind });
+    const presentation = kind === 'infra' ? { chatKind: kind } as const : {};
     if (run.status === 'started' && run.startedId) chatId = run.startedId;
-    else if (run.status === 'blocked') return { status: 'blocked', word: 'Blocked', detail: run.reason };
-    else if (run.status === 'starting') return { status: 'active', word: 'Starting' };
-    else return { status: 'pending', word: run.status === 'queued' ? 'Queued' : 'Waiting', detail: run.reason };
+    else if (run.status === 'blocked') return { ...presentation, status: 'blocked', word: 'Blocked', detail: run.reason };
+    else if (run.status === 'starting') return { ...presentation, status: 'active', word: 'Starting' };
+    else return { ...presentation, status: 'pending', word: run.status === 'queued' ? 'Queued' : 'Waiting', detail: run.reason };
   }
   const s = ctx.sessions.find((x) => x.id === chatId);
   if (!s) return { status: 'pending', word: STATUS_WORD.pending, detail: 'Its chat is not on the canvas' };
-  const open = { chat: s.id };
+  const kind = boardChatKind(s);
+  const open = { chat: s.id, ...(kind === 'infra' && { chatKind: kind }) };
   if (s.interruption) {
     const why = s.interruption.kind === 'limit' ? 'Usage limit' : s.interruption.kind === 'killed' ? 'Its process ended' : 'An error';
     return { ...open, status: 'failed', word: 'Interrupted', detail: `${why}: continue or abort it in its chat` };
@@ -131,6 +136,8 @@ function chatStatus(ctx: PlanContext, id: string, since: number, depth: number):
   const finished = (s.state === 'idle' || s.state === 'needs_you') && s.stateSince >= since && fresh;
   if (!finished) return { ...open, status: 'pending', word: s.state === 'unknown' ? STATUS_WORD.pending : 'Not started' };
   if (s.outcome?.kind === 'blocked') return { ...open, status: 'blocked', word: 'Blocked', detail: outcomeText(s.outcome) };
+  const result = kind === 'infra' && infraResult(s);
+  if (result) return { ...open, ...result };
   // The chat posted its own plan for this work: the step stands as that plan does.
   if (depth < MAX_DEPTH) {
     const own = ctx.plans?.find((p) => p.owner === s.id && p.createdAt >= since - NESTED_GRACE_MS);
