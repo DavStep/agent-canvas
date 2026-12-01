@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.5] - 2026-12-01
+
+### Changed
+
+- Zones put chats needing a decision first, followed by working chats and pins. Linked chats stay together, sharing a row when they fit. Recent conversations follow in message order.
+- Idle chats fold into Earlier after eight hours by default. A longer folding interval leaves older idle chats in their own section. Existing zones update when the board opens.
+- The corner globe has a solid shaded surface behind its dots.
+
 ## [0.0.4] - 2026-12-01
 
 ### Changed
