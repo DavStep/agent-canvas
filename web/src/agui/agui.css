@@ -1,50 +1,7 @@
-/* The canvas agent's generative widgets and predictive previews (docs/agui.md). Surfaces, inks and
-   series colours come from theme.css; motion is in motion.css ("canvas agent's UI"). Marks follow
-   voicestage's widget spec: columns at most 48 wide with round tops, 16px bars, an 18px donut
-   ring, 10px legend dots, a 2px line with a last-point dot. State is a dot and a word, never a
-   side stripe. */
+/* The canvas agent's predictive previews (docs/agui.md). The widgets themselves are the widget kit
+   (web/src/widgets/widgets.css, docs/widget-kit.md); motion is in motion.css. */
 .agui-ghost-tag { font: 500 10px/14px var(--font-mono); letter-spacing: .04em; text-transform: uppercase; color: var(--highlight);
   padding: 1px 6px; border-radius: 99px; background: color-mix(in oklch, var(--highlight) 12%, transparent); }
-
-/* Charts: still the old marks until they move onto the kit (widgets.css). */
-.wk-block.is-chart, .wk-card.is-usage { --s0: var(--chart-5); --s1: var(--chart-2); --s2: var(--chart-3); --s3: var(--chart-4); --s4: var(--chart-6); --s5: var(--chart-1); }
-.agui-empty { color: var(--muted); font-size: 12px; }
-/* Charts */
-.agui-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
-.agui-grid { stroke: var(--border); stroke-dasharray: 3 4; stroke-width: 1; }
-.agui-axis { stroke: var(--control-border); stroke-width: 1; }
-.agui-mark { fill: var(--s0); }
-.agui-mark.s1 { fill: var(--s1); } .agui-mark.s2 { fill: var(--s2); } .agui-mark.s3 { fill: var(--s3); }
-.agui-mark.is-hover { opacity: .82; }
-.agui-line polyline { fill: none; stroke: var(--s0); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.agui-line circle { fill: var(--s0); }
-.agui-line.s1 polyline { stroke: var(--s1); } .agui-line.s1 circle { fill: var(--s1); }
-.agui-line.s2 polyline { stroke: var(--s2); } .agui-line.s2 circle { fill: var(--s2); }
-.agui-line.s3 polyline { stroke: var(--s3); } .agui-line.s3 circle { fill: var(--s3); }
-.agui-tick { fill: var(--muted); font: 400 10px var(--font-mono); }
-.agui-hit { fill: transparent; }
-.agui-chart-foot { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font: 400 11px/16px var(--font-mono); min-height: 16px; }
-.agui-legend { display: flex; gap: 10px; flex-wrap: wrap; }
-.agui-legend i, .agui-legend-rows i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; background: var(--s0); }
-i.s1 { background: var(--s1); } i.s2 { background: var(--s2); } i.s3 { background: var(--s3); } i.s4 { background: var(--s4); } i.s5 { background: var(--s5); }
-.agui-bars { list-style: none; display: flex; flex-direction: column; gap: 6px; }
-.agui-bars li { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 12px; }
-.agui-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agui-bar-track { height: 16px; }
-.agui-bar { display: block; height: 16px; border-radius: 0 4px 4px 0; background: var(--s0); }
-.agui-bar-value { color: var(--muted); font: 400 11px/16px var(--font-mono); font-variant-numeric: tabular-nums; }
-.agui-donut { display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: center; gap: 16px; }
-.agui-donut svg { width: 132px; height: 132px; transform: rotate(-90deg); }
-.agui-donut text { transform: rotate(90deg); transform-origin: 60px 60px; }
-.agui-donut-track { fill: none; stroke: color-mix(in oklch, var(--foreground) 7%, transparent); stroke-width: 18; }
-.agui-donut-part { fill: none; stroke: var(--s0); stroke-width: 18; }
-.agui-donut-part.s1 { stroke: var(--s1); } .agui-donut-part.s2 { stroke: var(--s2); } .agui-donut-part.s3 { stroke: var(--s3); }
-.agui-donut-part.s4 { stroke: var(--s4); } .agui-donut-part.s5 { stroke: var(--s5); }
-.agui-donut-total { fill: var(--foreground); font: 500 16px var(--font-sans); }
-.agui-donut-label { fill: var(--muted); font: 400 11px var(--font-sans); }
-.agui-legend-rows { list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
-.agui-legend-rows li { display: flex; align-items: center; }
-.agui-legend-rows span { margin-left: auto; padding-left: 12px; color: var(--muted); font: 400 12px var(--font-mono); }
 
 /* Predictive previews: inline suggestions under the composer, and the ghost card on the stage. */
 .agui-suggestions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 4px 6px; }

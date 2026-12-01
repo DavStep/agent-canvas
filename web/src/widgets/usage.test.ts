@@ -12,6 +12,6 @@ describe('widgets read usage through WidgetData', () => {
     const html = renderToStaticMarkup(createElement(WidgetDataProvider, { value: data },
       createElement(WidgetCard, { widget: { id: 'w-u', at: 0, blocks: [{ type: 'chart', kind: 'column', usage: '7d' }] }, place: 'chat' })));
     expect(html).not.toContain('Loading usage');
-    expect(html).toContain('12-01');
+    expect(html).toContain('12/01');
   });
 });

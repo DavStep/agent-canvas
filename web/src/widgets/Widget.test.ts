@@ -29,8 +29,7 @@ describe('WidgetCard on the kit', () => {
     const out = render(key);
     expect(out).toContain('class="wk-shell is-chat"');
     expect(out).not.toContain('NaN');
-    // Charts move onto the kit in the next step.
-    if (!key.startsWith('chart') && key !== 'card-usage' && key !== 'overview') expect(out).not.toMatch(/class="[^"]*agui-/);
+    expect(out).not.toMatch(/class="[^"]*agui-/);
   });
   it('draws an unknown block as a line of text', () => {
     expect(render('unknown')).toContain('<p class="wk-fallback">A map block this version does not know</p>');

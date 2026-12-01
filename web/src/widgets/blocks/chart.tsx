@@ -1,107 +1,204 @@
-// Charts: line, column, bar, donut (restyled on the kit in the next step).
-import { useMemo, useState } from 'react';
+// Charts of the kit (docs/widget-kit.md, "Charts"): line, column, bar and donut, hand-written SVG
+// drawn at the width the chart has (so text never scales), horizontal hairlines only, series in
+// the kit's colour order, a tooltip on hover. A new chart draws itself in (motion.css: lines draw,
+// columns and bars grow, the donut sweeps); later changes move the marks to their new values.
+//
+// Chart marks follow voicestage's widget spec (docs/widget-spec.md) by snek-git, used with
+// permission. See NOTICE.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import type { Block } from '../../../../shared/widgets/schema.ts';
+import { Empty } from '../kit/Empty.tsx';
+import { formatValue } from '../kit/format.ts';
+import { reducedMotion } from '../kit/motion.ts';
+import { subscribe } from '../kit/ticker.ts';
+import { seriesColor } from '../kit/colors.ts';
+import { Tooltip } from '../kit/Tooltip.tsx';
 import { useWidgetData } from '../data.tsx';
 
-const fmt = (v: unknown): string => (typeof v === 'number' ? (Math.abs(v) >= 1000 ? v.toLocaleString(undefined, { maximumFractionDigits: 1 }) : String(Math.round(v * 100) / 100)) : v == null ? '' : String(v));
-const short = (v: number): string => (Math.abs(v) >= 1e6 ? `${Math.round(v / 1e5) / 10}M` : Math.abs(v) >= 1e3 ? `${Math.round(v / 100) / 10}K` : fmt(v));
+type Chart = Extract<Block, { type: 'chart' }>;
+type Item = { label: string; value: number; display?: string };
+type Series = { label: string; values: number[] };
 
-// ---- charts ----
+const HEIGHT = 150;
+const PAD = { top: 18, bottom: 22 };
+const REFLOW_MS = 280;
+const STEPS = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
 
-const W = 320;
-const H = 140;
-const PAD = { top: 16, right: 8, bottom: 22, left: 8 };
+/** The top of the scale: the value rounded up to a step a person reads easily. */
+export function niceMax(n: number): number {
+  if (!(n > 0)) return 1;
+  const p = 10 ** Math.floor(Math.log10(n));
+  const f = n / p;
+  const step = STEPS.find((s) => f <= s + 1e-9) ?? 10;
+  return Number((step * p).toPrecision(12));
+}
 
-export function ChartBlock({ block }: { block: Extract<Block, { type: 'chart' }>; animate?: boolean }) {
+/** The width the chart has, read as it changes. */
+function useWidth(ref: RefObject<HTMLElement | null>, fallback = 400): number {
+  const [w, setW] = useState(fallback);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (el.clientWidth > 0) setW(el.clientWidth);
+    if (typeof ResizeObserver !== 'function') return;
+    const ro = new ResizeObserver(([e]) => { const cw = Math.round(e!.contentRect.width); if (cw > 0) setW(cw); });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return w;
+}
+
+/** Values that move to new ones over REFLOW_MS when the data changes (not on first draw). */
+function useMoving(target: number[][]): number[][] {
+  const [shown, setShown] = useState(target);
+  const last = useRef(target);
+  const sig = JSON.stringify(target);
+  useEffect(() => {
+    const from = last.current;
+    const to = target;
+    if (reducedMotion() || JSON.stringify(from) === sig) { last.current = to; setShown(to); return; }
+    let t0: number | null = null;
+    return subscribe((now) => {
+      if (t0 === null) t0 = now === Infinity ? 0 : now;
+      const p = now === Infinity ? 1 : Math.min(1, (now - t0) / REFLOW_MS);
+      const e = 1 - (1 - p) ** 3;
+      const cur = to.map((s, i) => s.map((v, j) => (from[i]?.[j] ?? 0) + (v - (from[i]?.[j] ?? 0)) * e));
+      last.current = p >= 1 ? to : cur;
+      setShown(p >= 1 ? to : cur);
+      return p < 1;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig]);
+  return shown.length === target.length && shown.every((s, i) => s.length === target[i]!.length) ? shown : target;
+}
+
+export function ChartBlock({ block, animate = false }: { block: Chart; animate?: boolean }) {
   const data = useWidgetData();
-  const [hover, setHover] = useState<number | null>(null);
-  const unit = block.unit ? ` ${block.unit}` : '';
-  // Bound: tokens by day from Settings → Usage.
   const usage = block.usage ? data?.usageFor?.(block.usage) ?? null : null;
-  const items = useMemo(() => {
-    if (block.usage) return (usage?.days ?? []).map((d): { label: string; value: number; display?: string } => ({ label: d.day.slice(5), value: d.work + d.overhead }));
-    return block.items ?? [];
-  }, [block.usage, block.items, usage]);
+  const kind = block.usage || block.unit === 'tokens' ? 'compact' : undefined;
+  const items: Item[] = useMemo(() => (block.usage
+    ? (usage?.days ?? []).map((d) => ({ label: d.day.slice(5).replace('-', '/'), value: d.work + d.overhead }))
+    : block.items ?? []), [block.usage, block.items, usage]);
   const categories = block.categories ?? items.map((i) => i.label);
-  const series = block.series ?? (items.length ? [{ label: block.title ?? 'Value', values: items.map((i) => i.value) }] : []);
+  const series: Series[] = block.series ?? (items.length ? [{ label: block.title ?? 'Value', values: items.map((i) => i.value) }] : []);
+  const unit = block.unit === 'tokens' ? undefined : block.unit;
+  const fmt = (v: number) => formatValue(v, kind, unit);
 
-  if (block.usage && !usage) return <p className="agui-empty">Loading usage…</p>;
-  if (block.kind === 'donut') return <Donut items={items} unit={unit} />;
-  if (block.kind === 'bar') {
-    const max = Math.max(1e-9, ...items.map((i) => Math.abs(i.value)));
-    return (
-      <ul className="agui-bars" role="list">
-        {items.map((it, i) => (
-          <li key={i}><span className="agui-bar-label">{it.label}</span>
-            <span className="agui-bar-track"><span className="agui-bar" style={{ width: `${Math.max(2, (Math.abs(it.value) / max) * 100)}%` }} /></span>
-            <span className="agui-bar-value">{(it as { display?: string }).display ?? `${short(it.value)}${unit}`}</span></li>
-        ))}
-      </ul>
-    );
-  }
-  const all = series.flatMap((s) => s.values);
-  const max = Math.max(1e-9, ...all, 0);
-  const min = Math.min(0, ...all);
+  if (block.usage && !usage) return <Empty shape="chart" text="Reading usage…" loading />;
+  if (block.kind === 'donut') return items.length ? <Donut items={items} unit={block.unit} animate={animate} /> : <Empty shape="chart" text="No data yet." />;
+  if (block.kind === 'bar') return items.length ? <Bars items={items} fmt={fmt} animate={animate} /> : <Empty shape="rows" text="No data yet." />;
+  if (!series.length || !categories.length || series.every((s) => s.values.length === 0)) return <Empty shape="chart" text="No data yet." />;
+  return <Plot kind={block.kind} categories={categories} series={series} fmt={fmt} animate={animate} title={block.title} />;
+}
+
+function Plot({ kind, categories, series, fmt, animate, title }: {
+  kind: 'line' | 'column'; categories: string[]; series: Series[]; fmt: (v: number) => string; animate: boolean; title?: string;
+}) {
+  const box = useRef<HTMLElement>(null);
+  const width = useWidth(box);
+  const [hover, setHover] = useState<number | null>(null);
+  const values = useMoving(series.map((s) => s.values));
+  const all = values.flat();
+  const max = niceMax(Math.max(0, ...all));
   const n = Math.max(1, categories.length);
-  const plotW = W - PAD.left - PAD.right;
-  const plotH = H - PAD.top - PAD.bottom;
-  const y = (v: number) => PAD.top + plotH - ((v - min) / (max - min || 1)) * plotH;
-  const slot = plotW / n;
-  const x = (i: number) => PAD.left + slot * i + slot / 2;
-  const tip = hover !== null ? `${categories[hover] ?? ''}: ${series.map((s) => `${series.length > 1 ? `${s.label} ` : ''}${short(s.values[hover] ?? 0)}${unit}`).join(', ')}` : null;
+  const plotH = HEIGHT - PAD.top - PAD.bottom;
+  const y = (v: number) => PAD.top + plotH - (Math.max(0, v) / max) * plotH;
+  const slot = width / n;
+  const x = (i: number) => slot * i + slot / 2;
+  const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(width / 56))));
+  const highest = Math.max(...series.flatMap((s) => s.values));
+  const summary = `${kind === 'line' ? 'Line' : 'Column'} chart${title ? ` of ${title}` : ''}: ${categories.length} points, highest ${fmt(highest)}`;
+  const colW = Math.min(28, slot * 0.6) / series.length;
   return (
-    <figure className="agui-chart">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${block.kind} chart${block.title ? `: ${block.title}` : ''}`} onPointerLeave={() => setHover(null)}>
-        {[0.25, 0.5, 0.75].map((g) => <line key={g} className="agui-grid" x1={PAD.left} x2={W - PAD.right} y1={PAD.top + plotH * g} y2={PAD.top + plotH * g} />)}
-        <line className="agui-axis" x1={PAD.left} x2={W - PAD.right} y1={y(0)} y2={y(0)} />
-        {block.kind === 'column' && series.map((s, si) => {
-          // Columns: 55% of the slot, 48 at most, split between series; top corners round.
-          const colW = Math.min(48, slot * 0.55) / series.length;
-          return s.values.map((v, i) => {
-            const cx = x(i) - (colW * series.length) / 2 + colW * si;
-            const top = Math.min(y(v), y(0));
-            return <rect key={`${si}-${i}`} className={`agui-mark s${si}${hover === i ? ' is-hover' : ''}`} x={cx} y={top} width={Math.max(1, colW - 1)} height={Math.max(1, Math.abs(y(v) - y(0)))} rx={Math.min(4, colW / 3)} />;
-          });
-        })}
-        {block.kind === 'line' && series.map((s, si) => (
-          <g key={si} className={`agui-line s${si}`}>
-            <polyline points={s.values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} />
-            {s.values.length > 0 && <circle cx={x(s.values.length - 1)} cy={y(s.values[s.values.length - 1]!)} r={4} />}
+    <figure ref={box} className={`wk-chart is-${kind}`} data-arrive={animate ? '' : undefined} onPointerLeave={() => setHover(null)}>
+      <svg width={width} height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} role="img" aria-label={summary}>
+        {[1, 2 / 3, 1 / 3].map((g) => (
+          <g key={g} className="wk-grid">
+            <line x1={0} x2={width} y1={y(max * g)} y2={y(max * g)} />
+            <text x={0} y={y(max * g) - 4} aria-hidden="true">{fmt(max * g)}</text>
           </g>
         ))}
-        {categories.map((c, i) => (n <= 8 || i === 0 || i === n - 1 || i % Math.ceil(n / 6) === 0)
-          ? <text key={i} className="agui-tick" x={x(i)} y={H - 6} textAnchor="middle">{c}</text> : null)}
-        {categories.map((_, i) => <rect key={`hit-${i}`} className="agui-hit" x={PAD.left + slot * i} y={0} width={slot} height={H} onPointerEnter={() => setHover(i)} />)}
+        <line className="wk-base" x1={0} x2={width} y1={y(0)} y2={y(0)} />
+        {hover !== null && <rect className="wk-band" x={slot * hover} y={PAD.top - 6} width={slot} height={plotH + 6} rx={6} />}
+        {kind === 'column' && values.map((vs, si) => vs.map((v, i) => {
+          const cx = x(i) - (colW * series.length) / 2 + colW * si;
+          const h = v > 0 ? Math.max(2, y(0) - y(v)) : 0;
+          return <path key={`${si}-${i}`} className="wk-col" d={topRounded(cx + 0.5, y(0) - h, Math.max(1, colW - 1), h, Math.min(3, colW / 3))}
+            style={{ fill: seriesColor(si), '--i': i, opacity: hover === null || hover === i ? 1 : 0.5 } as CSSProperties} />;
+        }))}
+        {kind === 'line' && values.map((vs, si) => (
+          <g key={si} className="wk-line" style={{ color: seriesColor(si) } as CSSProperties}>
+            {vs.length > 1 && <path d={vs.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')} pathLength={1} />}
+            {vs.length > 0 && <circle cx={x(vs.length - 1)} cy={y(vs[vs.length - 1]!)} r={3.5} />}
+            {hover !== null && vs[hover] !== undefined && hover !== vs.length - 1 && <circle className="is-hover" cx={x(hover)} cy={y(vs[hover]!)} r={3.5} />}
+          </g>
+        ))}
+        {categories.map((c, i) => ((i % every === 0 && n - 1 - i >= every) || i === n - 1)
+          ? <text key={i} className="wk-tick" x={x(i)} y={HEIGHT - 6} textAnchor="middle" aria-hidden="true">{c}</text> : null)}
+        {categories.map((_, i) => <rect key={`hit-${i}`} className="wk-hit" x={slot * i} y={0} width={slot} height={HEIGHT} onPointerEnter={() => setHover(i)} />)}
       </svg>
-      <figcaption className="agui-chart-foot">
-        {series.length > 1 && <span className="agui-legend">{series.map((s, si) => <span key={si}><i className={`s${si}`} />{s.label}</span>)}</span>}
-        <span className="agui-tip" aria-live="polite">{tip ?? (series.length === 1 && series[0]!.values.length ? `Last ${short(series[0]!.values[series[0]!.values.length - 1]!)}${unit}` : '')}</span>
-      </figcaption>
+      {hover !== null && (
+        <Tooltip x={(x(hover) / width) * 100} y={Math.min(...values.map((vs) => y(vs[hover] ?? 0)))} title={categories[hover]}
+          rows={series.map((s, si) => ({ color: seriesColor(si), label: s.label, value: fmt(s.values[hover] ?? 0) }))} />
+      )}
+      {series.length > 1 && (
+        <figcaption className="wk-legend">{series.map((s, si) => <span key={si}><i style={{ background: seriesColor(si) }} />{s.label}</span>)}</figcaption>
+      )}
     </figure>
   );
 }
 
-function Donut({ items, unit }: { items: { label: string; value: number; display?: string }[]; unit: string }) {
-  const total = items.reduce((a, i) => a + Math.max(0, i.value), 0) || 1;
-  const r = 46;
-  const c = 2 * Math.PI * r;
+/** A column with its top corners rounded. */
+function topRounded(x: number, y: number, w: number, h: number, r: number): string {
+  if (h <= 0) return '';
+  const rr = Math.min(r, h, w / 2);
+  return `M${x},${y + h}V${y + rr}Q${x},${y} ${x + rr},${y}H${x + w - rr}Q${x + w},${y} ${x + w},${y + rr}V${y + h}Z`;
+}
+
+function Bars({ items, fmt, animate }: { items: Item[]; fmt: (v: number) => string; animate: boolean }) {
+  const values = useMoving([items.map((i) => i.value)])[0] ?? [];
+  const max = Math.max(1e-9, ...values.map(Math.abs));
+  return (
+    <ul className="wk-bars" data-arrive={animate ? '' : undefined}>
+      {items.map((it, i) => (
+        <li key={it.label} className="wk-bar-row" style={{ '--i': i } as CSSProperties}>
+          <span className="wk-bar-label" title={it.label}>{it.label}</span>
+          <span className="wk-bar-track"><span className="wk-bar" style={{ transform: `scaleX(${Math.max(0.02, Math.abs(values[i] ?? 0) / max)})`, background: seriesColor(0) }} /></span>
+          <span className="wk-bar-value">{it.display ?? fmt(it.value)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Donut({ items, unit, animate }: { items: Item[]; unit?: string; animate: boolean }) {
+  const values = useMoving([items.map((i) => Math.max(0, i.value))])[0] ?? [];
+  const total = values.reduce((a, v) => a + v, 0);
+  const shownTotal = items.reduce((a, i) => a + Math.max(0, i.value), 0);
+  const GAP = items.length > 1 ? 1.2 : 0;
   let at = 0;
   return (
-    <figure className="agui-donut">
-      <svg viewBox="0 0 120 120" role="img" aria-label="Donut chart">
-        <circle className="agui-donut-track" cx="60" cy="60" r={r} />
-        {items.map((it, i) => {
-          const len = (Math.max(0, it.value) / total) * c;
-          // A 2px gap in the card's colour between parts.
-          const el = <circle key={i} className={`agui-donut-part s${i % 6}`} cx="60" cy="60" r={r} strokeDasharray={`${Math.max(0, len - 2)} ${c}`} strokeDashoffset={-at} />;
-          at += len;
+    <figure className="wk-donut" data-arrive={animate ? '' : undefined}>
+      <svg width={120} height={120} viewBox="0 0 120 120" role="img" aria-label={`Donut chart: ${items.map((i) => `${i.label} ${i.value}`).join(', ')}`}>
+        <circle className="wk-donut-track" cx={60} cy={60} r={48} />
+        {values.map((v, i) => {
+          const share = total > 0 ? (v / total) * 100 : 0;
+          const el = <circle key={i} className="wk-donut-part" cx={60} cy={60} r={48} pathLength={100}
+            strokeDasharray={`${Math.max(0, share - GAP)} 100`} strokeDashoffset={-at}
+            style={{ stroke: seriesColor(i), '--i': i } as CSSProperties} />;
+          at += share;
           return el;
         })}
-        <text x="60" y="58" textAnchor="middle" className="agui-donut-total">{short(total)}</text>
-        <text x="60" y="74" textAnchor="middle" className="agui-donut-label">{unit.trim() || 'total'}</text>
+        <text x={60} y={62} textAnchor="middle" className="wk-donut-total">{formatValue(shownTotal)}</text>
+        <text x={60} y={78} textAnchor="middle" className="wk-donut-unit">{unit?.trim() || 'total'}</text>
       </svg>
-      <ul className="agui-legend-rows">{items.map((it, i) => <li key={i}><i className={`s${i % 6}`} />{it.label}<span>{it.display ?? `${Math.round((Math.max(0, it.value) / total) * 100)}%`}</span></li>)}</ul>
+      <ul className="wk-legend-rows">
+        {items.map((it, i) => (
+          <li key={it.label}><i style={{ background: seriesColor(i) }} /><span className="wk-legend-label">{it.label}</span>
+            <span className="wk-legend-value">{it.display ?? formatValue(it.value)}</span>
+            <span className="wk-legend-share">{shownTotal > 0 ? `${Math.round((Math.max(0, it.value) / shownTotal) * 100)}%` : '–'}</span></li>
+        ))}
+      </ul>
     </figure>
   );
 }
-
