@@ -114,7 +114,7 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
   }
   if (sections) {
     const count = Math.max(1, Math.min(3, Math.floor((available + COLUMN_GAP) / COLUMN_STEP),
-      Math.max(1, ...sections.map(section => section.ids.length))));
+      Math.max(1, ...sections.map(section => section.families.reduce((n, family) => n + family.length, 0)))));
     let top = 0;
     for (const section of sections) {
       const key = '\0section:' + section.name;
@@ -122,10 +122,19 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
       const header = boxes.get(key)!;
       headers.push({ name: section.name, box: header });
       top = header.top + header.height + CARD_GAP;
-      for (let i = 0; i < section.ids.length; i += count) {
-        const row = section.ids.slice(i, i + count).map(id => [id]);
+      let row: string[][] = [];
+      const finishRow = () => {
         top = layout(row, top) + CARD_GAP;
+        row = [];
+      };
+      for (const family of section.families) {
+        if (row.length && row.length + family.length > count) finishRow();
+        for (const id of family) {
+          row.push([id]);
+          if (row.length === count) finishRow();
+        }
       }
+      if (row.length) finishRow();
       top += 16 - CARD_GAP;
     }
     for (const header of headers) boxes.delete('\0section:' + header.name);

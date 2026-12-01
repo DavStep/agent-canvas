@@ -1,6 +1,6 @@
 // How the canvas keeps its cards (web/src/canvas/cardSlots.ts): whether zones tidy themselves
 // while the owner is away (off unless chosen), and after how long idle cards fold into "Earlier"
-// (a day unless chosen; null never). Kept per window in localStorage, as Snap to grid is.
+// (eight hours unless chosen; null never). Kept per window in localStorage, as Snap to grid is.
 import { useSyncExternalStore } from 'react';
 import { DEFAULT_FOLD_HOURS } from './cardSlots.ts';
 
@@ -8,7 +8,7 @@ export interface SlotSettings { autoTidy: boolean; foldAfterHours: number | null
 
 export const DEFAULT_SLOT_SETTINGS: SlotSettings = { autoTidy: false, foldAfterHours: DEFAULT_FOLD_HOURS };
 /** The fold choices Settings offers, in hours; null is Never. */
-export const FOLD_CHOICES: readonly (number | null)[] = [12, 24, 72, 168, null];
+export const FOLD_CHOICES: readonly (number | null)[] = [DEFAULT_FOLD_HOURS, 12, 24, 72, 168, null];
 
 const KEY = 'agent-canvas.card-slots';
 const listeners = new Set<() => void>();

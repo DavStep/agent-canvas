@@ -19,15 +19,15 @@ export type { ZoneSlots };
 
 /** As many columns as a zone's cards take (stackCards). */
 export const MAX_COLUMNS = 5;
-/** Folding after a day idle, unless the owner chose otherwise. */
-export const DEFAULT_FOLD_HOURS = 24;
+/** Folding after eight hours idle, unless the owner chose otherwise. */
+export const DEFAULT_FOLD_HOURS = 8;
 
 /** The columns a zone of n cards is given: about √n, at most five. */
 export const columnsWanted = (n: number): number => (n === 0 ? 0 : Math.min(MAX_COLUMNS, Math.ceil(Math.sqrt(n))));
 
 /** An idle session untouched for longer than `foldAfterMs` (null: never folds). */
-export const isAged = (s: Pick<SessionView, 'state' | 'stateSince'>, now: number, foldAfterMs: number | null): boolean =>
-  foldAfterMs !== null && s.state === 'idle' && now - s.stateSince > foldAfterMs;
+export const isAged = (s: Pick<SessionView, 'state' | 'stateSince' | 'lastPromptAt'>, now: number, foldAfterMs: number | null): boolean =>
+  foldAfterMs !== null && s.state === 'idle' && now - Math.max(s.stateSince, s.lastPromptAt ?? 0) >= foldAfterMs;
 
 /** Newest first: the latest start, then id, so equal starts keep one order. */
 const newestFirst = (a: SessionView, b: SessionView): number =>
