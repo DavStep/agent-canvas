@@ -35,7 +35,9 @@ const icons = {
   fix: 'M10.6 2.3a3.2 3.2 0 0 0-3.8 4.2L2.6 10.7a1.4 1.4 0 0 0 2 2l4.2-4.2a3.2 3.2 0 0 0 4.2-3.8l-1.9 1.9-1.7-.5-.5-1.7Z',
 } as const;
 
-export function CardIcon({ name }: { name: keyof typeof icons }) {
+export type CardIconName = keyof typeof icons;
+
+export function CardIcon({ name }: { name: CardIconName }) {
   return <svg className="card-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d={icons[name]} /></svg>;
 }
 

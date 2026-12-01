@@ -7,7 +7,7 @@ import type { AcpBadge } from '../../../shared/acp.ts';
 import type { ApprovalAnswer, ChatItem, SessionProvider } from '../../../shared/chat.ts';
 import { Creature } from '../creature/Creature.tsx';
 import { creatureOf, type CreatureState } from '../creature/generate.ts';
-import { CardIcon } from '../components/CardIcon.tsx';
+import { CardIcon, type CardIconName } from '../components/CardIcon.tsx';
 import { ApprovalCard, type ApprovalItem } from './ApprovalCard.tsx';
 import { AssistantItem } from './items/AssistantItem.tsx';
 import { NoticeItem } from './items/NoticeItem.tsx';
@@ -234,19 +234,29 @@ export function turnEnding(items: ChatItem[], interruption: SessionInterruption 
     return { kind: 'limit', label: `Limit hit · resets ${resetClock(resetsAt, now)} · in ${countdown(resetsAt, now)}`, tookMs: null, resetsAt };
   }
   if (/^API Error:/.test(text)) return { kind: 'error', label: 'Error', tookMs: null };
-  // Handed to other sessions: Delegated, unless the answer also asks the owner something, which
-  // keeps the stronger word (shared/attention.ts reads the same turn the same way).
+  // The card's own word for the turn (shared/attention.ts replyReason): Blocked, Plan ready, Asks you
+  // when the answer ends by asking the owner something, Answered, Unchecked, or Done for work
+  // changed and checked. Handed to other sessions: Delegated, unless it asks the owner something;
+  // as on the card, a delegated turn's own outcome does not count (its work is elsewhere).
   const handoffs = turnHandoffs(items);
-  // Otherwise the card's own word for the turn (shared/attention.ts): Plan ready, Blocked, Answered,
-  // Unchecked, or Done for work changed and checked.
+  const asks = asksOwner(text);
   const turn = items.slice(Math.max(0, items.findLastIndex((i) => i.kind === 'user' && !MANUAL_STOP.test(i.text))));
-  const why = finishedReason({ asks: false, outcome: [...turnOutcomes(turn, true).values()].at(-1), answered: answeredTurn(items), shows: false });
-  const label = handoffs.length > 0 ? (asksOwner(text) ? 'Done' : 'Delegated') : why === null ? 'Done' : replyLabels[why];
+  const outcome = handoffs.length > 0 ? undefined : [...turnOutcomes(turn, true).values()].at(-1);
+  const why = finishedReason({ asks, outcome, answered: answeredTurn(items), shows: false });
+  const label = handoffs.length > 0 && !asks ? 'Delegated' : why === null ? 'Done' : replyLabels[why];
   return { kind: 'done', label, tookMs: done.tookMs, ...(handoffs.length > 0 ? { handoffs } : {}) };
 }
 
-/** The closing divider's tone by its word, as the card's (Card.tsx finishedTone). */
-const DIVIDER_TONE: Record<string, string> = { Answered: ' is-answered', 'Plan ready': ' is-plan', Blocked: ' is-blocked', Unchecked: ' is-unchecked' };
+/** The closing divider's tone and icon by its word, as the card's (Card.tsx finishedTone and
+    finishedIcon); null is Done's check mark. */
+const DIVIDER_LOOK: Record<string, { tone: string; icon: CardIconName }> = {
+  Answered: { tone: ' is-answered', icon: 'message' },
+  'Asks you': { tone: ' is-asks', icon: 'question' },
+  'Plan ready': { tone: ' is-plan', icon: 'read' },
+  Blocked: { tone: ' is-blocked', icon: 'alert' },
+  Unchecked: { tone: ' is-unchecked', icon: 'alert' },
+};
+export const dividerLook = (label: string): { tone: string; icon: CardIconName | null } => DIVIDER_LOOK[label] ?? { tone: '', icon: null };
 
 /** The sessions the last turn handed work to: its calls to them that went through. */
 export function turnHandoffs(items: ChatItem[]): Handoff[] {
@@ -532,9 +542,8 @@ export function Thread(p: ThreadProps) {
               <b>Delegated</b>{ending.tookMs !== null && <span>in {tookLabel(ending.tookMs)}</span>}
             </div>
           ) : (
-            <div className={`t-done${DIVIDER_TONE[ending.label] ?? ''}`} role="status">
-              {ending.label === 'Answered' ? <CardIcon name="message" /> : ending.label === 'Plan ready' ? <CardIcon name="read" />
-                : ending.label === 'Blocked' || ending.label === 'Unchecked' ? <CardIcon name="alert" /> :
+            <div className={`t-done${dividerLook(ending.label).tone}`} role="status">
+              {dividerLook(ending.label).icon ? <CardIcon name={dividerLook(ending.label).icon!} /> :
                 <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.4 5 8.8l4.5-5.4" /></svg>}
               <b>{ending.label}</b>{ending.tookMs !== null && <span>in {tookLabel(ending.tookMs)}</span>}
             </div>

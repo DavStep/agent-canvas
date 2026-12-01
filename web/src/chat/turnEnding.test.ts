@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ChatItem } from '../../../shared/chat.ts';
 import { countdown, resetClock } from '../../../shared/interruption.ts';
 import type { SessionInterruption } from '../../../shared/types.ts';
-import { turnEnding } from './Thread.tsx';
+import { dividerLook, turnEnding } from './Thread.tsx';
 
 const NOW = new Date(2026, 10, 17, 19, 50).getTime();
 const user: ChatItem = { kind: 'user', id: 'u', at: NOW - 600_000, text: 'Fix it', images: [] };
@@ -32,6 +32,19 @@ describe('turnEnding: the divider says how the turn really ended', () => {
     expect(turnEnding([go, answer('It is already built.')], null, NOW)?.label).toBe('Done');
   });
 
+  it('Asks you when the answer ends by asking the owner something, as the card says', () => {
+    // Work changed and checked, then a question: the question wins over Done.
+    const edit: ChatItem = { kind: 'tool', id: 't', at: NOW - 300_000, tool: 'edit', name: 'Edit', target: 'Card.tsx', status: 'done', output: null, exitCode: null, diffs: [] };
+    const test: ChatItem = { kind: 'tool', id: 'c', at: NOW - 200_000, tool: 'command', name: 'Bash', target: 'npm test', status: 'done', output: '', exitCode: 0, diffs: [] };
+    const worked = (text: string) => turnEnding([user, edit, test, answer(text)], null, NOW)?.label;
+    expect(worked('Fixed the card.\n\nShould I also update the docs?')).toBe('Asks you');
+    expect(worked('Fixed the card. Two tests were already flaky on main.\n\nSay if you want me to look into those.')).toBe('Asks you');
+    // A courtesy closing asks nothing.
+    expect(worked('Fixed the card.\n\nLet me know if you need anything else.')).toBe('Done');
+    // A plan's question is its go-ahead: still Plan ready.
+    expect(turnEnding([user, answer('Outcome: Planned only\n\nThe design is in docs/badge.md.\n\nShall I build it?')], null, NOW)?.label).toBe('Plan ready');
+  });
+
   it('Delegated when the turn handed its work to other sessions, with where it went', () => {
     const asked: ChatItem = { ...user, text: 'Can the globe sit lower on the canvas?' };
     const call = (id: string, name: string, target: string, output: string, status: 'done' | 'failed' = 'done'): ChatItem =>
@@ -45,9 +58,9 @@ describe('turnEnding: the divider says how the turn really ended', () => {
     // A delegation that failed handed nothing: not Delegated.
     const failed = call('t2', 'send_to_session', '2881ca08', 'No session 2881ca08 on the canvas.', 'failed');
     expect(turnEnding([asked, failed, answer('That session is gone.')], null, NOW)).toEqual({ kind: 'done', label: 'Answered', tookMs: 540_000 });
-    // Delegated and a question for the owner: the question wins; the chips still say where it went.
+    // Delegated and a question for the owner: the question wins, as on the card; the chips still say where it went.
     const both = turnEnding([asked, sent, answer('Sent. Should I also tell the orchestrator?')], null, NOW);
-    expect(both?.label).toBe('Done');
+    expect(both?.label).toBe('Asks you');
     expect(both?.handoffs).toHaveLength(1);
     // Stopping a session or taking back a queued message hands nothing over.
     expect(turnEnding([user, call('t3', 'stop_session', '2881ca08', 'Stopped.'), call('t4', 'cancel_queued', '2881ca08', 'Took it back.'), answer('Stopped it.')], null, NOW)?.label).toBe('Done');
@@ -89,5 +102,14 @@ describe('turnEnding: the divider says how the turn really ended', () => {
     expect(turnEnding([user, tool], { kind: 'killed', reason: 'Its process ended mid-turn', at: NOW, resetsAt: null }, NOW))
       .toEqual({ kind: 'killed', label: 'Cut off', tookMs: null });
     expect(turnEnding([user, tool], null, NOW)).toBeNull();
+  });
+
+  it("the divider's tone and icon match the card's for each word", () => {
+    expect(dividerLook('Asks you')).toEqual({ tone: ' is-asks', icon: 'question' });
+    expect(dividerLook('Plan ready')).toEqual({ tone: ' is-plan', icon: 'read' });
+    expect(dividerLook('Answered')).toEqual({ tone: ' is-answered', icon: 'message' });
+    expect(dividerLook('Blocked')).toEqual({ tone: ' is-blocked', icon: 'alert' });
+    expect(dividerLook('Unchecked')).toEqual({ tone: ' is-unchecked', icon: 'alert' });
+    expect(dividerLook('Done')).toEqual({ tone: '', icon: null });
   });
 });
