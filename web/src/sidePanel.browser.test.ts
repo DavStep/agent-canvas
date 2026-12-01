@@ -164,7 +164,7 @@ it.skipIf(!testBrowserReady())('the orchestrator uses the darker panel tint and 
         panel.className = 'side-panel';
         document.body.append(panel);
         const panelColor = getComputedStyle(panel).backgroundColor;
-        panel.style.borderColor = 'var(--shell-edge)';
+        panel.style.borderColor = 'var(--orchestrator-edge)';
         const quietBorder = getComputedStyle(panel).borderTop;
         panel.remove();
         return { panelColor, quietBorder, card: surface('.card.is-working'), orchestrator: surface('.orchestrator-card'),

@@ -3,6 +3,7 @@
   --sidebar: #141414; --background: #181818; --panel: #282828; --surface: #1e1e1e;
   --control: transparent; --control-border: #646464; --border: #353535; --card-border: #3b3b3b;
   --shell-surface: #202020; --shell-edge: #303030; --shell-selection: #323232;
+  --orchestrator-edge: color-mix(in srgb, var(--shell-edge) 87.5%, var(--shell-surface));
   --radius-pane: 12px;
   --accent: #373737; --row-hover: #2b2b2b; --chip: #494949; --chip-ink: #f2f2f2;
   --foreground: #f1f1f1; --nav-ink: #dddddd; --muted: #acacac;

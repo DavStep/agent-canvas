@@ -94,7 +94,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 @media (forced-colors: none) and (prefers-contrast: no-preference) {
   .zone .orchestrator-card:not(:hover, .is-selected) {
     border-image-source: none;
-    border-color: var(--shell-edge);
+    border-color: var(--orchestrator-edge);
   }
 }
 .orchestrator-card:has(.orchestrator-open:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
