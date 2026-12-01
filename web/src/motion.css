@@ -91,6 +91,12 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   [data-glass-zones] .card.is-look { --card-light: color-mix(in srgb, var(--look-ink) 11%, transparent); }
 }
 
+@media (forced-colors: none) and (prefers-contrast: no-preference) {
+  .zone .orchestrator-card:not(:hover, .is-selected) {
+    border-image-source: none;
+    border-color: var(--shell-edge);
+  }
+}
 .orchestrator-card:has(.orchestrator-open:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
 .orchestrator-open:focus-visible { outline: none; }
 
