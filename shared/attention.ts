@@ -8,16 +8,19 @@
 // agent's orb, the top bar's count, the window title and the Dock badge. Pure and cheap: no
 // `node:` imports, plain string tests over what the snapshot already carries.
 import type { LookItem, SessionView } from './types.ts';
+import type { Outcome } from './outcome.ts';
 
 /** 'needs': the owner should act or answer (amber); 'look': finished with something made to look
     at (purple); 'done': finished, nothing to check (green); null: none of these. */
 export type Attention = 'needs' | 'look' | 'done' | null;
-/** Why a finished turn needs the owner: it asks them, it answered them, or it has something to show. */
-export type ReplyReason = 'asks' | 'answered' | 'shows';
+/** Why a finished turn's card says more than Done: it asks the owner, it only planned (Plan ready,
+    waiting for a go-ahead), it is blocked, it answered them, it has something to show, or it
+    changed files no check followed (Unchecked: finished, not a request). */
+export type ReplyReason = 'asks' | 'plan' | 'blocked' | 'answered' | 'shows' | 'unchecked';
 
 /** What the rule reads; a caller that knows only the state and need gets the blocked/done split. */
 export type AttentionFacts = Pick<SessionView, 'state' | 'need'> &
-  Partial<Pick<SessionView, 'lastPrompt' | 'lastAnswer' | 'recentSteps' | 'answerEnd' | 'look' | 'handoffs'>>;
+  Partial<Pick<SessionView, 'lastPrompt' | 'lastAnswer' | 'recentSteps' | 'answerEnd' | 'look' | 'handoffs' | 'outcome'>>;
 type Facts = AttentionFacts;
 
 /** Words that open a request for information rather than for work. */
@@ -70,23 +73,38 @@ export const answeredQuestion = (s: Pick<Facts, 'state' | 'need' | 'lastPrompt' 
 /** The turn handed its work to other sessions (shared/delegation.ts). */
 export const delegated = (s: Pick<Facts, 'handoffs'>): boolean => (s.handoffs?.length ?? 0) > 0;
 
-/** Why a finished turn needs the owner, or null when it is simply done. */
+/** Why a finished turn's card says more than Done, or null when it is simply done. */
 export function replyReason(s: Facts): ReplyReason | null {
   if (s.state !== 'needs_you' || s.need !== 'reply') return null;
-  if (asksOwner(s.answerEnd ?? s.lastAnswer)) return 'asks';
-  if (answeredQuestion(s)) return 'answered';
-  if (showsSomething(s)) return 'shows';
+  // A delegated turn's own outcome is "nothing changed here": it is done, its work is elsewhere.
+  return finishedReason({ asks: asksOwner(s.answerEnd ?? s.lastAnswer), outcome: delegated(s) ? undefined : s.outcome,
+    answered: answeredQuestion(s), shows: showsSomething(s) });
+}
+
+/** The order the words win in, for a card and the chat's closing divider alike: a question for the
+    owner; then what the turn amounts to (shared/outcome.ts): Blocked, Plan ready; an answer (one
+    the owner asked for, or one the agent declared); something to look at; changed files no
+    check followed (Unchecked). Only "Done" is left for work changed and checked. */
+export function finishedReason(f: { asks: boolean; outcome?: Outcome; answered: boolean; shows: boolean }): ReplyReason | null {
+  if (f.asks) return 'asks';
+  const kind = f.outcome?.kind;
+  if (kind === 'blocked') return 'blocked';
+  if (kind === 'planned') return 'plan';
+  const changed = kind === 'verified' || kind === 'unverified';
+  if (!changed && (f.answered || (kind === 'answer' && f.outcome!.declared))) return 'answered';
+  if (f.shows) return 'shows';
+  if (kind === 'unverified') return 'unchecked';
   return null;
 }
 
-/** The one rule: blocked, or a finished turn that asks or answers the owner, is 'needs'; a finished
-    turn that made something to look at is 'look'; any other finished turn is 'done'; a session not
-    waiting at all is null. */
+/** The one rule: blocked, or a finished turn that asks or answers the owner, only planned (Plan
+    ready) or says it is blocked, is 'needs'; a finished turn that made something to look at is
+    'look'; any other finished turn (Unchecked included) is 'done'; a session not waiting at all is null. */
 export function attentionOf(s: Facts): Attention {
   if (s.state !== 'needs_you') return null;
   if (s.need !== 'reply') return 'needs';
   const why = replyReason(s);
-  return why === null ? 'done' : why === 'shows' ? 'look' : 'needs';
+  return why === null || why === 'unchecked' ? 'done' : why === 'shows' ? 'look' : 'needs';
 }
 
 export const needsOwner = (s: Facts): boolean => attentionOf(s) === 'needs';

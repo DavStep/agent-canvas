@@ -15,4 +15,15 @@ The owner read a planned-only answer as merged work. Every final answer now open
 - "Verified" needs a check (tests, typecheck, build, app_verify or screenshot) that passed after the turn's last edit. A claimed "verified" without one shows as unverified, with a note saying why. Commits and pushes don't reset that check.
 - Readers strip the line from `lastAnswer`, and the outcome travels as `SessionView.outcome`.
 
+The outcome also picks the card's word and the chat's closing divider (`finishedReason` in `shared/attention.ts`), in this order:
+1. Asks you
+2. Blocked (red, needs you)
+3. Plan ready (amber, needs you: the owner chose that a plan waiting for a go-ahead counts)
+4. Answered
+5. To look at (changed work only)
+6. Unchecked (changed, no passing check; finished, not a request)
+7. Done, which is left for work changed and checked.
+
+A delegated turn stays done. An inferred plan needs plain words (plan, proposal, approve…), since it raises the Needs-you count.
+
 Questions and suggestions are asked for as their own "Question:" and "Suggestion:" paragraphs, and `answerAsks()` finds them. They are not yet drawn as blocks. Wire them to the widget kit's `choice` and `followups` (feat/widget-kit, increment 3) in `AssistantItem` once that lands; don't build a second version.

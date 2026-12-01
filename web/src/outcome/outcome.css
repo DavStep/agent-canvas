@@ -30,3 +30,22 @@
   .outcome-dot { background: CanvasText; }
   .t-outcome { border: 1px solid CanvasText; }
 }
+
+/* The finished labels the outcome picks (shared/attention.ts finishedReason). Plan ready waits for
+   the owner's go-ahead, so its card and word take the request's amber (.card.is-needs);
+   Blocked takes the interruption's calm red (.card.is-interrupted); Unchecked is finished
+   (green card) with its word and "!" in amber. */
+.request-state.is-unchecked, .request-state.is-unchecked .card-icon { color: var(--orb-warning); }
+.request-state.is-blocked, .request-state.is-blocked .card-icon { color: var(--interrupt-ink); }
+
+/* The chat's closing divider says the same word in the same colour. */
+.t-done.is-plan { color: var(--needs-ink); }
+.t-done.is-plan::before, .t-done.is-plan::after { background: var(--needs-edge); }
+.t-done.is-blocked { color: var(--interrupt-ink); }
+.t-done.is-blocked::before, .t-done.is-blocked::after { background: var(--interrupt-edge); }
+.t-done.is-unchecked { color: var(--orb-warning); }
+.t-done.is-unchecked::before, .t-done.is-unchecked::after { background: color-mix(in oklch, var(--orb-warning) 40%, transparent); }
+
+/* Beside the age on a card's status row: the state line may shrink (the chip gives way), the age
+   never does. */
+.run-status .state:has(.card-outcome) { flex: 0 1 auto; min-width: 0; overflow: hidden; }

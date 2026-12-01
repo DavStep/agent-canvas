@@ -57,12 +57,25 @@ describe('the answer badge', () => {
 describe('the card', () => {
   const finished = (extra: Partial<SessionView>): SessionView => session({ id: 'demo', state: 'needs_you', need: 'reply', lastAnswer: 'The plan.', ...extra });
 
-  it('says beside its state what a finished turn amounts to', () => {
-    const html = renderToStaticMarkup(createElement(StateLine, { session: finished({ outcome: { kind: 'planned', declared: true } }) }));
-    expect(html).toContain('<span class="card-outcome is-planned"');
-    expect(html).toContain('Planned only');
-    const merged = renderToStaticMarkup(createElement(StateLine, { session: finished({ outcome: { kind: 'verified', where: { at: 'main' }, declared: false } }) }));
-    expect(merged).toContain('<span class="card-outcome-label">Changed · verified</span><span class="card-outcome-where">· merged to main</span>');
+  it('says the outcome as its state, and beside it only what the state does not say', () => {
+    const line = (extra: Partial<SessionView>) => renderToStaticMarkup(createElement(StateLine, { session: finished(extra) }));
+    const plan = line({ outcome: { kind: 'planned', declared: true } });
+    expect(plan).toContain('<span class="request-state is-needs is-plan">');
+    expect(plan).toContain('Plan ready</span>');
+    expect(plan).not.toContain('card-outcome');
+    const merged = line({ outcome: { kind: 'verified', where: { at: 'main' }, declared: false } });
+    expect(merged).toContain('Done</span>');
+    expect(merged).toContain('<span class="card-outcome-where">merged to main</span>');
+    expect(merged).not.toContain('card-outcome-label');
+    const unchecked = line({ outcome: { kind: 'unverified', where: { at: 'branch', branch: 'feat/x' }, declared: true } });
+    expect(unchecked).toContain('<span class="request-state is-done is-unchecked">');
+    expect(unchecked).toContain('Unchecked</span>');
+    expect(unchecked).toContain('feat/x · not merged');
+    expect(line({ outcome: { kind: 'blocked', declared: true } })).toContain('<span class="request-state is-interrupted is-blocked">');
+    // A question for the owner keeps its word; the chip says the rest.
+    const asks = line({ lastAnswer: 'The plan is in docs/x.md. Shall I build it?', outcome: { kind: 'planned', declared: true } });
+    expect(asks).toContain('Asks you');
+    expect(asks).toContain('<span class="card-outcome-label">Planned only</span>');
   });
 
   it('shows nothing while the session works or waits on a permission', () => {

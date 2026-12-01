@@ -17,7 +17,19 @@ describe('turnEnding: the divider says how the turn really ended', () => {
     const asked: ChatItem = { ...user, text: 'Where do the ad offers appear?' };
     const edit: ChatItem = { kind: 'tool', id: 't', at: NOW - 300_000, tool: 'edit', name: 'Edit', target: 'Mine.tsx', status: 'done', output: null, exitCode: null, diffs: [] };
     expect(turnEnding([asked, answer('In the Mine, in this order…')], null, NOW)?.label).toBe('Answered');
-    expect(turnEnding([asked, edit, answer('Moved them.')], null, NOW)?.label).toBe('Done');
+    // Changed: Done only once a check passed after the edit; else Unchecked.
+    expect(turnEnding([asked, edit, answer('Moved them.')], null, NOW)?.label).toBe('Unchecked');
+    const test: ChatItem = { kind: 'tool', id: 'c', at: NOW - 200_000, tool: 'command', name: 'Bash', target: 'npm test', status: 'done', output: '', exitCode: 0, diffs: [] };
+    expect(turnEnding([asked, edit, test, answer('Moved them.')], null, NOW)?.label).toBe('Done');
+  });
+
+  it('says the word the outcome picks: Plan ready, Blocked, and an Answer only the agent declared', () => {
+    const go: ChatItem = { ...user, text: 'Design the badge' };
+    expect(turnEnding([go, answer('Outcome: Planned only\n\nThe design is in docs/badge.md.')], null, NOW)?.label).toBe('Plan ready');
+    expect(turnEnding([go, answer('Proposal: a badge above each answer.')], null, NOW)?.label).toBe('Plan ready');
+    expect(turnEnding([go, answer('Outcome: Blocked\n\nNo access to the repo.')], null, NOW)?.label).toBe('Blocked');
+    expect(turnEnding([go, answer('Outcome: Answer only\n\nIt is already built.')], null, NOW)?.label).toBe('Answered');
+    expect(turnEnding([go, answer('It is already built.')], null, NOW)?.label).toBe('Done');
   });
 
   it('Delegated when the turn handed its work to other sessions, with where it went', () => {

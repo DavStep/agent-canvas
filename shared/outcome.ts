@@ -141,8 +141,9 @@ function commandWhere(cmd: string): OutcomeWhere | undefined {
   return undefined;
 }
 
-/** A plan or a proposal in so many words, or a decision handed to the owner. */
-const PLANS = /\b(?:plan|proposal|propose|proposed|design doc|approach|next steps?|once you (?:approve|confirm)|if you approve|shall i|should i|want me to|would you like(?: me)?|i(?:'ll| will| would| can)\s+(?:then\s+)?(?:add|build|change|create|implement|update|write|fix|refactor))\b/i;
+/** A plan or a proposal in so many words, or a go-ahead asked for. Kept to plain words: a turn
+    read as Plan ready counts as needing the owner (shared/attention.ts). */
+const PLANS = /\b(?:plan|proposal|propose|proposed|design doc|approve|approval|sign-off|go-ahead|shall i|should i|want me to|would you like me to)\b/i;
 
 /** What a finished turn amounts to: what its answer declares, held to the evidence in its steps,
     else what the steps show. `steps` null: the steps are unknown (a declared outcome only, and

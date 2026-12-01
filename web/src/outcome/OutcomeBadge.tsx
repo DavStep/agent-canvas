@@ -28,13 +28,13 @@ export function OutcomeBadge({ outcome }: { outcome: Outcome }) {
   );
 }
 
-/** The same state on a card's state line: the dot and the words, where the work went in short. */
-export function OutcomeChip({ outcome }: { outcome: Outcome }) {
+/** The same state on a card's state line: the dot and the words, where the work went in short.
+    `whereOnly`: the card's label already says the kind ("Plan ready"), so only where it went. */
+export function OutcomeChip({ outcome, whereOnly = false }: { outcome: Outcome; whereOnly?: boolean }) {
   return (
-    <span className={`card-outcome is-${outcome.kind}`} title={`${outcomeText(outcome)}. ${source(outcome)}.`}>
-      <i className="outcome-dot" aria-hidden="true" />
-      <span className="card-outcome-label">{OUTCOME_LABELS[outcome.kind]}</span>
-      {outcome.where && <span className="card-outcome-where">· {whereShort(outcome.where)}</span>}
+    <span className={`card-outcome is-${outcome.kind}${whereOnly ? ' is-where' : ''}`} title={`${outcomeText(outcome)}. ${source(outcome)}.`}>
+      {!whereOnly && <><i className="outcome-dot" aria-hidden="true" /><span className="card-outcome-label">{OUTCOME_LABELS[outcome.kind]}</span></>}
+      {outcome.where && <span className="card-outcome-where">{whereOnly ? '' : '· '}{whereShort(outcome.where)}</span>}
     </span>
   );
 }
