@@ -498,6 +498,7 @@
 .zone .zone-sections { display: block; }
 .zone-band-title { display: flex; align-items: center; margin: 0;
   font: 600 12px/16px var(--font-sans); color: var(--nav-ink); }
+.zone-band-title::after { content: ""; flex: 1; height: 1px; margin-left: 10px; background: var(--border); }
 .card[data-conversation] .card-head { min-height: 32px; }
 .conversation-status { display: flex; align-items: center; gap: 6px; min-height: 20px; margin-top: 4px; }
 .conversation-status .state { min-width: 0; margin: 0; }

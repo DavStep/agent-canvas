@@ -67,11 +67,7 @@ scheduler tries again 10 s later. A started run retires once its session is idle
 
 ## On the canvas (web/src/links/)
 
-- **Placement**. When a new link joins chats in the same zone, its prerequisites sit together
-  in one column and the chat waiting for them sits to their right. Longer chains continue into
-  adjacent columns, then down the fifth. Linked chats stay visible outside Earlier. Saved
-  arrangements can be regrouped with **Tidy cards**, which supports undo. Dragging a chat
-  still sets its place, and a status update or a finished run leaves it there.
+- **Placement**. Existing and new zones group chats into **Priority** and **Recent conversations** by default. A pinned chat or one needing a decision brings its local dependency family into Priority. Prerequisites appear before their dependents. Linked chats stay visible outside Earlier. Drop a chat on a section heading to change its pin. Choose **Use manual card positions** or drop a card at a specific board position to use the saved manual layout. In manual mode, **Tidy cards** groups linked sessions and supports undo.
 - **Lines** (`Connectors.tsx`) are an SVG on the board. They pan and zoom with it and are redrawn
   every frame while anything moves (card glides, zone moves, entrances). They follow the gutters around cards and board tiles, with rounded
   corners, a ring at the source and a small chevron at the destination. Links sharing an edge

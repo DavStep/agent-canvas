@@ -5,10 +5,10 @@ import { useSyncExternalStore } from 'react';
 export interface Conversations {
   messages: Record<string, number>;
   pins: string[];
-  groupedZones: string[];
+  manualZones: string[];
 }
 const key = 'agent-canvas.conversation-order';
-const empty: Conversations = { messages: {}, pins: [], groupedZones: [] };
+const empty: Conversations = { messages: {}, pins: [], manualZones: [] };
 let cached: Conversations | undefined;
 const listeners = new Set<() => void>();
 
@@ -19,7 +19,9 @@ function read(): Conversations {
     const ids = (v: unknown): string[] => Array.isArray(v) ? v.filter(x => typeof x === 'string') : [];
     cached = {
       messages: Object.fromEntries(Object.entries(value.messages ?? {}).filter(([, time]) => typeof time === 'number' && time > 0)),
-      pins: ids(value.pins), groupedZones: ids(value.groupedZones),
+      // Older installs recorded only opt-ins under groupedZones. All of those zones
+      // now get sections by default. Keep explicit manual choices from either format.
+      pins: ids(value.pins), manualZones: ids(value.manualZones),
     } as Conversations;
   } catch { cached = empty; }
   return cached;
@@ -37,7 +39,7 @@ export function recordMessage(id: string, at: number) {
   const entries = Object.entries({ ...state.messages, [id]: at }).sort((a, b) => b[1] - a[1]);
   save({ ...state, messages: Object.fromEntries(entries.slice(0, 2000)) });
 }
-export function toggleChoice(kind: 'pins' | 'groupedZones', id: string) {
+export function toggleChoice(kind: 'pins' | 'manualZones', id: string) {
   const state = read();
   const ids = state[kind];
   save({ ...state, [kind]: ids.includes(id) ? ids.filter(v => v !== id) : [...ids, id] });

@@ -38,7 +38,7 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
   }
   for (const card of cards) {
     const frame = Object.hasOwn(frames, card.id) ? frames[card.id] : undefined;
-    if (frame && card.id !== heldId) fixed.push({ id: card.id, resizedAt: frame.resizedAt ?? 0, box: { ...frame, height: frame.height || card.cardH } });
+    if (!sections && frame && card.id !== heldId) fixed.push({ id: card.id, resizedAt: frame.resizedAt ?? 0, box: { ...frame, height: frame.height || card.cardH } });
   }
   let width = 0;
   let height = 0;
@@ -88,14 +88,18 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
   }
   fixed.sort((a, b) => b.resizedAt - a.resizedAt || a.box.top - b.box.top || a.box.left - b.box.left || a.id.localeCompare(b.id));
   for (const entry of fixed) place(entry.id, entry.box);
+  const hasCardFrames = Object.keys(frames).length > 0;
   function layout(group: string[][], origin: number) {
     let bottom = origin;
     group.forEach((column, col) => {
       let top = origin;
       for (const id of column) {
         if (id === heldId || boxes.has(id)) continue;
-        const box = { left: col * COLUMN_STEP, top, width: COLUMN_W, height: cardById.get(id)!.cardH };
-        if (fixed.length || notes.size || sections) place(id, box);
+        // In sections a saved frame provides dimensions. Its manual coordinates
+        // remain on disk and take effect again in manual mode.
+        const frame = Object.hasOwn(frames, id) ? frames[id] : undefined;
+        const box = { left: col * COLUMN_STEP, top, width: frame?.width ?? COLUMN_W, height: frame?.height || cardById.get(id)!.cardH };
+        if (fixed.length || notes.size || hasCardFrames) place(id, box);
         else put(id, box);
         const placed = boxes.get(id)!;
         top = placed.top + placed.height + CARD_GAP;
@@ -117,9 +121,12 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
       place(key, { left: 0, top, width: count * COLUMN_STEP - COLUMN_GAP, height: 30 });
       const header = boxes.get(key)!;
       headers.push({ name: section.name, box: header });
-      const group: string[][] = Array.from({ length: count }, () => []);
-      section.ids.forEach((id, i) => group[i % count]!.push(id));
-      top = layout(group, header.top + header.height + CARD_GAP) + 16;
+      top = header.top + header.height + CARD_GAP;
+      for (let i = 0; i < section.ids.length; i += count) {
+        const row = section.ids.slice(i, i + count).map(id => [id]);
+        top = layout(row, top) + CARD_GAP;
+      }
+      top += 16 - CARD_GAP;
     }
     for (const header of headers) boxes.delete('\0section:' + header.name);
   } else layout(columns, 0);

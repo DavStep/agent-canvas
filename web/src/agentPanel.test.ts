@@ -101,6 +101,17 @@ async function type(text: string) {
 const chips = () => [...document.querySelectorAll<HTMLButtonElement>('.agent-chip')];
 
 describe('the pinned project chat', () => {
+  it('shows priority and recent sections on an existing zone at startup', async () => {
+    first = { ...BASE, sessions: [...BASE.sessions, session({ ...BASE.sessions[0]!, id: 'question', state: 'needs_you', need: 'question' })],
+      layout: { ...BASE.layout, slots: { 'folder:alpha': { columns: [['one', 'question']], earlier: [] } } } };
+    await render();
+    expect([...document.querySelectorAll('.zone [data-section]')].map(el => el.textContent)).toEqual(['Priority', 'Recent conversations']);
+    const top = (id: string) => parseFloat(q<HTMLElement>(`[data-card-id="${id}"]`)!.style.top);
+    expect(top('question')).toBeLessThan(top('one'));
+    await act(async () => pushSnapshot({ ...first, sessions: first.sessions.map(s => ({ ...s, state: 'idle', need: null })) }));
+    expect(q('[data-section="Priority"]')).toBeNull();
+  });
+
   it('opens in the dock, accepts the first message, and continues in the provider chat', async () => {
     await render();
     await click(q('button[aria-label^="Project orchestrator in"]'));

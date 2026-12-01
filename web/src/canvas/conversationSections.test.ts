@@ -3,7 +3,7 @@ import { session } from '../testSession.ts';
 import { conversationSections } from './conversationSections.ts';
 import { zoneGeometry, PREVIEW_ID } from '../board/zoneGeometry.ts';
 
-const prefs = { pins: ['pin'], messages: { old: 110, new: 160 }, groupedZones: [] };
+const prefs = { pins: ['pin'], messages: { old: 110, new: 160 }, manualZones: [] };
 describe('conversation sections', () => {
   it('keeps a whole dependency family with the decision, followed by a pin, then conversations in message order', () => {
     const make = (id: string, props = {}) => ({ id, session: session({ id, ...props }) });
@@ -23,6 +23,21 @@ describe('conversation sections', () => {
     expect(arrange([...chats, { id: 'pin', session: session({ id: 'pin' }) }])).toEqual([
       { name: 'Priority', ids: ['project', 'pin'] }, { name: 'Recent conversations', ids: ['new'] },
     ]);
+  });
+
+  it('groups previously positioned chats without losing their saved sizes or manual positions', () => {
+    const cards = [{ id: 'new', cardH: 80 }, { id: 'gate', cardH: 100 }];
+    const frames = { new: { left: 40, top: 0, width: 270, height: 75 }, gate: { left: 0, top: 520, width: 200, height: 90 } };
+    const sections = [{ name: 'Priority' as const, ids: ['gate'] }, { name: 'Recent conversations' as const, ids: ['new'] }];
+    const grouped = zoneGeometry(cards, null, [], frames, 460, sections);
+    const [priority, recent] = grouped.headers;
+    const gate = grouped.boxes.get('gate')!;
+    expect(gate.top).toBeGreaterThanOrEqual(priority!.box.top + priority!.box.height);
+    expect(gate.top + gate.height).toBeLessThanOrEqual(recent!.box.top);
+    expect(grouped.boxes.get('new')).toMatchObject({ width: 270, height: 75 });
+    const manual = zoneGeometry(cards, null, [], frames, 460);
+    expect(manual.boxes.get('new')).toEqual(frames.new);
+    expect(manual.boxes.get('gate')).toEqual(frames.gate);
   });
 
   it('places thread notes with their source and offsets a recent preview below the priority band', () => {

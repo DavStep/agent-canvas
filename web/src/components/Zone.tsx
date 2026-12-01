@@ -1,6 +1,6 @@
 import { ProjectRun } from '../projectRun/ProjectRun.tsx';
 import { zonePlace } from '../../../shared/boardItems.ts';
-import { conversationSections } from '../canvas/conversationSections.ts';
+import { conversationSections, priorityChat } from '../canvas/conversationSections.ts';
 import type { Conversations } from '../canvas/conversations.ts';
 import { needsOwner } from '../briefing.ts';
 import { memberOf, type BoardRun } from '../links/boardGrouping.ts';
@@ -308,14 +308,20 @@ export function Zone({
     })).filter(e => itemIds.has(e.from) && itemIds.has(e.to));
   }, [sectionLinks, membership, pinnedId, pinSlot]);
   const topology = JSON.stringify(localEdges);
-  const sections = useMemo(() => conversations && conversationSections(items.map(it => {
+  const sectionChats = useMemo(() => conversations && items.map(it => {
     const board = linkedBoards.find(r => it.id === `linked:${r.id}`);
     const priority = board && (board.status === 'blocked' || [board.node, ...board.edges.map(e => e.from)].some(id => {
       const member = id ? sessionsById?.get(id) : undefined;
       return member && needsOwner(member);
     }));
     return { id: it.id, session: it.id === pinSlot ? coordinator : byId.get(it.id), priority };
-  }), localEdges, conversations, pinSlot), [pinSlot, membership, topology, conversations?.pins, conversations?.messages, !!conversations, orderVersion, selectedId === null, pinnedId]);
+  }), [items, !!conversations, linkedBoards, byId, sessionsById, pinSlot, coordinator]);
+  // Re-rank incoming requests and provider messages while the board is in view.
+  // Activity text and elapsed-time ticks by themselves do not change order.
+  const liveRanks = useMemo(() => selectedId === null && sectionChats ? JSON.stringify(sectionChats.map(chat =>
+    [chat.id, priorityChat(chat), chat.session?.lastPromptAt, chat.session?.stateSince])) : '', [selectedId, sectionChats]);
+  const sections = useMemo(() => conversations && sectionChats && conversationSections(sectionChats, localEdges, conversations, pinSlot),
+    [liveRanks, pinSlot, membership, topology, conversations?.pins, conversations?.messages, !!conversations, orderVersion, selectedId === null, pinnedId]);
   const itemTiles = useMemo(() => itemTilesFor(boardItems, hand, zone.id).map(tile => {
     // A note grows in the DOM as the owner types, before its debounced size reaches the layout.
     if (tile.id.startsWith('note:') && hand?.id !== tile.id) tile.height = cardH[tile.id] ?? tile.height;

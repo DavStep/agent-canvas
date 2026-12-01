@@ -171,7 +171,7 @@ export function Canvas({ conversations, groups, sessions, layout, selectedId, no
     return () => window.removeEventListener('focus', refresh);
   }, []);
   const sectionLinks = useMemo(() => linesOf(runs?.filter(r => !r.board)), [runs]);
-  const sectioned = (id: string) => !!conversations && conversations.groupedZones.includes(id);
+  const sectioned = (id: string) => !!conversations && !conversations.manualZones.includes(id);
   const tidy = (id: string) => {
     if (sectioned(id)) setZoneOrderVersions(prev => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
     else onTidyZone?.(id);
@@ -502,13 +502,17 @@ export function Canvas({ conversations, groups, sessions, layout, selectedId, no
         if (!over || !requested || !slot) return;
         const point = zonePlace(over, requested.x, requested.y);
         const frame = { left: point.left, top: point.top, width, height: savedHeight };
-        if (!session) { onFrameCard?.(from, id, frame); return; }
-        if (over !== from) onLayoutOp({ type: 'assign', sessionId: id,
+
+        if (session && over !== from) onLayoutOp({ type: 'assign', sessionId: id,
           zoneId: over === `folder:${session.folder}` ? null : over }).catch(() => {});
         const heading = target && [...target.querySelectorAll<HTMLElement>('[data-section]')].find(el => {
           const r = el.getBoundingClientRect();
           return event.clientX >= r.left && event.clientX < r.right && event.clientY >= r.top && event.clientY < r.bottom;
         });
+        // A free drop is an explicit manual placement. A drop on a section heading
+        // keeps the zone grouped and changes the pin instead.
+        if ((!heading || !session) && sectioned(over)) toggleChoice('manualZones', over);
+        if (!session) { onFrameCard?.(from, id, frame); return; }
         if (heading && conversations && (heading.dataset.section === 'Priority') !== conversations.pins.includes(id)) toggleChoice('pins', id);
         onPlaceCard?.(over, id, slot.col, slot.before, heading ? undefined : frame);
       },
@@ -601,7 +605,7 @@ export function Canvas({ conversations, groups, sessions, layout, selectedId, no
         <ZoneMenu
           key={menuZone.id}
           zone={menuZone}
-          mode={conversations ? { sectioned: sectioned(menuZone.id), toggle: () => toggleChoice('groupedZones', menuZone.id) } : undefined}
+          mode={conversations ? { sectioned: sectioned(menuZone.id), toggle: () => toggleChoice('manualZones', menuZone.id) } : undefined}
           onSave={(values) => onLayoutOp({ type: 'editZone', id: menuZone.id, ...values })}
           at={menu}
           onClose={closeMenu}

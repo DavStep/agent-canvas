@@ -5,6 +5,10 @@ import type { Conversations } from './conversations.ts';
 export interface SectionChat { id: string; session?: SessionView; priority?: boolean }
 export interface ConversationSection { name: 'Priority' | 'Recent conversations'; ids: string[] }
 
+export function priorityChat({priority, session}: SectionChat): boolean {
+  return !!priority || !!session && needsOwner(session) && !isAnswered(session);
+}
+
 /** Each local dependency family stays together. Its first ready sources precede their consumers.
  * A priority or pin promotes the family once. Unlinked chats simply follow message order. */
 export function conversationSections(chats: SectionChat[], edges: readonly { from: string; to: string }[], prefs: Conversations, orchestrator?: string | null): ConversationSection[] {
@@ -20,10 +24,11 @@ export function conversationSections(chats: SectionChat[], edges: readonly { fro
     add(neighbors, from, to); add(neighbors, to, from); add(parents, to, from);
   }
   const pins = new Set(prefs.pins);
-  const facts = chats.map(({ id, session, priority }) => {
+  const facts = chats.map(chat => {
+    const { id, session } = chat;
     const ownerId = session?.id ?? id;
     const message = prefs.messages[ownerId] ?? session?.lastPromptAt ?? 0;
-    const rank = priority || (session && needsOwner(session) && !isAnswered(session)) ? 0 : pins.has(ownerId) ? 1 : 2;
+    const rank = priorityChat(chat) ? 0 : pins.has(ownerId) ? 1 : 2;
     return { id, rank, message, activity: session?.stateSince ?? 0 };
   });
   facts.sort((a, b) => a.rank - b.rank || b.message - a.message || b.activity - a.activity || a.id.localeCompare(b.id));
