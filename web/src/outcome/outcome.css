@@ -1,0 +1,32 @@
+/* What a finished turn amounts to (OutcomeBadge.tsx): a dot in the state's colour and its words.
+   Green: changed and checked. Amber: changed, not checked. Cyan: only planned. Neutral: only an
+   answer. Red: blocked. The words say it all without the colour. */
+.outcome-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--outcome-ink); }
+:is(.t-outcome, .card-outcome) { --outcome-ink: var(--muted); }
+:is(.t-outcome, .card-outcome).is-verified { --outcome-ink: var(--live); }
+:is(.t-outcome, .card-outcome).is-unverified { --outcome-ink: var(--orb-warning); }
+:is(.t-outcome, .card-outcome).is-planned { --outcome-ink: var(--status-handoff); }
+:is(.t-outcome, .card-outcome).is-answer { --outcome-ink: var(--chart-quiet); }
+:is(.t-outcome, .card-outcome).is-blocked { --outcome-ink: var(--interrupt-ink); }
+
+/* At the top of an answer. */
+.t-outcome { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: fit-content; max-width: 100%; margin: 0 0 8px;
+  padding: 3px 10px 3px 8px; border-radius: 8px; background: color-mix(in oklch, var(--foreground) 6%, transparent);
+  font-size: 12px; line-height: 16px; color: var(--muted); }
+.t-outcome-kind { font-weight: 600; color: var(--foreground); }
+.t-outcome-where::before, .t-outcome-note::before { content: '·'; margin-right: 8px; color: var(--muted); }
+.t-outcome-where.is-branch { font-family: var(--font-mono); font-size: 11px; }
+.t-outcome-note { color: color-mix(in oklch, var(--orb-warning) 70%, var(--foreground)); }
+
+/* On a card's state line, after its state, which keeps its words whole: the outcome gives way,
+   its place first, then its own words, and its full text is in its title. */
+.state:has(.card-outcome) .request-state { flex: none; white-space: nowrap; }
+.card-outcome { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap;
+  color: var(--ink-soft); font-weight: 500; }
+.card-outcome-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.card-outcome-where { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-weight: 400; }
+
+@media (forced-colors: active) {
+  .outcome-dot { background: CanvasText; }
+  .t-outcome { border: 1px solid CanvasText; }
+}

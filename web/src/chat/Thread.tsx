@@ -29,6 +29,7 @@ import { asksOwner } from '../../../shared/attention.ts';
 import { handoffsOf, type Handoff } from '../../../shared/delegation.ts';
 import { HandoffChips } from './HandoffChips.tsx';
 import { foldedTurns, processOpen, setProcessOpen, type FoldedTurn } from './cleanTurns.ts';
+import { turnOutcomes } from './outcomes.ts';
 import { Chevron } from './items/ToolRow.tsx';
 import { useSettings } from '../settings.ts';
 
@@ -396,6 +397,8 @@ export function Thread(p: ThreadProps) {
   const turns = clean ? foldedTurns(p.items, p.resting) : [];
   const isOpen = (key: string) => processOpen(p.sessionId, key) || (moving?.key === key && moving.closing);
   const blocks = threadBlocks(p.items, p.now, clean ? { turns, isOpen } : undefined);
+  // Each finished turn's outcome, drawn above its final answer whether or not its process folds.
+  const outcomes = turnOutcomes(p.items, p.resting);
   const toggleProcess = (turn: FoldedTurn, open: boolean) => {
     if (!open) follow.current = false;
     const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -488,7 +491,7 @@ export function Thread(p: ThreadProps) {
       case 'item':
         switch (b.item.kind) {
           case 'user': return <UserItem key={b.key} item={b.item} />;
-          case 'assistant': return <AssistantItem key={b.key} item={b.item} />;
+          case 'assistant': return <AssistantItem key={b.key} item={b.item} outcome={outcomes.get(b.item.id)} />;
           case 'reasoning': return <ReasoningItem key={b.key} item={b.item} />;
           case 'notice': return <NoticeItem key={b.key} item={b.item} />;
           case 'question': return <QuestionCard key={b.key} item={b.item} onAnswer={answersFor(b.item.id).question} />;

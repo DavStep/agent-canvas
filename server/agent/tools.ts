@@ -31,6 +31,7 @@ import { scheduleTools, type SchedulesApi } from '../schedule/tools.ts';
 import { runWorkflow, workflowArg, workflowTools } from '../workflows/tools.ts';
 import type { WorkflowsApi } from '../workflows/service.ts';
 import { outsideAgentCanvas } from '../../shared/projectRoot.ts';
+import { outcomeText } from '../../shared/outcome.ts';
 
 /** Project work the canvas agent hands to an orchestrator, with any requested worker settings. */
 export interface TaskRequest {
@@ -241,7 +242,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
         state: stateLabel(s), for: ago(s.stateSince, api.now()), started: `${ago(s.startedAt, api.now())} ago`, activity: s.activity,
         ...interruptionFacts(s),
         branch: s.branch, model: s.model, modelLabel: s.model ? modelLabel(s.provider, s.model, s.effort) : null, effort: s.effort ?? null, owner: s.owner, ownerNote: s.ownerNote,
-        lastPrompt: s.lastPrompt, lastAnswer: s.lastAnswer, recentSteps: s.recentSteps ?? [], subagents: s.subagents,
+        lastPrompt: s.lastPrompt, lastAnswer: s.lastAnswer, outcome: s.outcome ? outcomeText(s.outcome) : null, recentSteps: s.recentSteps ?? [], subagents: s.subagents,
         ...runFacts(snap, s.id),
       }));
     },

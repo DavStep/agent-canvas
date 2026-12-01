@@ -26,6 +26,7 @@ import type { AcpRecord, AcpRecords } from './records.ts';
 import { locate, readText, writeText } from './scope.ts';
 import { promptBlocks } from './prompt.ts';
 import { Terminals } from './terminals.ts';
+import { answerBody } from '../../../shared/outcome.ts';
 
 /** Images saved for an agent that takes none, when main gives no attachments folder. */
 async function keepInTemp(images: ImageRef[]): Promise<{ name: string; path: string }[]> {
@@ -624,7 +625,7 @@ export class AcpEngine implements ChatEngine {
     const answer = run.state.items.findLast(i => i.kind === 'assistant');
     void this.opts.records.patch(run.record.id, {
       updatedAt: this.now(), title: run.state.title || run.record.title,
-      ...(answer?.kind === 'assistant' ? { lastAnswer: structuredClone(answer.text.slice(0, TEXT_MAX)) } : {}),
+      ...(answer?.kind === 'assistant' ? { lastAnswer: structuredClone(answerBody(answer.text).slice(0, TEXT_MAX)) } : {}),
     });
     this.changed(run);
     const next = cutOff ? undefined : run.queue.shift();

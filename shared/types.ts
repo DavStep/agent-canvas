@@ -77,6 +77,9 @@ export interface SessionView {
   look?: LookItem[];
   /** The sessions the last turn handed its work to (shared/delegation.ts): a delegated turn, done. */
   handoffs?: Handoff[];
+  /** What the last finished turn amounts to (shared/outcome.ts): changed, planned, answered or
+      blocked, and where its work went. Absent while unknown. */
+  outcome?: import('./outcome.ts').Outcome;
   subagents: SubagentView[];
   owner: Owner;            // 'elsewhere' for live sessions not run here; 'nobody' for recent idle ones
   ownerNote: string | null;   // e.g. "Released in about a minute" while a session let go here is still held

@@ -11,6 +11,7 @@ import type { CardWait } from '../links/links.ts';
 import { WaitChip } from '../links/WaitChip.tsx';
 import { modelLabel } from '../../../shared/modelLabel.ts';
 import { CardExtraRows, CardExtras } from './CardExtras.tsx';
+import { OutcomeChip } from '../outcome/OutcomeBadge.tsx';
 
 const MAX_SUBS = 4;
 
@@ -72,7 +73,11 @@ export function StateLine({ session, now = Date.now(), conversation = false }: {
     const stateLabel = isDone(session) ? doneLabel(session) : requestLabels[session.need ?? 'reply'];
     const tone = isDone(session) ? finishedTone(session) : '';
     const icon = tone === 'is-answered' ? 'message' : attentionOf(session) === 'look' ? 'look' : requestIcons[session.need ?? 'reply'];
-    return <div className="state"><span className={`request-state ${tone}`.trimEnd()}><CardIcon name={icon} />{conversation && stateLabel === 'Done' ? 'New reply' : stateLabel}</span></div>;
+    // A finished turn also says what it amounts to, so "To look at" or "Done" never reads as work
+    // done when the turn only planned or answered (shared/outcome.ts).
+    const outcome = session.need === 'reply' ? session.outcome : undefined;
+    return <div className="state"><span className={`request-state ${tone}`.trimEnd()}><CardIcon name={icon} />{conversation && stateLabel === 'Done' ? 'New reply' : stateLabel}</span>
+      {outcome && <OutcomeChip outcome={outcome} />}</div>;
   }
   return <div className="state"><QuietChips session={session} /></div>;
 }

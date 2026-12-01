@@ -158,6 +158,32 @@ describe('CodexReader', () => {
     ]);
   });
 
+  it('reads what the last finished turn amounts to from its final answer and every step of it', async () => {
+    const item = (threadId: string, ordinal: number, type: string, json: unknown): Item => ({ threadId, ordinal, type, json });
+    const done = (threadId: string) => ({ threadId, status: 'completed', startedAt: (NOW - 5 * MIN) / 1000 });
+    const home = make([{ id: 'fix', updatedAt: NOW - 3 * MIN }, { id: 'plan', updatedAt: NOW - 3 * MIN }, { id: 'said', updatedAt: NOW - 3 * MIN }],
+      [done('fix'), done('plan'), done('said')], [
+        // An earlier turn's answer is not this turn's.
+        item('fix', 1, 'agentMessage', { phase: 'final_answer', text: 'Outcome: Planned only\nThe plan.' }),
+        item('fix', 2, 'userMessage', { content: [] }),
+        item('fix', 3, 'fileChange', { status: 'completed', changes: [{ path: 'src/zones.ts' }] }),
+        item('fix', 4, 'commandExecution', { status: 'completed', command: "/bin/zsh -lc 'npm test'", exitCode: 0 }),
+        item('fix', 5, 'commandExecution', { status: 'completed', command: "/bin/zsh -lc 'git push origin feat/zones'", exitCode: 0 }),
+        item('fix', 6, 'agentMessage', { phase: 'final_answer', text: 'Fixed the zones.' }),
+        item('plan', 1, 'userMessage', { content: [] }),
+        item('plan', 2, 'commandExecution', { status: 'completed', command: 'rg zones', exitCode: 0 }),
+        item('plan', 3, 'agentMessage', { phase: 'final_answer', text: 'Proposal: key zones by git root. Want me to build it?' }),
+        item('said', 1, 'userMessage', { content: [] }),
+        item('said', 2, 'fileChange', { status: 'completed', changes: [{ path: 'a.ts' }] }),
+        item('said', 3, 'commandExecution', { status: 'failed', command: 'npm test', exitCode: 1 }),
+        item('said', 4, 'agentMessage', { phase: 'final_answer', text: 'Outcome: Changed · verified · merged to main\nDone.' }),
+      ]);
+    const outcome = Object.fromEntries((await new CodexReader(home).read(NOW)).map((v) => [v.hostId, v.outcome]));
+    expect(outcome.fix).toEqual({ kind: 'verified', where: { at: 'branch', branch: 'feat/zones' }, declared: false });
+    expect(outcome.plan).toEqual({ kind: 'planned', declared: false });
+    expect(outcome.said).toMatchObject({ kind: 'unverified', where: { at: 'main' }, declared: true });
+  });
+
   it('keeps a running session outside the forty recent cards when its rollout is still fresh', async () => {
     const rows = Array.from({ length: 45 }, (_, n) => ({ id: `t${n}`, updatedAt: NOW - n * 1000 }));
     const home = make(rows, [{ threadId: 't44', status: 'inProgress', startedAt: NOW / 1000 - 60 }], [

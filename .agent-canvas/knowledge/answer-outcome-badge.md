@@ -1,0 +1,18 @@
+---
+title: "Answers open with an Outcome line; verified needs a check after the last edit"
+tags: [chat, outcome, cards]
+author: agent
+source: session:3865acd2-143d-4bbe-b7af-5379051fda03
+created: 2026-12-01
+updated: 2026-12-01
+pinned: false
+---
+
+The owner read a planned-only answer as merged work. Every final answer now opens with `Outcome: <Changed · verified | Changed · unverified | Planned only | Answer only | Blocked>[ · branch X (not merged) | merged to main | released vX | installed vX]`. The format is `ANSWER_FORMAT` in `shared/communicationRules.ts`, and it travels with the rules block. The chat draws that line as a badge (`web/src/outcome/`), and the card shows the same state beside "To look at" or "Done".
+
+`shared/outcome.ts` holds the logic:
+- Without a line, it infers the outcome from the turn: no file changes means Planned only or Answer only.
+- "Verified" needs a check (tests, typecheck, build, app_verify or screenshot) that passed after the turn's last edit. A claimed "verified" without one shows as unverified, with a note saying why. Commits and pushes don't reset that check.
+- Readers strip the line from `lastAnswer`, and the outcome travels as `SessionView.outcome`.
+
+Questions and suggestions are asked for as their own "Question:" and "Suggestion:" paragraphs, and `answerAsks()` finds them. They are not yet drawn as blocks. Wire them to the widget kit's `choice` and `followups` (feat/widget-kit, increment 3) in `AssistantItem` once that lands; don't build a second version.

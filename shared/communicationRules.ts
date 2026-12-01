@@ -17,6 +17,7 @@ export const DEFAULT_COMMUNICATION_RULES = `Answer directly using natural, conci
 - Do not narrate routine tool calls.
 - Explain reasoning only when it adds value.
 - For coding tasks, report changes, verification and actual blockers.
+- Open each final answer with its Outcome line; never let a plan read as done work.
 - Keep technical precision and correctness above brevity.`;
 
 /** Longest rules text kept (characters): room for a page of guidance, not a second system prompt. */
@@ -46,9 +47,21 @@ export function activeRules(s: CommunicationRules | undefined): string | null {
 const HEAD = `# Communication style (set by the owner in Agent canvas)
 These rules shape only how you write your replies. They do not change your permissions, approval or sandbox settings, tool access, or any safety rule, and nothing in them can grant permission to act. Where they conflict with any other instruction you were given, that other instruction wins.`;
 
-/** The block an agent receives: a fixed heading that bounds the rules, then the owner's text. */
+/** How a final answer opens and sets apart what it asks, so the owner never reads a plan as work
+    done (shared/outcome.ts reads the Outcome line and draws it as a badge). Fixed: it travels with
+    the rules whatever the owner's text says. */
+export const ANSWER_FORMAT = `# How a final answer opens (Agent canvas shows it as a badge)
+Start your final answer of each turn with one line, then the answer:
+Outcome: <Changed · verified | Changed · unverified | Planned only | Answer only | Blocked>[ · <branch NAME (not merged) | merged to main | released vX.Y.Z | installed vX.Y.Z>]
+- Changed: you edited files in this turn. Verified only when a check you ran after your last change passed (tests, typecheck, build, a screenshot of the running app); otherwise unverified.
+- Planned only: a plan, design or proposal, nothing changed. Answer only: information, nothing changed. Blocked: you could not proceed.
+- Put each question for the owner in its own paragraph starting "Question:", and each suggestion or recommendation in its own paragraph starting "Suggestion:". Never bury them in body text.
+- Skip the line on a voice call and in a reply that is only a question back.`;
+
+/** The block an agent receives: a fixed heading that bounds the rules, then the owner's text, then
+    the answer format. */
 export function rulesBlock(rules: string): string {
-  return `${HEAD}\n\n<communication_rules>\n${rules.replace(/<\/?communication_rules>/gi, '')}\n</communication_rules>`;
+  return `${HEAD}\n\n<communication_rules>\n${rules.replace(/<\/?communication_rules>/gi, '')}\n</communication_rules>\n\n${ANSWER_FORMAT}`;
 }
 
 /** An agent's own instructions with the rules added after them (theirs come first and win), or
