@@ -1,0 +1,102 @@
+// The widget kit's motion hooks (docs/widget-kit.md, "Motion"): when a widget may play its
+// arrival, numbers that count to their value, rows that slide to a new place. CSS does the rest
+// (motion.css, "Widgets"); everything here gives way to Reduce Motion.
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { subscribe } from './ticker.ts';
+
+/** A widget plays its arrival only this soon after it was made (older ones are history). */
+export const ARRIVAL_MS = 10_000;
+/** At most this many widgets play their arrival at once; the rest appear complete. */
+export const MAX_ANIMATING = 8;
+const ARRIVAL_PLAY_MS = 1200;
+export const COUNT_MS = 600;
+export const FLIP_MS = 250;
+export const EASE_STANDARD = 'cubic-bezier(.2, 0, 0, 1)';
+
+export function reducedMotion(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+const played = new Set<string>();
+let animating = 0;
+
+/** Forget which widgets played (the gallery's Replay, tests). */
+export function forgetArrivals(id?: string): void {
+  if (id) played.delete(id); else { played.clear(); animating = 0; }
+}
+
+/** Whether this widget plays its arrival now: new (made in the last ARRIVAL_MS), not played on
+    this page before, motion allowed, and fewer than MAX_ANIMATING playing. Decided once a mount. */
+export function useArrival(id: string, at: number, now: number = Date.now()): boolean {
+  const [plays] = useState(() => {
+    if (reducedMotion() || now - at > ARRIVAL_MS || played.has(id) || animating >= MAX_ANIMATING) {
+      played.add(id);
+      return false;
+    }
+    played.add(id);
+    animating++;
+    setTimeout(() => { animating = Math.max(0, animating - 1); }, ARRIVAL_PLAY_MS);
+    return true;
+  });
+  return plays;
+}
+
+const easeOut = (p: number) => 1 - (1 - p) ** 3;
+
+/** A number written straight into its element as it counts (no React render per frame). `text` is
+    what to render first; `ref` goes on the element. On arrival (animate) it counts from `from`
+    (0); later changes count from the value shown. */
+export function useTween<E extends HTMLElement = HTMLElement>(value: number, format: (n: number) => string,
+  opts: { animate: boolean; from?: number; duration?: number }): { ref: RefObject<E | null>; text: string } {
+  const ref = useRef<E | null>(null);
+  const start0 = opts.animate && !reducedMotion() ? (opts.from ?? 0) : value;
+  const shown = useRef<number>(start0);
+  const [text] = useState(() => format(start0));
+  const fmt = useRef(format);
+  fmt.current = format;
+  const duration = opts.duration ?? COUNT_MS;
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const from = shown.current;
+    if (reducedMotion() || from === value) {
+      shown.current = value;
+      el.textContent = fmt.current(value);
+      return;
+    }
+    let t0: number | null = null;
+    return subscribe((now) => {
+      if (t0 === null) t0 = now === Infinity ? 0 : now;
+      const p = now === Infinity ? 1 : Math.min(1, (now - t0) / duration);
+      const v = p >= 1 ? value : from + (value - from) * easeOut(p);
+      shown.current = v;
+      el.textContent = fmt.current(v);
+      return p < 1;
+    });
+  }, [value, duration]);
+
+  return { ref, text };
+}
+
+/** Rows that change place slide there (FLIP): children with `data-key` inside `container`. */
+export function useFlip(container: RefObject<HTMLElement | null>, keys: readonly string[]): void {
+  const last = useRef(new Map<string, DOMRect>());
+  const sig = keys.join('\u0000');
+  useLayoutEffect(() => {
+    const box = container.current;
+    if (!box) return;
+    const now = new Map<string, DOMRect>();
+    for (const el of box.querySelectorAll<HTMLElement>(':scope > [data-key]')) {
+      const rect = el.getBoundingClientRect();
+      now.set(el.dataset.key!, rect);
+      const was = last.current.get(el.dataset.key!);
+      if (!was || reducedMotion() || typeof el.animate !== 'function') continue;
+      const dx = was.left - rect.left;
+      const dy = was.top - rect.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+      el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: FLIP_MS, easing: EASE_STANDARD });
+    }
+    last.current = now;
+  }, [container, sig]);
+}
