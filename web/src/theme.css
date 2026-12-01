@@ -20,7 +20,8 @@
   --radius-card: 14px; --radius-control: 8px;
   --font-mono: 'Geist Mono', 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
   --card-shadow: inset 0 1px 0 oklch(1 0 0 / 4%), 0 18px 40px -24px oklch(0 0 0 / 70%);
-  --lift-shadow: inset 0 1px 0 oklch(1 0 0 / 6%), 0 28px 60px -28px oklch(0 0 0 / 85%);
+  --lift-shadow-outer: 0 28px 60px -28px oklch(0 0 0 / 85%);
+  --lift-shadow: inset 0 1px 0 oklch(1 0 0 / 6%), var(--lift-shadow-outer);
   --ring: var(--highlight);
   --orb-ink: var(--foreground); --orb-accent: var(--highlight); --orb-warning: oklch(0.80 0.16 75);
   /* Under the bare globe button's pixels, so it holds on the dotted canvas. */

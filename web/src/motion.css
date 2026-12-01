@@ -53,7 +53,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 
 /* The zone lamp sits behind its frosted pane. A card paints its smoke over a diffuse
    status light in the same background stack, without another backdrop filter per session. */
-@media (forced-colors: none) {
+@media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
   [data-glass-zones] .zone::before {
     z-index: -2; opacity: .45;
     background: radial-gradient(ellipse 72% 60% at 16% 0%,
@@ -80,7 +80,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   [data-glass-zones] .card:not(.is-selected, :hover) { border-color: transparent; border-image: var(--pane-stroke); }
   [data-glass-zones] .card:hover:not(.is-selected) { border-color: var(--control-border); }
   [data-glass-zones] .card.is-idle { --glass-card-smoke: rgb(42 42 42 / 67%); }
-  [data-glass-zones] .card.project-chat-card {
+  [data-glass-zones] .card.linked-summary {
     --glass-card-smoke: color-mix(in srgb, var(--surface) 82%, transparent);
     --card-light: color-mix(in srgb, var(--orb-ink) 16%, transparent);
   }
@@ -90,17 +90,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   [data-glass-zones] .card.is-look { --card-light: color-mix(in srgb, var(--look-ink) 11%, transparent); }
 }
 
-/* A solid card face keeps the board grid out of the activity log. */
-.zone .card.project-chat-card.orchestrator-card {
-  --pane-stroke: none;
-  background: color-mix(in srgb, var(--idle-fill), var(--surface));
-  border-image: none;
-  box-shadow: inset 0 2px 4px -2px rgb(0 0 0 / 22%);
-}
-.zone .orchestrator-card::before, .zone .orchestrator-card::after { content: none; }
-.zone .card.orchestrator-card:is(:hover, .is-selected) {
-  background: color-mix(in srgb, var(--panel), var(--idle-fill));
-}
 .orchestrator-card:has(.orchestrator-open:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
 .orchestrator-open:focus-visible { outline: none; }
 
