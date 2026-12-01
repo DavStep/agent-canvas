@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.5] - 2026-12-01
+
+### Changed
+
+- Project orchestrators now name the chats they handed work to by title, with what each owns and how it ended, instead of listing chat ids. The chips under a delegated turn open each chat.
+- Older idle chats collapse per zone, and dependency lines to a collapsed chat point at the fold.
+
+### Fixed
+
+- A session id in a chat reply now shows as that session's title in a chip that opens its chat. Collapsible `<details>` sections in replies fold as they should instead of showing their tags.
+
 ## [0.1.4] - 2026-12-01
 
 ### Added
