@@ -47,8 +47,7 @@ reader is unreachable (`.app.is-stale`).
 | `--stagger` 34 ms | | delay per card; zones use 55 ms; both are capped (10 cards, 8 zones) |
 | `--stagger-row` 16 ms | | delay per row in a list (the explorer's tree, the Git changes, the activity log), capped at 10 rows, so the last row starts within 160 ms |
 | `--t-dot` 45 ms, `--t-step` 120 ms | | micrographics: the gap between a dot-matrix plate's dots switching on, and one step of the working ring's lit dot (8 steps a turn) |
-| `--t-call` 2.4 s | | a plate waiting on the owner (needs you, approval, question): one dim step every `--t-call` |
-| `--mx-size` 18 px | | every dot-matrix plate, wherever it is (a size, not a duration; theme.css) |
+| `--t-call` 2.4 s | | the needs-you plate: one dim step every `--t-call` |
 | `--t-wait` 160 ms | | how long a read may take before the page says it is loading; see "Lists and loading" |
 | `--t-stage-light` 4 s, `--t-call-breathe` 2.8 s | | how long a voice call's light stays on what it points at before it fades out (`STAGE_LIGHT_MS`), and its status dot breathing while it listens |
 | `--t-globe-turn` 20 s, `--t-globe-working` 8 s | | one turn of the agent's idle globe at rest, and while the agent works (read by `agent/idleGlobe.ts`) |
@@ -77,17 +76,16 @@ Reuse these keyframes before writing a new one.
 | `ripple`, `ask-ring` | look here, once | a card turning needs-you or done, an approval arriving |
 | `halo` | still waiting on you | needs-you cards, for as long as they wait |
 | `pointer-ring` | the agent acted here | the mark on the Agent browser's live picture where the agent just clicked or typed: one ring spreading from the dot, once per action (web/src/browser). Not drawn while a recording runs (the recorded picture carries the driver's own marks). The status dot beside "is driving this browser" uses `breathe`. With reduce motion: a still dot and a still mark |
-| `breathe` | still going | Stop while a turn runs; a running tool call's dot (the row itself stays still: no bar, no glow); the Git button whose action is running; the shapes standing in for a list that is still being read |
+| `breathe` | still going | Stop while a turn runs; the core of a plan step's glyph while its chat works (docs/plans.md; a step whose status changes pops its new glyph once with `pop`, never on arrival); a running tool call's dot (the row itself stays still: no bar, no glow); the Git button whose action is running; the shapes standing in for a list that is still being read |
 | `link-flow` | the session this waits for is still working | a link line's dash, flowing toward the card that waits (docs/links.md); still once done, under reduced motion, and when the reader is stale |
 | `wk-draw`, `wk-sweep` | this line or share was just drawn | a new widget's line chart (the path drawing from its start, then its last dot popping in with `wk-dot-in`) and donut (its parts sweeping round in order). Only a widget made in the last 10 s, or one the stage shows for the first time on this page, once (`useArrival`); reopened history is drawn complete. Reduced motion: drawn complete |
 | `wk-grow-y`, `wk-grow-x` | this amount just arrived | a new widget's columns (from the baseline, staggered by 24 ms) and bars and progress (from the left). Later changes move the marks in JS from where they are, never from zero |
 | `wk-flash` | this figure just changed | a counting figure in a widget that changed after it arrived: it lights in the info hue once while it counts (`useTween`, `[data-changed]`). Not on arrival. With reduced motion the figure jumps to its new value and only the colour fades back (`wk-tint`) |
 | `nudge` | that did not work | error lines |
 | `mx-on` | this state just appeared | a dot-matrix plate's lit dots switching on in drawing order, `--t-dot` apart (a new group in the Sessions list); More's three dots in order on hover. A switch (`steps`), never a fade |
-| `mx-call` | still waiting on you | needs you: the "!" dims one step in a sweep down its stem; approval and question: only the shield's seal or the question's point dims. Once every `--t-call`, stepped; held while stale and while the Sessions drawer is closed |
-| `mx-wink` | said, once | answered: the bubble blinks once as it settles; to look at: its centre winks twice; interrupted: one quick flicker. Then still |
-| `mx-fill` | finished | done: every dot of the plate lights for two steps, corner to corner, then the tick switches on and the plate holds |
-| `mx-walk` | still working | the working plate: its ring half lit, one bright dot stepping round it clockwise with a one-step trail, a step every `--t-step`. Held when the reader is stale and while the Sessions drawer is closed |
+| `mx-call` | still waiting on you | needs you: the amber plate dims one step in a sweep. Once every `--t-call`, stepped; held while stale and while the Sessions drawer is closed |
+| `mx-wink` | said, once | answered: the plate blinks once as it settles; to look at: its centre winks twice; interrupted: one quick flicker. Then still |
+| `mx-walk` | still working | the working plate: its ring dim, one bright dot circling it clockwise with a two-dot trail, a step every `--t-step` (a turn in 8 steps). With reduced motion the ring is lit and still. Held when the reader is stale and while the Sessions drawer is closed |
 | `roll-up`, `roll-down` | this count went up / down | a count in the Sessions list (each group's, and "N working") rolling to its new figure inside its own clipped line (`Roll.tsx`). The first value stands still |
 | `rewind` | hover on the Activity log | its clock winds back a little and returns; New's plus turns a quarter (a transition, not a keyframe) |
 | `stage-light` | the voice call is talking about this | the light a voice call puts on a card, zone, note or preview it points at: a hairline `--stage-edge` and a soft `--stage-glow` that swells as it lands, holds, and fades out over `--t-stage-light`, when the light goes out (also when the owner clicks it, and when the call ends; never a thick outline or a side stripe). No arrow or pointer mark: the view gliding there and the glow are the whole cue (voice/StageOverlay.tsx) |
@@ -107,26 +105,29 @@ Small marks carry state the way an instrument's dot-matrix display does. The ado
 (from a study of a data-sheet micrographics style; the study itself is in the session's artifacts,
 not the repo):
 
-- **The dot is the atom.** A state mark is a shape on a 5 × 5 plate of dots (`web/src/micro/MatrixGlyph.tsx`):
-  working a ring, needs you "!", approval a shield with its seal, question "?", answered a speech
-  bubble, done a tick, to look at a diamond round a dot, interrupted "×", idle one dot (a waiting row
-  in the Sessions list shows its own plate before its word: `micro/status.ts`). One size everywhere,
-  `--mx-size` (18 px: 3 px dots on a 3.6 px pitch, readable beside 11-12 px text); the chat's single
-  status dot (`.dot`) is 7 px everywhere too. Every dot of the grid is
-  drawn, the unlit ones faintly in a neutral, so the plate reads as one object whatever is lit and
-  the shape alone says the state, with colour and motion off. New marks of this kind (a fingerprint,
-  a week of activity) use the same grid and pitch rather than a new style of dot.
+- **The dot is the atom.** A state mark is a 3 × 3 plate of large dots (`web/src/micro/MatrixGlyph.tsx`),
+  large enough to read at list size (the owner chose it over a finer 5 × 5 plate, which blurred at
+  15 px): working the outer ring, needs you the whole plate in amber, done the whole plate in green,
+  answered the whole plate in the answered ink, to look at the whole plate in purple, interrupted
+  "×", idle one dot. Every dot of the grid is drawn, the unlit ones faintly in a neutral, so the
+  plate reads as one object whatever is lit. The full plates share a shape and differ by colour and
+  by motion; the group's heading and the row's word say which. A row in the Sessions list under
+  Needs you, Done or Interrupted shows its own plate before its word (`micro/status.ts`). Every
+  state plate is 15 px, in the list, its rows and the top bar's count alike (the count's was
+  13 px). A provider's character (`ProviderGlyph`) needs more cells and uses a 5 × 5 plate of finer
+  dots in the same 15 px box. The chat's single status dot (`.dot`) is 7 px everywhere, a tool
+  row's included (it was 6 px).
 - **One live colour.** The plate's lit dots take the state's colour at full strength (amber, green,
   red); unlit dots and everything around stay neutral. Never two hues in one mark.
 - **Switch, don't fade.** A dot turns on or off in one step (`steps(1, end)`), and dots that light
   together follow one another in drawing order. Continuous easing stays for things that travel
   (panels, the view, counts rolling).
 - **Motion says once, loops only for "still going" and "waiting on you".** Every plate plays its own
-  short motion when it appears (see `mx-wink`, `mx-fill`, `mx-call` above) and the calm ones (done,
+  short motion when it appears (see `mx-wink`, `mx-call` above) and the calm ones (done,
   answered, to look at, interrupted, idle) then hold a still frame, so nothing they show costs a frame
   at rest. Hover marks play one short motion that says what the control does and stop. Two loops
   remain, both stepped (the page is touched at each step, not every frame): the working ring while a
-  session works, and the slow `--t-call` pulse of the three waiting plates. With reduced motion every
+  session works, and the slow `--t-call` pulse of the needs-you plate. With reduced motion every
   plate is its still frame.
 - **Facts in small mono.** Figures and compact facts are Geist Mono with tabular numerals, so a
   count can roll without the line moving.

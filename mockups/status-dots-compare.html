@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sessions list: plain dots vs dot-matrix glyphs</title>
+<style>
+  /* Nightdesk tokens and the Sessions list's own rules (theme.css, chat/chat.css, micro/micro.css), copied for a standalone comparison. */
+  :root {
+    --background: #161616; --panel: #1f1f1f; --border: #2e2e2e; --foreground: #f1f1f1; --muted: #acacac; --chart-quiet: #777;
+    --live: oklch(0.77 0.16 162); --orb-warning: oklch(0.80 0.16 75); --interrupt-ink: oklch(0.72 0.15 25); --highlight: oklch(0.78 0.13 305);
+    --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --font-mono: 'Geist Mono', 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, monospace;
+    --ease-snap: cubic-bezier(.16, 1, .3, 1); --t-slow: 280ms; --t-dot: 45ms; --t-step: 120ms;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 40px; background: var(--background); color: var(--foreground); font: 400 13px/18px var(--font-sans); font-variant-numeric: tabular-nums; }
+  h1 { margin: 0 0 4px; font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+  .lede { margin: 0 0 24px; color: var(--muted); }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; max-width: 1100px; }
+  .col > .label { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; font: 500 11px/14px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .col > .label b { font: 600 15px/18px var(--font-sans); letter-spacing: -.01em; text-transform: none; color: var(--foreground); }
+  .pane { width: 300px; padding: 14px 12px 12px; border-radius: 16px; background: #1b1b1b; border: 1px solid var(--border); }
+  .zoom { zoom: 2; width: 150px; padding: 6px; border-radius: 10px; background: #1b1b1b; border: 1px solid var(--border); margin-top: 16px; }
+  .summary h2 { margin: 0 0 6px; font-size: 19px; font-weight: 600; letter-spacing: -.025em; }
+  .counts { display: flex; align-items: center; gap: 8px; height: 16px; font-size: 12px; line-height: 16px; color: var(--muted); white-space: nowrap; margin-bottom: 14px; }
+  .counts .sep { color: var(--chart-quiet); }
+  .rail-group + .rail-group { margin-top: 12px; }
+  .rail-group h3 { display: flex; align-items: center; gap: 8px; height: 28px; margin: 0; padding: 0 8px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--muted); }
+  .rail-group h3 .n { margin-left: auto; font: 400 11px/16px var(--font-mono); color: var(--muted); }
+  .row { display: grid; grid-template-columns: 23px minmax(0, 1fr); gap: 8px; align-items: center; padding: 6px 8px; border-radius: 10px; }
+  .row .cr { width: 20px; height: 20px; border-radius: 6px; background: #2d2d2d; }
+  .row .t { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; font-weight: 500; }
+  .row .d { display: flex; gap: 8px; font: 400 11px/16px var(--font-mono); color: var(--muted); white-space: nowrap; }
+  .row .d .age { margin-left: auto; }
+
+  /* A: the plain dots (chat.css before eb72226). */
+  .dot { flex: none; display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
+  .dot.needs { background: var(--orb-warning); } .dot.interrupted { background: var(--interrupt-ink); } .dot.working { background: var(--live); }
+  .dot.done { box-shadow: inset 0 0 0 1.5px var(--live); } .dot.idle { box-shadow: inset 0 0 0 1.5px var(--muted); }
+
+  /* B: the dot-matrix glyphs (micro/micro.css and motion.css on main now). */
+  .mx { flex: none; display: block; overflow: visible; }
+  .mx circle { fill: var(--muted); opacity: .16; }
+  .mx .on { fill: currentColor; opacity: 1; }
+  .mx.is-working { color: var(--live); } .mx.is-needs { color: var(--orb-warning); } .mx.is-done { color: var(--live); }
+  .mx.is-interrupted { color: var(--interrupt-ink); } .mx.is-idle { color: var(--muted); }
+  .counts .mx { display: inline-block; width: 13px; height: 13px; margin-right: 5px; vertical-align: -2px; }
+  .roll { display: inline-grid; overflow: clip; vertical-align: bottom; } .roll > span { grid-area: 1 / 1; }
+  @media (prefers-reduced-motion: no-preference) {
+    .mx:not(.is-working) .on { animation: mx-on 1ms steps(1, end) backwards; animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)); }
+    .mx.is-working .on { opacity: .5; animation: mx-walk calc(var(--t-step) * 8) steps(1, end) infinite; animation-delay: calc((var(--k, 0) - 8) * var(--t-step)); }
+    .replay .mx:not(.is-working) .on { animation-name: mx-on-again; }
+    .roll > [data-dir="up"] { animation: roll-up var(--t-slow) var(--ease-snap); }
+    .roll > [data-dir="down"] { animation: roll-down var(--t-slow) var(--ease-snap); }
+  }
+  @keyframes mx-on { from { opacity: .16; } } @keyframes mx-on-again { from { opacity: .16; } }
+  @keyframes mx-walk { 0% { opacity: 1; } 12.5% { opacity: .7; } 25% { opacity: .5; } }
+  @keyframes roll-up { from { translate: 0 100%; } } @keyframes roll-down { from { translate: 0 -100%; } }
+
+  .notes { margin: 14px 0 0; padding: 0 0 0 18px; color: var(--muted); max-width: 46ch; }
+  .notes li + li { margin-top: 4px; }
+  .controls { margin: 24px 0 0; display: flex; gap: 8px; }
+  button { font: inherit; color: inherit; background: #2b2b2b; border: 0; border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+  button:hover { background: #343434; }
+  button:focus-visible { outline: 2px solid var(--highlight); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<h1>Sessions list: plain dots vs dot-matrix glyphs</h1>
+<p class="lede">Mockup, not the app. Same data on both sides; the rules are copied from the app's CSS. Below each list, the headings at 2×.</p>
+
+<div class="pair">
+  <div class="col" id="a">
+    <div class="label"><b>A · Plain dots</b> before eb72226</div>
+    <div class="pane"></div>
+    <div class="zoom"></div>
+    <ul class="notes">
+      <li>Colour carries the state: filled for live states, a ring for done and idle.</li>
+      <li>Quietest; nothing moves in the list.</li>
+      <li>Working and done differ only by fill.</li>
+    </ul>
+  </div>
+  <div class="col" id="b">
+    <div class="label"><b>B · Dot-matrix glyphs</b> main now</div>
+    <div class="pane"></div>
+    <div class="zoom"></div>
+    <ul class="notes">
+      <li>Shape carries the state (ring, !, tick, ×, one dot); colour confirms it.</li>
+      <li>Working's ring steps round; other glyphs light dot by dot when their group appears.</li>
+      <li>Counts roll when they change.</li>
+    </ul>
+  </div>
+</div>
+<div class="controls"><button type="button" id="more">One more working</button><button type="button" id="fewer">One fewer</button><button type="button" id="replay">Replay arrival</button></div>
+
+<script>
+  const CELLS = { working: [6, 7, 8, 13, 18, 17, 16, 11], needs: [2, 7, 12, 22], done: [10, 16, 12, 8, 4], interrupted: [6, 8, 12, 16, 18], idle: [12] };
+  const plate = (state, size = 15) => {
+    const lit = CELLS[state];
+    let s = `<svg class="mx is-${state}" width="${size}" height="${size}" viewBox="0 0 15 15" aria-hidden="true">`;
+    for (let i = 0; i < 25; i++) { const k = lit.indexOf(i); s += `<circle cx="${(i % 5) * 3 + 1.5}" cy="${Math.floor(i / 5) * 3 + 1.5}" r="1.1"${k < 0 ? '' : ` class="on" style="--k:${k}"`}/>`; }
+    return s + '</svg>';
+  };
+  const groups = [
+    { key: 'interrupted', label: 'Interrupted', rows: [['Nightly backup sync', 'limit resets 14:00', '2h']] },
+    { key: 'needs', label: 'Needs you', rows: [['Purchases unavailable in production', 'approve: npm test', '4m'], ['Release notes for v0.1.5', 'question', '12m']] },
+    { key: 'done', label: 'Done', rows: [['Dock icon tint', 'answered', '20m']] },
+    { key: 'working', label: 'Working', rows: [['Zone fold animation', 'Editing motion.css', '1m'], ['Explorer Git tab', 'Running tests', '3m'], ['Search ranking', 'Reading files', '6m']] },
+    { key: 'idle', label: 'Idle', rows: [['Onboarding copy', '', ''], ['Voice call latency', '', '']] },
+  ];
+  let working = 3, dir;
+  const roll = (v, d) => `<span class="roll"><span${d ? ` data-dir="${d}"` : ''}>${v}</span></span>`;
+  function paint(side) {
+    const mx = side === 'b';
+    const mark = k => mx ? plate(k) : `<i class="dot ${k}"></i>`;
+    const n = (v, d) => mx ? `<span class="n">${roll(v, d)}</span>` : `<span class="n">${v}</span>`;
+    const gs = groups.map(g => g.key === 'working' ? { ...g, count: working } : { ...g, count: g.rows.length });
+    const total = gs.reduce((a, g) => a + g.count, 0);
+    const pane = `<div class="summary"><h2>Sessions</h2><div class="counts"><span>${total} sessions</span><span class="sep">·</span><span>${mx && working ? plate('working', 13) : ''}${mx ? roll(working, dir) : working} working</span></div></div>`
+      + gs.map(g => `<section class="rail-group"><h3>${mark(g.key)}${g.label}${n(g.count, g.key === 'working' ? dir : undefined)}</h3>`
+        + g.rows.slice(0, g.key === 'working' ? Math.min(working, 3) : 9).map(r => `<div class="row"><span class="cr"></span><span><span class="t">${r[0]}</span>${r[1] || r[2] ? `<span class="d"><span>${r[1]}</span><span class="age">${r[2]}</span></span>` : ''}</span></div>`).join('')
+        + `</section>`).join('');
+    document.querySelector(`#${side} .pane`).innerHTML = pane;
+    document.querySelector(`#${side} .zoom`).innerHTML = gs.map(g => `<section class="rail-group"><h3>${mark(g.key)}${g.label}${n(g.count)}</h3></section>`).join('');
+  }
+  const both = () => { paint('a'); paint('b'); };
+  both();
+  document.getElementById('more').onclick = () => { working++; dir = 'up'; both(); };
+  document.getElementById('fewer').onclick = () => { if (working <= 1) return; working--; dir = 'down'; both(); };
+  document.getElementById('replay').onclick = () => document.getElementById('b').classList.toggle('replay');
+</script>
+</body>
+</html>

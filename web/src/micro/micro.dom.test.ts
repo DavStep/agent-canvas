@@ -16,19 +16,19 @@ beforeEach(() => { host = document.createElement('div'); document.body.append(ho
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
 describe('MatrixGlyph', () => {
-  it('draws 25 dots and lights a distinct shape for every state', () => {
-    const shapes = new Set<string>();
+  it('draws a 3 × 3 plate per state; the full plates (needs you, answered, done, to look at) share a shape and differ by colour and motion', () => {
+    const shapes = new Map<string, MatrixState[]>();
     for (const state of Object.keys(MATRIX_CELLS) as MatrixState[]) {
       act(() => root.render(createElement(MatrixGlyph, { state })));
       const svg = host.querySelector('svg')!;
       expect(svg.classList.contains(`is-${state}`)).toBe(true);
       expect(svg.getAttribute('aria-hidden')).toBe('true');
-      expect(svg.querySelectorAll('circle')).toHaveLength(25);
+      expect(svg.querySelectorAll('circle')).toHaveLength(9);
       const lit = [...svg.querySelectorAll('circle')].flatMap((c, i) => c.classList.contains('on') ? [i] : []);
       expect(lit.sort((a, b) => a - b)).toEqual([...MATRIX_CELLS[state]].sort((a, b) => a - b));
-      shapes.add(lit.join());
+      shapes.set(lit.join(), [...(shapes.get(lit.join()) ?? []), state]);
     }
-    expect(shapes.size).toBe(Object.keys(MATRIX_CELLS).length);
+    expect([...shapes.values()].filter(s => s.length > 1)).toEqual([['needs', 'answered', 'done', 'look']]);
   });
 
   it('draws each provider as a distinct static character on the same plate', () => {
@@ -54,14 +54,15 @@ describe('MatrixGlyph', () => {
   });
 
   it('has a plate for every status the chat shows, each in drawing order, and marks the cell its motion picks out', () => {
-    expect(Object.keys(MATRIX_CELLS).sort()).toEqual(['answered', 'approval', 'done', 'idle', 'interrupted', 'look', 'needs', 'question', 'working']);
+    expect(Object.keys(MATRIX_CELLS).sort()).toEqual(['answered', 'done', 'idle', 'interrupted', 'look', 'needs', 'working']);
     for (const [state, cells] of Object.entries(MATRIX_CELLS) as [MatrixState, readonly number[]][]) {
       expect(new Set(cells).size).toBe(cells.length);
       act(() => root.render(createElement(MatrixGlyph, { state })));
       const circles = [...host.querySelectorAll<SVGCircleElement>('circle')];
       cells.forEach((cell, k) => expect(circles[cell]!.style.getPropertyValue('--k')).toBe(String(k)));
       // Every dot knows its diagonal, for the done plate's fill.
-      expect(circles[24]!.style.getPropertyValue('--d')).toBe('8');
+      expect(circles).toHaveLength(9);
+      expect(circles[8]!.style.getPropertyValue('--d')).toBe('4');
       const core = MATRIX_CORE[state];
       expect([...host.querySelectorAll('circle.core')].map((c) => circles.indexOf(c as SVGCircleElement))).toEqual(core === undefined ? [] : [core]);
       if (core !== undefined) expect(cells).toContain(core);

@@ -1,16 +1,13 @@
 /* Micrographics: small marks that carry state (docs/motion.md, "Micrographics"). How they look at
    rest is here; everything that moves is in motion.css. */
 
-/* A dot-matrix plate (MatrixGlyph.tsx): the whole 5 × 5 grid is drawn, unlit dots in a faint
-   neutral, lit dots in the state's colour at full strength. The shape alone says the state. One
-   size everywhere (--mx-size), so a plate in the Sessions list, a chat row and the top bar's count
-   has the same dots. A backend's character (ProviderGlyph) keeps its own 15 px. */
+/* A dot-matrix plate (MatrixGlyph.tsx): the whole grid is drawn (3 × 3 for a state, 5 × 5 for a
+   provider), unlit dots in a faint neutral, lit dots in the variant's colour at full strength. */
 .mx { flex: none; display: block; overflow: visible; }
-.mx.mx-state { width: var(--mx-size); height: var(--mx-size); }
-.mx circle { fill: var(--muted); opacity: .16; }
+.mx circle { fill: var(--muted); opacity: .12; }
 .mx .on { fill: currentColor; opacity: 1; }
 .mx.is-working { color: var(--live); }
-.mx:is(.is-needs, .is-approval, .is-question) { color: var(--orb-warning); }
+.mx.is-needs { color: var(--orb-warning); }
 .mx.is-answered { color: var(--answered-ink); }
 .mx.is-look { color: var(--status-look); }
 .mx.is-done { color: var(--live); }
@@ -19,7 +16,8 @@
 .mx-codex { color: var(--backend-codex); }
 .mx-claude { color: var(--backend-claude); }
 .mx-dot { color: var(--foreground); }
-.working-count .mx { display: inline-block; margin: -2px 5px -2px 0; vertical-align: -4px; }
+/* The top bar's count keeps the plate's own 15 px, as the Sessions list does (it was 13 px). */
+.working-count .mx { display: inline-block; margin: -1px 5px -1px 0; vertical-align: -3px; }
 
 /* A rolling count (Roll.tsx): the figure is clipped to its own line so it can roll in from below
    or above. */

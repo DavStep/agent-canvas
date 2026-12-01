@@ -246,28 +246,24 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   /* A plate's lit dots switch on in drawing order when its state appears (a new group in the
      Sessions list), one every --t-dot, then hold. */
   .mx:not(.is-working) .on { animation: mx-on 1ms steps(1, end) backwards; animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)); }
-  /* Working: the ring sits half lit and one bright dot walks it clockwise with a one-step trail,
-     a step every --t-step. Stepped, so the page is touched only at each step (8 a second, on one
-     15 px plate), and only while something works; a closed Sessions drawer holds it (Quiet). */
-  .mx.is-working .on { opacity: .5; animation: mx-walk calc(var(--t-step) * 8) steps(1, end) infinite; animation-delay: calc((var(--k, 0) - 8) * var(--t-step)); }
+  /* Working: one bright dot circles the plate's ring with a two-dot trail over a dim ring, a step
+     every --t-step. Stepped, so the page is touched only at each step (8 a second, on one 15 px
+     plate), and only while something works; a closed Sessions drawer holds it (Quiet). */
+  .mx.is-working .on { opacity: .18; animation: mx-walk calc(var(--t-step) * 8) steps(1, end) infinite; animation-delay: calc((var(--k, 0) - 8) * var(--t-step)); }
   /* Each other state then says itself once more, in its own way, and holds a still frame, except
-     the three that wait on the owner, which keep a slow stepped pulse (one dim step every
-     --t-call; the page is touched twice a pulse, only for the few plates shown).
-     - Needs you ("!"): the glyph dims in a sweep down its stem, a slow attention pulse.
-     - Approval (a shield) and question ("?"): the glyph holds; its seal or its point blinks.
-     - Answered (a speech bubble): the bubble blinks once as it settles, a word said.
-     - Done (a tick): the whole plate fills for a moment, corner to corner, then the tick lights.
-     - To look at (a diamond round a dot): its centre winks twice, "look here".
+     needs you, which keeps a slow stepped pulse (one dim step every --t-call; the page is touched
+     twice a pulse, only for the few plates shown).
+     - Needs you (amber plate): the plate dims in a sweep, a slow attention pulse.
+     - Answered: the plate blinks once as it settles, a word said.
+     - Done: the plate fills corner to corner, quicker than it arrives elsewhere, then rests.
+     - To look at: its centre winks twice, "look here".
      - Interrupted ("×"): one quick flicker, cut off.
      Working and idle stay as they are. With reduced motion every plate is its still frame. */
   .mx.is-needs .on { animation: mx-on 1ms steps(1, end) backwards, mx-call var(--t-call) steps(1, end) infinite;
     animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)), calc(600ms + var(--k, 0) * var(--t-dot)); }
-  .mx:is(.is-approval, .is-question) .core { animation: mx-on 1ms steps(1, end) backwards, mx-call var(--t-call) steps(1, end) infinite;
-    animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)), calc(900ms + var(--k, 0) * var(--t-dot)); }
   .mx.is-answered .on { animation: mx-on 1ms steps(1, end) backwards, mx-wink calc(var(--t-step) * 2) steps(1, end);
-    animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)), calc(60ms + 11 * var(--t-dot) + 360ms); }
-  .mx.is-done circle:not(.on) { animation: mx-fill calc(var(--t-step) * 2) steps(1, end); animation-delay: calc(60ms + var(--d, 0) * var(--t-dot)); }
-  .mx.is-done .on { animation-delay: calc(60ms + 9 * var(--t-dot) + var(--k, 0) * var(--t-dot)); }
+    animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)), calc(60ms + 9 * var(--t-dot) + 360ms); }
+  .mx.is-done .on { animation-delay: calc(60ms + var(--d, 0) * var(--t-dot)); }
   .mx.is-look .core { animation: mx-on 1ms steps(1, end) backwards, mx-wink calc(var(--t-step) * 2) steps(1, end) 2;
     animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)), calc(60ms + 9 * var(--t-dot) + 300ms); }
   .mx.is-interrupted .on { animation: mx-on 1ms steps(1, end) backwards, mx-wink var(--t-step) steps(1, end);
@@ -515,16 +511,14 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 @keyframes halo { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
 @keyframes ripple { from { opacity: 0.9; scale: 1; } to { opacity: 0; scale: 1.07 1.1; } }
 @keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
-/* Micrographics: a dot switching on; a lit dot walking a ring with a one-step trail (steps, never a
+/* Micrographics: a dot switching on; a lit dot circling a ring with a two-dot trail (steps, never a
    fade); a figure rolling in; a clock winding back. */
-@keyframes mx-on { from { opacity: .16; } }
-@keyframes mx-walk { 0% { opacity: 1; } 12.5% { opacity: .7; } 25% { opacity: .5; } }
+@keyframes mx-on { from { opacity: .12; } }
+@keyframes mx-walk { 0% { opacity: 1; } 12.5% { opacity: .65; } 25% { opacity: .38; } 37.5%, 100% { opacity: .18; } }
 /* Waiting on the owner: lit most of the time, one dim step near the end of each --t-call. */
 @keyframes mx-call { 0%, 89% { opacity: 1; } 90%, 100% { opacity: .3; } }
 /* Off for a step, then back on: a blink. */
 @keyframes mx-wink { 0% { opacity: .3; } 50%, 100% { opacity: 1; } }
-/* An unlit dot lit for a moment: the plate filling. */
-@keyframes mx-fill { from { opacity: .55; } to { opacity: .55; } }
 @keyframes roll-up { from { translate: 0 100%; } }
 @keyframes roll-down { from { translate: 0 -100%; } }
 @keyframes rewind { 45% { rotate: -32deg; } }
@@ -592,6 +586,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 .app.is-stale :is(.t-tool .m, .pv-call .wait) .dot { animation: none; }
 .app.is-stale .git-ghosts > *, .app.is-stale .git-action.is-working { animation: none; }
 .app.is-stale .wk-dot.is-busy, .app.is-stale .wk-empty.is-loading .wk-ghost > span { animation: none; }
+.app.is-stale .plan-glyph .core, .zone[data-offscreen] .plan-glyph .core { animation: none; }
 
 /* The floating preview travels at exactly the board camera's position and scale. */
 .pv-canvas { transform: var(--preview-transform); }
@@ -878,4 +873,16 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
     from { transform: none; }
     to { transform: translate(var(--swap-x), var(--swap-y)) scale(.34); opacity: var(--swap-end-opacity, 0); }
   }
+}
+
+/* ---------- board plans (plans/PlanChecklist.tsx, docs/plans.md) ----------
+   A step in progress: its glyph's core breathes (opacity only), for as long as the step's chat
+   works; quiet off screen and while the reader is stale. A step whose status changed after it was
+   drawn pops its new glyph once (remounted by its status, rule 4); never on arrival. Folding the
+   chat's plan turns its chevron. Reduced motion: still glyphs, the same shapes and words. */
+@media (prefers-reduced-motion: no-preference) {
+  .plan-step.is-active .plan-glyph .core, .cs-plan-head .plan-glyph[data-status="active"] .core { animation: breathe 1.6s ease-in-out infinite; }
+  .plan-glyph-box.is-changed { animation: pop var(--t-enter) var(--ease-spring); }
+  .cs-plan-chev { transition: rotate var(--t-base) var(--ease-snap); }
+  .cs-plan .plan-list { animation: reveal var(--t-slow) var(--ease-snap); }
 }

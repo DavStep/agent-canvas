@@ -79,6 +79,10 @@ Verification screenshots, recordings and a session's walkthrough go in app data,
 - Say in the caption or the summary when evidence comes from a dev or e2e build; never present it as the installed app.
 - The code is in `shared/artifacts.ts`, `server/artifacts/`, `electron/artifacts.ts` and `web/src/artifacts/`. Main and the page keep only counts for sessions whose chat is not open; a plan, a diff, thumbnails and comment threads are read when a chat's viewer opens and let go when it closes (`docs/memory-performance.md`).
 
+## Board plans
+
+An orchestrator or the canvas agent posts a plan with `set_plan` before multi-step work; it shows as a checklist on the orchestrator's card and in the chat. A linked step's status is derived from its chat (`shared/plans.ts`), never set by the agent. Read [docs/plans.md](docs/plans.md) before changing how steps read their chats, or the card's plan.
+
 ## Workflows
 
 Reusable workflows are named step pipelines kept as data: shipped defaults in `server/workflows/defaults.ts` and a project's own as markdown in `.agent-canvas/workflows/<id>.md`. The format, the runner and its failure, limit and relaunch behaviour are in [docs/workflows.md](docs/workflows.md). A run's steps are ordinary queued sessions linked with `after` (`server/runs`), so do not add a second scheduler. The runner only fills prompts, judges each step's `Step result` line and holds steps (`RunStore.setHold`). A template can ask for Strict or Auto, never Turbo. An agent's run goes through the consent gate and gets at most Auto. Validation refuses `--allow-pending`, `--allow-unmerged` and force-pushes. When you change "Ship a UI change", change `defaults.ts` and `.agent-canvas/workflows/ship-a-ui-change.md` together, because a test keeps them the same.

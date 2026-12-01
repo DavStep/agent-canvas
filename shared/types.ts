@@ -161,6 +161,8 @@ export interface Snapshot {
   maxRunning?: Record<string, number>;
   /** Questions left open in chats the owner moved on from, newest first (shared/threads.ts); absent: none. */
   openThreads?: OpenThread[];
+  /** Each agent's current plan, by the chat that posted it (shared/plans.ts); absent: none. */
+  plans?: import('./plans.ts').BoardPlan[];
 }
 export type LayoutOp =
   | { type: 'resizeZone'; id: string; size: ZoneSize | null }

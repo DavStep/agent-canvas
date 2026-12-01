@@ -122,8 +122,7 @@ test('glass board opens live sessions and subscription windows from its navigati
     await expect(panel).toHaveCSS('backdrop-filter', /blur\(19px\)/);
     expect((await panel.boundingBox())?.y).toBe(8);
     await expect(panel).toHaveCSS('border-image-source', /url\(/);
-    // Every plate is one size (--mx-size), the Sessions list's and the top bar's alike.
-    await expect(sidebar.locator('.mx.is-working')).toHaveCSS('width', '18px');
+    await expect(sidebar.locator('.mx.is-working')).toHaveCSS('width', '15px');
     await page.screenshot({ path: 'e2e/shots/glass-board-chat.png', scale: 'css' });
     await nav.getByRole('button', { name: /Codex limits/ }).click();
     const limits = page.getByRole('region', { name: 'Subscription limits' });
