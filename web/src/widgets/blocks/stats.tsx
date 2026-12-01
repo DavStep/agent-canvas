@@ -5,7 +5,7 @@ import { Dot } from '../kit/Row.tsx';
 
 export function StatsBlock({ block, animate }: { block: Extract<Block, { type: 'stats' }>; animate: boolean }) {
   return (
-    <dl className="wk-stats">
+    <dl className="wk-stats" data-n={block.items.length}>
       {block.items.map((s, i) => (
         <div key={i} className={`wk-stat${s.tone ? ` is-${s.tone}` : ''}`}>
           <dt>{s.tone && s.tone !== 'info' && <Dot tone={s.tone} />}{s.label}</dt>

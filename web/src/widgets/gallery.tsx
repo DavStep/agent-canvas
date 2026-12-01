@@ -30,6 +30,8 @@ function Gallery() {
   const [round, setRound] = useState(0);
   const [play, setPlay] = useState(0);
   const [at, setAt] = useState(FIXTURE_NOW);
+  // Drawn complete at first: older than the arrival window, whatever the fixtures' clock says.
+  const [opened] = useState(() => Date.now() - 60_000);
   const [only, setOnly] = useState<string>(() => new URLSearchParams(location.search).get('only') ?? '');
   const data = useMemo<WidgetData>(() => ({
     snapshot: snapshotFor(round), layout: FIXTURE_LAYOUT, now: FIXTURE_NOW, ask: (t) => console.info('ask:', t),
@@ -59,9 +61,9 @@ function Gallery() {
             <h2>{f.label} <code>{f.key}</code></h2>
             <div className="wg-row">
               {WIDTHS.map((col) => {
-                const widget: Widget = { ...f.widget, id: `${f.widget.id}-${col.key}-${play}`, at: play ? at : f.widget.at, blocks: f.widget.blocks.map((b) => vary(b, round)) };
+                const widget: Widget = { ...f.widget, id: `${f.widget.id}-${col.key}-${play}`, at: play ? at : opened, blocks: f.widget.blocks.map((b) => vary(b, round)) };
                 return (
-                  <div key={col.key} className={`wg-col is-${col.place}`} style={{ width: col.width }} data-col={col.key}>
+                  <div key={`${col.key}-${play}`} className={`wg-col is-${col.place}`} style={{ width: col.width }} data-col={col.key}>
                     <span className="wg-label">{col.label}</span>
                     {col.place === 'stage'
                       ? <div className="stage-card"><WidgetCard widget={widget} place="stage" /></div>

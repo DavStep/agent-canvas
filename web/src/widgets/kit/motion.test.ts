@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement, useState } from 'react';
+import { act, createElement, StrictMode, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ARRIVAL_MS, forgetArrivals, useArrival, useTween } from './motion.ts';
@@ -50,6 +50,10 @@ describe('useArrival', () => {
     act(() => root.unmount()); root = createRoot(host);
     act(() => root.render(createElement(Probe, { id: 'w-3', at: 0, now: 0 })));
     expect(text()).toBe('still');
+  });
+  it('plays under StrictMode, which runs its first render twice', () => {
+    act(() => root.render(createElement(StrictMode, null, createElement(Probe, { id: 'w-5', at: 0, now: 0 }))));
+    expect(text()).toBe('plays');
   });
   it('stays still with Reduce Motion', () => {
     reduce = true;

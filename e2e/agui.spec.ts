@@ -48,17 +48,17 @@ test('the agent answers with live widgets in its chat', async () => {
     await expect(widget).toBeVisible({ timeout: 20_000 });
     await expect(widget).toHaveAttribute('aria-label', 'The canvas now');
     // Bound: the needs-you list is the canvas's own, live; charts, a timeline and buttons draw.
-    await expect(widget.locator('.agui-status[data-live] li').first()).toBeVisible();
-    await expect(widget.locator('.agui-donut')).toBeVisible();
-    await expect(widget.locator('.agui-timeline .agui-progress')).toBeVisible();
-    await expect(widget.locator('.agui-btn')).toHaveCount(2);
+    await expect(widget.locator('.wk-block.is-status [data-live] li').first()).toBeVisible();
+    await expect(widget.locator('.wk-donut')).toBeVisible();
+    await expect(widget.locator('.wk-block.is-timeline .wk-progress')).toBeVisible();
+    await expect(widget.locator('.wk-btn')).toHaveCount(2);
     await expect(page.locator('.chat-screen.is-agent')).toContainText('Two sessions need you first');
     await widget.scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${SHOTS}/agui-chat-widgets.png` });
 
     // A button: "Fit the board" asks the page, not the model.
     await widget.getByRole('button', { name: 'Fit the board' }).click();
-    await expect(widget.locator('.agui-note')).toHaveText(/whole board/);
+    await expect(widget.locator('.wk-note')).toHaveText(/whole board/);
 
     // The cut-off question: a live status list, and the rest of the board dims.
     await page.getByLabel('Message the canvas agent').fill('Which sessions were cut off?');
@@ -98,7 +98,7 @@ test('the screen previews a question while it is typed, before send, and goes ba
     await field.pressSequentially('what needs me', { delay: 30 });
     await expect(ghost).toHaveAttribute('data-intent', 'needs_you');
     await expect.poll(() => boardCss(page)).toMatch(/dashed/);
-    await expect(ghost.locator('.agui-status li').first()).toBeVisible();
+    await expect(ghost.locator('.wk-block.is-status li').first()).toBeVisible();
     await expect(page.locator('.chat-screen.is-agent .t-user, .chat-screen.is-agent [data-testid="user-item"]')).toHaveCount(0);
     await page.screenshot({ path: `${SHOTS}/agui-predict-typing.png` });
 

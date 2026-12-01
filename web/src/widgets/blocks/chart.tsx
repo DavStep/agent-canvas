@@ -33,6 +33,15 @@ export function niceMax(n: number): number {
   return Number((step * p).toPrecision(12));
 }
 
+/** The value axis: a top and a round step (1, 2 or 5 × 10ⁿ) giving two or three gridlines. */
+export function niceScale(n: number): { max: number; step: number } {
+  if (!(n > 0)) return { max: 3, step: 1 };
+  const raw = n / 3;
+  const p = 10 ** Math.floor(Math.log10(raw));
+  const step = Number(([1, 2, 5, 10].find((s) => raw / p <= s + 1e-9)! * p).toPrecision(12));
+  return { max: Number((Math.ceil(n / step - 1e-9) * step).toPrecision(12)), step };
+}
+
 /** The width the chart has, read as it changes. */
 function useWidth(ref: RefObject<HTMLElement | null>, fallback = 400): number {
   const [w, setW] = useState(fallback);
@@ -80,7 +89,7 @@ export function ChartBlock({ block, animate = false }: { block: Chart; animate?:
     ? (usage?.days ?? []).map((d) => ({ label: d.day.slice(5).replace('-', '/'), value: d.work + d.overhead }))
     : block.items ?? []), [block.usage, block.items, usage]);
   const categories = block.categories ?? items.map((i) => i.label);
-  const series: Series[] = block.series ?? (items.length ? [{ label: block.title ?? 'Value', values: items.map((i) => i.value) }] : []);
+  const series: Series[] = block.series ?? (items.length ? [{ label: block.title ?? (kind === 'compact' ? 'Tokens' : 'Value'), values: items.map((i) => i.value) }] : []);
   const unit = block.unit === 'tokens' ? undefined : block.unit;
   const fmt = (v: number) => formatValue(v, kind, unit);
 
@@ -99,27 +108,31 @@ function Plot({ kind, categories, series, fmt, animate, title }: {
   const [hover, setHover] = useState<number | null>(null);
   const values = useMoving(series.map((s) => s.values));
   const all = values.flat();
-  const max = niceMax(Math.max(0, ...all));
+  // The scale follows the data as drawn, so it settles once a change has moved.
+  const { max, step } = niceScale(Math.max(0, ...all));
+  const ticks = Array.from({ length: Math.round(max / step) }, (_, k) => Number(((k + 1) * step).toPrecision(12)));
   const n = Math.max(1, categories.length);
   const plotH = HEIGHT - PAD.top - PAD.bottom;
   const y = (v: number) => PAD.top + plotH - (Math.max(0, v) / max) * plotH;
-  const slot = width / n;
-  const x = (i: number) => slot * i + slot / 2;
-  const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(width / 56))));
+  // The value labels get their own gutter at the left, so no mark covers them.
+  const gutter = Math.max(24, Math.ceil(Math.max(...ticks.map((t) => fmt(t).length)) * 6.4) + 8);
+  const slot = (width - gutter) / n;
+  const x = (i: number) => gutter + slot * i + slot / 2;
+  const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((width - gutter) / 56))));
   const highest = Math.max(...series.flatMap((s) => s.values));
   const summary = `${kind === 'line' ? 'Line' : 'Column'} chart${title ? ` of ${title}` : ''}: ${categories.length} points, highest ${fmt(highest)}`;
   const colW = Math.min(28, slot * 0.6) / series.length;
   return (
     <figure ref={box} className={`wk-chart is-${kind}`} data-arrive={animate ? '' : undefined} onPointerLeave={() => setHover(null)}>
       <svg width={width} height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} role="img" aria-label={summary}>
-        {[1, 2 / 3, 1 / 3].map((g) => (
-          <g key={g} className="wk-grid">
-            <line x1={0} x2={width} y1={y(max * g)} y2={y(max * g)} />
-            <text x={0} y={y(max * g) - 4} aria-hidden="true">{fmt(max * g)}</text>
+        {ticks.map((t) => (
+          <g key={t} className="wk-grid">
+            <line x1={gutter} x2={width} y1={y(t)} y2={y(t)} />
+            <text x={0} y={y(t) + 4} aria-hidden="true">{fmt(t)}</text>
           </g>
         ))}
-        <line className="wk-base" x1={0} x2={width} y1={y(0)} y2={y(0)} />
-        {hover !== null && <rect className="wk-band" x={slot * hover} y={PAD.top - 6} width={slot} height={plotH + 6} rx={6} />}
+        <line className="wk-base" x1={gutter} x2={width} y1={y(0)} y2={y(0)} />
+        {hover !== null && <rect className="wk-band" x={gutter + slot * hover} y={PAD.top - 6} width={slot} height={plotH + 6} rx={6} />}
         {kind === 'column' && values.map((vs, si) => vs.map((v, i) => {
           const cx = x(i) - (colW * series.length) / 2 + colW * si;
           const h = v > 0 ? Math.max(2, y(0) - y(v)) : 0;
@@ -135,7 +148,7 @@ function Plot({ kind, categories, series, fmt, animate, title }: {
         ))}
         {categories.map((c, i) => ((i % every === 0 && n - 1 - i >= every) || i === n - 1)
           ? <text key={i} className="wk-tick" x={x(i)} y={HEIGHT - 6} textAnchor="middle" aria-hidden="true">{c}</text> : null)}
-        {categories.map((_, i) => <rect key={`hit-${i}`} className="wk-hit" x={slot * i} y={0} width={slot} height={HEIGHT} onPointerEnter={() => setHover(i)} />)}
+        {categories.map((_, i) => <rect key={`hit-${i}`} className="wk-hit" x={gutter + slot * i} y={0} width={slot} height={HEIGHT} onPointerEnter={() => setHover(i)} />)}
       </svg>
       {hover !== null && (
         <Tooltip x={(x(hover) / width) * 100} y={Math.min(...values.map((vs) => y(vs[hover] ?? 0)))} title={categories[hover]}

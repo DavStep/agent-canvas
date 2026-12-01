@@ -81,7 +81,7 @@ export function usageFacts(u: UsageSummary | null, period: UsagePeriod): CardFac
     sub: 'Estimated at API prices',
     facts: [
       { label: 'Total', value: money(total) },
-      { label: 'Agent canvas’s own agents', value: `${money(overhead)}${total > 0 ? ` · ${Math.round((overhead / total) * 100)}%` : ''}` },
+      { label: 'Canvas agents', value: `${money(overhead)}${total > 0 ? ` · ${Math.round((overhead / total) * 100)}%` : ''}` },
       { label: 'Work sessions', value: money(work) },
     ],
     rows: [],

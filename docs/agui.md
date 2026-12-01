@@ -108,7 +108,11 @@ cleared, as pinned cards already did after a call.
 
 ## Generative widgets
 
-A widget is a card of one or more typed blocks (`shared/agui/widgets.ts`, zod). The agent sends
+How a widget looks and moves (the kit: shell, rows, figures, charts, their motion, the stage
+cards that share it, the gallery at `npm run widgets`) is in [the widget kit](widget-kit.md); this
+section is what the agent may send.
+
+A widget is a card of one or more typed blocks (`shared/widgets/schema.ts`, zod). The agent sends
 JSON; main validates it before anything reaches the page and answers a bad one with the zod
 issues, so the model fixes it. The page draws only known block types from the catalogue; an
 unknown or invalid block draws as its text fallback (its title and a line saying it could not be
@@ -130,9 +134,9 @@ Blocks either **bind** to the app's live data (and redraw as it changes) or carr
 | `actions` (buttons) | | `items: [{label, action, confirm?}]` |
 | `text` | | `markdown` |
 
-Charts follow voicestage's widget spec for marks (columns 55% of the slot, 48 at most, top
-corners 4; bars 16 tall; donut ring 18; 10px legend dots; a 2px line with a last-point dot) and
-the app's own palette tokens, in dark and light.
+Charts are drawn by the kit (`web/src/widgets/blocks/chart.tsx`): round gridline steps with the
+values in their own gutter, top-rounded columns, a 2px line with a last-point dot, a donut with a
+legend, the shared chart palette, in dark and light. See [the widget kit](widget-kit.md).
 
 **Actions** are the only blocks that do something. An action is one of: `open_session`,
 `point_at`, `open_panel`, `navigate_board`, `ask` (sends a message to the agent as the owner), or

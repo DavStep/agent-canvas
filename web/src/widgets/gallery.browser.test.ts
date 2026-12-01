@@ -67,6 +67,14 @@ it.skipIf(!testBrowserReady())('draws every fixture at every width without an er
       return bad;
     });
     expect(wide).toEqual([]);
+    // Figures side by side fill their rows evenly: never 3 + 1.
+    const uneven = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.wk-stats')].flatMap((dl) => {
+      const rows = new Map<number, number>();
+      for (const c of dl.children) { const top = Math.round((c as HTMLElement).offsetTop); rows.set(top, (rows.get(top) ?? 0) + 1); }
+      const n = [...rows.values()];
+      return Math.max(...n) - Math.min(...n) > 1 ? [`${dl.closest('[data-fixture]')!.getAttribute('data-fixture')}/${dl.closest('[data-col]')!.getAttribute('data-col')}: ${n.join('+')}`] : [];
+    }));
+    expect(uneven).toEqual([]);
     expect(errors).toEqual([]);
   } finally { await page.close(); }
 });

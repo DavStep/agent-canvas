@@ -89,14 +89,14 @@ moves: a number that changes just swaps, a chart appears complete, a row that ch
 | Renderer (`WidgetCard`, `BlockView`, `ChatWidget`) | `web/src/widgets/Widget.tsx`; `web/src/agui/Widget.tsx` re-exports |
 | Styles | `web/src/widgets/widgets.css` (replaces `agui/agui.css`'s widget part); motion in `web/src/motion.css` under "Widgets"; new tokens in `theme.css` |
 | Sample data | `web/src/widgets/fixtures.ts` (invented sessions, zone, usage, widgets: one per component and state) |
-| Gallery | `web/widgets.html` + `web/src/widgets/Gallery.tsx`, served by Vite in dev (`npm run widgets`), not in the app build |
+| Gallery | `web/widgets.html` + `web/src/widgets/gallery.tsx` (its "Change values" in `galleryData.ts`), served by Vite in dev (`npm run widgets`), not in the app build |
 | Agent side | `server/agui/uiTools.ts` (`render_widget` description, new `update_widget`), `server/agent/prompt.ts` ("Showing, not telling") |
 
 ### Look: the rules every component follows
 
 - **Shell anatomy.** Header: optional icon (fixed set), title (14/20, 500), optional subtitle
-  (12/16 muted), and at the right a live mark (a small dot that breathes only while a bound value
-  is changing or a bound session is working) or "as of 12:04" in muted mono. Body: blocks separated
+  (12/16 muted), and at the right a live mark (a small, still green dot and "Live"; a
+  bound widget changes in place, and the changed figures flash) or "as of 12:04" in muted mono. Body: blocks separated
   by 12px (14 on the stage). Optional footer: one muted line, for a trend sentence or source.
   Radius `--radius-card`, surface `--panel`, 1px `--card-border`, `--card-shadow`; on the stage the
   shell is transparent (the stage card is the shell).
@@ -239,7 +239,7 @@ changed value fades its tint instead of moving.
 | Values change | it changed | geometry transitions to new values (`--t-reflow` 280 ms); the changed figure `pop`s and a 14% tint of its tone fades | 280 ms / 800 ms |
 | Rows reorder, arrive, leave | moved, new, gone | FLIP via WAAPI (`useFlip`), new rows `rise`, gone rows fade `--t-exit` | 250 ms |
 | Tabs, sections, carousel | here is the other view | thumb `translate`; fold per motion.md; carousel `translate` by one page | `--t-base`–`--t-slow` |
-| Live mark | still changing | `breathe` on the dot only while bound data changed in the last few seconds or a bound session works | `--t-call-breathe` |
+| Live mark | this follows the canvas | a still dot (no loop: a chat can hold many bound widgets); a figure that changes flashes once (`wk-flash`) | 900 ms |
 
 Rules specific to widgets:
 
@@ -247,9 +247,10 @@ Rules specific to widgets:
   new to the page (created in the last 10 s, or first seen on the stage). Reopening a chat, scrolling
   history or switching tabs shows widgets complete. `useArrival(widgetId)` remembers what played.
 - **Only what is visible animates.** One shared rAF loop for all tweens, paused while the window is
-  hidden or the reader is stale; IntersectionObserver holds tweens of off-screen widgets at their
-  final value. At most 8 widgets animate at once; the rest appear complete.
-- **No loops but the live mark and loading shapes**, both of which stop when stale.
+  hidden or the reader is stale (it then jumps to the final value). Tweens are short (at most
+  `--t-draw`), so off-screen widgets are not tracked. At most 8 widgets animate at once; the rest
+  appear complete.
+- **No loops but a busy dot and loading shapes**, both of which stop when stale.
 
 ### Safety (unchanged in kind)
 

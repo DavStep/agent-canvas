@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { Block } from '../../../../shared/widgets/schema.ts';
 import { WidgetDataProvider, type WidgetData } from '../data.tsx';
 import { FIXTURE_LAYOUT, FIXTURE_NOW, FIXTURE_SNAPSHOT, fixtureUsage } from '../fixtures.ts';
-import { ChartBlock, niceMax } from './chart.tsx';
+import { ChartBlock, niceMax, niceScale } from './chart.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 type Chart = Extract<Block, { type: 'chart' }>;
@@ -19,7 +19,27 @@ describe('niceMax', () => {
   });
 });
 
+describe('niceScale', () => {
+  it.each([[50, 60, 20], [37, 40, 20], [100, 100, 50], [3_400_000, 4_000_000, 2_000_000], [0.3, 0.3, 0.1], [0, 3, 1], [7, 10, 5], [120, 150, 50]])('%s → top %s, step %s', (n, top, step) => {
+    const s = niceScale(n);
+    expect(s.max).toBeCloseTo(top);
+    expect(s.step).toBeCloseTo(step);
+    expect(s.max / s.step).toBeGreaterThanOrEqual(2);
+    expect(s.max / s.step).toBeLessThanOrEqual(4);
+  });
+});
+
 describe('ChartBlock', () => {
+  it('labels its gridlines with round numbers', () => {
+    const out = draw({ type: 'chart', kind: 'column', categories: ['a', 'b'], series: [{ label: 's', values: [50, 31] }] });
+    const labels = [...out.matchAll(/<g class="wk-grid">.*?<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
+    expect(labels).toEqual(['20', '40', '60']);
+  });
+  it('keeps the first column clear of the axis labels', () => {
+    const out = draw({ type: 'chart', kind: 'column', categories: ['a', 'b', 'c', 'd', 'e', 'f', 'g'], series: [{ label: 's', values: [5, 3, 4, 2, 6, 1, 3] }] });
+    const firstCol = Number(/class="wk-col" d="M([\d.]+)/.exec(out)![1]);
+    expect(firstCol).toBeGreaterThanOrEqual(24);
+  });
   it('a line chart with one point draws its dot and no NaN', () => {
     const out = draw({ type: 'chart', kind: 'line', categories: ['Mon'], series: [{ label: 'a', values: [5] }] });
     expect(out).toContain('<circle');

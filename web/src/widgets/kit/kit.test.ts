@@ -66,9 +66,17 @@ describe('Icon, Empty, Tooltip', () => {
     expect(empty).not.toContain('aria-busy');
   });
   it('tooltip rows: swatch, name, value', () => {
-    const out = html(h(Tooltip, { x: 10, y: 5, title: 'Tue', rows: [{ color: 'var(--chart-5)', label: 'unit', value: '44 s' }] }));
+    const out = html(h(Tooltip, { x: 50, y: 5, title: 'Tue', rows: [{ color: 'var(--chart-5)', label: 'unit', value: '44 s' }] }));
     expect(out).toContain('class="wk-tip"');
     expect(out).toContain('44 s');
     expect(out).toContain('background:var(--chart-5)');
+  });
+});
+
+describe('Tooltip near an edge', () => {
+  it('opens inward at the chart\'s edges and centred in the middle', () => {
+    expect(renderToStaticMarkup(h(Tooltip, { x: 4, y: 10, rows: [] }))).toContain('class="wk-tip is-start"');
+    expect(renderToStaticMarkup(h(Tooltip, { x: 96, y: 10, rows: [] }))).toContain('class="wk-tip is-end"');
+    expect(renderToStaticMarkup(h(Tooltip, { x: 50, y: 10, rows: [] }))).toContain('class="wk-tip"');
   });
 });

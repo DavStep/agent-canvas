@@ -23,7 +23,7 @@ export function StatusBlock({ block }: { block: Extract<Block, { type: 'status' 
   useFlip(list, rows.map((r) => r.key));
   if (rows.length === 0) return <Empty shape="rows" text={block.sessions ? 'None right now.' : 'Nothing to show.'} />;
   return (
-    <ul ref={list} className="wk-rows">
+    <ul ref={list} className="wk-rows" data-live={block.sessions ? '' : undefined}>
       {rows.map((r, i) => (
         <li key={r.key} data-key={r.key} style={{ '--i': i } as React.CSSProperties}>
           <Row tone={r.tone === 'info' ? 'info' : r.tone} label={r.label} detail={r.detail}
