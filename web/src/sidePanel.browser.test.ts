@@ -137,3 +137,43 @@ it.skipIf(!testBrowserReady())('side panels share the chat dock\'s glass and sli
     await browser.close();
   }
 }, 30_000);
+
+it.skipIf(!testBrowserReady())('the orchestrator uses the working card surface across glass and accessibility preferences', async () => {
+  const executable = await new BrowserInstaller({ dir: TEST_BROWSER_DIR, canDownload: false }).installed('chromium');
+  const browser = await chromium.launch(chromiumLaunchOptions(executable!));
+  try {
+    const page = await browser.newPage();
+    await open(page);
+    const emulation = await page.context().newCDPSession(page);
+    for (const mode of ['glass', 'solid', 'reduce', 'forced']) {
+      await emulation.send('Emulation.setEmulatedMedia', { features: [
+        { name: 'forced-colors', value: mode === 'forced' ? 'active' : 'none' },
+        { name: 'prefers-reduced-transparency', value: mode === 'reduce' ? 'reduce' : 'no-preference' },
+        { name: 'prefers-reduced-motion', value: 'reduce' },
+      ] });
+      const surfaces = await page.evaluate(mode => {
+        for (const root of [document.documentElement, document.querySelector('.app')!]) {
+          root.toggleAttribute('data-glass-zones', mode !== 'solid');
+        }
+        function surface(selector: string) {
+          const css = getComputedStyle(document.querySelector(selector)!);
+          return { color: css.backgroundColor, image: css.backgroundImage, shadow: css.boxShadow, radius: css.borderRadius,
+            border: css.borderTop, rim: css.borderImageSource };
+        }
+        return { card: surface('.card.is-working'), orchestrator: surface('.orchestrator-card'),
+          reduced: matchMedia('(prefers-reduced-transparency: reduce)').matches, forced: matchMedia('(forced-colors: active)').matches };
+      }, mode);
+      expect(surfaces.reduced).toBe(mode === 'reduce');
+      expect(surfaces.forced).toBe(mode === 'forced');
+      expect(surfaces.orchestrator, mode).toEqual(surfaces.card);
+      expect(surfaces.card.shadow).not.toContain('inset');
+      expect(surfaces.card.border).toMatch(/^1px solid/);
+      if (mode === 'glass') expect(surfaces.card.rim).toContain('url(');
+      else {
+        expect(surfaces.card.rim).toBe('none');
+        expect(surfaces.card.image).toBe('none');
+        expect(surfaces.card.color).toMatch(/^rgb\(/);
+      }
+    }
+  } finally { await browser.close(); }
+});
