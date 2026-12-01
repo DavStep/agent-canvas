@@ -5,18 +5,20 @@
 //
 // Chart marks follow voicestage's widget spec (docs/widget-spec.md) by snek-git, used with
 // permission. See NOTICE.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from 'react';
 import type { Block } from '../../../../shared/widgets/schema.ts';
 import { Empty } from '../kit/Empty.tsx';
 import { formatValue } from '../kit/format.ts';
 import { reducedMotion } from '../kit/motion.ts';
 import { subscribe } from '../kit/ticker.ts';
-import { seriesColor } from '../kit/colors.ts';
+import { seriesColor, toneColor } from '../kit/colors.ts';
 import { Tooltip } from '../kit/Tooltip.tsx';
 import { useWidgetData } from '../data.tsx';
 
 type Chart = Extract<Block, { type: 'chart' }>;
-type Item = { label: string; value: number; display?: string };
+type Item = { label: string; value: number; display?: string; tone?: Parameters<typeof toneColor>[0] };
+/** An item's colour: its state's when it has a tone, else the series colour of its place. */
+const itemColor = (it: Item | undefined, i: number) => (it?.tone ? toneColor(it.tone) : seriesColor(i));
 type Series = { label: string; values: number[] };
 
 const HEIGHT = 150;
@@ -53,7 +55,8 @@ function useWidth(ref: RefObject<HTMLElement | null>, fallback = 400): number {
   return w;
 }
 
-/** Values that move to new ones over REFLOW_MS when the data changes (not on first draw). */
+/** Values that move to new ones over REFLOW_MS when the data changes (not on first draw, nor when
+    the number of points changes). */
 function useMoving(target: number[][]): number[][] {
   const [shown, setShown] = useState(target);
   const last = useRef(target);
@@ -61,7 +64,9 @@ function useMoving(target: number[][]): number[][] {
   useEffect(() => {
     const from = last.current;
     const to = target;
-    if (reducedMotion() || JSON.stringify(from) === sig) { last.current = to; setShown(to); return; }
+    // A different number of points has nothing to move from: it is drawn as it is now.
+    const sameShape = from.length === to.length && from.every((s, i) => s.length === to[i]!.length);
+    if (reducedMotion() || !sameShape || JSON.stringify(from) === sig) { last.current = to; setShown(to); return; }
     let t0: number | null = null;
     return subscribe((now) => {
       if (t0 === null) t0 = now === Infinity ? 0 : now;
@@ -93,15 +98,29 @@ export function ChartBlock({ block, animate = false }: { block: Chart; animate?:
   if (block.kind === 'donut') return items.length ? <Donut items={items} unit={block.unit} animate={animate} /> : <Empty shape="chart" text="No data yet." />;
   if (block.kind === 'bar') return items.length ? <Bars items={items} fmt={fmt} animate={animate} /> : <Empty shape="rows" text="No data yet." />;
   if (!series.length || !categories.length || series.every((s) => s.values.length === 0)) return <Empty shape="chart" text="No data yet." />;
-  return <Plot kind={block.kind} categories={categories} series={series} fmt={fmt} animate={animate} title={block.title} />;
+  return <Plot kind={block.kind} categories={categories} series={series} fmt={fmt} animate={animate} title={block.title}
+    items={block.series ? undefined : items} />;
 }
 
-function Plot({ kind, categories, series, fmt, animate, title }: {
+function Plot({ kind, categories, series, fmt, animate, title, items }: {
   kind: 'line' | 'column'; categories: string[]; series: Series[]; fmt: (v: number) => string; animate: boolean; title?: string;
+  /** The items a single series came from, for their state colours. */
+  items?: Item[];
 }) {
   const box = useRef<HTMLElement>(null);
   const width = useWidth(box);
   const [hover, setHover] = useState<number | null>(null);
+  const tipId = useId();
+  // The keyboard reads the chart a point at a time: focus shows the first, arrows move, Home and End jump.
+  const onKey = (e: KeyboardEvent) => {
+    const last = categories.length - 1;
+    const to = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? Math.min(last, (hover ?? -1) + 1)
+      : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? Math.max(0, (hover ?? 1) - 1)
+        : e.key === 'Home' ? 0 : e.key === 'End' ? last : e.key === 'Escape' ? null : undefined;
+    if (to === undefined) return;
+    e.preventDefault();
+    setHover(to);
+  };
   const values = useMoving(series.map((s) => s.values));
   const all = values.flat();
   // The scale follows the data as drawn, so it settles once a change has moved.
@@ -122,8 +141,10 @@ function Plot({ kind, categories, series, fmt, animate, title }: {
   const summary = `${kind === 'line' ? 'Line' : 'Column'} chart${title ? ` of ${title}` : ''}: ${categories.length} points, highest ${fmt(highest)}`;
   const colW = Math.min(28, slot * 0.6) / series.length;
   return (
-    <figure ref={box} className={`wk-chart is-${kind}`} data-arrive={animate ? '' : undefined} onPointerLeave={() => setHover(null)}>
-      <svg width={width} height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} role="img" aria-label={summary}>
+    <figure ref={box} className={`wk-chart is-${kind}`} data-arrive={animate ? '' : undefined} onPointerLeave={() => setHover(null)}
+      tabIndex={0} aria-label={`${summary}. Arrow keys read each point.`} aria-describedby={hover !== null ? tipId : undefined}
+      onFocus={() => setHover((h) => h ?? 0)} onBlur={() => setHover(null)} onKeyDown={onKey}>
+      <svg width={width} height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} aria-hidden="true">
         {ticks.map((t) => (
           <g key={t} className="wk-grid">
             <line x1={gutter} x2={width} y1={y(t)} y2={y(t)} />
@@ -139,7 +160,7 @@ function Plot({ kind, categories, series, fmt, animate, title }: {
           // A column stands up from zero, or hangs down from it below zero.
           return <path key={`${si}-${i}`} className={v < 0 ? 'wk-col is-neg' : 'wk-col'}
             d={v < 0 ? bottomRounded(cx + 0.5, y(0), Math.max(1, colW - 1), h, r) : topRounded(cx + 0.5, y(0) - h, Math.max(1, colW - 1), h, r)}
-            style={{ fill: seriesColor(si), '--i': i, opacity: hover === null || hover === i ? 1 : 0.5 } as CSSProperties} />;
+            style={{ fill: items ? itemColor(items[i], si) : seriesColor(si), '--i': i, opacity: hover === null || hover === i ? 1 : 0.5 } as CSSProperties} />;
         }))}
         {kind === 'line' && values.map((vs, si) => (
           <g key={si} className="wk-line" style={{ color: seriesColor(si) } as CSSProperties}>
@@ -159,9 +180,14 @@ function Plot({ kind, categories, series, fmt, animate, title }: {
         {categories.map((_, i) => <rect key={`hit-${i}`} className="wk-hit" x={gutter + slot * i} y={0} width={slot} height={HEIGHT} onPointerEnter={() => setHover(i)} />)}
       </svg>
       {hover !== null && (
-        <Tooltip x={(x(hover) / width) * 100} y={Math.min(...values.map((vs) => y(vs[hover] ?? 0)))} title={categories[hover]}
+        <Tooltip id={tipId} x={(x(hover) / width) * 100} y={Math.min(...values.map((vs) => y(vs[hover] ?? 0)))} title={categories[hover]}
           rows={series.map((s, si) => ({ color: seriesColor(si), label: s.label, value: fmt(s.values[hover] ?? 0) }))} />
       )}
+      <table className="wk-sr">
+        <caption>{title ?? summary}</caption>
+        <thead><tr><th scope="col">Point</th>{series.map((s, si) => <th key={si} scope="col">{s.label}</th>)}</tr></thead>
+        <tbody>{categories.map((c, i) => <tr key={i}><th scope="row">{c}</th>{series.map((s, si) => <td key={si}>{fmt(s.values[i] ?? 0)}</td>)}</tr>)}</tbody>
+      </table>
       {series.length > 1 && (
         <figcaption className="wk-legend">{series.map((s, si) => <span key={si}><i style={{ background: seriesColor(si) }} />{s.label}</span>)}</figcaption>
       )}
@@ -191,7 +217,7 @@ function Bars({ items, fmt, animate }: { items: Item[]; fmt: (v: number) => stri
       {items.map((it, i) => (
         <li key={i} className="wk-bar-row" style={{ '--i': i } as CSSProperties}>
           <span className="wk-bar-label" title={it.label}>{it.label}</span>
-          <span className="wk-bar-track"><span className="wk-bar" style={{ transform: `scaleX(${Math.max(0.02, Math.abs(values[i] ?? 0) / max)})`, background: seriesColor(0) }} /></span>
+          <span className="wk-bar-track"><span className="wk-bar" style={{ transform: `scaleX(${Math.max(0.02, Math.abs(values[i] ?? 0) / max)})`, background: it.tone ? toneColor(it.tone) : seriesColor(0) }} /></span>
           <span className="wk-bar-value">{it.display ?? fmt(it.value)}</span>
         </li>
       ))}
@@ -213,7 +239,7 @@ function Donut({ items, unit, animate }: { items: Item[]; unit?: string; animate
           const share = total > 0 ? (v / total) * 100 : 0;
           const el = <circle key={i} className="wk-donut-part" cx={60} cy={60} r={48} pathLength={100}
             strokeDasharray={`${Math.max(0, share - GAP)} 100`} strokeDashoffset={-at}
-            style={{ stroke: seriesColor(i), '--i': i } as CSSProperties} />;
+            style={{ stroke: itemColor(items[i], i), '--i': i } as CSSProperties} />;
           at += share;
           return el;
         })}
@@ -222,7 +248,7 @@ function Donut({ items, unit, animate }: { items: Item[]; unit?: string; animate
       </svg>
       <ul className="wk-legend-rows">
         {items.map((it, i) => (
-          <li key={i}><i style={{ background: seriesColor(i) }} /><span className="wk-legend-label">{it.label}</span>
+          <li key={i}><i style={{ background: itemColor(it, i) }} /><span className="wk-legend-label">{it.label}</span>
             <span className="wk-legend-value">{it.display ?? formatValue(it.value)}</span>
             <span className="wk-legend-share">{shownTotal > 0 ? `${Math.round((Math.max(0, it.value) / shownTotal) * 100)}%` : '–'}</span></li>
         ))}

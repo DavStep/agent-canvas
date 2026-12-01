@@ -126,7 +126,7 @@ Blocks either **bind** to the app's live data (and redraw as it changes) or carr
 | `session`, `zone`, `usage`, `threads` | the existing stage cards' facts (`stageFacts.ts`) | |
 | `status` (status list) | `sessions: { state?, zone?, query? }`, live | `items: [{label, detail, tone, session?}]` |
 | `table` | | `columns`, `rows` (50 × 8 at most) |
-| `chart` (`line`, `column`, `bar`, `donut`) | `usage` by day | `items` or `categories` + `series` |
+| `chart` (`line`, `column`, `bar`, `donut`) | `usage` by day | `items` (each may carry a state `tone`) or `categories` + `series` |
 | `files` (diff/file list) | | `files: [{path, added, removed}]`, optional `diff` (unified) |
 | `gallery` | board images by item id | |
 | `timeline` (progress of a run) | `session`: the run's steps from its chat, live | `steps: [{label, status}]`, `progress` |

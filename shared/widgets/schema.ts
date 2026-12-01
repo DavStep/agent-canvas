@@ -39,7 +39,8 @@ const tableBlock = z.object({
   numeric: z.array(z.number().int().min(0).max(7)).max(8).optional(),
 });
 
-const item = z.object({ label: z.string().trim().min(1).max(60), value: z.number().finite(), display: z.string().max(40).optional() });
+const item = z.object({ label: z.string().trim().min(1).max(60), value: z.number().finite(), display: z.string().max(40).optional(),
+  tone: tone.optional().describe('Colours this item as a state (ok, warn, error, busy, idle, info), like counts of sessions or checks by state; leave out for ordinary series colours') });
 export const CHART_KINDS = ['line', 'column', 'bar', 'donut'] as const;
 const chartBlock = z.object({
   type: z.literal('chart'),

@@ -93,10 +93,15 @@ describe('useTween', () => {
     act(() => setValue(120));
     expect(el.hasAttribute('data-changed')).toBe(true);
   });
-  it('does not flash with Reduce Motion', () => {
+  it('marks a change under Reduce Motion too (a tint fades, nothing moves)', () => {
     reduce = true;
     act(() => root.render(createElement(Counter, { initial: 10, animate: false })));
     act(() => setValue(30));
+    expect(host.querySelector('span')!.hasAttribute('data-changed')).toBe(true);
+    expect(host.textContent).toBe('30');
+  });
+  it('does not flash the arrival count under StrictMode (its effects run twice)', () => {
+    act(() => root.render(createElement(StrictMode, null, createElement(Counter, { initial: 100, animate: true }))));
     expect(host.querySelector('span')!.hasAttribute('data-changed')).toBe(false);
   });
   it('jumps to the new value with Reduce Motion', () => {

@@ -509,6 +509,9 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   opacity: var(--open-planet-opacity); --planet-fade-time: var(--t-chat-enter);
 }
 @media (prefers-reduced-motion: reduce) {
+  /* A widget's figure that changed: its colour fades back from the info hue, nothing moves. */
+  .wk-shell [data-changed] { animation: wk-tint 900ms linear; }
+  @keyframes wk-tint { from { color: var(--chart-5); } }
   /* No travel: a short fade in and out, in place. */
   .side-panel:not(.pv-right):is(*, .is-right, .is-closing) { transform: none; transition: opacity var(--t-chat-fade) var(--ease-out); }
   .agent-btn .agent-orb > .agent-idle-globe, .agent-btn .agent-call-slot > *, .request-orbit .request-planet {

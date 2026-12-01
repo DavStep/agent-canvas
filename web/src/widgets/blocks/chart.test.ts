@@ -3,7 +3,7 @@ import { act, createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
-import type { Block } from '../../../../shared/widgets/schema.ts';
+import { parseWidget, type Block } from '../../../../shared/widgets/schema.ts';
 import { WidgetDataProvider, type WidgetData } from '../data.tsx';
 import { FIXTURE_LAYOUT, FIXTURE_NOW, FIXTURE_SNAPSHOT, fixtureUsage } from '../fixtures.ts';
 import { ChartBlock, niceScale } from './chart.tsx';
@@ -117,5 +117,53 @@ describe('ChartBlock', () => {
     expect(tip.textContent).toContain('44 s');
     expect(tip.textContent).toContain('92 s');
     act(() => root.unmount());
+  });
+});
+
+describe('leftovers', () => {
+  const mount = (block: Chart) => {
+    const el = document.createElement('div');
+    document.body.append(el);
+    const r = createRoot(el);
+    act(() => r.render(h(WidgetDataProvider, { value: data }, h(ChartBlock, { block, animate: false }))));
+    return { el, r, again: (b: Chart) => act(() => r.render(h(WidgetDataProvider, { value: data }, h(ChartBlock, { block: b, animate: false })))) };
+  };
+  it('a chart gaining a point draws its new values at once, without tweening back from the old', () => {
+    const raf = vi.fn(() => 1);
+    vi.stubGlobal('requestAnimationFrame', raf);
+    const { el, r, again } = mount({ type: 'chart', kind: 'column', categories: ['a', 'b', 'c'], series: [{ label: 's', values: [1, 2, 3] }] });
+    raf.mockClear();
+    again({ type: 'chart', kind: 'column', categories: ['a', 'b', 'c', 'd'], series: [{ label: 's', values: [1, 2, 3, 4] }] });
+    expect(raf).not.toHaveBeenCalled();
+    expect(el.querySelectorAll('.wk-col')).toHaveLength(4);
+    act(() => r.unmount()); el.remove(); vi.unstubAllGlobals();
+  });
+  it('its values can be read from the keyboard, one point at a time', () => {
+    const { el, r } = mount({ type: 'chart', kind: 'line', categories: ['Mon', 'Tue', 'Wed'], series: [{ label: 'unit', values: [3, 5, 4] }] });
+    const fig = el.querySelector<HTMLElement>('.wk-chart')!;
+    expect(fig.tabIndex).toBe(0);
+    act(() => { fig.focus(); });
+    expect(el.querySelector('.wk-tip-head')?.textContent).toBe('Mon');
+    act(() => { fig.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); });
+    expect(el.querySelector('.wk-tip-head')?.textContent).toBe('Tue');
+    expect(fig.getAttribute('aria-describedby')).toBe(el.querySelector('.wk-tip')!.id);
+    act(() => { fig.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true })); });
+    expect(el.querySelector('.wk-tip-head')?.textContent).toBe('Wed');
+    act(() => r.unmount()); el.remove();
+  });
+  it('carries its data as a table for screen readers', () => {
+    const out = draw({ type: 'chart', kind: 'column', categories: ['Mon', 'Tue'], series: [{ label: 'unit', values: [3, 5] }] });
+    expect(out).toMatch(/<table class="wk-sr">.*Mon.*3.*Tue.*5.*<\/table>/);
+  });
+  it('an item with a state tone takes the state colour in the donut, its legend, bars and columns', () => {
+    const items = [{ label: 'Need you', value: 2, tone: 'warn' as const }, { label: 'Working', value: 4, tone: 'ok' as const }];
+    expect(parseWidget({ blocks: [{ type: 'chart', kind: 'donut', items }] }).ok).toBe(true);
+    expect(parseWidget({ blocks: [{ type: 'chart', kind: 'donut', items: [{ label: 'x', value: 1, tone: 'purple' }] }] }).ok).toBe(false);
+    const donut = draw({ type: 'chart', kind: 'donut', items });
+    expect(donut).toContain('stroke:var(--needs-ink)');
+    expect(donut).toContain('background:var(--needs-ink)');
+    expect(donut).toContain('stroke:var(--live)');
+    expect(draw({ type: 'chart', kind: 'bar', items })).toContain('background:var(--needs-ink)');
+    expect(draw({ type: 'chart', kind: 'column', items })).toContain('fill:var(--needs-ink)');
   });
 });

@@ -186,7 +186,7 @@ button.wk-row:hover { background: var(--row-hover); }
 
 /* Charts: hairline grid, no axis lines, 11px muted ticks, 2px lines with a ringed end dot,
    columns with round tops, a soft band under the hovered slot. */
-.wk-chart { position: relative; margin: 0; min-width: 0; }
+.wk-chart { position: relative; margin: 0; min-width: 0; border-radius: 8px; }
 .wk-chart svg { display: block; overflow: visible; }
 .wk-grid line { stroke: color-mix(in oklch, var(--card-border) 70%, transparent); stroke-width: 1; }
 .wk-grid text, .wk-tick { fill: var(--muted); font: 400 11px var(--font-sans); font-variant-numeric: tabular-nums; }
@@ -220,3 +220,7 @@ button.wk-row:hover { background: var(--row-hover); }
 .wk-legend-value { font-variant-numeric: tabular-nums; }
 .wk-legend-share { color: var(--muted); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
 @container (max-width: 300px) { .wk-donut { grid-template-columns: minmax(0, 1fr); justify-items: center; } .wk-donut .wk-legend-rows { width: 100%; } }
+
+/* Read by screen readers, not shown: a chart's data as a table. */
+.wk-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.wk-chart:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }

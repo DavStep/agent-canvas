@@ -110,8 +110,14 @@ moves: a number that changes just swaps, a chart appears complete, a row that ch
   `--chart-5` (blue), `--chart-2`, `--chart-3`, `--chart-4`, `--chart-6`, `--chart-1`; so a
   single-series chart is blue, not the focus purple. The same hue at full strength for a series'
   mark, dot and legend; fills are tints (area gradient 32% → 0, bar hover +8% lightness). State: dot
-  plus word, from the semantic inks; "working" is the live green breathing, not purple. Neutral
-  otherwise. The highlight never paints data.
+  plus word, from the semantic inks; "working" is the live green breathing, not purple. A chart
+  item that counts things by state carries a `tone` and takes that state's ink in its slice, bar or
+  column and its legend swatch, the same as the dots beside it (`toneColor` in `kit/colors.ts`).
+  Neutral otherwise. The highlight never paints data.
+- **Charts, read without a pointer.** A line or column chart takes focus: focus shows the first
+  point's tooltip, the arrow keys move a point at a time, Home and End jump, Escape hides it; the
+  tooltip is the chart's description while shown. Each also carries its data as a visually hidden
+  table for screen readers. Bars and donuts already write every value in their legend.
 - **Charts.** Horizontal hairline grid (`--card-border` at 50%), no axis lines or ticks, tick
   labels 11px muted, bars from zero, 2px round lines with a 4px end dot ringed in the surface
   colour, unfocused series dim to 30% on hover, direct labels where they fit, else a legend of 8px

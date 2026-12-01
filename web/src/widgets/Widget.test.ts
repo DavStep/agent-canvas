@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseWidget } from '../../../shared/widgets/schema.ts';
 import { BlockView, WidgetCard, WidgetDataProvider, type WidgetData } from './Widget.tsx';
+import { forgetArrivals } from './kit/motion.ts';
 import { FIXTURE_LAYOUT, FIXTURE_NOW, FIXTURE_SNAPSHOT, FIXTURE_WIDGETS, fixtureUsage } from './fixtures.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -83,5 +84,16 @@ describe('actions keep the Confirm gate', () => {
     expect(runTool).toHaveBeenCalledWith('stop_session', { id: 's5' }, true);
     expect(host.textContent).toContain('Stopped.');
     act(() => root.unmount());
+  });
+});
+
+describe('arrival on the stage', () => {
+  it('a widget first seen on the stage arrives even when it was made earlier', () => {
+    forgetArrivals(); // the tests above filled the at-once cap
+    const widget = { id: 'w-stage-old', title: 'Old', at: 0, blocks: [{ type: 'text', markdown: 'hi' }] } as never;
+    const stage = renderToStaticMarkup(h(WidgetDataProvider, { value: data }, h(WidgetCard, { widget, place: 'stage' })));
+    const chat = renderToStaticMarkup(h(WidgetDataProvider, { value: data }, h(WidgetCard, { widget: { ...(widget as object), id: 'w-chat-old' } as never, place: 'chat' })));
+    expect(stage).toContain('data-arrive');
+    expect(chat).not.toContain('data-arrive');
   });
 });

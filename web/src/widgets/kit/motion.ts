@@ -28,11 +28,13 @@ export function forgetArrivals(id?: string): void {
   if (id) played.delete(id); else { played.clear(); animating = 0; }
 }
 
-/** Whether this widget plays its arrival now: new (made in the last ARRIVAL_MS), not played on
+/** Whether this widget plays its arrival now: new (made in the last ARRIVAL_MS, or first seen on the stage), not played on
     this page before, motion allowed, and fewer than MAX_ANIMATING playing. Decided once a mount. */
-export function useArrival(id: string, at: number, now: number = Date.now()): boolean {
+export function useArrival(id: string, at: number, now: number = Date.now(), opts: { firstSeen?: boolean } = {}): boolean {
   const [plays, setPlays] = useState(() => {
-    if (reducedMotion() || now - at > ARRIVAL_MS || played.has(id) || animating >= MAX_ANIMATING) {
+    // `firstSeen`: a widget put on the stage arrives there the first time this page shows it,
+    // however long ago it was made (docs/widget-kit.md, "Motion").
+    if (reducedMotion() || (!opts.firstSeen && now - at > ARRIVAL_MS) || played.has(id) || animating >= MAX_ANIMATING) {
       played.add(id);
       return false;
     }
@@ -64,7 +66,9 @@ export function useTween<E extends HTMLElement = HTMLElement>(value: number, for
   const fmt = useRef(format);
   fmt.current = format;
   const duration = opts.duration ?? COUNT_MS;
-  const mounted = useRef(false);
+  // The value the last run settled on: a run with the same value (React's StrictMode runs effects
+  // twice) is not a change, so only a real change after the first one flashes.
+  const settled = useRef<number | null>(null);
   const shape = opts.shape ?? '';
   const lastShape = useRef(shape);
 
@@ -72,16 +76,17 @@ export function useTween<E extends HTMLElement = HTMLElement>(value: number, for
     const el = ref.current;
     if (!el) return;
     const from = shown.current;
-    const later = mounted.current;
-    mounted.current = true;
+    const changed = settled.current !== null && settled.current !== value;
+    settled.current = value;
     const reshaped = lastShape.current !== shape;
     lastShape.current = shape;
+    // A change is marked under Reduce Motion too: there the mark is a tint that fades, nothing moves.
+    if (changed) flash(el);
     if (reducedMotion() || from === value || reshaped) {
       shown.current = value;
       el.textContent = fmt.current(value);
       return;
     }
-    if (later) flash(el);
     let t0: number | null = null;
     return subscribe((now) => {
       if (t0 === null) t0 = now === Infinity ? 0 : now;

@@ -88,7 +88,7 @@ export const FIXTURE_WIDGETS: { key: string; label: string; widget: Widget }[] =
   { key: 'chart-column-series', label: 'Chart: column, two series', widget: w('chart-column-series', 'Turns by day', [{ type: 'chart', kind: 'column', categories: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
     series: [{ label: 'Work', values: [32, 41, 28, 50, 44] }, { label: 'Agents', values: [8, 6, 9, 12, 7] }] }]) },
   { key: 'chart-bar', label: 'Chart: bar', widget: w('chart-bar', 'Cost by project', [{ type: 'chart', kind: 'bar', items: [{ label: 'Shop', value: 24.1, display: '$24.10' }, { label: 'Docs', value: 9.4, display: '$9.40' }, { label: 'Infra', value: 6.2, display: '$6.20' }] }]) },
-  { key: 'chart-donut', label: 'Chart: donut', widget: w('chart-donut', 'Sessions by state', [{ type: 'chart', kind: 'donut', unit: 'sessions', items: [{ label: 'Working', value: 4 }, { label: 'Needs you', value: 2 }, { label: 'Idle', value: 5 }] }]) },
+  { key: 'chart-donut', label: 'Chart: donut', widget: w('chart-donut', 'Sessions by state', [{ type: 'chart', kind: 'donut', unit: 'sessions', items: [{ label: 'Working', value: 4, tone: 'ok' }, { label: 'Needs you', value: 2, tone: 'warn' }, { label: 'Idle', value: 5, tone: 'idle' }] }]) },
   { key: 'chart-empty', label: 'Chart: no data', widget: w('chart-empty', 'Errors this week', [{ type: 'chart', kind: 'line', categories: [], series: [{ label: 'errors', values: [] }] }]) },
   { key: 'files', label: 'Files with a diff', widget: w('files', 'What changed', [{ type: 'files', files: [{ path: 'server/cart/total.ts', added: 2, removed: 1, status: 'modified' }, { path: 'server/cart/total.test.ts', added: 18, removed: 0, status: 'added' }, { path: 'web/src/checkout/a/very/deep/folder/structure/CouponSummary.tsx', added: 4, removed: 9, status: 'modified' }], diff }]) },
   { key: 'gallery', label: 'Gallery', widget: w('gallery', 'Screenshots', [{ type: 'gallery', images: [{ item: 'img-1', caption: 'Cart' }, { item: 'img-2', caption: 'Checkout' }, { item: 'img-3', caption: 'Receipt' }] }]) },
@@ -108,7 +108,7 @@ export const FIXTURE_WIDGETS: { key: string; label: string; widget: Widget }[] =
   { key: 'overview', label: 'A widget of several blocks', widget: w('overview', 'The canvas now', [
     { type: 'stats', items: [{ label: 'Sessions', value: '11' }, { label: 'Need you', value: '2', tone: 'warn' }, { label: 'Working', value: '4', tone: 'busy' }] },
     { type: 'status', title: 'Needs you', sessions: { state: 'needs_you' } },
-    { type: 'chart', kind: 'donut', title: 'By state', items: [{ label: 'Working', value: 4 }, { label: 'Needs you', value: 2 }, { label: 'Idle', value: 5 }] },
+    { type: 'chart', kind: 'donut', title: 'By state', items: [{ label: 'Working', value: 4, tone: 'ok' }, { label: 'Needs you', value: 2, tone: 'warn' }, { label: 'Idle', value: 5, tone: 'idle' }] },
     { type: 'actions', items: [{ label: 'Fit the board', action: { kind: 'navigate_board', target: 'fit' } }, { label: 'What changed today?', action: { kind: 'ask', text: 'What changed today?' } }] },
   ]) },
   { key: 'long-text', label: 'Long words everywhere (the schema\'s longest)', widget: w('long-text', 'Release checklist for the payments service and its webhooks', [

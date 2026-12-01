@@ -6,3 +6,9 @@ export const seriesColor = (i: number): string => `var(${SERIES[((i % SERIES.len
 
 /** A zone's hue (`ZoneLayout.hueIndex`: 0–5 the chart tokens, 6 the quiet grey). */
 export const zoneColor = (hueIndex: number): string => (hueIndex >= 0 && hueIndex <= 5 ? `var(--chart-${hueIndex + 1})` : 'var(--chart-quiet)');
+
+/** A state's colour, the same as its dot (widgets.css `.wk-dot.is-*`): for chart items that count
+    things by state, so the slice, the bar and the legend match the dots beside them. */
+export const toneColor = (tone: 'ok' | 'warn' | 'error' | 'busy' | 'idle' | 'info'): string =>
+  tone === 'warn' ? 'var(--needs-ink)' : tone === 'error' ? 'var(--interrupt-ink)' : tone === 'idle' ? 'var(--chart-quiet)'
+    : tone === 'info' ? 'var(--chart-5)' : 'var(--live)';

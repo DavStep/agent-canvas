@@ -828,7 +828,7 @@ export function demoAgentUi(text: string): { tools: { name: string; args: Record
       { name: 'render_widget', args: { title: 'The canvas now', blocks: [
         { type: 'stats', items: [{ label: 'Need you', value: '2', tone: 'warn' }, { label: 'Working', value: '4', tone: 'busy' }, { label: 'Idle', value: '5' }] },
         { type: 'status', title: 'Needs you', sessions: { state: 'needs_you' } },
-        { type: 'chart', kind: 'donut', title: 'Sessions by state', items: [{ label: 'Need you', value: 2 }, { label: 'Working', value: 4 }, { label: 'Idle', value: 5 }] },
+        { type: 'chart', kind: 'donut', title: 'Sessions by state', items: [{ label: 'Need you', value: 2, tone: 'warn' }, { label: 'Working', value: 4, tone: 'ok' }, { label: 'Idle', value: 5, tone: 'idle' }] },
         { type: 'timeline', title: 'Release', steps: [{ label: 'Feature merged', status: 'done' }, { label: 'Tests', status: 'active' }, { label: 'Install', status: 'pending' }], progress: { done: 1, total: 3 } },
         { type: 'actions', items: [{ label: 'Open the first one', action: { kind: 'open_panel', panel: 'stage' } }, { label: 'Fit the board', action: { kind: 'navigate_board', target: 'fit' } }] },
       ] } },

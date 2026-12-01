@@ -44,7 +44,7 @@ export function ChatWidget({ item }: { item: ToolItem }) {
 }
 
 export function WidgetCard({ widget, place, header }: { widget: Widget; place: Place; header?: ReactNode }) {
-  const animate = useArrival(widget.id, widget.at);
+  const animate = useArrival(place === 'stage' ? `stage:${widget.id}` : widget.id, widget.at, Date.now(), { firstSeen: place === 'stage' });
   const live = widget.blocks.some((b) => b && typeof b === 'object' && bound(b));
   return (
     <Shell place={place} title={widget.title} live={live} asOf={live ? undefined : widget.at} actions={header}
