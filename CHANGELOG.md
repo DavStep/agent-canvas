@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.0.2] - 2026-12-01
+
+### Changed
+
+- Every side panel now matches the chat panel: the project files and Git, an open file, docked previews and the activity log float a little in from the window edge on the same smoked glass, with the same corners and header. Files, diffs, terminals and pages keep a solid background inside the glass for easy reading. Reduce Transparency and high-contrast modes use a solid panel.
+- Side panels slide in from their own side and back out the same way, with the chat panel's timing. Pressing again mid-slide turns a panel around, and Reduce Motion uses a short fade. The old flying and dropping open animations are gone.
+- Panels on the left now float over the board instead of pushing it aside, so the board stays still when they open. Fit and the canvas agent's globe make room for them.
+
+### Fixed
+
+- The chat panel no longer jumps sideways as it starts to close.
+- A provider portrait no longer stops between two poses when the pointer leaves it mid-turn.
+
 ## [0.0.1] - 2026-12-01
 
 ### Added
