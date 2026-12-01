@@ -144,8 +144,8 @@
   --ready-ink: var(--live);
   --ready-edge: color-mix(in oklch, var(--live) 32%, transparent);
   --ready-fill: color-mix(in oklch, var(--live) 4%, var(--panel));
-  /* Uncoated paper and printed ink for board notes and open threads. */
-  --paper-stock: #e3d8bf; --paper-ink: #332e25; --paper-pencil: #605547;
+  /* Black uncoated card stock and chalk-white ink for board notes and open threads. */
+  --paper-stock: #121110; --paper-ink: #ebe6da; --paper-pencil: #a8a194;
   /* Sprite inks */
   --cr-claude: #d97757; --cr-claude-quiet: oklch(0.52 0.07 42);
   --cr-codex: #3f7bff; --cr-codex-quiet: oklch(0.47 0.1 262);
