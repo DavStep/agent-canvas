@@ -69,7 +69,7 @@ async function withDock(check: (page: Page) => Promise<void>, backendFixture = f
       window.canvas = bridge as CanvasBridge;
     }, backendFixture);
     // In main.tsx's order: the dock's margin (boardShell.css) comes after chat.css.
-    for (const file of ['theme.css', 'app.css', 'chat/chat.css', 'agent/agent.css', 'agent/requestGlobes.css', 'components/boardShell.css', 'sidePanel.css', 'motion.css']) {
+    for (const file of ['theme.css', 'app.css', 'chat/chat.css', 'agent/agent.css', 'agent/requestGlobes.css', 'micro/micro.css', 'components/boardShell.css', 'sidePanel.css', 'motion.css']) {
       await page.addStyleTag({ path: path.join(src, file) });
     }
     await page.addScriptTag({ type: 'module', content: bundle.outputFiles[0]!.text });
@@ -283,6 +283,8 @@ it.skipIf(!testBrowserReady())('swaps a working backend into its existing chat, 
     const picker = page.getByRole('button', { name: /Choose canvas backend/ });
     await expect.poll(() => orb.getAttribute('data-provider')).toBe('claude');
     expect(await moons.count()).toBe(1);
+    expect(await orb.locator('.mx-claude').count()).toBe(1);
+    expect(await moons.first().locator('.request-caption .mx-codex').count()).toBe(1);
     await moons.first().focus();
     await page.keyboard.press('Enter');
     await expect.poll(() => picker.textContent()).toContain('Codex API');
@@ -292,6 +294,10 @@ it.skipIf(!testBrowserReady())('swaps a working backend into its existing chat, 
     await picker.click();
     const choices = page.locator('.backend-choice');
     expect(await choices.count()).toBe(3);
+    expect(await picker.locator('.mx-codex').count()).toBe(1);
+    expect(await orb.locator('.mx-codex').count()).toBe(1);
+    expect(await choices.locator('.mx-codex').count()).toBe(1);
+    expect(await choices.locator('.mx-claude').count()).toBe(2);
     expect(await choices.locator('[aria-label=Selected]').count()).toBe(1);
     expect(await choices.filter({ hasText: 'Codex subscription' }).count()).toBe(0);
     await page.getByRole('button', { name: 'Manage backends…' }).click();
@@ -307,6 +313,7 @@ it.skipIf(!testBrowserReady())('swaps a working backend into its existing chat, 
     await page.keyboard.press('Enter');
     expect(await page.locator('.backend-transfer').count()).toBe(0);
     await expect.poll(() => picker.textContent()).toContain('Claude subscription');
+    expect(await picker.locator('.mx-claude').count()).toBe(1);
   }, true), 20_000);
 
 it.skipIf(!testBrowserReady())('keeps the globe neutral except for up to three individual backend LEDs', () =>

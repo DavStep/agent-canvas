@@ -9,7 +9,9 @@ import { memo, type CSSProperties } from 'react';
 export type MatrixState = 'working' | 'needs' | 'approval' | 'question' | 'answered' | 'done' | 'look' | 'interrupted' | 'idle';
 
 const PITCH = 3;
+/** A status plate's dot radius; a backend's character keeps the plates' first, finer dot. */
 const R = 1.25;
+const R_PROVIDER = 1.1;
 
 /** Lit cells per state, as row * 5 + column, in drawing order (the order they switch on). */
 export const MATRIX_CELLS: Record<MatrixState, readonly number[]> = {
@@ -36,19 +38,37 @@ export const MATRIX_CELLS: Record<MatrixState, readonly number[]> = {
 /** The cell a state's own motion picks out: the seal, the question's point, the target's centre. */
 export const MATRIX_CORE: Partial<Record<MatrixState, number>> = { approval: 12, question: 22, look: 12 };
 
+export type MatrixProvider = 'codex' | 'claude' | 'dot';
+
+const PROVIDER_CELLS: Record<MatrixProvider, readonly number[]> = {
+  // Sebastian's terminal face, >_.
+  codex: [0, 6, 12, 16, 20, 23, 24],
+  // Clawd's broad head, two eye holes, outstretched arms and short legs.
+  claude: [1, 2, 3, 5, 7, 9, 10, 11, 12, 13, 14, 16, 17, 18, 21, 23],
+  // A single round dot made of five lights.
+  dot: [7, 11, 12, 13, 17],
+};
+
+/** A status plate (`mx-state`: one size everywhere, --mx-size, and its state's motion). */
 export const MatrixGlyph = memo(function MatrixGlyph({ state }: { state: MatrixState }) {
-  const lit = MATRIX_CELLS[state];
-  const core = MATRIX_CORE[state];
+  return <Plate lit={MATRIX_CELLS[state]} variant={`mx-state is-${state}`} core={MATRIX_CORE[state]} />;
+});
+
+export const ProviderGlyph = memo(function ProviderGlyph({ provider }: { provider: MatrixProvider }) {
+  return <Plate lit={PROVIDER_CELLS[provider]} variant={`mx-${provider}`} r={R_PROVIDER} />;
+});
+
+function Plate({ lit, variant, core, r = R }: { lit: readonly number[]; variant: string; core?: number; r?: number }) {
   return (
-    <svg className={`mx is-${state}`} width={15} height={15} viewBox="0 0 15 15" aria-hidden="true">
+    <svg className={`mx ${variant}`} width={15} height={15} viewBox="0 0 15 15" aria-hidden="true">
       {Array.from({ length: 25 }, (_, i) => {
         const k = lit.indexOf(i);
         // --d: the cell's diagonal (row + column), for a motion that sweeps the whole plate.
         const d = Math.floor(i / 5) + (i % 5);
-        return <circle key={i} cx={(i % 5) * PITCH + 1.5} cy={Math.floor(i / 5) * PITCH + 1.5} r={R}
+        return <circle key={i} cx={(i % 5) * PITCH + 1.5} cy={Math.floor(i / 5) * PITCH + 1.5} r={r}
           className={k < 0 ? undefined : i === core ? 'on core' : 'on'}
           style={(k < 0 ? { '--d': d } : { '--d': d, '--k': k }) as unknown as CSSProperties} />;
       })}
     </svg>
   );
-});
+}

@@ -5,7 +5,7 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MATRIX_CELLS, MATRIX_CORE, MatrixGlyph, type MatrixState } from './MatrixGlyph.tsx';
+import { MATRIX_CELLS, MATRIX_CORE, MatrixGlyph, ProviderGlyph, type MatrixState } from './MatrixGlyph.tsx';
 import { Roll } from './Roll.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -29,6 +29,22 @@ describe('MatrixGlyph', () => {
       shapes.add(lit.join());
     }
     expect(shapes.size).toBe(Object.keys(MATRIX_CELLS).length);
+  });
+
+  it('draws each provider as a distinct static character on the same plate', () => {
+    const patterns = new Set<string>();
+    for (const provider of ['codex', 'claude', 'dot'] as const) {
+      act(() => root.render(createElement(ProviderGlyph, { provider })));
+      const plate = host.querySelector(`svg.mx-${provider}`)!;
+      const cells = [...plate.querySelectorAll('circle')];
+      expect(cells).toHaveLength(25);
+      expect(plate.getAttribute('aria-hidden')).toBe('true');
+      expect(plate.getAttribute('viewBox')).toBe('0 0 15 15');
+      const pattern = cells.filter(cell => cell.classList.contains('on'));
+      expect(pattern.length).toBeGreaterThan(1);
+      patterns.add(pattern.map(cell => cells.indexOf(cell)).join(','));
+    }
+    expect(patterns.size).toBe(3);
   });
 
   it('numbers the working ring in walking order', () => {

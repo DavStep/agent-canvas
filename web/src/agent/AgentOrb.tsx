@@ -1,3 +1,4 @@
+import { ProviderGlyph } from '../micro/MatrixGlyph.tsx';
 import { AGENT_CONNECTIONS, providerOf, type AgentConnection } from '../../../shared/agentConnection.ts';
 // The canvas agent's orb (the dot-matrix planet, here showing the agent's state) and
 // the round button on the canvas that carries it. The state is a soft glow behind the globe in the
@@ -66,6 +67,7 @@ export function AgentButton({ orb, open, onToggle, call, backend }: AgentButtonP
       onClick={(e) => onToggle(e.detail === 0)}
     >
       <AgentOrb key={backend} kind={orb.kind} size={BUTTON_GLOBE} globe={call?.globe ?? undefined} listen={Boolean(call)} />
+      {backend && <span className="planet-provider" aria-hidden="true"><ProviderGlyph provider={providerOf(backend)} /></span>}
       {orb.badge && (
         <span className="agent-badge" aria-hidden="true">
           <CardIcon name={BADGE_ICONS[orb.badge]} />

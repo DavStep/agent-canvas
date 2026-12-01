@@ -4,8 +4,9 @@
 /* A dot-matrix plate (MatrixGlyph.tsx): the whole 5 × 5 grid is drawn, unlit dots in a faint
    neutral, lit dots in the state's colour at full strength. The shape alone says the state. One
    size everywhere (--mx-size), so a plate in the Sessions list, a chat row and the top bar's count
-   has the same dots. */
-.mx { flex: none; display: block; width: var(--mx-size); height: var(--mx-size); overflow: visible; }
+   has the same dots. A backend's character (ProviderGlyph) keeps its own 15 px. */
+.mx { flex: none; display: block; overflow: visible; }
+.mx.mx-state { width: var(--mx-size); height: var(--mx-size); }
 .mx circle { fill: var(--muted); opacity: .16; }
 .mx .on { fill: currentColor; opacity: 1; }
 .mx.is-working { color: var(--live); }
@@ -15,6 +16,9 @@
 .mx.is-done { color: var(--live); }
 .mx.is-interrupted { color: var(--interrupt-ink); }
 .mx.is-idle { color: var(--muted); }
+.mx-codex { color: var(--backend-codex); }
+.mx-claude { color: var(--backend-claude); }
+.mx-dot { color: var(--foreground); }
 .working-count .mx { display: inline-block; margin: -2px 5px -2px 0; vertical-align: -4px; }
 
 /* A rolling count (Roll.tsx): the figure is clipped to its own line so it can roll in from below
