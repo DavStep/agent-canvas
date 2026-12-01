@@ -81,15 +81,16 @@ export function replyReason(s: Facts): ReplyReason | null {
     answered: answeredQuestion(s), shows: showsSomething(s) });
 }
 
-/** The order the words win in, for a card and the chat's closing divider alike: a question for the
-    owner; then what the turn amounts to (shared/outcome.ts): Blocked, Plan ready; an answer (one
-    the owner asked for, or one the agent declared); something to look at; changed files no
-    check followed (Unchecked). Only "Done" is left for work changed and checked. */
+/** The order the words win in, for a card and the chat's closing divider alike: what the turn
+    amounts to when it waits on the owner (shared/outcome.ts): Blocked, Plan ready, also when the
+    answer ends on a question (a plan's question is its go-ahead); else a question for the owner;
+    an answer (one the owner asked for, or one the agent declared); something to look at; changed
+    files no check followed (Unchecked). Only "Done" is left for work changed and checked. */
 export function finishedReason(f: { asks: boolean; outcome?: Outcome; answered: boolean; shows: boolean }): ReplyReason | null {
-  if (f.asks) return 'asks';
   const kind = f.outcome?.kind;
   if (kind === 'blocked') return 'blocked';
   if (kind === 'planned') return 'plan';
+  if (f.asks) return 'asks';
   const changed = kind === 'verified' || kind === 'unverified';
   if (!changed && (f.answered || (kind === 'answer' && f.outcome!.declared))) return 'answered';
   if (f.shows) return 'shows';

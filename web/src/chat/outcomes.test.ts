@@ -72,10 +72,15 @@ describe('the card', () => {
     expect(unchecked).toContain('Unchecked</span>');
     expect(unchecked).toContain('feat/x · not merged');
     expect(line({ outcome: { kind: 'blocked', declared: true } })).toContain('<span class="request-state is-interrupted is-blocked">');
-    // A question for the owner keeps its word; the chip says the rest.
-    const asks = line({ lastAnswer: 'The plan is in docs/x.md. Shall I build it?', outcome: { kind: 'planned', declared: true } });
+    // A plan that ends on a question is Plan ready, said once; another question is Asks you, and
+    // the chip says the rest.
+    const planAsks = line({ lastAnswer: 'The plan is in docs/x.md. Shall I build it?', outcome: { kind: 'planned', declared: true } });
+    expect(planAsks).toContain('Plan ready</span>');
+    expect(planAsks).not.toContain('Asks you');
+    expect(planAsks).not.toContain('card-outcome');
+    const asks = line({ lastAnswer: 'Fixed it. Want me to push?', outcome: { kind: 'unverified', declared: true } });
     expect(asks).toContain('Asks you');
-    expect(asks).toContain('<span class="card-outcome-label">Planned only</span>');
+    expect(asks).toContain('<span class="card-outcome-label">Changed · unverified</span>');
   });
 
   it('shows nothing while the session works or waits on a permission', () => {
