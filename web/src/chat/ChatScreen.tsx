@@ -37,6 +37,7 @@ import { usePanelWidths } from './panelWidths.ts';
 import { Rail } from './Rail.tsx';
 import { ResizeHandle } from './ResizeHandle.tsx';
 import { Thread } from './Thread.tsx';
+import { SessionLinksContext, useSessionLinks } from './sessionLinks.tsx';
 import { chatBlocks, useChat } from './useChat.ts';
 import { QueuedMessages } from './QueuedMessages.tsx';
 import { ChatArtifacts } from '../artifacts/ArtifactStrip.tsx';
@@ -212,6 +213,7 @@ export function ChatScreen({
   const projectOrchestrator = projectIds?.has(sessionId);
   const chat = useChat(sessionId);
   const { state, send } = chat;
+  const sessionLinks = useSessionLinks(sessions, onOpen);
   const reply = useCallback((text: string) => send(text, []), [send]);
   const panels = usePanelWidths();
   const columns = { '--rail-w': `${panels.widths.rail}px`, '--preview-w': `${panels.widths.preview}px` } as CSSProperties;
@@ -373,7 +375,7 @@ export function ChatScreen({
         ) : (
           <>
             {!agent && session && <ChatArtifacts sessionId={sessionId} sessionName={providerName} look={attentionOf(session) === 'look'} onLooked={() => { markSeen([session.id]).catch(() => {}); }} />}
-            <Thread
+            <SessionLinksContext.Provider value={sessionLinks}><Thread
               request={agent?.request}
               key={`thread-${sessionId}`}
               sessionId={sessionId}
@@ -395,8 +397,8 @@ export function ChatScreen({
               interruption={interruption}
               look={session?.look?.length ? { pending: attentionOf(session) === 'look', items: session.look } : null}
               onLook={() => { if (session && attentionOf(session) === 'look') markSeen([session.id]).catch(() => {}); }}
-              sessionTitle={(id) => { const s = sessions.find((v) => v.id === id || v.id === `codex:${id}`); return s ? titleOf(s) : null; }}
-              onOpenSession={(id, trigger, keyboard) => { const s = sessions.find((v) => v.id === id || v.id === `codex:${id}`); if (s) onOpen(s.id, trigger, keyboard); }}
+              sessionTitle={sessionLinks.title}
+              onOpenSession={sessionLinks.open}
               footer={interruption ? (
                 <InterruptionBanner
                   key={interruption.at}
@@ -421,7 +423,7 @@ export function ChatScreen({
                   }}>Undo</button>
                 </div>
               ) : null}
-            />
+            /></SessionLinksContext.Provider>
             {alongside && (
               <div className="cs-banner is-alongside" role="status"><span>{alongsideText(host)}</span></div>
             )}

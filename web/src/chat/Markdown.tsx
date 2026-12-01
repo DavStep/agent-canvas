@@ -3,11 +3,13 @@
 // only http(s) and mailto links exist, opened in the owner's browser or mail app.
 // Supported: headings, paragraphs, bullet and numbered lists, block quotes, rules, fenced code
 // with its language, GFM tables (with column alignment), **strong**, *em*, `code`, [links](https://…),
-// <https://…> and bare URLs in the text (never inside code).
+// <https://…> and bare URLs in the text (never inside code), and <details> with its <summary>.
+// A known session's id becomes a chip that opens its chat (sessionLinks.tsx).
 import { memo, type ReactNode } from 'react';
 import { mediaLink, mediaLinkPattern, type ChatMedia } from '../../../shared/chatMedia.ts';
 import { MediaPreview } from './ChatMedia.tsx';
 import { openExternal } from '../bridge.ts';
+import { CodeOrSession, TextWithSessions } from './sessionLinks.tsx';
 
 export type Inline =
   | { type: 'media'; media: ChatMedia }
@@ -27,6 +29,8 @@ export type Block =
   | { type: 'code'; lang: string; text: string }
   | { type: 'pre'; text: string }
   | { type: 'table'; align: Align[]; head: Inline[][]; rows: Inline[][][] }
+  /** A folded section, as a reply writes it in HTML: <details><summary>…</summary> … </details>. */
+  | { type: 'details'; open: boolean; summary: Inline[]; children: Block[] }
   | { type: 'rule' };
 
 export type Align = 'left' | 'center' | 'right' | null;
@@ -142,6 +146,42 @@ const RULE = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
 const QUOTE = /^\s{0,3}>\s?(.*)$/;
 const TABLE = /^\s*\|/;
 const DELIMITER = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+const DETAILS = /^\s{0,3}<details(\s+open)?\s*>(.*)$/i;
+const SUMMARY = /^\s*<summary>([\s\S]*?)<\/summary>\s*(.*)$/i;
+
+/** A <details> section starting at lines[i]: its <summary> (on the same line or the next) and
+    what follows up to its own </details>, read as Markdown of its own. Without a closing tag it
+    runs to the end. Tags inside the summary are dropped, never drawn. */
+function readDetails(lines: string[], i: number, breaks: boolean): { block: Block; end: number } | null {
+  const open = DETAILS.exec(lines[i]!);
+  if (!open) return null;
+  let rest = open[2]!;
+  let at = i;
+  if (rest.trim() === '' && at + 1 < lines.length && SUMMARY.test(lines[at + 1]!)) rest = lines[++at]!;
+  const summary = SUMMARY.exec(rest);
+  const body: string[] = [];
+  if (summary) rest = summary[2]!;
+  let depth = 1;
+  let end = lines.length - 1;
+  const take = (line: string): boolean => {
+    // Count nested sections so an inner </details> does not close this one.
+    const tags = line.matchAll(/<(\/?)details\b[^>]*>/gi);
+    for (const t of tags) {
+      depth += t[1] ? -1 : 1;
+      if (depth === 0) { body.push(line.slice(0, t.index)); return true; }
+    }
+    body.push(line);
+    return false;
+  };
+  let closed = rest.trim() !== '' && take(rest);
+  if (closed) end = at;
+  for (let k = at + 1; !closed && k < lines.length; k++) if (take(lines[k]!)) { closed = true; end = k; }
+  const label = (summary?.[1] ?? '').replace(/<[^>]*>/g, '').trim();
+  return {
+    block: { type: 'details', open: Boolean(open[1]), summary: parseInline(label === '' ? 'Details' : label), children: markdownToSafe(body.join('\n'), breaks) },
+    end,
+  };
+}
 
 /** A table row's cells: split on pipes, but not an escaped \| or one inside a `code span`. */
 export function splitRow(line: string): string[] {
@@ -269,6 +309,8 @@ export function markdownToSafe(src: string, breaks = false): Block[] {
       continue;
     }
     if (line.trim() === '') { flush(); continue; }
+    const details = readDetails(lines, i, breaks);
+    if (details) { flush(); blocks.push(details.block); i = details.end; continue; }
     const heading = HEADING.exec(line);
     if (heading) { flush(); blocks.push({ type: 'heading', level: heading[1]!.length, children: parseInline(heading[2]!) }); continue; }
     if (RULE.test(line) && para.length === 0) { blocks.push({ type: 'rule' }); continue; }
@@ -331,8 +373,8 @@ function Inlines({ nodes }: { nodes: Inline[] }): ReactNode {
   return nodes.map((n, i) => {
     switch (n.type) {
       case 'media': return <MediaPreview key={i} media={n.media} />;
-      case 'text': return n.text;
-      case 'code': return <code key={i}>{n.text}</code>;
+      case 'text': return <TextWithSessions key={i} text={n.text} />;
+      case 'code': return <CodeOrSession key={i} text={n.text} />;
       case 'strong': return <strong key={i}><Inlines nodes={n.children} /></strong>;
       case 'em': return <em key={i}><Inlines nodes={n.children} /></em>;
       case 'link': return <Link key={i} href={n.href}><Inlines nodes={n.children} /></Link>;
@@ -386,6 +428,11 @@ function Blocks({ blocks }: { blocks: Block[] }): ReactNode {
           case 'pre': return <pre key={i} className="md-code"><code>{b.text}</code></pre>;
           case 'table': return <Table key={i} table={b} />;
           case 'rule': return <hr key={i} />;
+          case 'details':
+            return <details key={i} className="md-details" open={b.open}>
+              <summary><Inlines nodes={b.summary} /></summary>
+              <div className="md"><Blocks blocks={b.children} /></div>
+            </details>;
         }
   });
 }
