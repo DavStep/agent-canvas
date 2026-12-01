@@ -5,6 +5,7 @@ import '../theme.css';
 import '../app.css';
 import '../chat/chat.css';
 import '../agent/agent.css';
+import '../micro/micro.css';
 import './plans.css';
 import '../motion.css';
 import { StrictMode, useState } from 'react';

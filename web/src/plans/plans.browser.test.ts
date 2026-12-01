@@ -12,7 +12,7 @@ import { BrowserInstaller } from '../../../server/browser/install.ts';
 import { TEST_BROWSER_DIR, testBrowserReady } from '../../../server/browser/testBrowser.ts';
 
 const src = path.resolve(import.meta.dirname, '..');
-const CSS = ['theme.css', 'app.css', 'chat/chat.css', 'agent/agent.css', 'plans/plans.css', 'motion.css'];
+const CSS = ['theme.css', 'app.css', 'chat/chat.css', 'agent/agent.css', 'micro/micro.css', 'plans/plans.css', 'motion.css'];
 const SHOTS = process.env.PLAN_SHOTS;
 let browser: Browser;
 let bundle = '';
