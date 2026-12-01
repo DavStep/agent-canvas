@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.0] - 2026-12-01
+
+### Changed
+
+- The canvas agent's widgets are redrawn on one consistent design: calmer cards, aligned rows, state shown with a dot and a word, round chart scales, and long text that stays inside the card with the full words on hover.
+- New widgets arrive with motion: blocks rise in order, lines draw, columns and bars grow, donuts sweep and figures count up. Widgets reopened from history appear complete, and Reduce Motion shows them complete at once.
+- Live widgets change in place: figures count to new values and flash once, and rows slide to their new order.
+- Voice call stage cards use the same design as the chat's widgets.
+
+### Fixed
+
+- Charts draw negative values below zero instead of as nothing.
+- A Walkthrough's checks and the Tasks list show their full text again.
+
 ## [0.0.9] - 2026-12-01
 
 ### Changed
