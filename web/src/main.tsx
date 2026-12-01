@@ -20,6 +20,7 @@ import './links/links.css';
 import './voice/voice.css';
 import './components/update.css';
 import './agui/agui.css';
+import './widgets/widgets.css';
 import './artifacts/artifacts.css';
 import './browser/browser.css';
 import './components/boardShell.css';

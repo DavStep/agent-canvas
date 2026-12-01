@@ -3,46 +3,12 @@
    voicestage's widget spec: columns at most 48 wide with round tops, 16px bars, an 18px donut
    ring, 10px legend dots, a 2px line with a last-point dot. State is a dot and a word, never a
    side stripe. */
-.agui-widget { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 16px; border: 1px solid var(--card-border);
-  border-radius: 12px; background: var(--panel); color: var(--foreground); font: 400 13px/18px var(--font-sans);
-  --s0: var(--chart-1); --s1: var(--chart-2); --s2: var(--chart-3); --s3: var(--chart-4); --s4: var(--chart-5); --s5: var(--chart-6); }
-.agui-widget.is-chat { margin: 6px 0 10px; max-width: 640px; box-shadow: var(--card-shadow); }
-.agui-widget.is-stage { padding: 0; border: 0; background: transparent; }
-.agui-widget.is-ghost { border-style: dashed; border-color: var(--ghost-edge); background: color-mix(in oklch, var(--panel) 82%, transparent); }
-.agui-widget.is-text { color: var(--muted); }
-.agui-widget.is-pending { min-height: 64px; }
-.agui-skeleton { height: 36px; border-radius: 8px; background: color-mix(in oklch, var(--foreground) 6%, transparent); }
-.agui-widget-top { display: flex; align-items: center; gap: 4px; }
-.agui-widget-top h3 { flex: 1; min-width: 0; font: 500 14px/20px var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agui-block-title { font: 500 12px/16px var(--font-sans); color: var(--muted); }
-.agui-sub, .agui-empty, .agui-fallback, .agui-note { color: var(--muted); font-size: 12px; }
 .agui-ghost-tag { font: 500 10px/14px var(--font-mono); letter-spacing: .04em; text-transform: uppercase; color: var(--highlight);
   padding: 1px 6px; border-radius: 99px; background: color-mix(in oklch, var(--highlight) 12%, transparent); }
-.agui-card-block { display: flex; flex-direction: column; gap: 6px; }
 
-/* Status list: a dot and a word for state. */
-.agui-status, .agui-timeline ol { list-style: none; display: flex; flex-direction: column; gap: 2px; }
-.agui-status li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 4px 6px; margin: 0 -6px; border-radius: 6px; }
-.agui-status li:hover { background: var(--row-hover); }
-.agui-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--chart-quiet); }
-.is-warn > .agui-dot { background: var(--needs-ink); }
-.is-error > .agui-dot, .is-failed > .agui-dot { background: var(--interrupt-ink); }
-.is-ok > .agui-dot, .is-done > .agui-dot { background: var(--live); }
-.is-busy > .agui-dot, .is-active > .agui-dot { background: var(--chart-1); }
-.agui-row-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; padding: 0; border: 0; background: none; color: inherit; font: inherit; border-radius: 4px; }
-button.agui-row-label { cursor: pointer; }
-button.agui-row-label:hover { text-decoration: underline; text-underline-offset: 3px; }
-.agui-row-detail { color: var(--muted); font: 400 11px/16px var(--font-mono); max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.is-warn > .agui-row-detail { color: var(--needs-ink); }
-.is-error > .agui-row-detail { color: var(--interrupt-ink); }
-
-/* Table */
-.agui-table-wrap { overflow: auto; max-height: 360px; margin: 0 -4px; }
-.agui-table { width: 100%; border-collapse: collapse; font-size: 12px; line-height: 16px; }
-.agui-table th { position: sticky; top: 0; background: var(--panel); color: var(--muted); font-weight: 500; text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--border); }
-.agui-table td { padding: 7px 4px; border-bottom: 1px solid color-mix(in oklch, var(--border) 60%, transparent); }
-.agui-table .is-num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-
+/* Charts: still the old marks until they move onto the kit (widgets.css). */
+.wk-block.is-chart, .wk-card.is-usage { --s0: var(--chart-5); --s1: var(--chart-2); --s2: var(--chart-3); --s3: var(--chart-4); --s4: var(--chart-6); --s5: var(--chart-1); }
+.agui-empty { color: var(--muted); font-size: 12px; }
 /* Charts */
 .agui-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
 .agui-grid { stroke: var(--border); stroke-dasharray: 3 4; stroke-width: 1; }
@@ -79,49 +45,6 @@ i.s1 { background: var(--s1); } i.s2 { background: var(--s2); } i.s3 { backgroun
 .agui-legend-rows { list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .agui-legend-rows li { display: flex; align-items: center; }
 .agui-legend-rows span { margin-left: auto; padding-left: 12px; color: var(--muted); font: 400 12px var(--font-mono); }
-
-/* Stats */
-.agui-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
-.agui-stats dt { color: var(--muted); font-size: 12px; }
-.agui-stats dd { font: 500 22px/30px var(--font-sans); font-variant-numeric: tabular-nums; }
-.agui-stats span { color: var(--muted); font-size: 11px; }
-.agui-stats .is-warn dd { color: var(--needs-ink); } .agui-stats .is-error dd { color: var(--interrupt-ink); } .agui-stats .is-ok dd { color: var(--live); }
-
-/* Files */
-.agui-files ul { list-style: none; display: flex; flex-direction: column; gap: 2px; }
-.agui-files li { display: flex; align-items: center; gap: 8px; font: 400 12px/18px var(--font-mono); }
-.agui-path { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
-.agui-file-status { color: var(--muted); }
-.agui-delta .is-add { color: var(--live); font-weight: 400; } .agui-delta .is-del { color: var(--interrupt-ink); font-weight: 400; }
-.agui-link { margin-top: 6px; padding: 0; border: 0; background: none; color: var(--highlight); font: inherit; cursor: pointer; border-radius: 4px; }
-
-/* Gallery */
-.agui-gallery { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
-.agui-gallery button { display: block; width: 100%; padding: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); cursor: zoom-in; }
-.agui-gallery img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
-.agui-caption, .agui-missing { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; }
-
-/* Timeline and progress */
-.agui-timeline li { display: grid; grid-template-columns: 10px minmax(0, 1fr); column-gap: 8px; align-items: baseline; padding: 3px 0; }
-.agui-timeline li > .agui-dot { align-self: center; }
-.agui-timeline small { grid-column: 2; color: var(--muted); font-size: 11px; }
-.agui-timeline .is-pending { color: var(--muted); }
-.agui-progress { position: relative; height: 8px; margin-bottom: 18px; border-radius: 99px; background: color-mix(in oklch, var(--foreground) 8%, transparent); }
-.agui-progress > span { display: block; height: 100%; border-radius: inherit; background: var(--highlight); }
-.agui-progress em { position: absolute; top: 12px; left: 0; color: var(--muted); font: normal 400 11px/14px var(--font-mono); }
-
-/* Buttons */
-.agui-buttons, .agui-confirm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.agui-confirm { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--sel-fill, var(--row-hover)); font-size: 12px; }
-.agui-confirm span { flex: 1 1 100%; }
-.agui-btn { height: 30px; padding: 0 12px; border-radius: var(--radius-control); border: 1px solid var(--control-border); background: transparent; color: var(--foreground); font: 500 12px var(--font-sans); cursor: pointer; }
-.agui-btn:hover { background: var(--row-hover); }
-.agui-btn.is-primary { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
-.agui-btn.is-primary:hover { background: var(--ink-soft); }
-.agui-btn.is-danger { color: var(--interrupt-ink); border-color: var(--interrupt-edge); }
-.agui-btn:disabled { opacity: .5; cursor: default; }
-.agui-widget button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.agui-text :first-child { margin-top: 0; } .agui-text :last-child { margin-bottom: 0; }
 
 /* Predictive previews: inline suggestions under the composer, and the ghost card on the stage. */
 .agui-suggestions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 4px 6px; }

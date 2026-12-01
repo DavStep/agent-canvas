@@ -1,0 +1,85 @@
+// The widget kit's renderer (docs/widget-kit.md): a widget is a kit shell of typed blocks from the
+// catalogue (shared/widgets/schema.ts), drawn in the chat (in place of render_widget's tool row),
+// on the stage, and as a preview's ghost. Only known block types draw; anything else is a line of
+// text. Bound blocks read the live snapshot and change as the canvas does. A widget plays its
+// arrival once, when it is new (useArrival); otherwise it is drawn complete.
+import type { CSSProperties, ReactNode } from 'react';
+import type { Block, Widget } from '../../../shared/widgets/schema.ts';
+import type { ToolItem } from '../chat/items/ToolRow.tsx';
+import { useWidget } from '../agui/useAgui.tsx';
+import { useArrival } from './kit/motion.ts';
+import { Shell, BlockTitle, type Place } from './kit/Shell.tsx';
+import { ActionsBlock } from './blocks/actions.tsx';
+import { CardBlock } from './blocks/cards.tsx';
+import { ChartBlock } from './blocks/chart.tsx';
+import { FilesBlock, GalleryBlock, TextBlock } from './blocks/content.tsx';
+import { StatsBlock } from './blocks/stats.tsx';
+import { StatusBlock } from './blocks/status.tsx';
+import { TableBlock } from './blocks/table.tsx';
+import { TimelineBlock } from './blocks/timeline.tsx';
+
+export { WidgetDataProvider, useWidgetData, type WidgetData } from './data.tsx';
+
+/** Block types this page knows; anything else is drawn as text. */
+const KNOWN = new Set(['status', 'table', 'chart', 'files', 'gallery', 'timeline', 'stats', 'actions', 'text', 'session', 'zone', 'usage', 'threads']);
+
+/** render_widget's tool, on Claude (`mcp__canvas__render_widget`) or Codex (`canvas/render_widget`). */
+export const isWidgetTool = (item: Pick<ToolItem, 'name'>): boolean => /(^|__|\/)render_widget$/.test(item.name);
+/** The widget id the tool answered with ("widget:w-1a2b3c4d …"). */
+export const widgetIdOf = (output: string | null): string | null => /\bwidget:(w-[a-z0-9-]+)/.exec(output ?? '')?.[1] ?? null;
+
+/** Blocks that read the canvas and change on their own. */
+const bound = (b: Block): boolean => (b.type === 'status' && !!b.sessions) || (b.type === 'timeline' && !!b.session)
+  || (b.type === 'chart' && !!b.usage) || b.type === 'session' || b.type === 'zone' || b.type === 'usage' || b.type === 'threads';
+
+/** The widget in the chat: a placeholder while it is made, then the card, or its text. */
+export function ChatWidget({ item }: { item: ToolItem }) {
+  const id = widgetIdOf(item.output);
+  const widget = useWidget(id);
+  if (item.status === 'running' || item.status === 'waiting') {
+    return <div className="wk-shell is-chat is-pending" data-testid="agui-widget-pending" aria-busy="true"><div className="wk-ghost"><span /><span /><span /></div></div>;
+  }
+  if (!widget) return <div className="wk-shell is-chat is-text" data-testid="agui-widget-text"><p className="wk-fallback">{(item.output ?? '').replace(/^widget:\S+\s*/, '') || 'A widget that is no longer available.'}</p></div>;
+  return <WidgetCard widget={widget} place="chat" />;
+}
+
+export function WidgetCard({ widget, place, header }: { widget: Widget; place: Place; header?: ReactNode }) {
+  const animate = useArrival(widget.id, widget.at);
+  const live = widget.blocks.some((b) => b && typeof b === 'object' && bound(b));
+  return (
+    <Shell place={place} title={widget.title} live={live} asOf={live ? undefined : widget.at} actions={header}
+      data-widget-id={widget.id} data-testid="agui-widget" data-arrive={animate ? '' : undefined}>
+      {widget.blocks.map((b, i) => <BlockView key={i} block={b} index={i} animate={animate} />)}
+    </Shell>
+  );
+}
+
+/** One block of the catalogue (also drawn by a session's artifacts, web/src/artifacts). */
+export function BlockView({ block, index = 0, animate = false }: { block: Block; index?: number; animate?: boolean }) {
+  const style = { '--i': index } as CSSProperties;
+  if (!block || typeof block !== 'object' || !KNOWN.has((block as { type?: string }).type ?? '')) {
+    return <p className="wk-fallback">{(block as { title?: string })?.title ?? 'A block this version cannot show.'}</p>;
+  }
+  const title = 'title' in block && block.title ? <BlockTitle>{block.title}</BlockTitle> : null;
+  return (
+    <div className={`wk-block is-${block.type}`} style={style}>
+      {title}
+      {inner(block, animate)}
+    </div>
+  );
+}
+
+function inner(block: Block, animate: boolean): ReactNode {
+  switch (block.type) {
+    case 'status': return <StatusBlock block={block} />;
+    case 'table': return <TableBlock block={block} />;
+    case 'chart': return <ChartBlock block={block} animate={animate} />;
+    case 'files': return <FilesBlock block={block} />;
+    case 'gallery': return <GalleryBlock block={block} />;
+    case 'timeline': return <TimelineBlock block={block} animate={animate} />;
+    case 'stats': return <StatsBlock block={block} animate={animate} />;
+    case 'actions': return <ActionsBlock block={block} />;
+    case 'text': return <TextBlock block={block} />;
+    default: return <CardBlock block={block} animate={animate} />;
+  }
+}

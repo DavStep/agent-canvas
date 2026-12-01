@@ -102,3 +102,66 @@ button.wk-row:hover { background: var(--row-hover); }
 .wk-link:hover { text-decoration-color: currentColor; }
 .wk-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--row-hover); }
 .wk-confirm > span { flex: 1 1 100%; font-size: 12px; line-height: 16px; }
+
+/* Stats and the cards' figures: label above, the figure below, counting */
+.wk-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 14px 16px; }
+.wk-stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wk-stat dt { display: flex; align-items: center; gap: 6px; color: var(--muted); font: 500 12px/16px var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wk-stat dt .wk-dot { width: 6px; height: 6px; }
+.wk-metric { display: block; font: 600 24px/28px var(--font-sans); letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wk-shell.is-stage .wk-metric { font-size: 28px; line-height: 34px; }
+.wk-stat.is-warn .wk-metric { color: var(--needs-ink); }
+.wk-stat.is-error .wk-metric { color: var(--interrupt-ink); }
+.wk-stat-detail { color: var(--muted); font-size: 12px; line-height: 16px; }
+
+/* Table */
+.wk-table-wrap { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.wk-table { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 13px; line-height: 18px; }
+.wk-table th { color: var(--muted); font: 500 12px/16px var(--font-sans); text-align: left; padding: 0 12px 8px 0; border-bottom: 1px solid var(--card-border); white-space: nowrap; }
+.wk-table td { padding: 7px 12px 7px 0; border-bottom: 1px solid color-mix(in oklch, var(--card-border) 55%, transparent); max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-table th:last-child, .wk-table td:last-child { padding-right: 0; }
+.wk-table tr:last-child td { border-bottom: 0; }
+.wk-table .is-num { text-align: right; width: 1%; max-width: none; }
+
+/* Files */
+.wk-files { display: flex; flex-direction: column; gap: 8px; }
+.wk-file { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto; align-items: center; column-gap: 8px; min-height: 26px; color: var(--muted); }
+.wk-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; color: var(--foreground); font: 400 12px/16px var(--font-mono); }
+.wk-path-dir { color: var(--muted); }
+.wk-file-status { font-size: 11px; line-height: 14px; padding: 1px 6px; border-radius: 99px; background: color-mix(in oklch, var(--foreground) 7%, transparent); }
+.wk-delta { display: inline-flex; gap: 6px; font: 400 11px/14px var(--font-mono); }
+.wk-delta .is-add { color: var(--live); font-weight: 400; } .wk-delta .is-del { color: var(--interrupt-ink); font-weight: 400; }
+.wk-diff { border-radius: 10px; overflow: hidden; border: 1px solid var(--card-border); }
+
+/* Gallery */
+.wk-gallery { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; }
+.wk-gallery li { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.wk-thumb { display: grid; place-items: center; gap: 4px; width: 100%; aspect-ratio: 4 / 3; padding: 0; overflow: hidden; border: 1px solid var(--card-border); border-radius: 10px; background: var(--surface); color: var(--muted); font-size: 11px; cursor: zoom-in; }
+.wk-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.wk-thumb.is-missing { cursor: default; border-style: dashed; }
+.wk-caption { color: var(--muted); font-size: 12px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Timeline and progress */
+.wk-timeline { display: flex; flex-direction: column; gap: 10px; }
+.wk-steps { list-style: none; padding: 0; display: flex; flex-direction: column; }
+.wk-step { display: grid; grid-template-columns: 8px minmax(0, 1fr); column-gap: 12px; align-items: center; min-height: 26px; }
+.wk-step.is-pending .wk-step-label { color: var(--muted); }
+.wk-step.is-failed .wk-step-label { color: var(--interrupt-ink); }
+.wk-step small { grid-column: 2; margin-top: -4px; padding-bottom: 4px; color: var(--muted); font-size: 12px; line-height: 16px; }
+.wk-step-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-progress { display: flex; flex-direction: column; gap: 6px; }
+.wk-progress-words { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; line-height: 16px; }
+.wk-progress-pct { color: var(--foreground); font-weight: 500; }
+.wk-progress-track { height: 6px; border-radius: 99px; overflow: hidden; background: color-mix(in oklch, var(--foreground) 9%, transparent); }
+.wk-progress-fill { display: block; height: 100%; border-radius: inherit; background: var(--live); transform-origin: left center; transform: scaleX(var(--p, 0)); }
+
+/* Cards (session, zone, usage, threads) */
+.wk-card { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.wk-card-title { font: 500 14px/20px var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-threads { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.wk-threads b { display: block; font-weight: 500; }
+.wk-threads p { color: var(--muted); font-size: 12px; line-height: 16px; }
+
+/* Text */
+.wk-text { line-height: 19px; }
+.wk-text :first-child { margin-top: 0; } .wk-text :last-child { margin-bottom: 0; }
