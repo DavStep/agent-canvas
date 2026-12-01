@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.7] - 2026-12-01
+
+### Changed
+
+- The orchestrator card uses the darker neutral side-panel tint in glass and solid modes.
+- Answers and session cards show a short outcome, such as changed, planned, answered or blocked.
+
 ## [0.0.6] - 2026-12-01
 
 ### Changed
