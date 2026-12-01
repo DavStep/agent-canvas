@@ -114,8 +114,10 @@ describe('attention: what the turn amounts to picks the word (shared/outcome.ts)
     expect(needsCount([done({ outcome: { kind: 'planned', declared: true } }), done({ outcome: { kind: 'verified', declared: true } })])).toBe(1);
   });
 
-  it('a question still wins; a plan beats something to look at; a delegated turn stays done', () => {
-    expect(replyReason(done({ lastAnswer: 'Plan in docs/x.md. Shall I build it?', outcome: { kind: 'planned', declared: true } }))).toBe('asks');
+  it('a plan that ends on a question is Plan ready; other questions are Asks you; a plan beats something to look at; a delegated turn stays done', () => {
+    expect(replyReason(done({ lastAnswer: 'Plan in docs/x.md. Shall I build it?', outcome: { kind: 'planned', declared: true } }))).toBe('plan');
+    expect(replyReason(done({ lastAnswer: 'Blocked on access. Can you add me?', outcome: { kind: 'blocked', declared: true } }))).toBe('blocked');
+    expect(replyReason(done({ lastAnswer: 'Fixed it. Want me to push?', outcome: { kind: 'verified', declared: true } }))).toBe('asks');
     const shot = { look: [{ kind: 'image' as const, path: '/x/a.png' }] };
     expect(replyReason(done({ ...shot, outcome: { kind: 'planned', declared: true } }))).toBe('plan');
     expect(replyReason(done({ ...shot, outcome: { kind: 'unverified', declared: true } }))).toBe('shows');

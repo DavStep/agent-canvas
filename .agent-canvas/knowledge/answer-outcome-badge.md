@@ -16,9 +16,9 @@ The owner read a planned-only answer as merged work. Every final answer now open
 - Readers strip the line from `lastAnswer`, and the outcome travels as `SessionView.outcome`.
 
 The outcome also picks the card's word and the chat's closing divider (`finishedReason` in `shared/attention.ts`), in this order:
-1. Asks you
-2. Blocked (red, needs you)
-3. Plan ready (amber, needs you: the owner chose that a plan waiting for a go-ahead counts)
+1. Blocked (red, needs you)
+2. Plan ready (amber, needs you: the owner chose that a plan waiting for a go-ahead counts). It wins over Asks you: the owner asked for one word, not "Asks you · Planned only".
+3. Asks you
 4. Answered
 5. To look at (changed work only)
 6. Unchecked (changed, no passing check; finished, not a request)
