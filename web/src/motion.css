@@ -119,7 +119,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 /* ================================ 2. Motion ================================ */
 @media (prefers-reduced-motion: no-preference) {
   /* ---------- controls: every hover fades, every press gives ---------- */
-  .tool, .menu-item, .menu-btn, .undo-close, .avatar, .rail-new, .zone-new, .zone-files, .ex-icon, .ex-row, .ex-seg button,
+  .tool, .menu-item, .menu-btn, .undo-close, .avatar, .rail-new, .zone-new, .zone-files, .run-trigger, .ex-icon, .ex-row, .ex-seg button,
   .ns-seg-btn, .t-btn, .icon-btn, .cs-act, .cs-icon, .cs-back, .send, .picker, .pv-tab, .pv-follow, .pv-act, .pv-icon,
   .pv-call, .rail-row, .t-tool, .t-thought, .t-older, .t-q-option, .img-nav, .jump-hit, .ns-folder, .rail-filter, .jump kbd, .tool kbd,
   .git-action, .git-file, .git-group, .jv-toggle, .jv-fold, .jv-more, .log-button, .activity-log li button, .running-sessions button, .working-count,
@@ -130,7 +130,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
       box-shadow var(--t-base) var(--ease-out), opacity var(--t-fast) var(--ease-out), scale var(--t-base) var(--ease-spring), translate var(--t-base) var(--ease-spring);
   }
   /* Small targets give more than wide rows do. */
-  :is(.tool, .menu-btn, .undo-close, .avatar, .zone-new, .zone-files, .ex-icon, .ns-seg-btn, .t-btn, .icon-btn, .cs-act, .cs-icon, .cs-back, .send,
+  :is(.tool, .menu-btn, .undo-close, .avatar, .zone-new, .zone-files, .run-trigger, .ex-icon, .ns-seg-btn, .t-btn, .icon-btn, .cs-act, .cs-icon, .cs-back, .send,
     .pv-tab, .pv-follow, .pv-act, .pv-icon, .t-older, .img-nav, .ex-seg button, .git-action, .log-button,
     .zone-edit, .ms-all, .t-q-pager button, .file-remove, .pv-recovery button, .cp-round, .call-pill, .call-icon, .stage-icon, .update-app, .voice-card-preview, .ab-btn):active:not(:disabled, [aria-disabled="true"]) { scale: 0.94; transition-duration: 60ms; }
   :is(.menu-item:not(.is-static), .rail-row, .rail-new, .pv-call, button.t-tool, .t-thought, .ex-row:not(.ex-sub), .git-file, .git-group,

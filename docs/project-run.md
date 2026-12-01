@@ -1,6 +1,6 @@
 # Project Run
 
-Use the play button beside the session count in a folder zone. With one target it launches directly. Its arrow opens setup. With several targets the play button opens the list and puts the project's default first. The same controls appear in an empty folder zone. Each result opens below the header. Hide closes the result panel. Select a running target again to focus it.
+Use the play button beside the session count in a folder zone. With one target it launches directly. Right-click the play button or press Down Arrow while it has focus to open targets and setup. Setup is also available in the single target’s result. With several targets the play button opens the list and puts the project's default first. The same controls appear in an empty folder zone. A small green dot on the play icon means a process started by Canvas is running. Each result opens below the header. Hide closes the result panel. Select a running target again to focus it.
 
 Choose **Edit run setup** to edit `.agent-canvas/run.json` inside the zone. The editor can insert sample targets. The file uses ordinary JSON beside the project's knowledge and workflows.
 

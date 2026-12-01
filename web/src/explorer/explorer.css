@@ -120,14 +120,14 @@
 .ex-edge:focus-visible { outline: none; }
 .ex-edge:focus-visible::after { background: var(--ring); }
 
-/* ---------- the zone label's Files button ---------- */
+/* ---------- the zone label's Files and Run buttons ---------- */
 /* Always shown, muted with the count and "+"; lit while its explorer is open. */
-.zone-files { flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin: -2px -4px; border: 0; border-radius: 6px;
+:is(.zone-files, .run-trigger) { flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin: -2px -4px; border: 0; border-radius: 6px;
   background: transparent; color: var(--muted); cursor: pointer; transition: color 120ms var(--ease-out); }
 .zone-files svg.i { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.zone-files:hover { background: var(--row-hover); color: var(--foreground); }
+:is(.zone-files, .run-trigger):hover { background: var(--row-hover); color: var(--foreground); }
 .zone-files[aria-pressed="true"] { color: var(--highlight); background: color-mix(in oklch, var(--highlight) 14%, transparent); }
-.zone-files:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+:is(.zone-files, .run-trigger):focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 
 .ex-views { align-self: flex-start; margin: 2px 18px 4px; }
 .ex-panel, .git-panel { display: flex; flex-direction: column; flex: 1; min-height: 0; }

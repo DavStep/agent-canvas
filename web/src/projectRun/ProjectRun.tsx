@@ -12,9 +12,6 @@ const examples = {
   web: { name: 'Local', type: 'web', command: 'npm run dev', cwd: '.', url: 'http://localhost:5173' },
   url: { name: 'Environment', type: 'url', url: 'http://localhost:3000' },
 };
-function Chevron() {
-  return <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg>;
-}
 type Draft = { text: string; previous: string | null };
 export function ProjectRun({ root, name, header }: { root: string; name: string; header: HTMLElement | null }) {
   const [state, setState] = useState<ProjectRunState | null>(null);
@@ -43,6 +40,9 @@ export function ProjectRun({ root, name, header }: { root: string; name: string;
   const hideMenu = () => picker.current?.hidePopover();
   const setup = state?.setup;
   const only = setup?.targets.length === 1 ? setup.targets[0] : undefined;
+  const runLabel = only ? `Run ${only.name}` : 'Run…';
+  const running = state?.results.some(r => r.status === 'running');
+  const runDescription = [running && 'A project process is running.', only && 'Right-click or press Down Arrow for targets and setup.'].filter(Boolean).join(' ');
   const result = state?.results.find(r => r.target.id === state.selected);
   const outputVisible = !!(show && !draft && result && result.target.type !== 'url'
     && (result.target.type === 'terminal' || logs || !result.url || result.status !== 'running'));
@@ -81,19 +81,26 @@ export function ProjectRun({ root, name, header }: { root: string; name: string;
     } catch (e) { setError(errorText(e)); }
   };
   return <>
-    {header && createPortal(<span className="run-trigger" style={{ anchorName }} data-run-root={root}
-      onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>
-      <button ref={runButton} type="button" aria-label={`Run ${name}`}
-        title={only ? `${only.name} · ${targetDetail(only)}` : 'Choose a run target'} disabled={busy}
-        popoverTarget={only ? undefined : menuId} aria-haspopup={only ? undefined : 'dialog'}
-        aria-expanded={only ? undefined : menu} data-run-revision={setup?.revision} data-run-action={only && 'start'} data-run-id={only?.id}
-        onClick={only ? () => start(only) : undefined}>
-        <svg width="11" height="12" viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor" d="M2.7 1.8 10 6l-7.3 4.2z"/></svg>
-        Run{!only && <Chevron/>}
-      </button>
-      {only && <button type="button" className="run-options" title="Run targets and setup" aria-label={`Run options for ${name}`}
-        aria-haspopup="dialog" aria-expanded={menu} popoverTarget={menuId}><Chevron/></button>}
-    </span>, header)}
+    {header && createPortal(<button type="button" ref={runButton} className="run-trigger" style={{ anchorName }}
+      aria-label={runLabel} title={runLabel} aria-description={runDescription || undefined} disabled={busy}
+      popoverTarget={only ? undefined : menuId} aria-haspopup="dialog" aria-expanded={menu} aria-controls={menuId}
+      aria-keyshortcuts="ArrowDown" data-run-root={root} data-run-revision={setup?.revision} data-run-action={only && 'start'} data-run-id={only?.id}
+      onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}
+      onKeyDown={e => {
+        e.stopPropagation();
+        if (e.key === 'ArrowDown') { e.preventDefault(); picker.current?.showPopover({ source: e.currentTarget }); }
+      }}
+      onContextMenu={e => {
+        e.preventDefault(); e.stopPropagation();
+        e.currentTarget.focus({ preventScroll: true });
+        picker.current?.showPopover({ source: e.currentTarget });
+      }}
+      onClick={only ? () => start(only) : undefined}>
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+        <path fill="currentColor" d="M4 2.5 13 8l-9 5.5z"/>
+        {running && <circle cx="13.5" cy="2.5" r="2.25" fill="var(--live)"/>}
+      </svg>
+    </button>, header)}
     <div ref={picker} id={menuId} style={{ positionAnchor: anchorName }} popover="auto" className="run-menu" data-no-pan data-run-root={root}
       role={menu ? 'dialog' : undefined} aria-label={`Run targets for ${name}`}
       onToggle={e => setMenu(e.newState === 'open')}
@@ -137,6 +144,7 @@ export function ProjectRun({ root, name, header }: { root: string; name: string;
         {result.target.type !== 'url' && setup?.targets.some(t => t.id === result.target.id) && <button type="button" disabled={busy} title={targetDetail(setup.targets.find(t => t.id === result.target.id)!)} data-run-action="restart" data-run-revision={setup.revision} data-run-id={result.target.id}
           onClick={() => void act({ kind: 'restart', id: result.target.id, revision: setup.revision })}>{result.status === 'failed' ? 'Retry' : 'Restart'}</button>}
         {result.target.type === 'web' && result.status === 'running' && result.url && <button type="button" onClick={() => setLogs(!logs)}>{logs ? 'Preview' : 'Output'}</button>}
+        {only && <button type="button" onClick={edit}>Edit run setup…</button>}
         <button type="button" aria-label="Hide run result" onClick={close}>×</button></div>
       <code className="run-detail">{targetDetail(result.target)}</code>
       {result.url && (result.status === 'running' || result.status === 'open') && !logs

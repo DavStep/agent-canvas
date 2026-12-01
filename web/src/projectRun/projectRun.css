@@ -1,9 +1,5 @@
-.run-buttons, .run-trigger, .run-trigger button { display: inline-flex; align-items: center; flex: none; }
-.run-trigger { height: 22px; margin: -3px -2px; border: 1px solid var(--card-border); border-radius: 6px; background: var(--surface); }
-.run-trigger button { height: 100%; gap: 4px; border: 0; border-radius: 5px; padding: 0 5px; color: var(--nav-ink); background: transparent; font: 500 11px/1 var(--font-sans); cursor: pointer; }
-.run-trigger .run-options { padding: 0 4px; }
-.run-trigger button:is(:hover, [aria-expanded="true"]) { color: var(--foreground); background: var(--accent); }
-.run-trigger button:focus-visible { outline: 2px solid var(--ring); }
+.run-buttons { display: contents; }
+:is(.zone:hover, .zone-label:focus-within) > .zone-label .run-trigger { color: var(--foreground); }
 .run-menu, .project-run { color: var(--foreground); background: var(--panel); border: 1px solid var(--control-border); border-radius: 9px; font: 12px/1.5 var(--font-sans); }
 /* The browser's top layer keeps text at interface size while the zone underneath zooms. */
 .run-menu {

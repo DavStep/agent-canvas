@@ -56,14 +56,35 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
     await page.exposeFunction('act', async (op: { id: string; kind: string }) => {
       calls.push(op.kind + ' ' + op.id);
       const target = state.setup.targets.find(t => t.id === op.id)!;
-      state.results = [{ target, status: target.type === 'url' ? 'open' : 'finished', instance: target.id, url: target.type === 'url' ? target.url : undefined }];
+      state.results = [{ target, status: target.type === 'url' ? 'open' : op.kind === 'stop' ? 'stopped' : 'running', instance: target.id, url: target.type === 'url' ? target.url : undefined }];
       state.selected = op.id; state.output = 'Fixture terminal output';
       await push();
     });
     await page.addScriptTag({ type: 'module', content: bundle.outputFiles[0]!.text });
     await page.waitForFunction(() => typeof (window as unknown as { push?: unknown }).push === 'function');
     await push();
-    const run = page.getByRole('button', { name: 'Run Fixture', exact: true });
+    const run = page.getByRole('button', { name: 'Run Check', exact: true });
+    expect(await run.getAttribute('title')).toBe('Run Check');
+    expect(await run.textContent()).toBe('');
+    expect(await page.locator('.run-buttons button').count()).toBe(1);
+    expect(await run.locator('circle').count()).toBe(0);
+    const appearance = (el: Element) => {
+      const { width, height, margin, backgroundColor, borderWidth, color, outline } = getComputedStyle(el);
+      return { width, height, margin, backgroundColor, borderWidth, color, outline };
+    };
+    const folder = page.getByRole('button', { name: 'Files in Fixture' });
+    expect(await run.evaluate(appearance)).toEqual(await folder.evaluate(appearance));
+    const menu = page.getByRole('dialog', { name: 'Run targets for Fixture' });
+    await run.focus();
+    await page.keyboard.press('ArrowDown');
+    await menu.getByRole('button', { name: 'Edit run setup…' }).waitFor();
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden' });
+    expect(await run.evaluate(el => el === document.activeElement)).toBe(true);
+    await run.click({ button: 'right' });
+    await menu.getByRole('button', { name: 'Edit run setup…' }).click();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    expect(calls).toEqual([]);
     await run.evaluate(el => (el as HTMLButtonElement).click());
     await page.getByRole('alert').filter({ hasText: 'Owner click required' }).waitFor();
     expect(calls).toEqual([]);
@@ -73,6 +94,12 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
     await output.waitFor();
     expect(await output.innerText()).toBe('Fixture terminal output');
     expect(calls).toEqual(['start one']);
+    await run.locator('circle').waitFor();
+    expect(await run.getAttribute('aria-description')).toContain('process is running');
+    await page.getByRole('button', { name: 'Edit run setup…' }).waitFor();
+    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await run.locator('circle').waitFor({ state: 'detached' });
+    expect(await run.getAttribute('aria-description')).not.toContain('process is running');
     async function transform(pan: string, x: number, y: number, width: number) {
       await page.evaluate(({ pan, x, y, width }) => {
         document.querySelector<HTMLElement>('.board')!.style.transform = pan;
@@ -92,10 +119,12 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
     state.setup.defaultId = 'local';
     state.setup.targets.unshift({ id: 'local', type: 'web', name: 'Local', command: 'npm run dev' });
     state.setup.targets.push(env); await push();
-    await run.click();
+    const choose = page.getByRole('button', { name: 'Run…', exact: true });
+    expect(await choose.getAttribute('title')).toBe('Run…');
+    expect(await choose.textContent()).toBe('');
+    await choose.click();
     const option = page.getByRole('button', { name: /Staging.*Open http/ });
     await option.waitFor();
-    const menu = page.getByRole('dialog', { name: 'Run targets for Fixture' });
     const box = await menu.boundingBox();
     expect(box!.width).toBeCloseTo(328, 0);
     const trigger = (await page.locator('.run-trigger').boundingBox())!;
@@ -115,7 +144,7 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
     await page.emulateMedia({ forcedColors: 'none' });
     await page.keyboard.press('Escape');
     await menu.waitFor({ state: 'hidden' });
-    expect(await run.evaluate(el => el === document.activeElement)).toBe(true);
+    expect(await choose.evaluate(el => el === document.activeElement)).toBe(true);
     await page.keyboard.press('Enter');
     await menu.waitFor();
     await transform('translate(0,0) scale(.6)', 12, 920, 290);
@@ -125,7 +154,7 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
         && Math.abs(bounds.y + bounds.height + 6 - anchor.y) <= 1;
     }).toBe(true);
     await transform('translate(60px,40px) scale(.8)', 85, 60, 570);
-    expect(calls).toEqual(['start one']);
+    expect(calls).toEqual(['start one', 'stop one']);
     await option.click();
     await page.locator('.project-run .pv-frame').waitFor();
     for (const [pan, x, y, width] of [['translate(20px,15px) scale(1)', 24, 32, 430], ['translate(45px,30px) scale(.6)', 90, 70, 600]] as const) {
@@ -139,9 +168,13 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
       }).toBe(true);
       expect(await inside('.project-run .pv-frame')).toBe(true);
     }
-    expect(calls).toEqual(['start one', 'start two', 'preview']);
+    expect(calls).toEqual(['start one', 'stop one', 'start two', 'preview']);
+    expect(await choose.locator('circle').count()).toBe(0);
+    state.results.push({ target: terminal, instance: 'background-process', status: 'running' });
+    await push();
+    await choose.locator('circle').waitFor();
     state.setup = { targets: [], revision: '', text: '{oops', error: 'Invalid JSON' }; await push();
-    await run.click();
+    await choose.click();
     await page.getByText('Invalid JSON', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Edit run setup…' }).click();
     expect(await page.getByRole('textbox', { name: 'Run configuration JSON' }).inputValue()).toBe('{oops');
