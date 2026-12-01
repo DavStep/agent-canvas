@@ -1,6 +1,5 @@
-import { ProviderGlyph } from '../micro/MatrixGlyph.tsx';
 import { BackendPicker, type BackendMenu } from '../agent/BackendPicker.tsx';
-import { AGENT_CONNECTIONS, providerOf } from '../../../shared/agentConnection.ts';
+import { AGENT_CONNECTIONS } from '../../../shared/agentConnection.ts';
 import { creatureOf } from '../creature/generate.ts';
 import { Creature } from '../creature/Creature.tsx';
 // One open chat, in either of two layouts. As a panel docked right of the canvas: a compact
@@ -348,7 +347,6 @@ export function ChatScreen({
           mark={projectOrchestrator ? <Creature provider="orchestrator" state={portraitState} size={24} /> : !agent && session ? <Creature {...creatureOf(session)} state={portraitState} size={24} /> : undefined}
           titleMenu={agent ? {
             label: agent.backends ? 'Choose canvas backend' : 'Threads',
-            mark: agent.backends?.selected && <ProviderGlyph provider={providerOf(agent.backends.selected)} />,
             content: agent.backends ? <BackendPicker menu={agent.backends} requests={agent.requests} onRequest={agent.onRequest} /> : <AgentThreads onRequest={agent.onRequest} requests={agent.requests} threads={agent.threads} current={sessionId} connection={agentMeta(agent.info, connection)} now={now}
               onPick={agent.onPickThread} onNew={agent.onNewConversation} />,
           } : undefined}

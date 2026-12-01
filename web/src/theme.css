@@ -96,6 +96,9 @@
   /* Micrographics (docs/motion.md): a dot-matrix plate's dots switch on --t-dot apart; a working
      ring's lit dot takes a step every --t-step (eight steps a turn). */
   --t-dot: 45ms; --t-step: 120ms;
+  /* A plate waiting on the owner (needs you) dims once every
+     --t-call, a slow stepped pulse. */
+  --t-call: 2.4s;
   /* How long a read may take before the page says it is loading: a loading line or a placeholder
      stays unseen until then, so a quick read shows only its result. */
   --t-wait: 160ms;

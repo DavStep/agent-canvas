@@ -37,10 +37,12 @@
   background: var(--panel); border-radius: 4px; }
 .request-menu { pointer-events: auto; position-anchor: --request-more; top: auto; left: anchor(left); bottom: calc(anchor(top) + 5px); }
 .cs-menu.request-menu { max-height: min(420px, calc(100dvh - 200px)); }
-.agent-btn[data-provider="claude"] { --backend-accent: var(--backend-claude); }
-.agent-btn[data-provider="codex"] { --backend-accent: var(--backend-codex); }
+.agent-btn[data-provider="claude"], .backend-choice[data-provider="claude"] { --backend-accent: var(--backend-claude); }
+.agent-btn[data-provider="codex"], .backend-choice[data-provider="codex"] { --backend-accent: var(--backend-codex); }
 .planet-provider { position: absolute; right: 4px; bottom: 4px; padding: 2px; border-radius: 5px; background: var(--panel); pointer-events: none; }
 .request-caption strong:has(.mx) { display: flex; align-items: center; gap: 6px; }
+.backend-provider-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--backend-accent); }
+@media (forced-colors: active) { .backend-provider-dot { background: ButtonText; } }
 .backend-choice small { color: var(--muted); }
 .backend-picker .backend-choice { min-height: 36px; gap: 10px; border-radius: 10px; corner-shape: squircle; }
 .backend-picker .backend-choice[aria-current="true"] { background: var(--sel-fill); }

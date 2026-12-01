@@ -294,10 +294,18 @@ it.skipIf(!testBrowserReady())('swaps a working backend into its existing chat, 
     await picker.click();
     const choices = page.locator('.backend-choice');
     expect(await choices.count()).toBe(3);
-    expect(await picker.locator('.mx-codex').count()).toBe(1);
+    expect(await picker.locator('.mx, .backend-provider-dot').count()).toBe(0);
+    expect(await choices.locator('.mx').count()).toBe(0);
+    for (const choice of await choices.all()) {
+      const dot = choice.locator('.backend-provider-dot');
+      const appearance = await dot.evaluate(el => {
+        const { width, height, borderRadius, backgroundColor } = getComputedStyle(el);
+        return { width, height, borderRadius, backgroundColor };
+      });
+      const color = await choice.getAttribute('data-provider') === 'claude' ? 'rgb(242, 155, 117)' : 'rgb(199, 162, 255)';
+      expect(appearance).toEqual({ width: '9px', height: '9px', borderRadius: '50%', backgroundColor: color });
+    }
     expect(await orb.locator('.mx-codex').count()).toBe(1);
-    expect(await choices.locator('.mx-codex').count()).toBe(1);
-    expect(await choices.locator('.mx-claude').count()).toBe(2);
     expect(await choices.locator('[aria-label=Selected]').count()).toBe(1);
     expect(await choices.filter({ hasText: 'Codex subscription' }).count()).toBe(0);
     await page.getByRole('button', { name: 'Manage backends…' }).click();
@@ -313,7 +321,6 @@ it.skipIf(!testBrowserReady())('swaps a working backend into its existing chat, 
     await page.keyboard.press('Enter');
     expect(await page.locator('.backend-transfer').count()).toBe(0);
     await expect.poll(() => picker.textContent()).toContain('Claude subscription');
-    expect(await picker.locator('.mx-claude').count()).toBe(1);
   }, true), 20_000);
 
 it.skipIf(!testBrowserReady())('keeps the globe neutral except for up to three individual backend LEDs', () =>

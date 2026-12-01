@@ -72,8 +72,8 @@
 :is(.chat-screen, .board-sessions) .dot { flex: none; display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
 :is(.chat-screen, .board-sessions) .dot.needs { background: var(--orb-warning); }
 :is(.chat-screen, .board-sessions) .dot.interrupted { background: var(--interrupt-ink); }
-.rail-row.is-interrupted .d > span:first-child { color: var(--interrupt-ink); }
-.rail-row.is-ready-continue .d > span:first-child { color: var(--ready-ink); }
+.rail-row.is-interrupted .d > span:first-of-type { color: var(--interrupt-ink); }
+.rail-row.is-ready-continue .d > span:first-of-type { color: var(--ready-ink); }
 :is(.chat-screen, .board-sessions) .dot.working { background: var(--live); }
 :is(.chat-screen, .board-sessions) .dot.done { box-shadow: inset 0 0 0 1.5px var(--live); }
 :is(.chat-screen, .board-sessions) .dot.idle { box-shadow: inset 0 0 0 1.5px var(--muted); }
@@ -83,11 +83,12 @@
 .rail-row .body { display: block; min-width: 0; }
 .rail-row .t { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--foreground); }
 .rail-row .d { display: flex; gap: 8px; min-width: 0; font: 400 11px/16px var(--font-mono); color: var(--muted); white-space: nowrap; }
-.rail-row .d span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rail-row .d span:first-of-type { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rail-row .d .mx { margin: -1px -2px -1px 0; }
 .rail-row .d .age { margin-left: auto; flex: none; }
 .rail-row.is-needs .d .age { color: var(--foreground); }
-.rail-row.is-answered .d span:first-child { color: var(--answered-ink); }
-.rail-row.is-done .d span:first-child { color: var(--done-ink); }
+.rail-row.is-answered .d span:first-of-type { color: var(--answered-ink); }
+.rail-row.is-done .d span:first-of-type { color: var(--done-ink); }
 .rail-row.is-idle { padding-block: 5px; }
 .rail-row.is-idle .cr { margin-top: 0; align-self: center; }
 .rail-row.is-idle:not(.is-selected) .t { font-weight: 400; color: var(--ink-idle); }
@@ -283,9 +284,9 @@ button.t-tool:hover { background: var(--row-hover); }
 .t-tool .m { display: inline-flex; align-items: center; gap: 6px; font: 400 11px/16px var(--font-mono); color: var(--muted); white-space: nowrap; }
 .t-tool .m.is-waiting { color: var(--orb-warning); }
 .t-tool .m.is-bad { color: var(--pill-negative); }
-/* Its state is the small dot and word on the right: amber waiting on you, green running (it
-   breathes, motion.css), nothing once done. The row itself never takes a state's colour. */
-.t-tool .m .dot { width: 6px; height: 6px; }
+/* Its state is the dot and word on the right: amber waiting on you (a slow pulse), green running
+   (it breathes, motion.css), nothing once done. The dot is the list's own 7px dot, as everywhere
+   in the chat. The row itself never takes a state's colour. */
 /* The call picked in Live work: a quiet tint, as the picked row there has. */
 .t-tool.is-selected { background: color-mix(in oklch, var(--highlight) 8%, var(--surface)); }
 /* Keyboard focus only (pointer clicks do not leave focus here): a thin ring inside the row. */
