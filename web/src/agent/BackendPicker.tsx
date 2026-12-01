@@ -1,3 +1,4 @@
+import { ProviderGlyph } from '../micro/MatrixGlyph.tsx';
 import { AGENT_CONNECTIONS, providerOf, type AgentConnection } from '../../../shared/agentConnection.ts';
 import type { AgentThread, Snapshot } from '../../../shared/types.ts';
 import type { AgentRequest } from '../../../shared/agentRequests.ts';
@@ -23,7 +24,7 @@ export function BackendPicker({ menu, requests, onRequest }: {
     {menu.choices.map(c => <button key={c} type="button" className="cs-menu-item backend-choice"
       data-provider={providerOf(c)} aria-current={c === menu.selected || undefined}
       onClick={e => { closeMenu(e.currentTarget); menu.pick(c); }}>
-      <i aria-hidden="true" /><span className="name">{AGENT_CONNECTIONS[c]}</span>
+      <ProviderGlyph provider={providerOf(c)} /><span className="name">{AGENT_CONNECTIONS[c]}</span>
       {menu.chats[c]?.state === 'working' && <small>Working</small>}
       {c === menu.selected && <span aria-label="Selected">✓</span>}
     </button>)}

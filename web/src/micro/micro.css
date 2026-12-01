@@ -11,6 +11,9 @@
 .mx.is-done { color: var(--live); }
 .mx.is-interrupted { color: var(--interrupt-ink); }
 .mx.is-idle { color: var(--muted); }
+.mx-codex { color: var(--backend-codex); }
+.mx-claude { color: var(--backend-claude); }
+.mx-dot { color: var(--foreground); }
 .working-count .mx { display: inline-block; width: 13px; height: 13px; margin-right: 5px; vertical-align: -2px; }
 
 /* A rolling count (Roll.tsx): the figure is clipped to its own line so it can roll in from below
