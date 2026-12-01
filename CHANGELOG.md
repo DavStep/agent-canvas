@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.4] - 2026-12-01
+
+### Added
+
+- In the latest finished chat reply, pick a listed option, type an answer to a labelled question, or send a suggested follow-up. Each reply appears in the conversation where you sent it. Older answers keep their original Markdown.
+
+### Fixed
+
+- Requesting an update no longer marks the session outcome as installed while the updater is still waiting for chats to finish.
+
 ## [0.1.3] - 2026-12-01
 
 ### Fixed
