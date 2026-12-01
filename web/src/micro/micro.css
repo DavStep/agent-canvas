@@ -8,13 +8,16 @@
 .mx .on { fill: currentColor; opacity: 1; }
 .mx.is-working { color: var(--live); }
 .mx.is-needs { color: var(--orb-warning); }
+.mx.is-answered { color: var(--answered-ink); }
+.mx.is-look { color: var(--status-look); }
 .mx.is-done { color: var(--live); }
 .mx.is-interrupted { color: var(--interrupt-ink); }
 .mx.is-idle { color: var(--muted); }
 .mx-codex { color: var(--backend-codex); }
 .mx-claude { color: var(--backend-claude); }
 .mx-dot { color: var(--foreground); }
-.working-count .mx { display: inline-block; width: 13px; height: 13px; margin-right: 5px; vertical-align: -2px; }
+/* The top bar's count keeps the plate's own 15 px, as the Sessions list does (it was 13 px). */
+.working-count .mx { display: inline-block; margin: -1px 5px -1px 0; vertical-align: -3px; }
 
 /* A rolling count (Roll.tsx): the figure is clipped to its own line so it can roll in from below
    or above. */

@@ -11,6 +11,7 @@ import { Creature } from '../creature/Creature.tsx';
 import { creatureOf } from '../creature/generate.ts';
 import { MatrixGlyph } from '../micro/MatrixGlyph.tsx';
 import { Roll } from '../micro/Roll.tsx';
+import { matrixStateOf } from '../micro/status.ts';
 
 export interface RailGroup { key: 'interrupted' | 'needs' | 'done' | 'working' | 'idle'; label: string; sessions: SessionView[] }
 
@@ -77,6 +78,9 @@ export const Rail = memo(function Rail({ projectIds, sessions, layout, currentId
             {g.sessions.map((s) => {
               const detail = detailOf(s, now);
               const quiet = g.key === 'idle';
+              // A row that waits (needs you, done, interrupted) shows its own plate before its
+              // word: approval, question, answered, to look at and the rest, each with its motion.
+              const plate = g.key === 'needs' || g.key === 'done' || g.key === 'interrupted' ? matrixStateOf(s) : null;
               return (
                 <button
                   key={s.id}
@@ -90,7 +94,7 @@ export const Rail = memo(function Rail({ projectIds, sessions, layout, currentId
                   <span className="body">
                     <span className="t">{titleOf(s)}</span>
                     {!quiet && (
-                      <span className="d"><span>{detail ?? ''}</span><span className="age">{ago(s.stateSince, now)}</span></span>
+                      <span className="d">{plate && <MatrixGlyph state={plate} />}<span>{detail ?? ''}</span><span className="age">{ago(s.stateSince, now)}</span></span>
                     )}
                   </span>
                 </button>
