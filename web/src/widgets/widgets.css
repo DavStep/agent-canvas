@@ -1,0 +1,104 @@
+/* The widget kit (docs/widget-kit.md): what the canvas agent shows, in the chat and on the stage.
+   One type scale (caption 11, label 12, body 13, title 14, metric 24/28), numbers in tabular
+   figures, words and numbers in Inter, mono only for ids, paths, branches, times and code. Series
+   colours come from the kit's order (kit/colors.ts); state is a dot and a word, never a stripe;
+   the highlight is for focus only. Motion is in motion.css ("Widgets"). */
+
+.wk-shell {
+  --wk-gap: 14px;
+  display: flex; flex-direction: column; gap: 12px; min-width: 0;
+  padding: 14px 16px 16px; border: 1px solid var(--card-border); border-radius: var(--radius-card);
+  background: var(--panel); box-shadow: var(--card-shadow); color: var(--foreground);
+  font: 400 13px/18px var(--font-sans); font-variant-numeric: tabular-nums;
+}
+.wk-shell.is-chat { margin: 6px 0 10px; max-width: 640px; }
+.wk-shell.is-stage { --wk-gap: 16px; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.wk-shell.is-ghost { border-style: dashed; border-color: var(--ghost-edge); background: color-mix(in oklch, var(--panel) 82%, transparent); box-shadow: none; }
+.wk-shell :where(h3, h4, p, dl, dd, ul, ol, figure) { margin: 0; }
+
+.wk-head { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.wk-head > .wk-icon { flex: none; margin-top: 2px; color: var(--muted); }
+.wk-heading { flex: 1; min-width: 0; }
+.wk-title { font: 500 14px/20px var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-sub { color: var(--muted); font-size: 12px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-live, .wk-asof { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 20px; color: var(--muted); font: 400 11px/14px var(--font-sans); }
+.wk-asof { font-family: var(--font-mono); }
+.wk-body { display: flex; flex-direction: column; gap: var(--wk-gap); min-width: 0; }
+.wk-foot { color: var(--muted); font-size: 12px; line-height: 16px; }
+.wk-block { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.wk-btitle { color: var(--muted); font: 500 12px/16px var(--font-sans); }
+.wk-fallback, .wk-note { color: var(--muted); font-size: 12px; line-height: 16px; }
+.wk-num { font-variant-numeric: tabular-nums; }
+
+/* State: a dot and a word. Working is the live green, breathing (motion.css). */
+.wk-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--chart-quiet); }
+.wk-dot.is-ok, .wk-dot.is-busy, .wk-dot.is-done { background: var(--live); }
+.wk-dot.is-warn { background: var(--needs-ink); }
+.wk-dot.is-error, .wk-dot.is-failed { background: var(--interrupt-ink); }
+.wk-dot.is-info { background: var(--chart-5); }
+.wk-dot.is-pending { background: transparent; box-shadow: inset 0 0 0 1.5px var(--chart-quiet); }
+.wk-live .wk-dot { width: 6px; height: 6px; }
+
+/* Rows */
+.wk-rows { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.wk-row {
+  display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; column-gap: 10px;
+  min-height: 28px; margin: 0 -8px; padding: 4px 8px; border: 0; border-radius: 8px;
+  background: none; color: inherit; font: inherit; text-align: left; width: calc(100% + 16px);
+}
+.wk-row:not(:has(> .wk-dot)) { grid-template-columns: minmax(0, 1fr) auto; }
+button.wk-row { cursor: pointer; }
+button.wk-row:hover { background: var(--row-hover); }
+.wk-label-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-detail { color: var(--muted); font-size: 12px; line-height: 16px; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.wk-detail.is-mono { font-family: var(--font-mono); font-size: 11px; }
+.wk-row.is-warn > .wk-detail { color: var(--needs-ink); }
+.wk-row.is-error > .wk-detail { color: var(--interrupt-ink); }
+.wk-row.is-ok > .wk-detail { color: var(--live); }
+
+/* Facts: label at the left, value beside it */
+.wk-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 16px; row-gap: 6px; }
+.wk-facts dt { color: var(--muted); font-size: 12px; line-height: 18px; }
+.wk-facts dd { min-width: 0; overflow-wrap: anywhere; display: flex; align-items: center; gap: 8px; }
+.wk-facts dd.is-mono { font: 400 12px/18px var(--font-mono); }
+
+/* Focus is the ring, everywhere in a widget */
+.wk-shell :is(button, [tabindex]):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+/* Empty and loading: the shapes a block will have, and one line */
+.wk-empty { display: flex; flex-direction: column; gap: 8px; }
+.wk-ghost { display: flex; flex-direction: column; gap: 8px; }
+.wk-ghost > span { display: block; height: 10px; border-radius: 5px; background: color-mix(in oklch, var(--foreground) 6%, transparent); }
+.wk-ghost > span:nth-child(2) { width: 78%; } .wk-ghost > span:nth-child(3) { width: 56%; }
+.wk-empty.is-chart .wk-ghost { gap: 22px; padding: 8px 0 4px; }
+.wk-empty.is-chart .wk-ghost > span { height: 1px; width: 100%; border-radius: 0; background: color-mix(in oklch, var(--card-border) 70%, transparent); }
+.wk-empty-text { color: var(--muted); font-size: 12px; line-height: 16px; }
+
+/* Tooltip */
+.wk-tip {
+  position: absolute; z-index: 2; min-width: 128px; transform: translate(-50%, calc(-100% - 8px)); pointer-events: none;
+  padding: 6px 10px; border: 1px solid var(--card-border); border-radius: 8px; background: var(--panel); box-shadow: var(--lift-shadow);
+  font: 400 12px/16px var(--font-sans); white-space: nowrap;
+}
+.wk-tip-head { color: var(--muted); font-weight: 500; padding-bottom: 4px; margin-bottom: 4px; border-bottom: 1px solid color-mix(in oklch, var(--card-border) 60%, transparent); }
+.wk-tip-row { display: flex; align-items: center; gap: 6px; }
+.wk-tip-row i { flex: none; width: 8px; height: 8px; border-radius: 2px; }
+.wk-tip-row span { color: var(--muted); }
+.wk-tip-row b { margin-left: auto; padding-left: 12px; font-weight: 500; }
+
+/* Buttons */
+.wk-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.wk-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px;
+  border: 1px solid var(--control-border); border-radius: var(--radius-control);
+  background: transparent; color: var(--foreground); font: 500 12px/16px var(--font-sans); cursor: pointer;
+}
+.wk-btn:hover { background: var(--row-hover); }
+.wk-btn.is-primary { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
+.wk-btn.is-primary:hover { background: var(--ink-soft); }
+.wk-btn.is-danger { color: var(--interrupt-ink); border-color: var(--interrupt-edge); }
+.wk-btn:disabled { opacity: .5; cursor: default; }
+.wk-link { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--foreground); font: 500 12px/16px var(--font-sans); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--control-border); cursor: pointer; border-radius: 4px; }
+.wk-link:hover { text-decoration-color: currentColor; }
+.wk-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--row-hover); }
+.wk-confirm > span { flex: 1 1 100%; font-size: 12px; line-height: 16px; }
