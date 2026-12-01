@@ -896,3 +896,14 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .cs-plan-chev { transition: rotate var(--t-base) var(--ease-snap); }
   .cs-plan .plan-list { animation: reveal var(--t-slow) var(--ease-snap); }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .af-viewer[open] { animation: af-from-tile var(--t-slow) var(--ease-snap) both; }
+  .af-viewer[open]::backdrop { animation: fade-in var(--t-base) var(--ease-out); }
+  .af-viewer[open].is-closing { animation: af-viewer-out var(--t-exit) var(--ease-in) both; }
+  @keyframes af-from-tile {
+    from { opacity: 0; transform: translate(var(--af-from-x), var(--af-from-y)) scale(var(--af-from-scale)); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes af-viewer-out { to { opacity: 0; transform: scale(.98); } }
+}

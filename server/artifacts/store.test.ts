@@ -165,14 +165,15 @@ describe('evidence', () => {
     await fs.writeFile(path.join(dir, 'walkthrough.json'), JSON.stringify({
       title: 'Login fixed', version: '0.2.31',
       checks: [{ label: 'npm test', status: 'pass', detail: '12 passed' }, { label: 'Safari', status: 'fail' }],
-      media: [{ file: 'before.png', caption: 'Before' }, { file: 'missing.png' }],
+      media: [{ file: 'before.png', caption: 'Before', check: 'Safari' }, { file: 'missing.png' }],
     }));
     const got = await s.get('codex:thread-9');
     expect(got.dir).toBe(path.join(root, 'thread-9'));
     expect(got.walkthrough).toMatchObject({ title: 'Login fixed', version: '0.2.31', source: 'manifest', checks: [{ label: 'npm test', status: 'pass', detail: '12 passed' }, { label: 'Safari', status: 'fail' }] });
     // The manifest's order first, then what else was saved; a file it names that is not there is left out.
     expect(got.walkthrough!.media.map((id) => got.media.find((m) => m.id === id)!.name)).toEqual(['before.png', 'after.png']);
-    expect(got.media.find((m) => m.name === 'before.png')!.caption).toBe('Before');
+    expect(got.media.find(m => m.name === 'before.png')).toMatchObject({ caption: 'Before', check: 'Safari', listed: true, compact: true });
+    expect(got.media.find(m => m.name === 'after.png')?.listed).toBe(false);
 
     // The snapshot alone finds a folder a session filled, without its chat ever being opened.
     const fresh = store();

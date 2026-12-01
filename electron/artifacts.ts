@@ -2,13 +2,16 @@
 // feeds the store from the open chats and the snapshot, answers the page (`window.canvasArtifacts`),
 // serves the kept screenshots and recordings (canvas-media://artifact/, thumbnails cached on disk),
 // and turns a comment into a message for its session through the chats' own send path.
-import { ipcMain, nativeImage, shell, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { clipboard, ClipboardItem, ipcMain, nativeImage, shell, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { ChatState } from '../shared/chat.ts';
+import { artifactImageSize } from './artifactImageSize.ts';
+import { artifactThumbnails } from './artifactThumbnail.ts';
+import { showMediaMenu } from './mediaMenu.ts';
 import { mediaTypes } from '../shared/chatMedia.ts';
-import { ARTIFACT_CHANNELS, isCommentId, steeringMessage, type CommentRequest, type CommentResult, type CommentThread, type SessionArtifacts } from '../shared/artifacts.ts';
+import { ARTIFACT_CHANNELS, artifactMediaUrl, type MediaMenuPoint, isCommentId, steeringMessage, type CommentRequest, type CommentResult, type CommentThread, type SessionArtifacts } from '../shared/artifacts.ts';
 import type { RunView } from '../shared/runs.ts';
 import type { SessionView } from '../shared/types.ts';
 import type { ChatControlDeps } from '../server/agent/chatControl.ts';
@@ -37,7 +40,7 @@ export interface ArtifactsMainOptions {
   fetchFile(url: string, init: RequestInit): Promise<Response>;
 }
 
-const THUMB_MAX = 480;
+
 /** A chat that keeps changing is read again at most this often; a turn that ends is read at once. */
 const CAPTURE_MS = 1500;
 /** After a comment is queued, the queue is read once more this much later. */
@@ -75,14 +78,7 @@ function demoShot(width: number, height: number, accent: [number, number, number
 export function createArtifactsMain(opts: ArtifactsMainOptions) {
   const store = new ArtifactStore({
     root: opts.root,
-    imageSize: (file) => {
-      try {
-        const img = nativeImage.createFromPath(file);
-        if (img.isEmpty()) return null;
-        const { width, height } = img.getSize();
-        return width > 0 && height > 0 ? { width, height } : null;
-      } catch { return null; }
-    },
+    imageSize: artifactImageSize,
     log: (message) => { process.stderr.write(`agent-canvas: ${message}\n`); },
   });
   let chats: ArtifactChats | null = null;
@@ -166,20 +162,7 @@ export function createArtifactsMain(opts: ArtifactsMainOptions) {
 
   // ── Media ───────────────────────────────────────────────────────────────────────────────
 
-  async function thumbOf(sessionId: string, file: string, id: string, mtimeMs: number): Promise<string | null> {
-    const out = path.join(store.appDir(sessionId), 'thumbs', `${id}-${Math.round(mtimeMs)}.jpg`);
-    if (await fs.stat(out).then((s) => s.isFile(), () => false)) return out;
-    try {
-      const img = nativeImage.createFromPath(file);
-      if (img.isEmpty()) return null;
-      const { width, height } = img.getSize();
-      if (Math.max(width, height) <= THUMB_MAX) return null;
-      const sized = img.resize(width >= height ? { width: THUMB_MAX, quality: 'good' } : { height: THUMB_MAX, quality: 'good' });
-      await fs.mkdir(path.dirname(out), { recursive: true, mode: 0o700 });
-      await fs.writeFile(out, sized.toJPEG(82), { mode: 0o600 });
-      return out;
-    } catch { return null; }
-  }
+  const thumbnail = artifactThumbnails();
 
   /** canvas-media://artifact/?session=&media=&size=thumb|full : only what the session's artifacts list. */
   async function serve(request: Request): Promise<Response> {
@@ -191,7 +174,8 @@ export function createArtifactsMain(opts: ArtifactsMainOptions) {
     const found = await store.mediaFile(sessionId, mediaId).catch(() => null);
     if (!found) return missing();
     try {
-      const thumb = url.searchParams.get('size') === 'thumb' && found.media.kind === 'image' ? await thumbOf(sessionId, found.file, mediaId, found.mtimeMs) : null;
+      const thumb = url.searchParams.get('size') === 'thumb'
+        ? await thumbnail(store.appDir(sessionId), found.file, mediaId, found.mtimeMs, found.media.kind === 'video') : null;
       const file = thumb ?? found.file;
       const mime = thumb ? 'image/jpeg' : mediaTypes[path.extname(file).slice(1).toLowerCase()];
       if (!mime || !(await fs.stat(file)).isFile()) return missing();
@@ -279,6 +263,34 @@ export function createArtifactsMain(opts: ArtifactsMainOptions) {
       if (!isId(id) || !isCommentId(thread)) throw new TypeError('not a comment thread');
       return store.removeThread(id, thread);
     },
+    menu: async (id, media, point, frame) => {
+      const valid = (p: unknown): p is MediaMenuPoint => !!p && typeof p === 'object' && 'x' in p && 'y' in p
+        && Number.isFinite(p.x) && Number.isFinite(p.y);
+      const w = opts.window();
+      if (!w || !isId(id) || !isId(media) || !valid(point) || (frame !== undefined && !valid(frame))) throw new Error('Invalid media selection.');
+      const found = await store.mediaFile(id, media);
+      if (!found) throw new Error('That file is gone.');
+      const { kind, name } = found.media;
+      // Recheck the indexed file at action time, including symlink substitutions.
+      const original = async () => {
+        const current = await store.mediaFile(id, media);
+        if (!current) throw new Error('The original media file is unavailable.');
+        return current.file;
+      };
+      const zoom = w.webContents.getZoomFactor();
+      const px = (value: number) => Math.round(value * zoom);
+      showMediaMenu(w, { src: artifactMediaUrl(id, found.media, 'full'), name, kind, x: px(point.x), y: px(point.y), canCopy: true }, {
+        copy: async () => {
+          if (kind === 'video' && frame) { w.webContents.copyVideoFrameAt(px(frame.x), px(frame.y)); return; }
+          const file = await original();
+          const image = nativeImage.createFromPath(kind === 'image' ? file : await thumbnail(store.appDir(id), file, media, found.mtimeMs, true));
+          if (image.isEmpty()) throw new Error('The image could not be copied.');
+          await clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(image.toPNG())], { type: 'image/png' }) })]);
+        },
+        reveal: async () => { const file = await original(); if (!opts.demo) shell.showItemInFolder(file); },
+        open: async () => { const file = await original(); const error = opts.demo ? '' : await shell.openPath(file); if (error) throw new Error(error); },
+      });
+    },
     reveal: async (id, media) => {
       if (!isId(id) || (media !== undefined && !isId(media))) throw new TypeError('session id must be a non-empty string');
       if (opts.demo) return;
@@ -320,6 +332,8 @@ export function createArtifactsMain(opts: ArtifactsMainOptions) {
         await writeDemoArtifacts(opts.root, {
           'canvas-after.png': demoShot(840, 440, [122, 92, 255]),
           'purchase-sheet.png': demoShot(640, 440, [52, 199, 120]),
+          ...(process.env.AGENT_CANVAS_DEMO_ARTIFACTS === 'all'
+            ? { 'playback.webm': await fs.readFile(path.join(import.meta.dirname, 'demo-recording.webm')) } : {}),
         }).catch((err: unknown) => process.stderr.write(`agent-canvas: demo artifacts not written: ${(err as Error).message}\n`));
         // Test-only: every demo card gets a strip, to measure the board with one on each card.
         if (process.env.AGENT_CANVAS_DEMO_ARTIFACTS === 'all') await writeDemoStrips(opts.root, opts.sessions().map((s) => s.id)).catch(() => {});

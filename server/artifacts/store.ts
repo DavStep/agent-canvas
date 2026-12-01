@@ -53,6 +53,8 @@ export function sessionKey(cardId: string): string {
 
 export const artifactsRoot = (dataHome: string): string => path.join(dataHome, 'artifacts');
 
+type ImageSize = { width: number; height: number };
+
 interface StoredMedia {
   id: string;
   kind: 'image' | 'video';
@@ -112,8 +114,8 @@ export interface ArtifactStoreOptions {
   root: string;
   home?: string;
   now?: () => number;
-  /** An image's size in pixels (main reads it with nativeImage), or null. */
-  imageSize?: (file: string) => { width: number; height: number } | null;
+  /** An image's dimensions from its metadata, or null. */
+  imageSize?: (file: string) => ImageSize | null | Promise<ImageSize | null>;
   log?: (message: string) => void;
 }
 
@@ -257,7 +259,7 @@ export class ArtifactStore {
         ...(manifest.manifest.summary ? { summary: manifest.manifest.summary } : {}),
         ...(manifest.manifest.version ?? index.version ? { version: (manifest.manifest.version ?? index.version)! } : {}),
         checks: manifest.manifest.checks.length > 0 ? manifest.manifest.checks : index.checks,
-        media: [...named, ...captured.filter((id) => !named.includes(id))],
+        media: [...new Set([...named, ...captured])],
         source: 'manifest',
         at: index.updatedAt,
       };
@@ -280,24 +282,35 @@ export class ArtifactStore {
     return rec.index.media.find((m) => (m.source !== null ? path.resolve(m.source) === abs : path.resolve(rec.dir, m.file) === abs));
   }
 
-  private view(rec: Rec): SessionArtifacts {
+  private mediaOf(rec: Rec): MediaArtifact[] {
     const manifest = rec.manifest?.ok ? rec.manifest.manifest : null;
     const from = rec.index.manifestFrom ?? rec.dir;
-    const captions = new Map<string, string>();
-    for (const m of manifest?.media ?? []) {
-      const found = m.caption ? this.mediaForManifest(rec, from, m.file) : undefined;
-      if (found) captions.set(found.id, m.caption!);
+    const listed = new Map<string, { caption?: string; check?: string }>();
+    for (const entry of manifest?.media ?? []) {
+      const found = this.mediaForManifest(rec, from, entry.file);
+      if (found) listed.set(found.id, entry);
     }
-    const media: MediaArtifact[] = rec.index.media.map((m) => ({
-      id: m.id, kind: m.kind, name: m.name, at: m.mtimeMs, from: m.source ?? 'saved',
-      ...(captions.get(m.id) ?? m.caption ? { caption: captions.get(m.id) ?? m.caption } : {}),
-      ...(m.width && m.height ? { width: m.width, height: m.height } : {}),
-    }));
+    return rec.index.media.map(m => {
+      const entry = listed.get(m.id);
+      // A nearly empty PNG compresses to a few bytes per hundred pixels. This only
+      // changes the tile size: even a misclassified screenshot opens at full size.
+      const compact = m.width && m.height && (Math.max(m.width, m.height) <= 128 ||
+        (/\.png$/i.test(m.name) && m.size < m.width * m.height * 0.015));
+      return {
+        id: m.id, kind: m.kind, name: m.name, at: m.mtimeMs, from: m.source ?? 'saved',
+        caption: entry?.caption ?? m.caption, check: entry?.check, listed: !!entry,
+        ...(compact ? { compact: true } : {}),
+        ...(m.width && m.height ? { width: m.width, height: m.height } : {}),
+      };
+    });
+  }
+
+  private view(rec: Rec): SessionArtifacts {
     return {
       sessionId: rec.sessionId, dir: rec.dir,
       plan: rec.index.plan, tasks: rec.index.tasks,
       files: changedFiles(rec.index.edits, rec.index.cwd),
-      media, walkthrough: this.walkthroughOf(rec),
+      media: this.mediaOf(rec), walkthrough: this.walkthroughOf(rec),
       comments: [...rec.comments], rev: rec.rev,
     };
   }
@@ -317,7 +330,12 @@ export class ArtifactStore {
     const file = path.resolve(rec.dir, m.file);
     // Only a file inside the session's own folder is ever served.
     if (!file.startsWith(rec.dir + path.sep)) return null;
-    return { file, mtimeMs: m.mtimeMs, media: this.view(rec).media.find((x) => x.id === mediaId)! };
+    // A previously indexed file or directory may have been replaced by a symlink.
+    const root = await fs.realpath(this.opts.root);
+    const actual = await fs.realpath(file).catch(() => null);
+    if (actual !== path.join(root, path.relative(this.opts.root, file)) || mediaKind(actual) !== m.kind
+      || !(await fs.stat(actual)).isFile()) return null;
+    return { file: actual, mtimeMs: m.mtimeMs, media: this.mediaOf(rec).find(x => x.id === mediaId)! };
   }
 
   /** Where the app keeps its own files for a session (thumbnails, a comment's cropped region). */
@@ -513,7 +531,7 @@ export class ArtifactStore {
       this.opts.log?.(`artifact not copied (${file}): ${(err as Error).message}`);
       return;
     }
-    const size = kind === 'image' ? this.opts.imageSize?.(path.join(rec.dir, rel)) ?? null : null;
+    const size = kind === 'image' ? await this.opts.imageSize?.(path.join(rec.dir, rel)) ?? null : null;
     const entry: StoredMedia = { id, kind, name, file: rel, source: file, mtimeMs: stat.mtimeMs, size: stat.size, ...(label && label !== name && !/^(image|video)$/i.test(label) ? { caption: label } : {}), ...(size ?? {}) };
     rec.index.media = known ? rec.index.media.map((m) => (m.id === id ? entry : m)) : [...rec.index.media, entry];
     this.touch(rec);
@@ -532,7 +550,7 @@ export class ArtifactStore {
     const rel = path.join(CAPTURED_DIR, `inline-${id}.${ext}`);
     await fs.mkdir(path.join(rec.dir, CAPTURED_DIR), { recursive: true, mode: 0o700 });
     await fs.writeFile(path.join(rec.dir, rel), bytes, { mode: 0o600 });
-    const size = kind === 'image' ? this.opts.imageSize?.(path.join(rec.dir, rel)) ?? null : null;
+    const size = kind === 'image' ? await this.opts.imageSize?.(path.join(rec.dir, rel)) ?? null : null;
     rec.index.media = [...rec.index.media, { id, kind, name: `${kind === 'video' ? 'Recording' : 'Screenshot'} ${n}.${ext}`, file: rel, source: null, mtimeMs: this.now(), size: bytes.length,
       ...(label && !/^(image|video|\[image\])$/i.test(label) ? { caption: label } : {}), ...(size ?? {}) }];
     this.touch(rec);
@@ -568,7 +586,7 @@ export class ArtifactStore {
       if (at !== -1 && kept[at]!.mtimeMs === f.mtimeMs && kept[at]!.size === f.size) continue;
       if (at === -1 && kept.length >= MAX_MEDIA) continue;
       const kind = mediaKind(f.rel)!;
-      const size = kind === 'image' ? this.opts.imageSize?.(path.join(rec.dir, f.rel)) ?? null : null;
+      const size = kind === 'image' ? await this.opts.imageSize?.(path.join(rec.dir, f.rel)) ?? null : null;
       const entry: StoredMedia = { id, kind, name: path.basename(f.rel), file: f.rel, source: null, mtimeMs: f.mtimeMs, size: f.size, ...(size ?? {}) };
       if (at === -1) kept.push(entry); else kept[at] = entry;
       changed = true;

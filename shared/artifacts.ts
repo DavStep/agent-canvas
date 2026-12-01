@@ -35,6 +35,11 @@ export interface MediaArtifact {
   kind: 'image' | 'video';
   name: string;
   caption?: string;
+  /** Explicitly named in the manifest, including entries without captions. */
+  listed?: boolean;
+  check?: string;
+  /** A small crop or sparsely filled lossless screenshot; keep it available in a compact tile. */
+  compact?: boolean;
   /** When the file was written (epoch ms). */
   at: number;
   /** 'saved': the session wrote it into its own artifacts folder; else the path it was picked up from. */
@@ -167,6 +172,8 @@ export interface CommentResult {
 }
 
 /** `window.canvasArtifacts` (electron/preload.cts, electron/artifacts.ts). */
+export interface MediaMenuPoint { x: number; y: number }
+
 export interface ArtifactsBridge {
   /** Every session's counts: the current ones at once, then each change. */
   onCounts(cb: (counts: Record<string, ArtifactCounts>) => void): () => void;
@@ -176,6 +183,7 @@ export interface ArtifactsBridge {
   resolve(sessionId: string, thread: string, resolved: boolean): Promise<CommentThread[]>;
   remove(sessionId: string, thread: string): Promise<CommentThread[]>;
   /** Shows the session's artifacts folder, or one of its media files, in Finder. */
+  menu(sessionId: string, media: string, point: MediaMenuPoint, frame?: MediaMenuPoint): Promise<void>;
   reveal(sessionId: string, media?: string): Promise<void>;
 }
 
@@ -186,6 +194,7 @@ export const ARTIFACT_CHANNELS = {
   resolve: 'artifacts:resolve',
   remove: 'artifacts:remove',
   reveal: 'artifacts:reveal',
+  menu: 'artifacts:media-menu',
 } as const;
 
 /** The address the page draws a kept screenshot or recording from (main serves only what the

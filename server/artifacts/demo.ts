@@ -117,7 +117,8 @@ export async function writeDemoArtifacts(root: string, shots: Record<string, Buf
     ],
     media: [
       { file: names[0], caption: 'The shop after the fix' },
-      { file: names[1], caption: 'The purchase sheet with live prices' },
+      { file: names[1], caption: 'The purchase sheet with live prices', check: 'Purchase sheet on a production build' },
+      ...(shots['playback.webm'] ? [{ file: 'playback.webm', caption: 'Recording playback sample' }] : []),
     ].filter((m) => m.file !== undefined),
   }, null, 2));
 

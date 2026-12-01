@@ -74,7 +74,7 @@ Verification screenshots, recordings and a session's walkthrough go in app data,
   }
   ```
 
-  Only `title` is required. `status` is `pass`, `fail` or `skip`. `version` is the version installed and checked, when there is one. `media[].file` is relative to the manifest's folder (no absolute path, no `..`, no hidden folder); media it does not list still show, after the listed ones. The file is data only: nothing in it is run, and its Markdown is sanitised. The schema is `server/artifacts/manifest.ts`.
+  Only `title` is required. `status` is `pass`, `fail` or `skip`. `version` is the version installed and checked, when there is one. A media entry can name its check with `"check": "<exact checks[].label>"` so the viewer can show the result beside the caption. `media[].file` is relative to the manifest's folder (no absolute path, no `..`, no hidden folder); media it does not list still show, after the listed ones. The file is data only: nothing in it is run, and its Markdown is sanitised. The schema is `server/artifacts/manifest.ts`.
 - Without a manifest the app puts a walkthrough together from the evidence it found, the test and check commands the session ran, and its last answer. A session with no evidence and no checks has no walkthrough, and the app claims none.
 - Say in the caption or the summary when evidence comes from a dev or e2e build; never present it as the installed app.
 - The code is in `shared/artifacts.ts`, `server/artifacts/`, `electron/artifacts.ts` and `web/src/artifacts/`. Main and the page keep only counts for sessions whose chat is not open; a plan, a diff, thumbnails and comment threads are read when a chat's viewer opens and let go when it closes (`docs/memory-performance.md`).

@@ -5,7 +5,7 @@
 // The main process gets a stamp of main in the checkout it was built from, for the top bar's "Update ready"
 // (electron/appUpdate.ts).
 import { execFile } from 'node:child_process';
-import { mkdir } from 'node:fs/promises';
+import { copyFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { build, type BuildOptions } from 'esbuild';
@@ -57,6 +57,8 @@ async function buildListener(): Promise<void> {
   }
 }
 await buildListener();
+// Shared with the chat playback test; the artifacts demo also exercises real video posters.
+await copyFile(path.join(root, 'fixtures/media/preview.webm'), path.join(root, 'dist-electron/demo-recording.webm'));
 
 /** Optional too: without it a shared window shows AppKit's misplaced badge (electron/sharingBadge.m).
     Node-API is ABI-stable, so the module needs no headers and works with any Electron. */

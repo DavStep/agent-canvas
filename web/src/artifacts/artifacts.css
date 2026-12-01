@@ -131,10 +131,6 @@ button.card-artifact:hover { background: var(--row-hover); color: var(--foregrou
 .af-panel .wk-step { align-items: baseline; }
 .af-panel .wk-step > .wk-dot { align-self: center; }
 .af-evidence { display: flex; flex-direction: column; gap: 10px; }
-.af-stage { display: flex; flex-direction: column; gap: 8px; }
-.af-stage-frame { position: relative; align-self: flex-start; max-width: 100%; border: 1px solid var(--card-border); border-radius: 10px; overflow: hidden; background: var(--surface); line-height: 0; }
-.af-stage-frame img { display: block; max-width: 100%; width: auto; height: auto; max-height: min(62vh, 640px); cursor: crosshair; touch-action: none; }
-.af-stage-frame > .af-note { margin: 12px; line-height: 16px; }
 .af-stage-draw { position: absolute; inset: 0; pointer-events: none; }
 .af-region { position: absolute; border-radius: 3px; outline: 1.5px solid var(--highlight); background: color-mix(in oklch, var(--highlight) 10%, transparent); pointer-events: none; }
 .af-region.is-lit { outline-width: 2.5px; background: color-mix(in oklch, var(--highlight) 22%, transparent); }
@@ -142,17 +138,53 @@ button.card-artifact:hover { background: var(--row-hover); color: var(--foregrou
 .af-region.is-draft { outline-color: var(--foreground); background: color-mix(in oklch, var(--foreground) 12%, transparent); }
 .af-region > b { position: absolute; top: -9px; left: -9px; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px;
   background: var(--highlight); color: var(--background); font: 600 10px/1 var(--font-mono); }
-.af-stage-video { display: block; max-width: 100%; max-height: min(62vh, 640px); border: 1px solid var(--card-border); border-radius: 10px; background: #000; }
-.af-stage-meta { display: flex; align-items: center; gap: 10px; }
-.af-stage-caption { font-weight: 500; color: var(--foreground); }
-.af-stage-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 400 11px/16px var(--font-mono); }
-.af-gallery { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
-.af-gallery button { position: relative; display: block; width: 100%; padding: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
-.af-gallery button:hover { border-color: var(--control-border); }
-.af-gallery button[aria-pressed="true"] { outline: 2px solid var(--foreground); outline-offset: 1px; }
-.af-gallery img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
-.af-clip { display: grid; place-items: center; align-content: center; gap: 6px; aspect-ratio: 4 / 3; padding: 6px; color: var(--muted); font: 400 11px/14px var(--font-mono); overflow-wrap: anywhere; text-align: center; }
-.af-badge { position: absolute; right: 4px; bottom: 4px; padding: 1px 6px; border-radius: 999px; background: var(--panel); color: var(--foreground); }
+/* The gallery stays in the chat. Only the open dialog owns a full-size image or player. */
+.af-gallery { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(128px, 100%), 1fr)); gap: 14px 10px; }
+.af-gallery li { min-width: 0; }
+.af-gallery button { display: grid; width: 100%; gap: 6px; padding: 0; text-align: left; color: var(--foreground); background: none; }
+.af-thumb { position: relative; width: 100%; aspect-ratio: 4/3; display: grid; place-items: center; overflow: hidden;
+  border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--muted); font-size: 11px; }
+.af-gallery button:hover .af-thumb { border-color: var(--control-border); background: var(--row-hover); }
+.af-thumb img { width: 100%; height: 100%; position: absolute; object-fit: contain; }
+.af-gallery .is-compact .af-thumb { aspect-ratio: 2.4; }
+.af-gallery .is-compact img { object-fit: scale-down; }
+.af-caption { font: 400 12px/1.4 var(--font-sans); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.af-play, .af-badge { position: absolute; border-radius: 999px; display: flex; align-items: center; background: var(--panel); color: var(--foreground); border: 1px solid var(--border); }
+.af-play { left: 6px; bottom: 6px; width: 26px; height: 26px; justify-content: center; padding-left: 1px; }
+.af-badge { right: 5px; bottom: 5px; padding: 3px 6px; gap: 2px; }
+.af-evidence summary { cursor: pointer; padding: 8px 0; font-weight: 500; }
+.af-evidence summary span { color: var(--muted); margin-inline-start: 5px; font-family: var(--font-mono); }
+dialog.af-viewer { box-sizing: border-box; position: fixed; inset: 0; margin: auto; width: min(1300px, calc(100vw - 48px)); height: min(960px, calc(100dvh - 48px));
+  max-width: none; max-height: none; padding: 0; overflow: hidden; border: 1px solid var(--control-border); border-radius: 16px;
+  color: var(--foreground); background: var(--panel); box-shadow: var(--lift-shadow); }
+.af-viewer[open] { display: flex; flex-direction: column; }
+.af-viewer::backdrop { background: rgb(0 0 0 / 62%); }
+.af-viewer-head, .af-description, .af-comment-tools, .af-zoom { display: flex; align-items: center; gap: 8px; }
+.af-viewer-head { padding: 7px 10px 7px 16px; border-bottom: 1px solid var(--border); }
+.af-viewer-head strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.af-viewer-head button, .af-zoom button { border: 0; border-radius: 6px; min-width: 30px; height: 30px; padding: 0 6px; display: grid; place-items: center; color: var(--foreground); background: none; }
+.af-forward { display: flex; transform: rotate(180deg); }
+.af-viewer-head button:hover, .af-zoom button:hover { background: var(--row-hover); }
+.af-zoom button[aria-pressed=true] { background: var(--sel-fill); }
+.af-viewer button:focus-visible, .af-gallery button:focus-visible, .af-inspect:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.af-stage { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.af-media-well { position: relative; min-height: 0; flex: 1; display: grid; place-items: center; overflow: hidden; background: var(--background); }
+.af-inspect { position: absolute; inset: 0; overflow: hidden; }
+.af-stage-frame { position: absolute; touch-action: none; cursor: grab; }
+.af-stage-frame:active { cursor: grabbing; }
+.af-stage-frame.is-marking { cursor: crosshair; }
+.af-stage-frame img { display: block; width: 100%; height: 100%; user-select: none; }
+.af-stage-video { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.af-zoom { position: absolute; bottom: 10px; border: 1px solid var(--border); border-radius: 8px; gap: 2px; padding: 2px; background: var(--panel); font: 11px var(--font-mono); }
+.af-viewer-foot { flex: none; max-height: 38%; overflow: auto; padding: 10px 16px; border-top: 1px solid var(--border); }
+.af-description { align-items: baseline; }
+.af-description > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.af-description p { margin: 0; font-size: 14px; font-weight: 500; }
+.af-description small, .af-index { color: var(--muted); }
+.af-index { white-space: nowrap; font: 11px var(--font-mono); }
+.af-comment-tools { margin-top: 5px; }
+.af-comment-tools:empty { display: none; }
+.af-viewer-foot .af-thread, .af-viewer-foot .af-draft { margin-top: 8px; }
 
 @media (forced-colors: active) {
   .af-tab[aria-selected="true"], .af-diff .ln.is-picked { outline: 2px solid Highlight; outline-offset: -2px; }

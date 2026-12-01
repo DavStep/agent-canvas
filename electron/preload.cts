@@ -235,6 +235,7 @@ const artifacts: import('../shared/artifacts.ts').ArtifactsBridge = {
   resolve: (sessionId, thread, resolved) => ipcRenderer.invoke(AR.resolve, sessionId, thread, resolved),
   remove: (sessionId, thread) => ipcRenderer.invoke(AR.remove, sessionId, thread),
   reveal: (sessionId, media) => ipcRenderer.invoke(AR.reveal, sessionId, media),
+  menu: (sessionId, media, point, frame) => ipcRenderer.invoke(AR.menu, sessionId, media, point, frame),
 };
 contextBridge.exposeInMainWorld('canvasArtifacts', artifacts);
 

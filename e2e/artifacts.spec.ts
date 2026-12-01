@@ -6,8 +6,13 @@
 // installed app).
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
-const SHOTS = 'e2e/shots';
+const artifactRoot = process.env.AGENT_CANVAS_ARTIFACTS ?? path.join(os.homedir(), '.agent-canvas/artifacts');
+const sessionId = process.env.CODEX_THREAD_ID ?? process.env.CLAUDE_CODE_SESSION_ID;
+const SHOTS = sessionId ? path.join(artifactRoot, sessionId, 'artifacts-e2e') : path.join(artifactRoot, 'inbox', 'artifacts-e2e');
+fs.mkdirSync(SHOTS, { recursive: true });
 const launch = (env: Record<string, string> = {}): Promise<ElectronApplication> =>
   electron.launch({ args: ['dist-electron/main.js', '--demo'], env: { ...process.env, AGENT_CANVAS_HIDDEN: '1', ...env } as Record<string, string> });
 
@@ -51,7 +56,6 @@ async function comment(page: Page, scope: Locator, text: string): Promise<void> 
 }
 
 test('artifacts: the strip, the four views, and comments on text, a diff line and a screenshot region', async () => {
-  fs.mkdirSync(SHOTS, { recursive: true });
   const app = await launch();
   try {
     const page = await app.firstWindow();
@@ -131,6 +135,30 @@ test('artifacts: the strip, the four views, and comments on text, a diff line an
     await expect(walk).toContainText('1.8.2');
     await expect(walk.getByTestId('artifact-checks').locator('li')).toHaveCount(4);
     await expect(walk.getByTestId('artifact-gallery').locator('li')).toHaveCount(2);
+    await expect(walk.getByTestId('artifact-stage')).toHaveCount(0);
+    const opener = walk.getByRole('button', { name: 'Open The shop after the fix' });
+    // Menu selections stay native. Inspect the commands here without opening Finder
+    // or replacing the owner's clipboard in an automated run.
+    const menus = await app.evaluateHandle(({ Menu }) => {
+      const rows: string[][] = [];
+      Menu.prototype.popup = function () { rows.push(this.items.filter(i => i.type !== 'separator').map(i => i.label)); };
+      return rows;
+    });
+    await opener.click({ button: 'right' });
+    const actions = ['Copy Image', 'Save Image As…', 'Reveal in Finder', 'Open in Default App'];
+    await expect.poll(() => menus.evaluate(rows => rows.at(-1))).toEqual(actions);
+    await expect(walk.getByTestId('artifact-stage')).toHaveCount(0);
+    await opener.press('Enter');
+    const viewer = walk.getByRole('dialog', { name: 'Walkthrough media viewer' });
+    await expect(viewer).toContainText('1 / 2');
+    await viewer.getByRole('button', { name: 'File actions' }).click();
+    await expect.poll(() => menus.evaluate(rows => rows.length)).toBe(2);
+    await viewer.getByRole('button', { name: 'Zoom in' }).click();
+    await page.keyboard.press('ArrowRight');
+    await expect(viewer).toContainText('Purchase sheet on a production build · pass');
+    await page.keyboard.press('ArrowLeft');
+    await expect(viewer).toContainText('1 / 2');
+    await viewer.getByRole('button', { name: 'Mark region' }).click();
     const surface = walk.getByTestId('region-surface');
     await expect(walk.locator('.af-stage-frame img')).toHaveJSProperty('complete', true);
     await surface.scrollIntoViewIfNeeded();
@@ -148,13 +176,15 @@ test('artifacts: the strip, the four views, and comments on text, a diff line an
     await expect(shotThread.getByTestId('comment-delivery')).toBeVisible();
     await page.screenshot({ path: `${SHOTS}/artifacts-walkthrough-region.png` });
 
-    // Three threads open: the strip and the card say so. Resolving one drops the count.
-    await expect(tab(page, 'Walkthrough')).toContainText('1');
+    // Resolving a thread drops the count on the card and its strip.
     await shotThread.getByRole('button', { name: 'Resolve' }).click();
     await expect(shotThread.getByTestId('comment-state')).toHaveText('Resolved');
     // A resolved thread's region shows only while the pointer is on the thread.
     await page.mouse.move(4, 4);
     await expect(stage.getByTestId('region-mark')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(opener).toBeFocused();
+    await expect(walk.getByTestId('artifact-stage')).toHaveCount(0);
     await page.getByTestId('artifacts-close').click();
     await expect(page.getByTestId('open-comments')).toHaveText('2 open');
     await expect(strip.locator('.is-open')).toHaveText('2');
@@ -164,16 +194,62 @@ test('artifacts: the strip, the four views, and comments on text, a diff line an
     await expect(page.locator('.chat-screen')).toHaveCount(0);
     await strip.locator('[data-tab="walkthrough"]').click();
     await expect(tab(page, 'Walkthrough')).toHaveAttribute('aria-selected', 'true');
+    await panel.getByRole('button', { name: 'Open The shop after the fix' }).click();
     const again = panel.getByTestId('artifact-stage').getByTestId('comment-thread');
     await expect(again.getByTestId('comment-state')).toHaveText('Resolved');
     await again.getByRole('button', { name: 'Reopen' }).click();
     await expect(again.getByTestId('comment-state')).toHaveText('Open');
+    await page.keyboard.press('Escape');
     await tab(page, 'Plan').click();
     await expect(panel.getByTestId('artifact-plan-text').getByTestId('comment-thread')).toContainText('Why not remove the flag entirely?');
     expect(errors).toEqual([]);
   } finally {
     await closeApp(app);
   }
+});
+
+test('artifacts: the gallery loads posters only, and the player and zoomed image leave on close', async () => {
+  const app = await launch({ AGENT_CANVAS_DEMO_ARTIFACTS: 'all' });
+  try {
+    const page = await app.firstWindow();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const full: string[] = [];
+    page.on('request', req => {
+      const u = new URL(req.url());
+      if (u.protocol === 'canvas-media:' && u.hostname === 'artifact' && u.searchParams.get('size') === 'full') full.push(u.href);
+    });
+    await card(page, 'demo-purchases').getByTestId('card-artifacts').locator('[data-tab="walkthrough"]').click();
+    const poster = page.getByRole('button', { name: 'Open Recording playback sample' });
+    await poster.scrollIntoViewIfNeeded();
+    await expect.poll(() => poster.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    expect(full).toHaveLength(0);
+    await expect(page.locator('.af-stage-video')).toHaveCount(0);
+    await poster.press('Enter');
+    const viewer = page.getByRole('dialog', { name: 'Walkthrough media viewer' });
+    const player = viewer.locator('video');
+    await expect.poll(() => player.evaluate((el: HTMLVideoElement) => el.videoWidth)).toBe(128);
+    await player.evaluate(async (el: HTMLVideoElement) => { el.muted = true; await el.play(); });
+    await expect.poll(() => player.evaluate((el: HTMLVideoElement) => el.currentTime)).toBeGreaterThan(0);
+    await viewer.getByRole('button', { name: 'Comment at this moment' }).click();
+    await expect(player).toHaveJSProperty('paused', true);
+    await viewer.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await viewer.getByRole('button', { name: 'Previous item' }).click();
+    await expect(player).toHaveCount(0);
+    const image = viewer.getByTestId('region-surface');
+    await image.dblclick();
+    await expect(viewer.getByRole('button', { name: 'Actual size' })).toHaveText('100%');
+    await viewer.getByRole('button', { name: 'Zoom in' }).click({ clickCount: 3 });
+    const before = (await image.boundingBox())!;
+    const area = (await viewer.locator('.af-inspect').boundingBox())!;
+    await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(area.x + area.width / 2 + 90, area.y + area.height / 2 + 50, { steps: 5 });
+    await page.mouse.up();
+    expect((await image.boundingBox())!.x).toBeGreaterThan(before.x + 50);
+    await page.keyboard.press('Escape');
+    await expect(viewer).toHaveCount(0);
+    await expect(poster).toBeFocused();
+  } finally { await closeApp(app); }
 });
 
 test('artifacts: a comment steers a running turn, and is queued for a session another app runs', async () => {
@@ -249,6 +325,7 @@ test('artifacts: "To look at" opens the walkthrough, from the card and from the 
     await preview.locator('.title').click();
     await expect(panel).toBeVisible();
     await expect(tab(page, 'Walkthrough')).toHaveAttribute('aria-selected', 'true');
+    await panel.getByTestId('artifact-gallery').getByRole('button').first().click();
     const stage = panel.getByTestId('artifact-stage');
     await expect(stage.locator('.af-stage-frame img')).toHaveJSProperty('complete', true);
     expect(await stage.locator('.af-stage-frame img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(100);
@@ -256,12 +333,15 @@ test('artifacts: "To look at" opens the walkthrough, from the card and from the 
     await expect(panel.getByTestId('artifact-walkthrough')).toContainText('it wrote no walkthrough of its own');
     await page.waitForTimeout(700); // the panel has finished opening
     await page.screenshot({ path: `${SHOTS}/artifacts-look-from-card.png` });
+    await page.keyboard.press('Escape');
     // Looking is looking: the card is no longer "To look at".
     await expect(preview).not.toHaveClass(/is-look/);
     await page.getByTestId('artifacts-close').click();
     await page.keyboard.press('Escape');
 
     // From the chat: the turn ends while the chat is open, and its "To look at" line opens it.
+    const older = page.locator('[data-zone-id="folder:garden-sim"]').getByRole('button', { name: /older/i });
+    if (await older.getAttribute('aria-expanded') === 'false') await older.click();
     await ask('demo-codex');
     const line = page.locator('.chat-screen .t-done.is-look');
     await expect(line).toBeVisible({ timeout: 30_000 });

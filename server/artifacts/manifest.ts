@@ -24,6 +24,7 @@ const check = z.object({
 
 const media = z.object({
   file: relativeFile,
+  check: z.string().trim().min(1).max(200).optional(),
   caption: z.string().trim().max(300).optional(),
 });
 
@@ -43,7 +44,7 @@ export interface WalkthroughManifest {
   summary?: string;
   version?: string;
   checks: CheckItem[];
-  media: { file: string; caption?: string }[];
+  media: { file: string; caption?: string; check?: string }[];
 }
 
 export type ManifestResult = { ok: true; manifest: WalkthroughManifest } | { ok: false; issues: string };
@@ -62,7 +63,7 @@ export function parseManifest(input: unknown): ManifestResult {
       ...(d.summary ? { summary: d.summary } : {}),
       ...(d.version ? { version: d.version } : {}),
       checks: (d.checks ?? []).map((c) => ({ label: c.label, status: c.status, ...(c.detail ? { detail: c.detail } : {}) })),
-      media: (d.media ?? []).map((m) => ({ file: m.file, ...(m.caption ? { caption: m.caption } : {}) })),
+      media: (d.media ?? []).map((m) => ({ file: m.file, ...(m.check ? { check: m.check } : {}), ...(m.caption ? { caption: m.caption } : {}) })),
     },
   };
 }
