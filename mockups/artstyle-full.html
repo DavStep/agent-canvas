@@ -49,6 +49,12 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--highli
 .kv.sm { --kv-label: 58px; font-size: 10px; line-height: 14px; row-gap: 1px; }
 .hatch { height: 6px; border: 0; margin: 0; background: repeating-linear-gradient(-60deg, color-mix(in srgb, var(--muted) 45%, transparent) 0 1.2px, transparent 1.2px 4px); }
 .rule { height: 1px; border: 0; margin: 0; background: var(--line); }
+.marks { display: grid; gap: 14px; }
+.mrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.mrow > .mlabel:first-child { width: 200px; }
+.mk { display: inline-flex; align-items: center; gap: 7px; }
+img.cr { flex: none; display: block; object-fit: contain; }
+img.cr.is-quiet { filter: grayscale(1) brightness(.85); opacity: .75; }
 svg.mx { flex: none; display: block; overflow: visible; }
 svg.mx circle { fill: var(--muted); opacity: .14; }
 svg.mx .on { fill: currentColor; opacity: 1; }
@@ -85,7 +91,7 @@ svg.heat { display: block; color: var(--ink); }
 .filter .hues { display: flex; gap: 2px; } .filter .hues i { width: 5px; height: 11px; border-radius: 2px; }
 .group h3 { display: flex; align-items: center; gap: 8px; height: 26px; margin: 4px 0 0; padding: 0 8px; }
 .group h3 .n { margin-left: auto; }
-.srow { display: grid; grid-template-columns: 18px minmax(0,1fr); gap: 9px; align-items: center; padding: 6px 8px; border-radius: 10px; }
+.srow { display: grid; grid-template-columns: 24px minmax(0,1fr); gap: 9px; align-items: center; padding: 6px 8px; border-radius: 10px; }
 .srow.is-sel { background: var(--sel); }
 .srow .t { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .srow .d { display: flex; justify-content: space-between; gap: 8px; font: 400 10px/14px var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
@@ -192,7 +198,7 @@ kbd { font: 400 10px/14px var(--mono); padding: 1px 5px; border-radius: 4px; bac
 .ids .idrow { display: grid; grid-template-columns: 210px 1fr 92px; gap: 14px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--card); }
 .ids .idrow .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .lim { display: grid; gap: 10px; padding: 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--line-2); }
-.lim .acct { display: grid; grid-template-columns: 20px 1fr auto; gap: 10px; align-items: center; }
+.lim .acct { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: center; }
 
 /* ===== motion: one-shot arrivals, stepped; working rings are the only loops (they mark "still going") ===== */
 @media (prefers-reduced-motion: no-preference) {
@@ -252,6 +258,12 @@ function glyph(name, cls = 'g-muted', size = 15) {
   const lit = G5[name]; let s = `<svg class="mx ${cls}" width="${size}" height="${size}" viewBox="0 0 15 15" aria-hidden="true">`;
   for (let i = 0; i < 25; i++) { const k = lit.indexOf(i); s += `<circle cx="${(i % 5) * 3 + 1.5}" cy="${Math.floor(i / 5) * 3 + 1.5}" r="1.1"${k < 0 ? '' : ` class="on" style="--k:${k}"`}/>`; }
   return s + '</svg>';
+}
+// The shipped Creature portraits (web/src/creature): orange Claude, violet Codex; a working pose types; idle is quiet.
+function portrait(who, { state = 'idle', w = 28 } = {}) {
+  if (who === 'dot') return glyph('dot', 'g-muted', w * .6);
+  const working = state === 'working', src = who === 'claude' ? (working ? 'claude-dot-typing.png' : 'claude-dot.png') : (working ? 'sebastian-violet-typing.png' : 'sebastian-violet.png');
+  return `<img class="cr ${state === 'idle' ? 'is-quiet' : ''}" src="../web/src/creature/${src}" width="${w}" height="${Math.round(w * 5 / 7)}" alt="">`;
 }
 // DotBarcode: FNV-1a seed, xorshift32, dots and dashes.
 function barcodeMarks(id, length = 32, rows = 1) {
@@ -344,7 +356,7 @@ function card(key, extra = '') {
   const ask = s.state === 'needs' ? `<div class="ask"><div class="act">${glyph('terminal', 'g-muted', 12)}<span>${s.act}</span></div><div class="btns"><span class="btn">Deny</span><span class="btn pri">Allow</span></div></div>` : (s.act ? `<div class="act">${glyph(s.state === 'look' ? 'eye' : s.state === 'interrupted' ? 'clock' : s.state === 'working' ? 'file' : 'spark', 'g-muted', 12)}<span>${s.act}</span></div>` : '');
   const subs = s.subs ? `<div class="subs"><div style="display:flex;justify-content:space-between"><span class="mlabel">Subagents</span><span class="mindex">${s.subs[0]} / ${s.subs[1]}</span></div><div class="dotbar">${Array.from({ length: s.subs[1] }, (_, i) => `<i class="${i < s.subs[0] ? 'on' : ''}"></i>`).join('')}</div></div>` : '';
   return `<article class="sc is-${s.state} ${extra}">
-    <header class="s-${s.state}">${plate(s.state)}<span class="mlabel st">${WORD[s.state]}</span><span class="mlabel t">${s.t}</span>${glyph(s.who, 'g-' + s.who, 15)}</header>
+    <header class="s-${s.state}">${plate(s.state)}<span class="mlabel st">${WORD[s.state]}</span><span class="mlabel t">${s.t}</span>${portrait(s.who, { state: s.state, w: 30 })}</header>
     <h4 class="mtitle-m" style="font-size:13.5px;line-height:18px">${s.title}</h4>
     ${ask}${subs}
     ${s.state === 'idle' ? '' : `<dl class="kv sm"><dt>Model</dt><dd>${s.model}</dd><dt>Branch</dt><dd>${s.branch}</dd></dl>`}
@@ -366,15 +378,15 @@ document.getElementById('rail').innerHTML = [
   ['board', true], ['search'], ['layers'], ['clock'],
 ].map(([g, on]) => `<span class="ib ${on ? 'is-on' : ''}">${glyph(g, on ? 'g-ink' : 'g-muted', 17)}</span>`).join('')
   + `<span style="width:28px;height:1px;background:var(--line);margin:6px 0"></span><span class="ib">${glyph('plus', 'g-muted', 17)}</span><span class="ib">${glyph('more', 'g-muted', 17)}</span><span class="sp"></span>
-  <div class="meter" title="Claude: 62% used">${meterDots(15)}<span>${glyph('claude', 'g-claude', 13)}</span><span class="mlabel">38%</span></div>
-  <div class="meter" title="Codex: 20% used">${meterDots(5)}<span>${glyph('codex', 'g-codex', 13)}</span><span class="mlabel">80%</span></div>
+  <div class="meter" title="Claude: 62% used">${meterDots(15)}<span>${portrait('claude', { state: 'done', w: 24 })}</span><span class="mlabel">38%</span></div>
+  <div class="meter" title="Codex: 20% used">${meterDots(5)}<span>${portrait('codex', { state: 'done', w: 24 })}</span><span class="mlabel">80%</span></div>
   <span class="avatar">D</span>`;
 
 const groups = [
   ['needs', 'Needs you', [['hostly', 'Permission']]],
-  ['done', 'Done', [['purchases', 'Done', true]]],
+  ['done', 'Done', [['purchases', 'Merged to main', true]]],
   ['working', 'Working', [['reconnect', 'Editing ReconnectDi…'], ['dbviz', 'Running tests']]],
-  ['answered', 'Answered', [['mcp', 'Answered']]],
+  ['answered', 'Answered', [['mcp', 'Replied to your question']]],
   ['idle', 'Idle', [['preview', ''], ['credits', '']]],
 ];
 document.getElementById('sessions').innerHTML = `
@@ -382,7 +394,7 @@ document.getElementById('sessions').innerHTML = `
   <div class="counts mlabel">11 sessions <span style="color:var(--dim)">·</span> ${plate('working', 12)}<b>3</b> working</div>
   <div class="filter"><span class="hues"><i style="background:var(--z1)"></i><i style="background:var(--z2)"></i><i style="background:var(--z3)"></i></span><span class="mlabel" style="color:var(--ink)">All zones</span><span style="margin-left:auto" class="mindex">Z / 03</span></div>
   ${groups.map(([st, label, rows]) => `<section class="group"><h3>${plate(st)}<span class="mlabel">${label}</span><span class="n mindex">${rows.length}</span></h3>
-    ${rows.map(([k, d, sel]) => { const s = SESSIONS[k]; return `<div class="srow ${sel ? 'is-sel' : ''}">${glyph(s.who, 'g-' + s.who, 16)}<span style="min-width:0"><span class="t">${s.title}</span>${d || s.t ? `<span class="d"><span>${d}</span><span>${s.t}</span></span>` : ''}</span></div>`; }).join('')}</section>`).join('')}
+    ${rows.map(([k, d, sel]) => { const s = SESSIONS[k]; return `<div class="srow ${sel ? 'is-sel' : ''}">${portrait(s.who, { state: s.state, w: 24 })}<span style="min-width:0"><span class="t">${s.title}</span>${d || s.t ? `<span class="d"><span>${d}</span><span>${s.t}</span></span>` : ''}</span></div>`; }).join('')}</section>`).join('')}
   <hr class="hatch" style="margin-top:auto">
   <div style="display:flex;align-items:center;gap:8px;padding:4px 8px">${glyph('plus', 'g-ink', 14)}<span style="font-weight:500">New session</span><kbd style="margin-left:auto">⌘N</kbd></div>`;
 
@@ -424,7 +436,7 @@ document.getElementById('chat').innerHTML = `
   <div class="thread">
     <div class="mlabel" style="text-align:center;padding-top:8px">Today · 17:29</div>
     <div class="bubble">Purchases are unavailable in production. Find out why.</div>
-    <div class="msg"><div class="who">${glyph('claude', 'g-claude', 15)}<span style="font-weight:600">Claude</span><span class="mindex">17:29</span></div>
+    <div class="msg"><div class="who">${portrait('claude', { state: 'done', w: 26 })}<span style="font-weight:600">Claude</span><span class="mindex">17:29</span></div>
       <p style="margin:0 0 10px">The store's product IDs differ between sandbox and production. I mapped them and added a check that fails the build when they drift.</p>
       <ul class="checks" style="list-style:none;margin:0;padding:0">
         <li>${plate('done')}<span class="mlabel" style="color:var(--ink)">npm test</span><span class="mindex">412 passed</span></li>
@@ -447,14 +459,14 @@ sheet.push(spec('S / 04', 'Chat header and outcome', `<div style="display:grid;g
   <div class="row-wrap">${[['done', 'Changed · verified', 'merged to main'], ['answered', 'Answer only', ''], ['look', 'Changed · unverified', 'branch fix/reconnect'], ['needs', 'Blocked', ''], ['idle', 'Planned only', '']].map(([s, a, b]) => `<span class="outcome">${plate(s, 13)}<span class="mlabel" style="color:var(--ink)">${a}</span>${b ? `<span class="mlabel">· ${b}</span>` : ''}</span>`).join('')}</div>
   <div class="idstrip">${barcode('claude:22b8-reconnect', { length: 52, rows: 2, unit: 4 })}<span class="mindex" style="text-align:right">ID ${hex('claude:22b8-reconnect')}</span></div></div>`, 'w4',
   'A big tight title, a quiet line under it, the outcome as a plate and a mono verdict, and the session\'s identity strip.'));
-sheet.push(spec('S / 05', 'Rail: usage and what remains', `<div style="display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:start"><div class="meter" style="background:var(--sidebar);padding:10px;border-radius:12px;border:1px solid var(--line-2)">${meterDots(15)}${glyph('claude', 'g-claude', 13)}<span class="mlabel">38%</span><span style="height:8px"></span>${meterDots(5)}${glyph('codex', 'g-codex', 13)}<span class="mlabel">80%</span></div>
-  <div class="lim"><div class="acct">${glyph('claude', 'g-claude', 15)}<span class="mtitle-m">Claude · Max</span><span class="mindex">L / 01</span></div><div class="mlabel">5-hour window</div>${lineMeter(12)}<dl class="kv"><dt>Used</dt><dd>62%</dd><dt>Resets</dt><dd>14:00 · in 1h 12m</dd></dl><hr class="hatch"><div style="display:flex;justify-content:space-between"><span class="mlabel">This week</span>${legend}</div>${heatmap(week(11), { pitch: 9, r: 3, now: [3, 15], rowLabels: 'MTWTFSS', colLabels: true })}</div></div>`, 'w6',
+sheet.push(spec('S / 05', 'Rail: usage and what remains', `<div style="display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:start"><div class="meter" style="background:var(--sidebar);padding:10px;border-radius:12px;border:1px solid var(--line-2)">${meterDots(15)}${portrait('claude', { state: 'done', w: 24 })}<span class="mlabel">38%</span><span style="height:8px"></span>${meterDots(5)}${portrait('codex', { state: 'done', w: 24 })}<span class="mlabel">80%</span></div>
+  <div class="lim"><div class="acct">${portrait('claude', { state: 'done', w: 26 })}<span class="mtitle-m">Claude · Max</span><span class="mindex">L / 01</span></div><div class="mlabel">5-hour window</div>${lineMeter(12)}<dl class="kv"><dt>Used</dt><dd>62%</dd><dt>Resets</dt><dd>14:00 · in 1h 12m</dd></dl><hr class="hatch"><div style="display:flex;justify-content:space-between"><span class="mlabel">This week</span>${legend}</div>${heatmap(week(11), { pitch: 9, r: 3, now: [3, 15], rowLabels: 'MTWTFSS', colLabels: true })}</div></div>`, 'w6',
   'In the rail, each account is a column of dots that empties as you use it (lit = what remains) over its creature and a percentage. Opened, the limits show the window as a dot line and the week as a heatmap; "now" is the only coloured dot.'));
 sheet.push(spec('S / 06', 'Top bar', `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:8px 12px;border-radius:12px;background:var(--bg);border:1px solid var(--line-2)"><span class="mlabel"><b>Board</b> / All zones</span><span class="chipline s-needs">${plate('needs', 12)}<span class="mlabel" style="color:inherit">2 need you</span></span><span class="chipline">${plate('working', 12)}<span class="mlabel">3 working</span></span><span class="chipline">${plate('look', 12)}<span class="mlabel">1 to look at</span></span><span style="flex:1"></span><span class="chipline">${glyph('search', 'g-muted', 12)}<span class="mlabel">Search</span><kbd>⌘K</kbd></span><span class="mlabel"><b>Fit</b> 60%</span></div>`, 'w6',
   'Counts as plate + mono word, each a button to the sessions it counts; numbers roll when they change.'));
 sheet.push(spec('S / 07', 'Settings → Backends', `<div class="dialog"><nav>${[['globe', 'General'], ['plan', 'Chats & rules'], ['model', 'Backends', true], ['spark', 'Voice'], ['board', 'Canvas'], ['link', 'Workflows']].map(([g, l, on]) => `<a class="${on ? 'is-on' : ''}">${glyph(g, on ? 'g-ink' : 'g-muted', 13)}${l}</a>`).join('')}</nav>
   <div class="content"><div style="display:flex;justify-content:space-between;align-items:baseline"><h3 class="mtitle-l">Backends</h3><span class="mindex">S / 03</span></div><p class="sub" style="margin-top:-8px">The agents the canvas can start, and how.</p><hr class="hatch">
-  ${[['claude', 'Claude Code', [['CLI', 'claude 2.4.1'], ['Model', 'Fable 5.2'], ['Safety', 'Auto']], 'done', 'Connected', ''], ['codex', 'Codex', [['CLI', 'codex 0.98'], ['Model', 'GPT-5.4'], ['Safety', 'Strict']], 'done', 'Connected', ''], ['dot', 'Dot (ACP)', [['CLI', 'not found'], ['Model', '—'], ['Safety', '—']], 'idle', 'Not installed', 'off']].map(([g, n, kv, st, word, off], i) => `<div class="backend"><span class="plate-lg">${glyph(g, 'g-' + (g === 'dot' ? 'muted' : g), 32)}</span><div style="display:grid;gap:6px"><div style="display:flex;gap:8px;align-items:baseline"><span class="mtitle-m">${n}</span><span class="mindex">B / 0${i + 1}</span></div><dl class="kv sm">${kv.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl><span class="mlabel s-${st}" style="display:flex;gap:6px;align-items:center;color:inherit">${plate(st, 12)}${word}</span></div><span class="switch ${off}"></span></div>`).join('')}</div></div>`, 'w8',
+  ${[['claude', 'Claude Code', [['CLI', 'claude 2.4.1'], ['Model', 'Fable 5.2'], ['Safety', 'Auto']], 'done', 'Connected', ''], ['codex', 'Codex', [['CLI', 'codex 0.98'], ['Model', 'GPT-5.4'], ['Safety', 'Strict']], 'done', 'Connected', ''], ['dot', 'Dot (ACP)', [['CLI', 'not found'], ['Model', '—'], ['Safety', '—']], 'idle', 'Not installed', 'off']].map(([g, n, kv, st, word, off], i) => `<div class="backend"><span class="plate-lg">${portrait(g, { state: g === 'dot' ? 'idle' : 'done', w: 46 })}</span><div style="display:grid;gap:6px"><div style="display:flex;gap:8px;align-items:baseline"><span class="mtitle-m">${n}</span><span class="mindex">B / 0${i + 1}</span></div><dl class="kv sm">${kv.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl><span class="mlabel s-${st}" style="display:flex;gap:6px;align-items:center;color:inherit">${plate(st, 12)}${word}</span></div><span class="switch ${off}"></span></div>`).join('')}</div></div>`, 'w8',
   'Smoked-glass sidebar with dot glyphs and mono section names; each backend is its character, a key–value table and a state plate.'));
 sheet.push(spec('S / 08', 'Walkthrough card', `<div class="wt"><div style="display:flex;justify-content:space-between"><span class="mlabel">Walkthrough</span><span class="mindex">W / 02</span></div><h4 class="mtitle-m">Reconnect dialog fades out</h4><div class="shot">${halftone(screenInk, { cells: 40, size: 236, cls: 'g-ink' })}</div>
   <ul class="checks" style="list-style:none;margin:0;padding:0"><li>${plate('done')}<span class="mlabel" style="color:var(--ink)">npm test</span><span class="mindex">412 passed</span></li><li>${plate('interrupted')}<span class="mlabel" style="color:var(--ink)">e2e · reconnect</span><span class="mindex">1 failed</span></li><li>${plate('idle')}<span class="mlabel" style="color:var(--ink)">Safari</span><span class="mindex">skipped</span></li></ul><dl class="kv sm"><dt>Version</dt><dd>0.2.31</dd><dt>Media</dt><dd>2 shots · 1 clip</dd></dl></div>`, 'w4',
@@ -468,8 +480,13 @@ sheet.push(spec('S / 11', 'Identity strips', `<div class="ids">${Object.values(S
   'A dot-and-dash strip made from the session id (FNV-1a seed, xorshift marks), the same on every surface, so a session is recognisable without reading its title. Neutral ink; the hex is the first 32 bits.'));
 sheet.push(spec('S / 12', 'Activity · this week', `<div style="display:flex;justify-content:space-between;align-items:baseline"><h3 class="mtitle-l">This week</h3><span class="mindex">A / 07</span></div><span class="mlabel">Turns, hour by hour · all zones</span>${heatmap(week(3, [3, 17]), { pitch: 11, r: 3.6, now: [3, 17], rowLabels: 'MTWTFSS', colLabels: true })}${legend}<hr class="rule"><dl class="kv"><dt>Total</dt><dd>1,284 turns</dd><dt>Busiest</dt><dd>Thursday</dd></dl>`, 'w4',
   'The Activity log\'s head: a week as a dot field; empty hours are pin-pricks so the grid stays; the only colour is now.'));
+sheet.push(spec('S / 13', 'Card marks at native size', `<div class="marks"><div class="mrow"><span class="mlabel">State · 15 px</span>${Object.keys(WORD).map(k => `<span class="mk s-${k}">${plate(k)}<span class="mlabel" style="color:inherit">${WORD[k]}</span></span>`).join('')}</div>
+  <div class="mrow"><span class="mlabel">Character · card 30 px</span>${[['claude', 'idle'], ['claude', 'working'], ['claude', 'done'], ['codex', 'idle'], ['codex', 'working'], ['codex', 'done']].map(([w, st]) => `<span class="mk">${portrait(w, { state: st, w: 30 })}<span class="mlabel">${w} · ${st}</span></span>`).join('')}</div>
+  <div class="mrow"><span class="mlabel">Character · row 24 px</span>${[['claude', 'idle'], ['claude', 'working'], ['codex', 'idle'], ['codex', 'working']].map(([w, st]) => `<span class="mk">${portrait(w, { state: st, w: 24 })}<span class="mlabel">${w} · ${st}</span></span>`).join('')}</div></div>`, 'w12',
+  'Exact pixel sizes, no scaling: the state plates as the card and the Sessions list draw them, and the shipped Creature portraits (still, typing, quiet when idle) at the sizes the card and the row use.'));
 document.getElementById('sheet').innerHTML = sheet.join('');
 
+if (new URLSearchParams(location.search).get('theme') === 'light') { document.body.classList.add('light'); document.getElementById('theme').textContent = 'Nightdesk dark'; }
 document.getElementById('theme').onclick = e => { const l = document.body.classList.toggle('light'); e.currentTarget.textContent = l ? 'Nightdesk dark' : 'Light paper'; };
 </script>
 </body>
