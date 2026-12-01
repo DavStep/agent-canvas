@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.1] - 2026-12-01
+
+### Changed
+
+- Charts that count sessions or checks by state colour each slice, bar and column like the state dots beside them.
+- A widget shown on the voice call's stage plays its arrival the first time it appears there.
+- With Reduce Motion, a widget figure that changes fades its colour instead of staying still.
+
+### Added
+
+- Line and column charts can be read from the keyboard: focus a chart and use the arrow keys, Home and End. Screen readers also get each chart's values as a table.
+
+### Fixed
+
+- A chart that gains or loses a point no longer flickers back to its old values.
+
 ## [0.1.0] - 2026-12-01
 
 ### Changed
