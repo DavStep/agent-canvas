@@ -11,6 +11,7 @@
 //   or, with when "now", sent into the running turn where the engine takes that (Claude's
 //   streaming input, Codex's turn/steer). A chat waiting on its owner (a permission or a question)
 //   is never answered for them: the message queues behind it.
+import { markBrief } from '../../shared/brief.ts';
 import type { ImageRef, SessionProvider } from '../../shared/chat.ts';
 import type { QueuedRun, RunBy } from '../../shared/runs.ts';
 import type { SessionView } from '../../shared/types.ts';
@@ -171,7 +172,8 @@ export class ChatControl {
   }
 
   private async sendNow(s: SessionView, prompt: string, files: Attachment[]): Promise<void> {
-    const m = await workerMessage(s.provider, prompt, files);
+    // An agent's message shows in the chat as a delegated brief (shared/brief.ts); the owner's as theirs.
+    const m = await workerMessage(s.provider, this.by === 'owner' ? prompt : markBrief(prompt, { from: this.by }), files);
     await this.deps.send(s.id, m.text, m.images);
   }
 

@@ -368,7 +368,9 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
     --orb-tone var(--t-slow) var(--ease-out), --orb-glow var(--t-base) var(--ease-out); }
   /* What arrives in the thread rises into place; your own message pops from the composer's corner. */
   .thread-col > * { animation: rise var(--t-slow) var(--ease-snap) backwards; }
-  .thread-col > .t-you { transform-origin: bottom right; animation: bubble var(--t-enter) var(--ease-spring) backwards; }
+  .thread-col > :is(.t-you, .t-brief) { transform-origin: bottom right; animation: bubble var(--t-enter) var(--ease-spring) backwards; }
+  /* A delegated brief opened in place unfolds as other opened details do. */
+  .t-brief-body { animation: reveal var(--t-slow) var(--ease-snap) backwards; }
   .t-log > .t-tool { animation: step-in var(--t-slow) var(--ease-snap) backwards; }
   .t-log > :not(.t-tool), .t-thought-text { animation: reveal var(--t-slow) var(--ease-snap) backwards; }
   /* A finished turn's process unfolds under its toggle, and folds back up before it unmounts

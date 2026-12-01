@@ -3,6 +3,7 @@
 // and delivered once when its turn ends (also after a relaunch), "now" steers where the engine can
 // and falls back where it cannot, a chat waiting for its owner is never answered, and the app's
 // note in the chat outlasts a relaunch (chatNotes.ts).
+import { markBrief } from '../../shared/brief.ts';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -140,7 +141,8 @@ describe('message', () => {
   it('when "now" steers a turn this app runs on an engine that takes it', async () => {
     const { orchestrator, sent, store } = await setup([card({ id: 'a', state: 'working' })]);
     expect(await orchestrator.message('a', { prompt: 'Use the v2 API', when: 'now' })).toContain('Sent into "Chat a"\'s running turn');
-    expect(sent.map((s) => s.text)).toEqual(['Use the v2 API']);
+    // An agent's message reaches the chat as its delegated brief (shared/brief.ts).
+    expect(sent.map((s) => s.text)).toEqual([markBrief('Use the v2 API', { from: 'orchestrator' })]);
     expect(store.runs()).toEqual([]);
   });
 

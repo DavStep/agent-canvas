@@ -20,7 +20,9 @@ export type Inline =
 export type Block =
   | { type: 'heading'; level: number; children: Inline[] }
   | { type: 'para'; children: Inline[] }
-  | { type: 'list'; ordered: boolean; items: Inline[][] }
+  /** `start`: an ordered list's first number when it is not 1 (a list resumed after a paragraph).
+      Each item's `sub` holds what is indented under it: nested lists, further paragraphs, code. */
+  | { type: 'list'; ordered: boolean; start?: number; items: { children: Inline[]; sub: Block[] }[] }
   | { type: 'quote'; children: Inline[] }
   | { type: 'code'; lang: string; text: string }
   | { type: 'pre'; text: string }
@@ -195,13 +197,64 @@ function readTable(lines: string[], i: number): { block: Block; end: number } | 
   return { block: { type: 'table', align: marks.map(alignOf), head: fit(head), rows }, end };
 }
 
-/** Markdown → blocks. Never throws; anything it does not know is a paragraph of text. */
-export function markdownToSafe(src: string): Block[] {
+const indentOf = (line: string): number => (/^[ \t]*/.exec(line)![0]).replace(/\t/g, '    ').length;
+
+/** A list from line `at`: its items at the first item's indent, the ones a blank line separates
+    included, and under each item what is indented deeper (a nested list, a paragraph, code), read
+    as Markdown of its own. Answers the list and its last line. */
+function readList(lines: string[], at: number, breaks: boolean): { block: Extract<Block, { type: 'list' }>; end: number } {
+  const first = ITEM.exec(lines[at]!)!;
+  const base = indentOf(lines[at]!);
+  const ordered = /\d/.test(first[1]!);
+  const start = ordered ? Number.parseInt(first[1]!, 10) : 1;
+  const sameList = (line: string) => {
+    const m = ITEM.exec(line);
+    return m !== null && /\d/.test(m[1]!) === ordered && indentOf(line) < base + 2;
+  };
+  const nested = (line: string) => line.trim() !== '' && indentOf(line) >= base + 2;
+  const items: { text: string; sub: string[] }[] = [{ text: first[2]!, sub: [] }];
+  let end = at;
+  for (let i = at + 1; i < lines.length; i++) {
+    const line = lines[i]!;
+    const item = items[items.length - 1]!;
+    if (line.trim() === '') {
+      // A blank line ends the list unless an item of it, or more of this item, follows.
+      let next = i + 1;
+      while (next < lines.length && lines[next]!.trim() === '') next++;
+      if (next < lines.length && (sameList(lines[next]!) || nested(lines[next]!))) { if (item.sub.length > 0) item.sub.push(''); continue; }
+      break;
+    }
+    if (sameList(line)) { items.push({ text: ITEM.exec(line)![2]!, sub: [] }); end = i; continue; }
+    if (nested(line)) {
+      // Deeper text right under the item's line continues it; anything after a blank line, a
+      // nested item or a fence is the item's own Markdown.
+      const continues = item.sub.length === 0 && !ITEM.test(line) && !FENCE.test(line) && lines[i - 1]!.trim() !== '';
+      if (continues) item.text += breaks ? `\n${line.trim()}` : ` ${line.trim()}`;
+      else item.sub.push(line);
+      end = i;
+      continue;
+    }
+    break;
+  }
+  const dedent = (sub: string[]) => {
+    const cut = Math.min(...sub.filter((l) => l.trim() !== '').map(indentOf));
+    return sub.map((l) => l.replace(/\t/g, '    ').slice(Math.min(cut, indentOf(l)))).join('\n');
+  };
+  return {
+    block: { type: 'list', ordered, ...(ordered && start !== 1 ? { start } : {}),
+      items: items.map((it) => ({ children: parseInline(it.text), sub: it.sub.length > 0 ? markdownToSafe(dedent(it.sub), breaks) : [] })) },
+    end,
+  };
+}
+
+/** Markdown → blocks. Never throws; anything it does not know is a paragraph of text. With
+    `breaks`, a paragraph keeps its single line breaks (a message the owner typed reads as typed). */
+export function markdownToSafe(src: string, breaks = false): Block[] {
   const lines = src.replace(/\r\n?/g, '\n').split('\n');
   const blocks: Block[] = [];
   let para: string[] = [];
   const flush = () => {
-    if (para.length > 0) blocks.push({ type: 'para', children: parseInline(para.join(' ')) });
+    if (para.length > 0) blocks.push({ type: 'para', children: parseInline(para.join(breaks ? '\n' : ' ')) });
     para = [];
   };
   for (let i = 0; i < lines.length; i++) {
@@ -222,16 +275,9 @@ export function markdownToSafe(src: string): Block[] {
     const item = ITEM.exec(line);
     if (item) {
       flush();
-      const ordered = /\d/.test(item[1]!);
-      const items: string[] = [item[2]!];
-      for (; i + 1 < lines.length; i++) {
-        const next = lines[i + 1]!;
-        const m = ITEM.exec(next);
-        if (m && /\d/.test(m[1]!) === ordered) items.push(m[2]!);
-        else if (next.trim() !== '' && /^\s+/.test(next) && !FENCE.test(next)) items[items.length - 1] += ` ${next.trim()}`;
-        else break;
-      }
-      blocks.push({ type: 'list', ordered, items: items.map((text) => parseInline(text)) });
+      const list = readList(lines, i, breaks);
+      blocks.push(list.block);
+      i = list.end;
       continue;
     }
     const quote = QUOTE.exec(line);
@@ -319,13 +365,10 @@ function Table({ table }: { table: Extract<Block, { type: 'table' }> }) {
 /** Headings stay small inside a reply: # is an h3, the rest h4. */
 const headingTag = (level: number) => (level <= 1 ? 'h3' : 'h4');
 
-/** Drawn again only when its props change: unchanged items keep their identity (applyUpdate),
-    so a streaming chat redraws only the item that grows. */
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
-  return (
-    <div className="md">
-      {markdownToSafe(text).map((b, i) => {
-        switch (b.type) {
+/** Blocks as elements; a list item's own blocks draw inside it. */
+function Blocks({ blocks }: { blocks: Block[] }): ReactNode {
+  return blocks.map((b, i) => {
+    switch (b.type) {
           case 'heading': {
             const H = headingTag(b.level);
             return <H key={i}><Inlines nodes={b.children} /></H>;
@@ -333,7 +376,9 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
           case 'para': return <p key={i}><Inlines nodes={b.children} /></p>;
           case 'list': {
             const L = b.ordered ? 'ol' : 'ul';
-            return <L key={i}>{b.items.map((item, j) => <li key={j}><Inlines nodes={item} /></li>)}</L>;
+            return <L key={i} start={b.start}>{b.items.map((item, j) => (
+              <li key={j}><Inlines nodes={item.children} />{item.sub.length > 0 && <Blocks blocks={item.sub} />}</li>
+            ))}</L>;
           }
           case 'quote': return <blockquote key={i}><Inlines nodes={b.children} /></blockquote>;
           case 'code':
@@ -342,7 +387,11 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
           case 'table': return <Table key={i} table={b} />;
           case 'rule': return <hr key={i} />;
         }
-      })}
-    </div>
-  );
+  });
+}
+
+/** Drawn again only when its props change: unchanged items keep their identity (applyUpdate),
+    so a streaming chat redraws only the item that grows. */
+export const Markdown = memo(function Markdown({ text, breaks = false }: { text: string; breaks?: boolean }) {
+  return <div className={breaks ? 'md is-breaks' : 'md'}><Blocks blocks={markdownToSafe(text, breaks)} /></div>;
 });

@@ -1,5 +1,6 @@
 // The app: one window showing the canvas, the Dock badge, open-at-login, the chat engines, and the
 // IPC handlers behind window.canvas. `electron dist-electron/main.js [--demo | --demo=large]`.
+import { markBrief, type BriefFrom } from '../shared/brief.ts';
 import { AgentRequests } from './agentRequests.ts';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, net, Notification, powerMonitor, protocol, session, shell, utilityProcess, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { spawn } from 'node:child_process';
@@ -479,7 +480,7 @@ function taskChanged(id: string, update: TaskUpdate): void {
 const codexTask = (id: string, u: ChatUpdate) => taskChanged(CODEX_PREFIX + id, u);
 const agentIds = new Set<string>();
 /** Set once the sessions file is loaded: starts a session as the New session dialog does. */
-let delegateTask: ((req: TaskRequest) => Promise<string>) | null = null;
+let delegateTask: ((req: TaskRequest, from?: BriefFrom | null) => Promise<string>) | null = null;
 let projectFor: (id: string) => ProjectProfile | undefined = () => undefined;
 /** The safety level saved for a card (shared/safety.ts): null when none was, undefined for the
     app's own coordinators, which have no level. Set once the sessions file is loaded. */
@@ -860,7 +861,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     return role && projectProfile(role, actions);
   };
   const handoffs = new ProjectHandoffs();
-  const delegate = async (cwd: string, text: string, images: ImageRef[], attachments: Attachment[] = [], profile?: string) => {
+  const delegate = async (cwd: string, text: string, images: ImageRef[], attachments: Attachment[] = [], profile?: string, from?: BriefFrom) => {
     const [folder] = await actions.folders(cwd);
     if (!folder) throw new Error('Choose a project folder.');
     if (folder === agentCwd || folder.startsWith(agentCwd + path.sep)) throw new Error('Choose a project folder.');
@@ -868,8 +869,10 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     // The project's knowledge base: its pinned and matching entries go in as background notes.
     const known = await withKnowledge(knowledge?.hook, folder, text, 'orchestrator');
     // Pasted images are kept as files too, so the orchestrator can hand them on by path.
-    const { text: brief, images: shown } = await orchestratorMessage(checkout === folder ? known.text : `Requested checkout: ${checkout}\n\n${known.text}`,
+    const { text: composed, images: shown } = await orchestratorMessage(checkout === folder ? known.text : `Requested checkout: ${checkout}\n\n${known.text}`,
       [...await attachmentStore.keepImages(images), ...attachments]);
+    // A brief the canvas agent hands on shows compact in the orchestrator's chat (shared/brief.ts).
+    const brief = from ? markBrief(composed, { from }) : composed;
     return handoffs.dispatch(folder, async () => {
       const existing = sessions.project(folder);
       if (existing) {
@@ -888,13 +891,13 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       return id;
     }).then(id => { void known.attach(id); return id; });
   };
-  delegateTask = async req => {
+  delegateTask = async (req, from: BriefFrom | null = 'agent') => {
     if (policyOn && (req.provider === 'claude' || req.provider === 'codex') && (req.model !== null || req.effort != null)) {
       await resolved(req.provider, req.model, req.effort ?? null);
     }
     const preferences = Object.entries({ provider: req.provider, model: req.model, effort: req.effort, mode: req.mode, safety: req.safety }).filter(([,v]) => v);
     const brief = preferences.length ? req.text + '\n\nRequested worker settings: ' + preferences.map(([k,v]) => k + '=' + v).join(', ') : req.text;
-    return delegate(req.cwd, brief, [], req.attachments);
+    return delegate(req.cwd, brief, [], req.attachments, undefined, from ?? undefined);
   };
 
   scheduler = new RunScheduler({
@@ -910,16 +913,17 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       if (quitFlow.phase !== 'idle') throw new NotYet('Agent Canvas is quitting');
       const t = run.target;
       if (t.kind === 'handoff') {
-        return delegateTask!({ ...t, text, attachments: run.attachments });
+        return delegateTask!({ ...t, text, attachments: run.attachments }, run.by === 'owner' ? null : run.by);
       }
       if (t.kind === 'new') {
-        const message = await workerMessage(t.provider, text, run.attachments ?? []);
+        // What an agent queued shows in the worker's chat as its delegated brief (shared/brief.ts).
+        const message = await workerMessage(t.provider, run.by === 'owner' ? text : markBrief(text, { from: run.by, title: t.title ?? undefined }), run.attachments ?? []);
         // A run the owner queued keeps the level they picked; one an agent queued is capped again here.
         return start(validate.newSession({ ...t, ...message }), { title: t.title ?? undefined, by: actorOfRun(run.by) });
       }
       const card = source.snapshot().sessions.find(s => s.id === t.id);
       if (!card) throw new NotYet('The session is unavailable');
-      const message = await workerMessage(card.provider, text, run.attachments ?? []);
+      const message = await workerMessage(card.provider, run.by === 'owner' ? text : markBrief(text, { from: run.by }), run.attachments ?? []);
       await sendToChat(card.id, message.text, message.images, true);
       return card.id;
     },

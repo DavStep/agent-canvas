@@ -1,3 +1,4 @@
+import { markBrief } from '../../shared/brief.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -6,6 +7,8 @@ import { session } from '../../web/src/testSession.ts';
 import { projectProfile, ProjectHandoffs } from './project.ts';
 import { AttachmentStore } from './taskAttachments.ts';
 import type { CanvasApi } from './tools.ts';
+/** What a worker's chat receives from the orchestrator: the brief with its sender note (shared/brief.ts). */
+const fromOrchestrator = (text: string, title?: string) => markBrief(text, { from: 'orchestrator', ...(title ? { title } : {}) });
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ac-project-'));
@@ -47,7 +50,7 @@ describe('project orchestration', () => {
     }
     expect(actions.send).not.toHaveBeenCalled();
     await call('continue_chat', { id: 'manual', prompt: 'Review parser coverage' });
-    expect(actions.send).toHaveBeenCalledWith('manual', 'Review parser coverage', []);
+    expect(actions.send).toHaveBeenCalledWith('manual', fromOrchestrator('Review parser coverage'), []);
     await call('name_chat', { id: 'manual', title: 'Parser review' });
     expect((await call('name_chat', { id: 'other', title: 'Wrong project' })).isError).toBe(true);
     expect(actions.rename.mock.calls).toEqual([['manual', 'Parser review']]);
@@ -65,12 +68,20 @@ describe('project orchestration', () => {
     expect(actions.delegated).toHaveBeenCalledTimes(2);
   });
 
+  it('opens a brief with the summary the orchestrator gives, marked as its brief for the worker chat', async () => {
+    const { call, actions } = setup();
+    await call('create_chat', { provider: 'codex', title: 'Zoning', summary: 'Sub-folders join their project zone. Done when knowledge/ stays in hold-the-wall.', prompt: '## Details\n\n- Zoning' });
+    expect(actions.create.mock.calls[0]![0].text).toBe(fromOrchestrator('Summary: Sub-folders join their project zone. Done when knowledge/ stays in hold-the-wall.\n\n## Details\n\n- Zoning', 'Zoning'));
+    await call('continue_chat', { id: 'manual', summary: 'Also the footer.', prompt: 'Same fix for the footer.' });
+    expect(actions.send).toHaveBeenLastCalledWith('manual', fromOrchestrator('Summary: Also the footer.\n\nSame fix for the footer.'), []);
+  });
+
   it('passes a chosen model and effort to a named worker in the requested checkout', async () => {
     const { call, actions } = setup();
     const args = { provider: 'codex', title: 'Parser review', prompt: 'Review the parser', model: 'example', effort: 'high' };
     expect((await call('create_chat', { ...args, folder: '/different/a' })).isError).toBe(true);
     await call('create_chat', { ...args, folder: '/linked/a' });
-    expect(actions.create.mock.calls).toEqual([[{ cwd: '/linked/a', provider: 'codex', text: args.prompt,
+    expect(actions.create.mock.calls).toEqual([[{ cwd: '/linked/a', provider: 'codex', text: fromOrchestrator(args.prompt, args.title),
       model: 'example', effort: 'high', mode: null, images: [] }, args.title]]);
   });
 
@@ -83,7 +94,7 @@ describe('project orchestration', () => {
     const image = { mime: 'image/png', dataUrl: `data:image/png;base64,${PNG.toString('base64')}` };
     const args = { title: 'Header fix', prompt: 'Fix the header', attachments: [shot!.path, notes!.path] };
     await call('create_chat', { ...args, provider: 'claude' });
-    expect(actions.create.mock.calls[0]![0]).toMatchObject({ provider: 'claude', text: `@"${notes!.path}"\n\nFix the header`, images: [image] });
+    expect(actions.create.mock.calls[0]![0]).toMatchObject({ provider: 'claude', text: `@"${notes!.path}"\n\n${fromOrchestrator('Fix the header', 'Header fix')}`, images: [image] });
     await call('create_chat', { ...args, provider: 'codex' });
     expect(actions.create.mock.calls[1]![0].text).toContain(`## notes.md: ${notes!.path}`);
     expect(actions.create.mock.calls[1]![0].images).toEqual([image]);
@@ -95,7 +106,7 @@ describe('project orchestration', () => {
     const { call, actions } = setup();
     const [shot] = await store.keep([path.join(tmp, 'again.png')].map(p => { fs.writeFileSync(p, PNG); return p; }));
     await call('continue_chat', { id: 'manual', prompt: 'And the footer', attachments: [shot!.path] });
-    expect(actions.send).toHaveBeenCalledWith('manual', 'And the footer', [{ mime: 'image/png', dataUrl: `data:image/png;base64,${PNG.toString('base64')}` }]);
+    expect(actions.send).toHaveBeenCalledWith('manual', fromOrchestrator('And the footer'), [{ mime: 'image/png', dataUrl: `data:image/png;base64,${PNG.toString('base64')}` }]);
     const r = await call('continue_chat', { id: 'manual', prompt: 'More', attachments: ['/gone/1.png'] });
     expect(r).toMatchObject({ isError: true, text: expect.stringContaining('The attachment /gone/1.png does not exist') });
     expect(actions.send).toHaveBeenCalledTimes(1);
@@ -215,7 +226,7 @@ describe('project orchestration: stopping and messaging busy workers', async () 
     expect((await call('continue_chat', { id: 'asking', prompt: 'Go on', when: 'now' })).text).toContain('waiting for its owner (a question)');
     expect((await call('continue_chat', { id: 'busy', prompt: 'x', when: 'idle' })).isError).toBe(true);
     expect((await call('continue_chat', { id: 'idle', prompt: 'Add a test' })).text).toBe(`Sent to "${session({ id: 'idle' }).name}" (idle).`);
-    expect(sent).toEqual([['idle', 'Add a test']]);
+    expect(sent).toEqual([['idle', fromOrchestrator('Add a test')]]);
     const chats = JSON.parse((await call('project_chats')).text) as { id: string; queued?: { count: number; next: string } }[];
     expect(chats.find(c => c.id === 'busy')?.queued).toMatchObject({ count: 2, next: 'Rebase on main first' });
     expect(chats.find(c => c.id === 'asking')?.queued).toMatchObject({ count: 1 });

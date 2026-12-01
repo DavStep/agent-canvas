@@ -205,3 +205,32 @@ describe('tables', () => {
     expect(blocks.map((b) => b.type)).toEqual(['table', 'para']);
   });
 });
+
+describe('lists', () => {
+  it('keeps numbering through items a blank line separates: one list, 1, 2, 3', () => {
+    expect(html('1. First\n\n2. Second\n\n3. Third')).toBe('<div class="md"><ol><li>First</li><li>Second</li><li>Third</li></ol></div>');
+    expect(html('- a\n\n- b')).toBe('<div class="md"><ul><li>a</li><li>b</li></ul></div>');
+  });
+
+  it('a numbered list resumed after a paragraph keeps its numbers', () => {
+    expect(html('1. First\n\nSome words between.\n\n2. Second\n\n3. Third'))
+      .toBe('<div class="md"><ol><li>First</li></ol><p>Some words between.</p><ol start="2"><li>Second</li><li>Third</li></ol></div>');
+  });
+
+  it('draws bullets nested under a numbered item as a list inside it', () => {
+    const out = html('1. **Zoning.**\n   - A session joins its zone.\n   - Sub-folders stay.\n2. **Order.**\n   - Working chats first.');
+    expect(out).toBe('<div class="md"><ol>'
+      + '<li><strong>Zoning.</strong><ul><li>A session joins its zone.</li><li>Sub-folders stay.</li></ul></li>'
+      + '<li><strong>Order.</strong><ul><li>Working chats first.</li></ul></li></ol></div>');
+  });
+
+  it('nests deeper, keeps code and paragraphs under an item, and ends at an unindented line', () => {
+    const out = html('- a\n  - b\n    1. c\n\n  More on a.\n\n  ```sh\n  npm test\n  ```\nAfter.');
+    expect(out).toBe('<div class="md"><ul><li>a<ul><li>b<ol><li>c</li></ol></li></ul><p>More on a.</p>'
+      + '<pre class="md-code" data-lang="sh"><code>npm test</code></pre></li></ul><p>After.</p></div>');
+  });
+
+  it('still joins an indented continuation line onto its item', () => {
+    expect(html('1. A long item\n   that wraps.\n2. Next')).toBe('<div class="md"><ol><li>A long item that wraps.</li><li>Next</li></ol></div>');
+  });
+});

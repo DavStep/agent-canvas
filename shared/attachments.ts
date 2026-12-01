@@ -2,6 +2,7 @@
 // a "Files mentioned by the user" block ahead of the request, Claude Code takes `@"<path>"`
 // mentions and reads the files itself. The page writes the block into the message text, so the
 // engines send it unchanged; splitFiles reads it back wherever a message is shown.
+import { stripBrief } from './brief.ts';
 import type { Provider } from './chat.ts';
 
 export interface FileRef { name: string; path: string }
@@ -56,6 +57,8 @@ export function splitFiles(text: string): { text: string; files: FileRef[] } {
 
 /** One message as a card shows it: its words, or the names of its files when it has none. */
 export function promptLine(text: string): string {
-  const { text: words, files } = splitFiles(text);
+  const { text: marked, files } = splitFiles(text);
+  // A delegated brief's sender note (shared/brief.ts) is for the chat, never a line to show.
+  const words = stripBrief(marked);
   return words.trim() === '' && files.length > 0 ? files.map((f) => f.name).join(', ') : words;
 }
