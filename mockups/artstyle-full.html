@@ -53,6 +53,8 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--highli
 .mrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
 .mrow > .mlabel:first-child { width: 200px; }
 .mk { display: inline-flex; align-items: center; gap: 7px; }
+/* on body, so the light theme's ink tints the ring too */
+body { --ring-ink: color-mix(in oklch, var(--ink) 80%, oklch(0.82 0.09 235)); }
 img.cr { flex: none; display: block; object-fit: contain; }
 img.cr.is-quiet { filter: grayscale(1) brightness(.85); opacity: .75; }
 svg.mx { flex: none; display: block; overflow: visible; }
@@ -317,6 +319,15 @@ function halftone(ink, { cells = 26, size = 120, cls = 'g-ink' } = {}) {
 }
 const sphere = (u, v) => { const d = u * u + v * v; if (d > .86) return 0; const z = Math.sqrt(.86 - d); const l = (-.55 * u - .6 * v + .58 * z) / .93; return .08 + .92 * Math.max(0, l) ** 1.2; };
 const screenInk = (u, v) => { const x = (u + 1) / 2, y = (v + 1) / 2; if (y < .1) return .3; if (x < .2) return .14; if (y > .3 && y < .37 && x > .3 && x < .88) return .75; if (y > .46 && y < .82 && x > .3 && x < .58) return .38; if (y > .46 && y < .82 && x > .64 && x < .92) return .2; return .03; };
+// The shipped corner globe, kept by the owner's pick (owned by another chat; drawn here only so the
+// board reads true): a halftone ball inside a tilted ring of dots, the ring a touch cooler.
+function shippedGlobe(size = 150) {
+  const c = size / 2, ball = size * .5, tilt = -22 * Math.PI / 180, rx = size * .47, ry = size * .13, n = 64;
+  const ring = (front) => { let o = ''; for (let j = 0; j < n; j++) { const a = j / n * Math.PI * 2; if ((Math.sin(a) > 0) !== front) continue;
+    const x = rx * Math.cos(a), y = ry * Math.sin(a), X = c + x * Math.cos(tilt) - y * Math.sin(tilt), Y = c + x * Math.sin(tilt) + y * Math.cos(tilt);
+    o += `<circle cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${front ? 1.3 : .9}" style="fill:var(--ring-ink);opacity:${front ? .9 : .45}"/>`; } return o; };
+  return `<svg class="mx g-ink" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">${ring(false)}<g transform="translate(${c - ball / 2} ${c - ball / 2})">${halftone(sphere, { cells: 19, size: ball }).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g>${ring(true)}</svg>`;
+}
 // OrbitDiagram: dotted rings, bodies on them, leader lines to labels outside.
 function orbit({ size = 220, rings = 3, bodies = [], core = 'var(--now)', planet = false, labelW = 70 } = {}) {
   const W = size + labelW * 2, c = size / 2, cx = W / 2, rMax = size / 2 - 6;
@@ -420,7 +431,7 @@ document.getElementById('board').innerHTML = `
     <hr class="hatch">
     <div class="cols" style="grid-template-columns:repeat(2,214px)"><div class="stack">${card('dbviz')}</div><div class="stack">${card('backup')}</div></div>
   </section>
-  <div class="corner">${orbit({ size: 150, rings: 3, planet: true, labelW: 0, bodies: [{ label: '', ring: 3, angle: -30, tone: 'var(--claude)', r: 4.5 }, { label: '', ring: 2, angle: 140, tone: 'var(--codex)', r: 3.5 }] })}</div>
+  <div class="corner">${shippedGlobe(150)}</div>
   <div class="fit"><span class="mlabel"><b>Fit</b></span><span class="mindex">60%</span></div>`;
 
 const P = SESSIONS.purchases;
@@ -474,8 +485,8 @@ sheet.push(spec('S / 08', 'Walkthrough card', `<div class="wt"><div style="displ
 sheet.push(spec('S / 09', 'Empty states', `<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><div class="empty">${halftone(sphere, { cells: 24, size: 110 })}<h3 class="mtitle-l">Nothing on the desk</h3><dl class="kv steps" style="--kv-label:28px"><dt>01</dt><dd>Start a session in Claude Code or Codex</dd><dt>02</dt><dd>It lands here, in its zone</dd><dt>03</dt><dd>Drag it where it belongs</dd></dl><hr class="hatch" style="width:100%"><span class="mlabel">⌘N new session</span></div>
   <div class="empty" style="align-content:center">${glyph('search', 'g-muted', 40)}<h3 class="mtitle-m">No matches for “reconect”</h3><span class="mlabel">Try fewer letters · ⌘K</span><hr class="hatch" style="width:70%"><div style="display:grid;gap:6px">${glyph('plan', 'g-muted', 40)}<span class="mlabel">No plan yet</span></div></div></div>`, 'w8',
   'A halftone object, a big title and numbered steps as a key–value list; small empties are one large dot glyph and a mono line.'));
-sheet.push(spec('S / 10', 'Corner planet and moons', `<div style="display:grid;justify-items:center">${orbit({ size: 230, rings: 3, planet: true, labelW: 96, bodies: [{ label: 'CLAUDE · WORKING', ring: 3, angle: -38, tone: 'var(--claude)', r: 5 }, { label: 'CODEX', ring: 2, angle: 150, tone: 'var(--codex)', r: 4 }, { label: 'DOT · IDLE', ring: 3, angle: 115, tone: 'var(--muted)', r: 3.5, ink: 'var(--muted)' }] })}</div><dl class="kv"><dt>Agent</dt><dd>Canvas agent · Claude</dd><dt>Requests</dt><dd>2 open · 1 needs you</dd></dl>`, 'w4',
-  'The globe as a halftone planet in dotted orbits; each backend is a moon in its identity hue with a labelled callout. Mocked only: the corner globe belongs to another chat.'));
+sheet.push(spec('S / 10', 'Corner planet · kept as shipped', `<div style="display:grid;justify-items:center">${shippedGlobe(230)}</div><dl class="kv"><dt>Agent</dt><dd>Canvas agent · Claude</dd><dt>Requests</dt><dd>2 open · 1 needs you</dd></dl>`, 'w4',
+  'Owner\'s pick: keep the shipped halftone globe and its tilted ring (the orbit-diagram redesign is dropped). Drawn here only so the board reads true; the globe belongs to another chat.'));
 sheet.push(spec('S / 11', 'Identity strips', `<div class="ids">${Object.values(SESSIONS).slice(0, 6).map(s => `<div class="idrow"><span class="t">${s.title}</span>${barcode(s.id, { length: 56, rows: 2, unit: 3.5 })}<span class="mindex" style="text-align:right">${hex(s.id)}</span></div>`).join('')}</div>`, 'w8',
   'A dot-and-dash strip made from the session id (FNV-1a seed, xorshift marks), the same on every surface, so a session is recognisable without reading its title. Neutral ink; the hex is the first 32 bits.'));
 sheet.push(spec('S / 12', 'Activity · this week', `<div style="display:flex;justify-content:space-between;align-items:baseline"><h3 class="mtitle-l">This week</h3><span class="mindex">A / 07</span></div><span class="mlabel">Turns, hour by hour · all zones</span>${heatmap(week(3, [3, 17]), { pitch: 11, r: 3.6, now: [3, 17], rowLabels: 'MTWTFSS', colLabels: true })}${legend}<hr class="rule"><dl class="kv"><dt>Total</dt><dd>1,284 turns</dd><dt>Busiest</dt><dd>Thursday</dd></dl>`, 'w4',
