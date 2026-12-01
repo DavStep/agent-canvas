@@ -99,6 +99,16 @@
   /* A plate waiting on the owner (needs you) dims once every
      --t-call, a slow stepped pulse. */
   --t-call: 2.4s;
+  /* Micrographics primitives (micro/): a heatmap's or a barcode's dots switch on --t-dot-sweep
+     apart, quicker than a plate's, as there are many more of them. */
+  --t-dot-sweep: 8ms;
+  /* Micrographics type (micro.css): mono uppercase micro-labels and key–value rows, big tight sans
+     titles, and the one accent dot (the cell or centre that is "now"). */
+  --type-label: 500 10.5px/14px var(--font-mono); --label-track: .08em;
+  --type-kv: 400 11px/16px var(--font-mono);
+  --type-title-xl: 600 28px/32px var(--font-sans); --type-title-l: 600 20px/24px var(--font-sans);
+  --type-title-m: 600 15px/20px var(--font-sans); --title-track: -.03em;
+  --dot-now: var(--highlight);
   /* How long a read may take before the page says it is loading: a loading line or a placeholder
      stays unseen until then, so a quick read shows only its result. */
   --t-wait: 160ms;

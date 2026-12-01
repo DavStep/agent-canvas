@@ -51,7 +51,7 @@ export const ProviderGlyph = memo(function ProviderGlyph({ provider }: { provide
   return <Plate grid={PROVIDER_GRID} lit={PROVIDER_CELLS[provider]} variant={`mx-${provider}`} />;
 });
 
-function Plate({ grid: { n, pitch, r }, lit, variant, core }: { grid: { n: number; pitch: number; r: number }; lit: readonly number[]; variant: string; core?: number }) {
+export function Plate({ grid: { n, pitch, r }, lit, variant, core }: { grid: { n: number; pitch: number; r: number }; lit: readonly number[]; variant: string; core?: number }) {
   return (
     <svg className={`mx ${variant}`} width={15} height={15} viewBox="0 0 15 15" aria-hidden="true">
       {Array.from({ length: n * n }, (_, i) => {
