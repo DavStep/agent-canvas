@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -40,5 +42,17 @@ describe('Creature', () => {
     for (const state of ['working', 'idle', 'unknown', 'done'] as const) {
       expect(render({ state })).not.toContain('class="cr-attention"');
     }
+  });
+
+  // The gaze strip is 13 poses side by side. A steps() transition on the strip's transform split the
+  // portrait in half when the pointer left mid-turn: the reverse transition divides the shorter
+  // distance into the same number of steps, so it stops between poses. An integer pose cannot.
+  it('moves the gaze strip by whole poses only', () => {
+    const css = (file: string) => readFileSync(join(__dirname, '..', file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css('theme.css')).toMatch(/@property --gaze-frame\s*\{[^}]*syntax:\s*'<integer>'/);
+    const strip = css('motion.css').match(/\.cr \.cr-gaze::before\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(strip).toContain('var(--gaze-frame)');
+    expect(strip).toMatch(/transition:\s*--gaze-frame\b/);
+    expect(strip).not.toMatch(/transition:[^;]*\btransform\b/);
   });
 });

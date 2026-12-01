@@ -199,9 +199,11 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
     transition: visibility 0s var(--t-base); }
   .cr .cr-gaze::before { content: ""; display: block; width: 1300%; height: 100%;
     background: var(--portrait-gaze) 0 0 / 100% 100% no-repeat;
-    transition: transform var(--t-base) steps(12, end); }
+    /* The pose is a whole number (theme.css), so a reversed, interrupted turn still lands on a pose. */
+    transform: translateX(calc(-100% * var(--gaze-frame) / 13));
+    transition: --gaze-frame var(--t-base) linear; }
   .cr[data-watching] .cr-gaze { visibility: visible; transition-delay: 0s; }
-  .cr[data-watching] .cr-gaze::before { transform: translateX(calc(-100% * 12 / 13)); }
+  .cr[data-watching] .cr-gaze::before { --gaze-frame: 12; }
   .cr[data-watching] .cr-still { visibility: hidden; transition-delay: 0s; }
   .cr .cr-attention { z-index: 2; }
   .cr .cr-question {

@@ -152,6 +152,9 @@
    Registered as numbers so they can be eased (motion.css); neither inherits. */
 @property --panel-open { syntax: '<number>'; inherits: false; initial-value: 0; }
 @property --dock-open { syntax: '<number>'; inherits: false; initial-value: 1; }
+/* Which pose of a portrait's gaze strip shows (motion.css). An integer, so a turn cut short by the
+   pointer leaving eases back through whole poses and never stops between two of them. */
+@property --gaze-frame { syntax: '<integer>'; inherits: false; initial-value: 0; }
 
 /* Base */
 * { box-sizing: border-box; margin: 0; padding: 0; }
