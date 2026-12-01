@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.9] - 2026-12-01
+
+### Changed
+
+- The orchestrator card’s resting outline is slightly darker.
+- Completed plans that end with a question now read “Plan ready.”
+
 ## [0.0.8] - 2026-12-01
 
 ### Changed
