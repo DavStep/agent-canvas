@@ -76,7 +76,9 @@ export function Connectors({ board, scale, lines, nameOf, onLink, onNewSession, 
     const sectionCards = new Set<string>();
     let paths = previous.current?.paths;
     if (lines.length) {
-      for (const el of host.querySelectorAll<HTMLElement>('.card[data-card-id], .board-item-tile, .board-item-free, .board-tile, .zone-label, .zone-band-title')) {
+      const foldedInto = new Map<string, string>();
+      for (const el of host.querySelectorAll<HTMLElement>('.card[data-card-id], .board-item-tile, .board-item-free, .board-tile, .zone-label, .zone-band-title, .zone-earlier-toggle')) {
+        if (el.closest('[inert]')) continue;
         const r = boxOf(origin, el, k);
         if (!r.width || !r.height) continue;
         // Panning can introduce subpixel noise in otherwise identical board coordinates.
@@ -84,13 +86,19 @@ export function Connectors({ board, scale, lines, nameOf, onLink, onNewSession, 
         const box = { x: snap(r.x), y: snap(r.y), width: snap(r.width), height: snap(r.height) };
         if (el.dataset.cardId) {
           boxes.set(el.dataset.cardId, box);
-          if (el.hasAttribute('data-conversation')) sectionCards.add(el.dataset.cardId);
-        }
-        else obstacles.push(box);
+          // Opening the older group also reveals its dependencies, even across bands.
+          if (el.hasAttribute('data-conversation') && !el.closest('.zone-earlier-cards')) sectionCards.add(el.dataset.cardId);
+        } else if (el.dataset.foldedIds) {
+          const group = '\0older:' + el.closest<HTMLElement>('.zone')!.dataset.zoneId;
+          boxes.set(group, box);
+          for (const id of JSON.parse(el.dataset.foldedIds) as string[]) foldedInto.set(id, group);
+        } else obstacles.push(box);
       }
-      const geometry = JSON.stringify([lines.map(l => [l.key, l.from, l.to]), [...boxes], obstacles]);
+      // Keep each real edge key for selection and unlinking. Only its visual endpoint changes.
+      const routed = lines.map(({ key, from, to }) => ({ key, from: foldedInto.get(from) ?? from, to: foldedInto.get(to) ?? to }));
+      const geometry = JSON.stringify([routed, [...boxes], obstacles]);
       if (geometry !== previous.current?.geometry) {
-        paths = routeLinks(lines, boxes, obstacles);
+        paths = routeLinks(routed, boxes, obstacles);
         previous.current = { geometry, paths };
       }
     }

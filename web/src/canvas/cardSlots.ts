@@ -143,10 +143,18 @@ export function moveCard(slots: ZoneSlots, id: string, col: number, before: stri
 
 /** What a zone draws from its slots: each column's cards here now (holes skipped; an emptied
     column keeps its place unless it is the last), and the folded cards here now. */
-export function shownSlots(slots: ZoneSlots, present: ReadonlySet<string>): ZoneSlots {
-  const columns = slots.columns.map((c) => c.filter((id) => present.has(id)));
+export function shownSlots(slots: ZoneSlots, present: ReadonlySet<string>, older?: ReadonlySet<string>): ZoneSlots {
+  // Chats can age while the board stays open. Project them into the same group without
+  // rewriting manual positions or waiting for a restart or an away tidy.
+  const earlier = slots.earlier.filter(id => present.has(id));
+  const columns = slots.columns.map(column => column.filter(id => {
+    if (!present.has(id)) return false;
+    if (!older?.has(id)) return true;
+    earlier.push(id);
+    return false;
+  }));
   while (columns.length > 0 && columns[columns.length - 1]!.length === 0) columns.pop();
-  return { ...slots, columns, earlier: slots.earlier.filter((id) => present.has(id)) };
+  return { ...slots, columns, earlier };
 }
 
 /** Wrap the visible slots in reading order when the new width changes the column count.

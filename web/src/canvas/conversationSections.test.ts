@@ -10,7 +10,7 @@ describe('conversation sections', () => {
     const chats = [make('old', { stateSince: 880 }), make('new'), make('pin'), make('consumer'),
       make('gate', { state: 'needs_you', need: 'permission' }), make('source'), make('legacy', { stateSince: 999 }),
       make('external', { lastPromptAt: 140, stateSince: 1000 }), make('synced', { lastPromptAt: 150 })];
-    expect(conversationSections(chats, [{ from: 'gate', to: 'consumer' }, { from: 'source', to: 'consumer' }], { ...prefs, messages: { ...prefs.messages, synced: 1 } }, 1000)).toEqual([
+    expect(conversationSections(chats, [{ from: 'gate', to: 'consumer' }, { from: 'source', to: 'consumer' }], { ...prefs, messages: { ...prefs.messages, synced: 1 } })).toEqual([
       { name: 'Priority', families: [['gate', 'source', 'consumer'], ['pin']] },
       { name: 'Recent conversations', families: [['new'], ['synced'], ['external'], ['old'], ['legacy']] },
     ]);
@@ -18,24 +18,23 @@ describe('conversation sections', () => {
 
   it('keeps the orchestrator first when priorities or recent messages change', () => {
     const chats = ['project', 'new'].map(id => ({ id, session: session({ id }) }));
-    const arrange = (list: typeof chats) => conversationSections(list, [], prefs, 1000, 'project');
+    const arrange = (list: typeof chats) => conversationSections(list, [], prefs, 'project');
     expect(arrange(chats)).toEqual([{ name: 'Recent conversations', families: [['project'], ['new']] }]);
     expect(arrange([...chats, { id: 'pin', session: session({ id: 'pin' }) }])).toEqual([
       { name: 'Priority', families: [['project'], ['pin']] }, { name: 'Recent conversations', families: [['new']] },
     ]);
   });
 
-  it('keeps decisions ahead of active work and separates older idle chats even when folding is off', () => {
+  it('keeps decisions ahead of active work and places visible dependencies together', () => {
     const now = 24 * 3_600_000;
     const chats = [
-      session({ id: 'old', stateSince: 0 }), session({ id: 'working', state: 'working' }),
+      session({ id: 'working', state: 'working' }),
       session({ id: 'recent', stateSince: now }), session({ id: 'gate', state: 'needs_you', need: 'permission' }),
       session({ id: 'dependency', stateSince: 0 }),
     ].map(s => ({ id: s.id, session: s }));
-    expect(conversationSections(chats, [{ from: 'dependency', to: 'working' }], prefs, now)).toEqual([
+    expect(conversationSections(chats, [{ from: 'dependency', to: 'working' }], prefs)).toEqual([
       { name: 'Priority', families: [['gate'], ['dependency', 'working']] },
       { name: 'Recent conversations', families: [['recent']] },
-      { name: 'Older idle', families: [['old']] },
     ]);
     const boxes = zoneGeometry(chats.map(c => ({ id: c.id, cardH: 80 })), null, [], {}, 490,
       [{ name: 'Priority', families: [['gate'], ['dependency', 'working']] }]).boxes;

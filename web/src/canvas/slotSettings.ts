@@ -49,4 +49,4 @@ const subscribe = (l: () => void) => {
 };
 
 /** The settings, re-rendering when they change. */
-export const useSlotSettings = (): SlotSettings => useSyncExternalStore(subscribe, readSlotSettings);
+export const useSlotSettings = (): SlotSettings => useSyncExternalStore(subscribe, readSlotSettings, () => DEFAULT_SLOT_SETTINGS);

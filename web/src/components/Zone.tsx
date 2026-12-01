@@ -1,6 +1,6 @@
 import { ProjectRun } from '../projectRun/ProjectRun.tsx';
 import { zonePlace } from '../../../shared/boardItems.ts';
-import { conversationSections, olderIdle, priorityChat } from '../canvas/conversationSections.ts';
+import { conversationSections, priorityChat } from '../canvas/conversationSections.ts';
 import type { Conversations } from '../canvas/conversations.ts';
 import { needsOwner } from '../briefing.ts';
 import { memberOf, type BoardRun } from '../links/boardGrouping.ts';
@@ -11,6 +11,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import type { SessionView, ZoneLayout } from '../../../shared/types.ts';
 import { MIN_ZONE_HEIGHT, zoneColumns, zoneSize, type ZoneSize } from '../../../shared/zoneSize.ts';
 import { DRAG_THRESHOLD, trackDrag } from '../canvas/drag.ts';
+import { useSlotSettings } from '../canvas/slotSettings.ts';
 import { wrapSlots } from '../canvas/cardSlots.ts';
 import { COLUMN_GAP, COLUMN_STEP, type TileBox } from '../canvas/zoneFlow.ts';
 import { useTileLive } from '../preview/boardTile.ts';
@@ -116,7 +117,7 @@ export interface ZoneProps {
   /** Prompts queued for cards here, waiting on other sessions (web/src/links), by card id. */
   waits?: ReadonlyMap<string, CardWait>;
   /** Where the cards sit (web/src/canvas/cardSlots.ts): each column's cards here now, and the
-      cards folded into "Earlier". Without it the cards stack shortest column first. */
+      cards in the older group. Without it the cards stack shortest column first. */
   slots?: ZoneSlots;
   onFrameCard?(id: string, frame: CardFrame): void;
   onResizeStart?(): void;
@@ -203,7 +204,21 @@ export function Zone({
   const limit = sizePreference && zoneColumns(sizePreference.width);
   const [resizingCard, setResizingCard] = useState<{ id: string; frame: CardFrame } | null>(null);
   const [editing, setEditing] = useState(false);
-  const [foldOpen, setFoldOpen] = useState(false);
+  const foldKey = 'agent-canvas.older-open.' + zone.id;
+  const [foldChoice, setFoldChoice] = useState<boolean | null>(() => {
+    try {
+      const value = localStorage.getItem(foldKey);
+      return value === null ? null : value === '1';
+    } catch { return null; }
+  });
+  const settings = useSlotSettings();
+  const foldOpen = foldChoice ?? (settings.foldAfterHours === null);
+  const [dismissedSearch, setDismissedSearch] = useState<SearchHits | null>(null);
+  function toggleOlder(open: boolean) {
+    setFoldChoice(open);
+    setDismissedSearch(open ? null : search);
+    try { localStorage.setItem(foldKey, open ? '1' : '0'); } catch { /* Use the in-memory choice. */ }
+  }
   const [runHeader, setRunHeader] = useState<HTMLSpanElement | null>(null);
   const label = useRef<HTMLElement>(null);
   useBoardDeparture(label, 'zone', zone.id);
@@ -259,9 +274,9 @@ export function Zone({
     if (pinSlot) list.unshift({ id: pinSlot, cardH: cardH[pinSlot] ?? 112, ...(slots ? { col: 0 } : {}) });
     return list;
   }, [sessions, byId, slotKey, limit, cardH, pinnedId, pinSlot, coordinator, linkedBoards]);
-  // The "Earlier" fold: idle cards folded away at the zone's end. A search that finds one opens it.
+  // Search temporarily reveals matching older chats without saving a different zone preference.
   const folded = slots?.earlier.filter((id) => id !== pinnedId && byId.has(id)) ?? [];
-  const foldShown = folded.length > 0 && (foldOpen || (search?.cards !== undefined && folded.some((id) => search.cards!.has(id))));
+  const foldShown = folded.length > 0 && (foldOpen || (search !== dismissedSearch && search?.cards !== undefined && folded.some((id) => search.cards!.has(id))));
   const foldCards = useRef<HTMLDivElement>(null);
   const [keepFold, setKeepFold] = useState(false);
   const drawFold = folded.length > 0 && (foldShown || keepFold);
@@ -318,9 +333,9 @@ export function Zone({
   }), [items, !!conversations, linkedBoards, byId, sessionsById, pinSlot, coordinator]);
   // Re-rank incoming requests and provider messages while the board is in view.
   // Activity text and elapsed-time ticks by themselves do not change order.
-  const liveRanks = useMemo(() => selectedId === null && sectionChats && conversations ? JSON.stringify(sectionChats.map(chat =>
-    [chat.id, priorityChat(chat), chat.session?.state, olderIdle(chat, conversations, now), chat.session?.lastPromptAt, chat.session?.stateSince])) : '', [selectedId, sectionChats, conversations, now]);
-  const sections = useMemo(() => conversations && sectionChats && conversationSections(sectionChats, localEdges, conversations, now, pinSlot),
+  const liveRanks = useMemo(() => selectedId === null && sectionChats ? JSON.stringify(sectionChats.map(chat =>
+    [chat.id, priorityChat(chat), chat.session?.state, chat.session?.lastPromptAt, chat.session?.stateSince])) : '', [selectedId, sectionChats]);
+  const sections = useMemo(() => conversations && sectionChats && conversationSections(sectionChats, localEdges, conversations, pinSlot),
     [liveRanks, pinSlot, membership, topology, conversations?.pins, conversations?.messages, !!conversations, orderVersion, selectedId === null, pinnedId]);
   const itemTiles = useMemo(() => itemTilesFor(boardItems, hand, zone.id).map(tile => {
     // A note grows in the DOM as the owner types, before its debounced size reaches the layout.
@@ -338,7 +353,7 @@ export function Zone({
   const restingPreview = useRef(flow.boxes.get(PREVIEW_ID));
   if (!held) restingPreview.current = flow.boxes.get(PREVIEW_ID);
   const rest = held ? restingPreview.current : flow.boxes.get(PREVIEW_ID);
-  useLayoutEffect(() => { onRendered?.(); }, [flow, onRendered]);
+  useLayoutEffect(() => { onRendered?.(); }, [flow, foldShown, onRendered]);
 
   // A zone placed after it first rendered keeps `is-placing` (no transition) until two frames
   // later, so the browser has drawn its first position before the glide is switched on.
@@ -510,11 +525,12 @@ export function Zone({
       {folded.length > 0 && (
         <div className={`zone-earlier${foldShown ? ' is-open' : ''}`}>
           <button type="button" className="zone-earlier-toggle" aria-expanded={foldShown}
+            data-folded-ids={foldShown ? undefined : JSON.stringify(folded)}
             title={foldShown ? 'Fold idle sessions away' : 'Show idle sessions untouched for a while'}
             onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => setFoldOpen(!foldShown)}>
+            onClick={() => toggleOlder(!foldShown)}>
             <svg className="i" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3l3 3-3 3" /></svg>
-            Earlier<span className="sep" aria-hidden="true">·</span><span className="n">{folded.length}</span>
+            <span className="n">{folded.length}</span> older
           </button>
           {drawFold && (
             <div className="cards zone-earlier-cards" ref={foldCards} inert={!foldShown}>

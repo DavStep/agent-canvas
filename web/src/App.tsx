@@ -321,10 +321,10 @@ export function App() {
   const keep = useMemo(() => {
     const ids = new Set(threads?.map((t) => t.sessionId));
     for (const pinned of conversations.pins) ids.add(pinned);
-    for (const { from, to } of links) { ids.add(from); ids.add(to); }
+    for (const run of snapshot?.runs ?? []) if (run.node && run.status !== 'started') ids.add(run.node);
     if (selectedId !== null) ids.add(selectedId);
     return ids;
-  }, [threads, selectedId, links, conversations.pins]);
+  }, [threads, selectedId, conversations.pins, snapshot?.runs]);
   const cardSlots = useCardSlots({ links, groups, layout, send, now, keep, messages: conversations.messages });
   // The zone whose cards the last Tidy re-ordered, while it can still be undone.
   const [cardTidy, setCardTidy] = useState<CardTidy | null>(null);

@@ -445,7 +445,6 @@
   background: transparent; color: var(--muted); font: 500 12px/16px var(--font-sans); cursor: pointer; }
 .zone-earlier-toggle svg.i { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .zone-earlier-toggle .n { font-weight: 400; font-variant-numeric: tabular-nums; }
-.zone-earlier-toggle .sep { margin: 0 -2px; opacity: 0.6; }
 .zone-earlier-toggle:hover { background: var(--row-hover); color: var(--foreground); }
 .zone-earlier-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .zone-earlier.is-open .zone-earlier-toggle svg.i { rotate: 90deg; }

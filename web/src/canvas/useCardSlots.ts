@@ -7,7 +7,7 @@ import type { Layout, LayoutOp, SessionView, ZoneLayout } from '../../../shared/
 import { sameSlots, type CardFrame, type ZoneSlots } from '../../../shared/cardSlots.ts';
 import { zoneColumns } from '../../../shared/zoneSize.ts';
 import { estimateCard } from '../components/Zone.tsx';
-import { arrangeZone, moveCard, shownSlots, tidyZone, wrapSlots } from './cardSlots.ts';
+import { arrangeZone, DEFAULT_FOLD_HOURS, isAged, moveCard, shownSlots, tidyZone, wrapSlots } from './cardSlots.ts';
 import { dependencyKey, groupLinkedSlots } from './linkedSlots.ts';
 import type { Line } from '../links/links.ts';
 import { useSlotSettings } from './slotSettings.ts';
@@ -76,15 +76,16 @@ export function useCardSlots({ links, groups, layout, send, now, keep, messages 
   // What was last sent per zone, so a refused op is not sent again on every render.
   const sent = useRef(new Map<string, string>());
   const foldAfterMs = settings.foldAfterHours === null ? null : settings.foldAfterHours * HOUR;
+  const groupAfterMs = foldAfterMs ?? DEFAULT_FOLD_HOURS * HOUR;
   const saved = layout?.slots;
   // A locally sent message can be newer than the last provider snapshot.
   const unfolded = useMemo(() => {
     const ids = new Set(keep);
-    if (foldAfterMs !== null) for (const [id, at] of Object.entries(messages)) {
-      if (now - at < foldAfterMs) ids.add(id);
+    for (const [id, at] of Object.entries(messages)) {
+      if (now - at < groupAfterMs) ids.add(id);
     }
     return ids;
-  }, [keep, messages, now, foldAfterMs]);
+  }, [keep, messages, now, groupAfterMs]);
   // Remember the local topology, independently of run state. A new link arranges its family
   // once. A drag or undo then survives snapshots and reloads of the saved layout.
   const previousLinks = useRef(new Map<string, Set<string>>());
@@ -136,8 +137,10 @@ export function useCardSlots({ links, groups, layout, send, now, keep, messages 
   const shown = useCallback((zoneId: string) => {
     const slots = arranged.get(zoneId);
     if (!slots) return undefined;
-    return shownSlots(slots, new Set((cardsOf.get(zoneId) ?? []).map((s) => s.id)));
-  }, [arranged, cardsOf]);
+    const cards = cardsOf.get(zoneId) ?? [];
+    const older = new Set(cards.filter(s => !unfolded.has(s.id) && isAged(s, now, groupAfterMs)).map(s => s.id));
+    return shownSlots(slots, new Set(cards.map(s => s.id)), older);
+  }, [arranged, cardsOf, unfolded, now, groupAfterMs]);
 
   const tidy = useCallback((zoneId: string): CardTidy | null => {
     const { arranged: all, cardsOf: cards, now: at, foldAfterMs: fold, keep: open } = latest.current;

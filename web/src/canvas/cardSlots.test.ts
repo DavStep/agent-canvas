@@ -78,6 +78,15 @@ describe('card slots: cards stay put', () => {
   });
 });
 
+it('includes newly aged chats and saved folded slots in one display group without moving stored cards', () => {
+  const saved = { columns: [['active', 'aging'], ['review']], earlier: ['already', 'gone'] };
+  const visible = new Set(['active', 'aging', 'review', 'already']);
+  expect(shownSlots(saved, visible, new Set(['aging', 'already']))).toEqual({
+    columns: [['active'], ['review']], earlier: ['already', 'aging'],
+  });
+  expect(saved.columns[0]).toEqual(['active', 'aging']);
+});
+
 describe('card slots: aging into Earlier', () => {
   it('folds idle sessions untouched past the limit, only on start or while away, never live', () => {
     const cards = [

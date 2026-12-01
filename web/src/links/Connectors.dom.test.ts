@@ -52,3 +52,29 @@ it('offers a new session only on empty canvas or zone space and preserves card d
     vi.unstubAllGlobals();
   }
 });
+
+it('routes a hidden chat to the older row and returns to the individual endpoint on expansion', () => {
+  const board = document.body.appendChild(document.createElement('div'));
+  board.innerHTML = '<div class="zone" data-zone-id="z"><article class="card" data-card-id="worker"></article><button class="zone-earlier-toggle"></button><div inert><article class="card" data-card-id="old"></article></div></div>';
+  const root = createRoot(board.appendChild(document.createElement('div')));
+  const toggle = board.querySelector<HTMLElement>('button')!;
+  toggle.dataset.foldedIds = JSON.stringify(['old', 'another']);
+  for (const [selector, x, y] of [['[data-card-id="worker"]', 100, 0], ['button', 0, 200], ['[data-card-id="old"]', 200, 350]] as const) {
+    board.querySelector<HTMLElement>(selector)!.getBoundingClientRect = () => new DOMRect(x, y, 80, 50);
+  }
+  const lines = [{ key: 'edge', runId: 'run', from: 'old', to: 'worker', state: 'started' as const },
+    { key: 'internal', runId: 'second', from: 'old', to: 'another', state: 'started' as const }];
+  const render = () => act(() => root.render(createElement(Connectors, { board: { current: board }, scale: () => 1, lines,
+    nameOf: id => id, onLink: vi.fn(), onUnlink: vi.fn() })));
+  try {
+    render();
+    const dot = board.querySelector('[data-key="edge"] .link-dot')!;
+    expect(Number(dot.getAttribute('cx'))).toBeLessThanOrEqual(80);
+    expect(dot.hasAttribute('cx')).toBe(true);
+    expect(board.querySelector<SVGGElement>('[data-key="internal"]')!.style.display).toBe('none');
+    delete toggle.dataset.foldedIds;
+    board.querySelector('[inert]')!.removeAttribute('inert');
+    render();
+    expect(Number(dot.getAttribute('cx'))).toBeGreaterThanOrEqual(200);
+  } finally { act(() => root.unmount()); board.remove(); }
+});

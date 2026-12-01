@@ -116,23 +116,27 @@ test('slots: Tidy orders a zone by recent activity and can be undone; a dragged 
   }
 });
 
-test('slots: idle sessions untouched past the fold limit gather in Earlier on start, and open on demand', async () => {
+test('slots: the older row remembers each zone’s choice across reloads', async () => {
   const app = await launch();
   try {
     const page = await app.firstWindow();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await expect(zone(page, 'garden-sim')).toBeVisible();
     // Fold after 12 hours: the Codex card (idle 20 h) and the progression one (22 h) qualify.
     await page.evaluate(() => localStorage.setItem('agent-canvas.card-slots', JSON.stringify({ autoTidy: false, foldAfterHours: 12 })));
     await page.reload();
     await expect(page.locator('article.card')).toHaveCount(9);
     const garden = zone(page, 'garden-sim');
     const fold = garden.locator('.zone-earlier-toggle');
-    await expect(fold).toHaveText('Earlier·1');
+    await expect(fold).toHaveText('1 older');
     await expect(fold).toHaveAttribute('aria-expanded', 'false');
     await fold.click();
     await expect(garden.locator('.zone-earlier [data-card-id="demo-codex"]')).toBeVisible();
-    await settled(page);
-    await garden.screenshot({ path: 'e2e/shots/slots-earlier.png' });
+    await page.reload();
+    await expect(fold).toHaveAttribute('aria-expanded', 'true');
+    await expect(zone(page, 'garden-dashboard').locator('.zone-earlier-toggle')).toHaveAttribute('aria-expanded', 'false');
+    await fold.click();
+    await page.reload();
+    await expect(fold).toHaveAttribute('aria-expanded', 'false');
   } finally {
     await closeApp(app);
   }
