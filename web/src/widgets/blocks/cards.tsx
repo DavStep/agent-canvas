@@ -32,7 +32,7 @@ export function CardView({ kind, refId, period, facts, animate, heading = true }
       {heading && <header className="wk-card-head"><h4 className="wk-card-title">{facts.title}</h4>{facts.sub && <p className="wk-sub">{facts.sub}</p>}</header>}
       {facts.facts.length > 0 && (figures ? (
         <dl className="wk-stats" data-n={facts.facts.length}>{facts.facts.map((f) => (
-          <div key={f.label} className="wk-stat"><dt>{f.tone === 'needs' && f.value !== '0' && <Dot tone="warn" />}{f.label}</dt>
+          <div key={f.label} className="wk-stat"><dt title={f.label}>{f.tone === 'needs' && f.value !== '0' && <Dot tone="warn" />}<span>{f.label}</span></dt>
             <dd><NumText text={f.value.split(' · ')[0]!} animate={animate} className="wk-metric" /></dd>
             {f.value.includes(' · ') && <span className="wk-stat-detail">{f.value.split(' · ').slice(1).join(' · ')}</span>}</div>
         ))}</dl>

@@ -2,22 +2,16 @@
 import { act, createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createRoot } from 'react-dom/client';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Block } from '../../../../shared/widgets/schema.ts';
 import { WidgetDataProvider, type WidgetData } from '../data.tsx';
 import { FIXTURE_LAYOUT, FIXTURE_NOW, FIXTURE_SNAPSHOT, fixtureUsage } from '../fixtures.ts';
-import { ChartBlock, niceMax, niceScale } from './chart.tsx';
+import { ChartBlock, niceScale } from './chart.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 type Chart = Extract<Block, { type: 'chart' }>;
 const data: WidgetData = { snapshot: FIXTURE_SNAPSHOT, layout: FIXTURE_LAYOUT, now: FIXTURE_NOW, ask: () => {}, usageFor: fixtureUsage };
 const draw = (block: Chart) => renderToStaticMarkup(h(WidgetDataProvider, { value: data }, h(ChartBlock, { block, animate: false })));
-
-describe('niceMax', () => {
-  it.each([[37, 40], [0.3, 0.3], [0, 1], [101, 120], [9, 10], [3_400_000, 4_000_000]])('%s → %s', (n, out) => {
-    expect(niceMax(n)).toBeCloseTo(out);
-  });
-});
 
 describe('niceScale', () => {
   it.each([[50, 60, 20], [37, 40, 20], [100, 100, 50], [3_400_000, 4_000_000, 2_000_000], [0.3, 0.3, 0.1], [0, 3, 1], [7, 10, 5], [120, 150, 50]])('%s → top %s, step %s', (n, top, step) => {
@@ -29,7 +23,41 @@ describe('niceScale', () => {
   });
 });
 
+describe('niceScale below zero', () => {
+  it('reaches down to the lowest value on the same round step', () => {
+    expect(niceScale(5, -5)).toEqual({ max: 5, min: -5, step: 5 });
+    expect(niceScale(0, -37).min).toBe(-40);
+  });
+});
+
 describe('ChartBlock', () => {
+  it('draws a negative column below the baseline, not as nothing', () => {
+    const out = draw({ type: 'chart', kind: 'column', categories: ['a', 'b'], series: [{ label: 's', values: [5, -5] }] });
+    const cols = [...out.matchAll(/class="wk-col[^"]*" d="([^"]+)"/g)].map((m) => m[1]!);
+    expect(cols).toHaveLength(2);
+    const base = Number(/class="wk-base"[^>]*y1="([\d.]+)"/.exec(out)![1]);
+    const ys = (d: string) => [...d.matchAll(/[MVL]?[\d.]+,([\d.]+)|V([\d.]+)/g)].map((m) => Number(m[1] ?? m[2]));
+    expect(Math.max(...ys(cols[1]!))).toBeGreaterThan(base + 10);
+    const labels = [...out.matchAll(/<g class="wk-grid">.*?<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
+    expect(labels).toContain('-5');
+  });
+  it('two items with the same label both draw, without a key clash', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const live = (block: Chart) => {
+      const el = document.createElement('div');
+      const r = createRoot(el);
+      act(() => r.render(h(WidgetDataProvider, { value: data }, h(ChartBlock, { block, animate: false }))));
+      const out = el.innerHTML;
+      act(() => r.unmount());
+      return out;
+    };
+    const bars = live({ type: 'chart', kind: 'bar', items: [{ label: 'Other', value: 1 }, { label: 'Other', value: 2 }] });
+    const donut = live({ type: 'chart', kind: 'donut', items: [{ label: 'Other', value: 1 }, { label: 'Other', value: 2 }] });
+    expect(bars.match(/wk-bar-row/g)).toHaveLength(2);
+    expect(donut.match(/wk-donut-part/g)).toHaveLength(2);
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+  });
   it('labels its gridlines with round numbers', () => {
     const out = draw({ type: 'chart', kind: 'column', categories: ['a', 'b'], series: [{ label: 's', values: [50, 31] }] });
     const labels = [...out.matchAll(/<g class="wk-grid">.*?<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);

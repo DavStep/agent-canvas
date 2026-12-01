@@ -640,10 +640,11 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .wk-chart[data-arrive] .wk-line path { animation: wk-draw var(--t-draw) var(--ease-decel) var(--t-base) backwards; }
   .wk-line circle { transform-box: fill-box; transform-origin: center; }
   .wk-chart[data-arrive] .wk-line circle { animation: wk-dot-in var(--t-slow) var(--ease-spring) backwards; animation-delay: calc(var(--t-base) + var(--t-draw) - 120ms); }
-  .wk-col { transform-box: fill-box; transform-origin: 50% 100%; }
+  .wk-col { transform-box: fill-box; transform-origin: 50% 100%; transition: opacity var(--t-fast) var(--ease-out); }
+  .wk-col.is-neg { transform-origin: 50% 0; }
   .wk-chart[data-arrive] .wk-col { animation: wk-grow-y var(--t-grow) var(--ease-decel) backwards; animation-delay: calc(var(--t-base) + min(var(--i, 0), 12) * 24ms); }
   .wk-bars[data-arrive] .wk-bar { animation: wk-grow-x var(--t-grow) var(--ease-decel) backwards; animation-delay: calc(var(--t-base) + min(var(--i, 0), 10) * 30ms); }
-  .wk-donut[data-arrive] .wk-donut-part { animation: wk-sweep var(--t-draw) var(--ease-decel) backwards; animation-delay: calc(var(--t-base) + var(--i, 0) * 70ms); }
+  .wk-donut[data-arrive] .wk-donut-part { animation: wk-sweep var(--t-draw) var(--ease-decel) backwards; animation-delay: calc(var(--t-base) + min(var(--i, 0), 8) * 70ms); }
   .wk-progress-fill { transition: transform var(--t-reflow) var(--ease-out); }
   .wk-progress-fill[data-arrive] { animation: wk-grow-x var(--t-grow) var(--ease-decel) var(--t-base) backwards; }
   /* Still working: the busy dot breathes. Nothing else in a widget loops. */

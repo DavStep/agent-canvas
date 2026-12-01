@@ -13,7 +13,7 @@ export function TableBlock({ block }: { block: Extract<Block, { type: 'table' }>
   return (
     <div className="wk-table-wrap">
       <table className="wk-table">
-        <thead><tr>{block.columns.map((c, i) => <th key={i} className={numeric.has(i) ? 'is-num' : undefined} scope="col">{c}</th>)}</tr></thead>
+        <thead><tr>{block.columns.map((c, i) => <th key={i} className={numeric.has(i) ? 'is-num' : undefined} scope="col" title={c}><span className="wk-th">{c}</span></th>)}</tr></thead>
         <tbody>{rows.map((r, j) => (
           <tr key={j}>{block.columns.map((_, i) => {
             const v = r[i];

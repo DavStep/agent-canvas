@@ -45,7 +45,7 @@ describe('WidgetCard on the kit', () => {
     expect(render('status-empty')).toContain('None right now.');
   });
   it('stats figures are kit numbers', () => {
-    expect(render('stats')).toMatch(/<span class="wk-num[^"]*">11<\/span>/);
+    expect(render('stats')).toMatch(/<span class="wk-num[^"]*"[^>]*>11<\/span>/);
   });
   it('cards draw facts and rows, state as a dot', () => {
     const zone = render('card-zone');

@@ -67,6 +67,25 @@ it.skipIf(!testBrowserReady())('draws every fixture at every width without an er
       return bad;
     });
     expect(wide).toEqual([]);
+    // A figure stays inside its own column; chart labels stay inside the chart and apart.
+    const spill = await page.evaluate(() => {
+      const bad: string[] = [];
+      const where = (el: Element) => `${el.closest('[data-fixture]')!.getAttribute('data-fixture')}/${el.closest('[data-col]')!.getAttribute('data-col')}`;
+      for (const m of document.querySelectorAll('.wk-metric')) {
+        const r = m.getBoundingClientRect(); const c = m.closest('.wk-stat')!.getBoundingClientRect();
+        if (r.right > c.right + 1) bad.push(`${where(m)}: metric ${Math.round(r.right - c.right)}px past its column`);
+      }
+      for (const fig of document.querySelectorAll('.wk-chart')) {
+        const f = fig.getBoundingClientRect();
+        const ticks = [...fig.querySelectorAll('.wk-tick')].map((t) => t.getBoundingClientRect());
+        ticks.forEach((t, i) => {
+          if (t.left < f.left - 1 || t.right > f.right + 1) bad.push(`${where(fig)}: tick ${i} outside the chart`);
+          if (i && t.left < ticks[i - 1]!.right) bad.push(`${where(fig)}: ticks ${i - 1} and ${i} overlap`);
+        });
+      }
+      return bad;
+    });
+    expect(spill).toEqual([]);
     // Figures side by side fill their rows evenly: never 3 + 1.
     const uneven = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.wk-stats')].flatMap((dl) => {
       const rows = new Map<number, number>();

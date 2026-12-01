@@ -12,3 +12,4 @@ html, body { margin: 0; background: var(--background); color: var(--foreground);
 .wg-col { display: grid; gap: 6px; flex: none; }
 .wg-label { color: var(--muted); font-size: 11px; line-height: 14px; }
 .wg-col .wk-shell.is-chat { margin: 0; }
+.wg-col > * { min-width: 0; }

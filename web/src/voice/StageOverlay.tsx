@@ -76,7 +76,15 @@ function Card({ card, facts, lit, onOpen }: { card: StageCard; facts: CardFacts 
 export function StageCardBody({ card, facts }: { card: StageCard; facts: CardFacts | null }) {
   const animate = useArrival(`stage:${card.id}:${card.ref ?? ''}`, card.touched);
   if (!facts || card.kind === 'widget') return null;
-  return <CardView kind={card.kind} refId={card.ref} period={card.period} facts={facts} animate={animate} heading={false} />;
+  // In a kit shell and block, as a widget on the stage is, so the kit's stage sizes, width rules and
+  // motion apply; the stage card is the frame, so the shell draws no surface.
+  return (
+    <div className="wk-shell is-stage" data-arrive={animate ? '' : undefined}>
+      <div className="wk-body"><div className={`wk-block is-${card.kind}`}>
+        <CardView kind={card.kind} refId={card.ref} period={card.period} facts={facts} animate={animate} heading={false} />
+      </div></div>
+    </div>
+  );
 }
 
 /** How long the light stays on what the call points at; matches --t-stage-light. */

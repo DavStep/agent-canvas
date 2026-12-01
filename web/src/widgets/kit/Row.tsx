@@ -13,8 +13,8 @@ export function Row({ tone = 'idle', label, detail, mono, onClick, title, dot = 
 }) {
   const inner = <>
     {dot && <Dot tone={tone} />}
-    <span className="wk-label-text">{label}</span>
-    {detail !== undefined && detail !== '' && <span className={`wk-detail${mono ? ' is-mono' : ''}`}>{detail}</span>}
+    <span className="wk-label-text" title={typeof label === 'string' ? label : undefined}>{label}</span>
+    {detail !== undefined && detail !== '' && <span className={`wk-detail${mono ? ' is-mono' : ''}`} title={typeof detail === 'string' ? detail : undefined}>{detail}</span>}
   </>;
   return onClick
     ? <button type="button" className={`wk-row is-${tone}`} onClick={onClick} title={title}>{inner}</button>

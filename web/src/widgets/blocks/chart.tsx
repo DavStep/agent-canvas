@@ -22,25 +22,21 @@ type Series = { label: string; values: number[] };
 const HEIGHT = 150;
 const PAD = { top: 18, bottom: 22 };
 const REFLOW_MS = 280;
-const STEPS = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
-
-/** The top of the scale: the value rounded up to a step a person reads easily. */
-export function niceMax(n: number): number {
-  if (!(n > 0)) return 1;
-  const p = 10 ** Math.floor(Math.log10(n));
-  const f = n / p;
-  const step = STEPS.find((s) => f <= s + 1e-9) ?? 10;
-  return Number((step * p).toPrecision(12));
-}
-
-/** The value axis: a top and a round step (1, 2 or 5 × 10ⁿ) giving two or three gridlines. */
-export function niceScale(n: number): { max: number; step: number } {
-  if (!(n > 0)) return { max: 3, step: 1 };
-  const raw = n / 3;
+/** The value axis: a round step (1, 2 or 5 × 10ⁿ) and the top and bottom on it, from the lowest
+    value (0 or below) to the highest, two or three steps across. */
+export function niceScale(top: number, bottom = 0): { max: number; min: number; step: number } {
+  const hi = Math.max(0, top);
+  const lo = Math.min(0, bottom);
+  if (!(hi - lo > 0)) return { max: 3, min: 0, step: 1 };
+  const raw = (hi - lo) / 3;
   const p = 10 ** Math.floor(Math.log10(raw));
   const step = Number(([1, 2, 5, 10].find((s) => raw / p <= s + 1e-9)! * p).toPrecision(12));
-  return { max: Number((Math.ceil(n / step - 1e-9) * step).toPrecision(12)), step };
+  const on = (k: number) => Number((k * step).toPrecision(12)) || 0;
+  return { max: on(Math.ceil(hi / step - 1e-9)), min: on(Math.floor(lo / step + 1e-9)), step };
 }
+
+/** A category label short enough to sit under its slot (the tooltip has it whole). */
+const short = (c: string) => (c.length > 12 ? `${c.slice(0, 11)}…` : c);
 
 /** The width the chart has, read as it changes. */
 function useWidth(ref: RefObject<HTMLElement | null>, fallback = 400): number {
@@ -109,16 +105,19 @@ function Plot({ kind, categories, series, fmt, animate, title }: {
   const values = useMoving(series.map((s) => s.values));
   const all = values.flat();
   // The scale follows the data as drawn, so it settles once a change has moved.
-  const { max, step } = niceScale(Math.max(0, ...all));
-  const ticks = Array.from({ length: Math.round(max / step) }, (_, k) => Number(((k + 1) * step).toPrecision(12)));
+  const { max, min, step } = niceScale(Math.max(0, ...all), Math.min(0, ...all));
+  // Gridlines on the step, above and below zero (zero itself is the baseline).
+  const ticks = Array.from({ length: Math.round((max - min) / step) + 1 }, (_, k) => Number((min + k * step).toPrecision(12))).filter((t) => t !== 0);
   const n = Math.max(1, categories.length);
   const plotH = HEIGHT - PAD.top - PAD.bottom;
-  const y = (v: number) => PAD.top + plotH - (Math.max(0, v) / max) * plotH;
+  const y = (v: number) => PAD.top + plotH - ((v - min) / (max - min)) * plotH;
   // The value labels get their own gutter at the left, so no mark covers them.
   const gutter = Math.max(24, Math.ceil(Math.max(...ticks.map((t) => fmt(t).length)) * 6.4) + 8);
   const slot = (width - gutter) / n;
   const x = (i: number) => gutter + slot * i + slot / 2;
-  const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((width - gutter) / 56))));
+  // Category labels are spaced by how long they are, so they never run into each other.
+  const labelW = Math.max(...categories.map((c) => short(c).length)) * 6.2 + 12;
+  const every = Math.max(1, Math.ceil(n / Math.max(1, Math.floor((width - gutter) / Math.max(40, labelW)))));
   const highest = Math.max(...series.flatMap((s) => s.values));
   const summary = `${kind === 'line' ? 'Line' : 'Column'} chart${title ? ` of ${title}` : ''}: ${categories.length} points, highest ${fmt(highest)}`;
   const colW = Math.min(28, slot * 0.6) / series.length;
@@ -135,8 +134,11 @@ function Plot({ kind, categories, series, fmt, animate, title }: {
         {hover !== null && <rect className="wk-band" x={gutter + slot * hover} y={PAD.top - 6} width={slot} height={plotH + 6} rx={6} />}
         {kind === 'column' && values.map((vs, si) => vs.map((v, i) => {
           const cx = x(i) - (colW * series.length) / 2 + colW * si;
-          const h = v > 0 ? Math.max(2, y(0) - y(v)) : 0;
-          return <path key={`${si}-${i}`} className="wk-col" d={topRounded(cx + 0.5, y(0) - h, Math.max(1, colW - 1), h, Math.min(3, colW / 3))}
+          const h = v !== 0 ? Math.max(2, Math.abs(y(0) - y(v))) : 0;
+          const r = Math.min(3, colW / 3);
+          // A column stands up from zero, or hangs down from it below zero.
+          return <path key={`${si}-${i}`} className={v < 0 ? 'wk-col is-neg' : 'wk-col'}
+            d={v < 0 ? bottomRounded(cx + 0.5, y(0), Math.max(1, colW - 1), h, r) : topRounded(cx + 0.5, y(0) - h, Math.max(1, colW - 1), h, r)}
             style={{ fill: seriesColor(si), '--i': i, opacity: hover === null || hover === i ? 1 : 0.5 } as CSSProperties} />;
         }))}
         {kind === 'line' && values.map((vs, si) => (
@@ -146,8 +148,14 @@ function Plot({ kind, categories, series, fmt, animate, title }: {
             {hover !== null && vs[hover] !== undefined && hover !== vs.length - 1 && <circle className="is-hover" cx={x(hover)} cy={y(vs[hover]!)} r={3.5} />}
           </g>
         ))}
-        {categories.map((c, i) => ((i % every === 0 && n - 1 - i >= every) || i === n - 1)
-          ? <text key={i} className="wk-tick" x={x(i)} y={HEIGHT - 6} textAnchor="middle" aria-hidden="true">{c}</text> : null)}
+        {categories.map((c, i) => {
+          if (!((i % every === 0 && n - 1 - i >= every) || i === n - 1)) return null;
+          // The first and last labels keep inside the chart when they are wider than their slot.
+          const wide = labelW > slot;
+          const anchor = wide && i === 0 && n > 1 ? 'start' : wide && i === n - 1 && n > 1 ? 'end' : 'middle';
+          const tx = anchor === 'start' ? gutter : anchor === 'end' ? width : x(i);
+          return <text key={i} className="wk-tick" x={tx} y={HEIGHT - 6} textAnchor={anchor} aria-hidden="true">{short(c)}</text>;
+        })}
         {categories.map((_, i) => <rect key={`hit-${i}`} className="wk-hit" x={gutter + slot * i} y={0} width={slot} height={HEIGHT} onPointerEnter={() => setHover(i)} />)}
       </svg>
       {hover !== null && (
@@ -168,13 +176,20 @@ function topRounded(x: number, y: number, w: number, h: number, r: number): stri
   return `M${x},${y + h}V${y + rr}Q${x},${y} ${x + rr},${y}H${x + w - rr}Q${x + w},${y} ${x + w},${y + rr}V${y + h}Z`;
 }
 
+/** A column below zero, its bottom corners rounded. */
+function bottomRounded(x: number, y: number, w: number, h: number, r: number): string {
+  if (h <= 0) return '';
+  const rr = Math.min(r, h, w / 2);
+  return `M${x},${y}V${y + h - rr}Q${x},${y + h} ${x + rr},${y + h}H${x + w - rr}Q${x + w},${y + h} ${x + w},${y + h - rr}V${y}Z`;
+}
+
 function Bars({ items, fmt, animate }: { items: Item[]; fmt: (v: number) => string; animate: boolean }) {
   const values = useMoving([items.map((i) => i.value)])[0] ?? [];
   const max = Math.max(1e-9, ...values.map(Math.abs));
   return (
     <ul className="wk-bars" data-arrive={animate ? '' : undefined}>
       {items.map((it, i) => (
-        <li key={it.label} className="wk-bar-row" style={{ '--i': i } as CSSProperties}>
+        <li key={i} className="wk-bar-row" style={{ '--i': i } as CSSProperties}>
           <span className="wk-bar-label" title={it.label}>{it.label}</span>
           <span className="wk-bar-track"><span className="wk-bar" style={{ transform: `scaleX(${Math.max(0.02, Math.abs(values[i] ?? 0) / max)})`, background: seriesColor(0) }} /></span>
           <span className="wk-bar-value">{it.display ?? fmt(it.value)}</span>
@@ -207,7 +222,7 @@ function Donut({ items, unit, animate }: { items: Item[]; unit?: string; animate
       </svg>
       <ul className="wk-legend-rows">
         {items.map((it, i) => (
-          <li key={it.label}><i style={{ background: seriesColor(i) }} /><span className="wk-legend-label">{it.label}</span>
+          <li key={i}><i style={{ background: seriesColor(i) }} /><span className="wk-legend-label">{it.label}</span>
             <span className="wk-legend-value">{it.display ?? formatValue(it.value)}</span>
             <span className="wk-legend-share">{shownTotal > 0 ? `${Math.round((Math.max(0, it.value) / shownTotal) * 100)}%` : '–'}</span></li>
         ))}

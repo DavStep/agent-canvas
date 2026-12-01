@@ -111,5 +111,12 @@ export const FIXTURE_WIDGETS: { key: string; label: string; widget: Widget }[] =
     { type: 'chart', kind: 'donut', title: 'By state', items: [{ label: 'Working', value: 4 }, { label: 'Needs you', value: 2 }, { label: 'Idle', value: 5 }] },
     { type: 'actions', items: [{ label: 'Fit the board', action: { kind: 'navigate_board', target: 'fit' } }, { label: 'What changed today?', action: { kind: 'ask', text: 'What changed today?' } }] },
   ]) },
+  { key: 'long-text', label: 'Long words everywhere (the schema\'s longest)', widget: w('long-text', 'Release checklist for the payments service and its webhooks', [
+    { type: 'stats', items: [{ label: 'Status of the release candidate', value: 'Waiting on review from two owners' }, { label: 'Open', value: '12' }, { label: 'Blocked by the payments team', value: '3', tone: 'warn' }] },
+    { type: 'table', columns: ['The endpoint that was called by the webhook worker overnight', 'Median latency in milliseconds over the last day', 'Calls'], rows: [['/payments/webhooks/deliveries/retry-failed-deliveries', 412, 18230], ['/login', 230, 9120]] },
+    { type: 'chart', kind: 'column', categories: ['Monday the first of December', 'Tuesday the second of Decem', 'Wednesday the third', 'Thursday', 'Friday the fifth'], series: [{ label: 'Calls', values: [12, 30, 18, 25, 9] }] },
+    { type: 'status', items: [{ label: 'Payments: retry the webhook deliveries that failed overnight', detail: 'Failed because the signing secret rotated', tone: 'error' }] },
+    { type: 'chart', kind: 'bar', items: [{ label: 'Payments: retry the webhook deliveries t', value: 40 }, { label: 'Other', value: 12 }] },
+  ]) },
   { key: 'unknown', label: 'A block this version does not know', widget: { id: 'w-unknown', title: 'From a newer app', at: FIXTURE_NOW, blocks: [{ type: 'map', title: 'A map block this version does not know' } as never] } },
 ];

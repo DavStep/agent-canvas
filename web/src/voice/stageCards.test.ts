@@ -21,6 +21,10 @@ describe('the stage draws its own cards with the widget kit', () => {
   it('the frame already shows the title, so the body does not repeat it', () => {
     expect(body({ id: 'session', kind: 'session', ref: 's2', period: '7d', pinned: false, touched: 0 })).not.toContain('wk-card-head');
   });
+  it('sits in a kit stage shell and block, so the kit\'s width rules and stage sizes apply', () => {
+    const out = body({ id: 'usage', kind: 'usage', ref: null, period: '7d', pinned: false, touched: 0 });
+    expect(out).toMatch(/^<div class="wk-shell is-stage"[^>]*><div class="wk-body"><div class="wk-block is-usage"/);
+  });
   it('a usage card draws the kit column chart', () => {
     expect(body({ id: 'usage', kind: 'usage', ref: null, period: '7d', pinned: false, touched: 0 })).toContain('wk-col');
   });

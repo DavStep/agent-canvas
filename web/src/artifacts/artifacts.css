@@ -121,10 +121,15 @@ button.card-artifact:hover { background: var(--row-hover); color: var(--foregrou
 .af-file > .af-gone { padding: 8px 12px 12px; }
 
 /* ---------- the walkthrough's evidence ---------- */
-.af-checks .agui-status li { grid-template-columns: 10px minmax(0, 1fr); align-items: baseline; row-gap: 0; }
-.af-checks .agui-row-label { white-space: normal; overflow: visible; }
-.af-checks .agui-status .agui-dot { align-self: center; }
-.af-checks .agui-row-detail { grid-column: 2; max-width: none; white-space: normal; overflow: visible; text-align: left; }
+/* A check's label and its detail (a failure's reason) wrap in full, the detail on its own line; a
+   task's step wraps too. The kit's rows cut long words off elsewhere. */
+.af-checks .wk-row { grid-template-columns: 8px minmax(0, 1fr); align-items: baseline; row-gap: 2px; }
+.af-checks .wk-row > .wk-dot { align-self: center; }
+.af-checks .wk-label-text { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.af-checks .wk-detail { grid-column: 2; max-width: none; white-space: normal; overflow: visible; overflow-wrap: anywhere; text-align: left; }
+.af-panel .wk-step-label { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.af-panel .wk-step { align-items: baseline; }
+.af-panel .wk-step > .wk-dot { align-self: center; }
 .af-evidence { display: flex; flex-direction: column; gap: 10px; }
 .af-stage { display: flex; flex-direction: column; gap: 8px; }
 .af-stage-frame { position: relative; align-self: flex-start; max-width: 100%; border: 1px solid var(--card-border); border-radius: 10px; overflow: hidden; background: var(--surface); line-height: 0; }
