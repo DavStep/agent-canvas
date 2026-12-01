@@ -12,6 +12,7 @@
 // still frame. Its ink is `--orb-ink` and its pace `--t-globe-turn` / `--t-globe-working`
 // (theme.css); at work it turns faster and its brightness breathes. See docs/motion.md.
 
+import { strayGlyph } from './globeGlyphs.ts';
 import { atmosphere, AIR, bandAt, bodyPoint, dotShape, project, RING_BANDS, RING_REACH, ringAt, ringShadow, shade, SMALL_RING_BANDS, TILT as SPHERE_TILT, type RingBand, type RingSight, type Vec3 } from './sphere3d.ts';
 
 const TAU = Math.PI * 2;
@@ -341,6 +342,7 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
       particles orbit against it, faster (orbitAngle). Held still with reduced motion. */
   let ringTurn = 0;
   const ringContext = rings?.getContext('2d');
+  const promptBlink = !!rings && !!canvas.closest('[data-provider="codex"]');
   let surface: { disc: Path2D; light: CanvasGradient } | null = null;
 
   const pose = { angle, gain: 1, ringTurn };
@@ -457,6 +459,13 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
       }
     }
     paths.forEach((path, level) => { ctx!.globalAlpha = level / LEVELS; ctx!.fill(path); });
+    // A brief terminal glyph in the same ink and on the same visible-frame
+    // clock as the dots. No second renderer, animation loop or layout read.
+    if (promptBlink && !still?.matches && Math.cos(pose.ringTurn * 2) < -.995) {
+      ctx.globalAlpha = .88;
+      ctx.font = `bold ${Math.round(half * .46)}px monospace`;
+      ctx.fillText('>' + strayGlyph(Math.floor(pose.ringTurn / Math.PI)), device / 2 - half * .26, device / 2 + half * .16);
+    }
     ringContext?.clearRect(0, 0, device, device);
     const ringTarget = ringContext ?? ctx;
     ringTarget.fillStyle = ringInk;

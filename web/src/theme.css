@@ -191,3 +191,4 @@ a { color: inherit; text-decoration: none; }
 
 /* Fraction of the Earlier fold currently visible. */
 @property --earlier-open { syntax: "<number>"; inherits: true; initial-value: 0; }
+:root { --backend-claude: #f29b75; --backend-codex: #c7a2ff; --t-backend-swap: 420ms; }

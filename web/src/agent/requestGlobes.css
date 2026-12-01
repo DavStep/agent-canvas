@@ -37,3 +37,12 @@
   background: var(--panel); border-radius: 4px; }
 .request-menu { pointer-events: auto; position-anchor: --request-more; top: auto; left: anchor(left); bottom: calc(anchor(top) + 5px); }
 .cs-menu.request-menu { max-height: min(420px, calc(100dvh - 200px)); }
+.agent-travel [data-provider="claude"], .backend-picker [data-provider="claude"] { --orb-ink: var(--backend-claude); --orb-ring-ink: var(--backend-claude); }
+.agent-travel [data-provider="codex"], .backend-picker [data-provider="codex"] { --orb-ink: var(--backend-codex); --orb-ring-ink: var(--backend-codex); }
+.backend-choice i { width: 9px; height: 9px; border-radius: 50%; background: var(--orb-ink); }
+.backend-choice small { color: var(--muted); }
+.backend-picker .backend-choice { min-height: 36px; gap: 10px; border-radius: 10px; corner-shape: squircle; }
+.backend-picker .backend-choice[aria-current="true"] { background: var(--sel-fill); }
+.backend-picker .backend-choice:hover { background: var(--row-hover); }
+.backend-picker .backend-choice:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.backend-transfer { position: absolute; left: 4px; bottom: 4px; width: 64px; height: 64px; pointer-events: none; z-index: 5; border-radius: 50%; }

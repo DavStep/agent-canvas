@@ -25,6 +25,7 @@ export interface ProviderOptions { models: ModelOption[]; model: string | null; 
 export interface SessionDefaults { model: string | null; effort: string | null }
 export interface AppSettings {
   agentConnection: AgentConnection;
+  hiddenBackends?: AgentConnection[];
   agentKeys: Record<Provider, boolean>;
   openAtLogin: boolean;
   defaults: Record<Provider, SessionDefaults>;
@@ -49,6 +50,7 @@ export interface AppSettings {
 /** What setSettings changes: only the parts given. */
 export interface SettingsPatch {
   agentConnection?: AgentConnection;
+  hiddenBackends?: AgentConnection[];
   agentKey?: { provider: Provider; key: string };
   openAtLogin?: boolean;
   defaults?: Partial<Record<Provider, SessionDefaults>>;
@@ -88,7 +90,7 @@ export interface CanvasBridge {
   /** Whether the canvas agent can run, and what it is connected to. */
   agentInfo(): Promise<{ connection: AgentConnection; available: boolean; reason: string | null }>;
   /** The first message of a new conversation with the canvas agent: starts its session and returns the card id (later messages use send()). */
-  startAgent(text: string, images: ImageRef[], profile?: string): Promise<string>;
+  startAgent(text: string, images: ImageRef[], profile?: string, connection?: AgentConnection): Promise<string>;
   /** The canvas agent's open_session: open this card as a click on it does, and travel to it. */
   onOpenSession(cb: (sessionId: string) => void): () => void;
   accounts(): Promise<AccountsView>;

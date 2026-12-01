@@ -1,4 +1,4 @@
-import { agentDirectory, isAgentDirectory } from '../shared/agentConnection.ts';
+import { agentDirectory, directoryConnection, isAgentDirectory } from '../shared/agentConnection.ts';
 // The mockup's eleven sessions (mockups/BRIEF.md) as a Snapshot, plus an in-memory Source, and a
 // scripted chat engine for them, so demo mode needs no real Claude or Codex.
 // The 'large' variant is forty sessions over twelve folders, none placed, for first placement and Fit.
@@ -252,7 +252,14 @@ export function createDemoSource(now: number, variant: DemoVariant = 'mockup'): 
   const emit = () => { for (const cb of listeners) cb(); };
 
   return {
-    snapshot: () => ({ generatedAt: Date.now(), demo: true, sessions, layout, banners: { claude: null, codex: null }, agent, agentThreads: agentThreads(agentViews.map((v) => (v.id === agent?.id ? agent : v))) }),
+    agentView: id => agent?.id === id ? agent : agentViews.find(v => v.id === id),
+    snapshot: () => ({
+      generatedAt: Date.now(), demo: true, sessions, layout, banners: { claude: null, codex: null }, agent,
+      agentThreads: agentThreads(agentViews).map(t => {
+        const view = t.id === agent?.id ? agent : agentViews.find(v => v.id === t.id)!;
+        return { ...t, connection: directoryConnection(DEMO_AGENT_CWD, view.cwd), state: view.state };
+      }),
+    }),
     onChange(cb) {
       listeners.add(cb);
       return () => { listeners.delete(cb); };

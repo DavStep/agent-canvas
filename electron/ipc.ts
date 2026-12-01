@@ -402,6 +402,10 @@ export const validate = {
       if (!isAgentConnection(v.agentConnection)) throw new TypeError('Unknown canvas agent connection');
       out.agentConnection = v.agentConnection;
     }
+    if (v.hiddenBackends !== undefined) {
+      if (!Array.isArray(v.hiddenBackends) || !v.hiddenBackends.every(isAgentConnection)) throw new TypeError('Unknown globe backend');
+      out.hiddenBackends = [...new Set(v.hiddenBackends)];
+    }
     if (v.agentKey !== undefined) {
       const entry = record(v.agentKey, 'agentKey');
       const provider = validate.provider(entry.provider);

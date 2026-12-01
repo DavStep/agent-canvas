@@ -1,7 +1,8 @@
 // What the canvas reads from: the live Store or the demo source.
-import type { LayoutOp, Snapshot } from '../shared/types.ts';
+import type { LayoutOp, SessionView, Snapshot } from '../shared/types.ts';
 
 export interface Source {
+  agentView?(id: string): SessionView | undefined;
   snapshot(): Snapshot;
   onChange(cb: () => void): () => void;
   applyLayout(op: LayoutOp): void;

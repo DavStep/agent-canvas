@@ -122,6 +122,8 @@ export interface ActivityEntry {
 }
 /** One conversation with the canvas agent, as its panel's thread menu lists it. */
 export interface AgentThread {
+  connection?: import('./agentConnection.ts').AgentConnection;
+  state?: SessionView['state'];
   id: string;
   /** The app's name for it, or its first message; '' when it has neither. */
   name: string;
@@ -137,6 +139,7 @@ export function agentThreads(views: readonly SessionView[], max = 30): AgentThre
 }
 
 export interface Snapshot {
+  globeChats?: Partial<Record<import('./agentConnection.ts').AgentConnection, { id: string; state?: SessionView['state']; need?: SessionView['need'] }>>;
   agentRequests?: AgentRequest[];
   activityLog?: ActivityEntry[];
   generatedAt: number; demo: boolean; sessions: SessionView[]; layout: Layout;

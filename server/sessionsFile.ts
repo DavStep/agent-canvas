@@ -1,7 +1,7 @@
 // ~/.agent-canvas/sessions.json: the sessions started here, and the model and permission mode the
 // owner picked for each chat. Written atomically (0600, folder 0700); a damaged file is moved
 // aside and the list starts empty. Without a file (demo mode) it lives in memory only.
-import { isAgentConnection } from '../shared/agentConnection.ts';
+import { type AgentConnection, isAgentConnection } from '../shared/agentConnection.ts';
 import type { ProjectRole } from './agent/project.ts';
 import type { Provider } from '../shared/chat.ts';
 import { loadJson, saveJsonAtomic } from './persist.ts';
@@ -14,7 +14,7 @@ export interface ChatSettings {
   safety?: SafetyLevel;
 }
 interface ProjectChat extends ProjectRole { id: string }
-interface SessionsData { projects?: ProjectChat[]; version: 1; started: StartedSession[]; settings: Record<string, ChatSettings> }
+interface SessionsData { globeChats?: Partial<Record<AgentConnection, string>>; projects?: ProjectChat[]; version: 1; started: StartedSession[]; settings: Record<string, ChatSettings> }
 
 /** The newest entries kept of each list. */
 const MAX_STARTED = 500;
@@ -30,6 +30,7 @@ function isStarted(v: unknown): v is StartedSession {
 
 function isSessionsData(v: unknown): v is SessionsData {
   return isRecord(v) && v.version === 1 && Array.isArray(v.started) && v.started.every(isStarted) && isRecord(v.settings)
+    && (v.globeChats === undefined || (isRecord(v.globeChats) && Object.entries(v.globeChats).every(([k, id]) => isAgentConnection(k) && typeof id === 'string')))
     && (v.projects === undefined || (Array.isArray(v.projects) && v.projects.every(p => isRecord(p) && typeof p.id === 'string' && typeof p.folder === 'string' && isAgentConnection(p.connection))))
     && Object.values(v.settings).every((s) => isRecord(s) && isNullableString(s.model) && isNullableString(s.mode) && (s.effort === undefined || isNullableString(s.effort)) && (s.safety === undefined || isSafetyLevel(s.safety)));
 }
@@ -43,6 +44,13 @@ export class SessionsFile {
   static async load(file: string | null): Promise<SessionsFile> {
     const empty: SessionsData = { version: 1, started: [], settings: {} };
     return new SessionsFile(file, file === null ? empty : await loadJson(file, empty, isSessionsData));
+  }
+
+  globeChat(connection: AgentConnection) { return this.data.globeChats?.[connection]; }
+
+  recordGlobeChat(connection: AgentConnection, id: string) {
+    this.data = { ...this.data, globeChats: { ...this.data.globeChats, [connection]: id } };
+    return this.save();
   }
 
   projectChats(): Record<string, string> {

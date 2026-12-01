@@ -1,3 +1,5 @@
+import { BackendPicker, type BackendMenu } from '../agent/BackendPicker.tsx';
+import { AGENT_CONNECTIONS } from '../../../shared/agentConnection.ts';
 import { creatureOf } from '../creature/generate.ts';
 import { Creature } from '../creature/Creature.tsx';
 // One open chat, in either of two layouts. As a panel docked right of the canvas: a compact
@@ -149,6 +151,7 @@ export interface AgentChat {
   session: SessionView | null;
   info: AgentInfo | null;
   request?: AgentRequest;
+  backends?: BackendMenu;
   onRequest?(task: AgentRequest): void;
   requests?: readonly AgentRequest[];
   threads: readonly AgentThread[];
@@ -236,10 +239,11 @@ export function ChatScreen({
   const blocks = state ? chatBlocks(state, state.apiKeyAuth || provider === 'acp' ? null : banners[provider], busyThere) : null;
   const acp = state?.acp ?? session?.acp;
   const providerName = provider === 'acp' ? acp?.name ?? 'ACP agent' : PROVIDER_NAME[provider];
+  if (blocks && agent?.backends?.archived) blocks.blocked = 'Earlier conversation · choose a backend to send a new message.';
   const alongside = blocks !== null && blocks.readOnly && blocks.blocked === null && provider === 'claude';
   const queuesInCodex = provider === 'codex' && blocks?.readOnly === true;
   const owner = state?.owner ?? session?.owner ?? 'nobody';
-  const title = agent ? threadTitle(session?.name || agent.threads.find((t) => t.id === sessionId)?.name || state?.title || session?.lastPrompt) : state && state.title.trim() !== '' ? state.title : session ? titleOf(session) : 'Untitled session';
+  const title = agent?.backends?.selected && !agent.backends.archived && !agent.request ? AGENT_CONNECTIONS[agent.backends.selected] : agent ? threadTitle(session?.name || agent.threads.find((t) => t.id === sessionId)?.name || state?.title || session?.lastPrompt) : state && state.title.trim() !== '' ? state.title : session ? titleOf(session) : 'Untitled session';
   const model = headerModel(state, session);
   const folder = session ? (session.folder === '' ? 'No folder' : session.folder) : state?.cwd ?? '';
   const pending = state?.items.some((i) => i.kind === 'approval' && i.status === 'pending') ?? false;
@@ -289,7 +293,7 @@ export function ChatScreen({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [closing, toggle === null]);
-  const connection = state?.provider === 'codex' ? 'codex-api' : state?.apiKeyAuth ? 'claude-api' : 'claude-login';
+  const connection = agent?.backends?.selected ?? (state?.provider === 'codex' ? 'codex-api' : state?.apiKeyAuth ? 'claude-api' : 'claude-login');
   const metaParts = agent ? <MetaLine parts={agentMeta(agent.info, connection)} /> : (
     <>
       <MetaLine parts={[folder, providerName, model, owner === 'elsewhere' ? hostMeta(host) : OWNER_WORD[owner]].filter((m): m is string => m !== null && m !== '')} />
@@ -335,8 +339,8 @@ export function ChatScreen({
           location={agent ? undefined : folder}
           mark={projectOrchestrator ? <Creature provider="orchestrator" state={portraitState} size={24} /> : !agent && session ? <Creature {...creatureOf(session)} state={portraitState} size={24} /> : undefined}
           titleMenu={agent ? {
-            label: 'Threads',
-            content: <AgentThreads onRequest={agent.onRequest} requests={agent.requests} threads={agent.threads} current={sessionId} connection={agentMeta(agent.info, connection)} now={now}
+            label: agent.backends ? 'Choose canvas backend' : 'Threads',
+            content: agent.backends ? <BackendPicker menu={agent.backends} requests={agent.requests} onRequest={agent.onRequest} /> : <AgentThreads onRequest={agent.onRequest} requests={agent.requests} threads={agent.threads} current={sessionId} connection={agentMeta(agent.info, connection)} now={now}
               onPick={agent.onPickThread} onNew={agent.onNewConversation} />,
           } : undefined}
           more={!agent ? (
@@ -346,7 +350,7 @@ export function ChatScreen({
             </>
           ) : undefined}
           tools={toggle && <PreviewToggle open={dockOpen} available={hasPreview} driving={browserPresence === 'driving'} onToggle={toggle} />}
-          onNew={agent ? { label: 'New thread', run: agent.onNewConversation, testId: 'agent-new' } : undefined}
+          onNew={agent && !agent.backends ? { label: 'New thread', run: agent.onNewConversation, testId: 'agent-new' } : undefined}
           expand={agent ? widen : { label: 'Full screen', run: () => onMode('full') }}
           onMinimise={agent ? onBack : undefined}
           onClose={agent && call.on ? () => { callApi?.hangUp(null); onBack(); } : onBack}

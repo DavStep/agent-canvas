@@ -1,3 +1,4 @@
+import { STRAYS, glyphNoise, strayGlyph } from '../agent/globeGlyphs.ts';
 // The call's avatar: the canvas agent as a folded globe of tiny capitals spelling what stands out
 // in what was just said, drawn with WebGL (three.js, bundled) so thousands of letters move
 // smoothly. Drag it to spin it; let go and it coasts, then turns slowly back. Its pace follows the
@@ -47,7 +48,6 @@ export function mentioned(words: { text: string; speaker: Turn['speaker'] }[], p
 
 // ---- the form: layout, pace and spin ----
 
-const STRAYS = [...'#%&*+=/<>?@$~^|:;0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 const BROKEN_LETTERS = 0.45;
 const GLOBE_REACH = 0.88;
 
@@ -76,11 +76,7 @@ function easeClock(clock: Clock, mood: GlobeMood, dt: number): Clock {
 /** A rise and fall on the rhythm of speech: not the call's sound, but its feel. */
 const speechPulse = (t: number) => 0.5 * Math.sin(t * 2.1) + 0.3 * Math.sin(t * 5.3 + 1) + 0.2 * Math.sin(t * 9.7 + 2);
 
-function hash(n: number, seed: number): number {
-  let h = (n * 374761393 + seed * 668265263) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
+
 
 /** Lines of letters from pole to pole, each one letter all the way down, spelling the words round the globe. */
 export function globeLayout(words: string[], { meridians, rows, mix = 0 }: { meridians: number; rows: number; mix?: number }) {
@@ -100,9 +96,9 @@ export function globeLayout(words: string[], { meridians, rows, mix = 0 }: { mer
       positions.push(Math.cos(latitude) * Math.sin(longitude), Math.sin(latitude), Math.cos(latitude) * Math.cos(longitude));
       const n = meridian * 1000 + row;
       const word = Math.floor(meridian / line.length) * words.length + wordAt[meridian % line.length]!;
-      const broken = hash(row * 10007 + word, 6) < mix && hash(n, 4) < BROKEN_LETTERS;
-      glyphs.push(letters.indexOf(broken ? STRAYS[Math.floor(hash(n, 5) * STRAYS.length)]! : char));
-      seeds.push(hash(n, 2));
+      const broken = glyphNoise(row * 10007 + word, 6) < mix && glyphNoise(n, 4) < BROKEN_LETTERS;
+      glyphs.push(letters.indexOf(broken ? strayGlyph(n) : char));
+      seeds.push(glyphNoise(n, 2));
     }
   }
   return { letters, positions: new Float32Array(positions), glyphs: new Float32Array(glyphs), seeds: new Float32Array(seeds) };

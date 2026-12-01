@@ -361,7 +361,7 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
               </>)}
               {section === 'agents' && (<>
                 <ChatSettings />
-                <AgentSettings />
+                <AgentSettings accounts={accounts} />
                 <AcpSettings />
               </>)}
               {section === 'models' && <ModelSettings />}

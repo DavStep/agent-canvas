@@ -1,3 +1,4 @@
+import { AGENT_CONNECTIONS, providerOf, type AgentConnection } from '../../../shared/agentConnection.ts';
 // The canvas agent's orb (the dot-matrix planet, here showing the agent's state) and
 // the round button on the canvas that carries it. The state is a soft glow behind the globe in the
 // state's colour, the planet itself white in every state (agent.css). A badge and the button's name
@@ -36,6 +37,7 @@ const BADGE_ICONS = {
 } as const satisfies Record<OrbBadge, ComponentProps<typeof CardIcon>['name']>;
 
 export interface AgentButtonProps {
+  backend?: AgentConnection;
   orb: OrbState;
   /** The agent's panel is open. */
   open: boolean;
@@ -48,13 +50,13 @@ export interface AgentButtonProps {
 
 /** The orb as the canvas's own control, pinned to the workspace's bottom-left corner (it stays put
     while the board pans and zooms). Each active state has an icon on the globe's shoulder. */
-export function AgentButton({ orb, open, onToggle, call }: AgentButtonProps) {
-  const name = call ? `${orb.name}, ${call.label}` : orb.name;
+export function AgentButton({ orb, open, onToggle, call, backend }: AgentButtonProps) {
+  const name = [orb.name, backend && AGENT_CONNECTIONS[backend], call?.label].filter(Boolean).join(', ');
   return (
     <button
       type="button"
       className={`canvas-corner-button agent-btn is-${orb.kind}${open ? ' is-open' : ''}${call ? ' is-calling' : ''}`}
-      data-testid="agent-orb"
+      data-testid="agent-orb" data-provider={backend && providerOf(backend)}
       data-state={orb.kind}
       data-call={call ? 'on' : undefined}
       aria-label={name}
@@ -63,7 +65,7 @@ export function AgentButton({ orb, open, onToggle, call }: AgentButtonProps) {
       title={`${name} (⌘J)`}
       onClick={(e) => onToggle(e.detail === 0)}
     >
-      <AgentOrb kind={orb.kind} size={BUTTON_GLOBE} globe={call?.globe ?? undefined} listen={Boolean(call)} />
+      <AgentOrb key={backend} kind={orb.kind} size={BUTTON_GLOBE} globe={call?.globe ?? undefined} listen={Boolean(call)} />
       {orb.badge && (
         <span className="agent-badge" aria-hidden="true">
           <CardIcon name={BADGE_ICONS[orb.badge]} />

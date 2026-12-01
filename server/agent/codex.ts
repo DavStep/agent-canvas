@@ -10,15 +10,17 @@ import type { DynamicToolCallParams } from '../engines/codex/protocol/v2/Dynamic
 
 export interface CodexCanvasAgent {
   cwd: string;
+  loginCwd?: string;
   api: CanvasApi;
   projectFor?(id: string): ProjectProfile | undefined;
   auth: { command: string; args: string[] };
 }
 
 export function codexAgentOptions(agent: CodexCanvasAgent | undefined, cwd: string, start: boolean, project?: ProjectProfile) {
-  if (!agent || (!project && cwd !== agent.cwd)) return {};
+  if (!agent || (!project && cwd !== agent.cwd && cwd !== agent.loginCwd)) return {};
+  const apiKey = project ? project.connection === 'codex-api' : cwd === agent.cwd;
   return {
-    modelProvider: 'canvas_openai',
+    ...(apiKey ? { modelProvider: 'canvas_openai' } : { modelProvider: 'openai' }),
     ...(project && start ? { environments: [], selectedCapabilityRoots: [] } : {}),
     config: {
       ...(project ? {
@@ -29,9 +31,9 @@ export function codexAgentOptions(agent: CodexCanvasAgent | undefined, cwd: stri
         'features.code_mode': false, 'features.code_mode_only': false,
         'features.skill_mcp_dependency_install': false, web_search: 'disabled',
       } : {}),
-      'model_providers.canvas_openai': {
+      ...(apiKey && { 'model_providers.canvas_openai': {
         name: 'OpenAI API', base_url: 'https://api.openai.com/v1', wire_api: 'responses', auth: agent.auth,
-      },
+      } }),
     },
     developerInstructions: project?.prompt ?? agentPrompt(),
     ...(start ? { dynamicTools: (project?.tools ?? CODEX_AGENT_TOOLS).map(tool => ({

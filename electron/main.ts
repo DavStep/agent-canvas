@@ -10,7 +10,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createSource, type RunningSource } from '../server/main.ts';
-import { AGENT_CONNECTIONS, agentDirectory, isAgentDirectory, type AgentConnection } from '../shared/agentConnection.ts';
+import { GlobeChats } from '../server/agent/globeChats.ts';
+import { AGENT_CONNECTIONS, connections, providerOf, usesAgentKey, subscriptionReady, isAgentConnection, agentDirectory, isAgentDirectory, type AgentConnection } from '../shared/agentConnection.ts';
 import { hasAgentKey, keyLookup, readAgentKey, saveAgentKey } from './agentKeys.ts';
 import { agentExtras, agentFolder } from '../server/agent/agent.ts';
 import { findFolders } from '../server/agent/folders.ts';
@@ -663,7 +664,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     return selected;
   };
   /** The app's own coordinators (the canvas agent, a project orchestrator) have no safety level. */
-  const isCoordinator = (cardId: string) => agentIds.has(cardId) || !!sessions.role(cardId) || source.snapshot().agent?.id === cardId;
+  const isCoordinator = (cardId: string) => connections.some(c => sessions.globeChat(c) === cardId) || agentIds.has(cardId) || !!sessions.role(cardId) || source.snapshot().agent?.id === cardId;
   savedSafety = cardId => (isCoordinator(cardId) ? undefined : sessions.settings(cardId).safety ?? null);
   // The browser desk reads a session's level as its chat shows it, asks the owner on an approval
   // card in that chat, and takes the sites a task names from the prompts the owner sent.
@@ -750,10 +751,11 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   const demoKeys: Record<Provider, boolean> = { claude: false, codex: false };
   const hasKey = (p: Provider) => demo !== null ? Promise.resolve(demoKeys[p]) : hasAgentKey(p);
   const agentStatus = async (connection: AgentConnection) => {
-    const provider = connection === 'codex-api' ? 'codex' : 'claude';
+    const provider = providerOf(connection);
     const banner = connection === 'claude-api' ? null : all[provider].banner;
-    const missing = connection !== 'claude-login' && !await hasKey(provider);
-    const reason = missing ? `Add your ${AGENT_CONNECTIONS[connection]} key in Profile to start a conversation.`
+    const missing = usesAgentKey(connection) && !await hasKey(provider);
+    const signedOut = !usesAgentKey(connection) && !subscriptionReady(await all[provider].account());
+    const reason = signedOut ? `Sign in to your ${AGENT_CONNECTIONS[connection]} to start a conversation.` : missing ? `Add your ${AGENT_CONNECTIONS[connection]} key in Profile to start a conversation.`
       : banner && isBlockingBanner(banner) ? banner : null;
     return { provider, reason } as const;
   };
@@ -861,6 +863,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     return role && projectProfile(role, actions);
   };
   const handoffs = new ProjectHandoffs();
+  const backendChats = new GlobeChats(sessions);
   const delegate = async (cwd: string, text: string, images: ImageRef[], attachments: Attachment[] = [], profile?: string, from?: BriefFrom) => {
     const [folder] = await actions.folders(cwd);
     if (!folder) throw new Error('Choose a project folder.');
@@ -961,7 +964,23 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       }
       return 'done';
     }, id => store.run(id));
-    return { ...s, agentRequests, sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [] };
+    const globeChats: NonNullable<Snapshot['globeChats']> = {};
+    for (const c of connections) {
+      const saved = sessions.globeChat(c);
+      const latest = s.agentThreads?.find(t => t.connection === c);
+      const id = backendChats.current(c, s.agentThreads);
+      if (!id) continue;
+      // Adopt the newest pre-picker thread once. Its transcript stays at its original provider ID.
+      if (!saved) void sessions.recordGlobeChat(c, id).catch(logSaveError);
+      const provider = providerOf(c), engine = all[provider];
+      if (!busyByEngine.has(engine)) busyByEngine.set(engine, new Map(engine.busy().map(b => [b.sessionId, b.reason])));
+      const busy = busyByEngine.get(engine)?.get(provider === 'codex' ? id.slice(CODEX_PREFIX.length) : id);
+      const view = source.agentView?.(id);
+      globeChats[c] = { id, state: busy === 'turn' ? 'working' : view?.state ?? (id === latest?.id ? latest?.state : undefined), need: view?.need };
+    }
+    const selected = globeChats[settings.get().agentConnection];
+    const agent = selected ? source.agentView?.(selected.id) ?? (s.agent?.id === selected.id ? s.agent : null) : null;
+    return { ...s, agent, globeChats, agentRequests, sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [] };
   };
   readSnapshot = snapshot;
   // The project explorer reads only the folders the canvas shows. The demo's folders are
@@ -1100,23 +1119,28 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const { reason } = await agentStatus(connection);
       return { connection, available: reason === null, reason };
     },
-    startAgent: async (text, images, profile) => {
+    startAgent: async (text, images, profile, requested) => {
       const m = validate.agentMessage(text, images);
-      const connection = settings.get().agentConnection;
+      const connection = requested ?? settings.get().agentConnection;
+      if (!isAgentConnection(connection) || settings.get().hiddenBackends?.includes(connection)) throw new Error('Choose an enabled canvas backend.');
       const { provider, reason } = await agentStatus(connection);
       if (reason) throw new Error(reason);
-      const cwd = agentDirectory(agentCwd, connection);
-      if (demo === null) await fs.mkdir(cwd, { recursive: true, mode: 0o700 });
-      const { model, effort } = await coordinatorModel(provider, profile === undefined ? undefined : validate.choice(profile));
       const at = Date.now();
-      const engineId = await all[provider].start({
-        provider, cwd, model, effort, mode: provider === 'claude' ? 'bypassPermissions' : 'full-access', ...m,
-      });
-      const id = provider === 'codex' ? CODEX_PREFIX + engineId : engineId;
-      agentIds.add(id);
+      const id = await backendChats.send(connection, () => source.snapshot().agentThreads ?? [], async () => {
+        const cwd = agentDirectory(agentCwd, connection);
+        if (demo === null) await fs.mkdir(cwd, { recursive: true, mode: 0o700 });
+        const { model, effort } = await coordinatorModel(provider, profile === undefined ? undefined : validate.choice(profile));
+        const engineId = await all[provider].start({
+          provider, cwd, model, effort, mode: provider === 'claude' ? 'bypassPermissions' : 'full-access', ...m,
+        });
+        const id = provider === 'codex' ? CODEX_PREFIX + engineId : engineId;
+        agentIds.add(id);
+        sessions.setSettings(id, { model, effort }).catch(logSaveError);
+        running?.started?.({ id, provider, cwd, text: m.text, at });
+        return id;
+      }, id => control.send(id, m.text, m.images));
       requests.add(id, m.text, at);
-      sessions.setSettings(id, { model, effort }).catch(logSaveError);
-      running?.started?.({ id, provider, cwd, text: m.text, at: Date.now() });
+      win?.webContents.send(CHANNELS.onSnapshot, snapshot());
       return id;
     },
     // Each provider on its own: one that fails or hangs gets a signed-out panel saying why.
@@ -1167,6 +1191,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
         else app.setLoginItemSettings({ openAtLogin: patch.openAtLogin });
       }
       await settings.update(patch);
+      if (patch.agentConnection || patch.hiddenBackends) win?.webContents.send(CHANNELS.onSnapshot, snapshot());
       if (patch.animateDockIcon !== undefined) dockIcon?.setEnabled(patch.animateDockIcon);
     },
     // Finder selects the file; it is never opened. The demo has no real files to show.
@@ -1265,7 +1290,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   schedules = wireSchedules({
     store: scheduleStore!, runs: store, snapshot: () => source.snapshot(), onCards: cb => source.onChange(cb),
     orchestrator: cwd => sessions.project(cwd)?.id ?? null, projects: () => Object.keys(sessions.projectChats()),
-    agentProvider: () => (settings.get().agentConnection === 'codex-api' ? 'codex' : 'claude'),
+    agentProvider: () => providerOf(settings.get().agentConnection),
     publishProcessReport: () => reports!.publish(),
     startAgent: text => handlers.startAgent!(text, []) as Promise<string>,
     startWorkflow: async ({ cwd, workflow, task, by }) => {
@@ -1408,7 +1433,7 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
     }),
     codex: new CodexEngine({
       onTaskUpdate: codexTask,
-      agent: { projectFor: id => projectFor(CODEX_PREFIX + id), cwd: agentDirectory(agentCwd, 'codex-api'), api: canvasApi, auth: keyLookup('codex') },
+      agent: { projectFor: id => projectFor(CODEX_PREFIX + id), cwd: agentDirectory(agentCwd, 'codex-api'), loginCwd: agentDirectory(agentCwd, 'codex-login'), api: canvasApi, auth: keyLookup('codex') },
       codexPath: installedCodexPaths(facts.codex)[0] ?? null, resolveCodexPath, env,
       onAccountChanged: () => { accountsChanged(); void running?.refreshCodexLimit?.(); },
       elsewhere: (id) => running?.owner(CODEX_PREFIX + id) === 'elsewhere',

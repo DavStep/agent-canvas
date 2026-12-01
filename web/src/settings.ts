@@ -6,6 +6,7 @@ import { profileBridge } from './bridge.ts';
 
 let current: AppSettings | null = null;
 let reading: Promise<AppSettings> | null = null;
+let generation = 0;
 const listeners = new Set<(s: AppSettings) => void>();
 
 function publish(s: AppSettings): AppSettings {
@@ -19,7 +20,8 @@ export function readSettings(fresh = false): Promise<AppSettings> {
   if (!fresh && current) return Promise.resolve(current);
   if (!fresh && reading) return reading;
   // A page with no settings call (a test's stand-in) just has none.
-  const r = Promise.resolve().then(() => profileBridge.getSettings()).then(publish);
+  const request = ++generation;
+  const r = Promise.resolve().then(() => profileBridge.getSettings()).then(s => request === generation ? publish(s) : current ?? s);
   reading = r;
   r.finally(() => { if (reading === r) reading = null; }).catch(() => {});
   return r;

@@ -205,7 +205,7 @@ describe('the canvas agent', () => {
     // One quiet row: "New thread ⌄" until the first message names it; the connection sits in its menu.
     expect(panel.querySelector('.cs-heading h1')?.textContent).toBe('New thread');
     expect(panel.querySelector('.cs-heading .agent-orb')).toBeNull();
-    expect(panel.querySelector('.cs-menu .cs-meta')?.textContent).toBe('Claude Code login');
+    expect(panel.querySelector('.cs-menu .cs-meta')?.textContent).toBe('Claude subscription');
     expect(['New thread', 'Widen the panel', 'Minimise', 'Close chat'].every((name) => q(`.cs-window button[aria-label="${name}"]`))).toBe(true);
     expect(q('[data-testid="agent-start"] .agent-lead')?.textContent).toMatch(/whole canvas/);
     expect(chips().length).toBeGreaterThanOrEqual(3);
@@ -238,7 +238,7 @@ describe('the canvas agent', () => {
     expect(panel.querySelector('.thread')?.textContent).toContain('Hello from agent-1');
     // Titled by the thread (its first message names it); no folder, provider or owner word.
     expect(panel.querySelector('.cs-heading h1')?.textContent).toBe('Some generated title');
-    expect(panel.querySelector('.cs-menu .cs-meta')?.textContent).toBe('Claude Code login');
+    expect(panel.querySelector('.cs-menu .cs-meta')?.textContent).toBe('Claude subscription');
     expect(q('button[aria-label="Full screen"]')).toBeNull();
     expect(panel.textContent).not.toContain('Copy resume command');
     await type('and then?');
@@ -277,7 +277,7 @@ describe('the canvas agent', () => {
     expect(field().disabled).toBe(true);
     expect(q<HTMLButtonElement>('button[aria-label="Send"]')?.disabled).toBe(true);
     expect(chips().every((c) => c.disabled)).toBe(true);
-    expect(q('.chat-screen .cs-meta')?.textContent).toBe('Claude Code login');
+    expect(q('.chat-screen .cs-meta')?.textContent).toBe('Claude subscription');
   });
 
   it('⌘J opens and closes it, Esc closes it, and focus returns to the orb', async () => {

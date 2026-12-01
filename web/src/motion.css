@@ -766,3 +766,18 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
     transition: opacity var(--t-chat-fade) var(--ease-out), display var(--t-chat-fade) allow-discrete, overlay var(--t-chat-fade) allow-discrete; }
   @starting-style { [popover].side-panel:popover-open { transform: none; } }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .backend-transfer { animation: backend-recede var(--t-backend-swap) var(--ease-snap) both; }
+  .agent-travel:has(> .backend-transfer.incoming) .agent-btn .agent-idle-globe { visibility: hidden; }
+  .agent-travel:has(> .backend-transfer) .request-moon[data-handoff] .request-planet { visibility: hidden; }
+  .backend-transfer.incoming { animation: backend-arrive var(--t-backend-swap) var(--ease-snap) both; }
+  @keyframes backend-arrive {
+    from { transform: translate(var(--swap-x), var(--swap-y)) scale(.34); }
+    to { transform: none; opacity: var(--open-planet-opacity); }
+  }
+  @keyframes backend-recede {
+    from { transform: none; }
+    to { transform: translate(var(--swap-x), var(--swap-y)) scale(.34); opacity: var(--swap-end-opacity, 0); }
+  }
+}

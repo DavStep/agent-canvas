@@ -1001,7 +1001,7 @@ describe('ClaudeEngine', () => {
       const { sdk, engine } = await setup();
       const account = await engine.account();
       expect(account).toEqual({
-        provider: 'claude', signedIn: true, email: 'owner@example.com', plan: 'max', note: null,
+        provider: 'claude', signedIn: true, subscription: true, email: 'owner@example.com', plan: 'max', note: null,
         windows: [
           { label: '5 h', usedPercent: 12, resetsAt: Date.parse('2026-11-23T18:00:00.000Z') },
           { label: 'Weekly', usedPercent: 40, resetsAt: Date.parse('2026-11-27T09:00:00.000Z') },

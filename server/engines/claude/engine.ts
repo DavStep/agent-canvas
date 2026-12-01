@@ -737,7 +737,7 @@ export class ClaudeEngine implements Engine {
     const none: ProviderAccount = { provider: 'claude', signedIn: false, email: null, plan: null, windows: [], note: null };
     if (this.stopping) return { ...none, note: QUITTING };
     // A running process answers; otherwise a short one that sends nothing and writes no transcript.
-    const live = [...this.chats.values()].find((c) => c.session?.live)?.session ?? null;
+    const live = [...this.chats.values()].find((c) => c.session?.live && !c.state.apiKeyAuth)?.session ?? null;
     const session = live ?? this.spawn({
       cwd: os.homedir(), resume: null, model: null, mode: 'default', env: { ...this.env }, idleMs: this.idleMs,
       persist: false, nextId: (kind) => this.nextId(kind),
@@ -763,6 +763,8 @@ export class ClaudeEngine implements Engine {
       if (!signedIn) return { ...none, note: SIGNED_OUT_BANNER };
       return {
         ...none, signedIn: true, email: info.email ?? null,
+        subscription: (!info.apiProvider || info.apiProvider === 'firstParty') && (!info.apiKeySource || info.apiKeySource === 'none')
+          && !!(info.email || info.subscriptionType || usage?.subscription_type || (info.tokenSource && info.tokenSource !== 'none')),
         plan: info.subscriptionType ?? usage?.subscription_type ?? (info.apiKeySource && info.apiKeySource !== 'none' ? 'API key' : null),
         windows: usage?.rate_limits ? this.usageWindows(usage.rate_limits) : this.eventWindows(),
       };

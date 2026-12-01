@@ -54,7 +54,7 @@ export function mountRequestOrbit(host: HTMLElement) {
       menu = host.querySelector('[popover]');
       moons = Array.from(host.querySelectorAll<HTMLElement>('button[data-slot]'), el => {
         const existing = moons.find(m => m.el === el);
-        const moon = existing ?? { el, slot: Number(el.dataset.slot), fraction: 0, returning: false };
+        const moon = existing ?? { el, slot: Number(el.dataset.slot), fraction: el.hasAttribute('data-handoff') ? 1 : 0, returning: false };
         moon.returning = el.dataset.status === 'done';
         paint(moon);
         return moon;

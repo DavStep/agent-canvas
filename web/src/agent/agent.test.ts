@@ -84,7 +84,7 @@ describe('agentBlocked', () => {
 describe('agentMeta', () => {
   it('names the connection', () => {
     expect(agentMeta(null)).toEqual([]);
-    expect(agentMeta({ connection: 'claude-login', available: true, reason: null })).toEqual(['Claude Code login']);
+    expect(agentMeta({ connection: 'claude-login', available: true, reason: null })).toEqual(['Claude subscription']);
     expect(agentMeta({ connection: 'codex-api', available: true, reason: null }, 'claude-api')).toEqual(['Claude API']);
   });
 });
