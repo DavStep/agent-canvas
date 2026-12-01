@@ -86,6 +86,12 @@
 .morbit-core, .morbit-halo { fill: var(--tone, var(--dot-now)); }
 .morbit-halo { opacity: .2; }
 
+/* A zone's icon as a 5 × 5 dot plate (ZoneMark.tsx): lit dots in the zone's hue, unlit ones a faint
+   tint of it, so the plate holds its square whatever is lit. Size and hue stay in app.css. */
+.zone-mark { overflow: visible; }
+.zone-mark circle { fill: currentColor; opacity: .14; }
+.zone-mark .on { opacity: 1; }
+
 /* A pictogram on the provider's plate (DotGlyph.tsx): the ink of the text it sits in. */
 .mx.dg { color: inherit; }
 
@@ -96,4 +102,6 @@
   .dheat .is-now, .morbit-core, .morbit-halo { fill: Highlight; }
   .morbit-ring, .morbit-leader { stroke: CanvasText; }
   .hatch { background: none; border-block-start: 1px solid GrayText; }
+  .zone-mark circle { fill: GrayText; opacity: 1; }
+  .zone-mark .on { fill: CanvasText; }
 }
