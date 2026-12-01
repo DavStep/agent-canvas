@@ -53,6 +53,24 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--highli
 .mrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
 .mrow > .mlabel:first-child { width: 200px; }
 .mk { display: inline-flex; align-items: center; gap: 7px; }
+.zopts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.zopt { display: grid; gap: 12px; padding: 14px; border-radius: 12px; background: var(--card); }
+.zopt-h { display: grid; gap: 4px; }
+.zpick { display: flex; gap: 6px; }
+.zbtn { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; color: var(--muted); }
+.zbtn.is-on { color: var(--codex); background: var(--hover); outline: 1px solid var(--line); }
+.zctx { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.zlabel { display: inline-flex; align-items: center; gap: 6px; }
+.zlabel > span { color: var(--ink); font-weight: 600; font-size: 13px; }
+.zbig { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; color: var(--ink); }
+svg.zi { display: block; flex: none; overflow: visible; }
+.sglobe { position: relative; display: block; }
+/* An orchestrator's card globe (BoardGlobe.tsx): the app's own boardGlobes.ts draws it. */
+.bglobe { position: relative; display: block; flex: none; }
+.bglobe canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; color: var(--ink); }
+/* As IdleGlobe.tsx sizes it: the canvas reaches past the box so the ring has room. */
+.sglobe canvas { position: absolute; pointer-events: none; color: var(--ink); text-decoration-color: var(--ring-ink); }
+.corner { left: 120px; bottom: 56px; }
 /* on body, so the light theme's ink tints the ring too */
 body { --ring-ink: color-mix(in oklch, var(--ink) 80%, oklch(0.82 0.09 235)); }
 img.cr { flex: none; display: block; object-fit: contain; }
@@ -234,6 +252,7 @@ kbd { font: 400 10px/14px var(--mono); padding: 1px 5px; border-radius: 4px; bac
 <div class="sec"><span class="mindex">B / 01</span><h2>Surfaces, one by one</h2></div>
 <div class="sheet arrive" id="sheet"></div>
 
+<script src="vendor/globes.js"></script>
 <script>
 /* ---------- shared drawing: the same rules the primitives implement ---------- */
 const STATE = {
@@ -319,15 +338,9 @@ function halftone(ink, { cells = 26, size = 120, cls = 'g-ink' } = {}) {
 }
 const sphere = (u, v) => { const d = u * u + v * v; if (d > .86) return 0; const z = Math.sqrt(.86 - d); const l = (-.55 * u - .6 * v + .58 * z) / .93; return .08 + .92 * Math.max(0, l) ** 1.2; };
 const screenInk = (u, v) => { const x = (u + 1) / 2, y = (v + 1) / 2; if (y < .1) return .3; if (x < .2) return .14; if (y > .3 && y < .37 && x > .3 && x < .88) return .75; if (y > .46 && y < .82 && x > .3 && x < .58) return .38; if (y > .46 && y < .82 && x > .64 && x < .92) return .2; return .03; };
-// The shipped corner globe, kept by the owner's pick (owned by another chat; drawn here only so the
-// board reads true): a halftone ball inside a tilted ring of dots, the ring a touch cooler.
-function shippedGlobe(size = 150) {
-  const c = size / 2, ball = size * .5, tilt = -22 * Math.PI / 180, rx = size * .47, ry = size * .13, n = 64;
-  const ring = (front) => { let o = ''; for (let j = 0; j < n; j++) { const a = j / n * Math.PI * 2; if ((Math.sin(a) > 0) !== front) continue;
-    const x = rx * Math.cos(a), y = ry * Math.sin(a), X = c + x * Math.cos(tilt) - y * Math.sin(tilt), Y = c + x * Math.sin(tilt) + y * Math.cos(tilt);
-    o += `<circle cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${front ? 1.3 : .9}" style="fill:var(--ring-ink);opacity:${front ? .9 : .45}"/>`; } return o; };
-  return `<svg class="mx g-ink" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">${ring(false)}<g transform="translate(${c - ball / 2} ${c - ball / 2})">${halftone(sphere, { cells: 19, size: ball }).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g>${ring(true)}</svg>`;
-}
+// The shipped corner globe, the owner's pick: the app's own code (web/src/agent/idleGlobe.ts, bundled
+// as vendor/globes.js) draws it into this box after the page renders (mountShippedGlobes).
+function shippedGlobe(box = 72) { return `<span class="sglobe" style="width:${box}px;height:${box}px" aria-hidden="true"></span>`; }
 // OrbitDiagram: dotted rings, bodies on them, leader lines to labels outside.
 function orbit({ size = 220, rings = 3, bodies = [], core = 'var(--now)', planet = false, labelW = 70 } = {}) {
   const W = size + labelW * 2, c = size / 2, cx = W / 2, rMax = size / 2 - 6;
@@ -376,7 +389,7 @@ function card(key, extra = '') {
 }
 function orchestrator(zone, steps, idx) {
   return `<article class="oc">
-    <div class="head">${orbit({ size: 44, rings: 2, bodies: [], labelW: 0, core: 'var(--ink)' })}<div><div style="display:flex;justify-content:space-between"><span class="mlabel">Orchestrator</span><span class="mindex">${idx}</span></div><div class="mtitle-m">${zone}</div></div></div>
+    <div class="head"><span class="bglobe" style="width:44px;height:44px" aria-hidden="true"></span><div><div style="display:flex;justify-content:space-between"><span class="mlabel">Orchestrator</span><span class="mindex">${idx}</span></div><div class="mtitle-m">${zone}</div></div></div>
     <div style="display:flex;justify-content:space-between;align-items:baseline"><span class="mlabel">Plan</span><span class="mindex">${steps.filter(s => s[0] === 'done').length} / ${steps.length}</span></div>
     <ol class="plan">${steps.map(([st, t, w]) => `<li class="is-${st}">${plate(st)}<span>${t}</span><span class="mindex">${w}</span></li>`).join('')}</ol>
     <hr class="hatch">
@@ -431,7 +444,7 @@ document.getElementById('board').innerHTML = `
     <hr class="hatch">
     <div class="cols" style="grid-template-columns:repeat(2,214px)"><div class="stack">${card('dbviz')}</div><div class="stack">${card('backup')}</div></div>
   </section>
-  <div class="corner">${shippedGlobe(150)}</div>
+  <div class="corner">${shippedGlobe(72)}</div>
   <div class="fit"><span class="mlabel"><b>Fit</b></span><span class="mindex">60%</span></div>`;
 
 const P = SESSIONS.purchases;
@@ -485,8 +498,8 @@ sheet.push(spec('S / 08', 'Walkthrough card', `<div class="wt"><div style="displ
 sheet.push(spec('S / 09', 'Empty states', `<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><div class="empty">${halftone(sphere, { cells: 24, size: 110 })}<h3 class="mtitle-l">Nothing on the desk</h3><dl class="kv steps" style="--kv-label:28px"><dt>01</dt><dd>Start a session in Claude Code or Codex</dd><dt>02</dt><dd>It lands here, in its zone</dd><dt>03</dt><dd>Drag it where it belongs</dd></dl><hr class="hatch" style="width:100%"><span class="mlabel">⌘N new session</span></div>
   <div class="empty" style="align-content:center">${glyph('search', 'g-muted', 40)}<h3 class="mtitle-m">No matches for “reconect”</h3><span class="mlabel">Try fewer letters · ⌘K</span><hr class="hatch" style="width:70%"><div style="display:grid;gap:6px">${glyph('plan', 'g-muted', 40)}<span class="mlabel">No plan yet</span></div></div></div>`, 'w8',
   'A halftone object, a big title and numbered steps as a key–value list; small empties are one large dot glyph and a mono line.'));
-sheet.push(spec('S / 10', 'Corner planet · kept as shipped', `<div style="display:grid;justify-items:center">${shippedGlobe(230)}</div><dl class="kv"><dt>Agent</dt><dd>Canvas agent · Claude</dd><dt>Requests</dt><dd>2 open · 1 needs you</dd></dl>`, 'w4',
-  'Owner\'s pick: keep the shipped halftone globe and its tilted ring (the orbit-diagram redesign is dropped). Drawn here only so the board reads true; the globe belongs to another chat.'));
+sheet.push(spec('S / 10', 'Corner planet · kept as shipped', `<div style="display:grid;justify-items:center">${shippedGlobe(120)}</div><dl class="kv"><dt>Agent</dt><dd>Canvas agent · Claude</dd><dt>Requests</dt><dd>2 open · 1 needs you</dd></dl>`, 'w4',
+  'Owner\'s pick: the shipped globe, unchanged. Drawn here by the app\'s own globe code (idleGlobe.ts), not redrawn; the orbit-diagram redesign is dropped. Its backend moons are not shown in this mockup.'));
 sheet.push(spec('S / 11', 'Identity strips', `<div class="ids">${Object.values(SESSIONS).slice(0, 6).map(s => `<div class="idrow"><span class="t">${s.title}</span>${barcode(s.id, { length: 56, rows: 2, unit: 3.5 })}<span class="mindex" style="text-align:right">${hex(s.id)}</span></div>`).join('')}</div>`, 'w8',
   'A dot-and-dash strip made from the session id (FNV-1a seed, xorshift marks), the same on every surface, so a session is recognisable without reading its title. Neutral ink; the hex is the first 32 bits.'));
 sheet.push(spec('S / 12', 'Activity · this week', `<div style="display:flex;justify-content:space-between;align-items:baseline"><h3 class="mtitle-l">This week</h3><span class="mindex">A / 07</span></div><span class="mlabel">Turns, hour by hour · all zones</span>${heatmap(week(3, [3, 17]), { pitch: 11, r: 3.6, now: [3, 17], rowLabels: 'MTWTFSS', colLabels: true })}${legend}<hr class="rule"><dl class="kv"><dt>Total</dt><dd>1,284 turns</dd><dt>Busiest</dt><dd>Thursday</dd></dl>`, 'w4',
@@ -495,10 +508,116 @@ sheet.push(spec('S / 13', 'Card marks at native size', `<div class="marks"><div 
   <div class="mrow"><span class="mlabel">Character · card 30 px</span>${[['claude', 'idle'], ['claude', 'working'], ['claude', 'done'], ['codex', 'idle'], ['codex', 'working'], ['codex', 'done']].map(([w, st]) => `<span class="mk">${portrait(w, { state: st, w: 30 })}<span class="mlabel">${w} · ${st}</span></span>`).join('')}</div>
   <div class="mrow"><span class="mlabel">Character · row 24 px</span>${[['claude', 'idle'], ['claude', 'working'], ['codex', 'idle'], ['codex', 'working']].map(([w, st]) => `<span class="mk">${portrait(w, { state: st, w: 24 })}<span class="mlabel">${w} · ${st}</span></span>`).join('')}</div></div>`, 'w12',
   'Exact pixel sizes, no scaling: the state plates as the card and the Sessions list draw them, and the shipped Creature portraits (still, typing, quiet when idle) at the sizes the card and the row use.'));
+// Zone icons, dotted: three options, each made from the shipped line icons (ZoneMark.tsx paths) by
+// the page itself after it loads (drawZoneIcons), so the shapes stay the shipped ones.
+const ZONE_PATHS = {
+  square: 'M5 3h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z',
+  folder: 'M2 4a1 1 0 0 1 1-1h3l2 2h5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1Z',
+  code: 'm5 5-3 3 3 3m6-6 3 3-3 3M9.5 3l-3 10',
+  terminal: 'M2 3h12v10H2zM4.5 6l2 2-2 2m4 0h3',
+  layers: 'm8 2 6 3.5L8 9 2 5.5Zm-6 7 6 3.5L14 9M2 12l6 3 6-3',
+  gamepad: 'M5 4h6c1.6 0 2.2 1.3 2.6 3l.9 3.6c.5 2.3-1.1 3.3-2.7 1.9L10 11H6l-1.8 1.5c-1.6 1.4-3.2.4-2.7-1.9L2.4 7C2.8 5.3 3.4 4 5 4Zm.2 2v3m-1.5-1.5h3M10 8h.1m1.5-1.5h.1',
+  star: 'm8 1.6 1.9 4 4.4.6-3.2 3.1.8 4.4L8 11.6l-3.9 2.1.8-4.4-3.2-3.1 4.4-.6Z',
+  bolt: 'M9.5 1.5 3 9h4l-.5 5.5L13 7H9Z',
+};
+const ZONE_OPTS = {
+  line: { name: 'Now · line', note: 'The shipped icons' },
+  A: { name: 'A · Plate 5 × 5', note: 'Big dots on a 5 × 5 plate, unlit dots faint: the status plates\' language' },
+  B: { name: 'B · Matrix 7 × 7', note: 'Finer 7 × 7 grid, unlit dots faint: room for the details' },
+  C: { name: 'C · Traced', note: 'Dots walked along the line, no grid: the exact shape, dotted' },
+};
+const zi = (icon, opt, size) => `<svg class="zi" data-zi="${icon}" data-opt="${opt}" width="${size}" height="${size}" viewBox="0 0 16 16" aria-hidden="true"></svg>`;
+sheet.push(spec('S / 14', 'Zone icons · dotted, 3 options', `<div class="zopts">${Object.entries(ZONE_OPTS).map(([k, o]) => `<div class="zopt">
+  <div class="zopt-h"><span class="mtitle-m">${o.name}</span><span class="mlabel">${o.note}</span></div>
+  <div class="zpick">${Object.keys(ZONE_PATHS).map(i => `<span class="zbtn ${i === 'bolt' ? 'is-on' : ''}">${zi(i, k, 18)}</span>`).join('')}</div>
+  <div class="zctx"><span class="zlabel" style="color:var(--codex)">${zi('bolt', k, 16)}<span>idle-wizard</span></span><span class="zlabel" style="color:var(--z2)">${zi('terminal', k, 16)}<span>garden-dashboard</span></span><span class="zlabel" style="color:var(--claude)">${zi('gamepad', k, 16)}<span>tiny-miners</span></span><span class="mlabel">native 16 px</span></div>
+  <div class="zbig">${Object.keys(ZONE_PATHS).map(i => zi(i, k, 40)).join('')}<span class="mlabel">40 px</span></div></div>`).join('')}</div>`, 'w12',
+  'The zone picker\'s eight icons as the Edit zone dialog shows them (bolt picked), in a zone label at native size, and large. Every option keeps the shipped shapes. The zone icons belong to another chat: mocked only.'));
 document.getElementById('sheet').innerHTML = sheet.join('');
 
+// Mount the shipped globe into every .sglobe box: the face and its rings on separate canvases, as the
+// corner button does (the face's opaque disc is the app's dark one), or one canvas on the light theme.
+let globes = [];
+function mountShippedGlobes() {
+  globes.forEach(g => g.dispose()); globes = [];
+  if (!window.ShippedGlobe) return;
+  const { mountIdleGlobe, RING_SPAN } = window.ShippedGlobe, light = document.body.classList.contains('light');
+  const out = -((RING_SPAN - 1) / 2) * 100 + '%', size = RING_SPAN * 100 + '%';
+  document.querySelectorAll('.sglobe').forEach(box => {
+    box.innerHTML = light ? '<canvas></canvas>' : '<canvas></canvas><canvas></canvas>';
+    box.querySelectorAll('canvas').forEach(c => Object.assign(c.style, { left: out, top: out, width: size, height: size }));
+    const [face, rings] = box.querySelectorAll('canvas');
+    globes.push(mountIdleGlobe(face, { kind: 'idle', ring: true, rings: rings || null }));
+  });
+  document.querySelectorAll('.bglobe').forEach(box => {
+    box.innerHTML = '<canvas></canvas>';
+    const off = window.ShippedGlobe.mountBoardGlobe(box.firstChild);
+    globes.push({ dispose: off });
+  });
+}
 if (new URLSearchParams(location.search).get('theme') === 'light') { document.body.classList.add('light'); document.getElementById('theme').textContent = 'Nightdesk dark'; }
-document.getElementById('theme').onclick = e => { const l = document.body.classList.toggle('light'); e.currentTarget.textContent = l ? 'Nightdesk dark' : 'Light paper'; };
+// Hand-drawn dot patterns for A (5 × 5) and B (7 × 7), read from the shipped line icons; '#' lit.
+const ZONE_DOTS = {
+  A: {
+    square: ['.....', '.###.', '.###.', '.###.', '.....'],
+    folder: ['##...', '#####', '#...#', '#...#', '#####'],
+    code: ['.....', '.#.#.', '#...#', '.#.#.', '.....'],
+    terminal: ['.....', '#....', '.#...', '#.###', '.....'],
+    layers: ['..#..', '.#.#.', '#.#.#', '.#.#.', '..#..'],
+    gamepad: ['.....', '.###.', '#.#.#', '#####', '#...#'],
+    star: ['..#..', '#####', '.###.', '.#.#.', '#...#'],
+    bolt: ['..##.', '.##..', '#####', '..##.', '.##..'],
+  },
+  B: {
+    square: ['.......', '.#####.', '.#####.', '.#####.', '.#####.', '.#####.', '.......'],
+    folder: ['.......', '###....', '#######', '#.....#', '#.....#', '#######', '.......'],
+    code: ['.......', '....#..', '.#...#.', '#..#..#', '.#...#.', '..#....', '.......'],
+    terminal: ['#######', '#.....#', '#.#...#', '#..#..#', '#.#...#', '#..##.#', '#######'],
+    layers: ['...#...', '.##.##.', '#..#..#', '.##.##.', '#..#..#', '.##.##.', '...#...'],
+    gamepad: ['.......', '.#####.', '##.##.#', '#...###', '##.####', '##...##', '#.....#'],
+    star: ['...#...', '...#...', '#######', '.#####.', '..###..', '.##.##.', '##...##'],
+    bolt: ['....##.', '...##..', '..##...', '.######', '....##.', '...##..', '..##...'],
+  },
+};
+const plateIcon = (rows, r) => { const n = rows.length, pitch = 16 / n; let out = '';
+  rows.forEach((row, y) => [...row].forEach((c, x) => { out += `<circle cx="${((x + .5) * pitch).toFixed(2)}" cy="${((y + .5) * pitch).toFixed(2)}" r="${r}" style="fill:currentColor;opacity:${c === '#' ? 1 : .14}"/>`; }));
+  return out; };
+// Draw the zone icons: the line icon as shipped, a hand-drawn plate (A, B), or dots along its path (C).
+function drawZoneIcons() {
+  const traced = (icon) => {
+    const NS = 'http://www.w3.org/2000/svg', tmp = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
+    tmp.style.cssText = 'position:absolute;visibility:hidden'; path.setAttribute('d', ZONE_PATHS[icon]); tmp.append(path); document.body.append(tmp);
+    // Each subpath on its own, so a gap never bridges two strokes; dots evenly spread along it.
+    const subs = ZONE_PATHS[icon].match(/[Mm][^Mm]*/g); let out = '', start = { x: 0, y: 0 };
+    let abs = '';
+    subs.forEach((sp, i) => {
+      // Rebase a relative move on where the last subpath ended.
+      const d = i === 0 ? sp : (sp[0] === 'm' ? `M${start.x} ${start.y}` + sp.replace(/^m/, 'm0 0 m') : sp);
+      path.setAttribute('d', d); const L = path.getTotalLength(), n = Math.max(1, Math.round(L / 2.5));
+      const end = path.getPointAtLength(L); const first = path.getPointAtLength(0);
+      const closed = Math.hypot(end.x - first.x, end.y - first.y) < .3 || /z\s*$/i.test(sp);
+      const count = closed ? n : n + 1;
+      for (let k = 0; k < count; k++) { const q = path.getPointAtLength(closed ? L * k / n : L * k / n); out += `<circle cx="${q.x.toFixed(2)}" cy="${q.y.toFixed(2)}" r=".9" style="fill:currentColor"/>`; }
+      start = { x: end.x, y: end.y };
+      if (L < .5) out += `<circle cx="${first.x.toFixed(2)}" cy="${first.y.toFixed(2)}" r="1" style="fill:currentColor"/>`;
+    });
+    tmp.remove(); return out;
+  };
+  const cache = {};
+  document.querySelectorAll('svg.zi').forEach(svg => {
+    const icon = svg.dataset.zi, opt = svg.dataset.opt, key = icon + opt;
+    cache[key] ??= opt === 'line'
+      ? (icon === 'square' ? '<rect x="3" y="3" width="10" height="10" rx="2" style="fill:currentColor"/>' : `<path d="${ZONE_PATHS[icon]}" style="fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round"/>`)
+      : opt === 'A' ? plateIcon(ZONE_DOTS.A[icon], 1.25)
+      : opt === 'B' ? plateIcon(ZONE_DOTS.B[icon], .9)
+      : icon === 'square' ? plateIcon(['.....', '.###.', '.###.', '.###.', '.....'], .95).replace(/opacity:0?\.14/g, 'opacity:0')
+      : traced(icon);
+    svg.innerHTML = cache[key];
+  });
+}
+drawZoneIcons();
+mountShippedGlobes();
+document.getElementById('theme').onclick = e => { const l = document.body.classList.toggle('light'); e.currentTarget.textContent = l ? 'Nightdesk dark' : 'Light paper'; mountShippedGlobes(); };
 </script>
 </body>
 </html>
