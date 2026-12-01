@@ -130,7 +130,7 @@ export function turnFacts(steps: readonly TurnStep[]): { changed: boolean; check
 }
 
 function commandWhere(cmd: string): OutcomeWhere | undefined {
-  if (/\bnpm\s+run\s+(?:update-app|install-app)\b/.test(cmd)) return { at: 'installed', version: null };
+  // The updater detaches and install-app can exit after a declined replacement. Only report an install after verifying the bundle.
   let m = new RegExp(String.raw`\bgh\s+release\s+create\s+${VERSION}`).exec(cmd);
   if (m) return { at: 'released', version: m[1]! };
   if (/\bgit\s+push\b[^\n;&|]*(?:\s|:)(?:refs\/heads\/)?main\b/.test(cmd)) return { at: 'main' };

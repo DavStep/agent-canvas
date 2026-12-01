@@ -48,7 +48,8 @@ describe('turn facts', () => {
     expect(turnFacts([edit(), run('git switch -c fix/zones')]).where).toEqual({ at: 'branch', branch: 'fix/zones' });
     expect(turnFacts([edit(), run('git switch -c fix/zones'), run('git push origin 3c78cb9:refs/heads/main')]).where).toEqual({ at: 'main' });
     expect(turnFacts([edit(), run('git push origin main'), run('gh release create v0.0.6 --notes x')]).where).toEqual({ at: 'released', version: 'v0.0.6' });
-    expect(turnFacts([edit(), run('npm run update-app')]).where).toEqual({ at: 'installed', version: null });
+    expect(turnFacts([edit(), run('npm run update-app')]).where).toBeUndefined();
+    expect(turnFacts([edit(), run('npm run install-app')]).where).toBeUndefined();
     expect(turnFacts([edit(), run('git push origin main', false)]).where).toBeUndefined();
   });
 });
