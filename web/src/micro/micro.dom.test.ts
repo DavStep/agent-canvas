@@ -1,0 +1,54 @@
+// @vitest-environment jsdom
+// Micrographics: a state plate draws its whole grid and lights only its state's shape (so the
+// shape says the state with motion off), and a rolling count always holds just the current figure
+// and rolls the way the count went.
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { MATRIX_CELLS, MatrixGlyph, type MatrixState } from './MatrixGlyph.tsx';
+import { Roll } from './Roll.tsx';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLElement;
+let root: Root;
+beforeEach(() => { host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
+afterEach(() => { act(() => root.unmount()); host.remove(); });
+
+describe('MatrixGlyph', () => {
+  it('draws 25 dots and lights a distinct shape for every state', () => {
+    const shapes = new Set<string>();
+    for (const state of Object.keys(MATRIX_CELLS) as MatrixState[]) {
+      act(() => root.render(createElement(MatrixGlyph, { state })));
+      const svg = host.querySelector('svg')!;
+      expect(svg.classList.contains(`is-${state}`)).toBe(true);
+      expect(svg.getAttribute('aria-hidden')).toBe('true');
+      expect(svg.querySelectorAll('circle')).toHaveLength(25);
+      const lit = [...svg.querySelectorAll('circle')].flatMap((c, i) => c.classList.contains('on') ? [i] : []);
+      expect(lit.sort((a, b) => a - b)).toEqual([...MATRIX_CELLS[state]].sort((a, b) => a - b));
+      shapes.add(lit.join());
+    }
+    expect(shapes.size).toBe(Object.keys(MATRIX_CELLS).length);
+  });
+
+  it('numbers the working ring in walking order', () => {
+    act(() => root.render(createElement(MatrixGlyph, { state: 'working' })));
+    const ks = [...host.querySelectorAll<SVGCircleElement>('circle.on')].map(c => Number(c.style.getPropertyValue('--k')));
+    expect(ks.sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+  });
+});
+
+describe('Roll', () => {
+  const figure = () => host.querySelector('.roll-n')!;
+  it('stands still at first, then rolls up for more and down for fewer, holding only the current figure', () => {
+    act(() => root.render(createElement(Roll, { value: 3, className: 'n' })));
+    expect(host.querySelector('.roll.n')!.textContent).toBe('3');
+    expect(figure().hasAttribute('data-dir')).toBe(false);
+    act(() => root.render(createElement(Roll, { value: 4, className: 'n' })));
+    expect(host.querySelector('.roll')!.textContent).toBe('4');
+    expect(figure().getAttribute('data-dir')).toBe('up');
+    act(() => root.render(createElement(Roll, { value: 2, className: 'n' })));
+    expect(figure().getAttribute('data-dir')).toBe('down');
+    expect(host.querySelectorAll('.roll-n')).toHaveLength(1);
+  });
+});

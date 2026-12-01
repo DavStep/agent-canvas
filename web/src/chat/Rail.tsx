@@ -9,6 +9,8 @@ import { zonesWithCards } from '../components/Canvas.tsx';
 import { zoneHue, ZoneMark } from '../components/ZoneMark.tsx';
 import { Creature } from '../creature/Creature.tsx';
 import { creatureOf } from '../creature/generate.ts';
+import { MatrixGlyph } from '../micro/MatrixGlyph.tsx';
+import { Roll } from '../micro/Roll.tsx';
 
 export interface RailGroup { key: 'interrupted' | 'needs' | 'done' | 'working' | 'idle'; label: string; sessions: SessionView[] }
 
@@ -71,7 +73,7 @@ export const Rail = memo(function Rail({ projectIds, sessions, layout, currentId
       <div className="rail-sessions">
         {groups.map((g) => (
           <section key={g.key} className="rail-group" aria-label={g.label}>
-            <h2><i className={`dot ${g.key}`} />{g.label}<span className="n">{g.sessions.length}</span></h2>
+            <h2><MatrixGlyph state={g.key} />{g.label}<Roll className="n" value={g.sessions.length} /></h2>
             {g.sessions.map((s) => {
               const detail = detailOf(s, now);
               const quiet = g.key === 'idle';

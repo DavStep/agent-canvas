@@ -46,6 +46,7 @@ reader is unreachable (`.app.is-stale`).
 | `--t-panel` 320 ms, `--t-panel-exit` 200 ms | | the Sessions drawer's travel; a zone's fold closing (`PANEL_EXIT_MS`). |
 | `--stagger` 34 ms | | delay per card; zones use 55 ms; both are capped (10 cards, 8 zones) |
 | `--stagger-row` 16 ms | | delay per row in a list (the explorer's tree, the Git changes, the activity log), capped at 10 rows, so the last row starts within 160 ms |
+| `--t-dot` 45 ms, `--t-step` 120 ms | | micrographics: the gap between a dot-matrix plate's dots switching on, and one step of the working ring's lit dot (8 steps a turn) |
 | `--t-wait` 160 ms | | how long a read may take before the page says it is loading; see "Lists and loading" |
 | `--t-stage-light` 4 s, `--t-call-breathe` 2.8 s | | how long a voice call's light stays on what it points at before it fades out (`STAGE_LIGHT_MS`), and its status dot breathing while it listens |
 | `--t-globe-turn` 20 s, `--t-globe-working` 8 s | | one turn of the agent's idle globe at rest, and while the agent works (read by `agent/idleGlobe.ts`) |
@@ -80,6 +81,10 @@ Reuse these keyframes before writing a new one.
 | `wk-grow-y`, `wk-grow-x` | this amount just arrived | a new widget's columns (from the baseline, staggered by 24 ms) and bars and progress (from the left). Later changes move the marks in JS from where they are, never from zero |
 | `wk-flash` | this figure just changed | a counting figure in a widget that changed after it arrived: it lights in the info hue once while it counts (`useTween`, `[data-changed]`). Not on arrival. With reduced motion the figure jumps to its new value and only the colour fades back (`wk-tint`) |
 | `nudge` | that did not work | error lines |
+| `mx-on` | this state just appeared | a dot-matrix plate's lit dots switching on in drawing order, `--t-dot` apart (a new group in the Sessions list); More's three dots in order on hover. A switch (`steps`), never a fade |
+| `mx-walk` | still working | the working plate: its ring half lit, one bright dot stepping round it clockwise with a one-step trail, a step every `--t-step`. Held when the reader is stale and while the Sessions drawer is closed |
+| `roll-up`, `roll-down` | this count went up / down | a count in the Sessions list (each group's, and "N working") rolling to its new figure inside its own clipped line (`Roll.tsx`). The first value stands still |
+| `rewind` | hover on the Activity log | its clock winds back a little and returns; New's plus turns a quarter (a transition, not a keyframe) |
 | `stage-light` | the voice call is talking about this | the light a voice call puts on a card, zone, note or preview it points at: a hairline `--stage-edge` and a soft `--stage-glow` that swells as it lands, holds, and fades out over `--t-stage-light`, when the light goes out (also when the owner clicks it, and when the call ends; never a thick outline or a side stripe). No arrow or pointer mark: the view gliding there and the glow are the whole cue (voice/StageOverlay.tsx) |
 | The globe button | hover | the globe button is the bare pixel globe on the canvas (no fill, edge or shadow), 64px (`BUTTON_GLOBE`) in a round 72px hit area, its pixels re-cut at that size (about 2 CSS px each, so more pixels, not larger ones): hover brightens it, grows it a touch and strengthens its glow over `--t-base` (a soft grey glow at rest, the state's hue a little stronger otherwise); press gives as other small controls do. Its state is never an outline and never a tint of the planet, which stays white: a soft radial glow behind the globe (strongest at the centre, gone before the rim) in the state's colour: working the highlight, needs you amber, to look at purple, done green, interrupted calm red, idle none. The shoulder badge identifies working, approval, question, answered, terminal prompt, to look at, done, or interrupted. A change of state crossfades over `--t-slow` (registered `--orb-tone`, `--orb-glow` in agent.css); with reduced motion it changes at once. The Dock icon follows the same rule (electron/planetIcon.ts, dockAnimator.ts): a white planet on the dark tile, the state a radial glow on the tile brightest behind it, crossfading in 4 images over 280 ms while it may move. Needs you and interrupted add a "!" badge; replied and to look at carry no mark |
 | The idle globe | the canvas agent is here; turning faster, and its brightness breathing, while it works | every globe in the app is this one, scaled (agent/idleGlobe.ts, agent/IdleGlobe.tsx): the globe button's orb (in every state, needs-you included, white, its state a glow behind it: see the globe button), the canvas agent's empty chat, and a call's avatar. A planet of square pixels on whole device pixels, monochrome in `--orb-ink`, about 30 fps on one 2D canvas, about one pixel per 2 CSS px (at most 36 across the ball). It reads as a ball (agent/sphere3d.ts): seen in perspective, lit from the upper left with a soft terminator, its squares dimmer and a device pixel smaller at a time toward the rim, a faint atmosphere on the lit rim (left out below 20 pixels across), turning steadily about a leaning axis. Round it run rings like Saturn's in its equator, so the ball and the rings lean together: the whole planet is turned about 25° on the screen (`ROLL`, its axis to the upper left) and seen from about 24° above the rings' plane (`TILT`), so they show as an open ellipse rising from lower left to upper right. A few concentric bands of dots (a faint inner band, the bright broad one, the Cassini gap, the outer band; two bands with a wider gap below 34 pixels across), brighter toward the viewer and the light, dark where the ball's shadow falls on them; their near half crosses in front of the ball (the ball shows dimmed through it), their far half is hidden where the ball covers it, and their shadow lies across the face in a faint band beside them. They read as their own body: a dark gap of at least 0.4 radii (`RING_CLEARANCE`) between the ball's rim and their inner edge, finer dots than the ball's in their own, slightly cooler ink (`--orb-ring-ink`, mixed from `--orb-ink`, so a tint of the ball tints them too), and a crisp edge where the near half crosses the ball (a cell is the ring's or the ball's). Their particles orbit against the ball's turn and faster: the bright band `RING_SPEED` (2.5) times the ball's pace, at rest or at work, the inner bands a little faster and the outer slower (every band 2 to 3 times), clumps drifting round and bright specks riding the orbit, twinkling a little. The ringed canvas reaches past the globe's box (about 4 times its size, `RING_SPAN`) and takes no clicks, so a button's hit area and badges stay as they were; the globe button's globe (and the Log button above it, which it lines up with) stands 34px in from the workspace's edge, so the rings are never cut off. In a call the rings brighten gently with the owner's voice (the mic level, eased over 0.25 s); the planet itself follows the call: working while the agent thinks, acts or speaks, at rest while it listens. It is the one loop that runs at rest, so it stays slow, small and white, never takes a state colour (the glow behind the agent's orb and its badge do: agent.css), and stops when it is out of view, the window is hidden, the reader is stale, or a call's globe covers it. Reduced motion draws one still frame, rings included: no orbit or drift, the specks held where they are, and the rings do not follow the voice |
@@ -90,6 +95,31 @@ Reuse these keyframes before writing a new one.
 | A composer's status line | there is something to say: Working, Waiting for you, Listening | fades in over `--t-base`; the dot breathes with the call's while listening |
 | The letter globe | the call is listening, thinking or speaking (picked in Settings → Voice) | the voice call's avatar in its layer and, smaller, in the globe button (voice/letterGlobe.ts): pace and ripple follow the call's phase; reduced motion draws still frames on change, no particles |
 | Provider portraits | idle, working, or attending to the pointer | hovering the card turns the portrait toward the viewer and pauses typing at the computer until the pointer leaves |
+
+## Micrographics
+
+Small marks carry state the way an instrument's dot-matrix display does. The adopted principles
+(from a study of a data-sheet micrographics style; the study itself is in the session's artifacts,
+not the repo):
+
+- **The dot is the atom.** A state mark is a shape on a 5 × 5 plate of dots (`web/src/micro/MatrixGlyph.tsx`):
+  working a ring, needs you "!", done a tick, interrupted "×", idle one dot. Every dot of the grid is
+  drawn, the unlit ones faintly in a neutral, so the plate reads as one object whatever is lit and
+  the shape alone says the state, with colour and motion off. New marks of this kind (a fingerprint,
+  a week of activity) use the same grid and pitch rather than a new style of dot.
+- **One live colour.** The plate's lit dots take the state's colour at full strength (amber, green,
+  red); unlit dots and everything around stay neutral. Never two hues in one mark.
+- **Switch, don't fade.** A dot turns on or off in one step (`steps(1, end)`), and dots that light
+  together follow one another in drawing order. Continuous easing stays for things that travel
+  (panels, the view, counts rolling).
+- **Motion says once, loops only for "still going".** Hover marks play one short motion that says what
+  the control does and stop. The only loop is the working ring, and it is stepped: the page is
+  touched at each step, not every frame, and only while a session works and the mark is shown.
+- **Facts in small mono.** Figures and compact facts are Geist Mono with tabular numerals, so a
+  count can roll without the line moving.
+
+The style's signature pieces (its typefaces, logo marks, barcodes and layouts) are not copied; only
+these principles are.
 
 ## Rules that keep it working
 

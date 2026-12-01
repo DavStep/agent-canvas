@@ -241,6 +241,27 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .conn { animation: fade-in var(--t-slow) var(--ease-out); }
   .conn i { animation: breathe 1.4s ease-in-out infinite; }
 
+  /* ---------- micrographics (micro/, docs/motion.md "Micrographics") ----------
+     Small marks move like a dot-matrix display: dots switch, they do not fade or slide. */
+  /* A plate's lit dots switch on in drawing order when its state appears (a new group in the
+     Sessions list), one every --t-dot, then hold. */
+  .mx:not(.is-working) .on { animation: mx-on 1ms steps(1, end) backwards; animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)); }
+  /* Working: the ring sits half lit and one bright dot walks it clockwise with a one-step trail,
+     a step every --t-step. Stepped, so the page is touched only at each step (8 a second, on one
+     15 px plate), and only while something works; a closed Sessions drawer holds it (Quiet). */
+  .mx.is-working .on { opacity: .5; animation: mx-walk calc(var(--t-step) * 8) steps(1, end) infinite; animation-delay: calc((var(--k, 0) - 8) * var(--t-step)); }
+  /* A count rolls to its new figure: up when it grows, down when it shrinks. */
+  .roll-n[data-dir="up"] { animation: roll-up var(--t-slow) var(--ease-snap); }
+  .roll-n[data-dir="down"] { animation: roll-down var(--t-slow) var(--ease-snap); }
+  /* Icons answer a hover once, saying what they do: New turns its plus a quarter, More lights its
+     dots in order, the Activity log's clock winds back a little and returns. */
+  :is(.new-session, .rail-new) .i { transition: rotate var(--t-slow) var(--ease-spring); }
+  :is(.new-session, .rail-new):is(:hover, :focus-visible) .i { rotate: 90deg; }
+  .board-more:is(:hover, :focus-visible) circle { animation: mx-on 1ms steps(1, end) backwards; }
+  .board-more:is(:hover, :focus-visible) circle:nth-child(2) { animation-delay: calc(var(--t-dot) * 1.4); }
+  .board-more:is(:hover, :focus-visible) circle:nth-child(3) { animation-delay: calc(var(--t-dot) * 2.8); }
+  .log-button:is(:hover, :focus-visible) > svg { animation: rewind 420ms var(--ease-snap); }
+
   /* ---------- menus, toast ---------- */
   .menu { transform-origin: top left; animation: menu-in 170ms var(--ease-snap); }
   .zones-menu { transform-origin: top right; }
@@ -469,6 +490,13 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 @keyframes halo { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
 @keyframes ripple { from { opacity: 0.9; scale: 1; } to { opacity: 0; scale: 1.07 1.1; } }
 @keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+/* Micrographics: a dot switching on; a lit dot walking a ring with a one-step trail (steps, never a
+   fade); a figure rolling in; a clock winding back. */
+@keyframes mx-on { from { opacity: .16; } }
+@keyframes mx-walk { 0% { opacity: 1; } 12.5% { opacity: .7; } 25% { opacity: .5; } }
+@keyframes roll-up { from { translate: 0 100%; } }
+@keyframes roll-down { from { translate: 0 -100%; } }
+@keyframes rewind { 45% { rotate: -32deg; } }
 /* One-shot, on one element: the only place a shadow is animated. Loops never repaint. */
 @keyframes ask-ring { from { box-shadow: 0 0 0 0 color-mix(in oklch, var(--orb-warning) 50%, transparent); } to { box-shadow: 0 0 0 12px transparent; } }
 
@@ -530,6 +558,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 .app.is-stale .cr :is(.cr-gaze, .cr-question) { display: none; }
 .app.is-stale .card.is-needs::before { opacity: 0.4; }
 .app.is-stale .t-tool .dot.working { animation: none; }
+.app.is-stale .mx.is-working .on, .board-sessions[inert] .mx.is-working .on { animation: none; }
 .app.is-stale .git-ghosts > *, .app.is-stale .git-action.is-working { animation: none; }
 .app.is-stale .wk-dot.is-busy, .app.is-stale .wk-empty.is-loading .wk-ghost > span { animation: none; }
 

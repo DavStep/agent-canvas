@@ -27,6 +27,7 @@ import './components/boardShell.css';
 import './sidePanel.css';
 import './schedule/schedule.css';
 import './safety/safety.css';
+import './micro/micro.css';
 import './motion.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
