@@ -105,7 +105,7 @@ test('artifacts: the strip, the four views, and comments on text, a diff line an
 
     // Tasks: the session's list, drawn by the widget catalogue's timeline.
     await tab(page, 'Tasks').click();
-    await expect(panel.getByTestId('artifact-tasks').locator('.agui-timeline li')).toHaveCount(5);
+    await expect(panel.getByTestId('artifact-tasks').locator('.wk-steps > li')).toHaveCount(5);
     await expect(panel.getByTestId('artifact-tasks')).toContainText('5 of 5');
     await page.screenshot({ path: `${SHOTS}/artifacts-tasks.png` });
 
