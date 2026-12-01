@@ -268,6 +268,14 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
     animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)), calc(60ms + 9 * var(--t-dot) + 300ms); }
   .mx.is-interrupted .on { animation: mx-on 1ms steps(1, end) backwards, mx-wink var(--t-step) steps(1, end);
     animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)), calc(60ms + 5 * var(--t-dot) + 300ms); }
+  /* The primitives (DotHeatmap, DotBarcode, OrbitDiagram) draw themselves once as they arrive, by
+     switching dots on (mx-on), then hold; nothing here loops. A heatmap's dots in reading order,
+     --t-dot-sweep apart (the index is capped at 40 in DotHeatmap.tsx, so the sweep ends within
+     about 320 ms); a barcode's marks left to right by their x in units; an orbit's bodies, each
+     with its leader and label, in order. The halftone, the hatch and the type stand still. */
+  .dheat-dot { animation: mx-on 1ms steps(1, end) backwards; animation-delay: calc(var(--i, 0) * var(--t-dot-sweep)); }
+  .dbar rect { animation: mx-on 1ms steps(1, end) backwards; animation-delay: calc(var(--x, 0) * var(--t-dot-sweep)); }
+  .morbit-body { animation: mx-on 1ms steps(1, end) backwards; animation-delay: calc(60ms + var(--i, 0) * var(--t-dot) * 2); }
   /* A count rolls to its new figure: up when it grows, down when it shrinks. */
   .roll-n[data-dir="up"] { animation: roll-up var(--t-slow) var(--ease-snap); }
   .roll-n[data-dir="down"] { animation: roll-down var(--t-slow) var(--ease-snap); }
@@ -587,6 +595,8 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 .app.is-stale .git-ghosts > *, .app.is-stale .git-action.is-working { animation: none; }
 .app.is-stale .wk-dot.is-busy, .app.is-stale .wk-empty.is-loading .wk-ghost > span { animation: none; }
 .app.is-stale .plan-glyph .core, .zone[data-offscreen] .plan-glyph .core { animation: none; }
+/* The micrographics primitives (micro/: heatmap, barcode, orbit, halftone, hatch, glyphs) only
+   play a one-shot arrival and never look live: nothing of theirs to hold here. */
 
 /* The floating preview travels at exactly the board camera's position and scale. */
 .pv-canvas { transform: var(--preview-transform); }

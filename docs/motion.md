@@ -48,6 +48,8 @@ reader is unreachable (`.app.is-stale`).
 | `--stagger-row` 16 ms | | delay per row in a list (the explorer's tree, the Git changes, the activity log), capped at 10 rows, so the last row starts within 160 ms |
 | `--t-dot` 45 ms, `--t-step` 120 ms | | micrographics: the gap between a dot-matrix plate's dots switching on, and one step of the working ring's lit dot (8 steps a turn) |
 | `--t-call` 2.4 s | | the needs-you plate: one dim step every `--t-call` |
+| `--t-dot-sweep` 8 ms | | micrographics primitives: the gap between a heatmap's dots (in reading order, capped at 40) or a barcode's marks (per unit, left to right) switching on |
+| `--type-label`, `--label-track`, `--type-kv`, `--type-title-xl` / `-l` / `-m`, `--title-track`, `--dot-now` | | micrographics type and the one accent dot (not motion, listed here with the primitives that use them): mono uppercase labels (10.5/14, tracked .08em), key–value rows (11/16), tight sans titles (28/32, 20/24, 15/20, tracked −.03em), and the colour of the cell or centre that is now (`--highlight`) |
 | `--t-wait` 160 ms | | how long a read may take before the page says it is loading; see "Lists and loading" |
 | `--t-stage-light` 4 s, `--t-call-breathe` 2.8 s | | how long a voice call's light stays on what it points at before it fades out (`STAGE_LIGHT_MS`), and its status dot breathing while it listens |
 | `--t-globe-turn` 20 s, `--t-globe-working` 8 s | | one turn of the agent's idle globe at rest, and while the agent works (read by `agent/idleGlobe.ts`) |
@@ -133,7 +135,40 @@ not the repo):
   count can roll without the line moving.
 
 The style's signature pieces (its typefaces, logo marks, barcodes and layouts) are not copied; only
-these principles are.
+these principles are. The primitives below are drawn from them (the barcode's marks come from our
+own hash of an id, not from any published code).
+
+### Primitives
+
+Shared pieces in `web/src/micro/`, not yet used by a live surface. Each is neutral ink
+(`currentColor` or `--muted`); the only colour is `--dot-now` or a tone a caller passes for a state
+or an identity. Their motion is one switch-on as they arrive (`mx-on`, `steps`), in
+`motion.css`'s micrographics block; none loops, so none needs a line in Quiet, and with reduced
+motion each is drawn at once.
+
+- **Type** (`micro.css`): `.mlabel` (mono uppercase micro-label, muted), `.kv` and `KV.tsx`
+  (`<KV rows={[[label, value]]} />`, a `<dl>` with a fixed 96 px label column, `--kv-label`),
+  `.mtitle-xl`, `.mtitle-l`, `.mtitle-m` (big tight sans titles) and `.mindex` ("P / 01"). Static.
+- **`DotHeatmap`**: how much happened when, as dots on an 8 px pitch: a pin-prick for nothing, then
+  four steps of opacity (`heatLevels`: `ceil(v / max * 4)`); the cell that is now in `--dot-now`;
+  an optional "LESS ● ● ● ● MORE" legend. Row labels sit on the dot pitch, so give sparse ones
+  ("MON", "", "WED"). Motion: its dots switch on in reading order, `--t-dot-sweep` apart (at most
+  40 steps).
+- **`DotBarcode`**: who this is, as a dot-and-dash strip drawn from an id (`barcodeMarks`: FNV-1a
+  seeding xorshift32; the mockups use the same algorithm). Decoration unless given a `label`.
+  Motion: its marks switch on left to right, `--t-dot-sweep` per unit.
+- **`HalftoneImage`**: a picture as dots that grow with darkness (`halftoneRadii`:
+  `maxR * sqrt(1 - lum)`), read once through a small offscreen canvas and drawn once as one SVG.
+  No motion.
+- **`HatchRule`**: a pause between sections, a 6 px band of fine −60° lines across the width
+  (`.hatch`). Horizontal only. No motion.
+- **`OrbitDiagram`**: what circles what, as dotted rings (the outer brighter), bodies on them with
+  leader lines out to their labels, and a soft centre dot (its tone, else `--dot-now`). Motion:
+  its bodies (each with its leader and label) switch on in order, `2 × --t-dot` apart.
+- **`DotGlyph`**: small things named by a 5 × 5 pictogram on the provider's plate (`Plate` from
+  `MatrixGlyph.tsx`): `branch`, `clock`, `model`, `folder`, `terminal`, `eye`, `check`, `plan`,
+  `key`, `chip`, `globe`, `link` (`DOT_GLYPHS`), in the ink of the text beside them. Motion: as a
+  provider's plate, its dots switch on in drawing order (`mx-on`), then hold.
 
 ## Rules that keep it working
 

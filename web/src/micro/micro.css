@@ -24,7 +24,76 @@
 .roll { display: inline-grid; overflow: clip; vertical-align: bottom; }
 .roll-n { grid-area: 1 / 1; }
 
+/* ---------- micrographics type (theme.css --type-*) ----------
+   A data sheet's voice: mono uppercase micro-labels, key–value rows, big tight sans titles. */
+.mlabel { font: var(--type-label); letter-spacing: var(--label-track); text-transform: uppercase; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* An index beside a title: "P / 01". */
+.mindex { font: var(--type-label); letter-spacing: var(--label-track); text-transform: uppercase; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mtitle-xl, .mtitle-l, .mtitle-m { color: var(--foreground); letter-spacing: var(--title-track); text-wrap: balance; }
+.mtitle-xl { font: var(--type-title-xl); }
+.mtitle-l { font: var(--type-title-l); }
+.mtitle-m { font: var(--type-title-m); }
+/* Key–value rows (KV.tsx): a fixed label column (--kv-label, 96 px unless a parent sets it), the
+   label muted, the value in the foreground, both mono uppercase. */
+.kv { display: grid; grid-template-columns: var(--kv-label, 96px) minmax(0, 1fr); column-gap: 12px; row-gap: 2px;
+  font: var(--type-kv); font-variant-numeric: tabular-nums; text-transform: uppercase; }
+.kv dt { color: var(--muted); letter-spacing: var(--label-track); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kv dd { color: var(--foreground); min-width: 0; overflow-wrap: anywhere; }
+
+/* ---------- micrographics primitives (docs/motion.md "Micrographics", Primitives) ----------
+   Neutral ink throughout; colour only for the cell or centre that is now (--dot-now) and a tone a
+   caller passes in for a state or an identity. */
+
+/* A dot heatmap (DotHeatmap.tsx): dots on a fixed pitch (--pitch), labels beside and above. */
+.dheat { display: inline-grid; grid-template-columns: auto auto; grid-template-areas: ". cols" "rows plot" ". legend"; color: var(--foreground); }
+.dheat-plot { grid-area: plot; display: block; overflow: visible; }
+.dheat-rows { grid-area: rows; display: grid; grid-auto-rows: var(--pitch); padding-inline-end: 8px; text-align: end; }
+.dheat-cols { grid-area: cols; display: grid; grid-auto-flow: column; grid-auto-columns: var(--pitch); padding-block-end: 4px; }
+.dheat-rows > span, .dheat-cols > span { line-height: var(--pitch); white-space: nowrap; overflow: visible; }
+.dheat-cols > span { line-height: 14px; }
+.dheat-legend { grid-area: legend; display: flex; align-items: center; gap: 6px; padding-block-start: 8px; }
+.dheat-legend svg { display: block; }
+.dheat circle { fill: currentColor; }
+.dheat .l0 { opacity: .25; }
+.dheat .l1 { opacity: .3; }
+.dheat .l2 { opacity: .55; }
+.dheat .l3 { opacity: .8; }
+.dheat .l4 { opacity: 1; }
+.dheat .is-now { fill: var(--dot-now); opacity: 1; }
+
+/* A dot-and-dash identity strip (DotBarcode.tsx), in the ink of its text. */
+.dbar { display: block; flex: none; overflow: visible; }
+.dbar rect { fill: currentColor; }
+
+/* A halftone picture (HalftoneImage.tsx), in the ink of its text. */
+.htone { display: block; flex: none; }
+.htone circle { fill: currentColor; }
+
+/* A hatched divider (HatchRule.tsx): fine diagonal lines across the width, 6 px tall. Horizontal
+   only, never a side stripe. */
+.hatch { --hatch-ink: color-mix(in oklch, var(--muted) 45%, transparent);
+  display: block; height: 6px; margin: 0; border: 0;
+  background: repeating-linear-gradient(-60deg, var(--hatch-ink) 0 1.2px, transparent 1.2px 4px); }
+
+/* An orbit diagram (OrbitDiagram.tsx): dotted rings (round caps on a zero dash), the outer one
+   brighter; bodies in the neutral ink or their tone; leaders and labels muted; a soft centre. */
+.morbit { display: block; flex: none; overflow: visible; color: var(--foreground); }
+.morbit-ring { fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; opacity: .4; }
+.morbit-ring.is-outer { opacity: .85; }
+.morbit-leader { fill: none; stroke: var(--muted); stroke-width: 1; opacity: .55; }
+.morbit-dot { fill: var(--tone, currentColor); }
+.morbit-label { fill: currentColor; }
+.morbit-core, .morbit-halo { fill: var(--tone, var(--dot-now)); }
+.morbit-halo { opacity: .2; }
+
+/* A pictogram on the provider's plate (DotGlyph.tsx): the ink of the text it sits in. */
+.mx.dg { color: inherit; }
+
 @media (forced-colors: active) {
   .mx circle { fill: GrayText; }
   .mx .on { fill: CanvasText; }
+  .dheat circle, .dbar rect, .htone circle, .morbit-dot, .morbit-label { fill: CanvasText; }
+  .dheat .is-now, .morbit-core, .morbit-halo { fill: Highlight; }
+  .morbit-ring, .morbit-leader { stroke: CanvasText; }
+  .hatch { background: none; border-block-start: 1px solid GrayText; }
 }
