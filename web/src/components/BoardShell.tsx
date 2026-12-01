@@ -16,6 +16,8 @@ import { removeNote } from './Zone.tsx';
 import { activeLimitLabel, type ActiveLimit } from '../../../shared/interruption.ts';
 import type { AppUpdateState } from '../../../shared/appUpdate.ts';
 import { UpdateButton } from './UpdatePopover.tsx';
+import { MatrixGlyph } from '../micro/MatrixGlyph.tsx';
+import { Roll } from '../micro/Roll.tsx';
 
 export interface BoardShellProps {
   children: ReactNode;
@@ -334,7 +336,7 @@ export function BoardShell(props: BoardShellProps) {
                 <div className="counts">
                   <span>{total} {total === 1 ? 'session' : 'sessions'}</span>
                   <span className="sep">·</span>
-                  <button className="working-count" type="button" popoverTarget="running-sessions" disabled={!working} aria-label={`Show ${working} running sessions`}>{working} working</button>
+                  <button className="working-count" type="button" popoverTarget="running-sessions" disabled={!working} aria-label={`Show ${working} running sessions`}>{working > 0 && <MatrixGlyph state="working" />}<Roll value={working} /> working</button>
                   <aside id="running-sessions" popover="auto" className="running-sessions" aria-label="Running sessions">
                     <h2>Running sessions</h2>
                     {props.groups.flatMap(g => g.cards).filter(s => s.state === 'working').map(s =>
