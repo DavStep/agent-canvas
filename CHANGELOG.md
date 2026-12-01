@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.6] - 2026-12-01
+
+### Added
+
+- Orchestrators can post a plan on their board card and in chat. Linked steps follow their worker chats and show the reported result.
+- Build, verify, merge, push, release and install chats can appear as compact chips. Linked chips follow dependency order, show how many chats they are waiting on and open on click. Approval requests expand to full cards, and the card menu lets you choose the presentation.
+
+### Changed
+
+- Session states use matching 3-by-3 dot plates, with a distinct animation for each state. Counts roll when they change, and action icons animate briefly.
+- The backend picker shows the same orange Clawd and purple Sebastian characters as the session cards, both in the list and on the selected button.
+
+### Fixed
+
+- The agent browser now reports the blocked destination when it stops a redirect before the original page finishes opening.
+
 ## [0.1.5] - 2026-12-01
 
 ### Changed
