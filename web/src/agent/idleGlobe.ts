@@ -12,7 +12,6 @@
 // still frame. Its ink is `--orb-ink` and its pace `--t-globe-turn` / `--t-globe-working`
 // (theme.css); at work it turns faster and its brightness breathes. See docs/motion.md.
 
-import { strayGlyph } from './globeGlyphs.ts';
 import { atmosphere, AIR, bandAt, bodyPoint, dotShape, project, RING_BANDS, RING_REACH, ringAt, ringShadow, shade, SMALL_RING_BANDS, TILT as SPHERE_TILT, type RingBand, type RingSight, type Vec3 } from './sphere3d.ts';
 
 const TAU = Math.PI * 2;
@@ -342,7 +341,10 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
       particles orbit against it, faster (orbitAngle). Held still with reduced motion. */
   let ringTurn = 0;
   const ringContext = rings?.getContext('2d');
-  const promptBlink = !!rings && !!canvas.closest('[data-provider="codex"]');
+  type Blink = { start: number; key: number; x: number; y: number; side: number };
+  const blinks: Blink[] = [];
+  let accent = '', blinkTime = 0, lastBeat = -1;
+  let blinkStep = .72, blinkDuration = 1.8;
   let surface: { disc: Path2D; light: CanvasGradient } | null = null;
 
   const pose = { angle, gain: 1, ringTurn };
@@ -350,6 +352,9 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
 
   const readStyle = () => {
     const css = getComputedStyle(canvas);
+    accent = rings ? css.getPropertyValue('--backend-accent').trim() : '';
+    blinkStep = cssSeconds(css.getPropertyValue('--t-globe-blink-step'), .72);
+    blinkDuration = cssSeconds(css.getPropertyValue('--t-globe-blink'), 1.8);
     ink = css.color || ink;
     ringInk = css.textDecorationColor || ink;
     idleRate = turnRate(cssSeconds(css.getPropertyValue('--t-globe-turn'), 20));
@@ -378,6 +383,8 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
         }
       }
       ringMap = null;
+      blinks.length = 0;
+      lastBeat = -1;
     }
   };
 
@@ -418,12 +425,28 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     // One path per grey step: a handful of fills a frame, not one per pixel.
     const paths: Path2D[] = [];
     const ringPaths: Path2D[] = [];
+    const beat = Math.floor(blinkTime / blinkStep);
+    const pick = !!accent && !still?.matches && beat !== lastBeat;
+    const slot = beat % 3;
+    let best = -1;
+    let nextBlink: Blink | undefined;
     const put = (row: number, col: number, level: number, size: number, isRing: boolean) => {
       // Whole device pixels: a square shrinks a pixel at a time toward the rim.
       const side = Math.max(1, Math.round(dot * size));
       const inset = Math.floor((pitch - side) / 2);
       const into = isRing ? ringPaths : paths;
-      (into[level] ??= new Path2D()).rect(offset + col * pitch + inset, offset + row * pitch + inset, side, side);
+      const x = offset + col * pitch + inset, y = offset + row * pitch + inset;
+      (into[level] ??= new Path2D()).rect(x, y, side, side);
+      // Once per beat, choose an existing lit square away from the rings. Keep
+      // its exact raster footprint so the gaps between LEDs never change colour.
+      if (pick && !isRing && level >= 2 && Math.hypot(x + side / 2 - device / 2, y + side / 2 - device / 2) < half * RADIUS - pitch) {
+        const key = row * cells + col;
+        const score = lattice(col, row, beat + 1);
+        if (score > best && !ringMap?.map.has(key) && !blinks.some(b => b.key === key)) {
+          best = score;
+          nextBlink = { key, x, y, side, start: beat * blinkStep };
+        }
+      }
     };
     const ringOf = (key: number, row: number, col: number) => {
       const cell = ringMap?.map.get(key);
@@ -459,12 +482,19 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
       }
     }
     paths.forEach((path, level) => { ctx!.globalAlpha = level / LEVELS; ctx!.fill(path); });
-    // A brief terminal glyph in the same ink and on the same visible-frame
-    // clock as the dots. No second renderer, animation loop or layout read.
-    if (promptBlink && !still?.matches && Math.cos(pose.ringTurn * 2) < -.995) {
-      ctx.globalAlpha = .88;
-      ctx.font = `bold ${Math.round(half * .46)}px monospace`;
-      ctx.fillText('>' + strayGlyph(Math.floor(pose.ringTurn / Math.PI)), device / 2 - half * .26, device / 2 + half * .16);
+    if (pick) {
+      lastBeat = beat;
+      if (nextBlink) blinks[slot] = nextBlink;
+    }
+    if (accent && !still?.matches) {
+      ctx.fillStyle = accent;
+      for (const blink of blinks) {
+        if (!blink) continue;
+        const phase = (blinkTime - blink.start) / blinkDuration;
+        if (phase >= 1) continue;
+        ctx.globalAlpha = Math.sin(Math.PI * phase) ** 2;
+        ctx.fillRect(blink.x, blink.y, blink.side, blink.side);
+      }
     }
     ringContext?.clearRect(0, 0, device, device);
     const ringTarget = ringContext ?? ctx;
@@ -486,6 +516,7 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     const spin = dt * (idleRate + (workRate - idleRate) * energy);
     angle = (angle + spin) % TAU;
     ringTurn += spin;
+    if (accent) blinkTime += dt;
     breath = (breath + dt / BREATH_SECONDS) % 1;
     shown += (level - shown) * Math.min(1, dt / 0.25);
     draw();

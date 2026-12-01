@@ -1,4 +1,4 @@
-// The letter globe and the corner’s brief Codex blink use the same seeded glyphs.
+// Seeded glyphs for the voice call’s letter globe.
 export const STRAYS = [...'#%&*+=/<>?@$~^|:;0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 
 export function glyphNoise(n: number, seed: number): number {

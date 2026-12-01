@@ -339,8 +339,10 @@ and its picture follows the size it has on the screen, which is its box times th
 
 ## Canvas backend moons
 
-The corner planet shows the selected backend. Claude uses orange LEDs and Codex uses violet.
-A short terminal-glyph blink on the Codex face uses its existing visible-frame clock. Other shown
+The corner planet, rings and moons keep their neutral shading. On the selected planet, one lit
+face square starts a soft colour pulse every 720 ms, fading to the backend accent and back over
+1.8 seconds. At most three squares pulse at once: violet for Codex, orange for Claude. The
+existing visible-frame clock drives them. Reduce Motion keeps every square neutral. Other shown
 backends orbit only while their chat is working. Requests remain available in the backend picker's
 Recent requests list. Every face and orbit shares the existing visibility and reduced-motion rules.
 

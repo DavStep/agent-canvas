@@ -11,3 +11,5 @@ pinned: false
 The corner planet is the last selected visible, configured canvas backend. Each of the four native connections owns one persistent provider thread. On migration adopt the most recently active thread for that connection and keep earlier transcripts accessible as history. Dot appears in portrait artwork and has no backend transport. Its reserved slot stays hidden.
 
 Other enabled working backend chats orbit the selected chat. Keep individual requests in Recent requests, with their original message anchors. Reuse the shared orbit clock and freeze targets for pointing and keyboard focus. Reduce Motion parks the moons and skips the swap. The corner face owns the solid surface behind its LEDs so the whole planet fades together while its rings and status badge remain visible.
+
+Keep the planet, rings and moons white and grey. The owner wants backend colour to blink on individual face squares and fade away, with at most three visible at once. The picker retains its coloured dots.

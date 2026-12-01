@@ -308,3 +308,42 @@ it.skipIf(!testBrowserReady())('swaps a working backend into its existing chat, 
     expect(await page.locator('.backend-transfer').count()).toBe(0);
     await expect.poll(() => picker.textContent()).toContain('Claude subscription');
   }, true), 20_000);
+
+it.skipIf(!testBrowserReady())('keeps the globe neutral except for up to three individual backend LEDs', () =>
+  withDock(async page => {
+    const orb = page.getByTestId('agent-orb');
+    for (const provider of ['claude', 'codex']) {
+      if (provider === 'codex') {
+        await page.getByRole('button', { name: 'Codex API, Working' }).press('Enter');
+      }
+      await expect.poll(() => orb.getAttribute('data-provider')).toBe(provider);
+      const face = orb.locator('.agent-idle-globe');
+      const sample = () => face.evaluate((el, name) => {
+        const canvas = el as HTMLCanvasElement;
+        const ctx = canvas.getContext('2d')!;
+        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        const tinted: number[] = [];
+        // At this viewport's 1x raster an LED is a single device pixel.
+        for (let i = 0; i < pixels.length; i += 4) {
+          const r = pixels[i]!, g = pixels[i + 1]!, b = pixels[i + 2]!;
+          if (pixels[i + 3] === 255 && (name === 'codex' ? b - g > 8 : r - b > 8)) tinted.push(i / 4);
+        }
+        return tinted;
+      }, provider);
+      const seen = new Set<number>(), restored = new Set<number>();
+      for (let frame = 0; frame < 34; frame++) {
+        const tinted = await sample();
+        expect(tinted.length).toBeLessThanOrEqual(3);
+        for (const id of seen) if (!tinted.includes(id)) restored.add(id);
+        for (const id of tinted) seen.add(id);
+        await page.waitForTimeout(120);
+      }
+      expect(seen.size).toBeGreaterThan(3);
+      expect(restored.size).toBeGreaterThan(0);
+      expect(await orb.locator('.agent-rings').evaluate(el => getComputedStyle(el).color))
+        .toBe(await page.locator('.board-globe').first().evaluate(el => getComputedStyle(el).color));
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await expect.poll(sample).toEqual([]);
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+    }
+  }, true), 30_000);
