@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.3] - 2026-12-01
+
+### Changed
+
+- The Paper note appearance is now black card stock with chalk-white ink, so paper notes and open threads sit darkly on the board. A faint rim keeps them apart from the canvas, and coloured notes keep their tint.
+
 ## [0.0.2] - 2026-12-01
 
 ### Changed
