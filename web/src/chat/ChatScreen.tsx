@@ -41,6 +41,8 @@ import { Thread } from './Thread.tsx';
 import { SessionLinksContext, useSessionLinks } from './sessionLinks.tsx';
 import { chatBlocks, useChat } from './useChat.ts';
 import { QueuedMessages } from './QueuedMessages.tsx';
+import { ChatPlan } from '../plans/PlanChecklist.tsx';
+import type { PlanView } from '../../../shared/plans.ts';
 import { ChatArtifacts } from '../artifacts/ArtifactStrip.tsx';
 import type { RunView } from '../../../shared/runs.ts';
 import { modelLabel } from '../../../shared/modelLabel.ts';
@@ -202,10 +204,12 @@ export interface ChatScreenProps {
   fill?: { text: string; append?: boolean } | null;
   /** Messages an agent queued for this chat while it was busy, next first (QueuedMessages). */
   queued?: RunView[];
+  /** The plan this chat posted (web/src/plans), live: above the composer. */
+  plan?: PlanView;
 }
 
 export function ChatScreen({
-  sessionId, agent, projectIds, preview, focusHeading, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued,
+  sessionId, agent, projectIds, preview, focusHeading, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued, plan,
 }: ChatScreenProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -444,6 +448,7 @@ export function ChatScreen({
               </div>
             )}
             {blocks.warning !== null && <div className="cs-banner is-warning" role="status"><span>{blocks.warning}</span></div>}
+            {plan && <ChatPlan plan={plan} onOpen={onOpen} />}
             {queued && queued.length > 0 && <QueuedMessages runs={queued} />}
             <Composer
               key={sessionId}

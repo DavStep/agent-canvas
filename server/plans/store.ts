@@ -1,0 +1,91 @@
+// ~/.agent-canvas/plans.json: each agent's current board plan (shared/plans.ts), one per chat that
+// posted it, so a relaunch shows the same checklist. Plans not touched for PLAN_KEEP_MS are
+// dropped when the file is read. Without a file (the demo) it lives in memory only.
+import {
+  MAX_PLAN_TITLE, MAX_STEP_TITLE, MAX_STEPS, SET_STATUSES,
+  type BoardPlan, type PlanStep,
+} from '../../shared/plans.ts';
+import { createDebouncedSave, loadJson, saveJsonAtomic, type DebouncedSave } from '../persist.ts';
+
+interface PlansFile { version: 1; plans: BoardPlan[] }
+
+export const PLAN_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
+const MAX_PLANS = 200;
+const SAVE_DEBOUNCE_MS = 300;
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+function isStep(v: unknown): v is PlanStep {
+  return isRecord(v) && typeof v.id === 'string' && v.id !== '' && typeof v.title === 'string' && v.title.length <= MAX_STEP_TITLE
+    && (v.chat === undefined || (typeof v.chat === 'string' && v.chat !== ''))
+    && (v.linkedAt === undefined || isTime(v.linkedAt))
+    && (v.set === undefined || (SET_STATUSES as readonly unknown[]).includes(v.set));
+}
+
+export function isPlan(v: unknown): v is BoardPlan {
+  return isRecord(v) && typeof v.owner === 'string' && v.owner !== '' && typeof v.title === 'string' && v.title.length <= MAX_PLAN_TITLE
+    && Array.isArray(v.steps) && v.steps.length <= MAX_STEPS && v.steps.every(isStep)
+    && isTime(v.createdAt) && isTime(v.updatedAt);
+}
+
+const isPlansFile = (v: unknown): v is PlansFile => isRecord(v) && v.version === 1 && Array.isArray(v.plans);
+
+export class PlanStore {
+  private readonly listeners = new Set<() => void>();
+  private readonly saver: DebouncedSave;
+
+  private constructor(private readonly file: string | null, private plans: BoardPlan[]) {
+    this.saver = createDebouncedSave(async () => {
+      if (this.file !== null) await saveJsonAtomic(this.file, { version: 1, plans: this.plans } satisfies PlansFile);
+    }, SAVE_DEBOUNCE_MS);
+  }
+
+  /** `file` null: in memory only (the demo), seeded with `seed`. */
+  static async load(file: string | null, now: number = Date.now(), seed: BoardPlan[] = []): Promise<PlanStore> {
+    const raw = file === null ? { version: 1 as const, plans: seed } : await loadJson<PlansFile>(file, { version: 1, plans: [] }, isPlansFile);
+    // A damaged plan is dropped, never the whole file.
+    return new PlanStore(file, raw.plans.filter((p) => isPlan(p) && now - p.updatedAt < PLAN_KEEP_MS));
+  }
+
+  onChange(cb: () => void): () => void {
+    this.listeners.add(cb);
+    return () => { this.listeners.delete(cb); };
+  }
+
+  all(): readonly BoardPlan[] { return this.plans; }
+  get(owner: string): BoardPlan | undefined { return this.plans.find((p) => p.owner === owner); }
+
+  /** Puts `plan` in place of its owner's, newest first. */
+  put(plan: BoardPlan): void {
+    if (!isPlan(plan)) throw new Error('That plan is not valid.');
+    this.plans = [plan, ...this.plans.filter((p) => p.owner !== plan.owner)].slice(0, MAX_PLANS);
+    this.changed();
+  }
+
+  remove(owner: string): boolean {
+    const before = this.plans.length;
+    this.plans = this.plans.filter((p) => p.owner !== owner);
+    if (this.plans.length === before) return false;
+    this.changed();
+    return true;
+  }
+
+  /** A queued chat (plan:<run>) started as `session`: steps linked to the one now name the other. */
+  resolve(resolvePlan: (id: string) => string): void {
+    let changed = false;
+    this.plans = this.plans.map((p) => {
+      if (!p.steps.some((s) => s.chat?.startsWith('plan:') && resolvePlan(s.chat) !== s.chat)) return p;
+      changed = true;
+      return { ...p, steps: p.steps.map((s) => (s.chat?.startsWith('plan:') ? { ...s, chat: resolvePlan(s.chat) } : s)) };
+    });
+    if (changed) this.changed();
+  }
+
+  flush(): Promise<void> { return this.saver.flush(); }
+
+  private changed(): void {
+    this.saver.schedule();
+    for (const cb of this.listeners) cb();
+  }
+}

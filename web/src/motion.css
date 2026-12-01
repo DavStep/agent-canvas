@@ -561,6 +561,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 .app.is-stale .mx.is-working .on, .board-sessions[inert] .mx.is-working .on { animation: none; }
 .app.is-stale .git-ghosts > *, .app.is-stale .git-action.is-working { animation: none; }
 .app.is-stale .wk-dot.is-busy, .app.is-stale .wk-empty.is-loading .wk-ghost > span { animation: none; }
+.app.is-stale .plan-glyph .core, .zone[data-offscreen] .plan-glyph .core { animation: none; }
 
 /* The floating preview travels at exactly the board camera's position and scale. */
 .pv-canvas { transform: var(--preview-transform); }
@@ -847,4 +848,16 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
     from { transform: none; }
     to { transform: translate(var(--swap-x), var(--swap-y)) scale(.34); opacity: var(--swap-end-opacity, 0); }
   }
+}
+
+/* ---------- board plans (plans/PlanChecklist.tsx, docs/plans.md) ----------
+   A step in progress: its glyph's core breathes (opacity only), for as long as the step's chat
+   works; quiet off screen and while the reader is stale. A step whose status changed after it was
+   drawn pops its new glyph once (remounted by its status, rule 4); never on arrival. Folding the
+   chat's plan turns its chevron. Reduced motion: still glyphs, the same shapes and words. */
+@media (prefers-reduced-motion: no-preference) {
+  .plan-step.is-active .plan-glyph .core, .cs-plan-head .plan-glyph[data-status="active"] .core { animation: breathe 1.6s ease-in-out infinite; }
+  .plan-glyph-box.is-changed { animation: pop var(--t-enter) var(--ease-spring); }
+  .cs-plan-chev { transition: rotate var(--t-base) var(--ease-snap); }
+  .cs-plan .plan-list { animation: reveal var(--t-slow) var(--ease-snap); }
 }

@@ -28,6 +28,7 @@ import './sidePanel.css';
 import './schedule/schedule.css';
 import './safety/safety.css';
 import './micro/micro.css';
+import './plans/plans.css';
 import './motion.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

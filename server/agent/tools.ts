@@ -32,6 +32,7 @@ import { runWorkflow, workflowArg, workflowTools } from '../workflows/tools.ts';
 import type { WorkflowsApi } from '../workflows/service.ts';
 import { outsideAgentCanvas } from '../../shared/projectRoot.ts';
 import { outcomeText } from '../../shared/outcome.ts';
+import { linkStep, planTools, stepArg, type PlansApi } from '../plans/tools.ts';
 
 /** Project work the canvas agent hands to an orchestrator, with any requested worker settings. */
 export interface TaskRequest {
@@ -80,6 +81,8 @@ export interface CanvasApi {
   knowledge?: KnowledgeHook;
   /** Reusable workflows (server/workflows, docs/workflows.md). */
   workflows?: WorkflowsApi;
+  /** Board plans (server/plans, docs/plans.md): the agent's checklist, its steps following chats. */
+  plans?: PlansApi;
   /** A voice call's stage (server/voice/stageTools.ts): the page points, shows and pins, and
       answers what it did; an error when no call is on. */
   voiceStage?(tool: string, args: Record<string, unknown>): Promise<ToolResult>;
@@ -214,6 +217,9 @@ function overview(snap: Snapshot, now: number, acpAgents: Awaited<ReturnType<Non
     ...runsOverview(snap),
   });
 }
+
+/** The canvas agent's own chat, which holds its plan. */
+const agentOwner = (api: CanvasApi): string | null => { try { return api.snapshot().agent?.id ?? null; } catch { return null; } };
 
 const zoneOf = (snap: Snapshot, id: string): ZoneLayout | undefined => snap.layout.zones.find((z) => z.id === id);
 const noZone = (id: string): ToolResult => fail(`No zone has the id ${id}. canvas_overview lists the zones.`);
@@ -394,6 +400,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
       afterMode: afterModeArg,
       handOff: handOffArg,
       workflow: workflowArg.optional().describe('Instead of handing the task to the orchestrator: run this reusable workflow for it (list_workflows names them). Its steps start as linked chats in the folder, each with the settings its template gives (provider, model, effort and mode are then ignored; safety "strict" makes every step Strict).'),
+      step: stepArg,
     },
     safe: false,
     handler: async (api, args) => {
@@ -453,6 +460,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
         return queued.isError ? queued : ok(queued.text + asked.note);
       }
       let id: string;
+      const handedAt = api.now();
       try {
         id = await api.startSession({ provider, cwd, model: args.model ?? null, mode: asked.mode, text: args.prompt,
           ...(asked.safety ? { safety: asked.safety } : {}),
@@ -464,7 +472,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
       // The folder's zone is on the canvas from now on, and knows its folder.
       api.applyLayout({ type: 'addFolderZone', path: cwd });
       const sent = attachments.length > 0 ? ` with ${attachments.length} attachment${attachments.length === 1 ? '' : 's'}` : '';
-      return ok(`Handed the task${sent} to the project orchestrator for ${cwd}. Its chat id is ${id}.${asked.note}`);
+      return ok(`Handed the task${sent} to the project orchestrator for ${cwd}. Its chat id is ${id}.${asked.note}${linkStep(api.plans, agentOwner(api), args.step, id, handedAt)}`);
     },
   }),
   define({
@@ -530,6 +538,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
     handler: async api => api.publishProcessReport ? ok(await api.publishProcessReport() ?? 'No reportable activity yet, or usage is still loading.') : fail('Process reports are unavailable.'),
   }),
   ...noteTools(define),
+  ...planTools(define, { plans: (api) => api.plans, owner: agentOwner, dispatch: 'start_task' }),
   ...canvasKnowledgeTools(define, zonePath),
   ...scheduleTools(define),
   ...workflowTools(define, async (api, args) => {

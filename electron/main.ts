@@ -64,6 +64,8 @@ import { parsePermissionsView, type PermissionsView } from '../shared/permission
 import { processTable } from '../server/engines/host.ts';
 import { busyElsewhere, isBlockingBanner } from '../shared/banners.ts';
 import { RunStore } from '../server/runs/store.ts';
+import { PlanStore } from '../server/plans/store.ts';
+import type { BoardPlan } from '../shared/plans.ts';
 import { ChatNotes } from '../server/chatNotes.ts';
 import type { ChatControlDeps } from '../server/agent/chatControl.ts';
 import { ThreadStore } from '../server/threads/store.ts';
@@ -74,6 +76,7 @@ import { realSdk } from '../server/engines/claude/sdk.ts';
 import { RunScheduler, NotYet } from '../server/runs/scheduler.ts';
 import { LimitResets, resetNotice } from '../server/limitResets.ts';
 import type { RunsApi } from '../server/runs/api.ts';
+import type { PlansApi } from '../server/plans/tools.ts';
 import { planId } from '../shared/runs.ts';
 import { checkUpstreams } from '../server/agent/linkTools.ts';
 import { ProcessReports } from '../server/agent/processReports.ts';
@@ -211,6 +214,8 @@ let schedules: ReturnType<typeof wireSchedules> | null = null;
 let readSnapshot: (() => Snapshot) | null = null;
 /** Open threads (server/threads): the questions left in chats the owner moved on from, and the scan that finds them. */
 let threads: ThreadStore | null = null;
+/** Each agent's board plan (server/plans, docs/plans.md). */
+let plans: PlanStore | null = null;
 let threadScanner: ThreadScanner | null = null;
 let quitting = false;
 /** Demo mode's "Open at login": kept in memory, so the real login item is never touched. */
@@ -783,6 +788,14 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     messages: id => store.messagesFor(id),
   };
   canvasApi.runs = runs;
+  /** Plans with a queued chat's plan:<run> read as the chat it started, once it has. */
+  const boardPlans = (): BoardPlan[] => (plans?.all() ?? []).map(p => p.steps.some(st => st.chat?.startsWith('plan:'))
+    ? { ...p, steps: p.steps.map(st => (st.chat?.startsWith('plan:') ? { ...st, chat: store.resolvePlan(st.chat) } : st)) } : p);
+  const plansApi: PlansApi | undefined = plans ? {
+    get: owner => plans!.get(owner), put: plan => plans!.put(plan), remove: owner => plans!.remove(owner), now: () => Date.now(),
+    context: () => ({ sessions: source.snapshot().sessions, runs: runs.views(), plans: boardPlans() }),
+  } : undefined;
+  canvasApi.plans = plansApi;
   /** What the agents' stop and messages to busy chats reach of the engines (server/agent/chatControl.ts). */
   const runsTurn = (id: string) => {
     const { engine, engineId } = chats.route(id);
@@ -851,6 +864,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     attachments: paths => attachmentStore.keep(paths),
     knowledge: knowledge?.hook,
     workflows: workflowsMain?.service,
+    plans: plansApi,
     orchestratorId: folder => sessions.project(folder)?.id ?? null,
     // A turn that handed work on finishes without "Done": the workers' own cards report back.
     delegated: folder => {
@@ -980,7 +994,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     }
     const selected = globeChats[settings.get().agentConnection];
     const agent = selected ? source.agentView?.(selected.id) ?? (s.agent?.id === selected.id ? s.agent : null) : null;
-    return { ...s, agent, globeChats, agentRequests, sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [] };
+    return { ...s, agent, globeChats, agentRequests, sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [], plans: boardPlans() };
   };
   readSnapshot = snapshot;
   // The project explorer reads only the folders the canvas shows. The demo's folders are
@@ -1532,6 +1546,7 @@ async function start(): Promise<void> {
   });
 
   const store = await RunStore.load(demo === null ? path.join(dataHome, 'runs.json') : null);
+  plans = await PlanStore.load(demo === null ? path.join(dataHome, 'plans.json') : null);
   // Demo mode keeps its open threads in memory, seeded with two of its own.
   threads = await ThreadStore.load(demo === null ? path.join(dataHome, 'openThreads.json') : null, demo === null ? [] : demoThreads(Date.now()));
   const chatNotes = await ChatNotes.load(demo === null ? path.join(dataHome, 'chatNotes.json') : null);
@@ -1590,6 +1605,7 @@ async function start(): Promise<void> {
   scheduler?.onChange(push);
   scheduler?.onChange(() => workflowsMain?.runner.poke());
   threads.onChange(push);
+  plans.onChange(push);
   source.onChange(() => {
     // The directory identifies reopened agent chats. Only keep startup ids while an
     // engine still owns them (including turns running after their panel closed).
@@ -1730,7 +1746,7 @@ const quitFlow = new QuitFlow({
     await workflowsMain?.stop();
     await schedules?.clock.stop();
     await reports?.stop();
-    await Promise.allSettled([projectRuns?.close(), running?.stop(), threadScanner?.stop() ?? threads?.flush(), browser.stop(), ...Object.values(engines ?? {}).map((e) => e.stop())]);
+    await Promise.allSettled([projectRuns?.close(), running?.stop(), threadScanner?.stop() ?? threads?.flush(), plans?.flush(), browser.stop(), ...Object.values(engines ?? {}).map((e) => e.stop())]);
   },
   // A second app.quit() never finishes when the quit began with a signal, so the exit is direct.
   exit: () => {

@@ -1,0 +1,100 @@
+// A board plan as the owner reads it (shared/plans.ts, docs/plans.md): one line a step, a status
+// glyph and the step's title, the way Claude's task list reads. On an orchestrator's card it is
+// compact (a few steps, the rest counted); in the chat it sits above the composer with each step's
+// status in words. A step a chat carries opens that chat. State is a glyph and a word, never a
+// stripe or a colour alone.
+import { useRef, useState, type MouseEvent } from 'react';
+import { STATUS_WORD, type PlanView, type StepStatus, type StepView } from '../../../shared/plans.ts';
+
+const CHECK = 'M4.8 8.3l2.1 2.1 4.3-4.6';
+
+/** The step's status as a 14px glyph: done a filled check, in progress a ring with a live core,
+    to do a dotted ring, needs you an amber "!", failed a red cross, blocked a ring with a bar. */
+export function StepGlyph({ status }: { status: StepStatus }) {
+  return (
+    <svg className="plan-glyph" data-status={status} width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+      {status === 'done' && <><circle cx="8" cy="8" r="7" className="fill" /><path d={CHECK} className="mark" /></>}
+      {status === 'active' && <><circle cx="8" cy="8" r="6.25" className="ring" /><circle cx="8" cy="8" r="2.6" className="core" /></>}
+      {status === 'pending' && <circle cx="8" cy="8" r="6.25" className="ring is-dotted" />}
+      {status === 'needs_you' && <><circle cx="8" cy="8" r="7" className="fill" /><path d="M8 4.6v4.2M8 11.2v.2" className="mark" /></>}
+      {status === 'failed' && <><circle cx="8" cy="8" r="7" className="fill" /><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" className="mark" /></>}
+      {status === 'blocked' && <><circle cx="8" cy="8" r="6.25" className="ring" /><path d="M5 8h6" className="bar" /></>}
+      {status === 'skipped' && <><circle cx="8" cy="8" r="6.25" className="ring is-dotted" /><path d="M5.5 8h5" className="bar" /></>}
+    </svg>
+  );
+}
+
+function Step({ step, compact, onOpen }: { step: StepView; compact: boolean; onOpen?(id: string, trigger: HTMLButtonElement, keyboard: boolean): void }) {
+  // The glyph pops once when the status changes after the step was first drawn (motion.css), never on arrival.
+  const first = useRef(step.status);
+  const changed = step.status !== first.current;
+  const tip = [step.word, step.detail].filter(Boolean).join(' · ');
+  const inner = <>
+    <span className={`plan-glyph-box${changed ? ' is-changed' : ''}`} key={step.status}><StepGlyph status={step.status} /></span>
+    <span className="plan-step-title">{step.title}</span>
+    <span className={compact ? 'plan-sr' : 'plan-step-word'}>{compact ? `: ${step.word}` : step.word}</span>
+  </>;
+  return (
+    <li className={`plan-step is-${step.status}`} title={`${step.title}\n${tip}`}>
+      {step.chat && onOpen ? (
+        <button type="button" className="plan-step-row" aria-label={`${step.title}: ${tip}. Open its chat`}
+          onClick={(e: MouseEvent<HTMLButtonElement>) => { e.stopPropagation(); onOpen(step.chat!, e.currentTarget, e.detail === 0); }}>
+          {inner}
+        </button>
+      ) : <div className="plan-step-row">{inner}</div>}
+    </li>
+  );
+}
+
+export interface PlanChecklistProps {
+  plan: PlanView;
+  /** On a card: at most this many steps, those still open first after the last done one. */
+  max?: number;
+  /** 'card': glyph and title; 'chat': the status in words too. */
+  variant: 'card' | 'chat';
+  onOpen?(id: string, trigger: HTMLButtonElement, keyboard: boolean): void;
+}
+
+/** Which steps a compact list shows: the window around where the work is, so the step in progress
+    and what comes next stay in view as earlier steps finish. */
+export function visibleSteps(steps: readonly StepView[], max: number): { shown: StepView[]; before: number; after: number } {
+  if (steps.length <= max) return { shown: [...steps], before: 0, after: 0 };
+  const settled = (s: StepView) => s.status === 'done' || s.status === 'skipped';
+  const firstOpen = steps.findIndex((s) => !settled(s));
+  const start = firstOpen < 0 ? steps.length - max : Math.max(0, Math.min(firstOpen - 1, steps.length - max));
+  return { shown: steps.slice(start, start + max), before: start, after: steps.length - start - max };
+}
+
+export function PlanChecklist({ plan, max, variant, onOpen }: PlanChecklistProps) {
+  const compact = variant === 'card';
+  const { shown, before, after } = max ? visibleSteps(plan.steps, max) : { shown: plan.steps, before: 0, after: 0 };
+  return (
+    <div className={`plan-list is-${variant}`}>
+      {before > 0 && <p className="plan-more">{before} done above</p>}
+      <ol aria-label={`${plan.title}: ${plan.done} of ${plan.total} done`}>
+        {shown.map((s) => <Step key={s.id} step={s} compact={compact} onOpen={onOpen} />)}
+      </ol>
+      {after > 0 && <p className="plan-more">{after} more</p>}
+    </div>
+  );
+}
+
+/** The count beside a plan's title, and the plan's own status in words. */
+export const planCount = (plan: PlanView): string => `${plan.done} of ${plan.total}`;
+
+/** The plan at the foot of its owner's chat: its title and count, folding open and closed. */
+export function ChatPlan({ plan, onOpen }: { plan: PlanView; onOpen?: PlanChecklistProps['onOpen'] }) {
+  const [open, setOpen] = useState(true);
+  const status = plan.status === 'done' ? 'Done' : STATUS_WORD[plan.status];
+  return (
+    <section className={`cs-plan is-${plan.status}`} aria-label="Plan">
+      <button type="button" className="cs-plan-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <StepGlyph status={plan.status} />
+        <span className="cs-plan-title">{plan.title}</span>
+        <span className="cs-plan-count" title={status}>{planCount(plan)}</span>
+        <svg className="cs-plan-chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>
+      </button>
+      {open && <PlanChecklist plan={plan} variant="chat" onOpen={onOpen} />}
+    </section>
+  );
+}

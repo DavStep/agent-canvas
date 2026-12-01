@@ -5,6 +5,8 @@ import { plainText } from '../briefing.ts';
 import type { CardWait } from '../links/links.ts';
 import { WaitChip } from '../links/WaitChip.tsx';
 import { hasActivity, RunActivity, StateLine } from './Card.tsx';
+import type { PlanView } from '../../../shared/plans.ts';
+import { PlanChecklist, planCount } from '../plans/PlanChecklist.tsx';
 
 interface Props {
   ref(node: HTMLElement | null): void;
@@ -19,13 +21,19 @@ interface Props {
   now: number;
   wait?: CardWait;
   onOpen(trigger: HTMLElement, keyboard: boolean): void;
+  /** Its current plan (web/src/plans): a compact checklist under the head, each step opening its chat. */
+  plan?: PlanView;
+  onOpenStep?(id: string, trigger: HTMLElement, keyboard: boolean): void;
 }
 
-export function OrchestratorCard({ ref, cardId, style, onPointerDown, zoneName, session, registered, selected, hit, now, wait, onOpen }: Props) {
+/** Steps a card shows at once; the rest are counted. */
+const PLAN_ROWS = 4;
+
+export function OrchestratorCard({ ref, cardId, style, onPointerDown, zoneName, session, registered, selected, hit, now, wait, onOpen, plan, onOpenStep }: Props) {
   const opener = useRef<HTMLButtonElement>(null);
   const detailId = useId();
   const hasLog = session && (hasActivity(session) || !!session.recentSteps?.length);
-  const excerpt = session && !hasLog && plainText(session.lastAnswer?.trim() || session.lastPrompt || '');
+  const excerpt = session && !hasLog && !plan && plainText(session.lastAnswer?.trim() || session.lastPrompt || '');
   const Surface = session ? 'article' : 'div';
   return <Surface ref={ref} style={style} onPointerDown={onPointerDown} data-fixed-size={style?.height ? true : undefined} className={`card project-chat-card orchestrator-card${selected ? ' is-selected' : ''}${hit}`}
     data-card-id={cardId} aria-current={selected || undefined} tabIndex={-1}
@@ -46,6 +54,10 @@ export function OrchestratorCard({ ref, cardId, style, onPointerDown, zoneName, 
     </div>
     {wait && <div className="link-wait-row"><WaitChip wait={wait} /></div>}
     {session && hasLog && <RunActivity session={session} />}
+    {plan && <div className="orch-plan">
+      <p className="orch-plan-head"><span className="orch-plan-title" title={plan.title}>{plan.title}</span><span className="orch-plan-count">{planCount(plan)}</span></p>
+      <PlanChecklist plan={plan} variant="card" max={PLAN_ROWS} onOpen={onOpenStep} />
+    </div>}
     {excerpt && <p className="project-chat-excerpt" title={excerpt}>{excerpt}</p>}
   </Surface>;
 }
