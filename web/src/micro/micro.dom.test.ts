@@ -5,7 +5,7 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MATRIX_CELLS, MatrixGlyph, type MatrixState } from './MatrixGlyph.tsx';
+import { MATRIX_CELLS, MATRIX_CORE, MatrixGlyph, type MatrixState } from './MatrixGlyph.tsx';
 import { Roll } from './Roll.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -35,6 +35,21 @@ describe('MatrixGlyph', () => {
     act(() => root.render(createElement(MatrixGlyph, { state: 'working' })));
     const ks = [...host.querySelectorAll<SVGCircleElement>('circle.on')].map(c => Number(c.style.getPropertyValue('--k')));
     expect(ks.sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it('has a plate for every status the chat shows, each in drawing order, and marks the cell its motion picks out', () => {
+    expect(Object.keys(MATRIX_CELLS).sort()).toEqual(['answered', 'approval', 'done', 'idle', 'interrupted', 'look', 'needs', 'question', 'working']);
+    for (const [state, cells] of Object.entries(MATRIX_CELLS) as [MatrixState, readonly number[]][]) {
+      expect(new Set(cells).size).toBe(cells.length);
+      act(() => root.render(createElement(MatrixGlyph, { state })));
+      const circles = [...host.querySelectorAll<SVGCircleElement>('circle')];
+      cells.forEach((cell, k) => expect(circles[cell]!.style.getPropertyValue('--k')).toBe(String(k)));
+      // Every dot knows its diagonal, for the done plate's fill.
+      expect(circles[24]!.style.getPropertyValue('--d')).toBe('8');
+      const core = MATRIX_CORE[state];
+      expect([...host.querySelectorAll('circle.core')].map((c) => circles.indexOf(c as SVGCircleElement))).toEqual(core === undefined ? [] : [core]);
+      if (core !== undefined) expect(cells).toContain(core);
+    }
   });
 });
 

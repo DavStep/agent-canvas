@@ -250,6 +250,28 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
      a step every --t-step. Stepped, so the page is touched only at each step (8 a second, on one
      15 px plate), and only while something works; a closed Sessions drawer holds it (Quiet). */
   .mx.is-working .on { opacity: .5; animation: mx-walk calc(var(--t-step) * 8) steps(1, end) infinite; animation-delay: calc((var(--k, 0) - 8) * var(--t-step)); }
+  /* Each other state then says itself once more, in its own way, and holds a still frame, except
+     the three that wait on the owner, which keep a slow stepped pulse (one dim step every
+     --t-call; the page is touched twice a pulse, only for the few plates shown).
+     - Needs you ("!"): the glyph dims in a sweep down its stem, a slow attention pulse.
+     - Approval (a shield) and question ("?"): the glyph holds; its seal or its point blinks.
+     - Answered (a speech bubble): the bubble blinks once as it settles, a word said.
+     - Done (a tick): the whole plate fills for a moment, corner to corner, then the tick lights.
+     - To look at (a diamond round a dot): its centre winks twice, "look here".
+     - Interrupted ("×"): one quick flicker, cut off.
+     Working and idle stay as they are. With reduced motion every plate is its still frame. */
+  .mx.is-needs .on { animation: mx-on 1ms steps(1, end) backwards, mx-call var(--t-call) steps(1, end) infinite;
+    animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)), calc(600ms + var(--k, 0) * var(--t-dot)); }
+  .mx:is(.is-approval, .is-question) .core { animation: mx-on 1ms steps(1, end) backwards, mx-call var(--t-call) steps(1, end) infinite;
+    animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)), calc(900ms + var(--k, 0) * var(--t-dot)); }
+  .mx.is-answered .on { animation: mx-on 1ms steps(1, end) backwards, mx-wink calc(var(--t-step) * 2) steps(1, end);
+    animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)), calc(60ms + 11 * var(--t-dot) + 360ms); }
+  .mx.is-done circle:not(.on) { animation: mx-fill calc(var(--t-step) * 2) steps(1, end); animation-delay: calc(60ms + var(--d, 0) * var(--t-dot)); }
+  .mx.is-done .on { animation-delay: calc(60ms + 9 * var(--t-dot) + var(--k, 0) * var(--t-dot)); }
+  .mx.is-look .core { animation: mx-on 1ms steps(1, end) backwards, mx-wink calc(var(--t-step) * 2) steps(1, end) 2;
+    animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)), calc(60ms + 9 * var(--t-dot) + 300ms); }
+  .mx.is-interrupted .on { animation: mx-on 1ms steps(1, end) backwards, mx-wink var(--t-step) steps(1, end);
+    animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)), calc(60ms + 5 * var(--t-dot) + 300ms); }
   /* A count rolls to its new figure: up when it grows, down when it shrinks. */
   .roll-n[data-dir="up"] { animation: roll-up var(--t-slow) var(--ease-snap); }
   .roll-n[data-dir="down"] { animation: roll-down var(--t-slow) var(--ease-snap); }
@@ -397,6 +419,9 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .t-process-body.is-closing { animation: process-fold var(--t-exit) var(--ease-in) forwards; }
   /* A running call's dot breathes until its result arrives; the row itself stays still. */
   .t-tool .m .dot.working { animation: breathe 1.6s ease-in-out infinite; }
+  /* A call waiting on the owner: its amber dot pulses slowly, as a plate that waits does. */
+  :is(.t-tool .m, .pv-call .wait) .dot.needs { animation: breathe var(--t-call) ease-in-out infinite; }
+  .pv-call .wait .dot.working { animation: breathe 1.6s ease-in-out infinite; }
   /* A request to approve arrives like a needs-you card: it settles, and rings once. */
   .thread-col > .t-ask { animation: rise var(--t-enter) var(--ease-spring) backwards, ask-ring 1s var(--ease-out) 200ms; }
   .t-asked-status { animation: pop var(--t-enter) var(--ease-spring); }
@@ -494,6 +519,12 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
    fade); a figure rolling in; a clock winding back. */
 @keyframes mx-on { from { opacity: .16; } }
 @keyframes mx-walk { 0% { opacity: 1; } 12.5% { opacity: .7; } 25% { opacity: .5; } }
+/* Waiting on the owner: lit most of the time, one dim step near the end of each --t-call. */
+@keyframes mx-call { 0%, 89% { opacity: 1; } 90%, 100% { opacity: .3; } }
+/* Off for a step, then back on: a blink. */
+@keyframes mx-wink { 0% { opacity: .3; } 50%, 100% { opacity: 1; } }
+/* An unlit dot lit for a moment: the plate filling. */
+@keyframes mx-fill { from { opacity: .55; } to { opacity: .55; } }
 @keyframes roll-up { from { translate: 0 100%; } }
 @keyframes roll-down { from { translate: 0 -100%; } }
 @keyframes rewind { 45% { rotate: -32deg; } }
@@ -557,8 +588,8 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 .zone[data-offscreen] .cr .cr-still, .app.is-stale .cr .cr-still { content: normal; visibility: visible; }
 .app.is-stale .cr :is(.cr-gaze, .cr-question) { display: none; }
 .app.is-stale .card.is-needs::before { opacity: 0.4; }
-.app.is-stale .t-tool .dot.working { animation: none; }
-.app.is-stale .mx.is-working .on, .board-sessions[inert] .mx.is-working .on { animation: none; }
+.app.is-stale :is(.mx.is-working .on, .mx.is-needs .on, .mx .core), .board-sessions[inert] :is(.mx.is-working .on, .mx.is-needs .on, .mx .core),
+.app.is-stale :is(.t-tool .m, .pv-call .wait) .dot { animation: none; }
 .app.is-stale .git-ghosts > *, .app.is-stale .git-action.is-working { animation: none; }
 .app.is-stale .wk-dot.is-busy, .app.is-stale .wk-empty.is-loading .wk-ghost > span { animation: none; }
 
