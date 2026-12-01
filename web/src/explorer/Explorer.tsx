@@ -1,7 +1,8 @@
-// The project explorer: a zone's folder as a tree, docked left of the canvas (the chat panel
-// keeps the right). Folders list one level at a time as they are opened; a file opens in its own
-// panel docked beside the tree (JSON as a foldable outline, images with their size, other text as
-// it is), so the tree keeps its full height.
+// The project explorer: a zone's folder as a tree, in a side panel floating over the left of the
+// board (the chat panel keeps the right). Folders list one level at a time as they are opened; a
+// file opens in its own side panel beside the tree (JSON as a foldable outline, images with their
+// size, other text as it is), so the tree keeps its full height. Both are side panels
+// (sidePanel.css): they float over the board, which stays where it is, and slide in from the left.
 // Everything is read through the main process, which keeps it read-only and inside the folder.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import { formatSize, previewKindOf, type FilePreview } from '../../../shared/files.ts';
@@ -16,7 +17,7 @@ import { GitPanel } from './GitPanel.tsx';
 import { JsonView } from './JsonView.tsx';
 import { explorerImageDrag } from '../board/imports.ts';
 import { parseJson } from './json.ts';
-import { PANEL_EXIT_MS, useLingering } from '../useLingering.ts';
+import { CHAT_EXIT_MS, CHAT_FADE_MS, useLingering } from '../useLingering.ts';
 import { homeOf, join, parentOf, shortPath, stepFocus, visibleRows, type Dirs, type Row } from './tree.ts';
 
 export interface ExplorerProps {
@@ -39,7 +40,7 @@ const VIEWER_DEFAULT = 520;
 const VIEWER_MAX = 1200;
 /** The canvas keeps at least this much beside the explorer (and the file open beside it). */
 const CANVAS_MIN = 320;
-/** The gap between docked panels (.canvas-area). */
+/** The gap between side panels (--side-gap). */
 const GAP = 8;
 
 /** The width kept between the minimum and what leaves the canvas room, in a window `page` wide. */
@@ -173,20 +174,18 @@ interface FileViewerProps {
   width: number;
   explorerWidth: number;
   resize(w: number, done: boolean): void;
-  /** No room to dock beside the tree and keep the canvas: it floats over the canvas instead. */
-  floating: boolean;
   onClose(): void;
   /** Closed already and only playing its exit (useLingering). */
   closing?: boolean;
 }
 
 /** The open file, in its own panel docked right of the tree: its name, where it is, and the file itself. */
-function FileViewer({ root, file, preview, canEdit, width, explorerWidth, resize, floating, onClose, closing }: FileViewerProps) {
+function FileViewer({ root, file, preview, canEdit, width, explorerWidth, resize, onClose, closing }: FileViewerProps) {
   const shell = useRef<HTMLElement>(null);
   const fileName = file.split('/').at(-1) ?? '';
   const editLink = editorUrl(file, root);
   return (
-    <section ref={shell} className={`ex-viewer${floating ? ' is-floating' : ''}${closing ? ' is-closing' : ''}`} aria-label={`Preview of ${fileName}`}
+    <section ref={shell} className={`ex-viewer side-panel${closing ? ' is-closing' : ''}`} aria-label={`Preview of ${fileName}`}
       inert={closing} aria-hidden={closing || undefined}
       style={{ '--fv-w': `${width}px`, '--ex-w': `${explorerWidth}px` } as CSSProperties}
       onKeyDown={(e) => {
@@ -194,8 +193,8 @@ function FileViewer({ root, file, preview, canEdit, width, explorerWidth, resize
         e.preventDefault();
         onClose();
       }}>
-      <header className="ex-pv-head">
-        <div className="ex-pv-title">
+      <header className="ex-pv-head side-head">
+        <div className="ex-pv-title side-title">
           <strong title={file}>{fileName}</strong>
           <span className="ex-pv-path" title={file}>{[parentOf(file), preview.status === 'ok' ? formatSize(preview.preview.size) : ''].filter(Boolean).join(' · ') || '\u00a0'}</span>
         </div>
@@ -213,7 +212,7 @@ function FileViewer({ root, file, preview, canEdit, width, explorerWidth, resize
           <svg className="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8" /></svg>
         </button>
       </header>
-      <div className="ex-pv-body" key={file}><PreviewBody state={preview} name={fileName} /></div>
+      <div className="ex-pv-body side-solid" key={file}><PreviewBody state={preview} name={fileName} /></div>
       <ResizeEdge panel={shell} width={width} min={VIEWER_MIN} fallback={VIEWER_DEFAULT} label="Resize file preview" resize={resize} />
     </section>
   );
@@ -346,32 +345,29 @@ export function Explorer({ zone, root, onClose, onOpenChat, closing }: ExplorerP
     if (done) saveWidth(VIEWER_KEY, next);
   };
 
-  // The room beside the explorer, so the file's panel docks only where the canvas keeps its own.
-  const [area, setArea] = useState(() => window.innerWidth);
+  // How much of the board's left the panels cover, for what stays beside them: the canvas agent's
+  // globe steps past them (boardShell.css). Gone as soon as the explorer starts to leave.
   useLayoutEffect(() => {
-    const el = shell.current?.closest('.canvas-area');
-    if (!el) return;
-    setArea(el.clientWidth);
-    const watch = new ResizeObserver(() => setArea(el.clientWidth));
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, []);
-  const floating = area - width - GAP - VIEWER_MIN - GAP < CANVAS_MIN;
+    const area = shell.current?.closest<HTMLElement>('.canvas-area');
+    if (!area || closing) return;
+    area.style.setProperty('--left-stack', `${width + GAP + (file === null ? 0 : viewerWidth + GAP)}px`);
+    return () => { area.style.removeProperty('--left-stack'); };
+  }, [width, viewerWidth, file, closing]);
 
   // The file's panel leaves as the explorer does: it stays for its exit (docs/motion.md).
   const viewer = useLingering(file === null ? null : (
     <FileViewer root={root} file={file} preview={preview} canEdit={canEdit} width={viewerWidth} explorerWidth={width}
-      resize={resizeViewer} floating={floating} onClose={closeViewer} closing={closing} />
-  ), PANEL_EXIT_MS);
+      resize={resizeViewer} onClose={closeViewer} closing={closing} />
+  ), CHAT_EXIT_MS, CHAT_FADE_MS);
 
   const rootState = dirs[''];
   const home = homeOf(root);
   return (<>
-    <aside ref={shell} className={`explorer${closing ? ' is-closing' : ''}`} aria-label={`${tab} in ${zone.name}`} inert={closing} aria-hidden={closing || undefined}
+    <aside ref={shell} className={`explorer side-panel${closing ? ' is-closing' : ''}`} aria-label={`${tab} in ${zone.name}`} inert={closing} aria-hidden={closing || undefined}
       style={{ '--ex-w': `${width}px`, '--zone-hue': zoneHue(zone) } as CSSProperties} onKeyDown={onKeyDown}>
-      <header className="ex-head">
+      <header className="ex-head side-head">
         <ZoneMark icon={zone.icon} />
-        <div className="ex-title">
+        <div className="ex-title side-title">
           <h2>{zone.name}</h2>
           <span className="ex-root" title={root}>{shortPath(root, home)}</span>
         </div>

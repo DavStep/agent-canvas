@@ -49,7 +49,7 @@ import { PermissionsSheet } from './onboarding/PermissionsSheet.tsx';
 import { ProfilePage } from './profile/ProfilePage.tsx';
 import { useAccounts } from './profile/useAccounts.ts';
 import { sortCards } from './order.ts';
-import { CHAT_EXIT_MS, CHAT_FADE_MS, Lingering, PANEL_ENTER_MS, PANEL_EXIT_MS, useArriving, useLingering } from './useLingering.ts';
+import { CHAT_EXIT_MS, CHAT_FADE_MS, Lingering, PANEL_ENTER_MS, useArriving, useLingering } from './useLingering.ts';
 import { useOpenThreads } from './threads/useOpenThreads.tsx';
 import { activeLimit } from '../../shared/interruption.ts';
 import { CallAgentButton, CallKeeper } from './voice/AppCall.tsx';
@@ -204,6 +204,8 @@ export function App() {
   const [newSession, setNewSession] = useState<{ cwd: string | null; after?: { id: string; name: string } } | null>(null);
   const [noteAppearance, setNoteAppearance] = useState(readNoteAppearance);
   const [glassZones, setGlassZones] = useState(readGlassZones);
+  // Side panels the page portals out of .app (the activity log) take the glass setting from the root too (sidePanel.css).
+  useEffect(() => { document.documentElement.toggleAttribute('data-glass-zones', glassZones); }, [glassZones]);
   const [profileOpen, setProfileOpen] = useState(false);
   // The zone whose project explorer is docked left of the canvas, if any.
   const [explorerId, setExplorerId] = useState<string | null>(null);
@@ -632,9 +634,10 @@ export function App() {
       onPlace={() => { setBoardSession(null); setPinnedPreview(previewId); setMode('panel'); }}
       onHide={() => { setBoardSession(null); setPinnedPreview(null); choosePreview(previewId, false); }}
     />
-  ) : null, PANEL_EXIT_MS);
-  const previewArriving = useArriving(previewId !== null, PANEL_ENTER_MS);
-  const explorerArriving = useArriving(!!(explorerZone && explorerRoot), PANEL_ENTER_MS);
+  ) : null, CHAT_EXIT_MS, CHAT_FADE_MS);
+  // Every side panel enters and leaves with the chat's slide (sidePanel.css, motion.css).
+  const previewArriving = useArriving(previewId !== null, PANEL_ENTER_MS, CHAT_FADE_MS);
+  const explorerArriving = useArriving(!!(explorerZone && explorerRoot), PANEL_ENTER_MS, CHAT_FADE_MS);
   // A board tile that is leaving keeps its place in the zone until it has gone.
   const leavingTile = preview?.props.closing && preview.props.boardPin ? preview.props.boardPin.session : null;
 
@@ -753,7 +756,7 @@ export function App() {
           now={Math.max(now, Date.now())}
         >
         <div className="canvas-area" ref={area}>
-          <Lingering ms={PANEL_EXIT_MS}>
+          <Lingering ms={CHAT_EXIT_MS} reducedMs={CHAT_FADE_MS}>
             {explorerZone && explorerRoot && <Explorer key={explorerRoot} zone={explorerZone} root={explorerRoot} onClose={closeExplorer}
               onOpenChat={id => { setStartedId(id); setMode('panel'); go(id); }} />}
           </Lingering>

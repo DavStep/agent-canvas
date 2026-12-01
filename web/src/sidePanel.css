@@ -1,0 +1,39 @@
+/* The side panel shell: the chat dock's floating pane of smoked glass, shared by every surface that
+   opens at a side of the window (the chat dock, the project explorer and its file, the preview
+   docked left or right, the activity log). Give a new side surface `.side-panel` (and `.is-right`
+   when it opens at the right) and it floats, inset from the window, with the chat's corners, glass,
+   rim and shadow, and slides in and out with the chat's motion (motion.css, "Side panels").
+
+   - Glass follows Settings → Glass zones, as the chat always has: `[data-glass-zones]` is on the
+     page's root (App.tsx), so panels the page portals out of `.app` take it too.
+   - Reduce Transparency, and forced colors, give a solid pane.
+   - What needs an opaque surface to be read (a file's contents, a diff, a terminal, a page) sits in
+     `.side-solid` inside the glass. Lists and prose sit on the glass, as the conversation does. */
+
+.side-panel {
+  color: var(--foreground);
+  border: 1px solid var(--shell-edge); border-radius: var(--side-radius);
+  background-color: var(--shell-surface); box-shadow: var(--board-shadow);
+}
+@media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
+  [data-glass-zones] .side-panel {
+    border-color: transparent;
+    background: var(--board-pane) padding-box; backdrop-filter: var(--board-blur); border-image: var(--pane-stroke);
+  }
+}
+@media (forced-colors: active) {
+  .side-panel { border-color: CanvasText; background: Canvas; box-shadow: none; }
+}
+
+/* The header: one quiet row, as the chat's (PanelHeader.tsx). The title, a line under it when there
+   is a place to say, small icon buttons on the right; no rule under it. */
+.side-head { flex: none; display: flex; align-items: center; gap: 4px; min-height: 48px; padding: var(--side-head-pad); }
+.side-title { flex: 1; min-width: 0; display: flex; flex-direction: column; margin-right: 6px; }
+.side-title > :first-child { font: var(--side-title); letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-title > :not(:first-child) { font: 400 11px/14px var(--font-mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Contents that must be read on an opaque face: inset in the glass, its own corners. */
+.side-solid { background: var(--background); border: 1px solid var(--shell-edge); border-radius: var(--radius-control); }
+@media (forced-colors: active) {
+  .side-solid { background: Canvas; border-color: CanvasText; }
+}

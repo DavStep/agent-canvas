@@ -128,12 +128,12 @@ export function ActivityLogMenu({ onOpen, ...data }: LogData & {
       onPointerEnter={() => setMounted(true)} onFocus={() => setMounted(true)}>
       <CardIcon name="history" />
     </button>
-    {createPortal(<section className="activity-log" id="activity-log" ref={panel} popover="auto" onBeforeToggle={e => {
+    {createPortal(<section className="activity-log side-panel" id="activity-log" ref={panel} popover="auto" onBeforeToggle={e => {
       const showing = e.newState === 'open';
-      if (showing) { setMounted(true); trigger.current?.setAttribute('data-used', ''); }
+      if (showing) setMounted(true);
       setOpen(showing);
     }} aria-hidden={!open || undefined} aria-labelledby="log-heading">
-      <h2 id="log-heading">Activity log</h2>
+      <header className="side-head"><div className="side-title"><h2 id="log-heading">Activity log</h2></div></header>
       {mounted && <LogRows {...data} pick={pick} />}
     </section>, document.body)}
   </>;

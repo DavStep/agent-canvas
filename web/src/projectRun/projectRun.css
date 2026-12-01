@@ -36,7 +36,15 @@
 .run-actions button:hover { background: var(--row-hover); }
 .project-run :focus-visible, .project-run:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .run-menu p, .run-editor p { margin: 6px; overflow-wrap: anywhere; }
-.project-run { display: flex; flex-direction: column; gap: 6px; padding: 10px; margin-bottom: 12px; min-width: 212px; }
+.project-run { display: flex; flex-direction: column; gap: 6px; padding: 10px; margin-bottom: 12px; min-width: 212px; border-radius: var(--side-radius); }
+/* Run output sits in its zone, on the board, so it takes a card's smoked glass (no blur of its
+   own: the zone's pane already blurs the board) with the side panels' rim and corners; the page
+   and the terminal keep an opaque face inside it. */
+@media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
+  [data-glass-zones] .project-run { border-color: transparent; box-shadow: var(--board-shadow);
+    background: linear-gradient(var(--glass-card-smoke), var(--glass-card-smoke)) padding-box; border-image: var(--pane-stroke); }
+}
+.project-run :is(.pv-frame, .pv-output) { border: 1px solid var(--shell-edge); border-radius: var(--radius-control); background: var(--background); }
 .run-actions { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
 .run-actions strong { margin-right: auto; }
 .run-actions span, .run-menu small { font-weight: 400; color: var(--muted); }

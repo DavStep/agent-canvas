@@ -17,8 +17,9 @@ does not go in.
 | The view travelling (Fit, jump to a card, zoom reset) | `glide` in `web/src/canvas/usePanZoom.ts` |
 | Cards moving to a new slot instead of arriving again; a removed card's exit | `web/src/canvas/cardGlide.ts`, run by `Canvas.tsx` after every render |
 | Exits for surfaces React unmounts (the dialogs) | `web/src/useClosing.ts` plus `.is-closing` in `motion.css` |
-| Exits for side panels (the chat panel, the preview, the project explorer), and "it just opened" | `web/src/useLingering.ts` (`Lingering`, `useLingering`, `useArriving`) plus `.is-closing` and `.is-*-opening` in `motion.css` |
-| How far open a side is: the chat panel's column, a dock's width | `--panel-open` and `--dock-open`, registered in `web/src/theme.css`, used in `app.css`, `chat.css`, `explorer.css` |
+| Side panels' shell (glass, corners, header) and their one slide | `web/src/sidePanel.css` (`.side-panel`, `.is-right`, `.side-head`, `.side-solid`) and "side panels" in `motion.css` |
+| Exits for side panels (the chat panel, the preview, the project explorer and its file), and "it just opened" | `web/src/useLingering.ts` (`Lingering`, `useLingering`, `useArriving`) plus `.is-closing` and `.is-*-opening` in `motion.css` |
+| How far open a side is: the chat panel's column, how far the preview beside the chat has come out | `--panel-open` and `--dock-open`, registered in `web/src/theme.css`, used in `app.css`, `chat.css` |
 | Docked chat | Right-edge CSS transitions in `web/src/motion.css` and the exit lifetime in `web/src/useLingering.ts` |
 | Stagger order | `--i` set inline by `Zone.tsx` (zone index) and `Card.tsx` (card index in its zone); rows in the explorer take theirs once, when they arrive (`web/src/explorer/cascade.ts`) |
 
@@ -40,8 +41,8 @@ reader is unreachable (`.app.is-stale`).
 | `--t-slow` 280 ms | | small entrances (a row, a banner) |
 | `--t-enter` 340 ms | | main entrances (card, toast, counter pop) |
 | `--t-exit` 140 ms | | every exit; must match `EXIT_MS` in `useClosing.ts` |
-| `--t-chat-enter` 340 ms, `--t-chat-exit` 220 ms | | docked chat opening and closing. The exit matches `CHAT_EXIT_MS` in `useLingering.ts`. |
-| `--t-panel-exit` 200 ms | | exit for the other docks, matching `PANEL_EXIT_MS`. |
+| `--t-chat-enter` 340 ms, `--t-chat-exit` 220 ms, `--t-chat-fade` 90 ms | | every side panel opening and closing (`--ease-chat-in`, `--ease-chat-out`), and its fade with Reduce Motion. The exit matches `CHAT_EXIT_MS`, the fade `CHAT_FADE_MS` in `useLingering.ts`. |
+| `--t-panel` 320 ms, `--t-panel-exit` 200 ms | | the Sessions drawer's travel; a zone's fold closing (`PANEL_EXIT_MS`). |
 | `--stagger` 34 ms | | delay per card; zones use 55 ms; both are capped (10 cards, 8 zones) |
 | `--stagger-row` 16 ms | | delay per row in a list (the explorer's tree, the Git changes, the activity log), capped at 10 rows, so the last row starts within 160 ms |
 | `--t-wait` 160 ms | | how long a read may take before the page says it is loading; see "Lists and loading" |
@@ -64,7 +65,6 @@ Reuse these keyframes before writing a new one.
 | `rise`, `drop-in`, `step-in`, `reveal` | this row arrived (from below, above, the left, or unfolded) | thread items, waiting tags, tool rows and live calls, opened details, a finished turn's Process opening (it folds back with `process-fold` over `--t-exit`, `PROCESS_EXIT_MS` in `Thread.tsx`; reduced motion: it opens and closes at once) |
 | `bubble` | you sent this | your own message |
 | `menu-in`, `dialog-in` / `dialog-out`, `toast-pop` | a surface opened or closed | menus (the panel header's thread menu under "New thread ⌄" and its "⋯" menu, the top bar's update panel), dialogs, undo toast |
-| `dock-in` / `dock-out` | a dock opened beside the canvas, or closed | the project explorer and the file opened beside it |
 | `unfold`, `turn-in` | this opened under its heading | the preview's controls, and the chevron that closes them |
 | `turn` | asked again | the explorer's Reload arrow, once for each press |
 | `pop` | this number changed | zone count, the top bar's "need you" chip (keyed by its words) |
@@ -106,8 +106,8 @@ glow around the whole shape, a dot or a word. See "No side stripes" in `AGENTS.m
    `offsetWidth`/`offsetHeight` to place zones and stack cards; animating width, height, margin or
    padding there would feed back into that. Entrances in the thread stay within its bottom
    padding, so following the newest message is undisturbed. Outside the board a few things do
-   change size, each in a way that costs one cheap layout a frame: the page's panel column and a
-   dock's width (see "Side panels"), and one small row that folds (see "Folding").
+   change size, each in a way that costs one cheap layout a frame: the page's panel column (see
+   "Side panels"), and one small row that folds (see "Folding").
 4. **State changes replay by remounting.** A counter that should pop when it changes gets
    `key={value}`; the current-activity line is keyed by its text. Adding a class restarts an
    animation only if the animation's name is new to the element, which is how a card rings when it
@@ -140,28 +140,49 @@ glow around the whole shape, a dot or a word. See "No side stripes" in `AGENTS.m
 
 ## Side panels
 
-Docked previews overlay the canvas. Opening, resizing or closing one keeps the board viewport fixed.
+Every surface that opens at a side of the window is a side panel (`web/src/sidePanel.css`): the chat
+dock, the project explorer and the file open beside it, a preview docked left or right, and the
+activity log. They share one shell and one motion, the chat dock's, so a new one gets both from
+`.side-panel` (and `.is-right` at the right).
 
-- The chat reserves its column once when opened. Its own transform and opacity carry the entrance. The Sessions sidebar folds when the space beside the chat is narrow. Dragging the chat edge updates the column directly. The explorer uses its registered width property.
-- **Entering is opening, not appearing.** The entrance plays only while `.app` carries
+- **One shell.** A pane floating inset from the window by `--side-gap` (8 px) with the chat's
+  corners (`--side-radius`), smoked glass (`--board-pane`, `--board-blur`, the `--pane-stroke` rim,
+  `--board-shadow`) and header (`.side-head`: `--side-head-pad`, `--side-title`). Glass follows
+  Settings → Glass zones (`data-glass-zones`, mirrored on the root for panels portalled out of
+  `.app`); Reduce Transparency and forced colors give a solid pane. A file, a diff, a terminal or a
+  page sits on an opaque face inside the glass (`.side-solid`, or the preview's own frame).
+- **One slide.** A side panel enters from its own side over `--t-chat-enter` with a small overshoot
+  and leaves the way it came over `--t-chat-exit`. Left-hand panels come out from under the rail,
+  each under the one before it; the preview beside the chat comes out from under the chat's edge
+  (a transition on `--dock-open`, cropped as it goes). Only transform and opacity move, so text is
+  laid out once. They are transitions, not keyframes: a toggle pressed mid-way turns the panel
+  round from where it is, and a panel reopened while it leaves is the same element. The activity
+  log is a light popover and does the same through the top layer (`display` and `overlay` wait for
+  its slide). Reduce Motion: a 90 ms fade in place.
+- **The board stays put.** The chat reserves its column once when opened and releases it at once
+  when closed, sliding out over the board. Panels on the left float over the board as the Sessions
+  drawer does: nothing under them moves. Fit and keeping a focused card in view use the board left
+  of what covers it (`exposedLeft` in `usePanZoom.ts`), and the canvas agent's globe steps past them
+  (`--left-stack`, set by the explorer on `.canvas-area`).
+- **Two at once.** The chat keeps the right, with a preview docked right beside it. On the left
+  they line up from the rail outwards: the explorer, its file, then a preview docked left (anchored
+  to the explorer's and the file's edges), and the activity log after whichever is open. The
+  explorer's width keeps 320 px of board beside it. The Sessions drawer folds when the board is
+  narrow with the explorer open.
+- **Entering is opening, not appearing.** The slide plays only while `.app` carries
   `.is-panel-opening`, `.is-preview-opening` or `.is-explorer-opening` (`useArriving`, about one
   entrance long). One chat taking another's place in an open panel is not an opening: the panel
-  stays, and the new header and conversation, which are keyed by the chat, fade and rise in.
-  The same goes for a preview that follows the chat to another session, and for the explorer
-  moving to another zone's folder.
+  stays, and the new header and conversation, which are keyed by the chat, fade and rise in. The
+  explorer moving to another zone's folder, and a preview following the chat to another session,
+  fade in where they stand.
 - **Leaving is lingering.** `Lingering` (or `useLingering`) keeps the last element it drew for
-  `PANEL_EXIT_MS` with `closing` set; the component adds `.is-closing` and `inert`, and the exit
-  keyframes run on the real element with the scroll place and draft it closed with. The page's
-  state has already moved on: focus is back on the canvas, the hash is clear, and tests see no
-  panel by role. A panel reopened while it leaves is the same element, no longer closing. With
-  reduced motion nothing lingers.
-- **The preview beside the chat slides out from under it.** The header's preview toggle (or
-  ⇧⌘P) opens it; it starts collapsed for every session. Docked right it keeps its whole width:
-  `--dock-open` sets its translation and visible clip as it slides over the board from the chat’s
-  edge. Closing runs the shorter return trip.
-  It is a transition on `--dock-open` (entering from `@starting-style` while `.app` is
-  `.is-preview-opening`), not keyframes, so a toggle pressed mid-way turns it round from where
-  it is.
+  `CHAT_EXIT_MS` (`CHAT_FADE_MS` with Reduce Motion) with `closing` set; the component adds
+  `.is-closing` and `inert`, and the exit runs on the real element with the scroll place and draft
+  it closed with. The page's state has already moved on: focus is back on the canvas, the hash is
+  clear, and tests see no panel by role.
+- **Closed means gone.** A closed panel is unmounted (the log's popover is `display: none`), so
+  no blur is drawn and nothing costs anything while the board pans. Run output inside a zone takes
+  a card's smoked glass without a blur of its own; the zone's pane already blurs the board.
 - **The native page follows, or waits.** The Browser tab is a native view laid over a frame; it
   cannot fade or scale with the page. Beside the chat, where the page only slides and is cropped,
   `BrowserTab` places it every frame while the window's transition runs (the area beside the chat
@@ -203,10 +224,6 @@ shown in a panel.
   heading when it opens.
 - **The chosen tab's fill travels.** A two-way switch (`.ex-seg`) draws its fill as one thumb under
   both labels and moves it with `translate`, so it slides from one choice to the other.
-- **A base animation stays first in the list.** `.explorer` fades in when another zone's folder
-  takes its place, and docks in when it opens. The opening rule lists `fade-in` first and
-  `dock-in` second; with `dock-in` alone, `fade-in` would be a name new to the element the moment
-  `.is-explorer-opening` goes, and the whole explorer would fade in a second time (rule 4).
 
 ## Folding
 
@@ -221,25 +238,24 @@ Sessions slides over the left edge of the board in 320 ms and closes in 220 ms. 
 
 ## Docked chat
 
-Docked chats slide from the right edge over 340 ms with a small overshoot. Closing uses the mirrored curve over 220 ms. The board reserves or releases its column once. Only the panel’s transform and opacity transition, so text keeps its final width. The closing panel stays mounted and inert. Toggling again reverses from its current position. Reduce Motion replaces both directions with a 90 ms opacity fade.
+Docked chats slide from the right edge over 340 ms with a small overshoot; every side panel shares this slide. Closing uses the mirrored curve over 220 ms. The board reserves or releases its column once. Only the panel’s transform and opacity transition, so text keeps its final width. The closing panel stays mounted and inert. Toggling again reverses from its current position. Reduce Motion replaces both directions with a 90 ms opacity fade.
 
 The planet that opened the chat fades to 24% opacity. The corner renderer draws its face and rings on separate canvases using one clock. The ring pixels and status badge keep their brightness. Each request has its own toggle and fades independently. Selecting a different request transfers the fade and reveals its original message.
 
 ## Opening a window from a control
 
-A dialog, popover or menu grows from its invoking control. The same rounded seed opens Search, Settings, New session, the Activity log, and the explorer. Register new custom window surfaces with the selectors at the end of `web/src/motion.css`. Native dialogs and auto popovers participate automatically.
+A dialog, popover or menu grows from its invoking control. The same rounded seed opens Search, Settings and New session. Side panels never do: they slide in from their side (see "Side panels"). Register new custom window surfaces with the selectors at the end of `web/src/motion.css`. Native dialogs and auto popovers participate automatically.
 
 `windowMotion.ts` remembers the activation before focus changes, uses the native popover invoker when available, and measures the control and window as the animation starts. A keyboard shortcut uses its toolbar control. A window opened without a recent interaction unfolds in place. CSS moves and expands the rounded clip with the content laid out at its final size. Reduced motion skips the trip.
 
 ## The Activity log
 
-The clock in the navigation rail lends a drop to the log. A small fixed contour stretches across the gap, pinches off,
-and meets the returning surface on close. The native popover reveals a rounded clip over 360 ms
-and gathers over 220 ms. Display and top-layer removal wait for the closing clip. The entries
-keep their final text metrics. Every entry is a named keyboard-accessible button. Only the
-visible rows and a scroll buffer build the full row contents.
+The clock in the navigation rail opens the log as a side panel beside the rail and the Sessions
+drawer, the window's full height: it slides in from under the rail and back (see "Side panels").
+The entries keep their final text metrics. Every entry is a named keyboard-accessible button. Only
+the visible rows and a scroll buffer build the full row contents.
 
-The subscription limits popover uses the same reveal at the bottom of the rail. Its surface gathers toward the ring that opened it on close. Reduced motion opens and closes it immediately.
+The subscription limits popover grows from its ring at the bottom of the rail with the windows' rounded seed. Its surface gathers toward the ring that opened it on close. Reduced motion opens and closes it immediately.
 
 A selected log entry opens the right-hand chat dock. Closing restores the log's scroll position and keyboard focus to the entry.
 

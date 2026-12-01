@@ -1,30 +1,29 @@
-/* The project explorer: a zone's folder docked left of the canvas, inside .canvas-area as the
-   left-docked preview is (chat.css), so the chat panel keeps the right. One surface like the
-   chat panel: the header and the tree. A file opens in its own panel docked right of it
-   (.ex-viewer), so the tree keeps its height. Motion for both lives in motion.css. */
+/* The project explorer: a zone's folder in a side panel (sidePanel.css) floating over the left of
+   the board, inside .canvas-area as the left-docked preview is (chat.css), so the chat panel keeps
+   the right. The board stays where it is under it, as it does under the Sessions drawer. A file
+   opens in its own side panel beside it (.ex-viewer), so the tree keeps its height. Left-hand
+   panels line up from the rail outwards: the explorer, the file, then a preview docked left, each a
+   layer under the one before it and all under the rail, so each slides out from under its
+   neighbour. Their slide lives in motion.css. */
 
 .explorer {
   --sel-fill: var(--shell-selection);
-  /* As wide as it is open (--dock-open, 1 at rest; motion.css eases it), the gap beside it included. */
-  position: relative; order: -2; flex: 0 0 calc(var(--dock-open) * var(--ex-w)); margin-right: calc((var(--dock-open) - 1) * 8px);
-  max-width: calc(100% - 320px); min-width: 0; min-height: 0;
+  anchor-name: --explorer;
+  position: absolute; z-index: 2; top: var(--side-gap); bottom: 0; left: var(--preview-sidebar-space, 0px);
+  width: var(--ex-w); max-width: calc(100% - var(--preview-sidebar-space, 0px) - 320px); min-height: 0;
   display: flex; flex-direction: column;
-  background: var(--shell-surface); color: var(--foreground);
 }
 :where(.explorer, .ex-viewer) button { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: inherit; }
 :is(.explorer, .ex-viewer) svg.i { flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
-/* ---------- header: the zone, its folder, Reload and Close ---------- */
-.ex-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; }
-.ex-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.ex-title h2 { font: 600 13px/18px var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ex-root { font: 400 11px/14px var(--font-mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ex-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-control); color: var(--nav-ink); cursor: pointer; }
+/* ---------- header: the zone, its folder, Reload and Close (the shared .side-head) ---------- */
+.ex-head > :first-child:not(.side-title) { margin-right: 6px; }
+.ex-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-control); color: var(--muted); cursor: pointer; }
 .ex-icon:hover { background: var(--row-hover); color: var(--foreground); }
 .ex-icon:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 
 /* ---------- the tree ---------- */
-.ex-tree { flex: 1 1 auto; min-height: 96px; overflow: auto; padding: 6px; border-radius: 0 0 var(--radius-card) var(--radius-card); }
+.ex-tree { flex: 1 1 auto; min-height: 96px; overflow: auto; padding: 6px 8px 8px; border-radius: 0 0 var(--side-radius) var(--side-radius); }
 .ex-row { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 calc(6px + var(--depth) * 14px); border-radius: 6px;
   color: var(--ink-soft); white-space: nowrap; cursor: default; user-select: none; }
 .ex-row:hover { background: var(--row-hover); color: var(--foreground); }
@@ -52,30 +51,25 @@
 .ex-note strong { display: block; margin-bottom: 2px; color: var(--foreground); font-size: 13px; font-weight: 500; }
 .ex-note.is-error { color: var(--pill-negative); }
 
-/* ---------- the open file, docked right of the tree ---------- */
-/* After the explorer (same order, later in the page), before a left-docked preview; it eases open
-   as the explorer does (--dock-open) and leaves the canvas its room beside both. */
+/* ---------- the open file, in its own side panel right of the tree ---------- */
+/* Leaving, neither keeps its place for a preview docked left: that moves in at once. */
+:is(.explorer, .ex-viewer).is-closing { anchor-name: none; }
+/* It slides out from under the explorer (a layer below it) and keeps the board its room beside
+   both; the file itself is on an opaque face inside the glass. */
 .ex-viewer {
   --sel-fill: var(--shell-selection);
-  position: relative; order: -2; flex: 0 0 calc(var(--dock-open) * var(--fv-w)); margin-right: calc((var(--dock-open) - 1) * 8px);
-  max-width: calc(100% - var(--ex-w) - 16px - 320px); min-width: 0; min-height: 0;
+  anchor-name: --ex-viewer;
+  position: absolute; z-index: 1; top: var(--side-gap); bottom: 0;
+  left: calc(var(--preview-sidebar-space, 0px) + var(--ex-w) + var(--side-gap));
+  width: min(var(--fv-w), 100% - var(--preview-sidebar-space, 0px) - var(--ex-w) - var(--side-gap)); min-height: 0;
   display: flex; flex-direction: column;
-  background: var(--background); color: var(--foreground); border: 1px solid var(--shell-edge); border-radius: var(--radius-pane);
 }
-/* Too narrow to dock it and keep the canvas (the smallest window beside a chat): it floats over
-   the canvas next to the tree, and the canvas keeps its width under it. */
-.ex-viewer.is-floating { position: absolute; z-index: 5; top: 0; bottom: 0; left: calc(var(--ex-w) + 8px);
-  width: min(var(--fv-w), 100% - var(--ex-w) - 8px); max-width: none; flex: none; margin: 0; box-shadow: var(--lift-shadow); }
-.ex-pv-head { flex: none; display: flex; align-items: center; gap: 2px; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--border); }
-.ex-pv-title { flex: 1; min-width: 0; display: flex; flex-direction: column; margin-right: 6px; }
-.ex-pv-title strong { font: 500 13px/18px var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ex-pv-path { font: 400 11px/14px var(--font-mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ex-pv-body { flex: 1; min-height: 0; overflow: auto; border-radius: 0 0 var(--radius-card) var(--radius-card); }
+.ex-pv-body { flex: 1; min-height: 0; overflow: auto; margin: 0 8px 8px; }
 .ex-text { padding: 10px 14px 14px; font: 400 11.5px/17px var(--font-mono); color: var(--ink-soft); white-space: pre; tab-size: 2; }
 
 /* JSON: Outline / Text, then the outline. */
 .ex-json-bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 6px 10px;
-  background: var(--background); border-bottom: 1px solid var(--border); }
+  border-radius: var(--radius-control) var(--radius-control) 0 0; background: var(--background); border-bottom: 1px solid var(--border); }
 /* Two choices of one width. The chosen one's fill is a thumb of its own under the labels, so it
    can travel from one to the other (motion.css) instead of going out here and coming on there. */
 .ex-seg { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px;
@@ -135,7 +129,7 @@
 .zone-files[aria-pressed="true"] { color: var(--highlight); background: color-mix(in oklch, var(--highlight) 14%, transparent); }
 .zone-files:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 
-.ex-views { align-self: flex-start; margin: 8px 12px 4px; }
+.ex-views { align-self: flex-start; margin: 2px 18px 4px; }
 .ex-panel, .git-panel { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .git-panel { font-size: 12px; }
 .git-branch, .git-diff header, .git-buttons { display: flex; align-items: center; gap: 8px; }
@@ -178,7 +172,7 @@
 .git-detail { font-size: 10px; max-width: 46%; overflow-wrap: anywhere; color: var(--highlight); }
 /* A fixed share of the panel, whatever the file: the list above keeps its place while a diff is
    read, and from one file's diff to the next. */
-.git-diff { flex: 0 1 40%; display: flex; flex-direction: column; min-height: 68px; border-top: 1px solid var(--border);
+.git-diff { flex: 0 1 40%; display: flex; flex-direction: column; min-height: 68px; margin: 0 8px 8px; overflow: hidden;
   --add-fill: color-mix(in oklch, var(--pill-positive) 10%, transparent); --add-ink: var(--pill-positive);
   --del-fill: color-mix(in oklch, var(--pill-negative) 10%, transparent); --del-ink: var(--pill-negative); }
 .git-diff header { padding: 3px 6px 3px 12px; gap: 8px; }

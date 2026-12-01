@@ -54,7 +54,7 @@ export function GitDiff({ root, path, status, close }: { root: string; path: str
   const issues = status.files.find(f => f.path === path)?.issues;
   const findings = !!issues?.length && <ul className="git-findings" aria-label="Git warnings">{issues.map((issue, i) => <li key={i}><b>{issue.staged ? 'Staged' : 'Unstaged'} · Line {issue.line}</b> {issue.message}</li>)}</ul>;
   const title = <strong title={path}>{path}</strong>;
-  return <section className="git-diff" aria-label={`Diff for ${path}`}>
+  return <section className="git-diff side-solid" aria-label={`Diff for ${path}`}>
     <header>{title}<button className="git-text-action" onClick={() => { dialog.current?.showModal(); setExpanded(true); }}>Expand</button>
       <button className="ex-icon" aria-label="Close diff" onClick={close}>×</button></header>
     {!expanded && <>{findings}{patch}</>}

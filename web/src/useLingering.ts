@@ -1,4 +1,4 @@
-// Staying a moment after being closed. A side panel (the chat, the preview) is drawn only while
+// Staying a moment after being closed. A side panel (the chat, the explorer, the preview) is drawn only while
 // the page's state says it is open, so by the time it should leave React has nothing to draw.
 // `useLingering` keeps the last element it was given, with `closing` set, for as long as the exit
 // in motion.css takes; its props are the ones it closed with. `useArriving` says the opposite: a
@@ -7,18 +7,18 @@
 import { Children, cloneElement, isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { instant } from './useClosing.ts';
 
-/** How long a side panel's exit runs (--t-panel-exit in theme.css). */
+/** How long a zone's fold takes to close (--t-panel-exit in theme.css). */
 export const PANEL_EXIT_MS = 200;
-/** Docked chat only (--t-chat-exit). */
+/** How long a side panel's slide out runs, the chat's and every other's (--t-chat-exit). */
 export const CHAT_EXIT_MS = 220;
-/** Opacity-only dock transition with Reduce Motion (--t-chat-fade). */
+/** A side panel's opacity-only transition with Reduce Motion (--t-chat-fade). */
 export const CHAT_FADE_MS = 90;
 
 function duration(ms: number, reducedMs: number): number {
   if (!instant()) return ms;
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? reducedMs : 0;
 }
-/** How long its entrance runs (--t-panel), with a frame or two to spare. */
+/** How long a side panel's entrance runs (--t-chat-enter), with a frame or two to spare. */
 export const PANEL_ENTER_MS = 360;
 
 /**

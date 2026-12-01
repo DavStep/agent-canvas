@@ -308,7 +308,7 @@ export function ChatScreen({
   // Children keep their places in both layouts (the rail and the preview leave holes), so React
   // keeps the conversation and its composer when the layout changes.
   return (
-    <MediaSession.Provider value={sessionId}><div className={`chat-screen ${full ? 'is-full' : 'is-panel'}${agent ? ' is-agent' : ''}${closing ? ' is-closing' : ''}`} style={full ? columns : undefined} aria-label={full ? undefined : 'Chat panel'} role={full ? undefined : 'complementary'} inert={closing} aria-hidden={closing || undefined}>
+    <MediaSession.Provider value={sessionId}><div className={`chat-screen ${full ? 'is-full' : 'is-panel side-panel is-right'}${agent ? ' is-agent' : ''}${closing ? ' is-closing' : ''}`} style={full ? columns : undefined} aria-label={full ? undefined : 'Chat panel'} role={full ? undefined : 'complementary'} inert={closing} aria-hidden={closing || undefined}>
       {full ? (
         <header className="cs-bar">
           <button type="button" className="cs-back" aria-label="Back to canvas" onClick={onBack}>

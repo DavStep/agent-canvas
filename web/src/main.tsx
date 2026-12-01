@@ -23,6 +23,7 @@ import './agui/agui.css';
 import './artifacts/artifacts.css';
 import './browser/browser.css';
 import './components/boardShell.css';
+import './sidePanel.css';
 import './schedule/schedule.css';
 import './safety/safety.css';
 import './motion.css';

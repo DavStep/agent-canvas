@@ -16,6 +16,10 @@ Each session has a safety level: Strict, Auto or Turbo. Read [how levels map to 
 
 Use smoked glass for the navigation pane of Settings and future two-pane dialogs. Use the canvas panel tint (`--board-pane`) and blur (`--board-blur`) over a transparent dialog shell so the canvas shows softly through the sidebar. Give the content pane its own opaque background. Use a solid sidebar when Reduce Transparency or forced colors is active.
 
+## Side panels
+
+Anything that opens at a side of the window (the chat dock, the explorer and its file, a docked preview, the activity log) is a side panel: give it `.side-panel` (and `.is-right` on the right) from `web/src/sidePanel.css`. It then floats inset from the window with the chat's corners, smoked glass, header and solid fallbacks, and slides in from its side with the chat dock's motion (`docs/motion.md`, "Side panels"). Put files, diffs, terminals and pages on `.side-solid` inside the glass. Panels on the left overlay the board rather than pushing it.
+
 ## Color accents
 
 Use neutral surfaces and controls. When color identifies a project, data series, or state, give its dot, line, and legend the same vibrant hue at full strength. Use the shared chart palette for series and the semantic state colors for status. Keep labels readable and use lighter tints for supporting fills.

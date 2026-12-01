@@ -43,7 +43,8 @@ it.skipIf(!testBrowserReady())('slides the dock, reverses from its current posit
       };
       window.canvas = bridge as CanvasBridge;
     });
-    for (const file of ['theme.css', 'app.css', 'components/boardShell.css', 'chat/chat.css', 'agent/agent.css', 'agent/requestGlobes.css', 'motion.css']) {
+    // In main.tsx's order: the dock's margin (boardShell.css) comes after chat.css.
+    for (const file of ['theme.css', 'app.css', 'chat/chat.css', 'agent/agent.css', 'agent/requestGlobes.css', 'components/boardShell.css', 'sidePanel.css', 'motion.css']) {
       await page.addStyleTag({ path: path.join(src, file) });
     }
     await page.addScriptTag({ type: 'module', content: bundle.outputFiles[0]!.text });

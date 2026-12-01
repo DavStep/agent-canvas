@@ -28,7 +28,10 @@ button.card-artifact:hover { background: var(--row-hover); color: var(--foregrou
 .af-look-open:hover { background: color-mix(in oklch, var(--status-look) 12%, transparent); }
 
 /* ---------- the viewer ---------- */
-.af-panel { container-type: inline-size; position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; min-height: 0; border-radius: inherit; background: var(--background); color: var(--foreground); }
+.af-panel { container-type: inline-size; position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; min-height: 0; border-radius: inherit; background: transparent; color: var(--foreground); }
+/* The viewer takes the conversation's place on the chat's own pane (glass or solid): what it
+   covers is hidden rather than painted over. Diffs keep an opaque face. */
+.desk:has(> .af-panel) > :not(.af-panel) { visibility: hidden; }
 .af-panel-top { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--shell-edge); }
 .af-tabs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; }
 .af-tab { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: var(--radius-control); background: transparent;
@@ -98,7 +101,7 @@ button.card-artifact:hover { background: var(--row-hover); color: var(--foregrou
 
 /* ---------- the diff ---------- */
 .af-summary { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
-.af-file { border: 1px solid var(--card-border); border-radius: 10px; overflow: hidden; }
+.af-file { border: 1px solid var(--card-border); border-radius: 10px; overflow: hidden; background: var(--background); }
 .af-file-top { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--border); background: var(--surface); font: 400 12px/18px var(--font-mono); }
 .af-file-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; color: var(--foreground); }
 .af-file-edits { color: var(--muted); font-size: 11px; }
