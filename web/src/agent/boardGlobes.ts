@@ -264,6 +264,12 @@ export class GlobeField {
 
   private readonly env: FieldEnv;
   private readonly globes = new Set<Globe>();
+  private readonly moonFrames = new Set<(dt: number) => void>();
+  onMoonFrame(listener: (elapsedMs: number) => void): () => void {
+    this.moonFrames.add(listener);
+    return () => this.moonFrames.delete(listener);
+  }
+
   private readonly pictures = new Map<string, Picture>();
   private k = 1;
   private hidden = false;
@@ -496,22 +502,27 @@ export class GlobeField {
 
     let spinning = false;
     if (this.live) for (const g of this.globes) if (g.visible && g.tier === 'detail') { spinning = true; break; }
+    let elapsed = 0;
     let turned = false;
     if (!spinning) this.spunAt = null;
     // Back from a pause it carries on from where it stopped: the time away is not turned through.
     else if (this.spunAt === null) this.spunAt = now;
     else if (frameDue(now, this.spunAt, SPIN_FPS)) {
-      this.angle = (this.angle + Math.min(0.15, (now - this.spunAt) / 1000) * turnRate(this.turnSeconds)) % TAU;
+      elapsed = Math.min(150, now - this.spunAt);
+      this.angle = (this.angle + elapsed / 1000 * turnRate(this.turnSeconds)) % TAU;
       this.spunAt = now;
       turned = true;
     }
 
     let fading = false;
+    let moonVisible = false;
     for (const g of this.globes) {
       if (!g.visible) continue;
+      if (g.fixedDetail) moonVisible = true;
       if (g.dirty || g.from || (turned && g.tier === 'detail')) this.paint(g, now);
       if (g.from || g.dirty) fading = true;
     }
+    if (turned && moonVisible) for (const notify of this.moonFrames) notify(elapsed);
     this.sweep();
     if (this.placing) { this.placing = false; this.onRest?.(); }
 

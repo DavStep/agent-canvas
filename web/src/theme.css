@@ -42,6 +42,7 @@
   /* The agent's idle globe: one turn at rest, and at work (read by agent/idleGlobe.ts); and one turn
      of the globes on the board (a project orchestrator's card: agent/boardGlobes.ts). */
   --t-globe-turn: 20s; --t-globe-working: 8s; --t-globe-board: 30s;
+  --t-moon-orbit: 24s; --t-moon-spiral: 720ms; --t-moon-frame: calc(1s / 12);
   /* A voice call (web/src/voice): the letter globe's inks (hex: three.js reads them), the light on
      what the call points at, and how long that light takes to land. */
   --globe-ink: #ffffff; --globe-beam: #ff4800;

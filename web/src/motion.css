@@ -502,17 +502,18 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 /* The board takes the chat's column back at once; the chat slides out over it. */
 .app > .chat-screen.side-panel.is-closing { position: fixed; inset: 0 0 0 auto; z-index: 4; }
 /* The corner renderer paints its rings and face separately on a single clock. */
-.agent-btn .agent-orb > .agent-idle-globe, .agent-btn .agent-call-slot > *, .request-moon .request-planet {
+.agent-btn .agent-orb > .agent-idle-globe, .agent-btn .agent-call-slot > *, .request-orbit .request-planet {
   transition: opacity var(--planet-fade-time, var(--t-chat-exit)) var(--ease-out);
 }
 .agent-btn[aria-expanded="true"] .agent-orb:not(.is-on-call) > .agent-idle-globe,
-.agent-btn[aria-expanded="true"] .agent-call-slot > *, .request-moon[aria-expanded="true"] .request-planet {
+.agent-btn[aria-expanded="true"] .agent-call-slot > *, .request-moon[aria-expanded="true"] .request-planet,
+.request-more[data-request-open] .request-planet {
   opacity: var(--open-planet-opacity); --planet-fade-time: var(--t-chat-enter);
 }
 @media (prefers-reduced-motion: reduce) {
   /* No travel: a short fade in and out, in place. */
   .side-panel:not(.pv-right):is(*, .is-right, .is-closing) { transform: none; transition: opacity var(--t-chat-fade) var(--ease-out); }
-  .agent-btn .agent-orb > .agent-idle-globe, .agent-btn .agent-call-slot > *, .request-moon .request-planet {
+  .agent-btn .agent-orb > .agent-idle-globe, .agent-btn .agent-call-slot > *, .request-orbit .request-planet {
     transition: opacity var(--t-chat-fade) var(--ease-out);
   }
 }
@@ -738,15 +739,13 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 }
 .app.is-stale .ab .ab-dot { animation: none; }
 
-/* A submitted request separates from the globe. Only a finished request flies home. */
+/* The visible globe ticker supplies an upright, projected pose. Only the hit
+   target's transform travels; its badge and its separate axial spin stay upright. */
 @media (prefers-reduced-motion: no-preference) {
-  .app:not(.is-stale) .request-moon { animation: moon-launch var(--t-enter) var(--ease-snap) backwards; }
-  .app:not(.is-stale) .request-moon[data-status="done"] { animation: moon-return var(--t-enter) var(--ease-in) both; }
-  @keyframes moon-launch {
-    from { translate: calc(0px - var(--moon-x)) calc(0px - var(--moon-y)); scale: .3; opacity: 0; }
-  }
-  @keyframes moon-return {
-    to { translate: calc(0px - var(--moon-x)) calc(0px - var(--moon-y)); scale: .24; opacity: 0; }
+  .request-orbit button[data-depth="core"] { pointer-events: none; }
+  .request-orbit :is(.request-moon, .request-more)[data-slot] {
+    transform: var(--moon-pose, scale(.16));
+    transition: transform var(--t-moon-frame) linear;
   }
 }
 

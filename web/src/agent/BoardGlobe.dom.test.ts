@@ -103,7 +103,10 @@ describe('BoardGlobe', () => {
     expect(canvases.map(c => c.width)).toEqual([22, 22]);
     const mounted = commits;
     const angle = boardField().angle;
+    const pose = () => host.querySelector<HTMLElement>('.request-moon')!.style.getPropertyValue('--moon-pose');
+    const launch = pose();
     vi.advanceTimersByTime(3000);
+    expect(pose()).not.toBe(launch);
     expect(boardField().angle).toBeGreaterThan(angle);
     expect(canvases.every(c => drawn(c) > 25)).toBe(true);
     expect(boardField().kept).toBe(1);
@@ -112,6 +115,15 @@ describe('BoardGlobe', () => {
     expect(host.querySelector('.request-mark')).toBe(badge);
     act(() => FakeIntersectionObserver.all[0]!.show(false));
     vi.advanceTimersByTime(200);
+    const parked = pose();
+    vi.advanceTimersByTime(5000);
+    expect(pose()).toBe(parked);
+    expect(vi.getTimerCount()).toBe(0);
+    visibility = 'hidden';
+    document.dispatchEvent(new Event('visibilitychange'));
+    act(() => FakeIntersectionObserver.all[0]!.show(true));
+    vi.advanceTimersByTime(3000);
+    expect(pose()).toBe(parked);
     expect(vi.getTimerCount()).toBe(0);
   });
 

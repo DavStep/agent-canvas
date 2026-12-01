@@ -1,14 +1,14 @@
 // Exercise native CSS transitions on the real dock, including the frame where direction changes.
 import { build } from 'esbuild';
 import path from 'node:path';
-import { chromium } from 'playwright-core';
+import { chromium, type Page } from 'playwright-core';
 import { expect, it } from 'vitest';
 import { chromiumLaunchOptions } from '../../../server/browser/driver.ts';
 import { BrowserInstaller } from '../../../server/browser/install.ts';
 import { TEST_BROWSER_DIR, testBrowserReady } from '../../../server/browser/testBrowser.ts';
 import type { CanvasBridge } from '../../../shared/bridge.ts';
 
-it.skipIf(!testBrowserReady())('slides the dock, reverses from its current position, and only fades under Reduce Motion', async () => {
+async function withDock(check: (page: Page) => Promise<void>) {
   const executable = await new BrowserInstaller({ dir: TEST_BROWSER_DIR, canDownload: false }).installed('chromium');
   const browser = await chromium.launch(chromiumLaunchOptions(executable!));
   try {
@@ -27,9 +27,15 @@ it.skipIf(!testBrowserReady())('slides the dock, reverses from its current posit
     await page.evaluate(() => {
       const bridge: Partial<CanvasBridge> = {
         onSnapshot(cb) {
-          cb({ generatedAt: 1, demo: true, sessions: [], layout: { version: 1, zones: [], assignments: {} }, banners: { claude: null, codex: null },
-            agentRequests: [{ id: 'one', thread: 'original', label: 'First request', at: 1, status: 'waiting' }] });
-          return () => {};
+          const requests = Array.from({ length: 9 }, (_, i) => ({
+            id: String(i), thread: 'original', label: i ? 'Request ' + (i + 1) : 'First request', at: i, status: 'waiting' as const,
+          }));
+          const publish = (done: boolean) => cb({ generatedAt: 1, demo: true, sessions: [], layout: { version: 1, zones: [], assignments: {} }, banners: { claude: null, codex: null },
+            agentRequests: requests.map((r, i) => done && !i ? { ...r, status: 'done' } : r) });
+          publish(false);
+          const complete = () => publish(true);
+          window.addEventListener('finish-request', complete);
+          return () => window.removeEventListener('finish-request', complete);
         },
         agentInfo: async () => ({ connection: 'claude-login', available: true, reason: null }),
         permissions: async () => ({ notifications: 'on' }),
@@ -48,6 +54,15 @@ it.skipIf(!testBrowserReady())('slides the dock, reverses from its current posit
       await page.addStyleTag({ path: path.join(src, file) });
     }
     await page.addScriptTag({ type: 'module', content: bundle.outputFiles[0]!.text });
+    await check(page);
+    expect(errors).toEqual([]);
+  } finally {
+    await browser.close();
+  }
+}
+
+it.skipIf(!testBrowserReady())('slides the dock, reverses from its current position, and only fades under Reduce Motion', () =>
+  withDock(async page => {
     const orb = page.getByTestId('agent-orb');
     await orb.waitFor();
     for (const reduced of [false, true]) {
@@ -106,8 +121,65 @@ it.skipIf(!testBrowserReady())('slides the dock, reverses from its current posit
     await moon.click();
     await page.locator('.chat-screen').waitFor({ state: 'detached' });
     expect(await moon.evaluate(el => el === document.activeElement)).toBe(true);
-    expect(errors).toEqual([]);
-  } finally {
-    await browser.close();
-  }
-}, 20_000);
+  }), 20_000);
+
+it.skipIf(!testBrowserReady())('orbits across the ring plane, parks with Reduce Motion and holds for the pointer and keyboard', () =>
+  withDock(async page => {
+    const orb = page.getByTestId('agent-orb');
+    const moon = page.getByRole('button', { name: 'First request, Needs you' });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await moon.waitFor();
+    const controls = page.locator('.request-orbit button[data-slot]');
+    const positions = () => controls.evaluateAll(els => els.map(el => getComputedStyle(el).transform));
+    const parked = await positions();
+    expect(new Set(parked).size).toBe(4);
+    await orb.focus();
+    await page.mouse.move(500, 250);
+    await page.waitForTimeout(230);
+    expect(await positions()).toEqual(parked);
+
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect.poll(() => moon.evaluate(el => getComputedStyle(el).transform)).not.toBe(parked[0]);
+    await expect.poll(() => moon.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a)).toBe(1);
+    const moving = await positions();
+    await expect.poll(positions).not.toEqual(moving);
+    const depth = await controls.evaluateAll(els => els.map(el => ({
+      near: el.getAttribute('data-depth') === 'near', z: Number(getComputedStyle(el).zIndex),
+    })));
+    const planetZ = await orb.locator('.agent-orb').evaluate(el => Number(getComputedStyle(el).zIndex));
+    expect(depth.some(d => d.near)).toBe(true);
+    expect(depth.some(d => !d.near)).toBe(true);
+    expect(depth.every(d => d.near ? d.z > planetZ : d.z < planetZ)).toBe(true);
+
+    // Approach the outside of the face, inside its larger hit area.
+    const box = (await moon.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + 3);
+    await expect.poll(() => moon.evaluate(el => el.matches(':hover'))).toBe(true);
+    await page.waitForTimeout(160);
+    const held = await positions();
+    await page.waitForTimeout(200);
+    expect(await positions()).toEqual(held);
+    // Tab follows stable berths around the corner button even as their screen order changes.
+    await page.keyboard.press('Tab');
+    await page.mouse.move(500, 250);
+    for (const label of ['First request, Needs you', 'Request 2, Needs you', 'Request 3, Needs you', '6 more active requests']) {
+      expect(await page.locator(':focus').getAttribute('aria-label')).toBe(label);
+      if (!label.startsWith('6 more')) await page.keyboard.press('Tab');
+    }
+    await page.waitForTimeout(200);
+    expect(await positions()).toEqual(held);
+    await page.keyboard.press('Enter');
+    expect(await page.locator('#request-overflow:popover-open button').count()).toBe(9);
+    await page.getByRole('button', { name: 'Request 9 Needs you' }).click();
+    const overflow = controls.last();
+    await expect.poll(() => overflow.locator('.request-planet').evaluate(el => getComputedStyle(el).opacity)).toBe('0.24');
+    expect(await overflow.locator('.request-count').evaluate(el => getComputedStyle(el).opacity)).toBe('1');
+    expect(await orb.locator('.agent-idle-globe').evaluate(el => getComputedStyle(el).opacity)).toBe('1');
+    await page.evaluate(() => window.dispatchEvent(new Event('finish-request')));
+    const returning = controls.first();
+    await expect.poll(() => returning.evaluate(el => el.getAttribute('data-status'))).toBe('done');
+    expect(await returning.evaluate(el => (el as HTMLElement).inert)).toBe(true);
+    await expect.poll(() => returning.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a)).toBeLessThan(.85);
+    await page.getByRole('button', { name: 'Request 4, Needs you' }).waitFor();
+    expect(await controls.last().getAttribute('aria-label')).toBe('5 more active requests');
+  }), 20_000);

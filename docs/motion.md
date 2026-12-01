@@ -339,10 +339,18 @@ and its picture follows the size it has on the screen, which is its box times th
 
 ## Request globes
 
-Each accepted message to the canvas agent launches a small pixel globe from the corner rings.
-Up to three globes keep their places above the rings. The overflow count opens the rest.
-Completion brings a globe back to the centre over `--t-enter`. A stopped request leaves
-without the return flight. Reduce Motion adds and removes the globes immediately. Their fixed 22px faces
-turn on the board globes’ shared clock and follow the same visibility and Reduce Motion rules.
-Status badges stay still. Opening a request reveals its original message in the panel and
-leaves the corner planet in its rings.
+Each accepted request has a ringless moon. Three individual requests fit around the corner planet.
+A fourth berth shows the additional count and opens the active request list. The berths occupy
+quarter turns at slightly different radii (57–60 CSS pixels), filling opposite sides first.
+Assignments and keyboard order stay fixed until a request finishes.
+
+The moons travel the rings’ tilted ellipse in 24 seconds. The board globe field supplies one
+visible-frame tick for their axial rotation and orbital positions. CSS interpolates the button
+transforms between ticks. The corner face and rings paint over the far arc and under the near
+arc. A pointer inside a moon’s 32px target, keyboard focus or the open list holds the orbit.
+Only position pauses: the face still turns and the status mark stays upright.
+
+Requests spiral out over 720 ms and retrace the spiral on completion. Stopped requests leave
+immediately. Hidden, unfocused and offscreen moons stop advancing. Reduce Motion parks them
+in fixed positions and skips the spirals. Opening a moon reveals its original message and fades
+that planet to 24% while the corner planet stays bright.
