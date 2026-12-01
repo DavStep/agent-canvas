@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.6] - 2026-12-01
+
+### Changed
+
+- The project orchestrator uses the same neutral card surface as working chats, with a larger heading above its activity log. Cards use a solid surface when Reduce Transparency is enabled.
+- Delegated briefs open compactly. Chat prompts support Markdown lists and formatting.
+- Each configured canvas backend keeps its own conversation, with a picker at the globe and indicators for active work.
+
 ## [0.0.5] - 2026-12-01
 
 ### Changed
