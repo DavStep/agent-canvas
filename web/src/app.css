@@ -409,7 +409,8 @@
 .card.linked-summary:where(:not(.is-needs, .is-done, .is-interrupted, .is-ready-continue, .is-answered)) {
   background: radial-gradient(ellipse at 10% 0%, var(--row-hover), var(--surface) 74%);
 }
-.zone .card.orchestrator-card {
+.card.orchestrator-card {
+  background-color: var(--shell-surface);
   display: grid; align-content: center; min-height: 112px; padding: 14px; cursor: pointer;
 }
 .orchestrator-head { display: flex; align-items: center; gap: 12px; }

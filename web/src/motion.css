@@ -79,6 +79,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   }
   [data-glass-zones] .card:not(.is-selected, :hover) { border-color: transparent; border-image: var(--pane-stroke); }
   [data-glass-zones] .card:hover:not(.is-selected) { border-color: var(--control-border); }
+  [data-glass-zones] .orchestrator-card { background: var(--board-pane) padding-box; }
   [data-glass-zones] .card.is-idle { --glass-card-smoke: rgb(42 42 42 / 67%); }
   [data-glass-zones] .card.linked-summary {
     --glass-card-smoke: color-mix(in srgb, var(--surface) 82%, transparent);

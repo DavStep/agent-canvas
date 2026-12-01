@@ -138,7 +138,7 @@ it.skipIf(!testBrowserReady())('side panels share the chat dock\'s glass and sli
   }
 }, 30_000);
 
-it.skipIf(!testBrowserReady())('the orchestrator uses the working card surface across glass and accessibility preferences', async () => {
+it.skipIf(!testBrowserReady())('the orchestrator uses the darker panel tint and the working card rim across glass and accessibility preferences', async () => {
   const executable = await new BrowserInstaller({ dir: TEST_BROWSER_DIR, canDownload: false }).installed('chromium');
   const browser = await chromium.launch(chromiumLaunchOptions(executable!));
   try {
@@ -160,12 +160,17 @@ it.skipIf(!testBrowserReady())('the orchestrator uses the working card surface a
           return { color: css.backgroundColor, image: css.backgroundImage, shadow: css.boxShadow, radius: css.borderRadius,
             border: css.borderTop, rim: css.borderImageSource };
         }
-        return { card: surface('.card.is-working'), orchestrator: surface('.orchestrator-card'),
+        const panel = document.createElement('aside');
+        panel.className = 'side-panel';
+        document.body.append(panel);
+        const panelColor = getComputedStyle(panel).backgroundColor;
+        panel.remove();
+        return { panelColor, card: surface('.card.is-working'), orchestrator: surface('.orchestrator-card'),
           reduced: matchMedia('(prefers-reduced-transparency: reduce)').matches, forced: matchMedia('(forced-colors: active)').matches };
       }, mode);
       expect(surfaces.reduced).toBe(mode === 'reduce');
       expect(surfaces.forced).toBe(mode === 'forced');
-      expect(surfaces.orchestrator, mode).toEqual(surfaces.card);
+      expect(surfaces.orchestrator, mode).toEqual({ ...surfaces.card, color: surfaces.panelColor, image: 'none' });
       expect(surfaces.card.shadow).not.toContain('inset');
       expect(surfaces.card.border).toMatch(/^1px solid/);
       if (mode === 'glass') expect(surfaces.card.rim).toContain('url(');
