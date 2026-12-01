@@ -25,6 +25,13 @@ const PORTRAITS = {
   codex: { label: 'Codex', still: violet, working: violetWorking },
 };
 
+/** Static provider identity beside a backend name. The row supplies its accessible label. */
+export function ProviderDot({ provider }: { provider: keyof typeof PORTRAITS }) {
+  return <span className="cr backend-dot" data-provider={provider} aria-hidden="true">
+    <img className="cr-still" src={PORTRAITS[provider].still} alt="" draggable={false} />
+  </span>;
+}
+
 export const Creature = memo(function Creature({ provider, state, size, variant, label }: CreatureProps) {
   const icon = useRef<HTMLSpanElement>(null);
   const working = state === 'working';

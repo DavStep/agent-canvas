@@ -3,12 +3,20 @@ import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { Creature, type CreatureProps } from './Creature.tsx';
+import { Creature, ProviderDot, type CreatureProps } from './Creature.tsx';
 
 const render = (props: Partial<CreatureProps>) =>
   renderToStaticMarkup(createElement(Creature, { provider: 'claude', state: 'working', size: 40, ...props }));
 
 describe('Creature', () => {
+  it('uses the established full-colour still artwork for each backend Dot', () => {
+    for (const [provider, art] of [['claude', 'claude-dot.png'], ['codex', 'sebastian-violet.png']] as const) {
+      const mark = renderToStaticMarkup(createElement(ProviderDot, { provider }));
+      expect(mark).toContain(art);
+      expect(mark).toContain('aria-hidden="true"');
+    }
+  });
+
   it('uses each provider’s portrait and motion assets at every size', () => {
     for (const [provider, portrait] of [['codex', 'sebastian-violet'], ['claude', 'claude-dot']] as const) {
       for (const size of [20, 40, 72] as const) {
