@@ -70,7 +70,6 @@ svg.zi { display: block; flex: none; overflow: visible; }
 .bglobe canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; color: var(--ink); }
 /* As IdleGlobe.tsx sizes it: the canvas reaches past the box so the ring has room. */
 .sglobe canvas { position: absolute; pointer-events: none; color: var(--ink); text-decoration-color: var(--ring-ink); }
-.corner { left: 120px; bottom: 56px; }
 /* on body, so the light theme's ink tints the ring too */
 body { --ring-ink: color-mix(in oklch, var(--ink) 80%, oklch(0.82 0.09 235)); }
 svg.li { flex: none; display: block; }
@@ -195,7 +194,9 @@ kbd { font: 400 10px/14px var(--mono); padding: 1px 5px; border-radius: 4px; bac
 .pick { display: inline-flex; gap: 6px; align-items: center; padding: 4px 9px; border-radius: 8px; border: 1px solid var(--line-2); }
 .send { width: 30px; height: 30px; border-radius: 50%; background: var(--ink); color: var(--bg); display: grid; place-items: center; }
 
-.corner { position: absolute; left: 6px; bottom: 6px; }
+/* The globe's box; its ring draws 26 px past the box on the left and 8 px below it, so this leaves
+   an even 24 px between the drawing and the board's left and bottom edges. */
+.corner { position: absolute; left: 50px; bottom: 32px; }
 .fit { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 10px; padding: 6px 10px; border-radius: 10px; background: var(--card); border: 1px solid var(--line-2); }
 
 /* ===== the specimen sheet ===== */
