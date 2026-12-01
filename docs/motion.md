@@ -75,14 +75,14 @@ Reuse these keyframes before writing a new one.
 | `ripple`, `ask-ring` | look here, once | a card turning needs-you or done, an approval arriving |
 | `halo` | still waiting on you | needs-you cards, for as long as they wait |
 | `pointer-ring` | the agent acted here | the mark on the Agent browser's live picture where the agent just clicked or typed: one ring spreading from the dot, once per action (web/src/browser). Not drawn while a recording runs (the recorded picture carries the driver's own marks). The status dot beside "is driving this browser" uses `breathe`. With reduce motion: a still dot and a still mark |
-| `breathe` | still going | Stop while a turn runs; a running tool call's dot (the row itself stays still: no bar, no glow); the Git button whose action is running; the shapes standing in for a list that is still being read |
+| `breathe` | still going | Stop while a turn runs; the core of a plan step's glyph while its chat works (docs/plans.md; a step whose status changes pops its new glyph once with `pop`, never on arrival); a running tool call's dot (the row itself stays still: no bar, no glow); the Git button whose action is running; the shapes standing in for a list that is still being read |
 | `link-flow` | the session this waits for is still working | a link line's dash, flowing toward the card that waits (docs/links.md); still once done, under reduced motion, and when the reader is stale |
 | `wk-draw`, `wk-sweep` | this line or share was just drawn | a new widget's line chart (the path drawing from its start, then its last dot popping in with `wk-dot-in`) and donut (its parts sweeping round in order). Only a widget made in the last 10 s, or one the stage shows for the first time on this page, once (`useArrival`); reopened history is drawn complete. Reduced motion: drawn complete |
 | `wk-grow-y`, `wk-grow-x` | this amount just arrived | a new widget's columns (from the baseline, staggered by 24 ms) and bars and progress (from the left). Later changes move the marks in JS from where they are, never from zero |
 | `wk-flash` | this figure just changed | a counting figure in a widget that changed after it arrived: it lights in the info hue once while it counts (`useTween`, `[data-changed]`). Not on arrival. With reduced motion the figure jumps to its new value and only the colour fades back (`wk-tint`) |
 | `nudge` | that did not work | error lines |
 | `mx-on` | this state just appeared | a dot-matrix plate's lit dots switching on in drawing order, `--t-dot` apart (a new group in the Sessions list); More's three dots in order on hover. A switch (`steps`), never a fade |
-| `mx-walk` | still working | the working plate: its ring half lit, one bright dot stepping round it clockwise with a one-step trail, a step every `--t-step`. Held when the reader is stale and while the Sessions drawer is closed |
+| `mx-walk` | still working | the working plate: its ring dim, one bright dot circling it clockwise with a two-dot trail, a step every `--t-step` (a turn in 8 steps). With reduced motion the ring is lit and still. Held when the reader is stale and while the Sessions drawer is closed |
 | `roll-up`, `roll-down` | this count went up / down | a count in the Sessions list (each group's, and "N working") rolling to its new figure inside its own clipped line (`Roll.tsx`). The first value stands still |
 | `rewind` | hover on the Activity log | its clock winds back a little and returns; New's plus turns a quarter (a transition, not a keyframe) |
 | `stage-light` | the voice call is talking about this | the light a voice call puts on a card, zone, note or preview it points at: a hairline `--stage-edge` and a soft `--stage-glow` that swells as it lands, holds, and fades out over `--t-stage-light`, when the light goes out (also when the owner clicks it, and when the call ends; never a thick outline or a side stripe). No arrow or pointer mark: the view gliding there and the glow are the whole cue (voice/StageOverlay.tsx) |
@@ -102,11 +102,13 @@ Small marks carry state the way an instrument's dot-matrix display does. The ado
 (from a study of a data-sheet micrographics style; the study itself is in the session's artifacts,
 not the repo):
 
-- **The dot is the atom.** A state mark is a shape on a 5 × 5 plate of dots (`web/src/micro/MatrixGlyph.tsx`):
-  working a ring, needs you "!", done a tick, interrupted "×", idle one dot. Every dot of the grid is
-  drawn, the unlit ones faintly in a neutral, so the plate reads as one object whatever is lit and
-  the shape alone says the state, with colour and motion off. New marks of this kind (a fingerprint,
-  a week of activity) use the same grid and pitch rather than a new style of dot.
+- **The dot is the atom.** A state mark is a 3 × 3 plate of large dots (`web/src/micro/MatrixGlyph.tsx`),
+  large enough to read at list size (the owner chose it over a finer 5 × 5 plate, which blurred at
+  15 px): working the outer ring, needs you the whole plate in amber, done the whole plate in green,
+  interrupted "×", idle one dot. Every dot of the grid is drawn, the unlit ones faintly in a neutral,
+  so the plate reads as one object whatever is lit. Needs you and done share a shape and differ by
+  colour; the group's heading says which. A provider's character (`ProviderGlyph`) needs more cells
+  and uses a 5 × 5 plate of finer dots in the same 15 px box.
 - **One live colour.** The plate's lit dots take the state's colour at full strength (amber, green,
   red); unlit dots and everything around stay neutral. Never two hues in one mark.
 - **Switch, don't fade.** A dot turns on or off in one step (`steps(1, end)`), and dots that light

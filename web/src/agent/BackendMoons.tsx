@@ -1,3 +1,4 @@
+import { ProviderGlyph } from '../micro/MatrixGlyph.tsx';
 import { useLayoutEffect, useRef } from 'react';
 import { AGENT_CONNECTIONS, connections, providerOf, type AgentConnection } from '../../../shared/agentConnection.ts';
 import type { BackendMenu } from './BackendPicker.tsx';
@@ -69,6 +70,6 @@ export function BackendMoons({ menu, open }: { menu: BackendMenu; open(c: AgentC
       swapFaces(e.currentTarget, !!departing.current);
       open(c);
     }}><span className="request-planet"><BoardGlobe fixedDetail /></span>
-    <span className="request-caption" aria-hidden="true"><strong>{AGENT_CONNECTIONS[c]}</strong><small>Working</small></span>
+    <span className="request-caption" aria-hidden="true"><strong><ProviderGlyph provider={providerOf(c)} />{AGENT_CONNECTIONS[c]}</strong><small>Working</small></span>
   </button>)}</div>;
 }

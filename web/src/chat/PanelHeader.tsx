@@ -53,7 +53,7 @@ export interface PanelHeaderProps {
   /** Drawn before the title (the project orchestrator's creature). */
   mark?: ReactNode;
   /** The title opens this menu (⌄): the canvas agent's threads. */
-  titleMenu?: { label: string; content: ReactNode };
+  titleMenu?: { label: string; mark?: ReactNode; content: ReactNode };
   /** Icon buttons first on the right (the preview toggle). */
   tools?: ReactNode;
   /** The "…" menu's contents: the chat's other actions and its facts. */
@@ -82,7 +82,7 @@ export function PanelHeader({ heading, title, location, mark, titleMenu, tools, 
             {titleMenu ? (
               <button type="button" className="cs-title-btn" popoverTarget={threads.id} aria-label={`${title}: ${titleMenu.label}`}
                 aria-haspopup="true" style={{ anchorName: threads.anchor } as CSSProperties}>
-                <span className="cs-title-text">{title}</span><ChevronIcon />
+                {titleMenu.mark}<span className="cs-title-text">{title}</span><ChevronIcon />
               </button>
             ) : title}
           </h1>

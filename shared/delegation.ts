@@ -49,7 +49,8 @@ export function handoffOf(call: HandoffCall): Handoff | null {
   const tool = toolName(call.name);
   if (!HANDOFF.has(tool) || call.failed) return null;
   // A capped safety choice appends an explanation after the normal result.
-  const out = (call.output ?? '').split(' It starts in Auto, not Turbo:', 1)[0]!.trim();
+  // A plan step's link note (server/plans/tools.ts) follows on a line of its own.
+  const out = (call.output ?? '').split('\n', 1)[0]!.split(' It starts in Auto, not Turbo:', 1)[0]!.trim();
   const target = call.target.trim();
   switch (tool) {
     case 'start_task':

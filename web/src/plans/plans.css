@@ -1,0 +1,68 @@
+/* Board plans (PlanChecklist.tsx, docs/plans.md): a status glyph and a one-line title per step.
+   State is the glyph's shape and a word, in the semantic state colours: green done, amber needs
+   you, calm red failed or blocked, neutral rings for to do. No stripes. Motion is in motion.css. */
+
+.plan-glyph { display: block; flex: none; overflow: visible; }
+.plan-glyph .fill { stroke: none; }
+.plan-glyph .ring { fill: none; stroke-width: 1.5; }
+.plan-glyph .ring.is-dotted { stroke-dasharray: 1.6 2.3; stroke-linecap: round; }
+.plan-glyph .mark, .plan-glyph .bar { fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.plan-glyph[data-status="done"] .fill { fill: var(--live); }
+.plan-glyph[data-status="done"] .mark { stroke: var(--background); }
+.plan-glyph[data-status="active"] .ring { stroke: var(--foreground); }
+.plan-glyph[data-status="active"] .core { fill: var(--foreground); }
+.plan-glyph[data-status="pending"] .ring { stroke: var(--muted); }
+.plan-glyph[data-status="needs_you"] .fill { fill: var(--needs-ink); }
+.plan-glyph[data-status="needs_you"] .mark { stroke: var(--background); }
+.plan-glyph[data-status="failed"] .fill { fill: var(--interrupt-ink); }
+.plan-glyph[data-status="failed"] .mark { stroke: var(--background); }
+.plan-glyph[data-status="blocked"] .ring, .plan-glyph[data-status="blocked"] .bar { stroke: var(--interrupt-ink); }
+.plan-glyph[data-status="skipped"] .ring, .plan-glyph[data-status="skipped"] .bar { stroke: var(--chart-quiet); }
+.plan-glyph-box { display: grid; place-items: center; width: 14px; height: 14px; }
+
+.plan-list ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.plan-step-row { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; column-gap: 9px;
+  width: 100%; min-height: 24px; padding: 2px 6px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--nav-ink); font: 400 12px/16px var(--font-sans); text-align: left; }
+button.plan-step-row { cursor: pointer; }
+button.plan-step-row:hover { background: var(--row-hover); color: var(--foreground); }
+button.plan-step-row:focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; }
+.plan-step-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-step.is-pending .plan-step-title, .plan-step.is-skipped .plan-step-title { color: var(--muted); }
+.plan-step.is-skipped .plan-step-title { text-decoration: line-through; text-decoration-color: var(--chart-quiet); }
+.plan-step.is-active .plan-step-title { color: var(--foreground); font-weight: 500; }
+.plan-step-word { font: 400 11px/16px var(--font-mono); color: var(--muted); white-space: nowrap; }
+.plan-step.is-needs_you .plan-step-word { color: var(--needs-ink); }
+.plan-step.is-failed .plan-step-word, .plan-step.is-blocked .plan-step-word { color: var(--interrupt-ink); }
+.plan-step.is-done .plan-step-word { color: var(--live); }
+.plan-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.plan-more { margin: 2px 0 0; padding: 0 6px 0 29px; color: var(--muted); font: 400 11px/16px var(--font-sans); }
+.plan-more:first-child { margin: 0 0 2px; }
+
+/* On an orchestrator's card: the plan's title and count, then a few steps. */
+.orch-plan { margin: 12px -6px 0; }
+.orch-plan-head { display: flex; align-items: baseline; gap: 8px; margin: 0 0 4px; padding: 0 6px; }
+.orch-plan-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 500 11px/16px var(--font-sans); }
+.orch-plan-count { flex: none; color: var(--muted); font: 400 11px/16px var(--font-mono); }
+.plan-list.is-card .plan-step-row { grid-template-columns: 14px minmax(0, 1fr); }
+
+/* At the foot of its owner's chat, above the queued messages and the composer. */
+.cs-plan { flex: none; width: calc(100% - 64px); max-width: 680px; margin: 0 auto 8px; padding: 4px; border: 1px solid var(--card-border); border-radius: 10px; }
+.cs-plan-head { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto 12px; align-items: center; column-gap: 9px; width: 100%;
+  min-height: 28px; padding: 0 8px 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--foreground);
+  font: 500 12px/16px var(--font-sans); text-align: left; cursor: pointer; }
+.cs-plan-head:hover { background: var(--row-hover); }
+.cs-plan-head:focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; }
+.cs-plan-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-plan-count { font: 400 11px/16px var(--font-mono); color: var(--muted); }
+.cs-plan-chev { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.cs-plan-head[aria-expanded="false"] .cs-plan-chev { rotate: -90deg; }
+.cs-plan .plan-list { max-height: 216px; overflow: auto; padding-top: 2px; }
+
+@media (forced-colors: active) {
+  .plan-glyph .fill { fill: CanvasText; }
+  .plan-glyph .mark { stroke: Canvas; }
+  .plan-glyph .ring, .plan-glyph .bar { stroke: CanvasText; }
+  .plan-glyph .core { fill: CanvasText; }
+  button.plan-step-row:focus-visible, .cs-plan-head:focus-visible { outline-color: Highlight; }
+}

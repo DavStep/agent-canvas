@@ -25,6 +25,7 @@ import { zoneHue, ZoneMark } from './ZoneMark.tsx';
 import { newSessionBridge } from '../bridge.ts';
 import { projectDraftId } from '../agent/agent.ts';
 import { OrchestratorCard } from './OrchestratorCard.tsx';
+import type { PlanView } from '../../../shared/plans.ts';
 import { Card } from './Card.tsx';
 import { titleOf } from '../briefing.ts';
 import { instant } from '../useClosing.ts';
@@ -117,6 +118,8 @@ export interface ZoneProps {
   search?: SearchHits | null;
   /** Prompts queued for cards here, waiting on other sessions (web/src/links), by card id. */
   waits?: ReadonlyMap<string, CardWait>;
+  /** Each orchestrator's plan, by its chat id (web/src/plans): a checklist on its card. */
+  plans?: ReadonlyMap<string, PlanView>;
   /** Where the cards sit (web/src/canvas/cardSlots.ts): each column's cards here now, and the
       cards in the older group. Without it the cards stack shortest column first. */
   slots?: ZoneSlots;
@@ -198,7 +201,7 @@ const NO_ITEMS: readonly ZoneItem[] = [];
 
 export function Zone({
   conversations, sectionLinks, orderVersion, projectFolder, zone, measuredSize, onResize, previews, tile = null, boardItems = NO_ITEMS, sessions, sessionCount = sessions.length, linkedBoards = NO_BOARDS, onOpenBoard, archivedChats, projectChatId, sessionsById, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
-  dragCard = null, dropTarget = false, moving = false, lifted = false, index = 0, onRendered, search = null, slots, onTidy, waits, ref, onFrameCard, onResizeStart,
+  dragCard = null, dropTarget = false, moving = false, lifted = false, index = 0, onRendered, search = null, slots, onTidy, waits, plans, ref, onFrameCard, onResizeStart,
 }: ZoneProps) {
   const [draftSize, setDraftSize] = useState<ZoneSize | null>(null);
   const sizePreference = draftSize ?? zone.size;
@@ -402,7 +405,8 @@ export function Zone({
       return <OrchestratorCard key={id} ref={cardEls.refFor(id)} style={style} onPointerDown={onCardPointerDown && (e => onCardPointerDown(id, e))} zoneName={zone.name}
         cardId={byId.has(target) ? target : id} session={coordinator} registered={!!pinnedId}
         selected={selectedId === target} hit={searchClass(search, target, search?.cards)}
-        wait={waits?.get(target)} now={now} onOpen={(trigger, keyboard) => onSelect(target, trigger, keyboard)} />;
+        wait={waits?.get(target)} now={now} onOpen={(trigger, keyboard) => onSelect(target, trigger, keyboard)}
+        plan={pinnedId ? plans?.get(pinnedId) : undefined} onOpenStep={onSelect} />;
     }
     const s = byId.get(id);
     if (!s) return null;

@@ -1,5 +1,6 @@
+import { ProviderGlyph } from '../micro/MatrixGlyph.tsx';
 import { BackendPicker, type BackendMenu } from '../agent/BackendPicker.tsx';
-import { AGENT_CONNECTIONS } from '../../../shared/agentConnection.ts';
+import { AGENT_CONNECTIONS, providerOf } from '../../../shared/agentConnection.ts';
 import { creatureOf } from '../creature/generate.ts';
 import { Creature } from '../creature/Creature.tsx';
 // One open chat, in either of two layouts. As a panel docked right of the canvas: a compact
@@ -40,6 +41,8 @@ import { Thread } from './Thread.tsx';
 import { SessionLinksContext, useSessionLinks } from './sessionLinks.tsx';
 import { chatBlocks, useChat } from './useChat.ts';
 import { QueuedMessages } from './QueuedMessages.tsx';
+import { ChatPlan } from '../plans/PlanChecklist.tsx';
+import type { PlanView } from '../../../shared/plans.ts';
 import { ChatArtifacts } from '../artifacts/ArtifactStrip.tsx';
 import type { RunView } from '../../../shared/runs.ts';
 import { modelLabel } from '../../../shared/modelLabel.ts';
@@ -201,10 +204,12 @@ export interface ChatScreenProps {
   fill?: { text: string; append?: boolean } | null;
   /** Messages an agent queued for this chat while it was busy, next first (QueuedMessages). */
   queued?: RunView[];
+  /** The plan this chat posted (web/src/plans), live: above the composer. */
+  plan?: PlanView;
 }
 
 export function ChatScreen({
-  sessionId, agent, projectIds, preview, focusHeading, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued,
+  sessionId, agent, projectIds, preview, focusHeading, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued, plan,
 }: ChatScreenProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -343,6 +348,7 @@ export function ChatScreen({
           mark={projectOrchestrator ? <Creature provider="orchestrator" state={portraitState} size={24} /> : !agent && session ? <Creature {...creatureOf(session)} state={portraitState} size={24} /> : undefined}
           titleMenu={agent ? {
             label: agent.backends ? 'Choose canvas backend' : 'Threads',
+            mark: agent.backends?.selected && <ProviderGlyph provider={providerOf(agent.backends.selected)} />,
             content: agent.backends ? <BackendPicker menu={agent.backends} requests={agent.requests} onRequest={agent.onRequest} /> : <AgentThreads onRequest={agent.onRequest} requests={agent.requests} threads={agent.threads} current={sessionId} connection={agentMeta(agent.info, connection)} now={now}
               onPick={agent.onPickThread} onNew={agent.onNewConversation} />,
           } : undefined}
@@ -442,6 +448,7 @@ export function ChatScreen({
               </div>
             )}
             {blocks.warning !== null && <div className="cs-banner is-warning" role="status"><span>{blocks.warning}</span></div>}
+            {plan && <ChatPlan plan={plan} onOpen={onOpen} />}
             {queued && queued.length > 0 && <QueuedMessages runs={queued} />}
             <Composer
               key={sessionId}

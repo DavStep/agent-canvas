@@ -1,5 +1,7 @@
 // The desk: zones at their layout positions on one board that pans and zooms. Zones move by
 // their label, cards move between zones, and zones without a position are placed and saved.
+import type { BoardPlan } from '../../../shared/plans.ts';
+import { boardPlanViews, PLAN_CLOCK_MS } from '../plans/boardPlans.ts';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type FocusEvent, type PointerEvent } from 'react';
 import type { Layout, LayoutOp, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import type { SearchHits } from './JumpBox.tsx';
@@ -91,6 +93,8 @@ export interface CanvasProps {
   onFrameCard?(zoneId: string, id: string, frame: CardFrame): void;
   /** Queued runs and their links ("B runs after A", web/src/links): lines, waiting cards, planned cards. */
   runs?: RunView[];
+  /** Each agent's plan (shared/plans.ts): a checklist on its orchestrator's card. */
+  plans?: BoardPlan[];
 }
 
 /** The slot under a screen point in a zone's columns, for a dropped card: the column nearest the
@@ -162,7 +166,7 @@ export function checkMissing(request: ViewRequest, generatedAt: number, missing:
   return missing.generatedAt === generatedAt ? { drop: false, missing } : { drop: true, missing: null };
 }
 
-export function Canvas({ conversations, groups, sessions, layout, selectedId, now, onSelect, onArchive, onLayoutOp, onNewSession, onNewLinkedSession, onExplore, exploringId = null, boardPreviews, boardTile, projectChats, view, request, onRequestDone, generatedAt, onTidied, search, zoneItems, freeItems, dropZone = null, cardSlots, onTidyZone, onPlaceCard, onFrameCard, runs }: CanvasProps) {
+export function Canvas({ conversations, groups, sessions, layout, selectedId, now, onSelect, onArchive, onLayoutOp, onNewSession, onNewLinkedSession, onExplore, exploringId = null, boardPreviews, boardTile, projectChats, view, request, onRequestDone, generatedAt, onTidied, search, zoneItems, freeItems, dropZone = null, cardSlots, onTidyZone, onPlaceCard, onFrameCard, runs, plans }: CanvasProps) {
   const [orderVersion, setOrderVersion] = useState(0);
   const [zoneOrderVersions, setZoneOrderVersions] = useState<Record<string, number>>({});
   useEffect(() => {
@@ -189,6 +193,8 @@ export function Canvas({ conversations, groups, sessions, layout, selectedId, no
     requestAnimationFrame(() => board.current?.querySelector<HTMLButtonElement>(`[data-linked-run="${CSS.escape(boardId ?? '')}"]`)?.focus({ preventScroll:true }));
   };
   const waits = useMemo(() => cardWaits(runs), [runs]);
+  const planClock = Math.floor(now / PLAN_CLOCK_MS);
+  const planCards = useMemo(() => boardPlanViews({ sessions, runs, plans }, planClock * PLAN_CLOCK_MS), [sessions, runs, plans, planClock]);
   const links = useRef<ConnectorsHandle>(null);
   const [sizes, setSizes] = useState<Map<string, Size>>(new Map());
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -584,6 +590,7 @@ export function Canvas({ conversations, groups, sessions, layout, selectedId, no
               onRendered={glideCards}
               search={search ?? null}
               waits={waits}
+              plans={planCards}
               slots={cardSlots?.(zone.id)}
               onTidy={onTidyZone && cards.length > 1 ? () => tidy(zone.id) : undefined}
             />

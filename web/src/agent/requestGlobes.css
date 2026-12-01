@@ -2,7 +2,7 @@
    paints between the two halves. Its artwork never intercepts a moon's hit area. */
 .request-orbit { position: absolute; bottom: 0; left: 0; width: 72px; height: 72px; pointer-events: none; --moon-tone: var(--orb-accent); }
 .agent-travel:has(.request-orbit) .agent-btn { z-index: auto; }
-.agent-travel:has(.request-orbit) .agent-btn :is(.agent-orb, .agent-badge) { z-index: 2; pointer-events: none; }
+.agent-travel:has(.request-orbit) .agent-btn :is(.agent-orb, .agent-badge, .planet-provider) { z-index: 2; pointer-events: none; }
 .request-orbit button[data-slot] {
   position: absolute; left: 20px; bottom: 20px; width: 32px; height: 32px; z-index: 1;
   border: 0; border-radius: 50%; background: transparent;
@@ -37,9 +37,10 @@
   background: var(--panel); border-radius: 4px; }
 .request-menu { pointer-events: auto; position-anchor: --request-more; top: auto; left: anchor(left); bottom: calc(anchor(top) + 5px); }
 .cs-menu.request-menu { max-height: min(420px, calc(100dvh - 200px)); }
-.agent-btn[data-provider="claude"], .backend-picker [data-provider="claude"] { --backend-accent: var(--backend-claude); }
-.agent-btn[data-provider="codex"], .backend-picker [data-provider="codex"] { --backend-accent: var(--backend-codex); }
-.backend-choice i { width: 9px; height: 9px; border-radius: 50%; background: var(--backend-accent); }
+.agent-btn[data-provider="claude"] { --backend-accent: var(--backend-claude); }
+.agent-btn[data-provider="codex"] { --backend-accent: var(--backend-codex); }
+.planet-provider { position: absolute; right: 4px; bottom: 4px; padding: 2px; border-radius: 5px; background: var(--panel); pointer-events: none; }
+.request-caption strong:has(.mx) { display: flex; align-items: center; gap: 6px; }
 .backend-choice small { color: var(--muted); }
 .backend-picker .backend-choice { min-height: 36px; gap: 10px; border-radius: 10px; corner-shape: squircle; }
 .backend-picker .backend-choice[aria-current="true"] { background: var(--sel-fill); }

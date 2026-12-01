@@ -12,4 +12,4 @@ The corner planet is the last selected visible, configured canvas backend. Each 
 
 Other enabled working backend chats orbit the selected chat. Keep individual requests in Recent requests, with their original message anchors. Reuse the shared orbit clock and freeze targets for pointing and keyboard focus. Reduce Motion parks the moons and skips the swap. The corner face owns the solid surface behind its LEDs so the whole planet fades together while its rings and status badge remain visible.
 
-Keep the planet, rings and moons white and grey. The owner wants backend colour to blink on individual face squares and fade away, with at most three visible at once. The picker retains its coloured dots.
+Keep the planet, rings and moons white and grey. The owner wants backend colour to blink on individual face squares and fade away, with at most three visible at once. Identify the provider with the shared 5×5 character plate in picker rows, the trigger and the corner planet. Show it in each moon’s hover or keyboard-focus caption so the 22px moon remains legible. API and subscription share the same character.

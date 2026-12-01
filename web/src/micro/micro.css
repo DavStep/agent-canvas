@@ -1,16 +1,19 @@
 /* Micrographics: small marks that carry state (docs/motion.md, "Micrographics"). How they look at
    rest is here; everything that moves is in motion.css. */
 
-/* A dot-matrix plate (MatrixGlyph.tsx): the whole 5 × 5 grid is drawn, unlit dots in a faint
-   neutral, lit dots in the state's colour at full strength. The shape alone says the state. */
+/* A dot-matrix plate (MatrixGlyph.tsx): the whole grid is drawn (3 × 3 for a state, 5 × 5 for a
+   provider), unlit dots in a faint neutral, lit dots in the variant's colour at full strength. */
 .mx { flex: none; display: block; overflow: visible; }
-.mx circle { fill: var(--muted); opacity: .16; }
+.mx circle { fill: var(--muted); opacity: .12; }
 .mx .on { fill: currentColor; opacity: 1; }
 .mx.is-working { color: var(--live); }
 .mx.is-needs { color: var(--orb-warning); }
 .mx.is-done { color: var(--live); }
 .mx.is-interrupted { color: var(--interrupt-ink); }
 .mx.is-idle { color: var(--muted); }
+.mx-codex { color: var(--backend-codex); }
+.mx-claude { color: var(--backend-claude); }
+.mx-dot { color: var(--foreground); }
 .working-count .mx { display: inline-block; width: 13px; height: 13px; margin-right: 5px; vertical-align: -2px; }
 
 /* A rolling count (Roll.tsx): the figure is clipped to its own line so it can roll in from below
