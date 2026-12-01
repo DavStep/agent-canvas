@@ -136,6 +136,9 @@
 /* A turn that did not finish: the owner's Stop is quiet; a cut-off one is red, with the card's "!" dot. */
 .t-done.is-answered { color: var(--answered-ink); }
 .t-done.is-answered::before, .t-done.is-answered::after { background: var(--answered-edge); }
+/* Asks you and Plan ready wait on the owner: the request's amber, as on the card (Card.tsx finishedTone). */
+.t-done.is-asks, .t-done.is-plan { color: var(--needs-ink); }
+.t-done.is-asks::before, .t-done.is-asks::after, .t-done.is-plan::before, .t-done.is-plan::after { background: var(--needs-edge); }
 .t-done.is-delegated { color: var(--handoff-ink); }
 .t-done.is-delegated::before, .t-done.is-delegated::after { background: var(--handoff-edge); }
 /* Where a delegated turn's work went: a filled rounded chip per session, opening its chat. */

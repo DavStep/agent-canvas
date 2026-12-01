@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.3] - 2026-12-01
+
+### Fixed
+
+- When an answer ends by asking you something, the chat's closing line now says "Asks you", like the session's card, instead of "Done". It takes the card's amber colour and question icon, and "Plan ready" takes the same amber.
+
 ## [0.1.2] - 2026-12-01
 
 ### Changed
