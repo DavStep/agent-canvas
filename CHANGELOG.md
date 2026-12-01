@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.8] - 2026-12-01
+
+### Changed
+
+- The orchestrator’s rounded rim uses the darker neutral shell edge at rest. Hover, keyboard focus and selection retain their usual emphasis.
+- Backend activity appears in up to three blinking squares on each neutral planet.
+- Finished cards distinguish plans, blocked work and unchecked results.
+
 ## [0.0.7] - 2026-12-01
 
 ### Changed

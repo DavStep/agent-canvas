@@ -138,7 +138,7 @@ it.skipIf(!testBrowserReady())('side panels share the chat dock\'s glass and sli
   }
 }, 30_000);
 
-it.skipIf(!testBrowserReady())('the orchestrator uses the darker panel tint and the working card rim across glass and accessibility preferences', async () => {
+it.skipIf(!testBrowserReady())('the orchestrator uses the darker panel tint and a quiet rounded rim across glass and accessibility preferences', async () => {
   const executable = await new BrowserInstaller({ dir: TEST_BROWSER_DIR, canDownload: false }).installed('chromium');
   const browser = await chromium.launch(chromiumLaunchOptions(executable!));
   try {
@@ -164,13 +164,16 @@ it.skipIf(!testBrowserReady())('the orchestrator uses the darker panel tint and 
         panel.className = 'side-panel';
         document.body.append(panel);
         const panelColor = getComputedStyle(panel).backgroundColor;
+        panel.style.borderColor = 'var(--shell-edge)';
+        const quietBorder = getComputedStyle(panel).borderTop;
         panel.remove();
-        return { panelColor, card: surface('.card.is-working'), orchestrator: surface('.orchestrator-card'),
+        return { panelColor, quietBorder, card: surface('.card.is-working'), orchestrator: surface('.orchestrator-card'),
           reduced: matchMedia('(prefers-reduced-transparency: reduce)').matches, forced: matchMedia('(forced-colors: active)').matches };
       }, mode);
       expect(surfaces.reduced).toBe(mode === 'reduce');
       expect(surfaces.forced).toBe(mode === 'forced');
-      expect(surfaces.orchestrator, mode).toEqual({ ...surfaces.card, color: surfaces.panelColor, image: 'none' });
+      expect(surfaces.orchestrator, mode).toEqual({ ...surfaces.card, color: surfaces.panelColor, image: 'none',
+        border: mode === 'forced' ? surfaces.card.border : surfaces.quietBorder, rim: 'none' });
       expect(surfaces.card.shadow).not.toContain('inset');
       expect(surfaces.card.border).toMatch(/^1px solid/);
       if (mode === 'glass') expect(surfaces.card.rim).toContain('url(');
