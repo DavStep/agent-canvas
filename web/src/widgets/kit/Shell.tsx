@@ -22,7 +22,7 @@ export function Shell({ place, title, sub, icon, live, asOf, footer, actions, la
             {title && <h3 className="wk-title">{title}</h3>}
             {sub && <p className="wk-sub">{sub}</p>}
           </div>
-          {live ? <span className="wk-live" title="Updates as the canvas changes"><span className="wk-dot is-busy" aria-hidden="true" />Live</span>
+          {live ? <span className="wk-live" title="Updates as the canvas changes"><span className="wk-dot is-ok" aria-hidden="true" />Live</span>
             : asOf ? <time className="wk-asof" dateTime={new Date(asOf).toISOString()}>{time(asOf)}</time> : null}
           {actions}
         </header>

@@ -81,7 +81,7 @@
   border-radius: var(--radius-card); background: var(--panel); box-shadow: var(--lift-shadow); }
 .stage-card.is-lit { border-color: var(--selection-edge); box-shadow: 0 0 0 4px var(--stage-glow), var(--lift-shadow); }
 .stage-card-top { display: flex; align-items: center; gap: 4px; }
-.stage-card-top button { padding: 0; border: 0; background: transparent; }
+.stage-card-top button, .stage-card .stage-icon { padding: 0; border: 0; background: transparent; }
 .stage-card-title { flex: 1; min-width: 0; text-align: left; font: 500 14px/20px var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px; }
 button.stage-card-title:hover { text-decoration: underline; text-underline-offset: 3px; }
 .stage-icon { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 6px; color: var(--muted); }

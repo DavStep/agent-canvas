@@ -21,7 +21,8 @@
     "icon": "node --import tsx scripts/make-icon.ts",
     "test": "vitest run",
     "test:e2e": "npm run build && playwright test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "widgets": "vite --open /widgets.html"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

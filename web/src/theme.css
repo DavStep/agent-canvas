@@ -71,6 +71,10 @@
      agui/UiController.tsx), the predictor's ghost outline and preview card, a filter's dim, and the
      panel easing to the width the agent asked for. */
   --t-agui-light: 8s; --t-ghost: 220ms; --t-filter: 240ms; --t-panel-resize: 280ms;
+  /* The widget kit (docs/widget-kit.md): figures count, lines draw and donuts sweep, columns and bars
+     grow, changed values move. --t-count matches COUNT_MS in widgets/kit/motion.ts, --t-reflow REFLOW_MS
+     in widgets/blocks/chart.tsx. */
+  --t-count: 600ms; --t-draw: 700ms; --t-grow: 450ms; --t-reflow: 280ms; --ease-decel: cubic-bezier(.05, .7, .1, 1);
   /* The agent's browser (web/src/browser): the ring where the agent clicked, once per action. */
   --t-pointer-ring: 520ms;
   --ghost-edge: color-mix(in oklch, var(--highlight) 55%, transparent);

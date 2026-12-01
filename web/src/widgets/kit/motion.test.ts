@@ -81,6 +81,20 @@ describe('useTween', () => {
     act(() => step(800));
     expect(text()).toBe('20');
   });
+  it('marks a later change so it flashes, but not the arrival count', () => {
+    act(() => root.render(createElement(Counter, { initial: 100, animate: true })));
+    const el = host.querySelector('span')!;
+    act(() => step(16)); act(() => step(800));
+    expect(el.hasAttribute('data-changed')).toBe(false);
+    act(() => setValue(120));
+    expect(el.hasAttribute('data-changed')).toBe(true);
+  });
+  it('does not flash with Reduce Motion', () => {
+    reduce = true;
+    act(() => root.render(createElement(Counter, { initial: 10, animate: false })));
+    act(() => setValue(30));
+    expect(host.querySelector('span')!.hasAttribute('data-changed')).toBe(false);
+  });
   it('jumps to the new value with Reduce Motion', () => {
     reduce = true;
     act(() => root.render(createElement(Counter, { initial: 10, animate: true })));

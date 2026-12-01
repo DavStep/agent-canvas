@@ -125,16 +125,16 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .git-action, .git-file, .git-group, .jv-toggle, .jv-fold, .jv-more, .log-button, .activity-log li button, .running-sessions button, .working-count,
   .jump-dismiss, .zone-edit, .zone-remove, .zone-choice, .ms-all, .ms-models label, .acp-row, .t-activity, .t-q-pager button, .file-open, .file-remove,
   .pv-placement, .pv-recovery button, .lk-row, .us-turn, .tn-source, .cp-round, .call-pill, .call-icon, .stage-icon, .update-app, .cs-title-btn, .cs-menu-item, .up-row, .up-files summary,
-  .voice-card, .voice-card-preview, .ab-btn {
+  .voice-card, .voice-card-preview, .ab-btn, .wk-btn, button.wk-row, .wk-link, .wk-thumb {
     transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out),
       box-shadow var(--t-base) var(--ease-out), opacity var(--t-fast) var(--ease-out), scale var(--t-base) var(--ease-spring), translate var(--t-base) var(--ease-spring);
   }
   /* Small targets give more than wide rows do. */
   :is(.tool, .menu-btn, .undo-close, .avatar, .zone-new, .zone-files, .run-trigger, .ex-icon, .ns-seg-btn, .t-btn, .icon-btn, .cs-act, .cs-icon, .cs-back, .send,
     .pv-tab, .pv-follow, .pv-act, .pv-icon, .t-older, .img-nav, .ex-seg button, .git-action, .log-button,
-    .zone-edit, .ms-all, .t-q-pager button, .file-remove, .pv-recovery button, .cp-round, .call-pill, .call-icon, .stage-icon, .update-app, .voice-card-preview, .ab-btn):active:not(:disabled, [aria-disabled="true"]) { scale: 0.94; transition-duration: 60ms; }
+    .zone-edit, .ms-all, .t-q-pager button, .file-remove, .pv-recovery button, .cp-round, .call-pill, .call-icon, .stage-icon, .update-app, .voice-card-preview, .ab-btn, .wk-btn, .wk-thumb):active:not(:disabled, [aria-disabled="true"]) { scale: 0.94; transition-duration: 60ms; }
   :is(.menu-item:not(.is-static), .rail-row, .rail-new, .pv-call, button.t-tool, .t-thought, .ex-row:not(.ex-sub), .git-file, .git-group,
-    .activity-log li button, .running-sessions button, .t-activity, button.us-turn, .cs-title-btn, button.cs-menu-item):active { scale: 0.985; transition-duration: 60ms; }
+    .activity-log li button, .running-sessions button, .t-activity, button.us-turn, .cs-title-btn, button.cs-menu-item, button.wk-row):active { scale: 0.985; transition-duration: 60ms; }
   .send.is-ready:hover, .send.is-stop:hover, dialog .t-btn.ns-start.is-ready:hover, .t-btn.allow:hover:not(:disabled) { translate: 0 -1px; }
   /* Send wakes up when there is something to send; Stop breathes while a turn runs. */
   .send.is-ready, dialog .t-btn.ns-start.is-ready { animation: wake var(--t-enter) var(--ease-spring); }
@@ -529,6 +529,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 .app.is-stale .card.is-needs::before { opacity: 0.4; }
 .app.is-stale .t-tool .dot.working { animation: none; }
 .app.is-stale .git-ghosts > *, .app.is-stale .git-action.is-working { animation: none; }
+.app.is-stale .wk-dot.is-busy, .app.is-stale .wk-empty.is-loading .wk-ghost > span { animation: none; }
 
 /* The floating preview travels at exactly the board camera's position and scale. */
 .pv-canvas { transform: var(--preview-transform); }
@@ -621,11 +622,47 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .agent-btn.is-calling .agent-orb { animation: wake var(--t-enter) var(--ease-spring); }
   /* The canvas agent's UI (docs/agui.md): widgets settle in, a ghost preview fades up, a light
      set by `light` swells and fades as the stage's does, a resize the agent asked for eases. */
-  .agui-widget.is-chat, .agui-widget.is-ghost { animation: card-in var(--t-enter) var(--ease-snap) backwards; }
   .agui-ghost-card { animation: fade-in var(--t-ghost) var(--ease-out) backwards; }
   .agui-suggestions button { animation: fade-in var(--t-ghost) var(--ease-out) backwards; }
   .agui-suggestions button + button { animation-delay: var(--stagger); }
-  .agui-bar, .agui-progress > span { transition: width var(--t-slow) var(--ease-out); }
+
+  /* ---------- widgets (docs/widget-kit.md) ---------- */
+  /* Only a widget that just arrived plays (data-arrive, set once by useArrival); one reopened
+     from history is drawn complete. It rises, its blocks follow one another, then its marks:
+     lines draw, columns and bars grow, the donut sweeps, rows rise in order. Figures count and
+     later changes move in JS (widgets/kit/motion.ts, blocks/chart.tsx), not here. */
+  .wk-shell[data-arrive] { animation: card-in var(--t-enter) var(--ease-snap) backwards; }
+  .wk-shell[data-arrive] > .wk-body > .wk-block { animation: rise var(--t-slow) var(--ease-decel) backwards; animation-delay: calc(min(var(--i, 0), 6) * var(--stagger)); }
+  .wk-shell[data-arrive] .wk-rows > li, .wk-shell[data-arrive] .wk-steps > li, .wk-shell[data-arrive] .wk-gallery > li,
+  .wk-shell[data-arrive] .wk-threads > li, .wk-bars[data-arrive] > li {
+    animation: rise var(--t-slow) var(--ease-decel) backwards; animation-delay: calc(var(--t-base) + min(var(--i, 0), 10) * var(--stagger-row));
+  }
+  .wk-chart[data-arrive] .wk-line path { animation: wk-draw var(--t-draw) var(--ease-decel) var(--t-base) backwards; }
+  .wk-line circle { transform-box: fill-box; transform-origin: center; }
+  .wk-chart[data-arrive] .wk-line circle { animation: wk-dot-in var(--t-slow) var(--ease-spring) backwards; animation-delay: calc(var(--t-base) + var(--t-draw) - 120ms); }
+  .wk-col { transform-box: fill-box; transform-origin: 50% 100%; }
+  .wk-chart[data-arrive] .wk-col { animation: wk-grow-y var(--t-grow) var(--ease-decel) backwards; animation-delay: calc(var(--t-base) + min(var(--i, 0), 12) * 24ms); }
+  .wk-bars[data-arrive] .wk-bar { animation: wk-grow-x var(--t-grow) var(--ease-decel) backwards; animation-delay: calc(var(--t-base) + min(var(--i, 0), 10) * 30ms); }
+  .wk-donut[data-arrive] .wk-donut-part { animation: wk-sweep var(--t-draw) var(--ease-decel) backwards; animation-delay: calc(var(--t-base) + var(--i, 0) * 70ms); }
+  .wk-progress-fill { transition: transform var(--t-reflow) var(--ease-out); }
+  .wk-progress-fill[data-arrive] { animation: wk-grow-x var(--t-grow) var(--ease-decel) var(--t-base) backwards; }
+  /* Still working: the busy dot breathes. Nothing else in a widget loops. */
+  .wk-dot.is-busy { animation: breathe var(--t-call-breathe) var(--ease-out) infinite; }
+  /* Loading shapes: unseen for --t-wait, then they fade in and breathe one after another. */
+  .wk-empty.is-loading .wk-ghost > span { animation: fade-in var(--t-slow) var(--ease-out) var(--t-wait) backwards,
+    breathe 1.6s var(--ease-out) calc(var(--t-wait) + var(--i, 0) * 140ms) infinite; }
+  .wk-empty.is-loading .wk-empty-text { animation: fade-in var(--t-slow) var(--ease-out) var(--t-wait) backwards; }
+  .wk-tip { animation: fade-in var(--t-fast) var(--ease-out); }
+  .wk-confirm, .wk-diff { animation: rise var(--t-slow) var(--ease-snap) backwards; }
+  .wk-note { animation: fade-in var(--t-base) var(--ease-out); }
+  /* A figure that changed after arrival lights in the info hue once while it counts. */
+  .wk-shell [data-changed] { animation: wk-flash 900ms var(--ease-out); }
+  @keyframes wk-flash { from { color: var(--chart-5); } }
+  @keyframes wk-draw { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
+  @keyframes wk-dot-in { from { opacity: 0; scale: 0.3; } }
+  @keyframes wk-grow-y { from { scale: 1 0; } }
+  @keyframes wk-grow-x { from { scale: 0 1; } }
+  @keyframes wk-sweep { from { stroke-dasharray: 0 100; } }
   .app.is-agui-resizing { transition: grid-template-columns var(--t-panel-resize) var(--ease-out); }
   @keyframes agui-light {
     0% { box-shadow: 0 0 0 1px transparent, 0 0 0 0 transparent, var(--card-shadow); }

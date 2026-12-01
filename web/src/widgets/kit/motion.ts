@@ -55,16 +55,20 @@ export function useTween<E extends HTMLElement = HTMLElement>(value: number, for
   const fmt = useRef(format);
   fmt.current = format;
   const duration = opts.duration ?? COUNT_MS;
+  const mounted = useRef(false);
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const from = shown.current;
+    const later = mounted.current;
+    mounted.current = true;
     if (reducedMotion() || from === value) {
       shown.current = value;
       el.textContent = fmt.current(value);
       return;
     }
+    if (later) flash(el);
     let t0: number | null = null;
     return subscribe((now) => {
       if (t0 === null) t0 = now === Infinity ? 0 : now;
@@ -77,6 +81,15 @@ export function useTween<E extends HTMLElement = HTMLElement>(value: number, for
   }, [value, duration]);
 
   return { ref, text };
+}
+
+/** A value that changed after arrival flashes once (motion.css, `[data-changed]`); restarting the
+    attribute replays it when changes come quickly. */
+function flash(el: HTMLElement): void {
+  el.removeAttribute('data-changed');
+  void el.offsetWidth;
+  el.setAttribute('data-changed', '');
+  el.addEventListener('animationend', () => el.removeAttribute('data-changed'), { once: true });
 }
 
 /** Rows that change place slide there (FLIP): children with `data-key` inside `container`. */
