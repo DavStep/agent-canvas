@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sessions list state marks: five variants</title>
+<style>
+  /* Nightdesk tokens and the Sessions list's heading rules (theme.css, chat/chat.css), copied for a standalone comparison. */
+  :root {
+    --background: #161616; --border: #2e2e2e; --foreground: #f1f1f1; --muted: #acacac; --chart-quiet: #777;
+    --live: oklch(0.77 0.16 162); --orb-warning: oklch(0.80 0.16 75); --interrupt-ink: oklch(0.72 0.15 25); --highlight: oklch(0.78 0.13 305);
+    --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --font-mono: 'Geist Mono', 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, monospace;
+    --t-dot: 45ms; --t-step: 120ms;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px 32px; background: var(--background); color: var(--foreground); font: 400 13px/18px var(--font-sans); font-variant-numeric: tabular-nums; }
+  h1 { margin: 0 0 4px; font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+  .lede { margin: 0 0 20px; color: var(--muted); max-width: 90ch; }
+  .grid { display: grid; grid-template-columns: repeat(5, 212px); gap: 14px; }
+  .col > .label { margin-bottom: 8px; font: 600 14px/18px var(--font-sans); }
+  .col > .label small { display: block; font: 500 10.5px/14px var(--font-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .pane { padding: 10px 8px; border-radius: 14px; background: #1b1b1b; border: 1px solid var(--border); }
+  .zoom { zoom: 2; width: 106px; padding: 4px; border-radius: 8px; background: #1b1b1b; border: 1px solid var(--border); margin-top: 12px; }
+  .zoom h3 { font-size: 0 !important; gap: 0 !important; justify-content: center; }
+  .zoom h3 .n { display: none; }
+  .counts { display: flex; align-items: center; gap: 8px; height: 16px; padding: 0 8px; margin-bottom: 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .counts .sep { color: var(--chart-quiet); }
+  .counts .w { display: inline-flex; align-items: center; gap: 5px; }
+  h3 { display: flex; align-items: center; gap: 8px; height: 28px; margin: 0; padding: 0 8px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--muted); }
+  h3 .n { margin-left: auto; font: 400 11px/16px var(--font-mono); }
+  .notes { margin: 10px 0 0; padding-left: 16px; color: var(--muted); font-size: 12px; line-height: 16px; }
+  .notes li + li { margin-top: 3px; }
+  .controls { margin: 20px 0 0; display: flex; gap: 8px; }
+  button { font: inherit; color: inherit; background: #2b2b2b; border: 0; border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+  button:hover { background: #343434; }
+  button:focus-visible { outline: 2px solid var(--highlight); outline-offset: 2px; }
+
+  /* State colour, shared by every variant. */
+  .s-working, .s-done { color: var(--live); } .s-needs { color: var(--orb-warning); } .s-interrupted { color: var(--interrupt-ink); } .s-idle { color: var(--muted); }
+
+  /* A: plain dots (before eb72226). */
+  .dot { flex: none; display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
+  .dot.s-working, .dot.s-needs, .dot.s-interrupted { background: currentColor; }
+  .dot.s-done, .dot.s-idle { box-shadow: inset 0 0 0 1.5px currentColor; }
+
+  /* B, C, D, E: SVG dot marks. */
+  svg.m { flex: none; display: block; overflow: visible; }
+  svg.m circle { fill: currentColor; }
+  svg.m .off { fill: var(--muted); }
+  .B .off { opacity: .16; }
+  .D .off { opacity: .1; }
+  .E .ring { opacity: 0; }
+  .E .ring.on { opacity: 1; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    svg.m .on:not(.walk) { animation: on 1ms steps(1, end) backwards; animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)); }
+    .replay svg.m .on:not(.walk) { animation-name: on-again; }
+    svg.m .walk { --base: .45; opacity: var(--base); animation: walk calc(var(--t-step) * 8) steps(1, end) infinite; animation-delay: calc((var(--k, 0) - 8) * var(--t-step)); }
+    .E svg.m .walk { --base: .25; }
+    /* D (picked): one bright dot circles the ring with a two-dot trail, a full turn in 8 steps. */
+    .D svg.m .walk { --base: .18; animation-name: orbit; }
+  }
+  @keyframes on { from { opacity: .12; } } @keyframes on-again { from { opacity: .12; } }
+  @keyframes orbit { 0% { opacity: 1; } 12.5% { opacity: .65; } 25% { opacity: .38; } 37.5%, 100% { opacity: var(--base); } }
+  @keyframes walk { 0% { opacity: 1; } 12.5% { opacity: .7; } 25%, 100% { opacity: var(--base); } }
+</style>
+</head>
+<body>
+<h1>State marks in the Sessions list: five variants</h1>
+<p class="lede">Mockup, not the app. Same headings in each column at real size, then the marks alone at 2×. A and B are what was and what is on main. C, D and E are new: dot-matrix, but built to read at 15 px.</p>
+
+<div class="grid" id="grid"></div>
+<div class="controls"><button type="button" id="replay">Replay arrival</button></div>
+
+<script>
+  const STATES = [['interrupted', 'Interrupted', 1], ['needs', 'Needs you', 2], ['done', 'Done', 1], ['working', 'Working', 3], ['idle', 'Idle', 2]];
+  // Lit cells per state; "walk" lists a ring in walking order.
+  const SHAPES = {
+    B: { n: 5, pitch: 3, r: 1.1, cells: { working: { walk: [6, 7, 8, 13, 18, 17, 16, 11] }, needs: [2, 7, 12, 22], done: [10, 16, 12, 8, 4], interrupted: [6, 8, 12, 16, 18], idle: [12] }, grid: true },
+    C: { n: 5, pitch: 3, r: 1.3, cells: { working: { walk: [6, 7, 8, 13, 18, 17, 16, 11] }, needs: [2, 7, 12, 22], done: [10, 16, 12, 8, 4], interrupted: [6, 8, 12, 16, 18], idle: [12] }, grid: false },
+    D: { n: 3, pitch: 5, r: 1.75, cells: { working: { walk: [0, 1, 2, 5, 8, 7, 6, 3] }, needs: [0, 1, 2, 3, 4, 5, 6, 7, 8], done: [0, 1, 2, 5, 8, 7, 6, 3, 4], interrupted: [0, 2, 4, 6, 8], idle: [4] }, grid: true },
+  };
+  function matrix(v, state) {
+    const { n, pitch, r, cells, grid } = SHAPES[v];
+    const c = cells[state], walk = c.walk, lit = walk ?? c;
+    const size = n * pitch, off = pitch / 2;
+    let s = `<svg class="m s-${state}" width="15" height="15" viewBox="0 0 ${size} ${size}" aria-hidden="true">`;
+    for (let i = 0; i < n * n; i++) {
+      const k = lit.indexOf(i);
+      if (k < 0 && !grid) continue;
+      s += `<circle cx="${(i % n) * pitch + off}" cy="${Math.floor(i / n) * pitch + off}" r="${r}" class="${k < 0 ? 'off' : walk ? 'on walk' : 'on'}"${k < 0 ? '' : ` style="--k:${k}"`}/>`;
+    }
+    return s + '</svg>';
+  }
+  // E: the plain dot in the middle, a ring of eight fine dots round it for the states that move or call.
+  function haloed(state) {
+    const ring = Array.from({ length: 8 }, (_, k) => { const a = -Math.PI / 2 + k * Math.PI / 4; return [7.5 + 6 * Math.cos(a), 7.5 + 6 * Math.sin(a)]; });
+    const core = state === 'done' || state === 'idle'
+      ? `<circle cx="7.5" cy="7.5" r="2.9" fill="none" stroke="currentColor" stroke-width="1.3" style="fill:none"/>`
+      : `<circle cx="7.5" cy="7.5" r="3.2"/>`;
+    const mode = state === 'working' ? 'walk' : state === 'needs' ? 'on' : '';
+    return `<svg class="m s-${state}" width="15" height="15" viewBox="0 0 15 15" aria-hidden="true">${core}`
+      + (mode ? ring.map(([x, y], k) => `<circle class="ring on${mode === 'walk' ? ' walk' : ''}" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r=".85" style="--k:${k}"/>`).join('') : '')
+      + '</svg>';
+  }
+  const mark = (v, state) => v === 'A' ? `<i class="dot s-${state}"></i>` : v === 'E' ? haloed(state) : matrix(v, state);
+  const VARIANTS = [
+    ['A', 'Plain dots', 'before eb72226', ['Clearest colour at a glance', 'Working and done differ only by fill', 'Nothing moves']],
+    ['B', '5 × 5 with grid', 'main now', ['Shapes need 2× to read', 'Faint grid muddies the mark at 1×', 'Working ring is the weakest mark']],
+    ['C', '5 × 5, lit only', 'new', ['Same shapes, no grid, larger dots', 'Crisper than B at 1×', 'Loses the "instrument plate" look']],
+    ['D', '3 × 3 big pixels', 'picked', ['Nine large dots: reads at 1×', 'Needs you: whole plate amber; done: whole plate green', 'Working: a dot circles the ring with a trail; × interrupted; one dot idle']],
+    ['E', 'Dot with a ring', 'new', ['A\'s dot kept as the core', 'Working: fine ring walks round it', 'Needs you: ring lit, once; others stay plain']],
+  ];
+  document.getElementById('grid').innerHTML = VARIANTS.map(([v, name, when, notes]) => `<div class="col ${v}">
+      <div class="label">${v} · ${name}<small>${when}</small></div>
+      <div class="pane"><div class="counts"><span>9 sessions</span><span class="sep">·</span><span class="w">${v === 'A' ? '' : mark(v, 'working')}3 working</span></div>
+        ${STATES.map(([s, l, n]) => `<h3>${mark(v, s)}${l}<span class="n">${n}</span></h3>`).join('')}</div>
+      <div class="zoom">${STATES.map(([s]) => `<h3>${mark(v, s)}</h3>`).join('')}</div>
+      <ul class="notes">${notes.map(n => `<li>${n}</li>`).join('')}</ul>
+    </div>`).join('');
+  document.getElementById('replay').onclick = () => document.body.classList.toggle('replay');
+</script>
+</body>
+</html>

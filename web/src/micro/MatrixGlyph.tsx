@@ -1,25 +1,27 @@
-// A state drawn as a 5 × 5 dot-matrix plate: every dot of the grid is drawn, the unlit ones
-// faintly, so the plate reads as one instrument whatever is lit. See docs/motion.md,
-// "Micrographics". The shape carries the state with motion off; colour comes from the state class.
+// Small marks drawn as dot-matrix plates: every dot of the grid is drawn, the unlit ones faintly,
+// so a plate reads as one instrument whatever is lit. See docs/motion.md, "Micrographics". Colour
+// comes from the variant class.
 import { memo, type CSSProperties } from 'react';
 
 export type MatrixState = 'working' | 'needs' | 'done' | 'interrupted' | 'idle';
 
-const PITCH = 3;
-const R = 1.1;
+/** A state is a 3 × 3 plate of large dots, so it reads at list size (the owner's pick). */
+const STATE_GRID = { n: 3, pitch: 5, r: 1.75 } as const;
+/** A provider's character needs more cells: 5 × 5 finer dots. */
+const PROVIDER_GRID = { n: 5, pitch: 3, r: 1.1 } as const;
 
-/** Lit cells per state, as row * 5 + column. Working's ring is in walking order (clockwise from the top left). */
+/** Lit cells per state, as row * 3 + column. Working's ring is in walking order (clockwise from the top left). */
 export const MATRIX_CELLS: Record<MatrixState, readonly number[]> = {
-  // A ring round the centre; one bright dot walks it while the session works.
-  working: [6, 7, 8, 13, 18, 17, 16, 11],
-  // "!": a stem and its point.
-  needs: [2, 7, 12, 22],
-  // A tick, low left to high right.
-  done: [10, 16, 12, 8, 4],
+  // The outer ring; one bright dot circles it with a trail while the session works.
+  working: [0, 1, 2, 5, 8, 7, 6, 3],
+  // The whole plate, amber: the loudest mark.
+  needs: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+  // The whole plate, green.
+  done: [0, 1, 2, 3, 4, 5, 6, 7, 8],
   // "×".
-  interrupted: [6, 8, 12, 16, 18],
+  interrupted: [0, 2, 4, 6, 8],
   // One dot at rest in the middle.
-  idle: [12],
+  idle: [4],
 };
 
 export type MatrixProvider = 'codex' | 'claude' | 'dot';
@@ -34,19 +36,19 @@ const PROVIDER_CELLS: Record<MatrixProvider, readonly number[]> = {
 };
 
 export const MatrixGlyph = memo(function MatrixGlyph({ state }: { state: MatrixState }) {
-  return <Plate lit={MATRIX_CELLS[state]} variant={`is-${state}`} />;
+  return <Plate grid={STATE_GRID} lit={MATRIX_CELLS[state]} variant={`is-${state}`} />;
 });
 
 export const ProviderGlyph = memo(function ProviderGlyph({ provider }: { provider: MatrixProvider }) {
-  return <Plate lit={PROVIDER_CELLS[provider]} variant={`mx-${provider}`} />;
+  return <Plate grid={PROVIDER_GRID} lit={PROVIDER_CELLS[provider]} variant={`mx-${provider}`} />;
 });
 
-function Plate({ lit, variant }: { lit: readonly number[]; variant: string }) {
+function Plate({ grid: { n, pitch, r }, lit, variant }: { grid: { n: number; pitch: number; r: number }; lit: readonly number[]; variant: string }) {
   return (
     <svg className={`mx ${variant}`} width={15} height={15} viewBox="0 0 15 15" aria-hidden="true">
-      {Array.from({ length: 25 }, (_, i) => {
+      {Array.from({ length: n * n }, (_, i) => {
         const k = lit.indexOf(i);
-        return <circle key={i} cx={(i % 5) * PITCH + 1.5} cy={Math.floor(i / 5) * PITCH + 1.5} r={R}
+        return <circle key={i} cx={(i % n) * pitch + pitch / 2} cy={Math.floor(i / n) * pitch + pitch / 2} r={r}
           className={k < 0 ? undefined : 'on'} style={k < 0 ? undefined : { '--k': k } as CSSProperties} />;
       })}
     </svg>

@@ -246,10 +246,10 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   /* A plate's lit dots switch on in drawing order when its state appears (a new group in the
      Sessions list), one every --t-dot, then hold. */
   .mx:not(.is-working) .on { animation: mx-on 1ms steps(1, end) backwards; animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)); }
-  /* Working: the ring sits half lit and one bright dot walks it clockwise with a one-step trail,
-     a step every --t-step. Stepped, so the page is touched only at each step (8 a second, on one
-     15 px plate), and only while something works; a closed Sessions drawer holds it (Quiet). */
-  .mx.is-working .on { opacity: .5; animation: mx-walk calc(var(--t-step) * 8) steps(1, end) infinite; animation-delay: calc((var(--k, 0) - 8) * var(--t-step)); }
+  /* Working: one bright dot circles the plate's ring with a two-dot trail over a dim ring, a step
+     every --t-step. Stepped, so the page is touched only at each step (8 a second, on one 15 px
+     plate), and only while something works; a closed Sessions drawer holds it (Quiet). */
+  .mx.is-working .on { opacity: .18; animation: mx-walk calc(var(--t-step) * 8) steps(1, end) infinite; animation-delay: calc((var(--k, 0) - 8) * var(--t-step)); }
   /* A count rolls to its new figure: up when it grows, down when it shrinks. */
   .roll-n[data-dir="up"] { animation: roll-up var(--t-slow) var(--ease-snap); }
   .roll-n[data-dir="down"] { animation: roll-down var(--t-slow) var(--ease-snap); }
@@ -490,10 +490,10 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 @keyframes halo { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
 @keyframes ripple { from { opacity: 0.9; scale: 1; } to { opacity: 0; scale: 1.07 1.1; } }
 @keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
-/* Micrographics: a dot switching on; a lit dot walking a ring with a one-step trail (steps, never a
+/* Micrographics: a dot switching on; a lit dot circling a ring with a two-dot trail (steps, never a
    fade); a figure rolling in; a clock winding back. */
-@keyframes mx-on { from { opacity: .16; } }
-@keyframes mx-walk { 0% { opacity: 1; } 12.5% { opacity: .7; } 25% { opacity: .5; } }
+@keyframes mx-on { from { opacity: .12; } }
+@keyframes mx-walk { 0% { opacity: 1; } 12.5% { opacity: .65; } 25% { opacity: .38; } 37.5%, 100% { opacity: .18; } }
 @keyframes roll-up { from { translate: 0 100%; } }
 @keyframes roll-down { from { translate: 0 -100%; } }
 @keyframes rewind { 45% { rotate: -32deg; } }
