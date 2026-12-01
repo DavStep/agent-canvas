@@ -4,7 +4,6 @@
   container: board-shell / inline-size; background: var(--background); }
 .board-shell > .canvas-area { flex: 1; margin: 0 8px 8px calc(var(--nav-width) + 8px); }
 .board-navigation[data-sessions-visible="true"] + .canvas-area { --preview-sidebar-space: var(--sessions-width); }
-.board-navigation[data-sessions-visible="true"] + .canvas-area > .explorer { margin-left: var(--sessions-width); }
 .board-shell .workspace { border: 0; border-radius: 0; background: transparent; }
 .app[data-glass-zones] .board-shell .workspace { background-image: none; }
 .app[data-glass-zones] { background: #1a1a1a; --grid-dot: rgb(255 255 255 / 6%); }
@@ -18,7 +17,6 @@
   clip-path: inset(0 calc(-1 * var(--paint-right)) -8px calc(-1 * var(--paint-left)));
 }
 .app[data-glass-zones].has-panel .workspace { --paint-right: calc(clamp(380px, var(--panel-w), 100vw - var(--panel-spare)) + 16px); }
-.app[data-glass-zones] .canvas-area:has(> .explorer) .workspace { --paint-left: 0px; }
 /* Extend the same moving grid with its origin pinned to the workspace. */
 .app[data-glass-zones] .workspace-grid { background-image: none; }
 .app[data-glass-zones] .workspace-grid::before { content: ''; position: absolute;
@@ -35,8 +33,8 @@
   --tab-overhang: calc((1 - var(--sessions-open)) * (var(--title-controls-width) - var(--nav-width))); }
 .desktop:where(:not([data-window-fullscreen])) .board-window-drag { display: block; position: absolute; inset: 0 auto auto 0; height: var(--nav-top); z-index: 2; pointer-events: auto;
   width: max(100%, var(--title-controls-width)); -webkit-app-region: drag; }
-.desktop:where(:not([data-window-fullscreen])) .board-navigation + .canvas-area > .explorer { margin-top: 44px; }
-.desktop:where(:not([data-window-fullscreen])) .canvas-area > .pv-left { top: 44px; }
+/* Left-hand side panels clear the folded title tab (the traffic lights and the sidebar toggle). */
+.desktop:where(:not([data-window-fullscreen])) .board-navigation[data-sessions-visible="false"] + .canvas-area > :is(.explorer, .ex-viewer, .pv-left) { top: 44px; }
 .navrail { flex: 0 0 var(--nav-width); display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 7px 0 10px;
   position: relative; z-index: 1; }
 .board-navigation { --sessions-open: 1; --nav-top: 0px; --tab-round: 0px; --tab-overhang: 0px;
@@ -127,14 +125,15 @@
 .board-navigation[data-sessions-visible="false"] .navrail::after { display: none; }
 /* One track width is the drawer's travel, capped to keep the button reachable
    in a narrow workspace. Only the circular button takes pointer events. */
-.agent-travel { position: absolute; z-index: 30; left: 30px; bottom: 12px;
+/* It also steps past the side panels open over the board's left (--left-stack, set by the explorer). */
+.agent-travel { position: absolute; z-index: 30; left: calc(30px + var(--left-stack, 0px)); bottom: 12px;
   width: clamp(0px, 100% - 106px, var(--sessions-width)); height: 72px; pointer-events: none; }
 .agent-travel .agent-btn { left: 0; bottom: 0; pointer-events: auto; }
-.board-navigation[data-sessions-visible="true"] + .canvas-area:not(:has(> .explorer)) .agent-travel { translate: 100% 0; }
+.board-navigation[data-sessions-visible="true"] + .canvas-area .agent-travel { translate: 100% 0; }
 .board-view-tools { position: absolute; z-index: 1; right: calc(anchor(--right-preview left, 8px) + 9px); bottom: 17px; display: flex; align-items: center; padding: 2px;
   border: 1px solid var(--shell-edge); border-radius: var(--radius-control); background: var(--panel); }
 .board-view-tools .tool { height: 23px; font: 11px var(--font-mono); }
-.app > .is-panel { margin: 8px 8px 8px 0; border: 1px solid var(--shell-edge); border-radius: var(--radius-card); background-color: var(--shell-surface); box-shadow: var(--board-shadow); }
+.app > .is-panel { margin: var(--side-gap) var(--side-gap) var(--side-gap) 0; }
 .app > .is-panel .desk { border-radius: 0 0 var(--radius-pane) var(--radius-pane); }
 .app > .is-panel .t-you { background: rgb(255 255 255 / 6%); }
 .app > .is-panel .composer:not(:focus-within) { background: rgb(31 31 31 / 66%); border-color: rgb(255 255 255 / 8%); }
@@ -145,10 +144,6 @@
 .with-location .cs-heading { grid-column: 1 / -1; grid-row: 2; }
 .is-panel .cs-panel-row.with-location { row-gap: 5px; }
 .is-panel .with-location .cs-heading h1 { font-size: 16px; }
-@media (forced-colors: none) {
-  .app[data-glass-zones] > .is-panel { border-color: transparent;
-    background: var(--board-pane) padding-box; backdrop-filter: var(--board-blur); border-image: var(--pane-stroke); }
-}
 .panel-location { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .panel-location::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-inline-end: 7px;
   border-radius: 2px; background: var(--chart-quiet); }
@@ -164,6 +159,3 @@
 .app > .is-panel .t-you { border-radius: 13px; }
 .app > .is-panel .thread { padding: 10px 21px 14px; }
 .app > .is-panel .composer-wrap { padding: 0 14px 14px; }
-@media (prefers-reduced-transparency: reduce) {
-  .app[data-glass-zones] > .is-panel { background: var(--shell-surface); backdrop-filter: none; }
-}

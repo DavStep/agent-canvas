@@ -389,7 +389,7 @@ export function PreviewWorkspace({ session, title, workspace, area, fullSlot, bo
   }, [host, place, sliding]);
   const style = embedded && boardPin ? { width: boardPin.width, height: boardPin.height } : floating ? size : docked ? { '--pv-width': dockWidth + 'px' } as CSSProperties : undefined;
   return <>{createPortal(
-    <div ref={shell} className={`preview-window pv-${fullSlot ? 'full' : embedded ? 'board' : place}${closing ? ' is-closing' : ''}${held ? ' is-held' : ''}`} style={style} inert={closing}
+    <div ref={shell} className={`preview-window pv-${fullSlot ? 'full' : embedded ? 'board' : place}${docked ? ` side-panel${place === 'right' ? ' is-right' : ''}` : ''}${closing ? ' is-closing' : ''}${held ? ' is-held' : ''}`} style={style} inert={closing}
       data-board-x={floating ? position.x : undefined} data-board-y={floating ? position.y : undefined}
       data-no-pan="" onLostPointerCapture={() => setResizing(false)} data-resizing={resizing || (target && !embedded) ? '' : undefined}>
       {wide ? createPortal(

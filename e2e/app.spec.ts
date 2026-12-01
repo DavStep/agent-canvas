@@ -389,7 +389,7 @@ test('dialogs and popovers start at the invoking control and settle at their rea
       [nav.getByRole('button', { name: /Codex limits/ }), '#subscription-limits', ''],
       [nav.getByRole('button', { name: 'Profile and usage' }), 'dialog.pf', ''],
       [nav.locator('.jump'), '.jump-dialog', 'Meta+k'],
-      [nav.getByRole('button', { name: 'Log', exact: true }), '#activity-log', ''],
+      // The activity log is a side panel: it slides in from the left (sidePanel.browser.test.ts).
     ] as const) {
       const box = (await trigger.boundingBox())!;
       if (shortcut) await page.keyboard.press(shortcut); else await trigger.click();
@@ -3332,10 +3332,12 @@ test('project explorer: a zone\'s Files button opens its folder on the left, fol
     const explorer = page.getByRole('complementary', { name: 'Files in sailcloth-io' });
     await expect(explorer).toBeVisible();
     await expect(files).toHaveAttribute('aria-pressed', 'true');
-    // Once its travel from the Files button finishes, the explorer docks left of the canvas.
+    // Once its slide in finishes, the explorer floats over the left of the board, inset from the
+    // window as the chat is, and the board stays where it was under it.
     await settled(page);
     const [ex, ws] = [(await explorer.boundingBox())!, (await page.locator('.workspace').boundingBox())!];
-    expect(ex.x + ex.width).toBeLessThanOrEqual(ws.x);
+    expect(ex.x).toBeGreaterThanOrEqual(ws.x);
+    expect(ex.y).toBeGreaterThanOrEqual(8);
 
     const tree = explorer.getByRole('tree');
     const item = (name: string) => tree.getByRole('treeitem', { name, exact: true });
@@ -3401,7 +3403,7 @@ test('project explorer: a zone\'s Files button opens its folder on the left, fol
     await expect(chat).toBeVisible();
     await expect.poll(() => page.locator('.workspace').evaluate(el => Math.round(el.getBoundingClientRect().width))).toBeGreaterThanOrEqual(300);
     const [ex2, ws2, chat2] = [(await explorer.boundingBox())!, (await page.locator('.workspace').boundingBox())!, (await chat.boundingBox())!];
-    expect(ex2.x + ex2.width).toBeLessThanOrEqual(ws2.x);
+    expect(ex2.x + ex2.width + 300).toBeLessThanOrEqual(chat2.x);
     expect(ws2.x + ws2.width).toBeLessThanOrEqual(chat2.x);
     expect(ws2.width).toBeGreaterThanOrEqual(300);
     // The image shrinks to fit; its size line stays in view at the smallest window.

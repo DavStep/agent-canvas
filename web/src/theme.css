@@ -76,7 +76,9 @@
   --filter-dim: .3;
   --t-fast: 120ms; --t-base: 180ms; --t-slow: 280ms; --t-enter: 340ms; --t-exit: 140ms;
   --t-log-open: 360ms; --t-log-close: 220ms;
-  /* A side panel travels its own width: 320 ms in, 200 ms out (PANEL_EXIT_MS in useLingering.ts). */
+  /* The chat dock's slide, which every side panel shares (sidePanel.css): 340 ms in with a small
+     overshoot, 220 ms out on the mirrored curve (CHAT_EXIT_MS), a 90 ms fade with Reduce Motion
+     (CHAT_FADE_MS). --t-panel is the Sessions drawer's; --t-panel-exit a zone fold's (PANEL_EXIT_MS). */
   --ease-chat-in: cubic-bezier(.22,.78,.22,1.09); --ease-chat-out: cubic-bezier(.78,-.09,.78,.22);
   --t-chat-enter: 340ms; --t-chat-exit: 220ms; --t-chat-fade: 90ms;
   --open-planet-opacity: .24;
@@ -96,6 +98,10 @@
     rgb(215 216 217 / 16%) 64%, rgb(241 238 228 / 44%));
   --board-pane: rgb(38 38 38 / 62%);
   --board-blur: blur(19px) saturate(.72);
+  /* Side panels (sidePanel.css): the chat dock's corners, inset and header, shared by every panel
+     that opens at a side of the window. They slide with the chat's own tokens (--t-chat-*). */
+  --side-radius: var(--radius-card); --side-gap: 8px;
+  --side-head-pad: 10px 10px 6px 18px; --side-title: 600 15px/22px var(--font-sans);
   --glass-card-smoke: rgb(48 48 48 / 80%);
   /* The saved outline has 14px corners. Slice beyond each bend so the straight sides can stretch. */
   --pane-stroke: url("./components/glass-rim.svg") 26 / 26px;
@@ -147,9 +153,9 @@
   --eye: oklch(0.17 0 0); --acc: oklch(0.93 0 0); --acc-2: oklch(0.63 0 0); --cheek: var(--pill-negative);
 }
 
-/* How far open a side is, 0 to 1: the chat panel's grid track (app.css) and a docked preview's
-   width (chat.css) are multiplied by it, so the canvas narrows and widens as they come and go.
-   Registered as numbers so they can be eased (motion.css); neither inherits. */
+/* How far open a side is, 0 to 1: the chat panel's grid track (app.css), and how far the preview
+   beside the chat has come out from under it (chat.css). Registered as numbers so they can be
+   eased (motion.css); neither inherits. */
 @property --panel-open { syntax: '<number>'; inherits: false; initial-value: 0; }
 @property --dock-open { syntax: '<number>'; inherits: false; initial-value: 1; }
 /* Which pose of a portrait's gaze strip shows (motion.css). An integer, so a turn cut short by the

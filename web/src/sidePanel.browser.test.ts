@@ -1,0 +1,139 @@
+// The shared side panel (sidePanel.css) on the real page: the explorer, its file and the activity
+// log take the chat dock's glass and corners, and its slide: in from the left, turned round mid-way
+// by a second press, out the way they came, and only a fade with Reduce Motion.
+import { build } from 'esbuild';
+import path from 'node:path';
+import { chromium, type Page } from 'playwright-core';
+import { expect, it } from 'vitest';
+import { demoSnapshot } from '../../server/demo.ts';
+import { chromiumLaunchOptions } from '../../server/browser/driver.ts';
+import { BrowserInstaller } from '../../server/browser/install.ts';
+import { TEST_BROWSER_DIR, testBrowserReady } from '../../server/browser/testBrowser.ts';
+import type { CanvasBridge } from '../../shared/bridge.ts';
+
+const CSS = ['theme.css', 'app.css', 'chat/chat.css', 'overlays.css', 'agent/agent.css', 'explorer/explorer.css',
+  'components/boardShell.css', 'sidePanel.css', 'motion.css'];
+
+async function open(page: Page) {
+  const src = path.resolve(import.meta.dirname);
+  const bundle = await build({
+    stdin: { contents: "import {createRoot} from 'react-dom/client'; import {App} from './App.tsx'; createRoot(document.body).render(<App/>);", loader: 'tsx', resolveDir: src },
+    bundle: true, write: false, format: 'esm', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' },
+    loader: { '.css': 'empty', '.svg': 'dataurl', '.png': 'empty', '.webp': 'empty' },
+  });
+  await page.route('http://canvas.test/', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' }));
+  await page.goto('http://canvas.test/');
+  const snapshot = demoSnapshot(Date.now());
+  snapshot.activityLog = [{ sessionId: snapshot.sessions[0]!.id, name: 'First', folder: 'garden-sim', kind: 'reply', at: 1, sourceAt: 1 }];
+  await page.evaluate((snap) => {
+    const bridge: Partial<CanvasBridge> = {
+      onSnapshot(cb) { cb(snap); return () => {}; },
+      agentInfo: async () => ({ connection: 'claude-login', available: true, reason: null }),
+      permissions: async () => ({ notifications: 'on' }),
+      accounts: async () => { throw new Error('Fixture offline'); },
+      listFiles: async () => ({ truncated: false, entries: [{ name: 'package.json', kind: 'file', size: 20, ignored: false }] }),
+      previewFile: async () => ({ kind: 'json', size: 20, text: '{ "name": "garden" }' }),
+      canOpenInEditor: async () => false,
+      onPreviewZoom: () => () => {}, onAccountsChanged: () => () => {}, onOpenSession: () => () => {},
+    };
+    // Anything else the board asks for: a subscription that never fires, or an empty answer.
+    window.canvas = new Proxy(bridge, {
+      get: (t, k: string) => k in t ? t[k as keyof typeof t] : k.startsWith('on') ? () => () => {} : async () => undefined,
+    }) as CanvasBridge;
+  }, snapshot);
+  for (const file of CSS) await page.addStyleTag({ path: path.join(src, file) });
+  await page.addScriptTag({ type: 'module', content: bundle.outputFiles[0]!.text });
+  await page.locator('.zone-files').first().waitFor({ state: 'attached' });
+}
+
+/** Opens a panel with `press`, samples it a third of the way in, presses again (it turns round),
+    presses once more (it comes back, the same element), and samples it at rest. */
+async function slide({ selector, press }: { selector: string; press: string }) {
+  {
+    const paint = () => new Promise(requestAnimationFrame);
+    const button = document.querySelector<HTMLElement>(press)!;
+    button.click();
+    await paint();
+    const panel = document.querySelector<HTMLElement>(selector)!;
+    const style = () => getComputedStyle(panel);
+    const sample = () => ({ x: panel.getBoundingClientRect().left, width: panel.offsetWidth, opacity: Number(style().opacity) });
+    const props = style().transitionProperty;
+    for (const a of panel.getAnimations()) a.currentTime = Number(a.effect!.getTiming().duration) * .35;
+    const opening = sample();
+    button.click();
+    await Promise.resolve();
+    const closing = sample();
+    const leaving = panel.matches('.is-closing, :not(:popover-open)');
+    button.click();
+    await Promise.resolve();
+    const same = panel === document.querySelector(selector) && !panel.matches('.is-closing');
+    await Promise.allSettled(panel.getAnimations().map(a => a.finished));
+    return { opening, closing, settled: sample(), same, leaving, props };
+  }
+}
+
+it.skipIf(!testBrowserReady())('side panels share the chat dock\'s glass and slide in from their side, reversible, a fade under Reduce Motion', async () => {
+  const executable = await new BrowserInstaller({ dir: TEST_BROWSER_DIR, canDownload: false }).installed('chromium');
+  const browser = await chromium.launch(chromiumLaunchOptions(executable!));
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    page.setDefaultTimeout(4000);
+    const errors: string[] = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await open(page);
+
+    for (const reduced of [false, true]) {
+      await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' });
+      for (const [selector, press] of [['aside.explorer', '.zone-files'], ['#activity-log', '.log-button']] as const) {
+        const s = await page.evaluate(slide, { selector, press });
+        expect(s.same && s.leaving, selector).toBe(true);
+        expect(s.opening.width, selector).toBe(s.settled.width);
+        expect(s.opening.opacity, selector).toBeGreaterThan(0);
+        expect(s.opening.opacity, selector).toBeLessThan(1);
+        expect(Math.abs(s.closing.x - s.opening.x), selector).toBeLessThan(2);
+        expect(s.settled.opacity, selector).toBe(1);
+        if (reduced) {
+          expect(s.props, selector).toBe('opacity');
+          expect(s.opening.x, selector).toBe(s.settled.x);
+        } else {
+          expect(s.props, selector).toContain('transform');
+          // From the left: still short of its place a third of the way in.
+          expect(s.opening.x, selector).toBeLessThan(s.settled.x - 5);
+        }
+        // Closed for good, it leaves the page (the explorer) or the top layer (the log).
+        await page.evaluate(p => document.querySelector<HTMLElement>(p)!.click(), press);
+        if (selector === '#activity-log') await expect.poll(() => page.locator(selector).evaluate(el => el.matches(':popover-open'))).toBe(false);
+        else await page.locator(selector).waitFor({ state: 'detached' });
+      }
+    }
+
+    // The shell: the chat's corners and glass, the file on an opaque face inside it, the board
+    // left where it was, and the globe stepping past the panels.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const before = await page.locator('.zone').first().boundingBox();
+    await page.locator('.zone-files').first().click();
+    await page.getByText('package.json').click();
+    await page.locator('.ex-viewer').waitFor();
+    await expect.poll(() => page.locator('.ex-viewer').evaluate(el => getComputedStyle(el).opacity)).toBe('1');
+    const shell = await page.evaluate(() => {
+      const ex = document.querySelector<HTMLElement>('aside.explorer')!, viewer = document.querySelector<HTMLElement>('.ex-viewer')!;
+      const css = getComputedStyle(ex), body = getComputedStyle(viewer.querySelector('.ex-pv-body')!);
+      const globe = document.querySelector('.agent-travel')!.getBoundingClientRect();
+      return { radius: css.borderTopLeftRadius, blur: css.backdropFilter, top: ex.getBoundingClientRect().top,
+        exRight: ex.getBoundingClientRect().right, viewerLeft: viewer.getBoundingClientRect().left, viewerRight: viewer.getBoundingClientRect().right,
+        solid: body.backgroundColor, globe: globe.left };
+    });
+    expect(shell.radius).toBe('14px');
+    expect(shell.blur).toContain('blur');
+    expect(shell.top).toBe(8);
+    expect(shell.viewerLeft - shell.exRight).toBeGreaterThanOrEqual(8);
+    expect(shell.solid).toMatch(/^rgb\(/);
+    expect(shell.globe).toBeGreaterThan(shell.viewerRight);
+    expect(await page.locator('.zone').first().boundingBox()).toEqual(before);
+    await page.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' });
+    expect(await page.locator('aside.explorer').evaluate(el => getComputedStyle(el).backdropFilter)).toBe('none');
+    expect(errors).toEqual([]);
+  } finally {
+    await browser.close();
+  }
+}, 30_000);

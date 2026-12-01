@@ -11,7 +11,7 @@ export function PlannedChat({ run, onClose, width, onResize, closing }: PanelEdg
   closing?: boolean;
 }) {
   return (
-    <aside className={`chat-screen is-panel${closing ? ' is-closing' : ''}`} aria-label="Chat panel" inert={closing} aria-hidden={closing || undefined}>
+    <aside className={`chat-screen is-panel side-panel is-right${closing ? ' is-closing' : ''}`} aria-label="Chat panel" inert={closing} aria-hidden={closing || undefined}>
       <PanelHeader title={plannedName(run)} more={<p className="cs-menu-foot cs-meta">{run.folder}</p>} onClose={onClose} />
       <section className="desk" aria-label="Chat">
         <div className="thread" role="log" aria-label="Conversation">

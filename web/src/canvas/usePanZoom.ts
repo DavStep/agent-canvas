@@ -11,10 +11,15 @@ export interface DOMRectLike { x: number; y: number; width: number; height: numb
 type Size = { width: number; height: number };
 type Point = { x: number; y: number };
 
-/** The drawer overlays the workspace, so its right edge is also the board's visible left edge. */
+/** The drawer and the side panels open on the left (the explorer, its file, a preview docked left)
+    overlay the workspace, so the rightmost of their edges is the board's visible left edge. */
 export function exposedLeft(workspace: HTMLElement, bounds = workspace.getBoundingClientRect()): number {
-  const nav = workspace.closest('.board-shell')?.querySelector('.board-navigation');
-  return Math.max(bounds.left, Math.min(bounds.right, nav?.getBoundingClientRect().right ?? bounds.left));
+  const shell = workspace.closest('.board-shell');
+  let edge = shell?.querySelector('.board-navigation')?.getBoundingClientRect().right ?? bounds.left;
+  for (const panel of shell?.querySelectorAll('.canvas-area > .side-panel:not(.is-right, .is-closing)') ?? []) {
+    edge = Math.max(edge, panel.getBoundingClientRect().right);
+  }
+  return Math.max(bounds.left, Math.min(bounds.right, edge));
 }
 
 export const MIN_K = 0.3;

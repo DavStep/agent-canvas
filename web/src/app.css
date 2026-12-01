@@ -462,12 +462,18 @@
 .log-button .card-icon { width: 16px; height: 16px; }
 .log-button:hover { color: var(--foreground); }
 .log-button[aria-expanded="true"] { background: var(--accent); border-color: var(--control-border); color: var(--foreground); }
-.activity-log { position: fixed; position-anchor: --log-button; inset: calc(anchor(bottom) + 6px) auto auto anchor(left); margin: 0;
-  width: min(300px, calc(anchor-size(--canvas-workspace width, 100vw) - 32px)); padding: 0; border: 1px solid var(--card-border); border-radius: var(--radius-card);
-  background: var(--panel); color: var(--foreground); box-shadow: var(--lift-shadow); -webkit-app-region: no-drag; }
-.activity-log h2 { padding: 9px 12px 8px; border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 600; line-height: 16px; }
-.activity-log p { padding: 12px; color: var(--muted); font-size: 12px; }
-.activity-log ol { list-style: none; max-height: min(60vh, 440px, calc(100vh - 120px)); overflow-y: auto; overscroll-behavior: contain; padding: 4px; }
+/* The activity log is a side panel (sidePanel.css) beside the rail and the Sessions drawer, after
+   any panel already open on the left (the explorer, its file), the whole height of the window; a
+   light popover that the next click elsewhere closes. */
+.activity-log { position: fixed; margin: 0; padding: 0; overflow: hidden;
+  inset: var(--side-gap) auto var(--side-gap) max(calc(anchor(--board-navigation right, 52px) + var(--side-gap)),
+    calc(anchor(--explorer right, 0px) + var(--side-gap)), calc(anchor(--ex-viewer right, 0px) + var(--side-gap)));
+  width: min(320px, calc(100vw - 80px)); height: auto; -webkit-app-region: no-drag; }
+.activity-log:popover-open { display: flex; flex-direction: column; }
+/* The folded title tab (traffic lights, the sidebar toggle) keeps its corner. */
+:root.desktop:not([data-window-fullscreen]):has(.board-navigation[data-sessions-visible="false"]) .activity-log { top: 44px; }
+.activity-log p { padding: 4px 18px 12px; color: var(--muted); font-size: 12px; }
+.activity-log ol { flex: 1; min-height: 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 8px; }
 .activity-log li { content-visibility: auto; contain-intrinsic-block-size: auto 42px; }
 /* One compact row per entry: who (the session's creature, or the agent's planet), what it is
    called and where, then the state and when. */

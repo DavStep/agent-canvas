@@ -60,7 +60,7 @@ export function AgentStart({ info, project, onStart, threads, requests, onReques
   const widest = maxPanelWidth(window.innerWidth);
   const wide = panelWidth !== null && panelWidth >= widest - 2;
   return (
-    <div className={`chat-screen is-panel is-agent${closing ? ' is-closing' : ''}`} style={project ? { '--zone-hue': zoneHue(project) } as CSSProperties : undefined} aria-label="Chat panel" role="complementary" inert={closing} aria-hidden={closing || undefined}>
+    <div className={`chat-screen is-panel side-panel is-right is-agent${closing ? ' is-closing' : ''}`} style={project ? { '--zone-hue': zoneHue(project) } as CSSProperties : undefined} aria-label="Chat panel" role="complementary" inert={closing} aria-hidden={closing || undefined}>
       <PanelHeader
         title={project ? 'Project orchestrator' : NEW_THREAD}
         mark={project ? <Creature provider="orchestrator" state="idle" size={24} /> : undefined}

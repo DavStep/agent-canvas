@@ -582,18 +582,17 @@ dialog.img-viewer::backdrop { background: oklch(0 0 0 / 78%); }
    opens and closes around it: the conversation is laid out once, not on every frame. */
 .chat-screen.is-panel { position: relative; grid-column: 2; grid-row: 1; min-width: 0; min-height: 0; margin: 0;
   width: clamp(380px, var(--panel-w), 100vw - var(--panel-spare));
-  display: flex; flex-direction: column;
-  background: var(--background); border: 1px solid var(--shell-edge); border-right-width: 0; border-radius: var(--radius-pane) 0 0 var(--radius-pane); }
+  display: flex; flex-direction: column; }
 /* One quiet row, as the reference video's panel: the title (with ⌄ when it opens the threads) on
    the left, small icon buttons on the right; no second line and no rule under it (PanelHeader.tsx). */
-.is-panel .cs-bar { flex: none; grid-column: auto; grid-template-columns: minmax(0, 1fr); padding: 10px 10px 6px 18px; }
+.is-panel .cs-bar { flex: none; grid-column: auto; grid-template-columns: minmax(0, 1fr); padding: var(--side-head-pad); }
 .desktop .is-panel .cs-bar { -webkit-app-region: no-drag; user-select: auto; }
 .cs-panel-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 32px; }
 .is-panel .cs-heading { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0; }
 /* The title gives way to the header's buttons: it shrinks (the full-screen bar's h1 does not) and
    ends in an ellipsis, its whole text in the tooltip. */
 .is-panel .cs-heading h1 { flex: 0 1 auto; min-width: 0; max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font: 600 15px/22px var(--font-sans); letter-spacing: -0.01em; }
+  font: var(--side-title); letter-spacing: -0.01em; }
 .is-panel .cs-heading h1:has(> .cs-title-btn) { display: flex; overflow: visible; margin-left: -6px; }
 .cs-title-btn { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; padding: 2px 6px; border: 0; border-radius: var(--radius-control);
   background: none; color: inherit; font: inherit; letter-spacing: inherit; }
@@ -673,22 +672,22 @@ dialog.img-viewer::backdrop { background: oklch(0 0 0 / 78%); }
   --add-fill: color-mix(in oklch, var(--live) 11%, transparent); --add-ink: var(--pill-positive);
   --del-fill: color-mix(in oklch, var(--pill-negative) 11%, transparent); --del-ink: var(--pill-negative); }
 .preview-window.pv-full { height: 100%; border: 0; border-radius: 0; }
-/* Docked previews float over the board. Keep their content at reading width as the
-   right dock slides through the edge that also clips its native browser view. */
-.preview-window:is(.pv-left, .pv-right) { position: absolute; top: 8px; bottom: 0; z-index: 2;
+/* Docked previews are side panels (sidePanel.css) floating over the board. Keep their content at
+   reading width as the right dock slides through the edge that also clips its native browser view.
+   Docked left it lines up after the explorer and the file open beside it. */
+.preview-window:is(.pv-left, .pv-right) { position: absolute; top: var(--side-gap); bottom: 0; z-index: 2;
   width: min(var(--pv-width), max(252px, 100% - 100px)); max-width: 100%; }
-.preview-window.pv-left { left: max(anchor(--canvas-workspace left, 0px), var(--preview-sidebar-space, 0px));
+.preview-window.pv-left { z-index: 1;
+  left: max(anchor(--canvas-workspace left, 0px), var(--preview-sidebar-space, 0px),
+    calc(anchor(--explorer right, calc(-1 * var(--side-gap))) + var(--side-gap)), calc(anchor(--ex-viewer right, calc(-1 * var(--side-gap))) + var(--side-gap)));
   right: 0; width: auto; max-width: min(var(--pv-width), max(252px, 100% - 100px)); }
 .preview-window.pv-right { right: 0; anchor-name: --right-preview;
   transform: translateX(calc((1 - var(--dock-open)) * 100%));
-  clip-path: inset(0 calc((1 - var(--dock-open)) * 100%) 0 0 round var(--radius-pane)); }
-@media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
-  [data-glass-zones] .preview-window:is(.pv-left, .pv-right) {
-    background: var(--board-pane); backdrop-filter: var(--board-blur);
-    & .pv-toolbar { background: transparent; }
-    & .pv-detail { background: color-mix(in oklch, var(--background) 60%, transparent); }
-  }
-}
+  clip-path: inset(-1px calc((1 - var(--dock-open)) * 100%) -1px -1px round var(--side-radius)); }
+/* On the glass the toolbar is part of the pane; what the preview shows (a page, a picture, a
+   terminal, this turn's details) keeps its opaque face. */
+.preview-window.side-panel .pv-toolbar { background: transparent; border-bottom-color: transparent; }
+.preview-window.side-panel .cs-preview { margin: 0 6px 6px; border: 1px solid var(--shell-edge); border-radius: var(--radius-control); background: var(--background); }
 .preview-window.pv-canvas { position: absolute; top: 0; left: 0; transform-origin: top left; z-index: 3; box-shadow: var(--lift-shadow); }
 .preview-window .cs-preview { flex: 1; position: relative; min-width: 0; padding: 0; overflow: hidden; }
 .preview-window .pv-panel { overflow: hidden; }
@@ -740,10 +739,8 @@ dialog.img-viewer::backdrop { background: oklch(0 0 0 / 78%); }
 .pv-drop-outline { position: absolute; border: 1px dashed var(--highlight); border-radius: var(--radius-card); background: color-mix(in oklch, var(--highlight) 6%, transparent); }
 .pv-drop-layer span { position: relative; }
 
-/* A narrow hit area at the native page's edge keeps resizing reachable. */
+/* A narrow hit area at the native page's edge keeps resizing reachable (docked, the inset does). */
 .pv-canvas:has(.pv-browser) .cs-preview { margin-bottom: 4px; }
-.pv-left:has(.pv-browser) .cs-preview { margin-right: 4px; }
-.pv-right:has(.pv-browser) .cs-preview { margin-left: 4px; }
 .preview-window .pv-size::after { opacity: 0; }
 .preview-window .pv-size:is(:hover, :focus-visible)::after { opacity: 1; }
 
