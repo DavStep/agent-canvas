@@ -27,10 +27,20 @@ async function setup() {
     schedules: clock,
   } as unknown as CanvasApi;
   const tools = Object.fromEntries(scheduleTools(define).map((t) => [t.name, t]));
-  return { clock, store, api, tools, sessions };
+  return { clock, store, runs, api, tools, sessions };
 }
 
 describe('the canvas agent\'s schedule tools', () => {
+  it('fires a classified scheduled worker through the ordinary run queue', async () => {
+    const t = await setup();
+    for (const to of ['session', 'new_task']) {
+      await t.tools.schedule_message!.handler(t.api, { to, session: 'a', folder: '/work/app', kind: 'infra', prompt: 'Nightly checks', when: 'in 2 hours' });
+      const schedule = t.store.all().at(-1)!;
+      const fired = await t.clock.runNow(schedule.id);
+      expect(t.runs.run(fired.runId!)?.target).toMatchObject({ kind: to === 'session' ? 'session' : 'new', chatKind: 'infra' });
+    }
+  });
+
   it('schedule_message reads a friendly time and answers with the next run in words', async () => {
     const t = await setup();
     const r = await t.tools.schedule_message!.handler(t.api, { kind: 'infra', prompt: 'Run the tests', when: 'every weekday at 09:00', to: 'session', session: 'a' });

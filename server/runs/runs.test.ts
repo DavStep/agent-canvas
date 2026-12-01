@@ -90,6 +90,13 @@ describe('RunStore', () => {
     expect(() => store.apply({ type: 'link', from: ['b'], to: 'a', prompt: 'a' }, 'owner')).not.toThrow();
   });
 
+  it('updates the kind on a planned chat when its brief is amended, keeping its dependencies', async () => {
+    const store = await RunStore.load(null);
+    const planned = store.queue({ target: { kind: 'new', cwd: '/work/app', provider: 'claude', model: null, effort: null, mode: null, title: 'Candidate', chatKind: 'task' }, after: ['a'], prompt: 'Build', by: 'orchestrator' });
+    const amended = store.queue({ target: { kind: 'session', id: planId(planned.id), chatKind: 'infra' }, amend: 'append', after: ['b'], prompt: 'Then run tests', by: 'orchestrator' });
+    expect(amended).toMatchObject({ id: planned.id, after: ['a', 'b'], target: { kind: 'new', chatKind: 'infra' } });
+  });
+
   it('a planned session that starts hands its waiters over to the session it became', async () => {
     const store = await RunStore.load(null);
     const planned = store.queue({ target: { kind: 'new', cwd: '/work/app', provider: 'claude', model: null, effort: null, mode: null, title: null }, after: ['a'], prompt: 'build', by: 'orchestrator' });

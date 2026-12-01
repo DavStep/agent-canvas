@@ -7,7 +7,8 @@ import { doneLabel, isDone, titleOf } from '../briefing.ts';
 import type { CardWait } from '../links/links.ts';
 import { useWorkflowStep } from '../workflows/store.ts';
 import { WorkflowStepRow } from '../workflows/StepRow.tsx';
-import { MatrixGlyph, type MatrixState } from '../micro/MatrixGlyph.tsx';
+import { matrixStateOf } from '../micro/status.ts';
+import { MatrixGlyph } from '../micro/MatrixGlyph.tsx';
 import { CardIcon } from './CardIcon.tsx';
 
 export function showsInfraChip(s: SessionView, override?: ChatKind, wait?: CardWait | null): boolean {
@@ -33,10 +34,10 @@ export function InfraChip({ session: s, wait, pinned }: { session: SessionView; 
   const title = titleOf(s);
   const result = infraResult(s);
   const failure = workflow?.step.state === 'failed' || result?.status === 'failed';
-  let plate: MatrixState = 'idle';
+  let plate = matrixStateOf(s);
   if (failure) plate = 'interrupted';
-  else if (s.state === 'working') plate = 'working';
-  else if (!wait && (s.outcome || isDone(s) || result)) plate = 'done';
+  else if (s.state !== 'working' && wait) plate = 'idle';
+  else if (plate === 'idle' && (s.outcome || result)) plate = 'done';
   const glyph = /^(?:merge|push)/i.test(title) ? 'branch' : /^(?:verify|validate|test|run.*(?:tests|checks))/i.test(title) ? 'approval' : 'command';
   return <>
     <div className="infra-line" title={[title, wait?.reason || status, s.state === 'working' && s.activity].filter(Boolean).join('\n')}>
