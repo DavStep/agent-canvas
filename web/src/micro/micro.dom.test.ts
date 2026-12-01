@@ -16,19 +16,19 @@ beforeEach(() => { host = document.createElement('div'); document.body.append(ho
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
 describe('MatrixGlyph', () => {
-  it('draws 25 dots and lights a distinct shape for every state', () => {
-    const shapes = new Set<string>();
+  it('draws a 3 × 3 plate per state; needs you and done share the full plate and differ by colour', () => {
+    const shapes = new Map<string, MatrixState[]>();
     for (const state of Object.keys(MATRIX_CELLS) as MatrixState[]) {
       act(() => root.render(createElement(MatrixGlyph, { state })));
       const svg = host.querySelector('svg')!;
       expect(svg.classList.contains(`is-${state}`)).toBe(true);
       expect(svg.getAttribute('aria-hidden')).toBe('true');
-      expect(svg.querySelectorAll('circle')).toHaveLength(25);
+      expect(svg.querySelectorAll('circle')).toHaveLength(9);
       const lit = [...svg.querySelectorAll('circle')].flatMap((c, i) => c.classList.contains('on') ? [i] : []);
       expect(lit.sort((a, b) => a - b)).toEqual([...MATRIX_CELLS[state]].sort((a, b) => a - b));
-      shapes.add(lit.join());
+      shapes.set(lit.join(), [...(shapes.get(lit.join()) ?? []), state]);
     }
-    expect(shapes.size).toBe(Object.keys(MATRIX_CELLS).length);
+    expect([...shapes.values()].filter(s => s.length > 1)).toEqual([['needs', 'done']]);
   });
 
   it('draws each provider as a distinct static character on the same plate', () => {

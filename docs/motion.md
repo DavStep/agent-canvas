@@ -82,7 +82,7 @@ Reuse these keyframes before writing a new one.
 | `wk-flash` | this figure just changed | a counting figure in a widget that changed after it arrived: it lights in the info hue once while it counts (`useTween`, `[data-changed]`). Not on arrival. With reduced motion the figure jumps to its new value and only the colour fades back (`wk-tint`) |
 | `nudge` | that did not work | error lines |
 | `mx-on` | this state just appeared | a dot-matrix plate's lit dots switching on in drawing order, `--t-dot` apart (a new group in the Sessions list); More's three dots in order on hover. A switch (`steps`), never a fade |
-| `mx-walk` | still working | the working plate: its ring half lit, one bright dot stepping round it clockwise with a one-step trail, a step every `--t-step`. Held when the reader is stale and while the Sessions drawer is closed |
+| `mx-walk` | still working | the working plate: its ring dim, one bright dot circling it clockwise with a two-dot trail, a step every `--t-step` (a turn in 8 steps). With reduced motion the ring is lit and still. Held when the reader is stale and while the Sessions drawer is closed |
 | `roll-up`, `roll-down` | this count went up / down | a count in the Sessions list (each group's, and "N working") rolling to its new figure inside its own clipped line (`Roll.tsx`). The first value stands still |
 | `rewind` | hover on the Activity log | its clock winds back a little and returns; New's plus turns a quarter (a transition, not a keyframe) |
 | `stage-light` | the voice call is talking about this | the light a voice call puts on a card, zone, note or preview it points at: a hairline `--stage-edge` and a soft `--stage-glow` that swells as it lands, holds, and fades out over `--t-stage-light`, when the light goes out (also when the owner clicks it, and when the call ends; never a thick outline or a side stripe). No arrow or pointer mark: the view gliding there and the glow are the whole cue (voice/StageOverlay.tsx) |
@@ -102,11 +102,13 @@ Small marks carry state the way an instrument's dot-matrix display does. The ado
 (from a study of a data-sheet micrographics style; the study itself is in the session's artifacts,
 not the repo):
 
-- **The dot is the atom.** A state mark is a shape on a 5 × 5 plate of dots (`web/src/micro/MatrixGlyph.tsx`):
-  working a ring, needs you "!", done a tick, interrupted "×", idle one dot. Every dot of the grid is
-  drawn, the unlit ones faintly in a neutral, so the plate reads as one object whatever is lit and
-  the shape alone says the state, with colour and motion off. New marks of this kind (a fingerprint,
-  a week of activity) use the same grid and pitch rather than a new style of dot.
+- **The dot is the atom.** A state mark is a 3 × 3 plate of large dots (`web/src/micro/MatrixGlyph.tsx`),
+  large enough to read at list size (the owner chose it over a finer 5 × 5 plate, which blurred at
+  15 px): working the outer ring, needs you the whole plate in amber, done the whole plate in green,
+  interrupted "×", idle one dot. Every dot of the grid is drawn, the unlit ones faintly in a neutral,
+  so the plate reads as one object whatever is lit. Needs you and done share a shape and differ by
+  colour; the group's heading says which. A provider's character (`ProviderGlyph`) needs more cells
+  and uses a 5 × 5 plate of finer dots in the same 15 px box.
 - **One live colour.** The plate's lit dots take the state's colour at full strength (amber, green,
   red); unlit dots and everything around stay neutral. Never two hues in one mark.
 - **Switch, don't fade.** A dot turns on or off in one step (`steps(1, end)`), and dots that light
