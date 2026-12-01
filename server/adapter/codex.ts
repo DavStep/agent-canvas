@@ -9,6 +9,7 @@ import { titleFromPreview } from '../engines/codex/title.ts';
 import { folderOf } from '../activity.ts';
 import { readWindow } from './transcript.ts';
 import { promptLine } from '../../shared/attachments.ts';
+import { answerBody, turnOutcome, type Outcome, type TurnStep } from '../../shared/outcome.ts';
 
 const THREAD_LIMIT = 40;
 const ACTIVE_WINDOW_MS = 15 * 60_000;
@@ -42,10 +43,20 @@ interface History {
   lastAnswer: string | null;
   /** A question Codex asked that no user message has followed yet: its title, or '' when it has none. */
   question: string | null;
+  /** What the last finished turn amounts to (shared/outcome.ts). */
+  outcome?: Outcome;
 }
+
+/** The most steps of one turn read for its outcome. */
+const OUTCOME_STEPS = 400;
 
 const text = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() !== '' ? value.trim().slice(0, MAX_TEXT) : null;
+/** An answer without its Outcome line: the outcome travels on its own (History.outcome). */
+const answered = (value: unknown): string | null => {
+  const t = text(value);
+  return t === null ? null : text(answerBody(t));
+};
 /** What the owner said, without the block of files attached to it. */
 const said = (value: unknown): string | null => {
   const t = text(value);
@@ -199,6 +210,34 @@ function historyReader(db: DatabaseSync): (id: string) => History | null {
         WHERE thread_id = ?1 AND item_type = 'userMessage'), -1)
     ORDER BY rollout_ordinal DESC LIMIT 2
   `);
+  // The latest turn's final answer and every step of it, for what the turn amounts to.
+  const turnAnswer = db.prepare(`
+    SELECT substr(json_extract(item_json, '$.text'), 1, ${MAX_TEXT}) AS message
+    FROM thread_items WHERE thread_id = ?1 AND item_type = 'agentMessage'
+      AND coalesce(json_extract(item_json, '$.phase'), 'final_answer') = 'final_answer'
+      AND rollout_ordinal > coalesce((SELECT max(rollout_ordinal) FROM thread_items WHERE thread_id = ?1 AND item_type = 'userMessage'), -1)
+    ORDER BY rollout_ordinal DESC LIMIT 1
+  `);
+  const turnSteps = db.prepare(`
+    SELECT item_type AS type, json_extract(item_json, '$.status') AS status, json_extract(item_json, '$.exitCode') AS exitCode,
+           substr(json_extract(item_json, '$.command'), 1, 2000) AS command, json_extract(item_json, '$.tool') AS tool
+    FROM thread_items WHERE thread_id = ?1 AND item_type IN ('commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall')
+      AND rollout_ordinal > coalesce((SELECT max(rollout_ordinal) FROM thread_items WHERE thread_id = ?1 AND item_type = 'userMessage'), -1)
+    ORDER BY rollout_ordinal ASC LIMIT ${OUTCOME_STEPS}
+  `);
+  const outcomeOf = (id: string): Outcome | null => {
+    const answered = text(turnAnswer.get(id)?.message);
+    if (answered === null) return null;
+    const steps = turnSteps.all(id).map((row): TurnStep => {
+      const done = row.status === 'completed' ? true : row.status === 'failed' || row.status === 'declined' ? false : null;
+      if (row.type === 'fileChange') return { kind: 'edit', text: 'fileChange', ok: done };
+      if (row.type === 'commandExecution') {
+        return { kind: 'command', text: unwrapShell(typeof row.command === 'string' ? row.command : ''), ok: typeof row.exitCode === 'number' ? row.exitCode === 0 : done };
+      }
+      return { kind: 'tool', text: typeof row.tool === 'string' ? row.tool : 'tool', ok: done };
+    });
+    return turnOutcome(answered, steps);
+  };
   return (id) => {
     const row = latest.get(id) as (Pick<History, 'status' | 'startedAt' | 'completedAt'> & { error: string | null }) | undefined;
     if (row === undefined) return null;
@@ -221,8 +260,9 @@ function historyReader(db: DatabaseSync): (id: string) => History | null {
           ...(typeof row.durationMs === 'number' && row.durationMs >= 0 ? { durationMs: row.durationMs } : {}) }];
       }),
       ...(typeof last?.at === 'number' && last.at > 0 ? { lastPromptAt: last.at } : {}),
-      lastPrompt: said(last?.message), lastAnswer: text(answer.get(id)?.message),
+      lastPrompt: said(last?.message), lastAnswer: answered(answer.get(id)?.message),
       question: typeof asked === 'string' ? questionOf(JSON.parse(asked)) : null,
+      ...(() => { const outcome = turn.status === 'inProgress' ? null : outcomeOf(id); return outcome ? { outcome } : {}; })(),
     };
   };
 }
@@ -282,6 +322,10 @@ async function rolloutHistory(file: string): Promise<History | null> {
         break;
     }
   }
+  // Its steps are not read here: only an Outcome line the answer declares, never "verified".
+  const outcome = history.status === 'completed' ? turnOutcome(history.lastAnswer, null) : null;
+  if (outcome) history.outcome = outcome;
+  history.lastAnswer = answered(history.lastAnswer);
   return history.status || history.lastPrompt || history.lastAnswer ? history : null;
 }
 
@@ -378,7 +422,9 @@ export class CodexReader {
           const tail = cached.history;
           if (!stored) history = tail;
           else if (tail?.status && (tail.completedAt ?? tail.startedAt ?? 0) * 1000 > indexedAt + 999) {
-            history = { ...stored, ...tail, lastPrompt: tail.lastPrompt ?? stored.lastPrompt, lastAnswer: tail.lastAnswer ?? stored.lastAnswer };
+            // The index's outcome is an older turn's: the rollout's own (declared only) replaces it.
+            const { outcome: _older, ...indexed } = stored;
+            history = { ...indexed, ...tail, lastPrompt: tail.lastPrompt ?? stored.lastPrompt, lastAnswer: tail.lastAnswer ?? stored.lastAnswer };
           }
         }
       } catch {
@@ -415,6 +461,7 @@ export class CodexReader {
       ...(history?.lastPromptAt ? { lastPromptAt: history.lastPromptAt } : {}),
       lastPrompt: history?.lastPrompt ?? said(thread.preview),
       lastAnswer: history?.lastAnswer ?? null,
+      ...(history?.outcome && !working ? { outcome: history.outcome } : {}),
       subagents: [],
       // The store decides who holds it.
       owner: 'nobody',

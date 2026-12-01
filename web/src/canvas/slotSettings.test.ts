@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_SLOT_SETTINGS, parseSlotSettings } from './slotSettings.ts';
 
 describe('card order settings', () => {
-  it('default to no auto-tidy and folding after a day; damaged text reads as the default', () => {
-    expect(DEFAULT_SLOT_SETTINGS).toEqual({ autoTidy: false, foldAfterHours: 24 });
+  it('default to no auto-tidy and folding after eight hours; damaged text reads as the default', () => {
+    expect(DEFAULT_SLOT_SETTINGS).toEqual({ autoTidy: false, foldAfterHours: 8 });
     expect(parseSlotSettings(null)).toEqual(DEFAULT_SLOT_SETTINGS);
     expect(parseSlotSettings('{nope')).toEqual(DEFAULT_SLOT_SETTINGS);
     expect(parseSlotSettings('{"autoTidy":true,"foldAfterHours":null}')).toEqual({ autoTidy: true, foldAfterHours: null });

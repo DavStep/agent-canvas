@@ -1,3 +1,5 @@
+import { BackendPicker, type BackendMenu } from '../agent/BackendPicker.tsx';
+import { AGENT_CONNECTIONS, providerOf } from '../../../shared/agentConnection.ts';
 import { Creature } from '../creature/Creature.tsx';
 // The canvas agent's panel before a conversation exists (or after "New conversation"): the same
 // docked panel a chat uses, holding one line on what the agent does, example prompts that fill
@@ -30,6 +32,7 @@ export interface AgentStartProps {
   /** Sends the first message: starts the agent's session, and the panel moves to its chat. */
   onStart(text: string, images: ImageRef[], profile?: string): Promise<void>;
   /** The agent's threads, for the title's menu; picking one opens it. */
+  backends?: BackendMenu;
   onRequest?(task: AgentRequest): void;
   requests?: readonly AgentRequest[];
   threads?: readonly AgentThread[];
@@ -44,11 +47,11 @@ export interface AgentStartProps {
   closing?: boolean;
 }
 
-export function AgentStart({ info, project, onStart, threads, requests, onRequest, onPickThread, now, onLogIn, onClose, panelWidth, onPanelResize, closing }: AgentStartProps) {
+export function AgentStart({ info, project, onStart, backends, threads, requests, onRequest, onPickThread, now, onLogIn, onClose, panelWidth, onPanelResize, closing }: AgentStartProps) {
   const [fill, setFill] = useState<{ text: string } | null>(null);
   const settings = useSettings();
-  const connection = settings?.agentConnection ?? info?.connection;
-  const provider = connection === 'codex-api' ? 'codex' : 'claude';
+  const connection = backends?.selected ?? settings?.agentConnection ?? info?.connection;
+  const provider = connection ? providerOf(connection) : 'claude';
   const [pick, setPick] = useState<string | null>(null);
   const profiles = settings?.availableModelProfiles?.[provider]
     ? allowedProfiles(provider, settings.modelPermissions?.[provider]) : null;
@@ -62,14 +65,14 @@ export function AgentStart({ info, project, onStart, threads, requests, onReques
   return (
     <div className={`chat-screen is-panel side-panel is-right is-agent${closing ? ' is-closing' : ''}`} style={project ? { '--zone-hue': zoneHue(project) } as CSSProperties : undefined} aria-label="Chat panel" role="complementary" inert={closing} aria-hidden={closing || undefined}>
       <PanelHeader
-        title={project ? 'Project orchestrator' : NEW_THREAD}
+        title={project ? 'Project orchestrator' : backends ? (backends.selected ? AGENT_CONNECTIONS[backends.selected] : 'Choose a backend') : NEW_THREAD}
         mark={project ? <Creature provider="orchestrator" state="idle" size={24} /> : undefined}
         titleMenu={project ? undefined : {
-          label: 'Threads',
-          content: <AgentThreads onRequest={onRequest} requests={requests} threads={threads ?? []} current={null} connection={agentMeta(info)} now={now ?? Date.now()} onPick={(id) => onPickThread?.(id)} />,
+          label: backends ? 'Choose canvas backend' : 'Threads',
+          content: backends ? <BackendPicker menu={backends} requests={requests} onRequest={onRequest} /> : <AgentThreads onRequest={onRequest} requests={requests} threads={threads ?? []} current={null} connection={agentMeta(info)} now={now ?? Date.now()} onPick={(id) => onPickThread?.(id)} />,
         }}
         more={project ? <p className="cs-menu-foot cs-meta"><MetaLine parts={[project.name]} /></p> : undefined}
-        onNew={project ? undefined : {
+        onNew={project || backends ? undefined : {
           label: 'New thread', testId: 'agent-new',
           // This is a new thread already: the message field is where it starts.
           run: () => document.querySelector<HTMLTextAreaElement>('.chat-screen.is-agent .cp-field')?.focus(),

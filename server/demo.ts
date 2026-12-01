@@ -1,4 +1,4 @@
-import { agentDirectory, isAgentDirectory } from '../shared/agentConnection.ts';
+import { agentDirectory, directoryConnection, isAgentDirectory } from '../shared/agentConnection.ts';
 // The mockup's eleven sessions (mockups/BRIEF.md) as a Snapshot, plus an in-memory Source, and a
 // scripted chat engine for them, so demo mode needs no real Claude or Codex.
 // The 'large' variant is forty sessions over twelve folders, none placed, for first placement and Fit.
@@ -45,6 +45,8 @@ interface DemoCard {
   lastAnswer?: string;
   /** Who holds it (default nobody): the demo shows all three. */
   owner?: Owner;
+  /** What its last finished turn amounts to (shared/outcome.ts). */
+  outcome?: SessionView['outcome'];
   /** A turn cut off `since` ago (state needs_you, need interrupted); `resetsIn`: a limit's reset, from now. */
   interruption?: { kind: SessionInterruption['kind']; reason: string; resetsIn?: number };
 }
@@ -58,7 +60,9 @@ const CARDS: DemoCard[] = [
     branch: 'main', since: 2 * MIN, owner: 'here' },
   { id: 'demo-purchases', name: 'Purchases unavailable in production', folder: 'garden-sim',
     state: 'needs_you', need: 'reply',
-    activity: 'Found it: product IDs differ between sandbox and production', branch: 'main', since: 14 * MIN, owner: 'here' },
+    activity: 'Found it: product IDs differ between sandbox and production', branch: 'main', since: 14 * MIN, owner: 'here',
+    // Found the cause and proposed the fix: nothing changed yet, whatever "To look at" suggests.
+    outcome: { kind: 'planned', declared: true } },
   { id: 'demo-preview', name: 'Preview improvement suggestions', folder: 'garden-sim',
     state: 'idle', branch: 'main', since: 3 * HOUR, started: 3 * DAY },
   { id: 'demo-codex', provider: 'codex', name: 'Codex usage credits analysis', folder: 'garden-sim',
@@ -137,6 +141,7 @@ function toView(card: DemoCard, index: number, now: number): SessionView {
     model: 'Fable 5.2',
     lastPrompt: card.lastPrompt ?? null,
     lastAnswer: card.lastAnswer ?? null,
+    ...(card.outcome ? { outcome: card.outcome } : {}),
     subagents: card.subagents ?? [],
     owner: card.owner ?? 'nobody',
     ownerNote: null,
@@ -252,7 +257,14 @@ export function createDemoSource(now: number, variant: DemoVariant = 'mockup'): 
   const emit = () => { for (const cb of listeners) cb(); };
 
   return {
-    snapshot: () => ({ generatedAt: Date.now(), demo: true, sessions, layout, banners: { claude: null, codex: null }, agent, agentThreads: agentThreads(agentViews.map((v) => (v.id === agent?.id ? agent : v))) }),
+    agentView: id => agent?.id === id ? agent : agentViews.find(v => v.id === id),
+    snapshot: () => ({
+      generatedAt: Date.now(), demo: true, sessions, layout, banners: { claude: null, codex: null }, agent,
+      agentThreads: agentThreads(agentViews).map(t => {
+        const view = t.id === agent?.id ? agent : agentViews.find(v => v.id === t.id)!;
+        return { ...t, connection: directoryConnection(DEMO_AGENT_CWD, view.cwd), state: view.state };
+      }),
+    }),
     onChange(cb) {
       listeners.add(cb);
       return () => { listeners.delete(cb); };

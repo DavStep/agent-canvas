@@ -1,0 +1,51 @@
+/* What a finished turn amounts to (OutcomeBadge.tsx): a dot in the state's colour and its words.
+   Green: changed and checked. Amber: changed, not checked. Cyan: only planned. Neutral: only an
+   answer. Red: blocked. The words say it all without the colour. */
+.outcome-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--outcome-ink); }
+:is(.t-outcome, .card-outcome) { --outcome-ink: var(--muted); }
+:is(.t-outcome, .card-outcome).is-verified { --outcome-ink: var(--live); }
+:is(.t-outcome, .card-outcome).is-unverified { --outcome-ink: var(--orb-warning); }
+:is(.t-outcome, .card-outcome).is-planned { --outcome-ink: var(--status-handoff); }
+:is(.t-outcome, .card-outcome).is-answer { --outcome-ink: var(--chart-quiet); }
+:is(.t-outcome, .card-outcome).is-blocked { --outcome-ink: var(--interrupt-ink); }
+
+/* At the top of an answer. */
+.t-outcome { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: fit-content; max-width: 100%; margin: 0 0 8px;
+  padding: 3px 10px 3px 8px; border-radius: 8px; background: color-mix(in oklch, var(--foreground) 6%, transparent);
+  font-size: 12px; line-height: 16px; color: var(--muted); }
+.t-outcome-kind { font-weight: 600; color: var(--foreground); }
+.t-outcome-where::before, .t-outcome-note::before { content: '·'; margin-right: 8px; color: var(--muted); }
+.t-outcome-where.is-branch { font-family: var(--font-mono); font-size: 11px; }
+.t-outcome-note { color: color-mix(in oklch, var(--orb-warning) 70%, var(--foreground)); }
+
+/* On a card's state line, after its state, which keeps its words whole: the outcome gives way,
+   its place first, then its own words, and its full text is in its title. */
+.state:has(.card-outcome) .request-state { flex: none; white-space: nowrap; }
+.card-outcome { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap;
+  color: var(--ink-soft); font-weight: 500; }
+.card-outcome-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.card-outcome-where { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-weight: 400; }
+
+@media (forced-colors: active) {
+  .outcome-dot { background: CanvasText; }
+  .t-outcome { border: 1px solid CanvasText; }
+}
+
+/* The finished labels the outcome picks (shared/attention.ts finishedReason). Plan ready waits for
+   the owner's go-ahead, so its card and word take the request's amber (.card.is-needs);
+   Blocked takes the interruption's calm red (.card.is-interrupted); Unchecked is finished
+   (green card) with its word and "!" in amber. */
+.request-state.is-unchecked, .request-state.is-unchecked .card-icon { color: var(--orb-warning); }
+.request-state.is-blocked, .request-state.is-blocked .card-icon { color: var(--interrupt-ink); }
+
+/* The chat's closing divider says the same word in the same colour. */
+.t-done.is-plan { color: var(--needs-ink); }
+.t-done.is-plan::before, .t-done.is-plan::after { background: var(--needs-edge); }
+.t-done.is-blocked { color: var(--interrupt-ink); }
+.t-done.is-blocked::before, .t-done.is-blocked::after { background: var(--interrupt-edge); }
+.t-done.is-unchecked { color: var(--orb-warning); }
+.t-done.is-unchecked::before, .t-done.is-unchecked::after { background: color-mix(in oklch, var(--orb-warning) 40%, transparent); }
+
+/* Beside the age on a card's status row: the state line may shrink (the chip gives way), the age
+   never does. */
+.run-status .state:has(.card-outcome) { flex: 0 1 auto; min-width: 0; overflow: hidden; }

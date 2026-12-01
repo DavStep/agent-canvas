@@ -3,6 +3,7 @@
   --sidebar: #141414; --background: #181818; --panel: #282828; --surface: #1e1e1e;
   --control: transparent; --control-border: #646464; --border: #353535; --card-border: #3b3b3b;
   --shell-surface: #202020; --shell-edge: #303030; --shell-selection: #323232;
+  --orchestrator-edge: color-mix(in srgb, var(--shell-edge) 87.5%, var(--shell-surface));
   --radius-pane: 12px;
   --accent: #373737; --row-hover: #2b2b2b; --chip: #494949; --chip-ink: #f2f2f2;
   --foreground: #f1f1f1; --nav-ink: #dddddd; --muted: #acacac;
@@ -20,7 +21,8 @@
   --radius-card: 14px; --radius-control: 8px;
   --font-mono: 'Geist Mono', 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
   --card-shadow: inset 0 1px 0 oklch(1 0 0 / 4%), 0 18px 40px -24px oklch(0 0 0 / 70%);
-  --lift-shadow: inset 0 1px 0 oklch(1 0 0 / 6%), 0 28px 60px -28px oklch(0 0 0 / 85%);
+  --lift-shadow-outer: 0 28px 60px -28px oklch(0 0 0 / 85%);
+  --lift-shadow: inset 0 1px 0 oklch(1 0 0 / 6%), var(--lift-shadow-outer);
   --ring: var(--highlight);
   --orb-ink: var(--foreground); --orb-accent: var(--highlight); --orb-warning: oklch(0.80 0.16 75);
   /* Under the bare globe button's pixels, so it holds on the dotted canvas. */
@@ -195,3 +197,4 @@ a { color: inherit; text-decoration: none; }
 
 /* Fraction of the Earlier fold currently visible. */
 @property --earlier-open { syntax: "<number>"; inherits: true; initial-value: 0; }
+:root { --backend-claude: #f29b75; --backend-codex: #c7a2ff; --t-backend-swap: 420ms; --t-globe-blink-step: 720ms; --t-globe-blink: 1800ms; }

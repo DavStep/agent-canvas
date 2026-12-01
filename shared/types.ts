@@ -77,6 +77,9 @@ export interface SessionView {
   look?: LookItem[];
   /** The sessions the last turn handed its work to (shared/delegation.ts): a delegated turn, done. */
   handoffs?: Handoff[];
+  /** What the last finished turn amounts to (shared/outcome.ts): changed, planned, answered or
+      blocked, and where its work went. Absent while unknown. */
+  outcome?: import('./outcome.ts').Outcome;
   subagents: SubagentView[];
   owner: Owner;            // 'elsewhere' for live sessions not run here; 'nobody' for recent idle ones
   ownerNote: string | null;   // e.g. "Released in about a minute" while a session let go here is still held
@@ -122,6 +125,8 @@ export interface ActivityEntry {
 }
 /** One conversation with the canvas agent, as its panel's thread menu lists it. */
 export interface AgentThread {
+  connection?: import('./agentConnection.ts').AgentConnection;
+  state?: SessionView['state'];
   id: string;
   /** The app's name for it, or its first message; '' when it has neither. */
   name: string;
@@ -137,6 +142,7 @@ export function agentThreads(views: readonly SessionView[], max = 30): AgentThre
 }
 
 export interface Snapshot {
+  globeChats?: Partial<Record<import('./agentConnection.ts').AgentConnection, { id: string; state?: SessionView['state']; need?: SessionView['need'] }>>;
   agentRequests?: AgentRequest[];
   activityLog?: ActivityEntry[];
   generatedAt: number; demo: boolean; sessions: SessionView[]; layout: Layout;

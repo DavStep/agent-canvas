@@ -11,6 +11,7 @@ import { commandFiles, findLook } from './look.ts';
 import { handoffsOf, handoffTarget, isHandoffTool, type Handoff } from '../../shared/delegation.ts';
 import { mediaKind } from '../../shared/chatMedia.ts';
 import type { LookItem } from '../../shared/types.ts';
+import { answerBody, turnOutcome, type Outcome, type TurnStep } from '../../shared/outcome.ts';
 
 export interface PendingTool { name: string; input: Record<string, unknown> }
 export interface TranscriptTail {
@@ -26,6 +27,8 @@ export interface TranscriptTail {
   look?: LookItem[];
   /** The sessions the last turn handed work to (shared/delegation.ts). */
   handoffs?: Handoff[];
+  /** What the last turn amounts to, when its answer came after its prompt (shared/outcome.ts). */
+  outcome?: Outcome;
   branch: string | null;
   model: string | null;
   pendingTool: PendingTool | null;
@@ -114,6 +117,15 @@ function isPrompt(r: Rec): boolean {
   const content = r.message?.content;
   if (typeof content === 'string') return true;
   return Array.isArray(content) && blocksOf(r).some((b) => b.type !== 'tool_result');
+}
+
+/** A tool call as shared/outcome.ts reads it: an edit, a shell command's text, or a tool's name. */
+function turnStep(block: Block, result: { failed: boolean } | undefined): TurnStep {
+  const name = str(block.name) ?? 'Tool';
+  const ok = result === undefined ? null : !result.failed;
+  if (name === 'Edit' || name === 'Write' || name === 'MultiEdit' || name === 'NotebookEdit') return { kind: 'edit', text: name, ok };
+  if (name === 'Bash') return { kind: 'command', text: (str(cutInput(block.input).command) ?? '').slice(0, 2000), ok };
+  return { kind: 'tool', text: name, ok };
 }
 
 function finishedStep(block: Block, failed: boolean, durationMs: number): RunStep {
@@ -233,7 +245,8 @@ export async function readTail(file: string, maxBytes: number = DEFAULT_MAX_BYTE
   const answer = answers.findLast((a) => a.texts.length > 0);
   const whole = answer ? answerText(answers, answer) : '';
   if (answer) {
-    tail.lastAnswer = cut(whole);
+    // Without its Outcome line: the outcome travels on its own (below), the words as words.
+    tail.lastAnswer = cut(answerBody(whole));
     if (whole.length > MAX_STRING) tail.answerEnd = structuredClone(whole.slice(-ANSWER_END));
   }
   // What the turn made to look at: files its tools read, wrote or named that were written during
@@ -261,6 +274,13 @@ export async function readTail(file: string, maxBytes: number = DEFAULT_MAX_BYTE
     .map(({ block }) => ({ name: block.name as string, target: handoffTarget(block.input), output: handoffResults.get(block.id as string) ?? null,
       failed: lastResultAt.get(block.id as string)?.failed ?? true })));
   if (handoffs.length) tail.handoffs = handoffs;
+
+  // What the turn amounts to: its answer's Outcome line, held to what its tools did.
+  if (answer && answer.at > lastPromptAt) {
+    const steps = toolUses.filter(({ at: usedAt }) => usedAt > lastPromptAt).map(({ block }) => turnStep(block, typeof block.id === 'string' ? lastResultAt.get(block.id) : undefined));
+    const outcome = turnOutcome(whole, steps);
+    if (outcome) tail.outcome = outcome;
+  }
 
   // A call from an earlier turn that never got a result (interrupted, say) is not pending now.
   const pending = toolUses.findLast(({ block, at: usedAt }) => {

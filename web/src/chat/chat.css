@@ -173,7 +173,28 @@ button.t-handoff:hover { background: color-mix(in oklch, var(--status-handoff) 2
 .t-done.is-reset::before, .t-done.is-reset::after { background: var(--ready-edge); }
 .t-done .ready-dot { width: 7px; height: 7px; }
 .t-you { width: fit-content; max-width: 76%; margin: 0 0 24px auto; padding: 8px 12px; border-radius: 12px 12px 4px 12px; background: var(--accent); color: var(--foreground); line-height: 20px; }
-.t-you-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.t-you-text { overflow-wrap: anywhere; }
+/* The owner's words as Markdown: single line breaks kept, headings and lists sized for a bubble. */
+.t-you-text .md.is-breaks :is(p, li) { white-space: pre-line; }
+.t-you-text .md code { background: color-mix(in oklch, var(--foreground) 8%, transparent); border-color: transparent; }
+/* A brief one of the app's agents delegated (items/BriefItem.tsx): the owner's side of the
+   conversation, wider than a bubble, marked by its sender line and hand-off arrow, compact until
+   opened. Never a coloured edge. */
+.t-brief { width: fit-content; min-width: min(320px, 100%); max-width: min(92%, 640px); margin: 0 0 24px auto; padding: 10px 14px 8px; border-radius: 12px 12px 4px 12px;
+  background: var(--accent); color: var(--foreground); line-height: 20px; overflow-wrap: anywhere; }
+.t-brief-from { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 16px; color: var(--muted); }
+.t-brief-from svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.t-brief-ask { margin: 4px 0 0; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--foreground); }
+.t-brief .t-you-images, .t-brief .t-you-files { justify-content: flex-start; margin-top: 6px; }
+.t-brief-summary { margin-top: 4px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; color: var(--ink-soft); }
+.t-brief-summary .md > * + * { margin-top: 4px; }
+.t-brief-body { margin-top: 6px; }
+.t-brief .md code { background: color-mix(in oklch, var(--foreground) 8%, transparent); border-color: transparent; }
+.t-brief-toggle { display: inline-flex; align-items: center; gap: 2px; min-height: 26px; margin: 4px 0 0 -6px; padding: 2px 8px 2px 4px; border-radius: 6px;
+  border: 0; background: transparent; font-size: 12px; line-height: 18px; color: var(--muted); }
+.t-brief-toggle:hover { background: color-mix(in oklch, var(--foreground) 7%, transparent); color: var(--foreground); }
+.t-brief-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.t-brief-toggle .chev { color: currentColor; }
 .t-you-images { list-style: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .t-you-images + .t-you-text { margin-top: 6px; }
 .t-you-images img { display: block; max-width: 120px; max-height: 88px; border-radius: 6px; }
@@ -194,6 +215,9 @@ button.t-handoff:hover { background: color-mix(in oklch, var(--status-handoff) 2
 .md * + h3, .md * + h4 { margin-top: 16px; }
 .md ul, .md ol { padding-left: 20px; }
 .md li + li { margin-top: 4px; }
+/* What sits under a list item (a nested list, a paragraph, code) follows it closely. */
+.md li > * + * { margin-top: 4px; }
+.md ul ul { list-style-type: circle; }
 .md strong { font-weight: 600; color: var(--foreground); }
 /* Links in replies, the owner's messages and reasoning: the highlight colour with a faint
    underline that goes solid on hover; the full address is the title. */

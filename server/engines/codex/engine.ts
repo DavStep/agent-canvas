@@ -739,7 +739,7 @@ export class CodexEngine implements Engine {
 
   /** The app's own coordinators (the canvas agent, a project orchestrator) have no level. */
   private coordinator(cwd: string, project: ProjectProfile | undefined): boolean {
-    return !!project || (!!this.agent && cwd === this.agent.cwd);
+    return !!project || (!!this.agent && (cwd === this.agent.cwd || cwd === this.agent.loginCwd));
   }
 
   /** thread/start or thread/resume params with the thread's tools server added to their `config`
@@ -982,7 +982,7 @@ export class CodexEngine implements Engine {
     if (account?.type !== 'chatgpt') this.usageAllowedAt = null;
     if (!account) return { ...none, note: 'Not signed in. Run `codex login` in a terminal.' };
     const out: ProviderAccount = {
-      ...none, signedIn: true, note: null,
+      ...none, signedIn: true, note: null, subscription: account.type === 'chatgpt',
       email: account.type === 'chatgpt' ? account.email : null,
       plan: account.type === 'chatgpt' ? account.planType : account.type === 'apiKey' ? 'API key' : account.type === 'amazonBedrock' ? 'Amazon Bedrock' : account.type === 'gcp' ? 'Google Cloud' : null,
     };
@@ -1331,7 +1331,7 @@ export class CodexEngine implements Engine {
     rpc.onNotification('*', (params, method) => this.enqueue(() => this.onNotification(rpc, method, params)));
     rpc.onRequest('item/tool/call', async (params: DynamicToolCallParams, id) => {
       const run = this.threads.get(params.threadId);
-      if (!this.agent || run?.rpc !== rpc || (!run.project && run.state.cwd !== this.agent.cwd)) {
+      if (!this.agent || run?.rpc !== rpc || !this.coordinator(run.state.cwd, run.project)) {
         throw new RpcError(-32601, 'Canvas tools are available only in the canvas agent');
       }
       const result = await callCanvasTool(this.agent.api, params, run.state.mode === 'full-access' ? null : (title, detail) =>

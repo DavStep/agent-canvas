@@ -99,3 +99,34 @@ describe('attention: Needs you or Done', () => {
     ])).toBe(2);
   });
 });
+
+describe('attention: what the turn amounts to picks the word (shared/outcome.ts)', () => {
+  const done = (extra: Partial<SessionView>): Partial<SessionView> & Pick<SessionView, 'state' | 'need'> =>
+    ({ state: 'needs_you', need: 'reply', lastPrompt: 'Build the badge', lastAnswer: 'Done.', ...extra });
+
+  it('Plan ready and Blocked need the owner; Unchecked is finished; Done is left for work changed and checked', () => {
+    expect(replyReason(done({ outcome: { kind: 'planned', declared: true } }))).toBe('plan');
+    expect(attentionOf(done({ outcome: { kind: 'planned', declared: false } }))).toBe('needs');
+    expect(attentionOf(done({ outcome: { kind: 'blocked', declared: true } }))).toBe('needs');
+    expect(replyReason(done({ outcome: { kind: 'unverified', declared: true } }))).toBe('unchecked');
+    expect(attentionOf(done({ outcome: { kind: 'unverified', declared: true } }))).toBe('done');
+    expect(replyReason(done({ outcome: { kind: 'verified', declared: true } }))).toBeNull();
+    expect(needsCount([done({ outcome: { kind: 'planned', declared: true } }), done({ outcome: { kind: 'verified', declared: true } })])).toBe(1);
+  });
+
+  it('a plan that ends on a question is Plan ready; other questions are Asks you; a plan beats something to look at; a delegated turn stays done', () => {
+    expect(replyReason(done({ lastAnswer: 'Plan in docs/x.md. Shall I build it?', outcome: { kind: 'planned', declared: true } }))).toBe('plan');
+    expect(replyReason(done({ lastAnswer: 'Blocked on access. Can you add me?', outcome: { kind: 'blocked', declared: true } }))).toBe('blocked');
+    expect(replyReason(done({ lastAnswer: 'Fixed it. Want me to push?', outcome: { kind: 'verified', declared: true } }))).toBe('asks');
+    const shot = { look: [{ kind: 'image' as const, path: '/x/a.png' }] };
+    expect(replyReason(done({ ...shot, outcome: { kind: 'planned', declared: true } }))).toBe('plan');
+    expect(replyReason(done({ ...shot, outcome: { kind: 'unverified', declared: true } }))).toBe('shows');
+    expect(attentionOf(done({ handoffs: [{ id: 'a', name: 'Zones' }], outcome: { kind: 'planned', declared: false } }))).toBe('done');
+  });
+
+  it('a declared Answer only is Answered; a changed turn never is', () => {
+    expect(replyReason(done({ outcome: { kind: 'answer', declared: true } }))).toBe('answered');
+    expect(replyReason(done({ outcome: { kind: 'answer', declared: false } }))).toBeNull();
+    expect(replyReason(done({ lastPrompt: 'Why is it slow?', outcome: { kind: 'verified', declared: true } }))).toBeNull();
+  });
+});

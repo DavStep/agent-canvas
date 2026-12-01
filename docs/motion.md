@@ -342,20 +342,17 @@ and its picture follows the size it has on the screen, which is its box times th
 - State is not on the globe. The planet is white in every state, as everywhere; the card's state
   line and chips say what the orchestrator is doing, at every zoom and with motion off.
 
-## Request globes
+## Canvas backend moons
 
-Each accepted request has a ringless moon. Three individual requests fit around the corner planet.
-A fourth berth shows the additional count and opens the active request list. The berths occupy
-quarter turns at slightly different radii (57–60 CSS pixels), filling opposite sides first.
-Assignments and keyboard order stay fixed until a request finishes.
+The corner planet, rings and moons keep their neutral shading. On the selected planet, one lit
+face square starts a soft colour pulse every 720 ms, fading to the backend accent and back over
+1.8 seconds. At most three squares pulse at once: violet for Codex, orange for Claude. The
+existing visible-frame clock drives them. Reduce Motion keeps every square neutral. Other shown
+backends orbit only while their chat is working. Requests remain available in the backend picker's
+Recent requests list. Every face and orbit shares the existing visibility and reduced-motion rules.
 
-The moons travel the rings’ tilted ellipse in 24 seconds. The board globe field supplies one
-visible-frame tick for their axial rotation and orbital positions. CSS interpolates the button
-transforms between ticks. The corner face and rings paint over the far arc and under the near
-arc. A pointer inside a moon’s 32px target, keyboard focus or the open list holds the orbit.
-Only position pauses: the face still turns and the status mark stays upright.
-
-Requests spiral out over 720 ms and retrace the spiral on completion. Stopped requests leave
-immediately. Hidden, unfocused and offscreen moons stop advancing. Reduce Motion parks them
-in fixed positions and skips the spirals. Opening a moon reveals its original message and fades
-that planet to 24% while the corner planet stays bright.
+The moons follow the tilt of the rings on a 24-second orbit. Their targets hold when pointed at
+or focused. Picking a moon transfers two snapshots of the painted faces over 420 ms, keeping the
+rings fixed. Reduce Motion parks the moons and switches the faces immediately. The selected
+planet fades to 24% while its chat is open. Its opaque surface moves with the LED layer, and
+the ring and status badge retain their full opacity.

@@ -10,7 +10,7 @@ import { RADIUS } from './idleGlobe.ts';
 import { ROLL } from './sphere3d.ts';
 import type { CanvasBridge } from '../../../shared/bridge.ts';
 
-async function withDock(check: (page: Page) => Promise<void>) {
+async function withDock(check: (page: Page) => Promise<void>, backendFixture = false) {
   const executable = await new BrowserInstaller({ dir: TEST_BROWSER_DIR, canDownload: false }).installed('chromium');
   const browser = await chromium.launch(chromiumLaunchOptions(executable!));
   try {
@@ -26,13 +26,22 @@ async function withDock(check: (page: Page) => Promise<void>) {
     });
     await page.route('http://canvas.test/', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' }));
     await page.goto('http://canvas.test/');
-    await page.evaluate(() => {
+    await page.evaluate(useBackends => {
+      const prefs: Awaited<ReturnType<CanvasBridge['getSettings']>> = {
+        agentConnection: 'claude-login', agentKeys: { claude: true, codex: true }, openAtLogin: false,
+        defaults: { claude: { model: null, effort: null }, codex: { model: null, effort: null } },
+        shownModels: { claude: null, codex: null }, acpAgents: [], acpPresets: [],
+      };
       const bridge: Partial<CanvasBridge> = {
         onSnapshot(cb) {
           const requests = Array.from({ length: 9 }, (_, i) => ({
             id: String(i), thread: 'original', label: i ? 'Request ' + (i + 1) : 'First request', at: i, status: 'waiting' as const,
           }));
           const publish = (done: boolean) => cb({ generatedAt: 1, demo: true, sessions: [], layout: { version: 1, zones: [], assignments: {} }, banners: { claude: null, codex: null },
+            ...(useBackends && { globeChats: {
+              'claude-login': { id: 'claude-old', state: 'working' }, 'codex-api': { id: 'codex:existing', state: 'working' },
+              'claude-api': { id: 'claude-idle', state: 'idle' },
+            } as const }),
             agentRequests: requests.map((r, i) => done && !i ? { ...r, status: 'done' } : r) });
           publish(false);
           const complete = () => publish(true);
@@ -49,8 +58,16 @@ async function withDock(check: (page: Page) => Promise<void>) {
         onPreviewZoom: () => () => {},
         onAccountsChanged: () => () => {}, onOpenSession: () => () => {},
       };
+      if (useBackends) {
+        bridge.getSettings = async () => ({ ...prefs });
+        bridge.setSettings = async patch => { Object.assign(prefs, patch); };
+        bridge.accounts = async () => ({
+          claude: { provider:'claude', signedIn:true, plan:'Pro', windows:[], email:null, note:null },
+          codex: { provider:'codex', signedIn:true, plan:'API key', windows:[], email:null, note:null },
+        });
+      }
       window.canvas = bridge as CanvasBridge;
-    });
+    }, backendFixture);
     // In main.tsx's order: the dock's margin (boardShell.css) comes after chat.css.
     for (const file of ['theme.css', 'app.css', 'chat/chat.css', 'agent/agent.css', 'agent/requestGlobes.css', 'components/boardShell.css', 'sidePanel.css', 'motion.css']) {
       await page.addStyleTag({ path: path.join(src, file) });
@@ -258,3 +275,75 @@ it.skipIf(!testBrowserReady())('paints an opaque shaded corner face with only th
     await expect.poll(() => zoom.textContent()).toBe('100%');
     expect(await raster()).toBe(start);
   }), 20_000);
+
+it.skipIf(!testBrowserReady())('swaps a working backend into its existing chat, filters setup and visibility, and respects Reduce Motion', () =>
+  withDock(async page => {
+    const orb = page.getByTestId('agent-orb');
+    const moons = page.locator('.request-orbit button');
+    const picker = page.getByRole('button', { name: /Choose canvas backend/ });
+    await expect.poll(() => orb.getAttribute('data-provider')).toBe('claude');
+    expect(await moons.count()).toBe(1);
+    await moons.first().focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => picker.textContent()).toContain('Codex API');
+    expect(await orb.getAttribute('data-provider')).toBe('codex');
+    expect(await moons.first().getAttribute('aria-label')).toBe('Claude subscription, Working');
+    expect(await page.evaluate(async () => (await window.canvas!.getSettings()).agentConnection)).toBe('codex-api');
+    await picker.click();
+    const choices = page.locator('.backend-choice');
+    expect(await choices.count()).toBe(3);
+    expect(await choices.locator('[aria-label=Selected]').count()).toBe(1);
+    expect(await choices.filter({ hasText: 'Codex subscription' }).count()).toBe(0);
+    await page.getByRole('button', { name: 'Manage backends…' }).click();
+    const toggle = page.getByRole('switch', { name: 'Codex API Show in globe' });
+    await toggle.click();
+    await expect.poll(() => toggle.getAttribute('aria-checked')).toBe('false');
+    await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Close', exact: true }).click();
+    await picker.click();
+    expect(await choices.count()).toBe(2);
+    await page.keyboard.press('Escape');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await moons.first().focus();
+    await page.keyboard.press('Enter');
+    expect(await page.locator('.backend-transfer').count()).toBe(0);
+    await expect.poll(() => picker.textContent()).toContain('Claude subscription');
+  }, true), 20_000);
+
+it.skipIf(!testBrowserReady())('keeps the globe neutral except for up to three individual backend LEDs', () =>
+  withDock(async page => {
+    const orb = page.getByTestId('agent-orb');
+    for (const provider of ['claude', 'codex']) {
+      if (provider === 'codex') {
+        await page.getByRole('button', { name: 'Codex API, Working' }).press('Enter');
+      }
+      await expect.poll(() => orb.getAttribute('data-provider')).toBe(provider);
+      const face = orb.locator('.agent-idle-globe');
+      const sample = () => face.evaluate((el, name) => {
+        const canvas = el as HTMLCanvasElement;
+        const ctx = canvas.getContext('2d')!;
+        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        const tinted: number[] = [];
+        // At this viewport's 1x raster an LED is a single device pixel.
+        for (let i = 0; i < pixels.length; i += 4) {
+          const r = pixels[i]!, g = pixels[i + 1]!, b = pixels[i + 2]!;
+          if (pixels[i + 3] === 255 && (name === 'codex' ? b - g > 8 : r - b > 8)) tinted.push(i / 4);
+        }
+        return tinted;
+      }, provider);
+      const seen = new Set<number>(), restored = new Set<number>();
+      for (let frame = 0; frame < 34; frame++) {
+        const tinted = await sample();
+        expect(tinted.length).toBeLessThanOrEqual(3);
+        for (const id of seen) if (!tinted.includes(id)) restored.add(id);
+        for (const id of tinted) seen.add(id);
+        await page.waitForTimeout(120);
+      }
+      expect(seen.size).toBeGreaterThan(3);
+      expect(restored.size).toBeGreaterThan(0);
+      expect(await orb.locator('.agent-rings').evaluate(el => getComputedStyle(el).color))
+        .toBe(await page.locator('.board-globe').first().evaluate(el => getComputedStyle(el).color));
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await expect.poll(sample).toEqual([]);
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+    }
+  }, true), 30_000);

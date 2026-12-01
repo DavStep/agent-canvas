@@ -78,6 +78,7 @@ export async function createSource(opts: SourceOptions): Promise<RunningSource> 
   return {
     ...running,
     source: {
+      agentView: id => board.agentView?.(id),
       snapshot: () => ({ ...board.snapshot(), activityLog: log.entries }),
       onChange: cb => board.onChange(cb),
       applyLayout: op => board.applyLayout(op),

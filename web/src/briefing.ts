@@ -16,12 +16,14 @@ export const isDone = (s: Pick<SessionView, 'state' | 'need'>): boolean => s.sta
 /** A finished session whose last turn answered a question and changed nothing: "Answered", not "Done". */
 export const isAnswered = (s: Pick<SessionView, 'state' | 'need' | 'lastPrompt' | 'recentSteps'>): boolean => answeredQuestion(s);
 
-/** What a finished turn's state line says when it needs the owner, by why it does. */
-export const replyLabels: Record<ReplyReason, string> = { asks: 'Asks you', answered: 'Answered', shows: 'To look at' };
+/** What a finished turn's state line says, by why it says more than Done. */
+export const replyLabels: Record<ReplyReason, string> = {
+  asks: 'Asks you', plan: 'Plan ready', blocked: 'Blocked', answered: 'Answered', shows: 'To look at', unchecked: 'Unchecked',
+};
 
-/** What a finished session's state line says: why it needs the owner ("Asks you", "Answered",
-    "To look at"), else "Done". */
-export const doneLabel = (s: Pick<SessionView, 'state' | 'need' | 'lastPrompt' | 'lastAnswer' | 'recentSteps' | 'answerEnd' | 'look'>): string => {
+/** What a finished session's state line says: "Asks you", "Plan ready", "Blocked", "Answered",
+    "To look at" or "Unchecked" (shared/attention.ts), else "Done": changed and checked. */
+export const doneLabel = (s: Pick<SessionView, 'state' | 'need' | 'lastPrompt' | 'lastAnswer' | 'recentSteps' | 'answerEnd' | 'look' | 'handoffs' | 'outcome'>): string => {
   const why = replyReason(s);
   return why === null ? 'Done' : replyLabels[why];
 };

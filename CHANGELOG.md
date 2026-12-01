@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.0.9] - 2026-12-01
+
+### Changed
+
+- The orchestrator card’s resting outline is slightly darker.
+- Completed plans that end with a question now read “Plan ready.”
+
+## [0.0.8] - 2026-12-01
+
+### Changed
+
+- The orchestrator’s rounded rim uses the darker neutral shell edge at rest. Hover, keyboard focus and selection retain their usual emphasis.
+- Backend activity appears in up to three blinking squares on each neutral planet.
+- Finished cards distinguish plans, blocked work and unchecked results.
+
+## [0.0.7] - 2026-12-01
+
+### Changed
+
+- The orchestrator card uses the darker neutral side-panel tint in glass and solid modes.
+- Answers and session cards show a short outcome, such as changed, planned, answered or blocked.
+
+## [0.0.6] - 2026-12-01
+
+### Changed
+
+- The project orchestrator uses the same neutral card surface as working chats, with a larger heading above its activity log. Cards use a solid surface when Reduce Transparency is enabled.
+- Delegated briefs open compactly. Chat prompts support Markdown lists and formatting.
+- Each configured canvas backend keeps its own conversation, with a picker at the globe and indicators for active work.
+
+## [0.0.5] - 2026-12-01
+
+### Changed
+
+- Zones put chats needing a decision first, followed by working chats and pins. Linked chats stay together, sharing a row when they fit. Recent conversations follow in message order.
+- Idle chats fold into Earlier after eight hours by default. A longer folding interval leaves older idle chats in their own section. Existing zones update when the board opens.
+- The corner globe has a solid shaded surface behind its dots.
+
 ## [0.0.4] - 2026-12-01
 
 ### Changed

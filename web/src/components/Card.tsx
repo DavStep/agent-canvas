@@ -11,6 +11,7 @@ import type { CardWait } from '../links/links.ts';
 import { WaitChip } from '../links/WaitChip.tsx';
 import { modelLabel } from '../../../shared/modelLabel.ts';
 import { CardExtraRows, CardExtras } from './CardExtras.tsx';
+import { OutcomeChip } from '../outcome/OutcomeBadge.tsx';
 
 const MAX_SUBS = 4;
 
@@ -27,14 +28,35 @@ export const hasActivity = (s: SessionView): boolean =>
   (s.state === 'working' || s.state === 'needs_you') && s.activity !== null && s.activity.trim() !== ''
   && !(s.state === 'working' && s.activity === GENERIC_WORKING);
 
-/** The finished card and its status line share the tone of the displayed label. */
+/** The finished card and its status line share the tone of the displayed label. Asks you and Plan
+    ready wait for the owner (amber, as a request); Blocked is red, as an interruption. */
 function finishedTone(s: SessionView): string {
   switch (doneLabel(s)) {
     case 'Answered': return 'is-answered';
     case 'To look at': return 'is-done is-look';
+    // Asks you and Plan ready wait on the owner: the request's amber, never Done's green check.
+    case 'Asks you': return 'is-needs is-asks';
+    case 'Plan ready': return 'is-needs is-plan';
+    case 'Blocked': return 'is-interrupted is-blocked';
+    case 'Unchecked': return 'is-done is-unchecked';
     default: return 'is-done';
   }
 }
+
+/** The finished-state icon, by tone. */
+function finishedIcon(tone: string, session: SessionView): Parameters<typeof CardIcon>[0]['name'] {
+  if (tone === 'is-answered') return 'message';
+  if (tone.includes('is-asks')) return 'question';
+  if (tone.includes('is-plan')) return 'read';
+  if (tone.includes('is-blocked') || tone.includes('is-unchecked')) return 'alert';
+  return attentionOf(session) === 'look' ? 'look' : requestIcons[session.need ?? 'reply'];
+}
+
+/** The outcome kinds a finished label already says in words, so the chip beside it says only
+    where the work went. */
+const LABEL_SAYS: Record<string, readonly string[]> = {
+  'Plan ready': ['planned'], Blocked: ['blocked'], Answered: ['answer'], Unchecked: ['unverified'], Done: ['verified'], 'To look at': ['verified'],
+};
 
 const stateClass = (s: SessionView, now: number): string =>
   s.state === 'working' ? 'is-working' : isDone(s) ? finishedTone(s) : isInterrupted(s) ? (readyToContinue(s, now) ? 'is-ready-continue' : 'is-interrupted')
@@ -71,8 +93,13 @@ export function StateLine({ session, now = Date.now(), conversation = false }: {
   if (session.state === 'needs_you') {
     const stateLabel = isDone(session) ? doneLabel(session) : requestLabels[session.need ?? 'reply'];
     const tone = isDone(session) ? finishedTone(session) : '';
-    const icon = tone === 'is-answered' ? 'message' : attentionOf(session) === 'look' ? 'look' : requestIcons[session.need ?? 'reply'];
-    return <div className="state"><span className={`request-state ${tone}`.trimEnd()}><CardIcon name={icon} />{conversation && stateLabel === 'Done' ? 'New reply' : stateLabel}</span></div>;
+    const icon = isDone(session) ? finishedIcon(tone, session) : requestIcons[session.need ?? 'reply'];
+    // Beside the label, what it does not already say of the turn's outcome (shared/outcome.ts):
+    // where the work went, and its kind when the label is another ("Asks you · Planned only").
+    const outcome = session.need === 'reply' ? session.outcome : undefined;
+    const whereOnly = !!outcome && (LABEL_SAYS[stateLabel] ?? []).includes(outcome.kind);
+    return <div className="state"><span className={`request-state ${tone}`.trimEnd()}><CardIcon name={icon} />{conversation && stateLabel === 'Done' ? 'New reply' : stateLabel}</span>
+      {outcome && (!whereOnly || outcome.where) && <OutcomeChip outcome={outcome} whereOnly={whereOnly} />}</div>;
   }
   return <div className="state"><QuietChips session={session} /></div>;
 }

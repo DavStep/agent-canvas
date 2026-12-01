@@ -1,3 +1,4 @@
+import { stripBrief } from '../../shared/brief.ts';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -66,7 +67,7 @@ describe('the orchestrator', () => {
     const { call, actions } = setup();
     await call('create_chat', { provider: 'claude', title: 'Migration', prompt: 'Write the orders database migration' });
     const text: string = actions.create.mock.calls[0]![0].text;
-    expect(text.startsWith('Write the orders database migration\n\n' + BLOCK_HEAD)).toBe(true);
+    expect(stripBrief(text).startsWith('Write the orders database migration\n\n' + BLOCK_HEAD)).toBe(true);
     expect(text).toContain('Read AGENTS.md first [pinned · owner');
     expect(text).toContain('Migrations need a backup');
     expect(text).toMatch(/source: brief:k[0-9a-f]{8}/);

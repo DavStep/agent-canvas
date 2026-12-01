@@ -1,5 +1,6 @@
 // What the agents' tools do with a safety level: start_task (the canvas agent) and create_chat
 // (a project orchestrator) hand on at most Auto, and set_safety only ever lowers.
+import { markBrief } from '../../shared/brief.ts';
 import { describe, expect, it, vi } from 'vitest';
 import type { SessionProvider } from '../../shared/chat.ts';
 import { modeFor, type SafetyLevel } from '../../shared/safety.ts';
@@ -138,7 +139,7 @@ describe('create_chat and set_safety: a project orchestrator', () => {
     await call('create_chat', { provider: 'claude', title: 'Careful', prompt: 'Go', safety: 'strict' });
     expect(actions.create.mock.calls[0]![0]).toMatchObject({ safety: 'strict', mode: 'default' });
     await call('create_chat', { provider: 'codex', title: 'Plain', prompt: 'Go' });
-    expect(actions.create.mock.calls[1]![0]).toEqual({ cwd: '/work/a', provider: 'codex', text: 'Go', model: null, effort: null, mode: null, images: [] });
+    expect(actions.create.mock.calls[1]![0]).toEqual({ cwd: '/work/a', provider: 'codex', text: markBrief('Go', { from: 'orchestrator', title: 'Plain' }), model: null, effort: null, mode: null, images: [] });
   });
 
   it('lowers its own workers, cannot raise them, and cannot touch a chat outside the project', async () => {

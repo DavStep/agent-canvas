@@ -28,6 +28,7 @@ const isRules = (v: unknown): boolean => isRecord(v) && typeof v.on === 'boolean
 
 function isSettingsData(v: unknown): v is SettingsData {
   return isRecord(v) && v.version === 1 && isRecord(v.defaults) && isRecord(v.shownModels)
+    && (v.hiddenBackends === undefined || (Array.isArray(v.hiddenBackends) && v.hiddenBackends.every(isAgentConnection)))
     && (v.agentConnection === undefined || isAgentConnection(v.agentConnection))
     && (v.modelPermissions === undefined || (isRecord(v.modelPermissions)
       && Object.entries(v.modelPermissions).every(([p, ids]) => (p === 'claude' || p === 'codex')
@@ -54,17 +55,18 @@ export class SettingsFile {
   }
 
   get(): StoredSettings {
-    return { agentConnection: this.data.agentConnection ?? 'claude-login', defaults: this.data.defaults, shownModels: this.data.shownModels, modelPermissions: this.data.modelPermissions, acpAgents: this.data.acpAgents ?? [], limitReset: this.data.limitReset ?? 'ask', animateDockIcon: this.data.animateDockIcon ?? true,
+    return { ...(this.data.hiddenBackends && { hiddenBackends: this.data.hiddenBackends }), agentConnection: this.data.agentConnection ?? 'claude-login', defaults: this.data.defaults, shownModels: this.data.shownModels, modelPermissions: this.data.modelPermissions, acpAgents: this.data.acpAgents ?? [], limitReset: this.data.limitReset ?? 'ask', animateDockIcon: this.data.animateDockIcon ?? true,
       cleanAnswers: this.data.cleanAnswers ?? true, communicationRules: this.data.communicationRules ?? DEFAULT_RULES_SETTING };
   }
 
   /** Only the providers the patch names change; openAtLogin is not this file's. */
   update(patch: SettingsPatch): Promise<void> {
-    if (!patch.defaults && !patch.shownModels && !patch.agentConnection && !patch.acpAgents && !patch.modelPermissions && !patch.limitReset && patch.animateDockIcon === undefined
+    if (!patch.hiddenBackends && !patch.defaults && !patch.shownModels && !patch.agentConnection && !patch.acpAgents && !patch.modelPermissions && !patch.limitReset && patch.animateDockIcon === undefined
       && patch.cleanAnswers === undefined && patch.communicationRules === undefined) return Promise.resolve();
     this.chain = this.chain.catch(() => {}).then(async () => {
       const next: SettingsData = {
         version: 1,
+        ...((patch.hiddenBackends ?? this.data.hiddenBackends) && { hiddenBackends: patch.hiddenBackends ?? this.data.hiddenBackends }),
         agentConnection: patch.agentConnection ?? this.get().agentConnection,
         defaults: { ...this.data.defaults, ...patch.defaults },
         shownModels: { ...this.data.shownModels, ...patch.shownModels },

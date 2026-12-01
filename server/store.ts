@@ -1,4 +1,4 @@
-import { isAgentDirectory } from '../shared/agentConnection.ts';
+import { directoryConnection, isAgentDirectory } from '../shared/agentConnection.ts';
 // The live source: polls Claude and Codex, then tells listeners when the snapshot changes. Each
 // poll also decides every card's owner, and tells an engine when a session it runs turns up in
 // another program.
@@ -196,6 +196,8 @@ export class Store implements Source {
     }
     this.publish();
   }
+
+  agentView(id: string) { return this.views.find(v => v.id === id && isAgentDirectory(this.agentCwd, v.cwd)); }
 
   snapshot(): Snapshot {
     return {
@@ -618,7 +620,16 @@ export class Store implements Source {
     // The conversation started last here, else the newest one known.
     const agents = this.views.filter(isAgent);
     this.agent = agents.find((v) => v.id === this.startedAgent?.id) ?? agents.at(-1) ?? null;
-    this.agentThreads = agentThreads(agents);
+    const byId = new Map(agents.map(v => [v.id, v]));
+    const seenConnections = new Set<string>();
+    this.agentThreads = agentThreads(agents, Infinity).map(t => {
+      const v = byId.get(t.id)!;
+      return { ...t, connection: directoryConnection(this.agentCwd, v.cwd), state: v.state };
+    }).filter((t, index) => {
+      const first = t.connection && !seenConnections.has(t.connection);
+      if (t.connection) seenConnections.add(t.connection);
+      return index < 30 || first;
+    });
     this.banners = { claude: providerBanner(this.engines.claude?.banner ?? null), codex: providerBanner(this.engines.codex?.banner ?? null) };
     this.tellLost(ctx);
     this.armResetTimer();

@@ -43,7 +43,7 @@ export interface ClassifyContext {
 export interface Classified { group: UsageGroup; kind: UsageKind; rowId: string; label: string; detail: string | null; billing: UsageBilling }
 
 const PROVIDER_NAME: Record<UsageProvider, string> = { claude: 'Claude', codex: 'Codex', acp: 'ACP agents' };
-const CONNECTION: Record<AgentConnection, string> = { 'claude-login': 'Claude login', 'claude-api': 'Claude API key', 'codex-api': 'OpenAI API key' };
+const CONNECTION: Record<AgentConnection, string> = { 'codex-login': 'Codex subscription', 'claude-login': 'Claude login', 'claude-api': 'Claude API key', 'codex-api': 'OpenAI API key' };
 
 export function classify(b: Pick<UsageBucket, 'provider' | 'session' | 'cwd' | 'kind' | 'label'>, ctx: ClassifyContext): Classified {
   if (b.kind === 'internal') {
@@ -54,14 +54,14 @@ export function classify(b: Pick<UsageBucket, 'provider' | 'session' | 'cwd' | '
   if (role) {
     const name = path.basename(role.folder) || role.folder;
     return { group: 'overhead', kind: 'orchestrator', rowId: `orchestrator:${role.folder}`, label: `Orchestrator · ${name}`, detail: role.folder,
-      billing: role.connection === 'claude-login' ? 'plan' : 'api' };
+      billing: role.connection.endsWith('-login') ? 'plan' : 'api' };
   }
   const root = ctx.agentCwd;
   if (root && (b.cwd === root || b.cwd.startsWith(root + path.sep))) {
     const connection: AgentConnection = b.cwd === agentDirectory(root, 'claude-api') ? 'claude-api'
-      : b.cwd === agentDirectory(root, 'codex-api') ? 'codex-api' : 'claude-login';
+      : b.cwd === agentDirectory(root, 'codex-api') ? 'codex-api' : b.cwd === agentDirectory(root, 'codex-login') ? 'codex-login' : 'claude-login';
     return { group: 'overhead', kind: 'agent', rowId: `agent:${connection}`, label: 'Canvas agent', detail: CONNECTION[connection],
-      billing: connection === 'claude-login' ? 'plan' : 'api' };
+      billing: connection.endsWith('-login') ? 'plan' : 'api' };
   }
   return { group: 'work', kind: 'work', rowId: `work:${b.provider}`, label: `${PROVIDER_NAME[b.provider]} sessions`, detail: PROVIDER_NAME[b.provider], billing: 'plan' };
 }

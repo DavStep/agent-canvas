@@ -3,6 +3,7 @@
 // text). Nothing here knows the Agent SDK; agent.ts turns the list into the in-process MCP server
 // named `canvas`, so Claude sees each tool as `mcp__canvas__<name>`. A handler never throws for a
 // bad id or path: it answers with a one-line error instead.
+import { withSummary } from '../../shared/brief.ts';
 import path from 'node:path';
 import { z } from 'zod';
 import { acpCardId, parseProviderName } from '../../shared/acp.ts';
@@ -30,6 +31,7 @@ import { scheduleTools, type SchedulesApi } from '../schedule/tools.ts';
 import { runWorkflow, workflowArg, workflowTools } from '../workflows/tools.ts';
 import type { WorkflowsApi } from '../workflows/service.ts';
 import { outsideAgentCanvas } from '../../shared/projectRoot.ts';
+import { outcomeText } from '../../shared/outcome.ts';
 
 /** Project work the canvas agent hands to an orchestrator, with any requested worker settings. */
 export interface TaskRequest {
@@ -240,7 +242,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
         state: stateLabel(s), for: ago(s.stateSince, api.now()), started: `${ago(s.startedAt, api.now())} ago`, activity: s.activity,
         ...interruptionFacts(s),
         branch: s.branch, model: s.model, modelLabel: s.model ? modelLabel(s.provider, s.model, s.effort) : null, effort: s.effort ?? null, owner: s.owner, ownerNote: s.ownerNote,
-        lastPrompt: s.lastPrompt, lastAnswer: s.lastAnswer, recentSteps: s.recentSteps ?? [], subagents: s.subagents,
+        lastPrompt: s.lastPrompt, lastAnswer: s.lastAnswer, outcome: s.outcome ? outcomeText(s.outcome) : null, recentSteps: s.recentSteps ?? [], subagents: s.subagents,
         ...runFacts(snap, s.id),
       }));
     },
@@ -380,6 +382,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
     shape: {
       folder: z.string().optional().describe('The absolute path of the folder to work in'),
       zoneId: z.string().optional().describe('Instead of folder: the id of a folder zone'),
+      summary: z.string().trim().max(400).optional().describe('1–3 lines the owner reads first: what is wrong or wanted, and what done means. It opens the brief as its "Summary:" paragraph.'),
       prompt: z.string().describe('What the new session should do: complete instructions, as it knows nothing of this conversation'),
       provider: z.string().optional().describe('Worker provider requested by the owner, if specified: claude, codex, or an installed ACP agent from canvas_overview as acp:<id>'),
       model: z.string().optional().describe("A model id; leave out for the provider's default"),
@@ -395,6 +398,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
     safe: false,
     handler: async (api, args) => {
       if (args.prompt.trim() === '') return fail('A task needs a prompt.');
+      args = { ...args, prompt: withSummary(args.prompt, args.summary) };
       if ((args.folder === undefined) === (args.zoneId === undefined)) return fail('Give either folder or zoneId, not both and not neither.');
       let cwd: string;
       if (args.zoneId !== undefined) {

@@ -53,7 +53,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 
 /* The zone lamp sits behind its frosted pane. A card paints its smoke over a diffuse
    status light in the same background stack, without another backdrop filter per session. */
-@media (forced-colors: none) {
+@media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
   [data-glass-zones] .zone::before {
     z-index: -2; opacity: .45;
     background: radial-gradient(ellipse 72% 60% at 16% 0%,
@@ -79,8 +79,9 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   }
   [data-glass-zones] .card:not(.is-selected, :hover) { border-color: transparent; border-image: var(--pane-stroke); }
   [data-glass-zones] .card:hover:not(.is-selected) { border-color: var(--control-border); }
+  [data-glass-zones] .orchestrator-card { background: var(--board-pane) padding-box; }
   [data-glass-zones] .card.is-idle { --glass-card-smoke: rgb(42 42 42 / 67%); }
-  [data-glass-zones] .card.project-chat-card {
+  [data-glass-zones] .card.linked-summary {
     --glass-card-smoke: color-mix(in srgb, var(--surface) 82%, transparent);
     --card-light: color-mix(in srgb, var(--orb-ink) 16%, transparent);
   }
@@ -90,16 +91,11 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   [data-glass-zones] .card.is-look { --card-light: color-mix(in srgb, var(--look-ink) 11%, transparent); }
 }
 
-/* A solid card face keeps the board grid out of the activity log. */
-.zone .card.project-chat-card.orchestrator-card {
-  --pane-stroke: none;
-  background: color-mix(in srgb, var(--idle-fill), var(--surface));
-  border-image: none;
-  box-shadow: inset 0 2px 4px -2px rgb(0 0 0 / 22%);
-}
-.zone .orchestrator-card::before, .zone .orchestrator-card::after { content: none; }
-.zone .card.orchestrator-card:is(:hover, .is-selected) {
-  background: color-mix(in srgb, var(--panel), var(--idle-fill));
+@media (forced-colors: none) and (prefers-contrast: no-preference) {
+  .zone .orchestrator-card:not(:hover, .is-selected) {
+    border-image-source: none;
+    border-color: var(--orchestrator-edge);
+  }
 }
 .orchestrator-card:has(.orchestrator-open:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
 .orchestrator-open:focus-visible { outline: none; }
@@ -368,7 +364,9 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
     --orb-tone var(--t-slow) var(--ease-out), --orb-glow var(--t-base) var(--ease-out); }
   /* What arrives in the thread rises into place; your own message pops from the composer's corner. */
   .thread-col > * { animation: rise var(--t-slow) var(--ease-snap) backwards; }
-  .thread-col > .t-you { transform-origin: bottom right; animation: bubble var(--t-enter) var(--ease-spring) backwards; }
+  .thread-col > :is(.t-you, .t-brief) { transform-origin: bottom right; animation: bubble var(--t-enter) var(--ease-spring) backwards; }
+  /* A delegated brief opened in place unfolds as other opened details do. */
+  .t-brief-body { animation: reveal var(--t-slow) var(--ease-snap) backwards; }
   .t-log > .t-tool { animation: step-in var(--t-slow) var(--ease-snap) backwards; }
   .t-log > :not(.t-tool), .t-thought-text { animation: reveal var(--t-slow) var(--ease-snap) backwards; }
   /* A finished turn's process unfolds under its toggle, and folds back up before it unmounts
@@ -801,4 +799,19 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   [popover].side-panel:not(:popover-open) { transform: none;
     transition: opacity var(--t-chat-fade) var(--ease-out), display var(--t-chat-fade) allow-discrete, overlay var(--t-chat-fade) allow-discrete; }
   @starting-style { [popover].side-panel:popover-open { transform: none; } }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .backend-transfer { animation: backend-recede var(--t-backend-swap) var(--ease-snap) both; }
+  .agent-travel:has(> .backend-transfer.incoming) .agent-btn .agent-idle-globe { visibility: hidden; }
+  .agent-travel:has(> .backend-transfer) .request-moon[data-handoff] .request-planet { visibility: hidden; }
+  .backend-transfer.incoming { animation: backend-arrive var(--t-backend-swap) var(--ease-snap) both; }
+  @keyframes backend-arrive {
+    from { transform: translate(var(--swap-x), var(--swap-y)) scale(.34); }
+    to { transform: none; opacity: var(--open-planet-opacity); }
+  }
+  @keyframes backend-recede {
+    from { transform: none; }
+    to { transform: translate(var(--swap-x), var(--swap-y)) scale(.34); opacity: var(--swap-end-opacity, 0); }
+  }
 }

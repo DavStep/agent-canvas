@@ -25,10 +25,12 @@ import { useLiveNow } from './useLiveNow.ts';
 import { resetFromText } from '../../../shared/resetTime.ts';
 import { promptLine } from '../../../shared/attachments.ts';
 import { isQuestion } from '../briefing.ts';
-import { asksOwner } from '../../../shared/attention.ts';
+import { asksOwner, finishedReason } from '../../../shared/attention.ts';
+import { replyLabels } from '../briefing.ts';
 import { handoffsOf, type Handoff } from '../../../shared/delegation.ts';
 import { HandoffChips } from './HandoffChips.tsx';
 import { foldedTurns, processOpen, setProcessOpen, type FoldedTurn } from './cleanTurns.ts';
+import { turnOutcomes } from './outcomes.ts';
 import { Chevron } from './items/ToolRow.tsx';
 import { useSettings } from '../settings.ts';
 
@@ -235,9 +237,16 @@ export function turnEnding(items: ChatItem[], interruption: SessionInterruption 
   // Handed to other sessions: Delegated, unless the answer also asks the owner something, which
   // keeps the stronger word (shared/attention.ts reads the same turn the same way).
   const handoffs = turnHandoffs(items);
-  const label = handoffs.length > 0 ? (asksOwner(text) ? 'Done' : 'Delegated') : answeredTurn(items) ? 'Answered' : 'Done';
+  // Otherwise the card's own word for the turn (shared/attention.ts): Plan ready, Blocked, Answered,
+  // Unchecked, or Done for work changed and checked.
+  const turn = items.slice(Math.max(0, items.findLastIndex((i) => i.kind === 'user' && !MANUAL_STOP.test(i.text))));
+  const why = finishedReason({ asks: false, outcome: [...turnOutcomes(turn, true).values()].at(-1), answered: answeredTurn(items), shows: false });
+  const label = handoffs.length > 0 ? (asksOwner(text) ? 'Done' : 'Delegated') : why === null ? 'Done' : replyLabels[why];
   return { kind: 'done', label, tookMs: done.tookMs, ...(handoffs.length > 0 ? { handoffs } : {}) };
 }
+
+/** The closing divider's tone by its word, as the card's (Card.tsx finishedTone). */
+const DIVIDER_TONE: Record<string, string> = { Answered: ' is-answered', 'Plan ready': ' is-plan', Blocked: ' is-blocked', Unchecked: ' is-unchecked' };
 
 /** The sessions the last turn handed work to: its calls to them that went through. */
 export function turnHandoffs(items: ChatItem[]): Handoff[] {
@@ -396,6 +405,8 @@ export function Thread(p: ThreadProps) {
   const turns = clean ? foldedTurns(p.items, p.resting) : [];
   const isOpen = (key: string) => processOpen(p.sessionId, key) || (moving?.key === key && moving.closing);
   const blocks = threadBlocks(p.items, p.now, clean ? { turns, isOpen } : undefined);
+  // Each finished turn's outcome, drawn above its final answer whether or not its process folds.
+  const outcomes = turnOutcomes(p.items, p.resting);
   const toggleProcess = (turn: FoldedTurn, open: boolean) => {
     if (!open) follow.current = false;
     const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -488,7 +499,7 @@ export function Thread(p: ThreadProps) {
       case 'item':
         switch (b.item.kind) {
           case 'user': return <UserItem key={b.key} item={b.item} />;
-          case 'assistant': return <AssistantItem key={b.key} item={b.item} />;
+          case 'assistant': return <AssistantItem key={b.key} item={b.item} outcome={outcomes.get(b.item.id)} />;
           case 'reasoning': return <ReasoningItem key={b.key} item={b.item} />;
           case 'notice': return <NoticeItem key={b.key} item={b.item} />;
           case 'question': return <QuestionCard key={b.key} item={b.item} onAnswer={answersFor(b.item.id).question} />;
@@ -508,7 +519,7 @@ export function Thread(p: ThreadProps) {
         {ending && (ending.kind === 'done' ? <>
           {/* The same state as the card: "To look at" (purple) while what the turn made waits to
               be seen, with exactly what that is under it; else Done. */}
-          {p.look?.pending && p.look.items.length > 0 ? (
+          {p.look?.pending && p.look.items.length > 0 && ending.label !== 'Plan ready' && ending.label !== 'Blocked' ? (
             <div className="t-done is-look" role="status">
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.6" /><circle cx="6" cy="6" r="1.8" /></svg>
               <b>To look at</b>{ending.tookMs !== null && <span>· in {tookLabel(ending.tookMs)}</span>}
@@ -521,8 +532,9 @@ export function Thread(p: ThreadProps) {
               <b>Delegated</b>{ending.tookMs !== null && <span>in {tookLabel(ending.tookMs)}</span>}
             </div>
           ) : (
-            <div className={ending.label === 'Answered' ? 't-done is-answered' : 't-done'} role="status">
-              {ending.label === 'Answered' ? <CardIcon name="message" /> :
+            <div className={`t-done${DIVIDER_TONE[ending.label] ?? ''}`} role="status">
+              {ending.label === 'Answered' ? <CardIcon name="message" /> : ending.label === 'Plan ready' ? <CardIcon name="read" />
+                : ending.label === 'Blocked' || ending.label === 'Unchecked' ? <CardIcon name="alert" /> :
                 <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.4 5 8.8l4.5-5.4" /></svg>}
               <b>{ending.label}</b>{ending.tookMs !== null && <span>in {tookLabel(ending.tookMs)}</span>}
             </div>

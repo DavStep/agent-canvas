@@ -52,6 +52,7 @@ export function orbState(agent: AttentionFacts | null | undefined, connected = t
     case 'reply': {
       const reason = replyReason(agent);
       if (reason === 'asks') return ORB.question;
+      if (reason === 'plan' || reason === 'blocked') return ORB.needs;
       if (reason === 'answered') return ORB.answered;
       if (reason === 'shows') return ORB.look;
       return ORB.done;

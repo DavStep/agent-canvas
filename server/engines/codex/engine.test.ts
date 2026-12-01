@@ -722,7 +722,7 @@ describe('CodexEngine', () => {
   it("account() maps account/read + rateLimits/read: plan 'pro', windows from primary/secondary with windowDurationMins labels ('5 h', 'Weekly')", async () => {
     const { fake, engine } = setup();
     await expect(engine.account()).resolves.toEqual({
-      provider: 'codex', signedIn: true, email: 'owner@example.com', plan: 'pro', note: null,
+      provider: 'codex', signedIn: true, subscription: true, email: 'owner@example.com', plan: 'pro', note: null,
       windows: [
         { label: '5 h', usedPercent: 12, resetsAt: 1795003600000 },
         { label: 'Weekly', usedPercent: 40, resetsAt: 1795500000000 },

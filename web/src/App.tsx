@@ -1,3 +1,7 @@
+import { connections, configured, usesAgentKey, type AgentConnection } from '../../shared/agentConnection.ts';
+import { useSettings, saveSettings } from './settings.ts';
+import type { BackendMenu } from './agent/BackendPicker.tsx';
+import { BackendMoons } from './agent/BackendMoons.tsx';
 // The page: Sessions sidebar and canvas; opening a card opens its chat in a panel docked right
 // of the canvas, which narrows and stays in use. The panel's Full screen gives the chat the whole
 // window; the canvas stays mounted (hidden) under it, so going back finds the same pan and zoom.
@@ -265,15 +269,36 @@ export function App() {
   const chatId = selected?.id ?? (selectedId !== null && ((!planId && selectedId === startedId) || isProjectChat || inLog) ? selectedId : null);
   // The canvas agent's panel: open through its own place in the hash, showing the agent's
   // conversation or (before the first message, or after "New conversation") its empty state.
-  const agent = snapshot?.agent ?? null;
+  const preferences = useSettings();
+  const globeChats = snapshot?.globeChats;
+  const choices = connections.filter(c => preferences && !preferences.hiddenBackends?.includes(c)
+    && configured(c, preferences.agentKeys ?? {}, accounts.accounts));
+  const selectionVersion = useRef(0);
+  const [pendingBackend, setPendingBackend] = useState<AgentConnection>();
+  const preferred = pendingBackend ?? preferences?.agentConnection;
+  const checkingLogin = preferred && !usesAgentKey(preferred) && !preferences?.hiddenBackends?.includes(preferred)
+    && !accounts.accounts && accounts.readAt === null && !accounts.error;
+  const backend = checkingLogin ? undefined : preferred && choices.includes(preferred) ? preferred : choices[0];
+  const canonical = backend && globeChats?.[backend];
+  const agent = !globeChats || snapshot?.agent?.id === canonical?.id ? snapshot?.agent ?? null : null;
+  const [backendSettings, setBackendSettings] = useState(false);
+  const [selectionError, setSelectionError] = useState('');
+  const openBackendSettings = () => { setBackendSettings(true); setProfileOpen(true); };
   const agentOpen = snapshot !== null && selectedId === AGENT_ID;
   const [pickedRequest, setPickedRequest] = useState<AgentRequest>();
   const [agentPanel, setAgentPanel] = useState(AGENT_PANEL);
-  const agentId = agentOpen ? agentChatId(agentPanel, agent) : null;
-  useEffect(() => { if (!agentOpen) setAgentPanel(afterClose); }, [agentOpen]);
+  const [archiveId, setArchiveId] = useState<string>();
+  const [justStarted, setJustStarted] = useState<Partial<Record<AgentConnection, string>>>({});
+  const canonicalId = canonical?.id ?? (backend && justStarted[backend]) ?? null;
+  const selectedThread = globeChats ? archiveId ?? canonicalId : agentChatId(agentPanel, agent);
+  const agentId = agentOpen ? selectedThread : null;
+  useEffect(() => { if (!agentOpen) { setAgentPanel(afterClose); setArchiveId(undefined); } }, [agentOpen]);
   const startAgent = useCallback(async (text: string, images: ImageRef[], profile?: string) => {
-    setAgentPanel(afterStart(await agentBridge.start(text, images, profile)));
-  }, []);
+    if (globeChats && !backend) throw new Error('Choose a configured backend in Settings.');
+    const id = backend && globeChats ? await agentBridge.start(text, images, profile, backend) : await agentBridge.start(text, images, profile);
+    if (globeChats && backend) setJustStarted(ids => ({ ...ids, [backend]: id }));
+    else setAgentPanel(afterStart(id));
+  }, [backend, globeChats]);
   // Images on the board (web/src/board): free, or kept in a zone, which then stays drawn.
   const board = useBoardItems({ layout, send, workspace, view, search: searchHits });
   // The owner's notes (web/src/notes), placed as images are; a zone holding one stays drawn too.
@@ -300,7 +325,7 @@ export function App() {
     if (selectedId !== null) ids.add(selectedId);
     return ids;
   }, [threads, selectedId, links, conversations.pins]);
-  const cardSlots = useCardSlots({ links, groups, layout, send, now, keep });
+  const cardSlots = useCardSlots({ links, groups, layout, send, now, keep, messages: conversations.messages });
   // The zone whose cards the last Tidy re-ordered, while it can still be undone.
   const [cardTidy, setCardTidy] = useState<CardTidy | null>(null);
   useEffect(() => {
@@ -326,7 +351,9 @@ export function App() {
   const draftZone = selectedId?.startsWith('@project:') ? zones.find(z => projectDraftId(z.id) === selectedId && z.kind === 'folder') : undefined;
   const draftCwd = draftZone ? draftZone.path ?? zoneFolder(draftZone, sessions ?? []) : null;
   const projectDraftOpen = !!draftCwd;
-  const agentInfo = useAgentInfo(agentOpen || projectDraftOpen);
+  const legacyInfo = useAgentInfo(projectDraftOpen || (agentOpen && !globeChats));
+  const agentInfo = globeChats && !projectDraftOpen ? { connection: backend ?? 'claude-login' as const, available: !!backend,
+    reason: backend ? null : checkingLogin ? 'Checking subscription sign-in…' : 'Set up and enable a backend in Settings.' } : legacyInfo;
   // Removed folder zones that are off the canvas now (the search box finds only what is on it).
   const removedZones = layout?.zones.filter((z) => z.kind === 'folder' && z.hiddenAt !== undefined && !zones.some((s) => s.id === z.id)) ?? [];
 
@@ -459,7 +486,7 @@ export function App() {
   // one chat takes another's place in it.
   const panelArriving = useArriving(chatOpen && !full, PANEL_ENTER_MS, CHAT_FADE_MS);
   const activeRequest = agentOpen && opener?.requestHistory ? pickedRequest?.id : undefined;
-  const cornerOpen = agentOpen && !activeRequest;
+  const cornerOpen = agentOpen && (globeChats ? !archiveId : !activeRequest);
   useLayoutEffect(() => {
     if (chatOpen || !opener) return;
     if (opener.restore) { opener.restore(); setOpener(null); return; }
@@ -497,21 +524,43 @@ export function App() {
   const openRequest = (task: AgentRequest, trigger?: HTMLButtonElement) => {
     if (trigger && activeRequest === task.id) { closeChat(); return; }
     if (trigger) setOpener({ id: AGENT_ID, trigger, keyboard: trigger.matches(':focus-visible'), requestHistory: true });
+    if (globeChats) {
+      const owner = choices.find(c => globeChats[c]?.id === task.thread);
+      if (owner) pickBackend(owner);
+      else setArchiveId(task.thread);
+    }
     setPickedRequest({ ...task });
     setAgentPanel(afterStart(task.thread));
     setMode('panel');
     go(AGENT_ID);
   };
   useEffect(() => { if (pickedRequest && agentId !== pickedRequest.thread) setPickedRequest(undefined); }, [agentId, pickedRequest]);
+  const pickBackend = (c: AgentConnection) => {
+    setArchiveId(undefined);
+    setPickedRequest(undefined);
+    setAgentPanel(AGENT_PANEL);
+    setSelectionError('');
+    const pick = ++selectionVersion.current;
+    setPendingBackend(c);
+    void saveSettings({ agentConnection: c }).catch(e => {
+      if (pick === selectionVersion.current) setSelectionError(String(e));
+    }).finally(() => { if (pick === selectionVersion.current) setPendingBackend(undefined); });
+    setMode('panel');
+    go(AGENT_ID);
+  };
+  const backendMenu: BackendMenu | undefined = globeChats && { choices, selected: backend, chats: globeChats,
+    pick: pickBackend, settings: openBackendSettings,
+    history: snapshot?.agentThreads?.filter(t => !Object.values(globeChats).some(chat => chat.id === t.id)),
+    archived: archiveId, readHistory: id => { setPickedRequest(undefined); setArchiveId(id); } };
   /** The orb, or ⌘J: opens the agent's panel (focus goes back to the orb when it closes), or closes it. */
   const toggleAgent = useCallback((keyboard: boolean) => {
     if (cornerOpen) { closeChat(); return; }
-    if (activeRequest) { setPickedRequest(undefined); setAgentPanel(AGENT_PANEL); }
+    if (archiveId || activeRequest) { setArchiveId(undefined); setPickedRequest(undefined); setAgentPanel(AGENT_PANEL); }
     const trigger = document.querySelector<HTMLElement>('button.agent-btn');
     if (trigger) setOpener({ id: AGENT_ID, trigger, keyboard });
     setMode('panel');
     go(AGENT_ID);
-  }, [cornerOpen, activeRequest, closeChat, go]);
+  }, [cornerOpen, archiveId, activeRequest, closeChat, go]);
 
   // ⌘N starts a session anywhere, and ⌘J opens or closes the canvas agent. Esc steps back: full screen → panel → canvas. F fits while
   // the canvas is in view, unless the key was pressed in the panel. Fields, open menus, a focused
@@ -657,7 +706,7 @@ export function App() {
   };
   const callInputs: CallInputs = {
     snapshot, layout, previews: boardPins,
-    agentChatId: agentChatId(agentPanel, agent),
+    agentChatId: globeChats ? canonicalId : selectedThread,
     travel,
     onAgentStarted: (id) => setAgentPanel(afterStart(id)),
   };
@@ -680,7 +729,7 @@ export function App() {
   const widgetData: WidgetData = {
     snapshot, layout, now,
     ask: (text) => {
-      const id = agentChatId(agentPanel, agent);
+      const id = globeChats ? canonicalId : selectedThread;
       if (id) void chatBridge.send(id, text, []); else void startAgent(text, []);
       openThreadAgent();
     },
@@ -821,8 +870,11 @@ export function App() {
               />
             )}
             <div className="agent-travel">
-              <CallAgentButton orb={orbState(agent, connected)} open={cornerOpen} onToggle={toggleAgent} />
-              <RequestGlobes activeId={activeRequest} requests={snapshot?.agentRequests} onPick={openRequest} />
+              <CallAgentButton backend={globeChats ? backend : undefined} orb={orbState(agent ?? (canonical?.state ? { state: canonical.state, need: canonical.need ?? null } : null), connected)} open={cornerOpen} onToggle={toggleAgent} />
+              <>{backendMenu ? <BackendMoons menu={backendMenu} open={c => { const trigger = document.querySelector<HTMLButtonElement>('.agent-btn');
+                if (trigger) setOpener({ id: AGENT_ID, trigger, keyboard: true });
+                pickBackend(c); trigger?.focus({ preventScroll: true }); }} /> : <RequestGlobes activeId={activeRequest} requests={snapshot?.agentRequests} onPick={openRequest} />}</>
+              {selectionError && <span className="undo-toast" role="alert">{selectionError}</span>}
             </div>
             {archiveError && <div className="undo-toast" role="alert">
               <span>{archiveError}</span><button type="button" className="menu-btn" onClick={() => setArchiveError('')}>Dismiss</button>
@@ -855,15 +907,16 @@ export function App() {
           onClose={closeChat} panelWidth={panelWidth} onPanelResize={resizePanel} />
       )}
       {agentOpen && agentId === null && (
-        <AgentStart
+        <AgentStart key={backend}
           info={agentInfo}
+          backends={backendMenu}
           onStart={startAgent}
           onRequest={openRequest}
           requests={snapshot?.agentRequests}
           threads={snapshot?.agentThreads ?? NO_THREADS}
           onPickThread={(id) => setAgentPanel(afterStart(id))}
           now={now}
-          onLogIn={() => setProfileOpen(true)}
+          onLogIn={openBackendSettings}
           onClose={closeChat}
           panelWidth={panelWidth}
           onPanelResize={resizePanel}
@@ -873,7 +926,7 @@ export function App() {
         <ChatScreen
           sessionId={agentId}
           fill={openThreads.fill?.sessionId === agentId ? openThreads.fill : null}
-          agent={{ session: agent, info: agentInfo, request: pickedRequest, onRequest: openRequest, requests: snapshot.agentRequests, threads: snapshot.agentThreads ?? NO_THREADS, onPickThread: (id) => setAgentPanel(afterStart(id)), onNewConversation: () => setAgentPanel(newConversation()) }}
+          agent={{ backends: backendMenu, session: agent, info: agentInfo, request: pickedRequest, onRequest: openRequest, requests: snapshot.agentRequests, threads: snapshot.agentThreads ?? NO_THREADS, onPickThread: (id) => setAgentPanel(afterStart(id)), onNewConversation: () => setAgentPanel(newConversation()) }}
           mode="panel"
           onMode={setMode}
           panelWidth={panelWidth}
@@ -929,9 +982,9 @@ export function App() {
         onStarted={(cardId) => { setNewSession(null); setStartedId(cardId); setMode('panel'); go(cardId); }}
       />
     )}
-    {profileOpen && <ProfilePage onPermissions={() => setPermissionsOpen(true)} data={accounts} noteAppearance={noteAppearance}
+    {profileOpen && <ProfilePage initialSection={backendSettings ? 'agents' : undefined} onPermissions={() => setPermissionsOpen(true)} data={accounts} noteAppearance={noteAppearance}
       glassZones={glassZones} onGlassZonesChange={(on) => { setGlassZones(on); saveGlassZones(on); }}
-      onNoteAppearanceChange={(value) => { setNoteAppearance(value); saveNoteAppearance(value); }} onClose={() => setProfileOpen(false)}
+      onNoteAppearanceChange={(value) => { setNoteAppearance(value); saveNoteAppearance(value); }} onClose={() => { setProfileOpen(false); setBackendSettings(false); }}
       canOpenChat={(id) => snapshot?.sessions.some((s) => s.id === id) ?? false}
       onOpenChat={(id) => { go(id); setRequest({ kind: 'card', id }); }} />}
     <PermissionsSheet accounts={accounts.accounts} open={permissionsOpen} setOpen={setPermissionsOpen}

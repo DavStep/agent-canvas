@@ -1639,8 +1639,7 @@ test('the new canvas agent thread keeps the Codex model picked before its first 
     await expect(model).toHaveCount(0);
     await page.getByTestId('agent-orb').click();
     await expect(model).toHaveValue('gpt-6.2-sol|high');
-    await page.getByTestId('agent-new').click();
-    await expect(model).toHaveValue('gpt-6.2-astra|high');
+    await expect(page.getByRole('button', { name: 'Codex API: Choose canvas backend' })).toBeVisible();
   } finally { await closeApp(app); }
 });
 
@@ -1653,29 +1652,22 @@ test('settings: switch canvas agent API connections and start conversations with
       await page.getByRole('button', { name: 'Profile and usage' }).click();
       const profile = page.getByRole('dialog', { name: 'Settings' });
       await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Agents', exact: true }).click();
-      await profile.getByLabel('Canvas agent connection').selectOption(`${provider}-api`);
-      const save = profile.getByRole('button', { name: 'Save connection' });
-      await expect(save).toBeDisabled();
-      const key = profile.locator('input[type=password]');
+      const label = provider === 'codex' ? 'Codex API' : 'Claude API';
+      const settings = profile.getByRole('region', { name: 'Canvas backends' });
+      await settings.locator('.pf-setting').filter({ hasText: label }).getByRole('button', { name:'Set up' }).click();
+      const key = settings.getByLabel(label + ' key');
       await key.fill('demo-key');
       await key.press('Enter');
-      await expect(key).toHaveValue('');
-      await expect(key).toHaveAttribute('placeholder', /Key saved/);
-      if (provider === 'codex') {
-        await settled(page);
-        await profile.locator('.agent-settings').screenshot({ path: 'e2e/shots/agent-settings.png' });
-      }
+      await expect(key).toHaveCount(0);
       await profile.getByRole('button', { name: 'Close' }).click();
       await page.getByTestId('agent-orb').click();
-      if (provider === 'claude') {
-        await expect(page.locator('.cs-meta')).toContainText('Codex API'); // the existing conversation
-        await page.getByTestId('agent-new').click();
-      }
-      await expect(page.locator('.cs-meta')).toContainText(provider === 'codex' ? 'Codex API' : 'Claude API');
+      await page.getByRole('button', { name: /Choose canvas backend/ }).click();
+      await page.locator('.backend-choice').filter({ hasText:label }).click();
+      await expect(page.locator('.cs-heading h1')).toHaveText(label);
       const field = page.locator('.cp-field');
       await field.fill('Report on my canvas');
       await field.press('Enter');
-      await expect(page.getByTestId('agent-new')).toBeVisible();
+      await expect(page.getByRole('button', { name: label + ': Choose canvas backend' })).toBeVisible();
       await expect(page.locator('.chat-screen')).toContainText('canvas_overview');
       await expect.poll(() => page.evaluate(async () => {
         const state = await new Promise<import('../shared/types.ts').Snapshot>(resolve => {

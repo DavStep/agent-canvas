@@ -89,6 +89,7 @@ describe('readTail', () => {
       recentSteps: [{ kind: 'read', label: 'Read parser.ts', status: 'done' }],
       branch: 'feature/tidy',
       model: 'claude-invented-2',
+      outcome: { kind: 'answer', declared: false },
       pendingTool: null,
       lastBlock: 'thinking',
     });
@@ -181,6 +182,7 @@ describe('readTail', () => {
       lastAnswer: 'Main invented answer.',
       branch: 'main',
       model: 'claude-invented-main',
+      outcome: { kind: 'answer', declared: false },
       pendingTool: null,
       lastBlock: 'text',
     });
@@ -301,6 +303,33 @@ describe('readTail: what a finished turn leaves for the owner (shared/attention.
     expect(tail.handoffs).toEqual([{ id: '2881ca08', name: 'One-row top bar and planet chat morph' }]);
     const plain = await readTail(await tempFile([prompt, answer('m10', 'It sits bottom-left.')]));
     expect(plain.handoffs).toBeUndefined();
+  });
+
+  it('reads what the last turn amounts to: its Outcome line held to its tools, else what they did', async () => {
+    const use = (id: string, name: string, input: object) => ({ type: 'assistant', message: { id: `m${id}`, role: 'assistant', content: [{ type: 'tool_use', id, name, input }] } });
+    const result = (id: string, isError = false) => ({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, is_error: isError, content: [{ type: 'text', text: 'ok' }] }] } });
+    const ask = { type: 'user', message: { role: 'user', content: 'Fix the zones' } };
+    // Says verified, but the tests ran before its last edit.
+    const claimed = await readTail(await tempFile([ask,
+      use('a', 'Bash', { command: 'npm test' }), result('a'), use('b', 'Edit', { file_path: '/x/zones.ts' }), result('b'),
+      use('c', 'Bash', { command: 'git push origin main' }), result('c'),
+      answer('o1', 'Outcome: Changed · verified\n\nFixed the zones.')]));
+    expect(claimed.outcome).toMatchObject({ kind: 'unverified', where: { at: 'main' }, declared: true });
+    // No line: an edit and a passing check after it.
+    const checked = await readTail(await tempFile([ask, use('a', 'Edit', { file_path: '/x/zones.ts' }), result('a'),
+      use('b', 'Bash', { command: 'npx vitest run' }), result('b'), answer('o2', 'Fixed.')]));
+    expect(checked.outcome).toEqual({ kind: 'verified', declared: false });
+    // A failed check is no evidence.
+    const failed = await readTail(await tempFile([ask, use('a', 'Edit', { file_path: '/x/zones.ts' }), result('a'),
+      use('b', 'Bash', { command: 'npm test' }), result('b', true), answer('o3', 'Fixed.')]));
+    expect(failed.outcome?.kind).toBe('unverified');
+    // Read only, and a plan for the owner to approve.
+    const planned = await readTail(await tempFile([ask, use('a', 'Read', { file_path: '/x/zones.ts' }), result('a'),
+      answer('o4', 'Plan: key zones by git root. Shall I build it?')]));
+    expect(planned.outcome).toEqual({ kind: 'planned', declared: false });
+    // An earlier turn's answer says nothing about a turn still going.
+    const open = await readTail(await tempFile([answer('o5', 'Fixed.'), ask, use('a', 'Edit', { file_path: '/x/zones.ts' })]));
+    expect(open.outcome).toBeUndefined();
   });
 
   it('regression: a status-only turn ending to let the app restart has nothing to look at', async () => {
