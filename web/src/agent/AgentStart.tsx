@@ -1,6 +1,6 @@
 import { BackendPicker, type BackendMenu } from '../agent/BackendPicker.tsx';
 import { AGENT_CONNECTIONS, providerOf } from '../../../shared/agentConnection.ts';
-import { Creature } from '../creature/Creature.tsx';
+import { Creature, ProviderDot } from '../creature/Creature.tsx';
 // The canvas agent's panel before a conversation exists (or after "New conversation"): the same
 // docked panel a chat uses, holding one line on what the agent does, example prompts that fill
 // the message field, and the chat's own composer, whose send starts the agent's session.
@@ -69,6 +69,7 @@ export function AgentStart({ info, project, onStart, backends, threads, requests
         mark={project ? <Creature provider="orchestrator" state="idle" size={24} /> : undefined}
         titleMenu={project ? undefined : {
           label: backends ? 'Choose canvas backend' : 'Threads',
+          mark: backends?.selected && <ProviderDot provider={provider} />,
           content: backends ? <BackendPicker menu={backends} requests={requests} onRequest={onRequest} /> : <AgentThreads onRequest={onRequest} requests={requests} threads={threads ?? []} current={null} connection={agentMeta(info)} now={now ?? Date.now()} onPick={(id) => onPickThread?.(id)} />,
         }}
         more={project ? <p className="cs-menu-foot cs-meta"><MetaLine parts={[project.name]} /></p> : undefined}
