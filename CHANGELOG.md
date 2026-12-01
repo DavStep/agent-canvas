@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.2] - 2026-12-01
+
+### Changed
+
+- Documented how to confirm the installed version after a release chat finishes and the app reopens. This patch packages the same application features as v0.1.1, including the keyboard-accessible AG-UI charts, voice-stage widgets and zone ordering.
+
 ## [0.1.1] - 2026-12-01
 
 ### Changed
