@@ -1,11 +1,5 @@
 # Changelog
 
-## [0.0.9] - 2026-12-01
-
-### Changed
-
-- The orchestrator card’s resting outline is slightly darker.
-
 ## [0.0.8] - 2026-12-01
 
 ### Changed
