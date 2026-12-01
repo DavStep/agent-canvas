@@ -5,8 +5,9 @@
 //
 // Chart marks follow voicestage's widget spec (docs/widget-spec.md) by snek-git, used with
 // permission. See NOTICE.
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Layout, Snapshot } from '../../../shared/types.ts';
+import type { UsagePeriod, UsageSummary } from '../../../shared/usage.ts';
 import type { Block, Widget, WidgetAction } from '../../../shared/agui/widgets.ts';
 import { boardImageUrl } from '../../../shared/boardItems.ts';
 import type { ToolItem } from '../chat/items/ToolRow.tsx';
@@ -26,11 +27,21 @@ export interface WidgetData {
   now: number;
   /** Sends text to the canvas agent as the owner's message. */
   ask(text: string): void;
+  /** Settings → Usage for a period (null while it is read). Left out, the voice call's read is used. */
+  usageFor?(period: UsagePeriod): UsageSummary | null;
 }
 const WidgetDataContext = createContext<WidgetData | null>(null);
 export const useWidgetData = (): WidgetData | null => useContext(WidgetDataContext);
-export const WidgetDataProvider = ({ value, children }: { value: WidgetData; children: ReactNode }) =>
-  <WidgetDataContext.Provider value={value}>{children}</WidgetDataContext.Provider>;
+export function WidgetDataProvider({ value, children }: { value: WidgetData; children?: ReactNode }) {
+  // Without its own usage read (the app), widgets use the call's, and redraw when it arrives.
+  const call = useCallApi();
+  const [usageTick, setUsageTick] = useState(0);
+  useEffect(() => (value.usageFor || !call ? undefined : call.onUsage(() => setUsageTick((n) => n + 1))), [call, value.usageFor]);
+  const data = useMemo<WidgetData>(() => (value.usageFor || !call ? value : { ...value, usageFor: (p) => call.usageFor(p) }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [value, call, usageTick]);
+  return <WidgetDataContext.Provider value={data}>{children}</WidgetDataContext.Provider>;
+}
 
 /** Block types this page knows; anything else is drawn as text. */
 const KNOWN = new Set(['status', 'table', 'chart', 'files', 'gallery', 'timeline', 'stats', 'actions', 'text', 'session', 'zone', 'usage', 'threads']);
@@ -84,9 +95,8 @@ export function BlockView({ block }: { block: Block }) {
 
 function CardBlock({ block }: { block: Extract<Block, { type: 'session' | 'zone' | 'usage' | 'threads' }> }) {
   const data = useContext(WidgetDataContext);
-  const call = useCallApi();
   const card: StageCard = { id: block.type, kind: block.type, ref: block.id ?? null, period: block.period ?? '7d', pinned: false, touched: 0 };
-  const facts = factsFor(card, data?.snapshot ?? null, data?.layout ?? null, block.type === 'usage' ? call?.usageFor(card.period) ?? null : null, data?.now ?? Date.now());
+  const facts = factsFor(card, data?.snapshot ?? null, data?.layout ?? null, block.type === 'usage' ? data?.usageFor?.(card.period) ?? null : null, data?.now ?? Date.now());
   if (!facts) return <p className="agui-fallback">Not on the canvas any more.</p>;
   return (
     <section className="agui-card-block">
@@ -148,11 +158,11 @@ const H = 140;
 const PAD = { top: 16, right: 8, bottom: 22, left: 8 };
 
 function ChartBlock({ block }: { block: Extract<Block, { type: 'chart' }> }) {
-  const call = useCallApi();
+  const data = useContext(WidgetDataContext);
   const [hover, setHover] = useState<number | null>(null);
   const unit = block.unit ? ` ${block.unit}` : '';
   // Bound: tokens by day from Settings → Usage.
-  const usage = block.usage ? call?.usageFor(block.usage) ?? null : null;
+  const usage = block.usage ? data?.usageFor?.(block.usage) ?? null : null;
   const items = useMemo(() => {
     if (block.usage) return (usage?.days ?? []).map((d): { label: string; value: number; display?: string } => ({ label: d.day.slice(5), value: d.work + d.overhead }));
     return block.items ?? [];
