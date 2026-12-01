@@ -2,6 +2,7 @@
 // app's data folder so a relaunch picks them up again. Changes from the owner and the agents come
 // as RunOps; the scheduler moves a run through starting and started, and each of those is on
 // disk before the run is sent, so a run is never sent twice (docs/links.md).
+import { isChatKind } from '../../shared/chatKind.ts';
 import { MAX_FILES } from '../../shared/attachments.ts';
 import { randomUUID } from 'node:crypto';
 import {
@@ -25,7 +26,7 @@ const isStr = (v: unknown): v is string => typeof v === 'string';
 const isNullStr = (v: unknown): v is string | null => v === null || typeof v === 'string';
 
 function isTarget(v: unknown): v is RunTarget {
-  if (!isRecord(v)) return false;
+  if (!isRecord(v) || (v.chatKind !== undefined && !isChatKind(v.chatKind))) return false;
   if (v.kind === 'session') return isStr(v.id) && v.id !== '';
   if (v.kind === 'new') {
     return isStr(v.cwd) && (v.provider === 'claude' || v.provider === 'codex' || v.provider === 'acp')
@@ -175,7 +176,7 @@ export class RunStore {
         if (full.length > MAX_PROMPT) throw new RunError('The amended brief is too long.');
         const files = [...new Map([...(existing.attachments ?? []), ...(draft.attachments ?? [])].map(a => [a.path, a])).values()];
         if (files.length > MAX_FILES) throw new RunError(`An amended brief can include at most ${MAX_FILES} attachments.`);
-        return this.link({ type: 'link', from: after, to: draft.target.id, prompt: full, mode: draft.mode, handOff: draft.handOff }, draft.by, files);
+        return this.link({ type: 'link', from: after, to: draft.target.id, prompt: full, mode: draft.mode, handOff: draft.handOff }, draft.by, files, draft.target.chatKind);
       }
       if (existing) throw new RunError('That session already has a queued run; link to it to add more to wait for.');
       if (wouldCycle(this.list, after, draft.target.id)) throw new RunError(loopText);
@@ -193,7 +194,7 @@ export class RunStore {
     return run;
   }
 
-  private link(op: Extract<RunOp, { type: 'link' }>, by: RunBy, attachments?: RunAttachment[]): QueuedRun {
+  private link(op: Extract<RunOp, { type: 'link' }>, by: RunBy, attachments?: RunAttachment[], chatKind?: import('../../shared/chatKind.ts').ChatKind): QueuedRun {
     const from = [...new Set(op.from.map(id => this.resolvePlan(id)))];
     if (from.includes(op.to)) throw new RunError('A session cannot wait for itself.');
     const existing = this.pendingFor(op.to);
@@ -208,6 +209,7 @@ export class RunStore {
     if (existing.after.length + added.length > MAX_AFTER) throw new RunError(`A run can wait for at most ${MAX_AFTER} sessions.`);
     const prompt = op.prompt?.trim();
     return this.replace(existing.id, {
+      ...(chatKind && existing.target.kind !== 'handoff' && { target: { ...existing.target, chatKind } }),
       after: [...existing.after, ...added],
       ...(prompt ? { prompt } : {}),
       ...(attachments?.length ? { attachments } : {}),

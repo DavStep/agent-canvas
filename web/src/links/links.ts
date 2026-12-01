@@ -14,6 +14,8 @@ export interface CardWait {
   reason: string;
   prompt: string;
   blocked: boolean;
+  pendingSources?: number;
+  afterAny?: boolean;
   /** Messages: how many are queued, and their run ids, next first. */
   count?: number;
   runIds?: string[];
@@ -38,7 +40,7 @@ export function cardWaits(runs: readonly RunView[] | undefined): Map<string, Car
   const out = new Map<string, CardWait>();
   for (const r of runs ?? []) {
     if (r.status === 'started' || r.node === null || r.message) continue;
-    out.set(r.node, { runId: r.id, kind: 'wait', status: r.status, reason: r.reason, prompt: r.prompt, blocked: r.status === 'blocked' });
+    out.set(r.node, { runId: r.id, kind: 'wait', ...(r.status === 'waiting' && r.edges.some(e => e.state !== 'done') && { pendingSources: r.edges.filter(e => e.state !== 'done').length, afterAny: r.mode === 'any' }), status: r.status, reason: r.reason, prompt: r.prompt, blocked: r.status === 'blocked' });
   }
   for (const r of runs ?? []) {
     if (!r.message || r.status === 'started' || r.node === null || out.has(r.node)) continue;
@@ -65,7 +67,7 @@ export function plannedCards(runs: readonly RunView[] | undefined): SessionView[
   return (runs ?? []).filter((r) => r.target.kind === 'new' && r.status !== 'started' && r.node !== null).map((r) => {
     const t = r.target as Extract<RunView['target'], { kind: 'new' }>;
     return {
-      id: r.node!, provider: t.provider, hostId: null, name: plannedName(r), cwd: t.cwd, folder: r.folder,
+      id: r.node!, ...(t.chatKind && { chatKind: t.chatKind }), provider: t.provider, hostId: null, name: plannedName(r), cwd: t.cwd, folder: r.folder,
       state: 'idle', need: null, activity: null, rawStatus: 'planned', stateSince: r.createdAt, startedAt: r.createdAt,
       branch: null, model: t.model, lastPrompt: r.prompt, lastAnswer: null, subagents: [], owner: 'nobody', ownerNote: null, host: null,
     };

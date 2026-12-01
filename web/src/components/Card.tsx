@@ -11,6 +11,8 @@ import type { CardWait } from '../links/links.ts';
 import { WaitChip } from '../links/WaitChip.tsx';
 import { modelLabel } from '../../../shared/modelLabel.ts';
 import { CardExtraRows, CardExtras } from './CardExtras.tsx';
+import { useConversations } from '../canvas/conversations.ts';
+import { InfraChip, showsInfraChip } from './InfraChip.tsx';
 import { OutcomeChip } from '../outcome/OutcomeBadge.tsx';
 
 const MAX_SUBS = 4;
@@ -197,6 +199,7 @@ export function Card({
   session: s, style, conversation, dependencyReady = false, selected, now, onSelect, onPointerDown, dragging, index = 0, searchClass = '', wait = null, ref,
 }: CardProps) {
   const title = titleOf(s);
+  const infra = showsInfraChip(s, useConversations().kinds?.[s.id], wait);
   const since = ago(s.stateSince, now);
   const openChat = (trigger: HTMLElement, keyboard: boolean) => onSelect(s.id, trigger, keyboard);
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
@@ -215,10 +218,11 @@ export function Card({
   return (
     <article
       ref={ref}
-      className={`card ${stateClass(s, now)}${selected ? ' is-selected' : ''}${dragging ? ' is-dragging' : ''}${wait ? `${wait.kind === 'message' ? ' has-queued' : ' is-waiting'}${wait.blocked ? ' is-blocked' : ''}` : ''}${searchClass}`}
+      className={`card ${stateClass(s, now)}${infra ? ' infra-chip' : ''}${selected ? ' is-selected' : ''}${dragging ? ' is-dragging' : ''}${wait ? `${wait.kind === 'message' ? ' has-queued' : ' is-waiting'}${wait.blocked ? ' is-blocked' : ''}` : ''}${searchClass}`}
       data-fixed-size={style?.height ? true : undefined}
       style={{ ...style, '--i': index } as CSSProperties}
       data-card-id={s.id}
+      data-infra={infra ? true : undefined}
       data-conversation={conversation ? '' : undefined}
       tabIndex={0}
       aria-current={selected ? 'true' : undefined}
@@ -226,6 +230,7 @@ export function Card({
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
     >
+      {infra ? <InfraChip session={s} wait={wait} pinned={conversation?.pinned} /> : <>
       <div className="card-head">
         <h3 className="title" title={title}>{title}</h3>
         <Creature {...creatureOf(s)} label={s.acp?.name} state={isDone(s) ? 'done' : s.state} size={conversation ? 24 : 40} />
@@ -259,6 +264,7 @@ export function Card({
       )}
       </>}
       <CardExtraRows session={s} now={now} />
+      </>}
     </article>
   );
 }

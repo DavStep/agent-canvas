@@ -1,7 +1,8 @@
 import { ProjectRun } from '../projectRun/ProjectRun.tsx';
 import { zonePlace } from '../../../shared/boardItems.ts';
 import { conversationSections, priorityChat } from '../canvas/conversationSections.ts';
-import type { Conversations } from '../canvas/conversations.ts';
+import { showsInfraChip } from './InfraChip.tsx';
+import { useConversations, type Conversations } from '../canvas/conversations.ts';
 import { needsOwner } from '../briefing.ts';
 import { memberOf, type BoardRun } from '../links/boardGrouping.ts';
 import { LinkedBoardCard } from '../links/LinkedBoard.tsx';
@@ -256,8 +257,11 @@ export function Zone({
   const pinSlot = hasProjectChat && !(pinnedId && archivedChats && Object.hasOwn(archivedChats, pinnedId)) ? projectDraftId(zone.id) : null;
   // With slots, each card keeps its column and its place in it; the orchestrator heads the first.
   const slotKey = slots && JSON.stringify(slots.columns);
+  const { kinds } = useConversations();
+  const chips = useMemo(() => new Set(sessions.filter(s => s.id !== pinnedId && showsInfraChip(s, kinds?.[s.id], waits?.get(s.id))).map(s => s.id)),
+    [sessions, pinnedId, kinds, waits]);
   const items = useMemo(() => {
-    const height = (s: SessionView) => cardH[s.id] ?? estimateCard(s);
+    const height = (s: SessionView) => cardH[s.id] ?? (chips.has(s.id) ? 44 : estimateCard(s));
     const list: { id: string; cardH: number; col?: number }[] = [];
     if (slots) {
       const grid = limit === undefined ? slots : wrapSlots(slots, limit);
@@ -273,7 +277,7 @@ export function Zone({
     }
     if (pinSlot) list.unshift({ id: pinSlot, cardH: cardH[pinSlot] ?? 112, ...(slots ? { col: 0 } : {}) });
     return list;
-  }, [sessions, byId, slotKey, limit, cardH, pinnedId, pinSlot, coordinator, linkedBoards]);
+  }, [sessions, byId, slotKey, limit, cardH, chips, pinnedId, pinSlot, coordinator, linkedBoards]);
   // Search temporarily reveals matching older chats without saving a different zone preference.
   const folded = slots?.earlier.filter((id) => id !== pinnedId && byId.has(id)) ?? [];
   const foldShown = folded.length > 0 && (foldOpen || (search !== dismissedSearch && search?.cards !== undefined && folded.some((id) => search.cards!.has(id))));
@@ -343,8 +347,12 @@ export function Zone({
     if (tile.beside && tile.beside === pinnedId && pinSlot) tile.beside = pinSlot;
     return tile;
   }), [boardItems, hand, zone.id, pinnedId, pinSlot, cardH]);
-  const frames = useMemo(() => resizingCard ? { ...slots?.frames, [resizingCard.id]: resizingCard.frame } : slots?.frames,
-    [slots?.frames, resizingCard]);
+  const frames = useMemo(() => {
+    const saved = resizingCard ? { ...slots?.frames, [resizingCard.id]: resizingCard.frame } : slots?.frames;
+    if (!saved || !chips.size) return saved;
+    // Keep the manual anchor. Restore the saved full-card size when the chat needs attention.
+    return Object.fromEntries(Object.entries(saved).map(([id, f]) => [id, chips.has(id) ? { ...f, width: 232, height: 0 } : f]));
+  }, [slots?.frames, resizingCard, chips]);
   const roomKey = room && [room.left, room.col, room.top, room.resizedAt, room.width, room.height].join('/');
   const available = sizePreference ? sizePreference.width - 32 : Infinity;
   const movingCard = hand?.over !== undefined && hand.rest && items.some(card => card.id === hand.id) ? hand : null;
@@ -515,7 +523,7 @@ export function Zone({
         {flow.columns.map((column, col) => <div className="col" key={col}>{column.map(renderEntry)}</div>)}
         {onFrameCard && !hand?.over && items.map(({ id }) => {
           const box = flow.boxes.get(id);
-          if (!box || id.startsWith('linked:')) return null;
+          if (!box || chips.has(id) || id.startsWith('linked:')) return null;
           const name = id === pinSlot ? 'Project orchestrator' : byId.has(id) ? titleOf(byId.get(id)!) : 'chat';
           return <CardResizeHandle key={id} id={id} name={name} box={box} hold={onResizeStart}
             preview={frame => setResizingCard(frame && { id, frame })}

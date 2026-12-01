@@ -22,11 +22,12 @@ export interface CardMenuProps {
   /** Opens "Schedule a message…" for this chat (web/src/schedule); absent for a planned card. */
   onSchedule?(): void;
   pin?: { active: boolean; toggle(): void };
+  presentation?: { kind: 'infra' | 'task'; toggle(): void; reset?: () => void };
   onArchive?(): void;
   onClose(): void;
 }
 
-export function CardMenu({ name, at, wait, failed, groups, onRunAfter, onRemoveWait, onRetry, onSchedule, pin, onArchive, onClose }: CardMenuProps) {
+export function CardMenu({ name, at, wait, failed, groups, onRunAfter, onRemoveWait, onRetry, onSchedule, pin, presentation, onArchive, onClose }: CardMenuProps) {
   const panel = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState(at);
 
@@ -71,6 +72,12 @@ export function CardMenu({ name, at, wait, failed, groups, onRunAfter, onRemoveW
       </button>
       {pin && <button type="button" role="menuitem" className="menu-item" onClick={pick(pin.toggle)}>
         <span aria-hidden="true">☆</span><span className="name">{pin.active ? 'Unpin from Priority' : 'Pin to Priority'}</span>
+      </button>}
+      {presentation && <button type="button" role="menuitem" className="menu-item" onClick={pick(presentation.toggle)}>
+        <CardIcon name="command" /><span className="name">{presentation.kind === 'infra' ? 'Show as full chat card' : 'Show as infrastructure chip'}</span>
+      </button>}
+      {presentation?.reset && <button type="button" role="menuitem" className="menu-item" onClick={pick(presentation.reset)}>
+        <span className="name">Use automatic presentation</span>
       </button>}
       {onSchedule && <button type="button" role="menuitem" className="menu-item" onClick={pick(onSchedule)}>
         <AlarmIcon /><span className="name">Schedule a message…</span>

@@ -4,18 +4,19 @@
 // it goes through the run queue (shared/runs.ts) like a message sent by hand, so the project's max
 // running and a busy chat hold it there; while a usage limit holds its provider it waits for the
 // reset instead. See docs/schedules.md.
+import type { ChatKind } from '../chatKind.ts';
 import type { SessionProvider } from '../chat.ts';
 import type { RunBy } from '../runs.ts';
 
 /** Where a schedule's prompt goes. */
 export type ScheduleTarget =
   /** A chat on the canvas: sent as its next turn, in its own model and permission mode. */
-  | { kind: 'session'; id: string }
+  | { kind: 'session'; id: string; chatKind?: ChatKind }
   /** The project orchestrator for `cwd` (the canvas agent's start_task). */
   | { kind: 'project'; cwd: string }
   /** A new chat in `cwd`, as the New session dialog starts one. */
   | {
-    kind: 'new'; cwd: string; provider: SessionProvider; agent?: string; model: string | null; effort: string | null; mode: string | null;
+    kind: 'new'; chatKind?: ChatKind; cwd: string; provider: SessionProvider; agent?: string; model: string | null; effort: string | null; mode: string | null;
     title: string | null;
   }
   /** A new conversation with the canvas agent. */

@@ -1,5 +1,6 @@
 // The app: one window showing the canvas, the Dock badge, open-at-login, the chat engines, and the
 // IPC handlers behind window.canvas. `electron dist-electron/main.js [--demo | --demo=large]`.
+import type { ChatKind } from '../shared/chatKind.ts';
 import { markBrief, type BriefFrom } from '../shared/brief.ts';
 import { AgentRequests } from './agentRequests.ts';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, net, Notification, powerMonitor, protocol, session, shell, utilityProcess, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
@@ -702,7 +703,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   canvasApi.setSafety = (id, level) => desk.change(id, level, 'agent');
 
   /** `by`: who asked. Only the page's own New session passes 'owner'; everything else is an agent. */
-  const start = async (req: NewSessionRequest, options?: StartOptions & { by?: SafetyActor }): Promise<string> => {
+  const start = async (req: NewSessionRequest, options?: StartOptions & { by?: SafetyActor; chatKind?: ChatKind }): Promise<string> => {
     // A folder that is gone, or a provider that cannot start (signed out, missing): the dialog
     // says so and stays open. Demo folders are invented, so the demo has its own stand-in.
     await checkStart(req.cwd, options?.project?.connection === 'claude-api' ? { banner: null } : all[req.provider], demo !== null ? demoFolderKind : folderKind);
@@ -718,7 +719,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     if (req.provider !== 'acp') running?.started?.({ id: cardId, provider: req.provider, cwd: req.cwd, title: options?.title, text: req.text, at: Date.now() });
     // The ACP engine keeps its own records of the sessions it started.
     (req.provider === 'acp' ? Promise.resolve() : sessions.recordStarted({ id: cardId, provider: req.provider, cwd: req.cwd, startedAt: Date.now() }))
-      .then(() => sessions.setSettings(cardId, { model: req.model, mode: req.mode, effort: req.effort, ...(req.safety && !options?.project ? { safety: req.safety } : {}) }))
+      .then(() => sessions.setSettings(cardId, { model: req.model, mode: req.mode, effort: req.effort, ...(options?.chatKind && { chatKind: options.chatKind }), ...(req.safety && !options?.project ? { safety: req.safety } : {}) }))
       .catch(logSaveError);
     return cardId;
   };
@@ -804,7 +805,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
         await engine.interrupt(engineId);
       } finally { chats.close(id); }
     },
-    send: async (id, text, images) => {
+    send: async (id, text, images, chatKind) => {
       const state = await chats.open(id);
       try {
         const { engine, engineId } = chats.route(id);
@@ -812,6 +813,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
         // A new turn starts on the chat's saved model and permission mode; a running turn keeps its own.
         if (!runsTurn(id)) await restore(id);
         await engine.send(engineId, text, images);
+        if (chatKind) await sessions.setSettings(id, { chatKind }).catch(logSaveError);
       } finally { chats.close(id); }
     },
     note: (id, text) => {
@@ -840,9 +842,12 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     isOrchestrator: id => !!sessions.role(id),
     options: async (p, agent) => p === 'acp' ? all.acp.options(agent) : optionsFor(p),
     validateWorkerProfile: async req => { if (policyOn && req.provider !== "acp") await resolved(req.provider, req.model, req.effort); },
-    create: (req, title) => start(validate.newSession(req), { title, by: 'agent' }),
+    create: (req, title, chatKind) => start(validate.newSession(req), { title, chatKind, by: 'agent' }),
     setSafety: (id, level) => desk.change(id, level, 'agent'),
-    send: (id, text, images) => sendToChat(id, text, images, true),
+    send: async (id, text, images, chatKind) => {
+      await sendToChat(id, text, images, true);
+      if (chatKind) await sessions.setSettings(id, { chatKind }).catch(logSaveError);
+    },
     rename: async (id, title) => {
       const { engine, engineId } = chats.route(id);
       if (!engine.rename) throw new Error('This provider cannot rename chats.');
@@ -922,12 +927,13 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
         // What an agent queued shows in the worker's chat as its delegated brief (shared/brief.ts).
         const message = await workerMessage(t.provider, run.by === 'owner' ? text : markBrief(text, { from: run.by, title: t.title ?? undefined }), run.attachments ?? []);
         // A run the owner queued keeps the level they picked; one an agent queued is capped again here.
-        return start(validate.newSession({ ...t, ...message }), { title: t.title ?? undefined, by: actorOfRun(run.by) });
+        return start(validate.newSession({ ...t, ...message }), { title: t.title ?? undefined, chatKind: t.chatKind, by: actorOfRun(run.by) });
       }
       const card = source.snapshot().sessions.find(s => s.id === t.id);
       if (!card) throw new NotYet('The session is unavailable');
       const message = await workerMessage(card.provider, run.by === 'owner' ? text : markBrief(text, { from: run.by }), run.attachments ?? []);
       await sendToChat(card.id, message.text, message.images, true);
+      if (t.chatKind) await sessions.setSettings(card.id, { chatKind: t.chatKind }).catch(logSaveError);
       return card.id;
     },
   });
@@ -938,6 +944,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     // access are Turbo, unless Full access is just the owner's Codex config, once that is known).
     const own = v.provider === 'codex' ? (all.codex as { ownMode?: string | null }).ownMode ?? null : null;
     const safety = isCoordinator(v.id) ? undefined : saved.safety ?? (v.provider === 'codex' && own === null ? undefined : levelOf(v.provider, saved, own));
+    if (saved.chatKind) v = { ...v, chatKind: saved.chatKind };
     const next = safety !== undefined && safety !== 'auto' ? { ...v, safety } : v;
     if (next.effort) return next;
     return saved.effort ? { ...next, effort: saved.effort } : next;

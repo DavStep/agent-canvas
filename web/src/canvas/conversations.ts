@@ -1,9 +1,11 @@
 // Owner actions on this Mac. Provider state changes and automated turns never update these times.
+import { isChatKind, type ChatKind } from '../../../shared/chatKind.ts';
 import { planId, type RunView } from '../../../shared/runs.ts';
 import { useSyncExternalStore } from 'react';
 
 export interface Conversations {
   messages: Record<string, number>;
+  kinds?: Record<string, ChatKind>;
   pins: string[];
   manualZones: string[];
 }
@@ -18,6 +20,7 @@ function read(): Conversations {
     const value = JSON.parse(localStorage.getItem(key) ?? '{}');
     const ids = (v: unknown): string[] => Array.isArray(v) ? v.filter(x => typeof x === 'string') : [];
     cached = {
+      kinds: Object.fromEntries(Object.entries(value.kinds ?? {}).filter(([, kind]) => isChatKind(kind))),
       messages: Object.fromEntries(Object.entries(value.messages ?? {}).filter(([, time]) => typeof time === 'number' && time > 0)),
       // Older installs recorded only opt-ins under groupedZones. All of those zones
       // now get sections by default. Keep explicit manual choices from either format.
@@ -39,6 +42,13 @@ export function recordMessage(id: string, at: number) {
   const entries = Object.entries({ ...state.messages, [id]: at }).sort((a, b) => b[1] - a[1]);
   save({ ...state, messages: Object.fromEntries(entries.slice(0, 2000)) });
 }
+export function setCardKind(id: string, kind?: ChatKind) {
+  const state = read();
+  const kinds = { ...state.kinds };
+  if (kind) kinds[id] = kind;
+  else delete kinds[id];
+  save({ ...state, kinds });
+}
 export function toggleChoice(kind: 'pins' | 'manualZones', id: string) {
   const state = read();
   const ids = state[kind];
@@ -51,10 +61,12 @@ export function adoptStartedPlans(runs: readonly RunView[] | undefined) {
     if (run.target.kind !== 'new' || !run.startedId) continue;
     const state = read();
     const plan = planId(run.id);
-    if (!Object.hasOwn(state.messages, plan) && !state.pins.includes(plan)) continue;
+    if (!Object.hasOwn(state.messages, plan) && !state.pins.includes(plan) && !state.kinds?.[plan]) continue;
     const { [plan]: at, ...messages } = state.messages;
     if (at) messages[run.startedId] = Math.max(at, messages[run.startedId] ?? 0);
     const pins = [...new Set(state.pins.map(id => id === plan ? run.startedId! : id))];
-    save({ ...state, messages, pins });
+    const { [plan]: kind, ...kinds } = state.kinds ?? {};
+    if (kind) kinds[run.startedId] ??= kind;
+    save({ ...state, messages, pins, kinds });
   }
 }

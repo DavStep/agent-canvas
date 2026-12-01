@@ -2,15 +2,16 @@
 // sent to a session (or to start a new one, or to hand to a project's orchestrator) once the
 // sessions it waits for have finished their turns. Shared by the main process (server/runs), the
 // page (web/src/links) and the agents' tools. See docs/links.md.
+import type { ChatKind } from './chatKind.ts';
 import type { SessionProvider } from './chat.ts';
 
 /** What a queued run does when it starts. */
 export type RunTarget =
   /** Sends the prompt to a session on the canvas. */
-  | { kind: 'session'; id: string }
+  | { kind: 'session'; id: string; chatKind?: ChatKind }
   /** Starts a new session (a "planned" card until then). */
   | {
-    kind: 'new'; cwd: string; provider: SessionProvider; model: string | null; effort: string | null; mode: string | null;
+    kind: 'new'; chatKind?: ChatKind; cwd: string; provider: SessionProvider; model: string | null; effort: string | null; mode: string | null;
     title: string | null; agent?: string;
     /** The safety level it starts at (shared/safety.ts); absent: read from the mode. */
     safety?: import('./safety.ts').SafetyLevel;

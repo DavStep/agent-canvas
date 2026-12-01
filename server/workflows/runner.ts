@@ -15,6 +15,7 @@
 // `<data>/workflow-runs.json`. A step never starts with more than its template allows: Strict or
 // Auto, and at most Auto for a run an agent started (the queue starts it through the safety desk
 // as the one who queued it).
+import { workflowChatKind } from '../../shared/chatKind.ts';
 import { randomUUID } from 'node:crypto';
 import { parseProviderName } from '../../shared/acp.ts';
 import { isInterrupted, limitActive } from '../../shared/interruption.ts';
@@ -206,7 +207,7 @@ export class WorkflowRunner {
         const after = step.after.length === 0 ? [...(req.after ?? [])] : step.after.map((a) => planId(runOf.get(a)!));
         const queued = this.deps.queue.queue({
           target: {
-            kind: 'new', cwd: req.folder, provider: p.provider, ...(p.provider === 'acp' ? { agent: p.agent } : {}),
+            kind: 'new', chatKind: workflowChatKind(step.id), cwd: req.folder, provider: p.provider, ...(p.provider === 'acp' ? { agent: p.agent } : {}),
             model: step.model, effort: step.effort, mode: null, title: `${step.title}: ${short(task, 48)}`, safety: step.safety,
           },
           after, prompt: this.text(run, step, null), by: req.by, workflow: { run: id, step: step.id },
@@ -455,7 +456,7 @@ export class WorkflowRunner {
     const p = parseProviderName(step.provider)!;
     const after = step.after.map((a) => this.nodeOf(run, a)).filter((n): n is string => n !== null);
     const next = this.deps.queue.queue({
-      target: { kind: 'new', cwd: run.folder, provider: p.provider, ...(p.provider === 'acp' ? { agent: p.agent } : {}), model: step.model, effort: step.effort, mode: null, title: `${step.title}: ${short(run.task, 48)}`, safety: step.safety },
+      target: { kind: 'new', chatKind: workflowChatKind(step.id), cwd: run.folder, provider: p.provider, ...(p.provider === 'acp' ? { agent: p.agent } : {}), model: step.model, effort: step.effort, mode: null, title: `${step.title}: ${short(run.task, 48)}`, safety: step.safety },
       after, prompt: this.text(run, step, null), by: run.by, workflow: { run: run.id, step: step.id },
     });
     step.runId = next.id;

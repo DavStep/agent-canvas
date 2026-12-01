@@ -1,6 +1,7 @@
 // Checking schedules field by field: those read from schedules.json (a damaged one is dropped,
 // never the whole file) and the changes the page sends (parseScheduleOp), which hold only known
 // fields once checked.
+import { isChatKind } from '../chatKind.ts';
 import { isCron } from './cron.ts';
 import {
   MAX_SCHEDULE_PROMPT, MAX_TITLE, ROUTINE_IDS,
@@ -16,7 +17,7 @@ const isPath = (v: unknown): v is string => isStr(v) && v.startsWith('/') && v.l
 export const isRoutineId = (v: unknown): v is RoutineId => (ROUTINE_IDS as readonly unknown[]).includes(v);
 
 export function isTarget(v: unknown): v is ScheduleTarget {
-  if (!isRecord(v)) return false;
+  if (!isRecord(v) || (v.chatKind !== undefined && !isChatKind(v.chatKind))) return false;
   switch (v.kind) {
     case 'session': return isId(v.id);
     case 'project': return isPath(v.cwd);
@@ -72,10 +73,10 @@ export function parseDraft(v: unknown): ScheduleDraft {
 
 function copyTarget(t: ScheduleTarget): ScheduleTarget {
   switch (t.kind) {
-    case 'session': return { kind: 'session', id: t.id };
+    case 'session': return { kind: 'session', id: t.id, ...(t.chatKind && { chatKind: t.chatKind }) };
     case 'project': return { kind: 'project', cwd: t.cwd };
     case 'new': return {
-      kind: 'new', cwd: t.cwd, provider: t.provider, model: t.model, effort: t.effort, mode: t.mode, title: t.title,
+      kind: 'new', ...(t.chatKind && { chatKind: t.chatKind }), cwd: t.cwd, provider: t.provider, model: t.model, effort: t.effort, mode: t.mode, title: t.title,
       ...(t.agent !== undefined ? { agent: t.agent } : {}),
     };
     case 'agent': return { kind: 'agent' };

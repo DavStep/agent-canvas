@@ -14,6 +14,7 @@
 // the tools list them but never change them. Importing this file never runs tools.ts first.
 import path from 'node:path';
 import { z } from 'zod';
+import { chatKindArg } from '../agent/chatKindArg.ts';
 import { parseProviderName } from '../../shared/acp.ts';
 import type { RunBy } from '../../shared/runs.ts';
 import type { SessionView } from '../../shared/types.ts';
@@ -96,7 +97,7 @@ export function scheduleTools(define: typeof Define): CanvasTool[] {
       name: 'schedule_message',
       description: 'Schedules a message to send later, once or on a rhythm, in the owner\'s local time: to a session on the canvas (to: "session", with its id), to a project\'s orchestrator as a task (to: "project", with the project folder), as a new chat in a folder (to: "new_task", with the folder and optionally provider, model, effort and mode), as a reusable workflow\'s run in a folder with the message as its task (to: "workflow", with the folder and the workflow\'s name or id from list_workflows), or to a new conversation with you (to: "canvas_agent"). When it comes due it goes through the run queue as the same message sent by hand would: a busy session gets it after its turn, a project at its max running holds it, and while a usage limit holds its provider it waits for the reset. It answers with the schedule id and the next run in words. The owner may be asked to approve it.',
       shape: {
-        prompt: promptArg, when: whenArg,
+        prompt: promptArg, when: whenArg, kind: chatKindArg,
         to: z.enum(['session', 'project', 'new_task', 'canvas_agent', 'workflow']),
         session: z.string().optional().describe('For to "session": its id from canvas_overview.'),
         folder: z.string().optional().describe('For to "project", "new_task" or "workflow": an absolute folder path.'),
@@ -122,6 +123,10 @@ export function scheduleTools(define: typeof Define): CanvasTool[] {
           target = { kind: 'agent' };
         }
         const when = parseWhen(args.when, s.nowMs(), s.timeZone());
+        if (args.kind) {
+          if (target.kind !== 'session' && target.kind !== 'new') throw new Error('A chat kind applies to a worker session or a new task.');
+          target.chatKind = args.kind;
+        }
         const made = s.create({ target, prompt: args.prompt, when, ...(args.title ? { title: args.title } : {}) }, 'agent');
         const view = s.views().find((v) => v.id === made.id)!;
         return ok(`Scheduled ${scheduleLine(view, s.nowMs(), s.timeZone())} The owner sees it in Settings → Routines${view.node ? ' and as a clock on its card' : ''}; cancel_schedule takes it away.`);
@@ -228,7 +233,7 @@ export function projectScheduleTools(define: typeof Define, deps: ProjectSchedul
       name: 'schedule_message',
       description: 'Schedules a message to send later in this project, once or on a rhythm, in the owner\'s local time: to a worker chat (to: "session", with its id from project_chats), to yourself as a task (to: "project"), as a new worker chat (to: "new_task", with a checkout of this project as folder, defaulting to the primary one, and optionally provider, model, effort and mode), or as a reusable workflow\'s run with the message as its task (to: "workflow", with its name or id from list_workflows). When due it goes through the run queue as continue_chat or create_chat would: a busy chat gets it after its turn, the project\'s max running holds it, and while a usage limit holds its provider it waits for the reset. The owner may be asked to approve it.',
       shape: {
-        prompt: promptArg, when: whenArg,
+        prompt: promptArg, when: whenArg, kind: chatKindArg,
         to: z.enum(['session', 'project', 'new_task', 'workflow']),
         session: z.string().optional().describe('For to "session": a worker chat id from project_chats.'),
         workflow: z.string().max(120).optional().describe('For to "workflow": its name or id (list_workflows).'),
@@ -257,6 +262,10 @@ export function projectScheduleTools(define: typeof Define, deps: ProjectSchedul
           target = newTarget(folder, args);
         }
         const when = parseWhen(args.when, s.nowMs(), s.timeZone());
+        if (args.kind) {
+          if (target.kind !== 'session' && target.kind !== 'new') throw new Error('A chat kind applies to a worker session or a new task.');
+          target.chatKind = args.kind;
+        }
         const made = s.create({ target, prompt: args.prompt, when, ...(args.title ? { title: args.title } : {}) }, 'orchestrator');
         const view = s.views().find((v) => v.id === made.id)!;
         return ok(`Scheduled ${scheduleLine(view, s.nowMs(), s.timeZone())} cancel_schedule takes it away.`);

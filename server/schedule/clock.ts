@@ -449,7 +449,7 @@ export class ScheduleClock {
     const by = s.by;
     const t = s.target;
     switch (t.kind) {
-      case 'session': return this.toSession(t.id, s.prompt, by);
+      case 'session': return this.toSession(t.id, s.prompt, by, t.chatKind);
       case 'project': return this.toProject(t.cwd, s.prompt, by);
       case 'new': {
         const run = this.queue({ target: { ...t }, after: [], prompt: s.prompt, by });
@@ -468,17 +468,17 @@ export class ScheduleClock {
     }
   }
 
-  private toSession(id: string, prompt: string, by: RunBy): Result {
+  private toSession(id: string, prompt: string, by: RunBy, chatKind?: import('../../shared/chatKind.ts').ChatKind): Result {
     const card = this.deps.sessions().find((c) => c.id === id);
     if (!card) throw new ScheduleError('The chat is no longer on the canvas.');
     let run: QueuedRun;
     try {
       // A run for the chat as its own work: the project's max running holds it.
-      run = this.deps.runs.queue({ target: { kind: 'session', id }, after: [], prompt, by });
+      run = this.deps.runs.queue({ target: { kind: 'session', id, ...(chatKind && { chatKind }) }, after: [], prompt, by });
     } catch (err) {
       if (!(err instanceof RunError)) throw err;
       // The chat already waits on other chats: this goes in its message queue, after that.
-      run = this.queue({ target: { kind: 'session', id }, after: [], prompt, by, message: true });
+      run = this.queue({ target: { kind: 'session', id, ...(chatKind && { chatKind }) }, after: [], prompt, by, message: true });
     }
     return { outcome: 'queued', detail: `Queued for ${this.cardName(id)}`, runId: run.id, sessionId: id };
   }

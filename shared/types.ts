@@ -40,6 +40,7 @@ export interface RunStep {
   durationMs?: number;
 }
 export interface SessionView {
+  chatKind?: import('./chatKind.ts').ChatKind;
   id: string;              // canvas identity, namespaced for Codex
   provider: SessionProvider;
   /** The ACP agent running it (provider 'acp'): the card's badge and creature. */

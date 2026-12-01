@@ -1,6 +1,7 @@
 // ~/.agent-canvas/sessions.json: the sessions started here, and the model and permission mode the
 // owner picked for each chat. Written atomically (0600, folder 0700); a damaged file is moved
 // aside and the list starts empty. Without a file (demo mode) it lives in memory only.
+import { isChatKind, type ChatKind } from '../shared/chatKind.ts';
 import { type AgentConnection, isAgentConnection } from '../shared/agentConnection.ts';
 import type { ProjectRole } from './agent/project.ts';
 import type { Provider } from '../shared/chat.ts';
@@ -9,6 +10,7 @@ import { isSafetyLevel, type SafetyLevel } from '../shared/safety.ts';
 
 export interface StartedSession { id: string; provider: Provider; cwd: string; startedAt: number }
 export interface ChatSettings {
+  chatKind?: ChatKind;
   model: string | null; mode: string | null; effort?: string | null;
   /** The safety level picked for the chat (shared/safety.ts); absent: none was, and the mode says. */
   safety?: SafetyLevel;
@@ -32,7 +34,7 @@ function isSessionsData(v: unknown): v is SessionsData {
   return isRecord(v) && v.version === 1 && Array.isArray(v.started) && v.started.every(isStarted) && isRecord(v.settings)
     && (v.globeChats === undefined || (isRecord(v.globeChats) && Object.entries(v.globeChats).every(([k, id]) => isAgentConnection(k) && typeof id === 'string')))
     && (v.projects === undefined || (Array.isArray(v.projects) && v.projects.every(p => isRecord(p) && typeof p.id === 'string' && typeof p.folder === 'string' && isAgentConnection(p.connection))))
-    && Object.values(v.settings).every((s) => isRecord(s) && isNullableString(s.model) && isNullableString(s.mode) && (s.effort === undefined || isNullableString(s.effort)) && (s.safety === undefined || isSafetyLevel(s.safety)));
+    && Object.values(v.settings).every((s) => isRecord(s) && (s.chatKind === undefined || isChatKind(s.chatKind)) && isNullableString(s.model) && isNullableString(s.mode) && (s.effort === undefined || isNullableString(s.effort)) && (s.safety === undefined || isSafetyLevel(s.safety)));
 }
 
 export class SessionsFile {
@@ -92,7 +94,8 @@ export class SessionsFile {
   setSettings(id: string, patch: Partial<ChatSettings>): Promise<void> {
     const { [id]: previous, ...rest } = this.data.settings;
     const prev = previous ?? { model: null, mode: null };
-    const next: ChatSettings = { model: patch.model !== undefined ? patch.model : prev.model, mode: patch.mode !== undefined ? patch.mode : prev.mode, ...((patch.effort !== undefined || prev.effort !== undefined) ? { effort: patch.effort !== undefined ? patch.effort : prev.effort } : {}), ...((patch.safety ?? prev.safety) !== undefined ? { safety: patch.safety ?? prev.safety } : {}) };
+    const chatKind = patch.chatKind ?? prev.chatKind;
+    const next: ChatSettings = { ...(chatKind && { chatKind }), model: patch.model !== undefined ? patch.model : prev.model, mode: patch.mode !== undefined ? patch.mode : prev.mode, ...((patch.effort !== undefined || prev.effort !== undefined) ? { effort: patch.effort !== undefined ? patch.effort : prev.effort } : {}), ...((patch.safety ?? prev.safety) !== undefined ? { safety: patch.safety ?? prev.safety } : {}) };
     // Re-inserted last, so the least recently changed are the ones dropped past the cap.
     const entries = Object.entries({ ...rest, [id]: next }).slice(-MAX_SETTINGS);
     this.data = { ...this.data, settings: Object.fromEntries(entries) };

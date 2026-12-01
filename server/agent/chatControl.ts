@@ -11,6 +11,7 @@
 //   or, with when "now", sent into the running turn where the engine takes that (Claude's
 //   streaming input, Codex's turn/steer). A chat waiting on its owner (a permission or a question)
 //   is never answered for them: the message queues behind it.
+import type { ChatKind } from '../../shared/chatKind.ts';
 import { markBrief } from '../../shared/brief.ts';
 import type { ImageRef, SessionProvider } from '../../shared/chat.ts';
 import type { QueuedRun, RunBy } from '../../shared/runs.ts';
@@ -35,7 +36,7 @@ export interface ChatControlDeps {
   interrupt(id: string): Promise<void>;
   /** Sends now, as the composer does: to a free chat, or into its running turn. The chat keeps
       its own model and permission mode. */
-  send(id: string, text: string, images: ImageRef[]): Promise<void>;
+  send(id: string, text: string, images: ImageRef[], chatKind?: ChatKind): Promise<void>;
   /** Records a small system note in the chat, for the owner. */
   note(id: string, text: string): void;
   /** Checks attachment paths and keeps copies (taskAttachments.ts). */
@@ -73,7 +74,7 @@ export function stateLine(s: SessionView): string {
 
 export interface StopResult { stopped: boolean; state: string; inFlight: { activity: string | null; lastAnswer: string | null } }
 
-export interface MessageArgs { prompt: string; attachments?: string[]; when?: When }
+export interface MessageArgs { chatKind?: ChatKind; prompt: string; attachments?: string[]; when?: When }
 
 export class ChatControl {
   constructor(private readonly deps: ChatControlDeps, private readonly by: RunBy) {}
@@ -123,7 +124,7 @@ export class ChatControl {
     const when = args.when ?? (free ? 'idle' : 'after_turn');
 
     if (free) {
-      await this.sendNow(s, args.prompt, files);
+      await this.sendNow(s, args.prompt, files, args.chatKind);
       return `Sent to ${nameOf(s)} (${id}).`;
     }
     const busyWhy = s.owner === 'elsewhere' ? 'it is open in another app' : waitsOnOwner(s) ? `it is waiting for its owner (${ownerWait(s)})` : s.state === 'working' ? 'it is working' : 'messages are queued ahead of this one';
@@ -140,14 +141,14 @@ export class ChatControl {
         if (!turn.runsHere) fallback = s.owner === 'elsewhere' ? 'its turn runs in another app' : 'its turn is not run by Agent canvas';
         else if (!turn.steers) fallback = `${providerName(s.provider)} cannot take a message into a running turn`;
         else {
-          await this.sendNow(s, args.prompt, files);
+          await this.sendNow(s, args.prompt, files, args.chatKind);
           return `Sent into ${nameOf(s)}'s running turn (${id}): it reads it as it goes.`;
         }
       }
-      const run = this.queue(s, args.prompt, files);
+      const run = this.queue(s, args.prompt, files, args.chatKind);
       return `Not sent now: ${fallback}. ${this.queuedLine(s, run)}`;
     }
-    const run = this.queue(s, args.prompt, files);
+    const run = this.queue(s, args.prompt, files, args.chatKind);
     return waitsOnOwner(s)
       ? `${nameOf(s)} is waiting for its owner (${ownerWait(s)}); that is left for them to answer. ${this.queuedLine(s, run)}`
       : this.queuedLine(s, run);
@@ -171,10 +172,10 @@ export class ChatControl {
     return list.length === 1 ? `Cancelled the queued message ${list[0]!.id}.` : `Cancelled ${list.length} queued messages.`;
   }
 
-  private async sendNow(s: SessionView, prompt: string, files: Attachment[]): Promise<void> {
+  private async sendNow(s: SessionView, prompt: string, files: Attachment[], chatKind?: ChatKind): Promise<void> {
     // An agent's message shows in the chat as a delegated brief (shared/brief.ts); the owner's as theirs.
     const m = await workerMessage(s.provider, this.by === 'owner' ? prompt : markBrief(prompt, { from: this.by }), files);
-    await this.deps.send(s.id, m.text, m.images);
+    await this.deps.send(s.id, m.text, m.images, ...(chatKind ? [chatKind] as const : []));
   }
 
   private runsApi(): RunsApi {
@@ -182,9 +183,9 @@ export class ChatControl {
     return this.deps.runs;
   }
 
-  private queue(s: SessionView, prompt: string, files: Attachment[]): QueuedRun {
+  private queue(s: SessionView, prompt: string, files: Attachment[], chatKind?: ChatKind): QueuedRun {
     try {
-      return this.runsApi().queue({ target: { kind: 'session', id: s.id }, after: [], prompt, attachments: files, by: this.by, message: true });
+      return this.runsApi().queue({ target: { kind: 'session', id: s.id, ...(chatKind && { chatKind }) }, after: [], prompt, attachments: files, by: this.by, message: true });
     } catch (err) {
       throw err instanceof RunError ? new Error(err.message) : err;
     }

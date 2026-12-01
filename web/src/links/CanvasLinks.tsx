@@ -7,6 +7,8 @@ import type { RunView } from '../../../shared/runs.ts';
 import type { SessionView } from '../../../shared/types.ts';
 import { runOp } from '../bridge.ts';
 import { titleOf } from '../briefing.ts';
+import { boardChatKind } from '../../../shared/chatKind.ts';
+import { setCardKind, useConversations } from '../canvas/conversations.ts';
 import { CardMenu } from './CardMenu.tsx';
 import { Connectors, type ConnectorsHandle } from './Connectors.tsx';
 import { LinkDialog } from './LinkDialog.tsx';
@@ -29,7 +31,7 @@ export interface CanvasLinksProps {
   ref?: Ref<ConnectorsHandle>;
 }
 
-type Menu = { id: string; x: number; y: number };
+type Menu = { id: string; worker: boolean; x: number; y: number };
 type Dialog = { to: string; from: string[] };
 
 export function CanvasLinks({ board, scale, runs, sessions, onArchive, onNewSession, onGroup, insideBoard, pins, onPin, ref }: CanvasLinksProps) {
@@ -71,7 +73,7 @@ export function CanvasLinks({ board, scale, runs, sessions, onArchive, onNewSess
       if (!id || !linkable(id)) return;
       e.preventDefault();
       e.stopPropagation();
-      setMenu({ id, x: e.clientX, y: e.clientY });
+      setMenu({ id, worker: !card!.classList.contains('project-chat-card'), x: e.clientX, y: e.clientY });
     };
     const onKey = (e: KeyboardEvent) => {
       const card = cardOf(e);
@@ -81,8 +83,8 @@ export function CanvasLinks({ board, scale, runs, sessions, onArchive, onNewSess
         e.preventDefault();
         e.stopPropagation();
         const r = card.getBoundingClientRect();
-        setMenu({ id, x: r.left + 12, y: r.bottom - 8 });
-      } else if (isPlanned(id) && !ownerPlans.has(id) && (e.key === 'Enter' || e.key === ' ')) {
+        setMenu({ id, worker: !card!.classList.contains('project-chat-card'), x: r.left + 12, y: r.bottom - 8 });
+      } else if (isPlanned(id) && !ownerPlans.has(id) && !card.hasAttribute('data-infra') && (e.key === 'Enter' || e.key === ' ')) {
         e.preventDefault();
         e.stopPropagation();
         setDialog({ to: id, from: [] });
@@ -90,7 +92,7 @@ export function CanvasLinks({ board, scale, runs, sessions, onArchive, onNewSess
     };
     const onClick = (e: MouseEvent) => {
       const id = cardOf(e)?.dataset.cardId;
-      if (!id || !isPlanned(id) || ownerPlans.has(id)) return;
+      if (!id || !isPlanned(id) || ownerPlans.has(id) || cardOf(e)?.hasAttribute('data-infra')) return;
       e.preventDefault();
       e.stopPropagation();
       setDialog({ to: id, from: [] });
@@ -113,6 +115,9 @@ export function CanvasLinks({ board, scale, runs, sessions, onArchive, onNewSess
 
   const menuWait = menu ? waits.get(menu.id) ?? null : null;
   const candidates = onGroup && menu ? runs?.filter(r => !r.board && r.edges.length && (r.node === menu.id || r.edges.some(edge => edge.from === menu.id))) ?? [] : [];
+  const { kinds } = useConversations();
+  const menuChat = menu?.worker && byId.get(menu.id);
+  const menuKind = menuChat && boardChatKind(menuChat, kinds?.[menu!.id]);
   const menuRun = menu ? runFor(menu.id) : null;
   const failed = !!menuRun?.error && menuRun.status === 'blocked' && !menuRun.edges.some((e) => e.state === 'interrupted');
   return (
@@ -135,6 +140,10 @@ export function CanvasLinks({ board, scale, runs, sessions, onArchive, onNewSess
           at={menu}
           wait={menuWait}
           pin={onPin && byId.has(menu.id) ? { active: !!pins?.includes(menu.id), toggle: () => onPin(menu.id) } : undefined}
+          presentation={menuKind ? {
+            kind: menuKind, toggle: () => setCardKind(menu.id, menuKind === 'infra' ? 'task' : 'infra'),
+            reset: kinds?.[menu.id] ? () => setCardKind(menu.id) : undefined,
+          } : undefined}
           failed={failed}
           groups={candidates.map(run => {
             const title = run.target.kind === 'handoff' || !run.node ? plannedName(run) : nameOf(run.node);
