@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.0.4] - 2026-12-01
+
+### Changed
+
+- Existing and new zones now open with Priority and Recent conversations sections. Pinned chats and chats needing a decision come first, along with their dependencies. Remaining conversations follow the latest message from the owner.
+- Grouped chats keep their saved sizes and flow around notes and previews. The zone menu restores manual positions, and dropping a card at a specific position also switches that zone to manual layout.
+- Request moons orbit the corner planet, pause for pointer or keyboard interaction, and group overflow requests.
+- The project Run header uses a single play icon with a running indicator.
+
 ## [0.0.3] - 2026-12-01
 
 ### Changed
