@@ -29,7 +29,7 @@ import { asksOwner, finishedReason } from '../../../shared/attention.ts';
 import { replyLabels } from '../briefing.ts';
 import { handoffsOf, type Handoff } from '../../../shared/delegation.ts';
 import { HandoffChips } from './HandoffChips.tsx';
-import { foldedTurns, processOpen, setProcessOpen, type FoldedTurn } from './cleanTurns.ts';
+import { finalAnswer, foldedTurns, processOpen, setProcessOpen, type FoldedTurn } from './cleanTurns.ts';
 import { turnOutcomes } from './outcomes.ts';
 import { Chevron } from './items/ToolRow.tsx';
 import { useSettings } from '../settings.ts';
@@ -281,6 +281,7 @@ export interface ThreadProps {
   onSelectTool(id: string): void;
   onLoadOlder(): Promise<void>;
   onAnswerApproval(id: string, answer: ApprovalAnswer): Promise<void>;
+  onReply?(text: string): Promise<void>;
   onAnswerQuestion(id: string, answers: Record<string, string>): Promise<void>;
   /** What an empty thread says instead of "No messages yet." */
   emptyNote?: ReactNode;
@@ -407,6 +408,9 @@ export function Thread(p: ThreadProps) {
   const blocks = threadBlocks(p.items, p.now, clean ? { turns, isOpen } : undefined);
   // Each finished turn's outcome, drawn above its final answer whether or not its process folds.
   const outcomes = turnOutcomes(p.items, p.resting);
+  const tail = p.resting && p.onReply ? p.items.slice(p.items.findLastIndex(item => item.kind === 'user') + 1) : [];
+  const final = finalAnswer(tail);
+  const replyIds = new Set(final[0] && outcomes.has(final[0].id) ? final.map(item => item.id) : []);
   const toggleProcess = (turn: FoldedTurn, open: boolean) => {
     if (!open) follow.current = false;
     const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -499,7 +503,7 @@ export function Thread(p: ThreadProps) {
       case 'item':
         switch (b.item.kind) {
           case 'user': return <UserItem key={b.key} item={b.item} />;
-          case 'assistant': return <AssistantItem key={b.key} item={b.item} outcome={outcomes.get(b.item.id)} />;
+          case 'assistant': return <AssistantItem key={b.key} item={b.item} outcome={outcomes.get(b.item.id)} onReply={replyIds.has(b.item.id) ? p.onReply : undefined} />;
           case 'reasoning': return <ReasoningItem key={b.key} item={b.item} />;
           case 'notice': return <NoticeItem key={b.key} item={b.item} />;
           case 'question': return <QuestionCard key={b.key} item={b.item} onAnswer={answersFor(b.item.id).question} />;

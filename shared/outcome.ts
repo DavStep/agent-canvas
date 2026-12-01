@@ -16,8 +16,7 @@
 // Changed · unverified, saying why.
 //
 // Questions and suggestions are asked for as their own paragraphs ("Question: …", "Suggestion:
-// …"); answerAsks finds them. They stay in the answer's text for now: the widget kit's `choice`
-// and `followups` (feat/widget-kit, docs/widget-kit.md) will draw them as answerable blocks.
+// …"). Finished replies can render these as owner-operated chat controls.
 
 export type OutcomeKind = 'verified' | 'unverified' | 'planned' | 'answer' | 'blocked';
 export type OutcomeWhere =
@@ -168,19 +167,72 @@ export function turnOutcome(answer: string | null | undefined, steps: readonly T
 export const sameOutcome = (a: Outcome | null | undefined, b: Outcome | null | undefined): boolean =>
   a === b || (!!a && !!b && a.kind === b.kind && a.declared === b.declared && a.note === b.note && JSON.stringify(a.where) === JSON.stringify(b.where));
 
-/** The questions for the owner and the suggestions an answer sets apart as their own paragraphs
-    ("Question: …", "**Suggestion:** …", "Recommendation: …"). The seam for the widget kit's
-    `choice` and `followups`: today they stay in the answer's text. */
-export function answerAsks(answer: string): { questions: string[]; suggestions: string[] } {
-  const questions: string[] = [];
-  const suggestions: string[] = [];
-  const paras = answer.replace(/```[\s\S]*?(?:```|$)/g, '\n\n').split(/\n\s*\n/);
-  for (const p of paras) {
-    const m = /^\s*(?:[-*]\s+)?(?:[*_]{1,2})?(question|suggestion|suggested|recommendation)s?(?:[*_]{1,2})?\s*:\s*(?:[*_]{1,2}\s*)?([\s\S]+)$/i.exec(p);
-    if (!m) continue;
-    const said = m[2]!.trim();
-    if (said === '') continue;
-    (m[1]!.toLowerCase() === 'question' ? questions : suggestions).push(said);
+export type AnswerPart =
+  | { kind: 'markdown'; text: string }
+  | { kind: 'question'; text: string; options: string[] }
+  | { kind: 'suggestion'; text: string };
+
+const ASK_LABEL = '(questions?|suggestions?|suggested|recommendations?)';
+const ASK = new RegExp(String.raw`^ {0,3}(?:[-*] +)?(?:(\*\*|__|\*|_)${ASK_LABEL}(?:\1[ \t]*:|:\1)|${ASK_LABEL}[ \t]*:)[ \t]*(.+)$`, 'i');
+const OPTION = /^ {0,3}(?:[-*+] |\d+[.)] )(.+)$/;
+const FENCE = /^ {0,3}([\x60]{3,}|~{3,})/;
+
+/** Separate labelled paragraphs from Markdown, retaining their position and fenced examples.
+    Only an explicit list after a question supplies choices. Free-form questions take typed replies. */
+export function answerParts(answer: string): AnswerPart[] {
+  const lines = answer.split(/\r?\n/);
+  const parts: AnswerPart[] = [];
+  let start = 0;
+  let fence = '';
+  const prose = (end: number) => {
+    const text = lines.slice(start, end).join('\n');
+    if (text.trim()) parts.push({ kind: 'markdown', text });
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    const mark = FENCE.exec(line)?.[1];
+    if (fence) {
+      if (mark?.startsWith(fence) && line.trim() === mark) fence = '';
+      continue;
+    }
+    if (mark) { fence = mark; continue; }
+    if (i && lines[i - 1]!.trim() && !/^ {0,3}[-*] /.test(line)) continue;
+    const ask = ASK.exec(line);
+    if (!ask) continue;
+    prose(i);
+    const question = (ask[2] ?? ask[3])!.toLowerCase().startsWith('question');
+    let end = i + 1;
+    const body = [ask[4]!];
+    while (end < lines.length && lines[end]!.trim() && !/^\s*(?:[-*+#>|]|\d+[.)] |[\x60]{3}|~{3})/.test(lines[end]!)) {
+      body.push(lines[end++]!);
+    }
+    const text = body.join('\n').trim();
+    if (question) {
+      let first = end;
+      while (first < lines.length && !lines[first]!.trim()) first++;
+      const options: string[] = [];
+      let after = first;
+      while (after < lines.length && !ASK.test(lines[after]!)) {
+        const option = OPTION.exec(lines[after]!);
+        if (!option) break;
+        options.push(option[1]!.trim());
+        after++;
+      }
+      if (options.length >= 2 && options.length <= 6 && (after === lines.length || !lines[after]!.trim())) end = after;
+      else options.length = 0;
+      parts.push({ kind: 'question', text, options });
+    } else parts.push({ kind: 'suggestion', text });
+    start = end;
+    i = end - 1;
   }
-  return { questions, suggestions };
+  prose(lines.length);
+  return parts;
+}
+
+export function answerAsks(answer: string): { questions: string[]; suggestions: string[] } {
+  const parts = answerParts(answer);
+  return {
+    questions: parts.filter(p => p.kind === 'question').map(p => p.text),
+    suggestions: parts.filter(p => p.kind === 'suggestion').map(p => p.text),
+  };
 }

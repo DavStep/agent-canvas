@@ -26,4 +26,4 @@ The outcome also picks the card's word and the chat's closing divider (`finished
 
 A delegated turn stays done. An inferred plan needs plain words (plan, proposal, approve…), since it raises the Needs-you count.
 
-Questions and suggestions are asked for as their own "Question:" and "Suggestion:" paragraphs, and `answerAsks()` finds them. They are not yet drawn as blocks. Wire them to the widget kit's `choice` and `followups` (feat/widget-kit, increment 3) in `AssistantItem` once that lands; don't build a second version.
+The latest finished, writable answer renders labelled questions and suggestions with the widget kit. An explicit option list or a typed answer sends a visible reply to that chat. Sending a suggestion also uses the ordinary chat message path. Older turns retain their original Markdown, so reopening history cannot replay a choice.

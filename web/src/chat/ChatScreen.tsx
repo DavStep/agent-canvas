@@ -8,7 +8,7 @@ import { Creature } from '../creature/Creature.tsx';
 // Browser) on the right, with the rail and the preview resizable. The conversation is the same
 // element in both, so switching keeps the open chat and the composer's draft. App handles Esc:
 // full screen → panel → canvas.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
 import type { AccountsView } from '../../../shared/account.ts';
 import { busyElsewhere, type ProviderBanner } from '../../../shared/banners.ts';
 import type { ChatItem, ChatState, Provider } from '../../../shared/chat.ts';
@@ -211,7 +211,8 @@ export function ChatScreen({
   }, [focusHeading]);
   const projectOrchestrator = projectIds?.has(sessionId);
   const chat = useChat(sessionId);
-  const { state } = chat;
+  const { state, send } = chat;
+  const reply = useCallback((text: string) => send(text, []), [send]);
   const panels = usePanelWidths();
   const columns = { '--rail-w': `${panels.widths.rail}px`, '--preview-w': `${panels.widths.preview}px` } as CSSProperties;
   const session = agent ? (agent.session?.id === sessionId ? agent.session : null) : sessions.find((s) => s.id === sessionId) ?? null;
@@ -389,6 +390,7 @@ export function ChatScreen({
               onLoadOlder={chat.loadOlder}
               onAnswerApproval={chat.answerApproval}
               onAnswerQuestion={chat.answerQuestion}
+              onReply={blocks.blocked === null && !interruption && !pending ? reply : undefined}
               emptyNote={emptyNote}
               interruption={interruption}
               look={session?.look?.length ? { pending: attentionOf(session) === 'look', items: session.look } : null}
