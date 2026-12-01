@@ -341,6 +341,7 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
       particles orbit against it, faster (orbitAngle). Held still with reduced motion. */
   let ringTurn = 0;
   const ringContext = rings?.getContext('2d');
+  let surface: { disc: Path2D; light: CanvasGradient } | null = null;
 
   const pose = { angle, gain: 1, ringTurn };
   poses.set(canvas, pose);
@@ -357,7 +358,23 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     const size = Math.round((canvas.clientWidth || 30) * ratio);
     if (size !== device) {
       device = size; canvas.width = size; canvas.height = size;
-      if (rings) { rings.width = size; rings.height = size; }
+      if (rings) {
+        rings.width = size;
+        rings.height = size;
+        if (ctx && size) {
+          // The corner face owns its opaque surface and its fade. Keep the
+          // spaces between LEDs shaded even where a rear moon passes under it.
+          const centre = size / 2;
+          const radius = centre / RING_SPAN * RADIUS;
+          const disc = new Path2D();
+          disc.arc(centre, centre, radius, 0, TAU);
+          const light = ctx.createRadialGradient(centre - radius * .42, centre - radius * .45, 0, centre, centre, radius);
+          light.addColorStop(0, '#535356');
+          light.addColorStop(.65, '#353537');
+          light.addColorStop(1, '#18181a');
+          surface = { disc, light };
+        }
+      }
       ringMap = null;
     }
   };
@@ -391,6 +408,10 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     const lo = Math.max(0, Math.floor((device / 2 - reach - offset) / pitch));
     const hi = Math.min(cells - 1, Math.ceil((device / 2 + reach - offset) / pitch));
     ctx.clearRect(0, 0, device, device);
+    if (surface) {
+      ctx.fillStyle = surface.light;
+      ctx.fill(surface.disc);
+    }
     ctx.fillStyle = ink;
     // One path per grey step: a handful of fills a frame, not one per pixel.
     const paths: Path2D[] = [];
@@ -412,7 +433,15 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
       const cy = device / 2 - (offset + (row + 0.5) * pitch);
       for (let col = lo; col <= hi; col++) {
         const cx = offset + (col + 0.5) * pitch - device / 2;
-        const { level, size, ring: isRing } = pointLevel(cx / half, cy / half, pose.angle, pose.gain, crisp ? 0 : BAYER[(row & 3) * 4 + (col & 3)]!, ringOf(row * cells + col, row, col), planetCells >= 20, bands);
+        const dither = crisp ? 0 : BAYER[(row & 3) * 4 + (col & 3)]!;
+        const x = cx / half, y = cy / half;
+        const { level, size, ring: isRing } = pointLevel(x, y, pose.angle, pose.gain, dither, ringOf(row * cells + col, row, col), planetCells >= 20, bands);
+        if (surface && isRing && x * x + y * y < RADIUS * RADIUS) {
+          // A translucent near-ring dot overlays the face on its sibling
+          // canvas. It must not punch a moving hole in the face beneath it.
+          const face = pointLevel(x, y, pose.angle, pose.gain, dither, null, false, bands);
+          if (face.level > 0) put(row, col, face.level, face.size, false);
+        }
         // size > 0: on the ball (off it, pointLevel draws nothing).
         const shown = crisp && !isRing && size > 0 ? crispBall(level) : level;
         if (shown > 0) put(row, col, shown, crisp && isRing ? 1 : size, isRing);

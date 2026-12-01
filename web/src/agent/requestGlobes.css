@@ -3,9 +3,6 @@
 .request-orbit { position: absolute; bottom: 0; left: 0; width: 72px; height: 72px; pointer-events: none; --moon-tone: var(--orb-accent); }
 .agent-travel:has(.request-orbit) .agent-btn { z-index: auto; }
 .agent-travel:has(.request-orbit) .agent-btn :is(.agent-orb, .agent-badge) { z-index: 2; pointer-events: none; }
-.agent-travel:has(.request-orbit) .agent-orb {
-  background: radial-gradient(circle closest-side, var(--background) 82%, transparent 94%);
-}
 .request-orbit button[data-slot] {
   position: absolute; left: 20px; bottom: 20px; width: 32px; height: 32px; z-index: 1;
   border: 0; border-radius: 50%; background: transparent;

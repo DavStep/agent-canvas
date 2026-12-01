@@ -6,6 +6,8 @@ import { expect, it } from 'vitest';
 import { chromiumLaunchOptions } from '../../../server/browser/driver.ts';
 import { BrowserInstaller } from '../../../server/browser/install.ts';
 import { TEST_BROWSER_DIR, testBrowserReady } from '../../../server/browser/testBrowser.ts';
+import { RADIUS } from './idleGlobe.ts';
+import { ROLL } from './sphere3d.ts';
 import type { CanvasBridge } from '../../../shared/bridge.ts';
 
 async function withDock(check: (page: Page) => Promise<void>) {
@@ -112,6 +114,20 @@ it.skipIf(!testBrowserReady())('slides the dock, reverses from its current posit
       await page.locator('.chat-screen').waitFor({ state: 'detached' });
       await expect.poll(() => orb.locator('.agent-idle-globe').evaluate(el => getComputedStyle(el).opacity)).toBe('1');
     }
+    // Finish a burst on close while both the panel and the face are still entering.
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await orb.evaluate(async button => {
+      const face = button.querySelector('.agent-idle-globe')!;
+      for (let i = 0; i < 4; i++) {
+        (button as HTMLButtonElement).click();
+        await new Promise(requestAnimationFrame);
+        for (const animation of face.getAnimations()) animation.currentTime = Number(animation.effect!.getTiming().duration) * .35;
+      }
+    });
+    await page.locator('.chat-screen').waitFor({ state: 'detached' });
+    expect(await orb.getAttribute('aria-expanded')).toBe('false');
+    await expect.poll(() => orb.locator('.agent-idle-globe').evaluate(el => getComputedStyle(el).opacity)).toBe('1');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     const moon = page.getByRole('button', { name: 'First request, Needs you' });
     await moon.focus();
     await page.keyboard.press('Enter');
@@ -151,6 +167,20 @@ it.skipIf(!testBrowserReady())('orbits across the ring plane, parks with Reduce 
     expect(depth.some(d => !d.near)).toBe(true);
     expect(depth.every(d => d.near ? d.z > planetZ : d.z < planetZ)).toBe(true);
 
+    // Ask the browser for the actual paint order. Temporarily include the artwork
+    // in hit-testing so a new stacking context on a parent is caught as well.
+    const artwork = await page.addStyleTag({ content: '.agent-btn canvas { pointer-events:auto !important }' });
+    try {
+      expect(await controls.evaluateAll(els => els.every(el => {
+        const b = el.getBoundingClientRect();
+        const stack = document.elementsFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+        const ring = stack.indexOf(document.querySelector('.agent-btn .agent-rings')!);
+        const moon = stack.indexOf(el);
+        return ring >= 0 && moon >= 0 && (moon < ring) === (el.getAttribute('data-depth') === 'near');
+      }))).toBe(true);
+    } finally {
+      await artwork.evaluate(el => el.parentNode?.removeChild(el));
+    }
     // Approach the outside of the face, inside its larger hit area.
     const box = (await moon.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + 3);
@@ -182,4 +212,49 @@ it.skipIf(!testBrowserReady())('orbits across the ring plane, parks with Reduce 
     await expect.poll(() => returning.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a)).toBeLessThan(.85);
     await page.getByRole('button', { name: 'Request 4, Needs you' }).waitFor();
     expect(await controls.last().getAttribute('aria-label')).toBe('5 more active requests');
+  }), 20_000);
+
+it.skipIf(!testBrowserReady())('paints an opaque shaded corner face with only the near ring crossing it at every board zoom', () =>
+  withDock(async page => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const orb = page.getByTestId('agent-orb');
+    await orb.waitFor();
+    expect(await orb.getAttribute('aria-expanded')).toBe('false');
+    const face = orb.locator('canvas.agent-idle-globe');
+    const pixels = await face.evaluate((element, { radius, roll }) => {
+      const face = element as HTMLCanvasElement;
+      const rings = face.parentElement!.querySelector<HTMLCanvasElement>('.agent-rings')!;
+      const data = (c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+      const body = data(face), ring = data(rings);
+      // Exclude only the antialiased limb. Test gaps between the LEDs too.
+      const rim = face.parentElement!.clientWidth * face.width / face.clientWidth * radius / 2 - 1;
+      let translucent = 0, near = 0, far = 0, upperLeft = 0, lowerRight = 0;
+      for (let y = 0; y < face.height; y++) for (let x = 0; x < face.width; x++) {
+        const dx = x + .5 - face.width / 2, dy = y + .5 - face.height / 2;
+        if (Math.hypot(dx, dy) > rim) continue;
+        const i = 4 * (y * face.width + x);
+        if (body[i + 3] !== 255) translucent++;
+        if (dx < 0 && dy < 0) upperLeft += body[i]!;
+        if (dx > 0 && dy > 0) lowerRight += body[i]!;
+        if (ring[i + 3]) {
+          if (dx * Math.sin(roll) + dy * Math.cos(roll) > 0) near++;
+          else far++;
+        }
+      }
+      return { translucent, upperLeft, lowerRight, near, far, opacity: getComputedStyle(face).opacity };
+    }, { radius: RADIUS, roll: ROLL });
+    expect(pixels.opacity).toBe('1');
+    expect(pixels.translucent).toBe(0);
+    expect(pixels.upperLeft).toBeGreaterThan(pixels.lowerRight);
+    expect(pixels.near).toBeGreaterThan(0);
+    expect(pixels.far).toBe(0);
+    const raster = () => face.evaluate(el => (el as HTMLCanvasElement).toDataURL());
+    const start = await raster();
+    const zoom = page.getByRole('button', { name: /Zoom .*reset to 100%/ });
+    for (let i = 0; i < 8; i++) await page.locator('.board').dispatchEvent('wheel', { ctrlKey: true, deltaY: 100, bubbles: true });
+    await expect.poll(() => zoom.textContent()).toBe('30%');
+    expect(await raster()).toBe(start);
+    await zoom.click();
+    await expect.poll(() => zoom.textContent()).toBe('100%');
+    expect(await raster()).toBe(start);
   }), 20_000);
