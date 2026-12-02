@@ -45,7 +45,8 @@ const LOOPBACK = new Set(['localhost', '127.0.0.1']);
 type Listener = (...args: never[]) => void;
 /** The part of Electron's WebContentsView the controller uses (a fake stands in for it in tests). */
 export interface PreviewView {
-  setBounds(bounds: Rect, clip: Rect, zoom: number): void;
+  setBounds(bounds: Rect, clip: Rect, zoom: number, viewport?: Pick<Rect, 'width' | 'height'>): void;
+  detectDevice?(): Promise<'phone' | 'desktop'>;
   setVisible(visible: boolean): void;
   webContents: {
     loadURL(url: string): Promise<void>;
@@ -112,6 +113,8 @@ export class PreviewController {
   private bounds: Rect | null = null;
   private clip: Rect | null = null;
   private zoom = 1;
+  private viewport?: Pick<Rect, 'width' | 'height'>;
+  private device?: 'phone' | 'desktop';
   /** The view has a page of the current session (loaded, or failed with its error). */
   private opened = false;
   /** A new view's first load, not yet committed (or stopped): the view stays hidden meanwhile. */
@@ -128,14 +131,15 @@ export class PreviewController {
     if (this.pending !== null) return { url: this.pending, canGoBack: false, loading: true, error: this.error };
     const wc = this.view?.webContents;
     if (!wc || !this.opened) return { url: null, canGoBack: false, loading: false, error: this.error };
-    return { url: this.failedUrl ?? (wc.getURL() || null), canGoBack: wc.navigationHistory.canGoBack(), loading: wc.isLoading(), error: this.error };
+    return { ...(this.device && { device: this.device }), url: this.failedUrl ?? (wc.getURL() || null), canGoBack: wc.navigationHistory.canGoBack(), loading: wc.isLoading(), error: this.error };
   }
 
   /** Places the view over the pane (CSS pixels of the page), or hides it with null. */
-  show(bounds: Rect | null, clip = bounds, zoom = 1): PreviewState {
+  show(bounds: Rect | null, clip = bounds, zoom = 1, viewport?: Pick<Rect, 'width' | 'height'>): PreviewState {
     this.bounds = bounds;
     this.clip = clip;
     this.zoom = zoom;
+    this.viewport = viewport;
     this.place();
     return this.state();
   }
@@ -218,7 +222,7 @@ export class PreviewController {
     if (visible) {
       const k = this.host.scale();
       const scaled = (b: Rect) => ({ x: Math.round(b.x * k), y: Math.round(b.y * k), width: Math.round(b.width * k), height: Math.round(b.height * k) });
-      view.setBounds(scaled(this.bounds!), scaled(this.clip!), this.zoom * k);
+      view.setBounds(scaled(this.bounds!), scaled(this.clip!), this.zoom * k, this.viewport);
     }
     view.setVisible(visible);
   }
@@ -250,6 +254,7 @@ export class PreviewController {
     this.creating?.abort();
     this.creating = null;
     this.view = null;
+    this.device = undefined;
     this.opened = false;
     this.failedUrl = null;
     this.pending = null;
@@ -296,6 +301,12 @@ export class PreviewController {
       this.place();
       this.changed();
     }) as Listener);
+    if (view.detectDevice) wc.on('did-finish-load', () => {
+      const page = wc.getURL();
+      void view.detectDevice!().then(device => {
+        if (live() && wc.getURL() === page && device !== this.device) { this.device = device; this.changed(); }
+      }).catch(() => {});
+    });
     wc.on('did-stop-loading', (() => {
       if (!live()) return;
       if (this.pending !== null) { this.settle(null); return; }

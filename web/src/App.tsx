@@ -28,6 +28,7 @@ import { isDone, titleOf } from './briefing.ts';
 import { layoutWithPending, reconcilePending, type PendingOp } from './canvas/drag.ts';
 import { GRID } from './canvas/snap.ts';
 import { undoOps, type ZoneMove } from './canvas/tidyZones.ts';
+import { RunBoard, useRunBoard } from './projectRun/runBoard.tsx';
 import { usePanZoom } from './canvas/usePanZoom.ts';
 import { usePreviewZoom } from './canvas/previewZoom.ts';
 import { Canvas, zonesWithCards, type ViewRequest } from './components/Canvas.tsx';
@@ -188,6 +189,7 @@ export function App() {
   }), []);
   const [previewSelection, setPreviewSelection] = useState<ToolSelection>(null);
   const view = usePanZoom(workspace);
+  const runBoard = useRunBoard(view);
   usePreviewZoom(workspace, view);
   useLayoutEffect(() => {
     const el = grid.current;
@@ -534,12 +536,12 @@ export function App() {
     return (zone: ZoneLayout) => {
       let items = merged.get(zone.id);
       if (!items) {
-        items = [...board.zoneItems(zone.id), ...notes.zoneItems(zone.id), ...openThreads.zoneItems(zone.id)];
+        items = [...board.zoneItems(zone.id), ...notes.zoneItems(zone.id), ...openThreads.zoneItems(zone.id), ...(runBoard.zoneItems.get(zone.id) ?? [])];
         merged.set(zone.id, items);
       }
       return items;
     };
-  }, [board.zoneItems, notes.zoneItems, openThreads.zoneItems]);
+  }, [board.zoneItems, notes.zoneItems, openThreads.zoneItems, runBoard.zoneItems]);
   const openRequest = (task: AgentRequest, trigger?: HTMLButtonElement) => {
     if (trigger && activeRequest === task.id) { closeChat(); return; }
     if (trigger) setOpener({ id: AGENT_ID, trigger, keyboard: trigger.matches(':focus-visible'), requestHistory: true });
@@ -877,7 +879,7 @@ export function App() {
         >
             <div ref={grid} className="workspace-grid" aria-hidden="true" />
             {snapshot && sessions && layout && (
-              <Canvas
+              <RunBoard.Provider value={runBoard.context}><Canvas
                 conversations={conversations}
                 groups={groups}
                 sessions={boardSessions ?? sessions}
@@ -928,7 +930,7 @@ export function App() {
                 zoneItems={zoneItems}
                 freeItems={board.freeItems || notes.freeItems || openThreads.freeItems ? <>{board.freeItems}{notes.freeItems}{openThreads.freeItems}</> : null}
                 dropZone={board.dropZone}
-              />
+              /></RunBoard.Provider>
             )}
             <div className="agent-travel">
               <CallAgentButton backend={globeChats ? backend : undefined} orb={orbState(agent ?? (canonical?.state ? { state: canonical.state, need: canonical.need ?? null } : null), connected)} open={cornerOpen} onToggle={toggleAgent} />

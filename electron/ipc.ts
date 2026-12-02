@@ -269,7 +269,13 @@ export const validate = {
           return { x: b.x, y: b.y, width: b.width, height: b.height };
         };
         if (v.zoom !== undefined && (!isNumber(v.zoom) || v.zoom < 0.25 || v.zoom > 3)) throw new TypeError('invalid preview zoom');
-        return { kind: 'show', bounds: rect(v.bounds), ...(v.clip === undefined ? {} : { clip: rect(v.clip) }),
+        let viewport;
+        if (v.viewport !== undefined) {
+          const size = record(v.viewport, 'viewport');
+          if (![size.width, size.height].every(n => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 8192)) throw new TypeError('invalid device viewport');
+          viewport = { width: size.width as number, height: size.height as number };
+        }
+        return { kind: 'show', ...(viewport && { viewport }), bounds: rect(v.bounds), ...(v.clip === undefined ? {} : { clip: rect(v.clip) }),
           ...(v.zoom === undefined ? {} : { zoom: v.zoom }) };
       }
       case 'navigate':

@@ -8,6 +8,7 @@ import { dropFrom, itemLive } from './itemLive.ts';
 interface MoveOptions {
   id: string;
   home: string | null;
+  screenTranslation?: boolean;
   width: number;
   height: number;
   createGhost(): HTMLElement;
@@ -35,7 +36,7 @@ export function moveBoardItem(down: PointerEvent, capture: Element, el: HTMLElem
     if (itemLive.get()?.id === o.id) itemLive.set(null);
   }
   holdItem(down, capture, el, {
-    board, view,
+    board, view, screenTranslation: o.screenTranslation,
     canPanAt: o.handoffAt && (event => !o.handoffAt!(event.clientX, event.clientY)),
     onLift: () => ws.classList.add('is-item-dragging'),
     onFrame: ({ event, grip, zoom }) => {

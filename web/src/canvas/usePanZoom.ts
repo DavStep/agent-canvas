@@ -293,7 +293,7 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
     // The page never scrolls or browser-zooms under the canvas: every wheel here is ours.
     const onWheel = (e: WheelEvent) => {
       if (e.target instanceof Element && e.target.closest('.linked-view')) return;
-      if (!e.ctrlKey && !e.metaKey && e.target instanceof Element && e.target.closest('.preview-window .pv-panel, .project-run, .run-menu')) return;
+      if (!e.ctrlKey && !e.metaKey && e.target instanceof Element && e.target.closest('.preview-window .pv-panel, .project-run:not(.run-device-panel), .run-viewport, .run-menu')) return;
       if (!e.ctrlKey && !e.metaKey && e.target instanceof Element) {
         const content = e.target.closest<HTMLElement>('.board-note[data-fixed-size] .bn-content, .zone .card[data-fixed-size]');
         if (content && content.scrollHeight > content.clientHeight) return;

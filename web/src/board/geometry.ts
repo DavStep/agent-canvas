@@ -35,7 +35,7 @@ export function itemRect(board: HTMLElement, id: string, k: number): DOMRectLike
 
 /** The rectangles of the images free on the board (those in zones are inside their zone's). */
 export const freeItemRects = (board: HTMLElement, k: number): DOMRectLike[] =>
-  [...board.querySelectorAll<HTMLElement>('.board-item-free > [data-item-id]')].map((el) => rectOf(board, el, k));
+  [...board.querySelectorAll<HTMLElement>('.board-item-free > [data-item-id], :scope > [data-free-run-preview]')].map((el) => rectOf(board, el, k));
 
 /** Layout coordinates ignore any in-flight card glide. Folded cards can have extra ancestors. */
 export function zoneOffset(el: HTMLElement): { x: number; y: number } {

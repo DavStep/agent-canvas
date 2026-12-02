@@ -29,3 +29,11 @@ Discovery reads the project root on initial display and on relevant file changes
 Each inferred target has a stable ID shown in Edit. Define that ID to replace the suggestion, or set its value to `null` to keep it hidden. Removing an override restores discovery for that ID. Discovery never writes the file. The editor checks for intervening hand edits before saving.
 
 Run and Save require a trusted click or keyboard activation on the corresponding control in the owner's canvas. The main process checks the board folder and reads the current target from disk. A changed setup invalidates a pending launch. There is no agent tool for Run or Save. Like a package script, a configured command executes local project code with the owner's process permissions. Use foreground commands that serve their UI or write to stdout.
+
+### Preview devices and placement
+
+Run starts mobile projects at 390 × 844 CSS pixels and desktop pages at 1280 × 800. It reads mobile framework evidence from the project manifest or configuration, then checks the loaded page’s viewport declaration and prominent portrait content. Set `"device": "phone"`, `"tablet"`, `"desktop"` or `"fit"` on a web or URL target to choose its initial shape.
+
+In the toolbar, **Phone**, **Tablet** and **Desktop** lock the logical viewport while the corner grip scales its frame. **Automatic** starts at the detected shape and lets the page reflow on resize. **Fit** uses the available frame as the responsive viewport. Drag the lower corner or focus it and use the arrow keys. Device choice, rotation, zoom and size are remembered per project and target on this Mac. **100%** shows the page at its logical size with scrollbars when needed.
+
+Drag the header or the frame rim to a zone slot, empty board or either window edge. The dock button opens the right side panel and returns it to the project zone. Moving the preview preserves its live page. Scroll and click inside the page normally. Escape returns focus to Canvas. Hidden and distant previews suspend while their project servers continue running.

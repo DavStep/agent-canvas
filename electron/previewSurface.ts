@@ -3,6 +3,8 @@
 import { WebContentsView, type BrowserWindow, type WebContents, type WebPreferences } from 'electron';
 import { once } from 'node:events';
 import path from 'node:path';
+import { runGuestActivity } from './runGuestActivity.ts';
+import { runPageDevice } from './runPageDevice.ts';
 import { clipPage, type PreviewHost, type PreviewView } from './preview.ts';
 import { forwardPreviewZoom, type HostZoom, type Placement } from './previewZoom.ts';
 
@@ -19,7 +21,7 @@ export function restrictPreviewGuests(contents: WebContents) {
   });
 }
 
-export function previewSurfaces(window: BrowserWindow, preloadDir: string, onZoom: (event: HostZoom) => void):
+export function previewSurfaces(window: BrowserWindow, preloadDir: string, onZoom: (event: HostZoom) => void, run = false):
   Pick<PreviewHost, 'createView' | 'removeView'> {
   const surfaces = new WeakMap<PreviewView, () => void>();
   return {
@@ -36,7 +38,8 @@ export function previewSurfaces(window: BrowserWindow, preloadDir: string, onZoo
       };
       wc.setWindowOpenHandler(() => ({ action: 'deny' }));
       wc.on('will-navigate', event => event.preventDefault());
-      allowedGuest.set(wc, { ...prefs, preload: path.join(preloadDir, 'previewPreload.cjs') });
+      // Run pages own all input inside their viewport, including a game's pinch gesture.
+      allowedGuest.set(wc, run ? prefs : { ...prefs, preload: path.join(preloadDir, 'previewPreload.cjs') });
       // The partition is one of the app's two preview partitions. No site or user content
       // goes in this document, and it has no bridge or scripts of its own.
       const html = '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; frame-src about:">' +
@@ -70,18 +73,44 @@ export function previewSurfaces(window: BrowserWindow, preloadDir: string, onZoo
       // The empty document allowed to attach the guest is not a Back destination.
       guest.once('did-navigate', () => guest.navigationHistory.clear());
       let placed: Placement | null = null;
-      forwardPreviewZoom(guest, () => placed, onZoom);
+      if (!run) forwardPreviewZoom(guest, () => placed, onZoom);
       let lastPage: ReturnType<typeof clipPage>['page'] | undefined;
+      let lastScale = 1;
+      const activity = run ? runGuestActivity(guest) : null;
+      if (activity) {
+        guest.on('did-start-loading', activity.resume);
+        guest.on('did-stop-loading', activity.settled);
+        guest.debugger.on('detach', activity.detached);
+        guest.once('destroyed', activity.dispose);
+        guest.on('before-input-event', (event, input) => {
+          if (input.type === 'keyDown' && input.key === 'Escape') {
+            event.preventDefault();
+            window.webContents.focus();
+            // The canvas retains the last focused toolbar or result panel.
+          }
+        });
+      }
+      let visible: boolean | undefined;
       const surface: PreviewView = {
+        ...(run && { detectDevice: () => guest.executeJavaScriptInIsolatedWorld(1001, [{ code: '(' + runPageDevice.toString() + ')()' }]) }),
         webContents: guest,
-        setVisible(visible) { host.setVisible(visible); },
-        setBounds(bounds, clip, zoom) {
+        setVisible(next) {
+          if (next === visible) return;
+          visible = next;
+          host.setVisible(next);
+          activity?.show(next);
+        },
+        setBounds(bounds, clip, zoom, viewport) {
           const { widget, page } = clipPage(bounds, clip);
-          placed = { ...bounds, zoom, hostZoom: window.webContents.getZoomFactor(), visible: widget };
-          if (guest.getZoomFactor() !== zoom) guest.setZoomFactor(zoom);
+          const scale = viewport ? bounds.width / viewport.width : 1;
+          const guestZoom = viewport ? 1 : zoom;
+          placed = { ...bounds, zoom: viewport ? scale : zoom, hostZoom: window.webContents.getZoomFactor(), visible: widget };
+          if (guest.getZoomFactor() !== guestZoom) guest.setZoomFactor(guestZoom);
           host.setBounds(widget);
-          if (!lastPage || lastPage.x !== page.x || lastPage.y !== page.y || lastPage.width !== page.width || lastPage.height !== page.height) {
-            wc.send('preview:clip', page);
+          if (viewport) { page.width = viewport.width; page.height = viewport.height; }
+          if (scale !== lastScale || !lastPage || lastPage.x !== page.x || lastPage.y !== page.y || lastPage.width !== page.width || lastPage.height !== page.height) {
+            wc.send('preview:clip', { ...page, scale });
+            lastScale = scale;
             lastPage = page;
           }
         },

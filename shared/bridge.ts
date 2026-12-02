@@ -182,14 +182,14 @@ export type BoardImageImport = { kind: 'bytes'; name: string; data: Uint8Array }
 export interface CanvasFiles { pathForFile(file: File): string }
 export interface PreviewRect { x: number; y: number; width: number; height: number }
 export type PreviewCommand =
-  | { kind: 'show'; bounds: PreviewRect | null; clip?: PreviewRect; zoom?: number }
+  | { kind: 'show'; bounds: PreviewRect | null; clip?: PreviewRect; zoom?: number; viewport?: { width: number; height: number } }
   // `typed`: the owner typed the address. Otherwise only http://localhost:<port> and
   // http://127.0.0.1:<port> open (the main process decides).
   // `fresh`: a switch to another session's page; it opens in a new view (no history), hidden until its first load stops.
   | { kind: 'navigate'; url: string; typed: boolean; fresh?: boolean } | { kind: 'back' } | { kind: 'reload' }
   // Empties the pane (the view is closed; the next page gets a new one) when the chat moves to a session with no page.
   | { kind: 'clear' };
-export interface PreviewState { url: string | null; canGoBack: boolean; loading: boolean; error: string | null }
+export interface PreviewState { device?: 'phone' | 'desktop'; url: string | null; canGoBack: boolean; loading: boolean; error: string | null }
 /** Zoom over the preview's page, in the canvas page's CSS pixels (client coordinates): a ⌘/Ctrl
     wheel or a pinch at a point, or ⌘= / ⌘- / ⌘0 with the page focused (at the page's middle). */
 export type PreviewZoom =

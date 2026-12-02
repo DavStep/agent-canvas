@@ -3,7 +3,7 @@ import { constants } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { RUN_FILE, type RunSetup, type RunTarget } from '../shared/projectRun.ts';
+import { RUN_FILE, runDevices, type RunSetup, type RunTarget } from '../shared/projectRun.ts';
 import { packageRun, portPlan, type CommandTarget } from './projectRunPorts.ts';
 import { checkPreviewUrl } from './preview.ts';
 
@@ -15,15 +15,17 @@ const cwd = z.string().max(1024).refine(s => !path.isAbsolute(s) && !s.split('/'
 const address = (local: boolean) => z.string().max(4096).refine(s => {
   try { checkPreviewUrl(s, !local); return true; } catch { return false; }
 }, local ? 'Use http://localhost:<port> or http://127.0.0.1:<port>.' : 'Use an HTTP(S) address without credentials.');
+const device = z.enum(runDevices).optional();
 const entry = z.discriminatedUnion('type', [
-  z.strictObject({ name, type: z.literal('url'), url: address(false) }),
-  z.strictObject({ name, type: z.literal('web'), command, cwd: cwd.optional(), url: address(true).optional() }),
-  z.strictObject({ name, type: z.literal('terminal'), command, cwd: cwd.optional() }),
+  z.strictObject({ name, device, type: z.literal('url'), url: address(false) }),
+  z.strictObject({ name, device, type: z.literal('web'), command, cwd: cwd.optional(), url: address(true).optional() }),
+  z.strictObject({ name, device, type: z.literal('terminal'), command, cwd: cwd.optional() }),
 ]);
 const schema = z.strictObject({ targets: z.record(id, entry.nullable()), default: id.optional() });
 const locks: Record<string, string> = { 'pnpm-lock.yaml': 'pnpm', 'yarn.lock': 'yarn', 'bun.lock': 'bun', 'bun.lockb': 'bun', 'package-lock.json': 'npm', 'npm-shrinkwrap.json': 'npm' };
 const entryPoints = ['dev.sh', 'server.js', 'server.mjs'] as const;
-export const evidenceNames = new Set(['.agent-canvas', 'package.json', '.env.example', ...Object.keys(locks), ...entryPoints]);
+const mobileConfigs = ['capacitor.config.ts', 'capacitor.config.js', 'capacitor.config.json', 'react-native.config.js', 'react-native.config.cjs', 'app.json', 'app.config.ts', 'app.config.js'];
+export const evidenceNames = new Set(['.agent-canvas', 'package.json', '.env.example', ...mobileConfigs, ...Object.keys(locks), ...entryPoints]);
 const missing = (e: unknown) => (e as NodeJS.ErrnoException).code === 'ENOENT';
 
 async function regularText(file: string, limit: number): Promise<string | null> {
@@ -67,6 +69,19 @@ export async function configDirectory(root: string) {
   return dir;
 }
 
+async function hasMobileConfig(root: string, names: Set<string>) {
+  if ([...names].some(n => n.startsWith('capacitor.config.') || n.startsWith('react-native.config.'))) return true;
+  try {
+    if (names.has('app.json') && JSON.parse(await regularText(path.join(root, 'app.json'), MAX_BYTES) ?? '{}')?.expo) return true;
+    for (const file of ['app.config.ts', 'app.config.js']) {
+      if (!names.has(file)) continue;
+      const source = await regularText(path.join(root, file), MAX_BYTES);
+      if (source && /['"](?:expo|@expo)\/config['"]|\bexpo\s*:/.test(source)) return true;
+    }
+  } catch { /* Ambiguous or unreadable config leaves shape detection to the guest. */ }
+  return false;
+}
+
 async function discover(root: string) {
   const files = await Promise.all([...evidenceNames].filter(n => n !== '.agent-canvas').map(async n => {
     try { return (await fs.lstat(path.join(root, n))).isFile() ? n : null; }
@@ -75,6 +90,9 @@ async function discover(root: string) {
   const names = new Set(files.filter(n => n !== null));
   const raw = names.has('package.json') ? await regularText(path.join(root, 'package.json'), 1024 * 1024) : null;
   const pkg = raw ? JSON.parse(raw) : {};
+  const deps = { ...pkg?.dependencies, ...pkg?.devDependencies };
+  const mobile = ['expo', 'react-native', 'react-native-web', '@capacitor/core'].some(key => key in deps)
+    || await hasMobileConfig(root, names);
   const managers = new Set([...names].map(n => locks[n]).filter(Boolean));
   const declared = typeof pkg?.packageManager === 'string' && /^(npm|yarn|pnpm|bun)@/.exec(pkg.packageManager)?.[1];
   const pm = declared || (managers.size <= 1 ? [...managers][0] ?? 'npm' : null);
@@ -85,7 +103,8 @@ async function discover(root: string) {
     if (typeof line !== 'string' || !line.trim()) continue;
     // Desktop launchers and unknown commands still have useful terminal output. Only web
     // entry points opt into automatic loopback preview discovery.
-    const web = /\b(vite|next|nuxt|astro|webpack-dev-server|react-scripts|http-server|serve|ng serve)\b/.test(line);
+    const web = /\b(vite|next|nuxt|astro|webpack-dev-server|react-scripts|http-server|serve|ng serve)\b/.test(line)
+      || /\bexpo\b[^;&|]*\s--web\b|\breact-native(?:-web|\s+web)\b/.test(line);
     add({ id: script, name: script === 'dev' ? 'Local' : script[0]!.toUpperCase() + script.slice(1), type: web ? 'web' : 'terminal', command: `${pm} run ${script}` });
   }
   if (![...targets.keys()].some(k => k !== 'test')) {
@@ -103,7 +122,7 @@ async function discover(root: string) {
       add({ id: label + '-url', name: label[0]!.toUpperCase() + label.slice(1), type: 'url', url: checkPreviewUrl(match[2]!, true) });
     } catch { /* Templates can contain placeholders. */ }
   }
-  return { targets, evidence: [raw, [...targets.values()], ...[...names].sort()], hint: pm ? undefined : 'Several package managers have lockfiles. Set packageManager in package.json or add an explicit target.' };
+  return { targets, mobile, evidence: [raw, mobile, [...targets.values()], ...[...names].sort()], hint: pm ? undefined : 'Several package managers have lockfiles. Set packageManager in package.json or add an explicit target.' };
 }
 
 export async function readSetup(root: string, draft?: string): Promise<RunSetup> {
@@ -118,11 +137,14 @@ export async function readSetup(root: string, draft?: string): Promise<RunSetup>
       throw new Error(`${issue.path.join('.') || 'run.json'}: ${issue.message}`);
     }
     // A broken manifest must not prevent the owner defining independent, explicit targets.
-    const discovered = await discover(root).catch((e: Error) => ({ targets: new Map<string, RunTarget>(), evidence: [], hint: e.message }));
-    const { targets, evidence, hint } = discovered;
+    const discovered = await discover(root).catch((e: Error) => ({ targets: new Map<string, RunTarget>(), mobile: false, evidence: [], hint: e.message }));
+    const { targets, mobile, evidence, hint } = discovered;
     for (const [id, value] of Object.entries(parsed.data.targets)) {
       if (value === null) targets.delete(id);
       else targets.set(id, { ...value, id });
+    }
+    if (mobile) for (const [id, target] of targets) {
+      if (target.type === 'web' && !target.device) targets.set(id, { ...target, device: 'phone' });
     }
     const defaultId = parsed.data.default;
     if (defaultId && !targets.has(defaultId)) throw new Error(`Default target "${defaultId}" is missing.`);

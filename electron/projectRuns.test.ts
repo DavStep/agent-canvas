@@ -253,3 +253,15 @@ it('forwards the alternate port through npm to a real Vite preview without editi
     expect(await (await fetch(`http://127.0.0.1:${server.port}`)).text()).toBe('existing fixture');
   } finally { await server.close(); }
 }, 12000);
+
+it('infers a mobile framework and gives an explicit Run device precedence', async () => {
+  await write('package.json', JSON.stringify({ scripts: { dev: 'expo start --web' } }));
+  await write('app.json', JSON.stringify({expo:{name:'Fixture'}}));
+  expect((await readSetup(root)).targets[0]).toMatchObject({type:'web', device:'phone'});
+  await fs.unlink(path.join(root,'app.json'));
+  await write('capacitor.config.ts','throw Error("configuration must never execute during inference")');
+  expect((await readSetup(root)).targets[0]?.device).toBe('phone');
+  await setTargets({ dev: {type:'web',name:'Website',command:'npm run dev',device:'desktop'} });
+  expect(state.setup.targets[0]?.device).toBe('desktop');
+  expect((await readSetup(root, config({ web:{...open,device:'bad'} }))).error).toBeTruthy();
+});

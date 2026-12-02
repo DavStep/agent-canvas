@@ -1,6 +1,8 @@
 export const RUN_FILE = '.agent-canvas/run.json';
 
-interface Named { id: string; name: string }
+export const runDevices = ['phone', 'tablet', 'desktop', 'fit'] as const;
+export type RunDevice = typeof runDevices[number];
+interface Named { id: string; name: string; device?: RunDevice }
 export type RunTarget = Named & (
   | { type: 'url'; url: string }
   | { type: 'web'; command: string; cwd?: string; url?: string }

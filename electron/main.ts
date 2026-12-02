@@ -260,7 +260,7 @@ function openOutside(url: string): void {
 /** The Browser tab's view, added over the window's page and placed by the page. */
 function createPreview(w: BrowserWindow, instance?: string): PreviewController {
   return new PreviewController({
-    ...previewSurfaces(w, here, event => { if (!w.isDestroyed()) w.webContents.send(CHANNELS.onPreviewZoom, event); }),
+    ...previewSurfaces(w, here, event => { if (!w.isDestroyed()) w.webContents.send(CHANNELS.onPreviewZoom, event); }, !!instance),
     openExternal: instance ? () => {} : openOutside,
     scale: () => w.webContents.getZoomFactor(),
     changed: (state) => { if (!w.isDestroyed()) w.webContents.send(instance ? CHANNELS.onRunPreview + ':' + instance : CHANNELS.onPreview, state); },
@@ -1298,7 +1298,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       if (value.kind === 'reload') return view.reload();
       const cmd = validate.preview(value);
       if (cmd.kind !== 'show') throw new Error('Invalid Run preview action.');
-      return view.show(cmd.bounds, cmd.clip, cmd.zoom);
+      return view.show(cmd.bounds, cmd.clip, cmd.zoom, cmd.viewport);
     },
     listFiles: (root, dir) => projectFiles.list(root, dir),
     previewFile: (root, file) => projectFiles.preview(root, file),
