@@ -321,6 +321,27 @@ export interface ThreadProps {
   cleanAnswers?: boolean;
 }
 
+type ApprovalBlock = Extract<ThreadBlock, { type: 'approval' }>;
+
+/** Mounted only while requests wait. Keep the position through provider updates, including
+    requests that arrive or expire while the owner is reading the first one. */
+function PendingApprovals({ requests, onAnswer }: {
+  requests: ApprovalBlock[];
+  onAnswer: (answer: ApprovalAnswer) => Promise<void>;
+}) {
+  const ids = requests.map(({ item }) => item.id);
+  const head = requests[0]!;
+  const [queue, setQueue] = useState(() => ({ ids, position: 1 }));
+  if (ids.length !== queue.ids.length || ids.some((id, index) => queue.ids[index] !== id)) {
+    const index = queue.ids.indexOf(head.item.id);
+    setQueue({ ids, position: index < 0 ? 1 : queue.position + index });
+  }
+  const total = queue.position + requests.length - 1;
+  return <ApprovalCard key={head.item.id} item={head.item} tool={head.tool}
+    progress={total > 1 ? `${queue.position} of ${total}` : undefined}
+    onAnswer={onAnswer} />;
+}
+
 export function Thread(p: ThreadProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
@@ -451,6 +472,14 @@ export function Thread(p: ThreadProps) {
     if (!isOpen(turn.key)) continue;
     for (const b of blocks) if (blockIds(b).some((id) => turn.hidden.has(id))) inProcess.set(b.key, turn.key);
   }
+  // Keep the actionable card at the foot of the conversation. Settled requests keep their
+  // original places in history, with their decisions and tool rows.
+  const pending: ApprovalBlock[] = [];
+  const history = blocks.filter((block) => {
+    if (block.type !== 'approval' || block.item.status !== 'pending') return true;
+    pending.push(block);
+    return false;
+  });
   const settled = p.resting ? turnEnding(p.items, p.interruption ?? null, p.now) : null;
   // A pending limit counts down by the second, and the divider turns to "Limit reset" on time.
   const liveNow = useLiveNow(p.now, settled?.resetsAt ?? null);
@@ -531,11 +560,12 @@ export function Thread(p: ThreadProps) {
     <div ref={scroller} className="thread" onScroll={onScroll} aria-label="Conversation" role="log">
       <div ref={column} className="thread-col">
         {p.hasOlder && <button type="button" className="t-older" onClick={loadOlder}>Earlier messages</button>}
-        {blocks.length === 0 ? <div className="t-empty">{p.emptyNote ?? 'No messages yet.'}</div> : groupProcess(blocks, inProcess).map((g) => g.turn === null ? [draw(g.blocks[0]!), aside(g.blocks[0]!)] : (
+        {blocks.length === 0 ? <div className="t-empty">{p.emptyNote ?? 'No messages yet.'}</div> : groupProcess(history, inProcess).map((g) => g.turn === null ? [draw(g.blocks[0]!), aside(g.blocks[0]!)] : (
           <div key={`body-${g.blocks[0]!.key}`} className={`t-process-body${moving?.key === g.turn ? (moving.closing ? ' is-closing' : ' is-opening') : ''}`}>
             {g.blocks.map(block => draw(block))}
           </div>
         ))}
+        {pending.length > 0 && <PendingApprovals requests={pending} onAnswer={answersFor(pending[0]!.item.id).approval} />}
         {ending && (ending.kind === 'done' ? <>
           {/* The same state as the card: "To look at" (purple) while what the turn made waits to
               be seen, with exactly what that is under it; else Done. */}
