@@ -79,7 +79,8 @@
 .navrail .jump { gap: 0; }
 .navrail .board-more circle { fill: currentColor; stroke: none; }
 .navrail .jump :is(span,kbd), .navrail .avatar > svg { display: none; }
-.navrail .zones-menu { inset: 0 auto auto calc(100% + 5px); }
+.navrail .dropdown-menu.zones-menu { --menu-width: 264px; top: clamp(8px, anchor(top), 50dvh);
+  right: auto; left: min(calc(anchor(right) + 6px), calc(100vw - var(--menu-width) - 8px)); }
 .navrail hr { width: 22px; height: 1px; margin: 4px; border: 0; background: var(--shell-edge); }
 .nav-accounts { margin-top: auto; display: grid; justify-items: center; gap: 9px; }
 .nav-accounts .avatar > span { width: 30px; height: 30px; background: #798787; color: white; }
@@ -150,10 +151,8 @@
 .panel-location::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-inline-end: 7px;
   border-radius: 2px; background: var(--chart-quiet); }
 .navrail .board-more { anchor-name: --board-more; }
-.board-more-menu { position: fixed; position-anchor: --board-more; inset: anchor(top) auto auto calc(anchor(right) + 6px);
-  margin: 0; padding: 4px; width: 165px; border: 1px solid var(--overlay-edge); border-radius: var(--radius-control);
-  background: var(--panel); color: var(--foreground); box-shadow: var(--lift-shadow-outer); }
-.board-more-menu:has(.board-archive[open]) { width: min(320px, 70vw); }
+.board-more-menu { position-anchor: --board-more; }
+.dropdown-menu.board-more-menu:has(.board-archive[open]) { --menu-width: 320px; }
 .app > .is-panel .thread-col { margin: 0 auto auto; }
 .app > .is-panel .t-day { justify-content: center; margin: 3px 0 18px; font-family: var(--font-sans); }
 .app > .is-panel :is(.t-day, .t-done)::before, .app > .is-panel :is(.t-day, .t-done)::after { display: none; }

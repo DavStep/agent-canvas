@@ -182,8 +182,8 @@ test('notes: written in place, kept on reload, ticked, found by search, deleted 
     const plain = await paperColor();
     // Focus reveals the note toolbar even when the hidden window has no native hover.
     await note.focus();
-    await note.getByRole('button', { name: 'Note colour' }).click();
-    await note.getByRole('radio', { name: 'Teal' }).click();
+    await note.getByRole('combobox', { name: 'Note colour' }).click();
+    await note.getByRole('option', { name: 'Teal' }).click();
     await expect.poll(paperColor).not.toBe(plain);
     await note.screenshot({ path: 'e2e/shots/board-note-paper.png' });
     await page.screenshot({ path: 'e2e/shots/note.png' });

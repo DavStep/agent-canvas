@@ -8,13 +8,8 @@ import type { ZoneLayout } from '../../../shared/types.ts';
 import { focusLeaves } from './BoardShell.tsx';
 import { removeNote } from './Zone.tsx';
 
-/** Keeps a menu of size w×h opened at (x, y) inside a window of vw×vh, with a margin. */
-export function clampMenu(x: number, y: number, w: number, h: number, vw: number, vh: number, margin = 8): { x: number; y: number } {
-  return {
-    x: Math.max(margin, Math.min(x, vw - w - margin)),
-    y: Math.max(margin, Math.min(y, vh - h - margin)),
-  };
-}
+import { clampMenu } from './Dropdown.tsx';
+export { clampMenu } from './Dropdown.tsx';
 
 export interface ZoneMenuProps {
   zone: ZoneLayout;

@@ -1,3 +1,4 @@
+import { Dropdown } from '../components/Dropdown.tsx';
 // One preview follows the open chat until the user places it. A placed preview keeps its
 // session subscription and live browser while the conversation is closed or another opens.
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
@@ -319,13 +320,9 @@ export function PreviewWorkspace({ session, title, workspace, area, fullSlot, bo
             <path d={wide ? 'M2 6h4V2m8 8h-4v4' : 'M2 6V2h4m8 8v4h-4M3 3l3.5 3.5M13 13l-3.5-3.5'} />
           </svg>
         </button>}
-        {expanded && !wide && <label className="pv-placement" title="Move preview">
-          <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M9.5 3v10"/></svg>
-          <select aria-label="Move preview" value="" onChange={e => moveTo(e.target.value as Place)}>
-            <option value="" disabled>Move preview</option>
-            {(['left', 'canvas', 'right'] as const).map(p => <option key={p} value={p}>{placeLabel[p]}</option>)}
-          </select>
-        </label>}
+        {expanded && !wide && <Dropdown className="pv-placement" label="Move preview" value={place}
+          display={<svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M9.5 3v10"/></svg>} onChange={v => moveTo(v as Place)}
+          options={(['left', 'canvas', 'right'] as const).map(p => ({ id: p, label: placeLabel[p] }))} />}
         <button type="button" className="pv-icon" aria-expanded={expanded} aria-controls="pv-views pv-options" aria-label="Preview controls"
           title={expanded ? 'Collapse controls' : 'More controls'} onClick={() => setExpanded(!expanded)}>
           {expanded ? <svg className="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 10 4-4 4 4"/></svg> :
@@ -339,11 +336,9 @@ export function PreviewWorkspace({ session, title, workspace, area, fullSlot, bo
     <MediaSession.Provider value={session}>
         <PreviewPane onTypedAddress={boardPin ? onBoardAddress : undefined} handle={handle} expanded={expanded} onCollapse={() => setExpanded(false)} onExpand={() => setExpanded(true)} sessionId={session} choice={boardPin && choice !== 'agent' ? boardPin.tab : choice} agentName={driverName(state?.provider, state?.acp?.name)}
           onChoose={tab => { setChoice(tab); pageOf(sessionPages, session).tab = tab === 'agent' ? undefined : tab; if (boardPin && tab !== 'agent') onBoardTab(tab); }}
-          boardPicker={!wide && zones.length > 0 && <select className="pv-board-picker" aria-label="Add to board" value=""
-            onChange={e => addToZone(e.target.value)}>
-            <option value="" disabled>{boardPin ? 'Move to board…' : 'Add to board…'}</option>
-            {zones.map(z => <option key={z.id} value={z.id} disabled={z.id === boardPin?.zone}>{z.name}</option>)}
-          </select>} localUrl={localUrl} preferBrowser={!fullSlot}
+          boardPicker={!wide && zones.length > 0 && <Dropdown className="pv-board-picker" label="Add to board" value={boardPin?.zone ?? ''}
+            display={boardPin ? 'Move to board…' : 'Add to board…'} onChange={addToZone}
+            options={zones.map(z => ({ id: z.id, label: z.name, disabled: z.id === boardPin?.zone }))} />} localUrl={localUrl} preferBrowser={!fullSlot}
           capture={state?.browserCapture ?? null} plan={state?.plan} items={items} cwd={state?.cwd ?? ''} shown={shown}
           follow={follow} onFollow={on => onSelect(on ? null : { session, id: shown?.id ?? null })} onPick={id => onSelect({ session, id })}
           moving={!sliding && (arriving || closing)}/>

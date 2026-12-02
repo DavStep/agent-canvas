@@ -144,7 +144,7 @@ describe('other read-only and empty chats', () => {
     expect(field.disabled).toBe(false);
     expect(field.placeholder).toBe('Queue a message in Codex…');
     expect(text(screen.querySelector('.cs-banner'))).toContain('queue a message');
-    expect(screen.querySelector<HTMLSelectElement>('select[aria-label="Model"]')!.disabled).toBe(true);
+    expect(screen.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Model"]')!.disabled).toBe(true);
   });
 
   it('any other empty chat says "No messages yet."', async () => {

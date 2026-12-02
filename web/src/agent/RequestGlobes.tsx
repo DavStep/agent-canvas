@@ -1,3 +1,4 @@
+import { MenuSurface, openMenuOnArrow } from '../components/Dropdown.tsx';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import type { AgentRequest } from '../../../shared/agentRequests.ts';
 import { closeMenu } from '../chat/PanelHeader.tsx';
@@ -14,7 +15,7 @@ const live = (task: AgentRequest) => task.status !== 'done' && task.status !== '
 export function RequestList({ requests, onPick }: { requests: readonly AgentRequest[]; onPick(request: AgentRequest): void }) {
   return <ul className="cs-menu-list" aria-label="Requests">
     {requests.toReversed().map(task => <li key={task.id}>
-      <button className="cs-menu-item" type="button" title={task.label} onClick={e => {
+      <button role="menuitem" className="cs-menu-item" type="button" title={task.label} onClick={e => {
         closeMenu(e.currentTarget);
         onPick(task);
       }}>
@@ -86,13 +87,13 @@ export function RequestGlobes({ requests = empty, activeId, onPick }: { requests
         onLand={() => setSlots(old => fillSlots(old.map(key => key === id ? null : key), requests))} />;
     })}
     {grouped.length > 0 && <>
-      <button ref={overflow} data-slot={REQUEST_BERTHS} className="request-more" type="button" popoverTarget="request-overflow"
+      <button ref={overflow} data-slot={REQUEST_BERTHS} className="request-more" type="button" popoverTarget="request-overflow" aria-haspopup="menu" onKeyDown={openMenuOnArrow}
         data-request-open={grouped.some(r => r.id === activeId) || undefined} aria-label={grouped.length + ' more active requests'}>
         <span className="request-planet"><BoardGlobe fixedDetail /></span><span className="request-count">+{grouped.length}</span>
       </button>
-      <div className="cs-menu request-menu" id="request-overflow" popover="auto">
+      <MenuSurface className="cs-menu request-menu" id="request-overflow" label="Active requests">
         <p className="cs-menu-label">Active requests</p><RequestList requests={active} onPick={task => { if (overflow.current) onPick(task, overflow.current); }} />
-      </div>
+      </MenuSurface>
     </>}
   </div>;
 }

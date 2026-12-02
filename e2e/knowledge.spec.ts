@@ -50,7 +50,7 @@ test('knowledge: seeds and a write-back, edit, pin, delete, a refused secret, an
     const settings = page.getByRole('dialog', { name: 'Settings' });
     await settings.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Knowledge', exact: true }).click();
     const kb = settings.getByRole('region', { name: 'Knowledge' });
-    await expect(kb.getByRole('combobox', { name: 'Project' })).toHaveValue(FOLDER);
+    await expect(kb.getByRole('combobox', { name: 'Project' })).toHaveAttribute('value', FOLDER);
     const entries = kb.getByRole('region', { name: 'Entries' });
     const rows = entries.locator('.kb-row');
     await expect(rows).toHaveCount(8);
@@ -72,7 +72,7 @@ test('knowledge: seeds and a write-back, edit, pin, delete, a refused secret, an
     await expect(written.getByRole('button', { name: 'from “Reconnection dialog and animation issues”' })).toBeVisible();
     await expect(written.locator('.kb-new-word')).toHaveCount(0);
     await expect(kb.getByText('New 0')).toBeVisible();
-    await expect(kb.getByRole('combobox', { name: 'Project' }).locator('option:checked')).toHaveText('garden-sim');
+    await expect(kb.getByRole('combobox', { name: 'Project' })).toHaveText('garden-sim');
     await page.screenshot({ path: 'e2e/shots/knowledge-write-back.png' });
     await kb.getByText('All 8').click();
 

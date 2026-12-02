@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { chooseOption, dropdownOptions } from '../components/dropdownTestUtils.ts';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -34,12 +35,12 @@ afterEach(async () => {
 
 const rows = (panel: HTMLElement) => [...panel.querySelectorAll('.ms-pair span')].map(s => s.textContent);
 const defaultOptions = (panel: HTMLElement) =>
-  [...panel.querySelector<HTMLSelectElement>('select[aria-label$="default model and thinking"]')!.options].map(o => o.textContent);
+  dropdownOptions(panel.querySelector<HTMLButtonElement>('[role="combobox"][aria-label$="default model and thinking"]')!).map(o => o.textContent);
 const button = (panel: HTMLElement, name: string) =>
   [...panel.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === name || b.textContent === name)!;
 const choose = async (panel: HTMLElement, label: string, value: string) => {
-  const select = panel.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
-  await act(async () => { select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); });
+  const select = panel.querySelector<HTMLButtonElement>(`[role="combobox"][aria-label="${label}"]`)!;
+  await chooseOption(select, value);
 };
 
 it('lists the allowed pairs as rows (migrated: unticked ones are gone) and the default offers exactly them', async () => {
@@ -49,9 +50,9 @@ it('lists the allowed pairs as rows (migrated: unticked ones are gone) and the d
   });
   expect(rows(claude)).toEqual(['Opus 5.5 High', 'Fable 5.2 Medium']);
   expect(defaultOptions(claude)).toEqual(rows(claude));
-  expect(claude.querySelector('select')!.value).toBe('claude-opus-5-5|high');
+  expect(claude.querySelector<HTMLButtonElement>('[role="combobox"]')!.value).toBe('claude-opus-5-5|high');
   expect(rows(codex)).toEqual(['Astra 6.2 High', 'Sol 6.2 High']);
-  expect(codex.querySelector('select')!.value).toBe('gpt-6.2-astra|high');
+  expect(codex.querySelector<HTMLButtonElement>('[role="combobox"]')!.value).toBe('gpt-6.2-astra|high');
   expect(claude.querySelector('input[type="checkbox"]')).toBeNull();
 });
 
@@ -70,7 +71,7 @@ it('removes a pair; removing the default moves it to the next pair; the last one
     modelPermissions: { claude: ['claude-fable-5-2|high'] },
     defaults: { claude: { model: 'claude-fable-5-2', effort: 'high' } },
   });
-  expect(claude.querySelector('select')!.value).toBe('claude-fable-5-2|high');
+  expect(claude.querySelector<HTMLButtonElement>('[role="combobox"]')!.value).toBe('claude-fable-5-2|high');
   const last = button(claude, 'Remove Fable 5.2 High');
   expect(last.disabled).toBe(true);
   expect(last.title).toBe('At least one pair stays');
@@ -82,7 +83,7 @@ it('adds a pair from the inline picker, offering only the model’s levels not i
     modelPermissions: { claude: ['claude-opus-5-5|high'] },
   });
   await act(async () => button(claude, 'Add model').click());
-  const levels = () => [...claude.querySelector<HTMLSelectElement>('select[aria-label="Thinking level to add"]')!.options].map(o => o.value);
+  const levels = () => dropdownOptions(claude.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Thinking level to add"]')!).map(o => o.value);
   expect(levels()).toEqual(['low', 'medium', 'xhigh', 'max']);   // High is in the list already
   await choose(claude, 'Claude model to add', 'claude-haiku-5-5');
   expect(levels()).toEqual(['low', 'medium', 'high']);
@@ -102,5 +103,5 @@ it('adds a pair from the inline picker, offering only the model’s levels not i
   // Sol's High and Medium are in the list: the picker cannot offer them again.
   await act(async () => button(codex, 'Add model').click());
   await choose(codex, 'Codex model to add', 'gpt-6.2-sol');
-  expect([...codex.querySelector<HTMLSelectElement>('select[aria-label="Thinking level to add"]')!.options].map(o => o.value)).toEqual(['low', 'xhigh']);
+  expect(dropdownOptions(codex.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Thinking level to add"]')!).map(o => o.value)).toEqual(['low', 'xhigh']);
 });

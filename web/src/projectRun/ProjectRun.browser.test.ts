@@ -40,7 +40,7 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
     const bundle = await build({ stdin: { contents: fixture, loader: 'tsx', resolveDir: rootDir }, bundle: true, write: false,
       format: 'esm', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' }, loader: { '.css': 'empty', '.svg': 'dataurl', '.png': 'empty' } });
     await page.setContent('<main class="workspace"><div class="board"></div></main>');
-    for (const file of ['theme.css', 'app.css', 'chat/chat.css', 'overlays.css', 'explorer/explorer.css', 'projectRun/projectRun.css']) await page.addStyleTag({ path: path.join(rootDir, 'web/src', file) });
+    for (const file of ['theme.css', 'app.css', 'chat/chat.css', 'overlays.css', 'explorer/explorer.css', 'projectRun/projectRun.css', 'components/dropdown.css']) await page.addStyleTag({ path: path.join(rootDir, 'web/src', file) });
     await page.addStyleTag({ content: '.workspace{width:1040px;height:640px}.board{transform-origin:0 0}.zone{transition:none}' });
     const calls: string[] = [];
     let placement: Extract<PreviewCommand, { kind: 'show' }> | undefined;
@@ -74,15 +74,15 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
     };
     const folder = page.getByRole('button', { name: 'Files in Fixture' });
     expect(await run.evaluate(appearance)).toEqual(await folder.evaluate(appearance));
-    const menu = page.getByRole('dialog', { name: 'Run targets for Fixture' });
+    const menu = page.getByRole('menu', { name: 'Run targets for Fixture' });
     await run.focus();
     await page.keyboard.press('ArrowDown');
-    await menu.getByRole('button', { name: 'Edit run setup…' }).waitFor();
+    await menu.getByRole('menuitem', { name: 'Edit run setup…' }).waitFor();
     await page.keyboard.press('Escape');
     await menu.waitFor({ state: 'hidden' });
     expect(await run.evaluate(el => el === document.activeElement)).toBe(true);
     await run.click({ button: 'right' });
-    await menu.getByRole('button', { name: 'Edit run setup…' }).click();
+    await menu.getByRole('menuitem', { name: 'Edit run setup…' }).click();
     await page.getByRole('button', { name: 'Cancel' }).click();
     expect(calls).toEqual([]);
     await run.evaluate(el => (el as HTMLButtonElement).click());
@@ -123,9 +123,10 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
     expect(await choose.getAttribute('title')).toBe('Run…');
     expect(await choose.textContent()).toBe('');
     await choose.click();
-    const option = page.getByRole('button', { name: /Staging.*Open http/ });
+    const option = page.getByRole('menuitem', { name: /Staging.*Open http/ });
     await option.waitFor();
-    const box = await menu.boundingBox();
+    const surface = page.locator('.run-menu');
+    const box = await surface.boundingBox();
     expect(box!.width).toBeCloseTo(328, 0);
     const trigger = (await page.locator('.run-trigger').boundingBox())!;
     expect(box!.y).toBeCloseTo(trigger.y + trigger.height + 6, 0);
@@ -134,7 +135,7 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
     expect(await focused.innerText()).toContain('Check');
     const fill = await focused.evaluate(el => getComputedStyle(el).backgroundColor);
     expect(fill).not.toBe('rgba(0, 0, 0, 0)');
-    expect(await focused.evaluate(el => getComputedStyle(el).outlineStyle)).toBe('none');
+    expect(await focused.evaluate(el => getComputedStyle(el).outlineStyle)).toBe('solid');
     await option.hover();
     const hover = await option.evaluate(el => getComputedStyle(el).backgroundColor);
     expect(hover).not.toBe(fill);
@@ -149,7 +150,7 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
     await menu.waitFor();
     await transform('translate(0,0) scale(.6)', 12, 920, 290);
     await expect.poll(async () => {
-      const bounds = await menu.boundingBox(), anchor = await page.locator('.run-trigger').boundingBox();
+      const bounds = await surface.boundingBox(), anchor = await page.locator('.run-trigger').boundingBox();
       return !!bounds && !!anchor && bounds.x >= 7 && bounds.width === box!.width
         && Math.abs(bounds.y + bounds.height + 6 - anchor.y) <= 1;
     }).toBe(true);
@@ -176,7 +177,7 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
     state.setup = { targets: [], revision: '', text: '{oops', error: 'Invalid JSON' }; await push();
     await choose.click();
     await page.getByText('Invalid JSON', { exact: true }).waitFor();
-    await page.getByRole('button', { name: 'Edit run setup…' }).click();
+    await menu.getByRole('menuitem', { name: 'Edit run setup…' }).click();
     expect(await page.getByRole('textbox', { name: 'Run configuration JSON' }).inputValue()).toBe('{oops');
     expect(errors).toEqual([]);
   } finally { await browser.close(); }

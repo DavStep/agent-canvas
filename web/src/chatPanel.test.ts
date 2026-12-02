@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The whole page in the DOM: a card opens its chat in a panel beside the canvas, Full screen
 // gives the full layout, and Esc steps back one level at a time.
+import { chooseOption } from './components/dropdownTestUtils.ts';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -293,11 +294,8 @@ describe('the chat panel', () => {
     await click(card('First chat'));
     await click(button('Full screen'));
     await click(button('Preview controls'));
-    const picker = q<HTMLSelectElement>('select[aria-label="Add to board"]')!;
-    await act(async () => {
-      picker.value = 'folder:alpha';
-      picker.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    const picker = q<HTMLButtonElement>('[role="combobox"][aria-label="Add to board"]')!;
+    await chooseOption(picker, 'folder:alpha');
     const saved = '.zone[data-zone-id="folder:alpha"] .pv-board';
     expect(q(saved)).not.toBeNull();
     await act(async () => { root!.unmount(); });

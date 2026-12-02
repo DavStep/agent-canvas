@@ -149,7 +149,7 @@ test('archive chat from the card menu, keep it archived on reload, and restore i
     await expect(card).toHaveCount(0);
     await page.getByRole('button', { name: 'More board actions' }).click();
     await page.getByText('Archived chats (1)', { exact: true }).click();
-    await page.getByRole('button', { name: 'Restore Dashboard as MCP' }).click();
+    await page.getByRole('menuitem', { name: 'Restore Dashboard as MCP' }).click();
     await expect(card).toBeVisible();
     await expect(row).toHaveCount(1);
     await page.keyboard.press('Escape');

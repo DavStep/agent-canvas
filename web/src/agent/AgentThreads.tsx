@@ -29,7 +29,7 @@ export function AgentThreads({ threads, requests, onRequest, current, connection
         )}
         {threads.map((t) => (
           <li key={t.id}>
-            <button type="button" className={`cs-menu-item${t.id === current ? ' is-current' : ''}`} aria-current={t.id === current || undefined}
+            <button type="button" role="menuitem" className={`cs-menu-item${t.id === current ? ' is-current' : ''}`} aria-current={t.id === current || undefined}
               data-testid="agent-thread" onClick={(e) => { closeMenu(e.currentTarget); if (t.id !== current) onPick(t.id); }}>
               <span className="name">{threadTitle(t.name)}</span>
               <span className="when">{ago(t.lastAt, now)}</span>
@@ -39,7 +39,7 @@ export function AgentThreads({ threads, requests, onRequest, current, connection
         {threads.length === 0 && current !== null && <li className="cs-menu-empty">No other threads yet</li>}
       </ul>
       {onNew && (
-        <button type="button" className="cs-menu-item" onClick={(e) => { closeMenu(e.currentTarget); onNew(); }}>
+        <button type="button" role="menuitem" className="cs-menu-item" onClick={(e) => { closeMenu(e.currentTarget); onNew(); }}>
           <PlusIcon /><span className="name">New thread</span>
         </button>
       )}

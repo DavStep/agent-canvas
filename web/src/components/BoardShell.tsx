@@ -1,3 +1,4 @@
+import { MenuSurface, openMenuOnArrow } from './Dropdown.tsx';
 // Board chrome: window status, navigation, the Sessions sidebar and view controls.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { PanZoom } from '../canvas/usePanZoom.ts';
@@ -117,14 +118,8 @@ function ZonesMenu({ zones, removed, onCentre, onCreate, onDelete, onRestore, on
     if (refocus) button.current?.focus();
   };
 
-  // A press anywhere outside the menu closes it.
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (e.target instanceof Node && !wrap.current?.contains(e.target)) close(false);
-    };
-    window.addEventListener('pointerdown', onDown, true);
-    return () => window.removeEventListener('pointerdown', onDown, true);
+  useLayoutEffect(() => {
+    if (open && button.current) panel.current?.showPopover?.({ source: button.current });
   }, [open]);
 
   // Focus follows the menu's state: the first item on open, the field when naming, Cancel when confirming.
@@ -136,7 +131,7 @@ function ZonesMenu({ zones, removed, onCentre, onCreate, onDelete, onRestore, on
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || !open) return;
-    e.preventDefault();
+    e.preventDefault(); e.stopPropagation();
     if (creating) setCreating(false);
     else if (confirming) setConfirming(null);
     else close(true);
@@ -164,13 +159,16 @@ function ZonesMenu({ zones, removed, onCentre, onCreate, onDelete, onRestore, on
         className={`tool${open ? ' is-open' : ''}`}
         type="button"
         aria-expanded={open}
-        aria-haspopup="true"
+        aria-haspopup="dialog" style={{ anchorName: '--zones-manager' }} onKeyDown={e => {
+          if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); }
+        }}
         onClick={() => (open ? close(false) : setOpen(true))}
       >
         <CardIcon name="zones" /><span className="sr-only">Zones</span>
       </button>
       {open && (
-        <div ref={panel} className="menu zones-menu" aria-label="Zones">
+        <MenuSurface ref={panel} className="menu zones-menu" label="Zones" dialog style={{ positionAnchor: '--zones-manager' }}
+          onToggle={e => { if (e.newState === 'closed') close(false); }}>
           {creating ? (
             <form className="menu-new" onSubmit={submit}>
               <input name="name" type="text" maxLength={60} placeholder="Zone name" aria-label="New zone name" autoComplete="off" spellCheck={false} />
@@ -232,7 +230,7 @@ function ZonesMenu({ zones, removed, onCentre, onCreate, onDelete, onRestore, on
             <button className="menu-item" type="button" onClick={() => setConfirming(TIDY)}>Tidy canvas</button>
           )}
           <button className="menu-item" type="button" onClick={() => { onMarkAllSeen(); close(true); }}>Mark all seen</button>
-        </div>
+        </MenuSurface>
       )}
     </div>
   );
@@ -309,21 +307,21 @@ export function BoardShell(props: BoardShellProps) {
             <svg className="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
             <span className="sr-only">New session</span>
           </button>
-          <button type="button" className="board-more" popoverTarget="board-more" title="More board actions" aria-label="More board actions">
+          <button type="button" className="board-more" popoverTarget="board-more" aria-haspopup="menu" onKeyDown={openMenuOnArrow} title="More board actions" aria-label="More board actions">
             <svg className="i" width="17" height="17" viewBox="0 0 16 16" aria-hidden="true">{[3,8,13].map(x => <circle key={x} cx={x} cy="8" r="1" />)}</svg>
           </button>
-          <div id="board-more" className="board-more-menu" popover="auto">
+          <MenuSurface id="board-more" label="More board actions" className="board-more-menu">
             {archived.length > 0 && <details className="board-archive" onToggle={e => setArchiveOpen(e.currentTarget.open)}>
-              <summary className="menu-item"><CardIcon name="archive" />Archived chats ({archived.length})</summary>
+              <summary role="menuitem" className="menu-item"><CardIcon name="archive" />Archived chats ({archived.length})</summary>
               {archiveOpen && <div className="menu-zones">{archived.map(([id, title]) =>
                 <div className="menu-row is-removed" key={id}>
                   <span className="menu-item is-static"><span className="name" title={title}>{title}</span></span>
-                  <button className="menu-item del restore" type="button" aria-label={`Restore ${title}`} onClick={() => props.onRestoreChat(id)}>Restore</button>
+                  <button role="menuitem" className="menu-item del restore" type="button" aria-label={`Restore ${title}`} onClick={() => props.onRestoreChat(id)}>Restore</button>
                 </div>)}</div>}
             </details>}
-            <button className="menu-item" type="button" popoverTarget="board-more" popoverTargetAction="hide" onClick={props.onMarkAllSeen}>Mark all seen</button>
-            <button className="menu-item" type="button" popoverTarget="board-more" popoverTargetAction="hide" onClick={props.onProfile}>Settings</button>
-          </div>
+            <button role="menuitem" className="menu-item" type="button" popoverTarget="board-more" popoverTargetAction="hide" onClick={props.onMarkAllSeen}>Mark all seen</button>
+            <button role="menuitem" className="menu-item" type="button" popoverTarget="board-more" popoverTargetAction="hide" onClick={props.onProfile}>Settings</button>
+          </MenuSurface>
           <div className="nav-accounts">
             <SubscriptionRings accounts={props.accounts} now={props.now ?? Date.now()} refresh={props.refreshAccounts} />
             <Avatar accounts={props.accounts} onOpen={props.onProfile} />
@@ -337,15 +335,15 @@ export function BoardShell(props: BoardShellProps) {
                 <div className="counts">
                   <span>{total} {total === 1 ? 'session' : 'sessions'}</span>
                   <span className="sep">·</span>
-                  <button className="working-count" type="button" popoverTarget="running-sessions" disabled={!working} aria-label={`Show ${working} running sessions`}>{working > 0 && <MatrixGlyph state="working" />}<Roll value={working} /> working</button>
-                  <aside id="running-sessions" popover="auto" className="running-sessions" aria-label="Running sessions">
+                  <button className="working-count" type="button" popoverTarget="running-sessions" aria-haspopup="menu" onKeyDown={openMenuOnArrow} disabled={!working} aria-label={`Show ${working} running sessions`}>{working > 0 && <MatrixGlyph state="working" />}<Roll value={working} /> working</button>
+                  <MenuSurface id="running-sessions" className="running-sessions" label="Running sessions">
                     <h2>Running sessions</h2>
                     {props.groups.flatMap(g => g.cards).filter(s => s.state === 'working').map(s =>
-                      <button type="button" key={s.id} onClick={e => { props.onJump(s.id, e.currentTarget, e.detail === 0); e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover(); }}>
+                      <button role="menuitem" type="button" key={s.id} onClick={e => { props.onJump(s.id, e.currentTarget, e.detail === 0); e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover(); }}>
                         <strong>{titleOf(s)}</strong><span>{s.recentSteps?.findLast(t => t.status === 'running')?.label || s.activity || s.folder}</span>
                       </button>)}
                     {!working && <p>No running sessions</p>}
-                  </aside>
+                  </MenuSurface>
                 </div>
               )}
               {props.limit && (

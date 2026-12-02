@@ -1,3 +1,4 @@
+import { pickDropdown } from './dropdown.ts';
 // Scheduled messages in the demo app (docs/schedules.md): schedule a message from a card's menu
 // with the picker, see the clock badge and its tooltip on the card, and manage it in Settings →
 // Routines, where the three built-in routines start switched off.
@@ -50,7 +51,7 @@ test('schedules: the picker on a card, its clock badge, and Settings → Routine
     await expect(dialog.locator('.sd-preview')).toContainText('When the usage limit resets');
     // A custom cron that fires too often is refused in words.
     await dialog.getByRole('radio', { name: 'Repeat' }).check({ force: true });
-    await dialog.getByRole('combobox', { name: 'Repeat' }).selectOption('custom');
+    await pickDropdown(dialog.getByRole('combobox', { name: 'Repeat' }), 'custom');
     await dialog.getByRole('textbox', { name: 'Cron' }).fill('* * * * *');
     await expect(dialog.locator('.sd-preview')).toContainText('at most every 5 minutes');
     await expect(dialog.getByRole('button', { name: 'Schedule' })).toBeDisabled();
@@ -103,7 +104,7 @@ test('schedules: the picker on a card, its clock badge, and Settings → Routine
     // Edit: the picker opens on the schedule's own time.
     await row.getByRole('button', { name: 'Edit' }).click();
     const edit = page.getByRole('dialog', { name: /Edit “Run the dashboard tests/ });
-    await expect(edit.getByRole('combobox', { name: 'Repeat' })).toHaveValue('weekday');
+    await expect(edit.getByRole('combobox', { name: 'Repeat' })).toHaveAttribute('value', 'weekday');
     await edit.getByRole('button', { name: 'Every night 02:00' }).click();
     await edit.getByRole('button', { name: 'Save' }).click();
     await expect(edit).toBeHidden();

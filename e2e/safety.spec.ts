@@ -1,3 +1,4 @@
+import { pickDropdown, expectChoices } from './dropdown.ts';
 // The same native Permissions picker drives session creation and live changes.
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 
@@ -36,16 +37,16 @@ test('safety: one permissions picker in New session and chat, Full access explai
     await expect(dialog).toBeVisible();
     const permissions = dialog.getByRole('combobox', { name: 'Permissions' });
     await expect(dialog.getByTestId('safety-picker')).toHaveCount(0);
-    await expect(permissions).toHaveValue('auto');
+    await expect(permissions).toHaveAttribute('value', 'auto');
     await dialog.getByRole('radio', { name: 'Codex' }).click();
-    await expect(permissions.locator('option')).toHaveText(['Strict', 'Read only', 'Auto', 'Full access']);
-    await permissions.selectOption('full-access');
+    await expectChoices(permissions, ['Strict', 'Read only', 'Auto', 'Full access']);
+    await pickDropdown(permissions, 'full-access');
     const explanation = page.getByRole('dialog', { name: 'Allow full access?' });
     await expect(explanation.getByRole('button', { name: 'Cancel' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(explanation).toHaveCount(0);
-    await expect(permissions).toHaveValue('auto');
-    await permissions.selectOption('strict');
+    await expect(permissions).toHaveAttribute('value', 'auto');
+    await pickDropdown(permissions, 'strict');
     await dialog.getByLabel('First message').fill('Audit the seed data loader');
     await settled(page);
     if (process.env.AGENT_CANVAS_E2E_SHOTS) {
@@ -56,23 +57,23 @@ test('safety: one permissions picker in New session and chat, Full access explai
 
     const screen = page.locator('.chat-screen');
     const menu = screen.getByRole('combobox', { name: 'Permissions' });
-    await expect(menu).toHaveValue('strict');
+    await expect(menu).toHaveAttribute('value', 'strict');
     await expect(screen.getByTestId('chat-safety')).toHaveCount(0);
     const badge = page.locator('[data-safety-badge]');
     await expect(badge).toHaveText('Strict');
-    await menu.selectOption('read-only');
-    await expect(menu).toHaveValue('read-only');
+    await pickDropdown(menu, 'read-only');
+    await expect(menu).toHaveAttribute('value', 'read-only');
     await expect(badge).toHaveCount(0);
-    await menu.selectOption('full-access');
+    await pickDropdown(menu, 'full-access');
     await explanation.getByRole('button', { name: 'Allow full access' }).click();
     await expect(badge).toHaveText('Full access');
-    await expect(menu).toHaveValue('full-access');
+    await expect(menu).toHaveAttribute('value', 'full-access');
     if (process.env.AGENT_CANVAS_E2E_SHOTS) {
       await screen.locator('.composer').screenshot({ path: `${process.env.AGENT_CANVAS_E2E_SHOTS}/permissions-chat.png` });
     }
-    await menu.selectOption('auto');
+    await pickDropdown(menu, 'auto');
     await expect(badge).toHaveCount(0);
-    await menu.selectOption('full-access');
+    await pickDropdown(menu, 'full-access');
     await expect(explanation).toHaveCount(0);
     await expect(badge).toHaveText('Full access');
 

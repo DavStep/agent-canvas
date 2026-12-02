@@ -2,6 +2,7 @@
 // The workflow row on a step's card (state, the owner's buttons, clicks kept off the card) and
 // Settings → Workflows (the list as chains of steps, the editor checking a draft as it is typed,
 // starting a run as the owner).
+import { dropdownOptions } from '../components/dropdownTestUtils.ts';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -130,7 +131,9 @@ describe('Settings → Workflows', () => {
     await act(async () => { set.call(prompt, 'Fix it: {{task}}'); prompt.dispatchEvent(new Event('input', { bubbles: true })); });
     expect(form.querySelector('.wf-problems')).toBeNull();
     // Turbo is not on offer.
-    expect([...form.querySelectorAll('select')].flatMap((s) => [...s.options].map((o) => o.value))).not.toContain('turbo');
+    for (const picker of form.querySelectorAll('[role="combobox"][aria-label="Safety"]')) {
+      expect(dropdownOptions(picker).map(row => row.value)).toEqual(['auto', 'strict']);
+    }
     await act(async () => { (form.querySelector('button[type="submit"]') as HTMLButtonElement).click(); });
     const save = calls.find((c) => c.op === 'save') as Extract<WorkflowRequest, { op: 'save' }>;
     expect(save).toMatchObject({ op: 'save', folder: FOLDER, id: 'fix-a-bug' });

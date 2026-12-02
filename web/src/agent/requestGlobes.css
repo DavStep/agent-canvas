@@ -45,7 +45,4 @@
 .cs-title-btn .backend-dot { width: 20px; height: 20px; }
 .backend-choice small { color: var(--muted); }
 .backend-picker .backend-choice { min-height: 36px; gap: 10px; border-radius: 10px; corner-shape: squircle; }
-.backend-picker .backend-choice[aria-current="true"] { background: var(--sel-fill); }
-.backend-picker .backend-choice:hover { background: var(--row-hover); }
-.backend-picker .backend-choice:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .backend-transfer { position: absolute; left: 4px; bottom: 4px; width: 64px; height: 64px; pointer-events: none; z-index: 5; border-radius: 50%; }

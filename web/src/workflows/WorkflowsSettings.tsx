@@ -1,3 +1,4 @@
+import { Dropdown } from '../components/Dropdown.tsx';
 // Settings → Workflows (docs/workflows.md): a project's reusable pipelines, their step lists, and
 // the runs going on now. The question the page answers is "what will run when I (or an agent) start
 // this, and is a run waiting for me?". So each workflow reads as its chain of steps, a step that
@@ -74,20 +75,18 @@ function StepEditor({ step, index, all, problems, onChange, onMove, onRemove }: 
           <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg></button>
       </div>
       <div className="wf-step-grid">
-        <label><span className="pf-quiet">Provider</span>
-          <select className="pf-select" value={step.provider} onChange={(e) => set('provider', e.target.value)}>
-            <option value="claude">Claude</option><option value="codex">Codex</option>
-            {step.provider.startsWith('acp:') && <option value={step.provider}>{step.provider.slice(4)} (ACP)</option>}
-          </select></label>
+        <div className="wf-choice"><span className="pf-quiet">Provider</span>
+          <Dropdown className="pf-select" label="Provider" value={step.provider} onChange={v => set('provider', v)}
+            options={[{ id: 'claude', label: 'Claude' }, { id: 'codex', label: 'Codex' },
+              ...(step.provider.startsWith('acp:') ? [{ id: step.provider, label: step.provider.slice(4) + ' (ACP)' }] : [])]} /></div>
         <label><span className="pf-quiet">Model</span>
           <input className="pf-input" value={step.model ?? ''} placeholder="Default" onChange={(e) => set('model', e.target.value.trim() ? e.target.value : null)} /></label>
         <label><span className="pf-quiet">Thinking</span>
           <input className="pf-input" value={step.effort ?? ''} placeholder="Default" onChange={(e) => set('effort', e.target.value.trim() ? e.target.value : null)} /></label>
-        <label><span className="pf-quiet">Safety</span>
-          <select className="pf-select" value={step.safety} onChange={(e) => set('safety', e.target.value as WorkflowStep['safety'])}
-            title="Turbo is never part of a workflow: only your own click on a session turns it on.">
-            <option value="auto">Auto</option><option value="strict">Strict</option>
-          </select></label>
+        <div className="wf-choice"><span className="pf-quiet">Safety</span>
+          <Dropdown className="pf-select" label="Safety" value={step.safety} onChange={v => set('safety', v as WorkflowStep['safety'])}
+            title="Turbo is never part of a workflow: only your own click on a session turns it on."
+            options={[{ id: 'auto', label: 'Auto' }, { id: 'strict', label: 'Strict' }]} /></div>
       </div>
       <div className="wf-waits" role="group" aria-label={`${label} waits for`}>
         <span className="pf-quiet">Starts</span>

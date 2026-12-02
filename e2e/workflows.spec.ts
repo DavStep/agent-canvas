@@ -39,7 +39,7 @@ async function openWorkflows(page: Page) {
   const settings = page.getByRole('dialog', { name: 'Settings' });
   await settings.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Workflows', exact: true }).click();
   const wf = settings.getByRole('region', { name: 'Workflows' }).first();
-  await expect(wf.getByRole('combobox', { name: 'Project' })).toHaveValue(FOLDER);
+  await expect(wf.getByRole('combobox', { name: 'Project' })).toHaveAttribute('value', FOLDER);
   return { settings, wf };
 }
 

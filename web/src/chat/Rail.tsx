@@ -1,12 +1,13 @@
+import { Dropdown } from '../components/Dropdown.tsx';
 // The chat screen's left rail: every session grouped Needs you, Working, Idle, like the Claude
 // app's sidebar, with a zone filter. Choosing a row opens that chat.
-import { memo, useMemo, useState, type CSSProperties } from 'react';
+import { memo, useMemo, useState } from 'react';
 import type { Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import { ago } from '../ago.ts';
 import { isAnswered, isBlocked, isDone, needLabel, plainText, requestDetail, titleOf } from '../briefing.ts';
 import { interruptionLabel, isInterrupted, limitReady } from '../../../shared/interruption.ts';
 import { zonesWithCards } from '../components/Canvas.tsx';
-import { zoneHue, ZoneMark } from '../components/ZoneMark.tsx';
+import { zoneHue } from '../components/ZoneMark.tsx';
 import { Creature } from '../creature/Creature.tsx';
 import { creatureOf } from '../creature/generate.ts';
 import { MatrixGlyph } from '../micro/MatrixGlyph.tsx';
@@ -33,9 +34,6 @@ function detailOf(s: SessionView, now: number): string | null {
   return s.lastPrompt ? plainText(s.lastPrompt) : null;
 }
 
-function Chevron() {
-  return <svg className="i chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" /></svg>;
-}
 
 export interface RailProps {
   projectIds?: ReadonlySet<string>;
@@ -58,18 +56,13 @@ export const Rail = memo(function Rail({ projectIds, sessions, layout, currentId
 
   return (
     <nav className="rail" aria-label="Sessions">
-      <span className="rail-filter">
-        <span className="hues" aria-hidden="true">
-          {zone ? <span style={{ '--zone-hue': zoneHue(zone) } as CSSProperties}><ZoneMark icon={zone.icon} /></span>
-            : zones.slice(0, 4).map(({ zone: z }) => <i key={z.id} style={{ background: zoneHue(z) }} />)}
-        </span>
-        <span className="label">{zone ? zone.name : 'All zones'}</span>
-        <Chevron />
-        <select aria-label="Filter by zone" value={zone?.id ?? ''} onChange={(e) => setZoneId(e.target.value === '' ? null : e.target.value)}>
-          <option value="">All zones</option>
-          {zones.map(({ zone: z }) => <option key={z.id} value={z.id}>{z.name}</option>)}
-        </select>
-      </span>
+      <Dropdown label="Filter by zone" className="rail-filter" value={zone?.id ?? ''} filter="Filter zones…"
+        onChange={id => setZoneId(id || null)} options={[
+          { id: '', label: 'All zones', detail: sessions.length, icon: <span className="hues" aria-hidden="true">
+            {zones.slice(0, 4).map(({ zone: z }) => <i key={z.id} style={{ background: zoneHue(z) }} />)}</span> },
+          ...zones.map(({ zone: z, cards }) => ({ id: z.id, label: z.name, detail: cards.length,
+            icon: <i className="dropdown-dot" aria-hidden="true" style={{ background: zoneHue(z) }} /> })),
+        ]} />
       <div className="rail-sessions">
         {groups.map((g) => (
           <section key={g.key} className="rail-group" aria-label={g.label}>

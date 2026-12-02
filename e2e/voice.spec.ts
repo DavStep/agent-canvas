@@ -1,3 +1,4 @@
+import { pickDropdown, expectChoices, expectAbsentChoices } from './dropdown.ts';
 // A voice call with the canvas agent, scripted (web/src/voice/preview.ts): no microphone, no key,
 // no sound. The call talks about the demo's needs-you session, so the canvas glides to its card
 // and lights it; then a card goes on the stage, is pinned, and the stage is cleared.
@@ -134,8 +135,8 @@ test('Settings → Voice, and the microphone in the permissions sheet', async ()
     await voice.scrollIntoViewIfNeeded();
     // The local neural voices by default: four voices as cards, the Butler picked, each with a
     // Preview; the download's size and state; Speed and Volume. (The demo downloads nothing.)
-    const engine = voice.getByLabel('Voice engine');
-    await expect(engine).toHaveValue('neural');
+    const engine = voice.getByRole('combobox', { name: 'Voice engine', exact: true });
+    await expect(engine).toHaveAttribute('value', 'neural');
     const cards = voice.getByTestId('voice-cards');
     await expect(cards.getByRole('radio')).toHaveCount(4);
     await expect(cards.getByRole('radio', { name: /Butler/ })).toBeChecked();
@@ -170,17 +171,17 @@ test('Settings → Voice, and the microphone in the permissions sheet', async ()
 
     // The Mac's voices: nothing picked is the butler, a British man (Daniel on a Mac without
     // downloads), named in the picker, with a Preview beside it; no novelty voices offered.
-    await engine.selectOption('system');
-    const speaking = voice.getByLabel('Speaking voice');
-    await expect(speaking).toHaveValue('');
-    await expect(speaking.locator('option').first()).toHaveText(/^(Automatic · \S|System voice)/);
-    for (const novelty of ['Eddy', 'Rocko', 'Grandpa', 'Reed', 'Zarvox']) await expect(speaking.locator('option', { hasText: novelty })).toHaveCount(0);
+    await pickDropdown(engine, 'system');
+    const speaking = voice.getByRole('combobox', { name: 'Speaking voice', exact: true });
+    await expect(speaking).toHaveAttribute('value', '');
+    await expectChoices(speaking, [/^(Automatic · \S|System voice)/], true);
+    await expectAbsentChoices(speaking, ['Eddy', 'Rocko', 'Grandpa', 'Reed', 'Zarvox']);
     await expect(voice.getByTestId('voice-preview')).toHaveText('Preview');
     await expect(voice.getByLabel('Speed')).toBeVisible();
     await voice.screenshot({ path: 'e2e/shots/voice-settings-speech.png' });
-    await engine.selectOption('realtime');
+    await pickDropdown(engine, 'realtime');
     // Realtime: cedar by default; its Preview needs a key.
-    await expect(voice.getByLabel('Realtime voice')).toHaveValue('cedar');
+    await expect(voice.getByRole('combobox', { name: 'Realtime voice', exact: true })).toHaveAttribute('value', 'cedar');
     await expect(voice.getByTestId('voice-preview')).toBeDisabled();
     await expect(voice.getByLabel('Speed')).toHaveCount(0);
     // The key goes to the Keychain through main; a malformed one is refused there.
@@ -188,7 +189,7 @@ test('Settings → Voice, and the microphone in the permissions sheet', async ()
     await expect(key).toHaveAttribute('placeholder', /Paste API key/);
     await page.waitForTimeout(300);
     await voice.screenshot({ path: 'e2e/shots/voice-settings.png' });
-    await engine.selectOption('neural');
+    await pickDropdown(engine, 'neural');
 
     await profile.getByRole('button', { name: 'Review permissions' }).click();
     const sheet = page.getByRole('dialog', { name: 'Permissions and agent setup' });

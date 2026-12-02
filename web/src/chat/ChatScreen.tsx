@@ -77,7 +77,7 @@ function ShowInButton({ sessionId, label, className = 'cs-act' }: { sessionId: s
     return () => clearTimeout(t);
   }, [failed]);
   return (
-    <button type="button" className={className} onClick={() => { showHost(sessionId).catch(() => setFailed(true)); }}>
+    <button type="button" role={className === 'cs-menu-item' ? 'menuitem' : undefined} className={className} onClick={() => { showHost(sessionId).catch(() => setFailed(true)); }}>
       {failed ? 'Could not show it' : label}
     </button>
   );
@@ -103,11 +103,11 @@ function HeaderActions({ session, menu }: { session: SessionView; menu?: boolean
       {show !== null && <ShowInButton sessionId={session.id} label={show} className={item} />}
       {url !== null && (
         // The app hands the link to macOS; the page itself never navigates away.
-        <a className={item} href={url} onClick={(e) => { e.preventDefault(); if (menu) closeMenu(e.currentTarget); openExternal(url).catch(() => {}); }}>
+        <a role={menu ? 'menuitem' : undefined} className={item} href={url} onClick={(e) => { e.preventDefault(); if (menu) closeMenu(e.currentTarget); openExternal(url).catch(() => {}); }}>
           Open in {session.provider === 'acp' ? session.acp?.name : PROVIDER_NAME[session.provider]}
         </a>
       )}
-      {session.provider !== 'acp' && <button type="button" className={item} onClick={copy}>
+      {session.provider !== 'acp' && <button type="button" role={menu ? 'menuitem' : undefined} className={item} onClick={copy}>
         {copied === 'done' ? 'Copied' : copied === 'failed' ? 'Could not copy' : 'Copy resume command'}
       </button>}
     </>

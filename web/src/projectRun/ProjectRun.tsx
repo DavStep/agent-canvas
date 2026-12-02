@@ -1,4 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { MenuSurface } from '../components/Dropdown.tsx';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { RUN_FILE, targetDetail, type ProjectRunAction, type ProjectRunState, type RunTarget } from '../../../shared/projectRun.ts';
 import { errorText } from '../preview/BrowserTab.tsx';
@@ -34,9 +35,6 @@ export function ProjectRun({ root, name, header }: { root: string; name: string;
     void bridge.projectRunWatch(root, true).catch(e => { if (live) setError(errorText(e)); });
     return () => { live = false; off(); void bridge.projectRunWatch(root, false).catch(() => {}); };
   }, [root]);
-  useLayoutEffect(() => {
-    if (menu) picker.current?.querySelector<HTMLButtonElement>('button:enabled')?.focus({ preventScroll: true });
-  }, [menu]);
   const hideMenu = () => picker.current?.hidePopover();
   const setup = state?.setup;
   const only = setup?.targets.length === 1 ? setup.targets[0] : undefined;
@@ -83,7 +81,7 @@ export function ProjectRun({ root, name, header }: { root: string; name: string;
   return <>
     {header && createPortal(<button type="button" ref={runButton} className="run-trigger" style={{ anchorName }}
       aria-label={runLabel} title={runLabel} aria-description={runDescription || undefined} disabled={busy}
-      popoverTarget={only ? undefined : menuId} aria-haspopup="dialog" aria-expanded={menu} aria-controls={menuId}
+      popoverTarget={only ? undefined : menuId} aria-haspopup="menu" aria-expanded={menu} aria-controls={menuId}
       aria-keyshortcuts="ArrowDown" data-run-root={root} data-run-revision={setup?.revision} data-run-action={only && 'start'} data-run-id={only?.id}
       onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}
       onKeyDown={e => {
@@ -101,21 +99,12 @@ export function ProjectRun({ root, name, header }: { root: string; name: string;
         {running && <circle cx="13.5" cy="2.5" r="2.25" fill="var(--live)"/>}
       </svg>
     </button>, header)}
-    <div ref={picker} id={menuId} style={{ positionAnchor: anchorName }} popover="auto" className="run-menu" data-no-pan data-run-root={root}
-      role={menu ? 'dialog' : undefined} aria-label={`Run targets for ${name}`}
-      onToggle={e => setMenu(e.newState === 'open')}
-      onKeyDown={e => {
-        if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
-        const options = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled')];
-        const index = options.indexOf(document.activeElement as HTMLButtonElement);
-        const next = e.key === 'Home' ? 0 : e.key === 'End' ? options.length - 1
-          : (index + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
-        e.preventDefault(); e.stopPropagation(); options[next]?.focus();
-      }}>
-      {menu && <>
+    <MenuSurface ref={picker} id={menuId} style={{ positionAnchor: anchorName }} className="run-menu" data-no-pan data-run-root={root}
+      label={`Run targets for ${name}`} onToggle={e => setMenu(e.newState === 'open')}>
+      {() => <>
         {setup?.targets.map(t => {
           const active = state?.results.find(r => r.target.id === t.id && (r.status === 'running' || r.status === 'open'));
-          return <button className="run-target" type="button" key={t.id}
+          return <button role="menuitem" className="run-target" type="button" key={t.id}
             aria-description={t.type === 'url' ? 'Open environment URL' : t.type === 'web' ? 'Start local web preview' : 'Run in project terminal'} disabled={busy} data-run-action="start" data-run-revision={setup.revision} data-run-id={t.id} onClick={() => start(t)}>
             <span className="run-target-icon"><CardIcon name={t.type === 'url' ? 'globe' : t.type === 'web' ? 'webPreview' : 'command'}/></span>
             <span className="run-target-text"><span className="run-target-title"><strong>{t.name}</strong>
@@ -125,11 +114,11 @@ export function ProjectRun({ root, name, header }: { root: string; name: string;
         })}
         {!setup?.targets.length && <p>{setup?.error ?? (state ? 'No run targets yet. Add a command or environment URL.' : error || 'Reading project…')}</p>}
         {state?.results.filter(r => !setup?.targets.some(t => t.id === r.target.id)).map(r =>
-          <button type="button" key={r.instance} data-run-action="focus" data-run-id={r.target.id}
+          <button role="menuitem" type="button" key={r.instance} data-run-action="focus" data-run-id={r.target.id}
             onClick={() => void act({ kind: 'focus', id: r.target.id })}>Show {r.target.name} · {r.status}</button>)}
-        {state && <footer><button type="button" onClick={edit}><CardIcon name="edit"/>Edit run setup…</button></footer>}
+        {state && <footer><button role="menuitem" type="button" onClick={edit}><CardIcon name="edit"/>Edit run setup…</button></footer>}
       </>}
-    </div>
+    </MenuSurface>
     {draft ? <section className="project-run run-editor" data-run-root={root} data-no-pan aria-label="Edit run setup">
       <label><strong>{RUN_FILE}</strong><textarea aria-label="Run configuration JSON" value={draft.text} spellCheck={false} autoFocus
         onChange={e => setDraft({ ...draft, text: e.target.value })}/></label>

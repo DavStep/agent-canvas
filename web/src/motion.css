@@ -373,7 +373,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .board-note.is-lifted, .board-image.is-lifted { transition: none; }
   .board-note.is-closing { animation: card-out var(--t-exit) var(--ease-in) forwards; pointer-events: none; }
   .bn-tools, .bn-resize, .bn-pic-remove { transition: opacity var(--t-fast) var(--ease-out); }
-  .bn-swatches { transform-origin: top right; animation: menu-in 170ms var(--ease-snap); }
   .bn-swatch { transition: scale var(--t-base) var(--ease-spring); }
   .bn-swatch:hover { scale: 1.12; }
   /* Its controls unfold under the handle and fold back; the chevron that closes them turns in. */
@@ -904,3 +903,9 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 
 /* The board can retain hundreds of offscreen sessions. Stop their matrix and footer animations. */
 .zone[data-offscreen] .card-summary .mx circle, .zone[data-offscreen] .board-card-footer rect { animation: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .dropdown-menu[popover] { opacity: 0; transition: opacity var(--t-exit) var(--ease-in), display var(--t-exit) allow-discrete, overlay var(--t-exit) allow-discrete; }
+  .dropdown-menu[popover]:popover-open { opacity: 1; transition-duration: var(--t-base); animation: menu-in var(--t-base) var(--ease-snap); }
+  .dropdown-menu[popover]:not(:popover-open) { pointer-events: none; }
+}

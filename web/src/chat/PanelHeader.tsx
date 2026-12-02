@@ -1,3 +1,5 @@
+import { MenuSurface, openMenuOnArrow } from '../components/Dropdown.tsx';
+export { closeMenu } from '../components/Dropdown.tsx';
 // The docked panel's header: one quiet row, as in the owner's reference video. On the left the
 // title, which opens a menu when there is one to open (the canvas agent's threads: "New thread ⌄");
 // on the right small icon buttons in one style: the chat's own tools (the preview toggle), "…" for
@@ -33,16 +35,11 @@ function useMenuIds(): { id: string; anchor: string } {
   return { id: `cs-menu-${raw}`, anchor: `--cs-menu-${raw}` };
 }
 
-/** Closes the menu a pressed item sits in. */
-export function closeMenu(el: Element): void {
-  el.closest<HTMLElement>('[popover]')?.hidePopover?.();
-}
-
 function Menu({ id, anchor, label, align, children }: { id: string; anchor: string; label: string; align: 'start' | 'end'; children: ReactNode }) {
   return (
-    <div id={id} popover="auto" className={`cs-menu is-${align}`} aria-label={label} style={{ positionAnchor: anchor } as CSSProperties}>
+    <MenuSurface id={id} className={`cs-menu is-${align}`} label={label} style={{ positionAnchor: anchor } as CSSProperties}>
       {children}
-    </div>
+    </MenuSurface>
   );
 }
 
@@ -81,7 +78,7 @@ export function PanelHeader({ heading, title, location, mark, titleMenu, tools, 
           <h1 ref={heading} tabIndex={-1} title={title}>
             {titleMenu ? (
               <button type="button" className="cs-title-btn" popoverTarget={threads.id} aria-label={`${title}: ${titleMenu.label}`}
-                aria-haspopup="true" style={{ anchorName: threads.anchor } as CSSProperties}>
+                aria-haspopup="menu" onKeyDown={openMenuOnArrow} style={{ anchorName: threads.anchor } as CSSProperties}>
                 {titleMenu.mark}<span className="cs-title-text">{title}</span><ChevronIcon />
               </button>
             ) : title}
@@ -92,7 +89,7 @@ export function PanelHeader({ heading, title, location, mark, titleMenu, tools, 
           {tools}
           {more && (
             <>
-              <button type="button" className="cs-icon" popoverTarget={extra.id} aria-label="More" title="More" aria-haspopup="true"
+              <button type="button" className="cs-icon" popoverTarget={extra.id} aria-label="More" title="More" aria-haspopup="menu" onKeyDown={openMenuOnArrow}
                 style={{ anchorName: extra.anchor } as CSSProperties}><MoreIcon /></button>
               <Menu id={extra.id} anchor={extra.anchor} label="More" align="end">{more}</Menu>
             </>

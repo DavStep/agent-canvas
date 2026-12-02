@@ -1,5 +1,6 @@
+import { Dropdown } from '../components/Dropdown.tsx';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
-import { MAX_NOTE_IMAGES, MAX_NOTE_TEXT, MAX_NOTE_TITLE, NOTE_HUES, NOTE_MAX, NOTE_PLAIN, noteImageUrl, noteTitle, toggleTask, type NoteItem } from '../../../shared/boardNotes.ts';
+import { MAX_NOTE_IMAGES, MAX_NOTE_TEXT, MAX_NOTE_TITLE, NOTE_MAX, NOTE_PLAIN, noteImageUrl, noteTitle, toggleTask, type NoteItem } from '../../../shared/boardNotes.ts';
 import { BODY, MAX_TEXT_BLOCKS, blockText, noteRows, type BlockEdit, type NoteBlock, type Placement } from '../../../shared/noteBlocks.ts';
 import { imageFiles, useNoteDrops } from './useNoteDrops.ts';
 import { glideFrom } from '../canvas/dragItem.ts';
@@ -51,7 +52,6 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInt
   const [editing, setEditing] = useState<string | null>(fresh ? BODY : null);
   const [draft, setDraft] = useState(note.text);
   const [viewing, setViewing] = useState<number | null>(null);
-  const [swatches, setSwatches] = useState(false);
   const { closing, close } = useClosing(onRemove);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef<{ id: string; text: string } | null>(null);
@@ -172,12 +172,9 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInt
           onDragStart={e => drag.start(e, img.id)} onDragEnd={drag.end}
           onOpen={() => setViewing(images.indexOf(img))} onRemove={() => onBlockEdit({ kind: 'removeImage', id: img.id })}
           onResize={width => onResizeImage(img.id, width)} />
-        <select className="bn-add-text" aria-label={`Add text near ${img.name}`} value="" disabled={!canAddText}
-          onChange={e => addText(img.id, e.currentTarget.value as Placement['side'])}>
-          <option value="" disabled>+ Text</option>
-          <option value="right">Text beside</option>
-          <option value="below">Text below</option>
-        </select>
+        <Dropdown className="bn-add-text" label={`Add text near ${img.name}`} display="+ Text" value="" disabled={!canAddText}
+          onChange={v => addText(img.id, v as Placement['side'])}
+          options={[{ id: 'right', label: 'Text beside' }, { id: 'below', label: 'Text below' }]} />
       </> : editingHere ? (
         <textarea ref={field} className="bn-field" value={draft}
           maxLength={Math.max(0, MAX_NOTE_TEXT - otherText.length - (otherText ? 2 : 0))} aria-label="Note text"
@@ -241,10 +238,10 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInt
             title={title} onClick={() => setRenaming(true)}>{title}</button>
         )}
         <div className="bn-tools">
-          <button type="button" className="bi-tool bn-hue-btn" aria-label="Note colour" aria-expanded={swatches} title="Colour"
-            onPointerDown={stopPress} onClick={() => setSwatches((s) => !s)}>
-            <i className="bn-dot" aria-hidden="true" />
-          </button>
+          <Dropdown className="bi-tool bn-hue-btn" label="Note colour" value={String(note.hueIndex)}
+            display={<i className="bn-dot" aria-hidden="true" />} icon={false} onChange={v => onHue(Number(v))}
+            options={HUE_NAMES.map((label, i) => ({ id: String(i), label,
+              icon: <i className="dropdown-dot" aria-hidden="true" style={{ background: noteHue(i) }} /> }))} />
           <button type="button" className="bi-tool" aria-label="Attach a picture" title={images.length >= MAX_NOTE_IMAGES ? 'This note is full' : 'Attach a picture'}
             disabled={images.length >= MAX_NOTE_IMAGES} onPointerDown={stopPress} onClick={() => picker.current?.click()}>
             <svg className="i" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3" width="11" height="10" rx="1.5" /><path d="m3 11.5 3.5-3.5 2.5 2.5 1.5-1.5 2.5 2.5" /><circle cx="10.5" cy="6" r="1" /></svg>
@@ -277,16 +274,6 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInt
           </div>}
         </>}
       </div>
-      {swatches && (
-        <div className="bn-swatches" role="radiogroup" aria-label="Note colour"
-          onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setSwatches(false); } }}>
-          {Array.from({ length: NOTE_HUES }, (_, i) => (
-            <button key={i} type="button" role="radio" aria-checked={note.hueIndex === i} aria-label={HUE_NAMES[i]} title={HUE_NAMES[i]}
-              className={`bn-swatch${note.hueIndex === i ? ' is-on' : ''}`} style={{ '--note-hue': noteHue(i) } as CSSProperties}
-              onClick={() => { onHue(i); setSwatches(false); }} />
-          ))}
-        </div>
-      )}
       <span className="bn-resize" aria-hidden="true" title="Drag to resize"
         onPointerDown={(e) => {
           if (e.button !== 0 || !el.current) return;

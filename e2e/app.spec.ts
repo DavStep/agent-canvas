@@ -1,3 +1,4 @@
+import { pickDropdown, expectChoices } from './dropdown.ts';
 // The built app in demo mode: it starts, shows the canvas and a chat, and logs no errors.
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
@@ -153,7 +154,7 @@ test('the sidebar holds board status while the canvas keeps its full height', as
     await expect(toggle).not.toHaveCSS('background-color', clear);
     const working = counts.getByRole('button', { name: /running sessions/ });
     await working.click();
-    const running = page.getByRole('complementary', { name: 'Running sessions' });
+    const running = page.locator('#running-sessions');
     await expect(running).toBeInViewport({ ratio: 1 });
     await settled(page);
     expect((await running.boundingBox())!.x).toBe((await nav.boundingBox())!.width + 6);
@@ -833,8 +834,8 @@ test('demo chat: a card opens its chat in the panel; answer its approval, see th
     await expect(ask.locator('.t-ask-command')).toContainText('ssh hostly systemctl restart api');
     await expect(ask.getByRole('button', { name: 'Always allow' })).toBeVisible();
     await expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
-    await expect(screen.getByLabel('Model')).toHaveValue('demo-large');
-    await expect(screen.getByLabel('Permissions')).toHaveValue('auto');
+    await expect(screen.getByRole('combobox', { name: 'Model', exact: true })).toHaveAttribute('value', 'demo-large');
+    await expect(screen.getByRole('combobox', { name: 'Permissions', exact: true })).toHaveAttribute('value', 'auto');
 
     await page.waitForTimeout(400);
     await page.screenshot({ path: 'e2e/shots/chat-1440.png' });
@@ -963,8 +964,8 @@ test('running sessions open from the canvas, and a local video plays in the dock
     const running = page.getByRole('button', { name: /Show .* running sessions/ });
     await running.press('Enter');
     const list = page.getByLabel('Running sessions', { exact: true });
-    await expect(list.getByRole('button')).toHaveCount(3);
-    await list.getByRole('button', { name: /Reconnection dialog/ }).click();
+    await expect(list.getByRole('menuitem')).toHaveCount(3);
+    await list.getByRole('menuitem', { name: /Reconnection dialog/ }).click();
     const screen = page.locator('.chat-screen');
     await screen.getByRole('button', { name: 'Preview', exact: true }).click();
     await expect(page.locator('.preview-window').getByRole('heading', { name: 'Running tasks' })).toBeVisible();
@@ -1328,33 +1329,33 @@ test('new session: folders most recent first, provider defaults, Start once ther
     await page.locator('.navrail').getByRole('button', { name: /New session/ }).click();
     const dialog = page.getByRole('dialog', { name: 'New session' });
     await expect(dialog).toBeVisible();
-    const folder = dialog.getByLabel('Folder');
+    const folder = dialog.getByRole('combobox', { name: 'Folder', exact: true });
     // The zones' folders, most recently used first (No folder offers none), then the picker.
-    await expect(folder.locator('option')).toHaveText([
+    await expectChoices(folder, [
       'garden-sim — /Users/demo/Documents/garden-sim', 'garden-dashboard — /Users/demo/Documents/garden-dashboard',
       'sailcloth-io — /Users/demo/Documents/sailcloth-io', 'Choose folder…',
     ]);
-    await expect(folder).toHaveValue('/Users/demo/Documents/garden-sim');
+    await expect(folder).toHaveAttribute('value', '/Users/demo/Documents/garden-sim');
     await expect(dialog.getByRole('radio', { name: 'Claude' })).toHaveAttribute('aria-checked', 'true');
-    await expect(dialog.getByLabel('Model')).toHaveValue('demo-large');
-    await expect(dialog.getByLabel('Permissions')).toHaveValue('auto');
+    await expect(dialog.getByRole('combobox', { name: 'Model', exact: true })).toHaveAttribute('value', 'demo-large');
+    await expect(dialog.getByRole('combobox', { name: 'Permissions', exact: true })).toHaveAttribute('value', 'auto');
     const start = dialog.getByRole('button', { name: 'Start' });
     await expect(start).toBeDisabled();
 
     // Another provider: its own defaults.
-    await dialog.getByLabel('Permissions').selectOption('plan');
-    await dialog.getByLabel('Model').selectOption('demo-small');
+    await pickDropdown(dialog.getByRole('combobox', { name: 'Permissions', exact: true }), 'plan');
+    await pickDropdown(dialog.getByRole('combobox', { name: 'Model', exact: true }), 'demo-small');
     await dialog.getByRole('radio', { name: 'Codex' }).click();
-    await expect(dialog.getByLabel('Model')).toHaveValue('demo-large');
-    await expect(dialog.getByLabel('Permissions')).toHaveValue('auto');
-    await expect(dialog.getByLabel('Permissions').locator('option')).toHaveText(['Strict', 'Read only', 'Auto', 'Full access']);
+    await expect(dialog.getByRole('combobox', { name: 'Model', exact: true })).toHaveAttribute('value', 'demo-large');
+    await expect(dialog.getByRole('combobox', { name: 'Permissions', exact: true })).toHaveAttribute('value', 'auto');
+    await expectChoices(dialog.getByRole('combobox', { name: 'Permissions', exact: true }), ['Strict', 'Read only', 'Auto', 'Full access']);
     await dialog.getByRole('radio', { name: 'Claude' }).click();
-    await expect(dialog.getByLabel('Permissions')).toHaveValue('auto');
+    await expect(dialog.getByRole('combobox', { name: 'Permissions', exact: true })).toHaveAttribute('value', 'auto');
 
     // "Choose folder…" asks the system picker; the folder chosen is offered first.
-    await folder.selectOption('Choose folder…');
-    await expect(folder).toHaveValue('/Users/demo/Documents/lumen-notes');
-    await expect(folder.locator('option').first()).toHaveText('lumen-notes — /Users/demo/Documents/lumen-notes');
+    await pickDropdown(folder, 'Choose folder…');
+    await expect(folder).toHaveAttribute('value', '/Users/demo/Documents/lumen-notes');
+    await expectChoices(folder, ['lumen-notes — /Users/demo/Documents/lumen-notes'], true);
     await dialog.getByLabel('First message').fill('Sketch the note sync design');
     await expect(start).toBeEnabled();
     await page.waitForTimeout(200);
@@ -1390,7 +1391,7 @@ test('new session: folders most recent first, provider defaults, Start once ther
     const sailcloth = page.locator('.zone', { has: page.locator('.zone-label', { hasText: 'sailcloth-io' }) });
     await sailcloth.locator('.zone-label').hover();
     await sailcloth.getByRole('button', { name: 'New session in sailcloth-io' }).click();
-    await expect(folder).toHaveValue('/Users/demo/Documents/sailcloth-io');
+    await expect(folder).toHaveAttribute('value', '/Users/demo/Documents/sailcloth-io');
     await dialog.getByRole('radio', { name: 'Codex' }).click();
     await dialog.getByLabel('First message').fill('Tidy the deploy script');
     await dialog.getByLabel('First message').press('Enter');
@@ -1424,14 +1425,14 @@ test('new session: a refused start shows its reason and keeps the dialog; Cancel
     await page.reload();
     await expect(page.locator('article.card')).toHaveCount(11);
     const dialog = page.getByRole('dialog', { name: 'New session' });
-    const folder = dialog.getByLabel('Folder');
+    const folder = dialog.getByRole('combobox', { name: 'Folder', exact: true });
     const start = dialog.getByRole('button', { name: /^(Start|Starting…)$/ });
 
     // A folder that is gone (the demo's stand-in): main refuses, the reason shows, the dialog stays.
     await page.keyboard.press('Meta+N');
     await pickNext('/Users/demo/Documents/missing-folder');
-    await folder.selectOption('Choose folder…');
-    await expect(folder).toHaveValue('/Users/demo/Documents/missing-folder');
+    await pickDropdown(folder, 'Choose folder…');
+    await expect(folder).toHaveAttribute('value', '/Users/demo/Documents/missing-folder');
     await dialog.getByLabel('First message').fill('Look around');
     await start.click();
     await expect(dialog.getByRole('alert')).toHaveText('The folder /Users/demo/Documents/missing-folder no longer exists');
@@ -1442,8 +1443,8 @@ test('new session: a refused start shows its reason and keeps the dialog; Cancel
 
     // A slow start: Start stays off while it runs, and Cancel still closes the dialog.
     await pickNext('/Users/demo/Documents/slow-start');
-    await folder.selectOption('Choose folder…');
-    await expect(folder).toHaveValue('/Users/demo/Documents/slow-start');
+    await pickDropdown(folder, 'Choose folder…');
+    await expect(folder).toHaveAttribute('value', '/Users/demo/Documents/slow-start');
     await start.click();
     await expect(start).toHaveText('Starting…');
     await expect(start).toBeDisabled();
@@ -1457,7 +1458,7 @@ test('new session: a refused start shows its reason and keeps the dialog; Cancel
 
     // Esc closes during a start too.
     await page.keyboard.press('Meta+N');
-    await folder.selectOption('Choose folder…');
+    await pickDropdown(folder, 'Choose folder…');
     await dialog.getByLabel('First message').fill('Again');
     await start.click();
     await expect(start).toHaveText('Starting…');
@@ -1626,19 +1627,19 @@ test('the new canvas agent thread keeps the Codex model picked before its first 
     await page.reload();
     await page.getByTestId('agent-orb').click();
     const model = page.getByRole('combobox', { name: 'Model and thinking' });
-    await expect(model).toHaveValue('gpt-6.2-astra|high');
-    await model.selectOption({ label: 'Sol 6.2 High' });
-    await expect(model).toHaveValue('gpt-6.2-sol|high');
+    await expect(model).toHaveAttribute('value', 'gpt-6.2-astra|high');
+    await pickDropdown(model, { label: 'Sol 6.2 High' });
+    await expect(model).toHaveAttribute('value', 'gpt-6.2-sol|high');
     await test.info().attach('Draft with Sol selected', { body: await page.locator('.chat-screen .cp-bar').screenshot(), contentType: 'image/png' });
     const field = page.getByRole('textbox', { name: 'Message the canvas agent' });
     await field.fill('Report on my canvas');
     await field.press('Enter');
     await expect(page.locator('.thread')).toContainText('Report on my canvas');
-    await expect(model).toHaveValue('gpt-6.2-sol|high');
+    await expect(model).toHaveAttribute('value', 'gpt-6.2-sol|high');
     await page.keyboard.press('Meta+j');
     await expect(model).toHaveCount(0);
     await page.getByTestId('agent-orb').click();
-    await expect(model).toHaveValue('gpt-6.2-sol|high');
+    await expect(model).toHaveAttribute('value', 'gpt-6.2-sol|high');
     await expect(page.getByRole('button', { name: 'Codex API: Choose canvas backend' })).toBeVisible();
   } finally { await closeApp(app); }
 });
@@ -1746,9 +1747,9 @@ test('settings: a default model and thinking level open New session with them, a
     const profile = page.getByRole('dialog', { name: 'Settings' });
     await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Models', exact: true }).click();
     const claude = profile.getByRole('region', { name: 'Claude new sessions' });
-    await claude.getByLabel('Claude default model').selectOption('demo-small');
-    await claude.getByLabel('Claude default thinking').selectOption('high');
-    await expect(claude.getByLabel('Claude default thinking')).toHaveValue('high');
+    await pickDropdown(claude.getByRole('combobox', { name: 'Claude default model', exact: true }), 'demo-small');
+    await pickDropdown(claude.getByRole('combobox', { name: 'Claude default thinking', exact: true }), 'high');
+    await expect(claude.getByRole('combobox', { name: 'Claude default thinking', exact: true })).toHaveAttribute('value', 'high');
     // Fable 5.2 leaves Codex's menu; the last one left cannot be unticked.
     const codex = profile.getByRole('region', { name: 'Codex new sessions' });
     const large = codex.getByRole('checkbox', { name: 'Fable 5.2', exact: true });
@@ -1756,7 +1757,7 @@ test('settings: a default model and thinking level open New session with them, a
     await large.click();
     await expect(large).not.toBeChecked();
     await expect(codex.getByRole('checkbox', { name: 'Fable 5.2 Mini' })).toBeDisabled();
-    await codex.getByLabel('Codex default model').selectOption('demo-small');
+    await pickDropdown(codex.getByRole('combobox', { name: 'Codex default model', exact: true }), 'demo-small');
     await profile.locator('.ms').scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
     await page.screenshot({ path: 'e2e/shots/settings-models-1440.png' });
@@ -1769,17 +1770,17 @@ test('settings: a default model and thinking level open New session with them, a
 
     await page.locator('.navrail').getByRole('button', { name: /New session/ }).click();
     const dialog = page.getByRole('dialog', { name: 'New session' });
-    await expect(dialog.getByLabel('Model')).toHaveValue('demo-small');
-    await expect(dialog.getByLabel('Thinking')).toHaveValue('high');
-    await expect(dialog.getByLabel('Thinking').locator('option')).toHaveText(['Low', 'Medium', 'High']);
-    await dialog.getByLabel('Model').selectOption('demo-large');
-    await expect(dialog.getByLabel('Thinking')).toHaveValue('high');
+    await expect(dialog.getByRole('combobox', { name: 'Model', exact: true })).toHaveAttribute('value', 'demo-small');
+    await expect(dialog.getByRole('combobox', { name: 'Thinking', exact: true })).toHaveAttribute('value', 'high');
+    await expectChoices(dialog.getByRole('combobox', { name: 'Thinking', exact: true }), ['Low', 'Medium', 'High']);
+    await pickDropdown(dialog.getByRole('combobox', { name: 'Model', exact: true }), 'demo-large');
+    await expect(dialog.getByRole('combobox', { name: 'Thinking', exact: true })).toHaveAttribute('value', 'high');
     await dialog.getByLabel('First message').fill('Tidy the tests');
     await page.waitForTimeout(300);
     await page.screenshot({ path: 'e2e/shots/new-session-thinking-1440.png' });
     await dialog.getByRole('radio', { name: 'Codex' }).click();
-    await expect(dialog.getByLabel('Model').locator('option')).toHaveText(['Fable 5.2 Mini']);
-    await expect(dialog.getByLabel('Thinking')).toHaveValue('low');
+    await expectChoices(dialog.getByRole('combobox', { name: 'Model', exact: true }), ['Fable 5.2 Mini']);
+    await expect(dialog.getByRole('combobox', { name: 'Thinking', exact: true })).toHaveAttribute('value', 'low');
     expect(errors).toEqual([]);
   } finally {
     await closeApp(app);
@@ -2260,10 +2261,10 @@ test('session sidebar opens the right chat, nothing floats over the canvas, and 
     const zoneFilter = page.getByRole('combobox', { name: 'Filter by zone' });
     const requests = sidebarRows(page, 'Needs you');
     const reply = sidebarRows(page, 'Done');
-    await zoneFilter.selectOption({ label: 'garden-dashboard' });
+    await pickDropdown(zoneFilter, { label: 'garden-dashboard' });
     await expect(requests).toHaveCount(0);
     await expect(reply).toHaveCount(0);
-    await zoneFilter.selectOption({ label: 'All zones' });
+    await pickDropdown(zoneFilter, { label: 'All zones' });
     await expect(requests).toHaveCount(1);
     await expect(reply).toHaveCount(1);
     const sidebar = page.getByRole('complementary', { name: 'Session sidebar' });
@@ -3033,7 +3034,7 @@ test('a capture detaches, and a playable preview keeps its score across drops, s
     await score(true);
     await expect.poll(() => score(false)).toBe('1');
     // The explicit canvas destination stays a free tile even when a project fills the viewport.
-    await panel.getByRole('combobox', { name: 'Move preview' }).selectOption('canvas');
+    await pickDropdown(panel.getByRole('combobox', { name: 'Move preview' }), 'canvas');
     await expect(panel).toHaveClass(/pv-canvas/);
     await settled(page);
     const before = (await panel.boundingBox())!;
@@ -3098,7 +3099,7 @@ test('a capture detaches, and a playable preview keeps its score across drops, s
     await page.getByRole('button', { name: 'Exit full screen' }).click();
     await expect(panel).toHaveClass(/pv-canvas/);
     await chat.getByRole('button', { name: 'Close chat' }).click();
-    await panel.getByRole('combobox', { name: 'Move preview' }).selectOption('right');
+    await pickDropdown(panel.getByRole('combobox', { name: 'Move preview' }), 'right');
     await expect(panel).toHaveClass(/pv-right/);
     await panel.getByRole('tab', { name: 'Browser' }).click();
     await expect.poll(async () => (await previewView(app))?.visible).toBe(true);
@@ -3148,7 +3149,7 @@ test('board preview: dragged and resized inside its zone, the page stays live an
     // Onto the board, in the zone of its own session.
     const zoneId = await page.locator('[data-card-id="demo-preview"]').evaluate(el => el.closest<HTMLElement>('.zone')!.dataset.zoneId!);
     const zoneName = await page.locator(`.zone[data-zone-id="${zoneId}"]`).getAttribute('aria-label');
-    await panel.getByRole('combobox', { name: 'Add to board' }).selectOption({ label: zoneName! });
+    await pickDropdown(panel.getByRole('combobox', { name: 'Add to board' }), { label: zoneName! });
     await page.getByRole('complementary', { name: 'Chat panel' }).getByRole('button', { name: 'Close chat' }).click();
     // The open Sessions sidebar can cover the preview handle at the fitted zoom.
     const sidebar = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
@@ -3607,7 +3608,7 @@ test('profile: usage shows the overhead of the canvas agent and orchestrators ag
     await expect(usage.locator('.us-tip')).toContainText(/overhead/);
     await usage.locator('.us-chart').screenshot({ path: 'e2e/shots/usage-hover.png' });
 
-    await usage.getByLabel('Usage period').selectOption('30d');
+    await pickDropdown(usage.getByRole('combobox', { name: 'Usage period', exact: true }), '30d');
     await expect(usage.getByRole('heading', { name: /^Agent canvas overhead/ })).toHaveText(/in the last 30 days$/);
     await expect(usage.locator('.us-chart .us-day-hit')).toHaveCount(30);
     await page.mouse.move(0, 0);
@@ -3887,23 +3888,22 @@ test('model policy: only allowed pairs, owner changes affect the launch picker',
     await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Models', exact: true }).click();
     const claude = page.getByRole('region', { name: 'Claude model settings' });
     const codex = page.getByRole('region', { name: 'Codex model settings' });
-    await expect(claude.getByRole('combobox')).toHaveValue('claude-opus-5-5|high');
-    await expect(codex.getByRole('combobox')).toHaveValue('gpt-6.2-astra|high');
-    await expect(claude.getByRole('option')).toHaveText(['Opus 5.5 High', 'Opus 5.5 Medium', 'Fable 5.2 Medium', 'Fable 5.2 High']);
-    await expect(codex.getByRole('option')).toHaveText(['Astra 6.2 High', 'Sol 6.2 High']);
+    await expect(claude.getByRole('combobox')).toHaveAttribute('value', 'claude-opus-5-5|high');
+    await expect(codex.getByRole('combobox')).toHaveAttribute('value', 'gpt-6.2-astra|high');
+    await expectChoices(claude.getByRole('combobox'), ['Opus 5.5 High', 'Opus 5.5 Medium', 'Fable 5.2 Medium', 'Fable 5.2 High']);
+    await expectChoices(codex.getByRole('combobox'), ['Astra 6.2 High', 'Sol 6.2 High']);
     await expect(claude.getByRole('button', { name: /Fable 5.5/ })).toHaveCount(0);
     await claude.getByRole('button', { name: 'Remove Opus 5.5 Medium', exact: true }).click();
-    await expect(claude.getByRole('option')).toHaveText(['Opus 5.5 High', 'Fable 5.2 Medium', 'Fable 5.2 High']);
+    await expectChoices(claude.getByRole('combobox'), ['Opus 5.5 High', 'Fable 5.2 Medium', 'Fable 5.2 High']);
     await expect.poll(() => page.evaluate(async () => (await window.canvas!.getSettings()).modelPermissions?.claude)).toEqual(['claude-opus-5-5|high', 'claude-fable-5-2|medium', 'claude-fable-5-2|high']);
     // Add a pair: the inline picker offers the model's own thinking levels, and the default menu lists it.
     await claude.getByRole('button', { name: 'Add model' }).click();
-    await claude.getByRole('combobox', { name: 'Claude model to add' }).selectOption('claude-sonnet-5-5');
-    await claude.getByRole('combobox', { name: 'Thinking level to add' }).selectOption('low');
+    await pickDropdown(claude.getByRole('combobox', { name: 'Claude model to add' }), 'claude-sonnet-5-5');
+    await pickDropdown(claude.getByRole('combobox', { name: 'Thinking level to add' }), 'low');
     await settled(page);
     await claude.screenshot({ path: 'e2e/shots/model-policy-add.png' });
     await claude.getByRole('button', { name: 'Add', exact: true }).click();
-    await expect(claude.getByRole('combobox', { name: 'Claude default model and thinking' }).getByRole('option'))
-      .toHaveText(['Opus 5.5 High', 'Fable 5.2 Medium', 'Fable 5.2 High', 'Sonnet 5.5 Low']);
+    await expectChoices(claude.getByRole('combobox', { name: 'Claude default model and thinking' }), ['Opus 5.5 High', 'Fable 5.2 Medium', 'Fable 5.2 High', 'Sonnet 5.5 Low']);
     await expect(claude.getByRole('button', { name: 'Add model' })).toBeVisible();
     await claude.scrollIntoViewIfNeeded();
     await settled(page);

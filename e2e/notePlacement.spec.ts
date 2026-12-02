@@ -1,3 +1,4 @@
+import { pickDropdown } from './dropdown.ts';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { build } from 'esbuild';
@@ -22,7 +23,7 @@ const position = (page: Page) => page.evaluate(() => {
 test('note placement, native image drag, external file drop, resizing and reload', async ({ page }) => {
   const js = await build({ entryPoints: ['e2e/notePlacementFixture.tsx'], bundle: true, write: false, jsx: 'automatic', format: 'esm',
     define: { 'process.env.NODE_ENV': '"production"' }, loader: { '.png': 'dataurl', '.css': 'empty' } });
-  const css = await Promise.all(['theme', 'app', 'board/board', 'notes/appearance', 'notes/notes']
+  const css = await Promise.all(['theme', 'app', 'board/board', 'notes/appearance', 'notes/notes', 'components/dropdown']
     .map(name => fs.readFile(`web/src/${name}.css`, 'utf8')));
   await page.route('http://localhost/note-test', r => r.fulfill({ contentType: 'text/html', body:
     `<style>body{margin:0}${css.join('\n')}</style><main id="root"></main><script type="module" src="/note.js"></script>` }));
@@ -55,9 +56,9 @@ test('note placement, native image drag, external file drop, resizing and reload
   const start = await position(page);
   const first = note.getByRole('button', { name: 'Open first.png' });
   await expect.poll(() => first.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(320);
-  const near = note.getByLabel('Add text near first.png');
+  const near = note.getByRole('combobox', { name: 'Add text near first.png', exact: true });
   const edit = note.getByRole('textbox', { name: 'Note text' });
-  await near.selectOption('right');
+  await pickDropdown(near, 'right');
   await expect(edit).toBeFocused();
   await edit.fill('**Side caption**');
   await edit.press('Escape');
@@ -65,7 +66,7 @@ test('note placement, native image drag, external file drop, resizing and reload
   expect((await box(side)).x).toBeGreaterThan((await box(first)).x + (await box(first)).width);
   expect((await box(side)).x - (await box(first)).x - (await box(first)).width).toBeLessThan(12);
   expect(Math.abs((await box(side)).y - (await box(first)).y)).toBeLessThan(6);
-  await near.selectOption('below');
+  await pickDropdown(near, 'below');
   await edit.fill('Below both');
   await edit.press('Escape');
   const below = note.getByText('Below both', { exact: true });

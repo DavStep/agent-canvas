@@ -1,0 +1,45 @@
+:where(.dropdown-trigger) { background: transparent; border: 0; padding: 0; }
+.dropdown-trigger { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; font: inherit; color: inherit; cursor: pointer; }
+.dropdown-value { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
+.dropdown-chevron { flex: none; width: 12px; height: 12px; margin-left: auto; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
+.dropdown-trigger:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.dropdown-trigger:disabled { cursor: default; }
+.dropdown-menu[popover] {
+  --menu-width: clamp(200px, anchor-size(width, 200px), 360px);
+  position: fixed; inset: auto; margin: 0; box-sizing: border-box;
+  width: min(var(--menu-width), calc(100vw - 16px)); min-width: 0; max-width: calc(100vw - 16px);
+  left: clamp(8px, anchor(left), calc(100vw - min(var(--menu-width), 100vw - 16px) - 8px));
+  top: calc(anchor(bottom) + 6px); position-try-fallbacks: flip-block;
+  max-height: min(410px, calc(50dvh - 24px)); overflow: auto; overscroll-behavior: contain;
+  padding: 5px; border: 1px solid var(--overlay-edge); border-radius: 12px; corner-shape: squircle;
+  background: var(--panel); color: var(--foreground); box-shadow: var(--lift-shadow-outer);
+  font: 400 13px/18px var(--font-sans); text-align: left; user-select: none; -webkit-app-region: no-drag;
+}
+.dropdown-menu.cs-menu, .dropdown-menu.running-sessions { --menu-width: 288px; }
+.dropdown-menu.run-menu { --menu-width: 328px; }
+.dropdown-menu.is-end, .dropdown-menu.run-menu { left: clamp(8px, calc(anchor(right) - var(--menu-width)), calc(100vw - var(--menu-width) - 8px)); right: auto; }
+.dropdown-search { display: block; position: sticky; top: 0; z-index: 1; width: 100%; min-width: 0; box-sizing: border-box; margin: 0 0 4px; padding: 6px 9px; border: 0; border-radius: 7px; font: inherit; color: var(--foreground); background: var(--surface); }
+.dropdown-search:focus-visible { outline: 1px solid var(--ring); outline-offset: -1px; }
+.dropdown-empty { margin: 6px 9px; color: var(--muted); }
+.dropdown-menu .dropdown-option { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 32px; padding: 6px 9px; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.dropdown-option .dropdown-value { white-space: normal; overflow-wrap: anywhere; }
+.dropdown-option small { margin-left: auto; padding-left: 6px; color: var(--muted); font: 11px/16px var(--font-mono); }
+.dropdown-dot { display: inline-block; flex: none; height: 8px; width: 8px; border-radius: 50%; }
+.dropdown-menu.dropdown-menu :is([role="option"], [role^="menuitem"]) { border-radius: 9px; corner-shape: squircle; }
+.dropdown-menu.dropdown-menu :is([role="option"], [role^="menuitem"]):enabled:hover,
+.dropdown-menu.dropdown-menu :is(a,summary)[role="menuitem"]:hover { background: var(--shell-selection); }
+.dropdown-menu.dropdown-menu :is([aria-selected="true"], [aria-checked="true"], [aria-current="true"]) { background: var(--accent); }
+.dropdown-menu.dropdown-menu :is([role="option"], [role^="menuitem"]):focus-visible { background: var(--accent); outline: 2px solid var(--ring); outline-offset: -2px; }
+.dropdown-menu [role]:disabled { opacity: .5; cursor: default; }
+.dropdown-menu.dropdown-menu [hidden] { display: none; }
+@media (prefers-contrast: more), (forced-colors: active) {
+  .dropdown-menu.dropdown-menu :is([aria-selected="true"], [aria-checked="true"], [aria-current="true"]) { font-weight: 700; text-decoration: underline; }
+  .dropdown-menu.dropdown-menu :focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+}
+
+.dropdown-menu .hues { display: flex; align-items: center; gap: 1px; }
+.dropdown-menu .hues i { width: 3px; height: 8px; border-radius: 2px; }
+
+/* These navigation menus open beside the rail so the session list stays available. */
+.dropdown-menu.running-sessions { top: clamp(8px, anchor(top), 50dvh); left: min(calc(anchor(--board-navigation right) + 6px), calc(100vw - var(--menu-width) - 8px)); }
+.dropdown-menu.board-more-menu { top: clamp(8px, anchor(top), 50dvh); left: min(calc(anchor(right) + 6px), calc(100vw - var(--menu-width) - 8px)); --menu-width: 240px; }

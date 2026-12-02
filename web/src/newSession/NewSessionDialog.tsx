@@ -1,3 +1,4 @@
+import { Dropdown } from '../components/Dropdown.tsx';
 // "New session": Claude, Codex or an ACP agent from Settings, a folder (a zone's, or one chosen), a model, a permission mode
 // and the first message, with any images or files pasted, dropped or attached. Start sends it; the card appears in the folder's zone and its chat opens.
 // A native modal <dialog>, mounted only while open, so the browser preview hides under it.
@@ -25,10 +26,6 @@ import { namedModels } from '../../../shared/modelLabel.ts';
 /** `missing`: why it cannot be chosen (an ACP agent not installed), else null. */
 const PROVIDERS: { id: ProviderChoice; name: string; missing: string | null }[] = [{ id: 'claude', name: 'Claude', missing: null }, { id: 'codex', name: 'Codex', missing: null }];
 const CHOOSE = '\u0000choose';
-
-function Chevron() {
-  return <svg className="i chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" /></svg>;
-}
 
 export interface NewSessionDialogProps {
   sessions: SessionView[];
@@ -155,15 +152,10 @@ export function NewSessionDialog({ sessions, layout, cwd, after, onClose, onStar
       <div className="ns-panel ns-draft">
         <header className="ns-head">
           <h2 id="ns-title">New session</h2>
-          <span className="ns-folder" title={form.cwd ?? 'Choose a folder'} style={{ '--zone-hue': zoneHue({ color: folder?.color, hueIndex: folder?.hueIndex ?? 6 }) } as CSSProperties}>
-            <ZoneMark icon={folder?.icon} />
-            <span className="label">{folder?.label ?? form.cwd ?? 'Choose a folder'}</span>
-            <Chevron />
-            <select aria-label="Folder" value={form.cwd ?? ''} onChange={(e) => chooseFolder(e.target.value)}>
-              {form.cwd === null && <option value="" disabled>Choose a folder</option>}
-              {choices.map((c) => <option key={c.path ?? CHOOSE} value={c.path ?? CHOOSE}>{c.path === null ? c.label : `${c.label} — ${c.path}`}</option>)}
-            </select>
-          </span>
+          <Dropdown className="ns-folder" label="Folder" title={form.cwd ?? 'Choose a folder'} value={form.cwd ?? ''}
+            display={folder?.label ?? form.cwd ?? 'Choose a folder'} onChange={chooseFolder}
+            icon={<span style={{ '--zone-hue': zoneHue({ color: folder?.color, hueIndex: folder?.hueIndex ?? 6 }) } as CSSProperties}><ZoneMark icon={folder?.icon} /></span>}
+            options={choices.map(c => ({ id: c.path ?? CHOOSE, label: c.path === null ? c.label : `${c.label} — ${c.path}` }))} />
           <button type="button" className="icon-btn" aria-label="Cancel" title="Cancel (Esc)" onClick={close}>
             <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
           </button>

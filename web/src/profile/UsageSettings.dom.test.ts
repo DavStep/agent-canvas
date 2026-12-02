@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Settings → Usage: the headline, the table by source, the chart's bars and the period picker,
 // over the demo's summary.
+import { chooseOption } from '../components/dropdownTestUtils.ts';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -49,11 +50,8 @@ describe('UsageSettings', () => {
 
   it('reads another period when one is picked, and leaves the chart out for today', async () => {
     const el = await mount();
-    const select = el.querySelector<HTMLSelectElement>('select[aria-label="Usage period"]')!;
-    await act(async () => {
-      select.value = 'today';
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    const select = el.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Usage period"]')!;
+    await chooseOption(select, 'today');
     expect(usage).toHaveBeenLastCalledWith('today');
     expect(el.querySelector('.us-headline')!.textContent).toMatch(/today$/);
     expect(el.querySelector('.us-chart')).toBeNull();

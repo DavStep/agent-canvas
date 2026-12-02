@@ -12,7 +12,7 @@ import { TEST_BROWSER_DIR, testBrowserReady } from '../../server/browser/testBro
 import type { CanvasBridge } from '../../shared/bridge.ts';
 
 const CSS = ['theme.css', 'app.css', 'chat/chat.css', 'overlays.css', 'agent/agent.css', 'explorer/explorer.css',
-  'components/boardShell.css', 'sidePanel.css', 'motion.css'];
+  'components/boardShell.css', 'components/dropdown.css', 'sidePanel.css', 'motion.css'];
 
 async function open(page: Page) {
   const src = path.resolve(import.meta.dirname);
@@ -202,7 +202,7 @@ it.skipIf(!testBrowserReady())('what floats over the board (side panels, menus, 
       await page.addStyleTag({ path: path.join(src, file) });
     }
     const emulation = await page.context().newCDPSession(page);
-    const overlays = ['side-panel', 'side-panel is-right chat-screen is-panel', 'menu', 'cs-menu', 'run-menu', 'board-more-menu', 'quota-pop', 'up-pop', 'request-caption', 'wk-tip', 'undo-toast', 'bn-swatches'];
+    const overlays = ['side-panel', 'side-panel is-right chat-screen is-panel', 'menu', 'dropdown-menu cs-menu', 'dropdown-menu run-menu', 'dropdown-menu board-more-menu', 'quota-pop', 'up-pop', 'request-caption', 'wk-tip', 'undo-toast', 'dropdown-menu'];
     for (const mode of ['glass', 'solid', 'reduce', 'contrast', 'forced']) {
       await emulation.send('Emulation.setEmulatedMedia', { features: [
         { name: 'forced-colors', value: mode === 'forced' ? 'active' : 'none' },
@@ -215,6 +215,7 @@ it.skipIf(!testBrowserReady())('what floats over the board (side panels, menus, 
         return overlays.map(className => {
           const el = document.createElement('div');
           el.className = className;
+          if (className.includes('dropdown-menu')) el.setAttribute('popover', 'auto');
           el.style.display = 'block';
           document.body.append(el);
           const css = getComputedStyle(el);
@@ -231,5 +232,45 @@ it.skipIf(!testBrowserReady())('what floats over the board (side panels, menus, 
         expect(none, `${mode} ${e.className}: ${e.color}`).toBe(mode === 'glass' || mode === 'solid');
       }
     }
+  } finally { await browser.close(); }
+});
+
+it.skipIf(!testBrowserReady())('the rail filters and restores focus, with its popup inside the window at either edge', async () => {
+  const executable = await new BrowserInstaller({ dir: TEST_BROWSER_DIR, canDownload: false }).installed('chromium');
+  const browser = await chromium.launch(chromiumLaunchOptions(executable!));
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    await open(page);
+    const trigger = page.getByRole('combobox', { name: 'Filter by zone' });
+    const list = page.getByRole('listbox', { name: 'Filter by zone' });
+    const search = page.getByRole('searchbox', { name: 'Filter zones…' });
+    await trigger.press('ArrowDown');
+    await search.waitFor();
+    expect(await search.evaluate(el => el === document.activeElement)).toBe(true);
+    await search.fill('missing-zone');
+    await page.getByText('No matches', { exact: true }).waitFor();
+    expect(await list.getByRole('option').count()).toBe(0);
+    await search.fill('garden-dashboard');
+    await search.press('Enter');
+    await list.waitFor({ state: 'hidden' });
+    expect(await trigger.innerText()).toBe('garden-dashboard');
+    expect(await trigger.evaluate(el => el === document.activeElement)).toBe(true);
+    await trigger.press('Enter');
+    await search.press('ArrowDown');
+    await page.keyboard.press('End');
+    await page.keyboard.press('Home');
+    expect(await list.locator(':focus').innerText()).toMatch(/^All zones/);
+    await page.keyboard.type('garden-d');
+    expect(await list.locator(':focus').innerText()).toMatch(/^garden-dashboard/);
+    await page.keyboard.press('Escape');
+    await list.waitFor({ state: 'hidden' });
+    await trigger.evaluate(el => Object.assign((el as HTMLElement).style, { position: 'fixed', right: '8px', bottom: '8px', width: '115px' }));
+    await trigger.press('Enter');
+    await search.waitFor();
+    const bounds = (await page.locator('.dropdown-menu:popover-open').boundingBox())!;
+    const anchor = (await trigger.boundingBox())!;
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(1440 - 7);
+    expect(bounds.y).toBeGreaterThanOrEqual(7);
+    expect(bounds.y + bounds.height).toBeCloseTo(anchor.y - 6, 0);
   } finally { await browser.close(); }
 });

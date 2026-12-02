@@ -54,7 +54,7 @@
 .wf .wf-field { display: grid; gap: 4px; min-width: 0; }
 .wf textarea { width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--control-border); border-radius: 6px; background: var(--surface);
   color: var(--foreground); font: inherit; font-size: 12px; line-height: 18px; resize: vertical; }
-.wf textarea:focus-visible, .wf select:focus-visible { outline: 2px solid var(--ring); }
+.wf textarea:focus-visible, .wf .dropdown-trigger:focus-visible { outline: 2px solid var(--ring); }
 .wf-run-row .kb-title-line { flex-wrap: wrap; }
 .wf-run-row .wf-state { margin-left: 0; font-size: 11px; line-height: 16px; }
 
@@ -75,7 +75,7 @@
 .wf-icon:focus-visible { outline: 2px solid var(--ring); }
 .wf-icon:disabled { opacity: .35; }
 .wf-step-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.wf-step-grid label { display: grid; gap: 4px; min-width: 0; }
+.wf-step-grid :is(label, .wf-choice) { display: grid; gap: 4px; min-width: 0; }
 .wf-step-grid .pf-select { margin-left: 0; width: 100%; height: 30px; }
 .wf-waits { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
 .wf-waits-none { color: var(--nav-ink); }

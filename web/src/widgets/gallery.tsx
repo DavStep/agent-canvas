@@ -1,3 +1,4 @@
+import { Dropdown } from '../components/Dropdown.tsx';
 // The widget kit's gallery (npm run widgets; docs/widget-kit.md): every fixture in the chat at two
 // widths and on the stage, with Replay (play the arrival again) and Change values (bound and literal
 // figures move, rows reorder). A development page only: the app's build does not include it.
@@ -49,10 +50,8 @@ function Gallery() {
         <h1>Widget kit</h1>
         <button type="button" className="wk-btn" onClick={replay}>Replay arrival</button>
         <button type="button" className="wk-btn" onClick={() => setRound((r) => r + 1)}>Change values</button>
-        <select aria-label="Widget" value={only} onChange={(e) => setOnly(e.target.value)}>
-          <option value="">Every widget</option>
-          {FIXTURE_WIDGETS.map((f) => <option key={f.key} value={f.key}>{f.key}</option>)}
-        </select>
+        <Dropdown label="Widget" value={only} onChange={setOnly}
+          options={[{ id: '', label: 'Every widget' }, ...FIXTURE_WIDGETS.map(f => ({ id: f.key, label: f.key }))]} />
         <span className="wg-round" data-testid="round">Round {round}</span>
       </header>
       <main className="wg-list">

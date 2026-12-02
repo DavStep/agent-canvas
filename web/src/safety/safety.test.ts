@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The safety UI in the DOM: the card badge, the picker's truth per provider, Turbo's one-time
 // explanation, and New session sending what was picked.
+import { chooseOption, dropdownOptions } from '../components/dropdownTestUtils.ts';
 import { act, createElement, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -44,11 +45,8 @@ async function mount(el: ReturnType<typeof createElement>): Promise<void> {
 }
 const click = (el: Element | null | undefined) => act(async () => { (el as HTMLElement).click(); });
 const button = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === name);
-const permissions = () => document.querySelector<HTMLSelectElement>('select[aria-label="Permissions"]')!;
-const select = async (value: string) => act(async () => {
-  permissions().value = value;
-  permissions().dispatchEvent(new Event('change', { bubbles: true }));
-});
+const permissions = () => document.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Permissions"]')!;
+const select = (value: string) => chooseOption(permissions(), value);
 const explanation = () => document.querySelector('[data-testid="turbo-explanation"]');
 
 describe('the card badge', () => {
@@ -88,8 +86,8 @@ describe('the New session permissions menu', () => {
 
   it('shows one permissions menu using the provider labels and starts with the configured default', async () => {
     await open();
-    expect([...permissions().options].map(o => o.text)).toEqual(['Strict', 'Auto', 'Ask', 'Plan', 'Full access']);
-    expect(document.querySelectorAll('select[aria-label="Permissions"]')).toHaveLength(1);
+    expect(dropdownOptions(permissions()).map(o => o.textContent)).toEqual(['Strict', 'Auto', 'Ask', 'Plan', 'Full access']);
+    expect(document.querySelectorAll('[role="combobox"][aria-label="Permissions"]')).toHaveLength(1);
     expect(document.querySelector('[data-testid="safety-picker"]')).toBeNull();
     await click(button('Start'));
     expect(newSession).toHaveBeenCalledWith(expect.objectContaining({ mode: 'auto' }), undefined);
@@ -100,7 +98,7 @@ describe('the New session permissions menu', () => {
     await open();
     await select('plan');
     await select('strict');
-    expect(permissions().selectedOptions[0]?.text).toBe('Strict (Plan)');
+    expect(permissions().querySelector('.dropdown-value')?.textContent).toBe('Strict (Plan)');
     await select('plan');
     expect(permissions().value).toBe('plan');
     await click(button('Start'));
@@ -110,7 +108,7 @@ describe('the New session permissions menu', () => {
   it('sends Strict with its provider mode', async () => {
     await open();
     await select('strict');
-    expect(permissions().parentElement?.title).toContain('sandbox with no network');
+    expect(permissions().title).toContain('sandbox with no network');
     await click(button('Start'));
     expect(newSession).toHaveBeenCalledWith(expect.objectContaining({ safety: 'strict', mode: 'default' }), undefined);
   });
@@ -144,15 +142,15 @@ describe('provider permissions', () => {
   it('shows Full access once for a Codex config that already grants it', async () => {
     await mount(createElement(PermissionsPicker, { provider: 'codex', level: 'auto', own: 'full-access', mode: 'full-access',
       modes: [{ id: 'auto', label: 'Auto' }, { id: 'full-access', label: 'Full access' }], disabled: false, onMode: vi.fn(), onSafety: vi.fn() }));
-    expect(permissions().selectedOptions[0]?.text).toBe('Full access');
-    expect([...permissions().options].map(o => o.text)).toEqual(['Strict', 'Auto', 'Full access']);
+    expect(permissions().querySelector('.dropdown-value')?.textContent).toBe('Full access');
+    expect(dropdownOptions(permissions()).map(o => o.textContent)).toEqual(['Strict', 'Auto', 'Full access']);
   });
 
   it.each([{ modes: [] }, { modes: [{ id: 'plan', label: 'Plan' }] }])('offers ACP permissions independently of available agent modes (%j)', async ({ modes }) => {
     const onSafety = vi.fn();
     await mount(createElement(PermissionsPicker, { provider: 'acp', level: 'auto', modes, mode: modes[0]?.id ?? null,
       disabled: false, onMode: vi.fn(), onSafety }));
-    expect([...permissions().options].map(o => o.text)).toEqual(['Strict', 'Auto', 'Full access']);
+    expect(dropdownOptions(permissions()).map(o => o.textContent)).toEqual(['Strict', 'Auto', 'Full access']);
     expect(!!document.querySelector('[aria-label="Agent mode"]')).toBe(modes.length > 0);
     await select('strict');
     expect(onSafety).toHaveBeenCalledWith('strict');
@@ -168,7 +166,7 @@ describe('a pick that waits for the next turn', () => {
 
   it('says "next turn" beside the pick, and why, while the running turn cannot take it up', async () => {
     await mount(picker({ next: { allowing: true } }));
-    expect(permissions().selectedOptions[0]?.text).toBe('Full access');
+    expect(permissions().querySelector('.dropdown-value')?.textContent).toBe('Full access');
     expect(note()?.textContent).toBe('next turn');
     expect(document.querySelector('.picker')?.getAttribute('title')).toBe('Codex takes this up with the next turn. Until this turn ends, Agent canvas allows what it asks for.');
     // The menu keeps its name for assistive technology, and says the same there.
@@ -194,6 +192,6 @@ describe('a pick that waits for the next turn', () => {
     expect(onMode).toHaveBeenCalledWith('auto');
     // Nothing changed the session (the apply failed): the control is back on what it runs under.
     expect(permissions().value).toBe('full-access');
-    expect(permissions().selectedOptions[0]?.text).toBe('Full access');
+    expect(permissions().querySelector('.dropdown-value')?.textContent).toBe('Full access');
   });
 });

@@ -1,3 +1,4 @@
+import { Dropdown } from '../components/Dropdown.tsx';
 // "Schedule a message…": what to send, where, and when, with the next run said in plain words as
 // it is picked. Opened from a card's menu (the chat is fixed) or from Settings → Routines (the
 // owner picks a chat, a project's orchestrator, a new task in a folder, or the canvas agent).
@@ -214,21 +215,18 @@ export function ScheduleDialog({ target: fixed, targetName, edit, onClose }: Sch
               ))}
             </span>
             {kind === 'session' && (
-              <select className="sd-select" aria-label="Chat" value={sessionId} onChange={(e) => setSessionId(e.target.value)}>
-                {(choices?.sessions ?? []).map((s) => <option key={s.id} value={s.id}>{s.name} · {s.folder}</option>)}
-                {choices && choices.sessions.length === 0 && <option value="">No chats on the canvas</option>}
-              </select>
+              <Dropdown className="sd-select" label="Chat" value={sessionId} onChange={setSessionId}
+                display={choices && !choices.sessions.length ? 'No chats on the canvas' : undefined}
+                disabled={!choices?.sessions.length} options={(choices?.sessions ?? []).map(s => ({ id: s.id, label: s.name + ' · ' + s.folder }))} />
             )}
             {(kind === 'project' || kind === 'new') && (
               <div className="sd-row">
-                <select className="sd-select" aria-label="Folder" value={folder} onChange={(e) => setFolder(e.target.value)}>
-                  {(choices?.projects ?? []).map((p) => <option key={p.cwd} value={p.cwd} title={p.cwd}>{p.name} · {p.cwd}</option>)}
-                  {choices && choices.projects.length === 0 && <option value="">No project folders yet</option>}
-                </select>
+                <Dropdown className="sd-select" label="Folder" value={folder} onChange={setFolder}
+                  display={choices && !choices.projects.length ? 'No project folders yet' : undefined}
+                  disabled={!choices?.projects.length} options={(choices?.projects ?? []).map(p => ({ id: p.cwd, label: p.name + ' · ' + p.cwd }))} />
                 {kind === 'new' && (
-                  <select className="sd-select sd-provider" aria-label="Provider" value={provider} onChange={(e) => setProvider(e.target.value as 'claude' | 'codex')}>
-                    <option value="claude">Claude</option><option value="codex">Codex</option>
-                  </select>
+                  <Dropdown className="sd-select sd-provider" label="Provider" value={provider} onChange={v => setProvider(v as 'claude' | 'codex')}
+                    options={[{ id: 'claude', label: 'Claude' }, { id: 'codex', label: 'Codex' }]} />
                 )}
               </div>
             )}
@@ -266,17 +264,12 @@ export function ScheduleDialog({ target: fixed, targetName, edit, onClose }: Sch
           )}
           {mode === 'repeat' && (
             <div className="sd-row">
-              <select className="sd-select" aria-label="Repeat" value={freq} onChange={(e) => setFreq(e.target.value as Freq)}>
-                <option value="day">Every day</option>
-                <option value="weekday">Every weekday</option>
-                <option value="week">Every week</option>
-                <option value="hour">Every hour</option>
-                <option value="custom">Custom (cron)</option>
-              </select>
+              <Dropdown className="sd-select" label="Repeat" value={freq} onChange={v => setFreq(v as Freq)}
+                options={[{ id: 'day', label: 'Every day' }, { id: 'weekday', label: 'Every weekday' }, { id: 'week', label: 'Every week' },
+                  { id: 'hour', label: 'Every hour' }, { id: 'custom', label: 'Custom (cron)' }]} />
               {freq === 'week' && (
-                <select className="sd-select" aria-label="Day" value={weekday} onChange={(e) => setWeekday(Number(e.target.value))}>
-                  {DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
-                </select>
+                <Dropdown className="sd-select" label="Day" value={String(weekday)} onChange={v => setWeekday(Number(v))}
+                  options={DAYS.map((label, i) => ({ id: String(i), label }))} />
               )}
               {freq !== 'custom' && freq !== 'hour' && (
                 <input className="sd-input sd-time" type="time" aria-label="At" value={time} onChange={(e) => setTime(e.target.value || '09:00')} />

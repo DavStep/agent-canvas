@@ -60,11 +60,6 @@
 .rail-filter:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
 .rail-filter .hues { display: flex; gap: 2px; }
 .rail-filter .hues i { width: 6px; height: 12px; border-radius: 2px; }
-.rail-filter .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rail-filter .chev { margin-left: auto; color: var(--muted); }
-/* The native menu, invisible over the button-look; it gets the clicks and the keys. */
-.rail-filter select, .picker select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; appearance: none; font: inherit; }
-.rail-filter select:focus-visible, .picker select:focus-visible { outline: none; }
 .rail-sessions { flex: 1; min-height: 0; overflow-y: auto; margin-top: 8px; }
 .rail-group + .rail-group { margin-top: 16px; }
 .rail-group h2 { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--muted); }
@@ -648,11 +643,6 @@ dialog.img-viewer::backdrop { background: oklch(0 0 0 / 78%); }
 .is-panel .cs-act { height: 24px; padding: 0 8px; }
 
 /* The header's menus: the agent's threads under the title, a chat's other actions under "…". */
-.cs-menu { position: fixed; inset: auto; margin: 0; min-width: 220px; max-width: min(340px, calc(100vw - 24px)); max-height: min(420px, calc(100vh - 80px)); overflow-y: auto;
-  padding: 4px; border: 1px solid var(--overlay-edge); border-radius: 10px; background: var(--panel); color: var(--foreground); box-shadow: var(--lift-shadow-outer);
-  top: calc(anchor(bottom) + 6px); position-try-fallbacks: flip-block; }
-.cs-menu.is-start { left: anchor(left); }
-.cs-menu.is-end { right: anchor(right); }
 .cs-menu-label { padding: 6px 10px 4px; font: 500 11px/16px var(--font-sans); color: var(--muted); }
 .cs-menu-list { list-style: none; display: flex; flex-direction: column; gap: 1px; }
 .cs-menu-item { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 30px; padding: 4px 10px; border: 0; border-radius: 6px;
@@ -762,7 +752,7 @@ dialog.img-viewer::backdrop { background: oklch(0 0 0 / 78%); }
 .pv-placement { position: relative; display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--radius-control); }
 .pv-placement:hover, .pv-placement:focus-within { background: var(--row-hover); color: var(--foreground); }
 .pv-placement:focus-within { outline: 2px solid var(--ring); }
-.pv-placement select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.pv-toolbar .pv-placement.dropdown-trigger { display: flex; width: auto; gap: 2px; }
 .preview-window .pv-tabs-row { flex-wrap: wrap; gap: 2px; }
 .preview-window .pv-size { position: absolute; touch-action: none; z-index: 1; }
 .pv-left .pv-size, .pv-right .pv-size { top: 36px; bottom: 0; width: 8px; cursor: col-resize; }

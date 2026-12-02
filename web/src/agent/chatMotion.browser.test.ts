@@ -69,7 +69,7 @@ async function withDock(check: (page: Page) => Promise<void>, backendFixture = f
       window.canvas = bridge as CanvasBridge;
     }, backendFixture);
     // In main.tsx's order: the dock's margin (boardShell.css) comes after chat.css.
-    for (const file of ['theme.css', 'app.css', 'chat/chat.css', 'agent/agent.css', 'agent/requestGlobes.css', 'micro/micro.css', 'components/boardShell.css', 'sidePanel.css', 'motion.css']) {
+    for (const file of ['theme.css', 'app.css', 'components/dropdown.css', 'chat/chat.css', 'agent/agent.css', 'agent/requestGlobes.css', 'micro/micro.css', 'components/boardShell.css', 'sidePanel.css', 'motion.css']) {
       await page.addStyleTag({ path: path.join(src, file) });
     }
     await page.addScriptTag({ type: 'module', content: bundle.outputFiles[0]!.text });
@@ -217,7 +217,7 @@ it.skipIf(!testBrowserReady())('orbits across the ring plane, parks with Reduce 
     expect(await positions()).toEqual(held);
     await page.keyboard.press('Enter');
     expect(await page.locator('#request-overflow:popover-open button').count()).toBe(9);
-    await page.getByRole('button', { name: 'Request 9 Needs you' }).click();
+    await page.getByRole('menuitem', { name: 'Request 9 Needs you' }).click();
     const overflow = controls.last();
     await expect.poll(() => overflow.locator('.request-planet').evaluate(el => getComputedStyle(el).opacity)).toBe('0.24');
     expect(await overflow.locator('.request-count').evaluate(el => getComputedStyle(el).opacity)).toBe('1');
@@ -303,7 +303,7 @@ it.skipIf(!testBrowserReady())('swaps a working backend into its existing chat, 
     expect(await orb.locator('.mx-codex').count()).toBe(1);
     expect(await choices.locator('[aria-label=Selected]').count()).toBe(1);
     expect(await choices.filter({ hasText: 'Codex subscription' }).count()).toBe(0);
-    await page.getByRole('button', { name: 'Manage backends…' }).click();
+    await page.getByRole('menuitem', { name: 'Manage backends…' }).click();
     const toggle = page.getByRole('switch', { name: 'Codex API Show in globe' });
     await toggle.click();
     await expect.poll(() => toggle.getAttribute('aria-checked')).toBe('false');
