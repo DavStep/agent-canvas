@@ -17,6 +17,7 @@ export interface LimitResetDeps {
   choice(): LimitResetChoice;
   /** The run queue (RunStore.queue): Continue waits there for room in its project. */
   queue(draft: RunDraft): unknown;
+  superseded?(id: string, at: number): boolean;
   now?(): number;
 }
 
@@ -25,6 +26,8 @@ export const resetNotice = (count: number): { title: string; body: string } => (
   title: `Usage limit reset: ${count === 1 ? '1 session' : `${count} sessions`} can continue`,
   body: count === 1 ? 'Open Agent canvas to continue it.' : 'Open Agent canvas to continue them.',
 });
+
+export const resetRunKey = (id: string, at: number) => `limit-reset:${id}:${at}`;
 
 export class LimitResets {
   private readonly now: () => number;
@@ -48,7 +51,7 @@ export class LimitResets {
     const still = new Set<string>();
     for (const v of all) {
       const i = v.interruption;
-      if (!i || i.kind !== 'limit' || !isInterrupted(v)) continue;
+      if (!i || this.deps.superseded?.(v.id, i.at) || i.kind !== 'limit' || !isInterrupted(v)) continue;
       const key = `${v.id}@${i.at}`;
       if (limitActive(i, now)) {
         this.held.set(v.id, i.at);
@@ -69,7 +72,7 @@ export class LimitResets {
         // waits for the owner there.
         if (!cards.has(v.id) || v.owner === 'elsewhere') continue;
         try {
-          this.deps.queue({ target: { kind: 'session', id: v.id }, after: [], prompt: continuePrompt(v.interruption!), by: 'owner' });
+          this.deps.queue({ requestKey: resetRunKey(v.id, v.interruption!.at), target: { kind: 'session', id: v.id }, after: [], prompt: continuePrompt(v.interruption!), by: 'owner' });
         } catch (err) {
           // Already queued (a run waits for it): that run continues it.
           process.stderr.write(`agent-canvas: could not queue Continue for ${v.id}: ${(err as Error).message}\n`);

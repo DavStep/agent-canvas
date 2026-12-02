@@ -15,6 +15,13 @@ export type TaskUpdate = ChatUpdate | { op: 'queuedTurns'; remaining: number; fa
 
 export interface StartOptions {
   title?: string;
+  takeover?: {
+    submission: string;
+    allocating(active: boolean): Promise<void>;
+    allocated(threadId: string): Promise<void>;
+    beforeSend(threadId: string): Promise<void>;
+    rejected(): Promise<void>;
+  };
   project?: import('../agent/project.ts').ProjectProfile;
 }
 
@@ -74,4 +81,6 @@ export interface Engine extends ChatEngine {
   /** Start of the latest account read that confirmed ordinary Codex usage is available. */
   readonly usageAllowedAt?: number | null;
   account(): Promise<ProviderAccount>;
+  acceptedSubmission?(threadId: string, submission: string): Promise<boolean>;
+  originalRequest?(sessionId: string): Promise<string | null>;
 }

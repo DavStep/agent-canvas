@@ -18,6 +18,7 @@
 import { workflowChatKind } from '../../shared/chatKind.ts';
 import { randomUUID } from 'node:crypto';
 import { parseProviderName } from '../../shared/acp.ts';
+import { completedReplacement } from '../../shared/takeover.ts';
 import { isInterrupted, limitActive } from '../../shared/interruption.ts';
 import { isPlanId, planId, type QueuedRun, type RunBy, type RunHold, type RunView } from '../../shared/runs.ts';
 import type { SessionView } from '../../shared/types.ts';
@@ -47,6 +48,7 @@ export interface StoredStep {
   sessionId?: string;
   /** Its session's answers count from this time on (a retry's send); 0 for the first attempt. */
   attemptAt: number;
+  takenOverAt?: number;
   attempt: number;
   /** The answer it finished with, its "Step result" line left out. */
   answer?: string;
@@ -76,6 +78,7 @@ interface RunsFile { version: 1; runs: StoredRun[] }
 
 /** What the runner needs of the queue: the RunStore, as main has it. */
 export interface RunnerQueue {
+  takeoverFor?(source: string): import('../../shared/takeover.ts').WorkerTakeover | undefined;
   queue(draft: RunDraft): QueuedRun;
   run(id: string): QueuedRun | undefined;
   apply(op: import('../../shared/runs.ts').RunOp, by: RunBy): QueuedRun | null;
@@ -275,7 +278,23 @@ export class WorkflowRunner {
     for (const run of this.list) {
       for (const step of run.steps) {
         if (step.skipped || step.finished || step.failure !== undefined) continue;
-        const q = this.deps.queue.run(step.runId);
+        let q = this.deps.queue.run(step.runId);
+        const source = step.sessionId ?? q?.startedId;
+        const transfer = source && this.deps.queue.takeoverFor?.(source);
+        if (transfer) {
+          // runs.json owns the commit. Replay it even if the app quit before workflow-runs.json
+          // was saved. Never judge a late Claude answer while the owner is moving this step.
+          if (!transfer.target) continue;
+          step.runId = transfer.run;
+          step.sessionId = transfer.target;
+          step.provider = 'codex';
+          step.attempt++;
+          step.takenOverAt = transfer.dispatchAt;
+          step.attemptAt = Math.floor(transfer.dispatchAt! / 1000) * 1000 - 1;
+          if (run.briefId) this.deps.attachBrief?.(run.briefId, transfer.target);
+          dirty = true;
+          q = this.deps.queue.run(step.runId);
+        }
         // Started: the session it went to is the step's from now on.
         if (q?.state === 'started' && q.startedId && step.sessionId !== q.startedId) {
           step.sessionId = q.startedId;
@@ -290,10 +309,12 @@ export class WorkflowRunner {
         // A retry not sent yet: the session's answer is still the last attempt's.
         const pendingRetry = q !== undefined && q.state !== 'started';
         if (!s || pendingRetry || !finished(s) || isInterrupted(s) || s.stateSince <= step.attemptAt) continue;
+        if (step.takenOverAt !== undefined && !completedReplacement(s, step.takenOverAt)) continue;
         const answer = s.lastAnswer ?? '';
         const verdict = stepResult(s.answerEnd ? `${answer}\n${s.answerEnd}` : answer);
         step.answer = withoutResult(answer).slice(0, 4000);
         if (verdict && !verdict.ok) step.failure = verdict.reason;
+        else if (step.takenOverAt !== undefined && s.outcome?.kind === 'blocked') step.failure = 'Codex reported that the task is blocked.';
         else step.finished = true;
         dirty = true;
       }
@@ -381,6 +402,10 @@ export class WorkflowRunner {
         continue;
       }
       if (!s) { set('working', 'Its session is not on the canvas'); continue; }
+      const transfer = this.deps.queue.takeoverFor?.(s.id);
+      if (transfer && !transfer.target) {
+        set('waiting', 'Waiting for Codex to accept the handoff'); continue;
+      }
       if (isInterrupted(s)) { set('interrupted', s.interruption?.kind === 'limit' ? 'Interrupted by a usage limit' : 'Interrupted', ['retry', 'skip']); continue; }
       if (s.state === 'needs_you' && s.need !== 'reply') { set('needs_you', s.need === 'permission' ? 'Needs your permission' : s.need === 'question' ? 'Has a question for you' : 'Needs you'); continue; }
       set('working', 'Working');

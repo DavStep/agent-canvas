@@ -24,7 +24,7 @@ import { foreignSessionFile, OPENED_ELSEWHERE } from '../ownership.ts';
 import { levelForMode, levelOfMode, modeFor, type SafetyLevel } from '../../../shared/safety.ts';
 import { sessionFolder } from '../../../shared/projectRoot.ts';
 import type { SessionInterruption } from '../../../shared/types.ts';
-import { claudeHistory } from './history.ts';
+import { claudeHistory, originalRequest } from './history.ts';
 import { claudeUpdates, classifyClaudeTool, freshStream, mcpArguments, mcpToolName, type ClaudeSignal, type StreamState } from './map.ts';
 import {
   realMcp, realSdk, type McpLike, type AccountInfo, type EffortLevel, type Options, type PermissionMode, type PermissionResult, type PermissionUpdate, type PermissionUpdateDestination,
@@ -395,6 +395,11 @@ export class ClaudeEngine implements Engine {
     this.unfollow(chat);
     // A running process keeps going until its idle close; an idle chat is forgotten now.
     if (!chat.session) this.chats.delete(sessionId);
+  }
+
+  async originalRequest(sessionId: string): Promise<string | null> {
+    const file = await findTranscript(this.projectsDir, sessionId);
+    return file ? originalRequest(file) : null;
   }
 
   async loadOlder(sessionId: string): Promise<void> {

@@ -50,7 +50,7 @@ import { serveChatMedia } from './chatMedia.ts';
 import { createBoardImages, fetchDroppedImage, watchBoardFiles, type BoardImages } from './boardImages.ts';
 import { createNoteImages, type NoteImages } from './noteImages.ts';
 import { existsSync as fileExists, watchFile, unwatchFile } from 'node:fs';
-import { ChatHub } from './chats.ts';
+import { ChatHub, chatRouter } from './chats.ts';
 import { checkStart, folderKind } from './newSession.ts';
 import { BRIDGE_METHODS, CHANNELS, CHAT_MEDIA_MENU, WINDOW_FULLSCREEN_CHANGED, WINDOW_ZOOM_CHANGED, chatChannel, validate } from './ipc.ts';
 import { childEnv, dataPaths, demoProfile, devPageUrl, findCodex, installedCodexPaths, loginShellFacts, resolveAppFile, type ShellFacts } from './paths.ts';
@@ -76,6 +76,7 @@ import { createJudge } from '../server/threads/judge.ts';
 import { demoThreads } from '../server/threads/demo.ts';
 import { realSdk } from '../server/engines/claude/sdk.ts';
 import { RunScheduler, NotYet } from '../server/runs/scheduler.ts';
+import { WorkerTakeovers } from './workerTakeover.ts';
 import { LimitResets, resetNotice } from '../server/limitResets.ts';
 import type { RunsApi } from '../server/runs/api.ts';
 import type { PlansApi } from '../server/plans/tools.ts';
@@ -343,17 +344,6 @@ function createWindow(): BrowserWindow {
 /** Every call must come from the canvas page in our window. */
 function trusted(e: IpcMainInvokeEvent | IpcMainEvent): boolean {
   return win !== null && e.sender === win.webContents && e.senderFrame === e.sender.mainFrame && e.senderFrame !== null && isAppUrl(e.senderFrame.url);
-}
-
-/** The engine for a card is chosen by its provider; Codex engines know a thread by its bare id. */
-function router(source: RunningSource['source'], all: Engines) {
-  return (cardId: string): { engine: ChatEngine; engineId: string } => {
-    // An ACP agent's card: the ACP engine knows it by its record id.
-    if (isAcpCardId(cardId)) return { engine: all.acp, engineId: cardId.slice(ACP_PREFIX.length) };
-    const card = cardOf(source.snapshot(), cardId);
-    const provider: Provider = card && card.provider !== 'acp' ? card.provider : cardId.startsWith(CODEX_PREFIX) ? 'codex' : 'claude';
-    return { engine: all[provider], engineId: provider === 'codex' && cardId.startsWith(CODEX_PREFIX) ? cardId.slice(CODEX_PREFIX.length) : cardId };
-  };
 }
 
 const logSaveError = (err: unknown) => { process.stderr.write(`agent-canvas: sessions.json not saved: ${(err as Error).message}\n`); };
@@ -648,7 +638,7 @@ const voice = createVoiceMain({
 
 function registerIpc(source: RunningSource['source'], all: Engines, sessions: SessionsFile, settings: SettingsFile, store: RunStore, notes: ChatNotes): ChatHub {
   const chats = new ChatHub({
-    route: router(source, all),
+    route: chatRouter(id => cardOf(source.snapshot(), id)?.provider, all),
     stream: cardId => {
       let agentStream: ((update: ChatUpdate) => void) | undefined;
       return (update, state) => {
@@ -785,18 +775,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     return { provider, reason } as const;
   };
 
-  const sendToChat = async (id: string, text: string, images: ImageRef[], worker = false) => {
-    const state = await chats.open(id);
-    try {
-      const { engine, engineId } = chats.route(id);
-      if (worker && (state.owner === 'elsewhere' || state.turn === 'running' || engine.busy().some(s => s.sessionId === engineId))) {
-        throw new NotYet('This worker is active or open in another app.');
-      }
-      if (!worker && state.owner === 'elsewhere') throw new Error('Close the orchestrator in the other app before delegating to it.');
-      await restore(id);
-      await engine.send(engineId, text, images);
-    } finally { chats.close(id); }
-  };
+  const sendToChat = (id: string, text: string, images: ImageRef[], worker = false) =>
+    chats.sendToChat(id, text, images, restore, worker);
   const runs: RunsApi = {
     views: () => scheduler?.views() ?? [],
     maxRunning: () => store.maxRunning(),
@@ -964,6 +944,37 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     return delegate(req.cwd, brief, [], req.attachments, undefined, from ?? undefined);
   };
 
+  const localWorker = (id: string) => !isCoordinator(id) && (sessions.startedIn(id) !== undefined || all.claude.owned().has(id)) &&
+    !all.claude.shared?.().has(id) && !workflowsMain?.runner.runs().some(w => w.steps.some(s => s.sessionId === id && (w.stopped || s.skipped || s.finished)));
+  const takeover = new WorkerTakeovers({
+    store, card: id => cardOf(source.snapshot(), id), locallyControlled: localWorker,
+    busy: id => all.claude.busy().some(b => b.sessionId === id),
+    read: async id => {
+      await chats.open(id);
+      try {
+        const state = chats.state(id)!;
+        const saved = sessions.settings(id);
+        return { ...state, safety: saved.safety ?? state.safety, mode: saved.mode ?? state.mode };
+      } finally { chats.close(id); }
+    },
+    original: id => all.claude.originalRequest?.(id) ?? Promise.resolve(null),
+    available: async cwd => {
+      await checkStart(cwd, all.codex, demo !== null ? demoFolderKind : folderKind);
+      if (!all.codex.acceptedSubmission) throw new Error('This Codex provider cannot confirm a replacement.');
+      const account = await all.codex.account();
+      if (!account.signedIn) throw new Error(account.note || 'Sign in to Codex to continue.');
+      if (policyOn) await resolved('codex', null, null);
+    },
+    persistSettings: async (id, t) => {
+      await sessions.recordStarted({ id, provider: 'codex', cwd: t.cwd, startedAt: Date.now() });
+      await sessions.setSettings(id, { safety: t.safety, mode: t.mode, chatKind: t.chatKind });
+    },
+    accepted: (id, key) => all.codex.acceptedSubmission?.(id.slice(CODEX_PREFIX.length), key) ?? Promise.resolve(false),
+  });
+  store.onChange(() => takeover.recover());
+  source.onChange(() => takeover.recover());
+  takeover.recover();
+
   scheduler = new RunScheduler({
     store,
     onStarted: (run, at, wait) => {
@@ -980,6 +991,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
         return delegateTask!({ ...t, text, attachments: run.attachments }, run.by === 'owner' ? null : run.by);
       }
       if (t.kind === 'new') {
+        const transfer = store.takeovers().find(op => op.run === run.id);
+        if (transfer) return takeover.launch(transfer, run, text, start);
         // What an agent queued shows in the worker's chat as its delegated brief (shared/brief.ts).
         const message = await workerMessage(t.provider, run.by === 'owner' ? text : markBrief(text, { from: run.by, title: t.title ?? undefined }), run.attachments ?? []);
         // A run the owner queued keeps the level they picked; one an agent queued is capped again here.
@@ -998,6 +1011,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   });
   // A card's thinking level, when the provider's own record has none: what it was started or set to here.
   const withEffort = (list: SessionView[]): SessionView[] => list.map((v) => {
+    v = takeover.decorate(v);
     const saved = sessions.settings(v.id);
     // The card's level: the one picked, else the one its saved mode stands for (Bypass and Full
     // access are Turbo, unless Full access is just the owner's Codex config, once that is known).
@@ -1099,6 +1113,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     },
     layoutOp: (op) => { source.applyLayout(validate.layoutOp(op)); },
     markSeen: (ids) => { source.markSeen(validate.markSeen(ids)); },
+    ...takeover.handlers(),
     dismissInterruption: (id, undo) => { source.dismissInterruption(validate.sessionId(id), undo === true); },
     openChat: async (id) => {
       const cardId = validate.sessionId(id);
@@ -1723,6 +1738,7 @@ async function start(): Promise<void> {
   // A usage limit that cut sessions off has reset: one notification (a click opens the canvas),
   // and with "Continue cut-off sessions automatically" a queued Continue each (limitResets.ts).
   const limitResets = new LimitResets({
+    superseded: (id, at) => !!store.takeoverFor(id, at),
     // Settings → Routines' "Resume cut-off chats" continues them too, and records each reset.
     choice: () => schedules?.clock.limitChoice(settings.get().limitReset ?? 'ask') ?? settings.get().limitReset ?? 'ask',
     queue: (draft) => { const run = store.queue(draft); return schedules ? schedules.clock.limitQueued(run) : run; },

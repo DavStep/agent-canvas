@@ -94,7 +94,7 @@ export class RunScheduler {
     const { store } = this.deps;
     const sessions = this.deps.sessions();
     const now = this.now();
-    const result = evaluate({ runs: store.runs(), sessions, maxRunning: store.maxRunning(), orchestrator: this.deps.orchestrator, now });
+    const result = evaluate({ runs: store.runs(), takeovers: store.takeovers(), sessions, maxRunning: store.maxRunning(), orchestrator: this.deps.orchestrator, now });
     const ready = this.stopped ? [] : result.ready.filter((id) => (this.notBefore.get(id) ?? 0) <= now);
     // A run put off for now shows queued, not starting.
     const views = result.views.map((v) => (v.status === 'starting' && result.ready.includes(v.id) && !ready.includes(v.id)
@@ -119,7 +119,7 @@ export class RunScheduler {
     for (const id of ready) {
       const run = store.run(id);
       if (!run || run.state !== 'waiting') continue;
-      const text = this.deps.compose?.(run, sessions) ?? promptFor(run, sessions);
+      const text = this.deps.compose?.(run, sessions) ?? promptFor(run, sessions, result.views.find(v => v.id === id)?.edges);
       const job = this.send(run, text).catch((err: unknown) => {
         process.stderr.write(`agent-canvas: could not save queued run: ${(err as Error).message}\n`);
       });
@@ -152,7 +152,13 @@ export class RunScheduler {
     this.notBefore.delete(run.id);
     const at = this.now();
     const wait = this.timing.finish(run.id, run.createdAt, at, startedId);
-    await store.markStarted(run.id, startedId);
+    try {
+      await store.markStarted(run.id, startedId);
+    } catch (err) {
+      if (!store.takeovers().some(t => t.run === run.id && !t.target)) throw err;
+      await store.markFailed(run.id, (err as Error).message);
+      return;
+    }
     this.deps.onStarted?.(run, at, wait);
   }
 

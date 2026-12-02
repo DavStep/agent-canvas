@@ -85,6 +85,9 @@ const bridge: CanvasBridge = {
   },
   layoutOp: (op) => ipcRenderer.invoke(CHANNELS.layoutOp, op),
   markSeen: (ids) => ipcRenderer.invoke(CHANNELS.markSeen, ids),
+  previewTakeover: (id, at) => ipcRenderer.invoke(CHANNELS.previewTakeover, id, at),
+  confirmTakeover: (id, at, digest) => ipcRenderer.invoke(CHANNELS.confirmTakeover, id, at, digest),
+  retryTakeover: (id, at) => ipcRenderer.invoke(CHANNELS.retryTakeover, id, at),
   dismissInterruption: (sessionId, undo) => ipcRenderer.invoke(CHANNELS.dismissInterruption, sessionId, undo === true),
   openChat: (sessionId) => ipcRenderer.invoke(CHANNELS.openChat, sessionId),
   // One chat's updates come on a channel of its own (see openChat for its current state).
