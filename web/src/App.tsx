@@ -2,6 +2,7 @@ import { connections, configured, usesAgentKey, type AgentConnection } from '../
 import { useSettings, saveSettings } from './settings.ts';
 import type { BackendMenu } from './agent/BackendPicker.tsx';
 import { BackendMoons } from './agent/BackendMoons.tsx';
+import { OpenSebas } from './agent/OpenSebas.tsx';
 // The page: Sessions sidebar and canvas; opening a card opens its chat in a panel docked right
 // of the canvas, which narrows and stays in use. The panel's Full screen gives the chat the whole
 // window; the canvas stays mounted (hidden) under it, so going back finds the same pan and zoom.
@@ -876,6 +877,7 @@ export function App() {
               <>{backendMenu ? <BackendMoons menu={backendMenu} open={c => { const trigger = document.querySelector<HTMLButtonElement>('.agent-btn');
                 if (trigger) setOpener({ id: AGENT_ID, trigger, keyboard: true });
                 pickBackend(c); trigger?.focus({ preventScroll: true }); }} /> : <RequestGlobes activeId={activeRequest} requests={snapshot?.agentRequests} onPick={openRequest} />}</>
+              <OpenSebas sessions={sessions ?? []} />
               {selectionError && <span className="undo-toast" role="alert">{selectionError}</span>}
             </div>
             {archiveError && <div className="undo-toast" role="alert">
