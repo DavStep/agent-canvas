@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.8] - 2026-12-02
+
+### Changed
+
+- The live board shows an All zones header with session counts and search. Zone headings use a hatched divider. The Sessions sidebar groups requests, working chats and finished chats, with activity beneath each title.
+- Cards put the status plate, elapsed time and provider portrait above the title. Model and branch line up below it. Cards with subagents show their names, individual states and shared progress before the segmented footer.
+- Glass edges on cards, zones and side panels are darker. Increase Contrast keeps the brighter edge.
+
+### Fixed
+
+- Compact infrastructure chips keep their pill shape on hover, keyboard focus and selection. Approvals and failed workflow steps with actions have room for their controls.
+
 ## [0.1.7] - 2026-12-02
 
 ### Added
