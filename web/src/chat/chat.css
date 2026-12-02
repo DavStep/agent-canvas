@@ -318,8 +318,8 @@ button.t-tool:hover { background: var(--row-hover); }
 .t-ask-tool .mlabel { flex: none; }
 .t-ask-tool .target { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 11px/16px var(--font-mono); color: var(--ink-soft); }
 .t-ask-tool .m { flex: none; display: inline-flex; gap: 6px; font: 400 11px/16px var(--font-mono); }
-/* The zone header's rule, at its size (micro.css `.zone .hatch`). */
-.t-ask > .hatch { --hatch-height: var(--space-1); }
+/* The zone header's rule, at its height (app.css --zone-rule-height, micro.css `.zone .zone-rule`). */
+.t-ask > .hatch { --hatch-height: var(--space-2); }
 .t-ask, .t-question { --ask-rule: color-mix(in oklch, var(--muted) 55%, transparent); }
 .t-ask-body { padding: 12px; }
 .t-ask-command { margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background: var(--sidebar);
