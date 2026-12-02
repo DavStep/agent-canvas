@@ -32,11 +32,18 @@ test('zone header, section dividers and resize at board zoom levels', async ({ p
     const rule = (await zone.locator('.zone-rule').boundingBox())!;
     const cards = (await zone.locator(':scope > .cards').boundingBox())!;
     expect((cards.y - frame.y) / scale).toBeCloseTo(ZONE_CONTENT_TOP, 1);
-    expect((rule.y - header.y - header.height) / scale).toBeCloseTo(8, 1);
+    expect((rule.y - header.y - header.height) / scale).toBeCloseTo(12, 1);
     expect((cards.y - rule.y - rule.height) / scale).toBeCloseTo(12, 1);
+    const headings = zone.locator('.zone-band-title');
+    await expect(headings).toHaveText(['Recent conversations']);
+    const first = (await zone.locator('.card[data-card-id="orch"]').boundingBox())!;
+    expect((first.y - rule.y - rule.height) / scale).toBeCloseTo(12, 1);
+    const inner = (await headings.last().locator('.hatch').boundingBox())!;
+    expect((inner.x + inner.width - rule.x - rule.width) / scale).toBeCloseTo(0, 1);
     const pattern = await zone.locator('.zone-rule').evaluate(el => getComputedStyle(el).backgroundImage);
     expect(pattern).toContain('repeating-linear-gradient');
-    for (const divider of await zone.locator('.hatch').all()) {
+    expect(rule.height / scale).toBeCloseTo(8, 1);
+    for (const divider of await zone.locator('.hatch:not(.zone-rule)').all()) {
       await expect(divider).toHaveCSS('height', '4px');
       await expect(divider).toHaveCSS('background-image', pattern);
       expect((await divider.boundingBox())!.width).toBeGreaterThan(0);

@@ -7,7 +7,8 @@ import type { CardWait } from '../links/links.ts';
 import { WaitChip } from '../links/WaitChip.tsx';
 import { hasActivity, RunActivity, StateLine } from './Card.tsx';
 import type { PlanView } from '../../../shared/plans.ts';
-import { PlanChecklist, planCount } from '../plans/PlanChecklist.tsx';
+import { PlanChecklist, planCount, PlanDone } from '../plans/PlanChecklist.tsx';
+import { usePlanPhase, usePlanSeen } from '../plans/settle.ts';
 
 interface Props {
   ref(node: HTMLElement | null): void;
@@ -34,7 +35,10 @@ export function OrchestratorCard({ ref, cardId, style, onPointerDown, zoneName, 
   const opener = useRef<HTMLButtonElement>(null);
   const detailId = useId();
   const hasLog = session && (hasActivity(session) || !!session.recentSteps?.length);
-  const excerpt = session && !hasLog && !plan && plainText(session.lastAnswer?.trim() || session.lastPrompt || '');
+  // A finished plan shows Done, folds to one line, then leaves the card (docs/plans.md).
+  const phase = usePlanPhase(plan, usePlanSeen(plan?.owner));
+  const shown = phase === 'gone' ? undefined : plan;
+  const excerpt = session && !hasLog && !shown && plainText(session.lastAnswer?.trim() || session.lastPrompt || '');
   const Surface = session ? 'article' : 'div';
   return <Surface ref={ref} style={style} onPointerDown={onPointerDown} data-fixed-size={style?.height ? true : undefined} className={`card project-chat-card orchestrator-card${selected ? ' is-selected' : ''}${hit}`}
     data-card-id={cardId} aria-current={selected || undefined} tabIndex={-1}
@@ -55,10 +59,11 @@ export function OrchestratorCard({ ref, cardId, style, onPointerDown, zoneName, 
     </div>
     {wait && <><HatchRule className="section-rule" /><div><WaitChip wait={wait} /></div></>}
     {session && hasLog && <RunActivity session={session} />}
-    {plan && <div className="orch-plan">
+    {shown && phase === 'folded' && <div className="orch-plan is-folded"><HatchRule className="section-rule" /><PlanDone plan={shown} /></div>}
+    {shown && phase === 'open' && <div className={`orch-plan${shown.settledAt !== undefined ? ' is-settled' : ''}`}>
       <HatchRule className="section-rule" />
-      <p className="orch-plan-head"><span className="orch-plan-title" title={plan.title}>{plan.title}</span><span className="orch-plan-count">{planCount(plan)}</span></p>
-      <PlanChecklist plan={plan} variant="card" max={PLAN_ROWS} onOpen={onOpenStep} />
+      <p className="orch-plan-head"><span className="orch-plan-title" title={shown.title}>{shown.title}</span><span className="orch-plan-count">{planCount(shown)}</span></p>
+      <PlanChecklist plan={shown} variant="card" max={PLAN_ROWS} onOpen={onOpenStep} />
     </div>}
     {excerpt && <p className="project-chat-excerpt" title={excerpt}>{excerpt}</p>}
   </Surface>;

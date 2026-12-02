@@ -3,7 +3,8 @@
 // compact (a few steps, the rest counted); in the chat it sits above the composer with each step's
 // status in words. A step a chat carries opens that chat. State is a glyph and a word, never a
 // stripe or a colour alone.
-import { useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { markPlanSeen, usePlanPhase, usePlanSeen } from './settle.ts';
 import { STATUS_WORD, type PlanView, type StepStatus, type StepView } from '../../../shared/plans.ts';
 
 const CHECK = 'M4.8 8.3l2.1 2.1 4.3-4.6';
@@ -79,16 +80,33 @@ export function PlanChecklist({ plan, max, variant, onOpen }: PlanChecklistProps
   );
 }
 
-/** The count beside a plan's title, and the plan's own status in words. */
-export const planCount = (plan: PlanView): string => `${plan.done} of ${plan.total}`;
+/** The count beside a plan's title: "2 of 5", or "Done" once every step is done or skipped. */
+export const planCount = (plan: PlanView): string => (plan.settledAt !== undefined ? (plan.status === 'skipped' ? 'Skipped' : 'Done') : `${plan.done} of ${plan.total}`);
 
-/** The plan at the foot of its owner's chat: its title and count, folding open and closed. */
-export function ChatPlan({ plan, onOpen }: { plan: PlanView; onOpen?: PlanChecklistProps['onOpen'] }) {
-  const [open, setOpen] = useState(true);
-  const status = plan.status === 'done' ? 'Done' : STATUS_WORD[plan.status];
+/** A finished plan folded to one line: "✓ <title> · done". */
+export function PlanDone({ plan }: { plan: PlanView }) {
   return (
-    <section className={`cs-plan is-${plan.status}`} aria-label="Plan">
-      <button type="button" className="cs-plan-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+    <p className="plan-done" title={`${plan.title}: ${planCount(plan)}, ${plan.done} of ${plan.total}`}>
+      <StepGlyph status={plan.status} /><span className="plan-done-title">{plan.title}</span><span className="plan-done-word">· {plan.status === 'skipped' ? 'skipped' : 'done'}</span>
+    </p>
+  );
+}
+
+/** The plan at the foot of its owner's chat: its title and count, folding open and closed. A
+    finished plan shows whole for a moment, then folds to its one line; the owner can open it
+    again. Having it on screen counts as the owner having seen it, so it leaves the card. */
+export function ChatPlan({ plan, onOpen }: { plan: PlanView; onOpen?: PlanChecklistProps['onOpen'] }) {
+  const seen = usePlanSeen(plan.owner);
+  const phase = usePlanPhase(plan, seen);
+  // The owner's own fold wins until the plan settles again (a new settledAt).
+  const [choice, setChoice] = useState<{ at: number | undefined; open: boolean } | null>(null);
+  const settledFold = plan.settledAt !== undefined && phase !== 'open';
+  const open = choice && choice.at === plan.settledAt ? choice.open : !settledFold;
+  useEffect(() => { if (plan.settledAt !== undefined) markPlanSeen(plan.owner, Date.now()); }, [plan.owner, plan.settledAt]);
+  const status = plan.settledAt !== undefined ? planCount(plan) : STATUS_WORD[plan.status];
+  return (
+    <section className={`cs-plan is-${plan.status}${plan.settledAt !== undefined ? ' is-settled' : ''}`} aria-label="Plan">
+      <button type="button" className="cs-plan-head" aria-expanded={open} onClick={() => setChoice({ at: plan.settledAt, open: !open })}>
         <StepGlyph status={plan.status} />
         <span className="cs-plan-title">{plan.title}</span>
         <span className="cs-plan-count" title={status}>{planCount(plan)}</span>

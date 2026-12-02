@@ -44,6 +44,7 @@ export interface AppSettings {
   /** Chats show a finished turn as its final answer, with the process folded above it (on unless
       turned off). */
   cleanAnswers?: boolean;
+  composerSuggestions?: boolean;
   /** How agents are asked to write their replies (shared/communicationRules.ts); on by default. */
   communicationRules?: import('./communicationRules.ts').CommunicationRules;
 }
@@ -61,6 +62,7 @@ export interface SettingsPatch {
   limitReset?: 'ask' | 'continue';
   animateDockIcon?: boolean;
   cleanAnswers?: boolean;
+  composerSuggestions?: boolean;
   /** Whole: on or off, and the text (null: the default). */
   communicationRules?: import('./communicationRules.ts').CommunicationRules;
 }

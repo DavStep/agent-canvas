@@ -4,8 +4,9 @@ import { Dropdown } from '../components/Dropdown.tsx';
 import { memo, useMemo, useState } from 'react';
 import type { Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import { ago } from '../ago.ts';
-import { isAnswered, isBlocked, isDone, needLabel, plainText, requestDetail, titleOf } from '../briefing.ts';
-import { interruptionLabel, isInterrupted, limitReady } from '../../../shared/interruption.ts';
+import { isDone, needLabel, needsOwner, plainText, requestDetail, titleOf } from '../briefing.ts';
+import { interruptionLabel, isInterrupted } from '../../../shared/interruption.ts';
+import { cardStateOf } from '../cardState.ts';
 import { zonesWithCards } from '../components/Canvas.tsx';
 import { zoneHue } from '../components/ZoneMark.tsx';
 import { Creature } from '../creature/Creature.tsx';
@@ -15,13 +16,15 @@ import { Roll } from '../micro/Roll.tsx';
 
 export interface RailGroup { key: 'interrupted' | 'needs' | 'done' | 'working' | 'idle'; label: string; sessions: SessionView[] }
 
-/** Groups the sessions visible under the current zone filter. */
+/** Groups the sessions visible under the current zone filter. Needs you holds exactly what the top
+    bar counts as needing the owner (shared/attention.ts `needsOwner`), Answered included (the owner's
+    call), less the interrupted, which have their own group; so a waiting row never sits under Done. */
 export function railGroups(inZone: SessionView[]): RailGroup[] {
   const groups: RailGroup[] = [
     { key: 'interrupted', label: 'Interrupted', sessions: inZone.filter(isInterrupted) },
-    { key: 'needs', label: 'Needs you', sessions: inZone.filter((s) => isBlocked(s) && !isInterrupted(s)) },
+    { key: 'needs', label: 'Needs you', sessions: inZone.filter((s) => needsOwner(s) && !isInterrupted(s)) },
     { key: 'working', label: 'Working', sessions: inZone.filter((s) => s.state === 'working') },
-    { key: 'done', label: 'Done', sessions: inZone.filter(isDone) },
+    { key: 'done', label: 'Done', sessions: inZone.filter((s) => isDone(s) && !needsOwner(s)) },
     { key: 'idle', label: 'Idle', sessions: inZone.filter((s) => s.state === 'idle' || s.state === 'unknown') },
   ];
   return groups.filter((g) => g.sessions.length > 0);
@@ -32,6 +35,12 @@ function detailOf(s: SessionView, now: number): string | null {
   if (s.state === 'needs_you') return plainText(requestDetail(s)) || (s.need === 'reply' ? null : needLabel(s.need));
   if (s.activity && s.activity !== 'Working') return s.activity;
   return s.lastPrompt ? plainText(s.lastPrompt) : null;
+}
+
+/** A row's colour: its state's ink, as on its card. */
+function rowTone(state: ReturnType<typeof cardStateOf>): string {
+  if (state.key === 'ready') return ' is-ready-continue';
+  return state.ink === 'working' || state.ink === 'idle' ? '' : ` is-${state.ink}`;
 }
 
 
@@ -74,7 +83,7 @@ export const Rail = memo(function Rail({ projectIds, sessions, layout, currentId
                 <button
                   key={s.id}
                   type="button"
-                  className={`rail-row${quiet ? ' is-idle' : ''}${isAnswered(s) && isDone(s) ? ' is-answered' : g.key === 'needs' ? ' is-needs' : g.key === 'done' ? ' is-done' : g.key === 'interrupted' ? (s.interruption && limitReady(s.interruption, now) ? ' is-ready-continue' : ' is-interrupted') : ''}${s.id === currentId ? ' is-selected' : ''}`}
+                  className={`rail-row${quiet ? ' is-idle' : rowTone(cardStateOf(s, now))}${s.id === currentId ? ' is-selected' : ''}`}
                   aria-current={s.id === currentId ? 'page' : undefined}
                   title={titleOf(s)}
                   onClick={e => onOpen(s.id, e.currentTarget, e.detail === 0)}

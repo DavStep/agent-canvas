@@ -1,19 +1,16 @@
 // Which plans the board shows, read (shared/plans.ts): every plan still under way, and a finished
-// one for a while after its last change, so the owner sees it end and the card then quiets down.
-import { planView, planViews, type PlanContext, type PlanView } from '../../../shared/plans.ts';
-
-/** A finished plan stays on its card this long after it last changed. */
-export const SETTLED_PLAN_MS = 12 * 60 * 60 * 1000;
+// one until it has had its time on the card (PLAN_HIDE_MS). The card itself folds and drops a
+// finished plan sooner, once the owner has seen it (settle.ts); this only stops reading old ones.
+import { PLAN_HIDE_MS, planView, planViews, type PlanContext, type PlanView } from '../../../shared/plans.ts';
 /** `now` is read in steps of this, so a ticking clock does not redraw the zones. */
 export const PLAN_CLOCK_MS = 10 * 60 * 1000;
-
-const settled = (v: PlanView): boolean => v.status === 'done' || v.status === 'skipped';
 
 export function boardPlanViews(ctx: PlanContext, now: number): Map<string, PlanView> {
   const out = new Map<string, PlanView>();
   if (!ctx.plans?.length) return out;
   for (const [owner, view] of planViews(ctx)) {
-    if (!settled(view) || now - view.updatedAt < SETTLED_PLAN_MS) out.set(owner, view);
+    // The clock is read in PLAN_CLOCK_MS steps: keep one more step, so the card's own timer decides.
+    if (view.settledAt === undefined || now - view.settledAt < PLAN_HIDE_MS + PLAN_CLOCK_MS) out.set(owner, view);
   }
   return out;
 }

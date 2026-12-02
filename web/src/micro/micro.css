@@ -13,6 +13,8 @@
 .mx.is-done { color: var(--live); }
 .mx.is-interrupted { color: var(--interrupt-ink); }
 .mx.is-idle { color: var(--muted); }
+/* A state's plate in the needs-you amber (MatrixGlyph `tone`): the approval card's circling ring. */
+.mx.tone-needs { color: var(--orb-warning); }
 .mx-codex { color: var(--backend-codex); }
 .mx-claude { color: var(--backend-claude); }
 .mx-dot { color: var(--foreground); }
@@ -72,6 +74,7 @@
 /* A hatched divider (HatchRule.tsx): fine diagonal lines across the width, 6 px tall. Horizontal
    only, never a side stripe. */
 .zone .hatch { --hatch-height: var(--space-1); }
+.zone .zone-rule { --hatch-height: var(--zone-rule-height); }
 .hatch.section-rule { margin-block: var(--space-2); }
 .hatch { --hatch-ink: color-mix(in oklch, var(--muted) 45%, transparent);
   display: block; height: var(--hatch-height, 6px); margin: 0; border: 0;

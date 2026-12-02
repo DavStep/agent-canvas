@@ -258,6 +258,12 @@ function ZoomButton({ view, onReset }: { view: PanZoom; onReset(): void }) {
   );
 }
 
+/** A count in the top bar. Its plate is lit in its state's colour only when there is something to
+    count; at zero the plate is unlit and the word stays muted. */
+export function BoardTotal({ state, n, label }: { state: 'needs' | 'working'; n: number; label: string }) {
+  return <span className={`board-total${n > 0 ? ' is-on' : ''}`}><MatrixGlyph state={state} quiet={n <= 0} />{n} {label}</span>;
+}
+
 export function BoardShell(props: BoardShellProps) {
   const { sessions, connected } = props;
   const archived = useMemo(() => Object.entries(props.archivedChats ?? {}), [props.archivedChats]);
@@ -365,8 +371,8 @@ export function BoardShell(props: BoardShellProps) {
       <div className="board-overview" aria-label="Board overview">
         <span className="board-breadcrumb">Board / <strong>All zones</strong></span>
         {sessions && <>
-          <span className="board-total"><MatrixGlyph state="needs" />{needs} needs you</span>
-          <span className="board-total"><MatrixGlyph state="working" />{working} working</span>
+          <BoardTotal state="needs" n={needs} label="needs you" />
+          <BoardTotal state="working" n={working} label="working" />
         </>}
         <button type="button" className="board-search" onClick={() => navigation.current?.querySelector<HTMLButtonElement>('button.jump')?.click()}>
           <CardIcon name="search" /> Search <kbd>⌘K</kbd>

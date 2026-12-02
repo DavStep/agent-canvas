@@ -170,6 +170,17 @@ motion each is drawn at once.
   `key`, `chip`, `globe`, `link` (`DOT_GLYPHS`), in the ink of the text beside them. Motion: as a
   provider's plate, its dots switch on in drawing order (`mx-on`), then hold.
 
+The chat's approval card (`chat/ApprovalCard.tsx`, `.t-ask`) is built from these: the working
+plate's ring in the needs-you amber (`MatrixGlyph state="working" tone="needs"`) and a "Waiting for
+you" micro-label, the tool named at the far end, a `HatchRule` at the zone header's height, a dashed
+amber edge all the way round, key plates, and the "Always allow" scope under a dotted rule, directly above
+the buttons. The explanation uses 12px body text and the exact command prefix uses monospace.
+A pending question (`.t-question.is-pending`) takes the same edge and dotted rule. The card arrives once (`rise`, `ask-ring`); its ring then circles as a working plate's does (`mx-walk`,
+a step every `--t-step`) for as long as the request waits, the owner's pick: the session is held
+until they answer. It is the working plate with one more class, so Quiet and reduced motion stop it
+as they stop every working plate (the still frame is the whole ring, lit). With more contrast or
+forced colours the edge and the rules are solid.
+
 ## Rules that keep it working
 
 No motion or state ever arrives as a stripe down one side of a row, card or panel (a "left accent

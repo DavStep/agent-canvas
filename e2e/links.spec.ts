@@ -72,7 +72,7 @@ test('links: drag a link between cards, the line shows the wait, and finishing t
     // Approving A lets its turn finish; B then gets the queued prompt by itself.
     await a.click();
     const screen = page.locator('.chat-screen');
-    await screen.locator('.t-ask').getByRole('button', { name: 'Allow', exact: true }).click();
+    await screen.locator('.t-ask').getByRole('button', { name: 'Allow once', exact: true }).click();
     await expect(screen.locator('.t-reply', { hasText: 'All 42 tests pass' })).toBeVisible({ timeout: 10_000 });
     await expect(line).toHaveAttribute('data-state', 'started', { timeout: 15_000 });
     await expect(b).toHaveClass(/is-working|is-needs|is-done/, { timeout: 10_000 });

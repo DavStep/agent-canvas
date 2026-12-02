@@ -14,7 +14,7 @@ import { boardChatKind, infraResult, type ChatKind } from './chatKind.ts';
 import type { RunView } from './runs.ts';
 import type { SessionView } from './types.ts';
 import { isPlanId, runOfPlan } from './runs.ts';
-import { outcomeText } from './outcome.ts';
+import { OUTCOME_LABELS, outcomeText, whereLabel, type Outcome, type OutcomeWhere } from './outcome.ts';
 
 export const MAX_STEPS = 12;
 export const MAX_STEP_TITLE = 100;
@@ -63,6 +63,8 @@ export interface StepView {
   detail?: string;
   /** The chat to open for it, when one is on the canvas. */
   chat?: string;
+  /** When it became done or skipped (epoch ms): its chat's turn end, or the plan's last change. */
+  settledAt?: number;
 }
 
 export interface PlanView {
@@ -75,6 +77,8 @@ export interface PlanView {
   /** The plan as one status: what most needs the owner first. */
   status: StepStatus;
   updatedAt: number;
+  /** Every step done or skipped: when the last of them settled. Absent while any is open, failed or blocked. */
+  settledAt?: number;
 }
 
 export interface PlanContext {
@@ -90,6 +94,65 @@ const PROMPT_GRACE_MS = 2_000;
 /** Plans inside plans, and handoffs inside handoffs, are followed this deep. */
 const MAX_DEPTH = 3;
 
+// ── What a step needs of its chat's outcome ──────────────────────────────────────────────────
+// A finished turn is not by itself the step done: "Release and install" is done only when the
+// chat's outcome says Installed, not Released; "Build the picker" not when the turn only planned.
+// Read from the step's title, in the words agents write plan steps in.
+
+type Stage = 'main' | 'released' | 'installed';
+const STAGE_RANK: Record<OutcomeWhere['at'], number> = { branch: 0, main: 1, released: 2, installed: 3 };
+const STAGE_PENDING: Record<Stage, string> = { main: 'merge pending', released: 'release pending', installed: 'install pending' };
+const STAGE_SAID: Record<Stage, string> = { main: 'merged to main', released: 'released', installed: 'installed' };
+
+export interface StepNeeds {
+  /** Where the work must have got to: merged to main, released, installed. */
+  stage?: Stage;
+  /** A check passed (the outcome is Changed · verified, or a reported check passed). */
+  verified?: boolean;
+  /** Files changed (not Planned only or Answer only). */
+  changed?: boolean;
+}
+
+const INSTALL = /\b(?:re)?install(?:ing)?\b|\bupdate-app\b/;
+const RELEASE = /\b(?:release|publish|tag)\b(?!\s+notes?\b)/;
+const MERGE = /\bmerge\b|\b(?:push|land)(?:ed)?\b.*\bmain\b|\b(?:on|onto|into|to) main\b/;
+const VERIFY = /^(?:verify|validate|test|retest|check|run (?:the |all )?(?:tests?|checks?|typecheck))\b/;
+const CHANGE = /^(?:build|fix|implement|add|make|change|update|refactor|rewrite|remove|delete|wire|port|migrate|apply|restyle|roll out|ship|create|move|rename|replace|redesign|polish)\b/;
+
+/** What a step's title asks of the turn that carries it. */
+export function stepNeeds(title: string): StepNeeds {
+  const t = title.trim().toLowerCase();
+  const stage: Stage | undefined = INSTALL.test(t) ? 'installed' : RELEASE.test(t) ? 'released' : MERGE.test(t) ? 'main' : undefined;
+  return { ...(stage ? { stage } : {}), ...(VERIFY.test(t) ? { verified: true } : {}), ...(CHANGE.test(t) ? { changed: true } : {}) };
+}
+
+/** Whether outcomes reach a stage; when they do not, how far they got, in words. */
+function stageShort(stage: Stage, outcomes: readonly (Outcome | undefined)[]): Read | null {
+  const wheres = outcomes.flatMap((o) => (o?.where ? [o.where] : []));
+  const best = wheres.sort((a, b) => STAGE_RANK[b.at] - STAGE_RANK[a.at])[0];
+  if (best && STAGE_RANK[best.at] >= STAGE_RANK[stage]) return null;
+  if (best) return { status: 'pending', word: `${whereLabel(best)} · ${STAGE_PENDING[stage]}`, detail: `The step needs it ${STAGE_SAID[stage]}` };
+  return { status: 'needs_you', word: 'Needs check', detail: `Its turn finished without saying it was ${STAGE_SAID[stage]}` };
+}
+
+/** A finished turn read against what the step needs: `done` when its outcome satisfies the step,
+    else how far it got ("Released v0.1.9 · install pending") or Needs check. */
+function satisfied(needs: StepNeeds, outcome: Outcome | undefined, done: Read, checkPassed = false): Read {
+  if (needs.stage) {
+    const short = stageShort(needs.stage, [outcome]);
+    if (short) return { ...short, ...(done.chat ? { chat: done.chat } : {}), ...(done.chatKind ? { chatKind: done.chatKind } : {}) };
+    return { ...done, word: whereLabel(outcome!.where!) };
+  }
+  const keep = { ...(done.chat ? { chat: done.chat } : {}), ...(done.chatKind ? { chatKind: done.chatKind } : {}) };
+  if (needs.verified && !checkPassed && outcome?.kind !== 'verified') {
+    return { ...keep, status: 'needs_you', word: 'Needs check', detail: outcome ? `${outcomeText(outcome)}: no check passed` : 'Its turn finished without a passing check' };
+  }
+  if (needs.changed && (outcome?.kind === 'planned' || outcome?.kind === 'answer')) {
+    return { ...keep, status: 'needs_you', word: 'Needs check', detail: `Finished turn · ${OUTCOME_LABELS[outcome.kind]}: nothing changed` };
+  }
+  return done;
+}
+
 /** What a set of step statuses adds up to, most urgent first: needs you, failed, blocked; then
     done when every step is done or skipped; in progress once anything has started. */
 export function rollup(statuses: readonly StepStatus[]): StepStatus {
@@ -103,7 +166,7 @@ export function rollup(statuses: readonly StepStatus[]): StepStatus {
 type Read = Omit<StepView, 'id' | 'title'>;
 
 /** How the work a chat was handed at `since` stands, from the chat itself. */
-function chatStatus(ctx: PlanContext, id: string, since: number, depth: number): Read {
+function chatStatus(ctx: PlanContext, id: string, since: number, depth: number, needs: StepNeeds = {}): Read {
   let chatId = id;
   if (isPlanId(id)) {
     const run = ctx.runs?.find((r) => r.id === runOfPlan(id));
@@ -136,23 +199,36 @@ function chatStatus(ctx: PlanContext, id: string, since: number, depth: number):
   const finished = (s.state === 'idle' || s.state === 'needs_you') && s.stateSince >= since && fresh;
   if (!finished) return { ...open, status: 'pending', word: s.state === 'unknown' ? STATUS_WORD.pending : 'Not started' };
   if (s.outcome?.kind === 'blocked') return { ...open, status: 'blocked', word: 'Blocked', detail: outcomeText(s.outcome) };
+  const ended = { settledAt: s.stateSince };
   const result = kind === 'infra' && infraResult(s);
-  if (result) return { ...open, ...result };
+  if (result) {
+    if (result.status !== 'done') return { ...open, ...result };
+    // An operation's own result ("Released v0.1.9", "Tests passed") is the step done only when it is what the step needs.
+    return satisfied(needs, s.outcome, { ...open, ...result, ...ended }, true);
+  }
   // The chat posted its own plan for this work: the step stands as that plan does.
   if (depth < MAX_DEPTH) {
     const own = ctx.plans?.find((p) => p.owner === s.id && p.createdAt >= since - NESTED_GRACE_MS);
     if (own) {
       const v = planView(own, ctx, depth + 1);
-      return { ...open, status: v.status, word: `${STATUS_WORD[v.status]} · ${v.done} of ${v.total}` };
+      return { ...open, status: v.status, word: `${STATUS_WORD[v.status]} · ${v.done} of ${v.total}`, ...(v.settledAt !== undefined ? { settledAt: v.settledAt } : {}) };
     }
     // It handed the work on: the step stands as the chats it went to do.
     const handed = (s.handoffs ?? []).filter((h): h is { id: string; name: string | null } => h.id !== null && h.id !== s.id);
     if (handed.length > 0) {
-      const status = rollup(handed.map((h) => chatStatus(ctx, h.id, since, depth + 1).status));
-      return { ...open, status, word: status === 'done' ? STATUS_WORD.done : `${STATUS_WORD[status]} · handed on` };
+      const reads = handed.map((h) => chatStatus(ctx, h.id, since, depth + 1));
+      const status = rollup(reads.map((r) => r.status));
+      if (status === 'done' && needs.stage) {
+        // Done, as the chats it went to say: but only as far as the furthest of them got.
+        const outcomes = handed.map((h) => ctx.sessions.find((x) => x.id === h.id)?.outcome);
+        const short = stageShort(needs.stage, outcomes);
+        if (short) return { ...open, ...short };
+      }
+      const at = Math.max(...reads.map((r) => r.settledAt ?? 0));
+      return { ...open, status, word: status === 'done' ? STATUS_WORD.done : `${STATUS_WORD[status]} · handed on`, ...(status === 'done' && at > 0 ? { settledAt: at } : {}) };
     }
   }
-  return { ...open, status: 'done', word: STATUS_WORD.done, ...(s.outcome ? { detail: outcomeText(s.outcome) } : {}) };
+  return satisfied(needs, s.outcome, { ...open, status: 'done', word: STATUS_WORD.done, ...ended, ...(s.outcome ? { detail: outcomeText(s.outcome) } : {}) });
 }
 
 /** One step as the owner sees it now. */
@@ -163,17 +239,20 @@ export function stepStatus(step: PlanStep, ctx: PlanContext, depth = 0): StepVie
     const status: StepStatus = step.set ?? 'pending';
     return { ...base, status, word: STATUS_WORD[status] };
   }
-  return { ...base, ...chatStatus(ctx, step.chat, step.linkedAt ?? 0, depth) };
+  return { ...base, ...chatStatus(ctx, step.chat, step.linkedAt ?? 0, depth, stepNeeds(step.title)) };
 }
 
 /** A plan with every step's status read from its chat, and what it adds up to. */
 export function planView(plan: BoardPlan, ctx: PlanContext, depth = 0): PlanView {
   const steps = plan.steps.map((st) => stepStatus(st, ctx, depth));
   const statuses = steps.map((s) => s.status);
+  const status = rollup(statuses);
+  // Settled: every step done or skipped. A step the agent settled itself counts from the plan's last change.
+  const settledAt = status === 'done' || status === 'skipped' ? Math.max(plan.updatedAt, ...steps.map((s) => s.settledAt ?? 0)) : undefined;
   return {
     owner: plan.owner, title: plan.title, steps,
     done: statuses.filter((s) => s === 'done' || s === 'skipped').length, total: steps.length,
-    status: rollup(statuses), updatedAt: plan.updatedAt,
+    status, updatedAt: plan.updatedAt, ...(settledAt !== undefined ? { settledAt } : {}),
   };
 }
 
@@ -195,3 +274,27 @@ export function planText(view: PlanView, chats: readonly PlanStep[] = []): strin
 /** The id the next step added gets. */
 export const nextStepId = (steps: readonly PlanStep[]): string =>
   String(steps.reduce((m, s) => Math.max(m, Number.parseInt(s.id, 10) || 0), 0) + 1);
+
+// ── A finished plan quiets down ───────────────────────────────────────────────────────────────
+// Every step done or skipped: the plan shows Done for a moment, then folds to one line
+// ("✓ <title> · done"), and leaves the orchestrator's card once the owner has seen it in the
+// chat, or after PLAN_HIDE_MS. The chat keeps the folded line. A plan with a failed, blocked or
+// open step never folds by itself.
+
+/** How long a finished plan shows whole, with its Done state, before it folds. */
+export const PLAN_FOLD_MS = 60_000;
+/** How long a folded finished plan stays on the card when the owner has not opened the chat. */
+export const PLAN_HIDE_MS = 60 * 60_000;
+
+export type PlanPhase = 'open' | 'folded' | 'gone';
+
+/** Where a plan stands on the card (`seen`: the owner opened its chat after it settled), and when
+    that next changes (null: never by itself). The chat draws 'gone' as folded. */
+export function planPhase(view: Pick<PlanView, 'settledAt'>, now: number, seenAt?: number): { phase: PlanPhase; next: number | null } {
+  const at = view.settledAt;
+  if (at === undefined) return { phase: 'open', next: null };
+  const seen = seenAt !== undefined && seenAt >= at;
+  if (now < at + PLAN_FOLD_MS) return { phase: 'open', next: at + PLAN_FOLD_MS };
+  if (!seen && now < at + PLAN_HIDE_MS) return { phase: 'folded', next: at + PLAN_HIDE_MS };
+  return { phase: 'gone', next: null };
+}
