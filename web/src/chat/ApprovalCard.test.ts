@@ -66,8 +66,44 @@ describe('ApprovalCard', () => {
     const tool = { kind: 'tool' as const, id: 'tu', at: 0, tool: 'other' as const, name: 'ExitPlanMode', target: 'Fix the login bug', status: 'waiting' as const, output: plan, exitCode: null, diffs: [] };
     const out = renderToStaticMarkup(createElement(ApprovalCard, { item: approval({ title: 'Approve this plan?', detail: plan }), tool, onAnswer: () => {} }));
     expect(out).toContain('<h3>Fix the login bug</h3>');
+    // The header says what it is, not the tool's internal name; the plan carries its own title.
+    expect(out).toContain('<span class="t-ask-tool"><span class="mlabel">Plan</span></span>');
     expect(out).toContain('<ol>');
     expect(out).toContain('Write the failing test. '.repeat(30).trim());
+  });
+
+  it('heads a waiting card with the "!" plate, its label and a hatched rule, whatever the provider', () => {
+    const out = render(approval());
+    expect(out).toContain('class="mx dg dg-alert"');
+    expect(out).toContain('<span class="mlabel t-ask-state">Waiting for you</span>');
+    expect(out).toContain('<hr class="hatch" aria-hidden="true"/>');
+    // No tool to name: the header still stands, and nothing in it loops (the needs-you plate does).
+    expect(out).not.toContain('t-ask-tool');
+    expect(out).not.toContain('is-needs');
+  });
+
+  it('names the tool at the far end of the header: a command by its name, an edit with its path and counts', () => {
+    const base = { kind: 'tool' as const, id: 't', at: 0, status: 'waiting' as const, output: null, exitCode: null };
+    const command = renderToStaticMarkup(createElement(ApprovalCard, {
+      item: approval(), tool: { ...base, tool: 'command' as const, name: 'Bash', target: 'npm test', diffs: [] }, onAnswer: () => {},
+    }));
+    expect(command).toContain('<span class="t-ask-tool"><span class="mlabel">Bash</span></span>');
+    const edit = renderToStaticMarkup(createElement(ApprovalCard, {
+      item: approval({ title: 'Allow these edits?', detail: '' }), onAnswer: () => {},
+      tool: { ...base, tool: 'edit' as const, name: 'Edit', target: 'src/a.ts', diffs: [{ path: 'src/a.ts', added: 2, removed: 1, unified: '' }] },
+    }));
+    expect(edit).toContain('<span class="target" title="src/a.ts">src/a.ts</span>');
+    expect(edit).toContain('<span class="plus">+2</span><span class="minus">−1</span>');
+  });
+
+  it('keeps the buttons in their order and the "Always allow" scope as a caption', () => {
+    const out = render(approval({ alwaysLabel: 'this session' }));
+    const at = (text: string) => out.indexOf(text);
+    expect(at('>Allow</button>')).toBeGreaterThan(-1);
+    expect(at('>Allow</button>')).toBeLessThan(at('Always allow</button>'));
+    expect(at('Always allow</button>')).toBeLessThan(at('>Deny</button>'));
+    expect(out).toContain('<p class="t-ask-note">Always allow applies to this session.</p>');
+    expect(out).toContain('<kbd>↵</kbd><span>allow</span><kbd>esc</kbd><span>deny</span>');
   });
 
   it('shows an expired approval as expired, with no buttons', () => {

@@ -1,8 +1,12 @@
 // A permission request: the loudest thing on screen while it waits. Enter allows and Esc denies,
-// only while the card itself has focus; answered or expired, it is one quiet line.
+// only while the card itself has focus; answered or expired, it is one quiet line. Its look is the
+// micrographics one (docs/motion.md): a dot-matrix "!" plate and a mono label over a hatched rule,
+// inside a dashed amber edge. The plate arrives once and holds; nothing here loops.
 import { memo, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { ApprovalAnswer, ChatItem } from '../../../shared/chat.ts';
-import { isPlan, ToolMeta, toolRowLabel, type ToolItem } from './items/ToolRow.tsx';
+import { DotGlyph } from '../micro/DotGlyph.tsx';
+import { HatchRule } from '../micro/HatchRule.tsx';
+import { isPlan, toolRowLabel, type ToolItem } from './items/ToolRow.tsx';
 import { Markdown } from './Markdown.tsx';
 
 export type ApprovalItem = Extract<ChatItem, { kind: 'approval' }>;
@@ -84,13 +88,20 @@ export const ApprovalCard = memo(function ApprovalCard({ item, tool, onAnswer }:
   const toolLabel = tool ? toolRowLabel(tool) : null;
   return (
     <div ref={card} className="t-ask" role="group" aria-label="Permission request" tabIndex={0} onKeyDown={onKeyDown}>
-      {tool !== null && toolLabel !== null && (
-        <div className="t-tool is-head">
-          <span className="name">{toolLabel.name}</span>
-          {command === null && <span className="target" title={tool.target}>{toolLabel.target}</span>}
-          <ToolMeta label={toolLabel} status={tool.status} />
-        </div>
-      )}
+      <div className="t-ask-head">
+        <DotGlyph name="alert" />
+        <span className="mlabel t-ask-state">Waiting for you</span>
+        {tool !== null && toolLabel !== null && (
+          <span className="t-ask-tool">
+            <span className="mlabel">{plan ? 'Plan' : toolLabel.name}</span>
+            {command === null && !plan && <span className="target" title={tool.target}>{toolLabel.target}</span>}
+            {toolLabel.added !== null && (
+              <span className="m"><span className="plus">+{toolLabel.added}</span><span className="minus">−{toolLabel.removed}</span></span>
+            )}
+          </span>
+        )}
+      </div>
+      <HatchRule />
       <div className="t-ask-body">
         <h3>{item.title}</h3>
         {detail !== '' && (plan
@@ -105,7 +116,7 @@ export const ApprovalCard = memo(function ApprovalCard({ item, tool, onAnswer }:
             </button>
           )}
           <button type="button" className="t-btn ghost" disabled={busy} onClick={() => answer('deny')}>Deny</button>
-          <span className="t-ask-keys" aria-hidden="true"><kbd>↵</kbd><span>allow</span><kbd>esc</kbd><span>deny</span></span>
+          <span className="t-ask-keys mlabel" aria-hidden="true"><kbd>↵</kbd><span>allow</span><kbd>esc</kbd><span>deny</span></span>
         </div>
         {item.alwaysLabel !== null && <p className="t-ask-note">Always allow applies to {item.alwaysLabel}.</p>}
         {error !== null && <p className="t-ask-error" role="alert">{error}</p>}
