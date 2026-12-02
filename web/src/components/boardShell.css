@@ -170,6 +170,8 @@
 .board-breadcrumb strong { color: var(--foreground); }
 .board-total, .board-search { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px;
   border: 1px solid var(--shell-edge); border-radius: 99px; background: var(--shell-surface); }
+/* A count above zero reads in the foreground; at zero it stays muted with an unlit plate. */
+.board-total.is-on { color: var(--foreground); }
 .board-search { pointer-events: auto; margin-left: auto; font: inherit; color: inherit; text-transform: uppercase; }
 .board-search:hover { background: var(--row-hover); }
 .board-shell:has(.explorer, .ex-viewer, .pv-left) .board-overview { display: none; }

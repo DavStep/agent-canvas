@@ -3,10 +3,10 @@ import { HatchRule } from '../micro/HatchRule.tsx';
 import type { CSSProperties, KeyboardEvent, PointerEvent, Ref } from 'react';
 import type { RunStep, SessionView, SubagentView } from '../../../shared/types.ts';
 import { ago } from '../ago.ts';
-import { attentionOf, doneLabel, isAnswered, isDone, plainText, requestDetail, requestLabels, stepLabel, titleOf } from '../briefing.ts';
+import { attentionOf, isDone, plainText, requestDetail, stepLabel, titleOf } from '../briefing.ts';
 import { Creature } from '../creature/Creature.tsx';
 import { creatureOf } from '../creature/generate.ts';
-import { CardIcon, requestIcons } from './CardIcon.tsx';
+import { CardIcon } from './CardIcon.tsx';
 import { interruptionLabel, isInterrupted, limitReady } from '../../../shared/interruption.ts';
 import type { CardWait } from '../links/links.ts';
 import { WaitChip } from '../links/WaitChip.tsx';
@@ -18,7 +18,7 @@ import { INFRA_WIDTH } from '../board/zoneGeometry.ts';
 import { useWorkflowStep } from '../workflows/store.ts';
 import { InfraChip, showsInfraChip } from './InfraChip.tsx';
 import { MatrixGlyph } from '../micro/MatrixGlyph.tsx';
-import { matrixStateOf } from '../micro/status.ts';
+import { cardStateOf } from '../cardState.ts';
 import { DotBarcode } from '../micro/DotBarcode.tsx';
 import { OutcomeChip } from '../outcome/OutcomeBadge.tsx';
 
@@ -37,39 +37,12 @@ export const hasActivity = (s: SessionView): boolean =>
   (s.state === 'working' || s.state === 'needs_you') && s.activity !== null && s.activity.trim() !== ''
   && !(s.state === 'working' && s.activity === GENERIC_WORKING);
 
-/** The finished card and its status line share the tone of the displayed label. Asks you and Plan
-    ready wait for the owner (amber, as a request); Blocked is red, as an interruption. */
-function finishedTone(s: SessionView): string {
-  switch (doneLabel(s)) {
-    case 'Answered': return 'is-answered';
-    case 'To look at': return 'is-done is-look';
-    // Asks you and Plan ready wait on the owner: the request's amber, never Done's green check.
-    case 'Asks you': return 'is-needs is-asks';
-    case 'Plan ready': return 'is-needs is-plan';
-    case 'Blocked': return 'is-interrupted is-blocked';
-    case 'Unchecked': return 'is-done is-unchecked';
-    default: return 'is-done';
-  }
-}
-
-/** The finished-state icon, by tone. */
-function finishedIcon(tone: string, session: SessionView): Parameters<typeof CardIcon>[0]['name'] {
-  if (tone === 'is-answered') return 'message';
-  if (tone.includes('is-asks')) return 'question';
-  if (tone.includes('is-plan')) return 'read';
-  if (tone.includes('is-blocked') || tone.includes('is-unchecked')) return 'alert';
-  return attentionOf(session) === 'look' ? 'look' : requestIcons[session.need ?? 'reply'];
-}
-
 /** The outcome kinds a finished label already says in words, so the chip beside it says only
     where the work went. */
 const LABEL_SAYS: Record<string, readonly string[]> = {
   'Plan ready': ['planned'], Blocked: ['blocked'], Answered: ['answer'], Unchecked: ['unverified'], Done: ['verified'], 'To look at': ['verified'],
 };
 
-const stateClass = (s: SessionView, now: number): string =>
-  s.state === 'working' ? 'is-working' : isDone(s) ? finishedTone(s) : isInterrupted(s) ? (readyToContinue(s, now) ? 'is-ready-continue' : 'is-interrupted')
-    : s.state === 'needs_you' ? 'is-needs' : s.state === 'idle' ? 'is-idle' : 'is-idle is-unknown';
 
 /** Cut off by a limit that has since reset: no longer red, only waiting for Continue. */
 const readyToContinue = (s: SessionView, now: number): boolean => !!s.interruption && isInterrupted(s) && limitReady(s.interruption, now);
@@ -100,18 +73,14 @@ export function StateLine({ session, now = Date.now(), conversation = false }: {
     </span></div>;
   }
   if (session.state === 'needs_you') {
-    // A question a finished answer asks (its outcome is known) says Plan ready when the turn only
-    // planned: the question is its go-ahead.
-    const planAsks = session.need === 'question' && session.outcome?.kind === 'planned';
-    const stateLabel = isDone(session) ? doneLabel(session) : planAsks ? 'Plan ready' : requestLabels[session.need ?? 'reply'];
-    const tone = isDone(session) ? finishedTone(session) : planAsks ? 'is-plan' : '';
-    const icon = isDone(session) ? finishedIcon(tone, session) : requestIcons[session.need ?? 'reply'];
+    // The word, its tone and its icon are the plate's state (web/src/cardState.ts).
+    const { word: stateLabel, tone, icon } = cardStateOf(session, now);
     // Beside the label, what it does not already say of the turn's outcome (shared/outcome.ts):
     // where the work went, and its kind when the label is another ("Question · Changed · verified").
     // Only a finished turn has one: a question asked mid-turn has none.
     const outcome = session.need === 'reply' || session.need === 'question' ? session.outcome : undefined;
     const whereOnly = !!outcome && (LABEL_SAYS[stateLabel] ?? []).includes(outcome.kind);
-    return <div className="state"><span className={`request-state ${tone}`.trimEnd()}><CardIcon name={icon} />{conversation && stateLabel === 'Done' ? 'New reply' : stateLabel}</span>
+    return <div className="state"><span className={`request-state ${tone}`.trimEnd()}>{icon && <CardIcon name={icon} />}{conversation && stateLabel === 'Done' ? 'New reply' : stateLabel}</span>
       {outcome && (!whereOnly || outcome.where) && <OutcomeChip outcome={outcome} whereOnly={whereOnly} />}</div>;
   }
   return <div className="state"><QuietChips session={session} /></div>;
@@ -127,8 +96,10 @@ export function SubState({ sub }: { sub: SubagentView }) {
     : <span className="sub-state"><Tick />done</span>;
 }
 
-function activityIcon(s: SessionView): Parameters<typeof CardIcon>[0]['name'] {
-  if (s.need === 'interrupted') return s.interruption && limitReady(s.interruption, Date.now()) ? 'message' : 'alert';
+function activityIcon(s: SessionView, now: number): Parameters<typeof CardIcon>[0]['name'] {
+  if (s.need === 'interrupted') return s.interruption && limitReady(s.interruption, now) ? 'message' : 'alert';
+  // Blocked: the reason wears the word's own alert mark, in its red.
+  if (cardStateOf(s, now).key === 'blocked') return 'alert';
   if (s.need === 'terminal' || s.need === 'permission') return 'command';
   if (attentionOf(s) === 'look') return 'image';
   if (s.need) return 'message';
@@ -151,7 +122,7 @@ function stepTime(step: RunStep): string {
   return seconds < 60 ? `${Math.round(seconds * 10) / 10}s` : `${Math.floor(seconds / 60)}m ${Math.floor(seconds % 60)}s`;
 }
 
-export function RunActivity({ session: s }: { session: SessionView }) {
+export function RunActivity({ session: s, now = Date.now() }: { session: SessionView; now?: number }) {
   const activity = hasActivity(s) ? plainText(s.state === 'needs_you' ? requestDetail(s) || s.activity! : s.activity!) : null;
   const steps = s.recentSteps ?? [];
   if (!activity && !steps.length) return null;
@@ -160,7 +131,7 @@ export function RunActivity({ session: s }: { session: SessionView }) {
       <CardIcon name={step.kind} /><span>{stepLabel(step.label)}</span><small>{stepTime(step)}</small>
     </li>)}
     {activity && <li key={`now:${activity}`} className="run-step is-current">
-      <CardIcon name={activityIcon(s)} /><span title={activity}>{activity}</span>
+      <CardIcon name={activityIcon(s, now)} /><span title={activity}>{activity}</span>
     </li>}
   </ol>;
 }
@@ -220,12 +191,14 @@ export function Card({
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openChat(e.currentTarget, true); }
   };
   const compact = s.state === 'idle' || s.state === 'unknown';
+  // One state for the plate, the word and the card's colour (web/src/cardState.ts).
+  const shown = cardStateOf(s, now);
 
   const ageLabel = lastMessage ? (conversation?.message ? 'You' : 'Last prompt') : 'Last active';
   return (
     <article
       ref={ref}
-      className={`card ${stateClass(s, now)}${infra ? ' infra-chip' : ''}${selected ? ' is-selected' : ''}${dragging ? ' is-dragging' : ''}${wait ? `${wait.kind === 'message' ? ' has-queued' : ' is-waiting'}${wait.blocked ? ' is-blocked' : ''}` : ''}${searchClass}`}
+      className={`card ${shown.card}${infra ? ' infra-chip' : ''}${selected ? ' is-selected' : ''}${dragging ? ' is-dragging' : ''}${wait ? `${wait.kind === 'message' ? ' has-queued' : ' is-waiting'}${wait.blocked ? ' is-blocked' : ''}` : ''}${searchClass}`}
       data-fixed-size={style?.height ? true : undefined}
       style={{ ...style, width: infra ? INFRA_WIDTH : style?.width, '--i': index } as CSSProperties}
       data-card-id={s.id}
@@ -240,13 +213,13 @@ export function Card({
     >
       {infra ? <InfraChip session={s} step={workflow?.step} wait={wait} pinned={conversation?.pinned} /> : <>
       <div className="card-summary">
-        <MatrixGlyph state={matrixStateOf(s)} />
+        <MatrixGlyph state={shown.plate} />
         <StateLine session={s} now={now} conversation={!!conversation} />
         <span className="card-age" title={`${ageLabel} · ${since}`}>{since}</span>
         <Creature {...creatureOf(s)} label={s.acp?.name} state={isDone(s) ? 'done' : s.state} size={20} />
       </div>
       <div className="card-head"><h3 className="title" title={title}>{title}</h3></div>
-      {!compact && <RunActivity session={s} />}
+      {!compact && <RunActivity session={s} now={now} />}
       {wait && <div className="link-wait-row"><WaitChip wait={wait} /></div>}
       {!wait && dependencyReady && <span className="chip linked-ready"><CardIcon name="done"/>Ready</span>}
       {conversation?.pinned && <span className="conversation-pin" title="Pinned by you" aria-label="Pinned by you">★ Pinned</span>}

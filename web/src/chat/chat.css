@@ -89,6 +89,7 @@
 .rail-row.is-needs .d .age { color: var(--foreground); }
 .rail-row.is-answered .d span:first-of-type { color: var(--answered-ink); }
 .rail-row.is-done .d span:first-of-type { color: var(--done-ink); }
+.rail-row.is-look .d span:first-of-type { color: var(--look-ink); }
 .rail-row.is-idle { padding-block: 5px; }
 .rail-row.is-idle .cr { margin-top: 0; align-self: center; }
 .rail-row.is-idle:not(.is-selected) .t { font-weight: 400; color: var(--ink-idle); }
@@ -137,7 +138,7 @@
 /* A turn that did not finish: the owner's Stop is quiet; a cut-off one is red, with the card's "!" dot. */
 .t-done.is-answered { color: var(--answered-ink); }
 .t-done.is-answered::before, .t-done.is-answered::after { background: var(--answered-edge); }
-/* Asks you and Plan ready wait on the owner: the request's amber, as on the card (Card.tsx finishedTone). */
+/* Asks you and Plan ready wait on the owner: the request's amber, as on the card (web/src/cardState.ts). */
 .t-done.is-asks, .t-done.is-plan { color: var(--needs-ink); }
 .t-done.is-asks::before, .t-done.is-asks::after, .t-done.is-plan::before, .t-done.is-plan::after { background: var(--needs-edge); }
 .t-done.is-delegated { color: var(--handoff-ink); }
