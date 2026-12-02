@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { RUN_FILE, type RunSetup, type RunTarget } from '../shared/projectRun.ts';
+import { packageRun, portPlan, type CommandTarget } from './projectRunPorts.ts';
 import { checkPreviewUrl } from './preview.ts';
 
 const MAX_BYTES = 65536;
@@ -38,6 +39,27 @@ async function regularText(file: string, limit: number): Promise<string | null> 
   } catch (e) { if (missing(e)) return null; throw e; }
   finally { await handle?.close(); }
 }
+export async function targetPort(cwd: string, target: CommandTarget) {
+  const wrapper = packageRun.exec(target.command);
+  let script: string | undefined;
+  if (wrapper) {
+    try {
+      const raw = await regularText(path.join(cwd, 'package.json'), 1024 * 1024);
+      const line = raw && JSON.parse(raw)?.scripts?.[wrapper[2]!];
+      if (typeof line === 'string') script = line;
+    } catch { /* Explicit targets also work without a readable package manifest. */ }
+  }
+  const explicit = portPlan(target, script);
+  if (explicit) return explicit;
+  // With no Vite config, the plain dev and preview commands have known defaults.
+  // Never execute project configuration to discover a port.
+  const vite = /^vite(?:\s+(dev|serve|preview))?(?:\s+--(?:strictPort|host(?:[= ]+(?:localhost|127\.0\.0\.1|0\.0\.0\.0))?))*\s*$/.exec(script ?? target.command);
+  if (!vite || wrapper?.[3]) return;
+  const files = await fs.readdir(cwd);
+  if (files.some(f => /^vite\.config\.[cm]?[jt]s$/.test(f))) return;
+  return portPlan(target, script, vite[1] === 'preview' ? 4173 : 5173);
+}
+
 export async function configDirectory(root: string) {
   const dir = path.join(root, '.agent-canvas');
   try { if (!(await fs.lstat(dir)).isDirectory()) throw new Error('.agent-canvas must be a directory inside this project.'); }

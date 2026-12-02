@@ -42,7 +42,12 @@ export function ProjectRun({ root, name, header }: { root: string; name: string;
   const running = state?.results.some(r => r.status === 'running');
   const runDescription = [running && 'A project process is running.', only && 'Right-click or press Down Arrow for targets and setup.'].filter(Boolean).join(' ');
   const result = state?.results.find(r => r.target.id === state.selected);
-  const outputVisible = !!(show && !draft && result && result.target.type !== 'url'
+  const listener = result?.listener;
+  const conflict = result?.status === 'conflict';
+  const resultLabel = listener
+    ? (conflict ? 'Port in use' : result?.status === 'running' ? `Running · :${listener.port} (already running)` : `Open · :${listener.port}`)
+    : result?.status === 'open' ? 'Environment' : result?.status;
+  const outputVisible = !!(!listener && show && !draft && result && result.target.type !== 'url'
     && (result.target.type === 'terminal' || logs || !result.url || result.status !== 'running'));
   useEffect(() => {
     const bridge = window.canvas;
@@ -128,15 +133,25 @@ export function ProjectRun({ root, name, header }: { root: string; name: string;
       <div className="run-actions"><button type="button" disabled={busy} data-run-action="save" onClick={() => void act({ kind: 'save', ...draft })}>Save</button>
         <button type="button" onClick={close}>Cancel</button></div>
     </section> : show && result && <section className="project-run" ref={panel} tabIndex={-1} data-no-pan data-run-root={root} aria-label={`${result.target.name} result`}>
-      <div className="run-actions"><strong>{result.target.name}</strong><span>{result.status === 'open' ? 'Environment' : result.status}{result.exit && ' · ' + result.exit}</span>
-        {result.status === 'running' && <button type="button" disabled={busy} data-run-action="stop" data-run-id={result.target.id} onClick={() => void act({ kind: 'stop', id: result.target.id })}>Stop</button>}
-        {result.target.type !== 'url' && setup?.targets.some(t => t.id === result.target.id) && <button type="button" disabled={busy} title={targetDetail(setup.targets.find(t => t.id === result.target.id)!)} data-run-action="restart" data-run-revision={setup.revision} data-run-id={result.target.id}
+      <div className="run-actions"><strong>{result.target.name}</strong><span>{resultLabel}{result.exit && ' · ' + result.exit}</span>
+        {!listener && result.status === 'running' && <button type="button" disabled={busy} data-run-action="stop" data-run-id={result.target.id} onClick={() => void act({ kind: 'stop', id: result.target.id })}>Stop</button>}
+        {!listener && result.target.type !== 'url' && setup?.targets.some(t => t.id === result.target.id) && <button type="button" disabled={busy} title={targetDetail(setup.targets.find(t => t.id === result.target.id)!)} data-run-action="restart" data-run-revision={setup.revision} data-run-id={result.target.id}
           onClick={() => void act({ kind: 'restart', id: result.target.id, revision: setup.revision })}>{result.status === 'failed' ? 'Retry' : 'Restart'}</button>}
-        {result.target.type === 'web' && result.status === 'running' && result.url && <button type="button" onClick={() => setLogs(!logs)}>{logs ? 'Preview' : 'Output'}</button>}
+        {!listener && result.target.type === 'web' && result.status === 'running' && result.url && <button type="button" onClick={() => setLogs(!logs)}>{logs ? 'Preview' : 'Output'}</button>}
         {only && <button type="button" onClick={edit}>Edit run setup…</button>}
         <button type="button" aria-label="Hide run result" onClick={close}>×</button></div>
       <code className="run-detail">{targetDetail(result.target)}</code>
-      {result.url && (result.status === 'running' || result.status === 'open') && !logs
+      {conflict && listener ? <div className="run-conflict" key={result.instance}>
+        <p role="status">Port {listener.port} is in use by {listener.name || 'an unknown process'}{listener.pid && ` (${listener.pid})`}</p>
+        <div className="run-actions">{setup && (['openAnyway', 'anotherPort'] as const).filter(kind => kind === 'openAnyway' || result.canChangePort).map(kind =>
+          <button key={kind} type="button" disabled={busy} data-run-action={kind} data-run-id={result.target.id}
+            data-run-revision={setup.revision} data-run-instance={result.instance}
+            onClick={() => void act({ kind, id: result.target.id, instance: result.instance, revision: setup.revision })}>
+            {kind === 'openAnyway' ? 'Open anyway' : 'Run on another port'}</button>)}</div>
+        <details><summary>Show details</summary>
+          <p>{listener.cwd ? `Working directory · ${listener.cwd}` : 'The listener’s working directory is unavailable.'}</p>
+        </details>
+      </div> : result.url && (result.status === 'running' || result.status === 'open') && !logs
         ? <RunPreview key={result.instance} root={root} result={result}/>
         : <TerminalOutput key={result.instance} output={state?.output || (result.status === 'running' ? 'Waiting for output…' : 'No output.')}/>}
     </section>}

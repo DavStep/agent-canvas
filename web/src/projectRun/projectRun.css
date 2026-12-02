@@ -35,3 +35,7 @@
 .run-detail, .run-editor label, .run-editor p, .run-error, .project-run .pv-output { contain: inline-size; }
 .run-editor textarea { display: block; margin-top: 6px; width: 100%; min-height: 180px; resize: vertical; background: var(--surface); color: var(--foreground); border: 1px solid var(--control-border); border-radius: 6px; padding: 6px; font: 11px/1.5 var(--font-mono); }
 .run-error { margin: 4px 0; color: var(--pill-negative); overflow-wrap: anywhere; font-size: 12px; }
+.run-conflict { min-width: 0; overflow-wrap: anywhere; }
+.run-conflict p { margin: 4px 0; }
+.run-conflict details { margin-top: 6px; color: var(--muted); }
+.run-conflict summary { cursor: pointer; }

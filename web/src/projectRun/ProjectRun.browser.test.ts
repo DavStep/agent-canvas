@@ -174,6 +174,19 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
     state.results.push({ target: terminal, instance: 'background-process', status: 'running' });
     await push();
     await choose.locator('circle').waitFor();
+    const local = state.setup.targets[0]!;
+    state.selected = local.id;
+    state.results = [{ target: local, instance: 'fixture-conflict', status: 'conflict', canChangePort: true,
+      listener: { sameProject: false, port: 4321, name: 'node', pid: 42, cwd: '/other-project' } }];
+    await push();
+    await page.getByText('Port 4321 is in use by node (42)').waitFor();
+    expect(await page.locator('.project-run .pv-frame').count()).toBe(0);
+    expect(await page.getByRole('button', { name: /^(Stop|Restart)$/ }).count()).toBe(0);
+    await page.getByText('Show details').click();
+    await page.getByText('Working directory · /other-project').waitFor();
+    await page.getByRole('button', { name: 'Open anyway' }).waitFor();
+    await page.getByRole('button', { name: 'Run on another port' }).click();
+    expect(calls.at(-1)).toBe('anotherPort local');
     state.setup = { targets: [], revision: '', text: '{oops', error: 'Invalid JSON' }; await push();
     await choose.click();
     await page.getByText('Invalid JSON', { exact: true }).waitFor();

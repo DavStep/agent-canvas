@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -5,7 +7,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RUN_FILE, type ProjectRunState } from '../shared/projectRun.ts';
 import { Terminals } from '../server/engines/acp/terminals.ts';
 import { ProjectRuns } from './projectRuns.ts';
-import { readSetup } from './projectRunConfig.ts';
+import { availablePort, bindFailurePort, portPlan } from './projectRunPorts.ts';
+import { readSetup, targetPort } from './projectRunConfig.ts';
 
 let root: string, service: ProjectRuns, terms: Terminals, state: ProjectRunState;
 const write = (name: string, text: string) => fs.writeFile(path.join(root, name), text);
@@ -113,4 +116,116 @@ it('rejects stale or injected commands, escaped directories and unsafe URLs, and
     text: config({ escaped: { ...terminal, cwd: 'outside' } }) });
   await expect(act('start', 'escaped')).rejects.toThrow('outside');
   expect(terms.size).toBe(0);
+});
+
+// Each fixture receives its own ephemeral loopback port. Closing the IPC channel
+// lets that fixture exit normally, including when an assertion fails.
+async function fixture(cwd: string, port = 0) {
+  const child = spawn(process.execPath, ['-e', `
+    const server = require('node:http').createServer((_, res) => res.end('existing fixture'));
+    server.listen(${port}, '127.0.0.1', () => process.send(server.address().port));
+    process.on('disconnect', () => { server.close(); server.closeAllConnections(); });
+  `], { cwd, stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
+  const exited = once(child, 'exit');
+  const [listening] = await Promise.race([once(child, 'message'), exited.then(() => { throw new Error('Fixture failed to listen'); })]);
+  return { port: Number(listening), pid: child.pid, close: async () => { child.disconnect(); await exited; } };
+}
+async function setTargets(targets: object) {
+  await fs.mkdir(path.join(root, '.agent-canvas'));
+  await write(RUN_FILE, config(targets));
+  await service.watch(root, true);
+}
+const resolvePort = (kind: 'openAnyway' | 'anotherPort') => service.action(root, {
+  kind, id: state.selected, revision: state.setup.revision, instance: state.results[0]?.instance,
+});
+
+it('attaches to an inferred strict Vite preview without spawning and leaves the fixture running after shutdown', async () => {
+  const server = await fixture(root);
+  try {
+    await write('package.json', JSON.stringify({ scripts: { preview: `vite preview --host 127.0.0.1 --port ${server.port} --strictPort` } }));
+    await service.watch(root, true);
+    await act('start', 'preview');
+    const result = state.results[0]!;
+    expect(result).toMatchObject({ status: 'running', listener: { port: server.port, pid: server.pid, sameProject: true }, canChangePort: false });
+    expect(terms.size).toBe(0);
+    await act('start', 'preview');
+    expect(state.results[0]?.instance).toBe(result.instance);
+    await service.action(root, { kind: 'stop', id: 'preview' });
+    await service.close();
+    expect(await (await fetch(result.url!)).text()).toBe('existing fixture');
+  } finally { await server.close(); }
+});
+it('keeps a foreign listener closed until Open anyway and refuses another port for strict targets', async () => {
+  const server = await fixture(os.tmpdir());
+  try {
+    const url = `http://127.0.0.1:${server.port}/dashboard`;
+    await setTargets({ dev: { type: 'web', name: 'Local', command: 'vite --strictPort', url } });
+    await act('start', 'dev');
+    expect(state.results[0]).toMatchObject({ status: 'conflict', listener: { pid: server.pid, sameProject: false }, canChangePort: false });
+    expect(state.results[0]?.url).toBeUndefined();
+    await expect(resolvePort('anotherPort')).rejects.toThrow('requires');
+    await resolvePort('openAnyway');
+    expect(state.results[0]).toMatchObject({ status: 'open', url });
+    expect(terms.size).toBe(0);
+  } finally { await server.close(); }
+});
+it('runs a configurable target on a fresh port and stops only that new server', async () => {
+  const server = await fixture(os.tmpdir());
+  try {
+    await write('serve.mjs', `import http from 'node:http'; http.createServer((_,r)=>r.end('new fixture')).listen(Number(process.argv.at(-1)), '127.0.0.1');`);
+    await setTargets({ dev: { type: 'web', name: 'Dev', command: `node serve.mjs --port ${server.port}`, url: `http://127.0.0.1:${server.port}/page` } });
+    await act('start', 'dev');
+    expect(state.results[0]?.canChangePort).toBe(true);
+    expect(terms.size).toBe(0);
+    await resolvePort('anotherPort');
+    await vi.waitFor(() => expect(state.results[0]?.url).toBeTruthy(), { timeout: 5000 });
+    const address = new URL(state.results[0]!.url!);
+    expect(Number(address.port)).not.toBe(server.port);
+    expect(address.pathname).toBe('/page');
+    await vi.waitFor(async () => expect(await (await fetch(address)).text()).toBe('new fixture'));
+    await service.action(root, { kind: 'stop', id: 'dev' });
+    expect(await (await fetch(`http://127.0.0.1:${server.port}`)).text()).toBe('existing fixture');
+  } finally { await server.close(); }
+});
+it.each([true, false])('reconciles a real EADDRINUSE after preflight (same project: %s), discarding the failed terminal and stack', async sameProject => {
+  const port = await availablePort();
+  await write('late.mjs', `import http from 'node:http'; import fs from 'node:fs';
+    const timer = setInterval(() => { if (fs.existsSync('bind-now')) {
+      clearInterval(timer); http.createServer().listen(Number(process.argv.at(-1)), '127.0.0.1');
+    } }, 10);`);
+  await setTargets({ dev: { type: 'web', name: 'Dev', command: `node late.mjs --port ${port}` } });
+  service.output(root, true);
+  await act('start', 'dev');
+  expect(terms.size).toBe(1);
+  const server = await fixture(sameProject ? root : os.tmpdir(), port);
+  try {
+    await write('bind-now', '');
+    await vi.waitFor(() => expect(state.results[0]).toMatchObject({ status: sameProject ? 'running' : 'conflict', listener: { sameProject, pid: server.pid } }), { timeout: 5000 });
+    expect(state.output).toBe('');
+    expect(state.results[0]?.exit).toBeUndefined();
+    expect(terms.size).toBe(0);
+    if (!sameProject) {
+      expect(state.results[0]?.url).toBeUndefined();
+      await resolvePort('openAnyway');
+    }
+    expect(await (await fetch(state.results[0]!.url!)).text()).toBe('existing fixture');
+  } finally { await server.close(); }
+});
+it('reads Vite busy-port diagnostics and forwards an alternate port through the package runner', () => {
+  expect(bindFailurePort('Error: Port 54321 is already in use')).toBe(54321);
+  const t = { id: 'dev', type: 'web', name: 'Dev', command: 'npm run dev' } as const;
+  expect(portPlan(t, 'vite --port=54321')?.otherPort?.(54322)).toBe('npm run dev -- --port 54322');
+  expect(portPlan(t, 'vite preview --port 54321 --strictPort')?.otherPort).toBeUndefined();
+});
+
+it('resolves the package script in the configured working directory and infers plain Vite defaults only without a config', async () => {
+  const cwd = path.join(root, 'web');
+  await fs.mkdir(cwd);
+  await write('web/package.json', JSON.stringify({ scripts: { dev: 'vite --port 51234', preview: 'vite preview' } }));
+  const target = { id: 'web', type: 'web', name: 'Local', cwd: 'web', command: 'pnpm run dev' } as const;
+  expect((await targetPort(cwd, target))?.url).toBe('http://localhost:51234/');
+  const preview = { ...target, command: 'pnpm run preview' };
+  expect((await targetPort(cwd, preview))?.url).toBe('http://localhost:4173/');
+  await write('web/vite.config.ts', 'throw new Error("must never be executed by discovery")');
+  expect(await targetPort(cwd, preview)).toBeUndefined();
 });

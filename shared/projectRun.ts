@@ -14,10 +14,15 @@ export interface RunSetup {
   revision: string;
   error?: string;
 }
+export interface PortListener {
+  port: number; sameProject: boolean; pid?: number; name?: string; cwd?: string;
+}
 export interface ProjectResult {
   target: RunTarget;
   instance: string;
-  status: 'open' | 'running' | 'stopped' | 'finished' | 'failed';
+  status: 'open' | 'running' | 'stopped' | 'finished' | 'failed' | 'conflict';
+  listener?: PortListener;
+  canChangePort?: boolean;
   url?: string;
   exit?: string;
 }
@@ -29,6 +34,7 @@ export interface ProjectRunState {
 }
 export type ProjectRunAction =
   | { kind: 'start' | 'restart'; id: string; revision: string }
+  | { kind: 'openAnyway' | 'anotherPort'; id: string; revision: string; instance: string }
   | { kind: 'stop' | 'focus'; id: string }
   | { kind: 'save'; text: string; previous: string | null };
 

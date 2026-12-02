@@ -1,6 +1,6 @@
 # Project Run
 
-Use the play button beside the session count in a folder zone. With one target it launches directly. Right-click the play button or press Down Arrow while it has focus to open targets and setup. Setup is also available in the single target’s result. With several targets the play button opens the list and puts the project's default first. The same controls appear in an empty folder zone. A small green dot on the play icon means a process started by Canvas is running. Each result opens below the header. Hide closes the result panel. Select a running target again to focus it.
+Use the play button beside the session count in a folder zone. With one target it launches directly. Right-click the play button or press Down Arrow while it has focus to open targets and setup. Setup is also available in the single target’s result. With several targets the play button opens the list and puts the project's default first. The same controls appear in an empty folder zone. A small green dot on the play icon means a project process is running or an existing project server is attached. Each result opens below the header. Hide closes the result panel. Select a running target again to focus it.
 
 Choose **Edit run setup** to edit `.agent-canvas/run.json` inside the zone. The editor can insert sample targets. The file uses ordinary JSON beside the project's knowledge and workflows.
 
@@ -19,6 +19,10 @@ Choose **Edit run setup** to edit `.agent-canvas/run.json` inside the zone. The 
 - **web** starts a foreground command and opens its loopback web UI. Omit `url` to use the first HTTP loopback address with a port printed by the process. Output stays accessible in the result. A configured address retries briefly during startup.
 - **url** opens the given HTTP(S) address in the board preview. An environment target performs ordinary browser navigation. It has no deploy command or process controls.
 - **terminal** starts a foreground command and displays stdout, stderr and exit status. Both command types accept a project-relative `cwd`, defaulting to the project folder. Stop and Restart operate on the process group Canvas created. Retry starts a failed command again. Canvas stops its Run processes when it quits.
+
+When a target has a configured preview URL or a literal port in its command or package script, Run checks for a listener before launch. Plain Vite dev and preview commands also have known default ports when the project has no Vite config. For a port computed by a custom script or framework config, set the web target’s `url` to enable the preflight check.
+
+A listener identified with the project opens as **already running**. Stop and Restart are available only for processes Canvas started. For another or unidentified listener, **Open anyway** opens its page, **Show details** shows the available working directory, and **Run on another port** starts a configurable command on a temporary port. Strict-port targets keep their requested port. If a command loses the race to bind, Run inspects the listener again.
 
 Discovery reads the project root on initial display and on relevant file changes. It considers the package scripts `dev`, `start`, `serve`, `preview` and `test`, using the declared package manager or the npm, pnpm, Yarn or Bun lockfile. Without package-manager evidence it uses npm. For a project without a recognized start script it also looks for `dev.sh`, `server.js` and `server.mjs`. Explicit URL evidence includes an absolute package homepage and literal `LOCAL_URL`, `STAGING_URL` and `PRODUCTION_URL` entries in `.env.example`.
 
