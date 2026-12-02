@@ -57,6 +57,24 @@ function userItem(rec: Rec, id: string, at: number): ChatItem | null {
   return { kind: 'user', id, at, text, images };
 }
 
+/** Read the first request separately from the recent page for a cross-provider handoff.
+    Keep the read bounded even when a transcript starts with a large pasted image. */
+export async function originalRequest(file: string): Promise<string | null> {
+  const handle = await fs.open(file, 'r');
+  try {
+    const buffer = Buffer.alloc(CHUNK);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    for (const line of buffer.toString('utf8', 0, bytesRead).split('\n')) {
+      let row: Rec;
+      try { row = JSON.parse(line); } catch { continue; }
+      if (!row || row.type !== 'user' || row.isMeta || row.isSidechain || row.isCompactSummary) continue;
+      const item = userItem(row, '', 0);
+      if (item?.kind === 'user' && item.text) return item.text;
+    }
+    return null;
+  } finally { await handle.close(); }
+}
+
 /** Records in file order → items. Records of one assistant message (one per block) share message.id.
     A record whose uuid was taken already (earlier in the window, or by a newer page) is a copy the
     CLI re-appended: it is skipped. `orphan` is the last result whose call is not in the window. */

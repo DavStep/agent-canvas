@@ -459,17 +459,18 @@ export class CodexEngine implements Engine {
     } while (cursor);
   }
 
-  async send(sessionId: string, text: string, images: ImageRef[]): Promise<void> {
+  async send(sessionId: string, text: string, images: ImageRef[], submission?: string): Promise<void> {
     this.refuseIfStopping();
     const run = this.run(sessionId);
     const rpc = await this.ensure();
-    const clientUserMessageId = `local-${randomUUID()}`;
+    const clientUserMessageId = submission ?? `local-${randomUUID()}`;
     const input = [
       ...(text !== '' ? [{ type: 'text', text, text_elements: [] }] : []),
       ...images.map((i) => ({ type: 'image', url: i.dataUrl })),
     ];
     const user = { kind: 'user' as const, id: clientUserMessageId, at: this.now(), ...questionReply(text), images };
     if (run.state.owner === 'elsewhere' || !await this.attach(run, rpc)) {
+      if (submission) throw new Error('The replacement is open in another app.');
       try {
         await rpc.request('thread/queue/add', { threadId: run.id, input, clientUserMessageId });
       } catch (err) {
@@ -488,6 +489,7 @@ export class CodexEngine implements Engine {
     const refused = (err: unknown) => this.apply(run, { op: 'upsert', item: {
       kind: 'notice', id: user.id, at: this.now(), level: 'error', text: `Not sent: ${err instanceof Error ? err.message : String(err)}`,
     } });
+    if (submission && run.turnId) throw new Error('The replacement already has a running turn.');
     if (!user.questionAnswers) this.apply(run, { op: 'upsert', item: user });
     if (run.turnId) {
       try {
@@ -841,6 +843,16 @@ export class CodexEngine implements Engine {
     if (run) this.apply(run, { op: 'meta', patch: { title } });
   }
 
+  /** Provider history, never the optimistic local echo. Only the first turn in our new thread
+      can carry this operation's client message id. Reading this does not take a writer lock. */
+  async acceptedSubmission(threadId: string, submission: string): Promise<boolean> {
+    const rpc = await this.ensure();
+    const page = await rpc.request<ThreadTurnsListResponse>('thread/turns/list', {
+      threadId, limit: 1, sortDirection: 'asc', itemsView: 'full',
+    });
+    return page.data[0]?.items.some(i => i.type === 'userMessage' && i.clientId === submission) ?? false;
+  }
+
   async start(req: NewSessionRequest, options: StartOptions = {}): Promise<string> {
     this.refuseIfStopping();
     if (req.mode !== null && !isMode(req.mode)) throw new Error(`Unknown Codex permission preset: ${req.mode}`);
@@ -855,14 +867,21 @@ export class CodexEngine implements Engine {
     const strict = safety === 'strict' ? codexStrictStart(this.home, mode === 'read-only') : null;
     // The owner's own Codex settings apply unless another preset was picked for this chat; Turbo
     // always sends its own, so it never depends on what the config's approval policy is.
-    const preset = strict ?? (mode === own && safety !== 'turbo' ? {} : { approvalPolicy: PRESETS[mode].approvalPolicy, sandbox: PRESETS[mode].sandbox });
+    const preset = strict ?? (mode === own && safety !== 'turbo' && !options.takeover ? {} : { approvalPolicy: PRESETS[mode].approvalPolicy, sandbox: PRESETS[mode].sandbox });
     // The thread's id is not known before thread/start answers: the offer asks for it when it is used.
     let threadId: string | null = null;
     const tools = this.coordinator(req.cwd, options.project) ? null : this.sessionTools?.stdio({ provider: 'codex', id: () => threadId, cwd: req.cwd }) ?? null;
     const offered = this.withTools({ cwd: req.cwd, model, ...preset, ...codexAgentOptions(this.agent, req.cwd, true, options.project) }, tools);
     const scoped = options.project ? this.withDisabledServers(offered, config.mcpServers) : offered;
+    if (options.takeover) {
+      try { await options.takeover.allocating(true); } catch (err) { tools?.release(); throw err; }
+    }
     const started = await rpc.request<ThreadStartResponse>('thread/start', withRulesParams(scoped, this.rules(), config.developerInstructions))
-      .catch((err: unknown) => { tools?.release(); throw err; });
+      .catch(async (err: unknown) => {
+        tools?.release();
+        if (err instanceof RpcError) await options.takeover?.allocating(false);
+        throw err;
+      });
     const run = this.track(started.thread, rpc, { owner: 'here', cwd: started.cwd, models, model, mode: mode === own && !strict ? modeOf(started.sandbox) : mode, safety });
     threadId = run.id;
     if (tools) this.tools.set(run.id, tools);
@@ -870,11 +889,34 @@ export class CodexEngine implements Engine {
     // A level the owner picked binds every later turn too, also after a resume.
     if (safety !== undefined && safety !== 'auto') run.modePicked = true;
     run.project = options.project;
-    if (options.title) await this.rename(run.id, options.title);
-    run.more = false;
-    run.effort = req.effort;
-    this.apply(run, { op: "meta", patch: { effort: req.effort } });
-    await this.send(run.id, req.text, req.images);
+    try {
+      if (options.takeover) {
+        await options.takeover.allocated(run.id);
+        const applied = started.sandbox;
+        const matches = mode === 'full-access' ? applied?.type === 'dangerFullAccess'
+          : applied?.type === (mode === 'read-only' ? 'readOnly' : 'workspaceWrite') && applied.networkAccess === false;
+        if (started.cwd !== req.cwd || !safety || !matches ||
+            started.approvalPolicy !== (strict?.approvalPolicy ?? PRESETS[mode].approvalPolicy)) {
+          throw new Error('Codex could not start in the approved checkout and permission mode.');
+        }
+        run.modePicked = run.modeChanged = true;
+      }
+      if (options.title) await this.rename(run.id, options.title);
+      run.more = false;
+      run.effort = req.effort;
+      this.apply(run, { op: 'meta', patch: { effort: req.effort } });
+      await options.takeover?.beforeSend(run.id);
+    } catch (err) {
+      if (options.takeover && !run.emit) this.release(run);
+      throw err;
+    }
+    try {
+      await this.send(run.id, req.text, req.images, options.takeover?.submission);
+    } catch (err) {
+      // An explicit RPC rejection is definitive. A transport timeout or disconnect is not.
+      if (options.takeover && err instanceof RpcError) await options.takeover.rejected();
+      throw err;
+    }
     return run.id;
   }
 

@@ -127,6 +127,28 @@ describe('Codex safety levels: what a new thread is started with', () => {
     } finally { await own.engine.stop(); }
   });
 
+  it('binds a replacement before turn/start, reconciles only its client message id, and refuses weaker permissions', async () => {
+    const { fake, engine } = setup();
+    let allocations = 0;
+    const takeover = { submission: 'transfer-1', allocating: async () => {}, allocated: async () => {}, rejected: async () => {}, beforeSend: async (id: string) => {
+      expect(id).toBe(T);
+      expect(fake.requests('turn/start')).toHaveLength(0);
+      allocations++;
+    } };
+    try {
+      await engine.start(request({ safety: 'strict' }), { takeover });
+      expect(allocations).toBe(1);
+      expect(fake.requests('turn/start')[0]).toMatchObject({ clientUserMessageId: 'transfer-1', permissions: CODEX_STRICT_PROFILE });
+      expect(await engine.acceptedSubmission(T, 'transfer-1')).toBe(false);
+      fake.thread.turns = [{ items: [{ type: 'userMessage', clientId: 'transfer-1' }] }];
+      expect(await engine.acceptedSubmission(T, 'transfer-1')).toBe(true);
+      const start = fake.handlers['thread/start']!;
+      fake.handlers['thread/start'] = (p, f) => ({ ...start(p, f) as object, sandbox: { type: 'dangerFullAccess' } });
+      await expect(engine.start(request({ safety: 'strict' }), { takeover })).rejects.toThrow(/permission mode/);
+      expect(fake.requests('turn/start')).toHaveLength(1);
+    } finally { await engine.stop(); }
+  });
+
   it('the canvas agent’s own thread has no level', async () => {
     const cwd = '/data/agent';
     const agent = { cwd, auth: { command: '/key-helper', args: [] }, api: {} as CodexCanvasAgent['api'] };

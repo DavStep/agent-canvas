@@ -1,6 +1,8 @@
 // What the queue should do now, decided from the runs and the cards alone (no clock or I/O of
 // its own): each run's status and reason for the canvas and the tools, the runs to start now,
 // and the sent runs whose lines can go. RunScheduler (scheduler.ts) acts on it.
+import { stepResult } from '../../shared/workflows.ts';
+import { completedReplacement, type WorkerTakeover } from '../../shared/takeover.ts';
 import { folderOf } from '../activity.ts';
 import { isInterrupted } from '../../shared/interruption.ts';
 import {
@@ -19,6 +21,7 @@ export const START_GRACE_MS = 15_000;
 export const LOST_MS = 60 * 60 * 1000;
 
 export interface EvalInput {
+  takeovers?: readonly WorkerTakeover[];
   runs: readonly QueuedRun[];
   sessions: readonly SessionView[];
   maxRunning: Readonly<Record<string, number>>;
@@ -48,18 +51,37 @@ function plannedName(run: QueuedRun | undefined): string {
   return line.length > 60 ? `${line.slice(0, 59)}…` : line || 'a planned session';
 }
 
-export function evaluate({ runs, sessions, maxRunning, orchestrator, now }: EvalInput): EvalResult {
+export function evaluate({ runs, takeovers = [], sessions, maxRunning, orchestrator, now }: EvalInput): EvalResult {
   const byId = new Map(sessions.map((s) => [s.id, s]));
   const runById = new Map(runs.map((r) => [r.id, r]));
   // Cards that wait themselves: they have not finished anything a downstream waits on.
   const waitingNodes = new Set(runs.filter((r) => r.state !== 'started').map(targetNode).filter((n): n is string => n !== null));
   // Sessions a run was just sent to, by when.
-  const sentAt = new Map<string, number>();
-  for (const r of runs) if (r.state === 'started' && r.startedId) sentAt.set(r.startedId, Math.max(sentAt.get(r.startedId) ?? 0, r.startedAt ?? 0));
+  const sentAt = new Map<string, { run: string; at: number }>();
+  for (const r of runs) {
+    if (r.state !== 'started' || !r.startedId) continue;
+    const at = r.startedAt ?? 0;
+    if (at >= (sentAt.get(r.startedId)?.at ?? 0)) sentAt.set(r.startedId, { run: r.id, at });
+  }
 
   const name = (id: string): string => (isPlanId(id) ? plannedName(runById.get(runOfPlan(id))) : nameOf(byId.get(id), 'a session not on the canvas'));
 
+  const folderByRun = new Map(takeovers.map(t => [t.run, t.folder]));
+  const reserved = new Set(takeovers.filter(t => !t.target).map(t => t.source));
+  const folderByTarget = new Map(takeovers.flatMap(t => t.target ? [[t.target, t.folder] as const] : []));
+  const movedEdges = new Map<string, Map<string, WorkerTakeover>>();
+  for (const t of takeovers) {
+    for (const id of t.waits) {
+      if (!runById.has(id)) continue;
+      const edges = movedEdges.get(id) ?? new Map<string, WorkerTakeover>();
+      edges.set(t.target ?? t.source, t);
+      movedEdges.set(id, edges);
+    }
+  }
+
   const edgeState = (run: QueuedRun, from: string): EdgeState => {
+    const transfer = movedEdges.get(run.id)?.get(from);
+    if (reserved.has(from)) return 'interrupted';
     if (isPlanId(from)) return 'pending';
     const s = byId.get(from);
     if (!s) return 'pending';
@@ -67,7 +89,12 @@ export function evaluate({ runs, sessions, maxRunning, orchestrator, now }: Eval
     if (s.state === 'working') return 'working';
     if (waitingNodes.has(from) || !finished(s)) return 'pending';
     const sent = sentAt.get(from);
-    if (sent !== undefined && s.stateSince <= sent) return 'working';
+    if (sent && sent.run !== transfer?.run && s.stateSince <= sent.at) return 'working';
+    if (transfer) {
+      if (!completedReplacement(s, transfer.dispatchAt!)) return 'pending';
+      if (s.outcome?.kind === 'blocked' || stepResult(s.answerEnd ?? s.lastAnswer!)?.ok === false) return 'interrupted';
+      return 'done';
+    }
     if (s.stateSince <= run.createdAt && now - run.createdAt < SETTLE_MS) return 'pending';
     return 'done';
   };
@@ -77,7 +104,7 @@ export function evaluate({ runs, sessions, maxRunning, orchestrator, now }: Eval
       const s = byId.get(run.target.id);
       return s ? s.folder : '';
     }
-    return folderOf(run.target.cwd);
+    return folderByRun.get(run.id) ?? folderOf(run.target.cwd);
   };
 
   // Running per folder: working cards, runs being sent, and sessions sent one a moment ago.
@@ -87,12 +114,12 @@ export function evaluate({ runs, sessions, maxRunning, orchestrator, now }: Eval
     set.add(key);
     running.set(folder, set);
   };
-  for (const s of sessions) if (s.state === 'working') count(s.folder, s.id);
+  for (const s of sessions) if (s.state === 'working') count(folderByTarget.get(s.id) ?? s.folder, s.id);
   for (const r of runs) {
     if (r.state === 'starting') count(folderFor(r), r.target.kind === 'session' ? r.target.id : `run:${r.id}`);
     if (r.state === 'started' && r.startedId && now - (r.startedAt ?? 0) < START_GRACE_MS) {
       const s = byId.get(r.startedId);
-      if (!s || s.stateSince <= (r.startedAt ?? 0)) count(s?.folder ?? folderFor(r), r.startedId);
+      if (!s || s.stateSince <= (r.startedAt ?? 0)) count(folderByTarget.get(r.startedId) ?? s?.folder ?? folderFor(r), r.startedId);
     }
   }
 
@@ -215,11 +242,12 @@ export function evaluate({ runs, sessions, maxRunning, orchestrator, now }: Eval
 }
 
 /** The prompt a run sends: its own, then each finished upstream's last answer when it hands them on. */
-export function promptFor(run: QueuedRun, sessions: readonly SessionView[]): string {
+export function promptFor(run: QueuedRun, sessions: readonly SessionView[], edges?: RunView['edges']): string {
   if (!run.handOff) return run.prompt;
   const byId = new Map(sessions.map((s) => [s.id, s]));
   const parts = [run.prompt];
   for (const id of run.after) {
+    if (edges && !edges.some(e => e.from === id && e.state === 'done')) continue;
     const s = byId.get(id);
     if (!s?.lastAnswer?.trim() || !finished(s)) continue;
     parts.push(`Upstream result from ${s.name.trim() ? `"${s.name.trim()}"` : id}:\n${s.lastAnswer.trim()}`);

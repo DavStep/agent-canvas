@@ -144,6 +144,47 @@ describe('WorkflowRunner', () => {
     expect(report).toContain('Result of “Read the history”:\nCommit abc123 added it.');
   });
 
+  it('replays a confirmed takeover before judging a late Claude answer and preserves the workflow review gate', async () => {
+    const dir = await tempDir();
+    const a = await world(dir);
+    const wf = { ...FIX, steps: [{ ...FIX.steps[0]!, review: true }, { ...FIX.steps[1]!, provider: 'codex' }] };
+    const original = a.runner.start({ workflow: wf, folder: '/work/app', task: 'Repair settings', by: 'owner' });
+    await a.settle();
+    await a.interrupt('s1', 'limit');
+    const qa = a.store.runs().find(r => r.workflow?.step === 'fix')!;
+    const replacement = 'codex:new';
+    const target = { kind: 'new', provider: 'codex', cwd: '/work/app', title: 'Reproduce', model: null, mode: null, effort: null } as const;
+    const handoff = a.store.queue({ target, prompt: 'Continue the reproduction', after: [], by: 'owner' },
+      { source: 's1', at: a.now(), folder: 'app', waits: [qa.id] });
+    await a.store.markStarting(handoff.id);
+    await a.store.bindCandidate(handoff.id, replacement);
+    await a.store.submitting(handoff.id, replacement);
+    await a.finish('s1', 'Late Claude answer.\nStep result: done');
+    expect(a.sent).toHaveLength(1);
+    await a.runner.flush();
+    // Stop the old workflow observer before the queue commit, as if its separate save was lost.
+    a.runner.dispose();
+    await a.scheduler.stop();
+    await a.store.markStarted(handoff.id, replacement);
+    const b = await world(dir);
+    b.advance(a.now());
+    b.sessions.set('s1', a.sessions.get('s1')!);
+    b.sessions.set(replacement, card({ id: replacement, provider: 'codex', rawStatus: 'completed', stateSince: b.now(),
+      lastAnswer: 'Codex reproduced the migration.\nStep result: done' }));
+    try {
+      await b.settle();
+      expect(b.step(original.id, 'reproduce')).toMatchObject({ state: 'review', sessionId: replacement });
+      expect(b.store.run(qa.id)).toMatchObject({ state: 'waiting', after: [replacement], hold: { status: 'waiting' } });
+      expect(b.sent).toHaveLength(0);
+      b.runner.apply({ op: 'approve', run: original.id, step: 'reproduce' });
+      await b.settle();
+      expect(b.sent).toHaveLength(1);
+      expect(b.sent[0]!.run.id).toBe(qa.id);
+      expect(b.sent[0]!.text).toContain('Codex reproduced the migration.');
+      expect(b.sent[0]!.text).not.toContain('Late Claude answer');
+    } finally { await b.scheduler.stop(); b.runner.dispose(); await b.runner.flush(); }
+  });
+
   it('holds a review step’s downstream until the owner says continue', async () => {
     const reviewFirst: Workflow = { id: 'r', name: 'Look first', description: '', steps: [
       { ...FIX.steps[0]!, review: true },

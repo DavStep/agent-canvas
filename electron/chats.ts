@@ -1,11 +1,23 @@
 // The chats the page has open: one engine `open` per chat id however many listeners attach,
 // closed on the last closeChat. Chats are named by card id here (Codex: `codex:<thread id>`);
 // the engine knows each by its own id.
-import type { ChatItem, ChatState, ChatUpdate } from '../shared/chat.ts';
+import { ACP_PREFIX, isAcpCardId } from '../shared/acp.ts';
+import { NotYet } from '../server/runs/scheduler.ts';
+import type { ChatItem, ChatState, ChatUpdate, ImageRef, SessionProvider } from '../shared/chat.ts';
 import { applyUpdate } from '../server/engines/chatLog.ts';
 import type { ChatEngine } from '../server/engines/engine.ts';
 
 export interface ChatRoute { engine: ChatEngine; engineId: string }
+
+/** Provider-native thread ids and canvas card ids differ. All chat sends use this routing. */
+export function chatRouter(providerFor: (id: string) => SessionProvider | undefined, all: Record<SessionProvider, ChatEngine>) {
+  return (id: string): ChatRoute => {
+    if (isAcpCardId(id)) return { engine: all.acp, engineId: id.slice(ACP_PREFIX.length) };
+    const known = providerFor(id);
+    const provider = known && known !== 'acp' ? known : id.startsWith('codex:') ? 'codex' : 'claude';
+    return { engine: all[provider], engineId: provider === 'codex' && id.startsWith('codex:') ? id.slice('codex:'.length) : id };
+  };
+}
 
 export interface ChatHubOptions {
   /** The engine behind a card, and the id that engine knows the session by. */
@@ -68,6 +80,20 @@ export class ChatHub {
       chat.refs = 0;
       if (chat.state !== null) this.release(cardId, chat);
     }
+  }
+
+  /** A queued worker prompt uses the same engine and settings as an ordinary send. */
+  async sendToChat(id: string, text: string, images: ImageRef[], restore: (id: string) => Promise<void>, worker = false) {
+    const state = await this.open(id);
+    try {
+      const { engine, engineId } = this.route(id);
+      if (worker && (state.owner === 'elsewhere' || state.turn === 'running' || engine.busy().some(s => s.sessionId === engineId))) {
+        throw new NotYet('This worker is active or open in another app.');
+      }
+      if (!worker && state.owner === 'elsewhere') throw new Error('Close the orchestrator in the other app before delegating to it.');
+      await restore(id);
+      await engine.send(engineId, text, images);
+    } finally { this.close(id); }
   }
 
   /** The engine for a card: the open chat's, else as routed now. */

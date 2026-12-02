@@ -21,7 +21,7 @@ import { isSafetyLevel, type SafetyLevel } from '../shared/safety.ts';
 type Method = keyof CanvasBridge;
 
 export const BRIDGE_METHODS = [
-  'onSnapshot', 'layoutOp', 'markSeen', 'dismissInterruption', 'openChat', 'onChat', 'closeChat', 'loadOlder', 'send', 'interrupt',
+  'onSnapshot', 'layoutOp', 'markSeen', 'dismissInterruption', 'previewTakeover', 'confirmTakeover', 'retryTakeover', 'openChat', 'onChat', 'closeChat', 'loadOlder', 'send', 'interrupt',
   'answerApproval', 'answerQuestion', 'setModel', 'setMode', 'setSafety', 'moveHere', 'newSession', 'projectTask', 'projectChat', 'agentInfo', 'startAgent', 'onOpenSession', 'accounts', 'onAccountsChanged',
   'options', 'pickFolder', 'preview', 'onPreview', 'onPreviewZoom', 'openExternal', 'canOpenInEditor', 'getSettings', 'setSettings', 'showHost', 'revealFile', 'listFiles', 'previewFile', 'gitStatus', 'gitDiff', 'gitAction',
   'importBoardImage', 'boardChatImage', 'usage', 'runOp',
@@ -48,6 +48,9 @@ export const CHANNELS: Record<Method, string> = {
   onSnapshot: 'canvas:snapshot',
   layoutOp: 'canvas:layoutOp',
   markSeen: 'canvas:markSeen',
+  previewTakeover: 'canvas:previewTakeover',
+  confirmTakeover: 'canvas:confirmTakeover',
+  retryTakeover: 'canvas:retryTakeover',
   dismissInterruption: 'canvas:dismissInterruption',
   openChat: 'canvas:openChat',
   onChat: 'canvas:chat',

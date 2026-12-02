@@ -11,9 +11,12 @@ import {
 } from '../../shared/runs.ts';
 import { loadJson, saveJsonAtomic } from '../persist.ts';
 
+import { resetRunKey } from '../limitResets.ts';
+import type { WorkerTakeover } from '../../shared/takeover.ts';
+
 interface PlanReceipt { run: string; session: string; at: number }
 
-export interface RunsFile { version: 1; runs: QueuedRun[]; maxRunning: Record<string, number>; plans?: PlanReceipt[] }
+export interface RunsFile { version: 1; runs: QueuedRun[]; maxRunning: Record<string, number>; plans?: PlanReceipt[]; takeovers?: WorkerTakeover[] }
 
 /** A run the app was sending when it closed: it may or may not have arrived, so it is not sent again. */
 export const CLOSED_WHILE_STARTING = 'Agent canvas closed while this was being sent. Check the session, then try again or remove it.';
@@ -99,6 +102,7 @@ const pending = (r: QueuedRun): boolean => r.state !== 'started';
 export class RunStore {
   private list: QueuedRun[];
   private plans: PlanReceipt[] = [];
+  private transfers: WorkerTakeover[] = [];
   private limits: Record<string, number>;
   private readonly listeners = new Set<() => void>();
   private chain: Promise<void> = Promise.resolve();
@@ -114,6 +118,15 @@ export class RunStore {
     const raw = await loadJson<RunsFile>(file, { version: 1, runs: [], maxRunning: {} }, isRunsFile);
     const data = afterRelaunch(raw.runs, raw.maxRunning, now());
     const store = new RunStore(file, data, now);
+    if (raw.takeovers !== undefined) {
+      if (!Array.isArray(raw.takeovers) || !raw.takeovers.every(t => t && isStr(t.source) && isStr(t.run) &&
+        Number.isFinite(t.at) && isStr(t.folder) && Array.isArray(t.waits) && t.waits.every(isStr) &&
+        (t.allocating === undefined || t.allocating === true) &&
+        (t.candidate === undefined || (isStr(t.candidate) && t.candidate.startsWith('codex:'))) &&
+        (t.dispatchAt === undefined || (t.candidate && Number.isFinite(t.dispatchAt))) &&
+        (t.target === undefined || (t.candidate === t.target && Number.isFinite(t.dispatchAt))))) throw new Error('Cannot read the saved worker takeovers.');
+      store.transfers = raw.takeovers;
+    }
     if (Array.isArray(raw.plans)) store.plans = raw.plans.filter(p => p && typeof p.run === 'string' &&
       typeof p.session === 'string' && Number.isFinite(p.at) && now() - p.at < KEEP_STARTED_MS).slice(-1024);
     // Runs caught mid-send are failed on disk at once.
@@ -127,6 +140,49 @@ export class RunStore {
     if (!isPlanId(id)) return id;
     const run = runOfPlan(id);
     return this.run(run)?.startedId ?? this.plans.find(p => p.run === run && this.now() - p.at < KEEP_STARTED_MS)?.session ?? id;
+  }
+
+  takeovers(): readonly WorkerTakeover[] { return this.transfers; }
+
+  takeoverFor(source: string, at?: number): WorkerTakeover | undefined {
+    return this.transfers.findLast(t => t.source === source && (at === undefined || t.at === at));
+  }
+
+  waitingOn(id: string): QueuedRun[] {
+    return this.list.filter(r => (r.state === 'waiting' || r.state === 'failed') && r.after.includes(id));
+  }
+
+  /** An uncertain thread/start cannot be repeated just because no id came back before a quit. */
+  async allocating(run: string, active: boolean): Promise<void> {
+    const transfer = this.transfers.find(t => t.run === run);
+    if (!transfer || transfer.candidate || (active && transfer.allocating)) throw new RunError('A replacement launch is already in progress.');
+    this.transfers = this.transfers.map(t => t === transfer ? { ...t, allocating: active ? true : undefined } : t);
+    await this.save();
+  }
+
+  /** Save the native id as soon as thread/start answers, before renaming or sending anything. */
+  async bindCandidate(run: string, candidate: string): Promise<void> {
+    const transfer = this.transfers.find(t => t.run === run);
+    if (!transfer || transfer.candidate || !candidate.startsWith('codex:')) throw new RunError('The replacement already has a thread.');
+    this.transfers = this.transfers.map(t => t === transfer ? { ...t, candidate, allocating: undefined } : t);
+    await this.save();
+  }
+
+  async submitting(run: string, candidate: string): Promise<void> {
+    const transfer = this.transfers.find(t => t.run === run);
+    if (!transfer || transfer.candidate !== candidate || transfer.dispatchAt !== undefined) throw new RunError('The replacement submission has already started.');
+    this.transfers = this.transfers.map(t => t === transfer ? { ...t, dispatchAt: this.now() } : t);
+    await this.save();
+  }
+
+  async rejectedSubmission(run: string): Promise<void> {
+    this.transfers = this.transfers.map(t => t.run === run && !t.target ? { ...t, dispatchAt: undefined } : t);
+    await this.save();
+  }
+
+  async retryTakeover(t: WorkerTakeover): Promise<void> {
+    if (!this.transfers.includes(t) || t.candidate || t.allocating || this.run(t.run)?.state !== 'failed') return;
+    await this.markWaiting(t.run);
   }
 
   maxRunning(): Readonly<Record<string, number>> { return this.limits; }
@@ -152,7 +208,7 @@ export class RunStore {
   }
 
   /** Adds a run (a planned session, a handoff, or a prompt for a session). */
-  queue(draft: RunDraft): QueuedRun {
+  queue(draft: RunDraft, transfer?: Pick<WorkerTakeover, 'source' | 'at' | 'waits' | 'folder'>): QueuedRun {
     const prompt = draft.prompt.trim();
     if (prompt === '' && !draft.attachments?.length) throw new RunError('A queued run needs a prompt: what to send when it starts.');
     if (prompt.length > MAX_PROMPT) throw new RunError('That prompt is too long.');
@@ -184,12 +240,21 @@ export class RunStore {
     }
     for (const a of after) if (isPlanId(a) && !this.run(runOfPlan(a))) throw new RunError(`No planned session is ${a}.`);
     const run: QueuedRun = {
-      id: newRunId(), ...(draft.returnTo && { returnTo: draft.returnTo }), ...(draft.requestKey && { requestKey: draft.requestKey }), target: draft.target, after, mode: draft.mode ?? 'all', prompt, handOff: draft.handOff ?? false,
+      id: transfer ? `run-${randomUUID()}` : newRunId(), ...(draft.returnTo && { returnTo: draft.returnTo }), ...(draft.requestKey && { requestKey: draft.requestKey }), target: draft.target, after, mode: draft.mode ?? 'all', prompt, handOff: draft.handOff ?? false,
       ...(draft.attachments && draft.attachments.length > 0 ? { attachments: draft.attachments } : {}),
       by: draft.by, createdAt: this.now(), state: 'waiting', ...(draft.message ? { message: true as const } : {}),
       ...(draft.workflow ? { workflow: { run: draft.workflow.run, step: draft.workflow.step } } : {}),
       ...(draft.hold ? { hold: { status: draft.hold.status, reason: draft.hold.reason.slice(0, 300) } } : {}),
     };
+    if (transfer) {
+      const previous = this.takeoverFor(transfer.source, transfer.at);
+      if (previous || this.transfers.some(t => t.source === transfer.source && !t.target)) throw new RunError('This interruption already has a replacement.');
+      const resetKey = resetRunKey(transfer.source, transfer.at);
+      const reset = this.list.find(r => r.requestKey === resetKey);
+      if (reset && (reset.state === 'starting' || reset.state === 'started')) throw new RunError('Claude is already resuming after its reset.');
+      if (reset) this.list = this.list.filter(r => r !== reset);
+      this.transfers = [...this.transfers, { ...transfer, run: run.id }];
+    }
     this.list = [...this.list, run];
     this.changed();
     return run;
@@ -204,12 +269,15 @@ export class RunStore {
       return this.queue({ target: { kind: 'session', id: op.to }, after: from, mode: op.mode, prompt: op.prompt ?? '', handOff: op.handOff, by });
     }
     if (existing.state === 'starting') throw new RunError('That run is being sent.');
+    if (this.transfers.some(t => t.run === existing.id)) throw new RunError('The owner approved this replacement brief.');
     const node = targetNode(existing) ?? op.to;
     const added = from.filter((f) => !existing.after.includes(f));
     if (wouldCycle(this.list.filter((r) => r !== existing), [...existing.after, ...added], node)) throw new RunError(loopText);
     if (existing.after.length + added.length > MAX_AFTER) throw new RunError(`A run can wait for at most ${MAX_AFTER} sessions.`);
     const prompt = op.prompt?.trim();
     return this.replace(existing.id, {
+      // An explicit change makes an automatic reset the owner's/agent's addressed work.
+      ...(existing.requestKey?.startsWith('limit-reset:') ? { requestKey: undefined } : {}),
       ...(chatKind && existing.target.kind !== 'handoff' && { target: { ...existing.target, chatKind } }),
       after: [...existing.after, ...added],
       ...(prompt ? { prompt } : {}),
@@ -223,6 +291,14 @@ export class RunStore {
 
   /** The owner's or an agent's change. Throws a RunError with a sentence when it cannot be done. */
   apply(op: RunOp, by: RunBy): QueuedRun | null {
+    const transfer = 'id' in op && this.transfers.find(t => t.run === op.id);
+    if (transfer && op.type !== 'groupRun' && op.type !== 'ungroupRun') {
+      // An ambiguous dispatch can only be reconciled against its allocated native thread.
+      if (by !== 'owner' || op.type !== 'cancelRun' || transfer.dispatchAt !== undefined || this.run(op.id)?.state === 'starting') {
+        throw new RunError('Manage this replacement from the interrupted Claude chat.');
+      }
+      this.transfers = this.transfers.filter(t => t !== transfer);
+    }
     switch (op.type) {
       case 'link': return this.link({ ...op, to: this.resolvePlan(op.to) }, by);
       case 'unlink': {
@@ -255,7 +331,7 @@ export class RunStore {
         if (!pending(run) || run.state === 'starting') throw new RunError('That run has already started.');
         const prompt = op.prompt?.trim();
         if (op.prompt !== undefined && !prompt) throw new RunError('A queued run needs a prompt.');
-        return this.replace(op.id, { ...(prompt ? { prompt } : {}), ...(op.mode ? { mode: op.mode } : {}), ...(op.handOff !== undefined ? { handOff: op.handOff } : {}) });
+        return this.replace(op.id, { ...(run.requestKey?.startsWith('limit-reset:') ? { requestKey: undefined } : {}), ...(prompt ? { prompt } : {}), ...(op.mode ? { mode: op.mode } : {}), ...(op.handOff !== undefined ? { handOff: op.handOff } : {}) });
       }
       case 'retryRun': {
         const run = this.run(op.id);
@@ -285,14 +361,33 @@ export class RunStore {
   /** Sent: a planned session's waiters now wait for the session it became. */
   markStarted(id: string, startedId: string): Promise<void> {
     const plan = planId(id);
+    const transfer = this.transfers.find(t => t.run === id);
+    if (transfer) {
+      if (transfer.target === startedId) return this.flush();
+      if (transfer.dispatchAt === undefined || transfer.candidate !== startedId) throw new RunError('Codex did not confirm the recorded replacement.');
+    }
+    // An any-join may already be sending and new waits may have arrived during thread/start.
+    // The confirmation covers all waits still unsent at acceptance, never a prompt addressed to A.
+    const waits = transfer ? this.waitingOn(transfer.source).map(r => r.id) : [];
+    const approved = new Set(waits);
+    const next = this.list.map(r => {
+      if (r.id === id) return { ...r, state: 'started' as const, startedAt: this.now(), startedId, error: undefined };
+      const move = transfer && approved.has(r.id) && (r.state === 'waiting' || r.state === 'failed') && r.after.includes(transfer.source);
+      if (!move && !r.after.includes(plan)) return r;
+      return { ...r, after: [...new Set(r.after.map(a => a === plan || (move && a === transfer.source) ? startedId : a))] };
+    });
+    if (transfer) {
+      for (const [i, r] of next.entries()) {
+        const to = targetNode(r);
+        if (r !== this.list[i] && r.state !== 'started' && to && wouldCycle(next, r.after, to)) throw new RunError(loopText);
+      }
+      this.transfers = this.transfers.map(t => t === transfer ? { ...t, target: startedId, waits } : t);
+    }
     if (this.run(id)?.target.kind === 'new') {
       this.plans = this.plans.filter(p => p.run !== id && this.now() - p.at < KEEP_STARTED_MS).slice(-1023);
       this.plans.push({ run: id, session: startedId, at: this.now() });
     }
-    this.list = this.list.map((r) => {
-      if (r.id === id) return { ...r, state: 'started' as const, startedAt: this.now(), startedId, error: undefined };
-      return r.after.includes(plan) ? { ...r, after: [...new Set(r.after.map((a) => (a === plan ? startedId : a)))] } : r;
-    });
+    this.list = next;
     this.changed();
     return this.chain;
   }
@@ -378,7 +473,7 @@ export class RunStore {
     const file = this.file;
     this.chain = this.chain
       .catch(() => {}) // A later write retries the whole current queue.
-      .then(() => saveJsonAtomic(file, { version: 1, runs: this.list, maxRunning: this.limits, ...(this.plans.length ? { plans: this.plans } : {}) } satisfies RunsFile));
+      .then(() => saveJsonAtomic(file, { version: 1, runs: this.list, maxRunning: this.limits, ...(this.plans.length ? { plans: this.plans } : {}), ...(this.transfers.length ? { takeovers: this.transfers } : {}) } satisfies RunsFile));
     return this.chain;
   }
 }

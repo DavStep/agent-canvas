@@ -17,6 +17,7 @@ import type { AgentThread, Layout, SessionView, ZoneLayout } from '../../../shar
 import type { CardWait } from '../links/links.ts';
 import { dismissInterruption, markSeen, openExternal, showHost } from '../bridge.ts';
 import { continuePrompt, isInterrupted } from '../../../shared/interruption.ts';
+import { WorkerRecovery } from './WorkerRecovery.tsx';
 import { InterruptionBanner } from './InterruptionBanner.tsx';
 import { agentMeta, type AgentInfo } from '../agent/agent.ts';
 import { AgentThreads } from '../agent/AgentThreads.tsx';
@@ -415,7 +416,7 @@ export function ChatScreen({
               onLook={() => { if (session && attentionOf(session) === 'look') markSeen([session.id]).catch(() => {}); }}
               sessionTitle={sessionLinks.title}
               onOpenSession={sessionLinks.open}
-              footer={interruption ? (
+              footer={<>{interruption && session?.takeover?.source !== sessionId ? (
                 <InterruptionBanner
                   key={interruption.at}
                   interruption={interruption}
@@ -439,6 +440,11 @@ export function ChatScreen({
                   }}>Undo</button>
                 </div>
               ) : null}
+              {session && (session.takeover || (interruption && session.canTakeover && !agent && !projectOrchestrator &&
+                owner !== 'elsewhere' && !state.items.some(i => (i.kind === 'approval' || i.kind === 'question') && i.status === 'pending'))) &&
+                <WorkerRecovery key={`${sessionId}:${interruption?.at ?? session.takeover?.at}`} session={session} links={sessionLinks}
+                  unavailable={banners.codex?.blocking ? banners.codex.text : undefined} />}
+              </>}
             /></SessionLinksContext.Provider>
             {alongside && (
               <div className="cs-banner is-alongside" role="status"><span>{alongsideText(host)}</span></div>

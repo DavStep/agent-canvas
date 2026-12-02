@@ -40,6 +40,8 @@ export interface RunStep {
   durationMs?: number;
 }
 export interface SessionView {
+  canTakeover?: true;
+  takeover?: import('./takeover.ts').TakeoverLink;
   chatKind?: import('./chatKind.ts').ChatKind;
   id: string;              // canvas identity, namespaced for Codex
   provider: SessionProvider;

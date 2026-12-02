@@ -71,6 +71,9 @@ export interface CanvasBridge {
   layoutOp(op: LayoutOp): Promise<void>;
   markSeen(ids: string[]): Promise<void>;
   /** Abort on an interrupted session: it becomes a normal card and stays so; `undo` brings it back. */
+  previewTakeover(id: string, at: number): Promise<import('./takeover.ts').TakeoverPreview>;
+  confirmTakeover(id: string, at: number, digest: string): Promise<void>;
+  retryTakeover(id: string, at: number): Promise<void>;
   dismissInterruption(sessionId: string, undo?: boolean): Promise<void>;
   openChat(sessionId: string): Promise<ChatState>;
   onChat(sessionId: string, cb: (u: ChatUpdate) => void): () => void;
