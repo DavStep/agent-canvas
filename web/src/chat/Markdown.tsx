@@ -5,11 +5,13 @@
 // with its language, GFM tables (with column alignment), **strong**, *em*, `code`, [links](https://…),
 // <https://…> and bare URLs in the text (never inside code), and <details> with its <summary>.
 // A known session's id becomes a chip that opens its chat (sessionLinks.tsx).
-import { memo, type ReactNode } from 'react';
+import { createContext, memo, useContext, type ReactNode } from 'react';
 import { mediaLink, mediaLinkPattern, type ChatMedia } from '../../../shared/chatMedia.ts';
-import { MediaPreview } from './ChatMedia.tsx';
-import { openExternal } from '../bridge.ts';
-import { CodeOrSession, TextWithSessions } from './sessionLinks.tsx';
+import { Inlines, Link } from './MarkdownInlines.tsx';
+import { AdaptiveTable } from './AdaptiveTable.tsx';
+
+/** Only completed assistant answers opt their Markdown descendants into row cards. */
+export const AnswerTables = createContext(false);
 
 export type Inline =
   | { type: 'media'; media: ChatMedia }
@@ -28,7 +30,7 @@ export type Block =
   | { type: 'quote'; children: Inline[] }
   | { type: 'code'; lang: string; text: string }
   | { type: 'pre'; text: string }
-  | { type: 'table'; align: Align[]; head: Inline[][]; rows: Inline[][][] }
+  | { type: 'table'; source: string; align: Align[]; head: Inline[][]; rows: Inline[][][] }
   /** A folded section, as a reply writes it in HTML: <details><summary>…</summary> … </details>. */
   | { type: 'details'; open: boolean; summary: Inline[]; children: Block[] }
   | { type: 'rule' };
@@ -234,7 +236,7 @@ function readTable(lines: string[], i: number): { block: Block; end: number } | 
     if (next.trim() === '' || !next.includes('|') || FENCE.test(next) || HEADING.test(next) || QUOTE.test(next)) break;
     rows.push(fit(splitRow(next)));
   }
-  return { block: { type: 'table', align: marks.map(alignOf), head: fit(head), rows }, end };
+  return { block: { type: 'table', source: lines.slice(i, end + 1).join('\n'), align: marks.map(alignOf), head: fit(head), rows }, end };
 }
 
 const indentOf = (line: string): number => (/^[ \t]*/.exec(line)![0]).replace(/\t/g, '    ').length;
@@ -345,41 +347,11 @@ export function markdownToSafe(src: string, breaks = false): Block[] {
   return blocks;
 }
 
-/** A link handed to the owner's browser (or mail app); the page itself never navigates. */
-function Link({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <a
-      href={href}
-      title={href}
-      className="md-link"
-      rel="noreferrer"
-      onClick={(e) => { e.preventDefault(); openExternal(href).catch(() => {}); }}
-      // A middle click would ask for a new window; it opens in the browser the same way.
-      onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); openExternal(href).catch(() => {}); } }}
-    >
-      {children}
-    </a>
-  );
-}
-
 /** Plain text, such as the owner's own message, with its URLs clickable. */
 export function LinkedText({ text }: { text: string }): ReactNode {
   return linkify(text).map((n, i) => (n.type === 'link'
     ? <Link key={i} href={n.href}>{(n.children[0] as { text: string }).text}</Link>
     : (n as { text: string }).text));
-}
-
-function Inlines({ nodes }: { nodes: Inline[] }): ReactNode {
-  return nodes.map((n, i) => {
-    switch (n.type) {
-      case 'media': return <MediaPreview key={i} media={n.media} />;
-      case 'text': return <TextWithSessions key={i} text={n.text} />;
-      case 'code': return <CodeOrSession key={i} text={n.text} />;
-      case 'strong': return <strong key={i}><Inlines nodes={n.children} /></strong>;
-      case 'em': return <em key={i}><Inlines nodes={n.children} /></em>;
-      case 'link': return <Link key={i} href={n.href}><Inlines nodes={n.children} /></Link>;
-    }
-  });
 }
 
 const alignClass = (a: Align) => (a ? `is-${a}` : undefined);
@@ -409,6 +381,7 @@ const headingTag = (level: number) => (level <= 1 ? 'h3' : 'h4');
 
 /** Blocks as elements; a list item's own blocks draw inside it. */
 function Blocks({ blocks }: { blocks: Block[] }): ReactNode {
+  const cards = useContext(AnswerTables);
   return blocks.map((b, i) => {
     switch (b.type) {
           case 'heading': {
@@ -426,7 +399,9 @@ function Blocks({ blocks }: { blocks: Block[] }): ReactNode {
           case 'code':
             return <pre key={i} className="md-code" data-lang={b.lang || undefined}><code>{b.text}</code></pre>;
           case 'pre': return <pre key={i} className="md-code"><code>{b.text}</code></pre>;
-          case 'table': return <Table key={i} table={b} />;
+          case 'table': return cards
+            ? <AdaptiveTable key={i} table={b}><Table table={b} /></AdaptiveTable>
+            : <Table key={i} table={b} />;
           case 'rule': return <hr key={i} />;
           case 'details':
             return <details key={i} className="md-details" open={b.open}>

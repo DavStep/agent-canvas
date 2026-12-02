@@ -202,7 +202,7 @@ items are never containers.
 | ★`columns` | 2–3 columns side by side; they stack below 420px | `columns: Block[][]`, `widths?` | columns rise together |
 | ★`tabs` | 2–5 tabs of blocks; the first open | `tabs[] {label, blocks}` | the chosen tab's fill travels (`.ex-seg` thumb); content cross-fades |
 | ★`section` | A folding group with a heading and a count | `label`, `blocks`, `open` | folds with motion.md "Folding" |
-| ★`carousel` | 3–8 items of the same block type, paged with arrows and dots | `items: Block[]` | slides by one; dots travel |
+| ★`carousel` | 3–8 items of the same block type, paged with arrows and dots | `items: Block[]` | native horizontal swipe, matrix dots, arrow keys and page count |
 
 ### Live values and in-place updates
 

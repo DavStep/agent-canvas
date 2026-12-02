@@ -227,3 +227,22 @@ button.wk-row:hover { background: var(--row-hover); }
 /* Read by screen readers, not shown: a chart's data as a table. */
 .wk-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .wk-chart:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
+
+/* Swipeable rows, shared with Markdown answers. */
+.wk-carousel { min-width: 0; border: 1px solid var(--card-border); border-radius: 13px; background: var(--sidebar); color: var(--foreground); }
+.wk-carousel-track { display: flex; border-radius: inherit; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.wk-carousel-track:focus-visible { outline-offset: -3px; }
+.wk-carousel-slide { min-width: 0; flex: 0 0 100%; padding: 20px; scroll-snap-align: start; scroll-snap-stop: always; overflow-wrap: anywhere; }
+.wk-carousel-nav { display: flex; align-items: center; gap: 4px; padding: 8px 12px; border-top: 1px solid var(--border); }
+.wk-carousel-nav button, .md-table-tools button { display: inline-flex; align-items: center; justify-content: center; border-radius: 7px; cursor: pointer; }
+.wk-carousel-nav > button { width: 32px; height: 29px; background: var(--surface); border: 1px solid var(--card-border); }
+.wk-carousel-nav button:hover, .md-table-tools button:hover { background: var(--row-hover); color: var(--foreground); }
+.wk-carousel-nav > button[aria-disabled="true"] { opacity: .4; cursor: default; }
+.wk-carousel-count { margin: 0 6px 0 auto; white-space: nowrap; font: var(--type-kv); color: var(--muted); }
+.wk-carousel-dots { min-width: 0; display: flex; }
+.wk-carousel-dots button { width: 24px; max-width: 20%; height: 28px; border: 0; background: transparent; color: var(--muted); }
+.wk-carousel-dots button[aria-current] { color: var(--foreground); }
+.wk-carousel-dots .mx { width: 11px; height: 11px; }
+@media (prefers-contrast: more), (forced-colors: active) {
+  .wk-carousel-dots button[aria-current] { outline: 1px solid currentColor; outline-offset: -3px; }
+}

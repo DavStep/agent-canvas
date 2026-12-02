@@ -10,6 +10,7 @@ import '../theme.css';
 import '../app.css';
 import '../voice/voice.css';
 import './widgets.css';
+import '../micro/micro.css';
 import '../motion.css';
 import './gallery.css';
 import { StrictMode, useMemo, useState } from 'react';

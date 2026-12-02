@@ -96,6 +96,11 @@ export const FIXTURE_WIDGETS: { key: string; label: string; widget: Widget }[] =
     { label: 'Tests', status: 'done' }, { label: 'Typecheck', status: 'done' }, { label: 'Package', status: 'active', detail: 'electron-builder' }, { label: 'Install', status: 'pending' }, { label: 'Smoke test', status: 'pending' },
   ] }]) },
   { key: 'timeline-live', label: 'Timeline: bound to a session', widget: w('timeline-live', 'Login: rate-limit retries', [{ type: 'timeline', session: 's2' }]) },
+  { key: 'carousel', label: 'Swipe carousel', widget: w('carousel', 'Memory capabilities', [{ type: 'carousel', items: [
+    { type: 'text', markdown: '### Shared memory\nLessons can carry between projects.' },
+    { type: 'text', markdown: '### Project memory\nA project remembers its own decisions.' },
+    { type: 'text', markdown: '### Handoffs\nA coordinator gives the next worker the result.' },
+  ] }]) },
   { key: 'actions', label: 'Actions', widget: w('actions', 'Next steps', [{ type: 'actions', items: [
     { label: 'Open checkout', action: { kind: 'open_session', id: 's1' } }, { label: 'Show the zone', action: { kind: 'navigate_board', target: 'zone', id: 'z-shop' } },
     { label: 'Ask for a summary', action: { kind: 'ask', text: 'Summarise what changed today' } }, { label: 'Stop payments', tone: 'danger', action: { kind: 'tool', name: 'stop_session', args: { id: 's5' } } },

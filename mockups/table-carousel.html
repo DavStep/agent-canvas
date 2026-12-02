@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Capability table · Agent Canvas previews</title>
+<link rel="stylesheet" href="../node_modules/@fontsource/inter/latin-400.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/inter/latin-500.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/inter/latin-600.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/geist-mono/latin-500.css">
+<link rel="stylesheet" href="../web/src/theme.css">
+<link rel="stylesheet" href="../web/src/micro/micro.css">
+<style>
+html, body { height: auto; min-height: 100%; overflow: visible; }
+body { background: radial-gradient(circle, #333 1px, transparent 1.3px) 0 0 / 18px 18px var(--background); }
+main { --sel-fill: var(--shell-selection); margin: auto; max-width: 1280px; padding: 32px clamp(10px, 2vw, 32px) 48px; }
+.page-head { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 28px; }
+h1 { font: var(--type-title-xl); letter-spacing: var(--title-track); }
+.widths { display: flex; gap: 2px; padding: 3px; background: var(--sidebar); border: 1px solid var(--border); border-radius: 10px; }
+button { background: transparent; color: var(--muted); border: 0; border-radius: 7px; cursor: pointer; }
+button:hover { background: var(--row-hover); color: var(--foreground); }
+button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.widths button, .tabs button { padding: 6px 10px; white-space: nowrap; font-size: 12px; }
+button[aria-pressed="true"], button[aria-selected="true"] { background: var(--sel-fill); color: var(--foreground); }
+.gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 368px), 390px)); justify-content: center; gap: 24px 16px; }
+.expanded .gallery { grid-template-columns: minmax(0, 820px); }
+.figure { min-width: 0; }
+h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 12px 2px; font: var(--type-title-l); letter-spacing: var(--title-track); }
+.letter { display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--control-border); border-radius: 7px; background: var(--background); font: var(--type-label); }
+.dock { padding: 14px; border-radius: 16px; background: var(--panel); box-shadow: var(--card-shadow); container-type: inline-size; }
+.actions, .footer, .nav, .pager, .state, .peek { display: flex; align-items: center; }
+.actions { gap: 4px; justify-content: space-between; margin: -3px 0 9px; }
+.actions button { display: inline-flex; align-items: center; gap: 6px; padding: 6px; font-size: 12px; }
+.actions .icon { width: 14px; height: 14px; }
+.sheet { position: relative; background: var(--sidebar); border: 1px solid var(--card-border); border-radius: 13px; }
+.track { display: flex; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; border-radius: 12px; }
+.track::-webkit-scrollbar, .tabs::-webkit-scrollbar { display: none; }
+.track:focus-visible { outline-offset: -3px; }
+.slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; padding: 22px 20px 18px; }
+.slide h3 { margin: 6px 0 17px; font: var(--type-title-xl); letter-spacing: var(--title-track); overflow-wrap: anywhere; }
+.hatch { --hatch-height: 3px; opacity: .7; }
+.fields { margin-top: 19px; display: grid; gap: 18px; }
+.fields p { margin-top: 6px; color: var(--ink-soft); font: 400 14px/21px var(--font-sans); }
+.state { width: fit-content; gap: 6px; margin: 8px 0 4px; padding: 3px 7px; border-radius: 5px; font: 500 11px/16px var(--font-mono); color: var(--tone); background: color-mix(in srgb, var(--tone) 9%, transparent); }
+.state .mx { width: 12px; height: 12px; }
+.done { --tone: var(--live); }
+.partial { --tone: var(--orb-warning); }
+.missing { --tone: var(--interrupt-ink); }
+.footer { justify-content: space-between; gap: 8px; padding: 8px 13px; border-top: 1px solid var(--border); }
+.nav { gap: 5px; }
+.nav button { display: grid; place-items: center; width: 32px; height: 29px; border: 1px solid var(--card-border); background: var(--surface); color: var(--foreground); }
+.nav button:hover { background: var(--accent); }
+.nav button:disabled { opacity: .35; cursor: default; }
+.count { margin-right: 7px; font: var(--type-kv); color: var(--muted); }
+.pager button { width: 24px; height: 28px; display: grid; place-items: center; }
+.pager .mx { width: 11px; height: 11px; }
+.pager [aria-current="true"] { color: var(--foreground); }
+.peek { width: calc(100% - 22px); margin: -13px auto 0; padding: 20px 12px 9px; gap: 10px; text-align: left; background: var(--shell-selection); border: 1px solid var(--control-border); border-radius: 0 0 12px 12px; color: var(--nav-ink); }
+.peek:hover { background: var(--accent); }
+.peek .next-title { flex: 1; }
+.peek:focus-visible { outline-offset: 0; }
+.tabs { display: flex; gap: 3px; padding: 7px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; border-bottom: 1px solid var(--border); }
+.tabs button:focus-visible { outline-offset: -2px; }
+.table-frame { overflow-x: auto; background: var(--sidebar); border: 1px solid var(--card-border); border-radius: 10px; }
+table { border-collapse: collapse; font-size: 13px; line-height: 18px; }
+th, td { padding: 7px 14px; text-align: left; vertical-align: top; }
+th { white-space: nowrap; font-weight: 500; color: var(--muted); }
+td { border-top: 1px solid var(--border); min-width: 72px; color: var(--ink-soft); }
+strong { color: var(--foreground); font-weight: 600; }
+.manual { padding: 9px 0; color: var(--muted); }
+.manual textarea { width: 100%; height: 100px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+[hidden] { display: none !important; }
+@container (min-width: 610px) {
+  .slide { padding: 24px 26px; }
+  .fields { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 32px; }
+}
+@media (forced-colors: active), (prefers-contrast: more) {
+  button[aria-selected="true"], button[aria-pressed="true"], button[aria-current="true"] { outline: 1px solid currentColor; outline-offset: -1px; }
+}
+</style>
+</head>
+<body>
+<main>
+<header class="page-head"><h1>Capability table previews</h1>
+<div class="widths" role="group" aria-label="Preview width">
+<button aria-pressed="true" data-width="dock">Chat dock</button>
+<button aria-pressed="false" data-width="expanded">Expanded chat</button>
+</div></header>
+<div class="gallery"></div>
+</main>
+<template id="preview">
+<section class="figure">
+  <h2><span class="letter"></span><span class="direction"></span></h2>
+  <div class="dock">
+    <div class="actions"><button class="toggle" aria-pressed="false"></button><button class="copy"></button></div>
+    <label class="manual" hidden>Copy the full Markdown table<textarea readonly></textarea></label>
+    <div class="cards">
+      <div class="sheet">
+        <div class="tabs" role="tablist" aria-label="Capabilities" hidden></div>
+        <div class="track" tabindex="0" aria-label="Capabilities, use left and right arrows" role="region"></div>
+        <div class="footer">
+          <div class="position mlabel"></div>
+          <div class="nav"><span class="count"></span><button class="prev" aria-label="Previous capability"></button><button class="next" aria-label="Next capability"></button></div>
+        </div>
+      </div>
+      <button class="peek" hidden><span class="mlabel">Next</span><span class="next-title"></span></button>
+    </div>
+    <div class="table-frame" role="region" tabindex="0" aria-label="Capability comparison table" hidden></div>
+    <div class="sr" role="status"></div>
+  </div>
+</section>
+</template>
+<script>
+const headers = ['Capability', 'What it means', 'Where Agent Canvas stands'];
+// Transcribed from the supplied screenshot; both views and Markdown copy use these same rows.
+const rows = [
+  {title:'Shared memory', meaning:'A lesson learned in one project can help agents in another.', status:'Missing across projects.', tone:'missing', detail:'Agents in the same project already share lessons. Canvas has global communication preferences, but its learned knowledge is scoped to each project.'},
+  {title:'Per-project memory', meaning:'Agents remember a project’s decisions, preferences, and gotchas across chats.', status:'Already in place.', tone:'done', detail:'Agents save lessons, you can review and pin them, and relevant ones appear in new briefs. Matching relies on keywords, so differently worded tasks can miss a lesson.'},
+  {title:'Agent-to-agent communication', meaning:'One agent can ask another a question, share a finding, or hand off a result.', status:'Partial.', tone:'partial', detail:'Orchestrators can message workers, workers report results back, and linked sessions can pass final answers forward. The gap is direct conversation between two Canvas workers while both are working.'},
+  {title:'Agent orchestration', meaning:'A coordinator splits work, assigns it, and controls what runs in parallel or waits.', status:'Already in place.', tone:'done', detail:'Canvas supports project orchestrators, worker sessions, dependencies, concurrency limits, and reusable workflows with retry and skip.'},
+  {title:'Skill prompting', meaning:'An agent gets a reusable set of instructions suited to its task.', status:'Partial.', tone:'partial', detail:'Project rules and workflows can name a skill explicitly, as ours do for UI work. Canvas lacks a general way to match a task to an available skill and include it in the worker’s brief.'}
+];
+const markdown = [headers, headers.map(() => '---'), ...rows.map(r => ['**' + r.title + '**', r.meaning, '**' + r.status + '** ' + r.detail])]
+  .map(cells => '| ' + cells.join(' | ') + ' |').join('\n');
+const icons = {
+  table: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6.5h12M6.5 7v6"/>',
+  cards: '<rect x="2" y="5" width="10" height="8" rx="1.5"/><path d="M5 3h7.5Q14 3 14 4.5V10"/>',
+  copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M3 10V4q0-1 1-1h6"/>',
+  prev: '<path d="M13 8H3m5-5L3 8l5 5"/>',
+  next: '<path d="M3 8h10M8 3l5 5-5 5"/>'
+};
+function icon(name) {
+  return '<svg class="icon" aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + icons[name] + '</svg>';
+}
+// Static Plate markup uses the same 3×3 geometry and lit-cell classes as micro/MatrixGlyph.tsx.
+function plate(pattern) {
+  const cells = Array.from({length:9}, (_, i) => '<circle cx="' + (2.5 + i % 3 * 5) + '" cy="' + (2.5 + Math.floor(i / 3) * 5) + '" r="1.75" class="' + (pattern.includes(i) ? 'on' : '') + '"/>');
+  return '<svg class="mx" aria-hidden="true" width="15" height="15" viewBox="0 0 15 15">' + cells.join('') + '</svg>';
+}
+const full = [0,1,2,3,4,5,6,7,8];
+const marks = {done:full, partial:[0,1,3,4,6], missing:[0,2,4,6,8]};
+const directions = {A:'Swipe carousel', B:'Stacked deck', C:'Capability tabs'};
+function build(letter, title) {
+  const figure = document.querySelector('#preview').content.firstElementChild.cloneNode(true);
+  const el = selector => figure.querySelector(selector);
+  figure.id = 'option-' + letter;
+  figure.setAttribute('aria-labelledby', 'heading-' + letter);
+  el('h2').id = 'heading-' + letter;
+  el('.letter').textContent = letter;
+  el('.direction').textContent = title;
+  const track = el('.track'), tabs = el('.tabs'), peek = el('.peek'), position = el('.position');
+  const prev = el('.prev'), next = el('.next'), status = el('[role="status"]');
+  const table = el('.table-frame'), toggle = el('.toggle'), copy = el('.copy');
+  let active = 1;
+  const isTabs = letter === 'C';
+  // All interpolated values below are from the fixed screenshot fixture.
+  rows.forEach((r, i) => {
+    const slide = document.createElement('div');
+    slide.className = 'slide';
+    slide.id = letter + '-slide-' + i;
+    slide.setAttribute('role', isTabs ? 'tabpanel' : 'group');
+    if (!isTabs) slide.setAttribute('aria-roledescription', 'slide');
+    slide.setAttribute('aria-labelledby', isTabs ? letter + '-tab-' + i : slide.id + '-title');
+    slide.innerHTML = '<div class="mlabel">Capability</div><h3 id="' + slide.id + '-title">' + r.title + '</h3><hr class="hatch"><dl class="fields"><div><dt class="mlabel">' + headers[1] + '</dt><dd><p>' + r.meaning + '</p></dd></div><div><dt class="mlabel">' + headers[2] + '</dt><dd><span class="state ' + r.tone + '">' + plate(marks[r.tone]) + r.status.slice(0,-1) + '</span><p>' + r.detail + '</p></dd></div></dl>';
+    track.append(slide);
+    if (letter === 'B') return;
+    const button = document.createElement('button');
+    if (isTabs) {
+      button.id = letter + '-tab-' + i;
+      button.setAttribute('role','tab');
+      button.setAttribute('aria-controls',slide.id);
+      button.textContent = r.title;
+      tabs.append(button);
+    } else {
+      button.setAttribute('aria-label', 'Row ' + (i + 1) + ', ' + r.title);
+      position.append(button);
+    }
+    button.addEventListener('click', () => go(i));
+  });
+  tabs.hidden = !isTabs;
+  position.className = letter === 'A' ? 'pager' : 'position mlabel';
+  if (letter !== 'A') position.append(el('.count'));
+  prev.innerHTML = icon('prev');
+  next.innerHTML = icon('next');
+  peek.insertAdjacentHTML('beforeend', icon('next'));
+  table.innerHTML = '<table aria-label="Capabilities"><thead><tr>' + headers.map(h => '<th scope="col">' + h + '</th>').join('') + '</tr></thead><tbody>' + rows.map(r => '<tr><td><strong>' + r.title + '</strong></td><td>' + r.meaning + '</td><td><strong>' + r.status + '</strong> ' + r.detail + '</td></tr>').join('') + '</tbody></table>';
+  toggle.innerHTML = icon('table') + 'View as table';
+  copy.innerHTML = icon('copy') + 'Copy Markdown';
+  toggle.addEventListener('click', () => {
+    const showTable = table.hidden;
+    table.hidden = !showTable;
+    el('.cards').hidden = showTable;
+    toggle.setAttribute('aria-pressed', String(showTable));
+    toggle.innerHTML = icon(showTable ? 'cards' : 'table') + (showTable ? 'View as cards' : 'View as table');
+    if (!showTable) go(active);
+  });
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(markdown);
+      status.textContent = 'Full Markdown table copied.';
+      copy.innerHTML = icon('copy') + 'Copied';
+      setTimeout(() => { copy.innerHTML = icon('copy') + 'Copy Markdown'; }, 1800);
+    } catch {
+      el('.manual').hidden = false;
+      const field = el('textarea');
+      field.value = markdown;
+      field.focus();
+      field.select();
+    }
+  });
+  function paint(announce) {
+    Array.from(track.children).forEach((slide, i) => {
+      slide.inert = i !== active;
+      slide.setAttribute('aria-hidden', String(i !== active));
+    });
+    Array.from(tabs.children).forEach((tab, i) => {
+      tab.setAttribute('aria-selected', String(i === active));
+      tab.tabIndex = i === active ? 0 : -1;
+    });
+    if (isTabs) {
+      const tab = tabs.children[active];
+      const left = tab.offsetLeft - tabs.offsetLeft;
+      if (left < tabs.scrollLeft || left + tab.offsetWidth > tabs.scrollLeft + tabs.clientWidth)
+        tabs.scrollLeft = left - 7;
+    }
+    if (letter === 'A') Array.from(position.children).forEach((dot, i) => {
+      dot.setAttribute('aria-current', String(i === active));
+      dot.innerHTML = plate(i === active ? full : [4]);
+    });
+    const count = (active + 1) + ' / ' + rows.length;
+    el('.count').textContent = count;
+    prev.disabled = active === 0;
+    next.disabled = active === rows.length - 1;
+    peek.hidden = letter !== 'B' || next.disabled;
+    if (!peek.hidden) el('.next-title').textContent = rows[active + 1].title;
+    if (announce) status.textContent = rows[active].title + ', ' + count;
+  }
+  function go(index) {
+    const target = Math.max(0, Math.min(rows.length - 1, index));
+    const changed = active !== target;
+    active = target;
+    // Instant for button and key navigation, including Reduce Motion. Native swipes follow the hand.
+    track.scrollLeft = track.clientWidth * target;
+    paint(changed);
+  }
+  prev.onclick = () => go(active - 1);
+  next.onclick = peek.onclick = () => go(active + 1);
+  el('.cards').addEventListener('keydown', event => {
+    const indices = {ArrowLeft:active - 1, ArrowRight:active + 1, Home:0, End:rows.length - 1};
+    if (!(event.key in indices) || event.ctrlKey || event.metaKey || event.altKey) return;
+    event.preventDefault();
+    go(indices[event.key]);
+    if (tabs.contains(event.target)) tabs.children[active].focus({preventScroll:true});
+    else if (event.target.disabled || event.target.hidden) track.focus({preventScroll:true});
+  });
+  track.addEventListener('scrollend', () => {
+    if (!track.clientWidth) return;
+    const index = Math.round(track.scrollLeft / track.clientWidth);
+    if (index !== active) { active = index; paint(true); }
+  });
+  document.querySelector('.gallery').append(figure);
+  go(active);
+  new ResizeObserver(() => { if (track.clientWidth) go(active); }).observe(track);
+}
+Object.entries(directions).forEach(([letter, title]) => build(letter, title));
+document.querySelectorAll('[data-width]').forEach(button => button.onclick = () => {
+  document.querySelector('main').classList.toggle('expanded', button.dataset.width === 'expanded');
+  document.querySelectorAll('[data-width]').forEach(other => other.setAttribute('aria-pressed', String(other === button)));
+});
+</script>
+</body>
+</html>

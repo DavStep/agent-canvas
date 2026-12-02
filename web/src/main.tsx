@@ -6,6 +6,7 @@ import '@fontsource/geist-mono/500.css';
 import './theme.css';
 import './app.css';
 import './chat/chat.css';
+import './chat/tableCards.css';
 import './overlays.css';
 import './agent/agent.css';
 import './explorer/explorer.css';

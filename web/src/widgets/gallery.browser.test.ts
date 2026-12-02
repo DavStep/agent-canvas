@@ -13,7 +13,7 @@ import { FIXTURE_WIDGETS } from './fixtures.ts';
 import { vary } from './galleryData.ts';
 
 const src = path.resolve(import.meta.dirname, '..');
-const CSS = ['theme.css', 'app.css', 'voice/voice.css', 'widgets/widgets.css', 'motion.css', 'widgets/gallery.css'];
+const CSS = ['theme.css', 'app.css', 'voice/voice.css', 'widgets/widgets.css', 'micro/micro.css', 'motion.css', 'widgets/gallery.css'];
 let browser: Browser;
 let bundle = '';
 

@@ -130,10 +130,17 @@ const cardBlock = z.object({
   period: z.enum(['today', '7d', '30d', 'all']).optional().describe('For usage'),
 });
 
-export const blockSchema = z.union([statusBlock, tableBlock, chartBlock, filesBlock, galleryBlock, timelineBlock, statsBlock, actionsBlock, textBlock, cardBlock]);
+const leafBlock = z.union([statusBlock, tableBlock, chartBlock, filesBlock, galleryBlock, timelineBlock, statsBlock, actionsBlock, textBlock, cardBlock]);
+const carouselBlock = z.object({
+  type: z.literal('carousel'),
+  title: label.optional(),
+  items: z.array(leafBlock).min(3).max(8).refine(items => items.every(b => b.type === items[0]?.type),
+    'Carousel pages must use the same block type'),
+});
+export const blockSchema = z.union([leafBlock, carouselBlock]);
 export type Block = z.infer<typeof blockSchema>;
 export type BlockType = Block['type'];
-export const BLOCK_TYPES = ['status', 'table', 'chart', 'files', 'gallery', 'timeline', 'stats', 'actions', 'text', 'session', 'zone', 'usage', 'threads'] as const;
+export const BLOCK_TYPES = ['carousel', 'status', 'table', 'chart', 'files', 'gallery', 'timeline', 'stats', 'actions', 'text', 'session', 'zone', 'usage', 'threads'] as const;
 
 export const widgetShape = {
   title: label.optional(),

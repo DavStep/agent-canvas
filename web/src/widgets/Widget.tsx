@@ -4,9 +4,10 @@
 // text. Bound blocks read the live snapshot and change as the canvas does. A widget plays its
 // arrival once, when it is new (useArrival); otherwise it is drawn complete.
 import type { CSSProperties, ReactNode } from 'react';
-import type { Block, Widget } from '../../../shared/widgets/schema.ts';
+import { BLOCK_TYPES, type Block, type Widget } from '../../../shared/widgets/schema.ts';
 import type { ToolItem } from '../chat/items/ToolRow.tsx';
 import { useWidget } from '../agui/useAgui.tsx';
+import { Carousel } from './kit/Carousel.tsx';
 import { useArrival } from './kit/motion.ts';
 import { Shell, BlockTitle, type Place } from './kit/Shell.tsx';
 import { ActionsBlock } from './blocks/actions.tsx';
@@ -21,7 +22,7 @@ import { TimelineBlock } from './blocks/timeline.tsx';
 export { WidgetDataProvider, useWidgetData, type WidgetData } from './data.tsx';
 
 /** Block types this page knows; anything else is drawn as text. */
-const KNOWN = new Set(['status', 'table', 'chart', 'files', 'gallery', 'timeline', 'stats', 'actions', 'text', 'session', 'zone', 'usage', 'threads']);
+const KNOWN = new Set<string>(BLOCK_TYPES);
 
 /** render_widget's tool, on Claude (`mcp__canvas__render_widget`) or Codex (`canvas/render_widget`). */
 export const isWidgetTool = (item: Pick<ToolItem, 'name'>): boolean => /(^|__|\/)render_widget$/.test(item.name);
@@ -29,7 +30,7 @@ export const isWidgetTool = (item: Pick<ToolItem, 'name'>): boolean => /(^|__|\/
 export const widgetIdOf = (output: string | null): string | null => /\bwidget:(w-[a-z0-9-]+)/.exec(output ?? '')?.[1] ?? null;
 
 /** Blocks that read the canvas and change on their own. */
-const bound = (b: Block): boolean => (b.type === 'status' && !!b.sessions) || (b.type === 'timeline' && !!b.session)
+const bound = (b: Block): boolean => (b.type === 'carousel' && b.items.some(bound)) || (b.type === 'status' && !!b.sessions) || (b.type === 'timeline' && !!b.session)
   || (b.type === 'chart' && !!b.usage) || b.type === 'session' || b.type === 'zone' || b.type === 'usage' || b.type === 'threads';
 
 /** The widget in the chat: a placeholder while it is made, then the card, or its text. */
@@ -72,6 +73,9 @@ export function BlockView({ block, index = 0, animate = false }: { block: Block;
 function inner(block: Block, animate: boolean): ReactNode {
   switch (block.type) {
     case 'status': return <StatusBlock block={block} />;
+    case 'carousel': return <Carousel label={block.title || 'Widget pages'}
+      names={block.items.map((item, i) => ('title' in item && item.title) || 'Page ' + (i + 1))}
+      pages={block.items.map((item, i) => <BlockView key={i} block={item} />)} />;
     case 'table': return <TableBlock block={block} />;
     case 'chart': return <ChartBlock block={block} animate={animate} />;
     case 'files': return <FilesBlock block={block} />;

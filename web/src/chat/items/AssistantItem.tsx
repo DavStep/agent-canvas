@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import type { ChatItem } from '../../../../shared/chat.ts';
 import { answerBody, answerParts, sameOutcome, type Outcome } from '../../../../shared/outcome.ts';
-import { Markdown } from '../Markdown.tsx';
+import { AnswerTables, Markdown } from '../Markdown.tsx';
 import { OutcomeBadge } from '../../outcome/OutcomeBadge.tsx';
 import { AnswerReplies } from '../../widgets/blocks/AnswerReplies.tsx';
 
@@ -15,8 +15,10 @@ export const AssistantItem = memo(function AssistantItem({ item, outcome, onRepl
   return (
     <div className={`t-reply${item.streaming ? ' is-streaming' : ''}`} aria-busy={item.streaming || undefined}>
       {outcome && <OutcomeBadge outcome={outcome} />}
-      {onReply && parts.some(part => part.kind !== 'markdown')
-        ? <AnswerReplies parts={parts} onReply={onReply} /> : <Markdown text={body} />}
+      <AnswerTables.Provider value={!item.streaming}>
+        {onReply && parts.some(part => part.kind !== 'markdown')
+          ? <AnswerReplies parts={parts} onReply={onReply} /> : <Markdown text={body} />}
+      </AnswerTables.Provider>
     </div>
   );
 }, (a: Props, b: Props) => a.item === b.item && a.onReply === b.onReply && sameOutcome(a.outcome, b.outcome));
