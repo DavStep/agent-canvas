@@ -229,3 +229,27 @@ it('resolves the package script in the configured working directory and infers p
   await write('web/vite.config.ts', 'throw new Error("must never be executed by discovery")');
   expect(await targetPort(cwd, preview)).toBeUndefined();
 });
+
+it('forwards the alternate port through npm to a real Vite preview without editing the script', async () => {
+  const server = await fixture(os.tmpdir());
+  try {
+    const manifest = JSON.stringify({ scripts: { preview: `vite preview --host 127.0.0.1 --port ${server.port}` } });
+    await write('package.json', manifest);
+    await fs.symlink(path.resolve(import.meta.dirname, '../node_modules'), path.join(root, 'node_modules'));
+    await fs.mkdir(path.join(root, 'dist'));
+    await write('dist/index.html', 'Vite alternate fixture');
+    await service.watch(root, true);
+    await act('start', 'preview');
+    expect(state.results[0]).toMatchObject({ status: 'conflict', canChangePort: true });
+    expect(terms.size).toBe(0);
+    await resolvePort('anotherPort');
+    await vi.waitFor(async () => {
+      const url = new URL(state.results[0]!.url!);
+      expect(Number(url.port)).not.toBe(server.port);
+      expect(await (await fetch(url)).text()).toBe('Vite alternate fixture');
+    }, { timeout: 8000 });
+    await service.action(root, { kind: 'stop', id: 'preview' });
+    expect(await fs.readFile(path.join(root, 'package.json'), 'utf8')).toBe(manifest);
+    expect(await (await fetch(`http://127.0.0.1:${server.port}`)).text()).toBe('existing fixture');
+  } finally { await server.close(); }
+}, 12000);

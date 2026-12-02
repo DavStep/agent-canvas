@@ -151,7 +151,7 @@ export function ProjectRun({ root, name, header }: { root: string; name: string;
         <details><summary>Show details</summary>
           <p>{listener.cwd ? `Working directory · ${listener.cwd}` : 'The listener’s working directory is unavailable.'}</p>
         </details>
-      </div> : result.url && (result.status === 'running' || result.status === 'open') && !logs
+      </div> : result.url && (result.status === 'running' || result.status === 'open') && (!logs || listener)
         ? <RunPreview key={result.instance} root={root} result={result}/>
         : <TerminalOutput key={result.instance} output={state?.output || (result.status === 'running' ? 'Waiting for output…' : 'No output.')}/>}
     </section>}
