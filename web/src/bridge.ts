@@ -86,7 +86,7 @@ export const chatBridge = {
   onChat: (id: string, cb: (u: ChatUpdate) => void): (() => void) => (canvas ? canvas.onChat(id, cb) : () => {}),
   close: (id: string): void => { canvas?.closeChat(id); },
   loadOlder: (id: string) => (canvas ? canvas.loadOlder(id) : missing()),
-  send: (id: string, text: string, images: ImageRef[]) => (canvas ? ownerMessage(canvas.send(id, text, images), () => id) : missing()),
+  send: (id: string, text: string, images: ImageRef[], ...source: [noteId?: string]) => (canvas ? ownerMessage(canvas.send(id, text, images, ...source), () => id) : missing()),
   interrupt: (id: string) => (canvas ? canvas.interrupt(id) : missing()),
   answerApproval: (id: string, approvalId: string, answer: ApprovalAnswer) => (canvas ? canvas.answerApproval(id, approvalId, answer) : missing()),
   answerQuestion: (id: string, questionId: string, answers: Record<string, string>) =>

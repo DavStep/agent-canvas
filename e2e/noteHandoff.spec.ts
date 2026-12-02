@@ -1,9 +1,10 @@
 import path from 'node:path';
 import { test, expect, type Page, type Locator } from '@playwright/test';
-import { newNote } from '../shared/boardNotes.ts';
+import { dispatchedNote } from '../shared/noteHandoff.ts';
+import { applyNoteOp, newNote } from '../shared/boardNotes.ts';
 import { EMPTY_SETTINGS } from '../server/settingsFile.ts';
 import type { Snapshot } from '../shared/types.ts';
-import type { ChatItem, ChatUpdate, ImageRef } from '../shared/chat.ts';
+import type { ChatItem, ChatState, ChatUpdate, ImageRef } from '../shared/chat.ts';
 
 const project = 'folder:Sketchbook';
 const note = newNote({ zone: project, col: 1, left: 256, top: 0 }, {
@@ -19,38 +20,52 @@ const evidence = process.env.NOTE_HANDOFF_RECORDING;
 test.use({ channel: process.platform === 'darwin' ? 'chrome' : undefined, viewport: { width: 1440, height: 850 },
   reducedMotion: 'reduce', video: evidence ? { mode: 'on', size: { width: 1440, height: 850 } } : 'off' });
 
-async function setup(page: Page) {
+async function setup(page: Page, freshProject = false) {
   await page.route('http://localhost/**', route => {
     const name = new URL(route.request().url()).pathname;
     return route.fulfill({ path: path.join('web/dist', name === '/' ? 'index.html' : name) });
   });
   await page.route(/^canvas-media:/, r => r.fulfill({ contentType: 'image/svg+xml', body: picture }));
-  await page.addInitScript(({ snapshot, settings }) => {
+  await page.addInitScript(({ snapshot, settings, picture }) => {
     const messages: ChatItem[] = [];
-    let listener: ((u: ChatUpdate) => void) | undefined;
+    const listeners = new Map<string, (u: ChatUpdate) => void>();
+    const histories = new Map<string, ChatItem[]>();
     const calls: string[] = [];
     const noop = () => {};
-    const send = async (id: string, text: string, images: ImageRef[]) => {
+    const send = async (id: string, text: string, images: ImageRef[], noteId?: string) => {
+      if (noteId !== snapshot.layout.notes![0]!.id) throw new Error('Missing explicit source');
       const item: ChatItem = { kind: 'user', id: 'message-' + messages.length, text, images, at: Date.now() };
-      messages.push(item); calls.push(id); listener?.({ op: 'upsert', item });
+      messages.push(item); calls.push(id);
+      histories.set(id, [...histories.get(id) ?? [], item]);
+      listeners.get(id)?.({ op: 'upsert', item });
     };
     Object.assign(window, { deliveries: messages, recipients: calls, ops: [], imageReads: 0, failImage: false });
     const testWindow = window as unknown as { ops: unknown[]; imageReads: number; failImage: boolean };
     const bridge: Record<string, unknown> = {
-      onSnapshot(cb: (s: Snapshot) => void) { cb(snapshot); return noop; },
+      onSnapshot(cb: (s: Snapshot) => void) { Object.assign(window, { publishSnapshot: cb }); cb(snapshot); return noop; },
       layoutOp: async (op: unknown) => { testWindow.ops.push(op); },
       getSettings: async () => settings,
       agentInfo: async () => ({ connection: 'claude-login', available: true, reason: null }),
-      projectChat: async () => 'orch',
-      onChat(_id: string, cb: (u: ChatUpdate) => void) { listener = cb; return () => { listener = undefined; }; },
+      projectChat: async () => Object.values(snapshot.projectChats!)[0] ?? null,
+      projectTask: async (_cwd: string, text: string, images: ImageRef[], _profile?: string, noteId?: string) => {
+        await send('orch', text, images, noteId); return 'orch';
+      },
+      onChat(id: string, cb: (u: ChatUpdate) => void) { listeners.set(id, cb); return () => { listeners.delete(id); }; },
       openChat: async (sessionId: string) => ({ sessionId, title: 'Sketchbook orchestrator', cwd: '/projects/Sketchbook',
-        provider: 'claude', owner: 'here', turn: 'idle', hasOlder: false, items: messages.slice(), model: null, models: [], modes: [], mode: '', banner: null }),
+        provider: 'claude', owner: 'here', turn: 'idle', hasOlder: false, items: histories.get(sessionId)?.slice() ?? [], model: null, models: [], modes: [], mode: '', banner: null }),
       send,
-      startAgent: async (text: string, images: ImageRef[]) => { await send('globe', text, images); return 'globe'; },
+      startAgent: async (text: string, images: ImageRef[], _profile?: string, _connection?: string, noteId?: string) => { await send('globe', text, images, noteId); return 'globe'; },
       noteChatImage: async () => {
         testWindow.imageReads++;
         if (testWindow.failImage) throw new Error('Picture unavailable');
-        return { name: 'landscape.png', mime: 'image/png', data: Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO5WaroAAAAASUVORK5CYII='), c => c.charCodeAt(0)) };
+        const image = new Image();
+        image.src = 'data:image/svg+xml,' + encodeURIComponent(picture);
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width; canvas.height = image.height;
+        canvas.getContext('2d')!.drawImage(image, 0, 0);
+        const blob = await new Promise<Blob>(resolve => canvas.toBlob(b => resolve(b!)));
+        return { name: 'landscape.png', mime: 'image/png', data: new Uint8Array(await blob.arrayBuffer()) };
       },
     };
     Object.defineProperty(window, 'canvas', { value: new Proxy(bridge, { get(obj, key: string) {
@@ -58,7 +73,7 @@ async function setup(page: Page) {
       if (key.startsWith('on')) return () => noop;
       return async () => null;
     } }) });
-  }, { snapshot, settings: EMPTY_SETTINGS });
+  }, { snapshot: freshProject ? { ...snapshot, projectChats: {} } : snapshot, settings: EMPTY_SETTINGS, picture });
   await page.goto('http://localhost/');
 }
 
@@ -102,13 +117,31 @@ test('stage a note on a project, its chat or the globe and send with an action o
   expect(message!.text).toContain(note.id);
   expect(message!.images[0]!.dataUrl).toMatch(/^data:image\/png;base64,/);
   await expect(page.locator('.t-you').getByText('Open source note')).toBeVisible();
+  await expect(sheet.locator('.bn-dispatched')).toHaveCount(0);
+  // Simulate the provider completing its delegation. Exercise actual attribution, layout and snapshot rendering.
+  const owner: ChatItem = { kind: 'user', id: 'message-0', text: message!.text, images: [], at: Date.now() - 1 };
+  const call: ChatItem = { kind: 'tool', id: 'dispatch', tool: 'mcp', name: 'project/create_chat', target: 'Landscape feedback',
+    status: 'done', output: 'worker', exitCode: null, at: Date.now(), diffs: [] };
+  const id = dispatchedNote(call, { items: [owner, call] } as ChatState);
+  expect(id).toBe(note.id);
+  const layout = applyNoteOp(snapshot.layout, { type: 'editNote', id: id!, patch: {
+    dispatched: { recipient: 'orch', name: 'Orchestrator · Sketchbook', at: call.at } } });
+  await page.evaluate(s => (window as unknown as {publishSnapshot(s: Snapshot):void}).publishSnapshot(s), { ...snapshot, layout });
+  await expect(sheet.getByText('Sent to Orchestrator · Sketchbook')).toBeVisible();
+  if (evidence) await page.waitForTimeout(800);
   await drop(page, page.locator('.chat-screen:not([inert])'));
   await page.getByRole('button', { name: 'Plan it first' }).click();
   await expect.poll(async () => (await sent(page))[1]?.text).toContain('set_plan');
   await drop(page, page.locator('.agent-btn'));
   await page.getByRole('button', { name: 'Ask questions' }).click();
   await expect.poll(async () => (await sent(page))[2]?.text).toContain('clarifying questions');
-  await sheet.getByLabel('Send to orchestrator…').selectOption('orch');
+  await sheet.focus();
+  await page.keyboard.press('Tab'); // title
+  await page.keyboard.press('Tab'); // send menu
+  const destinations = sheet.getByRole('combobox', { name: 'Send to orchestrator…' });
+  await expect(destinations).toBeFocused();
+  await destinations.press('s'); // native menu type-ahead selects Sketchbook
+  await expect(attached).toBeVisible();
   const field = page.locator('.composer textarea');
   await field.fill('Compare the colours first.');
   await page.evaluate(() => { (window as unknown as {failImage: boolean}).failImage = true; });
@@ -127,4 +160,14 @@ test('stage a note on a project, its chat or the globe and send with an action o
     await page.close();
     await video.saveAs(evidence);
   }
+});
+
+test('a drop on an unstarted project stages the first message and keeps the source through session creation', async ({ page }) => {
+  await setup(page, true);
+  await drop(page, page.locator('.orchestrator-card'));
+  await expect(page.locator('.agent-start')).toBeVisible();
+  expect(await sent(page)).toHaveLength(0);
+  await page.getByRole('button', { name: 'Plan it first' }).click();
+  await expect(page.locator('.t-you').getByText('Open source note')).toBeVisible();
+  expect((await sent(page))[0]!.text).toContain('set_plan');
 });

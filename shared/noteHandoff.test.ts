@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { newNote, applyNoteOp, cleanNotes, duplicateNote, parseNoteOp } from './boardNotes.ts';
-import { dispatchedNote, readSharedSource, sourceNoteId, withNote } from './noteHandoff.ts';
+import { attachedNoteId, dispatchedNote, readSharedSource, sourceNoteId, withNote } from './noteHandoff.ts';
 import type { ChatItem, ChatState } from './chat.ts';
 import type { Layout } from './types.ts';
 
@@ -18,6 +18,13 @@ it('preserves the source, complete text, and row order after image rearrangement
   expect(sourceNoteId(text)).toBe(note.id);
   expect(text).toContain('Opening\n\n[Note image 1: second.png]\n\nCaption\n\n[Note image 2: first.png]');
   expect(sourceNoteId(withNote('[Canvas note note:00000099]', note))).toBe(note.id);
+});
+
+it('requires the explicit attached source to grant a project access', () => {
+  expect(attachedNoteId(undefined, text, [note])).toBeUndefined();
+  expect(attachedNoteId(note.id, text, [note])).toBe(note.id);
+  expect(() => attachedNoteId(note.id, 'Plain owner message', [note])).toThrow('unavailable');
+  expect(() => attachedNoteId(note.id, text, [])).toThrow('unavailable');
 });
 
 it('marks a successful dispatch from its initiating message or a subsequent explicit source read', () => {

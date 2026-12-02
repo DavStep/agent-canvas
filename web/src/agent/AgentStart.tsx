@@ -30,7 +30,7 @@ export interface AgentStartProps {
   info: AgentInfo | null;
   project?: ZoneLayout;
   /** Sends the first message: starts the agent's session, and the panel moves to its chat. */
-  onStart(text: string, images: ImageRef[], profile?: string): Promise<string>;
+  onStart(text: string, images: ImageRef[], profile?: string, noteId?: string): Promise<string>;
   /** The agent's threads, for the title's menu; picking one opens it. */
   backends?: BackendMenu;
   onRequest?(task: AgentRequest): void;
@@ -117,7 +117,7 @@ export function AgentStart({ info, project, onStart, backends, threads, requests
           offHint={project ? 'Project chat unavailable' : "The canvas agent can't run right now"}
           fill={fill}
           autoFocus
-          onSend={(text, images) => onStart(text, images, selected ? profileId(selected) : undefined)}
+          onSend={(text, images, ...source) => onStart(text, images, selected ? profileId(selected) : undefined, ...source)}
           onStop={nothing}
           onModel={async id => setPick(id)}
           onMode={nothing}

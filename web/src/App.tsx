@@ -298,9 +298,12 @@ export function App() {
   const selectedThread = globeChats ? archiveId ?? canonicalId : agentChatId(agentPanel, agent);
   const agentId = agentOpen ? selectedThread : null;
   useEffect(() => { if (!agentOpen) { setAgentPanel(afterClose); setArchiveId(undefined); } }, [agentOpen]);
-  const startAgent = useCallback(async (text: string, images: ImageRef[], profile?: string) => {
+  const startAgent = useCallback(async (text: string, images: ImageRef[], profile?: string, noteId?: string) => {
     if (globeChats && !backend) throw new Error('Choose a configured backend in Settings.');
-    const id = backend && globeChats ? await agentBridge.start(text, images, profile, backend) : await agentBridge.start(text, images, profile);
+    const options: [connection?: AgentConnection, source?: string] = [];
+    if (globeChats && backend) options[0] = backend;
+    if (noteId) options[1] = noteId;
+    const id = await agentBridge.start(text, images, profile, ...options);
     if (globeChats && backend) setJustStarted(ids => ({ ...ids, [backend]: id }));
     else setAgentPanel(afterStart(id));
     return id;
@@ -955,8 +958,8 @@ export function App() {
       {openPlan && <PlannedChat run={openPlan} onClose={closeChat} width={panelWidth} onResize={resizePanel} />}
       {draftZone && draftCwd && (
         <AgentStart key={draftCwd} project={draftZone} info={agentInfo}
-          onStart={async (text, images, profile) => {
-            const id = await newSessionBridge.projectTask(draftCwd, text, images, profile);
+          onStart={async (text, images, profile, ...source) => {
+            const id = await newSessionBridge.projectTask(draftCwd, text, images, profile, ...source);
             enterLiveChat(id);
             return id;
           }}

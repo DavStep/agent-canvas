@@ -4,6 +4,7 @@ import type { ChatState, ChatItem } from './chat.ts';
 import { isHandoffTool, toolName } from './delegation.ts';
 
 const source = /^\[Canvas note (note:[a-f0-9]{8,40})\]$/m;
+export const withoutNoteMarker = (message: string) => source.test(message) ? message.replace(source, '').trimStart() : message;
 export const sourceNoteId = (message: string) => source.exec(message)?.[1];
 
 export function withNote(instruction: string, note: NoteItem): string {
@@ -14,6 +15,14 @@ export function withNote(instruction: string, note: NoteItem): string {
     return `[Note image ${++imageNumber}: ${image?.name ?? 'Picture'}]`;
   });
   return [`[Canvas note ${note.id}]`, instruction.trim(), noteTitle(note), ...blocks].filter(Boolean).join('\n\n');
+}
+
+/** The separate owner-IPC argument distinguishes an attached note from a pasted transcript. */
+export function attachedNoteId(value: unknown, text: string, notes: readonly NoteItem[]): string | undefined {
+  if (value === undefined) return;
+  if (!isNoteId(value) || value !== sourceNoteId(text) || !notes.some(n => n.id === value))
+    throw new Error('The attached note is unavailable.');
+  return value;
 }
 
 /** Read the live source only in a project chat the owner has shared it with. */

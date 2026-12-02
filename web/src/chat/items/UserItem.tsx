@@ -9,7 +9,7 @@ import type { ChatItem } from '../../../../shared/chat.ts';
 import { revealFile } from '../../bridge.ts';
 import { FileStrip, ImageStrip } from '../images.tsx';
 import { Markdown } from '../Markdown.tsx';
-import { sourceNoteId } from '../../../../shared/noteHandoff.ts';
+import { sourceNoteId, withoutNoteMarker } from '../../../../shared/noteHandoff.ts';
 import { NoteSourceLink } from '../../notes/NoteHandoff.tsx';
 import { readBrief } from '../../../../shared/brief.ts';
 import { BriefItem } from './BriefItem.tsx';
@@ -32,7 +32,7 @@ export const UserItem = memo(function UserItem({ item }: { item: Extract<ChatIte
       <ImageStrip images={item.images} label="Images sent" className="t-you-images" />
       {files.filter(f => mediaKind(f.path) === 'video').map(f => <MediaPreview key={f.path} media={{ kind: 'video', src: f.path, label: f.name }} />)}
       <FileStrip files={files.filter(f => mediaKind(f.path) !== 'video')} label="Files sent" className="t-you-files" onOpen={(f) => { revealFile(f.path).catch(() => {}); }} />
-      {text.trim() !== '' && <div className="t-you-text"><Markdown text={noteId ? text.replace(`[Canvas note ${noteId}]`, '').trim() : text} breaks /></div>}
+      {text.trim() !== '' && <div className="t-you-text"><Markdown text={noteId ? withoutNoteMarker(text) : text} breaks /></div>}
       {noteId && <NoteSourceLink id={noteId} />}
       {item.queued && <small role="status">Queued in Codex</small>}
     </div>

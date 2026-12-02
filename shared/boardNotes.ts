@@ -63,7 +63,7 @@ export interface NoteItem {
   /** When it was last written to (epoch ms), for the agent's list and for ordering. */
   editedAt?: number;
   dispatched?: NoteDispatch;
-  /** Project orchestrators to which the owner has sent this source. */
+  /** Coordinator chats to which the owner has sent this source. */
   sharedWith?: string[];
 }
 

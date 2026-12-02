@@ -89,7 +89,7 @@ export interface ComposerProps {
       thread dropped in), not in its place. */
   fill?: { text: string; append?: boolean } | null;
   autoFocus: boolean;
-  onSend(text: string, images: ImageRef[]): Promise<string | void>;
+  onSend(text: string, images: ImageRef[], noteId?: string): Promise<string | void>;
   onStop(): Promise<void>;
   onModel(model: string): Promise<void>;
   onMode(mode: string): Promise<void>;
@@ -189,7 +189,7 @@ export function Composer(p: ComposerProps) {
       if (sent.noteId && !source) throw new Error('The attached note is no longer on the board.');
       const body = source ? withNote(sent.text, source) : sent.text;
       const attachments = source ? [...await noteImagesForSend(source), ...sent.images] : sent.images;
-      const session = await p.onSend(withFiles(p.provider, body, sent.files), attachments);
+      const session = await p.onSend(withFiles(p.provider, body, sent.files), attachments, ...(source ? [source.id] as const : []));
       editor.confirm(session);
     } catch (err) {
       editor.reject(sent, errorText(err));
