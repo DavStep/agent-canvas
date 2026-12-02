@@ -35,8 +35,8 @@ export function OpenSebas({ sessions }: { sessions: readonly SessionView[] }) {
     <button type="button" className="t-btn outline sebas-shortcut" aria-haspopup="dialog" onClick={() => {
       setLink(readSebasLink()); setSelected(new Set()); setNotice(''); setVisible(true);
     }}>Open Sebas</button>
-    <dialog ref={dialog} className="ns sebas-dialog" aria-labelledby="sebas-title" onClose={() => setVisible(false)}>
-      {visible && <div className="ns-panel sebas-panel">
+    {visible && <dialog ref={dialog} className="ns sebas-dialog" aria-labelledby="sebas-title" onClose={() => setVisible(false)}>
+      <div className="ns-panel sebas-panel">
         <header className="ns-head">
           <h2 id="sebas-title">Open Sebas</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={() => dialog.current?.close()}>×</button>
@@ -65,7 +65,7 @@ export function OpenSebas({ sessions }: { sessions: readonly SessionView[] }) {
           <button type="button" className="t-btn outline" disabled={busy} onClick={() => void open(false)}>Open chat</button>
           <button type="button" className="t-btn outline" disabled={!context || busy} onClick={() => void open(true)}>Copy &amp; open</button>
         </footer>
-      </div>}
-    </dialog>
+      </div>
+    </dialog>}
   </>;
 }
