@@ -14,6 +14,7 @@ import { busyElsewhere, type ProviderBanner } from '../../../shared/banners.ts';
 import type { ChatItem, ChatState, Provider } from '../../../shared/chat.ts';
 import type { AgentRequest } from '../../../shared/agentRequests.ts';
 import type { AgentThread, Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
+import type { CardWait } from '../links/links.ts';
 import { dismissInterruption, markSeen, openExternal, showHost } from '../bridge.ts';
 import { continuePrompt, isInterrupted } from '../../../shared/interruption.ts';
 import { InterruptionBanner } from './InterruptionBanner.tsx';
@@ -168,6 +169,7 @@ export interface ChatScreenProps {
   agent?: AgentChat;
   projectIds?: ReadonlySet<string>;
   pins?: readonly string[];
+  waits?: ReadonlyMap<string, CardWait>;
   preview?: {
     slot(el: HTMLDivElement | null): void;
     /** The owner opened this chat's preview (collapsed until they do). */
@@ -211,7 +213,7 @@ export interface ChatScreenProps {
 }
 
 export function ChatScreen({
-  sessionId, agent, projectIds, pins, preview, focusHeading, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued, plan, approvalTask,
+  sessionId, agent, projectIds, pins, waits, preview, focusHeading, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued, plan, approvalTask,
 }: ChatScreenProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -373,7 +375,7 @@ export function ChatScreen({
         />
       )}
 
-      {full && <Rail pins={pins} projectIds={projectIds} sessions={sessions} layout={layout} currentId={sessionId} now={now} onOpen={onOpen} onNewSession={onNewSession} />}
+      {full && <Rail waits={waits} pins={pins} projectIds={projectIds} sessions={sessions} layout={layout} currentId={sessionId} now={now} onOpen={onOpen} onNewSession={onNewSession} />}
 
       {full && <ResizeHandle panel="rail" width={panels.widths.rail} onResize={panels.set} />}
 

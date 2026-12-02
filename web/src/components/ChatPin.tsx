@@ -1,15 +1,14 @@
-// The owner's corner pin stays separate from a chat's operational state.
-import { toggleChoice } from '../canvas/conversations.ts';
 import { DotGlyph } from '../micro/DotGlyph.tsx';
 
-export function ChatPin({ id, title, pinned }: { id: string; title: string; pinned: boolean }) {
-  const action = pinned ? 'Unpin' : 'Pin';
-  return <span className="chat-pin-position">
-    <button type="button" className="chat-pin" aria-label={`Pin ${title}`} aria-pressed={pinned}
-      title={`${action} ${title}`} onPointerDown={e => e.stopPropagation()}
-      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
-      onClick={e => { e.stopPropagation(); toggleChoice('pins', id); }}>
-      {pinned ? <DotGlyph name="pin" /> : <span aria-hidden="true">Pin</span>}
-    </button>
+/** A status mark. The card and rail menus own the pin action. */
+export function ChatPin() {
+  return <span className="chat-pin-anchor">
+    <span className="chat-pin" role="img" aria-label="Pinned"><DotGlyph name="pin" /></span>
   </span>;
+}
+
+export function PinMenuItem({ pinned, onClick }: { pinned: boolean; onClick(): void }) {
+  return <button type="button" role="menuitem" className="menu-item" onClick={onClick}>
+    <DotGlyph name="pin" /><span className="name">{pinned ? 'Unpin chat' : 'Pin chat'}</span>
+  </button>;
 }

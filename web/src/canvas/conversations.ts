@@ -16,6 +16,10 @@ const empty: Conversations = { messages: {}, pins: [], manualZones: [] };
 let cached: Conversations | undefined;
 const listeners = new Set<() => void>();
 
+export function canPinChat(s: SessionView, prefs: Conversations, projectIds?: ReadonlySet<string>, waits?: ReadonlyMap<string, CardWait>) {
+  return projectIds?.has(s.id) || boardChatKind(s, prefs.kinds?.[s.id], waits?.get(s.id)?.chatKind) === 'task';
+}
+
 /** Ignore pins saved by older versions for command blocks. Keep the original preference
  * when a queued operation temporarily changes how a real chat is presented. */
 export function chatPins(prefs: Conversations, sessions: readonly SessionView[] | null | undefined,
@@ -23,7 +27,7 @@ export function chatPins(prefs: Conversations, sessions: readonly SessionView[] 
   if (!prefs.pins.length || !sessions?.length) return prefs.pins;
   const eligible = new Set(prefs.pins);
   for (const s of sessions) {
-    if (eligible.has(s.id) && !projectIds.has(s.id) && boardChatKind(s, prefs.kinds?.[s.id], waits.get(s.id)?.chatKind) === 'infra') {
+    if (eligible.has(s.id) && !canPinChat(s, prefs, projectIds, waits)) {
       eligible.delete(s.id);
     }
   }

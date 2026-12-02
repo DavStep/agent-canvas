@@ -47,7 +47,7 @@ export function OrchestratorCard({ ref, cardId, destination, style, onPointerDow
     data-card-id={cardId} data-note-target={destination ?? cardId} aria-current={selected || undefined} tabIndex={-1}
     onFocus={e => { if (e.target === e.currentTarget) opener.current?.focus({ preventScroll: true }); }}
     onClick={e => { if (opener.current) onOpen(opener.current, e.detail === 0); }}>
-    {session && <ChatPin id={session.id} title={`Project orchestrator in ${zoneName}`} pinned={pinned} />}
+    {session && pinned && <ChatPin />}
     <div className="orchestrator-head">
       <span className="orchestrator-globe"><BoardGlobe /></span>
       <div>

@@ -17,6 +17,7 @@ it('toggles only the chosen approval and its rail row without opening or draggin
   ];
   const sessions = [...approvals, ...commands];
   const host = document.createElement('div');
+  document.body.append(host);
   const root = createRoot(host);
   const open = vi.fn(), drag = vi.fn();
   function SessionRail() {
@@ -29,30 +30,36 @@ it('toggles only the chosen approval and its rail row without opening or draggin
       h(SessionRail, { key: 'rail' }),
       ...sessions.map(s => h(Card, { key: s.id, session: s, selected: false, now: 0, onSelect: open, onPointerDown: drag })),
     ]));
-    const [first, second] = host.querySelectorAll<HTMLButtonElement>('.chat-pin');
-    const rows = host.querySelectorAll('.rail-group[aria-label="Needs you"] .rail-row');
+    const rows = host.querySelectorAll<HTMLButtonElement>('.rail-group[aria-label="Needs you"] .rail-row');
     expect(rows).toHaveLength(3);
+    expect(host.querySelector('.chat-pin, .rail-pin, button.chat-pin')).toBeNull();
+    const context = (row: Element) => act(() => { row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); });
+    const action = () => document.querySelector<HTMLButtonElement>('[role="menuitem"]');
     for (const command of commands) {
       expect(host.querySelector(`[data-card-id="${command.id}"]`)?.getAttribute('data-chat-kind')).toBe('infra');
-      expect(host.querySelector(`[data-card-id="${command.id}"] .chat-pin`)).toBeNull();
+      context(host.querySelector(`.rail-row[title="${command.name}"]`)!);
+      expect(action()).toBeNull();
     }
-    expect(host.querySelector('.rail-pin')).toBeNull();
-    act(() => {
-      second!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-      second!.click();
-    });
-    expect(first!.querySelector('.dg-pin')).toBeNull();
-    expect(second!.querySelector('.dg-pin')).toBeTruthy();
-    expect(first!.getAttribute('aria-pressed')).toBe('false');
-    expect(second!.getAttribute('aria-pressed')).toBe('true');
+    context(rows[1]!);
+    expect(action()?.textContent).toBe('Pin chat');
+    act(() => action()!.click());
+    expect(host.querySelector('[data-card-id="First approval"] .chat-pin')).toBeNull();
+    expect(host.querySelector('[data-card-id="Second approval"] .chat-pin .dg-pin')).toBeTruthy();
     expect(rows[0]!.querySelector('.rail-pin')).toBeNull();
     expect(rows[1]!.querySelector('.rail-pin')?.getAttribute('aria-label')).toBe('Pinned');
-    act(() => second!.click());
-    expect(host.querySelector('.rail-pin')).toBeNull();
+    act(() => {
+      rows[1]!.focus();
+      rows[1]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true }));
+    });
+    expect(action()?.textContent).toBe('Unpin chat');
+    act(() => action()!.click());
+    expect(host.querySelector('.rail-pin, .chat-pin')).toBeNull();
+    expect(document.activeElement).toBe(rows[1]);
     expect(open).not.toHaveBeenCalled();
     expect(drag).not.toHaveBeenCalled();
   } finally {
     act(() => root.unmount());
+    host.remove();
     for (const command of commands) toggleChoice('pins', command.id);
   }
 });

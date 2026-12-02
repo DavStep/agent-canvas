@@ -61,8 +61,6 @@ export function CanvasLinks({ outside, board, scale, runs, sessions, onArchive, 
     if (!host) return;
     const cardOf = (e: Event): HTMLElement | null => {
       if (!(e.target instanceof Element) || e.target.closest('.wf-acts')) return null;
-      // Let the tab handle activation even on planned cards, which capture clicks here.
-      if (e.type !== 'contextmenu' && e.target.closest('.chat-pin')) return null;
       const el = e.target.closest<HTMLElement>('.card[data-card-id]');
       return el && host.contains(el) ? el : null;
     };
@@ -78,7 +76,7 @@ export function CanvasLinks({ outside, board, scale, runs, sessions, onArchive, 
     const onKey = (e: KeyboardEvent) => {
       const card = cardOf(e);
       const id = card?.dataset.cardId;
-      if (!card || !id || e.target !== card) return;
+      if (!card || !id || (e.target !== card && !(e.target instanceof Element && e.target.matches('.orchestrator-open')))) return;
       if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && linkable(id)) {
         e.preventDefault();
         e.stopPropagation();

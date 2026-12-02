@@ -820,7 +820,7 @@ export function App() {
           activityLog={activityLog}
           onBoard={() => { closeChat(); scope.choose(null); }}
           refreshAccounts={accounts.refresh}
-          sidebar={sessions && layout && <Rail sessions={sessions} layout={layout} projectIds={projectIds} pins={conversations.pins}
+          sidebar={sessions && layout && <Rail sessions={sessions} layout={layout} projectIds={projectIds} waits={waits} pins={conversations.pins}
             currentId={selectedId ?? ''} now={now} onOpen={openBoardChat}
             onNewSession={startIn} />}
           projectIds={projectIds}
@@ -991,7 +991,7 @@ export function App() {
       )}
       {agentId !== null && snapshot && sessions && layout && (
         <ChatScreen
-          pins={conversations.pins}
+          waits={waits} pins={conversations.pins}
           sessionId={agentId}
           fill={openThreads.fill?.sessionId === agentId ? openThreads.fill : null}
           plan={chatPlan(snapshot, agentId)}
@@ -1014,7 +1014,7 @@ export function App() {
       )}
       {chatId !== null && !agentOpen && snapshot && sessions && layout && (
         <ChatScreen
-          pins={conversations.pins}
+          waits={waits} pins={conversations.pins}
           sessionId={chatId}
           fill={openThreads.fill?.sessionId === chatId ? openThreads.fill : null}
           queued={queuedFor(snapshot.runs, chatId)}
