@@ -5,6 +5,7 @@
 // the request waits, and stops with the app's other live marks (motion.css, Quiet).
 import { memo, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { ApprovalAnswer, ChatItem } from '../../../shared/chat.ts';
+import { DotGlyph } from '../micro/DotGlyph.tsx';
 import { MatrixGlyph } from '../micro/MatrixGlyph.tsx';
 import { HatchRule } from '../micro/HatchRule.tsx';
 import { isPlan, toolRowLabel, type ToolItem } from './items/ToolRow.tsx';
@@ -120,10 +121,10 @@ export const ApprovalCard = memo(function ApprovalCard({ item, tool, onAnswer }:
           <p className="t-ask-note" id={scopeId}>Always allow applies to {formatScope(item.alwaysLabel)}.</p>
         )}
         <div className="t-ask-actions">
-          <button type="button" className="t-btn allow" disabled={busy} onClick={() => answer('allow')}>Allow</button>
+          <button type="button" className="t-btn allow" disabled={busy} onClick={() => answer('allow')}>Allow once</button>
           {item.alwaysLabel !== null && (
             <button type="button" className="t-btn outline" disabled={busy} aria-describedby={scopeId} title={`Saved to ${item.alwaysLabel}`} onClick={() => answer('allowAlways')}>
-              Always allow
+              <DotGlyph name="key" />Always allow
             </button>
           )}
           <button type="button" className="t-btn ghost" disabled={busy} onClick={() => answer('deny')}>Deny</button>
