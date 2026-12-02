@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.13] - 2026-12-02
+
+### Removed
+
+- Removed the **Open Sebas** board shortcut, its dialog, and saved-link handling.
+
 ## [0.1.12] - 2026-12-02
 
 ### Added
