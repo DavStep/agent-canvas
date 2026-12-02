@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { session } from '../web/src/testSession.ts';
 import type { RunView } from './runs.ts';
-import { nextStepId, planText, planView, rollup, stepStatus, type BoardPlan, type PlanContext } from './plans.ts';
+import { nextStepId, PLAN_FOLD_MS, PLAN_HIDE_MS, planPhase, planText, planView, rollup, stepNeeds, stepStatus, type BoardPlan, type PlanContext } from './plans.ts';
 
 const run = (patch: Partial<RunView> & { id: string }): RunView => ({
   target: { kind: 'new', cwd: '/w', provider: 'claude', model: null, effort: null, mode: null, title: 'T' },
@@ -82,5 +82,71 @@ describe('planView', () => {
   it('numbers new steps after the highest', () => {
     expect(nextStepId([{ id: '1', title: 'a' }, { id: '4', title: 'b' }])).toBe('5');
     expect(nextStepId([])).toBe('1');
+  });
+});
+
+describe('a step is done only when its chat\'s outcome satisfies it', () => {
+  const finished = (patch: Partial<Parameters<typeof session>[0]>) => ctx({ sessions: [session({ id: 'w', state: 'idle', stateSince: 500, lastPromptAt: 200, ...patch })] });
+  const read = (title: string, patch: Partial<Parameters<typeof session>[0]>) => stepStatus({ id: '1', title, chat: 'w', linkedAt: 100 }, finished(patch));
+  const released = { kind: 'verified', declared: true, where: { at: 'released', version: 'v0.1.9' } } as const;
+
+  it('reads what a title asks for', () => {
+    expect(stepNeeds('Release and install')).toEqual({ stage: 'installed' });
+    expect(stepNeeds('Release v0.2.0')).toEqual({ stage: 'released' });
+    expect(stepNeeds('Write the release notes')).toEqual({});
+    expect(stepNeeds('Owner reviews in the installed app instead of mockups')).toEqual({});
+    expect(stepNeeds('Merge to main with tests green')).toEqual({ stage: 'main' });
+    expect(stepNeeds('Verify the integrated build')).toEqual({ verified: true });
+    expect(stepNeeds('Build set_plan and update_plan')).toEqual({ changed: true });
+    expect(stepNeeds("Analyse Claude's planning")).toEqual({});
+  });
+
+  it('keeps an install step open while the chat only released', () => {
+    expect(read('Release and install', { outcome: released })).toMatchObject({ status: 'pending', word: 'Released v0.1.9 · install pending', chat: 'w' });
+    // The same for an infra chat whose own result is the release.
+    expect(read('Release and install', { name: 'Release', chatKind: 'infra', outcome: released })).toMatchObject({ status: 'pending', word: 'Released v0.1.9 · install pending', chatKind: 'infra' });
+    expect(read('Release and install', { outcome: { kind: 'verified', declared: true, where: { at: 'installed', version: 'v0.1.9' } } }))
+      .toMatchObject({ status: 'done', word: 'Installed v0.1.9' });
+    // Nothing said about where the work went: someone has to look.
+    expect(read('Release and install', { outcome: { kind: 'unverified', declared: false } })).toMatchObject({ status: 'needs_you', word: 'Needs check' });
+    expect(read('Merge to main', { outcome: { kind: 'verified', declared: true, where: { at: 'branch', branch: 'feat/x' } } })).toMatchObject({ status: 'pending', word: 'Branch feat/x · not merged · merge pending' });
+  });
+
+  it('asks for a check where the step verifies, and changes where it builds', () => {
+    expect(read('Verify the build', { outcome: { kind: 'unverified', declared: true } })).toMatchObject({ status: 'needs_you', word: 'Needs check' });
+    expect(read('Verify the build', { outcome: { kind: 'verified', declared: true } }).status).toBe('done');
+    expect(read('Build the picker', { outcome: { kind: 'planned', declared: true } })).toMatchObject({ status: 'needs_you', detail: 'Finished turn · Planned only: nothing changed' });
+    expect(read('Analyse the picker', { outcome: { kind: 'planned', declared: true } }).status).toBe('done');
+  });
+
+  it('holds a handed-on install step to the furthest its chats got', () => {
+    const orch = session({ id: 'o', state: 'idle', stateSince: 300, lastPromptAt: 150, handoffs: [{ id: 'rel', name: 'Release' }] });
+    const rel = session({ id: 'rel', state: 'idle', stateSince: 400, lastPromptAt: 200, outcome: released });
+    expect(stepStatus({ id: '1', title: 'Release and install', chat: 'o', linkedAt: 100 }, ctx({ sessions: [orch, rel] }))).toMatchObject({ status: 'pending', word: 'Released v0.1.9 · install pending' });
+  });
+});
+
+describe('a finished plan quiets down', () => {
+  const plan: BoardPlan = { owner: 'o', title: 'P', createdAt: 0, updatedAt: 100, steps: [{ id: '1', title: 'a', chat: 'w', linkedAt: 0 }, { id: '2', title: 'b', set: 'skipped' }] };
+  const view = planView(plan, ctx({ sessions: [session({ id: 'w', state: 'idle', stateSince: 5_000, lastPromptAt: 10 })] }));
+
+  it('settles when its last step does', () => {
+    expect(view).toMatchObject({ status: 'done', settledAt: 5_000 });
+    expect(planView({ ...plan, steps: [{ id: '1', title: 'a' }] }, ctx()).settledAt).toBeUndefined();
+  });
+
+  it('shows Done, folds, and leaves the card once seen or after an hour', () => {
+    expect(planPhase(view, 5_000 + 10)).toEqual({ phase: 'open', next: 5_000 + PLAN_FOLD_MS });
+    expect(planPhase(view, 5_000 + PLAN_FOLD_MS)).toEqual({ phase: 'folded', next: 5_000 + PLAN_HIDE_MS });
+    expect(planPhase(view, 5_000 + PLAN_FOLD_MS, 6_000).phase).toBe('gone');
+    // Seen before it settled does not count.
+    expect(planPhase(view, 5_000 + PLAN_FOLD_MS, 4_000).phase).toBe('folded');
+    expect(planPhase(view, 5_000 + PLAN_HIDE_MS)).toEqual({ phase: 'gone', next: null });
+  });
+
+  it('never folds a failed or blocked plan', () => {
+    const blocked = planView({ ...plan, steps: [{ id: '1', title: 'a', chat: 'plan:run-x' }] }, ctx());
+    expect(blocked.status).toBe('blocked');
+    expect(planPhase(blocked, 1e12)).toEqual({ phase: 'open', next: null });
   });
 });

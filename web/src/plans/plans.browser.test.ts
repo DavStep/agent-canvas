@@ -30,7 +30,7 @@ beforeAll(async () => {
 afterAll(async () => { await browser?.close(); });
 
 async function open(reduce = false): Promise<{ page: Page; errors: string[]; logs: string[] }> {
-  const page = await browser.newPage({ viewport: { width: 1100, height: 760 }, deviceScaleFactor: 2, reducedMotion: reduce ? 'reduce' : 'no-preference' });
+  const page = await browser.newPage({ viewport: { width: 1100, height: 1180 }, deviceScaleFactor: 2, reducedMotion: reduce ? 'reduce' : 'no-preference' });
   page.setDefaultTimeout(5000);
   const errors: string[] = [];
   const logs: string[] = [];
@@ -90,6 +90,41 @@ it.skipIf(!testBrowserReady())('draws the plan on the card and in the chat, each
     await page.locator(`${chat} .cs-plan-head`).click();
     expect(await page.locator(`${chat} .plan-step`).count()).toBe(0);
     expect(await page.locator(`${chat} .cs-plan-head`).getAttribute('aria-expanded')).toBe('false');
+    expect(errors).toEqual([]);
+  } finally { await page.close(); }
+});
+
+it.skipIf(!testBrowserReady())('holds an install step to the install, and lets a finished plan fold and leave the card', async () => {
+  const { page, errors } = await open();
+  try {
+    const art = '[data-col="card"] .orchestrator-card:nth-of-type(3)';
+    const cal = '[data-col="card"] .orchestrator-card:nth-of-type(4)';
+    // The release chat only released: the plan is not finished, the step says how far it got.
+    expect(await page.locator(`${art} .orch-plan-count`).textContent()).toBe('4 of 5');
+    expect(await page.locator(`${art} .plan-step.is-pending .plan-sr`).textContent()).toBe(': Released v0.1.9 · install pending');
+    expect(await page.locator('[data-col="chat"] .cs-plan:nth-child(3) .plan-step-word').last().textContent()).toBe('Released v0.1.9 · install pending');
+    // A plan finished five minutes ago is folded to one line on its card, and in its chat.
+    expect((await page.locator(`${cal} .orch-plan.is-folded .plan-done`).textContent())?.replace(/\s+/g, ' ')).toBe('Calendar sync· done');
+    if (SHOTS) {
+      await page.waitForTimeout(800);
+      await page.screenshot({ path: path.join(SHOTS, 'plan-install-pending-and-folded.png') });
+      await page.locator(cal).screenshot({ path: path.join(SHOTS, 'plan-card-folded.png') });
+    }
+    // The owner opens its chat: the plan shows there folded, and leaves the card for the answer.
+    await page.getByRole('button', { name: 'Open the calendar chat' }).click();
+    const chat = '[data-col="chat"] .cs-plan:nth-child(4)';
+    expect(await page.locator(`${chat} .cs-plan-head`).getAttribute('aria-expanded')).toBe('false');
+    expect(await page.locator(`${chat} .cs-plan-count`).textContent()).toBe('Done');
+    await page.locator(`${cal} .orch-plan`).waitFor({ state: 'detached' });
+    expect(await page.locator(`${cal} .project-chat-excerpt`).textContent()).toBe('Calendar sync is fixed and merged.');
+    // It can be opened again from the chat.
+    await page.locator(`${chat} .cs-plan-head`).click();
+    expect(await page.locator(`${chat} .plan-step`).count()).toBe(2);
+    // The install lands: the plan shows whole with Done, before it folds in a minute.
+    await page.getByRole('button', { name: 'Advance' }).click();
+    expect(await page.locator(`${art} .orch-plan.is-settled .orch-plan-count`).textContent()).toBe('Done');
+    expect(await page.locator(`${art} .plan-step.is-done`).count()).toBe(2);
+    if (SHOTS) { await page.waitForTimeout(500); await page.locator(art).screenshot({ path: path.join(SHOTS, 'plan-card-settled.png') }); }
     expect(errors).toEqual([]);
   } finally { await page.close(); }
 });
