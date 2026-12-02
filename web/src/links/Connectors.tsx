@@ -3,7 +3,7 @@
 // the board, transforms included), so a line follows a card that is dragged, glides to a new slot
 // or rides a moving zone: it is drawn again after every render and on every frame while anything
 // on the board moves (kick). See docs/links.md.
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref, type RefObject } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref, type RefObject } from 'react';
 import { routeLinks } from './routes.ts';
 import { curve, type Box, type Line } from './links.ts';
 
@@ -16,6 +16,7 @@ export interface ConnectorsHandle {
 }
 
 export interface ConnectorsProps {
+  outside?: ReadonlyMap<string, string>;
   board: RefObject<HTMLDivElement | null>;
   /** The view's zoom now. */
   scale(): number;
@@ -43,7 +44,23 @@ function boxOf(b: DOMRect, el: HTMLElement, k: number): Box {
 
 type Drag = { from: string; at: { x: number; y: number }; over: string | null };
 
-export function Connectors({ board, scale, lines, nameOf, onLink, onNewSession, onUnlink, canLink = () => true, ref }: ConnectorsProps) {
+export function Connectors({ board, scale, lines: allLines, outside, nameOf, onLink, onNewSession, onUnlink, canLink = () => true, ref }: ConnectorsProps) {
+  const { lines, markers } = useMemo(() => {
+    if (!outside) return { lines: allLines, markers: [] };
+    const lines: Line[] = [];
+    const labels = new Map<string, string[]>();
+    for (const line of allLines) {
+      const from = outside.get(line.from), to = outside.get(line.to);
+      if (from === undefined && to === undefined) { lines.push(line); continue; }
+      if (from !== undefined && to !== undefined) continue;
+      const id = from !== undefined ? line.to : line.from;
+      const detail = from !== undefined ? `Runs after ${nameOf(line.from)} in ${from}` : `Followed by ${nameOf(line.to)} in ${to}`;
+      const list = labels.get(id) ?? [];
+      list.push(detail);
+      labels.set(id, list);
+    }
+    return { lines, markers: [...labels].map(([id, details]) => ({ id, details })) };
+  }, [allLines, outside, nameOf]);
   const svg = useRef<SVGSVGElement>(null);
   const port = useRef<HTMLButtonElement>(null);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -65,7 +82,7 @@ export function Connectors({ board, scale, lines, nameOf, onLink, onNewSession, 
     const p = port.current;
     const d = dragRef.current;
     const id = d?.from ?? hovered;
-    if (!lines.length && !id && !d) {
+    if (!lines.length && !markers.length && !id && !d) {
       if (p && !p.hidden) p.hidden = true;
       return;
     }
@@ -75,7 +92,7 @@ export function Connectors({ board, scale, lines, nameOf, onLink, onNewSession, 
     const obstacles: Box[] = [];
     const sectionCards = new Set<string>();
     let paths = previous.current?.paths;
-    if (lines.length) {
+    if (lines.length || markers.length) {
       const foldedInto = new Map<string, string>();
       for (const el of host.querySelectorAll<HTMLElement>('.card[data-card-id], .board-item-tile, .board-item-free, .board-tile, .zone-label, .zone-band-title, .zone-earlier-toggle')) {
         if (el.closest('[inert]')) continue;
@@ -93,6 +110,25 @@ export function Connectors({ board, scale, lines, nameOf, onLink, onNewSession, 
           boxes.set(group, box);
           for (const id of JSON.parse(el.dataset.foldedIds) as string[]) foldedInto.set(id, group);
         } else obstacles.push(box);
+      }
+      // Several hidden cards can share one "older" endpoint. Show one marker with all its destinations.
+      const visible = new Map<string, { node: SVGGElement; details: string[] }>();
+      for (const node of layer.querySelectorAll<SVGGElement>('.link-offboard')) {
+        const anchor = foldedInto.get(node.dataset.local!) ?? node.dataset.local!;
+        const box = boxes.get(anchor);
+        const existing = visible.get(anchor);
+        node.style.display = !box || existing ? 'none' : '';
+        if (!box) continue;
+        const details = node.dataset.details!;
+        if (existing) { existing.details.push(details); continue; }
+        visible.set(anchor, { node, details: [details] });
+        const transform = `translate(${box.x + box.width} ${box.y + Math.min(16, box.height / 2)})`;
+        if (node.getAttribute('transform') !== transform) node.setAttribute('transform', transform);
+      }
+      for (const { node, details } of visible.values()) {
+        const label = details.join('\n');
+        const title = node.querySelector('title')!;
+        if (title.textContent !== label) title.textContent = label;
       }
       // Keep each real edge key for selection and unlinking. Only its visual endpoint changes.
       const routed = lines.map(({ key, from, to }) => ({ key, from: foldedInto.get(from) ?? from, to: foldedInto.get(to) ?? to }));
@@ -138,14 +174,14 @@ export function Connectors({ board, scale, lines, nameOf, onLink, onNewSession, 
       if (p.hidden !== (at === null)) p.hidden = at === null;
       if (at) p.style.translate = `${at.x + at.width}px ${at.y + at.height / 2}px`;
     }
-  }, [board, scale, hovered, lines]);
+  }, [board, scale, hovered, lines, markers]);
 
   // The loop runs the latest paint: one already running would otherwise draw with the state it
   // started under (the port of a card no longer hovered, or none for the one that is).
   const paintNow = useRef(paint);
   paintNow.current = paint;
   const tracking = useRef(false);
-  tracking.current = lines.length > 0 || !!hovered || !!drag;
+  tracking.current = lines.length > 0 || markers.length > 0 || !!hovered || !!drag;
   const kick = useCallback((ms = FOLLOW_MS) => {
     if (!tracking.current) return;
     until.current = Math.max(until.current, performance.now() + ms);
@@ -267,7 +303,7 @@ export function Connectors({ board, scale, lines, nameOf, onLink, onNewSession, 
   const portName = hovered ? nameOf(hovered) : '';
   return (
     <>
-      <svg ref={svg} className={`links${drag ? ' is-linking' : ''}`} width="1" height="1" aria-hidden={lines.length === 0 && !drag ? true : undefined}>
+      <svg ref={svg} className={`links${drag ? ' is-linking' : ''}`} width="1" height="1" aria-hidden={!markers.length && lines.length === 0 && !drag ? true : undefined}>
         {lines.map((l) => {
           const label = `${nameOf(l.to)} runs after ${nameOf(l.from)}`;
           return (
@@ -287,6 +323,10 @@ export function Connectors({ board, scale, lines, nameOf, onLink, onNewSession, 
             </g>
           );
         })}
+        {markers.map(({ id, details }) => <g key={id} className="link-offboard" role="img"
+          data-local={id} data-details={details.join('\n')}>
+          <title>{details.join('\n')}</title><circle r="8" /><path d="M-3 3l6-6m-5 0h5v5" />
+        </g>)}
         {drag && <g className="link-temp"><path className="link-path" /><path className="link-arrow" /></g>}
       </svg>
       <button

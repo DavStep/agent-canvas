@@ -108,3 +108,7 @@
 
 /* In sectioned zones, trace distant paths when an endpoint is under the pointer or keyboard focus. */
 .link-line[data-distant]:not(.is-near):not(:has(.link-x:hover, .link-x:focus-visible)) { opacity: 0; }
+
+.link-offboard { pointer-events: auto; color: var(--nav-ink); }
+.link-offboard circle { fill: var(--surface); stroke: var(--card-border); }
+.link-offboard path { stroke: currentColor; stroke-width: 1.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }

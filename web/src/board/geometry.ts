@@ -7,6 +7,7 @@ import type { DOMRectLike } from '../canvas/usePanZoom.ts';
     growing or shrinking under the hand does not flicker (as the board preview's drag does). */
 export function zoneUnder(root: ParentNode, x: number, y: number, keep: string | null): HTMLElement | null {
   const els = [...root.querySelectorAll<HTMLElement>('.zone[data-zone-id]')];
+  if (els.length === 1 && els[0]!.classList.contains('is-bare')) return els[0]!;
   const inside = (el: HTMLElement) => { const r = el.getBoundingClientRect(); return x >= r.left && x < r.right && y >= r.top && y < r.bottom; };
   const kept = keep === null ? undefined : els.find((el) => el.dataset.zoneId === keep);
   return kept && inside(kept) ? kept : els.reverse().find(inside) ?? null;
@@ -52,6 +53,7 @@ export function dragZoneAt(board: HTMLElement, zoom: number) {
   const zones = [...board.querySelectorAll<HTMLElement>('.zone[data-zone-id]')].reverse()
     .map(el => ({ el, rect: rectOf(board, el, zoom) }));
   return (x: number, y: number, k: number) => {
+    if (zones.length === 1 && zones[0]!.el.classList.contains('is-bare')) return zones[0]!.el;
     const p = toBoard(board, x, y, k);
     return zones.find(({ rect: r }) => p.x >= r.x && p.x < r.x + r.width &&
       p.y >= r.y && p.y < r.y + r.height)?.el ?? null;

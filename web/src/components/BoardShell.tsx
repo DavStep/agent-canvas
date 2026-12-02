@@ -1,5 +1,7 @@
+import { ZonePicker } from './ZonePicker.tsx';
+import { ZoneFocus } from '../canvas/zoneFocus.ts';
 // Board chrome: window status, navigation, the Sessions sidebar and view controls.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { PanZoom } from '../canvas/usePanZoom.ts';
 import type { AccountsView } from '../../../shared/account.ts';
 import type { ZoneLayout } from '../../../shared/types.ts';
@@ -267,7 +269,13 @@ export function BoardTotal({ state, n, label }: { state: 'needs' | 'working'; n:
 }
 
 export function BoardShell(props: BoardShellProps) {
-  const { sessions, connected } = props;
+  const { connected } = props;
+  const focused = useContext(ZoneFocus)?.current;
+  const sessions = useMemo(() => {
+    if (!focused || !props.sessions) return props.sessions;
+    const ids = new Set(focused.cards.map(s => s.id));
+    return props.sessions.filter(s => ids.has(s.id));
+  }, [focused, props.sessions]);
   const archived = useMemo(() => Object.entries(props.archivedChats ?? {}), [props.archivedChats]);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const total = sessions?.length ?? null;
@@ -297,8 +305,9 @@ export function BoardShell(props: BoardShellProps) {
             <CardIcon name="sidebar" />
           </button>
           <button className="board-home" type="button" aria-label="Board" title="Board" onClick={props.onBoard}><CardIcon name="board" /></button>
-          <JumpBox projectIds={props.projectIds} groups={props.groups} onPick={props.onJump} onPickZone={props.onCentreZone} onHits={props.onSearchHits} enabled={props.active ?? true}
-            items={props.boardItems} notes={props.notes} onPickItem={props.onCentreItem} />
+          <JumpBox projectIds={props.projectIds} groups={focused ? [focused] : props.groups} onPick={props.onJump} onPickZone={props.onCentreZone} onHits={props.onSearchHits} enabled={props.active ?? true}
+            items={focused ? props.boardItems?.filter(i => i.place.zone === focused.zone.id) : props.boardItems}
+            notes={focused ? props.notes?.filter(n => n.place.zone === focused.zone.id) : props.notes} onPickItem={props.onCentreItem} />
           <ZonesMenu
             zones={props.zones}
             removed={props.removedZones}
@@ -346,7 +355,7 @@ export function BoardShell(props: BoardShellProps) {
                   <button className="working-count" type="button" popoverTarget="running-sessions" disabled={!working} aria-label={`Show ${working} running sessions`}>{working > 0 && <MatrixGlyph state="working" />}<Roll value={working} /> working</button>
                   <aside id="running-sessions" popover="auto" className="running-sessions" aria-label="Running sessions">
                     <h2>Running sessions</h2>
-                    {props.groups.flatMap(g => g.cards).filter(s => s.state === 'working').map(s =>
+                    {(focused ? focused.cards : props.groups.flatMap(g => g.cards)).filter(s => s.state === 'working').map(s =>
                       <button type="button" key={s.id} onClick={e => { props.onJump(s.id, e.currentTarget, e.detail === 0); e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover(); }}>
                         <strong>{titleOf(s)}</strong><span>{s.recentSteps?.findLast(t => t.status === 'running')?.label || s.activity || s.folder}</span>
                       </button>)}
@@ -370,8 +379,8 @@ export function BoardShell(props: BoardShellProps) {
         </div>
       </div>
       {props.children}
-      <div className="board-overview" aria-label="Board overview">
-        <span className="board-breadcrumb">Board / <strong>All zones</strong></span>
+      <div className="board-overview" role="group" aria-label={focused ? `Board overview for ${focused.zone.name}` : "Board overview"}>
+        <span className="board-breadcrumb"><button type="button" aria-label="Show all zones" onClick={props.onBoard}>Board</button> / <ZonePicker /></span>
         {sessions && <>
           <BoardTotal state="needs" n={needs} label="needs you" />
           <BoardTotal state="working" n={working} label="working" />
@@ -381,7 +390,7 @@ export function BoardShell(props: BoardShellProps) {
         </button>
       </div>
       <div className="board-view-tools" aria-label="Canvas view">
-        <button className="tool" type="button" onClick={props.onFit} aria-keyshortcuts="F" title="Fit all zones (F)">Fit</button>
+        <button className="tool" type="button" onClick={props.onFit} aria-keyshortcuts="F" title={focused ? `Fit ${focused.zone.name} (F)` : "Fit all zones (F)"}>Fit</button>
         <ZoomButton view={props.view} onReset={props.onResetZoom} />
       </div>
     </div>

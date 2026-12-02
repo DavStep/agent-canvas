@@ -22,6 +22,7 @@ export interface ZoneMenuProps {
   onSave(values: { name: string; color: string; icon: ZoneIcon }): Promise<void>;
   onDelete(): void;
   onClose(): void;
+  onFocusZone?(): void;
   /** Tidy the zone's cards by recent activity (shown when it has cards to order). */
   onTidy?(): void;
   mode?: { sectioned: boolean; toggle(): void };
@@ -29,7 +30,7 @@ export interface ZoneMenuProps {
 
 const colorNames = ['Purple', 'Teal', 'Orange', 'Pink', 'Blue', 'Green', 'Gray'];
 
-export function ZoneMenu({ zone, at, onSave, onDelete, onClose, onTidy, mode }: ZoneMenuProps) {
+export function ZoneMenu({ zone, at, onSave, onDelete, onClose, onFocusZone, onTidy, mode }: ZoneMenuProps) {
   const panel = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState(at);
   const [palette] = useState(() => {
@@ -143,6 +144,7 @@ export function ZoneMenu({ zone, at, onSave, onDelete, onClose, onTidy, mode }: 
               })}
             </div>
           </fieldset>
+          {onFocusZone && <button type="button" className="zone-tidy-action" onClick={() => { onFocusZone(); onClose(); }}>Focus zone</button>}
           {mode && <button type="button" className="zone-tidy-action" onClick={() => { mode.toggle(); onClose(); }}>
             {mode.sectioned ? 'Use manual card positions' : 'Group cards into sections'}
           </button>}

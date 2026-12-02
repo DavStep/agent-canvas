@@ -155,7 +155,7 @@ export interface PanZoom {
   /** Paint the current view on attachment and on each subsequent move. */
   watch(paint: (view: Transform) => void): () => void;
   /** Show every rect (canvas coordinates) with a 48 px margin. */
-  fit(bounds: DOMRectLike[]): void;
+  fit(bounds: DOMRectLike[], maxZoom?: number): void;
   /** Zoom about the middle of the viewport. */
   zoomTo(k: number): void;
   /** Centre a rect (canvas coordinates) at the current zoom. */
@@ -407,8 +407,8 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
     get transform() { return view.transform; },
     get pristine() { return view.pristine; },
     watch: view.watch,
-    fit(bounds) {
-      const t = fitExposed(bounds);
+    fit(bounds, maxZoom) {
+      const t = fitExposed(bounds, maxZoom);
       if (t) glide(t);
     },
     frame(bounds) {

@@ -167,7 +167,15 @@
   display: flex; align-items: center; gap: 8px; pointer-events: none; white-space: nowrap;
   color: var(--muted); font: 500 11px/16px var(--font-mono); letter-spacing: .04em; text-transform: uppercase; }
 .board-breadcrumb { margin-right: 6px; }
-.board-breadcrumb strong { color: var(--foreground); }
+.board-breadcrumb { display: inline-flex; align-items: center; gap: 5px; pointer-events: auto; min-width: 0; }
+.board-breadcrumb button, .board-zone-picker { font: inherit; color: inherit; text-transform: inherit; }
+.board-breadcrumb button { background: transparent; border: 0; padding: 3px; }
+.board-zone-picker { position: relative; display: inline-flex; align-items: center; gap: 4px; min-width: 0;
+  color: var(--foreground); font-weight: 600; border-radius: 5px; padding: 3px; }
+.board-zone-picker .label { overflow: hidden; text-overflow: ellipsis; }
+.board-zone-picker select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.board-zone-picker:hover, .board-breadcrumb button:hover { background: var(--row-hover); }
+.board-zone-picker:focus-within { outline: 2px solid var(--ring); }
 .board-total, .board-search { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px;
   border: 1px solid var(--shell-edge); border-radius: 99px; background: var(--shell-surface); }
 /* A count above zero reads in the foreground; at zero it stays muted with an unlit plate. */

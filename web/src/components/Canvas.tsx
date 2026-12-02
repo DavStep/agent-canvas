@@ -1,8 +1,11 @@
+import { projectDraftId } from '../agent/agent.ts';
+import { ZoneFocus } from '../canvas/zoneFocus.ts';
+import { ZONE_CONTENT_TOP } from '../../../shared/zoneSize.ts';
 // The desk: zones at their layout positions on one board that pans and zooms. Zones move by
 // their label, cards move between zones, and zones without a position are placed and saved.
 import type { BoardPlan } from '../../../shared/plans.ts';
 import { boardPlanViews, PLAN_CLOCK_MS } from '../plans/boardPlans.ts';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type FocusEvent, type PointerEvent } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type FocusEvent, type PointerEvent } from 'react';
 import type { Layout, LayoutOp, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import type { SearchHits } from './JumpBox.tsx';
 import { zoneIdFor } from '../../../server/layoutOps.ts';
@@ -166,7 +169,15 @@ export function checkMissing(request: ViewRequest, generatedAt: number, missing:
   return missing.generatedAt === generatedAt ? { drop: false, missing } : { drop: true, missing: null };
 }
 
-export function Canvas({ conversations, groups, sessions, layout, selectedId, now, onSelect, onArchive, onLayoutOp, onNewSession, onNewLinkedSession, onExplore, exploringId = null, boardPreviews, boardTile, projectChats, view, request, onRequestDone, generatedAt, onTidied, search, zoneItems, freeItems, dropZone = null, cardSlots, onTidyZone, onPlaceCard, onFrameCard, runs, plans }: CanvasProps) {
+export function Canvas({ conversations, groups: allGroups, sessions, layout, selectedId, now, onSelect, onArchive, onLayoutOp, onNewSession, onNewLinkedSession, onExplore, exploringId = null, boardPreviews, boardTile, projectChats, view, request, onRequestDone, generatedAt, onTidied, search, zoneItems, freeItems, dropZone = null, cardSlots, onTidyZone, onPlaceCard, onFrameCard, runs, plans }: CanvasProps) {
+  const scope = useContext(ZoneFocus);
+  const focus = scope?.current ?? null;
+  const groups = useMemo(() => focus ? [focus] : allGroups, [allGroups, focus]);
+  const outside = useMemo(() => {
+    if (!focus) return undefined;
+    return new Map(allGroups.filter(g => g.zone.id !== focus.zone.id)
+      .flatMap(g => [projectDraftId(g.zone.id), ...g.cards.map(s => s.id)].map(id => [id, g.zone.name] as const)));
+  }, [focus, allGroups]);
   const [orderVersion, setOrderVersion] = useState(0);
   const [zoneOrderVersions, setZoneOrderVersions] = useState<Record<string, number>>({});
   useEffect(() => {
@@ -182,7 +193,7 @@ export function Canvas({ conversations, groups, sessions, layout, selectedId, no
   };
   const [boardId, setBoardId] = useState<string | null>(null);
   const [boardError, setBoardError] = useState('');
-  const grouping = useMemo(() => boardGrouping(runs, groups), [runs, groups]);
+  const grouping = useMemo(() => boardGrouping(runs, allGroups), [runs, allGroups]);
   const opened = boardId ? grouping.boards.get(boardId) : undefined;
   const changeBoard = (op: Parameters<typeof runOp>[0]) => {
     setBoardError('');
@@ -255,6 +266,13 @@ export function Canvas({ conversations, groups, sessions, layout, selectedId, no
     z.id,
     drawn.get(z.id) ?? (z.x !== null && z.y !== null ? { x: z.x, y: z.y } : null),
   ]));
+  const allPositions = useRef(new Map<string, Point | null>());
+  if (!focus) allPositions.current = at;
+  else if (!frozen.current) {
+    const id = focus.zone.id;
+    const p = allPositions.current.get(id) ?? at.get(id) ?? { x: 0, y: 0 };
+    at.set(id, { x: p.x + 16, y: p.y + ZONE_CONTENT_TOP });
+  }
   const rects: ZoneRect[] = [];
   for (const z of zones) {
     const p = at.get(z.id);
@@ -265,6 +283,12 @@ export function Canvas({ conversations, groups, sessions, layout, selectedId, no
   // Cards that stay on the canvas glide to their new slot (a new column, another zone) instead
   // of arriving again; run after every render of the canvas or of a zone, before the paint.
   const cardGlide = useRef<ReturnType<typeof createCardGlide>>(null);
+  const scopeId = focus?.zone.id ?? null;
+  const glideScope = useRef(scopeId);
+  if (glideScope.current !== scopeId) {
+    glideScope.current = scopeId;
+    cardGlide.current = null;
+  }
   cardGlide.current ??= createCardGlide();
   const positions = useRef(at);
   positions.current = at;
@@ -307,7 +331,7 @@ export function Canvas({ conversations, groups, sessions, layout, selectedId, no
   const toSave = layout.zones.filter((z) => (z.x === null || z.y === null) && placed.has(z.id) && !saved.current.has(z.id));
   const saveKey = JSON.stringify([toSave.map((z) => [z.id, placed.get(z.id)]), [...sizes]]);
   useEffect(() => {
-    if (toSave.length === 0) return;
+    if (focus || toSave.length === 0) return;
     const timer = setTimeout(() => {
       for (const z of toSave) {
         const p = placed.get(z.id)!;
@@ -317,7 +341,7 @@ export function Canvas({ conversations, groups, sessions, layout, selectedId, no
       }
     }, SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [saveKey]);
+  }, [saveKey, scopeId]);
 
   // With no remembered view the page frames the board itself (at most 100%) until the owner moves it.
   const rectsKey = JSON.stringify(rects);
@@ -326,12 +350,36 @@ export function Canvas({ conversations, groups, sessions, layout, selectedId, no
   // returns to the same canvas; a board first drawn beside a docked chat frames as it settles.
   const framedDocked = useRef<boolean | null>(null);
   useLayoutEffect(() => {
-    if (!view.pristine || rects.length === 0) return;
+    if (focus || !view.pristine || rects.length === 0) return;
     const docked = Boolean(board.current?.closest('.has-panel'));
     if (docked && framedDocked.current === false) return;
     framedDocked.current = docked;
     view.frame(rects);
   }, [rectsKey, view.pristine]);
+
+  const framedScope = useRef<string | null>(null);
+  const overviewCamera = useRef<typeof view.transform | null>(null);
+  const sawOverview = useRef(false);
+  useLayoutEffect(() => {
+    if (scopeId === framedScope.current) {
+      if (!scopeId && rects.length) sawOverview.current = true;
+      return;
+    }
+    if (scopeId) {
+      const rect = rects.find(r => r.id === scopeId);
+      const el = zoneEls.els.get(scopeId);
+      if (!rect || !el || !el.offsetWidth) return;
+      if (!framedScope.current && sawOverview.current) overviewCamera.current = { ...view.transform };
+      view.fit([{ ...rect, width: el.offsetWidth, height: el.offsetHeight }], 1);
+    } else if (overviewCamera.current) {
+      view.glideTo(overviewCamera.current);
+      overviewCamera.current = null;
+    } else {
+      if (rects.length !== groups.length) return;
+      view.fit(rects);
+    }
+    framedScope.current = scopeId;
+  }, [scopeId, rectsKey]);
 
   // The canvas rect of a card: its zone's position plus where it sits inside the zone.
   const cardRect = (id: string): DOMRectLike | null => {
@@ -362,7 +410,7 @@ export function Canvas({ conversations, groups, sessions, layout, selectedId, no
       const tile = board.current?.parentElement?.querySelector<HTMLElement>('.pv-canvas');
       const withTile = tile ? [...rects, { x: Number(tile.dataset.boardX), y: Number(tile.dataset.boardY), width: tile.offsetWidth, height: tile.offsetHeight }] : rects;
       const bounds = board.current ? [...withTile, ...freeItemRects(board.current, view.transform.k)] : withTile;
-      if (bounds.length > 0) view.fit(bounds);
+      if (bounds.length > 0) view.fit(bounds, focus ? 1 : undefined);
       onRequestDone();
       return;
     }
@@ -386,6 +434,10 @@ export function Canvas({ conversations, groups, sessions, layout, selectedId, no
       }
       onRequestDone();
       return;
+    }
+    if (focus && !hasTarget(request, groups)) {
+      const target = allGroups.find(g => request.kind === 'zone' ? g.zone.id === request.id : g.cards.some(s => s.id === request.id));
+      if (target) { scope?.choose(target.zone.id); return; }
     }
     if (!hasTarget(request, groups)) {
       const next = checkMissing(request, generatedAt, missing.current);
@@ -548,6 +600,8 @@ export function Canvas({ conversations, groups, sessions, layout, selectedId, no
           return (
             <Zone
               key={zone.id}
+              bare={!!focus}
+              onFocusZone={scope && !focus ? () => scope.choose(zone.id) : undefined}
               conversations={sectioned(zone.id) ? conversations : undefined}
               sectionLinks={sectionLinks}
               orderVersion={orderVersion + (zoneOrderVersions[zone.id] ?? 0)}
@@ -596,8 +650,8 @@ export function Canvas({ conversations, groups, sessions, layout, selectedId, no
             />
           );
         })}
-        {freeItems}
-        <CanvasLinks pins={conversations?.pins} onPin={conversations ? id => toggleChoice('pins', id) : undefined} onArchive={onArchive} onGroup={(run, title, member) => {
+        {!focus && freeItems}
+        <CanvasLinks outside={outside} pins={conversations?.pins} onPin={conversations ? id => toggleChoice('pins', id) : undefined} onArchive={onArchive} onGroup={(run, title, member) => {
           const zone = groups.find(g => g.cards.some(s => s.id === run.node)) ?? groups.find(g => g.cards.some(s => s.id === member));
           if (zone) void changeBoard({ type: 'groupRun', id: run.id, zoneId: zone.zone.id, title: title.slice(0,120) });
         }} onNewSession={onNewLinkedSession} board={board} scale={() => view.transform.k} runs={runs} sessions={sessions} ref={links} />
@@ -612,6 +666,7 @@ export function Canvas({ conversations, groups, sessions, layout, selectedId, no
         <ZoneMenu
           key={menuZone.id}
           zone={menuZone}
+          onFocusZone={scope && !focus ? () => scope.choose(menuZone.id) : undefined}
           mode={conversations ? { sectioned: sectioned(menuZone.id), toggle: () => toggleChoice('manualZones', menuZone.id) } : undefined}
           onSave={(values) => onLayoutOp({ type: 'editZone', id: menuZone.id, ...values })}
           at={menu}

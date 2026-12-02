@@ -13,7 +13,7 @@ import { LinkedBoardCard } from '../links/LinkedBoard.tsx';
 // The label is the zone's handle: drag it to move the zone, double-click it (or Enter) to rename.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type KeyboardEvent, type PointerEvent, type Ref } from 'react';
 import type { SessionView, ZoneLayout } from '../../../shared/types.ts';
-import { MIN_ZONE_HEIGHT, zoneColumns, zoneSize, type ZoneSize } from '../../../shared/zoneSize.ts';
+import { MIN_ZONE_HEIGHT, ZONE_CONTENT_TOP, zoneColumns, zoneSize, type ZoneSize } from '../../../shared/zoneSize.ts';
 import { DRAG_THRESHOLD, trackDrag } from '../canvas/drag.ts';
 import { useSlotSettings } from '../canvas/slotSettings.ts';
 import { wrapSlots } from '../canvas/cardSlots.ts';
@@ -65,6 +65,8 @@ const sameHeights = (a: Heights, b: Heights) => {
 export interface BoardTile extends TileBox { node: ReactNode }
 
 export interface ZoneProps {
+  bare?: boolean;
+  onFocusZone?(): void;
   conversations?: Conversations;
   sectionLinks?: readonly { from: string; to: string }[];
   orderVersion?: number;
@@ -203,7 +205,7 @@ const NO_BOARDS: BoardRun[] = [];
 const NO_ITEMS: readonly ZoneItem[] = [];
 
 export function Zone({
-  conversations, sectionLinks, orderVersion, projectFolder, zone, measuredSize, onResize, previews, tile = null, boardItems = NO_ITEMS, sessions, sessionCount = sessions.length, linkedBoards = NO_BOARDS, onOpenBoard, archivedChats, projectChatId, sessionsById, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
+  bare, onFocusZone, conversations, sectionLinks, orderVersion, projectFolder, zone, measuredSize, onResize, previews, tile = null, boardItems = NO_ITEMS, sessions, sessionCount = sessions.length, linkedBoards = NO_BOARDS, onOpenBoard, archivedChats, projectChatId, sessionsById, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
   dragCard = null, dropTarget = false, moving = false, lifted = false, index = 0, onRendered, search = null, slots, onTidy, waits, plans, ref, onFrameCard, onResizeStart,
 }: ZoneProps) {
   const [draftSize, setDraftSize] = useState<ZoneSize | null>(null);
@@ -434,11 +436,12 @@ export function Zone({
   return (
     <section
       ref={ref}
-      className={`zone${flags}${foldShown ? ' is-earlier-open' : ''}`}
+      className={`zone${bare ? ' is-bare' : ''}${flags}${foldShown ? ' is-earlier-open' : ''}`}
       // Positioned by the translate property, so a zone pushed down by a neighbour glides there,
       // and scale (entrance, lift) stays about the zone's own middle.
-      style={{ minWidth: sizePreference?.width, minHeight: sizePreference?.minHeight, '--column-gap': `${COLUMN_GAP}px`, '--zone-w': measuredSize && `${measuredSize.w}px`, '--zone-h': measuredSize && `${measuredSize.h}px`,
-        '--zone-hue': zoneHue(zone), '--i': index, translate: `${at?.x ?? 0}px ${at?.y ?? 0}px` } as CSSProperties}
+      style={{ minWidth: sizePreference && sizePreference.width - (bare ? 32 : 0), minHeight: bare ? undefined : sizePreference?.minHeight, '--column-gap': `${COLUMN_GAP}px`, '--zone-w': measuredSize && `${measuredSize.w}px`, '--zone-h': measuredSize && `${measuredSize.h}px`,
+        '--zone-hue': zoneHue(zone), '--i': index, left: bare ? 16 : undefined, top: bare ? ZONE_CONTENT_TOP : undefined,
+        translate: `${(at?.x ?? 0) - (bare ? 16 : 0)}px ${(at?.y ?? 0) - (bare ? ZONE_CONTENT_TOP : 0)}px` } as CSSProperties}
       aria-label={zone.name}
       data-zone-id={zone.id}
       data-live-resize={resizingCard || draftSize || hand?.size || live?.size ? '' : undefined}
@@ -446,13 +449,13 @@ export function Zone({
     >
       <header
         ref={label}
-        className="zone-label"
+        className="zone-label" inert={bare} aria-hidden={bare || undefined}
         data-section={sections?.[0]?.name === 'Priority' ? 'Priority' : undefined}
         tabIndex={editing ? -1 : 0}
-        title="Drag to move, double-click to rename"
+        title={onFocusZone ? "Drag to move, double-click to focus, F2 to rename" : "Drag to move, double-click to rename"}
         aria-label={`${zone.name}, ${sessionCount} ${sessionCount === 1 ? 'session' : 'sessions'}. Press Enter to rename.`}
         onPointerDown={editing ? undefined : onLabelPointerDown}
-        onDoubleClick={() => setEditing(true)}
+        onDoubleClick={onFocusZone ?? (() => setEditing(true))}
         onKeyDown={onLabelKeyDown}
       >
         {onMenu && !editing ? (
@@ -579,7 +582,7 @@ export function Zone({
           )}
         </div>
       )}
-      {onResize && (
+      {onResize && !bare && (
         <button type="button" className="zone-resize" aria-label={`Resize ${zone.name} zone`}
           title="Drag or use arrow keys to resize. Double-click or press Enter to fit contents."
           onPointerDown={e => {
