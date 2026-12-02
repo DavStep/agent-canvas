@@ -372,7 +372,7 @@ export function Zone({
   const rest = held ? restingPreview.current : flow.boxes.get(PREVIEW_ID);
   // IPC snapshots replace even unchanged session objects. Only new slots, a
   // remounted card, or a change to the fold can change the glide coordinates.
-  const cardLayout = JSON.stringify([flow.columns, [...flow.boxes], [...chips], pinSlot, pinnedId, folded, bare]);
+  const cardLayout = JSON.stringify([flow.columns, [...flow.boxes], [...chips], pinSlot, pinnedId, folded, limit, bare]);
   useLayoutEffect(() => { onRendered?.(); }, [cardLayout, drawFold, foldShown, onRendered]);
 
   // A zone placed after it first rendered keeps `is-placing` (no transition) until two frames

@@ -44,6 +44,14 @@ describe('applyUpdate', () => {
     expect(reads).toBeLessThan(5);
   });
 
+  it('looks up the first matching ID again after an older page is prepended', () => {
+    const append = { op: 'append', id: 'a', field: 'text', chunk: '!' } as const;
+    let chat = applyUpdate(state([assistant('a', 'last')]), append);
+    chat = applyUpdate(chat, { op: 'older', items: [assistant('a', 'first')], hasOlder: false });
+    chat = applyUpdate(chat, append);
+    expect(chat.items).toMatchObject([{ text: 'first!' }, { text: 'last!' }]);
+  });
+
   it('append to an unknown id is ignored', () => {
     const s = state([assistant('a', 'x')]);
     expect(applyUpdate(s, { op: 'append', id: 'nope', field: 'text', chunk: 'y' })).toEqual(s);
