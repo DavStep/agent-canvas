@@ -24,10 +24,10 @@ it('keeps the section rule clear of a note beyond the last occupied column', () 
   const sections = [{ name: 'Priority' as const, families: [['urgent']] },
     { name: 'Recent conversations' as const, families: [['recent']] }];
   const baseline = zoneGeometry(cards, null, [], {}, 768, sections);
-  const note = tile('note', 550, baseline.headers[1]!.box.top, 130, 100);
+  const note = tile('note', 550, baseline.headers[0]!.box.top, 130, 100);
   for (const available of [768, Infinity]) {
     const flow = zoneGeometry(cards, null, [note], {}, available, sections);
-    const later = flow.headers[1]!.box;
+    const later = flow.headers[0]!.box;
     expect(later.left).toBe(0);
     expect(later.top).toBeGreaterThan(note.top + note.height);
     expect(flow.boxes.get('recent')!.top).toBeGreaterThan(later.top + later.height);

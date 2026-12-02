@@ -105,7 +105,8 @@ describe('the pinned project chat', () => {
     first = { ...BASE, sessions: [...BASE.sessions, session({ ...BASE.sessions[0]!, id: 'question', state: 'needs_you', need: 'question' })],
       layout: { ...BASE.layout, slots: { 'folder:alpha': { columns: [['one', 'question']], earlier: [] } } } };
     await render();
-    expect([...document.querySelectorAll('.zone [data-section]')].map(el => el.textContent)).toEqual(['Priority', 'Recent conversations']);
+    expect([...document.querySelectorAll('.zone-band-title h3')].map(el => el.textContent)).toEqual(['Recent conversations']);
+    expect(q('.zone-label[data-section="Priority"]')).not.toBeNull();
     const top = (id: string) => parseFloat(q<HTMLElement>(`[data-card-id="${id}"]`)!.style.top);
     expect(top('question')).toBeLessThan(top('one'));
     await act(async () => pushSnapshot({ ...first, sessions: first.sessions.map(s => ({ ...s, state: 'idle', need: null })) }));

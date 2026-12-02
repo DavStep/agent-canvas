@@ -47,9 +47,10 @@ describe('conversation sections', () => {
     const frames = { new: { left: 40, top: 0, width: 270, height: 75 }, gate: { left: 0, top: 520, width: 200, height: 90 } };
     const sections = [{ name: 'Priority' as const, families: [['gate']] }, { name: 'Recent conversations' as const, families: [['new']] }];
     const grouped = zoneGeometry(cards, null, [], frames, 460, sections);
-    const [priority, recent] = grouped.headers;
+    expect(grouped.headers.map(h => h.name)).toEqual(['Recent conversations']);
+    const [recent] = grouped.headers;
     const gate = grouped.boxes.get('gate')!;
-    expect(gate.top).toBeGreaterThanOrEqual(priority!.box.top + priority!.box.height);
+    expect(gate.top).toBe(0);
     expect(gate.top + gate.height).toBeLessThanOrEqual(recent!.box.top);
     expect(grouped.boxes.get('new')).toMatchObject({ width: 270, height: 75 });
     const manual = zoneGeometry(cards, null, [], frames, 460);
@@ -65,7 +66,7 @@ describe('conversation sections', () => {
     const flow = zoneGeometry(cards, { ...preview, left: 0 }, [note], {}, Infinity, sections);
     const gate = flow.boxes.get('gate')!;
     const thread = flow.boxes.get('thread')!;
-    const recent = flow.headers[1]!.box;
+    const recent = flow.headers[0]!.box;
     expect(thread.top).toBe(gate.top);
     expect(thread.left).toBeGreaterThanOrEqual(gate.left + gate.width);
     expect(recent.top).toBeGreaterThan(thread.top + thread.height);

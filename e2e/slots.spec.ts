@@ -263,7 +263,7 @@ for (const zoom of [0.53, 1.5]) test(`mixed zone: exact edges, orchestrator drag
   } finally { await closeApp(app); }
 });
 
-test('a zone can group its chats, keep both section headings clear, and return to its saved layout', async () => {
+test('a zone can group its chats, keep the recent heading clear, and return to its saved layout', async () => {
   const app = await launch();
   try {
     const page = await app.firstWindow();
@@ -276,10 +276,10 @@ test('a zone can group its chats, keep both section headings clear, and return t
     const before = await positions();
     await edit.click();
     await page.getByRole('button', { name: 'Group cards into sections' }).click();
-    const headers = garden.locator('[data-section]');
-    await expect(headers).toHaveText(['Priority', 'Recent conversations']);
+    const headers = garden.locator('.zone-band-title');
+    await expect(headers).toHaveText(['Recent conversations']);
     await page.reload();
-    await expect(headers).toHaveCount(2);
+    await expect(headers).toHaveCount(1);
     const clear = () => garden.locator(':scope > .cards').evaluate(area => {
       const cards = [...area.querySelectorAll('.card')].map(el => el.getBoundingClientRect());
       return [...area.querySelectorAll('[data-section]')].every(el => {
