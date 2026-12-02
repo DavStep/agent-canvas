@@ -1,3 +1,4 @@
+import { HatchRule } from '../micro/HatchRule.tsx';
 import { ProjectRun } from '../projectRun/ProjectRun.tsx';
 import { zonePlace } from '../../../shared/boardItems.ts';
 import { conversationSections, priorityChat } from '../canvas/conversationSections.ts';
@@ -468,7 +469,7 @@ export function Zone({
         {editing
           ? <RenameField name={zone.name} onDone={finishRename} />
           : <span className="name" title={zone.name}>{zone.name}</span>}
-        <span className="n" key={sessionCount}>{sessionCount}</span>
+        <span className="n" key={sessionCount}>{sessionCount} {sessionCount === 1 ? 'session' : 'sessions'}</span>
         {projectFolder && !editing && <span ref={setRunHeader} className="run-buttons" />}
         {onTidy && !editing && (
           <button
@@ -516,6 +517,7 @@ export function Zone({
             <svg className="i" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2.5v7M2.5 6h7" /></svg>
           </button>
         )}
+        <HatchRule className="zone-rule" />
       </header>
       {projectFolder && <ProjectRun key={projectFolder} root={projectFolder} name={zone.name} header={runHeader} />}
       {previews}

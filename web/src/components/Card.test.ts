@@ -23,6 +23,15 @@ describe('Card provider', () => {
   });
 });
 
+describe('Board card hierarchy', () => {
+  it('shows state, age and provider before the title, followed by real model, branch and a session marker', () => {
+    const html = render(working({ name: 'Review data', model: 'example', branch: 'review' }));
+    expect(html).toMatch(/card-summary[\s\S]*mx is-working[\s\S]*card-age[\s\S]*Claude Code[\s\S]*<h3[^>]*>Review data<\/h3>/);
+    expect(html).toContain('<dt>Branch</dt><dd title="review">review</dd>');
+    expect(html).toContain('board-card-footer');
+  });
+});
+
 describe('Card subagents', () => {
   it('labels each subagent with its description and keeps the type as the tooltip', () => {
     const html = render(working({ subagents: [{ id: 's1', type: 'schema-explorer', description: 'Map the database schema', state: 'working' }] }));
