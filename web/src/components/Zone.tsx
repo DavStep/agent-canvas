@@ -409,7 +409,7 @@ export function Zone({
     if (id === pinSlot) {
       const target = pinnedId ?? id;
       return <OrchestratorCard key={id} ref={cardEls.refFor(id)} style={style} onPointerDown={onCardPointerDown && (e => onCardPointerDown(id, e))} zoneName={zone.name}
-        cardId={byId.has(target) ? target : id} session={coordinator} registered={!!pinnedId}
+        cardId={byId.has(target) ? target : id} destination={target} session={coordinator} registered={!!pinnedId}
         selected={selectedId === target} hit={searchClass(search, target, search?.cards)}
         wait={waits?.get(target)} now={now} onOpen={(trigger, keyboard) => onSelect(target, trigger, keyboard)}
         plan={pinnedId ? plans?.get(pinnedId) : undefined} onOpenStep={onSelect} />;

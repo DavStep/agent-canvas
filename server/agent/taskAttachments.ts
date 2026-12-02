@@ -139,12 +139,13 @@ export async function workerMessage(provider: SessionProvider, text: string, fil
   return { text: withFiles(provider === 'acp' ? 'claude' : provider, text, others), images };
 }
 
-/** The orchestrator's brief: it sees the images, and is given every kept path to hand on. */
-export async function orchestratorMessage(text: string, files: readonly Attachment[]): Promise<{ text: string; images: ImageRef[] }> {
-  if (files.length === 0) return { text, images: [] };
+export function attachmentInstructions(text: string, files: readonly Attachment[]): string {
+  if (!files.length) return text;
   const list = files.map((f) => `- ${f.path}${f.mime ? ' (image)' : ''}`).join('\n');
-  return {
-    text: `${text}\n\nAttachments from the owner (kept copies). Pass the ones each worker needs, or all of them if unsure, in the \`attachments\` of create_chat or continue_chat:\n${list}`,
-    images: await imagesOf(files),
-  };
+  return `${text}\n\nAttachments from the owner (kept copies). Pass the ones each worker needs, or all of them if unsure, in the \`attachments\` of create_chat or continue_chat:\n${list}`;
+}
+
+/** The orchestrator receives images and paths it can hand on to workers. */
+export async function orchestratorMessage(text: string, files: readonly Attachment[]): Promise<{ text: string; images: ImageRef[] }> {
+  return { text: attachmentInstructions(text, files), images: await imagesOf(files) };
 }

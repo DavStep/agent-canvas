@@ -3,10 +3,10 @@
 import type { FileRef } from '../../../shared/attachments.ts';
 import type { ImageRef } from '../../../shared/chat.ts';
 
-export interface Draft { text: string; images: ImageRef[]; files: FileRef[] }
+export interface Draft { noteId?: string; text: string; images: ImageRef[]; files: FileRef[] }
 export interface FailedSend { draft: Draft; reason: string }
 const empty = (): Draft => ({ text: '', images: [], files: [] });
-const hasContent = (d: Draft) => !!(d.text || d.images.length || d.files.length);
+const hasContent = (d: Draft) => !!(d.noteId || d.text || d.images.length || d.files.length);
 interface Snapshot { draft: Draft; pending: boolean; failed: FailedSend[] }
 const editors = new Map<string, ComposerDraft>();
 
@@ -44,7 +44,7 @@ class ComposerDraft {
     const { draft, failed, pending } = this.state;
     if (pending || (retry && !failed.includes(retry))) return null;
     const sent = retry?.draft ?? draft;
-    if (!sent.text.trim() && !sent.images.length && !sent.files.length) return null;
+    if (!sent.noteId && !sent.text.trim() && !sent.images.length && !sent.files.length) return null;
     this.publish({ pending: true, draft: sent === draft ? empty() : draft, failed: failed.filter(f => f.draft !== sent) });
     return sent;
   }

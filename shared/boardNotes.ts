@@ -44,6 +44,8 @@ export interface NoteImage {
   natural?: { width: number; height: number };
 }
 
+export interface NoteDispatch { recipient: string; name: string; at: number }
+
 export interface NoteItem {
   id: string;
   place: ItemPlace;
@@ -60,6 +62,9 @@ export interface NoteItem {
   rows?: NoteRows;
   /** When it was last written to (epoch ms), for the agent's list and for ordering. */
   editedAt?: number;
+  dispatched?: NoteDispatch;
+  /** Coordinator chats to which the owner has sent this source. */
+  sharedWith?: string[];
 }
 
 export interface NotePatch {
@@ -68,6 +73,8 @@ export interface NotePatch {
   hueIndex?: number;
   images?: NoteImage[];
   editedAt?: number;
+  dispatched?: NoteDispatch;
+  shareWith?: string;
 }
 
 export type NoteOp =
@@ -118,12 +125,18 @@ export function cleanNoteImages(v: unknown): NoteImage[] {
   return out;
 }
 
+const isRecipient = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 512;
+const isDispatch = (v: unknown): v is NoteDispatch => isRecord(v) && typeof v.recipient === 'string'
+  && v.recipient.length > 0 && v.recipient.length <= 512 && isNoteTitle(v.name) && isNum(v.at) && v.at > 0 && v.at <= 8.64e15;
+
 export function isNoteItem(v: unknown): v is NoteItem {
   return isRecord(v) && isNoteId(v.id) && isItemPlace(v.place) && isW(v.width) && isH(v.height)
     && (v.fixedSize === undefined || typeof v.fixedSize === 'boolean')
     && isNoteTitle(v.title) && isNoteText(v.text) && isHue(v.hueIndex)
     && (v.images === undefined || (Array.isArray(v.images) && v.images.length <= MAX_NOTE_IMAGES && v.images.every(isNoteImage)))
     && (v.rows === undefined || rowsMatchNote(v.rows, { text: v.text, images: v.images as NoteImage[] | undefined }))
+    && (v.sharedWith === undefined || (Array.isArray(v.sharedWith) && v.sharedWith.every(isRecipient)))
+    && (v.dispatched === undefined || isDispatch(v.dispatched))
     && (v.editedAt === undefined || isNum(v.editedAt));
 }
 
@@ -147,6 +160,15 @@ export function cleanNotes(v: unknown): NoteItem[] {
   const out: NoteItem[] = [];
   for (const saved of v) {
     let note = migrateNote(saved);
+    // A damaged receipt or sharing list must never hide the owner's text and pictures.
+    if (isRecord(note) && note.dispatched !== undefined && !isDispatch(note.dispatched)) {
+      const { dispatched: _invalid, ...rest } = note;
+      note = rest;
+    }
+    if (isRecord(note) && note.sharedWith !== undefined && (!Array.isArray(note.sharedWith) || !note.sharedWith.every(isRecipient))) {
+      const { sharedWith: _invalid, ...rest } = note;
+      note = rest;
+    }
     // Recover from bad or newer placement data using the complete legacy projection.
     if (isRecord(note) && note.rows !== undefined && !isNoteItem(note)) {
       const { rows: _rows, ...fallback } = note;
@@ -200,6 +222,8 @@ export function newNote(place: ItemPlace, opts: {
 /** A copy of a note at another place, with a new id; its pictures are the same copies on disk. */
 export function duplicateNote(note: NoteItem, place: ItemPlace, at?: number): NoteItem {
   const copy: NoteItem = { ...note, id: newNoteId(), place };
+  delete copy.dispatched;
+  delete copy.sharedWith;
   if (note.images) copy.images = note.images.map((img) => ({ ...img }));
   if (at !== undefined) copy.editedAt = at;
   return copy;
@@ -242,6 +266,15 @@ export function parseNoteOp(v: Record<string, unknown>): NoteOp | null {
       if (p.images !== undefined) {
         if (!Array.isArray(p.images) || p.images.length > MAX_NOTE_IMAGES || !p.images.every(isNoteImage)) return null;
         patch.images = cleanNoteImages(p.images);
+      }
+      if (p.shareWith !== undefined) {
+        if (!isRecipient(p.shareWith)) return null;
+        patch.shareWith = p.shareWith;
+      }
+      if (p.dispatched !== undefined) {
+        if (!isDispatch(p.dispatched)) return null;
+        const { recipient, name, at } = p.dispatched;
+        patch.dispatched = { recipient, name, at };
       }
       if (p.editedAt !== undefined) {
         if (!isNum(p.editedAt)) return null;
@@ -309,6 +342,10 @@ export function applyNoteOp(layout: Layout, op: NoteOp): Layout {
           const kept = cleanNoteImages(images);
           if (kept.length === 0) delete next.images; else next.images = kept;
         }
+        const recipient = op.patch.shareWith;
+        if (isRecipient(recipient) && !n.sharedWith?.includes(recipient)) next.sharedWith = [...n.sharedWith ?? [], recipient];
+        const receipt = op.patch.dispatched;
+        if (isDispatch(receipt) && receipt.at >= (n.dispatched?.at ?? 0)) next.dispatched = receipt;
         if (editedAt !== undefined && isNum(editedAt)) next.editedAt = editedAt;
         return reconcileNoteRows(n, next);
       });

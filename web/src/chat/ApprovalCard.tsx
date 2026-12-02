@@ -40,6 +40,7 @@ const DONE: Record<Exclude<ApprovalItem['status'], 'pending'>, string> = {
 
 export interface ApprovalCardProps {
   item: ApprovalItem;
+  progress?: string;
   /** The tool call it is about, shown at the card's top while it waits. */
   tool: ToolItem | null;
   onAnswer(answer: ApprovalAnswer): Promise<void> | void;
@@ -47,7 +48,7 @@ export interface ApprovalCardProps {
 
 /** Drawn again only when its props change: unchanged items keep their identity (applyUpdate),
     so a streaming chat redraws only the item that grows. */
-export const ApprovalCard = memo(function ApprovalCard({ item, tool, onAnswer }: ApprovalCardProps) {
+export const ApprovalCard = memo(function ApprovalCard({ item, tool, progress, onAnswer }: ApprovalCardProps) {
   const scopeId = useId();
   const card = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
@@ -77,7 +78,7 @@ export const ApprovalCard = memo(function ApprovalCard({ item, tool, onAnswer }:
     if (a === null) return;
     e.preventDefault();
     e.stopPropagation();
-    answer(a);
+    if (!e.repeat) answer(a);
   };
 
   if (item.status !== 'pending') {
@@ -99,7 +100,7 @@ export const ApprovalCard = memo(function ApprovalCard({ item, tool, onAnswer }:
     <div ref={card} className="t-ask" role="group" aria-label="Permission request" tabIndex={0} onKeyDown={onKeyDown}>
       <div className="t-ask-head">
         <MatrixGlyph state="working" tone="needs" />
-        <span className="mlabel t-ask-state">Waiting for you</span>
+        <span className="mlabel t-ask-state">Waiting for you{progress && ` · ${progress}`}</span>
         {tool !== null && toolLabel !== null && (
           <span className="t-ask-tool">
             <span className="mlabel">{plan ? 'Plan' : toolLabel.name}</span>

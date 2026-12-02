@@ -30,7 +30,7 @@ export interface AgentStartProps {
   info: AgentInfo | null;
   project?: ZoneLayout;
   /** Sends the first message: starts the agent's session, and the panel moves to its chat. */
-  onStart(text: string, images: ImageRef[], profile?: string): Promise<string>;
+  onStart(text: string, images: ImageRef[], profile?: string, noteId?: string): Promise<string>;
   /** The agent's threads, for the title's menu; picking one opens it. */
   backends?: BackendMenu;
   onRequest?(task: AgentRequest): void;
@@ -63,7 +63,7 @@ export function AgentStart({ info, project, onStart, backends, threads, requests
   const widest = maxPanelWidth(window.innerWidth);
   const wide = panelWidth !== null && panelWidth >= widest - 2;
   return (
-    <div className={`chat-screen is-panel side-panel is-right is-agent${closing ? ' is-closing' : ''}`} style={project ? { '--zone-hue': zoneHue(project) } as CSSProperties : undefined} aria-label="Chat panel" role="complementary" inert={closing} aria-hidden={closing || undefined}>
+    <div data-note-target={closing ? undefined : project ? `@project:${project.id}` : '@agent'} className={`chat-screen is-panel side-panel is-right is-agent${closing ? ' is-closing' : ''}`} style={project ? { '--zone-hue': zoneHue(project) } as CSSProperties : undefined} aria-label="Chat panel" role="complementary" inert={closing} aria-hidden={closing || undefined}>
       <PanelHeader
         title={project ? 'Project orchestrator' : backends ? (backends.selected ? AGENT_CONNECTIONS[backends.selected] : 'Choose a backend') : NEW_THREAD}
         mark={project ? <Creature provider="orchestrator" state="idle" size={24} /> : undefined}
@@ -117,7 +117,7 @@ export function AgentStart({ info, project, onStart, backends, threads, requests
           offHint={project ? 'Project chat unavailable' : "The canvas agent can't run right now"}
           fill={fill}
           autoFocus
-          onSend={(text, images) => onStart(text, images, selected ? profileId(selected) : undefined)}
+          onSend={(text, images, ...source) => onStart(text, images, selected ? profileId(selected) : undefined, ...source)}
           onStop={nothing}
           onModel={async id => setPick(id)}
           onMode={nothing}

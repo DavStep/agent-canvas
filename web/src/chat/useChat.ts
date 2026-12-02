@@ -41,7 +41,7 @@ export interface UseChat {
   state: ChatState | null;
   /** Opening failed (say, the engine could not start). */
   error: string | null;
-  send(text: string, images: ImageRef[]): Promise<void>;
+  send(text: string, images: ImageRef[], noteId?: string): Promise<void>;
   interrupt(): Promise<void>;
   answerApproval(approvalId: string, answer: ApprovalAnswer): Promise<void>;
   answerQuestion(questionId: string, answers: Record<string, string>): Promise<void>;
@@ -104,7 +104,7 @@ export function useChat(sessionId: string): UseChat {
   const read = useCallback(() => subscriptions.get(sessionId)?.snapshot ?? OPENING, [sessionId]);
   const { state, error } = useSyncExternalStore(subscribe, read);
 
-  const send = useCallback((text: string, images: ImageRef[]) => chatBridge.send(sessionId, text, images), [sessionId]);
+  const send = useCallback((text: string, images: ImageRef[], ...source: [noteId?: string]) => chatBridge.send(sessionId, text, images, ...source), [sessionId]);
   const interrupt = useCallback(() => chatBridge.interrupt(sessionId), [sessionId]);
   const answerApproval = useCallback((id: string, a: ApprovalAnswer) => chatBridge.answerApproval(sessionId, id, a), [sessionId]);
   const answerQuestion = useCallback((id: string, a: Record<string, string>) => chatBridge.answerQuestion(sessionId, id, a), [sessionId]);

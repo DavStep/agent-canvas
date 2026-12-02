@@ -11,6 +11,7 @@ interface MoveOptions {
   width: number;
   height: number;
   createGhost(): HTMLElement;
+  handoffAt?(x: number, y: number): HTMLElement | null;
   onComposer?(target: HTMLElement): void;
   onPlace(place: ItemPlace): void;
 }
@@ -35,32 +36,35 @@ export function moveBoardItem(down: PointerEvent, capture: Element, el: HTMLElem
   }
   holdItem(down, capture, el, {
     board, view,
+    canPanAt: o.handoffAt && (event => !o.handoffAt!(event.clientX, event.clientY)),
     onLift: () => ws.classList.add('is-item-dragging'),
     onFrame: ({ event, grip, zoom }) => {
       const { clientX: x, clientY: y } = event;
       const bounds = ws.getBoundingClientRect();
       inside = x >= bounds.left && x < bounds.right && y >= bounds.top && y < bounds.bottom;
-      const zoneEl = inside ? targetAt(x, y, zoom) : null;
+      const handoff = o.handoffAt?.(x, y);
+      const zoneEl = inside && !handoff ? targetAt(x, y, zoom) : null;
       zone = zoneEl?.dataset.zoneId ?? null;
       const cards = zoneEl?.querySelector(':scope > .cards')?.getBoundingClientRect();
-      const next = !inside && o.onComposer ? document.elementFromPoint(x, y)?.closest<HTMLElement>('.composer') ?? null : null;
+      const next = handoff ?? (!inside && o.onComposer ? document.elementFromPoint(x, y)?.closest<HTMLElement>('.composer') ?? null : null);
       if (composer !== next) {
         composer?.classList.remove('is-board-drop');
         composer = next;
         composer?.classList.add('is-board-drop');
       }
-      if (!inside && !ghost) {
+      const showGhost = !inside || !!handoff;
+      if (showGhost && !ghost) {
         ghost = o.createGhost();
         ghost.classList.add('board-item-ghost');
         ghost.setAttribute('aria-hidden', 'true');
         document.body.append(ghost);
       }
       if (ghost) {
-        ghost.hidden = inside;
-        if (!inside) ghost.style.translate = `${x + 12}px ${y + 12}px`;
-        el.style.visibility = inside ? '' : 'hidden';
+        ghost.hidden = !showGhost;
+        if (showGhost) ghost.style.translate = `${x + 12}px ${y + 12}px`;
+        el.style.visibility = showGhost ? 'hidden' : '';
       }
-      if (zone !== null || o.home !== null) {
+      if (!handoff && (zone !== null || o.home !== null)) {
         itemLive.set({ id: o.id, home: o.home, rest, over: zone && cards
           ? { zone, x: (x - cards.left) / zoom - grip.x, y: (y - cards.top) / zoom - grip.y, width: o.width, height: o.height }
           : null });
@@ -70,7 +74,7 @@ export function moveBoardItem(down: PointerEvent, capture: Element, el: HTMLElem
       const over = itemLive.get()?.over;
       const from = el.getBoundingClientRect();
       end();
-      if (!inside) {
+      if (composer || !inside) {
         el.style.translate = '';
         if (composer) o.onComposer?.(composer);
         return;

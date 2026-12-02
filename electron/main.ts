@@ -2,6 +2,7 @@
 // IPC handlers behind window.canvas. `electron dist-electron/main.js [--demo | --demo=large]`.
 import type { ChatKind } from '../shared/chatKind.ts';
 import { markBrief, type BriefFrom } from '../shared/brief.ts';
+import { attachedNoteId, dispatchedNote, readSharedSource } from '../shared/noteHandoff.ts';
 import { AgentRequests } from './agentRequests.ts';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, net, Notification, powerMonitor, protocol, session, shell, utilityProcess, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { spawn } from 'node:child_process';
@@ -18,7 +19,7 @@ import { agentExtras, agentFolder } from '../server/agent/agent.ts';
 import { findFolders } from '../server/agent/folders.ts';
 import { projectFolders } from '../server/agent/projectFolders.ts';
 import { ProjectHandoffs, projectProfile, type ProjectActions, type ProjectProfile } from '../server/agent/project.ts';
-import { AttachmentStore, workerMessage, orchestratorMessage, type Attachment } from '../server/agent/taskAttachments.ts';
+import { AttachmentStore, workerMessage, orchestratorMessage, attachmentInstructions, type Attachment } from '../server/agent/taskAttachments.ts';
 import type { CanvasApi, TaskRequest } from '../server/agent/tools.ts';
 import { DEMO_AGENT_CWD, demoEngine, demoFolderKind, type DemoTurnPhase, type DemoVariant } from '../server/demo.ts';
 import { ClaudeEngine } from '../server/engines/claude/engine.ts';
@@ -477,9 +478,14 @@ const attachmentStore = new AttachmentStore(path.join(dataPaths().dataHome, 'att
 let reports: ProcessReports | undefined;
 let results: WorkerResults | undefined;
 const requests = new AgentRequests(request => reports?.record(request.status === 'done' ? 'completed' : 'stopped', Date.now() - request.at));
+let recordNoteDispatch: ((id: string, noteId: string, at: number) => void) | undefined;
 let taskPushPending = false;
 type WorkerState = import('../shared/chat.ts').ChatState;
 function taskChanged(id: string, update: TaskUpdate, state?: WorkerState, interrupted = false): void {
+  if (state && update.op === 'upsert') {
+    const noteId = dispatchedNote(update.item, state);
+    if (noteId) recordNoteDispatch?.(id, noteId, update.item.at);
+  }
   if (state) results?.update(id, update, state, interrupted);
   if (!requests.update(id, update) || taskPushPending) return;
   taskPushPending = true;
@@ -675,6 +681,12 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   };
   /** The app's own coordinators (the canvas agent, a project orchestrator) have no safety level. */
   const isCoordinator = (cardId: string) => connections.some(c => sessions.globeChat(c) === cardId) || agentIds.has(cardId) || !!sessions.role(cardId) || source.snapshot().agent?.id === cardId;
+  recordNoteDispatch = (id, noteId, at) => {
+    if (!isCoordinator(id) || !source.snapshot().layout.notes?.some(n => n.id === noteId && n.sharedWith?.includes(id))) return;
+    const role = sessions.role(id);
+    const name = role ? `Orchestrator · ${path.basename(role.folder)}`.slice(0, 160) : 'Canvas agent';
+    source.applyLayout({ type: 'editNote', id: noteId, patch: { dispatched: { recipient: id, name, at } } });
+  };
   savedSafety = cardId => (isCoordinator(cardId) ? undefined : sessions.settings(cardId).safety ?? null);
   // The browser desk reads a session's level as its chat shows it, asks the owner on an approval
   // card in that chat, and takes the sites a task names from the prompts the owner sent.
@@ -850,7 +862,15 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     },
   };
   canvasApi.control = control;
+  // Only an owner send grants this project chat access to the linked source.
+  const shareSource = (id: string, noteId?: string) => {
+    if (noteId) source.applyLayout({ type: 'editNote', id: noteId, patch: { shareWith: id } });
+  };
+  const attachedId = (value: unknown, text: string) => value === undefined ? undefined : attachedNoteId(value, text, source.snapshot().layout.notes ?? []);
+  const ownerAttachments = async (m: { text: string; images: ImageRef[] }, noteId?: string) =>
+    noteId && m.images.length ? { ...m, text: attachmentInstructions(m.text, await attachmentStore.keepImages(m.images)) } : m;
   const actions: ProjectActions = {
+    readAttachedNote: (owner, id) => readSharedSource(source.snapshot().layout.notes ?? [], owner, id),
     observe: event => reports?.record(event),
     deliver: (...args) => results!.deliver(...args),
     previousCreate: (origin, key) => results?.previousCreate(origin, key),
@@ -1082,14 +1102,18 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       return chats.state(cardId) ?? state;
     },
     loadOlder: (id) => { const t = target(id); return t.engine.loadOlder(t.engineId); },
-    send: async (id, text, images) => {
+    send: async (id, text, images, sourceNote) => {
       const t = target(id);
-      const m = validate.message(text, images);
+      const message = validate.message(text, images);
+      const noteId = attachedId(sourceNote, message.text);
+      if (noteId && !isCoordinator(t.cardId)) throw new Error('Choose an orchestrator for this note.');
+      const m = await ownerAttachments(message, noteId);
       if (policyOn) await restore(t.cardId);
       const agent = agentIds.has(t.cardId) || isAgentDirectory(agentCwd, chats.state(t.cardId)?.cwd ?? '')
         || source.snapshot().agentThreads?.some(thread => thread.id === t.cardId);
       const at = Date.now();
       await t.engine.send(t.engineId, m.text, m.images);
+      shareSource(t.cardId, noteId);
       if (agent) {
         const message = chats.state(t.cardId)?.items.findLast(i => i.kind === 'user' && i.text === m.text && i.at >= at);
         requests.add(t.cardId, m.text, message?.at ?? at, message?.id);
@@ -1135,9 +1159,12 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const [folder] = await actions.folders(path);
       return folder ? sessions.project(folder)?.id ?? null : null;
     },
-    projectTask: (cwd, text, images, profile) => {
+    projectTask: async (cwd, text, images, profile, sourceNote) => {
       const m = validate.agentMessage(text, images);
-      return delegate(validate.filePath(cwd), m.text, m.images, [], profile === undefined ? undefined : validate.choice(profile));
+      const noteId = attachedId(sourceNote, m.text);
+      const id = await delegate(validate.filePath(cwd), m.text, m.images, [], profile === undefined ? undefined : validate.choice(profile));
+      shareSource(id, noteId);
+      return id;
     },
     newSession: async (value, after) => {
       const req = validate.newSession(value);
@@ -1160,8 +1187,10 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const { reason } = await agentStatus(connection);
       return { connection, available: reason === null, reason };
     },
-    startAgent: async (text, images, profile, requested) => {
-      const m = validate.agentMessage(text, images);
+    startAgent: async (text, images, profile, requested, sourceNote) => {
+      const message = validate.agentMessage(text, images);
+      const noteId = attachedId(sourceNote, message.text);
+      const m = await ownerAttachments(message, noteId);
       const connection = requested ?? settings.get().agentConnection;
       if (!isAgentConnection(connection) || settings.get().hiddenBackends?.includes(connection)) throw new Error('Choose an enabled canvas backend.');
       const { provider, reason } = await agentStatus(connection);
@@ -1180,6 +1209,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
         running?.started?.({ id, provider, cwd, text: m.text, at });
         return id;
       }, id => control.send(id, m.text, m.images));
+      shareSource(id, noteId);
       requests.add(id, m.text, at);
       win?.webContents.send(CHANNELS.onSnapshot, snapshot());
       return id;

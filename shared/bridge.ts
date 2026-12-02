@@ -76,7 +76,7 @@ export interface CanvasBridge {
   onChat(sessionId: string, cb: (u: ChatUpdate) => void): () => void;
   closeChat(sessionId: string): void;
   loadOlder(sessionId: string): Promise<void>;
-  send(sessionId: string, text: string, images: ImageRef[]): Promise<void>;
+  send(sessionId: string, text: string, images: ImageRef[], noteId?: string): Promise<void>;
   interrupt(sessionId: string): Promise<void>;
   answerApproval(sessionId: string, approvalId: string, answer: ApprovalAnswer): Promise<void>;
   answerQuestion(sessionId: string, questionId: string, answers: Record<string, string>): Promise<void>;
@@ -87,12 +87,12 @@ export interface CanvasBridge {
   setSafety(sessionId: string, level: import('./safety.ts').SafetyLevel): Promise<void>;
   moveHere(sessionId: string): Promise<boolean>;
   projectChat(cwd: string): Promise<string | null>;
-  projectTask(cwd: string, text: string, images: ImageRef[], profile?: string): Promise<string>;
+  projectTask(cwd: string, text: string, images: ImageRef[], profile?: string, noteId?: string): Promise<string>;
   newSession(req: NewSessionRequest, after?: string): Promise<string>; // the new card's id, planned while waiting
   /** Whether the canvas agent can run, and what it is connected to. */
   agentInfo(): Promise<{ connection: AgentConnection; available: boolean; reason: string | null }>;
   /** The first message of a new conversation with the canvas agent: starts its session and returns the card id (later messages use send()). */
-  startAgent(text: string, images: ImageRef[], profile?: string, connection?: AgentConnection): Promise<string>;
+  startAgent(text: string, images: ImageRef[], profile?: string, connection?: AgentConnection, noteId?: string): Promise<string>;
   /** The canvas agent's open_session: open this card as a click on it does, and travel to it. */
   onOpenSession(cb: (sessionId: string) => void): () => void;
   accounts(): Promise<AccountsView>;
