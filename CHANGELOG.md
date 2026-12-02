@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.1.10] - 2026-12-02
+
+### Added
+
+- **Arrange zones**, beside Fit in All Zones, gathers scattered projects, gives priority to pinned chats and chats needing attention, and fits the result. Undo restores their previous positions.
+- Focus the board and session list on one zone. Priority groups open directly to their chats, and completed board plans fold.
+- Approval cards explain the proposed action, affected paths, permission scope and what each choice allows. Expand or copy the full command. Simultaneous requests share one card, advance individually and retain each decision in chat history.
+- Send linked board notes to an orchestrator and see a dispatch receipt. The composer clears after sending and offers editable suggestions for the next message.
+
+### Changed
+
+- With 150 synthetic sessions, eight-chat streaming rose from 396,000 to 1.04 million chunks per second and a warm server poll fell from 14.0 to 6.3 ms. In headless Chromium, median opening time for a 600-message chat fell from 278 to 218 ms, composer key-to-paint from 120 to 96 ms, and a single-session board update from 103 to 82 ms.
+- Idle board renderer CPU fell from 39.4% to 33.5% of one core. Zoom still took about 117 ms at p95. Final renderer memory after ten minutes rose from 895 to 926 MiB while JavaScript heap usage fell from 30.5 to 23.4 MiB.
+- Zone headers and section dividers share the same hatched rule. Side panels, menus and popovers use quieter surfaces, and canvas dropdowns share keyboard navigation.
+
+### Fixed
+
+- The board breadcrumb clears the window controls when Sessions is collapsed. Long focused-zone names truncate before the counts.
+- Session cards and the chat’s closing divider agree on Done and Delegated. The Sessions list and board header also agree on which chats need attention.
+- Worker results return to the originating chat, and routing failures explain what happened.
+
 ## [0.1.9] - 2026-12-02
 
 ### Added
