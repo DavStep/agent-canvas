@@ -8,6 +8,7 @@ import type { ApprovalAnswer, ChatItem, SessionProvider } from '../../../shared/
 import { Creature } from '../creature/Creature.tsx';
 import { creatureOf, type CreatureState } from '../creature/generate.ts';
 import { CardIcon, type CardIconName } from '../components/CardIcon.tsx';
+import { CARD_STATES } from '../cardState.ts';
 import { ApprovalCard, type ApprovalItem } from './ApprovalCard.tsx';
 import { AssistantItem } from './items/AssistantItem.tsx';
 import { NoticeItem } from './items/NoticeItem.tsx';
@@ -251,15 +252,15 @@ export function turnEnding(items: ChatItem[], interruption: SessionInterruption 
   return { kind: 'done', label, tookMs: done.tookMs, ...(handoffs.length > 0 ? { handoffs } : {}) };
 }
 
-/** The closing divider's tone and icon by its word, as the card's (Card.tsx finishedTone and
-    finishedIcon); null is Done's check mark. */
+/** The closing divider's tone and icon by its word, the card's icon for the same state
+    (web/src/cardState.ts); null is Done's check mark. */
 const DIVIDER_LOOK: Record<string, { tone: string; icon: CardIconName }> = {
-  Answered: { tone: ' is-answered', icon: 'message' },
-  'Asks you': { tone: ' is-asks', icon: 'question' },
-  Question: { tone: ' is-asks', icon: 'question' },
-  'Plan ready': { tone: ' is-plan', icon: 'read' },
-  Blocked: { tone: ' is-blocked', icon: 'alert' },
-  Unchecked: { tone: ' is-unchecked', icon: 'alert' },
+  Answered: { tone: ' is-answered', icon: CARD_STATES.answered.icon! },
+  'Asks you': { tone: ' is-asks', icon: CARD_STATES.asks.icon! },
+  Question: { tone: ' is-asks', icon: CARD_STATES.question.icon! },
+  'Plan ready': { tone: ' is-plan', icon: CARD_STATES.plan.icon! },
+  Blocked: { tone: ' is-blocked', icon: CARD_STATES.blocked.icon! },
+  Unchecked: { tone: ' is-unchecked', icon: CARD_STATES.unchecked.icon! },
 };
 export const dividerLook = (label: string): { tone: string; icon: CardIconName | null } => DIVIDER_LOOK[label] ?? { tone: '', icon: null };
 
