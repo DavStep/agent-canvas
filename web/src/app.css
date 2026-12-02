@@ -193,6 +193,8 @@
   --zone-header-end: calc(var(--space-3) + var(--zone-header-height) + 2 * var(--zone-rule-gap) + var(--zone-rule-height));
   padding: var(--zone-header-end) var(--space-4) var(--space-4); border-radius: var(--radius-card); }
 .zone::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: var(--surface); }
+.zone.is-bare { padding: 0; min-width: 232px; min-height: 1px; border-radius: 0; }
+.board .zone.is-bare::before, .board .zone.is-bare::after, .zone.is-bare > .zone-label { opacity: 0; visibility: hidden; pointer-events: none; }
 .zone.is-unplaced { visibility: hidden; }
 .zone-resize { position: absolute; right: 1px; bottom: 1px; width: 22px; height: 22px; display: grid; place-items: center;
   border: 0; border-radius: 6px; color: var(--muted); background: transparent; cursor: nwse-resize; touch-action: none; }

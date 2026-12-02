@@ -625,13 +625,13 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
     --rim-inset: 0px;
     width: calc(var(--zone-w, 100%) - 2 * var(--rim-inset));
     height: calc(var(--zone-h, 100%) - var(--hidden-fold) - 2 * var(--rim-inset));
-    transition: width var(--rim-duration) var(--rim-timing), height var(--rim-height-duration, var(--rim-duration)) var(--rim-height-timing, var(--rim-timing)),
+    transition: opacity var(--t-base) var(--ease-out), visibility var(--t-base), width var(--rim-duration) var(--rim-timing), height var(--rim-height-duration, var(--rim-duration)) var(--rim-height-timing, var(--rim-timing)),
       background-color var(--t-base) var(--ease-out), box-shadow var(--t-base) var(--ease-out);
   }
   .zone::before { --rim-inset: 2px; }
   .zone > .zone-label {
     width: calc(var(--zone-w, 100%) - 32px);
-    transition: width var(--rim-duration) var(--rim-timing);
+    transition: opacity var(--t-base) var(--ease-out), visibility var(--t-base), width var(--rim-duration) var(--rim-timing);
   }
   .board-departure { position: absolute; pointer-events: none; animation: card-out var(--t-exit) var(--ease-in) forwards; }
   .board-departure > :is(.zone, .thread-note) { position: relative; translate: none; scale: none; animation: none; pointer-events: none; }

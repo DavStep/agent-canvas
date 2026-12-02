@@ -16,6 +16,7 @@ import { ScheduleDialog } from '../schedule/ScheduleDialog.tsx';
 import { cardWaits, isPlanned, linesOf, plannedName } from './links.ts';
 
 export interface CanvasLinksProps {
+  outside?: ReadonlyMap<string, string>;
   board: RefObject<HTMLDivElement | null>;
   scale(): number;
   runs: readonly RunView[] | undefined;
@@ -34,7 +35,7 @@ export interface CanvasLinksProps {
 type Menu = { id: string; worker: boolean; x: number; y: number };
 type Dialog = { to: string; from: string[] };
 
-export function CanvasLinks({ board, scale, runs, sessions, onArchive, onNewSession, onGroup, insideBoard, pins, onPin, ref }: CanvasLinksProps) {
+export function CanvasLinks({ outside, board, scale, runs, sessions, onArchive, onNewSession, onGroup, insideBoard, pins, onPin, ref }: CanvasLinksProps) {
   const connectors = useRef<ConnectorsHandle>(null);
   useImperativeHandle(ref, () => ({ kick: (ms?: number) => connectors.current?.kick(ms) }), []);
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -127,6 +128,7 @@ export function CanvasLinks({ board, scale, runs, sessions, onArchive, onNewSess
         board={board}
         scale={scale}
         lines={lines}
+        outside={outside}
         nameOf={nameOf}
         canLink={(id) => !isPlanned(id) && !id.startsWith('@project:')}
         onNewSession={onNewSession}

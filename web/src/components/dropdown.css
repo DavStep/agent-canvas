@@ -13,7 +13,7 @@
   max-height: min(410px, calc(50dvh - 24px)); overflow: auto; overscroll-behavior: contain;
   padding: 5px; border: 1px solid var(--overlay-edge); border-radius: 12px; corner-shape: squircle;
   background: var(--panel); color: var(--foreground); box-shadow: var(--lift-shadow-outer);
-  font: 400 13px/18px var(--font-sans); text-align: left; user-select: none; -webkit-app-region: no-drag;
+  font: 400 13px/18px var(--font-sans); text-align: left; text-transform: none; letter-spacing: normal; white-space: normal; user-select: none; -webkit-app-region: no-drag;
 }
 .dropdown-menu.cs-menu, .dropdown-menu.running-sessions { --menu-width: 288px; }
 .dropdown-menu.run-menu { --menu-width: 328px; }

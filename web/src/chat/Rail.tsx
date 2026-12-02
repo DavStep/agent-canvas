@@ -1,14 +1,13 @@
-import { Dropdown } from '../components/Dropdown.tsx';
 // The chat screen's left rail: every session grouped Needs you, Working, Idle, like the Claude
 // app's sidebar, with a zone filter. Choosing a row opens that chat.
-import { memo, useMemo, useState } from 'react';
+import { memo, useMemo, useContext } from 'react';
 import type { Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import { ago } from '../ago.ts';
 import { isDone, needLabel, needsOwner, plainText, requestDetail, titleOf } from '../briefing.ts';
 import { interruptionLabel, isInterrupted } from '../../../shared/interruption.ts';
 import { cardStateOf } from '../cardState.ts';
-import { zonesWithCards } from '../components/Canvas.tsx';
-import { zoneHue } from '../components/ZoneMark.tsx';
+import { ZoneFocus } from '../canvas/zoneFocus.ts';
+import { ZonePicker } from '../components/ZonePicker.tsx';
 import { Creature } from '../creature/Creature.tsx';
 import { creatureOf } from '../creature/generate.ts';
 import { MatrixGlyph } from '../micro/MatrixGlyph.tsx';
@@ -43,7 +42,6 @@ function rowTone(state: ReturnType<typeof cardStateOf>): string {
   return state.ink === 'working' || state.ink === 'idle' ? '' : ` is-${state.ink}`;
 }
 
-
 export interface RailProps {
   projectIds?: ReadonlySet<string>;
   sessions: SessionView[];
@@ -55,23 +53,19 @@ export interface RailProps {
   onNewSession(zone: ZoneLayout | null): void;
 }
 
-export const Rail = memo(function Rail({ projectIds, sessions, layout, currentId, now, onOpen, onNewSession }: RailProps) {
-  const [zoneId, setZoneId] = useState<string | null>(null);
-  const zones = useMemo(() => zonesWithCards(sessions, layout), [sessions, layout]);
-  const selected = zones.find(({ zone }) => zone.id === zoneId);
+export const Rail = memo(function Rail({ projectIds, sessions, currentId, now, onOpen, onNewSession }: RailProps) {
+  const selected = useContext(ZoneFocus)?.current;
   const zone = selected?.zone ?? null;
-  const visible = selected?.cards ?? sessions;
+  const visible = useMemo(() => {
+    if (!selected) return sessions;
+    const ids = new Set(selected.cards.map(s => s.id));
+    return sessions.filter(s => ids.has(s.id));
+  }, [selected, sessions]);
   const groups = useMemo(() => railGroups(visible), [visible]);
 
   return (
     <nav className="rail" aria-label="Sessions">
-      <Dropdown label="Filter by zone" className="rail-filter" value={zone?.id ?? ''} filter="Filter zones…"
-        onChange={id => setZoneId(id || null)} options={[
-          { id: '', label: 'All zones', detail: sessions.length, icon: <span className="hues" aria-hidden="true">
-            {zones.slice(0, 4).map(({ zone: z }) => <i key={z.id} style={{ background: zoneHue(z) }} />)}</span> },
-          ...zones.map(({ zone: z, cards }) => ({ id: z.id, label: z.name, detail: cards.length,
-            icon: <i className="dropdown-dot" aria-hidden="true" style={{ background: zoneHue(z) }} /> })),
-        ]} />
+      <ZonePicker rail sessions={sessions} />
       <div className="rail-sessions">
         {groups.map((g) => (
           <section key={g.key} className="rail-group" aria-label={g.label}>
