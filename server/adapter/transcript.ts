@@ -51,19 +51,26 @@ const titles = new RecentCache<string, string>(512);
 /** Hits only: a session whose transcript is not written yet is looked up again next time. */
 const found = new RecentCache<string, string>(512);
 
-async function isFile(file: string): Promise<boolean> {
+async function transcriptStat(file: string): Promise<{ file: string; mtimeMs: number } | null> {
   try {
-    return (await fs.stat(file)).isFile();
+    const stat = await fs.stat(file);
+    return stat.isFile() ? { file, mtimeMs: stat.mtimeMs } : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
 export async function findTranscript(projectsDir: string, sessionId: string): Promise<string | null> {
+  return (await findTranscriptStat(projectsDir, sessionId))?.file ?? null;
+}
+
+/** Looking up a path already checks its file metadata. The poller uses that same mtime. */
+export async function findTranscriptStat(projectsDir: string, sessionId: string) {
   const key = `${projectsDir}\0${sessionId}`;
   const cached = found.get(key);
   if (cached) {
-    if (await isFile(cached)) return cached;
+    const hit = await transcriptStat(cached);
+    if (hit) return hit;
     found.delete(key); // moved or removed: look it up again
   }
   let folders: string[];
@@ -74,9 +81,10 @@ export async function findTranscript(projectsDir: string, sessionId: string): Pr
   }
   for (const folder of folders) {
     const candidate = path.join(projectsDir, folder, `${sessionId}.jsonl`);
-    if (await isFile(candidate)) {
+    const hit = await transcriptStat(candidate);
+    if (hit) {
       found.set(key, candidate);
-      return candidate;
+      return hit;
     }
   }
   return null;

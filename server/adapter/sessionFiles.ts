@@ -20,6 +20,9 @@ export interface RawSession {
   procStart: string | null;
 }
 
+/** Owned by one polling Store. Only successfully parsed, still-listed files are reusable. */
+export type SessionFileCache = Map<string, { stamp: string; raw: RawSession }>;
+
 const SESSION_FILE = /^\d+\.json$/;
 
 /** Last sessionId seen in each file, so a torn file can still be named by its session. */
@@ -61,39 +64,51 @@ function toRaw(o: unknown, fileName: string): RawSession | null {
  * session whose old process has not cleaned up); onePerSession chooses between them once
  * liveness is known.
  */
-export async function readSessionFiles(sessionsDir: string): Promise<{ sessions: RawSession[]; torn: string[] }> {
+export async function readSessionFiles(sessionsDir: string, cache?: SessionFileCache): Promise<{ sessions: RawSession[]; torn: string[] }> {
   let names: string[];
   try {
     names = await fs.readdir(sessionsDir);
   } catch {
+    cache?.clear();
     pruneKnownIds(sessionsDir, new Set());
     return { sessions: [], torn: [] };
   }
-  pruneKnownIds(sessionsDir, new Set(names));
+  const listed = new Set(names);
+  pruneKnownIds(sessionsDir, listed);
+  if (cache) for (const name of cache.keys()) if (!listed.has(name)) cache.delete(name);
   const sessions: RawSession[] = [];
   const torn: string[] = [];
   for (const name of names.filter((n) => SESSION_FILE.test(n)).sort()) {
     const file = path.join(sessionsDir, name);
-    let text: string;
+    let raw: RawSession | null = null;
+    let stamp = '';
     try {
-      text = await fs.readFile(file, 'utf8');
+      if (cache) {
+        const stat = await fs.stat(file, { bigint: true });
+        stamp = [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join('/');
+        const last = cache.get(name);
+        if (last?.stamp === stamp) raw = last.raw;
+      }
+      if (!raw) {
+        const text = await fs.readFile(file, 'utf8');
+        try { raw = toRaw(JSON.parse(text), name); }
+        catch { /* A torn write is retried on the next poll. */ }
+      }
     } catch {
+      cache?.delete(name);
       continue; // removed between readdir and read: the process exited
     }
-    let raw: RawSession | null = null;
-    try {
-      raw = toRaw(JSON.parse(text), name);
-    } catch {
-      raw = null;
-    }
     if (!raw) {
+      cache?.delete(name);
       torn.push(knownIds.get(file) ?? name);
       continue;
     }
     if (isInternalClaudeSession(raw.sessionId)) {
+      cache?.delete(name);
       knownIds.delete(file);
       continue;
     }
+    cache?.set(name, { stamp, raw });
     knownIds.set(file, raw.sessionId);
     sessions.push(raw);
   }

@@ -182,6 +182,8 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .cr[data-provider="codex"][data-state="working"] { --portrait-loop: url('./creature/codex-working.webp'); --portrait-gaze: url('./creature/codex-working-gaze.webp'); }
   .cr[data-provider="claude"][data-state="working"] { --portrait-loop: url('./creature/claude-working.webp'); --portrait-gaze: url('./creature/claude-working-gaze.webp'); }
   /* Resting portraits use their still image. A working session types while it can be seen. */
+  /* A playing WebP repaints its own small layer inside the glass zone. */
+  .cr[data-state="working"] .cr-still { will-change: transform; }
   .cr .cr-still { content: var(--portrait-loop, normal); transition: visibility 0s var(--t-base); }
   .cr .cr-gaze { display: block; z-index: 1; overflow: hidden; visibility: hidden;
     transition: visibility 0s var(--t-base); }
@@ -238,10 +240,11 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   /* A plate's lit dots switch on in drawing order when its state appears (a new group in the
      Sessions list), one every --t-dot, then hold. */
   .mx:not(.is-working) .on { animation: mx-on 1ms steps(1, end) backwards; animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)); }
-  /* Working: one bright dot circles the plate's ring with a two-dot trail over a dim ring, a step
-     every --t-step. Stepped, so the page is touched only at each step (8 a second, on one 15 px
-     plate), and only while something works; a closed Sessions drawer holds it (Quiet). */
-  .mx.is-working .on { opacity: .18; animation: mx-walk calc(var(--t-step) * 8) steps(1, end) infinite; animation-delay: calc((var(--k, 0) - 8) * var(--t-step)); }
+  /* Eight discrete frames on one mask keep the same clockwise ring and two-dot trail. */
+  .mx.is-working .on { display: none; }
+  .mx-ring { display: block; }
+  .mx-ring rect { fill: currentColor; mask: url('./micro/working-ring.svg') left top / 120px 15px no-repeat;
+    animation: mx-walk calc(var(--t-step) * 8) steps(8, end) infinite; }
   /* Each other state then says itself once more, in its own way, and holds a still frame, except
      needs you, which keeps a slow stepped pulse (one dim step every --t-call; the page is touched
      twice a pulse, only for the few plates shown).
@@ -513,7 +516,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 /* Micrographics: a dot switching on; a lit dot circling a ring with a two-dot trail (steps, never a
    fade); a figure rolling in; a clock winding back. */
 @keyframes mx-on { from { opacity: .12; } }
-@keyframes mx-walk { 0% { opacity: 1; } 12.5% { opacity: .65; } 25% { opacity: .38; } 37.5%, 100% { opacity: .18; } }
+@keyframes mx-walk { to { transform: translateX(-120px); } }
 /* Waiting on the owner: lit most of the time, one dim step near the end of each --t-call. */
 @keyframes mx-call { 0%, 89% { opacity: 1; } 90%, 100% { opacity: .3; } }
 /* Off for a step, then back on: a blink. */
@@ -578,7 +581,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 .app.is-stale .up-hold-title i { animation: none; }
 /* The idle globe's canvas stops turning by itself while .app is .is-stale (idleGlobe.ts watches it),
    and so do the board's globes (boardGlobes.ts). */
-.zone[data-offscreen] .cr .cr-still, .app.is-stale .cr .cr-still { content: normal; visibility: visible; }
+[data-offscreen] .cr .cr-still, .app.is-stale .cr .cr-still { content: normal; visibility: visible; will-change: auto; }
 .app.is-stale .cr :is(.cr-gaze, .cr-question) { display: none; }
 .app.is-stale .card.is-needs::before { opacity: 0.4; }
 .app.is-stale :is(.mx.is-working .on, .mx.is-needs .on, .mx .core), .board-sessions[inert] :is(.mx.is-working .on, .mx.is-needs .on, .mx .core),
@@ -586,6 +589,11 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 .app.is-stale .git-ghosts > *, .app.is-stale .git-action.is-working { animation: none; }
 .app.is-stale .wk-dot.is-busy, .app.is-stale .wk-empty.is-loading .wk-ghost > span { animation: none; }
 .app.is-stale .plan-glyph .core, .zone[data-offscreen] .plan-glyph .core { animation: none; }
+.app.is-stale .mx-ring, .board-sessions[inert] .mx-ring, [data-offscreen] .mx-ring { display: none; animation: none; }
+@media (prefers-reduced-motion: no-preference) {
+  :is(.app.is-stale, .board-sessions[inert], [data-offscreen]) .mx.is-working .on { display: inline; opacity: .18; }
+  :is(.app.is-stale, .board-sessions[inert], [data-offscreen]) .mx-ring rect { animation: none; }
+}
 /* The micrographics primitives (micro/: heatmap, barcode, orbit, halftone, hatch, glyphs) only
    play a one-shot arrival and never look live: nothing of theirs to hold here. */
 
@@ -900,7 +908,8 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 }
 
 /* The board can retain hundreds of offscreen sessions. Stop their matrix and footer animations. */
-.zone[data-offscreen] .card-summary .mx circle, .zone[data-offscreen] .board-card-footer rect { animation: none; }
+[data-offscreen] .card-summary .mx circle, [data-offscreen] .infra-state .mx circle,
+[data-offscreen] .board-card-footer rect { animation: none; }
 
 @media (prefers-reduced-motion: no-preference) {
   .dropdown-menu[popover] { opacity: 0; transition: opacity var(--t-exit) var(--ease-in), display var(--t-exit) allow-discrete, overlay var(--t-exit) allow-discrete; }

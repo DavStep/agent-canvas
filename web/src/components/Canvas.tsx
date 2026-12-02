@@ -9,7 +9,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import type { Layout, LayoutOp, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import type { SearchHits } from './JumpBox.tsx';
 import { zoneIdFor } from '../../../server/layoutOps.ts';
-import { createCardGlide } from '../canvas/cardGlide.ts';
+import { createCardGlide, refreshQuiet } from '../canvas/cardGlide.ts';
 import { trackDrag, type ZoneRect } from '../canvas/drag.ts';
 import { placeZones, rowWidthFor } from '../canvas/placeZones.ts';
 import { resolveOverlaps, type ZoneBox } from '../canvas/resolveOverlaps.ts';
@@ -253,7 +253,8 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
   // Zones without a saved position are placed in memory below the zones as drawn, then saved (below).
   // Packed to the canvas's shape, read from the DOM of the last render (no zone is measured before one).
   const workspace = board.current?.parentElement;
-  const aspect = workspace && workspace.clientHeight > 0 ? workspace.clientWidth / workspace.clientHeight : 16 / 9;
+  const needsPlacement = zones.some(z => z.x === null || z.y === null);
+  const aspect = needsPlacement && workspace && workspace.clientHeight > 0 ? workspace.clientWidth / workspace.clientHeight : 16 / 9;
   const placed = placeZones(
     zones.map((z) => ({ ...z, ...shown.get(z.id) })), sizes, rowWidthFor(zones, sizes, aspect),
   );
@@ -324,7 +325,14 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
       links.current?.kick();
     });
   }, []);
-  useLayoutEffect(glideCards);
+  // A snapshot can replace every object without moving any zone. Children report
+  // card layout changes separately, including changes from their ResizeObservers.
+  useLayoutEffect(() => {
+    // A moved card can leave its quieted state without moving a second time.
+    for (const el of board.current?.querySelectorAll<HTMLElement>('[data-quiet]') ?? []) refreshQuiet(el);
+  });
+  const zonePositions = JSON.stringify([...at]);
+  useLayoutEffect(glideCards, [zonePositions, drag, scopeId, glideCards]);
 
   // First placement: once sizes have settled, save each placed zone with one moveZone op.
   // Zones the reader has not created yet are left in memory until it does.

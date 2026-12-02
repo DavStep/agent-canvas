@@ -75,6 +75,11 @@ function resolveQuestionReplies(items: ChatItem[]): ChatItem[] {
   });
 }
 
+// Consecutive chunks usually target the same item. Only the next immutable array
+// knows its cursor. A prepend, reset or upsert gets a fresh lookup, and the map
+// does not retain closed chats. The first matching ID still wins on overlapping pages.
+const appendCursor = new WeakMap<ChatItem[], number>();
+
 export function applyUpdate(state: ChatState, u: ChatUpdate): ChatState {
   switch (u.op) {
     case 'reset': {
@@ -90,10 +95,14 @@ export function applyUpdate(state: ChatState, u: ChatUpdate): ChatState {
     }
     case 'append': {
       // A chunk for an item this side never saw (dropped, or before a reset) is ignored.
-      const at = state.items.findIndex((i) => i.id === u.id);
+      const last = appendCursor.get(state.items);
+      const at = last !== undefined && state.items[last]?.id === u.id ? last : state.items.findIndex(i => i.id === u.id);
       const current = state.items[at];
       const next = current ? appended(current, u.field, u.chunk) : null;
-      return next ? { ...state, items: state.items.with(at, next) } : state;
+      if (!next) return state;
+      const items = state.items.with(at, next);
+      appendCursor.set(items, at);
+      return { ...state, items };
     }
     case 'older':
       return { ...state, items: resolveQuestionReplies([...u.items.map(capChatItem), ...state.items]), hasOlder: u.hasOlder };

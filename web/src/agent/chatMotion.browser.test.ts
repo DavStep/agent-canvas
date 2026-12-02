@@ -357,3 +357,21 @@ it.skipIf(!testBrowserReady())('keeps the globe neutral except for up to three i
       await page.emulateMedia({ reducedMotion: 'no-preference' });
     }
   }, true), 30_000);
+
+it.skipIf(!testBrowserReady())('sizes the composer from its text, caps long drafts and shrinks after clearing', () =>
+  withDock(async page => {
+    await page.getByTestId('agent-orb').click();
+    const field = page.locator('.cp-field');
+    const height = () => field.evaluate(el => el.clientHeight);
+    const short = await height();
+    await field.fill('One line');
+    expect(await height()).toBe(short);
+    await field.fill('A wrapped line\n'.repeat(80));
+    const tall = await height();
+    expect(tall).toBeGreaterThan(short);
+    expect(tall).toBeLessThanOrEqual(await page.evaluate(() => Math.ceil(innerHeight / 3)));
+    expect(await field.evaluate(el => el.scrollHeight)).toBeGreaterThan(tall);
+    expect(await field.evaluate(el => el.style.height)).toBe('');
+    await field.fill('');
+    expect(await height()).toBe(short);
+  }), 20_000);

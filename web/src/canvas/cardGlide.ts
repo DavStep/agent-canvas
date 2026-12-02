@@ -68,7 +68,7 @@ function markMoved(el: HTMLElement): void {
 }
 
 /** Once a card leaves a state, that state's cue may play the next time it is entered. */
-function refreshQuiet(el: HTMLElement): void {
+export function refreshQuiet(el: HTMLElement): void {
   const quiet = el.dataset.quiet;
   if (quiet === undefined) return;
   const now = new Set(cuesOf(el));

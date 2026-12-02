@@ -4,6 +4,7 @@
 /* A dot-matrix plate (MatrixGlyph.tsx): the whole grid is drawn (3 × 3 for a state, 5 × 5 for a
    provider), unlit dots in a faint neutral, lit dots in the variant's colour at full strength. */
 .mx { flex: none; display: block; overflow: visible; }
+.mx-ring { display: none; }
 .mx circle { fill: var(--muted); opacity: .12; }
 .mx .on { fill: currentColor; opacity: 1; }
 .mx.is-working { color: var(--live); }

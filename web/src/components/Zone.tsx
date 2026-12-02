@@ -240,7 +240,7 @@ export function Zone({
     setCardH((prev) => (sameHeights(prev, cards) ? prev : cards));
   };
   // Fonts arriving or text changing reflows cards without a React render: the observer sees it.
-  const cardEls = useElementMap(measure);
+  const cardEls = useElementMap(measure, true);
   // Cards coming and going: measure before the browser paints the estimates.
   const shown = sessions.map((s) => s.id).join(' ');
   useLayoutEffect(measure, [shown]);
@@ -370,7 +370,10 @@ export function Zone({
   const restingPreview = useRef(flow.boxes.get(PREVIEW_ID));
   if (!held) restingPreview.current = flow.boxes.get(PREVIEW_ID);
   const rest = held ? restingPreview.current : flow.boxes.get(PREVIEW_ID);
-  useLayoutEffect(() => { onRendered?.(); }, [flow, foldShown, onRendered]);
+  // IPC snapshots replace even unchanged session objects. Only new slots, a
+  // remounted card, or a change to the fold can change the glide coordinates.
+  const cardLayout = JSON.stringify([flow.columns, [...flow.boxes], [...chips], pinSlot, pinnedId, folded, bare]);
+  useLayoutEffect(() => { onRendered?.(); }, [cardLayout, drawFold, foldShown, onRendered]);
 
   // A zone placed after it first rendered keeps `is-placing` (no transition) until two frames
   // later, so the browser has drawn its first position before the glide is switched on.
