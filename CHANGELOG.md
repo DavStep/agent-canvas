@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.1.11] - 2026-12-02
+
+### Added
+
+- Choose **Continue with Codex** when a Claude worker hits a usage limit. Review the exact message, checkout, permissions, and waiting work before confirming. Waiting tasks follow the replacement once Codex accepts the handoff, and both chats link to each other.
+- Run previews add device viewports, resize handles, and draggable board placement.
+
+### Changed
+
+- Session indicators animate when their state changes. The Dock shows active work ahead of unread completions, and the focused board and Sessions list use the same zone counts.
+- Pin chats from their context menus. Pinned chats get an index tab while their status indicators stay in place. Finished infrastructure tasks fold after review, and **Arrange zones** leaves more room between zones.
+- Dense answer tables can be browsed as swipeable rows in narrow chats.
+
+### Fixed
+
+- Long plan step labels stay inside the orchestrator card. Queued steps follow the chat they start, and install steps stay pending until the released version is running.
+- Run can reuse an existing project listener or choose a free port. Attached previews stay visible when the target changes ports.
+
 ## [0.1.10] - 2026-12-02
 
 ### Added
