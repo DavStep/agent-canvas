@@ -16,6 +16,9 @@ import { useConversations } from '../canvas/conversations.ts';
 import { INFRA_WIDTH } from '../board/zoneGeometry.ts';
 import { useWorkflowStep } from '../workflows/store.ts';
 import { InfraChip, showsInfraChip } from './InfraChip.tsx';
+import { MatrixGlyph } from '../micro/MatrixGlyph.tsx';
+import { matrixStateOf } from '../micro/status.ts';
+import { DotBarcode } from '../micro/DotBarcode.tsx';
 import { OutcomeChip } from '../outcome/OutcomeBadge.tsx';
 
 const MAX_SUBS = 4;
@@ -209,21 +212,15 @@ export function Card({
   const kind = boardChatKind(s, useConversations().kinds?.[s.id], wait?.chatKind);
   const workflow = useWorkflowStep(s.id);
   const infra = showsInfraChip(s, kind, wait, workflow?.step);
-  const since = ago(s.stateSince, now);
+  const lastMessage = conversation?.message ?? (conversation ? s.lastPromptAt : null);
+  const since = ago(lastMessage ?? s.stateSince, now);
   const openChat = (trigger: HTMLElement, keyboard: boolean) => onSelect(s.id, trigger, keyboard);
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openChat(e.currentTarget, true); }
   };
   const compact = s.state === 'idle' || s.state === 'unknown';
 
-  const ageText = since === 'yesterday' ? since : compact ? `${since} ago` : since;
-  const age = <span className="card-age" title={`${compact ? 'Last active' : s.state === 'working' ? 'Working' : isAnswered(s) ? 'Answered' : isDone(s) ? 'Finished' : isInterrupted(s) ? 'Interrupted' : 'Waiting'} · ${ageText}`}>
-    <CardIcon name="clock" />{ageText}
-  </span>;
-  const branch = s.branch && <span className="card-fact" title={`Branch · ${s.branch}`}>
-    <CardIcon name="branch" /><span>{s.branch}</span>
-  </span>;
-  const extras = <CardExtras session={s} now={now} />;
+  const ageLabel = lastMessage ? (conversation?.message ? 'You' : 'Last prompt') : 'Last active';
   return (
     <article
       ref={ref}
@@ -241,40 +238,28 @@ export function Card({
       onPointerDown={onPointerDown}
     >
       {infra ? <InfraChip session={s} step={workflow?.step} wait={wait} pinned={conversation?.pinned} /> : <>
-      <div className="card-head">
-        <h3 className="title" title={title}>{title}</h3>
-        <Creature {...creatureOf(s)} label={s.acp?.name} state={isDone(s) ? 'done' : s.state} size={conversation ? 24 : 40} />
+      <div className="card-summary">
+        <MatrixGlyph state={matrixStateOf(s)} />
+        <StateLine session={s} now={now} conversation={!!conversation} />
+        <span className="card-age" title={`${ageLabel} · ${since}`}>{since}</span>
+        <Creature {...creatureOf(s)} label={s.acp?.name} state={isDone(s) ? 'done' : s.state} size={20} />
       </div>
-      {conversation ? <>
-        <div className="conversation-status">{wait && !attentionOf(s) ? <WaitChip wait={wait} /> : <StateLine session={s} now={now} conversation />}
-          {wait && attentionOf(s) && <WaitChip wait={wait} />}
-          {conversation.pinned && <span className="conversation-pin" title="Pinned by you" aria-label="Pinned by you">★ Pinned</span>}{extras}
-        </div>
-        <div className="conversation-age">{conversation.message ? 'You' : s.lastPromptAt ? 'Last prompt' : 'Last active'} · {ago(conversation.message ?? s.lastPromptAt ?? s.stateSince, now)}</div>
-      </> : <>
-      {compact ? (
-        <div className="meta">
-          {wait ? <WaitChip wait={wait} /> : dependencyReady ? <span className="chip linked-ready"><CardIcon name="done"/>Ready</span> : <QuietChips session={s} />}
-          {s.acp && <span className="chip card-agent" title={`ACP agent · ${s.acp.name}`}>{s.acp.name}</span>}
-          {branch}{extras}{age}
-        </div>
-      ) : (
-        <>
-          <div className="run-status"><StateLine session={s} now={now} />{extras}{age}</div>
-          <RunActivity session={s} />
-          {wait && <div className="link-wait-row"><WaitChip wait={wait} /></div>}
-          {(s.acp || s.model || branch) && <div className="card-facts">
-            {s.acp && <span className="card-fact card-agent" title={`ACP agent · ${s.acp.name}`}><span>{s.acp.name}</span></span>}
-            {s.model && <span className="card-fact" title={`Model · ${modelLabel(s.provider, s.model, s.effort)}`}>
-              <CardIcon name="model" /><span>{modelLabel(s.provider, s.model, s.effort)}</span>
-            </span>}
-            {branch}
-          </div>}
-          {s.subagents.length > 0 && <Subagents subs={s.subagents} provider={s.provider} />}
-        </>
-      )}
-      </>}
+      <div className="card-head"><h3 className="title" title={title}>{title}</h3></div>
+      {!compact && <RunActivity session={s} />}
+      {wait && <div className="link-wait-row"><WaitChip wait={wait} /></div>}
+      {!wait && dependencyReady && <span className="chip linked-ready"><CardIcon name="done"/>Ready</span>}
+      {conversation?.pinned && <span className="conversation-pin" title="Pinned by you" aria-label="Pinned by you">★ Pinned</span>}
+      <CardExtras session={s} now={now} />
+      {s.subagents.length > 0 && <Subagents subs={s.subagents} provider={s.provider} />}
+      {(s.acp || s.model || s.branch) && <dl className="board-card-facts">
+        {s.acp && <><dt>Agent</dt><dd title={s.acp.name}>{s.acp.name}</dd></>}
+        {s.model && <><dt>Model</dt><dd title={modelLabel(s.provider, s.model, s.effort)}>{modelLabel(s.provider, s.model, s.effort)}</dd></>}
+        {s.branch && <><dt>Branch</dt><dd title={s.branch}>{s.branch}</dd></>}
+      </dl>}
       <CardExtraRows session={s} now={now} />
+      <div className="board-card-footer" aria-hidden="true"><DotBarcode id={s.id} unit={3} length={30} />
+        <span>C / {String(index + 1).padStart(2, '0')}</span>
+      </div>
       </>}
     </article>
   );

@@ -109,12 +109,14 @@
   display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: var(--nav-top) 0 4px;
   pointer-events: auto; }
 .sessions-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 6px; margin: 4px 12px 12px; }
-.sessions-summary > h2 { flex-basis: 100%; margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.025em; }
+.sessions-summary > h2 { flex-basis: 100%; margin: 0; font-size: 23px; font-weight: 600; letter-spacing: -.025em; }
 .sessions-summary .counts { flex-basis: 100%; }
 .board-sessions > .update-app { anchor-name: --update-app; align-self: flex-start; margin: 0 12px 8px; }
 .board-sessions .rail { flex: 1; padding-inline-end: 12px; }
 .board-sessions .rail-row { grid-template-columns: 23px minmax(0,1fr); gap: 8px; content-visibility: auto; contain-intrinsic-block-size: auto 38px; }
 .board-sessions .rail-row.is-selected, .navrail > .board-home { background: rgb(124 124 124 / 20%); }
+.board-sessions .rail-filter { background: var(--sel-fill); font-size: 14px; }
+.board-sessions .rail-group h2 { font: 500 10.5px/17px var(--font-mono); text-transform: uppercase; letter-spacing: .055em; }
 .board-sessions .rail-new { background: #232323; border-color: transparent; }
 @container board-shell (max-width: 630px) {
   .board-shell:not([data-sidebar="open"]) .board-navigation { --sessions-open: 0; }
@@ -159,3 +161,17 @@
 .app > .is-panel .t-you { border-radius: 13px; }
 .app > .is-panel .thread { padding: 10px 21px 14px; }
 .app > .is-panel .composer-wrap { padding: 0 14px 14px; }
+
+.board-overview { position: absolute; z-index: 1; top: 16px; right: 16px;
+  left: calc(anchor(--board-navigation right, var(--nav-width)) + 18px);
+  display: flex; align-items: center; gap: 8px; pointer-events: none; white-space: nowrap;
+  color: var(--muted); font: 500 11px/16px var(--font-mono); letter-spacing: .04em; text-transform: uppercase; }
+.board-breadcrumb { margin-right: 6px; }
+.board-breadcrumb strong { color: var(--foreground); }
+.board-total, .board-search { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px;
+  border: 1px solid var(--shell-edge); border-radius: 99px; background: var(--shell-surface); }
+.board-search { pointer-events: auto; margin-left: auto; font: inherit; color: inherit; text-transform: uppercase; }
+.board-search:hover { background: var(--row-hover); }
+.board-shell:has(.explorer, .ex-viewer, .pv-left) .board-overview { display: none; }
+@container board-shell (max-width: 780px) { .board-overview .board-total { display: none; } }
+@container board-shell (max-width: 470px) { .board-overview { display: none; } }

@@ -22,10 +22,10 @@ const sessions = [
 ];
 
 describe('railGroups', () => {
-  it('groups sessions Needs you, Done, Working, Idle (a finished reply is Done; unknown counts as idle)', () => {
+  it('groups sessions Needs you, Working, Done, Idle (a finished reply is Done; unknown counts as idle)', () => {
     const groups = railGroups(sessions);
     expect(groups.map((g) => [g.label, g.sessions.map((s) => s.id)])).toEqual([
-      ['Needs you', ['n']], ['Done', ['d']], ['Working', ['w']], ['Idle', ['i', 'u']],
+      ['Needs you', ['n']], ['Working', ['w']], ['Done', ['d']], ['Idle', ['i', 'u']],
     ]);
   });
 

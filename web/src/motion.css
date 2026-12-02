@@ -908,3 +908,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   }
   @keyframes af-viewer-out { to { opacity: 0; transform: scale(.98); } }
 }
+
+/* The board can retain hundreds of offscreen sessions. Stop their matrix and footer animations. */
+.zone[data-offscreen] .card-summary .mx circle, .zone[data-offscreen] .board-card-footer rect { animation: none; }

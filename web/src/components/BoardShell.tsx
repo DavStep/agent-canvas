@@ -10,7 +10,7 @@ import type { SessionView } from '../../../shared/types.ts';
 import { JumpBox, type SearchHits, type ZoneGroup } from './JumpBox.tsx';
 import type { BoardItem } from '../../../shared/boardItems.ts';
 import type { NoteItem } from '../../../shared/boardNotes.ts';
-import { titleOf } from '../briefing.ts';
+import { needsCount, titleOf } from '../briefing.ts';
 import { zoneHue, ZoneMark } from './ZoneMark.tsx';
 import { removeNote } from './Zone.tsx';
 import { activeLimitLabel, type ActiveLimit } from '../../../shared/interruption.ts';
@@ -265,6 +265,7 @@ export function BoardShell(props: BoardShellProps) {
   const archived = useMemo(() => Object.entries(props.archivedChats ?? {}), [props.archivedChats]);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const total = sessions?.length ?? null;
+  const needs = sessions ? needsCount(sessions) : 0;
   const working = sessions?.filter((s) => s.state === 'working').length ?? 0;
   // Auto follows the responsive navigation width. Explicit toggles take effect immediately.
   const [sidebar, setSidebar] = useState<'auto' | 'open' | 'closed'>('auto');
@@ -363,6 +364,16 @@ export function BoardShell(props: BoardShellProps) {
         </div>
       </div>
       {props.children}
+      <div className="board-overview" aria-label="Board overview">
+        <span className="board-breadcrumb">Board / <strong>All zones</strong></span>
+        {sessions && <>
+          <span className="board-total"><MatrixGlyph state="needs" />{needs} needs you</span>
+          <span className="board-total"><MatrixGlyph state="working" />{working} working</span>
+        </>}
+        <button type="button" className="board-search" onClick={() => navigation.current?.querySelector<HTMLButtonElement>('button.jump')?.click()}>
+          <CardIcon name="search" /> Search <kbd>⌘K</kbd>
+        </button>
+      </div>
       <div className="board-view-tools" aria-label="Canvas view">
         <button className="tool" type="button" onClick={props.onFit} aria-keyshortcuts="F" title="Fit all zones (F)">Fit</button>
         <ZoomButton view={props.view} onReset={props.onResetZoom} />

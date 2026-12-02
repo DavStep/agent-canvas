@@ -226,7 +226,7 @@
 .zone-mark { display: block; flex: none; width: 16px; height: 16px; color: var(--zone-hue); }
 .zone-edit { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin: -4px; border: 0; border-radius: 5px; background: transparent; cursor: pointer; }
 .zone-edit:hover { background: var(--accent); }
-.zone-label .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zone-label .name { font-size: 15px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .zone-label .n { flex: none; margin-left: auto; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 /* The count, folder and "+" are one quiet group: always shown in muted ink, full ink while the zone is hovered or focused. */
 :is(.zone:hover, .zone-label:focus-within) > .zone-label :is(.n, .zone-files:not([aria-pressed="true"]), .zone-new),
@@ -518,4 +518,25 @@
 .conversation-pin { margin-left: auto; color: var(--muted); font-size: 12px; }
 .conversation-age { font: 11px/16px var(--font-mono); color: var(--muted); }
 
-.zone:has(.zone-sections) > .zone-label .name { font-weight: 600; font-size: 13px; }
+
+
+/* Session cards share one reading order at every density. Compact operation chips use their own layout. */
+.card-summary { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.card-summary > .state { min-width: 0; flex: 1; flex-wrap: wrap; gap: 3px; height: auto; margin: 0;
+  font: 500 10.5px/15px var(--font-mono); text-transform: uppercase; letter-spacing: .035em; }
+.card-summary .chip { height: auto; padding: 0; box-shadow: none; background: transparent; font: inherit; }
+.card-summary .chip.raw { margin-left: 4px; text-transform: none; }
+.card-summary .state .card-icon, .card-summary .state :is(.live, .alert-dot, .ready-dot) { display: none; }
+.card-summary .card-age { font: 400 10px/15px var(--font-mono); text-transform: uppercase; }
+.card.is-working .card-summary > .state { color: var(--live); }
+.card:not(.infra-chip):has(> .card-summary) > .card-head { min-height: 0; margin: 8px 0; }
+.card-summary + .card-head .title { font: 550 16px/20px var(--font-sans); letter-spacing: -.025em; padding: 0; }
+.card-summary ~ .run-steps .run-step { font-family: var(--font-mono); font-size: 11px; }
+.board-card-facts { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 2px 6px; margin: 9px 0 0;
+  font: 400 11px/15px var(--font-mono); }
+.board-card-facts dt { color: var(--muted); text-transform: uppercase; }
+.board-card-facts dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nav-ink); }
+.board-card-footer { display: flex; align-items: center; justify-content: space-between; margin-top: 12px;
+  color: var(--muted); font: 400 10px/14px var(--font-mono); }
+.zone-label .zone-rule { position: absolute; top: calc(100% + 4px); inset-inline: 0; height: 4px; pointer-events: none; }
+.zone-label .n { font: 400 10px/16px var(--font-mono); text-transform: uppercase; }
