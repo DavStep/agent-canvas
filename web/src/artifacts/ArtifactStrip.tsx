@@ -1,3 +1,4 @@
+import { HatchRule } from '../micro/HatchRule.tsx';
 // The Artifacts strip: on a session's card, small icons with counts; at the top of its chat, the
 // same as named chips that open the viewer over the conversation. Both read only the counts main
 // pushes (store.ts): no timer, no per-frame work, no image; a card with nothing kept draws nothing.
@@ -37,17 +38,20 @@ export function CardArtifacts({ sessionId }: { sessionId: string }) {
   const c = useArtifactCounts(sessionId);
   if (!c || !hasArtifacts(c)) return null;
   return (
-    <div className="card-artifacts" data-testid="card-artifacts" aria-label="Artifacts">
-      {tabsOf(c).map((tab) => (
-        <button key={tab} type="button" tabIndex={-1} className="card-artifact" title={tabTitle(tab, c)} aria-label={tabTitle(tab, c)} data-tab={tab}
-          onPointerDown={(e) => e.stopPropagation()} onClick={() => openArtifacts(sessionId, tab)}>
-          <ArtifactIcon name={tab} size={12} />{tabCount(tab, c)}
-        </button>
-      ))}
-      {c.open > 0 && <span className="card-artifact is-open" title={`${c.open} open ${c.open === 1 ? 'comment' : 'comments'}`} aria-label={`${c.open} open ${c.open === 1 ? 'comment' : 'comments'}`}>
-        <ArtifactIcon name="comment" size={12} />{c.open}
-      </span>}
-    </div>
+    <>
+      <HatchRule className="section-rule" />
+      <div className="card-artifacts" data-testid="card-artifacts" aria-label="Artifacts">
+        {tabsOf(c).map((tab) => (
+          <button key={tab} type="button" tabIndex={-1} className="card-artifact" title={tabTitle(tab, c)} aria-label={tabTitle(tab, c)} data-tab={tab}
+            onPointerDown={(e) => e.stopPropagation()} onClick={() => openArtifacts(sessionId, tab)}>
+            <ArtifactIcon name={tab} size={12} />{tabCount(tab, c)}
+          </button>
+        ))}
+        {c.open > 0 && <span className="card-artifact is-open" title={`${c.open} open ${c.open === 1 ? 'comment' : 'comments'}`} aria-label={`${c.open} open ${c.open === 1 ? 'comment' : 'comments'}`}>
+          <ArtifactIcon name="comment" size={12} />{c.open}
+        </span>}
+      </div>
+    </>
   );
 }
 

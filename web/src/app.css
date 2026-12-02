@@ -188,7 +188,9 @@
 .canvas-hint { position: absolute; inset: 0; display: grid; place-items: center; font: 400 12px/16px var(--font-mono); color: var(--muted); }
 
 /* The zone label carries the project color over a neutral surface. */
-.zone { position: absolute; min-width: 264px; min-height: 96px; padding: 40px 16px 16px; border-radius: var(--radius-card); }
+.zone { position: absolute; min-width: 264px; min-height: 96px; --zone-header-height: calc(2 * var(--space-4));
+  --zone-header-end: calc(var(--space-3) + var(--zone-header-height) + var(--space-2) + var(--space-1) + var(--space-3));
+  padding: var(--zone-header-end) var(--space-4) var(--space-4); border-radius: var(--radius-card); }
 .zone::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: var(--surface); }
 .zone.is-unplaced { visibility: hidden; }
 .zone-resize { position: absolute; right: 1px; bottom: 1px; width: 22px; height: 22px; display: grid; place-items: center;
@@ -221,7 +223,8 @@
     background-clip: border-area, padding-box;
   }
 }
-.zone-label { position: absolute; top: 12px; left: 16px; right: 16px; display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--nav-ink);
+.zone-label { position: absolute; top: var(--space-3); inset-inline: var(--space-4); height: var(--zone-header-height);
+  display: flex; align-items: center; gap: var(--space-2); container-type: inline-size; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--nav-ink);
   cursor: grab; border-radius: 4px; }
 .zone-mark { display: block; flex: none; width: 16px; height: 16px; color: var(--zone-hue); }
 .zone-edit { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin: -4px; border: 0; border-radius: 5px; background: transparent; cursor: pointer; }
@@ -294,7 +297,7 @@
 /* An ACP session's agent, named on its card: a quiet pill, as the other facts. */
 .card-agent { padding: 0 6px; border-radius: 999px; background: var(--row-hover); color: var(--muted); font-size: 11px; line-height: 18px; max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-facts { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 8px;
-  border-top: 1px solid var(--border); font: 400 11px/16px var(--font-mono); color: var(--muted); }
+  font: 400 11px/16px var(--font-mono); color: var(--muted); }
 .run-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-top: 8px; list-style: none; }
 .run-step { display: flex; align-items: baseline; gap: 6px; color: var(--muted); font: 400 12px/16px var(--font-sans); }
 .run-step .card-icon { align-self: flex-start; margin-top: 1px; }
@@ -354,7 +357,7 @@
 .card.is-dragging { z-index: 10; transition: none; box-shadow: var(--lift-shadow); border-color: var(--control-border); }
 
 /* Subagents */
-.subs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin: 12px -12px 0; padding: 12px 12px 0; border-top: 1px solid var(--border); }
+.subs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
 .sub-progress { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; gap: 5px; color: var(--muted); font: 500 11px/14px var(--font-sans); }
 .sub-progress span + span { font-family: var(--font-mono); font-weight: 400; }
 .sub-progress progress { appearance: none; grid-column: 1 / -1; width: 100%; height: 3px; border: 0; }
@@ -430,7 +433,6 @@
 .project-chat-card .card-head .title { padding: 0; color: var(--foreground); font-weight: 600; }
 .project-chat-excerpt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   margin-top: 4px; overflow-wrap: anywhere; color: var(--muted); font: 400 12px/17px var(--font-sans); }
-.project-chat-card .meta { margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--border); }
 
 /* ---------- card slots (web/src/canvas/cardSlots.ts): Tidy in the zone label, the "Earlier" fold ---------- */
 /* Tidy joins the label's quiet group: muted like Files and "+", full ink while the zone is hovered or focused. */
@@ -502,7 +504,8 @@
 .zone .zone-sections { display: block; }
 .zone-band-title { display: flex; align-items: center; margin: 0;
   font: 600 12px/16px var(--font-sans); color: var(--nav-ink); }
-.zone-band-title::after { content: ""; flex: 1; height: 1px; margin-left: 10px; background: var(--border); }
+.zone-band-title h3 { font: inherit; }
+.zone-band-title .hatch { flex: 1; margin-inline-start: var(--space-2); }
 .card[data-conversation] .card-head { min-height: 32px; }
 .conversation-status { display: flex; align-items: center; gap: 6px; min-height: 20px; margin-top: 4px; }
 .conversation-status .state { min-width: 0; margin: 0; }
@@ -527,7 +530,15 @@
   font: 400 11px/15px var(--font-mono); }
 .board-card-facts dt { color: var(--muted); text-transform: uppercase; }
 .board-card-facts dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nav-ink); }
-.board-card-footer { display: flex; align-items: center; justify-content: space-between; margin-top: 12px;
+.board-card-footer { display: flex; align-items: center; justify-content: space-between;
   color: var(--muted); font: 400 10px/14px var(--font-mono); }
-.zone-label .zone-rule { position: absolute; top: calc(100% + 4px); inset-inline: 0; height: 4px; pointer-events: none; }
+.zone-label .zone-rule { position: absolute; top: calc(100% + var(--space-2)); inset-inline: 0; pointer-events: none; }
+.zone-label :is(.zone-edit, .run-trigger, .zone-files, .zone-tidy, .zone-new) {
+  width: var(--zone-header-height); height: var(--zone-header-height); margin: 0; }
+.zone-label .zone-tools { display: flex; flex: none; gap: var(--space-1); align-items: center; }
+@container (max-width: 22rem) {
+  .zone-label .zone-count-unit { display: none; }
+  .zone-label :is(.zone-edit, .run-trigger, .zone-files, .zone-tidy, .zone-new) {
+    width: calc(3 * var(--space-2)); }
+}
 .zone-label .n { font: 400 10px/16px var(--font-mono); text-transform: uppercase; }

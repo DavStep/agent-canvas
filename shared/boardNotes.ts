@@ -9,6 +9,7 @@
 // Pure, and safe for the sandboxed preload: no `node:` imports.
 import { isImageSource, isItemPlace, resizeAnchorOf, type ZonePlace, type ImageSource, type ItemPlace } from './boardItems.ts';
 import { editBlocks, isBlockEdit, reconcileNoteRows, rowsMatchNote, type BlockEdit, type NoteRows } from './noteBlocks.ts';
+import { ZONE_CONTENT_TOP } from './zoneSize.ts';
 import { COLUMN_STEP } from './cardSlots.ts';
 import type { Layout } from './types.ts';
 
@@ -328,7 +329,7 @@ export function releaseNotes(layout: Layout, zone: { id: string; x: number | nul
   return {
     ...layout,
     notes: notes.map((n) => (n.place.zone !== zone.id ? n
-      : { ...n, place: { zone: null, x: Math.round(x0 + 16 + (n.place.left ?? n.place.col * COLUMN_STEP)), y: Math.round(y0 + 40 + n.place.top) } })),
+      : { ...n, place: { zone: null, x: Math.round(x0 + 16 + (n.place.left ?? n.place.col * COLUMN_STEP)), y: Math.round(y0 + ZONE_CONTENT_TOP + n.place.top) } })),
   };
 }
 

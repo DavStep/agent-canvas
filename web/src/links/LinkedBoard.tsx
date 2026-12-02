@@ -1,3 +1,4 @@
+import { HatchRule } from '../micro/HatchRule.tsx';
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from 'react';
 import type { RunView } from '../../../shared/runs.ts';
 import type { SessionView, ZoneLayout } from '../../../shared/types.ts';
@@ -45,6 +46,7 @@ export function LinkedBoardCard({ run, byId, open, hit, ref, style }: {
     <span className="card-head"><BoardMark/><span><span className="linked-kind">Linked board</span><strong className="title">{run.board.title}</strong></span></span>
     <span className={`linked-status is-${tone}`}><CardIcon name={tone === 'done' ? 'done' : tone === 'needs' ? 'question' : tone === 'live' ? 'tool' : 'clock'}/>{label}</span>
     <span className="project-chat-excerpt" title={detail}>{detail}</span>
+    <span className="hatch section-rule" aria-hidden="true" />
     <span className="meta">{run.edges.length + 1} sessions<span className="linked-open">{run.board.result ? 'View result' : 'Open board'} ↗</span></span>
   </button>;
 }
@@ -142,7 +144,7 @@ export function LinkedBoardView({ run, runs, sessions, project, zoom, now, selec
           <input className="zone-rename" autoFocus aria-label="Board name" maxLength={120} value={name} onChange={e => setName(e.target.value)}
             onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setName(null); } }}/>
           <button disabled={!name.trim()}>Save</button></form>}
-      <span className="n">{count + 1} sessions · {status.label}</span></header>
+      <span className="n">{count + 1} sessions · {status.label}</span><HatchRule className="zone-rule" /></header>
       {run.board.result?.text && <p className="linked-result">{plainText(run.board.result.text)}</p>}
       <div ref={host} className="cards linked-graph">
         {columns.map((column, i) => <div key={i} className="col">{column.map(node)}</div>)}

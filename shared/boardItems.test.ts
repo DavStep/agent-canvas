@@ -1,3 +1,4 @@
+import { ZONE_CONTENT_TOP } from './zoneSize.ts';
 import { describe, expect, it } from 'vitest';
 import { applyLayoutOp } from '../server/layoutOps.ts';
 import { isLayout } from '../server/persist.ts';
@@ -82,7 +83,7 @@ describe('item ops', () => {
     let l = applyLayoutOp(layout(), { type: 'addItem', item: image({ place: { zone: 'custom:a', col: 1, top: 50 } }) });
     l = applyLayoutOp(l, { type: 'deleteZone', id: 'custom:a' });
     expect(l.zones).toEqual([]);
-    expect(l.items![0]!.place).toEqual({ zone: null, x: 400 + 16 + 256, y: 100 + 40 + 50 });
+    expect(l.items![0]!.place).toEqual({ zone: null, x: 400 + 16 + 256, y: 100 + ZONE_CONTENT_TOP + 50 });
     expect(releaseItems(l, { id: 'custom:a', x: 0, y: 0 })).toBe(l);
   });
 });

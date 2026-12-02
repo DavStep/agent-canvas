@@ -40,7 +40,8 @@ button.plan-step-row:focus-visible { outline: 2px solid var(--ring); outline-off
 .plan-more:first-child { margin: 0 0 2px; }
 
 /* On an orchestrator's card: the plan's title and count, then a few steps. */
-.orch-plan { margin: 12px -6px 0; }
+.orch-plan { margin-inline: -6px; }
+.orch-plan .section-rule { margin-inline: 6px; }
 .orch-plan-head { display: flex; align-items: baseline; gap: 8px; margin: 0 0 4px; padding: 0 6px; }
 .orch-plan-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 500 11px/16px var(--font-sans); }
 .orch-plan-count { flex: none; color: var(--muted); font: 400 11px/16px var(--font-mono); }

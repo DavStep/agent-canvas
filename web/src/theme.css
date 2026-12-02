@@ -1,5 +1,6 @@
 /* Neutral canvas surfaces, with color reserved for project markers, providers and session states. */
 :root {
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
   --sidebar: #141414; --background: #181818; --panel: #282828; --surface: #1e1e1e;
   --control: transparent; --control-border: #646464; --border: #353535; --card-border: #3b3b3b;
   --shell-surface: #202020; --shell-edge: #303030; --shell-selection: #323232;

@@ -71,8 +71,10 @@
 
 /* A hatched divider (HatchRule.tsx): fine diagonal lines across the width, 6 px tall. Horizontal
    only, never a side stripe. */
+.zone .hatch { --hatch-height: var(--space-1); }
+.hatch.section-rule { margin-block: var(--space-2); }
 .hatch { --hatch-ink: color-mix(in oklch, var(--muted) 45%, transparent);
-  display: block; height: 6px; margin: 0; border: 0;
+  display: block; height: var(--hatch-height, 6px); margin: 0; border: 0;
   background: repeating-linear-gradient(-60deg, var(--hatch-ink) 0 1.2px, transparent 1.2px 4px); }
 
 /* An orbit diagram (OrbitDiagram.tsx): dotted rings (round caps on a zero dash), the outer one

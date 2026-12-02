@@ -5,9 +5,8 @@
    motion.css ("a session's artifacts"). */
 
 /* ---------- on the card: icons with counts ---------- */
-.card-artifacts { display: flex; align-items: center; gap: 2px; margin: 8px -4px -4px; padding-top: 6px; border-top: 1px solid var(--border);
+.card-artifacts { display: flex; align-items: center; gap: 2px; margin-inline: calc(-1 * var(--space-1));
   font: 400 11px/16px var(--font-mono); color: var(--muted); }
-.card-facts + .card-artifacts { margin-top: 4px; padding-top: 0; border-top: 0; }
 .card-artifact { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 5px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; }
 button.card-artifact:hover { background: var(--row-hover); color: var(--foreground); }
 .card-artifact.is-open { margin-left: auto; color: var(--nav-ink); }

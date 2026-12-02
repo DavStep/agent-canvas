@@ -1,3 +1,4 @@
+import { HatchRule } from '../micro/HatchRule.tsx';
 // One session on the canvas, in one of the mockup's densities: working, needs you, idle (compact).
 import type { CSSProperties, KeyboardEvent, PointerEvent, Ref } from 'react';
 import type { RunStep, SessionView, SubagentView } from '../../../shared/types.ts';
@@ -250,13 +251,17 @@ export function Card({
       {!wait && dependencyReady && <span className="chip linked-ready"><CardIcon name="done"/>Ready</span>}
       {conversation?.pinned && <span className="conversation-pin" title="Pinned by you" aria-label="Pinned by you">★ Pinned</span>}
       <CardExtras session={s} now={now} />
-      {s.subagents.length > 0 && <Subagents subs={s.subagents} provider={s.provider} />}
+      {s.subagents.length > 0 && <>
+        <HatchRule className="section-rule" />
+        <Subagents subs={s.subagents} provider={s.provider} />
+      </>}
       {(s.acp || s.model || s.branch) && <dl className="board-card-facts">
         {s.acp && <><dt>Agent</dt><dd title={s.acp.name}>{s.acp.name}</dd></>}
         {s.model && <><dt>Model</dt><dd title={modelLabel(s.provider, s.model, s.effort)}>{modelLabel(s.provider, s.model, s.effort)}</dd></>}
         {s.branch && <><dt>Branch</dt><dd title={s.branch}>{s.branch}</dd></>}
       </dl>}
       <CardExtraRows session={s} now={now} />
+      <HatchRule className="section-rule" />
       <div className="board-card-footer" aria-hidden="true"><DotBarcode id={s.id} unit={3} length={30} />
         <span>C / {String(index + 1).padStart(2, '0')}</span>
       </div>

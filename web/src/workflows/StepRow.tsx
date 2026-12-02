@@ -1,3 +1,4 @@
+import { HatchRule } from '../micro/HatchRule.tsx';
 // A workflow step on its card (CardExtraRows): which run it belongs to and where it stands in it,
 // read left to right like the cards. The question the row answers is "what is this card part of,
 // and does the run need me?". So it is quiet (the workflow's name, "Step 2 of 3", a dot per step)
@@ -71,6 +72,7 @@ export function WorkflowStepRow({ cardId }: { cardId: string }) {
   return (
     <div className={`card-workflow is-${tone}`} data-testid="card-workflow" data-step={step.id} data-state={step.state}
       aria-label={`${run.name}, step ${step.index + 1} of ${run.steps.length}: ${STEP_STATE_LABEL[step.state]}`}>
+      <HatchRule />
       <div className="wf-line" title={`${run.name} · ${run.task}`}>
         <svg className="wf-glyph" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h4v7h-4zM9.5 4.5h4v7h-4zM6.5 8h3" /></svg>
         <span className="wf-name">{run.name}</span>

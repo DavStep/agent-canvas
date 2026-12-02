@@ -1,3 +1,4 @@
+import { HatchRule } from '../micro/HatchRule.tsx';
 import { useId, useRef, type CSSProperties, type PointerEvent } from 'react';
 import type { SessionView } from '../../../shared/types.ts';
 import { BoardGlobe } from '../agent/BoardGlobe.tsx';
@@ -52,9 +53,10 @@ export function OrchestratorCard({ ref, cardId, style, onPointerDown, zoneName, 
         </div>
       </div>
     </div>
-    {wait && <div className="link-wait-row"><WaitChip wait={wait} /></div>}
+    {wait && <><HatchRule className="section-rule" /><div><WaitChip wait={wait} /></div></>}
     {session && hasLog && <RunActivity session={session} />}
     {plan && <div className="orch-plan">
+      <HatchRule className="section-rule" />
       <p className="orch-plan-head"><span className="orch-plan-title" title={plan.title}>{plan.title}</span><span className="orch-plan-count">{planCount(plan)}</span></p>
       <PlanChecklist plan={plan} variant="card" max={PLAN_ROWS} onOpen={onOpenStep} />
     </div>}

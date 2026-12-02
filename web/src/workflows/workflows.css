@@ -4,7 +4,7 @@
    picked row is a filled row: no side stripes. Motion is in motion.css ("workflows"). */
 
 /* ---------- on a step's card ---------- */
-.card-workflow { display: grid; gap: 6px; margin: 8px -4px -2px; padding: 6px 4px 0; border-top: 1px solid var(--border); min-width: 0; }
+.card-workflow { display: grid; gap: 6px; margin: 8px -4px -2px; padding-inline: var(--space-1); min-width: 0; }
 .wf-line { display: flex; align-items: center; gap: 6px; min-width: 0; font: 400 11px/16px var(--font-sans); color: var(--muted); }
 .wf-glyph { flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .wf-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--nav-ink); }
