@@ -182,11 +182,14 @@ const foldLabel = (h: number | null): string => h === null ? 'Never' : h < 48 ? 
 
 /** How the canvas keeps its cards: they never re-sort while the owner looks (web/src/canvas/cardSlots.ts). */
 function CardOrderSettings() {
-  const { autoTidy, foldAfterHours } = useSlotSettings();
+  const { autoTidy, foldAfterHours, hideFinishedInfra } = useSlotSettings();
   const choices = FOLD_CHOICES.includes(foldAfterHours) ? FOLD_CHOICES : [...FOLD_CHOICES, foldAfterHours];
   return (<>
     <Row id="pf-autotidy" name="Tidy zones while away" hint="While you’re away, group linked chats and sort the rest by recent activity.">
       <Switch labelledBy="pf-autotidy" on={autoTidy} onChange={(on) => setSlotSettings({ autoTidy: on })} />
+    </Row>
+    <Row id="pf-finished-infra" name="Hide finished infra tasks" hint="Fold successful command tasks into a row in their zone after you’ve seen the result.">
+      <Switch labelledBy="pf-finished-infra" on={hideFinishedInfra} onChange={on => setSlotSettings({ hideFinishedInfra: on })} />
     </Row>
     <Row id="pf-fold" name="Fold idle sessions into Earlier" hint="Idle sessions untouched this long fold at the end of their zone, on start or while you are away.">
       <Picker label="Fold idle sessions into Earlier" value={foldAfterHours === null ? '' : String(foldAfterHours)} disabled={false} push

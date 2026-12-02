@@ -4,9 +4,9 @@
 import { useSyncExternalStore } from 'react';
 import { DEFAULT_FOLD_HOURS } from './cardSlots.ts';
 
-export interface SlotSettings { autoTidy: boolean; foldAfterHours: number | null }
+export interface SlotSettings { hideFinishedInfra: boolean; autoTidy: boolean; foldAfterHours: number | null }
 
-export const DEFAULT_SLOT_SETTINGS: SlotSettings = { autoTidy: false, foldAfterHours: DEFAULT_FOLD_HOURS };
+export const DEFAULT_SLOT_SETTINGS: SlotSettings = { hideFinishedInfra: true, autoTidy: false, foldAfterHours: DEFAULT_FOLD_HOURS };
 /** The fold choices Settings offers, in hours; null is Never. */
 export const FOLD_CHOICES: readonly (number | null)[] = [DEFAULT_FOLD_HOURS, 12, 24, 72, 168, null];
 
@@ -21,6 +21,7 @@ export function parseSlotSettings(raw: string | null): SlotSettings {
   try {
     const v = JSON.parse(raw) as Partial<Record<keyof SlotSettings, unknown>> | null;
     return {
+      hideFinishedInfra: v?.hideFinishedInfra !== false,
       autoTidy: v?.autoTidy === true,
       foldAfterHours: v && 'foldAfterHours' in v && isFold(v.foldAfterHours) ? v.foldAfterHours : DEFAULT_FOLD_HOURS,
     };

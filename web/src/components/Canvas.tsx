@@ -1,4 +1,7 @@
 import { projectDraftId } from '../agent/agent.ts';
+import { useSlotSettings } from '../canvas/slotSettings.ts';
+import { useWorkflowSteps } from '../workflows/store.ts';
+import { boardInfraTasks } from '../canvas/boardInfraTasks.ts';
 import { ZoneFocus } from '../canvas/zoneFocus.ts';
 import { ZONE_CONTENT_TOP } from '../../../shared/zoneSize.ts';
 // The desk: zones at their layout positions on one board that pans and zooms. Zones move by
@@ -178,11 +181,6 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
   const packing = useContext(ZonePacking);
   const focus = scope?.current ?? null;
   const groups = useMemo(() => focus ? [focus] : allGroups, [allGroups, focus]);
-  const outside = useMemo(() => {
-    if (!focus) return undefined;
-    return new Map(allGroups.filter(g => g.zone.id !== focus.zone.id)
-      .flatMap(g => [projectDraftId(g.zone.id), ...g.cards.map(s => s.id)].map(id => [id, g.zone.name] as const)));
-  }, [focus, allGroups]);
   const [orderVersion, setOrderVersion] = useState(0);
   const [zoneOrderVersions, setZoneOrderVersions] = useState<Record<string, number>>({});
   useEffect(() => {
@@ -211,6 +209,15 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
   const waits = useMemo(() => cardWaits(runs), [runs]);
   const planClock = Math.floor(now / PLAN_CLOCK_MS);
   const planCards = useMemo(() => boardPlanViews({ sessions, runs, plans, ...(appVersion ? { appVersion } : {}) }, planClock * PLAN_CLOCK_MS), [sessions, runs, plans, appVersion, planClock]);
+  const { hideFinishedInfra } = useSlotSettings();
+  const workflowSteps = useWorkflowSteps();
+  const infraTasks = useMemo(() => boardInfraTasks(sessions, planCards, waits, workflowSteps, hideFinishedInfra, conversations, appVersion),
+    [sessions, planCards, waits, workflowSteps, hideFinishedInfra, conversations, appVersion]);
+  const outside = useMemo(() => {
+    if (!focus) return undefined;
+    return new Map(allGroups.filter(g => g.zone.id !== focus.zone.id)
+      .flatMap(g => [projectDraftId(g.zone.id), ...g.cards.filter(s => !infraTasks.get(s.id)?.folded).map(s => s.id)].map(id => [id, g.zone.name] as const)));
+  }, [focus, allGroups, infraTasks]);
   const links = useRef<ConnectorsHandle>(null);
   const [sizes, setSizes] = useState<Map<string, Size>>(new Map());
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -400,7 +407,9 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
 
   // The canvas rect of a card: its zone's position plus where it sits inside the zone.
   const cardRect = (id: string): DOMRectLike | null => {
-    const el = board.current?.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(id)}"]`);
+    const el = board.current?.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(id)}"]`)
+      ?? [...(board.current?.querySelectorAll<HTMLElement>('[data-finished-ids]') ?? [])].find(row =>
+        (JSON.parse(row.dataset.finishedIds!) as string[]).includes(id));
     const zoneId = el?.closest<HTMLElement>('.zone')?.dataset.zoneId;
     const zone = zoneId === undefined ? undefined : rects.find((r) => r.id === zoneId);
     if (!el || !zone) return null;
@@ -673,6 +682,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
               search={search ?? null}
               waits={waits}
               plans={planCards}
+              infraTasks={infraTasks}
               slots={cardSlots?.(zone.id)}
               onTidy={onTidyZone && cards.length > 1 ? () => tidy(zone.id) : undefined}
             />

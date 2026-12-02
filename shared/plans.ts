@@ -121,7 +121,7 @@ export interface StepNeeds {
   changed?: boolean;
 }
 
-const INSTALL = /\b(?:re)?install(?:ing)?\b|\bupdate-app\b/;
+const INSTALL = /\b(?:re)?install(?:ing)?\b|\bupdate(?:-app| (?:the |this )?app)\b(?!\s+(?:icon|settings|button|menu)\b)/;
 const RELEASE = /\b(?:release|publish|tag)\b(?!\s+notes?\b)/;
 const MERGE = /\bmerge\b|\b(?:push|land)(?:ed)?\b.*\bmain\b|\b(?:on|onto|into|to) main\b/;
 const VERIFY = /^(?:verify|validate|test|retest|check|run (?:the |all )?(?:tests?|checks?|typecheck))\b/;
@@ -181,7 +181,7 @@ function satisfied(needs: StepNeeds, outcome: Outcome | undefined, done: Read, c
   if (needs.stage) {
     const short = stageShort(needs.stage, [outcome], appVersion);
     if (short) return { ...short, ...(done.chat ? { chat: done.chat } : {}), ...(done.chatKind ? { chatKind: done.chatKind } : {}) };
-    return { ...done, word: reachedWord(needs.stage, outcome!.where!, appVersion) };
+    done = { ...done, word: reachedWord(needs.stage, outcome!.where!, appVersion) };
   }
   const keep = { ...(done.chat ? { chat: done.chat } : {}), ...(done.chatKind ? { chatKind: done.chatKind } : {}) };
   if (needs.verified && !checkPassed && outcome?.kind !== 'verified') {
@@ -246,7 +246,8 @@ function chatStatus(ctx: PlanContext, id: string, since: number, depth: number, 
     if (result.status !== 'done') return { ...open, ...result };
     // An operation's own result ("Released v0.1.9", "Tests passed") is the step done only when it
     // is what the step needs, and what the operation itself was for: an install chat under "Ship it".
-    return satisfied(withStage(needs, stepNeeds(chatLabel(s)).stage), s.outcome, { ...open, ...result, ...ended }, true, ctx.appVersion);
+    const { checkPassed, ...reported } = result;
+    return satisfied(withStage(needs, stepNeeds(chatLabel(s)).stage), s.outcome, { ...open, ...reported, ...ended }, checkPassed, ctx.appVersion);
   }
   // The chat posted its own plan for this work: the step stands as that plan does.
   if (depth < MAX_DEPTH) {

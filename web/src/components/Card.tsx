@@ -17,6 +17,7 @@ import { boardChatKind } from '../../../shared/chatKind.ts';
 import { useConversations } from '../canvas/conversations.ts';
 import { INFRA_WIDTH } from '../board/zoneGeometry.ts';
 import { useWorkflowStep } from '../workflows/store.ts';
+import type { InfraTaskResult } from '../../../shared/infraTask.ts';
 import { InfraChip, showsInfraChip } from './InfraChip.tsx';
 import { MatrixGlyph } from '../micro/MatrixGlyph.tsx';
 import { cardStateOf } from '../cardState.ts';
@@ -163,6 +164,7 @@ export interface CardProps {
   conversation?: { message?: number; pinned: boolean };
   style?: CSSProperties;
   dependencyReady?: boolean;
+  infraResult?: InfraTaskResult;
   selected: boolean;
   now: number;
   onSelect(id: string, trigger: HTMLElement, keyboard: boolean): void;
@@ -180,7 +182,7 @@ export interface CardProps {
 }
 
 export function Card({
-  session: s, style, conversation, dependencyReady = false, selected, now, onSelect, onPointerDown, dragging, index = 0, searchClass = '', wait = null, ref,
+  session: s, style, conversation, infraResult, dependencyReady = false, selected, now, onSelect, onPointerDown, dragging, index = 0, searchClass = '', wait = null, ref,
 }: CardProps) {
   const title = titleOf(s);
   const { kinds, pins } = useConversations();
@@ -215,7 +217,7 @@ export function Card({
       onPointerDown={onPointerDown}
     >
       <ChatPin id={s.id} title={title} pinned={conversation?.pinned ?? pins.includes(s.id)} />
-      {infra ? <InfraChip session={s} step={workflow?.step} wait={wait} /> : <>
+      {infra ? <InfraChip result={infraResult} session={s} step={workflow?.step} wait={wait} /> : <>
       <div className="card-summary">
         <MatrixGlyph state={shown.plate} />
         <StateLine session={s} now={now} />

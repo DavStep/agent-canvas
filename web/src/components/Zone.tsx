@@ -4,6 +4,7 @@ import { zonePlace } from '../../../shared/boardItems.ts';
 import { conversationSections, priorityChat } from '../canvas/conversationSections.ts';
 import { INFRA_WIDTH } from '../board/zoneGeometry.ts';
 import { useWorkflowSteps } from '../workflows/store.ts';
+import type { BoardInfraTask } from '../canvas/boardInfraTasks.ts';
 import { showsInfraChip } from './InfraChip.tsx';
 import { useConversations, type Conversations } from '../canvas/conversations.ts';
 import { needsOwner } from '../briefing.ts';
@@ -125,6 +126,7 @@ export interface ZoneProps {
   waits?: ReadonlyMap<string, CardWait>;
   /** Each orchestrator's plan, by its chat id (web/src/plans): a checklist on its card. */
   plans?: ReadonlyMap<string, PlanView>;
+  infraTasks?: ReadonlyMap<string, BoardInfraTask>;
   /** Where the cards sit (web/src/canvas/cardSlots.ts): each column's cards here now, and the
       cards in the older group. Without it the cards stack shortest column first. */
   slots?: ZoneSlots;
@@ -206,7 +208,7 @@ const NO_ITEMS: readonly ZoneItem[] = [];
 
 export function Zone({
   bare, onFocusZone, conversations, sectionLinks, orderVersion, projectFolder, zone, measuredSize, onResize, previews, tile = null, boardItems = NO_ITEMS, sessions, sessionCount = sessions.length, linkedBoards = NO_BOARDS, onOpenBoard, archivedChats, projectChatId, sessionsById, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
-  dragCard = null, dropTarget = false, moving = false, lifted = false, index = 0, onRendered, search = null, slots, onTidy, waits, plans, ref, onFrameCard, onResizeStart,
+  dragCard = null, dropTarget = false, moving = false, lifted = false, index = 0, onRendered, search = null, slots, onTidy, waits, plans, infraTasks, ref, onFrameCard, onResizeStart,
 }: ZoneProps) {
   const [draftSize, setDraftSize] = useState<ZoneSize | null>(null);
   const sizePreference = draftSize ?? zone.size;
@@ -266,19 +268,29 @@ export function Zone({
   // With slots, each card keeps its column and its place in it; the orchestrator heads the first.
   const slotKey = slots && JSON.stringify(slots.columns);
   const { kinds, pins } = useConversations();
+  const [finishedOpen, setFinishedOpen] = useState(false);
+  const [dismissedFinishedSearch, setDismissedFinishedSearch] = useState<SearchHits | null>(null);
   const workflowSteps = useWorkflowSteps();
   const chips = useMemo(() => new Set(sessions.filter(s => s.id !== pinnedId && showsInfraChip(s, kinds?.[s.id], waits?.get(s.id), workflowSteps.get(s.id)?.step)).map(s => s.id)),
     [sessions, pinnedId, kinds, waits, workflowSteps]);
+  const finished = sessions.filter(s => s.id !== pinnedId && infraTasks?.get(s.id)?.folded).map(s => s.id);
+  const finishedShown = finishedOpen || (search !== dismissedFinishedSearch && finished.some(id => search?.cards?.has(id)));
   const items = useMemo(() => {
     const height = (s: SessionView) => cardH[s.id] ?? (chips.has(s.id) ? 44 : estimateCard(s));
     const list: { id: string; cardH: number; compact?: boolean; col?: number }[] = [];
     if (slots) {
       const grid = limit === undefined ? slots : wrapSlots(slots, limit);
       grid.columns.forEach((column, col) => {
-        for (const id of column) { const s = byId.get(id); if (s && id !== pinnedId) list.push({ id, cardH: height(s), compact: chips.has(s.id), col }); }
+        for (const id of column) { const s = byId.get(id); if (s && id !== pinnedId && !infraTasks?.get(id)?.folded) list.push({ id, cardH: height(s), compact: chips.has(s.id), col }); }
       });
+      // An older slot may contain a newly failed, queued or incomplete task. Bring
+      // it back onto the board without changing the owner's stored card slots.
+      for (const id of slots.earlier) {
+        const task = infraTasks?.get(id);
+        if (task && !task.folded) list.push({ id, cardH: height(byId.get(id)!), compact: chips.has(id), col: 0 });
+      }
     } else {
-      for (const s of sessions) if (s.id !== pinnedId) list.push({ id: s.id, cardH: height(s), compact: chips.has(s.id), col: limit === undefined ? undefined : list.length % limit });
+      for (const s of sessions) if (s.id !== pinnedId && !infraTasks?.get(s.id)?.folded) list.push({ id: s.id, cardH: height(s), compact: chips.has(s.id), col: limit === undefined ? undefined : list.length % limit });
     }
     for (const run of linkedBoards) {
       const id = `linked:${run.id}`;
@@ -286,9 +298,9 @@ export function Zone({
     }
     if (pinSlot) list.unshift({ id: pinSlot, cardH: cardH[pinSlot] ?? 112, ...(slots ? { col: 0 } : {}) });
     return list;
-  }, [sessions, byId, slotKey, limit, cardH, chips, pinnedId, pinSlot, coordinator, linkedBoards]);
+  }, [sessions, byId, slotKey, slots?.earlier, limit, cardH, chips, infraTasks, pinnedId, pinSlot, coordinator, linkedBoards]);
   // Search temporarily reveals matching older chats without saving a different zone preference.
-  const folded = slots?.earlier.filter((id) => id !== pinnedId && byId.has(id)) ?? [];
+  const folded = slots?.earlier.filter((id) => id !== pinnedId && !infraTasks?.has(id) && byId.has(id)) ?? [];
   const foldShown = folded.length > 0 && (foldOpen || (search !== dismissedSearch && search?.cards !== undefined && folded.some((id) => search.cards!.has(id))));
   const foldCards = useRef<HTMLDivElement>(null);
   const [keepFold, setKeepFold] = useState(false);
@@ -372,7 +384,7 @@ export function Zone({
   const rest = held ? restingPreview.current : flow.boxes.get(PREVIEW_ID);
   // IPC snapshots replace even unchanged session objects. Only new slots, a
   // remounted card, or a change to the fold can change the glide coordinates.
-  const cardLayout = JSON.stringify([flow.columns, [...flow.boxes], [...chips], pinSlot, pinnedId, folded, limit, bare]);
+  const cardLayout = JSON.stringify([flow.columns, [...flow.boxes], [...chips], pinSlot, pinnedId, folded, finished, finishedShown, limit, bare]);
   useLayoutEffect(() => { onRendered?.(); }, [cardLayout, drawFold, foldShown, onRendered]);
 
   // A zone placed after it first rendered keeps `is-placing` (no transition) until two frames
@@ -422,7 +434,7 @@ export function Zone({
     return (
       <Card
         key={id}
-        session={s} style={style}
+        session={s} style={style} infraResult={infraTasks?.get(s.id)?.result}
         conversation={conversations && { message: conversations.messages[s.id], pinned: conversations.pins.includes(s.id) }}
         selected={s.id === selectedId}
         now={now}
@@ -585,6 +597,21 @@ export function Zone({
           )}
         </div>
       )}
+      {finished.length > 0 && <div className={`zone-earlier${finishedShown ? ' is-open' : ''}`}>
+        <button type="button" className="zone-earlier-toggle" aria-expanded={finishedShown}
+          data-finished-ids={finishedShown ? undefined : JSON.stringify(finished)}
+          onPointerDown={e => e.stopPropagation()} onClick={() => {
+            setFinishedOpen(!finishedShown);
+            setDismissedFinishedSearch(finishedShown ? search : null);
+          }}>
+          <svg className="i" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3l3 3-3 3" /></svg>
+          {finished.length} finished {finished.length === 1 ? 'task' : 'tasks'}
+        </button>
+        {finishedShown && <div className="zone-finished-tasks">{finished.map(id =>
+          <Card key={id} session={byId.get(id)!} infraResult={infraTasks?.get(id)?.result}
+            now={now} selected={id === selectedId} onSelect={onSelect} searchClass={searchClass(search, id, search?.cards)} />
+        )}</div>}
+      </div>}
       {onResize && !bare && (
         <button type="button" className="zone-resize" aria-label={`Resize ${zone.name} zone`}
           title="Drag or use arrow keys to resize. Double-click or press Enter to fit contents."

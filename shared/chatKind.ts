@@ -43,13 +43,14 @@ export function infraResult(s: Pick<SessionView, 'state' | 'need' | 'lastAnswer'
   const step = stepResult(answer);
   if (s.outcome?.kind === 'blocked') return { status: 'blocked', word: 'Blocked', detail: outcomeText(s.outcome) } as const;
   if (step && !step.ok) return { status: 'failed', word: 'Failed', detail: step.reason } as const;
-  if (s.outcome?.where && (s.outcome.kind === 'verified' || s.outcome.kind === 'unverified')) {
-    return { status: 'done', word: whereLabel(s.outcome.where), detail: outcomeText(s.outcome) } as const;
-  }
   // A short, standalone check result, including a final explicit test-summary line.
   const line = answer.trim().split('\n').at(-1)?.trim() ?? '';
   const check = /^(?:all (?:\d+ )?)?(?:tests?|checks?|typecheck|build|verification) (passed|failed)[.!]?$/i.exec(line);
-  if (check) return { status: check[1]!.toLowerCase() === 'failed' ? 'failed' : 'done', word: line.replace(/[.!]$/, '') } as const;
-  if (step?.ok) return { status: 'done', word: 'Done' } as const;
+  if (check?.[1]?.toLowerCase() === 'failed') return { status: 'failed', word: line.replace(/[.!]$/, '') } as const;
+  if (s.outcome?.where && (s.outcome.kind === 'verified' || s.outcome.kind === 'unverified')) {
+    return { status: 'done', word: whereLabel(s.outcome.where), detail: outcomeText(s.outcome), checkPassed: !!check || !!step?.ok } as const;
+  }
+  if (check) return { status: 'done', word: line.replace(/[.!]$/, ''), checkPassed: true } as const;
+  if (step?.ok) return { status: 'done', word: 'Done', checkPassed: true } as const;
   return undefined;
 }
