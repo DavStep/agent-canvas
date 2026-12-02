@@ -300,6 +300,7 @@ export function App() {
     const id = backend && globeChats ? await agentBridge.start(text, images, profile, backend) : await agentBridge.start(text, images, profile);
     if (globeChats && backend) setJustStarted(ids => ({ ...ids, [backend]: id }));
     else setAgentPanel(afterStart(id));
+    return id;
   }, [backend, globeChats]);
   // Images on the board (web/src/board): free, or kept in a zone, which then stays drawn.
   const board = useBoardItems({ layout, send, workspace, view, search: searchHits });
@@ -908,7 +909,11 @@ export function App() {
       {openPlan && <PlannedChat run={openPlan} onClose={closeChat} width={panelWidth} onResize={resizePanel} />}
       {draftZone && draftCwd && (
         <AgentStart key={draftCwd} project={draftZone} info={agentInfo}
-          onStart={async (text, images, profile) => enterLiveChat(await newSessionBridge.projectTask(draftCwd, text, images, profile))}
+          onStart={async (text, images, profile) => {
+            const id = await newSessionBridge.projectTask(draftCwd, text, images, profile);
+            enterLiveChat(id);
+            return id;
+          }}
           onClose={closeChat} panelWidth={panelWidth} onPanelResize={resizePanel} />
       )}
       {agentOpen && agentId === null && (

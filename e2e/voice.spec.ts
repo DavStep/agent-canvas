@@ -212,7 +212,7 @@ test('a speech call (no key) talks in the canvas agent’s own conversation', as
     await expect(composer.locator('.cp-end > [data-testid="composer-mic"].cp-round + .send.cp-round')).toBeVisible();
     await expect(composer.locator('.cp-glow')).toHaveAttribute('data-active', 'no');
     await expect(composer.getByTestId('composer-status')).toHaveCount(0);
-    await expect(page.locator('.chat-screen.is-agent .cp-field')).toHaveAttribute('placeholder', 'Ask the canvas agent…');
+    await expect(page.locator('.chat-screen.is-agent .cp-field')).toHaveAttribute('placeholder', 'What needs me right now?');
     await page.getByTestId('composer-mic').click();
     const layer = page.getByTestId('call-layer');
     await expect(layer.getByText('Speech', { exact: true })).toBeVisible();

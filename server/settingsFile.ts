@@ -36,12 +36,13 @@ function isSettingsData(v: unknown): v is SettingsData {
     && (v.acpAgents === undefined || (Array.isArray(v.acpAgents) && v.acpAgents.every((a) => acpAgentProblem(a) === null)))
     && (v.limitReset === undefined || v.limitReset === 'ask' || v.limitReset === 'continue')
     && (v.animateDockIcon === undefined || typeof v.animateDockIcon === 'boolean')
+    && (v.composerSuggestions === undefined || typeof v.composerSuggestions === 'boolean')
     && (v.cleanAnswers === undefined || typeof v.cleanAnswers === 'boolean')
     && (v.communicationRules === undefined || isRules(v.communicationRules))
     && PROVIDERS.every((p) => isDefaults((v.defaults as Record<string, unknown>)[p]) && isShown((v.shownModels as Record<string, unknown>)[p]));
 }
 
-export const EMPTY_SETTINGS: StoredSettings = { agentConnection: 'claude-login', defaults: { claude: NONE, codex: NONE }, shownModels: { claude: null, codex: null }, acpAgents: [], limitReset: 'ask', animateDockIcon: true, cleanAnswers: true, communicationRules: DEFAULT_RULES_SETTING };
+export const EMPTY_SETTINGS: StoredSettings = { agentConnection: 'claude-login', defaults: { claude: NONE, codex: NONE }, shownModels: { claude: null, codex: null }, acpAgents: [], limitReset: 'ask', animateDockIcon: true, cleanAnswers: true, composerSuggestions: true, communicationRules: DEFAULT_RULES_SETTING };
 
 export class SettingsFile {
   /** Saves run one after another, each writing the latest data. */
@@ -56,13 +57,13 @@ export class SettingsFile {
 
   get(): StoredSettings {
     return { ...(this.data.hiddenBackends && { hiddenBackends: this.data.hiddenBackends }), agentConnection: this.data.agentConnection ?? 'claude-login', defaults: this.data.defaults, shownModels: this.data.shownModels, modelPermissions: this.data.modelPermissions, acpAgents: this.data.acpAgents ?? [], limitReset: this.data.limitReset ?? 'ask', animateDockIcon: this.data.animateDockIcon ?? true,
-      cleanAnswers: this.data.cleanAnswers ?? true, communicationRules: this.data.communicationRules ?? DEFAULT_RULES_SETTING };
+      composerSuggestions: this.data.composerSuggestions ?? true, cleanAnswers: this.data.cleanAnswers ?? true, communicationRules: this.data.communicationRules ?? DEFAULT_RULES_SETTING };
   }
 
   /** Only the providers the patch names change; openAtLogin is not this file's. */
   update(patch: SettingsPatch): Promise<void> {
     if (!patch.hiddenBackends && !patch.defaults && !patch.shownModels && !patch.agentConnection && !patch.acpAgents && !patch.modelPermissions && !patch.limitReset && patch.animateDockIcon === undefined
-      && patch.cleanAnswers === undefined && patch.communicationRules === undefined) return Promise.resolve();
+      && patch.composerSuggestions === undefined && patch.cleanAnswers === undefined && patch.communicationRules === undefined) return Promise.resolve();
     this.chain = this.chain.catch(() => {}).then(async () => {
       const next: SettingsData = {
         version: 1,
@@ -80,6 +81,7 @@ export class SettingsFile {
         // Kept only once turned off or on again: a file without it animates.
         ...((patch.animateDockIcon ?? this.data.animateDockIcon) !== undefined ? { animateDockIcon: patch.animateDockIcon ?? this.data.animateDockIcon } : {}),
         // Kept only once changed: a file without them shows clean answers and sends the default rules.
+        ...((patch.composerSuggestions ?? this.data.composerSuggestions) !== undefined ? { composerSuggestions: patch.composerSuggestions ?? this.data.composerSuggestions } : {}),
         ...((patch.cleanAnswers ?? this.data.cleanAnswers) !== undefined ? { cleanAnswers: patch.cleanAnswers ?? this.data.cleanAnswers } : {}),
         ...((patch.communicationRules ?? this.data.communicationRules) !== undefined ? { communicationRules: patch.communicationRules ?? this.data.communicationRules } : {}),
       };

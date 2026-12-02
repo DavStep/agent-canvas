@@ -21,10 +21,15 @@ export function ChatSettings() {
   const save = async (patch: Parameters<typeof saveSettings>[0], done: string) => {
     setSaving(true);
     setError(null);
-    try { await saveSettings(patch); setDraft(null); setNote(done); } catch (err) { setError(errorText(err)); } finally { setSaving(false); }
+    try { await saveSettings(patch); if (patch.communicationRules?.text !== undefined) setDraft(null); setNote(done); } catch (err) { setError(errorText(err)); } finally { setSaving(false); }
   };
   return (<>
     <Group title="Chats" titleId="chat-settings-title">
+      <Row id="pf-composer-suggestions" name="Suggest a next message"
+        hint="In an empty chat composer, press Tab or → to use a suggestion. Esc dismisses it.">
+        <Switch labelledBy="pf-composer-suggestions" on={settings.composerSuggestions ?? true} disabled={saving}
+          onChange={on => { void save({ composerSuggestions: on }, on ? 'Suggestions on' : 'Suggestions off'); }} />
+      </Row>
       <Row id="pf-clean-answers" name="Show only final answers after a turn (process collapsed)"
         hint="While a turn runs you see every step. Once it ends, its narration, commands and thinking fold into one Process row above the answer. Errors, approvals and questions always stay in sight.">
         <Switch labelledBy="pf-clean-answers" on={settings.cleanAnswers ?? true} onChange={(on) => { void save({ cleanAnswers: on }, on ? 'Final answers only' : 'Showing every step'); }} />

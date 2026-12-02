@@ -424,6 +424,10 @@ export const validate = {
       if (typeof v.animateDockIcon !== 'boolean') throw new TypeError('animateDockIcon must be true or false');
       out.animateDockIcon = v.animateDockIcon;
     }
+    if (v.composerSuggestions !== undefined) {
+      if (typeof v.composerSuggestions !== 'boolean') throw new TypeError('composerSuggestions must be true or false');
+      out.composerSuggestions = v.composerSuggestions;
+    }
     if (v.cleanAnswers !== undefined) {
       if (typeof v.cleanAnswers !== 'boolean') throw new TypeError('cleanAnswers must be true or false');
       out.cleanAnswers = v.cleanAnswers;

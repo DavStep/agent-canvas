@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { admitAttachments, admitImages, afterSend, canSend, composerKey, MAX_IMAGE_BYTES } from './Composer.tsx';
+import { admitAttachments, admitImages, canSend, composerKey, MAX_IMAGE_BYTES } from './Composer.tsx';
 
 const key = (k: string, patch: { shiftKey?: boolean; isComposing?: boolean; keyCode?: number } = {}) =>
   composerKey({ key: k, shiftKey: false, isComposing: false, keyCode: 0, ...patch });
@@ -70,18 +70,6 @@ describe('admitImages', () => {
     expect(r.errors).toEqual(['At most 6 images per message']);
   });
 });
-
-describe('afterSend', () => {
-  const a = { mime: 'image/png', dataUrl: 'data:image/png;base64,AA==' };
-  const b = { mime: 'image/png', dataUrl: 'data:image/png;base64,BB==' };
-
-  it('clears the field only when it still holds what was sent', () => {
-    expect(afterSend({ text: 'hi', images: [a] }, { text: 'hi', images: [a] })).toEqual({ text: '', images: [] });
-    // Typed (or an image added) while the send was under way: kept.
-    expect(afterSend({ text: 'hi and more', images: [a, b] }, { text: 'hi', images: [a] })).toEqual({ text: 'hi and more', images: [b] });
-  });
-});
-
 
 describe('admitAttachments', () => {
   const offer = (name: string, type: string, path = `/Users/me/${name}`, size = 1000) => ({ name, type, path, size });

@@ -29,6 +29,7 @@ import { useBrowserPresence } from '../browser/store.ts';
 import { MediaSession } from './ChatMedia.tsx';
 import { Avatar } from '../profile/ProfilePage.tsx';
 import { resumeCommand } from '../resume.ts';
+import { useComposerSuggestion } from './composerSuggestion.ts';
 import { Composer } from './Composer.tsx';
 import { alongsideText, hostMeta, moveHereTip, readOnlyPlaceholder, readOnlyText, showLabel, terminalNote } from './host.ts';
 import { PanelEdge } from './PanelEdge.tsx';
@@ -276,6 +277,7 @@ export function ChatScreen({
 
   const full = mode === 'full' && !agent;
   const items = state?.items ?? NO_ITEMS;
+  const suggestion = useComposerSuggestion(items, state?.turn === 'running', !!interruption, pending || session?.need === 'permission');
   const { calls, localUrl } = usePreviewActivity(sessionId, items);
   const active = session?.state === 'working' || state?.turn === 'running';
   const portraitState = session?.state === 'needs_you' ? (session.need === 'reply' ? 'done' : 'needs_you') : active ? 'working' : 'idle';
@@ -451,6 +453,8 @@ export function ChatScreen({
             {queued && queued.length > 0 && <QueuedMessages runs={queued} />}
             <Composer
               key={sessionId}
+              draftId={sessionId}
+              suggestion={suggestion}
               provider={provider}
               name={projectOrchestrator ? 'the project orchestrator' : agent ? 'the canvas agent' : acp?.name}
               predictive={agent !== undefined && agent !== null && !projectOrchestrator}

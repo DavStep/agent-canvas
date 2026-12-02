@@ -563,6 +563,20 @@ describe('CodexEngine', () => {
     expect(engine.interruptions.get(T)).toMatchObject({ kind: 'error', reason: "The 'demo-old' model is not supported." });
   });
 
+  it.each(['turn/start', 'turn/steer'])('replaces a refused optimistic prompt with its error before retrying %s', async method => {
+    const { fake, engine, open, current } = setup();
+    await open();
+    if (method === 'turn/steer') await engine.send(T, 'First turn', []);
+    const handler = fake.handlers[method]!;
+    fake.handlers[method] = () => new RpcFailure(-32603, 'Offline');
+    await expect(engine.send(T, 'Review the change', [])).rejects.toThrow('Offline');
+    const copies = () => current().items.filter(i => i.kind === 'user' && i.text === 'Review the change');
+    expect(copies()).toHaveLength(0);
+    fake.handlers[method] = handler;
+    await engine.send(T, 'Review the change', []);
+    expect(copies()).toHaveLength(1);
+  });
+
   it('send() while a turn runs → turn/steer with that turnId, and the user item appears at once', async () => {
     const { fake, engine, open, item } = setup();
     await open();

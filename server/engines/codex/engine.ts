@@ -483,6 +483,10 @@ export class CodexEngine implements Engine {
     const showReply = () => {
       if (user.questionAnswers && !run.state.items.some(i => i.id === user.id)) this.apply(run, { op: 'upsert', item: user });
     };
+    // A refused prompt must not remain in the transcript as a second owner message after Retry.
+    const refused = (err: unknown) => this.apply(run, { op: 'upsert', item: {
+      kind: 'notice', id: user.id, at: this.now(), level: 'error', text: `Not sent: ${err instanceof Error ? err.message : String(err)}`,
+    } });
     if (!user.questionAnswers) this.apply(run, { op: 'upsert', item: user });
     if (run.turnId) {
       try {
@@ -491,7 +495,7 @@ export class CodexEngine implements Engine {
         return;
       } catch (err) {
         if (run.turnId !== null) {
-          this.notice(run, 'error', `Not sent: ${err instanceof Error ? err.message : String(err)}`);
+          refused(err);
           throw err;
         }
         // The turn ended meanwhile: start a new one below.
@@ -520,7 +524,7 @@ export class CodexEngine implements Engine {
     } catch (err) {
       run.sentPreset = null;
       this.apply(run, { op: 'meta', patch: { turn: 'idle' } });
-      this.notice(run, 'error', `Not sent: ${err instanceof Error ? err.message : String(err)}`);
+      refused(err);
       throw err;
     } finally {
       run.starting = false;
