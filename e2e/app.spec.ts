@@ -2508,7 +2508,7 @@ test('a Claude session open in another app takes a message between its turns, an
     await expect(screen.getByRole('button', { name: 'Move here' })).toHaveCount(0);
     const field = screen.locator('.cp-field');
     await expect(field).toBeEnabled();
-    await expect(field).toHaveAttribute('placeholder', 'Message Claude…');
+    await expect(field).toHaveAttribute('aria-description', /Suggested message/);
     await page.screenshot({ path: 'e2e/shots/alongside-before.png' });
     await field.fill('Ship it');
     await field.press('Enter');

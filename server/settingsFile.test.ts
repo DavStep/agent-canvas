@@ -25,6 +25,7 @@ describe('settings.json', () => {
       limitReset: 'ask',
       animateDockIcon: true,
       cleanAnswers: true,
+      composerSuggestions: true,
       communicationRules: { on: true, text: null },
     });
     expect(JSON.parse(await fs.readFile(file, 'utf8'))).not.toHaveProperty('openAtLogin');
@@ -54,10 +55,10 @@ describe('settings.json', () => {
     const file = path.join(dir, 'settings.json');
     const s = await SettingsFile.load(file);
     expect(s.get()).toMatchObject({ cleanAnswers: true, communicationRules: { on: true, text: null } });
-    await s.update({ cleanAnswers: false, communicationRules: { on: false, text: 'Be terse.' } });
+    await s.update({ composerSuggestions: false, cleanAnswers: false, communicationRules: { on: false, text: 'Be terse.' } });
     await s.update({ limitReset: 'continue' });
     const again = (await SettingsFile.load(file)).get();
-    expect(again).toMatchObject({ cleanAnswers: false, communicationRules: { on: false, text: 'Be terse.' } });
+    expect(again).toMatchObject({ composerSuggestions: false, cleanAnswers: false, communicationRules: { on: false, text: 'Be terse.' } });
     await s.update({ communicationRules: { on: true, text: null } });
     expect((await SettingsFile.load(file)).get().communicationRules).toEqual({ on: true, text: null });
   });

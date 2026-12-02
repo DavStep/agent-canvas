@@ -14,16 +14,20 @@ import type { SafetyLevel } from '../../../shared/safety.ts';
 import { useAgui } from '../agui/useAgui.tsx';
 import { PredictedSuggestions, usePrediction } from '../agui/Predictive.tsx';
 import { allowedProfiles, profileId, profileLabel } from '../../../shared/modelPolicy.ts';
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 import type { ImageRef, ModelOption, ModeOption, SessionProvider } from '../../../shared/chat.ts';
 import { withFiles, type FileRef } from '../../../shared/attachments.ts';
 import { errorText } from '../preview/BrowserTab.tsx';
 import { visibleModels } from '../../../shared/settings.ts';
 import { namedModels } from '../../../shared/modelLabel.ts';
 import { useSettings } from '../settings.ts';
-import { AttachButton, FileStrip, ImageStrip, useAttachments } from './images.tsx';
+import { AttachButton, FileStrip, ImageStrip, useAttachmentInput } from './images.tsx';
 import { ComposerGlow } from './ComposerGlow.tsx';
 import { useComposerDictation } from './useComposerDictation.tsx';
+import { composerDraft, type FailedSend } from './composerDraft.ts';
+
+// A fill is a one-shot action, including if its source is still mounted when the chat reopens.
+const appliedFills = new WeakSet<object>();
 
 export { Picker } from './Picker.tsx';
 export { admitAttachments, admitImages, IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGES } from './images.tsx';
@@ -36,13 +40,6 @@ export function composerKey(e: { key: string; shiftKey: boolean; isComposing: bo
 }
 
 /** Something to send, and nothing in the way. Blank text with no images is never sent. */
-/** What the composer holds once a send went through: the field is cleared only if it still holds
-    what was sent, and only the images sent are taken away (more may have been typed or added
-    while the send was under way). */
-export function afterSend(now: { text: string; images: ImageRef[] }, sent: { text: string; images: ImageRef[] }): { text: string; images: ImageRef[] } {
-  return { text: now.text === sent.text ? '' : now.text, images: now.images.filter((i) => !sent.images.includes(i)) };
-}
-
 export function canSend(text: string, images: ImageRef[], blocked: string | null, files: FileRef[] = []): boolean {
   return blocked === null && (text.trim() !== '' || images.length > 0 || files.length > 0);
 }
@@ -57,6 +54,8 @@ export function ThinkingIcon() {
 }
 
 export interface ComposerProps {
+  draftId: string;
+  suggestion: string | null;
   provider: SessionProvider;
   models: ModelOption[];
   model: string | null;
@@ -82,7 +81,7 @@ export interface ComposerProps {
       thread dropped in), not in its place. */
   fill?: { text: string; append?: boolean } | null;
   autoFocus: boolean;
-  onSend(text: string, images: ImageRef[]): Promise<void>;
+  onSend(text: string, images: ImageRef[]): Promise<string | void>;
   onStop(): Promise<void>;
   onModel(model: string): Promise<void>;
   onMode(mode: string): Promise<void>;
@@ -108,7 +107,11 @@ export function composerStatus(s: { listening: boolean; running: boolean; waitin
 }
 
 export function Composer(p: ComposerProps) {
-  const [text, setText] = useState('');
+  const editor = useMemo(() => composerDraft(p.draftId), [p.draftId]);
+  const { draft, pending: sending, failed } = useSyncExternalStore(editor.subscribe, editor.read);
+  const { text, images, files } = draft;
+  const setText = (value: string) => editor.edit({ text: value });
+  const [dismissed, setDismissed] = useState<string | null>(null);
   const agui = useAgui();
   usePrediction(text, p.predictive === true);
   const shown = useSettings();
@@ -118,15 +121,20 @@ export function Composer(p: ComposerProps) {
     ? allowedProfiles(provider, shown?.modelPermissions?.[provider])
     : null;
   const profile = profiles?.find(x => x.model === p.model && x.effort === p.effort);
-  const attach = useAttachments(p.blocked !== null);
-  const { images, setImages, files, setFiles, error, setError } = attach;
-  const [sending, setSending] = useState(false);
+  const attach = useAttachmentInput(p.blocked !== null, images, files,
+    update => editor.edit({ images: update(editor.read().draft.images) }),
+    update => editor.edit({ files: update(editor.read().draft.files) }));
+  const { error, setError } = attach;
   const field = useRef<HTMLTextAreaElement>(null);
-  const ready = canSend(text, images, p.blocked, files) && !sending;
+  const ready = canSend(text, images, p.blocked, files) && !sending && !attach.reading;
   const name = p.name ?? (p.provider === 'codex' ? 'Codex' : 'Claude');
 
   const dictation = useComposerDictation({ field, onText: setText, onError: setError, disabled: p.blocked !== null, enabled: p.mic === undefined });
   const status = composerStatus({ listening: dictation.listening, running: p.running, waiting: !!p.waiting });
+
+  const ghost = !text && !images.length && !files.length && !sending && !failed.length && !attach.reading
+    && !dictation.listening && p.blocked === null && shown?.composerSuggestions !== false && dismissed !== p.suggestion
+    ? p.suggestion : null;
 
   // Only when the chat opens: later changes of autoFocus must not pull focus.
   const focusOnOpen = useRef(p.autoFocus);
@@ -135,7 +143,8 @@ export function Composer(p: ComposerProps) {
   // An example prompt replaces what the field holds, ready to be finished or sent.
   const fill = p.fill ?? null;
   useEffect(() => {
-    if (fill === null) return;
+    if (fill === null || appliedFills.has(fill)) return;
+    appliedFills.add(fill);
     const el = field.current;
     const before = fill.append ? (el?.value ?? '').trimEnd() : '';
     const next = before === '' ? fill.text : `${before}\n\n${fill.text}`;
@@ -154,28 +163,33 @@ export function Composer(p: ComposerProps) {
     el.style.height = `${Math.min(el.scrollHeight, Math.round(window.innerHeight / 3))}px`;
   }, [text]);
 
-  const send = async () => {
-    if (!ready) return;
+  const send = async (retry?: FailedSend) => {
+    if (p.blocked !== null || attach.reading) return;
+    const sent = editor.begin(retry);
+    if (!sent) return;
     dictation.stop();
-    setSending(true);
+    field.current?.focus({ preventScroll: true });
+    setDismissed(null);
     setError(null);
     try {
-      const sent = { text, images };
       if (p.predictive) agui?.ghost.clear(true);
-      const sentFiles = files;
-      // Files go by path, written into the text the way the provider's own app writes them.
-      await p.onSend(withFiles(p.provider, text, files), images);
-      setText((now) => afterSend({ text: now, images: [] }, sent).text);
-      setImages((now) => afterSend({ text: '', images: now }, sent).images);
-      setFiles((now) => now.filter((f) => !sentFiles.includes(f)));
+      const session = await p.onSend(withFiles(p.provider, sent.text, sent.files), sent.images);
+      editor.confirm(session);
     } catch (err) {
-      setError(`Not sent: ${errorText(err)}`);
-    } finally {
-      setSending(false);
+      editor.reject(sent, errorText(err));
     }
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (ghost && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey &&
+        (e.key === 'Escape' || e.key === 'Tab' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      e.stopPropagation();
+      setDismissed(ghost);
+      if (e.key !== 'Escape') setText(ghost);
+      return;
+    }
     if (e.key === 'Escape') {
       // A preview goes first; the next Esc leaves the field.
       if (p.predictive && agui?.ghost.get()) { e.preventDefault(); e.stopPropagation(); agui.ghost.clear(false); return; }
@@ -204,13 +218,18 @@ export function Composer(p: ComposerProps) {
           className="cp-field"
           rows={2}
           value={text}
-          placeholder={p.blocked !== null ? p.offHint ?? 'Sending is off' : p.queueInCodex ? 'Queue a message in Codex…' : p.placeholder ?? `Message ${name}…`}
+          aria-description={ghost ? `Suggested message: ${ghost} — Tab or Right Arrow accepts. Escape dismisses.` : undefined}
+          placeholder={ghost ?? (p.blocked !== null ? p.offHint ?? 'Sending is off' : p.queueInCodex ? 'Queue a message in Codex…' : p.placeholder ?? `Message ${name}…`)}
           aria-label={`Message ${name}`}
           disabled={p.blocked !== null}
           onChange={e => dictation.edit(e.target.value)}
           onKeyDown={onKeyDown}
           onPaste={attach.onPaste}
         />
+        {failed.map((f, index) => <div className="cp-error" role="alert" key={index}>
+          Not sent{f.draft !== draft && ` · ${f.draft.text.slice(0, 80) || f.draft.files[0]?.name || 'Image attachment'}`} · {f.reason}{' '}
+          <button type="button" className="t-btn outline" disabled={sending || p.blocked !== null || !!attach.reading} onClick={() => void send(f)}>Retry</button>
+        </div>)}
         {error !== null && <div className="cp-error" role="status">{error}</div>}
         <div className="cp-bar">
           <AttachButton disabled={p.blocked !== null || attach.full} onClick={attach.pick} />
@@ -227,11 +246,12 @@ export function Composer(p: ComposerProps) {
             onSafety={level => { if (p.onSafety) run(p.onSafety(level)); }} />
           <span className="cp-end">
             {p.mic ?? dictation.button}
-            {p.running ? (
+            {p.running && (
               <button type="button" className="cp-round send is-stop" aria-label="Stop" onClick={() => run(p.onStop())}>
                 <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="4.5" width="7" height="7" rx="1.5" /></svg>
               </button>
-            ) : (
+            )}
+            {(!p.running || ready) && (
               <button type="button" className={`cp-round send${ready ? ' is-ready' : ''}`} aria-label={p.queueInCodex ? "Queue message" : "Send"} disabled={!ready} onClick={() => void send()}>
                 <svg className="i" width="16" height="16" viewBox="0 0 16 16" style={{ strokeWidth: 2 }} aria-hidden="true"><path d="M8 13V3.5M4 7.5l4-4 4 4" /></svg>
               </button>

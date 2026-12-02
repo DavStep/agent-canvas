@@ -446,8 +446,8 @@ export class ClaudeEngine implements Engine {
     }
     const uuid = randomUUID();
     // Shown at once, also mid-turn: the CLI queues it (or folds it into the running turn).
-    this.apply(chat, { op: 'upsert', item: { kind: 'user', id: uuid, at: this.now(), text, images } });
     chat.session.send({ type: 'user', message: { role: 'user', content: message }, parent_tool_use_id: null, uuid, session_id: chat.id });
+    this.apply(chat, { op: 'upsert', item: { kind: 'user', id: uuid, at: this.now(), text, images } });
     if (chat.state.turn !== 'running') this.apply(chat, { op: 'meta', patch: { turn: 'running' } });
   }
 

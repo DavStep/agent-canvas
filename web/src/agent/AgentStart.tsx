@@ -30,7 +30,7 @@ export interface AgentStartProps {
   info: AgentInfo | null;
   project?: ZoneLayout;
   /** Sends the first message: starts the agent's session, and the panel moves to its chat. */
-  onStart(text: string, images: ImageRef[], profile?: string): Promise<void>;
+  onStart(text: string, images: ImageRef[], profile?: string): Promise<string>;
   /** The agent's threads, for the title's menu; picking one opens it. */
   backends?: BackendMenu;
   onRequest?(task: AgentRequest): void;
@@ -102,6 +102,8 @@ export function AgentStart({ info, project, onStart, backends, threads, requests
           </div>
         )}
         <Composer
+          draftId={project ? `project-start:${project.id}` : `agent-start:${backends?.selected ?? 'default'}`}
+          suggestion={project ? 'What needs attention in this project?' : AGENT_PROMPTS[0]!.text}
           provider={provider}
           name={project ? 'the project orchestrator' : 'the canvas agent'}
           predictive={!project}

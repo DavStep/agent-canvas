@@ -62,6 +62,13 @@ const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 export function useAttachments(disabled: boolean) {
   const [images, setImages] = useState<ImageRef[]>([]);
   const [files, setFiles] = useState<FileRef[]>([]);
+  return useAttachmentInput(disabled, images, files, setImages, setFiles);
+}
+
+export function useAttachmentInput(disabled: boolean, images: ImageRef[], files: FileRef[],
+  setImages: (update: (now: ImageRef[]) => ImageRef[]) => void,
+  setFiles: (update: (now: FileRef[]) => FileRef[]) => void) {
+  const [reading, setReading] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
 
@@ -71,13 +78,15 @@ export function useAttachments(disabled: boolean) {
     setError(admitted.errors.length > 0 ? admitted.errors.join(' · ') : null);
     const byPath = admitted.files.map((i) => ({ name: baseName(withPaths[i]!.path) || offered[i]!.name, path: withPaths[i]!.path }));
     // The same file twice is attached once.
-    setFiles((now) => [...now, ...byPath.filter((f) => !now.some((n) => n.path === f.path))].slice(0, MAX_FILES));
+    if (byPath.length) setFiles((now) => [...now, ...byPath.filter((f) => !now.some((n) => n.path === f.path))].slice(0, MAX_FILES));
+    if (!admitted.images.length) return;
+    setReading(n => n + 1);
     try {
       const added = await Promise.all(admitted.images.map(async (i) => ({ mime: offered[i]!.type, dataUrl: await readDataUrl(offered[i]!) })));
       setImages((now) => [...now, ...added].slice(0, MAX_IMAGES));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
-    }
+    } finally { setReading(n => n - 1); }
   };
 
   /** A pasted file is attached; pasted text goes into the field as usual. */
@@ -103,7 +112,7 @@ export function useAttachments(disabled: boolean) {
   );
 
   return {
-    images, setImages, files, setFiles, error, setError, onPaste, onDragOver, onDrop, remove, removeFile, pickerInput,
+    images, setImages, files, setFiles, reading, error, setError, onPaste, onDragOver, onDrop, remove, removeFile, pickerInput,
     pick: () => picker.current?.click(),
     full: files.length >= MAX_FILES,
   };

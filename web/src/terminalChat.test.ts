@@ -142,7 +142,7 @@ describe('other read-only and empty chats', () => {
     const screen = await openChat('Codex elsewhere');
     const field = screen.querySelector<HTMLTextAreaElement>('.cp-field')!;
     expect(field.disabled).toBe(false);
-    expect(field.placeholder).toBe('Queue a message in Codex…');
+    expect(field.getAttribute('aria-description')).toContain('Tab');
     expect(text(screen.querySelector('.cs-banner'))).toContain('queue a message');
     expect(screen.querySelector<HTMLSelectElement>('select[aria-label="Model"]')!.disabled).toBe(true);
   });
@@ -150,6 +150,6 @@ describe('other read-only and empty chats', () => {
   it('any other empty chat says "No messages yet."', async () => {
     const screen = await openChat('Fresh chat');
     expect(text(screen.querySelector('.thread .t-empty'))).toBe('No messages yet.');
-    expect(screen.querySelector<HTMLTextAreaElement>('.cp-field')!.placeholder).toBe('Message Claude…');
+    expect(screen.querySelector<HTMLTextAreaElement>('.cp-field')!.placeholder).toBe('What should we work on next?');
   });
 });
