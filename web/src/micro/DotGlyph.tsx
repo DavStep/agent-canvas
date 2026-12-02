@@ -43,8 +43,6 @@ export const DOT_GLYPHS = {
   globe: [1, 2, 3, 9, 14, 19, 23, 22, 21, 15, 10, 5, 11, 12, 13, 7, 17],
   // A slanted link, one loop drawn as a long ring.
   link: [20, 15, 11, 7, 3, 4, 9, 13, 17, 21],
-  // An exclamation mark: a broad stroke tapering down from the top, a gap, its point.
-  alert: [1, 2, 3, 6, 7, 8, 12, 22],
 } as const satisfies Record<string, readonly number[]>;
 
 export type DotGlyphName = keyof typeof DOT_GLYPHS;

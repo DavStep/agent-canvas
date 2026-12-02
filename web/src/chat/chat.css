@@ -308,7 +308,7 @@ button.t-tool:hover { background: var(--row-hover); }
 .t-output { max-height: 320px; overflow: auto; padding: 8px 12px; background: var(--sidebar); font: 400 12px/18px var(--font-mono); color: var(--ink-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* The approval: the loudest thing on screen, in the micrographics voice (docs/motion.md). A dashed
-   amber edge all the way round (never a stripe down one side), a dot-matrix "!" plate and a mono
+   amber edge all the way round (never a stripe down one side), the working ring in amber and a mono
    label over the zone header's hatched rule, an amber button. */
 .t-ask { margin-bottom: 16px; border: 1px dashed var(--needs-edge); border-radius: 12px; background: var(--needs-fill); overflow: hidden; }
 .t-ask-head { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; color: var(--needs-ink); }

@@ -8,11 +8,11 @@ updated: 2026-12-02
 pinned: false
 ---
 
-The chat's "Allow this command?" card (`web/src/chat/ApprovalCard.tsx`, `.t-ask` in `web/src/chat/chat.css`) is one component for every provider and kind of approval. Its look: a dashed amber edge all the way round, the `alert` pictogram (`DotGlyph`) with a "Waiting for you" micro-label, the tool named at the far end, a `HatchRule` at the zone header's height, key plates, and the "Always allow" scope as a mono caption under a dotted rule. Allow stays the amber button: amber is the needs-you colour. A pending question takes the same edge and dotted rule through CSS only.
+The chat's "Allow this command?" card (`web/src/chat/ApprovalCard.tsx`, `.t-ask` in `web/src/chat/chat.css`) is one component for every provider and kind of approval. Its look: a dashed amber edge all the way round, the working plate's circling ring in amber (`MatrixGlyph state="working" tone="needs"`) with a "Waiting for you" micro-label, the tool named at the far end, a `HatchRule` at the zone header's height, key plates, and the "Always allow" scope as a mono caption under a dotted rule. Allow stays the amber button: amber is the needs-you colour. A pending question takes the same edge and dotted rule through CSS only.
 
 Gotchas:
 
-- Do not put `MatrixGlyph state="needs"` in the card: that plate loops (`mx-call`). `DotGlyph` arrives once (`mx-on`) and holds, which is what a chat item must do.
+- The owner asked (2026-12-02) for the "waiting for you" mark to move like the working animation, in yellow. So the ring is the working plate with a `tone-needs` class, not a new animation: it keeps the `.mx.is-working` motion, the Quiet rule (`.app.is-stale`) and the reduced-motion still frame. Change the colour through `tone`, never by copying the keyframes. A first version used a still "!" pictogram; the owner preferred the moving ring.
 - `.mlabel` sets its own muted colour and `micro.css` loads after `chat.css`, so a colour override needs a more specific selector (`.t-ask-head .t-ask-state`), not a bare class.
 - `.t-ask-keys` is shared with the interruption banner and `.t-ask-note` with the question card. Scope new rules (`.t-ask-keys.mlabel`, `.t-ask .t-ask-note`) so those do not change by accident.
 - The e2e specs find the card by `.t-ask`, `.t-ask-command`, `.t-asked.is-allowed` and the button named exactly "Allow". Keep them.

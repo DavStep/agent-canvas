@@ -211,7 +211,7 @@ describe('DotGlyph', () => {
   const names = Object.keys(DOT_GLYPHS) as DotGlyphName[];
 
   it('has every pictogram asked for, each distinct, each in range and drawn once per cell', () => {
-    expect(names.sort()).toEqual(['alert', 'branch', 'check', 'chip', 'clock', 'eye', 'folder', 'globe', 'key', 'link', 'model', 'plan', 'terminal']);
+    expect(names.sort()).toEqual(['branch', 'check', 'chip', 'clock', 'eye', 'folder', 'globe', 'key', 'link', 'model', 'plan', 'terminal']);
     const patterns = new Set<string>();
     for (const name of names) {
       const cells = DOT_GLYPHS[name];

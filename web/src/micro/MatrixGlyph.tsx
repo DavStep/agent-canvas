@@ -43,8 +43,10 @@ const PROVIDER_CELLS: Record<MatrixProvider, readonly number[]> = {
   dot: [7, 11, 12, 13, 17],
 };
 
-export const MatrixGlyph = memo(function MatrixGlyph({ state }: { state: MatrixState }) {
-  return <Plate grid={STATE_GRID} lit={MATRIX_CELLS[state]} variant={`is-${state}`} core={MATRIX_CORE[state]} />;
+/** `tone="needs"` draws the plate in the needs-you amber while it keeps its state's shape and motion:
+    the working ring in amber is "waiting for you" on the chat's approval card. */
+export const MatrixGlyph = memo(function MatrixGlyph({ state, tone }: { state: MatrixState; tone?: 'needs' }) {
+  return <Plate grid={STATE_GRID} lit={MATRIX_CELLS[state]} variant={tone ? `is-${state} tone-${tone}` : `is-${state}`} core={MATRIX_CORE[state]} />;
 });
 
 export const ProviderGlyph = memo(function ProviderGlyph({ provider }: { provider: MatrixProvider }) {

@@ -167,16 +167,19 @@ motion each is drawn at once.
   its bodies (each with its leader and label) switch on in order, `2 × --t-dot` apart.
 - **`DotGlyph`**: small things named by a 5 × 5 pictogram on the provider's plate (`Plate` from
   `MatrixGlyph.tsx`): `branch`, `clock`, `model`, `folder`, `terminal`, `eye`, `check`, `plan`,
-  `key`, `chip`, `globe`, `link`, `alert` (`DOT_GLYPHS`), in the ink of the text beside them.
-  Motion: as a provider's plate, its dots switch on in drawing order (`mx-on`), then hold.
+  `key`, `chip`, `globe`, `link` (`DOT_GLYPHS`), in the ink of the text beside them. Motion: as a
+  provider's plate, its dots switch on in drawing order (`mx-on`), then hold.
 
-The chat's approval card (`chat/ApprovalCard.tsx`, `.t-ask`) is built from these: the `alert` plate
-and a "Waiting for you" micro-label in amber, the tool named at the far end, a `HatchRule` at the
-zone header's height, a dashed amber edge all the way round, key plates, and the "Always allow"
-scope as a mono caption under a dotted rule. A pending question (`.t-question.is-pending`) takes
-the same edge and dotted rule. It arrives once (`rise`, `ask-ring`, the plate's `mx-on`) and then
-holds: the looping needs-you plate (`MatrixGlyph state="needs"`) is not used in it. With more
-contrast or forced colours the edge and the rules are solid.
+The chat's approval card (`chat/ApprovalCard.tsx`, `.t-ask`) is built from these: the working
+plate's ring in the needs-you amber (`MatrixGlyph state="working" tone="needs"`) and a "Waiting for
+you" micro-label, the tool named at the far end, a `HatchRule` at the zone header's height, a dashed
+amber edge all the way round, key plates, and the "Always allow" scope as a mono caption under a
+dotted rule. A pending question (`.t-question.is-pending`) takes the same edge and dotted rule. The
+card arrives once (`rise`, `ask-ring`); its ring then circles as a working plate's does (`mx-walk`,
+a step every `--t-step`) for as long as the request waits, the owner's pick: the session is held
+until they answer. It is the working plate with one more class, so Quiet and reduced motion stop it
+as they stop every working plate (the still frame is the whole ring, lit). With more contrast or
+forced colours the edge and the rules are solid.
 
 ## Rules that keep it working
 

@@ -72,14 +72,15 @@ describe('ApprovalCard', () => {
     expect(out).toContain('Write the failing test. '.repeat(30).trim());
   });
 
-  it('heads a waiting card with the "!" plate, its label and a hatched rule, whatever the provider', () => {
+  it('heads a waiting card with the amber circling ring, its label and a hatched rule, whatever the provider', () => {
     const out = render(approval());
-    expect(out).toContain('class="mx dg dg-alert"');
+    // The working plate's ring (eight lit dots round an unlit centre), in the needs-you amber.
+    expect(out).toContain('class="mx is-working tone-needs"');
+    expect(out.match(/class="on"/g)).toHaveLength(8);
     expect(out).toContain('<span class="mlabel t-ask-state">Waiting for you</span>');
     expect(out).toContain('<hr class="hatch" aria-hidden="true"/>');
-    // No tool to name: the header still stands, and nothing in it loops (the needs-you plate does).
+    // No tool to name: the header still stands.
     expect(out).not.toContain('t-ask-tool');
-    expect(out).not.toContain('is-needs');
   });
 
   it('names the tool at the far end of the header: a command by its name, an edit with its path and counts', () => {

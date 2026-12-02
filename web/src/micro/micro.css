@@ -13,6 +13,8 @@
 .mx.is-done { color: var(--live); }
 .mx.is-interrupted { color: var(--interrupt-ink); }
 .mx.is-idle { color: var(--muted); }
+/* A state's plate in the needs-you amber (MatrixGlyph `tone`): the approval card's circling ring. */
+.mx.tone-needs { color: var(--orb-warning); }
 .mx-codex { color: var(--backend-codex); }
 .mx-claude { color: var(--backend-claude); }
 .mx-dot { color: var(--foreground); }

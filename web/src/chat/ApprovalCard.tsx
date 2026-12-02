@@ -1,10 +1,11 @@
 // A permission request: the loudest thing on screen while it waits. Enter allows and Esc denies,
 // only while the card itself has focus; answered or expired, it is one quiet line. Its look is the
-// micrographics one (docs/motion.md): a dot-matrix "!" plate and a mono label over a hatched rule,
-// inside a dashed amber edge. The plate arrives once and holds; nothing here loops.
+// micrographics one (docs/motion.md): the working plate's circling ring in amber and a mono label
+// over a hatched rule, inside a dashed amber edge. The ring is the card's only loop: it turns while
+// the request waits, and stops with the app's other live marks (motion.css, Quiet).
 import { memo, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { ApprovalAnswer, ChatItem } from '../../../shared/chat.ts';
-import { DotGlyph } from '../micro/DotGlyph.tsx';
+import { MatrixGlyph } from '../micro/MatrixGlyph.tsx';
 import { HatchRule } from '../micro/HatchRule.tsx';
 import { isPlan, toolRowLabel, type ToolItem } from './items/ToolRow.tsx';
 import { Markdown } from './Markdown.tsx';
@@ -89,7 +90,7 @@ export const ApprovalCard = memo(function ApprovalCard({ item, tool, onAnswer }:
   return (
     <div ref={card} className="t-ask" role="group" aria-label="Permission request" tabIndex={0} onKeyDown={onKeyDown}>
       <div className="t-ask-head">
-        <DotGlyph name="alert" />
+        <MatrixGlyph state="working" tone="needs" />
         <span className="mlabel t-ask-state">Waiting for you</span>
         {tool !== null && toolLabel !== null && (
           <span className="t-ask-tool">
