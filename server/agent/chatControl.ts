@@ -78,6 +78,10 @@ export interface StopResult { stopped: boolean; state: string; inFlight: { activ
 
 export interface MessageArgs { chatKind?: ChatKind; prompt: string; attachments?: string[]; when?: When }
 
+export type MessageReceipt =
+  | { text: string; state: 'sent' | 'steered' }
+  | { text: string; state: 'queued'; run: string; reason: string };
+
 export class ChatControl {
   constructor(private readonly deps: ChatControlDeps, private readonly by: RunBy) {}
 
@@ -119,6 +123,10 @@ export class ChatControl {
 
   /** Sends a message now, into the running turn, or queued for after it (MessageArgs.when). */
   async message(id: string, args: MessageArgs): Promise<string> {
+    return (await this.deliverMessage(id, args)).text;
+  }
+
+  async deliverMessage(id: string, args: MessageArgs): Promise<MessageReceipt> {
     const s = this.card(id);
     const queued = this.deps.runs?.messages(id) ?? [];
     const free = s.owner !== 'elsewhere' && s.state !== 'working' && !waitsOnOwner(s) && queued.length === 0;
@@ -127,7 +135,7 @@ export class ChatControl {
 
     if (free) {
       await this.sendNow(s, args.prompt, files, args.chatKind);
-      return `Sent to ${nameOf(s)} (${id}).`;
+      return { state: 'sent', text: `Sent to ${nameOf(s)} (${id}).` };
     }
     const busyWhy = s.owner === 'elsewhere' ? 'it is open in another app' : waitsOnOwner(s) ? `it is waiting for its owner (${ownerWait(s)})` : s.state === 'working' ? 'it is working' : 'messages are queued ahead of this one';
     if (when === 'idle') {
@@ -144,16 +152,17 @@ export class ChatControl {
         else if (!turn.steers) fallback = `${providerName(s.provider)} cannot take a message into a running turn`;
         else {
           await this.sendNow(s, args.prompt, files, args.chatKind);
-          return `Sent into ${nameOf(s)}'s running turn (${id}): it reads it as it goes.`;
+          return { state: 'steered', text: `Sent into ${nameOf(s)}'s running turn (${id}): it reads it as it goes.` };
         }
       }
       const run = this.queue(s, args.prompt, files, args.chatKind);
-      return `Not sent now: ${fallback}. ${this.queuedLine(s, run)}`;
+      return { state: 'queued', run: run.id, reason: fallback, text: `Not sent now: ${fallback}. ${this.queuedLine(s, run)}` };
     }
     const run = this.queue(s, args.prompt, files, args.chatKind);
-    return waitsOnOwner(s)
+    const text = waitsOnOwner(s)
       ? `${nameOf(s)} is waiting for its owner (${ownerWait(s)}); that is left for them to answer. ${this.queuedLine(s, run)}`
       : this.queuedLine(s, run);
+    return { state: 'queued', run: run.id, reason: busyWhy, text };
   }
 
   /** Takes a queued message away, by its run id, or every message queued for a chat. */

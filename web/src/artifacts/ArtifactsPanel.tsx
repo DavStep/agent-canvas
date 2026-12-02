@@ -2,7 +2,7 @@
 // the session has one. Everything shown is fetched when this opens and dropped when it closes; the
 // page keeps only counts for sessions that are not open (docs/memory-performance.md).
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { TAB_LABEL, tabsOf, type ArtifactCounts, type ArtifactTab, type CommentAnchor, type CommentThread, type SessionArtifacts } from '../../../shared/artifacts.ts';
+import { TAB_LABEL, tabsOf, isReviewDraft, type ArtifactCounts, type ArtifactTab, type CommentAnchor, type CommentThread, type SessionArtifacts } from '../../../shared/artifacts.ts';
 import { BlockView } from '../agui/Widget.tsx';
 import { taskBlocks } from './blocks.ts';
 import { ArtifactsContext, type ArtifactsApi } from './context.ts';
@@ -26,7 +26,7 @@ const titled = (markdown: string, title: string): boolean => {
 function openByTab(threads: readonly CommentThread[]): Partial<Record<ArtifactTab, number>> {
   const out: Partial<Record<ArtifactTab, number>> = {};
   for (const t of threads) {
-    if (t.resolved) continue;
+    if (t.resolved || isReviewDraft(t)) continue;
     const tab: ArtifactTab = t.anchor.kind === 'diff' ? 'diff' : t.anchor.kind === 'media' ? 'walkthrough' : t.anchor.where;
     out[tab] = (out[tab] ?? 0) + 1;
   }
@@ -66,7 +66,9 @@ export function ArtifactsPanel({ sessionId, sessionName, counts, tab, onTab, onC
     const need = () => { if (!bridge) throw new Error('Comments are not available here.'); return bridge; };
     return {
       sessionId, sessionName, threads: data?.comments ?? [],
-      comment: async (anchor: CommentAnchor, text: string) => { const r = await need().comment({ sessionId, text, anchor }); setThreads(r.comments); setNote(r.note); },
+      comment: async (anchor: CommentAnchor, text: string, draft?: boolean) => { const r = await need().comment({ sessionId, text, anchor, draft }); setThreads(r.comments); setNote(r.note); },
+      editReviewDraft: async (id, text) => { setThreads(await need().editReviewDraft(sessionId, id, text)); },
+      sendReview: async entries => { const r = await need().sendReview(sessionId, entries); setThreads(r.comments); setNote(r.note); },
       reply: async (thread, text) => { const r = await need().comment({ sessionId, text, thread }); setThreads(r.comments); setNote(r.note); },
       resolve: async (thread, resolved) => { setThreads(await need().resolve(sessionId, thread, resolved)); },
       remove: async (thread) => { setThreads(await need().remove(sessionId, thread)); },
@@ -124,7 +126,7 @@ export function ArtifactsPanel({ sessionId, sessionName, counts, tab, onTab, onC
                 ? <div className="af-tasks" data-testid="artifact-tasks"><header className="af-walk-top"><h2>Tasks</h2><p className="af-hint">The session's own list, as it stands now.</p></header>
                   {taskBlocks(data.tasks).map((b, i) => <BlockView key={i} block={b} />)}</div>
                 : <p className="af-note">This session has no task list.</p>)}
-              {shown === 'diff' && (data.files.length > 0 ? <DiffTab files={data.files} /> : <p className="af-note">This session has changed no files here.</p>)}
+              {shown === 'diff' && (data.files.length > 0 || data.comments.some(t => t.anchor.kind === 'diff') ? <DiffTab files={data.files} /> : <p className="af-note">This session has changed no files here.</p>)}
               {shown === 'walkthrough' && (data.walkthrough ? <WalkthroughTab walkthrough={data.walkthrough} artifacts={data} /> : <p className="af-note">This session has no walkthrough: it saved no screenshots or recordings and ran no checks.</p>)}
             </div>}
         </ArtifactsContext.Provider>

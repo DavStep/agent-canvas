@@ -8,7 +8,7 @@
 import { randomBytes } from 'node:crypto';
 import type { ChatItem } from '../../shared/chat.ts';
 import {
-  commentIdsIn, isCommentId, isRegion, MAX_COMMENT, MAX_DIFF_QUOTE_LINES, MAX_QUOTE,
+  commentIdsIn, isCommentId, isReviewDraft, isRegion, steeringMessage, MAX_COMMENT, MAX_DIFF_QUOTE_LINES, MAX_QUOTE,
   type CommentAnchor, type CommentMessage, type CommentThread, type Delivery, type DiffQuote,
 } from '../../shared/artifacts.ts';
 import type { RunView } from '../../shared/runs.ts';
@@ -81,7 +81,7 @@ export function parseThreads(value: unknown): CommentThread[] {
       const x = m as Record<string, unknown> | null;
       if (!x || typeof x.id !== 'string' || (x.by !== 'owner' && x.by !== 'session') || typeof x.text !== 'string' || typeof x.at !== 'number') return [];
       const d = x.delivery as Record<string, unknown> | undefined;
-      const delivery: Delivery | undefined = d && typeof d.state === 'string' && ['sent', 'steered', 'queued', 'failed', 'cancelled'].includes(d.state)
+      const delivery: Delivery | undefined = d && typeof d.state === 'string' && ['draft', 'unconfirmed', 'sent', 'steered', 'queued', 'failed', 'cancelled'].includes(d.state)
         ? { state: d.state as Delivery['state'], ...(typeof d.run === 'string' ? { run: d.run } : {}), ...(typeof d.error === 'string' ? { error: d.error } : {}) } : undefined;
       return [{ id: x.id, by: x.by, text: x.text, at: x.at, ...(delivery ? { delivery } : {}), ...(typeof x.item === 'string' ? { item: x.item } : {}) }];
     });
@@ -98,26 +98,18 @@ export interface Delivered { delivery: Delivery; note: string }
     the owner, when "now"), and says how it went. A refusal is kept on the thread, not thrown: the
     comment is the owner's and stays. */
 export async function deliverComment(control: ChatControlDeps, sessionId: string, prompt: string, attachments: string[] = []): Promise<Delivered> {
-  const waiting = (): string[] => (control.runs?.messages(sessionId) ?? []).map((r) => r.id);
-  const before = new Set(waiting());
-  const card = control.session(sessionId);
-  const working = card?.state === 'working';
-  // A turn another app runs cannot be steered from here, even while this app watches it: the
-  // comment waits in the session's queue for it to be free. Everything else is sent now.
-  const when = card?.owner === 'elsewhere' ? 'after_turn' : 'now';
-  let said: string;
+  const when = control.session(sessionId)?.owner === 'elsewhere' ? 'after_turn' : 'now';
+  let receipt;
   try {
-    said = await new ChatControl(control, 'owner').message(sessionId, { prompt, attachments, when });
+    receipt = await new ChatControl(control, 'owner').deliverMessage(sessionId, { prompt, attachments, when });
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
     return { delivery: { state: 'failed', error }, note: `Not sent: ${error}` };
   }
-  const run = waiting().find((id) => !before.has(id));
-  if (run) {
-    const why = /^Not sent now: (.*?)\. Queued/.exec(said)?.[1] ?? (card?.owner === 'elsewhere' ? 'it is open in another app' : undefined);
-    return { delivery: { state: 'queued', run }, note: why ? `Queued (${why}): it goes out by itself once the session is free.` : 'Queued: it goes out by itself once the session is free.' };
+  if (receipt.state === 'queued') {
+    return { delivery: { state: 'queued', run: receipt.run }, note: `Queued (${receipt.reason}): it goes out by itself once the session is free.` };
   }
-  if (working || said.startsWith('Sent into')) return { delivery: { state: 'steered' }, note: 'Sent into its running turn: it reads it as it goes.' };
+  if (receipt.state === 'steered') return { delivery: { state: 'steered' }, note: 'Sent into its running turn: it reads it as it goes.' };
   return { delivery: { state: 'sent' }, note: 'Sent: it starts a turn on it now.' };
 }
 
@@ -157,8 +149,9 @@ const MAX_REPLY = 4000;
     when exactly one is. Returns the same list when nothing changed. */
 export function linkReplies(threads: readonly CommentThread[], items: readonly ChatItem[]): readonly CommentThread[] {
   if (threads.length === 0) return threads;
-  const known = new Map(threads.map((t) => [t.id, t]));
+  const known = new Map(threads.filter(t => !isReviewDraft(t)).map((t) => [t.id, t]));
   const replies = new Map<string, CommentMessage[]>();
+  const confirmed = new Set<string>();
   const add = (thread: string, item: Extract<ChatItem, { kind: 'assistant' }>) => {
     const list = replies.get(thread) ?? [];
     if (!list.some((m) => m.item === item.id)) list.push({ id: `r-${item.id}`, by: 'session', text: item.text.trim().slice(0, MAX_REPLY), at: item.at, item: item.id });
@@ -168,7 +161,13 @@ export function linkReplies(threads: readonly CommentThread[], items: readonly C
   let waiting: string[] = [];
   for (const item of items) {
     if (item.kind === 'user') {
-      for (const id of commentIdsIn(item.text)) if (known.has(id) && !waiting.includes(id)) waiting.push(id);
+      for (const id of commentIdsIn(item.text)) {
+        const thread = known.get(id);
+        if (!thread) continue;
+        if (!waiting.includes(id)) waiting.push(id);
+        const first = thread.messages[0];
+        if (first?.delivery?.state === 'unconfirmed' && item.text.includes(steeringMessage(thread, first.text))) confirmed.add(id);
+      }
       continue;
     }
     if (item.kind !== 'assistant' || item.streaming || item.commentary || item.text.trim() === '') continue;
@@ -181,14 +180,19 @@ export function linkReplies(threads: readonly CommentThread[], items: readonly C
       waiting = [];
     }
   }
-  if (replies.size === 0) return threads;
+  if (replies.size === 0 && confirmed.size === 0) return threads;
   let changed = false;
   const next = threads.map((t) => {
     const found = replies.get(t.id);
-    if (!found) return t;
-    const kept = t.messages.filter((m) => m.by !== 'session' || !found.some((f) => f.item === m.item));
+    let messages = t.messages;
+    if (confirmed.has(t.id)) {
+      messages = messages.map((m, i) => i === 0 ? { ...m, delivery: { state: 'sent' } } : m);
+      changed = true;
+    }
+    if (!found) return messages === t.messages ? t : { ...t, messages };
+    const kept = messages.filter((m) => m.by !== 'session' || !found.some((f) => f.item === m.item));
     const merged = [...kept, ...found].sort((a, b) => a.at - b.at);
-    if (merged.length === t.messages.length && merged.every((m, i) => m.id === t.messages[i]!.id && m.text === t.messages[i]!.text)) return t;
+    if (messages === t.messages && merged.length === t.messages.length && merged.every((m, i) => m.id === t.messages[i]!.id && m.text === t.messages[i]!.text)) return t;
     changed = true;
     return { ...t, messages: merged };
   });

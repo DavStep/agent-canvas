@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { ChatItem } from '../../shared/chat.ts';
 import { lookTab } from '../../shared/artifacts.ts';
 import type { SessionView } from '../../shared/types.ts';
@@ -264,6 +264,58 @@ describe('memory', () => {
 });
 
 describe('comments', () => {
+  const draft = (s: ArtifactStore, file: string, text: string) => s.addComment('s1', text, {
+    anchor: { kind: 'diff', file, lines: [{ sign: '+', no: 1, text: file }] }, draft: true,
+  });
+  test('drafts survive reopening, can be edited or removed, and send once in review order', async () => {
+    const first = store();
+    const a = await draft(first, 'a.ts', 'First draft');
+    const b = await draft(first, 'b.ts', 'Second note');
+    const c = await draft(first, 'c.ts', 'Discard me');
+    expect(first.counts().s1).toMatchObject({ open: 0, hasDiffComments: true });
+    await first.flush();
+
+    const s = store();
+    await s.editReviewDraft('s1', c.thread.id, null);
+    await s.editReviewDraft('s1', a.thread.id, 'Edited note');
+    const entries = [a, b].map(({ thread, message }) => ({ id: thread.id, text: message.text }));
+    const deliver = vi.fn(async () => ({ delivery: { state: 'queued' as const, run: 'r1' }, note: 'Queued' }));
+    await expect(s.sendReview('s1', entries, deliver)).rejects.toThrow(/changed/);
+    expect(deliver).not.toHaveBeenCalled();
+    entries[0]!.text = 'Edited note';
+    const results = await Promise.allSettled([s.sendReview('s1', entries, deliver), s.sendReview('s1', entries, deliver)]);
+    expect(results.map(r => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(deliver).toHaveBeenCalledTimes(1);
+    expect(deliver).toHaveBeenCalledWith(expect.stringMatching(/a\.ts[\s\S]*Edited note[\s\S]*b\.ts[\s\S]*Second note/));
+    const threads = await s.comments('s1');
+    expect(threads.map(t => t.messages[0]!.delivery)).toEqual(entries.map(() => ({ state: 'queued', run: 'r1' })));
+    await s.syncSessions([], [{ id: 'r1', status: 'started' } as never]);
+    await s.ingestChat('s1', chat([says(`Handled ${b.thread.id}.`)]));
+    expect((await s.comments('s1')).map(t => t.messages.length)).toEqual([1, 2]);
+    expect(await s.comments('other')).toEqual([]);
+    await s.flush();
+  });
+
+  test('a lost acknowledgment cannot resend a review after restart and a matching chat message confirms delivery', async () => {
+    const s = store();
+    const { thread, message } = await draft(s, 'a.ts', 'Fix this');
+    const entries = [{ id: thread.id, text: message.text }];
+    let prompt = '';
+    await expect(s.sendReview('s1', entries, async body => {
+      prompt = body;
+      throw new Error('Lost acknowledgment');
+    })).rejects.toThrow('Lost acknowledgment');
+    await s.flush();
+    const again = store();
+    const send = vi.fn();
+    await expect(again.sendReview('s1', entries, send)).rejects.toThrow(/changed/);
+    expect(send).not.toHaveBeenCalled();
+    expect((await again.comments('s1'))[0]!.messages[0]!.delivery?.state).toBe('unconfirmed');
+    await again.ingestChat('s1', chat([{ id: 'user-review', at: Date.now(), kind: 'user', text: prompt, images: [] }]));
+    expect((await again.comments('s1'))[0]!.messages[0]!.delivery?.state).toBe('sent');
+    await again.flush();
+  });
+
   test('threads keep their anchor, how they went and whether they are resolved, across a relaunch', async () => {
     const s = store();
     const { thread, message } = await s.addComment('s1', 'Why a cache?', { anchor: { kind: 'text', where: 'plan', quote: 'Add the cache' } });

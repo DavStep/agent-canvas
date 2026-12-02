@@ -100,6 +100,10 @@ button.card-artifact:hover { background: var(--row-hover); color: var(--foregrou
 .af-box-error { color: var(--interrupt-ink); }
 
 /* ---------- the diff ---------- */
+.af-review-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--panel); font-size: 12px; }
+.af-diffs .af-box-row { flex-wrap: wrap; }
+.af-review-bar + [role="alert"] { margin: 0; }
 .af-summary { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
 .af-file { border: 1px solid var(--card-border); border-radius: 10px; overflow: hidden; background: var(--background); }
 .af-file-top { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--border); background: var(--surface); font: 400 12px/18px var(--font-mono); }

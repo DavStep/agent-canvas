@@ -8,7 +8,7 @@ import { WalkthroughTab } from './WalkthroughTab.tsx';
 
 const api: ArtifactsApi = {
   sessionId: 's1', sessionName: 'Claude', threads: [],
-  comment: async () => {}, reply: async () => {}, resolve: async () => {}, remove: async () => {},
+  comment: async () => {}, editReviewDraft: async () => {}, sendReview: async () => {}, reply: async () => {}, resolve: async () => {}, remove: async () => {},
 };
 const item = (id: string, extra: Partial<MediaArtifact> = {}): MediaArtifact => ({ id, kind: 'image', name: `${id}.png`, at: 1, from: 'saved', ...extra });
 

@@ -84,7 +84,7 @@ export type CommentAnchor =
 
 /** How a comment reached the session: sent as a new turn, sent into its running turn, waiting in
     the session's queue (`run`: the queued run), not sent, or taken back from the queue. */
-export interface Delivery { state: 'sent' | 'steered' | 'queued' | 'failed' | 'cancelled'; run?: string; error?: string }
+export interface Delivery { state: 'draft' | 'unconfirmed' | 'sent' | 'steered' | 'queued' | 'failed' | 'cancelled'; run?: string; error?: string }
 
 export interface CommentMessage {
   id: string;
@@ -109,6 +109,11 @@ export interface CommentThread {
 export const COMMENT_ID = /\bc-[a-z0-9]{6}\b/g;
 export const isCommentId = (v: unknown): v is string => typeof v === 'string' && /^c-[a-z0-9]{6}$/.test(v);
 
+export const isReviewDraft = (thread: CommentThread): boolean =>
+  thread.anchor.kind === 'diff' && thread.messages[0]?.delivery?.state === 'draft';
+
+export interface ReviewSelection { id: string; text: string }
+
 export const MAX_COMMENT = 4000;
 export const MAX_QUOTE = 2000;
 export const MAX_DIFF_QUOTE_LINES = 60;
@@ -121,6 +126,8 @@ export interface ArtifactCounts {
   tasks: { done: number; total: number } | null;
   /** Files changed. */
   files: number;
+  /** A kept diff comment can outlive the last captured file. */
+  hasDiffComments?: true;
   /** Screenshots and recordings. */
   media: number;
   walkthrough: boolean;
@@ -133,12 +140,12 @@ export interface ArtifactCounts {
 export const EMPTY_COUNTS: ArtifactCounts = { plan: false, tasks: null, files: 0, media: 0, walkthrough: false, open: 0, rev: 0 };
 
 export const hasArtifacts = (c: ArtifactCounts | undefined | null): c is ArtifactCounts =>
-  !!c && (c.plan || c.tasks !== null || c.files > 0 || c.media > 0 || c.walkthrough || c.open > 0);
+  !!c && (c.plan || c.tasks !== null || c.files > 0 || c.hasDiffComments || c.media > 0 || c.walkthrough || c.open > 0);
 
 /** Which of the tabs have something. */
 export function tabsOf(c: ArtifactCounts | undefined | null): ArtifactTab[] {
   if (!c) return [];
-  return ARTIFACT_TABS.filter((t) => (t === 'plan' ? c.plan : t === 'tasks' ? c.tasks !== null : t === 'diff' ? c.files > 0 : c.walkthrough));
+  return ARTIFACT_TABS.filter((t) => (t === 'plan' ? c.plan : t === 'tasks' ? c.tasks !== null : t === 'diff' ? c.files > 0 || c.hasDiffComments : c.walkthrough));
 }
 
 /** The tab a "To look at" session opens on: its walkthrough when it has one, else whatever exists
@@ -163,7 +170,7 @@ export interface SessionArtifacts {
 }
 
 /** A new thread (`anchor`), or another message in one (`thread`). */
-export interface CommentRequest { sessionId: string; text: string; anchor?: CommentAnchor; thread?: string }
+export interface CommentRequest { sessionId: string; text: string; anchor?: CommentAnchor; thread?: string; draft?: boolean }
 export interface CommentResult {
   thread: CommentThread;
   comments: CommentThread[];
@@ -180,6 +187,8 @@ export interface ArtifactsBridge {
   get(sessionId: string): Promise<SessionArtifacts>;
   /** Keeps the comment and sends it to the session as steering, quoting its anchor. */
   comment(req: CommentRequest): Promise<CommentResult>;
+  editReviewDraft(sessionId: string, thread: string, text: string | null): Promise<CommentThread[]>;
+  sendReview(sessionId: string, selection: ReviewSelection[]): Promise<Pick<CommentResult, 'comments' | 'note'>>;
   resolve(sessionId: string, thread: string, resolved: boolean): Promise<CommentThread[]>;
   remove(sessionId: string, thread: string): Promise<CommentThread[]>;
   /** Shows the session's artifacts folder, or one of its media files, in Finder. */
@@ -191,6 +200,8 @@ export const ARTIFACT_CHANNELS = {
   counts: 'artifacts:counts',
   get: 'artifacts:get',
   comment: 'artifacts:comment',
+  editReviewDraft: 'artifacts:edit-review-draft',
+  sendReview: 'artifacts:send-review',
   resolve: 'artifacts:resolve',
   remove: 'artifacts:remove',
   reveal: 'artifacts:reveal',

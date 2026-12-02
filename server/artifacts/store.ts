@@ -12,13 +12,13 @@ import path from 'node:path';
 import type { ChatState } from '../../shared/chat.ts';
 import { mediaKind } from '../../shared/chatMedia.ts';
 import {
-  EMPTY_COUNTS, hasArtifacts, type ArtifactCounts, type ChangedFile, type CheckItem, type CommentAnchor, type CommentMessage,
+  EMPTY_COUNTS, hasArtifacts, isReviewDraft, steeringMessage, type ReviewSelection, type ArtifactCounts, type ChangedFile, type CheckItem, type CommentAnchor, type CommentMessage,
   type CommentThread, type Delivery, type MediaArtifact, type PlanArtifact, type SessionArtifacts, type TaskList, type Walkthrough,
 } from '../../shared/artifacts.ts';
-import type { RunView } from '../../shared/runs.ts';
+import { MAX_PROMPT, type RunView } from '../../shared/runs.ts';
 import type { SessionView } from '../../shared/types.ts';
 import { captureChat, type Captured, type CapturedEdit } from './capture.ts';
-import { linkReplies, newCommentId, parseThreads, settleDeliveries } from './comments.ts';
+import { linkReplies, newCommentId, parseThreads, settleDeliveries, type Delivered } from './comments.ts';
 import { MANIFEST_NAME, MAX_MANIFEST_BYTES, readManifest, type ManifestResult } from './manifest.ts';
 
 export const APP_DIR = '.canvas';
@@ -235,9 +235,10 @@ export class ArtifactStore {
       plan: index.plan !== null,
       tasks,
       files: new Set(index.edits.map((e) => e.path)).size,
+      ...(!index.edits.length && rec.comments.some(t => t.anchor.kind === 'diff') && { hasDiffComments: true as const }),
       media: index.media.length,
       walkthrough: this.walkthroughOf(rec) !== null,
-      open: rec.comments.filter((t) => !t.resolved).length,
+      open: rec.comments.filter((t) => !t.resolved && !isReviewDraft(t)).length,
       rev: rec.rev,
     };
   }
@@ -614,7 +615,7 @@ export class ArtifactStore {
   // ── Comments ────────────────────────────────────────────────────────────────────────────
 
   /** A new thread with the owner's first message, or (with `thread`) another message in one. */
-  async addComment(sessionId: string, text: string, where: { anchor: CommentAnchor } | { thread: string }): Promise<{ thread: CommentThread; message: CommentMessage; followUp: boolean }> {
+  async addComment(sessionId: string, text: string, where: { anchor: CommentAnchor; draft?: boolean } | { thread: string }): Promise<{ thread: CommentThread; message: CommentMessage; followUp: boolean }> {
     const rec = await this.rec(sessionId);
     return this.change(rec, async () => {
       const at = this.now();
@@ -624,18 +625,77 @@ export class ArtifactStore {
       if ('thread' in where) {
         const old = rec.comments.find((t) => t.id === where.thread);
         if (!old) throw new Error('That comment thread is gone.');
+        if (isReviewDraft(old)) throw new Error('Send the review before replying to this comment.');
         // A follow-up reopens a resolved thread: there is something new to settle.
         thread = { ...old, resolved: false, messages: [...old.messages, message] };
-        rec.comments = rec.comments.map((t) => (t.id === old.id ? thread : t));
         followUp = true;
       } else {
         if (rec.comments.length >= MAX_THREADS) throw new Error('This session has too many comment threads; remove some resolved ones first.');
+        if (where.draft) {
+          if (where.anchor.kind !== 'diff') throw new Error('Only diff comments can be added to a review.');
+          message.delivery = { state: 'draft' };
+        }
         thread = { id: newCommentId(new Set(rec.comments.map((t) => t.id))), anchor: where.anchor, resolved: false, createdAt: at, messages: [message] };
-        rec.comments = [...rec.comments, thread];
       }
-      await this.saveComments(rec);
-      this.touch(rec);
+      await this.commitComments(rec, followUp ? rec.comments.map(t => t.id === thread.id ? thread : t) : [...rec.comments, thread]);
       return { thread, message, followUp };
+    });
+  }
+
+  private async commitComments(rec: Rec, next: CommentThread[]): Promise<void> {
+    // Publish the new state only after its complete file was atomically replaced.
+    await this.saveComments(rec, next);
+    rec.comments = next;
+    this.touch(rec);
+  }
+
+  async editReviewDraft(sessionId: string, id: string, text: string | null): Promise<CommentThread[]> {
+    const rec = await this.rec(sessionId);
+    return this.change(rec, async () => {
+      const thread = rec.comments.find(t => t.id === id);
+      if (!thread || !isReviewDraft(thread)) throw new Error('That comment is no longer a review draft.');
+      const next = text === null ? rec.comments.filter(t => t.id !== id) : rec.comments.map(t =>
+        t.id === id ? { ...t, messages: [{ ...t.messages[0]!, text }] } : t);
+      await this.commitComments(rec, next);
+      return next;
+    });
+  }
+
+  async sendReview(sessionId: string, selection: ReviewSelection[], deliver: (prompt: string) => Promise<Delivered>) {
+    const ids = new Set(selection.map(entry => entry.id));
+    if (!ids.size || ids.size !== selection.length || ids.size > MAX_THREADS) throw new Error('Choose distinct review comments.');
+    const rec = await this.rec(sessionId);
+    const prompt = await this.change(rec, async () => {
+      const byId = new Map(rec.comments.map(t => [t.id, t]));
+      const parts = selection.map(({ id, text }) => {
+        const thread = byId.get(id);
+        if (!thread || !isReviewDraft(thread) || thread.messages[0]!.text !== text) {
+          throw new Error('The review changed. Check the remaining drafts before sending.');
+        }
+        return steeringMessage(thread, text);
+      });
+      const body = ['Please address these diff comments together.', ...parts].join('\n\n');
+      if (body.length > MAX_PROMPT) throw new Error('This review is too long to send. Shorten or remove a draft.');
+      const at = this.now();
+      // Claim all drafts before crossing the provider boundary. After a crash an uncertain send
+      // remains visible and a repeated click cannot send the same batch a second time.
+      await this.commitComments(rec, rec.comments.map(t => ids.has(t.id)
+        ? { ...t, messages: [{ ...t.messages[0]!, at, delivery: { state: 'unconfirmed' } }] } : t));
+      return body;
+    });
+    const { delivery, note } = await deliver(prompt);
+    // The record may have been evicted while the provider was answering.
+    const current = await this.rec(sessionId);
+    return this.change(current, async () => {
+      const comments = current.comments.map(t => {
+        if (!ids.has(t.id)) return t;
+        const [first, ...replies] = t.messages;
+        // The conversation itself may confirm delivery even if its acknowledgment failed.
+        if (!first || (delivery.state === 'failed' && first.delivery?.state === 'sent')) return t;
+        return { ...t, messages: [{ ...first, delivery }, ...replies] };
+      });
+      await this.commitComments(current, comments);
+      return { comments, note, delivery };
     });
   }
 
@@ -802,8 +862,8 @@ export class ArtifactStore {
     await this.write(path.join(rec.dir, APP_DIR, 'index.json'), JSON.stringify(rec.index));
   }
 
-  private async saveComments(rec: Rec): Promise<void> {
-    await this.write(path.join(rec.dir, APP_DIR, 'comments.json'), JSON.stringify({ v: 1, threads: rec.comments }, null, 1));
+  private async saveComments(rec: Rec, threads = rec.comments): Promise<void> {
+    await this.write(path.join(rec.dir, APP_DIR, 'comments.json'), JSON.stringify({ v: 1, threads }, null, 1));
     // The folder now exists: its index names the session, so the comments are found on the next launch.
     await this.saveIndex(rec);
   }

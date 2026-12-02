@@ -2,7 +2,7 @@
 // press a line number (drag, or Shift-click, for a range). A thread sits under its last line, and
 // is found again by the lines' own text when the session edits the file further.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { diffQuotes, findDiffLines, lineRange, MAX_DIFF_QUOTE_LINES, type ChangedFile, type CommentAnchor, type CommentThread, type DiffQuote } from '../../../shared/artifacts.ts';
+import { diffQuotes, findDiffLines, isReviewDraft, lineRange, MAX_DIFF_QUOTE_LINES, type ChangedFile, type CommentAnchor, type CommentThread, type DiffQuote } from '../../../shared/artifacts.ts';
 import { BlockView } from '../agui/Widget.tsx';
 import { filesBlock } from './blocks.ts';
 import { CommentBox, ThreadView } from './Comments.tsx';
@@ -28,7 +28,7 @@ export function pickRange(lines: readonly (DiffQuote | null)[], anchor: number, 
   return { from: Math.min(anchor, end), to: Math.max(anchor, end) };
 }
 
-function FileDiff({ file, threads }: { file: ChangedFile; threads: readonly DiffThread[] }) {
+function FileDiff({ file, threads, reviewing }: { file: ChangedFile; threads: readonly DiffThread[]; reviewing: boolean }) {
   const api = useArtifactsApi();
   const lines = useMemo(() => diffQuotes(file.unified), [file.unified]);
   const [all, setAll] = useState(false);
@@ -65,6 +65,10 @@ function FileDiff({ file, threads }: { file: ChangedFile; threads: readonly Diff
     if (e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && pick) { e.preventDefault(); choose(pick.anchor, (e.key === 'ArrowDown' ? pick.to : pick.from) + (e.key === 'ArrowDown' ? 1 : -1)); }
   };
   const picked = pick ? lines.slice(pick.from, pick.to + 1).filter((l): l is DiffQuote => l !== null) : [];
+  const submitComment = async (text: string, draft: boolean) => {
+    await api.comment({ kind: 'diff', file: file.path, lines: picked }, text, draft || undefined);
+    setPick(null);
+  };
   const firstHunk = lines.indexOf(null);
   const gone = placed.filter((p) => p.from === -1);
 
@@ -94,7 +98,9 @@ function FileDiff({ file, threads }: { file: ChangedFile; threads: readonly Diff
                   {pick && !dragging && pick.to === i && (
                     <div className="af-draft">
                       <CommentBox label={`Comment on ${lineRange(picked)} of ${file.path}`} placeholder={`Comment on ${lineRange(picked)}…`} onCancel={() => setPick(null)}
-                        onSubmit={async (said) => { await api.comment({ kind: 'diff', file: file.path, lines: picked }, said); setPick(null); }} />
+                        submit={reviewing ? 'Add to review' : 'Send now'} hint={reviewing ? 'Sent together when you submit the review' : ''}
+                        onAddToReview={reviewing ? undefined : text => submitComment(text, true)}
+                        onSubmit={text => submitComment(text, reviewing)} />
                     </div>
                   )}
                 </div>
@@ -114,14 +120,37 @@ function FileDiff({ file, threads }: { file: ChangedFile; threads: readonly Diff
 export function DiffTab({ files }: { files: readonly ChangedFile[] }) {
   const api = useArtifactsApi();
   const threads = useMemo(() => api.threads.filter((t): t is DiffThread => t.anchor.kind === 'diff'), [api.threads]);
+  const drafts = threads.filter(isReviewDraft);
+  const panel = useRef<HTMLDivElement>(null);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const send = async () => {
+    const unfinished = Array.from(panel.current?.querySelectorAll<HTMLTextAreaElement>('.af-box textarea') ?? [])
+      .find(box => box.value.trim() !== '' || box.closest('[data-review-draft]'));
+    if (unfinished) {
+      setError('Save or cancel the open comment before sending your review.');
+      unfinished.focus();
+      return;
+    }
+    setError(null);
+    setSending(true);
+    try { await api.sendReview(drafts.map(t => ({ id: t.id, text: t.messages[0]!.text }))); }
+    catch (err) { setError((err as Error).message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')); }
+    finally { setSending(false); }
+  };
   const summary = files.length > 1 ? filesBlock(files) : null;
   // Comments on a file the session's diff no longer lists are still shown.
   const orphans = threads.filter((t) => !files.some((f) => f.path === t.anchor.file));
   return (
-    <div className="af-diffs" data-testid="artifact-diff">
+    <div ref={panel} className="af-diffs" data-testid="artifact-diff">
       <p className="af-hint">Press a line number to comment on it; drag or Shift-click for several lines.</p>
+      {drafts.length > 0 && <div className="af-review-bar">
+        <span>{drafts.length === 1 ? '1 unsent comment' : `${drafts.length} unsent comments`}</span>
+        <button type="button" className="t-btn outline af-small" onClick={() => void send()} disabled={sending}>Send review ({drafts.length})</button>
+      </div>}
+      {error && <p role="alert" className="af-box-error">{error}</p>}
       {summary && <div className="af-summary"><BlockView block={summary} /></div>}
-      {files.map((f) => <FileDiff key={f.path} file={f} threads={threads.filter((t) => t.anchor.file === f.path)} />)}
+      {files.map((f) => <FileDiff key={f.path} file={f} reviewing={drafts.length > 0 || sending} threads={threads.filter((t) => t.anchor.file === f.path)} />)}
       {orphans.length > 0 && <div className="af-gone"><h4 className="af-sub">On files no longer in the diff</h4>
         {orphans.map((t) => <ThreadView key={t.id} thread={t} label={`${t.anchor.file} · ${lineRange(t.anchor.lines)}`} outdated
           quote={<pre className="af-quote-code">{t.anchor.lines.map((l) => `${l.sign}${l.text}`).join('\n')}</pre>} />)}

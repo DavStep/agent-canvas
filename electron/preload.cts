@@ -232,6 +232,8 @@ const artifacts: import('../shared/artifacts.ts').ArtifactsBridge = {
   },
   get: (sessionId) => ipcRenderer.invoke(AR.get, sessionId),
   comment: (req) => ipcRenderer.invoke(AR.comment, req),
+  editReviewDraft: (sessionId, thread, text) => ipcRenderer.invoke(AR.editReviewDraft, sessionId, thread, text),
+  sendReview: (sessionId, selection) => ipcRenderer.invoke(AR.sendReview, sessionId, selection),
   resolve: (sessionId, thread, resolved) => ipcRenderer.invoke(AR.resolve, sessionId, thread, resolved),
   remove: (sessionId, thread) => ipcRenderer.invoke(AR.remove, sessionId, thread),
   reveal: (sessionId, media) => ipcRenderer.invoke(AR.reveal, sessionId, media),

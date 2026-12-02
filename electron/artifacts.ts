@@ -11,7 +11,7 @@ import { artifactImageSize } from './artifactImageSize.ts';
 import { artifactThumbnails } from './artifactThumbnail.ts';
 import { showMediaMenu } from './mediaMenu.ts';
 import { mediaTypes } from '../shared/chatMedia.ts';
-import { ARTIFACT_CHANNELS, artifactMediaUrl, type MediaMenuPoint, isCommentId, steeringMessage, type CommentRequest, type CommentResult, type CommentThread, type SessionArtifacts } from '../shared/artifacts.ts';
+import { ARTIFACT_CHANNELS, artifactMediaUrl, type MediaMenuPoint, isCommentId, steeringMessage, type ReviewSelection, type CommentRequest, type CommentResult, type CommentThread, type SessionArtifacts } from '../shared/artifacts.ts';
 import type { RunView } from '../shared/runs.ts';
 import type { SessionView } from '../shared/types.ts';
 import type { ChatControlDeps } from '../server/agent/chatControl.ts';
@@ -220,10 +220,15 @@ export function createArtifactsMain(opts: ArtifactsMainOptions) {
     if (!card(sessionId)) throw new Error('That session is not on the canvas any more.');
     const control = opts.control();
     if (!control) throw new Error('Agent canvas is still starting.');
+    if (v.draft !== undefined && (v.draft !== true || v.thread !== undefined || v.anchor?.kind !== 'diff')) {
+      throw new TypeError('Only a new diff comment can be added to a review.');
+    }
     const where = v.thread !== undefined
       ? (() => { if (!isCommentId(v.thread)) throw new TypeError('not a comment thread'); return { thread: v.thread }; })()
-      : { anchor: parseAnchor(v.anchor) };
+      : { anchor: parseAnchor(v.anchor), draft: v.draft };
     const { thread, message, followUp } = await store.addComment(sessionId, text, where);
+
+    if (v.draft) return { thread, comments: await store.comments(sessionId), note: 'Added to your review.' };
 
     // A marked region goes along as an image; the file itself is named by its kept copy's path.
     const attachments: string[] = [];
@@ -243,8 +248,12 @@ export function createArtifactsMain(opts: ArtifactsMainOptions) {
     const updated = (await store.setDelivery(sessionId, thread.id, message.id, delivery)) ?? thread;
     // A queued comment taken back within moments of being queued is too new to call gone when the
     // queue says so (server/artifacts/comments.ts): the queue is read once more, a little later.
-    if (delivery.state === 'queued') setTimeout(() => { void store.syncSessions(opts.sessions(), opts.runs()); }, QUEUE_RECHECK_MS).unref?.();
+    if (delivery.state === 'queued') recheckQueue();
     return { thread: updated, comments: await store.comments(sessionId), note };
+  }
+
+  function recheckQueue(): void {
+    setTimeout(() => { void store.syncSessions(opts.sessions(), opts.runs()); }, QUEUE_RECHECK_MS).unref?.();
   }
 
   const handlers: Record<Exclude<keyof typeof ARTIFACT_CHANNELS, 'counts'>, (...args: unknown[]) => unknown> = {
@@ -255,6 +264,23 @@ export function createArtifactsMain(opts: ArtifactsMainOptions) {
       return store.get(id, metaOf(id));
     },
     comment,
+    editReviewDraft: (id, thread, text) => {
+      if (!isId(id) || !isCommentId(thread)) throw new TypeError('Invalid review draft.');
+      return store.editReviewDraft(id, thread, text === null ? null : parseCommentText(text));
+    },
+    sendReview: async (id, value) => {
+      if (!isId(id) || !Array.isArray(value)) throw new TypeError('Invalid diff review.');
+      if (!card(id)) throw new Error('That session is not on the canvas any more.');
+      const control = opts.control();
+      if (!control) throw new Error('Agent canvas is still starting.');
+      const selection: ReviewSelection[] = value.map(entry => {
+        if (!entry || !isCommentId(entry.id)) throw new TypeError('Invalid review comment.');
+        return { id: entry.id, text: parseCommentText(entry.text) };
+      });
+      const { comments, note, delivery } = await store.sendReview(id, selection, prompt => deliverComment(control, id, prompt));
+      if (delivery.state === 'queued') recheckQueue();
+      return { comments, note };
+    },
     resolve: (id, thread, resolved): Promise<CommentThread[]> => {
       if (!isId(id) || !isCommentId(thread) || typeof resolved !== 'boolean') throw new TypeError('not a comment thread');
       return store.setResolved(id, thread, resolved);
