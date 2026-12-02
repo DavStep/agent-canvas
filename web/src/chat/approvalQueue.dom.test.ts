@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ChatItem } from '../../../shared/chat.ts';
-import type { ApprovalItem } from './ApprovalCard.tsx';
+import { ApprovalCard, type ApprovalItem } from './ApprovalCard.tsx';
 import { Thread, type ThreadProps } from './Thread.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -87,4 +87,27 @@ it('keeps a failed request available and updates the queue for arrivals and expi
   render('expired', 'expired', 'expired');
   render('expired', 'expired', 'expired', 'pending');
   card(3);
+});
+
+it('expands and copies the exact command without answering the active request', async () => {
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+  const command = "cat > '/tmp/a b' <<'END'\n" + '# text & < >\n'.repeat(682) + 'END';
+  const answer = vi.fn();
+  const item: ApprovalItem = { kind: 'approval', id: 'cmd', at: 0, status: 'pending',
+    title: 'Allow this command?', toolItemId: null, detail: '', alwaysLabel: null, info: {kind:'command', command} };
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  const clipboard = vi.spyOn(window, 'navigator', 'get').mockReturnValue(Object.assign(Object.create(navigator), {clipboard:{writeText}}));
+  try {
+    act(() => root.render(createElement(ApprovalCard, { item, tool: null, onAnswer: answer })));
+    const toggle = host.querySelector<HTMLButtonElement>('[aria-expanded]')!;
+    const pre = host.querySelector('pre')!;
+    expect(pre.textContent).not.toBe(command);
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Copy full command"]')!.click());
+    expect(writeText).toHaveBeenCalledWith(command);
+    act(() => toggle.click());
+    expect(pre.textContent).toBe(command);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(answer).not.toHaveBeenCalled();
+  } finally { clipboard.mockRestore(); }
 });

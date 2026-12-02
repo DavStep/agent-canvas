@@ -13,7 +13,7 @@ import type { AgentThread, Layout, LayoutOp, SessionView, ZoneLayout } from '../
 import { isPlanId, runOfPlan } from '../../shared/runs.ts';
 import { adoptStartedPlans, useConversations } from './canvas/conversations.ts';
 import { linesOf, plannedCards, queuedFor } from './links/links.ts';
-import { chatPlan } from './plans/boardPlans.ts';
+import { approvalTask, chatPlan } from './plans/boardPlans.ts';
 import { PlannedChat } from './links/PlannedChat.tsx';
 import type { SearchHits } from './components/JumpBox.tsx';
 import type { ImageRef } from '../../shared/chat.ts';
@@ -986,6 +986,7 @@ export function App() {
           sessionId={agentId}
           fill={openThreads.fill?.sessionId === agentId ? openThreads.fill : null}
           plan={chatPlan(snapshot, agentId)}
+          approvalTask={approvalTask(snapshot, agentId)}
           agent={{ backends: backendMenu, session: agent, info: agentInfo, request: pickedRequest, onRequest: openRequest, requests: snapshot.agentRequests, threads: snapshot.agentThreads ?? NO_THREADS, onPickThread: (id) => setAgentPanel(afterStart(id)), onNewConversation: () => setAgentPanel(newConversation()) }}
           mode="panel"
           onMode={setMode}
@@ -1008,6 +1009,7 @@ export function App() {
           fill={openThreads.fill?.sessionId === chatId ? openThreads.fill : null}
           queued={queuedFor(snapshot.runs, chatId)}
           plan={chatPlan(snapshot, chatId)}
+          approvalTask={approvalTask(snapshot, chatId)}
           projectIds={projectIds}
           preview={{
             slot: setPreviewSlot, pinned, chosen: previewOpen.has(chatId),

@@ -2,6 +2,8 @@
 // ChatState (changed only through applyUpdate), the history paging cursor, and, while this app
 // runs it, one ClaudeSession (the SDK process). Session ids are Claude session ids; a session not
 // running here is resumed (`resume: <id>`) on the next message.
+import { commandInfo } from '../approvalInfo.ts';
+import type { ApprovalInfo } from '../../../shared/approvalInfo.ts';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -972,7 +974,8 @@ export class ClaudeEngine implements Engine {
     if (a.owner) {
       // An ask of the app's own (askOwner): the card says what the asker gave, about no tool call.
       this.apply(chat, { op: 'upsert', item: {
-        kind: 'approval', id: a.id, at: this.now(), toolItemId: null, title: a.owner.title, detail: a.owner.detail, alwaysLabel: a.owner.alwaysLabel, status: 'pending',
+        kind: 'approval', id: a.id, at: this.now(), toolItemId: null, info: { kind: 'other', cwd: chat.state.cwd, ...a.owner.info },
+        title: a.owner.title, detail: a.owner.detail, alwaysLabel: a.owner.alwaysLabel, status: 'pending',
       } });
       return;
     }
@@ -991,15 +994,30 @@ export class ClaudeEngine implements Engine {
       this.patch(chat, a.toolUseID, { status: 'waiting' }, 'running');
       return;
     }
-    const { target, output } = classifyClaudeTool(a.toolName, a.input);
+    const { tool, target, output } = classifyClaudeTool(a.toolName, a.input);
     const description = typeof a.input.description === 'string' ? a.input.description : '';
     // A plan is approved from the card: all of it, never only its first line.
     // An MCP call is approved from all of its arguments, not only the first one.
     const detail = a.toolName === 'ExitPlanMode'
       ? output ?? 'Claude has a plan ready.'
       : [mcpToolName(a.toolName) ? mcpArguments(a.input) : target, mcpToolName(a.toolName) ? '' : description, a.reason ?? '', a.blockedPath ? `Outside the allowed folders: ${a.blockedPath}` : ''].filter((s) => s !== '').join('\n\n');
+    const kind = a.toolName === 'ExitPlanMode' ? 'plan' : tool === 'web' ? 'network' : tool === 'search' ? 'read' : tool;
+    const info: ApprovalInfo = tool === 'command' ? commandInfo(target, target, chat.state.cwd) : { kind, target, cwd: chat.state.cwd };
+    const verbs = { addRules: 'Add', replaceRules: 'Replace', removeRules: 'Remove', addDirectories: 'Add folder', removeDirectories: 'Remove folder' };
+    const savedRules = a.suggestions.flatMap(update => {
+      const dest = DESTINATIONS[update.destination] ?? update.destination;
+      if ('rules' in update) return update.rules.map(rule =>
+        `${verbs[update.type]} ${update.behavior} rule ${rule.toolName}${rule.ruleContent === undefined ? '' : '(' + rule.ruleContent + ')'} · ${dest}`);
+      if ('directories' in update) return update.directories.map(dir => `${verbs[update.type]} ${dir} · ${dest}`);
+      return [`Set permission mode to ${update.mode} in ${dest}.`];
+    });
     this.apply(chat, { op: 'upsert', item: {
       kind: 'approval', id: a.id, at: this.now(), toolItemId: a.toolUseID, title: a.title ?? approvalTitle(a.toolName),
+      info: { ...info, name: a.toolName, reason: !mcpToolName(a.toolName) && description || undefined, trigger: a.reason ?? undefined,
+        arguments: tool === 'mcp' ? mcpArguments(a.input) : undefined, savedRules,
+        writes: tool === 'edit' && target ? [target] : undefined,
+        outsideSandbox: a.outsideSandbox,
+        ...(a.blockedPath ? { trigger: [a.reason, `Outside the allowed folders: ${a.blockedPath}`].filter(Boolean).join(' · ') } : {}) },
       detail, alwaysLabel: alwaysLabel(a.suggestions), status: 'pending',
     } });
     this.patch(chat, a.toolUseID, { status: 'waiting' }, 'running');

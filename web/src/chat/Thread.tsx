@@ -279,6 +279,7 @@ function answeredTurn(items: ChatItem[]): boolean {
 }
 
 export interface ThreadProps {
+  approvalOrigin?: import('./explainApproval.ts').ApprovalOrigin;
   request?: AgentRequest;
   sessionId: string;
   provider: SessionProvider;
@@ -325,7 +326,8 @@ type ApprovalBlock = Extract<ThreadBlock, { type: 'approval' }>;
 
 /** Mounted only while requests wait. Keep the position through provider updates, including
     requests that arrive or expire while the owner is reading the first one. */
-function PendingApprovals({ requests, onAnswer }: {
+function PendingApprovals({ requests, onAnswer, context }: {
+  context?: ThreadProps['approvalOrigin'];
   requests: ApprovalBlock[];
   onAnswer: (answer: ApprovalAnswer) => Promise<void>;
 }) {
@@ -337,7 +339,7 @@ function PendingApprovals({ requests, onAnswer }: {
     setQueue({ ids, position: index < 0 ? 1 : queue.position + index });
   }
   const total = queue.position + requests.length - 1;
-  return <ApprovalCard key={head.item.id} item={head.item} tool={head.tool}
+  return <ApprovalCard key={head.item.id} item={head.item} tool={head.tool} context={context}
     progress={total > 1 ? `${queue.position} of ${total}` : undefined}
     onAnswer={onAnswer} />;
 }
@@ -544,7 +546,7 @@ export function Thread(p: ThreadProps) {
       case 'widget':
         return <ChatWidget key={b.key} item={b.item} />;
       case 'approval':
-        return <ApprovalCard key={b.key} item={b.item} tool={b.tool} onAnswer={answersFor(b.item.id).approval} />;
+        return <ApprovalCard key={b.key} item={b.item} tool={b.tool} context={p.approvalOrigin} onAnswer={answersFor(b.item.id).approval} />;
       case 'item':
         switch (b.item.kind) {
           case 'user': return <UserItem key={b.key} item={b.item} />;
@@ -565,7 +567,7 @@ export function Thread(p: ThreadProps) {
             {g.blocks.map(block => draw(block))}
           </div>
         ))}
-        {pending.length > 0 && <PendingApprovals requests={pending} onAnswer={answersFor(pending[0]!.item.id).approval} />}
+        {pending.length > 0 && <PendingApprovals requests={pending} context={p.approvalOrigin} onAnswer={answersFor(pending[0]!.item.id).approval} />}
         {ending && (ending.kind === 'done' ? <>
           {/* The same state as the card: "To look at" (purple) while what the turn made waits to
               be seen, with exactly what that is under it; else Done. */}

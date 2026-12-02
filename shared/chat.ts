@@ -9,7 +9,7 @@ export type Provider = 'claude' | 'codex';
 export type SessionProvider = Provider | 'acp';
 export type Owner = 'here' | 'elsewhere' | 'nobody';
 export type ToolKind = 'command' | 'edit' | 'read' | 'search' | 'web' | 'mcp' | 'other';
-export interface FileDiff { path: string; unified: string; added: number; removed: number }
+export interface FileDiff { deleted?: boolean; movedTo?: string; path: string; unified: string; added: number; removed: number }
 export interface ImageRef { mime: string; dataUrl: string }
 export type ChatItem =
   | { kind: 'user'; id: string; at: number; text: string; images: ImageRef[]; queued?: boolean; questionAnswers?: Record<string, string> }
@@ -26,7 +26,7 @@ export type ChatItem =
       /** Provider-supplied action label. The original command/arguments stay in target. */
       action?: { name: string; target: string }; }
   | { kind: 'approval'; id: string; at: number; toolItemId: string | null; title: string; detail: string;
-      alwaysLabel: string | null; status: 'pending' | 'allowed' | 'allowedAlways' | 'denied' | 'expired' }
+      info?: import('./approvalInfo.ts').ApprovalInfo; alwaysLabel: string | null; status: 'pending' | 'allowed' | 'allowedAlways' | 'denied' | 'expired' }
   | { kind: 'question'; id: string; at: number; questions: Question[]; replyAsMessage?: boolean;
       status: 'pending' | 'answered' | 'expired'; answers: Record<string, string> | null }
   | { kind: 'notice'; id: string; at: number; level: 'info' | 'warn' | 'error'; text: string; worker?: string };

@@ -9,7 +9,8 @@ import { DotGlyph } from '../micro/DotGlyph.tsx';
 import { MatrixGlyph } from '../micro/MatrixGlyph.tsx';
 import { HatchRule } from '../micro/HatchRule.tsx';
 import { isPlan, toolRowLabel, type ToolItem } from './items/ToolRow.tsx';
-import { Markdown } from './Markdown.tsx';
+import { ApprovalExplanation } from './ApprovalExplanation.tsx';
+import type { ApprovalOrigin } from './explainApproval.ts';
 
 export type ApprovalItem = Extract<ChatItem, { kind: 'approval' }>;
 
@@ -22,18 +23,6 @@ export function approvalKey(e: { key: string; onCard: boolean; within: boolean; 
   return null;
 }
 
-/** The detail without a first paragraph that only repeats the command already on the tool row. */
-function detailText(detail: string, tool: ToolItem | null): string {
-  const [first, ...rest] = detail.split(/\n\s*\n/);
-  return tool !== null && first?.trim() === tool.target.trim() ? rest.join('\n\n').trim() : detail.trim();
-}
-
-/** Codex quotes its rule prefix at the end of the scope. The command itself can contain backticks. */
-function formatScope(label: string) {
-  const match = /^(your Codex rules, [^:]+: commands starting with )`([\s\S]*)`$/.exec(label);
-  return match ? <>{match[1]}<code>{match[2]}</code></> : label;
-}
-
 const DONE: Record<Exclude<ApprovalItem['status'], 'pending'>, string> = {
   allowed: 'Allowed', allowedAlways: 'Always allowed', denied: 'Denied', expired: 'Expired',
 };
@@ -41,6 +30,7 @@ const DONE: Record<Exclude<ApprovalItem['status'], 'pending'>, string> = {
 export interface ApprovalCardProps {
   item: ApprovalItem;
   progress?: string;
+  context?: ApprovalOrigin;
   /** The tool call it is about, shown at the card's top while it waits. */
   tool: ToolItem | null;
   onAnswer(answer: ApprovalAnswer): Promise<void> | void;
@@ -48,7 +38,7 @@ export interface ApprovalCardProps {
 
 /** Drawn again only when its props change: unchanged items keep their identity (applyUpdate),
     so a streaming chat redraws only the item that grows. */
-export const ApprovalCard = memo(function ApprovalCard({ item, tool, progress, onAnswer }: ApprovalCardProps) {
+export const ApprovalCard = memo(function ApprovalCard({ item, tool, progress, context, onAnswer }: ApprovalCardProps) {
   const scopeId = useId();
   const card = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
@@ -94,7 +84,6 @@ export const ApprovalCard = memo(function ApprovalCard({ item, tool, progress, o
   // A plan is read and approved here: all of it, as Markdown.
   const plan = tool !== null && isPlan(tool);
   const command = tool?.tool === 'command' ? tool.target : null;
-  const detail = plan ? item.detail.trim() : detailText(item.detail, tool);
   const toolLabel = tool ? toolRowLabel(tool) : null;
   return (
     <div ref={card} className="t-ask" role="group" aria-label="Permission request" tabIndex={0} onKeyDown={onKeyDown}>
@@ -113,14 +102,7 @@ export const ApprovalCard = memo(function ApprovalCard({ item, tool, progress, o
       </div>
       <HatchRule />
       <div className="t-ask-body">
-        <h3>{item.title}</h3>
-        {detail !== '' && (plan
-          ? <div className="t-ask-detail t-plan"><Markdown text={detail} /></div>
-          : <p className="t-ask-detail">{detail}</p>)}
-        {command && <pre className="t-ask-command"><code>{command}</code></pre>}
-        {item.alwaysLabel !== null && (
-          <p className="t-ask-note" id={scopeId}>Always allow applies to {formatScope(item.alwaysLabel)}.</p>
-        )}
+        <ApprovalExplanation item={item} tool={tool} context={context} scopeId={scopeId} />
         <div className="t-ask-actions">
           <button type="button" className="t-btn allow" disabled={busy} onClick={() => answer('allow')}>Allow once</button>
           {item.alwaysLabel !== null && (

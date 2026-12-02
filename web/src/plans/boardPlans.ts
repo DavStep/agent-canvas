@@ -20,3 +20,17 @@ export function chatPlan(snap: { sessions: PlanContext['sessions']; runs?: PlanC
   const plan = id === null ? undefined : snap?.plans?.find((p) => p.owner === id);
   return plan && snap ? planView(plan, snap) : undefined;
 }
+
+/** The explicit plan link, or the task that created this chat. */
+export function approvalTask(ctx: PlanContext, id: string) {
+  const run = ctx.runs?.findLast(r => r.startedId === id && !r.message);
+  for (const plan of ctx.plans ?? []) {
+    const step = plan.steps.find(s => s.chat === id || (run && s.chat === 'plan:' + run.id));
+    if (step) return {id: plan.owner, title: step.title};
+  }
+  if (run) {
+    const title = run.target.kind === 'new' && run.target.title || run.prompt.split('\n').find(s => s.trim() && !s.startsWith('<!--'));
+    if (title) return {id, title};
+  }
+  return undefined;
+}

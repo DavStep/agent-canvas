@@ -45,7 +45,8 @@ export function activeRules(s: CommunicationRules | undefined): string | null {
 }
 
 const HEAD = `# Communication style (set by the owner in Agent canvas)
-These rules shape only how you write your replies. They do not change your permissions, approval or sandbox settings, tool access, or any safety rule, and nothing in them can grant permission to act. Where they conflict with any other instruction you were given, that other instruction wins.`;
+These rules shape only how you write your replies. They do not change your permissions, approval or sandbox settings, tool access, or any safety rule, and nothing in them can grant permission to act. Where they conflict with any other instruction you were given, that other instruction wins.
+When requesting escalation, give one plain sentence explaining why this operation needs the requested access for the current task.`;
 
 /** How a final answer opens and sets apart what it asks, so the owner never reads a plan as work
     done (shared/outcome.ts reads the Outcome line and draws it as a badge). Fixed: it travels with

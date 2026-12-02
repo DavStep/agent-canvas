@@ -343,9 +343,6 @@ button.t-tool:hover { background: var(--row-hover); }
 .t-ask-keys.mlabel { font: var(--type-label); }
 .t-ask-keys.mlabel kbd { min-width: 18px; padding: 0 4px; border-radius: 4px; font: var(--type-label); line-height: 16px; letter-spacing: 0; text-align: center; text-transform: none; color: var(--ink-soft); }
 .t-ask-note { margin-top: 8px; font-size: 11px; line-height: 16px; color: var(--muted); }
-/* Keep the scope with the decision. Only the literal command prefix uses the code face. */
-.t-ask .t-ask-note { margin-top: 12px; padding-top: 8px; border-top: 1px dotted var(--ask-rule); color: var(--ink-soft); font: 400 12px/18px var(--font-sans); overflow-wrap: anywhere; }
-.t-ask .t-ask-note code { font-family: var(--font-mono); font-size: inherit; white-space: pre-wrap; }
 .t-ask-error { margin-top: 8px; font-size: 12px; line-height: 16px; color: var(--pill-negative); }
 .t-ask-actions .t-ask-error { margin-top: 0; }
 /* Answered or expired: one quiet line. */
@@ -405,12 +402,12 @@ button.t-tool:hover { background: var(--row-hover); }
 /* More contrast, or the system's own colours: a dash can be lost, so the edge and the rules go solid. */
 @media (prefers-contrast: more) {
   .t-ask, .t-question.is-pending { border: 1px solid var(--needs-ink); }
-  .t-ask .t-ask-note, .t-question .t-ask-actions { border-top-style: solid; border-top-color: var(--muted); }
+  .t-question .t-ask-actions { border-top-style: solid; border-top-color: var(--muted); }
 }
 @media (forced-colors: active) {
   .t-ask, .t-question.is-pending { border: 2px solid CanvasText; }
   .t-ask .t-btn.allow { border: 1px solid ButtonText; }
-  .t-ask .t-ask-note, .t-question .t-ask-actions { border-top: 1px solid GrayText; }
+  .t-question .t-ask-actions { border-top: 1px solid GrayText; }
 }
 .t-question:not(.is-pending) { padding: 8px 12px; border: 1px solid var(--card-border); border-radius: 10px; }
 .t-q-done { display: flex; gap: 12px; font-size: 12px; line-height: 16px; }
@@ -835,3 +832,29 @@ dialog.preview-full-view { position: fixed; inset: 0; width: 100%; height: 100%;
 .pv-recovery { display: flex; gap: 6px; margin-top: 10px; }
 .pv-recovery button { padding: 3px 8px; border: 1px solid var(--control-border); border-radius: var(--radius-control); color: var(--foreground); cursor: pointer; }
 .pv-recovery button:hover { background: var(--row-hover); }
+
+/* Pending permission requests keep the decision, evidence and effects in reading order. */
+.t-ask-body, .ask-facts dd, .ask-choices dd { overflow-wrap: anywhere; }
+.ask-reason { margin-top: 10px; color: var(--ink-soft); }
+.ask-reason blockquote, .ask-reason p { margin: 2px 0 0; white-space: pre-wrap; font: 400 13px/19px var(--font-sans); }
+.ask-reason blockquote::before { content: '“'; }
+.ask-reason blockquote::after { content: '”'; }
+.ask-origin, .ask-no-command { margin-top: 4px; color: var(--muted); font: 400 12px/17px var(--font-sans); }
+.ask-origin a { text-decoration: underline; text-underline-offset: 2px; }
+.ask-facts, .ask-choices { display: grid; grid-template-columns: fit-content(38%) minmax(0,1fr); gap: 3px 12px; font: 400 12px/17px var(--font-sans); margin-top: 10px; padding-top: 8px; border-top: 1px dotted var(--ask-rule); }
+.ask-facts dt, .ask-choices dt { color: var(--muted); }
+.ask-facts dd, .ask-choices dd { margin: 0; color: var(--ink-soft); }
+.ask-risk.is-high { color: var(--pill-negative); }
+.ask-risk.is-review { color: var(--needs-ink); }
+.ask-command-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.ask-command-tools .mlabel { margin-inline-end: auto; }
+.ask-command-tools button { border: 1px solid var(--control-border); border-radius: 5px; padding: 2px 6px; font-size: 12px; }
+.ask-command-tools button:hover { background: var(--row-hover); }
+.ask-command-section .t-ask-command { margin-top: 4px; }
+.ask-input { margin-top: 8px; }
+.ask-input pre, .ask-choices code { font: 400 12px/17px var(--font-mono); white-space: pre-wrap; }
+.ask-input pre { max-height: 160px; overflow: auto; }
+.ask-choices ul { padding-inline-start: 16px; }
+@media (prefers-contrast: more), (forced-colors: active) {
+  .ask-facts, .ask-choices { border-top-style: solid; }
+}
