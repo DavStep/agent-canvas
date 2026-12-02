@@ -12,6 +12,7 @@ import { Card } from './components/Card.tsx';
 import { CardIcon } from './components/CardIcon.tsx';
 import { BoardTotal } from './components/BoardShell.tsx';
 import { railGroups } from './chat/Rail.tsx';
+import { needsCount } from '../../shared/attention.ts';
 
 const NOW = 1_800_000_000_000;
 const css = (f: string) => readFileSync(path.resolve(import.meta.dirname, f), 'utf8');
@@ -101,10 +102,14 @@ describe('a card wears one state: its plate and its word never disagree', () => 
   });
 
   it('the rail groups each row as its card reads: what waits on the owner under Needs you, never under Done', () => {
-    const groups = Object.fromEntries(railGroups(Object.entries(EVERY).map(([k, s]) => ({ ...s, id: k })), NOW).map((g) => [g.key, g.sessions.map((s) => s.id)]));
-    expect(groups.needs).toEqual(['approval', 'question', 'terminal', 'plan', 'asks', 'blocked']);
-    expect(groups.done).toEqual(['answered', 'look', 'unchecked', 'done']);
+    const all = Object.entries(EVERY).map(([k, s]) => ({ ...s, id: k }));
+    const groups = Object.fromEntries(railGroups(all).map((g) => [g.key, g.sessions.map((s) => s.id)]));
+    // Answered counts as needing the owner (their call), so it sits under Needs you, in its blue.
+    expect(groups.needs).toEqual(['approval', 'question', 'terminal', 'plan', 'asks', 'blocked', 'answered']);
+    expect(groups.done).toEqual(['look', 'unchecked', 'done']);
     expect(groups.interrupted).toEqual(['interrupted', 'ready']);
+    // The top bar's "N need you" is the rail's Needs you and Interrupted groups together.
+    expect(needsCount(all)).toBe(groups.needs!.length + groups.interrupted!.length);
   });
 });
 

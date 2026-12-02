@@ -8,6 +8,9 @@ import type { DOMRectLike } from '../canvas/usePanZoom.ts';
 export function zoneUnder(root: ParentNode, x: number, y: number, keep: string | null): HTMLElement | null {
   const els = [...root.querySelectorAll<HTMLElement>('.zone[data-zone-id]')];
   const inside = (el: HTMLElement) => { const r = el.getBoundingClientRect(); return x >= r.left && x < r.right && y >= r.top && y < r.bottom; };
+  const bare = els.find(el => el.classList.contains('is-bare'));
+  const workspace = bare?.closest<HTMLElement>('.workspace');
+  if (bare && workspace) return inside(workspace) ? bare : null;
   const kept = keep === null ? undefined : els.find((el) => el.dataset.zoneId === keep);
   return kept && inside(kept) ? kept : els.reverse().find(inside) ?? null;
 }
@@ -51,7 +54,10 @@ export function zoneOffset(el: HTMLElement): { x: number; y: number } {
 export function dragZoneAt(board: HTMLElement, zoom: number, selector = '.zone[data-zone-id]') {
   const zones = [...board.querySelectorAll<HTMLElement>(selector)].reverse()
     .map(el => ({ el, rect: rectOf(board, el, zoom) }));
+  const bare = zones.find(({ el }) => el.classList.contains('is-bare'))?.el;
+  const workspace = bare?.closest('.workspace')?.getBoundingClientRect();
   return (x: number, y: number, k: number) => {
+    if (bare && workspace) return x >= workspace.left && x < workspace.right && y >= workspace.top && y < workspace.bottom ? bare : null;
     const p = toBoard(board, x, y, k);
     return zones.find(({ rect: r }) => p.x >= r.x && p.x < r.x + r.width &&
       p.y >= r.y && p.y < r.y + r.height)?.el ?? null;

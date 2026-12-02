@@ -100,8 +100,8 @@ describe('ApprovalCard', () => {
   it('keeps the buttons in their order and the "Always allow" scope directly before them', () => {
     const out = render(approval({ alwaysLabel: 'this session' }));
     const at = (text: string) => out.indexOf(text);
-    expect(at('>Allow</button>')).toBeGreaterThan(-1);
-    expect(at('>Allow</button>')).toBeLessThan(at('Always allow</button>'));
+    expect(at('>Allow once</button>')).toBeGreaterThan(-1);
+    expect(at('>Allow once</button>')).toBeLessThan(at('Always allow</button>'));
     expect(at('Always allow</button>')).toBeLessThan(at('>Deny</button>'));
     expect(out).toContain('>Always allow applies to this session.</p><div class="t-ask-actions">');
     expect(out).toContain('<kbd>↵</kbd><span>allow</span><kbd>esc</kbd><span>deny</span>');

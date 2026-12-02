@@ -1,3 +1,4 @@
+import { ZoneFocus, useZoneFocus } from './canvas/zoneFocus.ts';
 import { SessionLinksContext, useSessionLinks } from './chat/sessionLinks.tsx';
 import { connections, configured, usesAgentKey, type AgentConnection } from '../../shared/agentConnection.ts';
 import { useSettings, saveSettings } from './settings.ts';
@@ -320,6 +321,7 @@ export function App() {
     return ids;
   }, [savedZones, board.zoneIds, notes.zoneIds, layout?.zones, threads, snapshot?.runs]);
   const groups = useMemo(() => boardSessions && layout ? zonesWithCards(boardSessions, layout, keptZones) : [], [boardSessions, layout, keptZones]);
+  const scope = useZoneFocus(groups, !!layout && !!boardSessions);
   const links = useMemo(() => linesOf(snapshot?.runs), [snapshot?.runs]);
   const conversations = useConversations();
   useEffect(() => adoptStartedPlans(snapshot?.runs), [snapshot?.runs, conversations.messages]);
@@ -580,7 +582,7 @@ export function App() {
       if (e.defaultPrevented || modalOpen || (e.target instanceof Element && e.target.closest('dialog'))) return;
       if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'n') {
         e.preventDefault();
-        setNewSession({ cwd: null });
+        setNewSession({ cwd: scope.current && sessions ? zoneFolder(scope.current.zone, sessions) : null });
         return;
       }
       if (isAgentShortcut(e)) {
@@ -608,13 +610,16 @@ export function App() {
         return;
       }
       if (full || inChat(e.target)) return;
+      if (e.key === 'Escape' && scope.current && !document.querySelector('.linked-view, [role="dialog"], .menu.zones-menu')) {
+        e.preventDefault(); scope.choose(null); return;
+      }
       if (e.key === 'f' || e.key === 'F') { e.preventDefault(); setRequest({ kind: 'fit' }); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [agentOpen, chatOpen, full, modalOpen, closeChat, toggleAgent, tidied, undoTidy, explorerId, closeExplorer]);
+  }, [agentOpen, chatOpen, full, modalOpen, closeChat, toggleAgent, tidied, undoTidy, explorerId, closeExplorer, scope, sessions]);
 
-  const boardPin = boardPins.find(p => p.session === boardSession && zones.some(z => z.id === p.zone));
+  const boardPin = boardPins.find(p => p.session === boardSession && (!scope.current || scope.current.zone.id === p.zone) && zones.some(z => z.id === p.zone));
   const shownBoardPin = full && chatId !== boardPin?.session ? undefined : boardPin;
   const pinned = shownBoardPin?.session ?? pinnedPreview;
   // The chat's own preview shows while its slot is there and the chat wants it: full screen, or
@@ -779,7 +784,13 @@ export function App() {
   const projectChats = snapshot?.projectChats;
   const handoff = useMemo<NoteHandoff>(() => ({
     find: id => notes.notes.find(n => n.id === id),
-    openSource: id => { setMode('panel'); setRequest({ kind: 'item', id }); },
+    openSource: id => {
+      const note = notes.notes.find(n => n.id === id);
+      if (!note) return;
+      if (scope.current && scope.current.zone.id !== note.place.zone) scope.choose(note.place.zone);
+      setMode('panel');
+      setRequest({ kind: 'item', id });
+    },
     stage: stageNote,
     destinations: [{ id: AGENT_ID, label: 'Canvas agent' }, ...groups.flatMap(({ zone }) => {
       const cwd = zone.kind === 'folder' && (zone.path ?? zoneFolder(zone, sessions ?? []));
@@ -787,8 +798,8 @@ export function App() {
       const id = projectChats?.[cwd] ?? projectDraftId(zone.id);
       return archivedChats && Object.hasOwn(archivedChats, id) ? [] : [{ id, label: zone.name + ' orchestrator' }];
     })],
-  }), [notes.notes, stageNote, groups, sessions, projectChats, archivedChats]);
-  return (<NoteHandoffContext.Provider value={handoff}><AguiProvider><CallProvider inputs={callInputs}>
+  }), [notes.notes, stageNote, groups, sessions, projectChats, archivedChats, scope]);
+  return (<ZoneFocus.Provider value={scope}><NoteHandoffContext.Provider value={handoff}><AguiProvider><CallProvider inputs={callInputs}>
     <UiController controls={uiControls} snapshot={snapshot} layout={layout} previews={boardPins} />
     <WidgetDataProvider value={widgetData}>
     <CallKeeper panelOpen={agentOpen} openPanel={openThreadAgent} />
@@ -797,7 +808,7 @@ export function App() {
       <div className="app-under" inert={full} aria-hidden={full || undefined}>
         <SessionLinksContext.Provider value={boardChatLinks}><BoardShell
           activityLog={activityLog}
-          onBoard={closeChat}
+          onBoard={() => { closeChat(); scope.choose(null); }}
           refreshAccounts={accounts.refresh}
           sidebar={sessions && layout && <Rail sessions={sessions} layout={layout} projectIds={projectIds}
             currentId={selectedId ?? ''} now={now} onOpen={openBoardChat}
@@ -810,7 +821,7 @@ export function App() {
           onJump={openBoardChat}
           onSearchHits={setSearchHits}
           zones={zones}
-          onCentreZone={(id) => setRequest({ kind: 'zone', id })}
+          onCentreZone={(id) => { if (scope.current) scope.choose(id); else setRequest({ kind: 'zone', id }); }}
           boardItems={board.items}
           notes={notes.notes}
           onCentreItem={(id) => setRequest({ kind: 'item', id })}
@@ -834,7 +845,7 @@ export function App() {
           view={view}
           onResetZoom={() => view.zoomTo(1)}
           onFit={() => setRequest({ kind: 'fit' })}
-          onNewSession={() => startIn(null)}
+          onNewSession={() => startIn(scope.current?.zone ?? null)}
           accounts={accounts.accounts}
           onProfile={() => setProfileOpen(true)}
           update={appUpdate}
@@ -922,7 +933,7 @@ export function App() {
             </div>}
             {board.overlay}
             {notes.overlay}
-            <BoardMenu workspace={workspace} enabled={!full && !modalOpen} onNewNote={notes.createAt} onNewZone={newZoneAt} onNewSession={() => startIn(null)} />
+            <BoardMenu workspace={workspace} enabled={!full && !modalOpen} onNewNote={notes.createAt} onNewZone={newZoneAt} onNewSession={() => startIn(scope.current?.zone ?? null)} />
             {tidied !== null && (
               <UndoToast message="Canvas tidied" onUndo={undoTidy} onDismiss={() => setTidied(null)} />
             )}
@@ -1037,5 +1048,5 @@ export function App() {
     <PermissionsSheet accounts={accounts.accounts} open={permissionsOpen} setOpen={setPermissionsOpen}
       blocked={profileOpen || newSession !== null || !connected} />
     </WidgetDataProvider>
-  </CallProvider></AguiProvider></NoteHandoffContext.Provider>);
+  </CallProvider></AguiProvider></NoteHandoffContext.Provider></ZoneFocus.Provider>);
 }

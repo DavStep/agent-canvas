@@ -16,7 +16,7 @@ Rules:
 - Add a new state to `CARD_STATES`. Never give a surface its own plate or word mapping.
 - `web/src/cardState.test.ts` resolves the plate's colour (micro.css) and the word's (app.css) through theme.css aliases and holds them equal for every state. A new state or a recoloured token must pass it.
 - Blocked wears the interruption red: the × plate, the red word and an alert mark on its reason.
-- In the rail, Plan ready, Asks you and Blocked sit under Needs you, never under a green Done.
+- The rail's Needs you group is `needsOwner` less the interrupted, so it matches the top bar's "N need you": Plan ready, Asks you, Blocked and Answered sit there, never under a green Done.
 - The top bar's counts (`BoardTotal`) draw an unlit plate and a muted word at 0, and are lit only above 0.
 
-Open point: `attentionOf` still counts Answered (blue) in "N need you".
+The owner decided (2026-12-02) that a plain Answered (blue) still counts in "N need you": an answer waits on them to read it. It keeps its blue plate and word; only its place in the count and the rail says it needs them.

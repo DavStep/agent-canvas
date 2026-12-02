@@ -843,7 +843,7 @@ test('demo chat: a card opens its chat in the panel; answer its approval, see th
     await page.waitForTimeout(300);
     await page.screenshot({ path: 'e2e/shots/chat-1680.png' });
 
-    await ask.getByRole('button', { name: 'Allow', exact: true }).click();
+    await ask.getByRole('button', { name: 'Allow once', exact: true }).click();
     await expect(screen.locator('.t-asked.is-allowed')).toBeVisible();
     await expect(screen.locator('.t-log .t-tool.is-done', { hasText: 'ssh hostly systemctl restart api' })).toBeVisible({ timeout: 10_000 });
     await expect(screen.locator('.t-reply', { hasText: 'All 42 tests pass' })).toBeVisible({ timeout: 10_000 });
@@ -883,7 +883,7 @@ test('demo chat: a card opens its chat in the panel; answer its approval, see th
     await expect(diff.locator('.ln.add').first()).toContainText("isProduction ? 'gems_100'");
     await expect(diff.locator('.ln.del .no')).toHaveText('2');
     // Opening a row while at the bottom keeps the newest item (the waiting approval) in view.
-    await expect(screen.locator('.t-ask').getByRole('button', { name: 'Allow', exact: true })).toBeInViewport();
+    await expect(screen.locator('.t-ask').getByRole('button', { name: 'Allow once', exact: true })).toBeInViewport();
     await page.waitForTimeout(300);
     await page.screenshot({ path: 'e2e/shots/chat-turn-1440.png' });
 
@@ -1144,7 +1144,7 @@ test('preview: Live work shows the picked edit in full; the Browser tab opens th
     await expect(selected).toContainText('ssh hostly systemctl restart api');
     await expect(selected).toContainText('waiting for you');
 
-    await screen.locator('.t-ask').getByRole('button', { name: 'Allow', exact: true }).click();
+    await screen.locator('.t-ask').getByRole('button', { name: 'Allow once', exact: true }).click();
     await expect(thread.locator('.t-reply', { hasText: 'All 42 tests pass' })).toBeVisible({ timeout: 10_000 });
     // The command's output, with the terminal's colour codes gone.
     await expect(pane.locator('.pv-output')).toContainText('✓ 42 tests passed');
@@ -1190,7 +1190,7 @@ test('preview: Live work shows the picked edit in full; the Browser tab opens th
 
     // The test run prints the local address; the Browser tab opens it once shown, and never
     // switches tabs by itself.
-    await screen.locator('.t-ask').getByRole('button', { name: 'Allow', exact: true }).click();
+    await screen.locator('.t-ask').getByRole('button', { name: 'Allow once', exact: true }).click();
     await expect(pane.locator('.pv-output')).toContainText(`Preview: ${url}`, { timeout: 10_000 });
     await expect(pane.getByRole('tab', { name: 'Live work' })).toHaveAttribute('aria-selected', 'true');
     expect(await previewView(app)).toBeNull();
@@ -2201,7 +2201,7 @@ test('narrow keyboard approval shows the full command and restores canvas focus'
     await expect(heading).toHaveAttribute('title', 'Enable account deletion approvals on Hostly');
     expect(await ask.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.screenshot({ path: 'e2e/shots/approval-380.png', scale: 'css' });
-    await ask.getByRole('button', { name: 'Allow', exact: true }).click();
+    await ask.getByRole('button', { name: 'Allow once', exact: true }).click();
     await expect(panel.locator('.t-asked.is-allowed')).toBeVisible();
     await panel.getByRole('button', { name: 'Close chat' }).click();
     await expect(opener).toBeFocused();
