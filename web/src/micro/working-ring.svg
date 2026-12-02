@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="15" viewBox="0 0 120 15">
+  <!-- Two poses and their quarter turns make eight clockwise frames. -->
+  <defs>
+    <g id="pose0" fill="white">
+      <circle cx="2.5" cy="2.5" r="1.75" opacity="1"/>
+      <circle cx="7.5" cy="2.5" r="1.75" opacity=".18"/>
+      <circle cx="12.5" cy="2.5" r="1.75" opacity=".18"/>
+      <circle cx="12.5" cy="7.5" r="1.75" opacity=".18"/>
+      <circle cx="12.5" cy="12.5" r="1.75" opacity=".18"/>
+      <circle cx="7.5" cy="12.5" r="1.75" opacity=".18"/>
+      <circle cx="2.5" cy="12.5" r="1.75" opacity=".38"/>
+      <circle cx="2.5" cy="7.5" r="1.75" opacity=".65"/>
+    </g>
+    <g id="pose1" fill="white">
+      <circle cx="2.5" cy="2.5" r="1.75" opacity=".65"/>
+      <circle cx="7.5" cy="2.5" r="1.75" opacity="1"/>
+      <circle cx="12.5" cy="2.5" r="1.75" opacity=".18"/>
+      <circle cx="12.5" cy="7.5" r="1.75" opacity=".18"/>
+      <circle cx="12.5" cy="12.5" r="1.75" opacity=".18"/>
+      <circle cx="7.5" cy="12.5" r="1.75" opacity=".18"/>
+      <circle cx="2.5" cy="12.5" r="1.75" opacity=".18"/>
+      <circle cx="2.5" cy="7.5" r="1.75" opacity=".38"/>
+    </g>
+  </defs>
+  <use href="#pose0" transform="translate(0 0) rotate(0 7.5 7.5)"/>
+  <use href="#pose1" transform="translate(15 0) rotate(0 7.5 7.5)"/>
+  <use href="#pose0" transform="translate(30 0) rotate(90 7.5 7.5)"/>
+  <use href="#pose1" transform="translate(45 0) rotate(90 7.5 7.5)"/>
+  <use href="#pose0" transform="translate(60 0) rotate(180 7.5 7.5)"/>
+  <use href="#pose1" transform="translate(75 0) rotate(180 7.5 7.5)"/>
+  <use href="#pose0" transform="translate(90 0) rotate(270 7.5 7.5)"/>
+  <use href="#pose1" transform="translate(105 0) rotate(270 7.5 7.5)"/>
+</svg>

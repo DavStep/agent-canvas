@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { onePerSession, readSessionFiles, type RawSession } from './sessionFiles.ts';
+import { onePerSession, readSessionFiles, type SessionFileCache, type RawSession } from './sessionFiles.ts';
 
 const SESSIONS = path.resolve(import.meta.dirname, '../../fixtures/sessions');
 const sid = (n: number) => `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -26,6 +26,29 @@ describe('readSessionFiles', () => {
     const { sessions } = await readSessionFiles(SESSIONS);
     expect(sessions.map((s) => s.sessionId)).not.toContain('should-be-ignored');
     expect(sessions.every((s) => s.pid >= 1001)).toBe(true);
+  });
+
+  it('reuses unchanged status reads, notices a same-length replacement and drops removed files', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'status-cache-'));
+    temps.push(dir);
+    const file = path.join(dir, '17.json');
+    const body = (name: string) => JSON.stringify({ sessionId: sid(1), name });
+    await fs.writeFile(file, body('first'));
+    const cache: SessionFileCache = new Map();
+    const read = vi.spyOn(fs, 'readFile');
+    try {
+      await readSessionFiles(dir, cache);
+      expect((await readSessionFiles(dir, cache)).sessions[0]?.name).toBe('first');
+      expect(read).toHaveBeenCalledTimes(1);
+      const replacement = path.join(dir, 'replacement');
+      await fs.writeFile(replacement, body('other'));
+      await fs.rename(replacement, file);
+      expect((await readSessionFiles(dir, cache)).sessions[0]?.name).toBe('other');
+      expect(read).toHaveBeenCalledTimes(2);
+      await fs.unlink(file);
+      await readSessionFiles(dir, cache);
+      expect(cache.size).toBe(0);
+    } finally { read.mockRestore(); }
   });
 
   it('never opens a .key file', async () => {

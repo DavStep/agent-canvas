@@ -102,6 +102,22 @@ async function type(text: string) {
 }
 
 describe('the chat panel', () => {
+  it('updates a card title without measuring other card positions, then measures a moved zone', async () => {
+    await render();
+    const neighbor = card('Second chat');
+    const left = vi.fn(() => 0);
+    Object.defineProperty(neighbor, 'offsetLeft', { configurable: true, get: left });
+    const snapshot = structuredClone(SNAPSHOT);
+    snapshot.sessions[0]!.name = 'Renamed chat';
+    await act(async () => publishSnapshot(snapshot));
+    expect(card('Renamed chat')).toBeDefined();
+    expect(left).not.toHaveBeenCalled();
+    const moved = structuredClone(snapshot);
+    moved.layout.zones[0]!.x = 80;
+    await act(async () => publishSnapshot(moved));
+    expect(left).toHaveBeenCalled();
+  });
+
   it('a card click opens the chat in a panel beside the canvas, which stays usable', async () => {
     await render();
     await click(card('First chat'));

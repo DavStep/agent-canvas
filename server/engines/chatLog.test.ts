@@ -30,6 +30,28 @@ describe('applyUpdate', () => {
     expect(s.items[1]).toMatchObject({ output: 'output' });
   });
 
+  it('appending to the live tail does not inspect every historical message ID', () => {
+    let reads = 0;
+    const items = Array.from({ length: 600 }, (_, i) => ({
+      ...assistant(String(i), 'history'),
+      get id() { reads++; return String(i); },
+    }));
+    const append = { op: 'append', id: '599', field: 'text', chunk: '!' } as const;
+    const first = applyUpdate(state(items), append);
+    reads = 0;
+    const updated = applyUpdate(first, append);
+    expect(updated.items.at(-1)).toMatchObject({ text: 'history!!' });
+    expect(reads).toBeLessThan(5);
+  });
+
+  it('looks up the first matching ID again after an older page is prepended', () => {
+    const append = { op: 'append', id: 'a', field: 'text', chunk: '!' } as const;
+    let chat = applyUpdate(state([assistant('a', 'last')]), append);
+    chat = applyUpdate(chat, { op: 'older', items: [assistant('a', 'first')], hasOlder: false });
+    chat = applyUpdate(chat, append);
+    expect(chat.items).toMatchObject([{ text: 'first!' }, { text: 'last!' }]);
+  });
+
   it('append to an unknown id is ignored', () => {
     const s = state([assistant('a', 'x')]);
     expect(applyUpdate(s, { op: 'append', id: 'nope', field: 'text', chunk: 'y' })).toEqual(s);

@@ -58,6 +58,7 @@ export const ProviderGlyph = memo(function ProviderGlyph({ provider }: { provide
 export function Plate({ grid: { n, pitch, r }, lit, variant, core }: { grid: { n: number; pitch: number; r: number }; lit: readonly number[]; variant: string; core?: number }) {
   return (
     <svg className={`mx ${variant}`} width={15} height={15} viewBox="0 0 15 15" aria-hidden="true">
+      {variant.startsWith('is-working') && lit.length > 0 && <svg className="mx-ring" width="15" height="15" overflow="hidden"><rect width="120" height="15" /></svg>}
       {Array.from({ length: n * n }, (_, i) => {
         const k = lit.indexOf(i);
         // --d: the cell's diagonal (row + column), for a motion that sweeps the plate corner to corner.

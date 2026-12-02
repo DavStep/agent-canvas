@@ -3,7 +3,6 @@ import { directoryConnection, isAgentDirectory } from '../shared/agentConnection
 // poll also decides every card's owner, and tells an engine when a session it runs turns up in
 // another program.
 import { watch, type FSWatcher } from 'node:fs';
-import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { providerBanner } from '../shared/banners.ts';
@@ -11,9 +10,9 @@ import type { Owner, Provider } from '../shared/chat.ts';
 import { agentThreads, type AgentThread, type Layout, type LayoutOp, type SessionHost, type SessionView, type Snapshot, type SubagentView } from '../shared/types.ts';
 import { CodexReader } from './adapter/codex.ts';
 import { defaultProbe, whichAlive, type Probe } from './adapter/liveness.ts';
-import { onePerSession, readSessionFiles, type RawSession } from './adapter/sessionFiles.ts';
+import { onePerSession, readSessionFiles, type SessionFileCache, type RawSession } from './adapter/sessionFiles.ts';
 import { readSubagents } from './adapter/subagents.ts';
-import { findTranscript, readTail, type TranscriptTail } from './adapter/transcript.ts';
+import { findTranscriptStat, readTail, type TranscriptTail } from './adapter/transcript.ts';
 import type { Source } from './source.ts';
 import { applyLayoutOp, dropStrayFolderZones, ensureFolderZones } from './layoutOps.ts';
 import { projectRoot, sessionFolder } from '../shared/projectRoot.ts';
@@ -89,14 +88,6 @@ interface Entry {
   tornPolls: number;
 }
 
-async function mtimeOf(file: string | null): Promise<number | null> {
-  if (file === null) return null;
-  try {
-    return (await fs.stat(file)).mtimeMs;
-  } catch {
-    return null;
-  }
-}
 
 const byStart = (a: SessionView, b: SessionView): number => a.startedAt - b.startedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -116,6 +107,7 @@ export class Store implements Source {
   private readonly listeners = new Set<() => void>();
 
   private layout: Layout;
+  private readonly statusFiles: SessionFileCache = new Map();
   private entries = new Map<string, Entry>();
   private codexSessions: SessionView[] = [];
   private codexError: string | null = null;
@@ -254,7 +246,7 @@ export class Store implements Source {
     this.watcher?.close();
     this.watcher = null;
     this.again = false;
-    return (this.running ?? Promise.resolve()).then(() => { if (!this.timer) this.recentIndex.close(); });
+    return (this.running ?? Promise.resolve()).then(() => { if (!this.timer) { this.recentIndex.close(); this.statusFiles.clear(); } });
   }
 
   /**
@@ -293,7 +285,11 @@ export class Store implements Source {
   private ensureWatch(): void {
     if (!this.timer || this.watcher) return;
     try {
-      this.watcher = watch(this.sessionsDir, () => { void this.poll(); });
+      this.watcher = watch(this.sessionsDir, (_event, name) => {
+        if (name === null) this.statusFiles.clear();
+        else this.statusFiles.delete(name);
+        void this.poll();
+      });
       this.watcher.on('error', () => {
         this.watcher?.close();
         this.watcher = null;
@@ -307,7 +303,7 @@ export class Store implements Source {
     this.ensureWatch();
     const codexPoll = this.readCodex();
     const recentPoll = this.readRecent();
-    const { sessions: files, torn } = await readSessionFiles(this.sessionsDir);
+    const { sessions: files, torn } = await readSessionFiles(this.sessionsDir, this.statusFiles);
     const alive = await whichAlive(files, this.probe);
     const live = onePerSession(files, alive);
     const liveFiles = files.filter((_, i) => alive[i]);
@@ -389,8 +385,9 @@ export class Store implements Source {
   }
 
   private async read(raw: RawSession, prev: Entry | undefined): Promise<Entry> {
-    const transcript = await findTranscript(this.projectsDir, raw.sessionId);
-    const mtimeMs = await mtimeOf(transcript);
+    const found = await findTranscriptStat(this.projectsDir, raw.sessionId);
+    const transcript = found?.file ?? null;
+    const mtimeMs = found?.mtimeMs ?? null;
     const unchanged = prev !== undefined && prev.transcript === transcript && prev.mtimeMs === mtimeMs && prev.raw.status === raw.status;
     const previousTitle = prev && prev.transcript === transcript ? prev.tail?.title : undefined;
     const tail = unchanged ? prev.tail : transcript === null ? null : await readTail(transcript, undefined, previousTitle);

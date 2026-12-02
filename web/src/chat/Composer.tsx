@@ -166,14 +166,6 @@ export function Composer(p: ComposerProps) {
     requestAnimationFrame(() => el.setSelectionRange(next.length, next.length));
   }, [fill]);
 
-  // The field grows with its text, up to a third of the window.
-  useEffect(() => {
-    const el = field.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, Math.round(window.innerHeight / 3))}px`;
-  }, [text]);
-
   const send = async (retry?: FailedSend, instruction?: string) => {
     if (p.blocked !== null || attach.reading || editor.read().pending) return;
     if (instruction) editor.edit({ text: [editor.read().draft.text.trimEnd(), instruction].filter(Boolean).join('\n\n') });
