@@ -447,6 +447,7 @@ export function Zone({
       <header
         ref={label}
         className="zone-label"
+        data-section={sections?.[0]?.name === 'Priority' ? 'Priority' : undefined}
         tabIndex={editing ? -1 : 0}
         title="Drag to move, double-click to rename"
         aria-label={`${zone.name}, ${sessionCount} ${sessionCount === 1 ? 'session' : 'sessions'}. Press Enter to rename.`}
@@ -529,9 +530,9 @@ export function Zone({
           <div className="board-tile" data-left={rest.left} data-top={rest.top} style={{ translate: `${rest.left}px ${rest.top}px` }}>{home.node}</div>
         )}
         {over && flow.boxes.has(PREVIEW_ID) && <DropSlot box={flow.boxes.get(PREVIEW_ID)!} />}
-        {flow.headers.map(({ name, box }, index) => <div key={name} className="zone-band-title" data-section={name}
-          style={{ position: 'absolute', left: box.left, top: box.top, right: index > 0 ? 0 : undefined, height: box.height }}>
-          <h3>{name}</h3>{index > 0 && <HatchRule />}
+        {flow.headers.map(({ name, box, divider }) => <div key={name} className="zone-band-title" data-section={name}
+          style={{ position: 'absolute', left: box.left, top: box.top, right: divider ? 0 : undefined, height: box.height }}>
+          <h3>{name}</h3>{divider && <HatchRule />}
         </div>)}
         {flow.columns.map((column, col) => <div className="col" key={col}>{column.map(renderEntry)}</div>)}
         {onFrameCard && !hand?.over && items.map(({ id }) => {
