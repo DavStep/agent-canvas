@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.12] - 2026-12-02
+
+### Added
+
+- **Open Sebas** beside the Globe opens your saved ChatGPT Dot link. You can preview and copy context from selected sessions before opening the chat.
+
+### Changed
+
+- The board breadcrumb and Sessions zone picker show each zone’s icon and color.
+
 ## [0.1.11] - 2026-12-02
 
 ### Added
