@@ -12,10 +12,11 @@ const interrupted: AttentionFacts = { state: 'needs_you', need: 'interrupted' };
 const look: AttentionFacts = { state: 'needs_you', need: 'reply', lastAnswer: 'Took the screenshots.', look: [{ kind: 'image', path: '/tmp/after.png' }] };
 
 describe('dockTone', () => {
-  it('rests when nothing is happening; finished work not seen yet is green, above work', () => {
+  it('shows unread completions once no turn is running', () => {
     expect(dockTone({ sessions: [] })).toBe('idle');
     expect(dockTone({ sessions: [idle, done] })).toBe('done');
-    expect(dockTone({ sessions: [working, done] })).toBe('done');
+    expect(dockTone({ sessions: [idle, working, working, working, done] })).toBe('working');
+    expect(dockTone({ sessions: [done], agent: working })).toBe('working');
     expect(dockTone({ sessions: [done, look] })).toBe('look');
   });
   it('shows work, then a need, then an interruption, the most pressing winning', () => {

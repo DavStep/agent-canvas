@@ -144,6 +144,61 @@ describe('CodexReader', () => {
     expect(state).toEqual({ fresh: 'working', stale: 'unknown', done: 'idle' });
   });
 
+  it('reads the last rollout on a cold start before calling an unclosed index row working or cut off', async () => {
+    const start = NOW - 30 * MIN;
+    const rows = ['ended', 'stopped', 'abandoned', 'running'].map(id => ({ id, updatedAt: NOW }));
+    const home = make(rows, rows.map(({ id }) => ({ threadId: id, status: 'inProgress', startedAt: start / 1000 })));
+    const state = new DatabaseSync(path.join(home, 'state_5.sqlite'));
+    try {
+      for (const { id } of rows) {
+        const file = path.join(home, id + '.jsonl');
+        const line = (type: string, at: number) => JSON.stringify({ type: 'event_msg', timestamp: new Date(at).toISOString(), payload: { type } });
+        const records = [line('task_started', start)];
+        if (id === 'ended') records.push(line('task_complete', start + MIN));
+        if (id === 'stopped') records.push(line('turn_aborted', start + MIN));
+        fs.writeFileSync(file, records.join('\n'));
+        const written = (id === 'running' ? NOW : start + MIN) / 1000;
+        fs.utimesSync(file, written, written);
+        state.prepare('UPDATE threads SET rollout_path = ? WHERE id = ?').run(file, id);
+      }
+    } finally { state.close(); }
+    const views = Object.fromEntries((await new CodexReader(home).read(NOW)).map(v => [v.hostId, v]));
+    expect(views.ended).toMatchObject({ state: 'idle', rawStatus: 'completed' });
+    expect(views.stopped).toMatchObject({ state: 'idle', rawStatus: 'interrupted' });
+    expect(views.abandoned).toMatchObject({ state: 'unknown', interruption: { kind: 'killed' } });
+    expect(views.running).toMatchObject({ state: 'working', need: null });
+  });
+
+  it('honors a stop in the indexed start second only when it belongs to that turn', async () => {
+    const ids = ['current', 'previous'];
+    const home = make(ids.map(id => ({ id, updatedAt: NOW })), ids.map(threadId => ({ threadId, status: 'inProgress', startedAt: NOW / 1000 })));
+    const history = new DatabaseSync(path.join(home, 'thread_history_1.sqlite'));
+    const state = new DatabaseSync(path.join(home, 'state_5.sqlite'));
+    try {
+      history.exec("ALTER TABLE thread_turns ADD COLUMN turn_id TEXT; UPDATE thread_turns SET turn_id = 'latest'");
+      for (const id of ids) {
+        const file = path.join(home, id + '.jsonl');
+        fs.writeFileSync(file, JSON.stringify({ type: 'event_msg', timestamp: new Date(NOW + 200).toISOString(),
+          payload: { type: 'turn_aborted', turn_id: id === 'current' ? 'latest' : 'older' } }));
+        fs.utimesSync(file, NOW / 1000 + 0.2, NOW / 1000 + 0.2);
+        state.prepare('UPDATE threads SET rollout_path = ? WHERE id = ?').run(file, id);
+      }
+    } finally { state.close(); history.close(); }
+    const views = Object.fromEntries((await new CodexReader(home).read(NOW + 300)).map(v => [v.hostId, v]));
+    expect(views.current).toMatchObject({ state: 'idle', rawStatus: 'interrupted' });
+    expect(views.previous).toMatchObject({ state: 'working', need: null });
+  });
+
+  it('keeps unresolved questions after completion, but a stop or failure ends the prompt', async () => {
+    const statuses = ['completed', 'interrupted', 'failed'];
+    const home = make(statuses.map(id => ({ id, updatedAt: NOW })), statuses.map(status => ({ threadId: status, status, startedAt: NOW / 1000 })),
+      statuses.map(threadId => ({ threadId, type: 'agentMessage', ordinal: 2, json: { questions: [{ title: 'Which option?' }] } })));
+    const views = Object.fromEntries((await new CodexReader(home).read(NOW)).map(v => [v.hostId, v]));
+    expect(views.completed).toMatchObject({ state: 'needs_you', need: 'question' });
+    expect(views.interrupted).toMatchObject({ state: 'idle', need: null });
+    expect(views.failed).toMatchObject({ need: null, interruption: { kind: 'error' } });
+  });
+
   it('shows the last two tool calls since the user prompt in run order', async () => {
     const item = (ordinal: number, type: string, json: unknown) => ({ threadId: 'run', ordinal, type, json });
     const home = make([{ id: 'run', updatedAt: NOW }], [{ threadId: 'run', status: 'inProgress', startedAt: NOW / 1000 }], [

@@ -2,6 +2,7 @@ import { HatchRule } from '../micro/HatchRule.tsx';
 import { useId, useRef, type CSSProperties, type PointerEvent } from 'react';
 import type { SessionView } from '../../../shared/types.ts';
 import { BoardGlobe } from '../agent/BoardGlobe.tsx';
+import { cardStateKey } from '../cardState.ts';
 import { ChatPin } from './ChatPin.tsx';
 import { plainText } from '../briefing.ts';
 import type { CardWait } from '../links/links.ts';
@@ -56,7 +57,7 @@ export function OrchestratorCard({ ref, cardId, destination, style, onPointerDow
           Orchestrator
         </button>
         <div id={detailId}>
-          {session ? <StateLine session={session} now={now} /> :
+          {session ? <StateLine key={cardStateKey(session, now)} session={session} now={now} /> :
             <span className="orchestrator-hint">{registered ? 'Open conversation' : 'Start conversation'}</span>}
         </div>
       </div>

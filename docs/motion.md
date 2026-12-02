@@ -84,7 +84,7 @@ Reuse these keyframes before writing a new one.
 | `wk-grow-y`, `wk-grow-x` | this amount just arrived | a new widget's columns (from the baseline, staggered by 24 ms) and bars and progress (from the left). Later changes move the marks in JS from where they are, never from zero |
 | `wk-flash` | this figure just changed | a counting figure in a widget that changed after it arrived: it lights in the info hue once while it counts (`useTween`, `[data-changed]`). Not on arrival. With reduced motion the figure jumps to its new value and only the colour fades back (`wk-tint`) |
 | `nudge` | that did not work | error lines |
-| `mx-on` | this state just appeared | a dot-matrix plate's lit dots switching on in drawing order, `--t-dot` apart (a new group in the Sessions list); More's three dots in order on hover. A switch (`steps`), never a fade |
+| `mx-on` | this state just appeared | pictogram dots switching on in drawing order, `--t-dot` apart; More's three dots in order on hover. A switch (`steps`), never a fade |
 | `mx-call` | still waiting on you | needs you: the amber plate dims one step in a sweep. Once every `--t-call`, stepped; held while stale and while the Sessions drawer is closed |
 | `mx-wink` | said, once | answered: the plate blinks once as it settles; to look at: its centre winks twice; interrupted: one quick flicker. Then still |
 | `mx-walk` | still working | the working plate: its ring dim, one bright dot circling it clockwise with a two-dot trail, a step every `--t-step` (a turn in 8 steps). With reduced motion the ring is lit and still. Held when the reader is stale and while the Sessions drawer is closed |
@@ -113,17 +113,16 @@ not the repo):
   answered the whole plate in the answered ink, to look at the whole plate in purple, interrupted
   "×", idle one dot. Every dot of the grid is drawn, the unlit ones faintly in a neutral, so the
   plate reads as one object whatever is lit. The full plates share a shape and differ by colour and
-  by motion; the group's heading and the row's word say which. A row in the Sessions list under
-  Needs you, Done or Interrupted shows its own plate before its word (`micro/status.ts`). Every
-  state plate is 15 px, in the list, its rows and the top bar's count alike (the count's was
-  13 px). A provider's character (`ProviderGlyph`) needs more cells and uses a 5 × 5 plate of finer
+  by motion; the group's heading and the row's word say which. Sessions shows a plate in each group heading. Each row keeps its provider portrait.
+  The board, group headings and counts use the same 15 px state plate. A provider's character (`ProviderGlyph`) needs more cells and uses a 5 × 5 plate of finer
   dots in the same 15 px box. The chat's single status dot (`.dot`) is 7 px everywhere, a tool
   row's included (it was 6 px).
 - **One live colour.** The plate's lit dots take the state's colour at full strength (amber, green,
   red); unlit dots and everything around stay neutral. Never two hues in one mark.
-- **Switch, don't fade.** A dot turns on or off in one step (`steps(1, end)`), and dots that light
-  together follow one another in drawing order. Continuous easing stays for things that travel
-  (panels, the view, counts rolling).
+- **State changes.** The nine cells stay in place as their ink and brightness change in discrete steps.
+  On Done → Idle the eight outer cells dim along the diagonal and the centre stays lit. The card's
+  state word and the sidebar row's text settle into place over `--t-enter`. They keep their identity
+  through progress updates. Reduce Motion shows the destination immediately.
 - **Motion says once, loops only for "still going" and "waiting on you".** Every plate plays its own
   short motion when it appears (see `mx-wink`, `mx-call` above) and the calm ones (done,
   answered, to look at, interrupted, idle) then hold a still frame, so nothing they show costs a frame
@@ -386,8 +385,9 @@ maths). It is a loop of 150 frames drawn once at launch at the Dock tile's real 
 to macOS 5 times a second: one turn in 30 s at rest, 15 s at work. Each handover costs a fixed
 amount whatever the image's size (about 0.17% of a core in the app, a little in the Dock), so a
 faster rate would cost more than the motion is worth; at 5 the app stays under 1%. Its colour says
-the canvas's state, the most pressing first: interrupted red, needs-you amber, to-look-at purple;
-at rest and at work it stays white, at work turning twice as fast (`dockTone`, from `shared/attention.ts`). It holds its frame, still tinted,
+the canvas's state. Interruption, needs-you and to-look-at take precedence. Active work comes next,
+then a green glow for unread completions, then idle. At work the planet turns twice as fast
+(`dockTone`, from `shared/attention.ts`). It holds its frame, still tinted,
 when "Animate Dock icon" is off, with Reduce Motion, while no window shows, while the screen is
 locked or the Mac asleep, and in Low Power Mode or when the Mac runs hot. The bundle's icon
 (`npm run icon`) is the loop's first frame at rest, so a quit or a crash changes nothing but the

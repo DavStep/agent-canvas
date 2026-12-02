@@ -47,7 +47,7 @@ const PROVIDER_CELLS: Record<MatrixProvider, readonly number[]> = {
     the working ring in amber is "waiting for you" on the chat's approval card.
     `quiet` draws the plate unlit (every dot faint, nothing moving): a count at zero. */
 export const MatrixGlyph = memo(function MatrixGlyph({ state, tone, quiet = false }: { state: MatrixState; tone?: 'needs'; quiet?: boolean }) {
-  return <Plate grid={STATE_GRID} lit={quiet ? NONE : MATRIX_CELLS[state]} variant={`is-${state}${tone ? ` tone-${tone}` : ''}${quiet ? ' is-quiet' : ''}`} core={quiet ? undefined : MATRIX_CORE[state]} />;
+  return <Plate state={state} grid={STATE_GRID} lit={quiet ? NONE : MATRIX_CELLS[state]} variant={`is-${state}${tone ? ` tone-${tone}` : ''}${quiet ? ' is-quiet' : ''}`} core={quiet ? undefined : MATRIX_CORE[state]} />;
 });
 const NONE: readonly number[] = [];
 
@@ -55,10 +55,10 @@ export const ProviderGlyph = memo(function ProviderGlyph({ provider }: { provide
   return <Plate grid={PROVIDER_GRID} lit={PROVIDER_CELLS[provider]} variant={`mx-${provider}`} />;
 });
 
-export function Plate({ grid: { n, pitch, r }, lit, variant, core }: { grid: { n: number; pitch: number; r: number }; lit: readonly number[]; variant: string; core?: number }) {
+export function Plate({ grid: { n, pitch, r }, lit, variant, core, state }: { state?: MatrixState; grid: { n: number; pitch: number; r: number }; lit: readonly number[]; variant: string; core?: number }) {
   return (
-    <svg className={`mx ${variant}`} width={15} height={15} viewBox="0 0 15 15" aria-hidden="true">
-      {variant.startsWith('is-working') && lit.length > 0 && <svg className="mx-ring" width="15" height="15" overflow="hidden"><rect width="120" height="15" /></svg>}
+    <svg className={`mx ${variant}`} data-state={state} width={15} height={15} viewBox="0 0 15 15" aria-hidden="true">
+      {state === 'working' && lit.length > 0 && <svg className="mx-ring" width="15" height="15" overflow="hidden"><rect width="120" height="15" /></svg>}
       {Array.from({ length: n * n }, (_, i) => {
         const k = lit.indexOf(i);
         // --d: the cell's diagonal (row + column), for a motion that sweeps the plate corner to corner.

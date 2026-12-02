@@ -237,11 +237,18 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 
   /* ---------- micrographics (micro/, docs/motion.md "Micrographics") ----------
      Small marks move like a dot-matrix display: dots switch, they do not fade or slide. */
-  /* A plate's lit dots switch on in drawing order when its state appears (a new group in the
-     Sessions list), one every --t-dot, then hold. */
-  .mx:not(.is-working) .on { animation: mx-on 1ms steps(1, end) backwards; animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)); }
+  /* Pictograms draw in. State plates keep the same nine cells so a new snapshot can
+     reverse a change in flight. The outgoing cells step down along the diagonal. */
+  .mx:not([data-state]) .on { animation: mx-on 1ms steps(1, end) backwards; animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)); }
+  .mx[data-state] { transition: color var(--t-base) steps(4, jump-start); }
+  .mx[data-state] circle { transition: fill var(--t-base) steps(4, jump-start),
+      opacity var(--t-base) steps(4, jump-start) calc(var(--d, 0) * var(--t-dot)); }
+  .mx[data-state] .on { transition-delay: 0s; }
+  /* Keep the new word legible throughout, including when its row moves to another group. */
+  .rail-row > :is(.body, .cr), .card-summary > .state, .orchestrator-head .state {
+    animation: status-settle var(--t-enter) var(--ease-snap); }
   /* Eight discrete frames on one mask keep the same clockwise ring and two-dot trail. */
-  .mx.is-working .on { display: none; }
+  .mx.is-working .on { opacity: 0; }
   .mx-ring { display: block; }
   .mx-ring rect { fill: currentColor; mask: url('./micro/working-ring.svg') left top / 120px 15px no-repeat;
     animation: mx-walk calc(var(--t-step) * 8) steps(8, end) infinite; }
@@ -250,19 +257,15 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
      twice a pulse, only for the few plates shown).
      - Needs you (amber plate): the plate dims in a sweep, a slow attention pulse.
      - Answered: the plate blinks once as it settles, a word said.
-     - Done: the plate fills corner to corner, quicker than it arrives elsewhere, then rests.
+     - Done: a full plate, stepping down corner to corner when read.
      - To look at: its centre winks twice, "look here".
      - Interrupted ("×"): one quick flicker, cut off.
      Working and idle stay as they are. With reduced motion every plate is its still frame. */
-  .mx.is-needs .on { animation: mx-on 1ms steps(1, end) backwards, mx-call var(--t-call) steps(1, end) infinite;
-    animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)), calc(600ms + var(--k, 0) * var(--t-dot)); }
-  .mx.is-answered .on { animation: mx-on 1ms steps(1, end) backwards, mx-wink calc(var(--t-step) * 2) steps(1, end);
-    animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)), calc(60ms + 9 * var(--t-dot) + 360ms); }
-  .mx.is-done .on { animation-delay: calc(60ms + var(--d, 0) * var(--t-dot)); }
-  .mx.is-look .core { animation: mx-on 1ms steps(1, end) backwards, mx-wink calc(var(--t-step) * 2) steps(1, end) 2;
-    animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)), calc(60ms + 9 * var(--t-dot) + 300ms); }
-  .mx.is-interrupted .on { animation: mx-on 1ms steps(1, end) backwards, mx-wink var(--t-step) steps(1, end);
-    animation-delay: calc(60ms + var(--k, 0) * var(--t-dot)), calc(60ms + 5 * var(--t-dot) + 300ms); }
+  .mx.is-needs .on { animation: mx-call var(--t-call) steps(1, end) infinite;
+    animation-delay: calc(600ms + var(--k, 0) * var(--t-dot)); }
+  .mx.is-answered .on { animation: mx-wink calc(var(--t-step) * 2) steps(1, end) 360ms; }
+  .mx.is-look .core { animation: mx-wink calc(var(--t-step) * 2) steps(1, end) 300ms 2; }
+  .mx.is-interrupted .on { animation: mx-wink var(--t-step) steps(1, end) 300ms; }
   /* The primitives (DotHeatmap, DotBarcode, OrbitDiagram) draw themselves once as they arrive, by
      switching dots on (mx-on), then hold; nothing here loops. A heatmap's dots in reading order,
      --t-dot-sweep apart (the index is capped at 40 in DotHeatmap.tsx, so the sweep ends within
@@ -515,6 +518,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 @keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
 /* Micrographics: a dot switching on; a lit dot circling a ring with a two-dot trail (steps, never a
    fade); a figure rolling in; a clock winding back. */
+@keyframes status-settle { from { translate: 0 4px; opacity: .74; } }
 @keyframes mx-on { from { opacity: .12; } }
 @keyframes mx-walk { to { transform: translateX(-120px); } }
 /* Waiting on the owner: lit most of the time, one dim step near the end of each --t-call. */
@@ -906,6 +910,10 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   }
   @keyframes af-viewer-out { to { opacity: 0; transform: scale(.98); } }
 }
+
+/* Hidden state changes land directly. Resuming a visible ring keeps its own clock. */
+:is(.app.is-stale, [data-offscreen], .board-sessions[inert]) :is(.mx[data-state], .mx[data-state] circle) { transition: none; }
+:is(.app.is-stale, [data-offscreen], .board-sessions[inert]) :is(.rail-row > .body, .rail-row > .cr, .card-summary > .state, .orchestrator-head .state) { animation: none; }
 
 /* The board can retain hundreds of offscreen sessions. Stop their matrix and footer animations. */
 [data-offscreen] .card-summary .mx circle, [data-offscreen] .infra-state .mx circle,

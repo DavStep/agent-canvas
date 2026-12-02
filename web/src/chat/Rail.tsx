@@ -83,12 +83,12 @@ export const Rail = memo(function Rail({ projectIds, pins, waits, sessions, curr
             <h2><MatrixGlyph state={g.key} />{g.label}<Roll className="n" value={g.sessions.length} /></h2>
             {g.sessions.map((s) => {
               const detail = detailOf(s, now);
-              const quiet = g.key === 'idle';
+              const shown = cardStateOf(s, now);
               return (
                 <button
                   key={s.id}
                   type="button"
-                  className={`rail-row${quiet ? ' is-idle' : rowTone(cardStateOf(s, now))}${s.id === currentId ? ' is-selected' : ''}`}
+                  className={`rail-row${g.key === 'idle' ? ' is-idle' : rowTone(shown)}${s.id === currentId ? ' is-selected' : ''}`}
                   aria-current={s.id === currentId ? 'page' : undefined}
                   title={titleOf(s)}
                   onContextMenu={e => {
@@ -107,7 +107,7 @@ export const Rail = memo(function Rail({ projectIds, pins, waits, sessions, curr
                   onClick={e => onOpen(s.id, e.currentTarget, e.detail === 0)}
                 >
                   <Creature {...(projectIds?.has(s.id) ? { provider: 'orchestrator' as const } : creatureOf(s))} label={s.acp?.name} state={isDone(s) ? 'done' : s.state} size={20} />
-                  <span className="body">
+                  <span key={shown.key} className="body">
                     <span className="t">{titleOf(s)}</span>
                     <span className="d"><span>{detail ?? ''}</span><span className="age">{ago(s.stateSince, now)}</span></span>
                   </span>

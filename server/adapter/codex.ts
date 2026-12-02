@@ -31,6 +31,7 @@ interface Thread {
 }
 
 interface History {
+  turnId?: string | null;
   lastPromptAt?: number;
   recentSteps?: RunStep[];
   commentary?: string | null;
@@ -165,7 +166,8 @@ function historyReader(db: DatabaseSync): (id: string) => History | null {
   const turnColumns = new Set(db.prepare('PRAGMA table_info(thread_turns)').all().map((column) => column.name));
   const errorColumn = turnColumns.has('error_json') ? 'CASE WHEN json_valid(error_json) THEN error_json END' : 'NULL';
   const latest = db.prepare(`
-    SELECT status, started_at AS startedAt, completed_at AS completedAt, ${errorColumn} AS error
+    SELECT status, ${turnColumns.has('turn_id') ? 'turn_id' : 'NULL'} AS turnId,
+           started_at AS startedAt, completed_at AS completedAt, ${errorColumn} AS error
     FROM thread_turns WHERE thread_id = ? ORDER BY rollout_ordinal DESC LIMIT 1
   `);
   const itemColumns = db.prepare('PRAGMA table_info(thread_items)').all();
@@ -246,7 +248,7 @@ function historyReader(db: DatabaseSync): (id: string) => History | null {
     return turnOutcome(answered, steps);
   };
   return (id) => {
-    const row = latest.get(id) as (Pick<History, 'status' | 'startedAt' | 'completedAt'> & { error: string | null }) | undefined;
+    const row = latest.get(id) as (Pick<History, 'status' | 'turnId' | 'startedAt' | 'completedAt'> & { error: string | null }) | undefined;
     if (row === undefined) return null;
     const { error, ...turn } = row;
     const asked = question.get(id)?.questions;
@@ -285,6 +287,7 @@ async function rolloutHistory(file: string): Promise<History | null> {
     switch (event.type) {
       case 'task_started':
         history.status = 'inProgress';
+        history.turnId = text(event.turn_id);
         history.interruption = null;
         history.commentary = null;
         history.question = null;
@@ -294,6 +297,7 @@ async function rolloutHistory(file: string): Promise<History | null> {
       case 'task_complete':
       case 'turn_aborted':
         history.status = event.type === 'task_complete' ? (history.interruption ? 'failed' : 'completed') : 'interrupted';
+        history.turnId = text(event.turn_id) ?? history.turnId;
         // An abort is left alone: it is as likely the owner's own Stop.
         if (event.type === 'turn_aborted') history.interruption = null;
         history.completedAt = timestamp;
@@ -419,18 +423,25 @@ export class CodexReader {
     if (thread.rolloutPath !== '' && (!stored || stored.status === 'inProgress' || now - thread.updatedAt <= ACTIVE_WINDOW_MS)) {
       try {
         const { mtimeMs } = await fs.stat(thread.rolloutPath);
-        lastWrite = Math.max(lastWrite, mtimeMs);
+        // Renaming or reopening the thread can touch its metadata after the provider stopped.
+        lastWrite = Math.max((stored?.startedAt ?? 0) * 1000, mtimeMs);
         const indexedAt = (stored?.completedAt ?? stored?.startedAt ?? 0) * 1000;
-        if (!stored || (now - mtimeMs <= ACTIVE_WINDOW_MS && mtimeMs > indexedAt + 1000)) {
+        // A terminal record is still evidence after the activity window (including on relaunch).
+        const openIndex = stored?.status === 'inProgress' && mtimeMs >= indexedAt;
+        const recentWrite = now - mtimeMs <= ACTIVE_WINDOW_MS && mtimeMs > indexedAt + 1000;
+        if (!stored || openIndex || recentWrite) {
           let cached = this.rollouts.get(thread.rolloutPath);
           if (cached?.mtime !== mtimeMs) {
             cached = { mtime: mtimeMs, history: await rolloutHistory(thread.rolloutPath) };
             this.rollouts.set(thread.rolloutPath, cached);
           }
           const tail = cached.history;
+          const tailAt = (tail?.completedAt ?? tail?.startedAt ?? 0) * 1000;
+          // Within the index's one-second resolution, only a matching turn ID proves it ended.
+          const endedIndexedTurn = openIndex && tail?.completedAt != null && tail.turnId != null && tail.turnId === stored?.turnId;
           if (!stored) history = tail;
-          else if (tail?.status && (tail.completedAt ?? tail.startedAt ?? 0) * 1000 > indexedAt + 999) {
-            // The index's outcome is an older turn's: the rollout's own (declared only) replaces it.
+          else if (tail?.status && (tailAt >= indexedAt + 1000 || endedIndexedTurn)) {
+            // Take the ending from the rollout. The index may still describe an older turn.
             const { outcome: _older, openQuestion: _asked, ...indexed } = stored;
             history = { ...indexed, ...tail, lastPrompt: tail.lastPrompt ?? stored.lastPrompt, lastAnswer: tail.lastAnswer ?? stored.lastAnswer };
           }
@@ -442,7 +453,8 @@ export class CodexReader {
     const working = history?.status === 'inProgress' && now - lastWrite <= ACTIVE_WINDOW_MS;
     // Codex's own question, or one its finished answer puts to the owner as its own block: either
     // waits on them until they send a message.
-    const asking = history?.question != null || (!working && history?.status !== 'inProgress' && !!history?.openQuestion);
+    const asking = history != null && history.status !== 'failed' && history.status !== 'interrupted'
+      && (history.question != null || (history.status === 'completed' && !!history.openQuestion));
     const state = asking ? 'needs_you' : working ? 'working' : history?.status === 'inProgress' ? 'unknown' : 'idle';
     const at = working ? history?.startedAt : history?.completedAt;
     // A failed turn's limit or error; a turn left in progress that nothing writes to any more was
@@ -461,7 +473,7 @@ export class CodexReader {
       need: asking ? 'question' : null,
       ...(asking && history?.question == null ? { askedInAnswer: true as const } : {}),
       activity: asking ? history?.question || history?.openQuestion || 'Has a question' : working ? history?.commentary ?? null : null,
-      ...(history?.recentSteps?.length ? { recentSteps: history.recentSteps } : {}),
+      ...(history?.status === 'inProgress' && history.recentSteps?.length ? { recentSteps: history.recentSteps } : {}),
       ...(interruption ? { interruption } : {}),
       rawStatus: history?.status ?? '',
       stateSince: at == null ? thread.updatedAt : at * 1000,

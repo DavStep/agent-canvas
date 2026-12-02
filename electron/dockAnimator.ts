@@ -6,13 +6,13 @@
 // planet stays white; the state is the glow on the tile behind it, and a new state crossfades in
 // (FADE_STEPS images over FADE_MS) while it may move, or shows at once while it holds still.
 // electron/dockIcon.ts wires it to the app.
-import { attentionOf, replyReason, type AttentionFacts } from '../shared/attention.ts';
+import { attentionOf, type AttentionFacts } from '../shared/attention.ts';
 import { isInterrupted } from '../shared/interruption.ts';
 import type { PlanetTone } from './planetIcon.ts';
 
 /** The app's state as the Dock shows it, the most pressing first: a session cut off (red), one
-    waiting on the owner (amber), one that made something to look at (purple), finished work not
-    seen yet (green), any at work (the highlight, turning faster), else at rest. The canvas agent
+    waiting on the owner (amber), one that made something to look at (purple), any at work
+    (the highlight, turning faster), finished work not seen yet (green), else at rest. The canvas agent
     counts when it waits on an approval or a question (as the Dock badge counts it) or is at work. */
 export function dockTone(s: { sessions: readonly AttentionFacts[]; agent?: AttentionFacts | null }): PlanetTone {
   const agent = s.agent ?? null;
@@ -21,19 +21,15 @@ export function dockTone(s: { sessions: readonly AttentionFacts[]; agent?: Atten
   let look = false;
   let done = false;
   for (const c of s.sessions) {
-    const a: string | null = attentionOf(c);
-    // 'look' is its own answer once the attention rule says so; until then a finished turn that
-    // only shows something is the same thing.
-    const shows = a === 'look' || (a === 'needs' && replyReason(c) === 'shows');
-    if (a === 'needs' && !shows) return 'needs';
-    if (shows) look = true;
+    const a = attentionOf(c);
+    if (a === 'needs') return 'needs';
+    if (a === 'look') look = true;
     if (a === 'done') done = true;
   }
   if (agentWaits) return 'needs';
   if (look) return 'look';
-  if (done) return 'done';
   if (agent?.state === 'working' || s.sessions.some((c) => c.state === 'working')) return 'working';
-  return 'idle';
+  return done ? 'done' : 'idle';
 }
 
 /** Low Power Mode, as `pmset -g` reports it ("powermode 1", or "lowpowermode 1" on older macOS). */

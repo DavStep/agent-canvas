@@ -220,7 +220,7 @@ export function Card({
       {infra ? <InfraChip result={infraResult} session={s} step={workflow?.step} wait={wait} /> : <>
       <div className="card-summary">
         <MatrixGlyph state={shown.plate} />
-        <StateLine session={s} now={now} />
+        <StateLine key={shown.key} session={s} now={now} />
         <span className="card-age" title={`${ageLabel} · ${since}`}>{since}</span>
         <Creature {...creatureOf(s)} label={s.acp?.name} state={isDone(s) ? 'done' : s.state} size={20} />
       </div>

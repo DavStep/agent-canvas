@@ -1,0 +1,81 @@
+// Run the card and the grouped Sessions list through fresh snapshots in a plain renderer.
+import path from 'node:path';
+import { build } from 'esbuild';
+import { chromium } from 'playwright-core';
+import { expect, it } from 'vitest';
+import { chromiumLaunchOptions } from '../../../server/browser/driver.ts';
+import { BrowserInstaller } from '../../../server/browser/install.ts';
+import { TEST_BROWSER_DIR, testBrowserReady } from '../../../server/browser/testBrowser.ts';
+import type { SessionView } from '../../../shared/types.ts';
+import { session } from '../testSession.ts';
+
+it.skipIf(!testBrowserReady())('settles both surfaces on state changes, preserves the working loop on refresh and honors Reduce Motion', async () => {
+  const src = path.resolve(import.meta.dirname, '..');
+  const bundle = await build({
+    stdin: { resolveDir: src, loader: 'tsx', contents: `
+      import {createRoot} from 'react-dom/client';
+      import {flushSync} from 'react-dom';
+      import {Card} from './components/Card.tsx';
+      import {Rail} from './chat/Rail.tsx';
+      import './theme.css'; import './app.css'; import './chat/chat.css'; import './micro/micro.css'; import './motion.css';
+      const root = createRoot(document.body);
+      window.addEventListener('snapshot', ({detail: s}) => flushSync(() => root.render(<>
+        <Card session={s} now={0} onSelect={()=>{}} selected={false}/>
+        <Rail sessions={[s]} currentId="" layout={{version:1,zones:[],assignments:{}}} now={0} onOpen={()=>{}} onNewSession={()=>{}}/>
+      </>))); ` },
+    bundle: true, write: false, outdir: 'out', jsx: 'automatic', format: 'iife',
+    define: { 'process.env.NODE_ENV': '"production"' }, loader: { '.svg': 'dataurl', '.png': 'dataurl', '.webp': 'dataurl' },
+  });
+  const executable = await new BrowserInstaller({ dir: TEST_BROWSER_DIR, canDownload: false }).installed('chromium');
+  const browser = await chromium.launch(chromiumLaunchOptions(executable!));
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 650 }, reducedMotion: 'no-preference' });
+    page.setDefaultTimeout(2500);
+    await page.addStyleTag({ content: bundle.outputFiles.find(f => f.path.endsWith('.css'))!.text });
+    await page.addScriptTag({ content: bundle.outputFiles.find(f => f.path.endsWith('.js'))!.text });
+    const publish = (patch: Partial<SessionView>) => page.evaluate(s => {
+      window.dispatchEvent(new CustomEvent('snapshot', { detail: s }));
+    }, session({ id: 'worker', name: 'Worker', provider: 'codex', ...patch }));
+    const plate = page.locator('.card-summary > .mx');
+    const row = page.locator('button.rail-row');
+    const working = { state: 'working' } as const;
+    const done = { state: 'needs_you', need: 'reply' } as const;
+    const idle = { state: 'idle' } as const;
+    await publish(working);
+    const ring = await plate.locator('.mx-ring rect').evaluateHandle(el => el.getAnimations()[0]!);
+    await publish({ ...working, activity: 'Reading progress' });
+    expect(await plate.locator('.mx-ring rect').evaluate((el, before) => el.getAnimations()[0] === before, ring)).toBe(true);
+    await publish(done);
+    await plate.evaluate(async el => {
+      await Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished));
+    });
+    await publish(idle);
+    const middle = await plate.evaluate(el => {
+      // Seek the actual native transitions before a second snapshot interrupts them.
+      for (const a of el.getAnimations({ subtree: true })) { a.pause(); a.currentTime = 140; }
+      return [...el.querySelectorAll('circle')].map(dot => Number(getComputedStyle(dot).opacity));
+    });
+    expect(middle[4]).toBe(1);
+    expect(middle.some(o => o > 0.12 && o < 1)).toBe(true);
+    expect(await row.evaluate(el => el.closest('section')!.ariaLabel)).toBe('Idle');
+    expect(await row.locator('.body').evaluate(el => getComputedStyle(el).animationName)).toBe('status-settle');
+    await publish({ state: 'needs_you', need: 'permission' });
+    await publish({ state: 'needs_you', need: 'interrupted', interruption: { kind: 'killed', reason: 'Process ended', at: 0, resetsAt: null } });
+    expect(await row.evaluate(el => el.closest('section')!.ariaLabel)).toBe('Interrupted');
+    expect(await plate.getAttribute('data-state')).toBe('interrupted');
+    expect(await plate.locator('.on').count()).toBe(5);
+    // A retargeted plate has visible ink on the first frame, even if the prior sweep had not settled.
+    const brightest = await plate.locator('.on').evaluateAll(dots => Math.max(...dots.map(dot => Number(getComputedStyle(dot).opacity))));
+    expect(brightest).toBeGreaterThan(.3);
+    await publish(working);
+    expect(await plate.locator('.mx-ring rect').evaluate(el => el.getAnimations().length)).toBe(1);
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await publish(done);
+    await publish(idle);
+    expect(await plate.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
+    expect(await plate.locator('circle').evaluateAll(dots => dots.map(dot => Number(getComputedStyle(dot).opacity)))).toEqual(
+      [.12, .12, .12, .12, 1, .12, .12, .12, .12]);
+    expect(await row.locator('.body').evaluate(el => el.getAnimations().length)).toBe(0);
+  } finally { await browser.close(); }
+}, 15_000);

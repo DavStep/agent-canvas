@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { Layout } from '../shared/types.ts';
 import { defaultProbe, type Probe } from './adapter/liveness.ts';
+import { dockTone } from '../electron/dockAnimator.ts';
 import { ReplyTracker } from './state.ts';
 import type { Engine } from './engines/engine.ts';
 import { Store, type StoreOptions } from './store.ts';
@@ -152,6 +153,32 @@ describe('Store', () => {
       history.close();
       state.close();
     }
+  });
+
+  it('keeps project work, unread replies and the Dock consistent on a fresh snapshot', async () => {
+    const home = await claudeHome();
+    const ids = ['one', 'two', 'three'];
+    codexHome(home, [...ids.map(id => ({ id, status: 'inProgress' })), { id: 'reply', status: 'completed' }]);
+    await writeSession(home, 1, 1, 'idle', { cwd: '/work/agent-canvas' });
+    const replies = new ReplyTracker({ 'codex:reply': Date.now() });
+    const cold = () => makeStore(home, { codexHome: home, replies: new ReplyTracker(replies.toJSON()) }).store;
+    const first = cold();
+    await first.poll();
+    const snap = first.snapshot();
+    expect(snap.sessions.filter(s => s.folder === 'agent-canvas').map(s => s.state)).toEqual(['idle']);
+    expect(snap.sessions.filter(s => s.state === 'working')).toHaveLength(3);
+    expect(snap.sessions.find(s => s.id === 'codex:reply')).toMatchObject({ state: 'needs_you', need: 'reply' });
+    expect(dockTone(snap)).toBe('working');
+
+    const history = new DatabaseSync(path.join(home, 'thread_history_1.sqlite'));
+    try { history.exec("UPDATE thread_turns SET status = 'completed', completed_at = started_at WHERE status = 'inProgress'"); }
+    finally { history.close(); }
+    const reopened = cold();
+    await reopened.poll();
+    expect(reopened.snapshot().sessions.filter(s => s.state === 'working')).toHaveLength(0);
+    expect(dockTone(reopened.snapshot())).toBe('done');
+    reopened.markSeen(['codex:reply']);
+    expect(dockTone(reopened.snapshot())).toBe('idle');
   });
 
   it('emits one change when a status file goes from busy to waiting', async () => {
