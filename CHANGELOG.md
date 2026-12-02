@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.7] - 2026-12-02
+
+### Added
+
+- Open walkthrough images and recordings in a keyboard-accessible viewer. Use the arrow keys to move between items, zoom into images, and leave comments on an image region or a moment in a recording.
+- The repository includes a standalone light and dark art-style preview and reusable micrographics components for dot heatmaps, glyphs, halftones, rules and orbit diagrams. The preview keeps the original globes, zone icons and usage rings.
+
+### Fixed
+
+- Walkthroughs show available evidence even when the manifest lists no media. Small or blank images appear last, recordings without a poster are labelled, and scrolling zooms more gently.
+- A question left in a finished Claude or Codex answer now marks its card “Needs you · Question”, including after reopening the chat. The outcome badge stays visible, and replying clears the question.
+
 ## [0.1.6] - 2026-12-01
 
 ### Added
