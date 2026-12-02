@@ -3,7 +3,7 @@ import { COLUMN_GAP, COLUMN_STEP, COLUMN_W, MAX_SLOT_COLUMNS } from './cardSlots
 export interface ZoneSize { width: number; minHeight: number }
 
 // Board coordinates of the first row. The browser layout test checks this against --zone-header-end.
-export const ZONE_CONTENT_TOP = 68;
+export const ZONE_CONTENT_TOP = 72;
 const PADDING_X = 32;
 export const MIN_ZONE_WIDTH = COLUMN_W + PADDING_X;
 export const MIN_ZONE_HEIGHT = 96;

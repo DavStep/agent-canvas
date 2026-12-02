@@ -189,7 +189,8 @@
 
 /* The zone label carries the project color over a neutral surface. */
 .zone { position: absolute; min-width: 264px; min-height: 96px; --zone-header-height: calc(2 * var(--space-4));
-  --zone-header-end: calc(var(--space-3) + var(--zone-header-height) + var(--space-2) + var(--space-1) + var(--space-3));
+  --zone-rule-gap: var(--space-3);
+  --zone-header-end: calc(var(--space-3) + var(--zone-header-height) + 2 * var(--zone-rule-gap) + var(--space-1));
   padding: var(--zone-header-end) var(--space-4) var(--space-4); border-radius: var(--radius-card); }
 .zone::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: var(--surface); }
 .zone.is-unplaced { visibility: hidden; }
@@ -532,7 +533,7 @@
 .board-card-facts dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nav-ink); }
 .board-card-footer { display: flex; align-items: center; justify-content: space-between;
   color: var(--muted); font: 400 10px/14px var(--font-mono); }
-.zone-label .zone-rule { position: absolute; top: calc(100% + var(--space-2)); inset-inline: 0; pointer-events: none; }
+.zone-label .zone-rule { position: absolute; top: calc(100% + var(--zone-rule-gap)); inset-inline: 0; pointer-events: none; }
 .zone-label :is(.zone-edit, .run-trigger, .zone-files, .zone-tidy, .zone-new) {
   width: var(--zone-header-height); height: var(--zone-header-height); margin: 0; }
 .zone-label .zone-tools { display: flex; flex: none; gap: var(--space-1); align-items: center; }

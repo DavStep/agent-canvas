@@ -48,7 +48,7 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
     width = Math.max(width, box.left + box.width);
     height = Math.max(height, box.top + box.height);
   }
-  function place(id: string, requested: Box) {
+  function place(id: string, requested: Box, fullRow = false) {
     // A resize grows from its top-left corner. Folding a narrowed zone can wrap
     // an anchor that no longer fits, but the width of the object never moves its anchor.
     const left = requested.left >= available ? 0 : requested.left;
@@ -67,7 +67,7 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
     const intervals: [number, number][] = [];
     for (const { box } of group) {
       for (const o of boxes.values()) {
-        if (box.left >= o.left + o.width || o.left >= box.left + box.width) continue;
+        if (!fullRow && (box.left >= o.left + o.width || o.left >= box.left + box.width)) continue;
         intervals.push([o.top - box.top - box.height - CARD_GAP, o.top + o.height + CARD_GAP - box.top]);
       }
     }
@@ -76,7 +76,7 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
       if (top <= start) break;
       top = Math.max(top, end);
     }
-    if (top - requested.top > CARD_GAP && group.length === 1) {
+    if (!fullRow && top - requested.top > CARD_GAP && group.length === 1) {
       // Skimming a neighbour's edge should take a few pixels sideways, not jump an entire row.
       const nearby = [...boxes.values()].filter(o => requested.top < o.top + o.height && requested.top + body.height > o.top);
       const edges = nearby.flatMap(o => [o.left - body.width, o.left + o.width])
@@ -120,7 +120,8 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
     let top = 0;
     for (const section of sections) {
       const key = '\0section:' + section.name;
-      place(key, { left: 0, top, width: count * COLUMN_STEP - COLUMN_GAP, height: 30 });
+      // Only the later headings draw a rule across the zone, including unused columns.
+      place(key, { left: 0, top, width: count * COLUMN_STEP - COLUMN_GAP, height: 30 }, headers.length > 0);
       const header = boxes.get(key)!;
       headers.push({ name: section.name, box: header });
       top = header.top + header.height + CARD_GAP;

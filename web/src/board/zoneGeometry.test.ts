@@ -19,6 +19,21 @@ it('packs a three-operation chain in dependency order and wraps it in a narrow z
   checkBounds(narrow);
 });
 
+it('keeps the section rule clear of a note beyond the last occupied column', () => {
+  const cards = ['urgent', 'recent'].map(id => ({ id, cardH: 90 }));
+  const sections = [{ name: 'Priority' as const, families: [['urgent']] },
+    { name: 'Recent conversations' as const, families: [['recent']] }];
+  const baseline = zoneGeometry(cards, null, [], {}, 768, sections);
+  const note = tile('note', 550, baseline.headers[1]!.box.top, 130, 100);
+  for (const available of [768, Infinity]) {
+    const flow = zoneGeometry(cards, null, [note], {}, available, sections);
+    const later = flow.headers[1]!.box;
+    expect(later.left).toBe(0);
+    expect(later.top).toBeGreaterThan(note.top + note.height);
+    expect(flow.boxes.get('recent')!.top).toBeGreaterThan(later.top + later.height);
+  }
+});
+
 function checkBounds(layout: ReturnType<typeof zoneGeometry>) {
   const boxes = [...layout.boxes.entries()];
   expect(layout.width).toBe(Math.max(0, ...boxes.map(([, b]) => b.left + b.width)));

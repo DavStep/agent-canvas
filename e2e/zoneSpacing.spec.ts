@@ -32,8 +32,13 @@ test('zone header, section dividers and resize at board zoom levels', async ({ p
     const rule = (await zone.locator('.zone-rule').boundingBox())!;
     const cards = (await zone.locator(':scope > .cards').boundingBox())!;
     expect((cards.y - frame.y) / scale).toBeCloseTo(ZONE_CONTENT_TOP, 1);
-    expect((rule.y - header.y - header.height) / scale).toBeCloseTo(8, 1);
+    expect((rule.y - header.y - header.height) / scale).toBeCloseTo(12, 1);
     expect((cards.y - rule.y - rule.height) / scale).toBeCloseTo(12, 1);
+    const headings = zone.locator('.zone-band-title');
+    await expect(headings).toHaveCount(2);
+    await expect(headings.first().locator('.hatch')).toHaveCount(0);
+    const inner = (await headings.last().locator('.hatch').boundingBox())!;
+    expect((inner.x + inner.width - rule.x - rule.width) / scale).toBeCloseTo(0, 1);
     const pattern = await zone.locator('.zone-rule').evaluate(el => getComputedStyle(el).backgroundImage);
     expect(pattern).toContain('repeating-linear-gradient');
     for (const divider of await zone.locator('.hatch').all()) {

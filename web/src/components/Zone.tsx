@@ -529,8 +529,10 @@ export function Zone({
           <div className="board-tile" data-left={rest.left} data-top={rest.top} style={{ translate: `${rest.left}px ${rest.top}px` }}>{home.node}</div>
         )}
         {over && flow.boxes.has(PREVIEW_ID) && <DropSlot box={flow.boxes.get(PREVIEW_ID)!} />}
-        {flow.headers.map(({ name, box }) => <div key={name} className="zone-band-title" data-section={name}
-          style={{ position: 'absolute', left: box.left, top: box.top, width: box.width, height: box.height }}><h3>{name}</h3><HatchRule /></div>)}
+        {flow.headers.map(({ name, box }, index) => <div key={name} className="zone-band-title" data-section={name}
+          style={{ position: 'absolute', left: box.left, top: box.top, right: index > 0 ? 0 : undefined, height: box.height }}>
+          <h3>{name}</h3>{index > 0 && <HatchRule />}
+        </div>)}
         {flow.columns.map((column, col) => <div className="col" key={col}>{column.map(renderEntry)}</div>)}
         {onFrameCard && !hand?.over && items.map(({ id }) => {
           const box = flow.boxes.get(id);
@@ -543,7 +545,7 @@ export function Zone({
       </div>
       {folded.length > 0 && (
         <div className={`zone-earlier${foldShown ? ' is-open' : ''}`}>
-          <HatchRule className="section-rule" />
+          {flow.height > 0 && <HatchRule className="section-rule" />}
           <button type="button" className="zone-earlier-toggle" aria-expanded={foldShown}
             data-folded-ids={foldShown ? undefined : JSON.stringify(folded)}
             title={foldShown ? 'Fold idle sessions away' : 'Show idle sessions untouched for a while'}
