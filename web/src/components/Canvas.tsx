@@ -218,7 +218,10 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
   const snap = useSnap();
 
   useLayoutEffect(() => view.watch(({ x, y, k }) => {
-    if (board.current) board.current.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
+    if (board.current) {
+      board.current.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
+      board.current.toggleAttribute('data-small-pins', k < 0.65);
+    }
     // The board's globes pick their picture from the size they have on the screen (agent/boardGlobes.ts).
     boardScale(k);
   }), [view.watch]);
@@ -674,7 +677,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
           );
         })}
         {!focus && freeItems}
-        <CanvasLinks outside={outside} pins={conversations?.pins} onPin={conversations ? id => toggleChoice('pins', id) : undefined} onArchive={onArchive} onGroup={(run, title, member) => {
+        <CanvasLinks outside={outside} onArchive={onArchive} onGroup={(run, title, member) => {
           const zone = groups.find(g => g.cards.some(s => s.id === run.node)) ?? groups.find(g => g.cards.some(s => s.id === member));
           if (zone) void changeBoard({ type: 'groupRun', id: run.id, zoneId: zone.zone.id, title: title.slice(0,120) });
         }} onNewSession={onNewLinkedSession} board={board} scale={() => view.transform.k} runs={runs} sessions={sessions} ref={links} />

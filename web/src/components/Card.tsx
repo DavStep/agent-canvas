@@ -6,6 +6,7 @@ import { ago } from '../ago.ts';
 import { attentionOf, isDone, plainText, requestDetail, stepLabel, titleOf } from '../briefing.ts';
 import { Creature } from '../creature/Creature.tsx';
 import { creatureOf } from '../creature/generate.ts';
+import { ChatPin } from './ChatPin.tsx';
 import { CardIcon } from './CardIcon.tsx';
 import { interruptionLabel, isInterrupted, limitReady } from '../../../shared/interruption.ts';
 import type { CardWait } from '../links/links.ts';
@@ -182,7 +183,8 @@ export function Card({
   session: s, style, conversation, dependencyReady = false, selected, now, onSelect, onPointerDown, dragging, index = 0, searchClass = '', wait = null, ref,
 }: CardProps) {
   const title = titleOf(s);
-  const kind = boardChatKind(s, useConversations().kinds?.[s.id], wait?.chatKind);
+  const { kinds, pins } = useConversations();
+  const kind = boardChatKind(s, kinds?.[s.id], wait?.chatKind);
   const workflow = useWorkflowStep(s.id);
   const infra = showsInfraChip(s, kind, wait, workflow?.step);
   const lastMessage = conversation?.message ?? (conversation ? s.lastPromptAt : null);
@@ -212,7 +214,8 @@ export function Card({
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
     >
-      {infra ? <InfraChip session={s} step={workflow?.step} wait={wait} pinned={conversation?.pinned} /> : <>
+      <ChatPin id={s.id} title={title} pinned={conversation?.pinned ?? pins.includes(s.id)} />
+      {infra ? <InfraChip session={s} step={workflow?.step} wait={wait} /> : <>
       <div className="card-summary">
         <MatrixGlyph state={shown.plate} />
         <StateLine session={s} now={now} />
@@ -223,7 +226,6 @@ export function Card({
       {!compact && <RunActivity session={s} now={now} />}
       {wait && <div className="link-wait-row"><WaitChip wait={wait} /></div>}
       {!wait && dependencyReady && <span className="chip linked-ready"><CardIcon name="done"/>Ready</span>}
-      {conversation?.pinned && <span className="conversation-pin" title="Pinned by you" aria-label="Pinned by you">★ Pinned</span>}
       <CardExtras session={s} now={now} />
       {s.subagents.length > 0 && <>
         <HatchRule className="section-rule" />

@@ -73,6 +73,7 @@
 :is(.chat-screen, .board-sessions) .dot.done { box-shadow: inset 0 0 0 1.5px var(--live); }
 :is(.chat-screen, .board-sessions) .dot.idle { box-shadow: inset 0 0 0 1.5px var(--muted); }
 .rail-row { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 10px; align-items: center; width: 100%; padding: 6px 8px; border-radius: var(--radius-control); }
+.rail-pin { grid-area: 1 / 3; color: var(--nav-ink); }
 .rail-row:hover { background: var(--row-hover); }
 .rail-row .cr { align-self: start; margin-top: 4px; }
 .rail-row .body { display: block; min-width: 0; }

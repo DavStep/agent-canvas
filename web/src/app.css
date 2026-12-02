@@ -512,7 +512,21 @@
 .card[data-conversation] .card-head { min-height: 32px; }
 .conversation-status { display: flex; align-items: center; gap: 6px; min-height: 20px; margin-top: 4px; }
 .conversation-status .state { min-width: 0; margin: 0; }
-.conversation-pin { margin-left: auto; color: var(--muted); font-size: 12px; }
+/* One tab on the top edge, independent of card state and measured height. */
+.chat-pin-position { position: absolute; inset: 0 12px auto; height: 0; z-index: 1; }
+.chat-pin { position: absolute; top: -8px; right: 0; min-width: 51px; padding: 0 7px;
+  height: 16px; border: 1px solid transparent; border-radius: 5px; background: var(--nav-ink); color: var(--background);
+  font: 650 9px/14px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; cursor: pointer; }
+.chat-pin[aria-pressed="false"] { opacity: 0; pointer-events: none; }
+.card:is(:hover, :focus-within) .chat-pin { opacity: 1; pointer-events: auto; }
+.chat-pin:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+/* The custom-size card scrolls internally. Keep its tab inside the clip, even after scrolling. */
+.card[data-fixed-size] > .chat-pin-position { position: sticky; inset: 8px 0 auto; margin-block: -8px 8px; }
+[data-small-pins] .chat-pin[aria-pressed="true"]:not(:focus-visible) span { opacity: 0; }
+@media (forced-colors: active) {
+  .chat-pin { border-color: ButtonText; background: ButtonFace; color: ButtonText; }
+  .chat-pin[aria-pressed="true"] { background: Highlight; color: HighlightText; }
+}
 .conversation-age { font: 11px/16px var(--font-mono); color: var(--muted); }
 
 

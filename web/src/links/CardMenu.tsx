@@ -2,6 +2,7 @@
 // with a queued prompt, editing it, trying a failed one again, or taking the wait away. Fixed to
 // the window like the zone menu, in the board menu's shape (.menu, .menu-item).
 import { PointMenu } from '../components/Dropdown.tsx';
+import { DotGlyph } from '../micro/DotGlyph.tsx';
 import { CardIcon } from '../components/CardIcon.tsx';
 import type { CardWait } from './links.ts';
 import { AlarmIcon } from '../schedule/ScheduleBadge.tsx';
@@ -34,7 +35,7 @@ export function CardMenu({ name, at, wait, failed, groups, onRunAfter, onRemoveW
         <QueueIcon /><span className="name">{wait?.kind === 'wait' ? 'Edit what it waits for…' : 'Run after…'}</span>
       </button>
       {pin && <button type="button" role="menuitem" className="menu-item" onClick={pick(pin.toggle)}>
-        <span aria-hidden="true">☆</span><span className="name">{pin.active ? 'Unpin from Priority' : 'Pin to Priority'}</span>
+        <DotGlyph name="pin" /><span className="name">{pin.active ? 'Unpin chat' : 'Pin chat'}</span>
       </button>}
       {presentation && <button type="button" role="menuitem" className="menu-item" onClick={pick(presentation.toggle)}>
         <CardIcon name="command" /><span className="name">{presentation.kind === 'infra' ? 'Show as full chat card' : 'Show as infrastructure chip'}</span>

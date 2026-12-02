@@ -26,7 +26,7 @@ export function infraStatus(s: SessionView, wait?: CardWait | null): string {
   return isDone(s) ? doneLabel(s) : 'Idle';
 }
 
-export function InfraChip({ session: s, wait, pinned, step }: { session: SessionView; wait?: CardWait | null; pinned?: boolean; step?: WorkflowStepView }) {
+export function InfraChip({ session: s, wait, step }: { session: SessionView; wait?: CardWait | null; step?: WorkflowStepView }) {
   const status = step && !wait && step.state !== 'done' ? STEP_STATE_LABEL[step.state] : infraStatus(s, wait);
   const title = titleOf(s);
   const result = infraResult(s);
@@ -40,7 +40,6 @@ export function InfraChip({ session: s, wait, pinned, step }: { session: Session
     <div className="infra-line" title={[title, wait?.reason || status, s.state === 'working' && s.activity].filter(Boolean).join('\n')}>
       <span className="infra-glyph"><CardIcon name={glyph} /></span>
       <div className="infra-copy"><h3>{title}</h3><span className="infra-status">{status}{s.state === 'working' && wait && ' · queued'}</span></div>
-      {pinned && <span aria-label="Pinned" title="Pinned">☆</span>}
       <span className="infra-state" aria-hidden="true"><MatrixGlyph state={plate} /></span>
     </div>
   );

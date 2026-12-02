@@ -11,6 +11,8 @@ import { ZonePicker } from '../components/ZonePicker.tsx';
 import { Creature } from '../creature/Creature.tsx';
 import { creatureOf } from '../creature/generate.ts';
 import { MatrixGlyph } from '../micro/MatrixGlyph.tsx';
+import { DotGlyph } from '../micro/DotGlyph.tsx';
+import { useConversations } from '../canvas/conversations.ts';
 import { Roll } from '../micro/Roll.tsx';
 
 export interface RailGroup { key: 'interrupted' | 'needs' | 'done' | 'working' | 'idle'; label: string; sessions: SessionView[] }
@@ -54,6 +56,8 @@ export interface RailProps {
 }
 
 export const Rail = memo(function Rail({ projectIds, sessions, currentId, now, onOpen, onNewSession }: RailProps) {
+  const { pins } = useConversations();
+  const pinnedIds = useMemo(() => new Set(pins), [pins]);
   const selected = useContext(ZoneFocus)?.current;
   const zone = selected?.zone ?? null;
   const visible = useMemo(() => {
@@ -87,6 +91,7 @@ export const Rail = memo(function Rail({ projectIds, sessions, currentId, now, o
                     <span className="t">{titleOf(s)}</span>
                     <span className="d"><span>{detail ?? ''}</span><span className="age">{ago(s.stateSince, now)}</span></span>
                   </span>
+                  {pinnedIds.has(s.id) && <span className="rail-pin" role="img" aria-label="Pinned" title="Pinned"><DotGlyph name="pin" /></span>}
                 </button>
               );
             })}

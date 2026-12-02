@@ -265,7 +265,7 @@ export function Zone({
   const pinSlot = hasProjectChat && !(pinnedId && archivedChats && Object.hasOwn(archivedChats, pinnedId)) ? projectDraftId(zone.id) : null;
   // With slots, each card keeps its column and its place in it; the orchestrator heads the first.
   const slotKey = slots && JSON.stringify(slots.columns);
-  const { kinds } = useConversations();
+  const { kinds, pins } = useConversations();
   const workflowSteps = useWorkflowSteps();
   const chips = useMemo(() => new Set(sessions.filter(s => s.id !== pinnedId && showsInfraChip(s, kinds?.[s.id], waits?.get(s.id), workflowSteps.get(s.id)?.step)).map(s => s.id)),
     [sessions, pinnedId, kinds, waits, workflowSteps]);
@@ -412,7 +412,7 @@ export function Zone({
     if (id === pinSlot) {
       const target = pinnedId ?? id;
       return <OrchestratorCard key={id} ref={cardEls.refFor(id)} style={style} onPointerDown={onCardPointerDown && (e => onCardPointerDown(id, e))} zoneName={zone.name}
-        cardId={byId.has(target) ? target : id} destination={target} session={coordinator} registered={!!pinnedId}
+        cardId={byId.has(target) ? target : id} destination={target} session={coordinator} registered={!!pinnedId} pinned={!!coordinator && pins.includes(coordinator.id)}
         selected={selectedId === target} hit={searchClass(search, target, search?.cards)}
         wait={waits?.get(target)} now={now} onOpen={(trigger, keyboard) => onSelect(target, trigger, keyboard)}
         plan={pinnedId ? plans?.get(pinnedId) : undefined} onOpenStep={onSelect} />;

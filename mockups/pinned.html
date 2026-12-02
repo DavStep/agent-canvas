@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pinned chats · Agent canvas design study</title>
+<link rel="stylesheet" href="../web/src/micro/micro.css">
+<style>
+:root {
+  color-scheme:dark; --bg:#161617; --panel:#202021; --card:#2a2a2b; --foreground:#f3f2ef; --muted:#aaa9a7;
+  --line:#424244; --live:oklch(.77 .16 162); --orb-warning:oklch(.80 .16 75); --ring:#bc99e4;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace; --sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --type-label:500 10px/14px var(--mono); --label-track:.08em; --type-kv:400 11px/16px var(--mono);
+}
+* {box-sizing:border-box}
+body {margin:0;background:#131314;color:var(--foreground);font:14px/1.4 var(--sans);-webkit-font-smoothing:antialiased}
+main {max-width:1490px;margin:auto;padding:30px clamp(16px,3vw,46px) 24px}
+h1,h2,h3,p {margin:0}
+button {color:inherit;font:inherit;cursor:pointer;border:0;background:transparent}
+button:focus-visible,[tabindex]:focus-visible {outline:2px solid var(--ring);outline-offset:2px}
+button:hover {background:#39393b}
+.page-head,.bar,.heading,.state,.card-foot,.rail-head,.rail-row,.panel-head,.tabs,.screen-title,.menu button {display:flex;align-items:center}
+.page-head {justify-content:space-between;gap:16px;margin-bottom:18px}
+h1 {font-size:clamp(28px,3vw,44px);font-weight:580;letter-spacing:-.055em;line-height:1.13}
+.intro {color:#bdbcb9;margin-top:6px;font-size:15px}
+.tabs {gap:4px;border:1px solid #343435;background:#1d1d1e;padding:4px;border-radius:12px}
+.tabs button {white-space:nowrap;border-radius:8px;font-size:13px;font-weight:550;padding:8px 13px;color:var(--muted)}
+.tabs button[aria-pressed=true] {color:#fff;background:#414143}
+.frame {display:grid;grid-template-columns:235px minmax(0,1fr);border-radius:18px;overflow:clip;border:1px solid #383839;background:var(--bg)}
+.rail {padding:20px 12px 16px;background:#1c1c1d;min-width:0}
+.rail h2 {font-size:18px;letter-spacing:-.035em;margin:0 8px}
+.rail-sub {font:11px var(--mono);color:var(--muted);margin:4px 8px 18px}
+.rail-head {gap:8px;color:var(--muted);padding:0 8px;margin:15px 0 5px;font:var(--type-label);text-transform:uppercase;letter-spacing:.06em}
+.rail-head span:last-child {margin-left:auto}
+.rail-row {min-width:0;width:100%;gap:7px;padding:6px 7px;border-radius:8px;cursor:context-menu}
+.rail-row:hover {background:#29292a}
+.rail-copy {min-width:0;flex:1}
+.rail-copy strong,.rail-copy small {display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.rail-copy strong {font-size:13px;font-weight:530}
+.rail-copy small {font:10px/16px var(--mono);color:var(--muted)}
+.portrait {width:28px;height:20px;object-fit:contain;flex:none}
+.idle .portrait {filter:grayscale(1);opacity:.72}
+.workspace,.sample {background-color:#19191a;background-image:radial-gradient(#303031 1px,transparent 1px);background-size:16px 16px}
+.workspace {min-width:0;padding:14px 18px 20px}
+.bar {gap:10px;min-height:30px;margin-bottom:16px}
+.breadcrumb {font-weight:560;letter-spacing:-.02em}
+.breadcrumb i {font-style:normal;color:#777;margin:0 5px}
+.totals {display:flex;gap:12px;font:11px var(--mono);color:var(--muted)}
+.totals span {display:flex;align-items:center;gap:5px}
+.focus-button,.fold,.menu button,.pin-action {border-radius:7px}
+.focus-button {margin-left:auto;color:#c4c3c0;padding:5px 8px;font-size:12px;background:#272728}
+.zone {padding:14px;border-radius:14px;background:rgb(32 32 33 / 92%);border:1px solid #353537}
+.is-focused .zone {background:transparent;border-color:transparent}
+.heading {gap:9px;margin:0 0 13px}
+.heading h2 {font-size:18px;letter-spacing:-.035em}
+.heading .mlabel {margin-left:auto}
+.folder-icon {color:#c7b6db}
+.band {display:flex;align-items:center;gap:9px;margin:11px 0 9px;font:var(--type-label);letter-spacing:.10em;text-transform:uppercase;color:#c4c3c0}
+.band .hatch {flex:1;--hatch-height:4px;--hatch-ink:#454547}
+.band.pinned-band {color:var(--foreground)}
+.grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:10px}
+.card {position:relative;border-radius:12px;border:1px solid #414143;padding:12px;min-width:0;background:var(--card);cursor:context-menu}
+.card.needs {border-color:color-mix(in srgb,var(--orb-warning) 54%,#363638)}
+.card.idle {background:#242425}
+.state {gap:6px;min-height:20px;font:var(--type-label);letter-spacing:.035em;text-transform:uppercase}
+.state.working {color:var(--live)}
+.state.needs {color:var(--orb-warning)}
+.state.idle {color:var(--muted)}
+.state .clock {font-size:9px;color:#b4b3b1;margin-left:auto}
+.card h3 {font-size:clamp(15px,1.35vw,20px);font-weight:580;letter-spacing:-.035em;line-height:1.19;margin:8px 0 6px;text-wrap:balance}
+.activity {color:#c2c1bf;font:11px/1.45 var(--mono);margin-bottom:10px}
+.card-foot {justify-content:space-between;gap:5px;margin-top:14px;color:#a09f9c;font:9px var(--mono);letter-spacing:.03em}
+.card.idle .card-foot {margin-top:9px}
+.pin {display:inline-flex;align-items:center;justify-content:center;color:#e7e5df;flex:none}
+.pin .mx {width:17px;height:17px}
+.pin-action {display:none;align-items:center;gap:5px;position:absolute;bottom:5px;right:5px;padding:4px 7px;color:white;background:#414143;border:1px solid #656568;font:11px var(--mono)}
+.card:hover .pin-action,.card:focus-within .pin-action,.pin-action:focus-visible {display:flex}
+.card[draggable=true] {cursor:grab}
+.card[draggable=true]:active {cursor:grabbing}
+.card.drop {outline:2px dashed #ccc;outline-offset:1px}
+.b .card.is-pin {background:#333335;box-shadow:0 5px 9px #0005,0 1px 1px #0007;border-color:#68686a}
+.b .card.is-pin.needs {border-color:var(--orb-warning)}
+.b .card.is-pin .state {padding-inline-end:26px}
+.corner {position:absolute;right:0;top:0;width:30px;height:31px;display:grid;place-items:center;background:#48484a;border-radius:0 11px 0 10px}
+.tab-mark {display:inline-flex;align-items:center;gap:5px;background:#dad8d2;color:#282827;border-radius:5px 5px 0 0;padding:2px 8px;font:650 9px/13px var(--mono);letter-spacing:.08em}
+.tab-mark .pin {color:inherit}
+.tab-mark .mx {width:12px;height:12px}
+.c .card.is-pin > .tab-mark {position:absolute;top:-7px;right:12px;min-width:51px;text-align:center;border-radius:5px}
+.c .grid:has(.is-pin) {row-gap:16px;padding-top:6px}
+.fold {display:block;background:#282829;color:#c5c4c2;padding:5px 9px;font:11px var(--mono);margin-top:14px}
+.older-grid {margin-top:9px}
+.samples {display:grid;grid-template-columns:2fr 1.35fr 1fr;gap:12px;margin-top:14px}
+.sample {border:1px solid #363637;border-radius:12px;min-width:0;padding:12px 14px}
+.screen-title {font:var(--type-label);letter-spacing:.08em;color:var(--muted);text-transform:uppercase;gap:8px;margin-bottom:11px}
+.sample .scope {margin-left:auto;font:10px var(--mono);color:#cbc9c4;letter-spacing:0;text-transform:none}
+.mini-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:start}
+.mini {position:relative;min-width:0;border:1px solid #404042;background:#2a2a2c;border-radius:6px;padding:6px}
+.mini-name {font-size:11px;font-weight:550;letter-spacing:-.025em;line-height:1.15}
+.mini-marks {display:flex;align-items:center;gap:3px;margin-bottom:4px}
+.mini .mx {width:10px;height:10px}
+.mini .pin .mx {width:12px;height:12px}
+.b .mini.is-pin {background:#353536;box-shadow:0 3px 5px #0007}
+.mini .corner {width:17px;height:17px;border-radius:0 5px 0 5px}
+.mini .tab-mark {position:absolute;bottom:100%;right:4px;padding:1px 3px;font-size:7px;line-height:8px}
+.small .mini {padding:4px;max-width:88px}
+.small .mini-name {font:9px/1.1 var(--sans);white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.tiny .mini-grid {display:flex;gap:4px}
+.tiny .mini {width:48px;height:23px;padding:3px}
+.tiny .mini-marks {margin:0}
+.tiny .mini .corner {width:12px;height:13px}
+.tiny .mini .pin .mx {width:10px;height:10px}
+.tiny .mini .tab-mark,.small .mini .tab-mark {height:5px;width:15px;padding:0;font-size:0;line-height:0;border-radius:2px 2px 0 0}
+.mini-band {font:8px/10px var(--mono);letter-spacing:.07em;color:#bdbcb8;margin-bottom:4px;display:flex;align-items:center;gap:5px}
+.mini-band .hatch {flex:1;--hatch-height:3px}
+.c .mini-grid {margin-top:17px}
+.hint {margin-top:12px;font:11px/1.5 var(--mono);color:#aaa9a7}
+.menu {position:fixed;z-index:5;min-width:155px;padding:4px;background:#303032;border:1px solid #5b5b5c;border-radius:10px;box-shadow:0 8px 30px #0008}
+.menu button {width:100%;gap:8px;padding:8px 10px;text-align:left}
+[hidden] {display:none!important}
+@media (max-width:1050px) {.frame {grid-template-columns:200px 1fr}.workspace {padding:12px}.state {gap:4px}.card {padding:9px}.totals {gap:6px}.state .portrait {width:20px}.tabs button {padding:7px 9px}}
+@media (max-width:780px) {.page-head {align-items:start;flex-direction:column}.frame {display:block}.rail {display:none}.samples {grid-template-columns:1fr 1fr}.sample:first-child {grid-column:1/-1}.grid {grid-template-columns:repeat(auto-fit,minmax(155px,1fr))}}
+@media (max-width:520px) {.tabs {flex-wrap:wrap}.totals {display:none}.samples {grid-template-columns:1fr}.frame {display:flex;flex-direction:column-reverse}.rail {display:block}.focus-button {font-size:10px}.workspace {padding:8px}.grid {grid-template-columns:1fr 1fr}.state .clock {display:none}}
+@media (forced-colors:active) {.pin,.corner,.tab-mark {outline:1px solid CanvasText}.card {border:1px solid CanvasText}}
+</style>
+</head>
+<body>
+<main>
+<header class="page-head"><div><h1 id="title"></h1><p class="intro" id="intro"></p></div>
+<nav class="tabs" aria-label="Preview direction"><button data-option="a">A · Lane</button><button data-option="b">B · Corner</button><button data-option="c">C · Tab</button></nav></header>
+<div id="study"></div>
+<p class="hint">Hover or focus a card to pin or unpin. Right-click for its menu. In A, drag a pinned card onto another to reorder.</p>
+</main>
+<div class="menu" role="menu" aria-label="Chat actions" hidden><button role="menuitem"></button></div>
+<!-- Still frames rendered from MatrixGlyph, Plate, DotGlyph, HatchRule and DotBarcode. -->
+<template id="micro-working"><svg class="mx is-working" width="15" height="15" viewBox="0 0 15 15" aria-hidden="true"><circle cx="2.5" cy="2.5" r="1.75" class="on"></circle><circle cx="7.5" cy="2.5" r="1.75" class="on"></circle><circle cx="12.5" cy="2.5" r="1.75" class="on"></circle><circle cx="2.5" cy="7.5" r="1.75" class="on"></circle><circle cx="7.5" cy="7.5" r="1.75"></circle><circle cx="12.5" cy="7.5" r="1.75" class="on"></circle><circle cx="2.5" cy="12.5" r="1.75" class="on"></circle><circle cx="7.5" cy="12.5" r="1.75" class="on"></circle><circle cx="12.5" cy="12.5" r="1.75" class="on"></circle></svg></template>
+<template id="micro-idle"><svg class="mx is-idle" width="15" height="15" viewBox="0 0 15 15" aria-hidden="true"><circle cx="2.5" cy="2.5" r="1.75"></circle><circle cx="7.5" cy="2.5" r="1.75"></circle><circle cx="12.5" cy="2.5" r="1.75"></circle><circle cx="2.5" cy="7.5" r="1.75"></circle><circle cx="7.5" cy="7.5" r="1.75" class="on"></circle><circle cx="12.5" cy="7.5" r="1.75"></circle><circle cx="2.5" cy="12.5" r="1.75"></circle><circle cx="7.5" cy="12.5" r="1.75"></circle><circle cx="12.5" cy="12.5" r="1.75"></circle></svg></template>
+<template id="micro-needs"><svg class="mx is-needs" width="15" height="15" viewBox="0 0 15 15" aria-hidden="true"><circle cx="2.5" cy="2.5" r="1.75" class="on"></circle><circle cx="7.5" cy="2.5" r="1.75" class="on"></circle><circle cx="12.5" cy="2.5" r="1.75" class="on"></circle><circle cx="2.5" cy="7.5" r="1.75" class="on"></circle><circle cx="7.5" cy="7.5" r="1.75" class="on"></circle><circle cx="12.5" cy="7.5" r="1.75" class="on"></circle><circle cx="2.5" cy="12.5" r="1.75" class="on"></circle><circle cx="7.5" cy="12.5" r="1.75" class="on"></circle><circle cx="12.5" cy="12.5" r="1.75" class="on"></circle></svg></template>
+<template id="micro-pin"><svg class="mx pin-plate" width="15" height="15" viewBox="0 0 15 15" aria-hidden="true"><circle cx="1.5" cy="1.5" r="1.15"></circle><circle cx="4.5" cy="1.5" r="1.15" class="on"></circle><circle cx="7.5" cy="1.5" r="1.15" class="on"></circle><circle cx="10.5" cy="1.5" r="1.15" class="on"></circle><circle cx="13.5" cy="1.5" r="1.15"></circle><circle cx="1.5" cy="4.5" r="1.15"></circle><circle cx="4.5" cy="4.5" r="1.15"></circle><circle cx="7.5" cy="4.5" r="1.15" class="on"></circle><circle cx="10.5" cy="4.5" r="1.15"></circle><circle cx="13.5" cy="4.5" r="1.15"></circle><circle cx="1.5" cy="7.5" r="1.15"></circle><circle cx="4.5" cy="7.5" r="1.15" class="on"></circle><circle cx="7.5" cy="7.5" r="1.15" class="on"></circle><circle cx="10.5" cy="7.5" r="1.15" class="on"></circle><circle cx="13.5" cy="7.5" r="1.15"></circle><circle cx="1.5" cy="10.5" r="1.15"></circle><circle cx="4.5" cy="10.5" r="1.15"></circle><circle cx="7.5" cy="10.5" r="1.15" class="on"></circle><circle cx="10.5" cy="10.5" r="1.15"></circle><circle cx="13.5" cy="10.5" r="1.15"></circle><circle cx="1.5" cy="13.5" r="1.15"></circle><circle cx="4.5" cy="13.5" r="1.15"></circle><circle cx="7.5" cy="13.5" r="1.15" class="on"></circle><circle cx="10.5" cy="13.5" r="1.15"></circle><circle cx="13.5" cy="13.5" r="1.15"></circle></svg></template>
+<template id="micro-folder"><svg class="mx dg dg-folder" width="15" height="15" viewBox="0 0 15 15" aria-hidden="true"><circle cx="1.5" cy="1.5" r="1.1" class="on"></circle><circle cx="4.5" cy="1.5" r="1.1" class="on"></circle><circle cx="7.5" cy="1.5" r="1.1"></circle><circle cx="10.5" cy="1.5" r="1.1"></circle><circle cx="13.5" cy="1.5" r="1.1"></circle><circle cx="1.5" cy="4.5" r="1.1" class="on"></circle><circle cx="4.5" cy="4.5" r="1.1" class="on"></circle><circle cx="7.5" cy="4.5" r="1.1" class="on"></circle><circle cx="10.5" cy="4.5" r="1.1" class="on"></circle><circle cx="13.5" cy="4.5" r="1.1" class="on"></circle><circle cx="1.5" cy="7.5" r="1.1" class="on"></circle><circle cx="4.5" cy="7.5" r="1.1"></circle><circle cx="7.5" cy="7.5" r="1.1"></circle><circle cx="10.5" cy="7.5" r="1.1"></circle><circle cx="13.5" cy="7.5" r="1.1" class="on"></circle><circle cx="1.5" cy="10.5" r="1.1" class="on"></circle><circle cx="4.5" cy="10.5" r="1.1"></circle><circle cx="7.5" cy="10.5" r="1.1"></circle><circle cx="10.5" cy="10.5" r="1.1"></circle><circle cx="13.5" cy="10.5" r="1.1" class="on"></circle><circle cx="1.5" cy="13.5" r="1.1" class="on"></circle><circle cx="4.5" cy="13.5" r="1.1" class="on"></circle><circle cx="7.5" cy="13.5" r="1.1" class="on"></circle><circle cx="10.5" cy="13.5" r="1.1" class="on"></circle><circle cx="13.5" cy="13.5" r="1.1" class="on"></circle></svg></template>
+<template id="micro-rule"><hr class="hatch" aria-hidden="true"/></template>
+<template id="micro-default"><svg class="dbar" width="48" height="2" viewBox="0 0 48 2" aria-hidden="true"><rect x="0" y="0" width="10" height="2" rx="1"></rect><rect x="12" y="0" width="4" height="2" rx="1"></rect><rect x="20" y="0" width="4" height="2" rx="1"></rect><rect x="26" y="0" width="6" height="2" rx="1"></rect><rect x="34" y="0" width="2" height="2" rx="1"></rect><rect x="38" y="0" width="2" height="2" rx="1"></rect><rect x="42" y="0" width="4" height="2" rx="1"></rect></svg></template>
+<template id="micro-restore"><svg class="dbar" width="48" height="2" viewBox="0 0 48 2" aria-hidden="true"><rect x="0" y="0" width="6" height="2" rx="1"></rect><rect x="8" y="0" width="2" height="2" rx="1"></rect><rect x="12" y="0" width="2" height="2" rx="1"></rect><rect x="16" y="0" width="10" height="2" rx="1"></rect><rect x="28" y="0" width="6" height="2" rx="1"></rect><rect x="38" y="0" width="2" height="2" rx="1"></rect><rect x="42" y="0" width="2" height="2" rx="1"></rect><rect x="46" y="0" width="2" height="2" rx="1"></rect></svg></template>
+<template id="micro-memory"><svg class="dbar" width="48" height="2" viewBox="0 0 48 2" aria-hidden="true"><rect x="0" y="0" width="2" height="2" rx="1"></rect><rect x="4" y="0" width="4" height="2" rx="1"></rect><rect x="10" y="0" width="4" height="2" rx="1"></rect><rect x="16" y="0" width="4" height="2" rx="1"></rect><rect x="22" y="0" width="10" height="2" rx="1"></rect><rect x="34" y="0" width="4" height="2" rx="1"></rect><rect x="40" y="0" width="4" height="2" rx="1"></rect><rect x="46" y="0" width="2" height="2" rx="1"></rect></svg></template>
+<template id="micro-notes"><svg class="dbar" width="48" height="2" viewBox="0 0 48 2" aria-hidden="true"><rect x="0" y="0" width="10" height="2" rx="1"></rect><rect x="12" y="0" width="4" height="2" rx="1"></rect><rect x="18" y="0" width="2" height="2" rx="1"></rect><rect x="22" y="0" width="4" height="2" rx="1"></rect><rect x="28" y="0" width="10" height="2" rx="1"></rect><rect x="40" y="0" width="2" height="2" rx="1"></rect><rect x="44" y="0" width="2" height="2" rx="1"></rect></svg></template>
+<template id="micro-layout"><svg class="dbar" width="48" height="2" viewBox="0 0 48 2" aria-hidden="true"><rect x="0" y="0" width="2" height="2" rx="1"></rect><rect x="4" y="0" width="4" height="2" rx="1"></rect><rect x="10" y="0" width="10" height="2" rx="1"></rect><rect x="22" y="0" width="2" height="2" rx="1"></rect><rect x="26" y="0" width="2" height="2" rx="1"></rect><rect x="30" y="0" width="2" height="2" rx="1"></rect><rect x="34" y="0" width="2" height="2" rx="1"></rect><rect x="38" y="0" width="6" height="2" rx="1"></rect><rect x="46" y="0" width="2" height="2" rx="1"></rect></svg></template>
+<template id="micro-paths"><svg class="dbar" width="48" height="2" viewBox="0 0 48 2" aria-hidden="true"><rect x="0" y="0" width="2" height="2" rx="1"></rect><rect x="4" y="0" width="6" height="2" rx="1"></rect><rect x="12" y="0" width="2" height="2" rx="1"></rect><rect x="18" y="0" width="6" height="2" rx="1"></rect><rect x="26" y="0" width="10" height="2" rx="1"></rect><rect x="38" y="0" width="2" height="2" rx="1"></rect><rect x="44" y="0" width="4" height="2" rx="1"></rect></svg></template>
+<template id="micro-font"><svg class="dbar" width="48" height="2" viewBox="0 0 48 2" aria-hidden="true"><rect x="0" y="0" width="10" height="2" rx="1"></rect><rect x="12" y="0" width="4" height="2" rx="1"></rect><rect x="18" y="0" width="2" height="2" rx="1"></rect><rect x="22" y="0" width="4" height="2" rx="1"></rect><rect x="28" y="0" width="2" height="2" rx="1"></rect><rect x="32" y="0" width="4" height="2" rx="1"></rect><rect x="38" y="0" width="4" height="2" rx="1"></rect><rect x="44" y="0" width="2" height="2" rx="1"></rect></svg></template>
+<script>
+const options = {
+  a: ['A. Pinned lane', 'A hatched lane brings pinned chats to the front of their zone.'],
+  b: ['B. Corner plate', 'A raised card carries a corner pin. Pinned chats lead the Sessions list.'],
+  c: ['C. Index tab', 'A labeled tab marks the card’s edge while requests keep their place.']
+};
+const chats = [
+  {id:'default',title:'Choose the default view',state:'needs',detail:'Waiting for your choice of board or list.',who:'claude',age:'3m'},
+  {id:'restore',title:'Restore the draft on reopen',state:'needs',detail:'Keep the draft when a session moves?',who:'codex',age:'8m'},
+  {id:'memory',title:'Trace shared memory',state:'working',detail:'Checking how sessions share project memory.',who:'codex',age:'21s'},
+  {id:'notes',title:'Project notes',state:'idle',detail:'Draft saved',who:'claude',age:'2d'},
+  {id:'layout',title:'Review the board spacing',state:'idle',detail:'Review complete',who:'codex',age:'42m'},
+  {id:'paths',title:'Normalize file paths',state:'idle',detail:'Paths checked',who:'codex',age:'3d',old:true},
+  {id:'font',title:'Adjust terminal type',state:'idle',detail:'Review complete',who:'claude',age:'4d',old:true}
+];
+const labels = {needs:'Needs you',working:'Working',idle:'Idle'};
+const byId = id => chats.find(chat => chat.id === id);
+const primitive = id => document.querySelector('#micro-' + id).innerHTML;
+const pin = () => '<span class="pin" title="Pinned" aria-label="Pinned">' + primitive('pin') + '</span>';
+const initial = ['memory','restore','notes'];
+let option = options[location.hash.slice(1)] ? location.hash.slice(1) : 'a';
+let pins = [...initial], focused = false, expanded = false, dragging, menuId, menuOrigin;
+const pinned = chat => pins.includes(chat.id);
+const foldable = chat => (chat.old || chat.id === 'notes') && !pinned(chat);
+const portrait = chat => {
+  const file = (chat.who === 'codex' ? 'sebastian-violet' : 'claude-dot') + (chat.state === 'working' ? '-typing' : '');
+  return '<img class="portrait" alt="" src="../web/src/creature/' + file + '.png">';
+};
+function rank(chat) {
+  if (chat.state === 'needs') return 0;
+  if (chat.state === 'working') return 1;
+  return pinned(chat) ? 2 : 3;
+}
+function mark(chat) {
+  if (!pinned(chat)) return '';
+  if (option === 'b') return '<span class="corner">' + pin() + '</span>';
+  if (option === 'c') return '<span class="tab-mark">PINNED</span>';
+  return pin();
+}
+function card(chat) {
+  const isPin = pinned(chat);
+  const action = isPin ? 'Unpin' : 'Pin';
+  return `<article class="card ${chat.state} ${isPin ? 'is-pin' : ''}" tabindex="0" data-chat="${chat.id}" aria-label="${chat.title}, ${labels[chat.state]}${isPin ? ', pinned' : ''}" draggable="${option === 'a' && isPin}">
+    ${option !== 'a' ? mark(chat) : ''}
+    <div class="state ${chat.state}">${primitive(chat.state)} ${labels[chat.state]}${option === 'a' ? mark(chat) : ''}<span class="clock">${chat.age}</span>${portrait(chat)}</div>
+    <h3>${chat.title}</h3><p class="activity">${chat.detail}</p>
+    <div class="card-foot">${primitive(chat.id)}<span>${chat.who === 'codex' ? 'C' : 'CL'} / ${String(chats.indexOf(chat)+1).padStart(2,'0')}</span></div>
+    <button class="pin-action" data-toggle="${chat.id}" aria-label="${action} ${chat.title}">${primitive('pin')}${action}</button>
+  </article>`;
+}
+function band(name, list, explicit=false) {
+  if (!list.length) return '';
+  return `<div class="band ${explicit ? 'pinned-band' : ''}">${explicit ? pin() : ''}${name} · ${list.length}${primitive('rule')}</div><div class="grid">${list.map(card).join('')}</div>`;
+}
+function railRow(chat) {
+  const cue = pinned(chat) ? pin() : '';
+  return `<div class="rail-row ${chat.state}" data-chat="${chat.id}" tabindex="0" aria-label="${chat.title}, ${labels[chat.state]}${pinned(chat) ? ', pinned' : ''}">${portrait(chat)}<div class="rail-copy"><strong>${chat.title}</strong><small>${option === 'b' && pinned(chat) ? labels[chat.state] : 'Agent canvas'} · ${chat.age}</small></div>${option === 'b' && pinned(chat) ? primitive(chat.state) : cue}</div>`;
+}
+function railGroup(label, glyph, list) {
+  return list.length ? `<div class="rail-head">${primitive(glyph)}${label}<span>${list.length}</span></div>${list.map(railRow).join('')}` : '';
+}
+function sample(title, scope, tier, shown) {
+  const list = shown.slice(0,3);
+  const minis = list.map(chat => `<div class="mini ${pinned(chat) ? 'is-pin' : ''}" aria-label="${chat.title}, ${labels[chat.state]}${pinned(chat) ? ', pinned' : ''}">
+    ${option === 'a' ? '' : mark(chat)}<div class="mini-marks">${primitive(chat.state)}${option === 'a' ? mark(chat) : ''}</div>${tier !== 'tiny' ? '<div class="mini-name">'+chat.title+'</div>' : ''}</div>`).join('');
+  return `<div class="sample ${tier}"><div class="screen-title">${title}<span class="scope">${scope}</span></div>${option === 'a' && pins.length ? '<div class="mini-band">PINNED '+pins.length+primitive('rule')+'</div>' : ''}<div class="mini-grid">${minis}</div></div>`;
+}
+function render() {
+  const visible = chats.filter(chat => !foldable(chat)).sort((a,b) => rank(a)-rank(b));
+  const older = chats.filter(foldable);
+  const keep = pins.map(byId);
+  const main = option === 'a' ? visible.filter(chat => !pinned(chat)) : visible;
+  const shown = option === 'a' && pins.length ? keep : visible;
+  const rail = option === 'b' ? chats.filter(chat => !pinned(chat)) : chats;
+  const heading = options[option];
+  document.body.className = option + (focused ? ' is-focused' : '');
+  document.querySelector('#title').textContent = heading[0];
+  document.querySelector('#intro').textContent = heading[1];
+  document.querySelectorAll('[data-option]').forEach(b => b.setAttribute('aria-pressed',String(b.dataset.option === option)));
+  document.querySelector('#study').innerHTML = `
+  <div class="frame"><aside class="rail"><h2>Sessions</h2><p class="rail-sub">${chats.length} sessions · 1 working</p>
+    ${option === 'b' ? railGroup('Pinned','pin',keep) : ''}
+    ${Object.entries(labels).map(([state,label]) => railGroup(label,state,rail.filter(chat=>chat.state === state))).join('')}</aside>
+  <section class="workspace"><header class="bar"><span class="breadcrumb">Board <i>/</i> ${focused ? 'Agent canvas' : 'All zones'}</span>
+    <div class="totals"><span>${primitive('needs')}2 need you</span><span>${primitive('working')}1 working</span></div>
+    <button class="focus-button" aria-pressed="${focused}">${focused ? 'Exit zone focus' : 'Focus zone'}</button></header>
+    <div class="zone"><div class="heading"><span class="folder-icon">${primitive('folder')}</span><h2>Agent canvas</h2><span class="mlabel">7 sessions</span></div>
+    ${option === 'a' ? band('Pinned',keep,true) : ''}
+    ${band('Priority', main.filter(chat => rank(chat)<3))}
+    ${band('Recent conversations',main.filter(chat=>rank(chat)===3))}
+    ${older.length ? '<button class="fold" aria-expanded="'+expanded+'">'+(expanded ? '⌄' : '›')+' '+older.length+' older</button>' : ''}
+    ${expanded && older.length ? '<div class="grid older-grid">'+older.map(card).join('')+'</div>' : ''}</div>
+  </section></div>
+  <section class="samples" aria-label="Focused zone and small zoom studies">
+    ${sample('Zone focus','Agent canvas','focus',shown)}
+    ${sample('Small zoom','55%','small',shown)}
+    ${sample('Overview','28%','tiny',shown)}
+  </section>`;
+}
+const menu = document.querySelector('.menu');
+function closeMenu(restore=false) {
+  menu.hidden = true;
+  if (restore) menuOrigin?.focus();
+}
+function showMenu(target,x,y) {
+  menuOrigin = target;
+  menuId = target.dataset.chat;
+  menu.querySelector('button').innerHTML = primitive('pin') + (pins.includes(menuId) ? 'Unpin chat' : 'Pin chat');
+  menu.hidden = false;
+  menu.style.left = Math.min(x,innerWidth-menu.offsetWidth-6)+'px';
+  menu.style.top = Math.min(y,innerHeight-menu.offsetHeight-6)+'px';
+  menu.querySelector('button').focus();
+}
+function toggle(id,origin) {
+  const selector = origin?.closest('.rail-row') ? '.rail-row' : '.card';
+  pins = pins.includes(id) ? pins.filter(pinId=>pinId!==id) : [...pins,id];
+  render();
+  (document.querySelector(selector+'[data-chat="'+id+'"]') || document.querySelector('.fold'))?.focus();
+}
+document.addEventListener('click',event=>{
+  const target = event.target.closest('button');
+  if (target?.closest('.menu')) {closeMenu();toggle(menuId,menuOrigin);return}
+  closeMenu();
+  if (!target) return;
+  if (target.dataset.option) {option=target.dataset.option;history.replaceState(null,'','#'+option);render()}
+  else if (target.dataset.toggle) toggle(target.dataset.toggle,target);
+  else if (target.matches('.focus-button')) {focused=!focused;render();document.querySelector('.focus-button').focus()}
+  else if (target.matches('.fold')) {expanded=!expanded;render();document.querySelector('.fold')?.focus()}
+});
+document.addEventListener('contextmenu',event=>{
+  const item=event.target.closest('[data-chat]');
+  if (item) {event.preventDefault();showMenu(item,event.clientX,event.clientY)}
+});
+document.addEventListener('keydown',event=>{
+  if (event.key==='Escape' && !menu.hidden) {event.preventDefault();closeMenu(true);return}
+  const item=event.target.closest('[data-chat]');
+  if (item && (event.key==='ContextMenu' || event.shiftKey && event.key==='F10')) {
+    event.preventDefault();const box=item.getBoundingClientRect();showMenu(item,box.left+10,box.top+10);
+  }
+});
+const dragTarget = event => event.target.closest('.card[draggable=true]');
+document.addEventListener('dragstart',event=>{
+  dragging=dragTarget(event)?.dataset.chat;
+  if (dragging) event.dataTransfer.setData('text/plain',dragging);
+});
+document.addEventListener('dragover',event=>{
+  const target=dragTarget(event);
+  if (dragging && target) {event.preventDefault();target.classList.add('drop')}
+});
+document.addEventListener('dragleave',event=>dragTarget(event)?.classList.remove('drop'));
+document.addEventListener('drop',event=>{
+  const target=dragTarget(event);
+  if (target && dragging && target.dataset.chat!==dragging) {
+    event.preventDefault();
+    const slot=pins.indexOf(target.dataset.chat);
+    pins=pins.filter(id=>id!==dragging);pins.splice(slot,0,dragging);
+  }
+  dragging=null;render();
+});
+document.addEventListener('dragend',()=>{dragging=null;document.querySelectorAll('.drop').forEach(card=>card.classList.remove('drop'))});
+window.addEventListener('hashchange',()=>{
+  if (options[location.hash.slice(1)]) {option=location.hash.slice(1);closeMenu();render()}
+});
+render();
+</script>
+</body>
+</html>

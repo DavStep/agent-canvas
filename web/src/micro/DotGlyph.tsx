@@ -35,6 +35,8 @@ export const DOT_GLYPHS = {
   check: [15, 21, 17, 13, 9],
   // A list: three bullets, each with its line.
   plan: [0, 2, 3, 4, 10, 12, 13, 14, 20, 22, 23, 24],
+  // A pushpin with a cap, wide shoulder and straight needle.
+  pin: [1, 2, 3, 7, 11, 12, 13, 17, 22],
   // A ring bow, its shaft to the right and one tooth.
   key: [5, 6, 7, 12, 17, 16, 15, 10, 13, 14, 19],
   // A square die with an open window, two pins above and below and one at each side.

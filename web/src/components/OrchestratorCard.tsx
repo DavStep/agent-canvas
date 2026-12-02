@@ -2,6 +2,7 @@ import { HatchRule } from '../micro/HatchRule.tsx';
 import { useId, useRef, type CSSProperties, type PointerEvent } from 'react';
 import type { SessionView } from '../../../shared/types.ts';
 import { BoardGlobe } from '../agent/BoardGlobe.tsx';
+import { ChatPin } from './ChatPin.tsx';
 import { plainText } from '../briefing.ts';
 import type { CardWait } from '../links/links.ts';
 import { WaitChip } from '../links/WaitChip.tsx';
@@ -19,6 +20,7 @@ interface Props {
   zoneName: string;
   session?: SessionView;
   registered: boolean;
+  pinned?: boolean;
   selected: boolean;
   hit: string;
   now: number;
@@ -32,7 +34,7 @@ interface Props {
 /** Steps a card shows at once; the rest are counted. */
 const PLAN_ROWS = 4;
 
-export function OrchestratorCard({ ref, cardId, destination, style, onPointerDown, zoneName, session, registered, selected, hit, now, wait, onOpen, plan, onOpenStep }: Props) {
+export function OrchestratorCard({ ref, cardId, destination, style, onPointerDown, zoneName, session, registered, pinned = false, selected, hit, now, wait, onOpen, plan, onOpenStep }: Props) {
   const opener = useRef<HTMLButtonElement>(null);
   const detailId = useId();
   const hasLog = session && (hasActivity(session) || !!session.recentSteps?.length);
@@ -45,6 +47,7 @@ export function OrchestratorCard({ ref, cardId, destination, style, onPointerDow
     data-card-id={cardId} data-note-target={destination ?? cardId} aria-current={selected || undefined} tabIndex={-1}
     onFocus={e => { if (e.target === e.currentTarget) opener.current?.focus({ preventScroll: true }); }}
     onClick={e => { if (opener.current) onOpen(opener.current, e.detail === 0); }}>
+    {session && <ChatPin id={session.id} title={`Project orchestrator in ${zoneName}`} pinned={pinned} />}
     <div className="orchestrator-head">
       <span className="orchestrator-globe"><BoardGlobe /></span>
       <div>
