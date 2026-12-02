@@ -3,9 +3,9 @@
 import { memo, useMemo, useState, type CSSProperties } from 'react';
 import type { Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import { ago } from '../ago.ts';
-import { isDone, needLabel, plainText, requestDetail, titleOf } from '../briefing.ts';
+import { isDone, needLabel, needsOwner, plainText, requestDetail, titleOf } from '../briefing.ts';
 import { interruptionLabel, isInterrupted } from '../../../shared/interruption.ts';
-import { cardStateOf, cardStateKey, type CardStateKey } from '../cardState.ts';
+import { cardStateOf } from '../cardState.ts';
 import { zonesWithCards } from '../components/Canvas.tsx';
 import { zoneHue, ZoneMark } from '../components/ZoneMark.tsx';
 import { Creature } from '../creature/Creature.tsx';
@@ -15,18 +15,15 @@ import { Roll } from '../micro/Roll.tsx';
 
 export interface RailGroup { key: 'interrupted' | 'needs' | 'done' | 'working' | 'idle'; label: string; sessions: SessionView[] }
 
-/** The states that wait on the owner: a request mid-turn, and a finished turn that is a plan, asks
-    them or says it is blocked. They sit under Needs you, never under a green Done. */
-export const WAITS_ON_OWNER: ReadonlySet<CardStateKey> = new Set(['approval', 'question', 'terminal', 'plan', 'asks', 'blocked']);
-
-/** Groups the sessions visible under the current zone filter. */
-export function railGroups(inZone: SessionView[], now = Date.now()): RailGroup[] {
-  const waits = (s: SessionView) => WAITS_ON_OWNER.has(cardStateKey(s, now));
+/** Groups the sessions visible under the current zone filter. Needs you holds exactly what the top
+    bar counts as needing the owner (shared/attention.ts `needsOwner`), Answered included (the owner's
+    call), less the interrupted, which have their own group; so a waiting row never sits under Done. */
+export function railGroups(inZone: SessionView[]): RailGroup[] {
   const groups: RailGroup[] = [
     { key: 'interrupted', label: 'Interrupted', sessions: inZone.filter(isInterrupted) },
-    { key: 'needs', label: 'Needs you', sessions: inZone.filter(waits) },
+    { key: 'needs', label: 'Needs you', sessions: inZone.filter((s) => needsOwner(s) && !isInterrupted(s)) },
     { key: 'working', label: 'Working', sessions: inZone.filter((s) => s.state === 'working') },
-    { key: 'done', label: 'Done', sessions: inZone.filter((s) => isDone(s) && !waits(s)) },
+    { key: 'done', label: 'Done', sessions: inZone.filter((s) => isDone(s) && !needsOwner(s)) },
     { key: 'idle', label: 'Idle', sessions: inZone.filter((s) => s.state === 'idle' || s.state === 'unknown') },
   ];
   return groups.filter((g) => g.sessions.length > 0);
@@ -66,7 +63,7 @@ export const Rail = memo(function Rail({ projectIds, sessions, layout, currentId
   const selected = zones.find(({ zone }) => zone.id === zoneId);
   const zone = selected?.zone ?? null;
   const visible = selected?.cards ?? sessions;
-  const groups = useMemo(() => railGroups(visible, now), [visible, now]);
+  const groups = useMemo(() => railGroups(visible), [visible]);
 
   return (
     <nav className="rail" aria-label="Sessions">
