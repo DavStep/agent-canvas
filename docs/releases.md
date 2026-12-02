@@ -8,3 +8,7 @@ The baseline tag `v0.0.0` points to the same commit as the final legacy tag `v0.
 4. Run typecheck and the full test suite. Inspect outgoing commit metadata with `git log --format='%ae %ce' origin/main..HEAD`. Check each outgoing commit, its message and the tracked tree for credentials, personal information, local settings, captures and generated files. Run a redacted secret scan on the outgoing range and an export of the tracked tree. Review every finding before publishing.
 5. Commit only package.json, package-lock.json and CHANGELOG.md as `Release vX.Y.Z`. From clean main, run `npm run release`. It checks raw author and committer identities since the baseline, validates the release commit, tags it, pushes main and the tags atomically, and publishes the matching changelog entry as the latest GitHub Release. It requires an authenticated GitHub CLI. If publication fails after pushing, rerun from the same release commit. Preserve published history.
 6. Install from the main checkout with `npm run update-app`. Check the installed display version and build number after its normal relaunch.
+
+## Next release
+
+Before the performance pass, verify that three simultaneous permission requests appear in one chat card. Each decision must apply only to the displayed request, advance the counter, and leave the decision in chat history. The regression check is `npm test -- web/src/chat/approvalQueue.dom.test.ts`.
