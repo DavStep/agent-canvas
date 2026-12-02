@@ -45,6 +45,8 @@ import { Explorer } from './explorer/Explorer.tsx';
 import { useBoardItems } from './board/useBoardItems.tsx';
 import { readNoteAppearance, saveNoteAppearance } from './notes/appearance.ts';
 import { readGlassZones, saveGlassZones } from './canvas/zoneGlass.ts';
+import { NoteHandoffContext, type NoteHandoff } from './notes/NoteHandoff.tsx';
+import { composerDraft } from './chat/composerDraft.ts';
 import { useBoardNotes } from './notes/useBoardNotes.tsx';
 import { BoardMenu, useNewZoneAt } from './notes/BoardMenu.tsx';
 import { PreviewWorkspace, type ToolSelection } from './preview/PreviewWorkspace.tsx';
@@ -305,7 +307,7 @@ export function App() {
   // Images on the board (web/src/board): free, or kept in a zone, which then stays drawn.
   const board = useBoardItems({ layout, send, workspace, view, search: searchHits });
   // The owner's notes (web/src/notes), placed as images are; a zone holding one stays drawn too.
-  const notes = useBoardNotes({ layout, send, workspace, view, search: searchHits });
+  const notes = useBoardNotes({ layout, send, workspace, view, search: searchHits, onHandoff: (id, destination) => stageNote(id, destination) });
   const newZoneAt = useNewZoneAt({ layout, send, workspace, view });
   const threads = snapshot?.openThreads;
   const keptZones = useMemo(() => {
@@ -447,6 +449,10 @@ export function App() {
   // must never reopen a chat the owner has already left.
   const enterLiveChat = useCallback((id: string) => {
     if (!selectedId || idFromHash(window.location.hash) !== selectedId) return;
+    if (selectedId.startsWith('@project:')) {
+      const opening = composerDraft('project-start:' + selectedId.slice('@project:'.length));
+      if (opening.read().draft.noteId && !opening.read().pending) opening.confirm(id);
+    }
     window.history.replaceState(window.history.state, '', urlWithHash(hashFor(id)));
     setStartedId(id);
     setOpener(old => old?.id === selectedId ? { ...old, id } : old);
@@ -753,7 +759,36 @@ export function App() {
       go(target);
     }}
   />;
-  return (<AguiProvider><CallProvider inputs={callInputs}>
+  const globeDraft = (globeChats ? canonicalId : agentChatId(agentPanel, agent)) ?? `agent-start:${backendMenu?.selected ?? 'default'}`;
+  const stageNote = useCallback((id: string, destination: string) => {
+    const globe = destination === AGENT_ID;
+    const projectStart = destination.startsWith('@project:');
+    const key = globe ? globeDraft
+      : projectStart ? 'project-start:' + destination.slice('@project:'.length) : destination;
+    const editor = composerDraft(key);
+    if (editor.read().draft.noteId && editor.read().draft.noteId !== id) {
+      setArchiveError('Remove the note already attached to this composer before adding another.');
+      return;
+    }
+    editor.edit({ noteId: id });
+    if (globe) { setArchiveId(undefined); setPickedRequest(undefined); }
+    else if (!projectStart && destination !== agentId) setStartedId(destination);
+    setMode('panel');
+    go(globe || destination === agentId ? AGENT_ID : destination);
+  }, [agentId, globeDraft, go]);
+  const projectChats = snapshot?.projectChats;
+  const handoff = useMemo<NoteHandoff>(() => ({
+    find: id => notes.notes.find(n => n.id === id),
+    openSource: id => { setMode('panel'); setRequest({ kind: 'item', id }); },
+    stage: stageNote,
+    destinations: [{ id: AGENT_ID, label: 'Canvas agent' }, ...groups.flatMap(({ zone }) => {
+      const cwd = zone.kind === 'folder' && (zone.path ?? zoneFolder(zone, sessions ?? []));
+      if (!cwd) return [];
+      const id = projectChats?.[cwd] ?? projectDraftId(zone.id);
+      return archivedChats && Object.hasOwn(archivedChats, id) ? [] : [{ id, label: zone.name + ' orchestrator' }];
+    })],
+  }), [notes.notes, stageNote, groups, sessions, projectChats, archivedChats]);
+  return (<NoteHandoffContext.Provider value={handoff}><AguiProvider><CallProvider inputs={callInputs}>
     <UiController controls={uiControls} snapshot={snapshot} layout={layout} previews={boardPins} />
     <WidgetDataProvider value={widgetData}>
     <CallKeeper panelOpen={agentOpen} openPanel={openThreadAgent} />
@@ -1002,5 +1037,5 @@ export function App() {
     <PermissionsSheet accounts={accounts.accounts} open={permissionsOpen} setOpen={setPermissionsOpen}
       blocked={profileOpen || newSession !== null || !connected} />
     </WidgetDataProvider>
-  </CallProvider></AguiProvider>);
+  </CallProvider></AguiProvider></NoteHandoffContext.Provider>);
 }

@@ -48,8 +48,8 @@ export function zoneOffset(el: HTMLElement): { x: number; y: number } {
 /** While a tile makes room, its growing zone must not swallow the next zone or follow the
     pointer onto empty canvas. Snapshot the clickable rims once, in board coordinates, so
     panning and zooming can continue under a stationary hand. */
-export function dragZoneAt(board: HTMLElement, zoom: number) {
-  const zones = [...board.querySelectorAll<HTMLElement>('.zone[data-zone-id]')].reverse()
+export function dragZoneAt(board: HTMLElement, zoom: number, selector = '.zone[data-zone-id]') {
+  const zones = [...board.querySelectorAll<HTMLElement>(selector)].reverse()
     .map(el => ({ el, rect: rectOf(board, el, zoom) }));
   return (x: number, y: number, k: number) => {
     const p = toBoard(board, x, y, k);

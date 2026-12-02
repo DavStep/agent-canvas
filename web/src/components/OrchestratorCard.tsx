@@ -13,6 +13,7 @@ import { usePlanPhase, usePlanSeen } from '../plans/settle.ts';
 interface Props {
   ref(node: HTMLElement | null): void;
   cardId: string;
+  destination?: string;
   style?: CSSProperties;
   onPointerDown?(e: PointerEvent<HTMLElement>): void;
   zoneName: string;
@@ -31,7 +32,7 @@ interface Props {
 /** Steps a card shows at once; the rest are counted. */
 const PLAN_ROWS = 4;
 
-export function OrchestratorCard({ ref, cardId, style, onPointerDown, zoneName, session, registered, selected, hit, now, wait, onOpen, plan, onOpenStep }: Props) {
+export function OrchestratorCard({ ref, cardId, destination, style, onPointerDown, zoneName, session, registered, selected, hit, now, wait, onOpen, plan, onOpenStep }: Props) {
   const opener = useRef<HTMLButtonElement>(null);
   const detailId = useId();
   const hasLog = session && (hasActivity(session) || !!session.recentSteps?.length);
@@ -41,7 +42,7 @@ export function OrchestratorCard({ ref, cardId, style, onPointerDown, zoneName, 
   const excerpt = session && !hasLog && !shown && plainText(session.lastAnswer?.trim() || session.lastPrompt || '');
   const Surface = session ? 'article' : 'div';
   return <Surface ref={ref} style={style} onPointerDown={onPointerDown} data-fixed-size={style?.height ? true : undefined} className={`card project-chat-card orchestrator-card${selected ? ' is-selected' : ''}${hit}`}
-    data-card-id={cardId} aria-current={selected || undefined} tabIndex={-1}
+    data-card-id={cardId} data-note-target={destination ?? cardId} aria-current={selected || undefined} tabIndex={-1}
     onFocus={e => { if (e.target === e.currentTarget) opener.current?.focus({ preventScroll: true }); }}
     onClick={e => { if (opener.current) onOpen(opener.current, e.detail === 0); }}>
     <div className="orchestrator-head">

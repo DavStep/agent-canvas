@@ -8,13 +8,16 @@
 // left, and on the right a round grey microphone and a round white Send (Stop while a turn runs).
 // The microphone dictates into the field (dictation.ts), or for the canvas agent starts a call;
 // while it listens a light rises from the box's foot with the voice (ComposerGlow.tsx).
+import { NoteHandoffContext, AttachedNote, noteImagesForSend } from '../notes/NoteHandoff.tsx';
+import { withNote } from '../../../shared/noteHandoff.ts';
+import { ReplyChoice } from '../widgets/blocks/AnswerReplies.tsx';
 import { PermissionsPicker } from '../safety/PermissionsPicker.tsx';
 import { Picker } from './Picker.tsx';
 import type { SafetyLevel } from '../../../shared/safety.ts';
 import { useAgui } from '../agui/useAgui.tsx';
 import { PredictedSuggestions, usePrediction } from '../agui/Predictive.tsx';
 import { allowedProfiles, profileId, profileLabel } from '../../../shared/modelPolicy.ts';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 import type { ImageRef, ModelOption, ModeOption, SessionProvider } from '../../../shared/chat.ts';
 import { withFiles, type FileRef } from '../../../shared/attachments.ts';
 import { errorText } from '../preview/BrowserTab.tsx';
@@ -27,6 +30,11 @@ import { useComposerDictation } from './useComposerDictation.tsx';
 import { composerDraft, type FailedSend } from './composerDraft.ts';
 
 // A fill is a one-shot action, including if its source is still mounted when the chat reopens.
+const noteActions = [
+  ['Implement as in note', 'Implement the changes described in the attached note.'],
+  ['Plan it first', 'Post a plan for the attached note using set_plan and wait for my review.'],
+  ['Ask questions', 'Ask me the clarifying questions you need about the attached note.'],
+] as const;
 const appliedFills = new WeakSet<object>();
 
 export { Picker } from './Picker.tsx';
@@ -110,6 +118,9 @@ export function Composer(p: ComposerProps) {
   const editor = useMemo(() => composerDraft(p.draftId), [p.draftId]);
   const { draft, pending: sending, failed } = useSyncExternalStore(editor.subscribe, editor.read);
   const { text, images, files } = draft;
+  const board = useContext(NoteHandoffContext);
+  const note = draft.noteId ? board?.find(draft.noteId) : undefined;
+  const suggestion = note ? noteActions[0][1] : p.suggestion;
   const setText = (value: string) => editor.edit({ text: value });
   const [dismissed, setDismissed] = useState<string | null>(null);
   const agui = useAgui();
@@ -126,15 +137,15 @@ export function Composer(p: ComposerProps) {
     update => editor.edit({ files: update(editor.read().draft.files) }));
   const { error, setError } = attach;
   const field = useRef<HTMLTextAreaElement>(null);
-  const ready = canSend(text, images, p.blocked, files) && !sending && !attach.reading;
+  const ready = (note ? p.blocked === null : !draft.noteId && canSend(text, images, p.blocked, files)) && !sending && !attach.reading;
   const name = p.name ?? (p.provider === 'codex' ? 'Codex' : 'Claude');
 
   const dictation = useComposerDictation({ field, onText: setText, onError: setError, disabled: p.blocked !== null, enabled: p.mic === undefined });
   const status = composerStatus({ listening: dictation.listening, running: p.running, waiting: !!p.waiting });
 
   const ghost = !text && !images.length && !files.length && !sending && !failed.length && !attach.reading
-    && !dictation.listening && p.blocked === null && shown?.composerSuggestions !== false && dismissed !== p.suggestion
-    ? p.suggestion : null;
+    && !dictation.listening && p.blocked === null && shown?.composerSuggestions !== false && dismissed !== suggestion
+    ? suggestion : null;
 
   // Only when the chat opens: later changes of autoFocus must not pull focus.
   const focusOnOpen = useRef(p.autoFocus);
@@ -163,8 +174,9 @@ export function Composer(p: ComposerProps) {
     el.style.height = `${Math.min(el.scrollHeight, Math.round(window.innerHeight / 3))}px`;
   }, [text]);
 
-  const send = async (retry?: FailedSend) => {
-    if (p.blocked !== null || attach.reading) return;
+  const send = async (retry?: FailedSend, instruction?: string) => {
+    if (p.blocked !== null || attach.reading || editor.read().pending) return;
+    if (instruction) editor.edit({ text: [editor.read().draft.text.trimEnd(), instruction].filter(Boolean).join('\n\n') });
     const sent = editor.begin(retry);
     if (!sent) return;
     dictation.stop();
@@ -173,7 +185,11 @@ export function Composer(p: ComposerProps) {
     setError(null);
     try {
       if (p.predictive) agui?.ghost.clear(true);
-      const session = await p.onSend(withFiles(p.provider, sent.text, sent.files), sent.images);
+      const source = sent.noteId ? board?.find(sent.noteId) : undefined;
+      if (sent.noteId && !source) throw new Error('The attached note is no longer on the board.');
+      const body = source ? withNote(sent.text, source) : sent.text;
+      const attachments = source ? [...await noteImagesForSend(source), ...sent.images] : sent.images;
+      const session = await p.onSend(withFiles(p.provider, body, sent.files), attachments);
       editor.confirm(session);
     } catch (err) {
       editor.reject(sent, errorText(err));
@@ -203,6 +219,11 @@ export function Composer(p: ComposerProps) {
 
   return (
     <div className="composer-wrap">
+      {draft.noteId && <section className="cp-note" aria-label="Attached note">
+        <AttachedNote note={note} onRemove={() => editor.edit({ noteId: undefined })} />
+        {note && <div className="wk-buttons">{noteActions.map(([label, instruction], i) =>
+          <ReplyChoice key={label} label={label} primary={i === 0} disabled={!ready} onPick={() => void send(undefined, instruction)} />)}</div>}
+      </section>}
       {p.predictive && <PredictedSuggestions onPick={() => setText('')} />}
       <div className={`composer${p.blocked !== null ? ' is-blocked' : ''}${dictation.listening ? ' is-listening' : ''}`} onDragOver={attach.onDragOver} onDrop={attach.onDrop}>
         <ComposerGlow active={dictation.listening} />

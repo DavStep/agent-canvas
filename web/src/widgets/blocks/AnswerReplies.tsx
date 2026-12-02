@@ -4,6 +4,10 @@ import type { AnswerPart } from '../../../../shared/outcome.ts';
 import { Markdown } from '../../chat/Markdown.tsx';
 import { Shell } from '../kit/Shell.tsx';
 
+export function ReplyChoice({ label, disabled, primary, onPick }: { label: string; disabled: boolean; primary?: boolean; onPick(): void }) {
+  return <button type="button" className={`wk-btn wk-answer-option${primary ? ' is-primary' : ''}`} disabled={disabled} onClick={onPick}>{label}</button>;
+}
+
 export function AnswerReplies({ parts, onReply }: { parts: AnswerPart[]; onReply(text: string): Promise<void> }) {
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const [locked, setLocked] = useState(false);
@@ -29,7 +33,7 @@ export function AnswerReplies({ parts, onReply }: { parts: AnswerPart[]; onReply
       <Markdown text={part.text} />
       {part.kind === 'question' ? <>
         {part.options.length > 0 && <div className="wk-buttons">{part.options.map((option, n) =>
-          <button type="button" key={n} className="wk-btn wk-answer-option" disabled={locked} onClick={() => void answer(option)}>{option}</button>)}</div>}
+          <ReplyChoice key={n} label={option} disabled={locked} onPick={() => void answer(option)} />)}</div>}
         <form className="wk-answer-form" onSubmit={e => { e.preventDefault(); if (draft.trim()) void answer(draft); }}>
           <input aria-label={'Reply to ' + part.text} placeholder="Your reply" disabled={locked} value={draft}
             onChange={e => setDrafts({ ...drafts, [i]: e.target.value })} />

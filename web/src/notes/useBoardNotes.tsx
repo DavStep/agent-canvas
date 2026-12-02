@@ -19,7 +19,7 @@ import { zonePlace } from '../../../shared/boardItems.ts';
 import type { SearchHits } from '../components/JumpBox.tsx';
 import { UndoToast } from '../components/UndoToast.tsx';
 import { searchClass } from '../components/Zone.tsx';
-import { resizeAnchor, toBoard, zoneUnder } from '../board/geometry.ts';
+import { dragZoneAt, resizeAnchor, toBoard, zoneUnder } from '../board/geometry.ts';
 import { naturalSize } from '../board/imports.ts';
 import { dropFrom, itemLive } from '../board/itemLive.ts';
 import type { ZoneItem } from '../board/ZoneItems.tsx';
@@ -41,6 +41,7 @@ export interface BoardNotesOptions {
   workspace: RefObject<HTMLElement | null>;
   view: PanZoom;
   search: SearchHits | null;
+  onHandoff?(id: string, destination: string): void;
 }
 
 export interface BoardNotes {
@@ -56,13 +57,13 @@ export interface BoardNotes {
 
 const NO_ITEMS: readonly ZoneItem[] = [];
 
-export function useBoardNotes({ layout, send, workspace, view, search }: BoardNotesOptions): BoardNotes {
+export function useBoardNotes({ layout, send, workspace, view, search, onHandoff }: BoardNotesOptions): BoardNotes {
   const notes = useMemo(() => layout?.notes ?? [], [layout?.notes]);
   const [removed, setRemoved] = useState<NoteItem | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [freshId, setFreshId] = useState<string | null>(null);
-  const latest = useRef({ notes, send });
-  latest.current = { notes, send };
+  const latest = useRef({ notes, send, onHandoff });
+  latest.current = { notes, send, onHandoff };
   const sendOp = useCallback((op: LayoutOp) => { latest.current.send(op).catch(() => {}); }, []);
   const boardEl = useCallback(() => workspace.current?.querySelector<HTMLElement>(':scope .board') ?? null, [workspace]);
 
@@ -121,6 +122,8 @@ export function useBoardNotes({ layout, send, workspace, view, search }: BoardNo
   const startMove = useCallback((note: NoteItem, e: ReactPointerEvent<HTMLElement>, el: HTMLElement) => {
     const ws = workspace.current;
     if (!ws) return;
+    const board = el.closest<HTMLElement>('.board');
+    const restingTarget = board && dragZoneAt(board, view.transform.k, '.orchestrator-card[data-note-target]');
     moveBoardItem(e.nativeEvent, e.target as Element, el, ws, view, {
       id: note.id, home: note.place.zone, width: note.width, height: el.offsetHeight || note.height,
       createGhost: () => {
@@ -132,7 +135,19 @@ export function useBoardNotes({ layout, send, workspace, view, search }: BoardNo
         ghost.textContent = noteTitle(note);
         return ghost;
       },
-      onComposer: (target) => { void sendToComposer(target, note).catch((err: unknown) => setNotice(errorText(err))); },
+      handoffAt: (x, y) => {
+        const hit = document.elementsFromPoint(x, y).find(node => !el.contains(node)
+          && !node.matches('.board-item-ghost, .board-item-tile, .board-item-free'));
+        const direct = hit?.closest<HTMLElement>('[data-note-target]');
+        if (direct) return direct;
+        const zone = hit?.closest('.zone');
+        const resting = zone && restingTarget?.(x, y, view.transform.k);
+        return resting && zone.contains(resting) ? resting : null;
+      },
+      onComposer: target => {
+        if (target.dataset.noteTarget) latest.current.onHandoff?.(note.id, target.dataset.noteTarget);
+        else void sendToComposer(target, note).catch((err: unknown) => setNotice(errorText(err)));
+      },
       onPlace: (place) => sendOp({ type: 'moveNote', id: note.id, place }),
     });
   }, [sendOp, view, workspace]);

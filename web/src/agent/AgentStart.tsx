@@ -63,7 +63,7 @@ export function AgentStart({ info, project, onStart, backends, threads, requests
   const widest = maxPanelWidth(window.innerWidth);
   const wide = panelWidth !== null && panelWidth >= widest - 2;
   return (
-    <div className={`chat-screen is-panel side-panel is-right is-agent${closing ? ' is-closing' : ''}`} style={project ? { '--zone-hue': zoneHue(project) } as CSSProperties : undefined} aria-label="Chat panel" role="complementary" inert={closing} aria-hidden={closing || undefined}>
+    <div data-note-target={closing ? undefined : project ? `@project:${project.id}` : '@agent'} className={`chat-screen is-panel side-panel is-right is-agent${closing ? ' is-closing' : ''}`} style={project ? { '--zone-hue': zoneHue(project) } as CSSProperties : undefined} aria-label="Chat panel" role="complementary" inert={closing} aria-hidden={closing || undefined}>
       <PanelHeader
         title={project ? 'Project orchestrator' : backends ? (backends.selected ? AGENT_CONNECTIONS[backends.selected] : 'Choose a backend') : NEW_THREAD}
         mark={project ? <Creature provider="orchestrator" state="idle" size={24} /> : undefined}

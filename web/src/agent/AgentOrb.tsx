@@ -56,6 +56,7 @@ export function AgentButton({ orb, open, onToggle, call, backend }: AgentButtonP
   return (
     <button
       type="button"
+      data-note-target="@agent"
       className={`canvas-corner-button agent-btn is-${orb.kind}${open ? ' is-open' : ''}${call ? ' is-calling' : ''}`}
       data-testid="agent-orb" data-provider={backend && providerOf(backend)}
       data-state={orb.kind}

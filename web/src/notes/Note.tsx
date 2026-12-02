@@ -7,6 +7,7 @@ import { ImageViewer } from '../chat/images.tsx';
 import { dropFrom } from '../board/itemLive.ts';
 import { hueToken } from '../components/ZoneMark.tsx';
 import { useClosing } from '../useClosing.ts';
+import { NoteSendMenu } from './NoteHandoff.tsx';
 import { NotePicture } from './NotePicture.tsx';
 import { NoteBody } from './NoteBody.tsx';
 
@@ -241,6 +242,7 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInt
             title={title} onClick={() => setRenaming(true)}>{title}</button>
         )}
         <div className="bn-tools">
+          <NoteSendMenu id={note.id} />
           <button type="button" className="bi-tool bn-hue-btn" aria-label="Note colour" aria-expanded={swatches} title="Colour"
             onPointerDown={stopPress} onClick={() => setSwatches((s) => !s)}>
             <i className="bn-dot" aria-hidden="true" />
@@ -277,6 +279,9 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInt
           </div>}
         </>}
       </div>
+      {note.dispatched && <small className="bn-dispatched">Sent to {note.dispatched.name} · <time
+        dateTime={new Date(note.dispatched.at).toISOString()} title={new Date(note.dispatched.at).toLocaleString()}>
+        {new Date(note.dispatched.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time></small>}
       {swatches && (
         <div className="bn-swatches" role="radiogroup" aria-label="Note colour"
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setSwatches(false); } }}>
