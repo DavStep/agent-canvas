@@ -13,6 +13,8 @@ import { modelLabel } from '../../../shared/modelLabel.ts';
 import { CardExtraRows, CardExtras } from './CardExtras.tsx';
 import { boardChatKind } from '../../../shared/chatKind.ts';
 import { useConversations } from '../canvas/conversations.ts';
+import { INFRA_WIDTH } from '../board/zoneGeometry.ts';
+import { useWorkflowStep } from '../workflows/store.ts';
 import { InfraChip, showsInfraChip } from './InfraChip.tsx';
 import { OutcomeChip } from '../outcome/OutcomeBadge.tsx';
 
@@ -205,7 +207,8 @@ export function Card({
 }: CardProps) {
   const title = titleOf(s);
   const kind = boardChatKind(s, useConversations().kinds?.[s.id], wait?.chatKind);
-  const infra = showsInfraChip(s, kind, wait);
+  const workflow = useWorkflowStep(s.id);
+  const infra = showsInfraChip(s, kind, wait, workflow?.step);
   const since = ago(s.stateSince, now);
   const openChat = (trigger: HTMLElement, keyboard: boolean) => onSelect(s.id, trigger, keyboard);
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
@@ -226,7 +229,7 @@ export function Card({
       ref={ref}
       className={`card ${stateClass(s, now)}${infra ? ' infra-chip' : ''}${selected ? ' is-selected' : ''}${dragging ? ' is-dragging' : ''}${wait ? `${wait.kind === 'message' ? ' has-queued' : ' is-waiting'}${wait.blocked ? ' is-blocked' : ''}` : ''}${searchClass}`}
       data-fixed-size={style?.height ? true : undefined}
-      style={{ ...style, '--i': index } as CSSProperties}
+      style={{ ...style, width: infra ? INFRA_WIDTH : style?.width, '--i': index } as CSSProperties}
       data-card-id={s.id}
       data-chat-kind={kind}
       data-infra={infra ? true : undefined}
@@ -237,7 +240,7 @@ export function Card({
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
     >
-      {infra ? <InfraChip session={s} wait={wait} pinned={conversation?.pinned} /> : <>
+      {infra ? <InfraChip session={s} step={workflow?.step} wait={wait} pinned={conversation?.pinned} /> : <>
       <div className="card-head">
         <h3 className="title" title={title}>{title}</h3>
         <Creature {...creatureOf(s)} label={s.acp?.name} state={isDone(s) ? 'done' : s.state} size={conversation ? 24 : 40} />

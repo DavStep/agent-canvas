@@ -2,6 +2,7 @@ import { ProjectRun } from '../projectRun/ProjectRun.tsx';
 import { zonePlace } from '../../../shared/boardItems.ts';
 import { conversationSections, priorityChat } from '../canvas/conversationSections.ts';
 import { INFRA_WIDTH } from '../board/zoneGeometry.ts';
+import { useWorkflowSteps } from '../workflows/store.ts';
 import { showsInfraChip } from './InfraChip.tsx';
 import { useConversations, type Conversations } from '../canvas/conversations.ts';
 import { needsOwner } from '../briefing.ts';
@@ -262,8 +263,9 @@ export function Zone({
   // With slots, each card keeps its column and its place in it; the orchestrator heads the first.
   const slotKey = slots && JSON.stringify(slots.columns);
   const { kinds } = useConversations();
-  const chips = useMemo(() => new Set(sessions.filter(s => s.id !== pinnedId && showsInfraChip(s, kinds?.[s.id], waits?.get(s.id))).map(s => s.id)),
-    [sessions, pinnedId, kinds, waits]);
+  const workflowSteps = useWorkflowSteps();
+  const chips = useMemo(() => new Set(sessions.filter(s => s.id !== pinnedId && showsInfraChip(s, kinds?.[s.id], waits?.get(s.id), workflowSteps.get(s.id)?.step)).map(s => s.id)),
+    [sessions, pinnedId, kinds, waits, workflowSteps]);
   const items = useMemo(() => {
     const height = (s: SessionView) => cardH[s.id] ?? (chips.has(s.id) ? 44 : estimateCard(s));
     const list: { id: string; cardH: number; compact?: boolean; col?: number }[] = [];

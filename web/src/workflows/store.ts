@@ -33,6 +33,11 @@ export function useWorkflowRuns(): WorkflowRunView[] {
   return useSyncExternalStore(subscribe, () => state.runs, () => EMPTY.runs);
 }
 
+/** All steps for zone layout, indexed once in set() alongside their runs. */
+export function useWorkflowSteps() {
+  return useSyncExternalStore(subscribe, () => byCard, () => byCard);
+}
+
 /** The workflow step a card stands for (its planned card or its session), or null. */
 export function useWorkflowStep(cardId: string): { run: WorkflowRunView; step: WorkflowStepView } | null {
   return useSyncExternalStore(subscribe, () => byCard.get(cardId) ?? null, () => null);

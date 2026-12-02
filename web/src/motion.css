@@ -77,7 +77,8 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
     background: radial-gradient(ellipse at 14% 2%, color-mix(in srgb, var(--card-light) 44%, transparent), transparent 62%) padding-box,
       linear-gradient(var(--glass-card-smoke), var(--glass-card-smoke)) padding-box;
   }
-  [data-glass-zones] .card:not(.is-selected, :hover) { border-color: transparent; border-image: var(--pane-stroke); }
+  /* The nine-slice rim has 14px corners baked into its artwork. Chips use their own rounded border. */
+  [data-glass-zones] .card:not(.infra-chip, .is-selected, :hover) { border-color: transparent; border-image: var(--pane-stroke); }
   [data-glass-zones] .card:hover:not(.is-selected) { border-color: var(--control-border); }
   [data-glass-zones] .orchestrator-card { background: var(--board-pane) padding-box; }
   [data-glass-zones] .card.is-idle { --glass-card-smoke: rgb(42 42 42 / 67%); }
@@ -171,7 +172,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .card { animation: card-in var(--t-enter) var(--ease-spring) backwards; animation-delay: calc(90ms + min(var(--i, 0), 10) * var(--stagger));
     transition: transform 220ms var(--ease-spring), translate 260ms var(--ease-snap), scale 200ms var(--ease-spring), rotate 200ms var(--ease-spring),
       box-shadow var(--t-base) var(--ease-out), border-color var(--t-base) var(--ease-out), background-color var(--t-base) var(--ease-out), opacity var(--t-base) var(--ease-out); }
-  .card:active:not(.is-dragging) { scale: 0.985; }
+  .card:active:not(.is-dragging, .infra-chip) { scale: 0.985; }
   /* In the hand: lifted, tilted, and following the pointer with no lag (translate is not eased). */
   .card.is-dragging, .card.is-lifted { scale: none; rotate: none; transform: none;
     box-shadow: inset 0 1px 0 oklch(1 0 0 / 8%), 0 34px 70px -22px oklch(0 0 0 / 90%);

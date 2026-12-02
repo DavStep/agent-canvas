@@ -18,7 +18,7 @@
   --live: oklch(0.77 0.16 162);
   /* Safety levels (web/src/safety): the icon's colour beside the word. */
   --safety-strict: var(--pill-positive); --safety-turbo: var(--pill-warning);
-  --radius-card: 14px; --radius-control: 8px;
+  --radius-card: 14px; --radius-control: 8px; --radius-infra-chip: 22px;
   --font-mono: 'Geist Mono', 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
   --card-shadow: inset 0 1px 0 oklch(1 0 0 / 4%), 0 18px 40px -24px oklch(0 0 0 / 70%);
   --lift-shadow-outer: 0 28px 60px -28px oklch(0 0 0 / 85%);
