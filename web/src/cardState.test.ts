@@ -60,6 +60,7 @@ const EVERY: Record<CardStateKey, SessionView> = {
   look: reply({ look: [{ kind: 'image', path: '/x/after.png' }] as SessionView['look'] }),
   unchecked: reply({ recentSteps: [edit], outcome: { kind: 'unverified', declared: false } }),
   done: reply({ outcome: { kind: 'verified', declared: false } }),
+  delegated: reply({ lastAnswer: 'Sent the restyle to the card session.', handoffs: [{ id: 'y', name: 'Card restyle' }] }),
   interrupted: session({ id: 'x', state: 'needs_you', need: 'interrupted', interruption: { kind: 'killed', reason: 'Its process ended', at: NOW - 1000, resetsAt: null } }),
   ready: session({ id: 'x', state: 'needs_you', need: 'interrupted', interruption: { kind: 'limit', reason: 'Usage limit', at: NOW - 9000, resetsAt: NOW - 1000 } }),
   idle: session({ id: 'x', state: 'idle' }),
@@ -106,7 +107,7 @@ describe('a card wears one state: its plate and its word never disagree', () => 
     const groups = Object.fromEntries(railGroups(all).map((g) => [g.key, g.sessions.map((s) => s.id)]));
     // Answered counts as needing the owner (their call), so it sits under Needs you, in its blue.
     expect(groups.needs).toEqual(['approval', 'question', 'terminal', 'plan', 'asks', 'blocked', 'answered']);
-    expect(groups.done).toEqual(['look', 'unchecked', 'done']);
+    expect(groups.done).toEqual(['look', 'unchecked', 'done', 'delegated']);
     expect(groups.interrupted).toEqual(['interrupted', 'ready']);
     // The top bar's "N need you" is the rail's Needs you and Interrupted groups together.
     expect(needsCount(all)).toBe(groups.needs!.length + groups.interrupted!.length);
@@ -124,5 +125,13 @@ describe('a top-bar count', () => {
       expect(some).toContain('class="board-total is-on"');
       expect(some).toContain('class="on');
     }
+  });
+});
+
+describe('a card says the word its chat says', () => {
+  it('a finished, checked turn reads Done on a conversation card too, never a card-only "New reply"', () => {
+    const html = renderToStaticMarkup(createElement(Card, { session: EVERY.done, selected: false, now: NOW, onSelect() {}, conversation: { pinned: false } }));
+    expect(html).toContain('>Done</span>');
+    expect(html).not.toContain('New reply');
   });
 });

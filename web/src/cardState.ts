@@ -5,12 +5,12 @@
 // micro/micro.css, the word's in app.css; `ink` names the family both of them use.
 import type { SessionView } from '../../shared/types.ts';
 import { isInterrupted, limitReady } from '../../shared/interruption.ts';
-import { attentionOf, replyReason, type ReplyReason } from '../../shared/attention.ts';
+import { attentionOf, delegated, replyReason, type ReplyReason } from '../../shared/attention.ts';
 import type { MatrixState } from './micro/MatrixGlyph.tsx';
 import type { CardIconName } from './components/CardIcon.tsx';
 
 export type CardStateKey =
-  | 'working' | 'approval' | 'question' | 'terminal' | 'plan' | 'asks' | 'blocked' | 'answered' | 'look' | 'unchecked' | 'done'
+  | 'working' | 'approval' | 'question' | 'terminal' | 'plan' | 'asks' | 'blocked' | 'answered' | 'look' | 'unchecked' | 'done' | 'delegated'
   | 'interrupted' | 'ready' | 'idle' | 'unknown';
 
 /** The colour family a state wears, on its plate and its word alike. */
@@ -47,6 +47,8 @@ export const CARD_STATES: Record<CardStateKey, { word: string } & Look> = {
   look: { word: 'To look at', ink: 'look', plate: 'look', icon: 'look', tone: 'is-done is-look', card: 'is-done is-look' },
   unchecked: { word: 'Unchecked', ink: 'done', plate: 'done', icon: 'alert', tone: 'is-done is-unchecked', card: 'is-done is-unchecked' },
   done: { word: 'Done', ink: 'done', plate: 'done', icon: 'done', tone: 'is-done', card: 'is-done' },
+  // Done here, its work handed to other sessions: the chat's closing divider says Delegated too.
+  delegated: { word: 'Delegated', ink: 'done', plate: 'done', icon: 'done', tone: 'is-done', card: 'is-done' },
   interrupted: { word: 'Interrupted', ink: 'interrupted', plate: 'interrupted', icon: null, tone: 'is-interrupted', card: 'is-interrupted' },
   // A limit that has reset: calm green, waiting for Continue.
   ready: { word: 'Ready to continue', ink: 'done', plate: 'done', icon: null, tone: 'is-ready-continue', card: 'is-ready-continue' },
@@ -73,7 +75,9 @@ export function cardStateKey(s: Facts, now: number): CardStateKey {
     case 'question': return s.outcome?.kind === 'planned' ? 'plan' : 'question';
     default: {
       const why = replyReason(s);
-      return why === null ? 'done' : FINISHED[why];
+      // The same word the chat's closing divider gives the turn (chat/Thread.tsx turnEnding).
+      if (why === null) return delegated(s) ? 'delegated' : 'done';
+      return FINISHED[why];
     }
   }
 }

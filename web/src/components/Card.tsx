@@ -58,7 +58,7 @@ function QuietChips({ session }: { session: SessionView }) {
 }
 
 /** State at a glance, including what a waiting chat needs from the owner. */
-export function StateLine({ session, now = Date.now(), conversation = false }: { session: SessionView; now?: number; conversation?: boolean }) {
+export function StateLine({ session, now = Date.now() }: { session: SessionView; now?: number }) {
   if (session.state === 'working') return <div className="state"><i className="live" />Working</div>;
   // A limit that has reset: calm, with what to do next.
   if (readyToContinue(session, now)) {
@@ -73,14 +73,15 @@ export function StateLine({ session, now = Date.now(), conversation = false }: {
     </span></div>;
   }
   if (session.state === 'needs_you') {
-    // The word, its tone and its icon are the plate's state (web/src/cardState.ts).
+    // The word, its tone and its icon are the plate's state (web/src/cardState.ts), and the word is
+    // the one the chat's closing divider says for the same turn: never a card-only synonym.
     const { word: stateLabel, tone, icon } = cardStateOf(session, now);
     // Beside the label, what it does not already say of the turn's outcome (shared/outcome.ts):
     // where the work went, and its kind when the label is another ("Question · Changed · verified").
     // Only a finished turn has one: a question asked mid-turn has none.
     const outcome = session.need === 'reply' || session.need === 'question' ? session.outcome : undefined;
     const whereOnly = !!outcome && (LABEL_SAYS[stateLabel] ?? []).includes(outcome.kind);
-    return <div className="state"><span className={`request-state ${tone}`.trimEnd()}>{icon && <CardIcon name={icon} />}{conversation && stateLabel === 'Done' ? 'New reply' : stateLabel}</span>
+    return <div className="state"><span className={`request-state ${tone}`.trimEnd()}>{icon && <CardIcon name={icon} />}{stateLabel}</span>
       {outcome && (!whereOnly || outcome.where) && <OutcomeChip outcome={outcome} whereOnly={whereOnly} />}</div>;
   }
   return <div className="state"><QuietChips session={session} /></div>;
@@ -214,7 +215,7 @@ export function Card({
       {infra ? <InfraChip session={s} step={workflow?.step} wait={wait} pinned={conversation?.pinned} /> : <>
       <div className="card-summary">
         <MatrixGlyph state={shown.plate} />
-        <StateLine session={s} now={now} conversation={!!conversation} />
+        <StateLine session={s} now={now} />
         <span className="card-age" title={`${ageLabel} · ${since}`}>{since}</span>
         <Creature {...creatureOf(s)} label={s.acp?.name} state={isDone(s) ? 'done' : s.state} size={20} />
       </div>
