@@ -89,3 +89,12 @@ export class PlanStore {
     for (const cb of this.listeners) cb();
   }
 }
+
+/** Steps linked to a queued chat (plan:<run>) follow the chat it started as for good: written into
+    the plan when the run starts, and once now for runs that started while the app was closed, so a
+    step still reads after its run leaves the queue and the queue's receipt for it expires. */
+export function followStartedRuns(plans: PlanStore, runs: { resolvePlan(id: string): string; onChange(cb: () => void): () => void }): () => void {
+  const follow = () => plans.resolve((id) => runs.resolvePlan(id));
+  follow();
+  return runs.onChange(follow);
+}

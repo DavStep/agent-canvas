@@ -46,8 +46,10 @@ export function linkStep(plans: PlansApi | undefined, owner: string | null, step
   if (!plan.steps.some((s) => s.id === step)) return `\nYour plan has no step ${step}: update_plan lists them.`;
   if (chat === null) return `\nStep ${step} is not linked: link it with update_plan once its chat has an id.`;
   const now = plans.now();
-  const linkedAt = at ?? linkTime(plans.context(), chat, plan.createdAt, now);
-  plans.put({ ...plan, updatedAt: now, steps: plan.steps.map((s) => (s.id === step ? { ...s, chat, linkedAt, set: s.set === 'skipped' ? undefined : s.set } : s)) });
+  const ctx = plans.context();
+  const id = followed(ctx, chat);
+  const linkedAt = at ?? linkTime(ctx, id, plan.createdAt, now);
+  plans.put({ ...plan, updatedAt: now, steps: plan.steps.map((s) => (s.id === step ? { ...s, chat: id, linkedAt, set: s.set === 'skipped' ? undefined : s.set } : s)) });
   return `\nStep ${step} of your plan now follows this chat.`;
 }
 
@@ -61,7 +63,15 @@ export function chatInAnswer(text: string): string | null {
   return /^[\w:.-]{6,}$/.test(first) && !first.endsWith('.') ? first : null;
 }
 
-const read = (plans: PlansApi, plan: BoardPlan): string => planText(planView(plan, plans.context()), plan.steps);
+/** The chat to link: a queued plan:<run> that already started is linked as the chat it became. */
+const followed = (ctx: PlanContext, chat: string): string => ctx.resolve?.(chat) ?? chat;
+
+/** The plan read back, each step from its chat; a queued chat that started reads as the one it became. */
+const read = (plans: PlansApi, plan: BoardPlan): string => {
+  const ctx = plans.context();
+  const steps = plan.steps.map((s) => (s.chat ? { ...s, chat: followed(ctx, s.chat) } : s));
+  return planText(planView({ ...plan, steps }, ctx), steps);
+};
 
 export function planTools(define: typeof Define, deps: {
   plans(api: CanvasApi): PlansApi | undefined;
@@ -91,7 +101,7 @@ export function planTools(define: typeof Define, deps: {
         const now = plans.now();
         const ctx = plans.context();
         const steps: PlanStep[] = args.steps.map((s, i) => ({
-          id: String(i + 1), title: s.title, ...(s.chat ? { chat: s.chat, linkedAt: linkTime(ctx, s.chat, now, now) } : {}),
+          id: String(i + 1), title: s.title, ...(s.chat ? { chat: followed(ctx, s.chat), linkedAt: linkTime(ctx, followed(ctx, s.chat), now, now) } : {}),
         }));
         const plan: BoardPlan = { owner, title: args.title, steps, createdAt: now, updatedAt: now };
         plans.put(plan);
@@ -124,7 +134,7 @@ export function planTools(define: typeof Define, deps: {
           if (change.id === undefined) {
             if (!change.title) return { isError: true, text: 'A new step needs a title.' };
             if (steps.length >= MAX_STEPS) return { isError: true, text: `A plan has at most ${MAX_STEPS} steps.` };
-            const chat = change.chat ?? undefined;
+            const chat = change.chat ? followed(ctx, change.chat) : undefined;
             steps.push({ id: nextStepId(steps), title: change.title, ...(chat ? { chat, linkedAt: linkTime(ctx, chat, plan.createdAt, now) } : {}),
               ...(change.status && (!chat || change.status === 'skipped') ? { set: change.status } : {}) });
             continue;
@@ -134,7 +144,10 @@ export function planTools(define: typeof Define, deps: {
           let step = { ...steps[at]! };
           if (change.title) step.title = change.title;
           if (change.chat === null) { delete step.chat; delete step.linkedAt; }
-          else if (change.chat !== undefined && change.chat !== step.chat) step = { ...step, chat: change.chat, linkedAt: linkTime(ctx, change.chat, plan.createdAt, now) };
+          else if (change.chat !== undefined) {
+            const chat = followed(ctx, change.chat);
+            if (chat !== step.chat) step = { ...step, chat, linkedAt: linkTime(ctx, chat, plan.createdAt, now) };
+          }
           if (change.status !== undefined) {
             if (step.chat && change.status !== 'skipped') {
               return { isError: true, text: `Step ${step.id} follows its chat, so its status comes from the chat. Only "skipped" can be set on a linked step.` };

@@ -1,7 +1,7 @@
 // Invented sessions, runs and plans for the plans preview page and its browser test. Round 0 has a
 // step in progress, one waiting on the owner and one queued, an install step whose chat only
-// released, and a finished plan; "Advance" (round 1) finishes the build, moves the next step on and
-// installs, so a status change and a plan settling can be seen. Times are relative to page load,
+// released v0.1.10 while this Mac runs v0.1.9, and a finished plan; "Advance" (round 1) finishes the
+// build, moves the next step on and installs (the Mac now runs v0.1.10), so a status change and a plan settling can be seen. Times are relative to page load,
 // as a finished plan's folding follows the real clock.
 import type { BoardPlan, PlanContext } from '../../../shared/plans.ts';
 import type { RunView } from '../../../shared/runs.ts';
@@ -32,11 +32,13 @@ export function previewContext(round: number): PlanContext {
         interruption: { kind: 'limit', reason: 'Usage limit reached', at: T(40), resetsAt: T(-60) } }),
       session({ id: 'w-mock', name: 'Full-app mockup', state: 'idle', stateSince: T(90), lastPromptAt: T(118), outcome: { kind: 'verified', declared: true, where: { at: 'main' } } }),
       session({ id: 'w-audit', name: 'Style audit', state: 'idle', stateSince: T(80), lastPromptAt: T(118), outcome: { kind: 'answer', declared: true } }),
+      // Its outcome stays Released: the install shows as this Mac running the version.
       session({ id: 'w-release', name: 'Release', chatKind: 'infra', state: 'idle', stateSince: later ? T(0) : T(20), lastPromptAt: T(30),
-        outcome: { kind: 'verified', declared: true, where: later ? { at: 'installed', version: 'v0.1.9' } : { at: 'released', version: 'v0.1.9' } } }),
+        outcome: { kind: 'verified', declared: true, where: { at: 'released', version: 'v0.1.10' } } }),
       session({ id: 'w-cal', name: 'Calendar sync', state: 'idle', stateSince: T(5), lastPromptAt: T(40), outcome: { kind: 'verified', declared: true, where: { at: 'main' } } }),
     ],
     runs: [run('run-merge', 'waiting', 'Waiting for Plan tool and Checklist UI'), run('run-publish', 'blocked', 'Blocked: Release notes was interrupted')],
+    appVersion: later ? '0.1.10' : '0.1.9',
   };
 }
 
@@ -60,7 +62,7 @@ export function previewPlans(_round: number): BoardPlan[] {
       { id: '2', title: 'Audit of what the first style pass changed', chat: 'w-audit', linkedAt: T(118) },
       { id: '3', title: 'Owner reviews in the installed app', set: 'skipped' },
       { id: '4', title: 'Roll out to cards, zones, rail, chat, settings', set: 'skipped' },
-      { id: '5', title: 'Release and install', chat: 'w-release', linkedAt: T(30) },
+      { id: '5', title: 'Release new version and install', chat: 'w-release', linkedAt: T(30) },
     ] },
     { owner: 'orch-4', title: 'Calendar sync', createdAt: T(45), updatedAt: T(40), steps: [
       { id: '1', title: 'Fix the sync', chat: 'w-cal', linkedAt: T(41) },

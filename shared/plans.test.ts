@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { session } from '../web/src/testSession.ts';
 import type { RunView } from './runs.ts';
-import { nextStepId, PLAN_FOLD_MS, PLAN_HIDE_MS, planPhase, planText, planView, rollup, stepNeeds, stepStatus, type BoardPlan, type PlanContext } from './plans.ts';
+import { compareVersions, nextStepId, PLAN_FOLD_MS, PLAN_HIDE_MS, planPhase, planText, planView, rollup, stepNeeds, stepStatus, type BoardPlan, type PlanContext } from './plans.ts';
 
 const run = (patch: Partial<RunView> & { id: string }): RunView => ({
   target: { kind: 'new', cwd: '/w', provider: 'claude', model: null, effort: null, mode: null, title: 'T' },
@@ -124,6 +124,55 @@ describe('a step is done only when its chat\'s outcome satisfies it', () => {
     const rel = session({ id: 'rel', state: 'idle', stateSince: 400, lastPromptAt: 200, outcome: released });
     expect(stepStatus({ id: '1', title: 'Release and install', chat: 'o', linkedAt: 100 }, ctx({ sessions: [orch, rel] }))).toMatchObject({ status: 'pending', word: 'Released v0.1.9 · install pending' });
   });
+
+  // The owner's plan: "Release new version and install" showed ✓ on "Released v0.1.10" while the
+  // Mac ran v0.1.9 with v0.1.10 staged.
+  const released10 = { kind: 'verified', declared: true, where: { at: 'released', version: 'v0.1.10' } } as const;
+  const installed10 = { kind: 'verified', declared: true, where: { at: 'installed', version: 'v0.1.10' } } as const;
+  const onMac = (title: string, outcome: object, appVersion?: string, patch: Partial<Parameters<typeof session>[0]> = {}) => {
+    const plan: BoardPlan = { owner: 'o', title: 'Ship', createdAt: 0, updatedAt: 0, steps: [{ id: '1', title: 'Fix it', set: 'done' }, { id: '2', title, chat: 'w', linkedAt: 100 }] };
+    const c = { ...finished({ outcome: outcome as never, ...patch }), ...(appVersion ? { appVersion } : {}) };
+    return planView(plan, c);
+  };
+
+  it('keeps "Release new version and install" open on Released v0.1.10, and out of the count', () => {
+    const v = onMac('Release new version and install', released10);
+    expect(v.steps[1]).toMatchObject({ status: 'pending', word: 'Released v0.1.10 · install pending' });
+    expect(v).toMatchObject({ done: 1, total: 2, status: 'active' });
+    expect(v.settledAt).toBeUndefined();
+    // So does an infra chat, and an install chat carried by a step whose title does not say install.
+    expect(onMac('Release new version and install', released10, undefined, { name: 'Release', chatKind: 'infra' }).steps[1]).toMatchObject({ status: 'pending', chatKind: 'infra' });
+    expect(onMac('Ship v0.1.10', released10, undefined, { name: 'Install v0.1.10', chatKind: 'infra' }).steps[1]).toMatchObject({ status: 'pending', word: 'Released v0.1.10 · install pending' });
+  });
+
+  it('reads an install step against the version this Mac runs, where it is known', () => {
+    // Released, and the Mac still runs the old version: install pending, with why.
+    expect(onMac('Release new version and install', released10, '0.1.9').steps[1]).toMatchObject({ status: 'pending', word: 'Released v0.1.10 · install pending', detail: 'This Mac still runs v0.1.9' });
+    // The chat said Installed, but the update is only staged: the app still runs v0.1.9.
+    expect(onMac('Release new version and install', installed10, '0.1.9').steps[1]).toMatchObject({ status: 'pending', word: 'Staged v0.1.10 · install pending' });
+    // The Mac runs it (or newer): done, whichever the chat said.
+    expect(onMac('Release new version and install', released10, '0.1.10').steps[1]).toMatchObject({ status: 'done', word: 'Installed v0.1.10' });
+    expect(onMac('Release new version and install', installed10, '0.1.11').steps[1]).toMatchObject({ status: 'done', word: 'Installed v0.1.10' });
+    expect(onMac('Release new version and install', released10, '0.1.10')).toMatchObject({ done: 2, status: 'done' });
+    // Not known (a development build): the chat's word, Installed vX.
+    expect(onMac('Release new version and install', installed10).steps[1]).toMatchObject({ status: 'done', word: 'Installed v0.1.10' });
+    // A release-only step does not wait for the install.
+    expect(onMac('Release v0.1.10', released10, '0.1.9').steps[1]?.status).toBe('done');
+  });
+});
+
+describe('a queued chat that started', () => {
+  const step = { id: '5', title: 'Performance pass', chat: 'plan:run-0f6edefc', linkedAt: 100 };
+  const chat = session({ id: 'codex:01a23680', state: 'idle', stateSince: 500, lastPromptAt: 110, outcome: { kind: 'verified', declared: true, where: { at: 'main' } } });
+
+  it('reads as the chat it became after its run leaves the queue', () => {
+    // The run finished and was retired from the queue: without the receipt the step was Blocked.
+    expect(stepStatus(step, ctx({ sessions: [chat] }))).toMatchObject({ status: 'blocked', detail: 'Its queued chat is no longer in the queue' });
+    const resolve = (id: string) => (id === 'plan:run-0f6edefc' ? 'codex:01a23680' : id);
+    expect(stepStatus(step, ctx({ sessions: [chat], resolve }))).toMatchObject({ status: 'done', chat: 'codex:01a23680' });
+    // One that has not started stays read from its run.
+    expect(stepStatus(step, ctx({ runs: [run({ id: 'run-0f6edefc' })], resolve: (id) => id })).status).toBe('pending');
+  });
 });
 
 describe('a finished plan quiets down', () => {
@@ -148,5 +197,14 @@ describe('a finished plan quiets down', () => {
     const blocked = planView({ ...plan, steps: [{ id: '1', title: 'a', chat: 'plan:run-x' }] }, ctx());
     expect(blocked.status).toBe('blocked');
     expect(planPhase(blocked, 1e12)).toEqual({ phase: 'open', next: null });
+  });
+});
+
+describe('compareVersions', () => {
+  it('compares release numbers, not strings', () => {
+    expect(compareVersions('0.1.9', 'v0.1.10')).toBeLessThan(0);
+    expect(compareVersions('v0.1.10', '0.1.10')).toBe(0);
+    expect(compareVersions('0.2.0', 'v0.1.31')).toBeGreaterThan(0);
+    expect(compareVersions('dev', 'v0.1.10')).toBeNull();
   });
 });

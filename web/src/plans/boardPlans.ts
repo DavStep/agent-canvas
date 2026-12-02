@@ -16,7 +16,7 @@ export function boardPlanViews(ctx: PlanContext, now: number): Map<string, PlanV
 }
 
 /** The plan a chat posted, read, for the foot of that chat; undefined when it has none. */
-export function chatPlan(snap: { sessions: PlanContext['sessions']; runs?: PlanContext['runs']; plans?: PlanContext['plans'] } | null, id: string | null): PlanView | undefined {
+export function chatPlan(snap: Pick<PlanContext, 'sessions' | 'runs' | 'plans' | 'appVersion'> | null, id: string | null): PlanView | undefined {
   const plan = id === null ? undefined : snap?.plans?.find((p) => p.owner === id);
   return plan && snap ? planView(plan, snap) : undefined;
 }

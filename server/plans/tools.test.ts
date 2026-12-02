@@ -7,7 +7,9 @@ import type { SessionView } from '../../shared/types.ts';
 import { session } from '../../web/src/testSession.ts';
 import { projectProfile } from '../agent/project.ts';
 import { define, type CanvasApi } from '../agent/tools.ts';
-import { PlanStore } from './store.ts';
+import { RunStore } from '../runs/store.ts';
+import { planId } from '../../shared/runs.ts';
+import { followStartedRuns, PlanStore } from './store.ts';
 import { chatInAnswer, linkTime, planTools, type PlansApi } from './tools.ts';
 
 async function harness(sessions: SessionView[] = [], now = 1_000_000) {
@@ -112,5 +114,59 @@ describe('PlanStore', () => {
     store.put({ ...good, title: 'A2' });
     expect(store.all()).toHaveLength(1);
     expect(() => store.put({ ...good, steps: Array.from({ length: 13 }, (_, i) => ({ id: String(i), title: 't' })) })).toThrow();
+  });
+});
+
+// The owner's "Performance pass": linked to plan:run-0f6edefc, which started as a Codex chat and
+// finished; the step then read "Blocked: its queued chat is no longer in the queue".
+describe('a step linked to a queued chat follows the chat it started as', () => {
+  const draft = { target: { kind: 'new', cwd: '/work/a', provider: 'codex', model: null, effort: null, mode: null, title: 'Performance pass' }, prompt: 'Profile it', by: 'orchestrator' } as const;
+  const day = 24 * 60 * 60 * 1000;
+
+  it('for good: written into the plan when it starts, and still there after a restart and the receipt expiring', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ac-plans-'));
+    let now = 1_000_000;
+    const runs = await RunStore.load(path.join(tmp, 'runs.json'), () => now);
+    const plans = await PlanStore.load(path.join(tmp, 'plans.json'), now);
+    followStartedRuns(plans, runs);
+    const planned = runs.queue({ ...draft, after: ['build'] });
+    plans.put({ owner: 'orch', title: 'P', createdAt: now, updatedAt: now, steps: [{ id: '5', title: 'Performance pass', chat: planId(planned.id), linkedAt: now }] });
+    await runs.markStarted(planned.id, 'codex:01a23680');
+    expect(plans.get('orch')!.steps[0]!.chat).toBe('codex:01a23680');
+    runs.retire([planned.id]);
+    await runs.flush();
+    await plans.flush();
+    // Three days on: the queue no longer knows the run, and its receipt has expired.
+    now += 3 * day;
+    const runsAgain = await RunStore.load(path.join(tmp, 'runs.json'), () => now);
+    expect(runsAgain.resolvePlan(planId(planned.id))).toBe(planId(planned.id));
+    const again = await PlanStore.load(path.join(tmp, 'plans.json'), now);
+    followStartedRuns(again, runsAgain);
+    expect(again.get('orch')!.steps[0]).toMatchObject({ chat: 'codex:01a23680', linkedAt: 1_000_000 });
+  });
+
+  it('on startup, for one that started while the plan still named the queued chat', async () => {
+    const runs = await RunStore.load(null);
+    const planned = runs.queue({ ...draft, after: ['build'] });
+    await runs.markStarted(planned.id, 'codex:01a23680');
+    const plans = await PlanStore.load(null);
+    plans.put({ owner: 'orch', title: 'P', createdAt: 0, updatedAt: 0, steps: [{ id: '5', title: 'Performance pass', chat: planId(planned.id), linkedAt: 0 }] });
+    followStartedRuns(plans, runs);
+    expect(plans.get('orch')!.steps[0]!.chat).toBe('codex:01a23680');
+  });
+
+  it('in the tools: linking one that started links the chat, and the readback follows it', async () => {
+    const chat = session({ id: 'codex:01a23680', state: 'working', stateSince: 1_000_100, lastPromptAt: 1_000_100 });
+    const { store, plans, call } = await harness([chat]);
+    const ctx = plans.context;
+    plans.context = () => ({ ...ctx(), resolve: (id: string) => (id === 'plan:run-0f6edefc' ? 'codex:01a23680' : id) });
+    await call('set_plan', { title: 'P', steps: [{ title: 'Performance pass' }] });
+    await call('update_plan', { steps: [{ id: '1', chat: 'plan:run-0f6edefc' }] });
+    expect(store.get('orch')!.steps[0]!.chat).toBe('codex:01a23680');
+    // A plan stored before the fix, still naming the queued chat, whose run has left the queue.
+    store.put({ ...store.get('orch')!, steps: [{ id: '1', title: 'Performance pass', chat: 'plan:run-0f6edefc', linkedAt: 1_000_000 }] });
+    const text = (await call('update_plan')).text;
+    expect(text).toContain('1. Performance pass — In progress');
+    expect(text).not.toContain('no longer in the queue');
   });
 });

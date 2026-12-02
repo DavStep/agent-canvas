@@ -29,15 +29,20 @@ describe('operational chat presentation', () => {
   });
 
   it('a linked plan and its worker use the same reported result', () => {
+    const checks = session({ id: 'checks', name: 'Run the tests', lastPrompt: 'Run the tests', chatKind: 'infra' });
     const s = session({ id: 'ship', name: 'Install v1.2.3', lastPrompt: 'Install v1.2.3', chatKind: 'infra' });
     const step = { id: '1', title: 'Ship', chat: s.id };
     expect(infraStatus(s)).toBe('Idle');
     for (const [answer, word, status] of [['Tests passed.', 'Tests passed', 'done'], ['Tests failed.', 'Tests failed', 'failed'], ['Step result: failed: could not install', 'Failed', 'failed']]) {
-      const finished = { ...s, lastAnswer: answer! };
+      const finished = { ...checks, lastAnswer: answer! };
       expect(infraStatus(finished)).toBe(word);
-      expect(stepStatus(step, { sessions: [finished] })).toMatchObject({ word, status, chatKind: 'infra' });
+      expect(stepStatus({ ...step, chat: checks.id }, { sessions: [finished] })).toMatchObject({ word, status, chatKind: 'infra' });
     }
+    // An install chat is held to installing: its passing tests alone are not the step done.
+    expect(stepStatus(step, { sessions: [{ ...s, lastAnswer: 'Tests passed.' }] })).toMatchObject({ status: 'needs_you', word: 'Needs check', chatKind: 'infra' });
+    expect(stepStatus(step, { sessions: [{ ...s, lastAnswer: 'Tests failed.' }] })).toMatchObject({ status: 'failed', word: 'Tests failed' });
     const finished = { ...s, outcome: { kind: 'verified', declared: true, where: { at: 'installed', version: 'v1.2.2' } } } as const;
+    expect(stepStatus(step, { sessions: [finished] })).toMatchObject({ status: 'done', word: 'Installed v1.2.2', chatKind: 'infra' });
     expect(infraStatus(finished)).toBe('Installed v1.2.2');
     expect(infraResult({ ...finished, state: 'working' })).toBeUndefined();
     expect(infraResult({ ...s, lastAnswer: 'Tests passed if the owner says so.' })).toBeUndefined();

@@ -11,6 +11,7 @@
 // carries takes a status from the agent. Pure, no `node:` imports: main, the tools and the page
 // share it.
 import { boardChatKind, infraResult, type ChatKind } from './chatKind.ts';
+import { readBrief } from './brief.ts';
 import type { RunView } from './runs.ts';
 import type { SessionView } from './types.ts';
 import { isPlanId, runOfPlan } from './runs.ts';
@@ -85,6 +86,13 @@ export interface PlanContext {
   sessions: readonly SessionView[];
   runs?: readonly RunView[];
   plans?: readonly BoardPlan[];
+  /** The queued chat a plan:<run> started as (the run queue's receipt, RunStore.resolvePlan); the
+      id itself while it has not started or is not known. Main has it; the page reads plans main
+      already resolved. */
+  resolve?: (id: string) => string;
+  /** The version of the app this Mac runs (an installed build's own, app.getVersion()); absent in a
+      development build or demo. An install step is done when it runs what the chat released. */
+  appVersion?: string;
 }
 
 /** A plan posted this long before the step it stands under was linked still counts as its own. */
@@ -126,22 +134,54 @@ export function stepNeeds(title: string): StepNeeds {
   return { ...(stage ? { stage } : {}), ...(VERIFY.test(t) ? { verified: true } : {}), ...(CHANGE.test(t) ? { changed: true } : {}) };
 }
 
-/** Whether outcomes reach a stage; when they do not, how far they got, in words. */
-function stageShort(stage: Stage, outcomes: readonly (Outcome | undefined)[]): Read | null {
+/** a < b: negative; a > b: positive; null when either is not a version ("v0.1.10", "0.1.9"). */
+export function compareVersions(a: string, b: string): number | null {
+  const parts = (v: string) => /^v?(\d+)\.(\d+)(?:\.(\d+))?/i.exec(v.trim())?.slice(1).map((n) => Number(n ?? 0));
+  const x = parts(a); const y = parts(b);
+  if (!x || !y) return null;
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i]! - y[i]!;
+  return 0;
+}
+
+/** Whether outcomes reach a stage; when they do not, how far they got, in words.
+    Installed is the one stage this Mac can check for itself: where the app's version is known it
+    decides. A chat that released vX is installed once the app runs vX or newer; one that says
+    Installed vX while the app still runs an older version only staged it. */
+function stageShort(stage: Stage, outcomes: readonly (Outcome | undefined)[], appVersion?: string): Read | null {
   const wheres = outcomes.flatMap((o) => (o?.where ? [o.where] : []));
   const best = wheres.sort((a, b) => STAGE_RANK[b.at] - STAGE_RANK[a.at])[0];
+  const version = versionOf(best);
+  if (stage === 'installed' && appVersion && best && version) {
+    const runs = compareVersions(appVersion, version);
+    if (runs !== null && runs >= 0) return null;
+    if (runs !== null) {
+      return { status: 'pending', word: `${best.at === 'installed' ? `Staged ${version}` : whereLabel(best)} · ${STAGE_PENDING.installed}`,
+        detail: `This Mac still runs v${appVersion.replace(/^v/i, '')}` };
+    }
+  }
   if (best && STAGE_RANK[best.at] >= STAGE_RANK[stage]) return null;
   if (best) return { status: 'pending', word: `${whereLabel(best)} · ${STAGE_PENDING[stage]}`, detail: `The step needs it ${STAGE_SAID[stage]}` };
   return { status: 'needs_you', word: 'Needs check', detail: `Its turn finished without saying it was ${STAGE_SAID[stage]}` };
 }
 
+/** The stage that word reads as reached: Installed vX once this Mac runs vX, though the chat said Released. */
+function reachedWord(stage: Stage, where: OutcomeWhere, appVersion?: string): string {
+  const version = versionOf(where);
+  return stage === 'installed' && where.at === 'released' && version && appVersion ? `Installed ${version}` : whereLabel(where);
+}
+
+/** The version a release or install outcome names. */
+function versionOf(where: OutcomeWhere | undefined): string | null {
+  return where?.at === 'released' || where?.at === 'installed' ? where.version : null;
+}
+
 /** A finished turn read against what the step needs: `done` when its outcome satisfies the step,
     else how far it got ("Released v0.1.9 · install pending") or Needs check. */
-function satisfied(needs: StepNeeds, outcome: Outcome | undefined, done: Read, checkPassed = false): Read {
+function satisfied(needs: StepNeeds, outcome: Outcome | undefined, done: Read, checkPassed = false, appVersion?: string): Read {
   if (needs.stage) {
-    const short = stageShort(needs.stage, [outcome]);
+    const short = stageShort(needs.stage, [outcome], appVersion);
     if (short) return { ...short, ...(done.chat ? { chat: done.chat } : {}), ...(done.chatKind ? { chatKind: done.chatKind } : {}) };
-    return { ...done, word: whereLabel(outcome!.where!) };
+    return { ...done, word: reachedWord(needs.stage, outcome!.where!, appVersion) };
   }
   const keep = { ...(done.chat ? { chat: done.chat } : {}), ...(done.chatKind ? { chatKind: done.chatKind } : {}) };
   if (needs.verified && !checkPassed && outcome?.kind !== 'verified') {
@@ -167,8 +207,9 @@ type Read = Omit<StepView, 'id' | 'title'>;
 
 /** How the work a chat was handed at `since` stands, from the chat itself. */
 function chatStatus(ctx: PlanContext, id: string, since: number, depth: number, needs: StepNeeds = {}): Read {
-  let chatId = id;
-  if (isPlanId(id)) {
+  // A queued chat that started reads as the chat it became, though the run has left the queue.
+  let chatId = isPlanId(id) && ctx.resolve ? ctx.resolve(id) : id;
+  if (isPlanId(chatId)) {
     const run = ctx.runs?.find((r) => r.id === runOfPlan(id));
     if (!run) return { status: 'blocked', word: 'Blocked', detail: 'Its queued chat is no longer in the queue' };
     const kind = run.target.kind === 'new' && boardChatKind({ name: run.target.title ?? '', lastPrompt: run.prompt, chatKind: run.target.chatKind });
@@ -203,8 +244,9 @@ function chatStatus(ctx: PlanContext, id: string, since: number, depth: number, 
   const result = kind === 'infra' && infraResult(s);
   if (result) {
     if (result.status !== 'done') return { ...open, ...result };
-    // An operation's own result ("Released v0.1.9", "Tests passed") is the step done only when it is what the step needs.
-    return satisfied(needs, s.outcome, { ...open, ...result, ...ended }, true);
+    // An operation's own result ("Released v0.1.9", "Tests passed") is the step done only when it
+    // is what the step needs, and what the operation itself was for: an install chat under "Ship it".
+    return satisfied(withStage(needs, stepNeeds(chatLabel(s)).stage), s.outcome, { ...open, ...result, ...ended }, true, ctx.appVersion);
   }
   // The chat posted its own plan for this work: the step stands as that plan does.
   if (depth < MAX_DEPTH) {
@@ -221,14 +263,25 @@ function chatStatus(ctx: PlanContext, id: string, since: number, depth: number, 
       if (status === 'done' && needs.stage) {
         // Done, as the chats it went to say: but only as far as the furthest of them got.
         const outcomes = handed.map((h) => ctx.sessions.find((x) => x.id === h.id)?.outcome);
-        const short = stageShort(needs.stage, outcomes);
+        const short = stageShort(needs.stage, outcomes, ctx.appVersion);
         if (short) return { ...open, ...short };
       }
       const at = Math.max(...reads.map((r) => r.settledAt ?? 0));
       return { ...open, status, word: status === 'done' ? STATUS_WORD.done : `${STATUS_WORD[status]} · handed on`, ...(status === 'done' && at > 0 ? { settledAt: at } : {}) };
     }
   }
-  return satisfied(needs, s.outcome, { ...open, status: 'done', word: STATUS_WORD.done, ...ended, ...(s.outcome ? { detail: outcomeText(s.outcome) } : {}) });
+  return satisfied(needs, s.outcome, { ...open, status: 'done', word: STATUS_WORD.done, ...ended, ...(s.outcome ? { detail: outcomeText(s.outcome) } : {}) }, false, ctx.appVersion);
+}
+
+/** What a chat is called: its brief's title, else its name. */
+function chatLabel(s: Pick<SessionView, 'name' | 'lastPrompt'>): string {
+  return readBrief(s.lastPrompt ?? '').mark?.title || s.name;
+}
+
+/** Needs, asking at least `stage`. */
+function withStage(needs: StepNeeds, stage: Stage | undefined): StepNeeds {
+  if (!stage || (needs.stage && STAGE_RANK[needs.stage] >= STAGE_RANK[stage])) return needs;
+  return { ...needs, stage };
 }
 
 /** One step as the owner sees it now. */

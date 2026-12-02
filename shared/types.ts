@@ -168,6 +168,9 @@ export interface Snapshot {
   openThreads?: OpenThread[];
   /** Each agent's current plan, by the chat that posted it (shared/plans.ts); absent: none. */
   plans?: import('./plans.ts').BoardPlan[];
+  /** The version of the app this Mac runs, when it is an installed build: plan steps that install are
+      done once it runs what was released (shared/plans.ts). */
+  appVersion?: string;
 }
 export type LayoutOp =
   | { type: 'resizeZone'; id: string; size: ZoneSize | null }

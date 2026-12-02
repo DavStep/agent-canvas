@@ -909,6 +909,7 @@ export function App() {
                 projectChats={snapshot.projectChats}
                 runs={snapshot.runs}
                 plans={snapshot.plans}
+                appVersion={snapshot.appVersion}
                 view={view}
                 request={request}
                 onRequestDone={() => setRequest(null)}

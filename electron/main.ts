@@ -66,7 +66,7 @@ import { parsePermissionsView, type PermissionsView } from '../shared/permission
 import { processTable } from '../server/engines/host.ts';
 import { busyElsewhere, isBlockingBanner } from '../shared/banners.ts';
 import { RunStore } from '../server/runs/store.ts';
-import { PlanStore } from '../server/plans/store.ts';
+import { followStartedRuns, PlanStore } from '../server/plans/store.ts';
 import type { BoardPlan } from '../shared/plans.ts';
 import { ChatNotes } from '../server/chatNotes.ts';
 import type { ChatControlDeps } from '../server/agent/chatControl.ts';
@@ -395,6 +395,9 @@ function testNotification(): Promise<void> {
 // pressing it there runs nothing.
 declare const __AC_BUILD__: { root: string; stamp: string | null; releaseBuild: number; commit?: string | null } | undefined;
 const buildInfo = typeof __AC_BUILD__ === 'undefined' ? null : __AC_BUILD__;
+/** The version this Mac runs, for plan steps that install (shared/plans.ts): an installed build's
+    own; a development build's package.json version says nothing of what is installed. */
+const appVersion = app.isPackaged && demo === null ? app.getVersion() : undefined;
 // AGENT_CANVAS_DEMO_UPDATE=held: the demo's update is on hold, with uncommitted files in two
 // folders where demo sessions are working.
 const demoUpdateMode = demo !== null ? process.env.AGENT_CANVAS_DEMO_UPDATE : undefined;
@@ -810,9 +813,11 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     ? { ...p, steps: p.steps.map(st => (st.chat?.startsWith('plan:') ? { ...st, chat: store.resolvePlan(st.chat) } : st)) } : p);
   const plansApi: PlansApi | undefined = plans ? {
     get: owner => plans!.get(owner), put: plan => plans!.put(plan), remove: owner => plans!.remove(owner), now: () => Date.now(),
-    context: () => ({ sessions: withEffort(source.snapshot().sessions), runs: runs.views(), plans: boardPlans() }),
+    context: () => ({ sessions: withEffort(source.snapshot().sessions), runs: runs.views(), plans: boardPlans(), resolve: id => store.resolvePlan(id), ...(appVersion ? { appVersion } : {}) }),
   } : undefined;
   canvasApi.plans = plansApi;
+  // A step linked to a queued chat follows the chat it started as, across restarts.
+  if (plans) followStartedRuns(plans, store);
   /** What the agents' stop and messages to busy chats reach of the engines (server/agent/chatControl.ts). */
   const runsTurn = (id: string) => {
     const { engine, engineId } = chats.route(id);
@@ -1041,7 +1046,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     }
     const selected = globeChats[settings.get().agentConnection];
     const agent = selected ? source.agentView?.(selected.id) ?? (s.agent?.id === selected.id ? s.agent : null) : null;
-    return { ...s, agent, globeChats, agentRequests, sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [], plans: boardPlans() };
+    return { ...s, agent, globeChats, agentRequests, sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [], plans: boardPlans(), ...(appVersion ? { appVersion } : {}) };
   };
   readSnapshot = snapshot;
   // The project explorer reads only the folders the canvas shows. The demo's folders are

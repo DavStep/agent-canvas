@@ -100,6 +100,8 @@ export interface CanvasProps {
   runs?: RunView[];
   /** Each agent's plan (shared/plans.ts): a checklist on its orchestrator's card. */
   plans?: BoardPlan[];
+  /** The version of the app this Mac runs (an installed build): install steps read against it. */
+  appVersion?: string;
 }
 
 /** The slot under a screen point in a zone's columns, for a dropped card: the column nearest the
@@ -171,7 +173,7 @@ export function checkMissing(request: ViewRequest, generatedAt: number, missing:
   return missing.generatedAt === generatedAt ? { drop: false, missing } : { drop: true, missing: null };
 }
 
-export function Canvas({ conversations, groups: allGroups, sessions, layout, selectedId, now, onSelect, onArchive, onLayoutOp, onNewSession, onNewLinkedSession, onExplore, exploringId = null, boardPreviews, boardTile, projectChats, view, request, onRequestDone, generatedAt, onTidied, search, zoneItems, freeItems, dropZone = null, cardSlots, onTidyZone, onPlaceCard, onFrameCard, runs, plans }: CanvasProps) {
+export function Canvas({ conversations, groups: allGroups, sessions, layout, selectedId, now, onSelect, onArchive, onLayoutOp, onNewSession, onNewLinkedSession, onExplore, exploringId = null, boardPreviews, boardTile, projectChats, view, request, onRequestDone, generatedAt, onTidied, search, zoneItems, freeItems, dropZone = null, cardSlots, onTidyZone, onPlaceCard, onFrameCard, runs, plans, appVersion }: CanvasProps) {
   const scope = useContext(ZoneFocus);
   const packing = useContext(ZonePacking);
   const focus = scope?.current ?? null;
@@ -208,7 +210,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
   };
   const waits = useMemo(() => cardWaits(runs), [runs]);
   const planClock = Math.floor(now / PLAN_CLOCK_MS);
-  const planCards = useMemo(() => boardPlanViews({ sessions, runs, plans }, planClock * PLAN_CLOCK_MS), [sessions, runs, plans, planClock]);
+  const planCards = useMemo(() => boardPlanViews({ sessions, runs, plans, ...(appVersion ? { appVersion } : {}) }, planClock * PLAN_CLOCK_MS), [sessions, runs, plans, appVersion, planClock]);
   const links = useRef<ConnectorsHandle>(null);
   const [sizes, setSizes] = useState<Map<string, Size>>(new Map());
   const [drag, setDrag] = useState<Drag | null>(null);

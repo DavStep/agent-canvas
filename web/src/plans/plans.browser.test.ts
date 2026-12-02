@@ -101,8 +101,8 @@ it.skipIf(!testBrowserReady())('holds an install step to the install, and lets a
     const cal = '[data-col="card"] .orchestrator-card:nth-of-type(4)';
     // The release chat only released: the plan is not finished, the step says how far it got.
     expect(await page.locator(`${art} .orch-plan-count`).textContent()).toBe('4 of 5');
-    expect(await page.locator(`${art} .plan-step.is-pending .plan-sr`).textContent()).toBe(': Released v0.1.9 · install pending');
-    expect(await page.locator('[data-col="chat"] .cs-plan:nth-child(3) .plan-step-word').last().textContent()).toBe('Released v0.1.9 · install pending');
+    expect(await page.locator(`${art} .plan-step.is-pending .plan-sr`).textContent()).toBe(': Released v0.1.10 · install pending');
+    expect(await page.locator('[data-col="chat"] .cs-plan:nth-child(3) .plan-step-word').last().textContent()).toBe('Released v0.1.10 · install pending');
     // A plan finished five minutes ago is folded to one line on its card, and in its chat.
     expect((await page.locator(`${cal} .orch-plan.is-folded .plan-done`).textContent())?.replace(/\s+/g, ' ')).toBe('Calendar sync· done');
     if (SHOTS) {
@@ -120,9 +120,10 @@ it.skipIf(!testBrowserReady())('holds an install step to the install, and lets a
     // It can be opened again from the chat.
     await page.locator(`${chat} .cs-plan-head`).click();
     expect(await page.locator(`${chat} .plan-step`).count()).toBe(2);
-    // The install lands: the plan shows whole with Done, before it folds in a minute.
+    // The install lands (the Mac runs v0.1.10): the plan shows whole with Done, before it folds in a minute.
     await page.getByRole('button', { name: 'Advance' }).click();
     expect(await page.locator(`${art} .orch-plan.is-settled .orch-plan-count`).textContent()).toBe('Done');
+    expect(await page.locator('[data-col="chat"] .cs-plan:nth-child(3) .plan-step-word').last().textContent()).toBe('Installed v0.1.10');
     expect(await page.locator(`${art} .plan-step.is-done`).count()).toBe(2);
     if (SHOTS) { await page.waitForTimeout(500); await page.locator(art).screenshot({ path: path.join(SHOTS, 'plan-card-settled.png') }); }
     expect(errors).toEqual([]);

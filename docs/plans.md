@@ -25,12 +25,20 @@ no home, and no status read from the workers themselves.
 ## The rule: status comes from the chat
 
 - A step links to the chat that carries it: a session id, or `plan:<run>` for a chat queued with `after`.
+- A queued chat that starts is followed for good. When its run starts, the plan's step is rewritten to the
+  chat it became (`followStartedRuns` in `server/plans/store.ts`, on every run-queue change and once at
+  startup), so `plans.json` holds the real id. A step linked to a `plan:<run>` that has already started
+  is linked as that chat (`PlanContext.resolve`, the queue's `resolvePlan`). The tools read a plan back
+  through the same resolver. Why: a "Performance pass" step linked to `plan:run-…` read "Blocked: its
+  queued chat is no longer in the queue" after its run started, finished and left the queue. Only the
+  snapshot resolved the id, through a receipt that expires after 2 days. The stored plan and the tools'
+  readback kept the queued id.
 - The step's status is read from that chat (`stepStatus` in `shared/plans.ts`), never taken from the agent:
 
   | Chat | Step |
   |---|---|
   | queued run `waiting`/`queued` | To do: Waiting or Queued, with the run's reason |
-  | queued run `blocked`, or gone from the queue | Blocked |
+  | queued run `blocked`, or gone from the queue with no chat it started as | Blocked |
   | working on this step's prompt | In progress |
   | working, but its latest prompt is older than the link (the step's message waits behind another turn) | To do: Queued |
   | needs you: a permission, a question or a terminal prompt | Needs you |
@@ -55,7 +63,7 @@ A finished turn is not by itself the step done. `stepNeeds` reads what the step'
 
 | Title | Needs | Short of it |
 |---|---|---|
-| install, reinstall, update-app ("Release and install") | outcome Installed | "Released v0.1.9 · install pending" (To do); no place said: Needs check |
+| install, reinstall, update-app ("Release new version and install") | installed: see below | "Released v0.1.10 · install pending" (To do); no place said: Needs check |
 | release, publish, tag (not "release notes") | Released or Installed | "Merged to main · release pending" |
 | merge, pushed to main, onto main | Merged to main or further | "Branch x · not merged · merge pending" |
 | starts with verify, validate, test, check, run the tests | Changed · verified, or an operation's own passing check | Needs check |
@@ -67,7 +75,32 @@ Stages rank branch < main < released < installed. An infra chat's own result (`i
 the work on: an install step stays open until one of the chats it went to says Installed. Why: a
 "Release and install" step showed Done while the owner's Mac still ran the old version, because the
 release chat's turn had ended. When a later chat does a step's last part, the agent links the step
-to that chat with `update_plan`.
+to that chat with `update_plan`. An infra chat is also held to what it is called. An install chat
+("Install v0.1.10") under a step titled "Ship v0.1.10" needs Installed too.
+
+#### Installed: which source decides
+
+Installed is the one stage this Mac can check for itself, so the app's own version decides where it is
+known. That version is `app.getVersion()` of an installed (packaged, non-demo) build, sent as
+`Snapshot.appVersion` and `PlanContext.appVersion`. It is the bundle the running app was launched from.
+A staged update changes nothing until it is installed: `update-app` waits for busy sessions and installs
+when the app quits, then reopens the new version.
+
+| Chat's outcome | App runs | Step |
+|---|---|---|
+| Released vX or Installed vX | vX or newer | Done: "Installed vX" |
+| Released vX | older | To do: "Released vX · install pending", "This Mac still runs v…" |
+| Installed vX | older | To do: "Staged vX · install pending" (the chat installed nothing the app runs yet) |
+| Installed (any) | not known (a development build) | Done: the chat's word |
+| Released, Merged to main, a branch | not known | To do: "… · install pending" |
+
+The chat's outcome alone is not enough. "Installed vX" is the agent's own claim, and it is also written
+when the update is only staged. The app's version alone is not enough either, because a step's release
+must say which version it was. So where the version is known it is checked against the outcome's
+version (`compareVersions`, by number: 0.1.9 < 0.1.10). Why: the owner's "Release new version and
+install" showed ✓ on "Released v0.1.10" while the Mac ran v0.1.9 with v0.1.10 staged. Their v0.1.9
+build was older than the rule above; with it, the step reads "Released v0.1.10 · install pending" and
+counts as not done in "N of M".
 
 ## A finished plan quiets down
 
@@ -103,7 +136,8 @@ and never to mark a linked step done.
 | Types, status derivation, rollup, the text the tools answer with | `shared/plans.ts` |
 | The store, one plan per owner chat, `plans.json` in the data folder (14 days) | `server/plans/store.ts` |
 | The tools and step linking | `server/plans/tools.ts`, wired in `server/agent/project.ts` and `server/agent/tools.ts` |
-| Snapshot (`Snapshot.plans`, a queued step's `plan:<run>` read as the chat it started) and pushes | `electron/main.ts` |
+| Snapshot (`Snapshot.plans`, a queued step's `plan:<run>` read as the chat it started; `Snapshot.appVersion`), the plans' resolver, and pushes | `electron/main.ts` |
+| Rewriting a started queued chat into the plan, for good | `followStartedRuns` in `server/plans/store.ts` |
 | Checklist, glyphs, the chat's foldable plan | `web/src/plans/PlanChecklist.tsx`, `plans.css` |
 | Which plans the board shows (a finished one at most an hour after it settled) | `web/src/plans/boardPlans.ts` |
 | A finished plan's phase on the page, and whether its chat was seen | `web/src/plans/settle.ts` |
