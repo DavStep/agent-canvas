@@ -32,7 +32,7 @@
   --tab-round: calc((1 - var(--sessions-open)) * var(--radius-pane));
   --tab-overhang: calc((1 - var(--sessions-open)) * (var(--title-controls-width) - var(--nav-width))); }
 .desktop:where(:not([data-window-fullscreen])) .board-window-drag { display: block; position: absolute; inset: 0 auto auto 0; height: var(--nav-top); z-index: 2; pointer-events: auto;
-  width: max(100%, var(--title-controls-width)); -webkit-app-region: drag; }
+  anchor-name: --board-title-tab; width: max(100%, var(--title-controls-width)); -webkit-app-region: drag; }
 /* Left-hand side panels clear the folded title tab (the traffic lights and the sidebar toggle). */
 .desktop:where(:not([data-window-fullscreen])) .board-navigation[data-sessions-visible="false"] + .canvas-area > :is(.explorer, .ex-viewer, .pv-left) { top: 44px; }
 .navrail { flex: 0 0 var(--nav-width); display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 7px 0 10px;
@@ -162,7 +162,7 @@
 .app > .is-panel .composer-wrap { padding: 0 14px 14px; }
 
 .board-overview { position: absolute; z-index: 1; top: 16px; right: 16px;
-  left: calc(anchor(--board-navigation right, var(--nav-width)) + 18px);
+  left: calc(anchor(--board-title-tab right, anchor(--board-navigation right, var(--nav-width))) + 18px);
   display: flex; align-items: center; gap: 8px; pointer-events: none; white-space: nowrap;
   color: var(--muted); font: 500 11px/16px var(--font-mono); letter-spacing: .04em; text-transform: uppercase; }
 .board-breadcrumb { margin-right: 6px; display: inline-flex; align-items: center; gap: 5px; pointer-events: auto; min-width: 0; }
