@@ -12,3 +12,5 @@ The baseline tag `v0.0.0` points to the same commit as the final legacy tag `v0.
 ## Next release
 
 Before the performance pass, verify that three simultaneous permission requests appear in one chat card. Each decision must apply only to the displayed request, advance the counter, and leave the decision in chat history. The regression check is `npm test -- web/src/chat/approvalQueue.dom.test.ts`.
+
+Also verify that a finished session's card uses the same word as its chat's closing divider. A conversation card must say Done, never "New reply". A turn handed to other sessions must say Delegated on both the card and the chat. Changelog it under Fixed. The regression check is `npm test -- web/src/cardState.test.ts`.
