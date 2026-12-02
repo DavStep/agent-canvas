@@ -97,14 +97,25 @@ describe('ApprovalCard', () => {
     expect(edit).toContain('<span class="plus">+2</span><span class="minus">−1</span>');
   });
 
-  it('keeps the buttons in their order and the "Always allow" scope as a caption', () => {
+  it('keeps the buttons in their order and the "Always allow" scope directly before them', () => {
     const out = render(approval({ alwaysLabel: 'this session' }));
     const at = (text: string) => out.indexOf(text);
     expect(at('>Allow</button>')).toBeGreaterThan(-1);
     expect(at('>Allow</button>')).toBeLessThan(at('Always allow</button>'));
     expect(at('Always allow</button>')).toBeLessThan(at('>Deny</button>'));
-    expect(out).toContain('<p class="t-ask-note">Always allow applies to this session.</p>');
+    expect(out).toContain('>Always allow applies to this session.</p><div class="t-ask-actions">');
     expect(out).toContain('<kbd>↵</kbd><span>allow</span><kbd>esc</kbd><span>deny</span>');
+  });
+
+  it('typesets the exact Codex prefix as code, including embedded backticks and whitespace', () => {
+    const scope = 'your Codex rules, permanently (not just this session): commands starting with ';
+    const prefix = 'npm test  `echo suite`\n-- <fixture>';
+    const out = render(approval({ alwaysLabel: scope + '`' + prefix + '`' }));
+    expect(out).toContain(scope + '<code>npm test  `echo suite`\n-- &lt;fixture&gt;</code>.');
+    const id = out.match(/<p class="t-ask-note" id="([^"]+)"/)?.[1];
+    expect(id).toBeTruthy();
+    expect(out).toContain(`aria-describedby="${id}"`);
+    expect(render(approval({ alwaysLabel: "this project's local settings" }))).not.toContain('<code>');
   });
 
   it('shows an expired approval as expired, with no buttons', () => {

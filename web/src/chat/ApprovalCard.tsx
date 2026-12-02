@@ -3,7 +3,7 @@
 // micrographics one (docs/motion.md): the working plate's circling ring in amber and a mono label
 // over a hatched rule, inside a dashed amber edge. The ring is the card's only loop: it turns while
 // the request waits, and stops with the app's other live marks (motion.css, Quiet).
-import { memo, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { memo, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { ApprovalAnswer, ChatItem } from '../../../shared/chat.ts';
 import { MatrixGlyph } from '../micro/MatrixGlyph.tsx';
 import { HatchRule } from '../micro/HatchRule.tsx';
@@ -27,6 +27,12 @@ function detailText(detail: string, tool: ToolItem | null): string {
   return tool !== null && first?.trim() === tool.target.trim() ? rest.join('\n\n').trim() : detail.trim();
 }
 
+/** Codex quotes its rule prefix at the end of the scope. The command itself can contain backticks. */
+function formatScope(label: string) {
+  const match = /^(your Codex rules, [^:]+: commands starting with )`([\s\S]*)`$/.exec(label);
+  return match ? <>{match[1]}<code>{match[2]}</code></> : label;
+}
+
 const DONE: Record<Exclude<ApprovalItem['status'], 'pending'>, string> = {
   allowed: 'Allowed', allowedAlways: 'Always allowed', denied: 'Denied', expired: 'Expired',
 };
@@ -41,6 +47,7 @@ export interface ApprovalCardProps {
 /** Drawn again only when its props change: unchanged items keep their identity (applyUpdate),
     so a streaming chat redraws only the item that grows. */
 export const ApprovalCard = memo(function ApprovalCard({ item, tool, onAnswer }: ApprovalCardProps) {
+  const scopeId = useId();
   const card = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -109,17 +116,19 @@ export const ApprovalCard = memo(function ApprovalCard({ item, tool, onAnswer }:
           ? <div className="t-ask-detail t-plan"><Markdown text={detail} /></div>
           : <p className="t-ask-detail">{detail}</p>)}
         {command && <pre className="t-ask-command"><code>{command}</code></pre>}
+        {item.alwaysLabel !== null && (
+          <p className="t-ask-note" id={scopeId}>Always allow applies to {formatScope(item.alwaysLabel)}.</p>
+        )}
         <div className="t-ask-actions">
           <button type="button" className="t-btn allow" disabled={busy} onClick={() => answer('allow')}>Allow</button>
           {item.alwaysLabel !== null && (
-            <button type="button" className="t-btn outline" disabled={busy} title={`Saved to ${item.alwaysLabel}`} onClick={() => answer('allowAlways')}>
+            <button type="button" className="t-btn outline" disabled={busy} aria-describedby={scopeId} title={`Saved to ${item.alwaysLabel}`} onClick={() => answer('allowAlways')}>
               Always allow
             </button>
           )}
           <button type="button" className="t-btn ghost" disabled={busy} onClick={() => answer('deny')}>Deny</button>
           <span className="t-ask-keys mlabel" aria-hidden="true"><kbd>↵</kbd><span>allow</span><kbd>esc</kbd><span>deny</span></span>
         </div>
-        {item.alwaysLabel !== null && <p className="t-ask-note">Always allow applies to {item.alwaysLabel}.</p>}
         {error !== null && <p className="t-ask-error" role="alert">{error}</p>}
       </div>
     </div>
