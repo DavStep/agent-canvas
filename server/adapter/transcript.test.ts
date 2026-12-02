@@ -332,6 +332,16 @@ describe('readTail: what a finished turn leaves for the owner (shared/attention.
     expect(open.outcome).toBeUndefined();
   });
 
+  it('keeps the open Question block of the last answer, and none once the owner has written again', async () => {
+    const ask = { type: 'user', message: { role: 'user', content: 'Update the docs' } };
+    const asks = await readTail(await tempFile([ask, answer('q1', 'Outcome: Changed · unverified\n\nDone.\n\nQuestion: Merge `base-army` into main?\n\nSuggestion: try venue 7.')]));
+    expect(asks.openQuestion).toBe('Merge `base-army` into main?');
+    const replied = await readTail(await tempFile([ask, answer('q2', 'Question: Merge it?'), { type: 'user', message: { role: 'user', content: 'yes' } }]));
+    expect(replied.openQuestion).toBeUndefined();
+    const suggests = await readTail(await tempFile([ask, answer('q3', 'Done.\n\nSuggestion: try venue 7.')]));
+    expect(suggests.openQuestion).toBeUndefined();
+  });
+
   it('regression: a status-only turn ending to let the app restart has nothing to look at', async () => {
     // Session 5fde44bb's last turn (trimmed): it ran the update and said what it would do after the
     // relaunch ("I'll … save the … screenshots … to /tmp/verify-ring2/after"). Shown as "To look

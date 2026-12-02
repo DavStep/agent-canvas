@@ -606,7 +606,8 @@ export class Store implements Source {
     const codex = this.codexSessions.map((s): SessionView => {
       const owner = ownerOf(s, ctx);
       const view: SessionView = { ...s, owner, ownerNote: owner === 'here' && releasing.has(s.id) ? RELEASING_NOTE : null };
-      return this.replies.needsReply(s.id) ? { ...view, state: 'needs_you', need: 'reply', activity: 'Finished' } : view;
+      // Only an idle one is "finished": a question (Codex's own, or one its answer asks) stays a question.
+      return this.replies.needsReply(s.id) && view.state === 'idle' ? { ...view, state: 'needs_you', need: 'reply', activity: 'Finished' } : view;
     });
     // ACP sessions run only here; their cards come from the engine's own records.
     const acp = this.acpViews().map((v) => (this.replies.needsReply(v.id) && v.state === 'idle' ? { ...v, state: 'needs_you' as const, need: 'reply' as const, activity: 'Finished' } : v));

@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RecentClaudeIndex, recentClaude, shortName } from './recent.ts';
+import { recentView } from '../state.ts';
 
 const id = (n: number) => `dddddddd-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const line = (r: Record<string, unknown>) => JSON.stringify(r);
@@ -129,5 +130,30 @@ describe('shortName', () => {
   it('names a session by its words, not the files attached to its prompt', () => {
     expect(shortName('@"/Users/me/Quarterly report.pdf"\n\nSummarise this report')).toBe('Summarise this report');
     expect(shortName('@"/Users/me/Quarterly report.pdf"')).toBe('Quarterly report.pdf');
+  });
+});
+
+describe('recentClaude: a last answer that asks the owner', () => {
+  const answer = (text: string, extra: Record<string, unknown> = {}) => line({ type: 'assistant', timestamp: '2026-11-01T09:05:00.000Z',
+    message: { id: 'm-final', role: 'assistant', model: 'claude', stop_reason: 'end_turn', content: [{ type: 'text', text }] }, ...extra });
+  const asks = 'Outcome: Changed · verified · branch base-army (not merged)\n\nDocs updated.\n\nQuestion: Should I merge `base-army` into main?\n\nSuggestion: Try a venue-7 run.';
+
+  it('regression: its Question block makes the card wait on the owner, with the outcome, though no process runs it', async () => {
+    const dir = await projects();
+    await transcript(dir, '-work-alpha', `${id(1)}.jsonl`, [prompt('Lay out the home base'), answer(asks)]);
+    const [r] = await recentClaude(dir);
+    expect(r).toMatchObject({ openQuestion: 'Should I merge `base-army` into main?', outcome: { kind: 'unverified', where: { at: 'branch', branch: 'base-army' } } });
+    const view = recentView(r!, 'nobody');
+    expect(view).toMatchObject({ state: 'needs_you', need: 'question', askedInAnswer: true, activity: 'Should I merge `base-army` into main?' });
+  });
+
+  it('any message after it clears it; a Suggestion alone never sets it', async () => {
+    const dir = await projects();
+    await transcript(dir, '-work-alpha', `${id(2)}.jsonl`, [prompt('Lay out the home base'), answer(asks), prompt('Yes, merge it')]);
+    await transcript(dir, '-work-alpha', `${id(3)}.jsonl`, [prompt('Tune venue 7'), answer('Tuned.\n\nSuggestion: Try a venue-7 run.')]);
+    for (const r of await recentClaude(dir)) {
+      expect(r.openQuestion).toBeUndefined();
+      expect(recentView(r, 'nobody').state).toBe('idle');
+    }
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionView } from './types.ts';
-import { asksOwner, attentionOf, lookCount, lookSummary, needsCount, replyReason } from './attention.ts';
+import { asksOwner, attentionOf, holdsTurn, lookCount, lookSummary, needsCount, replyReason } from './attention.ts';
 
 /** A finished turn, as the reader shows it: waiting with need 'reply' until its chat is opened. */
 const finished = (patch: Partial<SessionView>): Pick<SessionView, 'state' | 'need' | 'lastPrompt' | 'lastAnswer' | 'recentSteps' | 'answerEnd' | 'look'> =>
@@ -128,5 +128,16 @@ describe('attention: what the turn amounts to picks the word (shared/outcome.ts)
     expect(replyReason(done({ outcome: { kind: 'answer', declared: true } }))).toBe('answered');
     expect(replyReason(done({ outcome: { kind: 'answer', declared: false } }))).toBeNull();
     expect(replyReason(done({ lastPrompt: 'Why is it slow?', outcome: { kind: 'verified', declared: true } }))).toBeNull();
+  });
+});
+
+describe('attention: a question left in a finished answer', () => {
+  const asked = { state: 'needs_you', need: 'question', askedInAnswer: true } as const;
+  it('counts toward Needs you, but does not hold a turn open', () => {
+    expect(needsCount([asked as unknown as SessionView])).toBe(1);
+    expect(holdsTurn(asked)).toBe(false);
+    expect(holdsTurn({ state: 'needs_you', need: 'question' })).toBe(true);
+    expect(holdsTurn({ state: 'needs_you', need: 'permission' })).toBe(true);
+    expect(holdsTurn({ state: 'needs_you', need: 'reply' })).toBe(false);
   });
 });

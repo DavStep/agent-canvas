@@ -77,6 +77,16 @@ describe('toView', () => {
     expect(toView(raw({ status: 'idle' }), tail, subs, false, 'elsewhere'))
       .toMatchObject({ state: 'idle', need: null, activity: null, subagents: [] });
   });
+  it('a finished answer with an open question needs you (question) even once seen, with its outcome; a busy turn does not', () => {
+    const asks: TranscriptTail = { ...tail, lastAnswer: 'Merged?', openQuestion: 'Merge it?', outcome: { kind: 'unverified', declared: true } };
+    expect(toView(raw({ status: 'idle' }), asks, [], false, 'elsewhere'))
+      .toMatchObject({ state: 'needs_you', need: 'question', activity: 'Merge it?', askedInAnswer: true, outcome: { kind: 'unverified' } });
+    expect(toView(raw({ status: 'idle' }), asks, [], true, 'elsewhere')).toMatchObject({ need: 'question', askedInAnswer: true });
+    const busy = toView(raw({ status: 'busy' }), asks, [], false, 'elsewhere');
+    expect(busy).toMatchObject({ state: 'working' });
+    expect(busy.askedInAnswer).toBeUndefined();
+    expect(busy.outcome).toBeUndefined();
+  });
   it('maps any other status to unknown', () => {
     expect(toView(raw({ status: 'compacting' }), tail, subs, true, 'elsewhere'))
       .toMatchObject({ state: 'unknown', need: null, activity: null, rawStatus: 'compacting', subagents: [] });

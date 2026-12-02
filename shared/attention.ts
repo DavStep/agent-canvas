@@ -110,6 +110,12 @@ export function attentionOf(s: Facts): Attention {
 
 export const needsOwner = (s: Facts): boolean => attentionOf(s) === 'needs';
 
+/** A turn held open on the owner: a permission, a question or a terminal prompt it waits on before
+    it can go on. A question a finished answer asks is no such hold: that session is idle, a
+    message (theirs or an agent's) reaches it, and it counts as finished for what follows it. */
+export const holdsTurn = (s: Pick<SessionView, 'state' | 'need' | 'askedInAnswer'>): boolean =>
+  s.state === 'needs_you' && (s.need === 'permission' || s.need === 'terminal' || (s.need === 'question' && !s.askedInAnswer));
+
 /** How many sessions really need the owner (amber: the top bar's count and the window title). */
 export const needsCount = (sessions: readonly Facts[]): number => sessions.filter(needsOwner).length;
 /** How many have something to look at (purple). */

@@ -4,7 +4,7 @@ tags: [chat, outcome, cards]
 author: agent
 source: session:3865acd2-143d-4bbe-b7af-5379051fda03
 created: 2026-12-01
-updated: 2026-12-01
+updated: 2026-12-02
 pinned: false
 ---
 
@@ -27,3 +27,5 @@ The outcome also picks the card's word and the chat's closing divider (`finished
 A delegated turn stays done. An inferred plan needs plain words (plan, proposal, approve…), since it raises the Needs-you count.
 
 The latest finished, writable answer renders labelled questions and suggestions with the widget kit. An explicit option list or a typed answer sends a visible reply to that chat. Sending a suggestion also uses the ordinary chat message path. Older turns retain their original Markdown, so reopening history cannot replay a choice.
+
+A question left open in a finished answer (a `Question:` block, found by `openQuestion()` with the widget kit's own `answerParts` parser) is not just "finished". All three readers derive it from the last answer, so it survives opening the chat: the Claude live tail (`readTail`), the Claude recent reader with no process (`server/engines/recent.ts`) and Codex (DB and rollout). They mark the card `needs_you`/`question` with `askedInAnswer: true`, keep its outcome chip, and clear it on any new owner message. `askedInAnswer` means the turn is over: orchestrator sends, Stop and runs use `holdsTurn` (shared/attention.ts) and `finished` (server/runs/evaluate.ts), never `state === 'needs_you'` alone. A Suggestion alone does not raise it. The old `asksOwner` word match missed a Question followed by a Suggestion, so never give the card and the chat separate question parsers again. ACP readers do not derive it yet.

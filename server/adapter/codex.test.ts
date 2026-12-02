@@ -184,6 +184,22 @@ describe('CodexReader', () => {
     expect(outcome.said).toMatchObject({ kind: 'unverified', where: { at: 'main' }, declared: true });
   });
 
+  it('a finished turn whose final answer leaves a Question block needs you (question); a suggestion alone does not', async () => {
+    const item = (threadId: string, ordinal: number, type: string, json: unknown): Item => ({ threadId, ordinal, type, json });
+    const done = (threadId: string) => ({ threadId, status: 'completed', startedAt: (NOW - 5 * MIN) / 1000 });
+    const home = make([{ id: 'asks', updatedAt: NOW - 3 * MIN }, { id: 'tips', updatedAt: NOW - 3 * MIN }], [done('asks'), done('tips')], [
+      item('asks', 1, 'userMessage', { content: [] }),
+      item('asks', 2, 'agentMessage', { phase: 'final_answer',
+        text: 'Outcome: Answer only\n\nThe docs are current.\n\nQuestion: Merge `base-army` into main?\n\nSuggestion: try venue 7.' }),
+      item('tips', 1, 'userMessage', { content: [] }),
+      item('tips', 2, 'agentMessage', { phase: 'final_answer', text: 'Done.\n\nSuggestion: try venue 7.' }),
+    ]);
+    const views = Object.fromEntries((await new CodexReader(home).read(NOW)).map((v) => [v.hostId, v]));
+    expect(views.asks).toMatchObject({ state: 'needs_you', need: 'question', askedInAnswer: true, activity: 'Merge `base-army` into main?', outcome: { kind: 'answer' } });
+    expect(views.tips?.need).not.toBe('question');
+    expect(views.tips?.askedInAnswer).toBeUndefined();
+  });
+
   it('keeps a running session outside the forty recent cards when its rollout is still fresh', async () => {
     const rows = Array.from({ length: 45 }, (_, n) => ({ id: `t${n}`, updatedAt: NOW - n * 1000 }));
     const home = make(rows, [{ threadId: 't44', status: 'inProgress', startedAt: NOW / 1000 - 60 }], [

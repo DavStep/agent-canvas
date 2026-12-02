@@ -2,7 +2,7 @@
 // workflow tag kept on disk, and the scheduler's compose hook.
 import { describe, expect, it } from 'vitest';
 import type { SessionView } from '../../shared/types.ts';
-import { evaluate } from './evaluate.ts';
+import { evaluate, finished } from './evaluate.ts';
 import { RunScheduler } from './scheduler.ts';
 import { afterRelaunch, isRun, RunStore } from './store.ts';
 
@@ -74,5 +74,13 @@ describe('the compose hook', () => {
     scheduler.tick();
     await new Promise((r) => setTimeout(r, 0));
     expect(texts).toEqual(['filled for s']);
+  });
+});
+
+describe('a session whose finished answer asks the owner', () => {
+  it('has finished its turn: a run after it may go', () => {
+    const base = { state: 'needs_you', need: 'question' } as SessionView;
+    expect(finished({ ...base, askedInAnswer: true })).toBe(true);
+    expect(finished(base)).toBe(false);
   });
 });

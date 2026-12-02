@@ -45,6 +45,16 @@ describe('turnEnding: the divider says how the turn really ended', () => {
     expect(turnEnding([user, answer('Outcome: Planned only\n\nThe design is in docs/badge.md.\n\nShall I build it?')], null, NOW)?.label).toBe('Plan ready');
   });
 
+  it('regression: a Question block followed by a Suggestion is a Question, never Done; a Suggestion alone is', () => {
+    const asks = 'Outcome: Changed · verified · branch base-army (not merged)\n\n- Updated the docs.\n\n'
+      + 'Question: Should I merge `base-army` into main and commit?\n\nSuggestion: At venue 7 the knife hut needs rank 50.';
+    expect(turnEnding([user, answer(asks)], null, NOW)).toMatchObject({ label: 'Question' });
+    expect(dividerLook('Question')).toMatchObject({ icon: 'question' });
+    expect(turnEnding([user, answer('It is already built.\n\nSuggestion: try venue 7.')], null, NOW)?.label).toBe('Done');
+    // A plan's question is still its go-ahead.
+    expect(turnEnding([user, answer('Outcome: Planned only\n\nThe design.\n\nQuestion: Build it?')], null, NOW)?.label).toBe('Plan ready');
+  });
+
   it('Delegated when the turn handed its work to other sessions, with where it went', () => {
     const asked: ChatItem = { ...user, text: 'Can the globe sit lower on the canvas?' };
     const call = (id: string, name: string, target: string, output: string, status: 'done' | 'failed' = 'done'): ChatItem =>

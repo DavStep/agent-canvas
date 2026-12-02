@@ -9,7 +9,7 @@ import { titleFromPreview } from '../engines/codex/title.ts';
 import { folderOf } from '../activity.ts';
 import { readWindow } from './transcript.ts';
 import { promptLine } from '../../shared/attachments.ts';
-import { answerBody, turnOutcome, type Outcome, type TurnStep } from '../../shared/outcome.ts';
+import { answerBody, openQuestion, turnOutcome, type Outcome, type TurnStep } from '../../shared/outcome.ts';
 
 const THREAD_LIMIT = 40;
 const ACTIVE_WINDOW_MS = 15 * 60_000;
@@ -45,6 +45,8 @@ interface History {
   question: string | null;
   /** What the last finished turn amounts to (shared/outcome.ts). */
   outcome?: Outcome;
+  /** The question the last finished turn's answer puts to the owner as its own block. */
+  openQuestion?: string | null;
 }
 
 /** The most steps of one turn read for its outcome. */
@@ -225,9 +227,14 @@ function historyReader(db: DatabaseSync): (id: string) => History | null {
       AND rollout_ordinal > coalesce((SELECT max(rollout_ordinal) FROM thread_items WHERE thread_id = ?1 AND item_type = 'userMessage'), -1)
     ORDER BY rollout_ordinal ASC LIMIT ${OUTCOME_STEPS}
   `);
-  const outcomeOf = (id: string): Outcome | null => {
+  const finishedOf = (id: string): { outcome?: Outcome; openQuestion?: string } => {
     const answered = text(turnAnswer.get(id)?.message);
-    if (answered === null) return null;
+    if (answered === null) return {};
+    const asked = openQuestion(answered);
+    const outcome = outcomeOf(id, answered);
+    return { ...(outcome ? { outcome } : {}), ...(asked ? { openQuestion: asked } : {}) };
+  };
+  const outcomeOf = (id: string, answered: string): Outcome | null => {
     const steps = turnSteps.all(id).map((row): TurnStep => {
       const done = row.status === 'completed' ? true : row.status === 'failed' || row.status === 'declined' ? false : null;
       if (row.type === 'fileChange') return { kind: 'edit', text: 'fileChange', ok: done };
@@ -262,7 +269,7 @@ function historyReader(db: DatabaseSync): (id: string) => History | null {
       ...(typeof last?.at === 'number' && last.at > 0 ? { lastPromptAt: last.at } : {}),
       lastPrompt: said(last?.message), lastAnswer: answered(answer.get(id)?.message),
       question: typeof asked === 'string' ? questionOf(JSON.parse(asked)) : null,
-      ...(() => { const outcome = turn.status === 'inProgress' ? null : outcomeOf(id); return outcome ? { outcome } : {}; })(),
+      ...(turn.status === 'inProgress' ? {} : finishedOf(id)),
     };
   };
 }
@@ -325,6 +332,7 @@ async function rolloutHistory(file: string): Promise<History | null> {
   // Its steps are not read here: only an Outcome line the answer declares, never "verified".
   const outcome = history.status === 'completed' ? turnOutcome(history.lastAnswer, null) : null;
   if (outcome) history.outcome = outcome;
+  history.openQuestion = history.status === 'completed' ? openQuestion(history.lastAnswer) : null;
   history.lastAnswer = answered(history.lastAnswer);
   return history.status || history.lastPrompt || history.lastAnswer ? history : null;
 }
@@ -423,7 +431,7 @@ export class CodexReader {
           if (!stored) history = tail;
           else if (tail?.status && (tail.completedAt ?? tail.startedAt ?? 0) * 1000 > indexedAt + 999) {
             // The index's outcome is an older turn's: the rollout's own (declared only) replaces it.
-            const { outcome: _older, ...indexed } = stored;
+            const { outcome: _older, openQuestion: _asked, ...indexed } = stored;
             history = { ...indexed, ...tail, lastPrompt: tail.lastPrompt ?? stored.lastPrompt, lastAnswer: tail.lastAnswer ?? stored.lastAnswer };
           }
         }
@@ -432,7 +440,9 @@ export class CodexReader {
       }
     }
     const working = history?.status === 'inProgress' && now - lastWrite <= ACTIVE_WINDOW_MS;
-    const asking = history?.question != null;
+    // Codex's own question, or one its finished answer puts to the owner as its own block: either
+    // waits on them until they send a message.
+    const asking = history?.question != null || (!working && history?.status !== 'inProgress' && !!history?.openQuestion);
     const state = asking ? 'needs_you' : working ? 'working' : history?.status === 'inProgress' ? 'unknown' : 'idle';
     const at = working ? history?.startedAt : history?.completedAt;
     // A failed turn's limit or error; a turn left in progress that nothing writes to any more was
@@ -449,7 +459,8 @@ export class CodexReader {
       folder: folderOf(thread.projectRoot || thread.cwd),
       state,
       need: asking ? 'question' : null,
-      activity: asking ? history?.question || 'Has a question' : working ? history?.commentary ?? null : null,
+      ...(asking && history?.question == null ? { askedInAnswer: true as const } : {}),
+      activity: asking ? history?.question || history?.openQuestion || 'Has a question' : working ? history?.commentary ?? null : null,
       ...(history?.recentSteps?.length ? { recentSteps: history.recentSteps } : {}),
       ...(interruption ? { interruption } : {}),
       rawStatus: history?.status ?? '',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerAsks, answerBody, declaredOutcome, outcomeText, turnFacts, turnOutcome, type TurnStep } from './outcome.ts';
+import { answerAsks, answerBody, declaredOutcome, outcomeText, turnFacts, turnOutcome, type TurnStep, openQuestion } from './outcome.ts';
 
 const edit = (text = 'a.ts'): TurnStep => ({ kind: 'edit', text, ok: true });
 const run = (text: string, ok: boolean | null = true): TurnStep => ({ kind: 'command', text, ok });
@@ -92,5 +92,23 @@ describe('questions and suggestions (the widget-kit seam)', () => {
       suggestions: ['ship the badge first.', 'keep the card quiet.'],
     });
     expect(answerAsks('No asks here. A question: is buried.')).toEqual({ questions: [], suggestions: [] });
+  });
+});
+
+describe('openQuestion: what the card reads, with the chat\'s own parser', () => {
+  // Regression: "Home base layout and basebuilding" ended on a Question block, then a Suggestion;
+  // the card said Idle and the chat "Done".
+  const answer = 'Outcome: Changed · verified · branch base-army (not merged)\n\n- I updated the docs and README.\n\n'
+    + 'Question: Should I merge `base-army` into main and commit? Main has other sessions\' uncommitted changes.\n\n'
+    + 'Suggestion: At venue 7 the knife hut needs rank 50. Try a venue-7 run.';
+  it('finds a Question block anywhere in the answer, a Suggestion after it or not', () => {
+    expect(openQuestion(answer)).toBe('Should I merge `base-army` into main and commit? Main has other sessions\' uncommitted changes.');
+    expect(openQuestion('**Question:** Stage or chat?\n\n- Stage\n- Chat')).toBe('Stage or chat?');
+  });
+  it('a Suggestion alone, a question in prose, or one in a code block is none', () => {
+    expect(openQuestion('Done.\n\nSuggestion: run it at venue 7.')).toBeNull();
+    expect(openQuestion('Shall I merge it?')).toBeNull();
+    expect(openQuestion('```\nQuestion: not this\n```')).toBeNull();
+    expect(openQuestion(null)).toBeNull();
   });
 });

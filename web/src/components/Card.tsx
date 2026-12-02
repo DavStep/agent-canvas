@@ -94,12 +94,16 @@ export function StateLine({ session, now = Date.now(), conversation = false }: {
     </span></div>;
   }
   if (session.state === 'needs_you') {
-    const stateLabel = isDone(session) ? doneLabel(session) : requestLabels[session.need ?? 'reply'];
-    const tone = isDone(session) ? finishedTone(session) : '';
+    // A question a finished answer asks (its outcome is known) says Plan ready when the turn only
+    // planned: the question is its go-ahead.
+    const planAsks = session.need === 'question' && session.outcome?.kind === 'planned';
+    const stateLabel = isDone(session) ? doneLabel(session) : planAsks ? 'Plan ready' : requestLabels[session.need ?? 'reply'];
+    const tone = isDone(session) ? finishedTone(session) : planAsks ? 'is-plan' : '';
     const icon = isDone(session) ? finishedIcon(tone, session) : requestIcons[session.need ?? 'reply'];
     // Beside the label, what it does not already say of the turn's outcome (shared/outcome.ts):
-    // where the work went, and its kind when the label is another ("Asks you · Planned only").
-    const outcome = session.need === 'reply' ? session.outcome : undefined;
+    // where the work went, and its kind when the label is another ("Question · Changed · verified").
+    // Only a finished turn has one: a question asked mid-turn has none.
+    const outcome = session.need === 'reply' || session.need === 'question' ? session.outcome : undefined;
     const whereOnly = !!outcome && (LABEL_SAYS[stateLabel] ?? []).includes(outcome.kind);
     return <div className="state"><span className={`request-state ${tone}`.trimEnd()}><CardIcon name={icon} />{conversation && stateLabel === 'Done' ? 'New reply' : stateLabel}</span>
       {outcome && (!whereOnly || outcome.where) && <OutcomeChip outcome={outcome} whereOnly={whereOnly} />}</div>;

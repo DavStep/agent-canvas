@@ -19,6 +19,7 @@ import type { SessionView } from '../../shared/types.ts';
 import type { RunsApi } from '../runs/api.ts';
 import { RunError } from '../runs/store.ts';
 import { workerMessage, type Attachment } from './taskAttachments.ts';
+import { holdsTurn } from '../../shared/attention.ts';
 
 export type When = 'idle' | 'now' | 'after_turn';
 
@@ -57,9 +58,10 @@ const firstLine = (text: string | null | undefined, max = 160): string | null =>
 
 const nameOf = (s: SessionView): string => (s.name.trim() ? `"${s.name.trim()}"` : s.id);
 
-/** Waiting on the owner: a permission, a question or a terminal prompt. Not busy, and not ours to answer. */
-export const waitsOnOwner = (s: SessionView): boolean =>
-  s.state === 'needs_you' && (s.need === 'permission' || s.need === 'question' || s.need === 'terminal');
+/** Waiting on the owner: a permission, a question or a terminal prompt held open mid-turn. Not
+    busy, and not ours to answer. A question a finished answer asks is not one: the chat is idle and
+    takes the message (shared/attention.ts holdsTurn). */
+export const waitsOnOwner = (s: SessionView): boolean => holdsTurn(s);
 
 const ownerWait = (s: SessionView): string =>
   s.need === 'permission' ? 'a permission request' : s.need === 'question' ? 'a question' : 'a terminal prompt';

@@ -78,6 +78,10 @@ export interface SessionView {
   look?: LookItem[];
   /** The sessions the last turn handed its work to (shared/delegation.ts): a delegated turn, done. */
   handoffs?: Handoff[];
+  /** Set when need is 'question' because the last finished answer asks the owner a question as its
+      own block (shared/outcome.ts openQuestion): the session is idle and takes a message, which
+      clears it. Not a prompt held open mid-turn (shared/attention.ts holdsTurn). */
+  askedInAnswer?: true;
   /** What the last finished turn amounts to (shared/outcome.ts): changed, planned, answered or
       blocked, and where its work went. Absent while unknown. */
   outcome?: import('./outcome.ts').Outcome;

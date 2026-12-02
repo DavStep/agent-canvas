@@ -8,6 +8,7 @@ import {
   type EdgeState, type QueuedRun, type RunView,
 } from '../../shared/runs.ts';
 import type { SessionView } from '../../shared/types.ts';
+import { holdsTurn } from '../../shared/attention.ts';
 
 /** A link made against a card that reads finished counts it as finished only after this long, so
     a turn the agent sent it a moment ago has time to show (the reader polls about every second). */
@@ -35,7 +36,7 @@ export interface EvalResult {
 }
 
 /** A turn that ended on its own: idle, or a reply not looked at yet. */
-export const finished = (s: SessionView): boolean => s.state === 'idle' || (s.state === 'needs_you' && s.need === 'reply');
+export const finished = (s: SessionView): boolean => s.state === 'idle' || (s.state === 'needs_you' && (s.need === 'reply' || s.askedInAnswer === true));
 
 const nameOf = (s: SessionView | undefined, fallback: string): string => (s?.name.trim() ? s.name.trim() : fallback);
 
@@ -182,7 +183,7 @@ export function evaluate({ runs, sessions, maxRunning, orchestrator, now }: Eval
       else if (s.state === 'working') held = `Waiting for ${label} to finish its turn`;
       // A permission, question or terminal prompt waits on the owner; an interrupted session takes
       // its queued prompt (resuming cut-off sessions is what a queued "Continue" is for).
-      else if (s.state === 'needs_you' && (s.need === 'permission' || s.need === 'question' || s.need === 'terminal')) held = `${label} needs you first`;
+      else if (holdsTurn(s)) held = `${label} needs you first`;
       else if (claimed.has(s.id)) held = `Waiting for ${label} to finish its turn`;
       if (held !== null && run.message) held = s && s.state === 'working' ? 'Queued for after its current turn' : `Queued: ${held}`;
     }

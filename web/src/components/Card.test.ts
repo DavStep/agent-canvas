@@ -104,6 +104,21 @@ describe('Unknown cards', () => {
   });
 });
 
+describe('a finished answer that asks the owner', () => {
+  const asked = (patch: Partial<SessionView> = {}) => session({ id: 'q', state: 'needs_you', need: 'question', askedInAnswer: true,
+    activity: 'Merge base-army into main?', outcome: { kind: 'verified', where: { at: 'branch', branch: 'base-army' }, declared: true }, ...patch });
+  it('reads Question with the question glyph and the turn\'s outcome beside it, not Done or Idle', () => {
+    const html = renderToStaticMarkup(createElement(StateLine, { session: asked() }));
+    expect(html).toContain('Question');
+    expect(html).toContain('card-outcome is-verified');
+    expect(html).not.toMatch(/>Done</);
+    expect(html).not.toMatch(/>Idle</);
+  });
+  it('reads Plan ready when the turn was a plan', () => {
+    expect(renderToStaticMarkup(createElement(StateLine, { session: asked({ outcome: { kind: 'planned', declared: true } }) }))).toContain('Plan ready');
+  });
+});
+
 /** The text of every top-level app.css block whose selector list includes `selector` (media blocks included whole). */
 function cssBlocks(selector: string): string[] {
   const css = readFileSync(path.resolve(import.meta.dirname, '../app.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');

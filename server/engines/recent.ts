@@ -4,9 +4,12 @@
 import fs from 'node:fs/promises';
 import { watch, type FSWatcher } from 'node:fs';
 import path from 'node:path';
-import { promptLine } from '../../shared/attachments.ts';
+import { promptLine, splitFiles } from '../../shared/attachments.ts';
 import type { SessionInterruption } from '../../shared/types.ts';
 import { ClaudeTurnTracker } from '../interruptions.ts';
+import { openQuestion, turnOutcome, type Outcome } from '../../shared/outcome.ts';
+import { turnStep } from '../adapter/transcript.ts';
+import { readBrief } from '../../shared/brief.ts';
 
 export interface RecentSession {
   lastPromptAt?: number;
@@ -22,6 +25,10 @@ export interface RecentSession {
   model: string | null;
   /** How its last turn was cut off (a limit, an error, or no process left mid-turn), else absent. */
   interruption?: SessionInterruption;
+  /** What its last finished turn amounts to (shared/outcome.ts). */
+  outcome?: Outcome;
+  /** The question its last answer puts to the owner as its own block, not answered yet. */
+  openQuestion?: string;
 }
 
 const HEAD_BYTES = 32 * 1024;
@@ -97,6 +104,38 @@ async function readEnds(file: string, size: number): Promise<{ head: string; tai
   }
 }
 
+/** The last turn in a tail window, read as a live session's is (transcript.ts): its final answer's
+    outcome and open question. Nothing when the window holds no prompt and answer after it, or
+    the turn did not finish (its last record is no answer). */
+function lastTurn(end: Rec[]): { outcome?: Outcome; openQuestion?: string } {
+  const main = end.filter((r) => r.isSidechain !== true);
+  const from = main.findLastIndex((r) => promptText(r) !== null || isBrief(r));
+  if (from < 0) return {};
+  const turn = main.slice(from + 1);
+  const blocks = (r: Rec): { type?: unknown; text?: unknown; name?: unknown; id?: unknown; input?: unknown; tool_use_id?: unknown; is_error?: unknown }[] =>
+    (Array.isArray(r.message?.content) ? r.message.content : []) as never;
+  const lastAssistant = turn.findLast((r) => r.type === 'assistant');
+  if (!lastAssistant || lastAssistant.message?.stop_reason === 'tool_use' || !blocks(lastAssistant).some((b) => b.type === 'text')) return {};
+  const id = (lastAssistant.message as { id?: unknown } | undefined)?.id;
+  const answer = turn.filter((r) => r.type === 'assistant' && (r.message as { id?: unknown } | undefined)?.id === id)
+    .flatMap((r) => blocks(r).filter((b) => b.type === 'text' && typeof b.text === 'string').map((b) => b.text as string)).join('\n\n');
+  const results = new Map<string, boolean>();
+  for (const r of turn) for (const b of blocks(r)) if (b.type === 'tool_result' && typeof b.tool_use_id === 'string') results.set(b.tool_use_id, b.is_error === true);
+  const steps = turn.filter((r) => r.type === 'assistant').flatMap((r) => blocks(r).filter((b) => b.type === 'tool_use')
+    .map((b) => turnStep(b as never, typeof b.id === 'string' && results.has(b.id) ? { failed: results.get(b.id)! } : undefined)));
+  const outcome = turnOutcome(answer, steps);
+  const asked = openQuestion(answer);
+  return { ...(outcome ? { outcome } : {}), ...(asked ? { openQuestion: asked } : {}) };
+}
+
+/** A brief another agent sent (shared/brief.ts): a prompt too, though it opens with markup. */
+const isBrief = (r: Rec): boolean => {
+  if (r.type !== 'user' || r.isMeta === true) return false;
+  const c = r.message?.content;
+  const text = typeof c === 'string' ? c : Array.isArray(c) ? c.filter((b) => b?.type === 'text').map((b) => String(b.text ?? '')).join('\n') : '';
+  return readBrief(splitFiles(text).text.trimStart()).mark !== null;
+};
+
 async function parse(c: Candidate): Promise<RecentSession | null> {
   const { head, tail } = await readEnds(c.file, c.size);
   const first = records(head);
@@ -123,8 +162,11 @@ async function parse(c: Candidate): Promise<RecentSession | null> {
   const turn = new ClaudeTurnTracker();
   for (const record of end) turn.add(record);
   const interruption = turn.result(false);
+  const last = lastTurn(end);
   return {
     ...(interruption ? { interruption } : {}),
+    ...(last.outcome ? { outcome: last.outcome } : {}),
+    ...(last.openQuestion ? { openQuestion: last.openQuestion } : {}),
     ...(Number.isFinite(lastPromptAt) ? { lastPromptAt } : {}),
     ...(turn.completedAt !== undefined ? { completedAt: turn.completedAt } : {}),
     id: c.id, cwd, name: shortName(title ?? aiTitle ?? summary ?? prompt ?? ''), startedAt: started ?? c.mtimeMs, lastActive: c.mtimeMs,

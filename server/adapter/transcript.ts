@@ -11,7 +11,7 @@ import { commandFiles, findLook } from './look.ts';
 import { handoffsOf, handoffTarget, isHandoffTool, type Handoff } from '../../shared/delegation.ts';
 import { mediaKind } from '../../shared/chatMedia.ts';
 import type { LookItem } from '../../shared/types.ts';
-import { answerBody, turnOutcome, type Outcome, type TurnStep } from '../../shared/outcome.ts';
+import { answerBody, openQuestion, turnOutcome, type Outcome, type TurnStep } from '../../shared/outcome.ts';
 
 export interface PendingTool { name: string; input: Record<string, unknown> }
 export interface TranscriptTail {
@@ -29,6 +29,8 @@ export interface TranscriptTail {
   handoffs?: Handoff[];
   /** What the last turn amounts to, when its answer came after its prompt (shared/outcome.ts). */
   outcome?: Outcome;
+  /** The question the last answer puts to the owner as its own block, not answered yet. */
+  openQuestion?: string;
   branch: string | null;
   model: string | null;
   pendingTool: PendingTool | null;
@@ -120,7 +122,7 @@ function isPrompt(r: Rec): boolean {
 }
 
 /** A tool call as shared/outcome.ts reads it: an edit, a shell command's text, or a tool's name. */
-function turnStep(block: Block, result: { failed: boolean } | undefined): TurnStep {
+export function turnStep(block: Block, result: { failed: boolean } | undefined): TurnStep {
   const name = str(block.name) ?? 'Tool';
   const ok = result === undefined ? null : !result.failed;
   if (name === 'Edit' || name === 'Write' || name === 'MultiEdit' || name === 'NotebookEdit') return { kind: 'edit', text: name, ok };
@@ -280,6 +282,8 @@ export async function readTail(file: string, maxBytes: number = DEFAULT_MAX_BYTE
     const steps = toolUses.filter(({ at: usedAt }) => usedAt > lastPromptAt).map(({ block }) => turnStep(block, typeof block.id === 'string' ? lastResultAt.get(block.id) : undefined));
     const outcome = turnOutcome(whole, steps);
     if (outcome) tail.outcome = outcome;
+    const asked = openQuestion(whole);
+    if (asked) tail.openQuestion = asked;
   }
 
   // A call from an earlier turn that never got a result (interrupted, say) is not pending now.

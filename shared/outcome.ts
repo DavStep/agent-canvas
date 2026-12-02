@@ -236,3 +236,14 @@ export function answerAsks(answer: string): { questions: string[]; suggestions: 
     suggestions: parts.filter(p => p.kind === 'suggestion').map(p => p.text),
   };
 }
+
+/** The first question an answer puts to the owner as its own block ("Question: …", what the chat
+    draws with a reply field), on one line; null when it asks none. The card reads the same parser
+    as the chat: while the owner has not answered, the session waits on them ("Needs you ·
+    question"), whoever opened the chat. Suggestions never count. */
+export function openQuestion(answer: string | null | undefined): string | null {
+  const asked = answerParts(answerBody(answer ?? '')).find((p) => p.kind === 'question');
+  if (!asked) return null;
+  const line = asked.text.replace(/\s+/g, ' ').trim();
+  return line === '' ? null : line.length > 240 ? `${line.slice(0, 239).trimEnd()}…` : line;
+}

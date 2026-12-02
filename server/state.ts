@@ -47,7 +47,10 @@ function nameOf(raw: RawSession, tail: TranscriptTail | null): string {
 export function toView(
   raw: RawSession, tail: TranscriptTail | null, subagents: SubagentView[], needsReply: boolean, owner: Owner, host: SessionHost | null = null,
 ): SessionView {
-  const { state, need } = stateOf(raw, tail, needsReply);
+  // A finished answer that puts a question to the owner waits on them until they send a message,
+  // also once the chat has been opened (the "finished" mark clears then; the question does not).
+  const asked = raw.status === 'idle' ? tail?.openQuestion ?? null : null;
+  const { state, need } = asked !== null ? { state: 'needs_you' as const, need: 'question' as const } : stateOf(raw, tail, needsReply);
   return {
     id: raw.sessionId,
     provider: 'claude',
@@ -57,7 +60,8 @@ export function toView(
     folder: folderOf(raw.cwd),
     state,
     need,
-    activity: describeActivity(raw, tail, need),
+    activity: asked ?? describeActivity(raw, tail, need),
+    ...(asked !== null ? { askedInAnswer: true as const } : {}),
     ...(tail?.recentSteps ? { recentSteps: tail.recentSteps } : {}),
     // A limit or error the last turn ended on; the store makes it the card's state.
     ...(raw.status === 'idle' && tail?.interruption ? { interruption: tail.interruption } : {}),
@@ -74,7 +78,8 @@ export function toView(
     ...(tail?.answerEnd ? { answerEnd: tail.answerEnd } : {}),
     ...(tail?.look ? { look: tail.look } : {}),
     ...(tail?.handoffs ? { handoffs: tail.handoffs } : {}),
-    ...(tail?.outcome ? { outcome: tail.outcome } : {}),
+    // Only a finished turn's: while it runs, the tail's answer is the turn's so far.
+    ...(raw.status === 'idle' && tail?.outcome ? { outcome: tail.outcome } : {}),
     subagents: state === 'working' ? subagents : [],
     owner,
     ownerNote: null,
@@ -84,13 +89,17 @@ export function toView(
 
 /** A Claude session with no live process: idle, known from its transcript's head and tail. */
 export function recentView(r: RecentSession, owner: Owner): SessionView {
+  const asked = r.openQuestion ?? null;
   return {
     id: r.id, provider: 'claude', hostId: null, name: r.name, cwd: r.cwd, folder: folderOf(r.cwd),
-    state: 'idle', need: null, activity: null, rawStatus: '', stateSince: r.lastActive, startedAt: r.startedAt,
+    // Its last answer's open question waits on the owner, as a live session's does (toView).
+    state: asked !== null ? 'needs_you' : 'idle', need: asked !== null ? 'question' : null, activity: asked,
+    ...(asked !== null ? { askedInAnswer: true as const } : {}), rawStatus: '', stateSince: r.lastActive, startedAt: r.startedAt,
     branch: r.branch, model: r.model, lastPrompt: null, lastAnswer: null, subagents: [], owner, ownerNote: null, host: null,
     ...(r.lastPromptAt ? { lastPromptAt: r.lastPromptAt } : {}),
     ...(r.interruption ? { interruption: r.interruption } : {}),
     ...(r.completedAt !== undefined ? { completedAt: r.completedAt } : {}),
+    ...(r.outcome ? { outcome: r.outcome } : {}),
   };
 }
 

@@ -31,6 +31,7 @@ import { handoffsOf, type Handoff } from '../../../shared/delegation.ts';
 import { HandoffChips } from './HandoffChips.tsx';
 import { finalAnswer, foldedTurns, processOpen, setProcessOpen, type FoldedTurn } from './cleanTurns.ts';
 import { turnOutcomes } from './outcomes.ts';
+import { openQuestion } from '../../../shared/outcome.ts';
 import { Chevron } from './items/ToolRow.tsx';
 import { useSettings } from '../settings.ts';
 
@@ -239,11 +240,14 @@ export function turnEnding(items: ChatItem[], interruption: SessionInterruption 
   // changed and checked. Handed to other sessions: Delegated, unless it asks the owner something;
   // as on the card, a delegated turn's own outcome does not count (its work is elsewhere).
   const handoffs = turnHandoffs(items);
-  const asks = asksOwner(text);
   const turn = items.slice(Math.max(0, items.findLastIndex((i) => i.kind === 'user' && !MANUAL_STOP.test(i.text))));
+  // A Question block anywhere in the final answer (the one the chat draws with a reply field) waits
+  // on the owner as the card does ("Question"), even when a Suggestion follows it; never "Done".
+  const asked = openQuestion(finalAnswer(turn.slice(1)).map((i) => (i.kind === 'assistant' ? i.text : '')).join('\n\n')) !== null;
+  const asks = asked || asksOwner(text);
   const outcome = handoffs.length > 0 ? undefined : [...turnOutcomes(turn, true).values()].at(-1);
   const why = finishedReason({ asks, outcome, answered: answeredTurn(items), shows: false });
-  const label = handoffs.length > 0 && !asks ? 'Delegated' : why === null ? 'Done' : replyLabels[why];
+  const label = handoffs.length > 0 && !asks ? 'Delegated' : why === null ? 'Done' : why === 'asks' && asked ? 'Question' : replyLabels[why];
   return { kind: 'done', label, tookMs: done.tookMs, ...(handoffs.length > 0 ? { handoffs } : {}) };
 }
 
@@ -252,6 +256,7 @@ export function turnEnding(items: ChatItem[], interruption: SessionInterruption 
 const DIVIDER_LOOK: Record<string, { tone: string; icon: CardIconName }> = {
   Answered: { tone: ' is-answered', icon: 'message' },
   'Asks you': { tone: ' is-asks', icon: 'question' },
+  Question: { tone: ' is-asks', icon: 'question' },
   'Plan ready': { tone: ' is-plan', icon: 'read' },
   Blocked: { tone: ' is-blocked', icon: 'alert' },
   Unchecked: { tone: ' is-unchecked', icon: 'alert' },
