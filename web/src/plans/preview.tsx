@@ -11,6 +11,8 @@ import '../motion.css';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { planView, STATUS_WORD, type StepStatus } from '../../../shared/plans.ts';
+import { Zone } from '../components/Zone.tsx';
+import { session } from '../testSession.ts';
 import { OrchestratorCard } from '../components/OrchestratorCard.tsx';
 import { ChatPlan, StepGlyph } from './PlanChecklist.tsx';
 import { PREVIEW_NOW, previewContext, previewPlans } from './previewData.ts';
@@ -54,4 +56,29 @@ function Preview() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><Preview /></StrictMode>);
+// Two occupied board slots exercise the grid and placement that a standalone checklist omits.
+function AdjacentCards() {
+  const worker = session({ id: 'worker', name: 'Claude-to-Codex worker takeover', provider: 'codex', state: 'working',
+    stateSince: PREVIEW_NOW - 38 * 60_000, model: 'Astra 6.2 High', activity: 'Checking the browser fixture',
+    recentSteps: [{ kind: 'command', label: 'git diff', status: 'done', durationMs: 200 }] });
+  const owner = session({ id: 'owner', name: 'Orchestrator' });
+  const plan = planView({
+    owner: owner.id, title: 'Ship the session status fix and worker takeover separately', createdAt: PREVIEW_NOW, updatedAt: PREVIEW_NOW,
+    steps: [
+      { id: '1', title: 'Fix the reproduced status mismatch and verify the indicator transitions', set: 'done' },
+      { id: '2', title: 'Merge and push the verified status fix to main', set: 'done' },
+      { id: '3', title: 'Implement Claude-to-Codex takeover and verify the original QA runs once', chat: worker.id },
+      { id: '4', title: 'Merge and push the verified takeover feature to main', set: 'pending' },
+    ],
+  }, { sessions: [owner, worker], runs: [] });
+  return <div className="board">
+    <Zone zone={{ id: 'project', name: 'Project', kind: 'folder', folder: 'project', x: 0, y: 0, hueIndex: 0 }}
+      at={{ x: 16, y: 16 }} sessions={[owner, worker]} hasProjectChat projectChatId={owner.id}
+      slots={{ columns: [[], [worker.id]], earlier: [] }} plans={new Map([[owner.id, plan]])}
+      now={PREVIEW_NOW} selectedId={worker.id} onSelect={id => console.info(`open:${id}`)} />
+  </div>;
+}
+
+createRoot(document.getElementById('root')!).render(<StrictMode>
+  {new URLSearchParams(location.search).has('adjacent') ? <AdjacentCards /> : <Preview />}
+</StrictMode>);

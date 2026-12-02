@@ -3,6 +3,7 @@
 // without opening the card, a status change pops its glyph once, Reduce Motion leaves nothing
 // moving, and nothing spills out of the card or the chat column. PLAN_SHOTS=<folder> also saves
 // screenshots there (never into the repository).
+import { COLUMN_W, COLUMN_GAP } from '../../../shared/cardSlots.ts';
 import { build } from 'esbuild';
 import path from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright-core';
@@ -29,7 +30,7 @@ beforeAll(async () => {
 });
 afterAll(async () => { await browser?.close(); });
 
-async function open(reduce = false): Promise<{ page: Page; errors: string[]; logs: string[] }> {
+async function open(reduce = false, adjacent = false): Promise<{ page: Page; errors: string[]; logs: string[] }> {
   const page = await browser.newPage({ viewport: { width: 1100, height: 1180 }, deviceScaleFactor: 2, reducedMotion: reduce ? 'reduce' : 'no-preference' });
   page.setDefaultTimeout(5000);
   const errors: string[] = [];
@@ -37,10 +38,10 @@ async function open(reduce = false): Promise<{ page: Page; errors: string[]; log
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); else if (m.type() === 'info') logs.push(m.text()); });
   page.on('pageerror', (e) => errors.push(e.message));
   await page.route('http://plans.test/**', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><body class="app"><div id="root"></div></body>' }));
-  await page.goto('http://plans.test/');
+  await page.goto(adjacent ? 'http://plans.test/?adjacent' : 'http://plans.test/');
   for (const file of CSS) await page.addStyleTag({ path: path.join(src, file) });
   await page.addScriptTag({ type: 'module', content: bundle });
-  await page.locator('.cs-plan').first().waitFor();
+  await page.locator('.orch-plan').first().waitFor();
   return { page, errors, logs };
 }
 
@@ -138,6 +139,57 @@ it.skipIf(!testBrowserReady())('with Reduce Motion nothing in a plan moves, and 
     expect(running).toBe(0);
     const shapes = await page.locator('.plans-legend svg').evaluateAll((els) => els.map((e) => e.innerHTML));
     expect(new Set(shapes).size).toBe(shapes.length);
+    expect(errors).toEqual([]);
+  } finally { await page.close(); }
+});
+
+it.skipIf(!testBrowserReady())('keeps long plan titles and all four step targets inside their board slot', async () => {
+  const { page, errors, logs } = await open(true, true);
+  try {
+    const card = page.locator('.orchestrator-card');
+    const worker = page.locator('[data-card-id="worker"]');
+    const rows = card.locator('.plan-step-row');
+    // The reference image has a 248px worker in a 232px board column.
+    for (const scale of [1, 1.07]) {
+      await page.locator('.board').evaluate((el, k) => { el.style.transform = `scale(${k})`; }, scale);
+      const box = (await card.boundingBox())!;
+      const next = (await worker.boundingBox())!;
+      expect(box.width).toBeCloseTo(COLUMN_W * scale, 1);
+      expect(next.x - box.x - box.width).toBeCloseTo(COLUMN_GAP * scale, 1);
+      expect(next.y).toBeCloseTo(box.y, 1);
+
+      const outside = await card.evaluate(el => {
+        const cardBox = el.getBoundingClientRect();
+        return [...el.querySelectorAll('.orch-plan, .orch-plan *')].filter(child => {
+          const r = child.getBoundingClientRect();
+          return r.left < cardBox.left - 0.01 || r.right > cardBox.right + 0.01 ||
+            r.top < cardBox.top - 0.01 || r.bottom > cardBox.bottom + 0.01;
+        }).map(child => child.className.toString());
+      });
+      expect(outside).toEqual([]);
+      const boxes = await rows.evaluateAll(els => els.map(el => el.getBoundingClientRect().toJSON() as DOMRect));
+      expect(boxes).toHaveLength(4);
+      const head = (await card.locator('.orch-plan-head').boundingBox())!;
+      let previousBottom = head.y + head.height;
+      for (const row of boxes) {
+        expect(row.top).toBeGreaterThanOrEqual(previousBottom - 0.01);
+        expect(row.height).toBeCloseTo(24 * scale, 1);
+        previousBottom = row.bottom;
+      }
+    }
+
+    // Each truncated title stays available on hover. The linked row keeps its full accessible name.
+    const labels = await card.locator('.plan-step-title').evaluateAll(els => els.map(el => ({
+      text: el.textContent, tip: el.closest('li')?.title, truncated: el.scrollWidth > el.clientWidth,
+    })));
+    for (const label of labels) {
+      expect(label.truncated).toBe(true);
+      expect(label.tip?.split('\n')[0]).toBe(label.text);
+    }
+    const link = card.getByRole('button', { name: labels[2]!.text!, exact: false });
+    await link.focus();
+    await link.press('Enter');
+    expect(logs).toEqual(['open:worker']);
     expect(errors).toEqual([]);
   } finally { await page.close(); }
 });
