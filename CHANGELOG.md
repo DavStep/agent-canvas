@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.9] - 2026-12-02
+
+### Added
+
+- In Diff, use **Add to review** to collect comments on lines across multiple files. Edit or remove drafts, then use **Send review** to send the worker one message. Drafts survive reopening, replies stay with their original lines, and **Send now** still sends an individual comment.
+
+### Changed
+
+- Removed decorative outlines from board cards and zones. Selection and keyboard focus keep their visible rings.
+
 ## [0.1.8] - 2026-12-02
 
 ### Changed
