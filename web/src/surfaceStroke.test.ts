@@ -1,7 +1,4 @@
-// The glass edge shared by session cards, zones, the chat dock and every side panel, Settings'
-// cards and Run output (--pane-stroke), and the holographic notes' rim (--glass-rim). The owner
-// asked for it a touch darker everywhere that surface shows; Increase Contrast keeps the brighter
-// edge, and forced colors draw solid system edges, so no surface loses its outline.
+// Shared rim artwork for panels, Settings cards, Run output and holographic notes.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';

@@ -138,16 +138,17 @@ it.skipIf(!testBrowserReady())('side panels share the chat dock\'s glass and sli
   }
 }, 30_000);
 
-it.skipIf(!testBrowserReady())('the orchestrator uses the darker panel tint and a quiet rounded rim across glass and accessibility preferences', async () => {
+it.skipIf(!testBrowserReady())('board cards and zones are stroke-free with glass or solid fills and outlined in contrast modes', async () => {
   const executable = await new BrowserInstaller({ dir: TEST_BROWSER_DIR, canDownload: false }).installed('chromium');
   const browser = await chromium.launch(chromiumLaunchOptions(executable!));
   try {
     const page = await browser.newPage();
     await open(page);
     const emulation = await page.context().newCDPSession(page);
-    for (const mode of ['glass', 'solid', 'reduce', 'forced']) {
+    for (const mode of ['glass', 'solid', 'reduce', 'contrast', 'forced']) {
       await emulation.send('Emulation.setEmulatedMedia', { features: [
         { name: 'forced-colors', value: mode === 'forced' ? 'active' : 'none' },
+        { name: 'prefers-contrast', value: mode === 'contrast' ? 'more' : 'no-preference' },
         { name: 'prefers-reduced-transparency', value: mode === 'reduce' ? 'reduce' : 'no-preference' },
         { name: 'prefers-reduced-motion', value: 'reduce' },
       ] });
@@ -164,21 +165,25 @@ it.skipIf(!testBrowserReady())('the orchestrator uses the darker panel tint and 
         panel.className = 'side-panel';
         document.body.append(panel);
         const panelColor = getComputedStyle(panel).backgroundColor;
-        panel.style.borderColor = 'var(--orchestrator-edge)';
-        const quietBorder = getComputedStyle(panel).borderTop;
         panel.remove();
-        return { panelColor, quietBorder, card: surface('.card.is-working'), orchestrator: surface('.orchestrator-card'),
+        const zone = getComputedStyle(document.querySelector('.zone')!, '::after');
+        return { panelColor, card: surface('.card.is-working'), orchestrator: surface('.orchestrator-card'),
+          zone: { rim: zone.borderImageSource, outline: zone.outlineStyle, shadow: zone.boxShadow },
           reduced: matchMedia('(prefers-reduced-transparency: reduce)').matches, forced: matchMedia('(forced-colors: active)').matches };
       }, mode);
       expect(surfaces.reduced).toBe(mode === 'reduce');
       expect(surfaces.forced).toBe(mode === 'forced');
       expect(surfaces.orchestrator, mode).toEqual({ ...surfaces.card, color: surfaces.panelColor, image: 'none',
-        border: mode === 'forced' ? surfaces.card.border : surfaces.quietBorder, rim: 'none' });
+        rim: 'none' });
+      const contrast = mode === 'forced' || mode === 'contrast';
       expect(surfaces.card.shadow).not.toContain('inset');
-      expect(surfaces.card.border).toMatch(/^1px solid/);
-      if (mode === 'glass') expect(surfaces.card.rim).toContain('url(');
-      else {
-        expect(surfaces.card.rim).toBe('none');
+      expect(surfaces.card.rim).toBe('none');
+      expect(surfaces.card.border.startsWith('1px solid')).toBe(true);
+      expect(surfaces.card.border.includes('rgba(0, 0, 0, 0)')).toBe(!contrast);
+      expect(surfaces.zone.rim).toBe('none');
+      expect(surfaces.zone.shadow).not.toContain('inset');
+      expect(surfaces.zone.outline).toBe(contrast ? 'solid' : 'none');
+      if (mode !== 'glass' && mode !== 'contrast') {
         expect(surfaces.card.image).toBe('none');
         expect(surfaces.card.color).toMatch(/^rgb\(/);
       }

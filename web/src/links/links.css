@@ -49,7 +49,6 @@
 
 /* ---------- waiting cards ---------- */
 .card.is-waiting { border-style: dashed; }
-.card.is-blocked, .card.is-blocked:hover { border-color: color-mix(in oklch, var(--pill-negative) 70%, transparent); }
 .link-wait-row { display: flex; margin-top: 8px; min-width: 0; }
 .chip.link-wait { gap: 5px; min-width: 0; max-width: 100%; padding: 0 8px 0 6px; }
 .chip.link-wait > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -48,8 +48,8 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   box-shadow: inset 0 0 16px color-mix(in srgb, var(--zone-hue) var(--zone-edge-glow-strength), transparent);
 }
 
-.card.is-answered { box-shadow: inset 0 0 24px -4px var(--answered-glow), var(--card-shadow); }
-.card.is-answered:hover { box-shadow: inset 0 0 24px -4px var(--answered-glow), var(--lift-shadow); }
+.card.is-answered { box-shadow: inset 0 0 24px -4px var(--answered-glow), var(--board-shadow); }
+.card.is-answered:hover { box-shadow: inset 0 0 24px -4px var(--answered-glow), var(--lift-shadow-outer); }
 
 /* The zone lamp sits behind its frosted pane. A card paints its smoke over a diffuse
    status light in the same background stack, without another backdrop filter per session. */
@@ -62,10 +62,8 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   }
   :where([data-glass-zones]) .zone::after {
     box-sizing: border-box;
-    border: 1px solid transparent;
     backdrop-filter: var(--board-blur);
-    background: var(--board-pane) padding-box;
-    border-image: var(--pane-stroke);
+    background: var(--board-pane);
     box-shadow: var(--board-shadow);
   }
   /* Keep offscreen zones measured for Fit, links and keyboard navigation. They
@@ -74,13 +72,10 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   [data-glass-zones] .card {
     --card-light: transparent;
     box-shadow: var(--board-shadow);
-    background: radial-gradient(ellipse at 14% 2%, color-mix(in srgb, var(--card-light) 44%, transparent), transparent 62%) padding-box,
-      linear-gradient(var(--glass-card-smoke), var(--glass-card-smoke)) padding-box;
+    background: radial-gradient(ellipse at 14% 2%, color-mix(in srgb, var(--card-light) 44%, transparent), transparent 62%),
+      linear-gradient(var(--glass-card-smoke), var(--glass-card-smoke));
   }
-  /* The nine-slice rim has 14px corners baked into its artwork. Chips use their own rounded border. */
-  [data-glass-zones] .card:not(.infra-chip, .is-selected, :hover) { border-color: transparent; border-image: var(--pane-stroke); }
-  [data-glass-zones] .card:hover:not(.is-selected) { border-color: var(--control-border); }
-  [data-glass-zones] .orchestrator-card { background: var(--board-pane) padding-box; }
+  [data-glass-zones] .orchestrator-card { background: var(--board-pane); }
   [data-glass-zones] .card.is-idle { --glass-card-smoke: rgb(42 42 42 / 67%); }
   [data-glass-zones] .card.linked-summary {
     --glass-card-smoke: color-mix(in srgb, var(--surface) 82%, transparent);
@@ -92,11 +87,9 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   [data-glass-zones] .card.is-look { --card-light: color-mix(in srgb, var(--look-ink) 11%, transparent); }
 }
 
-@media (forced-colors: none) and (prefers-contrast: no-preference) {
-  .zone .orchestrator-card:not(:hover, .is-selected) {
-    border-image-source: none;
-    border-color: var(--orchestrator-edge);
-  }
+@media (prefers-contrast: more), (forced-colors: active) {
+  .card { border-color: currentColor; }
+  .zone::after { outline: 1px solid currentColor; outline-offset: -1px; }
 }
 .orchestrator-card:has(.orchestrator-open:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
 .orchestrator-open:focus-visible { outline: none; }
@@ -105,7 +98,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 
 .zone.is-moving { scale: 1.008; }
 
-/* Selection takes over the state border; the label still carries the session state. */
+/* Reserve the card edge for selection. */
 .card.is-selected, .card.is-selected:hover { border-color: var(--selection-edge); }
 @media (forced-colors: active) {
   .card.is-selected { outline: 2px solid Highlight; outline-offset: 1px; }
@@ -225,7 +218,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
      Done: one green ripple, then still. Both are pseudo-elements moved by opacity and scale only. */
   :where(.app:not([data-glass-zones])) .card.is-needs:where(:not(.is-selected))::before,
   :where(.app:not([data-glass-zones])) .card:is(.is-needs, .is-done):where(:not(.is-selected))::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; }
-  .card.is-needs::before { box-shadow: 0 0 0 1px var(--needs-edge), 0 0 26px -4px var(--needs-glow);
+  .card.is-needs::before { box-shadow: 0 0 26px -4px var(--needs-glow);
     animation: halo 3.2s ease-in-out infinite; }
   .card.is-needs::after, .card.is-done::after { border: 1.5px solid var(--orb-warning); opacity: 0;
     animation: ripple 900ms var(--ease-out) backwards; animation-delay: calc(260ms + min(var(--i, 0), 10) * var(--stagger)); }
