@@ -8,7 +8,7 @@ updated: 2026-12-02
 pinned: false
 ---
 
-The chat's "Allow this command?" card (`web/src/chat/ApprovalCard.tsx`, `.t-ask` in `web/src/chat/chat.css`) is one component for every provider and kind of approval. Its look: a dashed amber edge all the way round, the working plate's circling ring in amber (`MatrixGlyph state="working" tone="needs"`) with a "Waiting for you" micro-label, the tool named at the far end, a `HatchRule` at the zone header's height, key plates, and the "Always allow" scope as a mono caption under a dotted rule. Allow stays the amber button: amber is the needs-you colour. A pending question takes the same edge and dotted rule through CSS only.
+The chat's "Allow this command?" card (`web/src/chat/ApprovalCard.tsx`, `.t-ask` in `web/src/chat/chat.css`) is one component for every provider and kind of approval. Its look: a dashed amber edge all the way round, the working plate's circling ring in amber (`MatrixGlyph state="working" tone="needs"`) with a "Waiting for you" micro-label, the tool named at the far end, a `HatchRule` at the zone header's height, key plates, and the "Always allow" scope under a dotted rule immediately above the buttons. Use 12px body text for the explanation and monospace only for the exact command prefix. Allow stays the amber button: amber is the needs-you colour. A pending question takes the same edge and dotted rule through CSS only.
 
 Gotchas:
 
