@@ -12,6 +12,7 @@ export function isChatKind(value: unknown): value is ChatKind {
 
 // Match bounded operations. A feature such as “Build a release picker” is ordinary task work.
 const operations = [
+  /^(?:update(?: (?:the )?app)?|(?:npm run )?update-app)$/i,
   /^(?:run|rerun) (?:the |all )?(?:(?:release|unit|integration|smoke) )?(?:tests?|checks?|typecheck|build|test suite)\b/i,
   /^(?:verify|validate) (?:the |an? )?(?:integrated |installed |packaged |release )?(?:build|installation|install|release|tests?)$/i,
   /^(?:merge|push)(?:[- ]only|[- ]all(?: commits| branches)?| (?:in)?to (?:origin\/)?main| main| (?:the )?(?:branches|commits))$/i,

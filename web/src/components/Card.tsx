@@ -216,7 +216,7 @@ export function Card({
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
     >
-      <ChatPin id={s.id} title={title} pinned={conversation?.pinned ?? pins.includes(s.id)} />
+      {kind === 'task' && <ChatPin id={s.id} title={title} pinned={conversation?.pinned ?? pins.includes(s.id)} />}
       {infra ? <InfraChip result={infraResult} session={s} step={workflow?.step} wait={wait} /> : <>
       <div className="card-summary">
         <MatrixGlyph state={shown.plate} />

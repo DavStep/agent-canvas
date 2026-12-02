@@ -167,6 +167,7 @@ export interface ChatScreenProps {
   /** Set when the chat is the canvas agent's rather than a card's. */
   agent?: AgentChat;
   projectIds?: ReadonlySet<string>;
+  pins?: readonly string[];
   preview?: {
     slot(el: HTMLDivElement | null): void;
     /** The owner opened this chat's preview (collapsed until they do). */
@@ -210,7 +211,7 @@ export interface ChatScreenProps {
 }
 
 export function ChatScreen({
-  sessionId, agent, projectIds, preview, focusHeading, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued, plan, approvalTask,
+  sessionId, agent, projectIds, pins, preview, focusHeading, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued, plan, approvalTask,
 }: ChatScreenProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -372,7 +373,7 @@ export function ChatScreen({
         />
       )}
 
-      {full && <Rail projectIds={projectIds} sessions={sessions} layout={layout} currentId={sessionId} now={now} onOpen={onOpen} onNewSession={onNewSession} />}
+      {full && <Rail pins={pins} projectIds={projectIds} sessions={sessions} layout={layout} currentId={sessionId} now={now} onOpen={onOpen} onNewSession={onNewSession} />}
 
       {full && <ResizeHandle panel="rail" width={panels.widths.rail} onResize={panels.set} />}
 

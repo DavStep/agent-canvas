@@ -605,7 +605,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
         // keeps the zone grouped and changes the pin instead.
         if ((!heading || !session) && sectioned(over)) toggleChoice('manualZones', over);
         if (!session) { onFrameCard?.(from, id, frame); return; }
-        if (heading && conversations && (heading.dataset.section === 'Priority') !== conversations.pins.includes(id)) toggleChoice('pins', id);
+        if (heading && conversations && !infraTasks.has(id) && (heading.dataset.section === 'Priority') !== conversations.pins.includes(id)) toggleChoice('pins', id);
         onPlaceCard?.(over, id, slot.col, slot.before, heading ? undefined : frame);
       },
       onCancel: release,

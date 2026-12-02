@@ -140,7 +140,7 @@ export function CanvasLinks({ outside, board, scale, runs, sessions, onArchive, 
           name={nameOf(menu.id)}
           at={menu}
           wait={menuWait}
-          pin={byId.has(menu.id) ? { active: pins.includes(menu.id), toggle: () => toggleChoice('pins', menu.id) } : undefined}
+          pin={menuKind !== 'infra' && byId.has(menu.id) ? { active: pins.includes(menu.id), toggle: () => toggleChoice('pins', menu.id) } : undefined}
           presentation={menuKind ? {
             kind: menuKind, toggle: () => setCardKind(menu.id, menuKind === 'infra' ? 'task' : 'infra'),
             reset: kinds?.[menu.id] ? () => setCardKind(menu.id) : undefined,

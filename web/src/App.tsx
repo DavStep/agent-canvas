@@ -11,8 +11,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { AgentRequest } from '../../shared/agentRequests.ts';
 import type { AgentThread, Layout, LayoutOp, SessionView, ZoneLayout } from '../../shared/types.ts';
 import { isPlanId, runOfPlan } from '../../shared/runs.ts';
-import { adoptStartedPlans, useConversations } from './canvas/conversations.ts';
-import { linesOf, plannedCards, queuedFor } from './links/links.ts';
+import { adoptStartedPlans, chatPins, useConversations } from './canvas/conversations.ts';
+import { cardWaits, linesOf, plannedCards, queuedFor } from './links/links.ts';
 import { approvalTask, chatPlan } from './plans/boardPlans.ts';
 import { PlannedChat } from './links/PlannedChat.tsx';
 import type { SearchHits } from './components/JumpBox.tsx';
@@ -326,7 +326,12 @@ export function App() {
   const groups = useMemo(() => boardSessions && layout ? zonesWithCards(boardSessions, layout, keptZones) : [], [boardSessions, layout, keptZones]);
   const scope = useZoneFocus(groups, !!layout && !!boardSessions);
   const links = useMemo(() => linesOf(snapshot?.runs), [snapshot?.runs]);
-  const conversations = useConversations();
+  const savedConversations = useConversations();
+  const waits = useMemo(() => cardWaits(snapshot?.runs), [snapshot?.runs]);
+  const conversations = useMemo(() => {
+    const pins = chatPins(savedConversations, boardSessions, projectIds, waits);
+    return pins === savedConversations.pins ? savedConversations : { ...savedConversations, pins };
+  }, [savedConversations, boardSessions, projectIds, waits]);
   useEffect(() => adoptStartedPlans(snapshot?.runs), [snapshot?.runs, conversations.messages]);
   const keep = useMemo(() => {
     const ids = new Set(threads?.map((t) => t.sessionId));
@@ -813,7 +818,7 @@ export function App() {
           activityLog={activityLog}
           onBoard={() => { closeChat(); scope.choose(null); }}
           refreshAccounts={accounts.refresh}
-          sidebar={sessions && layout && <Rail sessions={sessions} layout={layout} projectIds={projectIds}
+          sidebar={sessions && layout && <Rail sessions={sessions} layout={layout} projectIds={projectIds} pins={conversations.pins}
             currentId={selectedId ?? ''} now={now} onOpen={openBoardChat}
             onNewSession={startIn} />}
           projectIds={projectIds}
@@ -984,6 +989,7 @@ export function App() {
       )}
       {agentId !== null && snapshot && sessions && layout && (
         <ChatScreen
+          pins={conversations.pins}
           sessionId={agentId}
           fill={openThreads.fill?.sessionId === agentId ? openThreads.fill : null}
           plan={chatPlan(snapshot, agentId)}
@@ -1006,6 +1012,7 @@ export function App() {
       )}
       {chatId !== null && !agentOpen && snapshot && sessions && layout && (
         <ChatScreen
+          pins={conversations.pins}
           sessionId={chatId}
           fill={openThreads.fill?.sessionId === chatId ? openThreads.fill : null}
           queued={queuedFor(snapshot.runs, chatId)}

@@ -1,6 +1,8 @@
 // Owner actions on this Mac. Provider state changes and automated turns never update these times.
-import { isChatKind, type ChatKind } from '../../../shared/chatKind.ts';
+import { boardChatKind, isChatKind, type ChatKind } from '../../../shared/chatKind.ts';
 import { planId, type RunView } from '../../../shared/runs.ts';
+import type { SessionView } from '../../../shared/types.ts';
+import type { CardWait } from '../links/links.ts';
 import { useSyncExternalStore } from 'react';
 
 export interface Conversations {
@@ -13,6 +15,20 @@ const key = 'agent-canvas.conversation-order';
 const empty: Conversations = { messages: {}, pins: [], manualZones: [] };
 let cached: Conversations | undefined;
 const listeners = new Set<() => void>();
+
+/** Ignore pins saved by older versions for command blocks. Keep the original preference
+ * when a queued operation temporarily changes how a real chat is presented. */
+export function chatPins(prefs: Conversations, sessions: readonly SessionView[] | null | undefined,
+  projectIds: ReadonlySet<string>, waits: ReadonlyMap<string, CardWait>): string[] {
+  if (!prefs.pins.length || !sessions?.length) return prefs.pins;
+  const eligible = new Set(prefs.pins);
+  for (const s of sessions) {
+    if (eligible.has(s.id) && !projectIds.has(s.id) && boardChatKind(s, prefs.kinds?.[s.id], waits.get(s.id)?.chatKind) === 'infra') {
+      eligible.delete(s.id);
+    }
+  }
+  return eligible.size === prefs.pins.length ? prefs.pins : [...eligible];
+}
 
 function read(): Conversations {
   if (cached) return cached;

@@ -524,9 +524,8 @@
   font: 500 10px/14px var(--font-mono); }
 .card:is(:hover, :focus-within) .chat-pin { opacity: 1; pointer-events: auto; }
 .chat-pin:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.chat-pin-position + :is(.card-summary, .infra-line, .orchestrator-head) { padding-inline-end: 20px; }
+.chat-pin-position + :is(.card-summary, .orchestrator-head) { padding-inline-end: 20px; }
 .chat-pin-position + .card-summary { gap: 3px; }
-.infra-chip .chat-pin { border-top-right-radius: var(--radius-infra-chip); }
 /* A resized card scrolls internally. Anchor its pin to the inside of the clipped corner. */
 .card[data-fixed-size] > .chat-pin-position { position: sticky; inset: 0 0 auto auto; margin-inline: auto -12px;
   margin-block: calc(-1 * var(--pin-inset, 12px)) var(--pin-inset, 12px); }

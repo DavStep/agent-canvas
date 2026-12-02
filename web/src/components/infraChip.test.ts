@@ -6,10 +6,10 @@ import { infraStatus, showsInfraChip } from './InfraChip.tsx';
 
 describe('operational chat presentation', () => {
   it('matches bounded operations and keeps feature work full size', () => {
-    for (const name of ['Build the app', 'Nightly tests', 'Run the release tests', 'Push all commits', 'Merge-only', 'Release v1.2.3', 'Verify the installed build']) {
+    for (const name of ['Update', 'Update the app', 'npm run update-app', 'Build the app', 'Nightly tests', 'Run the release tests', 'Push all commits', 'Merge-only', 'Release v1.2.3', 'Verify the installed build']) {
       expect(boardChatKind({ name, lastPrompt: null }), name).toBe('infra');
     }
-    for (const name of ['Build a settings screen', 'Build the app settings screen', 'Fix the install button', 'Write release notes']) {
+    for (const name of ['Update the app settings screen', 'Build a settings screen', 'Build the app settings screen', 'Fix the install button', 'Write release notes']) {
       expect(boardChatKind({ name, lastPrompt: 'Run tests' }), name).toBe('task');
     }
     expect(boardChatKind({ name: '', lastPrompt: 'Run the tests' })).toBe('infra');

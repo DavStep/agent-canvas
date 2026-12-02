@@ -12,7 +12,6 @@ import { Creature } from '../creature/Creature.tsx';
 import { creatureOf } from '../creature/generate.ts';
 import { MatrixGlyph } from '../micro/MatrixGlyph.tsx';
 import { DotGlyph } from '../micro/DotGlyph.tsx';
-import { useConversations } from '../canvas/conversations.ts';
 import { Roll } from '../micro/Roll.tsx';
 
 export interface RailGroup { key: 'interrupted' | 'needs' | 'done' | 'working' | 'idle'; label: string; sessions: SessionView[] }
@@ -46,6 +45,7 @@ function rowTone(state: ReturnType<typeof cardStateOf>): string {
 
 export interface RailProps {
   projectIds?: ReadonlySet<string>;
+  pins?: readonly string[];
   sessions: SessionView[];
   layout: Layout;
   currentId: string;
@@ -55,8 +55,7 @@ export interface RailProps {
   onNewSession(zone: ZoneLayout | null): void;
 }
 
-export const Rail = memo(function Rail({ projectIds, sessions, currentId, now, onOpen, onNewSession }: RailProps) {
-  const { pins } = useConversations();
+export const Rail = memo(function Rail({ projectIds, pins, sessions, currentId, now, onOpen, onNewSession }: RailProps) {
   const pinnedIds = useMemo(() => new Set(pins), [pins]);
   const selected = useContext(ZoneFocus)?.current;
   const zone = selected?.zone ?? null;
