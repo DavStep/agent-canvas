@@ -25,6 +25,8 @@ it('toggles only the chosen approval and its rail row without opening or draggin
       second!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
       second!.click();
     });
+    expect(first!.querySelector('.dg-pin')).toBeNull();
+    expect(second!.querySelector('.dg-pin')).toBeTruthy();
     expect(first!.getAttribute('aria-pressed')).toBe('false');
     expect(second!.getAttribute('aria-pressed')).toBe('true');
     expect(rows[0]!.querySelector('.rail-pin')).toBeNull();

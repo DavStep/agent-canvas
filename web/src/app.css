@@ -513,20 +513,30 @@
 .card[data-conversation] .card-head { min-height: 32px; }
 .conversation-status { display: flex; align-items: center; gap: 6px; min-height: 20px; margin-top: 4px; }
 .conversation-status .state { min-width: 0; margin: 0; }
-/* One tab on the top edge, independent of card state and measured height. */
-.chat-pin-position { position: absolute; inset: 0 12px auto; height: 0; z-index: 1; }
-.chat-pin { position: absolute; top: -8px; right: 0; min-width: 51px; padding: 0 7px;
-  height: 16px; border: 1px solid transparent; border-radius: 5px; background: var(--nav-ink); color: var(--background);
-  font: 650 9px/14px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; cursor: pointer; }
-.chat-pin[aria-pressed="false"] { opacity: 0; pointer-events: none; }
+/* The corner shares the card's outer radius. Leave room for the control when it becomes visible. */
+.chat-pin-position { position: absolute; inset: -1px -1px auto auto; width: 29px; height: 0; z-index: 1; }
+.chat-pin { display: grid; place-items: center; width: 29px; height: 29px; padding: 0; border: 0;
+  border-radius: 0 var(--radius-card) 0 9px; cursor: pointer;
+  background: color-mix(in srgb, var(--nav-ink) 65%, var(--foreground)); color: var(--background); }
+.chat-pin .dg-pin { width: 19px; height: 19px; }
+.chat-pin .dg-pin circle:not(.on) { fill: currentColor; opacity: .09; }
+.chat-pin[aria-pressed="false"] { opacity: 0; pointer-events: none; background: var(--surface); color: var(--nav-ink);
+  font: 500 10px/14px var(--font-mono); }
 .card:is(:hover, :focus-within) .chat-pin { opacity: 1; pointer-events: auto; }
-.chat-pin:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-/* The custom-size card scrolls internally. Keep its tab inside the clip, even after scrolling. */
-.card[data-fixed-size] > .chat-pin-position { position: sticky; inset: 8px 0 auto; margin-block: -8px 8px; }
-[data-small-pins] .chat-pin[aria-pressed="true"]:not(:focus-visible) span { opacity: 0; }
+.chat-pin:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.chat-pin-position + :is(.card-summary, .infra-line, .orchestrator-head) { padding-inline-end: 20px; }
+.chat-pin-position + .card-summary { gap: 3px; }
+.infra-chip .chat-pin { border-top-right-radius: var(--radius-infra-chip); }
+/* A resized card scrolls internally. Anchor its pin to the inside of the clipped corner. */
+.card[data-fixed-size] > .chat-pin-position { position: sticky; inset: 0 0 auto auto; margin-inline: auto -12px;
+  margin-block: calc(-1 * var(--pin-inset, 12px)) var(--pin-inset, 12px); }
+.card.is-idle { --pin-inset: 10px; }
+.card.orchestrator-card { --pin-inset: 14px; }
+.orchestrator-card[data-fixed-size] > .chat-pin-position { margin-inline-end: -14px; }
 @media (forced-colors: active) {
-  .chat-pin { border-color: ButtonText; background: ButtonFace; color: ButtonText; }
-  .chat-pin[aria-pressed="true"] { background: Highlight; color: HighlightText; }
+  .chat-pin { border: 1px solid ButtonText; background: ButtonFace; color: ButtonText; }
+  .chat-pin[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .chat-pin .dg-pin .on { fill: currentColor; }
 }
 .conversation-age { font: 11px/16px var(--font-mono); color: var(--muted); }
 

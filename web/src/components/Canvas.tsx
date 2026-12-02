@@ -227,10 +227,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
   const snap = useSnap();
 
   useLayoutEffect(() => view.watch(({ x, y, k }) => {
-    if (board.current) {
-      board.current.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
-      board.current.toggleAttribute('data-small-pins', k < 0.65);
-    }
+    if (board.current) board.current.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
     // The board's globes pick their picture from the size they have on the screen (agent/boardGlobes.ts).
     boardScale(k);
   }), [view.watch]);

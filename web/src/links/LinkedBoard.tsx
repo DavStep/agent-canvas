@@ -136,7 +136,7 @@ export function LinkedBoardView({ run, runs, sessions, project, zoom, now, selec
       <button type="button" title="Return the sessions to the project board" onClick={onUngroup}>Ungroup</button>
     </header>
     <div className="linked-scroll"><div ref={space} className="linked-zone-space">
-      <section ref={zone} className="zone linked-zone" data-small-pins={zoom < 0.65 || undefined} aria-label={run.board.title}
+      <section ref={zone} className="zone linked-zone" aria-label={run.board.title}
       style={{ transform: `scale(${zoom})`, '--zone-hue': zoneHue(project), '--column-gap': `${COLUMN_GAP}px` } as CSSProperties}>
       <header className="zone-label"><BoardMark/>
       {name === null ? <button type="button" className="name linked-title" aria-label={`Rename linked board · ${run.board.title}`} title={run.board.title} onClick={() => setName(run.board.title)}>{run.board.title} <CardIcon name="edit"/></button>
