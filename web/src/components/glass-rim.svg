@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="232" height="153" viewBox="0 0 232 153">
 <defs>
 <linearGradient id="g" x2="1" y2="1" gradientUnits="objectBoundingBox">
-<stop stop-color="#e4e1db" stop-opacity=".26"/>
-<stop offset=".34" stop-color="#d4d2ce" stop-opacity=".22"/>
-<stop offset=".66" stop-color="#d4d2ce" stop-opacity=".22"/>
-<stop offset="1" stop-color="#e4e1db" stop-opacity=".27"/>
+<stop stop-color="#e4e1db" stop-opacity=".21"/>
+<stop offset=".34" stop-color="#d4d2ce" stop-opacity=".18"/>
+<stop offset=".66" stop-color="#d4d2ce" stop-opacity=".18"/>
+<stop offset="1" stop-color="#e4e1db" stop-opacity=".22"/>
 </linearGradient>
 </defs>
 <path fill="url(#g)" fill-rule="evenodd" d="M 14 0 H218 A14 14 0 0 1 232 14 V139 A14 14 0 0 1 218 153 H14 A14 14 0 0 1 0 139 V14 A14 14 0 0 1 14 0Z M14 1.2
