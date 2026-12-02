@@ -7,6 +7,8 @@
 // image. The thread's closing divider, its "To look at" list and the interruption footer are drawn
 // outside the turn's items and stay as they are.
 import type { ChatItem } from '../../../shared/chat.ts';
+import { finalAnswer } from '../../../shared/finalAnswer.ts';
+export { finalAnswer } from '../../../shared/finalAnswer.ts';
 import { isWidgetTool } from '../agui/Widget.tsx';
 
 type Tool = Extract<ChatItem, { kind: 'tool' }>;
@@ -42,17 +44,6 @@ export function keptInSight(i: ChatItem): boolean {
     case 'tool': return (isWidgetTool(i) && i.status !== 'failed' && i.status !== 'denied') || i.name === 'image_generation' || (i.media?.length ?? 0) > 0;
     default: return false;
   }
-}
-
-/** The turn's final answer: the prose after its last tool call (Codex's final answer rather than
-    its commentary, when it marks one). Empty when the turn ended on tools. */
-export function finalAnswer(response: readonly ChatItem[]): ChatItem[] {
-  let lastTool = -1;
-  response.forEach((it, n) => { if (it.kind === 'tool') lastTool = n; });
-  const prose = response.slice(lastTool + 1).filter((i): i is Extract<ChatItem, { kind: 'assistant' }> =>
-    i.kind === 'assistant' && i.text.trim() !== '' && !keptInSight(i));
-  const final = prose.filter((i) => !i.commentary);
-  return final.length > 0 ? final : prose;
 }
 
 const NOUNS: Record<Tool['tool'], [string, string, string]> = {

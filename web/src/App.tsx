@@ -1,3 +1,4 @@
+import { SessionLinksContext, useSessionLinks } from './chat/sessionLinks.tsx';
 import { connections, configured, usesAgentKey, type AgentConnection } from '../../shared/agentConnection.ts';
 import { useSettings, saveSettings } from './settings.ts';
 import type { BackendMenu } from './agent/BackendPicker.tsx';
@@ -670,6 +671,8 @@ export function App() {
     setRequest({ kind: 'card', id, focus: false });
   }, [selectFromCanvas]);
 
+  const boardChatLinks = useSessionLinks(rawSessions ?? [], openBoardChat);
+
   // The preview leaves as the panel does: it stays for its exit, with the props it closed with.
   const preview = useLingering(previewId && workspace.current && area.current ? (
     <PreviewWorkspace
@@ -756,7 +759,7 @@ export function App() {
     <div className={appClass} data-note-appearance={noteAppearance} data-glass-zones={glassZones || undefined}
       style={{ '--panel-w': panelWidthCss(panelWidth) } as CSSProperties}>
       <div className="app-under" inert={full} aria-hidden={full || undefined}>
-        <BoardShell
+        <SessionLinksContext.Provider value={boardChatLinks}><BoardShell
           activityLog={activityLog}
           onBoard={closeChat}
           refreshAccounts={accounts.refresh}
@@ -898,7 +901,7 @@ export function App() {
           <SpeechPredictor />
           {openThreads.toast}
         </div>
-        </BoardShell>
+        </BoardShell></SessionLinksContext.Provider>
       </div>
       {/* One panel at a time; the one that closes stays for its exit (docs/motion.md). */}
       <Lingering ms={CHAT_EXIT_MS} reducedMs={CHAT_FADE_MS}>

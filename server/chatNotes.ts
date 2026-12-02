@@ -39,8 +39,10 @@ export class ChatNotes {
   }
 
   /** Adds a note to a chat; resolves when it is on disk. */
-  add(chatId: string, text: string, level: Notice['level'] = 'info'): { note: Notice; saved: Promise<void> } {
-    const note: Notice = { kind: 'notice', id: `app-note-${this.now().toString(36)}-${++this.seq}`, at: this.now(), level, text: text.slice(0, 1000) };
+  add(chatId: string, text: string, level: Notice['level'] = 'info', result?: { key: string; worker: string }): { note: Notice; saved: Promise<void> } {
+    const existing = result && this.of(chatId).find(n => n.id === 'worker-result-' + result.key);
+    if (existing) return { note: existing, saved: this.save() };
+    const note: Notice = { kind: 'notice', id: result ? 'worker-result-' + result.key : `app-note-${this.now().toString(36)}-${++this.seq}`, at: this.now(), level, text: text.slice(0, 1000), ...(result && { worker: result.worker }) };
     const list = [...(this.notes.get(chatId) ?? []), note].slice(-PER_CHAT);
     this.notes.delete(chatId);
     this.notes.set(chatId, list);

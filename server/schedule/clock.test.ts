@@ -1,4 +1,9 @@
 import fs from 'node:fs/promises';
+import { ProcessReports } from '../agent/processReports.ts';
+import { CANVAS_TOOLS, type CanvasApi } from '../agent/tools.ts';
+import { demoUsageSummary } from '../usage/demo.ts';
+import { applyLayoutOp } from '../layoutOps.ts';
+import type { Layout } from '../../shared/types.ts';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -360,13 +365,24 @@ describe('routines', () => {
   });
 
   it('publishes the process note through the canvas agent reporting operation without starting a turn', async () => {
-    const publishProcessReport = vi.fn(async () => 'Published one note');
+    let layout: Layout = { version: 1, zones: [], assignments: {} };
+    let reports!: ProcessReports;
+    const publishProcessReport = vi.fn(() => reports.publish());
     const t = await setup({ deps: { publishProcessReport } });
+    reports = await ProcessReports.open(null, { layout: () => layout,
+      apply: op => { layout = applyLayoutOp(layout, op); }, usage: async () => demoUsageSummary('30d', t.now(), '/agent') }, t.now);
+    open.push(reports);
+    reports.failure({ origin: 'origin', project: 'Example', action: 'continue_chat', reason: 'self' });
     const routine = t.clock.setRoutine('process-report', true)!;
     expect(wallDate(routine.nextAt!, ZONE).hour).toBe(9);
     t.set(routine.nextAt!);
     await t.clock.tick();
     expect(publishProcessReport).toHaveBeenCalledTimes(1);
+    expect(layout.notes?.[0]?.text).toContain('targeted its own chat');
+    const tool = CANVAS_TOOLS.find(tool => tool.name === 'publish_process_report')!;
+    const result = await tool.handler({ publishProcessReport: () => reports.publish() } as CanvasApi, {});
+    expect(result.text).toContain('Already published');
+    expect(layout.notes).toHaveLength(1);
     expect(t.startAgent).not.toHaveBeenCalled();
     expect(t.store.get(routine.id)!.history[0]?.outcome).toBe('sent');
   });

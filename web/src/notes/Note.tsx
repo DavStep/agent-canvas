@@ -190,7 +190,7 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInt
       ) : <div className="bn-readable" tabIndex={0} aria-label="Edit text block"
         onKeyDown={e => { if (e.target === e.currentTarget && e.key === 'Enter') { e.preventDefault(); begin(block.id, block.text ?? ''); } }}
         onClick={e => {
-          if (!window.getSelection()?.toString() && !(e.target as Element).closest('a, input, label')) begin(block.id, block.text ?? '');
+          if (!window.getSelection()?.toString() && !(e.target as Element).closest('a, button, input, label')) begin(block.id, block.text ?? '');
         }}>
         {block.text ? <NoteBody text={block.text} onToggle={n => onBlockEdit({ kind: 'write', id: block.id, text: toggleTask(block.text!, n) })} />
           : <p className="bn-empty">Write a note…</p>}

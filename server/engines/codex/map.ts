@@ -130,7 +130,7 @@ export function codexItem(item: ThreadItem, at: number, fallbackId: string): Cha
             options: (q.options ?? []).map(label => ({ label, description: '' })), multiSelect: false, allowOther: true,
           })) };
       }
-      return { kind: 'assistant', id: item.id, at, text: item.text, streaming: false, ...(item.phase === 'commentary' ? { commentary: true } : {}) };
+      return { kind: 'assistant', id: item.id, at, text: item.text, streaming: false, ...(item.phase === 'commentary' ? { commentary: true } : item.phase === 'final_answer' ? { final: true as const } : {}) };
     }
     case 'plan':
       return { kind: 'assistant', id: item.id, at, text: item.text, streaming: false };

@@ -157,7 +157,8 @@ describe('project orchestration: stopping and messaging busy workers', async () 
   const { evaluate } = await import('../runs/evaluate.ts');
   type Deps = import('./chatControl.ts').ChatControlDeps;
 
-  async function withControl() {
+  async function withControl(withDelivery = false) {
+    const follow = vi.fn();
     const roots = ['/work/a'];
     let cards = [
       session({ id: 'idle', cwd: roots[0]! }),
@@ -187,13 +188,14 @@ describe('project orchestration: stopping and messaging busy workers', async () 
       settled: async id => cards.find(c => c.id === id),
     };
     const actions = {
-      folders: async () => roots, sessions: () => cards, isOrchestrator: () => false,
+      folders: async () => roots, sessions: () => cards, isOrchestrator: () => false, follow,
+      ...(withDelivery && { orchestratorId: () => 'origin', deliver: (async (_origin, _worker, text, send) => send(text)) as import('./workerResults.ts').Deliver }),
       options: vi.fn(), create: vi.fn(), send: vi.fn(), rename: vi.fn(), delegated: vi.fn(),
       attachments: (paths: string[]) => store.keep(paths), runs, control,
     };
     const profile = projectProfile({ connection: 'claude-api', folder: roots[0]! }, actions);
     const call = (name: string, args = {}) => profile.tools.find(t => t.name === name)!.handler({} as CanvasApi, args);
-    return { profile, call, sent, notes, runStore, cards: () => cards };
+    return { profile, call, sent, notes, runStore, follow, cards: () => cards };
   }
 
   it('a replay reports a failed or cancelled assignment and leaves the queue alone', async () => {
@@ -206,6 +208,19 @@ describe('project orchestration: stopping and messaging busy workers', async () 
     runStore.apply({ type: 'cancelRun', id }, 'owner');
     expect((await call('create_chat', args)).isError).toBe(true);
     expect(runStore.runs()).toHaveLength(0);
+  });
+
+  it('counts observed follow-up kinds and carries the result destination through queued sends', async () => {
+    const { call, follow, runStore } = await withControl(true);
+    await call('project_chats', { id: 'idle' });
+    await call('continue_chat', { id: 'idle', prompt: 'Status-looking prose is still a worker send' });
+    await call('continue_chat', { id: 'busy', prompt: 'Update', when: 'now' });
+    await call('continue_chat', { id: 'idle', prompt: 'Resume the failed check', purpose: 'retry' });
+    await call('continue_chat', { id: 'asking', prompt: 'Whenever ready', when: 'now' });
+    expect(follow.mock.calls.flat()).toEqual(['status', 'reuse', 'steering', 'retry', 'other']);
+    expect(runStore.messagesFor('asking')[0]?.returnTo).toBe('origin');
+    await call('create_chat', { title: 'Later', provider: 'codex', prompt: 'Later task', after: ['busy'] });
+    expect(runStore.runs().find(r => r.target.kind === 'new')?.returnTo).toBe('origin');
   });
 
   it('stop_chat and continue_chat ask the owner as create_chat does; cancel_queued does not', async () => {

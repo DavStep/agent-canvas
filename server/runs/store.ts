@@ -78,6 +78,7 @@ export function afterRelaunch(runs: unknown[], maxRunning: Record<string, unknow
 
 /** A new run's fields, before it has an id and a state. */
 export interface RunDraft {
+  returnTo?: string;
   target: RunTarget; after: string[]; mode?: RunMode; prompt: string; handOff?: boolean; by: RunBy;
   attachments?: RunAttachment[];
   /** A message for a busy chat (QueuedRun.message): a session target, after []. */
@@ -183,7 +184,7 @@ export class RunStore {
     }
     for (const a of after) if (isPlanId(a) && !this.run(runOfPlan(a))) throw new RunError(`No planned session is ${a}.`);
     const run: QueuedRun = {
-      id: newRunId(), ...(draft.requestKey && { requestKey: draft.requestKey }), target: draft.target, after, mode: draft.mode ?? 'all', prompt, handOff: draft.handOff ?? false,
+      id: newRunId(), ...(draft.returnTo && { returnTo: draft.returnTo }), ...(draft.requestKey && { requestKey: draft.requestKey }), target: draft.target, after, mode: draft.mode ?? 'all', prompt, handOff: draft.handOff ?? false,
       ...(draft.attachments && draft.attachments.length > 0 ? { attachments: draft.attachments } : {}),
       by: draft.by, createdAt: this.now(), state: 'waiting', ...(draft.message ? { message: true as const } : {}),
       ...(draft.workflow ? { workflow: { run: draft.workflow.run, step: draft.workflow.step } } : {}),

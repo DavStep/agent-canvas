@@ -40,6 +40,7 @@ export interface LinkedBoard {
 
 /** A run as it is stored (runs.json). `state` is what happened to it; RunView says why it waits. */
 export interface QueuedRun {
+  returnTo?: string;
   /** Digest of a planned worker assignment, before knowledge enrichment. */
   requestKey?: string;
   board?: LinkedBoard;

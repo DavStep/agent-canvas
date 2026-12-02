@@ -13,7 +13,7 @@ export interface FileDiff { path: string; unified: string; added: number; remove
 export interface ImageRef { mime: string; dataUrl: string }
 export type ChatItem =
   | { kind: 'user'; id: string; at: number; text: string; images: ImageRef[]; queued?: boolean; questionAnswers?: Record<string, string> }
-  | { kind: 'assistant'; id: string; at: number; text: string; streaming: boolean; commentary?: boolean }
+  | { kind: 'assistant'; id: string; at: number; text: string; streaming: boolean; commentary?: boolean; final?: true }
   | { kind: 'reasoning'; id: string; at: number; text: string; streaming: boolean; durationMs: number | null }
   | { kind: 'tool'; id: string; at: number; tool: ToolKind; name: string; target: string;
       status: 'running' | 'waiting' | 'done' | 'failed' | 'denied';
@@ -29,7 +29,7 @@ export type ChatItem =
       alwaysLabel: string | null; status: 'pending' | 'allowed' | 'allowedAlways' | 'denied' | 'expired' }
   | { kind: 'question'; id: string; at: number; questions: Question[]; replyAsMessage?: boolean;
       status: 'pending' | 'answered' | 'expired'; answers: Record<string, string> | null }
-  | { kind: 'notice'; id: string; at: number; level: 'info' | 'warn' | 'error'; text: string };
+  | { kind: 'notice'; id: string; at: number; level: 'info' | 'warn' | 'error'; text: string; worker?: string };
 export interface Question {
   id: string; header: string; text: string; options: { label: string; description: string }[]; multiSelect: boolean; allowOther: boolean;
   /** A password-like answer (Codex `isSecret`): typed masked, never shown or kept in the thread. */

@@ -83,7 +83,7 @@ export type MessageReceipt =
   | { text: string; state: 'queued'; run: string; reason: string };
 
 export class ChatControl {
-  constructor(private readonly deps: ChatControlDeps, private readonly by: RunBy) {}
+  constructor(private readonly deps: ChatControlDeps, private readonly by: RunBy, private readonly result?: { origin: string; deliver: import('./workerResults.ts').Deliver }) {}
 
   private card(id: string): SessionView {
     const s = this.deps.session(id);
@@ -186,7 +186,9 @@ export class ChatControl {
   private async sendNow(s: SessionView, prompt: string, files: Attachment[], chatKind?: ChatKind): Promise<void> {
     // An agent's message shows in the chat as a delegated brief (shared/brief.ts); the owner's as theirs.
     const m = await workerMessage(s.provider, this.by === 'owner' ? prompt : markBrief(prompt, { from: this.by }), files);
-    await this.deps.send(s.id, m.text, m.images, ...(chatKind ? [chatKind] as const : []));
+    const send = async (text: string) => { await this.deps.send(s.id, text, m.images, ...(chatKind ? [chatKind] as const : [])); return s.id; };
+    if (this.result) await this.result.deliver(this.result.origin, s.id, m.text, send);
+    else await send(m.text);
   }
 
   private runsApi(): RunsApi {
@@ -196,7 +198,7 @@ export class ChatControl {
 
   private queue(s: SessionView, prompt: string, files: Attachment[], chatKind?: ChatKind): QueuedRun {
     try {
-      return this.runsApi().queue({ target: { kind: 'session', id: s.id, ...(chatKind && { chatKind }) }, after: [], prompt, attachments: files, by: this.by, message: true });
+      return this.runsApi().queue({ target: { kind: 'session', id: s.id, ...(chatKind && { chatKind }) }, after: [], prompt, ...(this.result && { returnTo: this.result.origin }), attachments: files, by: this.by, message: true });
     } catch (err) {
       throw err instanceof RunError ? new Error(err.message) : err;
     }

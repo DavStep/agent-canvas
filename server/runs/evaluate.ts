@@ -28,6 +28,7 @@ export interface EvalInput {
 }
 
 export interface EvalResult {
+  phases: Map<string, import('./waitTiming.ts').QueuePhase>;
   views: RunView[];
   /** Runs to send now, oldest first. */
   ready: string[];
@@ -116,6 +117,7 @@ export function evaluate({ runs, sessions, maxRunning, orchestrator, now }: Eval
     placeOf.set(r.id, n);
   }
 
+  const phases: EvalResult['phases'] = new Map();
   const views: RunView[] = [];
   const ready: string[] = [];
   const retire: string[] = [];
@@ -166,6 +168,7 @@ export function evaluate({ runs, sessions, maxRunning, orchestrator, now }: Eval
     const satisfied = run.mode === 'any' ? edges.length === 0 || done.length > 0 : open.length === 0;
     const blocked = run.mode === 'any' ? edges.length > 0 && cut.length === edges.length : cut.length > 0;
     if (!satisfied) {
+      phases.set(run.id, 'dependency');
       const reason = blocked
         ? `Blocked: ${name(cut[0]!.from)} was interrupted`
         : `Waiting for ${namesLine((run.mode === 'any' ? edges : open).map((e) => name(e.from)), run.mode)}`;
@@ -175,6 +178,7 @@ export function evaluate({ runs, sessions, maxRunning, orchestrator, now }: Eval
 
     // Its upstreams are done: is its session free, and is there room in the project?
     let held: string | null = null;
+    let cause: 'capacity' | 'approval' | 'other' = 'other';
     if (run.target.kind === 'session') {
       const s = byId.get(run.target.id);
       const label = nameOf(s, 'This session');
@@ -183,15 +187,22 @@ export function evaluate({ runs, sessions, maxRunning, orchestrator, now }: Eval
       else if (s.state === 'working') held = `Waiting for ${label} to finish its turn`;
       // A permission, question or terminal prompt waits on the owner; an interrupted session takes
       // its queued prompt (resuming cut-off sessions is what a queued "Continue" is for).
-      else if (holdsTurn(s)) held = `${label} needs you first`;
+      else if (holdsTurn(s)) {
+        held = `${label} needs you first`;
+        if (s.need === 'permission') cause = 'approval';
+      }
       else if (claimed.has(s.id)) held = `Waiting for ${label} to finish its turn`;
       if (held !== null && run.message) held = s && s.state === 'working' ? 'Queued for after its current turn' : `Queued: ${held}`;
     }
     const max = maxRunning[folder];
     const busy = running.get(folder)?.size ?? 0;
     // A message continues a chat already counted; the project's cap is for new work.
-    if (held === null && !run.message && max !== undefined && busy >= max) held = `Queued: ${busy} of ${max} running in ${folder || 'No folder'}`;
+    if (held === null && !run.message && max !== undefined && busy >= max) {
+      held = `Queued: ${busy} of ${max} running in ${folder || 'No folder'}`;
+      cause = 'capacity';
+    }
     if (held !== null) {
+      phases.set(run.id, cause);
       views.push({ ...base, node: pendingNode, status: 'queued', reason: held });
       continue;
     }
@@ -200,7 +211,7 @@ export function evaluate({ runs, sessions, maxRunning, orchestrator, now }: Eval
     count(folder, run.target.kind === 'session' ? run.target.id : `run:${run.id}`);
     views.push({ ...base, node: pendingNode, status: 'starting', reason: 'Starting…' });
   }
-  return { views, ready, retire };
+  return { views, ready, retire, phases };
 }
 
 /** The prompt a run sends: its own, then each finished upstream's last answer when it hands them on. */

@@ -1,4 +1,5 @@
 // A line from the app or the engine: info (stopped), warn (opened in another app), error (crashed).
+import { CodeOrSession } from '../sessionLinks.tsx';
 import { memo } from 'react';
 import type { ChatItem } from '../../../../shared/chat.ts';
 
@@ -8,7 +9,7 @@ export const NoticeItem = memo(function NoticeItem({ item }: { item: Extract<Cha
   return (
     <div className={`t-notice is-${item.level}`} role={item.level === 'info' ? undefined : 'status'}>
       <i aria-hidden="true" />
-      <span>{item.text}</span>
+      <span>{item.text}{item.worker && <> · <CodeOrSession text={item.worker} /></>}</span>
     </div>
   );
 });

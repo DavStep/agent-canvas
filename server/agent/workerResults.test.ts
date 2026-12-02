@@ -1,0 +1,83 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import path from 'node:path';
+import { tmpdir } from 'node:os';
+import { expect, it, vi } from 'vitest';
+import type { ChatItem, ChatState } from '../../shared/chat.ts';
+import { markBrief } from '../../shared/brief.ts';
+import { ChatNotes } from '../chatNotes.ts';
+import { WorkerResults, workerResult } from './workerResults.ts';
+import { projectProfile, type ProjectActions } from './project.ts';
+import type { CanvasApi } from './tools.ts';
+import { session } from '../../web/src/testSession.ts';
+
+const user = (text: string, id = 'u'): ChatItem => ({ kind: 'user', at: 10, id, text, images: [] });
+const answer = (text: string): ChatItem => ({ kind: 'assistant', at: 12, id: 'a', text, streaming: false });
+const state = (items: ChatItem[], turn: ChatState['turn'] = 'idle') => ({ items, turn } as ChatState);
+const tag = '<!-- canvas-result first -->';
+const notice = (text: string, level: 'info' | 'error'): ChatItem => ({ kind: 'notice', id: 'n', at: 12, text, level });
+
+it('separates a stopped, interrupted, blocked, waiting and superseded submission', () => {
+  const u = user(tag);
+  expect(workerResult(state([u, notice('Stopped', 'info'), user('Other'), answer('Another result')]), 'first')?.outcome).toBe('stopped');
+  expect(workerResult(state([u, notice('Lost provider', 'error')]), 'first')?.outcome).toBe('interrupted');
+  expect(workerResult(state([u, user('[Request interrupted by user]')]), 'first')?.outcome).toBe('stopped');
+  expect(workerResult(state([u, answer('Outcome: Blocked\nCould not complete the merge.')]), 'first')?.outcome).toBe('blocked');
+  expect(workerResult(state([u, { kind: 'approval', status: 'pending' } as ChatItem], 'running'), 'first')?.outcome).toBe('permission');
+  expect(workerResult(state([u, user('Other'), answer('Another result')]), 'first')).toEqual({ outcome: 'unknown' });
+  expect(workerResult(state([u, { ...answer('First result'), kind: 'assistant', streaming: false, text: 'First result', final: true }, user('Other'), answer('Another result')]), 'first')?.excerpt).toBe('First result');
+});
+
+it('returns the actual worker result to the originating orchestrator once through retries and restart', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'worker-delivery-'));
+  const file = path.join(dir, 'deliveries.json'), notesFile = path.join(dir, 'notes.json');
+  try {
+    let transcript = state([]);
+    let notes = await ChatNotes.load(notesFile);
+    const deps = { read: async () => ({ state: transcript, interrupted: false }),
+      post: vi.fn(async (origin, worker, key, outcome, excerpt) => {
+        await notes.add(origin, outcome + ' · ' + excerpt, 'info', { key, worker }).saved;
+      }) };
+    let results = await WorkerResults.open(file, deps);
+    const create = vi.fn(async (req) => { transcript = state([user(req.text)], 'running'); return 'worker'; });
+    const failure = vi.fn();
+    const actions: ProjectActions = {
+      sessions: () => [session({ id: 'worker', cwd: '/example' })], folders: async () => ['/example'], isOrchestrator: id => id === 'origin',
+      orchestratorId: () => 'origin', options: vi.fn(), create, send: vi.fn(), rename: vi.fn(), attachments: async () => [],
+      deliver: (...args) => results.deliver(...args), previousCreate: (origin, key) => results.previousCreate(origin, key),
+      failure: (f, upstream) => failure(f, results.reference(f.origin!, upstream!)),
+    };
+    const profile = () => projectProfile({ folder: '/example', connection: 'codex-api' }, { ...actions });
+    const call = (name: string, args: object) => profile().tools.find(t => t.name === name)!.handler({} as CanvasApi, { ...args });
+    const args = { title: 'Sync example', provider: 'codex', prompt: 'private fixture prompt' };
+    expect(await call('create_chat', args)).toMatchObject({ text: 'worker', isError: false });
+    const rejected = await call('continue_chat', { id: 'origin', after: ['worker'], prompt: 'Relay' });
+    expect(rejected.isError).toBe(true);
+    expect(failure.mock.calls[0]?.[0]).toMatchObject({ origin: 'origin', reason: 'self' });
+    const key = failure.mock.calls[0]![1];
+    expect(key).toBeTruthy();
+    expect(actions.send).not.toHaveBeenCalled();
+    expect(await readFile(file, 'utf8')).not.toContain(args.prompt);
+    results = await WorkerResults.open(file, deps);
+    expect(await call('create_chat', args)).toMatchObject({ text: 'worker', isError: false });
+    expect(create).toHaveBeenCalledTimes(1);
+    transcript = state([...transcript.items, answer('Sync completed on the checked revision.')]);
+    await Promise.all([results.recover(), results.recover()]);
+    await results.flush();
+    results.update('worker', { op: 'meta', patch: { turn: 'idle' } }, transcript, false);
+    expect(results.outcome(key)).toBe('finished');
+    expect(deps.post).toHaveBeenCalledTimes(1);
+    notes = await ChatNotes.load(notesFile);
+    expect(notes.merge('origin', state([])).items).toEqual([expect.objectContaining({ worker: 'worker', text: 'finished · Sync completed on the checked revision.' })]);
+    expect(notes.of('other')).toHaveLength(0);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+it('coalesces sends with the same run key and refuses an ambiguous outcome association', async () => {
+  const results = await WorkerResults.open(null, { read: vi.fn(), post: vi.fn() });
+  const send = vi.fn(async () => 'worker');
+  const brief = markBrief('Work', { from: 'orchestrator' });
+  await Promise.all([1, 2].map(() => results.deliver('origin', 'worker', brief, send, 'one')));
+  await results.deliver('origin', 'worker', brief, send, 'two');
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(results.reference('origin', 'worker')).toBeUndefined();
+});

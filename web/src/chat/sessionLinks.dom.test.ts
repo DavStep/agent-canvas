@@ -5,6 +5,8 @@
 import { act, createElement, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
+import { NoteBody } from '../notes/NoteBody.tsx';
+import { NoticeItem } from './items/NoticeItem.tsx';
 import { Markdown, markdownToSafe } from './Markdown.tsx';
 import { SessionLinksContext, splitSessionIds, type SessionLinks } from './sessionLinks.tsx';
 
@@ -54,6 +56,16 @@ describe('session ids in a reply', () => {
     expect(opened).toEqual([CODEX]);
     // The id no session has any more stays as code.
     expect([...el.querySelectorAll('code')].map((c) => c.textContent)).toEqual([GONE]);
+  });
+
+  it('opens the orchestrator from a process note and the worker from its delivered result', () => {
+    const el = mount(createElement(SessionLinksContext.Provider, { value: links },
+      createElement(NoteBody, { text: 'Inspect `' + CLAUDE + '`.' }),
+      createElement(NoticeItem, { item: { kind: 'notice', id: 'result', at: 1, level: 'info', text: 'Worker finished · Verified the change.', worker: CODEX } })));
+    expect(el.textContent).toContain('Verified the change.');
+    const buttons = [...el.querySelectorAll<HTMLButtonElement>('button.md-session')];
+    act(() => { buttons.forEach(b => b.click()); });
+    expect(opened).toEqual([CLAUDE, CODEX]);
   });
 
   it('finds ids in plain text, and leaves a reply outside a chat untouched', () => {

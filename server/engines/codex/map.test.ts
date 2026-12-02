@@ -60,7 +60,7 @@ describe('codexItems', () => {
   });
 
   it('agentMessage → assistant', () => {
-    expect(byId('item-a1')).toEqual({ kind: 'assistant', id: 'item-a1', at: AT, text: 'Added a /health route.', streaming: false });
+    expect(byId('item-a1')).toEqual({ kind: 'assistant', id: 'item-a1', at: AT, text: 'Added a /health route.', streaming: false, final: true });
   });
 
   it('mcpToolCall → mcp tool', () => {

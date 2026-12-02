@@ -2,6 +2,8 @@
 // tick (for settle times and freed slots). Each run is sent at most once: it is marked starting,
 // and that is on disk, before the send begins; a send that cannot happen yet (its session turned
 // busy) waits again, and one that throws fails the run, which then shows blocked.
+import { WaitTiming } from './waitTiming.ts';
+import type { WaitSample } from '../agent/routingMetrics.ts';
 import { needsOwner } from '../../shared/attention.ts';
 import type { QueuedRun, RunView } from '../../shared/runs.ts';
 import type { SessionView } from '../../shared/types.ts';
@@ -29,10 +31,11 @@ export interface SchedulerDeps {
   compose?(run: QueuedRun, sessions: readonly SessionView[]): string | null;
   now?(): number;
   tickMs?: number;
-  onStarted?(run: QueuedRun, at: number): void;
+  onStarted?(run: QueuedRun, at: number, wait: WaitSample): void;
 }
 
 export class RunScheduler {
+  private readonly timing = new WaitTiming();
   private readonly now: () => number;
   private timer: NodeJS.Timeout | null = null;
   private latest: RunView[] = [];
@@ -96,6 +99,14 @@ export class RunScheduler {
     // A run put off for now shows queued, not starting.
     const views = result.views.map((v) => (v.status === 'starting' && result.ready.includes(v.id) && !ready.includes(v.id)
       ? { ...v, status: 'queued' as const, reason: 'Waiting to try again' } : v));
+    const linked = new Set<string>();
+    for (const view of views) {
+      if (!view.edges.length || view.status === 'started') continue;
+      linked.add(view.id);
+      const retry = result.ready.includes(view.id) && !ready.includes(view.id);
+      this.timing.observe(view.id, retry ? 'other' : result.phases.get(view.id), now);
+    }
+    this.timing.keep(linked);
     for (const run of views) {
       if (!run.board || run.board.result || run.status !== 'started') continue;
       const target = sessions.find(s => s.id === run.node);
@@ -139,8 +150,10 @@ export class RunScheduler {
       return;
     }
     this.notBefore.delete(run.id);
+    const at = this.now();
+    const wait = this.timing.finish(run.id, run.createdAt, at, startedId);
     await store.markStarted(run.id, startedId);
-    this.deps.onStarted?.(run, this.now());
+    this.deps.onStarted?.(run, at, wait);
   }
 
   private publish(views: RunView[]): void {

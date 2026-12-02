@@ -151,7 +151,7 @@ interface ThreadRun {
 }
 
 export interface CodexEngineOptions {
-  onTaskUpdate?(sessionId: string, update: ChatUpdate): void;
+  onTaskUpdate?(sessionId: string, update: ChatUpdate, state?: ChatState, interrupted?: boolean): void;
   agent?: CodexCanvasAgent;
   codexPath: string | null;
   /** Recheck installed binaries before each new app-server process. */
@@ -1531,7 +1531,7 @@ export class CodexEngine implements Engine {
   private apply(run: ThreadRun, u: ChatUpdate): void {
     if (u.op === 'meta' && u.patch.turn === 'running') this.interruptions.delete(run.id);
     applyEngineUpdate(run, u);
-    this.onTaskUpdate?.(run.id, u);
+    this.onTaskUpdate?.(run.id, u, run.state, this.interruptions.has(run.id));
   }
 
   /** Changes fields of one item (optionally only while its status is `onlyFrom`). */

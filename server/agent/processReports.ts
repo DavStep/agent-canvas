@@ -1,5 +1,7 @@
 // The canvas agent and the daily routine publish through the same operation. Only counters,
 // durations and note receipts live here. Usage already has its own local history.
+import { detail, type DailyDetail, type FollowKind, type Incident, type RoutingFailure, type WaitSample, type WaitCause } from './routingMetrics.ts';
+import type { WorkerOutcome } from './workerResults.ts';
 import { createHash } from 'node:crypto';
 import { MAX_NOTES, newNote, type NoteItem } from '../../shared/boardNotes.ts';
 import type { Layout, LayoutOp } from '../../shared/types.ts';
@@ -15,11 +17,13 @@ type Counts = typeof counters;
 export type ProcessEvent = Exclude<keyof Counts, 'elapsedMs' | 'linkedWaitMs'>;
 interface Receipt { id: string; day: string; at: number; digest: string }
 interface Spend { overhead: number; work: number }
-interface History { baseline?: Spend; since: number; days: Record<string, Counts>; notes: Receipt[]; zone?: string; initialized?: boolean }
+interface History { detailSince?: number; incidents?: Incident[]; details?: Record<string, DailyDetail>; baseline?: Spend; since: number; days: Record<string, Counts>; notes: Receipt[]; zone?: string; initialized?: boolean }
 interface Board {
   layout(): Layout;
   apply(op: LayoutOp): void;
   usage(): Promise<UsageSummary>;
+  outcome?(key: string): WorkerOutcome | 'pending' | undefined;
+  worker?(key: string): string | undefined;
 }
 function valid(v: unknown): v is History {
   if (!v || typeof v !== 'object') return false;
@@ -54,47 +58,84 @@ function spend(usage: UsageSummary, from: string, end: string): Spend {
     .reduce((sum, d) => ({ overhead: sum.overhead + d.overhead, work: sum.work + d.work }), { overhead: 0, work: 0 });
 }
 
-export function processReport(history: History, usage: UsageSummary, now: number): string | null {
-  const today = dayKey(now), week = daysAgo(now, 7), prior = daysAgo(now, 14);
+const seconds = (ms: number) => `${Math.round(ms / 1000)}s`;
+const stamp = (at: number) => `${dayKey(at)} ${String(new Date(at).getHours()).padStart(2, '0')}:${String(new Date(at).getMinutes()).padStart(2, '0')}`;
+const reasons = {
+  self: 'the orchestrator targeted its own chat', scope: 'the target was unavailable or outside the project',
+  arguments: 'the tool arguments were invalid', previous: 'the original assignment failed or was removed',
+  upstream: 'the named prerequisite could not be found', permission: 'the worker was waiting for permission',
+  busy: 'the worker was occupied', rejected: 'the routing tool returned an error',
+};
+const inline = (s: string) => s.replace(/[^\p{L}\p{N} .:_-]/gu, ' ').trim().slice(0, 80);
+const sessionRef = (s: string) => '`' + inline(s) + '`';
+
+export function processReport(history: History, usage: UsageSummary, now: number, outcome?: Board['outcome'], worker?: Board['worker']): string | null {
+  const today = dayKey(now), week = daysAgo(now, 7), prior = daysAgo(now, 14), yesterday = daysAgo(now, 1);
   const current = total(history.days, week, today), previous = total(history.days, prior, week);
   const live = history.days[today] ?? counters;
   const costs = spend(usage, week, today), base = spend(usage, prior, week);
-  const tracked = Object.values(current).some(Boolean) || Object.values(live).some(Boolean);
-  if (!tracked && !costs.overhead && !costs.work) return null;
-  const lines = [
-    `**Seven days through ${daysAgo(now, 1)}**`,
-    `Coordination ${usd(costs.overhead)} · work ${usd(costs.work)} at estimated API prices.`,
-    `${current.created} worker assignments · ${current.continued} follow-ups · ${current.verified} declared independent checks.`,
-    `${current.completed} finished canvas requests · ${current.stopped} stopped.`,
-  ];
-  if (current.linkedStarts) lines.push(`${current.linkedStarts} linked steps started after a mean ${Math.round(current.linkedWaitMs / current.linkedStarts / 1000)}s in the queue, including time spent waiting for upstream work.`);
-  if (current.completed) lines.push(`Mean elapsed time for finished requests was ${Math.round(current.elapsedMs / current.completed / 1000)}s.`);
-  const share = rate(costs.overhead, costs.overhead + costs.work), oldShare = rate(base.overhead, base.overhead + base.work);
-  if (share !== null && oldShare !== null && usage.since !== null && dayKey(usage.since) <= prior) {
-    lines.push(`Coordination share of priced usage was ${share}% versus ${oldShare}% the preceding week.`);
+  const incidents = (history.incidents ?? []).filter(i => dayKey(i.at) >= week && i.at <= now);
+  if (!Object.values(current).some(Boolean) && !Object.values(live).some(Boolean) && !costs.overhead && !costs.work && !incidents.length &&
+      !Object.keys(history.details ?? {}).some(d => d >= week && d <= today)) return null;
+  const start = new Date(now); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - 7);
+  const lines = ['## Routing and outcomes',
+    `Routing coverage · ${stamp(Math.max(+start, history.since))} through ${yesterday} end of day (local).`];
+  if (dayKey(history.since) >= today) lines[1] = `Routing began ${stamp(history.since)} local. The seven-day window through ${yesterday} has no routing coverage.`;
+  if (history.detailSince && history.detailSince > +start && history.detailSince !== history.since)
+    lines.push(`Detailed routing receipts and queue observation began ${stamp(history.detailSince)} local.`);
+  lines.push(`New assignments ${current.created} · follow-up deliveries ${current.continued} · independent verification assignments ${current.verified}.`,
+    `Canvas requests · ${current.completed} finished · ${current.stopped} stopped (independent totals).`);
+  if (current.completed) lines.push(`Mean elapsed ${seconds(current.elapsedMs / current.completed)} across ${current.completed} finished requests.`);
+  const rows = Object.entries(history.details ?? {}).filter(([day]) => day >= week && day < today).map(([, d]) => d);
+  const kinds = detail().follow;
+  for (const d of rows) for (const k of Object.keys(kinds) as FollowKind[]) kinds[k] += d.follow[k] ?? 0;
+  const unknown = Math.max(0, current.continued - kinds.steering - kinds.reuse - kinds.retry);
+  lines.push(`Observed coordination · ${kinds.steering} in-turn steers · ${kinds.reuse} available workers reused · ${kinds.retry} declared retries · ${unknown} other or unclassified follow-ups. Separate actions: ${kinds.status} targeted status reads · ${current.replayed} repeated create requests reused an assignment.`);
+  if (current.continued > kinds.steering + kinds.reuse + kinds.retry + kinds.other) lines.push('Earlier follow-up totals have no recorded kind.');
+  if (current.linkedStarts) {
+    const waits = rows.reduce((s, d) => ({ n: s.n + d.waits, dep: s.dep + d.dependency, ready: s.ready + d.ready, unknown: s.unknown + d.unknown }), { n: 0, dep: 0, ready: 0, unknown: 0 });
+    lines.push(`Linked queue · mean ${seconds(current.linkedWaitMs / current.linkedStarts)} from enqueue to start across ${current.linkedStarts} starts.`);
+    if (waits.n) lines.push(`Measured split (${waits.n} starts) · mean ${seconds(waits.dep / waits.n)} waiting for dependencies · ${seconds(waits.ready / waits.n)} ready but waiting · ${seconds(waits.unknown / waits.n)} unobserved or launching.`);
+    if (waits.n < current.linkedStarts) lines.push(`${current.linkedStarts - waits.n} earlier starts have no wait breakdown.`);
+    const longest = rows.map(d => d.longest).filter(d => !!d).sort((a,b) => b.ms - a.ms)[0];
+    if (longest) lines.push(`Longest ready wait · ${seconds(longest.ms)} for ${sessionRef(longest.destination)}. Largest observed cause: ${longest.cause}.`);
   }
+  if (Object.values(live).some(Boolean)) lines.push(`Today through ${stamp(now)} local · ${live.created} assignments · ${live.continued} follow-ups · ${live.completed} finished · ${live.stopped} stopped · ${live.refused} routing rejections.`);
+  if (current.refused || live.refused || incidents.length) {
+    lines.push('## Routing rejections', `Through yesterday · ${current.refused} rejected. Today so far · ${live.refused}.`);
+    for (const i of incidents.slice(-5).reverse()) {
+      const state = i.delivery ? outcome?.(i.delivery) : undefined;
+      const source = i.worker ?? (i.delivery && worker?.(i.delivery));
+      const advice = i.reason === 'permission' ? 'At rejection the next action was an owner approval. Check its current state in the chat.'
+        : state === 'finished' && i.reason === 'self' ? 'Worker finished. The result is in the originating chat. No relay action needed.'
+        : state === 'permission' ? 'Worker is waiting for permission. Review its approval.'
+        : state === 'pending' ? 'No terminal worker result recorded yet. Check the linked worker for its current status.'
+        : state === 'blocked' || state === 'stopped' || state === 'interrupted' ? `Worker ${state}. Review the worker result before continuing.`
+        : 'Worker outcome unknown. Inspect the tool result to decide whether action is needed.';
+      lines.push(`${stamp(i.at)} · ${i.project} · ${i.action} rejected because ${reasons[i.reason]}. ${advice} Inspect ${i.origin ? sessionRef(i.origin) : 'the project orchestrator'}${source ? ' · worker ' + sessionRef(source) : ''}.`);
+    }
+    if (incidents.length > 5) lines.push(`Showing the latest 5 of ${incidents.length} retained receipts in this window including today.`);
+    const missing = current.refused + live.refused - incidents.length;
+    if (missing > 0) lines.push(`${missing === 1 ? '1 rejection has' : missing + ' rejections have'} only an aggregate count. Cause, task outcome and need for action are unknown.`);
+  }
+  lines.push('## Usage and trend',
+    `7-day estimated API-equivalent spend · ${week} through ${yesterday} · coordination ${usd(costs.overhead)} · workers ${usd(costs.work)}.`,
+    `30-day usage · ${daysAgo(now, 29)} through ${stamp(now)} local · coordination ${compact(totalTokens(usage.overhead))} tokens · workers ${compact(totalTokens(usage.work))} tokens, including cache reads and writes.`);
+  if (usage.since !== null && dayKey(usage.since) > daysAgo(now, 29)) lines.push(`Available usage records begin ${stamp(usage.since)} local. Earlier usage is unknown.`);
+  if (usage.overhead.unpriced || usage.work.unpriced) lines.push('Spend excludes unpriced models.');
+  const share = rate(costs.overhead, costs.overhead + costs.work), oldShare = rate(base.overhead, base.overhead + base.work);
+  if (share !== null && oldShare !== null && usage.since !== null && dayKey(usage.since) <= prior)
+    lines.push(`Coordination share of priced usage · ${share}% this week · ${oldShare}% preceding week (${prior} through ${daysAgo(now, 8)}).`);
   if (history.baseline && share !== null && dayKey(history.since) < week) {
     const before = rate(history.baseline.overhead, history.baseline.overhead + history.baseline.work);
-    if (before !== null) lines.push(`Before rollout, coordination accounted for ${before}% of priced usage over seven days. The latest seven days are at ${share}%.`);
+    if (before !== null) lines.push(`Pre-rollout coordination share · ${before}% (${daysAgo(history.since, 7)} through ${daysAgo(history.since, 1)}). This week · ${share}%.`);
   }
-  lines.push(`Last 30 calendar days including today: ${compact(totalTokens(usage.overhead))} coordination tokens and ${compact(totalTokens(usage.work))} worker tokens, including cache reads and writes.`);
-  if (usage.overhead.unpriced || usage.work.unpriced) lines.push('Spend excludes models without a known price.');
   if (dayKey(history.since) < prior && current.completed && previous.completed) {
     const priorMean = previous.elapsedMs / previous.completed;
-    const currentMean = current.elapsedMs / current.completed;
-    const delta = Math.round((currentMean - priorMean) / 1000);
-    const change = delta > 0 ? `${delta}s longer` : delta < 0 ? `${-delta}s shorter` : 'unchanged to the nearest second';
-    lines.push(`Finished requests took ${change} on average versus the preceding week (${previous.completed} finished, mean ${Math.round(priorMean / 1000)}s). Task mix can change between weeks.`);
-    const currentShare = rate(current.continued, current.continued + current.created);
-    const previousShare = rate(previous.continued, previous.continued + previous.created);
-    if (currentShare !== null && previousShare !== null) lines.push(`Follow-ups accounted for ${currentShare}% of routing actions versus ${previousShare}% previously.`);
-  } else lines.push(`Routing measurement began ${dayKey(history.since)}. A timing comparison needs completed requests in two fully observed weeks.`);
-  if (current.replayed) lines.push(`${current.replayed} repeated create requests reused a previous assignment.`);
-  if (current.refused) lines.push(`${current.refused} routing attempts failed. Inspect their tool results before retrying.`);
-  if (current.continued > current.created && current.continued > 1) lines.push('Follow-ups outnumbered new assignments. Check whether recurring acceptance criteria belong in the initial brief.');
-  else if (current.verified) lines.push('Check whether each independent verification covered a changed build or a distinct integration target.');
-  if (Object.values(live).some(Boolean)) lines.push(`Today so far: ${live.created} assignments, ${live.continued} follow-ups, ${live.completed} finished and ${live.refused} refusals.`);
-  lines.push('This note expires in 14 days. Edit its contents or keep a duplicate to retain it.');
+    const delta = Math.round((current.elapsedMs / current.completed - priorMean) / 1000);
+    lines.push(`Finished requests took ${delta ? seconds(Math.abs(delta) * 1000) + (delta > 0 ? ' longer' : ' shorter') : 'the same time'} on average versus the preceding week (${previous.completed} finished, mean ${seconds(priorMean)}). Task mix can change.`);
+  } else lines.push('Timing comparison incomplete. It needs finished requests in two fully observed weeks.');
+  lines.push('Expires after 14 days. Edit or duplicate this note to keep it.');
   return lines.join('\n\n');
 }
 
@@ -109,6 +150,7 @@ export class ProcessReports {
     const empty: History = { since: now(), days: {}, notes: [] };
     const history = file ? await loadJson(file, empty, valid) : empty;
     const reports = new ProcessReports(file, history, board, now);
+    if (history.detailSince === undefined) { history.detailSince = now(); await reports.save(); }
     reports.prune();
     return reports;
   }
@@ -121,14 +163,40 @@ export class ProcessReports {
     await this.save();
   }
 
-  record(event: ProcessEvent, elapsedMs = 0): void {
-    const day = dayKey(this.now());
+  record(event: ProcessEvent, elapsedMs = 0, at = this.now()): void {
+    const day = dayKey(at);
     const count = this.history.days[day] ??= { ...counters };
     count[event]++;
     if (event === 'completed') count.elapsedMs += Math.max(0, elapsedMs);
     if (event === 'linkedStarts') count.linkedWaitMs += Math.max(0, elapsedMs);
     this.trimDays();
     void this.save().catch(console.error);
+  }
+
+  private daily() {
+    this.history.details ??= {};
+    return this.history.details[dayKey(this.now())] ??= detail();
+  }
+  follow(kind: FollowKind) {
+    this.daily().follow[kind]++;
+    this.trimDays();
+    void this.save().catch(console.error);
+  }
+  failure(failure: RoutingFailure, delivery?: string, worker?: string) {
+    const incidents = this.history.incidents ??= [];
+    const at = this.now();
+    incidents.push({ ...failure, project: inline(failure.project), at, ...(delivery && { delivery, worker: worker && inline(worker) }) });
+    this.history.incidents = incidents.slice(-128);
+    this.record('refused', 0, at);
+  }
+  linked(elapsed: number, wait: WaitSample) {
+    const d = this.daily();
+    d.waits++; d.dependency += wait.dependency; d.ready += wait.ready; d.unknown += wait.unknown;
+    if (wait.ready > (d.longest?.ms ?? 0)) {
+      const [cause] = (Object.keys(wait.causes) as WaitCause[]).sort((a,b) => wait.causes[b] - wait.causes[a]);
+      d.longest = { ms: wait.ready, destination: inline(wait.destination), cause: cause! };
+    }
+    this.record('linkedStarts', elapsed);
   }
 
   publish(): Promise<string | null> {
@@ -147,7 +215,7 @@ export class ProcessReports {
         dayKey(usage.since) <= baselineStart && dayKey(usage.from) <= baselineStart) {
       this.history.baseline = spend(usage, baselineStart, dayKey(this.history.since));
     }
-    const body = processReport(this.history, usage, now);
+    const body = processReport(this.history, usage, now, this.board.outcome, this.board.worker);
     if (!body) return null;
     const layout = this.board.layout();
     if ((layout.notes?.length ?? 0) >= MAX_NOTES) throw new Error('The board is at its note limit.');
@@ -175,6 +243,8 @@ export class ProcessReports {
 
   private trimDays(): void {
     const oldest = daysAgo(this.now(), 34);
+    if (this.history.incidents) this.history.incidents = this.history.incidents.filter(i => dayKey(i.at) >= oldest);
+    for (const day of Object.keys(this.history.details ?? {})) if (day < oldest) delete this.history.details![day];
     for (const day of Object.keys(this.history.days)) if (day < oldest) delete this.history.days[day];
   }
   private prune(): void {

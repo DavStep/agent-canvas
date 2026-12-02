@@ -132,7 +132,7 @@ interface Chat {
 
 
 export interface ClaudeEngineOptions {
-  onTaskUpdate?(sessionId: string, update: TaskUpdate): void;
+  onTaskUpdate?(sessionId: string, update: TaskUpdate, state?: ChatState, interrupted?: boolean): void;
   projectFor?(id: string): ProjectProfile | undefined;
   agentKey?: { cwd: string; read(): Promise<string> };
   sdk?: SdkLike;
@@ -921,7 +921,7 @@ export class ClaudeEngine implements Engine {
         return;
       case 'turnEnd':
         if (!keyed && (signal.signedOut || !signal.failed)) this.setSignedOut(!!signal.signedOut);
-        this.onTaskUpdate?.(chat.id, { op: 'queuedTurns', remaining: signal.queued, failed: signal.failed });
+        this.onTaskUpdate?.(chat.id, { op: 'queuedTurns', remaining: signal.queued, failed: signal.failed }, chat.state, signal.failed);
         if (signal.queued === 0) {
           // The turn is over: whatever still streams or runs in it has stopped.
           this.settleOpen(chat);
@@ -1161,7 +1161,7 @@ export class ClaudeEngine implements Engine {
   private apply(chat: Chat, u: ChatUpdate): void {
     if (u.op === 'meta' && u.patch.turn === 'running') this.interruptions.delete(chat.id);
     applyEngineUpdate(chat, u);
-    this.onTaskUpdate?.(chat.id, u);
+    this.onTaskUpdate?.(chat.id, u, chat.state, this.interruptions.has(chat.id));
   }
 
   /** Changes fields of one item (optionally only while its status is `onlyFrom`). */

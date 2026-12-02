@@ -1,3 +1,4 @@
+import { CodeOrSession } from '../chat/sessionLinks.tsx';
 // A note's text as the board shows it: plain paragraphs that keep their line breaks, with a little
 // Markdown on top (# headings, **bold**, *italic*, `code`, - and 1. lists, `- [ ]` checkboxes, and
 // links that open in the browser as a chat's do). A checkbox can be ticked right on the board.
@@ -41,7 +42,7 @@ function Inlines({ nodes }: { nodes: Inline[] }): ReactNode {
   return nodes.map((n, i) => {
     switch (n.type) {
       case 'text': return n.text;
-      case 'code': return <code key={i}>{n.text}</code>;
+      case 'code': return <CodeOrSession key={i} text={n.text} />;
       case 'strong': return <strong key={i}><Inlines nodes={n.children} /></strong>;
       case 'em': return <em key={i}><Inlines nodes={n.children} /></em>;
       case 'media': return n.media.label ?? n.media.src;

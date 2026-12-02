@@ -78,8 +78,9 @@ import { RunScheduler, NotYet } from '../server/runs/scheduler.ts';
 import { LimitResets, resetNotice } from '../server/limitResets.ts';
 import type { RunsApi } from '../server/runs/api.ts';
 import type { PlansApi } from '../server/plans/tools.ts';
-import { planId } from '../shared/runs.ts';
+import { isPlanId, planId, runOfPlan } from '../shared/runs.ts';
 import { checkUpstreams } from '../server/agent/linkTools.ts';
+import { submissionKey, WorkerResults } from '../server/agent/workerResults.ts';
 import { ProcessReports } from '../server/agent/processReports.ts';
 import { UsageStore } from '../server/usage/store.ts';
 import { demoUsageSummary } from '../server/usage/demo.ts';
@@ -474,9 +475,12 @@ const agentCwd = demo !== null ? DEMO_AGENT_CWD : agentFolder(dataPaths().dataHo
 const attachmentStore = new AttachmentStore(path.join(dataPaths().dataHome, 'attachments'));
 /** The agent conversations started in this run, for the quit dialog's wording. */
 let reports: ProcessReports | undefined;
+let results: WorkerResults | undefined;
 const requests = new AgentRequests(request => reports?.record(request.status === 'done' ? 'completed' : 'stopped', Date.now() - request.at));
 let taskPushPending = false;
-function taskChanged(id: string, update: TaskUpdate): void {
+type WorkerState = import('../shared/chat.ts').ChatState;
+function taskChanged(id: string, update: TaskUpdate, state?: WorkerState, interrupted = false): void {
+  if (state) results?.update(id, update, state, interrupted);
   if (!requests.update(id, update) || taskPushPending) return;
   taskPushPending = true;
   queueMicrotask(() => {
@@ -484,7 +488,7 @@ function taskChanged(id: string, update: TaskUpdate): void {
     if (readSnapshot) win?.webContents.send(CHANNELS.onSnapshot, readSnapshot());
   });
 }
-const codexTask = (id: string, u: ChatUpdate) => taskChanged(CODEX_PREFIX + id, u);
+const codexTask = (id: string, u: ChatUpdate, state?: WorkerState, interrupted?: boolean) => taskChanged(CODEX_PREFIX + id, u, state, interrupted);
 const agentIds = new Set<string>();
 /** Set once the sessions file is loaded: starts a session as the New session dialog does. */
 let delegateTask: ((req: TaskRequest, from?: BriefFrom | null) => Promise<string>) | null = null;
@@ -848,6 +852,19 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   canvasApi.control = control;
   const actions: ProjectActions = {
     observe: event => reports?.record(event),
+    deliver: (...args) => results!.deliver(...args),
+    previousCreate: (origin, key) => results?.previousCreate(origin, key),
+    failure: (incident, upstream) => {
+      const plan = upstream && isPlanId(upstream) ? store.run(runOfPlan(upstream)) : undefined;
+      if (plan?.target.kind === 'new' && plan.by === 'orchestrator' && plan.returnTo === incident.origin) {
+        reports?.failure(incident, plan.id, plan.startedId);
+        return;
+      }
+      const worker = upstream && store.resolvePlan(upstream);
+      const delivery = worker && incident.origin ? results?.reference(incident.origin, worker) : undefined;
+      reports?.failure(incident, delivery, worker);
+    },
+    follow: kind => reports?.follow(kind),
     runs,
     control,
     sessions: () => withEffort(source.snapshot().sessions),
@@ -924,8 +941,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
 
   scheduler = new RunScheduler({
     store,
-    onStarted: (run, at) => {
-      if (run.after.length) reports?.record('linkedStarts', at - run.createdAt);
+    onStarted: (run, at, wait) => {
+      if (run.after.length) reports?.linked(at - run.createdAt, wait);
     },
     sessions: () => source.snapshot().sessions,
     orchestrator: cwd => sessions.project(cwd)?.id ?? null,
@@ -941,12 +958,15 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
         // What an agent queued shows in the worker's chat as its delegated brief (shared/brief.ts).
         const message = await workerMessage(t.provider, run.by === 'owner' ? text : markBrief(text, { from: run.by, title: t.title ?? undefined }), run.attachments ?? []);
         // A run the owner queued keeps the level they picked; one an agent queued is capped again here.
-        return start(validate.newSession({ ...t, ...message }), { title: t.title ?? undefined, chatKind: t.chatKind, by: actorOfRun(run.by) });
+        const send = (text: string) => start(validate.newSession({ ...t, ...message, text }), { title: t.title ?? undefined, chatKind: t.chatKind, by: actorOfRun(run.by) });
+        return run.returnTo && run.by === 'orchestrator' ? results!.deliver(run.returnTo, null, message.text, send, run.id) : send(message.text);
       }
       const card = source.snapshot().sessions.find(s => s.id === t.id);
       if (!card) throw new NotYet('The session is unavailable');
       const message = await workerMessage(card.provider, run.by === 'owner' ? text : markBrief(text, { from: run.by }), run.attachments ?? []);
-      await sendToChat(card.id, message.text, message.images, true);
+      const send = async (text: string) => { await sendToChat(card.id, text, message.images, true); return card.id; };
+      if (run.returnTo && run.by === 'orchestrator') await results!.deliver(run.returnTo, card.id, message.text, send, run.id);
+      else await send(message.text);
       if (t.chatKind) await sessions.setSettings(card.id, { chatKind: t.chatKind }).catch(logSaveError);
       return card.id;
     },
@@ -1376,7 +1396,7 @@ async function createAcpEngine(env: Record<string, string>, recordsFile: string 
     env,
     records: await AcpRecords.load(recordsFile),
     onChange: () => running?.engineChanged?.(),
-    onTaskUpdate: (id, u) => taskChanged(acpCardId(id), u),
+    onTaskUpdate: (id, u, state, interrupted) => taskChanged(acpCardId(id), u, state, interrupted),
     safetyOf: id => savedSafety(acpCardId(id)),
     sessionTools: browser.offer,
     keepImages: (images) => attachmentStore.keepImages(images),
@@ -1578,9 +1598,37 @@ async function start(): Promise<void> {
     layout: () => source.snapshot().layout,
     apply: op => source.applyLayout(op),
     usage: () => usage!.summary('30d'),
+    outcome: key => results?.outcome(key),
+    worker: key => results?.worker(key),
   });
   canvasApi.publishProcessReport = () => reports!.publish();
   const chats = registerIpc(source, all, sessions, settings, store, chatNotes);
+  results = await WorkerResults.open(demo === null ? path.join(dataHome, 'worker-results.json') : null, {
+    read: async (id, keys) => {
+      let state = await chats.open(id);
+      try {
+        const { engine, engineId } = chats.route(id);
+        // Only outstanding deliveries on recovery need history. Release all pages together.
+        const missing = new Set(keys);
+        for (let page = 0; ; page++) {
+          for (const item of state.items) if (item.kind === 'user') missing.delete(submissionKey(item.text) ?? '');
+          if (!missing.size || !state.hasOlder || page >= 4) break;
+          const before = state.items.length;
+          await engine.loadOlder(engineId);
+          state = chats.state(id) ?? state;
+          if (state.items.length <= before) break;
+        }
+        return { state, interrupted: engine.interruptions?.has(engineId) === true };
+      } finally { chats.close(id); }
+    },
+    post: async (origin, worker, key, outcome, excerpt) => {
+      const text = `Worker result · ${outcome}${excerpt ? '\n' + excerpt : ''}`;
+      const { note, saved } = chatNotes.add(origin, text, outcome === 'finished' ? 'info' : 'warn', { key, worker });
+      await saved;
+      chats.note(origin, note);
+    },
+  });
+  void results.recover().catch(console.error);
   if (demo === null) await reports.initializeRoutine(async () => {
     if (!scheduleStore!.all().some(s => s.routine === 'process-report')) schedules!.clock.setRoutine('process-report', true);
     await scheduleStore!.flush();
@@ -1752,6 +1800,7 @@ const quitFlow = new QuitFlow({
     await scheduler?.stop();
     await workflowsMain?.stop();
     await schedules?.clock.stop();
+    await results?.flush();
     await reports?.stop();
     await Promise.allSettled([projectRuns?.close(), running?.stop(), threadScanner?.stop() ?? threads?.flush(), plans?.flush(), browser.stop(), ...Object.values(engines ?? {}).map((e) => e.stop())]);
   },
