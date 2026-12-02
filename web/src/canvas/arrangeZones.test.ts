@@ -39,13 +39,13 @@ it('prefers a linked neighbour among equally compact placements', () => {
   expect(move([{ from: 'chat-b', to: 'chat-c' }])).toEqual({ x: 132, y: 132 });
 });
 
-it('handles empty, single, very wide and mixed-size zones without an intersection', () => {
-  expect(arrangeMoves([], [], new Map(), 1, 32)).toEqual([]);
-  expect(arrangeMoves([box('a', 32000)], [group('a')], new Map(), 1, 32)[0]!.to).toEqual({ x: 0, y: 0 });
+it.each([32, 64])('leaves at least %i board pixels between every pair of mixed-size zones', gap => {
+  expect(arrangeMoves([], [], new Map(), 1, gap)).toEqual([]);
+  expect(arrangeMoves([box('a', 32000)], [group('a')], new Map(), 1, gap)[0]!.to).toEqual({ x: 0, y: 0 });
   const boxes = Array.from({ length: 75 }, (_, n) => box(String(n), n === 15 ? 32000 : 150 + (n * 53) % 700, 90 + (n * 67) % 450));
-  const moves = new Map(arrangeMoves(boxes, boxes.map(b => group(b.id)), new Map(), 1.5, 32).map(m => [m.id, m.to]));
+  const moves = new Map(arrangeMoves(boxes, boxes.map(b => group(b.id)), new Map(), 1.5, gap).map(m => [m.id, m.to]));
   const placed = boxes.map(b => ({ ...b, ...moves.get(b.id) }));
   for (const [i, a] of placed.entries()) for (const b of placed.slice(i + 1)) {
-    expect(a.x + a.w + 32 <= b.x || b.x + b.w + 32 <= a.x || a.y + a.h + 32 <= b.y || b.y + b.h + 32 <= a.y).toBe(true);
+    expect(a.x + a.w + gap <= b.x || b.x + b.w + gap <= a.x || a.y + a.h + gap <= b.y || b.y + b.h + gap <= a.y).toBe(true);
   }
 });

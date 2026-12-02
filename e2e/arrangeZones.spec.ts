@@ -75,6 +75,15 @@ test('arrange gathers the measured zones, persists, and both undo controls resto
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await arrange.click();
   await expect.poll(positions).toEqual(after);
+  // Use the painted frames so this also covers the theme token, the command and the board scale.
+  const clearances = await zones.evaluateAll(nodes => {
+    const zoom = new DOMMatrix(getComputedStyle(document.querySelector('.board')!).transform).a;
+    const frames = nodes.map(node => node.getBoundingClientRect());
+    return frames.flatMap((a, index) => frames.slice(index + 1).map(b =>
+      Math.max(b.left - a.right, a.left - b.right, b.top - a.bottom, a.top - b.bottom) / zoom));
+  });
+  expect(clearances).toHaveLength(6);
+  expect(Math.min(...clearances)).toBeCloseTo(64, 2);
   await page.reload();
   await expect(zones).toHaveCount(4);
   expect(await positions()).toEqual(after);

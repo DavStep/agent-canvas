@@ -446,9 +446,9 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
       const saved = new Map(zones.map((z) => [z.id, z.x !== null && z.y !== null ? { x: z.x, y: z.y } : null]));
       const availableWidth = workspace && workspace.getBoundingClientRect().right - exposedLeft(workspace);
       const boardAspect = availableWidth && workspace?.clientHeight ? availableWidth / workspace.clientHeight : aspect;
-      const spacing = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--space-4')) || 16;
+      const arrangeGap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--zone-arrange-gap')) || 64;
       const moves = packing.mode === 'tidy' ? tidyMoves(boxes, saved, aspect) : arrangeMoves(
-        boxes, groups, saved, boardAspect, 2 * spacing, conversations, sectionLinks,
+        boxes, groups, saved, boardAspect, arrangeGap, conversations, sectionLinks,
       );
       for (const op of tidyOps(moves)) onLayoutOp(op).catch(() => setBoardError('Could not save a zone position.'));
       if (moves.length) {
