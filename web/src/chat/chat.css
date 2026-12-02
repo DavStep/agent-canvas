@@ -309,7 +309,7 @@ button.t-tool:hover { background: var(--row-hover); }
 
 /* The approval: the loudest thing on screen, in the micrographics voice (docs/motion.md). A dashed
    amber edge all the way round (never a stripe down one side), the working ring in amber and a mono
-   label over the zone header's hatched rule, an amber button. */
+   label over the zone header's hatched rule, and neutral action buttons. */
 .t-ask { margin-bottom: 16px; border: 1px dashed var(--needs-edge); border-radius: 12px; background: var(--needs-fill); overflow: hidden; }
 .t-ask-head { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; color: var(--needs-ink); }
 .t-ask-head .t-ask-state { flex: none; color: inherit; }
@@ -331,8 +331,12 @@ button.t-tool:hover { background: var(--row-hover); }
 .t-ask-detail { margin-top: 4px; font-size: 13px; line-height: 19px; color: var(--ink-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
 .t-ask-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .t-btn { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 14px; border-radius: var(--radius-control); font-size: 13px; line-height: 18px; font-weight: 500; white-space: nowrap; }
-.t-btn.allow { background: var(--pill-warning); color: var(--pill-warning-ink); font-weight: 600; }
-.t-btn.allow:hover:not(:disabled) { background: color-mix(in oklch, var(--pill-warning) 90%, white); }
+.t-ask .t-btn { height: 36px; padding: 0 12px; }
+.t-ask .t-btn.outline { gap: 6px; background: var(--surface); }
+.t-ask .t-btn.ghost { margin-inline-start: auto; }
+.t-ask .t-ask-keys { flex-basis: 100%; justify-content: flex-end; }
+.t-btn.allow { background: var(--approval-graphite); color: var(--chip-ink); font-weight: 600; }
+.t-btn.allow:hover:not(:disabled) { background: color-mix(in oklch, var(--approval-graphite) 88%, var(--foreground)); }
 .t-btn.outline { border: 1px solid var(--control-border); color: var(--foreground); }
 .t-btn.ghost { color: var(--nav-ink); }
 .t-btn.ghost:hover:not(:disabled), .t-btn.outline:hover:not(:disabled) { background: var(--row-hover); }
@@ -409,6 +413,7 @@ button.t-tool:hover { background: var(--row-hover); }
 }
 @media (forced-colors: active) {
   .t-ask, .t-question.is-pending { border: 2px solid CanvasText; }
+  .t-ask .t-btn.allow { border: 1px solid ButtonText; }
   .t-ask .t-ask-note, .t-question .t-ask-actions { border-top: 1px solid GrayText; }
 }
 .t-question:not(.is-pending) { padding: 8px 12px; border: 1px solid var(--card-border); border-radius: 10px; }

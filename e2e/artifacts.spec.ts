@@ -311,7 +311,7 @@ test('artifacts: "To look at" opens the walkthrough, from the card and from the 
       const box = page.locator('.chat-screen .desk textarea').last();
       await box.fill('Take screenshots of the canvas when the tests pass');
       await page.keyboard.press('Enter');
-      await page.locator('.chat-screen .t-ask').getByRole('button', { name: 'Allow', exact: true }).click();
+      await page.locator('.chat-screen .t-ask').getByRole('button', { name: 'Allow once', exact: true }).click();
     };
 
     // From the card: a turn that finished with its chat closed left screenshots to look at.
