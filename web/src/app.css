@@ -189,8 +189,8 @@
 
 /* The zone label carries the project color over a neutral surface. */
 .zone { position: absolute; min-width: 264px; min-height: 96px; --zone-header-height: calc(2 * var(--space-4));
-  --zone-rule-gap: var(--space-3);
-  --zone-header-end: calc(var(--space-3) + var(--zone-header-height) + 2 * var(--zone-rule-gap) + var(--space-1));
+  --zone-rule-height: var(--space-2); --zone-rule-gap: var(--space-3);
+  --zone-header-end: calc(var(--space-3) + var(--zone-header-height) + 2 * var(--zone-rule-gap) + var(--zone-rule-height));
   padding: var(--zone-header-end) var(--space-4) var(--space-4); border-radius: var(--radius-card); }
 .zone::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: var(--surface); }
 .zone.is-unplaced { visibility: hidden; }
