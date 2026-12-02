@@ -92,17 +92,3 @@
 @media (prefers-reduced-motion: reduce) {
   .agent-btn, .chat-screen .agent-chip { transition: none; }
 }
-
-/* A separate owner action, past the orbiting moons, not a Canvas backend. */
-.sebas-shortcut { position: absolute; left: 104px; bottom: 7px; white-space: nowrap; pointer-events: auto;
-  background: var(--panel); }
-.sebas-panel { width: min(420px, calc(100vw - 40px)); max-height: calc(100vh - 48px); overflow: auto;
-  display: grid; gap: 12px; font-size: 13px; }
-.sebas-panel p, .sebas-sessions small { color: var(--muted); }
-.sebas-field { display: grid; gap: 5px; }
-.sebas-field :is(input, textarea) { width: 100%; border: 1px solid var(--control-border); border-radius: 8px;
-  padding: 8px; color: var(--foreground); background: var(--panel); font: inherit; }
-.sebas-sessions { display: grid; gap: 3px; margin: 0; min-width: 0; max-height: 130px; overflow: auto;
-  border: 1px solid var(--card-border); border-radius: 8px; padding: 6px 8px; }
-.sebas-sessions label { display: flex; gap: 6px; align-items: baseline; overflow-wrap: anywhere; }
-.sebas-panel .ns-foot { justify-content: end; margin-top: 0; }
