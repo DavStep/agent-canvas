@@ -284,6 +284,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
   // of arriving again; run after every render of the canvas or of a zone, before the paint.
   const cardGlide = useRef<ReturnType<typeof createCardGlide>>(null);
   const scopeId = focus?.zone.id ?? null;
+  useEffect(() => { setBoardId(null); setMenu(null); }, [scopeId]);
   const glideScope = useRef(scopeId);
   if (glideScope.current !== scopeId) {
     glideScope.current = scopeId;
@@ -415,6 +416,8 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
       return;
     }
     if (request.kind === 'tidy') {
+      if (focus) { scope?.choose(null); return; }
+      if (rects.length !== groups.length) return;
       onRequestDone();
       const boxes = rects.map((r) => ({ id: r.id, x: r.x, y: r.y, w: r.width, h: r.height }));
       const saved = new Map(zones.map((z) => [z.id, z.x !== null && z.y !== null ? { x: z.x, y: z.y } : null]));
@@ -626,7 +629,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
               onSelect={onSelect}
               onLabelPointerDown={(e) => startZoneDrag(zone, e)}
               onRename={(name) => { onLayoutOp({ type: 'renameZone', id: zone.id, name }).catch(() => {}); }}
-              onMenu={drag ? undefined : (p) => setMenu({ id: zone.id, ...p })}
+              onMenu={drag || focus ? undefined : (p) => setMenu({ id: zone.id, ...p })}
               onNewSession={onNewSession && cwd !== null ? () => onNewSession(zone) : undefined}
               onExplore={onExplore && cwd !== null ? () => onExplore(zone) : undefined}
               exploring={exploringId === zone.id}
