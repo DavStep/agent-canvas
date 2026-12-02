@@ -35,8 +35,9 @@ test('zone header, section dividers and resize at board zoom levels', async ({ p
     expect((rule.y - header.y - header.height) / scale).toBeCloseTo(12, 1);
     expect((cards.y - rule.y - rule.height) / scale).toBeCloseTo(12, 1);
     const headings = zone.locator('.zone-band-title');
-    await expect(headings).toHaveCount(2);
-    await expect(headings.first().locator('.hatch')).toHaveCount(0);
+    await expect(headings).toHaveText(['Recent conversations']);
+    const first = (await zone.locator('.card[data-card-id="orch"]').boundingBox())!;
+    expect((first.y - rule.y - rule.height) / scale).toBeCloseTo(12, 1);
     const inner = (await headings.last().locator('.hatch').boundingBox())!;
     expect((inner.x + inner.width - rule.x - rule.width) / scale).toBeCloseTo(0, 1);
     const pattern = await zone.locator('.zone-rule').evaluate(el => getComputedStyle(el).backgroundImage);

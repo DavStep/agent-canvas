@@ -13,7 +13,7 @@ export const PREVIEW_ID = '\0preview';
 export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles: ItemTile[],
   frames: Record<string, CardFrame> = {}, available = Infinity, sections?: ConversationSection[], heldId?: string) {
   const columns = stackCards(cards);
-  const headers: { name: ConversationSection['name']; box: Box }[] = [];
+  const headers: { name: ConversationSection['name']; box: Box; divider: boolean }[] = [];
   const cardById = new Map(cards.map(card => [card.id, card]));
   const notes = new Map<string, ItemTile[]>();
   const fixed: { id: string; box: Box; resizedAt: number }[] = [];
@@ -118,14 +118,16 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
     const count = Math.max(1, Math.min(3, Math.floor((available + COLUMN_GAP) / COLUMN_STEP),
       Math.max(1, ...sections.map(section => section.families.reduce((n, family) => n + family.length, 0)))));
     let top = 0;
+    const rowWidth = count * COLUMN_STEP - COLUMN_GAP;
     for (const section of sections) {
-      const key = '\0section:' + section.name;
-      // Only the later headings draw a rule across the zone, including unused columns.
-      place(key, { left: 0, top, width: count * COLUMN_STEP - COLUMN_GAP, height: 30 }, headers.length > 0);
-      const header = boxes.get(key)!;
-      headers.push({ name: section.name, box: header });
-      top = header.top + header.height + CARD_GAP;
-      const rowWidth = count * COLUMN_STEP - COLUMN_GAP;
+      if (section.name !== 'Priority') {
+        const key = '\0section:' + section.name;
+        const divider = section !== sections[0];
+        place(key, { left: 0, top, width: rowWidth, height: 30 }, divider);
+        const box = boxes.get(key)!;
+        headers.push({ name: section.name, box, divider });
+        top = box.top + box.height + CARD_GAP;
+      }
       let row: string[][] = [], starts: number[] = [];
       let nextLeft = 0;
       const finishRow = () => {
