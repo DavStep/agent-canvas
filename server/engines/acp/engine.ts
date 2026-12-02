@@ -298,7 +298,8 @@ export class AcpEngine implements ChatEngine {
     if (!run || !run.conn || run.conn.closed || this.stopping) return Promise.resolve('deny');
     const itemId = `approval-${++this.seq}`;
     this.apply(run, { op: 'upsert', item: {
-      kind: 'approval', id: itemId, at: this.now(), toolItemId: null, title: ask.title, detail: ask.detail, alwaysLabel: ask.alwaysLabel, status: 'pending',
+      kind: 'approval', id: itemId, at: this.now(), toolItemId: null, info: { kind: 'other', cwd: run.record.cwd, ...ask.info },
+        title: ask.title, detail: ask.detail, alwaysLabel: ask.alwaysLabel, status: 'pending',
     } });
     return new Promise<ApprovalAnswer>((resolve) => {
       run.pending.set(itemId, { kind: 'ask', toolItemId: null, choices: null, resolve: () => {}, ask: { always: ask.alwaysLabel !== null, answer: resolve } });
@@ -874,6 +875,9 @@ export class AcpEngine implements ChatEngine {
     const what = verb === 'run a command in' ? 'a folder' : 'a file';
     this.apply(run, { op: 'upsert', item: {
       kind: 'approval', id: itemId, at: this.now(), toolItemId: null, title: `Allow ${this.nameOf(run)} to ${verb} ${what} outside the project folder?`,
+      info: {kind:verb === 'read' ? 'read' : verb === 'write' ? 'edit' : 'other', cwd:run.record.cwd,
+        target:real, writes:verb === 'write' ? [real] : undefined, trigger:'The resolved path is outside the project folder.',
+        action:verb === 'run a command in' ? `Allow the agent to run a command in ${real}.` : undefined},
       detail: `${real}\n\nThe project folder is ${run.root}.`, alwaysLabel: 'this path, for this session', status: 'pending',
     } });
     const allowed = await new Promise<boolean>((resolve) => {

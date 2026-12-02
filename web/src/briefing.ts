@@ -1,5 +1,5 @@
 import type { NeedKind, SessionView } from '../../shared/types.ts';
-import { answeredQuestion, attentionOf, lookSummary, replyReason, type ReplyReason } from '../../shared/attention.ts';
+import { answeredQuestion, attentionOf, delegated, lookSummary, replyReason, type ReplyReason } from '../../shared/attention.ts';
 
 // Whether a waiting session really needs the owner, has something to look at, or is only done: shared/attention.ts.
 export { attentionOf, isQuestion, lookCount, lookSummary, needsCount, needsOwner, type Attention } from '../../shared/attention.ts';
@@ -25,7 +25,8 @@ export const replyLabels: Record<ReplyReason, string> = {
     "To look at" or "Unchecked" (shared/attention.ts), else "Done": changed and checked. */
 export const doneLabel = (s: Pick<SessionView, 'state' | 'need' | 'lastPrompt' | 'lastAnswer' | 'recentSteps' | 'answerEnd' | 'look' | 'handoffs' | 'outcome'>): string => {
   const why = replyReason(s);
-  return why === null ? 'Done' : replyLabels[why];
+  if (why === null) return delegated(s) ? 'Delegated' : 'Done';
+  return replyLabels[why];
 };
 
 /** A session stopped until the owner acts: an approval, a question or a terminal prompt. */

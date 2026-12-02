@@ -1,6 +1,7 @@
 // CodexEngine: Codex chats driven through the one `codex app-server`. Each open thread keeps its
 // ChatState (changed only through applyUpdate), the server requests waiting on the owner, and
 // the running turn. Session ids are Codex thread ids. The engine never archives a thread.
+import { commandInfo, literalShellSource } from '../approvalInfo.ts';
 import { hash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -581,7 +582,8 @@ export class CodexEngine implements Engine {
           },
         });
         this.apply(run, { op: 'upsert', item: {
-          kind: 'approval', id: itemId, at: this.now(), toolItemId: null, title: ask.title, detail: ask.detail, alwaysLabel: ask.alwaysLabel, status: 'pending',
+          kind: 'approval', id: itemId, at: this.now(), toolItemId: null, info: { kind: 'other', cwd: run.state.cwd, ...ask.info },
+          title: ask.title, detail: ask.detail, alwaysLabel: ask.alwaysLabel, status: 'pending',
         } });
       });
     });
@@ -1354,8 +1356,18 @@ export class CodexEngine implements Engine {
       const title = params.kind === 'writeStdin' ? 'Send input to the running command?'
         : params.networkApprovalContext ? 'Allow network access?' : 'Allow this command?';
       const detail = [unwrapShell(params.command ?? ''), params.reason ?? ''].filter((s) => s !== '').join('\n\n');
+      const raw = params.command;
+      const info = raw ? commandInfo(raw, literalShellSource(raw), params.cwd ?? undefined)
+        : { kind: 'command' as const, cwd: params.cwd ?? undefined };
+      const amendment = decisions.always;
       this.apply(run, { op: 'upsert', item: {
         kind: 'approval', id: itemId, at: params.startedAtMs || this.now(), toolItemId: params.itemId, title, detail,
+        info: { ...info, kind: params.kind === 'writeStdin' ? 'stdin' : params.networkApprovalContext ? 'network' : 'command',
+          reason: params.reason ?? undefined, host: params.networkApprovalContext?.host,
+          trigger: params.networkApprovalContext ? `Managed network approval for ${params.networkApprovalContext.host}.` : undefined,
+          prefix: amendment && typeof amendment === 'object' && 'acceptWithExecpolicyAmendment' in amendment
+            ? amendment.acceptWithExecpolicyAmendment.execpolicy_amendment : undefined,
+          cancelOnDeny: decisions.deny === 'cancel' },
         alwaysLabel: decisions.alwaysLabel, status: 'pending',
       } });
       this.patch(run, params.itemId, { status: 'waiting' }, 'running');
@@ -1367,6 +1379,9 @@ export class CodexEngine implements Engine {
         .filter((s) => s !== '').join('\n\n');
       this.apply(run, { op: 'upsert', item: {
         kind: 'approval', id: itemId, at: params.startedAtMs || this.now(), toolItemId: params.itemId, title: 'Allow these edits?', detail,
+        info: { kind: 'edit', reason: params.reason ?? undefined, cwd: run.state.cwd, grantRoot: params.grantRoot ?? undefined,
+          writes: tool?.kind === 'tool' ? tool.diffs.flatMap(diff => diff.movedTo ? [diff.path, diff.movedTo] : [diff.path]) : undefined,
+          target: tool?.kind === 'tool' ? tool.target : undefined },
         alwaysLabel: 'this session', status: 'pending',
       } });
       this.patch(run, params.itemId, { status: 'waiting' }, 'running');

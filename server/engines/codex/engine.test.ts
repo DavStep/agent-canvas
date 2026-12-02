@@ -408,6 +408,7 @@ describe('CodexEngine', () => {
         await engine.send(T, 'Run the tests', []);
         const played = fake.replay('turn-approval.jsonl', limited);
         await until(() => item('approval'), 'approval');
+        expect(item('approval')?.info).toMatchObject({ kind: 'command', prefix: ['npm', 'test'], cancelOnDeny: true });
         expect(item('approval')?.alwaysLabel).toBe('your Codex rules, permanently (not just this session): commands starting with `npm test`');
         await engine.answerApproval(T, item('approval')!.id, answer);
         await played;

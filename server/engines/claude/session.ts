@@ -22,6 +22,7 @@ export interface Ask {
   title: string | null;
   reason: string | null;
   blockedPath: string | null;
+  outsideSandbox?: boolean;
   /** Set for an ask of the app's own (askOwner), which no canUseTool call stands behind: what its card says. */
   owner?: import('../../browser/offer.ts').OwnerAsk;
 }
@@ -298,6 +299,7 @@ export class ClaudeSession {
       // A rule that would grant more than this call (or a plugin's call) offers no "Always allow";
       // nor does Strict, where each action is reviewed.
       suggestions: o.suppressAlwaysAllowRule || this.opts.strict ? [] : o.suggestions ?? [],
+      outsideSandbox: toolName === 'Bash' ? (this.opts.strict ? false : input.dangerouslyDisableSandbox === true || undefined) : undefined,
       title: o.title ?? null, reason: o.decisionReason ?? null, blockedPath: o.blockedPath ?? null,
     };
     return new Promise((resolve) => {

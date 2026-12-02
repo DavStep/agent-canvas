@@ -7,7 +7,7 @@ import type { SafetyLevel } from '../../shared/safety.ts';
 
 export type Verdict =
   | { kind: 'allow' }
-  | { kind: 'ask'; title: string; detail: string; alwaysLabel: string | null; remember: string | null }
+  | { kind: 'ask'; info?: import('../../shared/approvalInfo.ts').ApprovalInfo; title: string; detail: string; alwaysLabel: string | null; remember: string | null }
   | { kind: 'refuse'; reason: string };
 
 const ALLOW: Verdict = { kind: 'allow' };
@@ -75,12 +75,14 @@ export function gateNavigation(level: SafetyLevel, url: URL, ctx: NavigationCont
   if (level === 'strict') {
     return {
       kind: 'ask', title: 'Let the browser open this site?', remember: null, alwaysLabel: null,
+      info: {kind:'network', host, target:url.href, action:`Open ${host} in the agent’s browser.`, trigger:'Strict asks before opening a site outside localhost.'},
       detail: `${url.href.slice(0, 500)}\n\nStrict: the agent's browser opens localhost without asking; every other site needs your approval. The browser has its own empty profile: none of your sign-ins, cookies or passwords.`,
     };
   }
   if (ctx.allowed.has(host) || ctx.task.has(host)) return ALLOW;
   return {
     kind: 'ask', title: 'Let the browser open this site?', remember: host, alwaysLabel: `${host}, for this session`,
+    info: {kind:'network', host, target:url.href, action:`Open ${host} in the agent’s browser.`, trigger:'This host is outside the sites named or already allowed for this task.'},
     detail: `${url.href.slice(0, 500)}\n\nThe task does not name ${where}. The browser has its own empty profile: none of your sign-ins, cookies or passwords.`,
   };
 }
@@ -104,6 +106,8 @@ export function gateScript(level: SafetyLevel, provider: 'claude' | 'codex' | 'a
   return {
     kind: 'ask', title: 'Run this script in the page?', remember: level === 'strict' ? null : origin,
     alwaysLabel: level === 'strict' ? null : `scripts on ${origin}, for this session`,
+    info: {kind:'other', action:`Execute JavaScript inside ${origin} in the agent’s browser.`, arguments:script, target:origin,
+      trigger: level === 'strict' ? 'Strict asks before each browser script.' : 'Running scripts on this origin requires approval.'},
     detail: `${script.length > 1500 ? `${script.slice(0, 1500)}…` : script}\n\nIt runs inside ${origin} in the agent's browser, not in Agent canvas.`,
   };
 }
@@ -131,6 +135,7 @@ export function gateLaunch(level: SafetyLevel, build: 'installed' | 'packaged' |
   if (level !== 'strict') return ALLOW;
   return {
     kind: 'ask', title: 'Launch this build of Agent canvas?', remember: null, alwaysLabel: null,
+    info: {kind:'other', target:a, outsideSandbox:true, action:`Launch the ${build} build from ${a} outside the sandbox.`, trigger:'Strict asks before running code from a checkout.'},
     detail: `${a} (${build} build)\n\nStrict: it runs this checkout's code outside the sandbox, as a separate demo instance with a throwaway profile.`,
   };
 }

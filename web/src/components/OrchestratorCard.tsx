@@ -53,7 +53,7 @@ export function OrchestratorCard({ ref, cardId, destination, style, onPointerDow
           Orchestrator
         </button>
         <div id={detailId}>
-          {session ? <StateLine session={session} now={now} conversation /> :
+          {session ? <StateLine session={session} now={now} /> :
             <span className="orchestrator-hint">{registered ? 'Open conversation' : 'Start conversation'}</span>}
         </div>
       </div>

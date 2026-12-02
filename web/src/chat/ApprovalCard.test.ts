@@ -56,7 +56,9 @@ describe('ApprovalCard', () => {
     const out = renderToStaticMarkup(createElement(ApprovalCard, {
       item: approval({ detail: command + '\n\nCheck the build.' }), tool, onAnswer: () => {},
     }));
-    expect(out).toContain('<code>' + command.replace('&&', '&amp;&amp;') + '</code>');
+    expect(out).toContain('Show full command');
+    expect(out).toContain('Copy full command');
+    expect(out).toContain('aria-expanded="false"');
     expect(out).toContain('Check the build.');
     expect(out).not.toContain('class="i chev"');
   });
@@ -103,7 +105,8 @@ describe('ApprovalCard', () => {
     expect(at('>Allow once</button>')).toBeGreaterThan(-1);
     expect(at('>Allow once</button>')).toBeLessThan(at('Always allow</button>'));
     expect(at('Always allow</button>')).toBeLessThan(at('>Deny</button>'));
-    expect(out).toContain('>Always allow applies to this session.</p><div class="t-ask-actions">');
+    expect(at('remembers the permission for this session')).toBeGreaterThan(-1);
+    expect(at('remembers the permission for this session')).toBeLessThan(at('class="t-ask-actions"'));
     expect(out).toContain('<kbd>↵</kbd><span>allow</span><kbd>esc</kbd><span>deny</span>');
   });
 
@@ -111,8 +114,8 @@ describe('ApprovalCard', () => {
     const scope = 'your Codex rules, permanently (not just this session): commands starting with ';
     const prefix = 'npm test  `echo suite`\n-- <fixture>';
     const out = render(approval({ alwaysLabel: scope + '`' + prefix + '`' }));
-    expect(out).toContain(scope + '<code>npm test  `echo suite`\n-- &lt;fixture&gt;</code>.');
-    const id = out.match(/<p class="t-ask-note" id="([^"]+)"/)?.[1];
+    expect(out).toContain('permanently allows commands starting with <code>npm test  `echo suite`\n-- &lt;fixture&gt;</code>');
+    const id = out.match(/<dd id="([^"]+)"/)?.[1];
     expect(id).toBeTruthy();
     expect(out).toContain(`aria-describedby="${id}"`);
     expect(render(approval({ alwaysLabel: "this project's local settings" }))).not.toContain('<code>');

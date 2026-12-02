@@ -13,6 +13,8 @@ import { createCardGlide, refreshQuiet } from '../canvas/cardGlide.ts';
 import { trackDrag, type ZoneRect } from '../canvas/drag.ts';
 import { placeZones, rowWidthFor } from '../canvas/placeZones.ts';
 import { resolveOverlaps, type ZoneBox } from '../canvas/resolveOverlaps.ts';
+import { ZonePacking } from '../canvas/zonePacking.ts';
+import { arrangeMoves } from '../canvas/arrangeZones.ts';
 import { tidyMoves, tidyOps, type ZoneMove } from '../canvas/tidyZones.ts';
 import { readSnap, snapToGrid, useSnap } from '../canvas/snap.ts';
 import { useElementMap } from '../canvas/useElementMap.ts';
@@ -171,6 +173,7 @@ export function checkMissing(request: ViewRequest, generatedAt: number, missing:
 
 export function Canvas({ conversations, groups: allGroups, sessions, layout, selectedId, now, onSelect, onArchive, onLayoutOp, onNewSession, onNewLinkedSession, onExplore, exploringId = null, boardPreviews, boardTile, projectChats, view, request, onRequestDone, generatedAt, onTidied, search, zoneItems, freeItems, dropZone = null, cardSlots, onTidyZone, onPlaceCard, onFrameCard, runs, plans }: CanvasProps) {
   const scope = useContext(ZoneFocus);
+  const packing = useContext(ZonePacking);
   const focus = scope?.current ?? null;
   const groups = useMemo(() => focus ? [focus] : allGroups, [allGroups, focus]);
   const outside = useMemo(() => {
@@ -424,15 +427,24 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
       return;
     }
     if (request.kind === 'tidy') {
+      if (focus && packing.mode === 'arrange') { onRequestDone(); return; }
       if (focus) { scope?.choose(null); return; }
       if (rects.length !== groups.length) return;
       onRequestDone();
       const boxes = rects.map((r) => ({ id: r.id, x: r.x, y: r.y, w: r.width, h: r.height }));
       const saved = new Map(zones.map((z) => [z.id, z.x !== null && z.y !== null ? { x: z.x, y: z.y } : null]));
-      const moves = tidyMoves(boxes, saved, aspect);
-      if (moves.length === 0) return;
-      for (const op of tidyOps(moves)) onLayoutOp(op).catch(() => {});
-      onTidied?.(moves);
+      const availableWidth = workspace && workspace.getBoundingClientRect().right - exposedLeft(workspace);
+      const boardAspect = availableWidth && workspace?.clientHeight ? availableWidth / workspace.clientHeight : aspect;
+      const spacing = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--space-4')) || 16;
+      const moves = packing.mode === 'tidy' ? tidyMoves(boxes, saved, aspect) : arrangeMoves(
+        boxes, groups, saved, boardAspect, 2 * spacing, conversations, sectionLinks,
+      );
+      for (const op of tidyOps(moves)) onLayoutOp(op).catch(() => setBoardError('Could not save a zone position.'));
+      if (moves.length) {
+        packing.moved(packing.mode);
+        onTidied?.(moves);
+      } else if (packing.mode === 'tidy') return;
+      if (!rects.length) return;
       const to = new Map(moves.map((m) => [m.id, m.to]));
       view.fit(rects.map((r) => ({ ...r, ...to.get(r.id) })));
       return;

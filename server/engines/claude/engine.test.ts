@@ -253,6 +253,8 @@ describe('ClaudeEngine', () => {
       void sdk.last.ask('Bash', BASH_INPUT, { toolUseID: 'toolu_x', suggestions: [{ ...SUGGESTIONS[0], destination }] });
       await until(() => item('approval'), 'approval');
       expect(item('approval')?.alwaysLabel).toBe(label);
+      expect(item('approval')?.info).toMatchObject({ kind: 'command', command: 'npm test', reason: 'Run the tests',
+        savedRules: [`Add allow rule Bash(npm test:*) · ${label}`] });
     });
 
     it('no suggestions → no "Always allow"; allowAlways is refused', async () => {

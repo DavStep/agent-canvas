@@ -211,6 +211,12 @@ export function approvalItem(
   return {
     item: {
       kind: 'approval', id, at, toolItemId: tool?.id ?? toolItemId(tc.toolCallId), title, detail,
+      info: { kind: command ? 'command' : kind === 'read' || kind === 'search' ? 'read' : kind === 'fetch' ? 'network'
+          : kind === 'edit' || kind === 'delete' || kind === 'move' ? 'edit' : 'other',
+        cwd, command: command ?? undefined, name: kind ?? undefined, target: tool?.target ?? paths[0], arguments: command ? undefined : detail,
+        writes: kind === 'edit' || kind === 'delete' || kind === 'move' ? (tc.locations ?? []).map(l=>l.path) : undefined,
+        providerOnce: choices.allow === null ? 'The provider offered no allow option.' : choices.allow === choices.always ? `Selects the provider’s persistent option “${alwaysName}”.` : undefined,
+        providerDeny: choices.deny === null ? 'The provider offered no deny option.' : params.options.find(o=>o.optionId===choices.deny)?.kind === 'reject_always' ? 'Selects the provider’s persistent rejection option.' : undefined },
       alwaysLabel: choices.always !== null ? `what ${agent} offers as “${alwaysName}”` : null, status: 'pending',
     },
     choices,

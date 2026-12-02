@@ -39,8 +39,9 @@ export function unwrapShell(command: string): string {
 /** Codex sends a unified diff for updates, but the whole text for added and deleted files. */
 function changeDiff(change: FileUpdateChange): FileDiff {
   if (change.kind.type === 'add') return fileDiff(change.path, '', change.diff);
-  if (change.kind.type === 'delete') return fileDiff(change.path, change.diff, '');
-  return fromUnified(change.path, change.diff);
+  if (change.kind.type === 'delete') return { ...fileDiff(change.path, change.diff, ''), deleted: true };
+  const diff = fromUnified(change.path, change.diff);
+  return change.kind.move_path ? { ...diff, movedTo: change.kind.move_path } : diff;
 }
 
 const DYNAMIC: Record<'inProgress' | 'completed' | 'failed', ToolStatus> = { inProgress: 'running', completed: 'done', failed: 'failed' };

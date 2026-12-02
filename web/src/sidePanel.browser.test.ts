@@ -235,6 +235,31 @@ it.skipIf(!testBrowserReady())('what floats over the board (side panels, menus, 
   } finally { await browser.close(); }
 });
 
+it.skipIf(!testBrowserReady())('the collapsed board breadcrumb clears the window controls and follows the rail in fullscreen', async () => {
+  const executable = await new BrowserInstaller({ dir: TEST_BROWSER_DIR, canDownload: false }).installed('chromium');
+  const browser = await chromium.launch(chromiumLaunchOptions(executable!));
+  try {
+    const page = await browser.newPage({ viewport: { width: 1100, height: 700 }, reducedMotion: 'reduce' });
+    await open(page);
+    await page.evaluate(() => document.documentElement.classList.add('desktop'));
+    const board = page.getByRole('button', { name: 'Show all zones' });
+    const tab = page.locator('.board-window-drag');
+    const gapAfter = async (edge: typeof tab) => {
+      const box = (await edge.boundingBox())!;
+      return (await board.boundingBox())!.x - (box.x + box.width);
+    };
+    const normalGap = await gapAfter(tab);
+    expect(normalGap).toBeGreaterThan(0);
+    await page.getByRole('button', { name: 'Toggle Sessions sidebar' }).click();
+    // The preload adjusts native-button space when the renderer zoom changes.
+    await page.evaluate(() => document.documentElement.style.setProperty('--window-button-space', '110px'));
+    expect(await gapAfter(tab)).toBeCloseTo(normalGap);
+    await board.click({ trial: true });
+    await page.evaluate(() => document.documentElement.setAttribute('data-window-fullscreen', ''));
+    expect(await gapAfter(page.locator('.board-navigation'))).toBeCloseTo(normalGap);
+  } finally { await browser.close(); }
+});
+
 it.skipIf(!testBrowserReady())('the rail filters and restores focus, with its popup inside the window at either edge', async () => {
   const executable = await new BrowserInstaller({ dir: TEST_BROWSER_DIR, canDownload: false }).installed('chromium');
   const browser = await chromium.launch(chromiumLaunchOptions(executable!));

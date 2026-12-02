@@ -306,7 +306,7 @@ export class BrowserDesk {
     this.patch(s, { phase: 'asking', asking: verdict.title });
     let answer: ApprovalAnswer;
     try {
-      answer = await this.opts.host.ask(s.key.cardId, { title: verdict.title, detail: verdict.detail, alwaysLabel: verdict.alwaysLabel });
+      answer = await this.opts.host.ask(s.key.cardId, { title: verdict.title, detail: verdict.detail, alwaysLabel: verdict.alwaysLabel, info: verdict.info });
     } catch {
       answer = 'deny';
     }

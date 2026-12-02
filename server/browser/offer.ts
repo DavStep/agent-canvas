@@ -35,6 +35,7 @@ export interface SessionToolsOffer {
 
 /** What the desk asks the owner on an approval card in the session's chat. */
 export interface OwnerAsk {
+  info?: import('../../shared/approvalInfo.ts').ApprovalInfo;
   title: string;
   detail: string;
   /** What "Always allow" would cover ("this site, for this session"), or null to offer no such choice. */

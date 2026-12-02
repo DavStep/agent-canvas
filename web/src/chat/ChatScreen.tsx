@@ -206,10 +206,11 @@ export interface ChatScreenProps {
   queued?: RunView[];
   /** The plan this chat posted (web/src/plans), live: above the composer. */
   plan?: PlanView;
+  approvalTask?: {id:string; title:string};
 }
 
 export function ChatScreen({
-  sessionId, agent, projectIds, preview, focusHeading, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued, plan,
+  sessionId, agent, projectIds, preview, focusHeading, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued, plan, approvalTask,
 }: ChatScreenProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -246,6 +247,9 @@ export function ChatScreen({
   const busyThere = busyElsewhere(session);
   const blocks = state ? chatBlocks(state, state.apiKeyAuth || provider === 'acp' ? null : banners[provider], busyThere) : null;
   const acp = state?.acp ?? session?.acp;
+  const activeSteps = state?.plan?.filter(step => step.status === 'inProgress');
+  const activeStep = activeSteps?.length === 1 ? activeSteps[0] : undefined;
+  const currentStep = activeStep ? {id: sessionId, title: activeStep.step} : undefined;
   const providerName = provider === 'acp' ? acp?.name ?? 'ACP agent' : PROVIDER_NAME[provider];
   if (blocks && agent?.backends?.archived) blocks.blocked = 'Earlier conversation · choose a backend to send a new message.';
   const alongside = blocks !== null && blocks.readOnly && blocks.blocked === null && provider === 'claude';
@@ -383,6 +387,8 @@ export function ChatScreen({
           <>
             {!agent && session && <ChatArtifacts sessionId={sessionId} sessionName={providerName} look={attentionOf(session) === 'look'} onLooked={() => { markSeen([session.id]).catch(() => {}); }} />}
             <SessionLinksContext.Provider value={sessionLinks}><Thread
+              approvalOrigin={{ id: sessionId, chat: title, workspace: state.cwd,
+                task: approvalTask ?? currentStep }}
               request={agent?.request}
               key={`thread-${sessionId}`}
               sessionId={sessionId}
