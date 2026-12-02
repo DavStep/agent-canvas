@@ -12,8 +12,8 @@
 
 .up-pop { position: fixed; position-anchor: --update-app; inset: auto auto anchor(bottom) min(calc(anchor(--board-navigation right) + 6px), calc(100vw - min(380px, 100vw - 24px) - 8px)); margin: 0; width: min(380px, calc(100vw - 24px)); max-height: min(78vh, 620px);
   display: flex; flex-direction: column; padding: 0; overflow: hidden;
-  border: 1px solid var(--card-border); border-radius: var(--radius-card); background: var(--panel); color: var(--foreground);
-  box-shadow: var(--lift-shadow); -webkit-app-region: no-drag; text-align: left; }
+  border: 1px solid var(--overlay-edge); border-radius: var(--radius-card); background: var(--panel); color: var(--foreground);
+  box-shadow: var(--lift-shadow-outer); -webkit-app-region: no-drag; text-align: left; }
 .up-pop:not(:popover-open) { display: none; }
 
 .up-head { display: flex; align-items: baseline; gap: 8px; padding: 12px 14px 10px; border-bottom: 1px solid var(--border); }

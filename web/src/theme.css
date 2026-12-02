@@ -3,6 +3,10 @@
   --sidebar: #141414; --background: #181818; --panel: #282828; --surface: #1e1e1e;
   --control: transparent; --control-border: #646464; --border: #353535; --card-border: #3b3b3b;
   --shell-surface: #202020; --shell-edge: #303030; --shell-selection: #323232;
+  /* The edge of what floats over the board (side panels, the chat and agent panels, menus, popovers):
+     none, as the cards; the surface and its shadow set it apart. Reduce Transparency, Increase
+     Contrast and forced colors give it a visible edge (below). */
+  --overlay-edge: transparent;
   --radius-pane: 12px;
   --accent: #373737; --row-hover: #2b2b2b; --chip: #494949; --chip-ink: #f2f2f2;
   --foreground: #f1f1f1; --nav-ink: #dddddd; --muted: #acacac;
@@ -177,10 +181,17 @@
   --cr-idle: oklch(0.5 0 0);
   --eye: oklch(0.17 0 0); --acc: oklch(0.93 0 0); --acc-2: oklch(0.63 0 0); --cheek: var(--pill-negative);
 }
-/* Increase Contrast keeps the brighter glass edges. Forced colors draw solid system edges instead
-   (sidePanel.css, overlays.css, motion.css). */
+/* Increase Contrast keeps the brighter glass edges and outlines what floats. Forced colors draw
+   solid system edges instead (sidePanel.css, overlays.css, motion.css). */
+@media (prefers-reduced-transparency: reduce) {
+  :root { --overlay-edge: var(--shell-edge); }
+}
+@media (forced-colors: active) {
+  :root { --overlay-edge: CanvasText; }
+}
 @media (prefers-contrast: more) {
   :root {
+    --overlay-edge: currentColor;
     --pane-stroke: var(--pane-stroke-contrast);
     --glass-rim: linear-gradient(145deg, rgb(232 230 226 / 25%), rgb(215 216 217 / 9%) 34%,
       rgb(215 216 217 / 16%) 64%, rgb(241 238 228 / 44%));

@@ -91,8 +91,8 @@
 .usage-ring .remaining { stroke: #bcbcbc; stroke-linecap: round; }
 .quota-pop img { width: 18px; height: 18px; object-fit: contain; }
 .quota-pop { position: fixed; inset: auto auto 49px calc(var(--nav-width) + 1px); margin: 0; width: 238px; max-height: calc(100vh - 66px); overflow: auto;
-  padding: 14px 16px; color: var(--foreground); background: var(--panel); border: 1px solid var(--card-border);
-  border-radius: var(--radius-card); box-shadow: var(--lift-shadow); font-size: 12px; }
+  padding: 14px 16px; color: var(--foreground); background: var(--panel); border: 1px solid var(--overlay-edge);
+  border-radius: var(--radius-card); box-shadow: var(--lift-shadow-outer); font-size: 12px; }
 .quota-pop h2, .quota-pop h3 { font-size: 13px; font-weight: 600; }
 .quota-pop h3 { display: flex; align-items: center; gap: 7px; margin: 10px 0 5px; }
 .quota-pop section + section { margin-top: 11px; padding-top: 3px; border-top: 1px solid var(--border); }
@@ -151,8 +151,8 @@
   border-radius: 2px; background: var(--chart-quiet); }
 .navrail .board-more { anchor-name: --board-more; }
 .board-more-menu { position: fixed; position-anchor: --board-more; inset: anchor(top) auto auto calc(anchor(right) + 6px);
-  margin: 0; padding: 4px; width: 165px; border: 1px solid var(--card-border); border-radius: var(--radius-control);
-  background: var(--panel); color: var(--foreground); box-shadow: var(--lift-shadow); }
+  margin: 0; padding: 4px; width: 165px; border: 1px solid var(--overlay-edge); border-radius: var(--radius-control);
+  background: var(--panel); color: var(--foreground); box-shadow: var(--lift-shadow-outer); }
 .board-more-menu:has(.board-archive[open]) { width: min(320px, 70vw); }
 .app > .is-panel .thread-col { margin: 0 auto auto; }
 .app > .is-panel .t-day { justify-content: center; margin: 3px 0 18px; font-family: var(--font-sans); }

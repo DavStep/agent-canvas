@@ -71,8 +71,8 @@
 .tool.is-open { background: var(--row-hover); color: var(--foreground); }
 /* ---------- jump box and zones menu (addition, Task 7) ---------- */
 .menu-wrap { position: relative; }
-.menu { position: absolute; top: calc(100% + 6px); z-index: 20; padding: 4px; border: 1px solid var(--card-border); border-radius: 10px;
-  background: var(--panel); box-shadow: var(--lift-shadow); }
+.menu { position: absolute; top: calc(100% + 6px); z-index: 20; padding: 4px; border: 1px solid var(--overlay-edge); border-radius: 10px;
+  background: var(--panel); box-shadow: var(--lift-shadow-outer); }
 .jump-dialog { position: fixed; inset: clamp(48px, 21vh, 180px) 0 auto; margin: 0 auto; width: min(620px, calc(100vw - 40px));
   max-height: 74vh; padding: 0; overflow: hidden; -webkit-app-region: no-drag; color: var(--foreground);
   border: 1px solid var(--control-border); border-radius: 16px; background: var(--panel); box-shadow: 0 20px 64px #0008; }
@@ -158,8 +158,8 @@
 
 /* A change that can still be taken back: one quiet bar at the foot of the canvas. */
 .undo-toast { position: absolute; left: 50%; bottom: 16px; z-index: 30; transform: translateX(-50%);
-  display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border: 1px solid var(--card-border); border-radius: 10px;
-  background: var(--panel); box-shadow: var(--lift-shadow); font-size: 12px; line-height: 16px; color: var(--foreground); white-space: nowrap; }
+  display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border: 1px solid var(--overlay-edge); border-radius: 10px;
+  background: var(--panel); box-shadow: var(--lift-shadow-outer); font-size: 12px; line-height: 16px; color: var(--foreground); white-space: nowrap; }
 .undo-toast .menu-btn { display: inline-flex; align-items: center; gap: 6px; }
 .undo-toast kbd { font: 500 11px/14px var(--font-mono); color: var(--muted); }
 .undo-close { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); }
