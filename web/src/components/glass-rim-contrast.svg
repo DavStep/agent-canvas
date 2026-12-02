@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="232" height="153" viewBox="0 0 232 153">
+<defs>
+<linearGradient id="g" x2="1" y2="1" gradientUnits="objectBoundingBox">
+<stop stop-color="#e4e1db" stop-opacity=".26"/>
+<stop offset=".34" stop-color="#d4d2ce" stop-opacity=".22"/>
+<stop offset=".66" stop-color="#d4d2ce" stop-opacity=".22"/>
+<stop offset="1" stop-color="#e4e1db" stop-opacity=".27"/>
+</linearGradient>
+</defs>
+<path fill="url(#g)" fill-rule="evenodd" d="M 14 0 H218 A14 14 0 0 1 232 14 V139 A14 14 0 0 1 218 153 H14 A14 14 0 0 1 0 139 V14 A14 14 0 0 1 14 0Z M14 1.2
+   C29 1.2 85.44 0.82 97.44 0.82 H218
+   A13.18 13.18 0 0 1 231.18 14 V88.74
+   C231.18 100.74 230.8 124 230.8 139
+   A12.8 12.8 0 0 1 218 151.8
+   C203 151.8 146.56 152.18 134.56 152.18 H14
+   A13.18 13.18 0 0 1 0.82 139 V64.26
+   C0.82 52.26 1.2 29 1.2 14
+   A12.8 12.8 0 0 1 14 1.2Z"/>
+</svg>

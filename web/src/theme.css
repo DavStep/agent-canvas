@@ -117,8 +117,10 @@
   --zone-glow-strength: 6%;
   --glass-backdrop: blur(14px) saturate(72%) brightness(.83);
   --glass-smoke: rgb(67 66 65 / 31%);
-  --glass-rim: linear-gradient(145deg, rgb(232 230 226 / 25%), rgb(215 216 217 / 9%) 34%,
-    rgb(215 216 217 / 16%) 64%, rgb(241 238 228 / 44%));
+  /* The glass edges (cards, zones, side panels, notes) are kept quiet: a touch darker than the
+     contrast copies below, which Increase Contrast brings back. */
+  --glass-rim: linear-gradient(145deg, rgb(232 230 226 / 20%), rgb(215 216 217 / 7%) 34%,
+    rgb(215 216 217 / 13%) 64%, rgb(241 238 228 / 35%));
   --board-pane: rgb(38 38 38 / 62%);
   --board-blur: blur(19px) saturate(.72);
   /* Side panels (sidePanel.css): the chat dock's corners, inset and header, shared by every panel
@@ -128,6 +130,7 @@
   --glass-card-smoke: rgb(48 48 48 / 80%);
   /* The saved outline has 14px corners. Slice beyond each bend so the straight sides can stretch. */
   --pane-stroke: url("./components/glass-rim.svg") 26 / 26px;
+  --pane-stroke-contrast: url("./components/glass-rim-contrast.svg") 26 / 26px;
   --board-rim: linear-gradient(145deg, rgb(232 230 226 / 15%), rgb(215 216 217 / 7%) 42%, rgb(241 238 228 / 18%));
   --board-shadow: 0 4px 12px -8px rgb(0 0 0 / 35%);
   --zone-edge-glow-strength: 12%;
@@ -174,6 +177,15 @@
   --cr-codex: #3f7bff; --cr-codex-quiet: oklch(0.47 0.1 262);
   --cr-idle: oklch(0.5 0 0);
   --eye: oklch(0.17 0 0); --acc: oklch(0.93 0 0); --acc-2: oklch(0.63 0 0); --cheek: var(--pill-negative);
+}
+/* Increase Contrast keeps the brighter glass edges. Forced colors draw solid system edges instead
+   (sidePanel.css, overlays.css, motion.css). */
+@media (prefers-contrast: more) {
+  :root {
+    --pane-stroke: var(--pane-stroke-contrast);
+    --glass-rim: linear-gradient(145deg, rgb(232 230 226 / 25%), rgb(215 216 217 / 9%) 34%,
+      rgb(215 216 217 / 16%) 64%, rgb(241 238 228 / 44%));
+  }
 }
 
 /* How far open a side is, 0 to 1: the chat panel's grid track (app.css), and how far the preview
