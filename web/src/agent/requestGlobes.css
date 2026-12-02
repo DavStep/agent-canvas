@@ -25,8 +25,8 @@
 .request-mark { position: absolute; right: 0; top: 0; width: 13px; height: 13px; border-radius: 50%;
   background: var(--moon-tone); color: var(--background); font: 700 10px/13px var(--font-mono); }
 .request-caption { display: none; position: absolute; left: 2px; bottom: calc(100% + 4px); width: max-content; max-width: 220px;
-  padding: 6px 9px; border: 1px solid var(--card-border); border-radius: 7px; background: var(--panel);
-  text-align: left; color: var(--foreground); box-shadow: var(--lift-shadow); pointer-events: none; }
+  padding: 6px 9px; border: 1px solid var(--overlay-edge); border-radius: 7px; background: var(--panel);
+  text-align: left; color: var(--foreground); box-shadow: var(--lift-shadow-outer); pointer-events: none; }
 .request-caption strong { font: 500 12px/16px var(--font-sans); overflow-wrap: anywhere; }
 .request-caption small { font: 400 10px/14px var(--font-mono); color: var(--muted); }
 .request-moon:is(:hover, :focus-visible) .request-caption { display: grid; }

@@ -190,3 +190,46 @@ it.skipIf(!testBrowserReady())('board cards and zones are stroke-free with glass
     }
   } finally { await browser.close(); }
 });
+
+it.skipIf(!testBrowserReady())('what floats over the board (side panels, menus, popovers) has no outline, and a visible edge in Reduce Transparency, Increase Contrast and forced colors', async () => {
+  const executable = await new BrowserInstaller({ dir: TEST_BROWSER_DIR, canDownload: false }).installed('chromium');
+  const browser = await chromium.launch(chromiumLaunchOptions(executable!));
+  try {
+    const page = await browser.newPage();
+    await open(page);
+    const src = path.resolve(import.meta.dirname);
+    for (const file of ['projectRun/projectRun.css', 'components/update.css', 'widgets/widgets.css', 'notes/notes.css', 'agent/requestGlobes.css']) {
+      await page.addStyleTag({ path: path.join(src, file) });
+    }
+    const emulation = await page.context().newCDPSession(page);
+    const overlays = ['side-panel', 'side-panel is-right chat-screen is-panel', 'menu', 'cs-menu', 'run-menu', 'board-more-menu', 'quota-pop', 'up-pop', 'request-caption', 'wk-tip', 'undo-toast', 'bn-swatches'];
+    for (const mode of ['glass', 'solid', 'reduce', 'contrast', 'forced']) {
+      await emulation.send('Emulation.setEmulatedMedia', { features: [
+        { name: 'forced-colors', value: mode === 'forced' ? 'active' : 'none' },
+        { name: 'prefers-contrast', value: mode === 'contrast' ? 'more' : 'no-preference' },
+        { name: 'prefers-reduced-transparency', value: mode === 'reduce' ? 'reduce' : 'no-preference' },
+        { name: 'prefers-reduced-motion', value: 'reduce' },
+      ] });
+      const edges = await page.evaluate(({ mode, overlays }) => {
+        for (const root of [document.documentElement, document.querySelector('.app')!]) root.toggleAttribute('data-glass-zones', mode !== 'solid');
+        return overlays.map(className => {
+          const el = document.createElement('div');
+          el.className = className;
+          el.style.display = 'block';
+          document.body.append(el);
+          const css = getComputedStyle(el);
+          const edge = { className, width: css.borderTopWidth, color: css.borderTopColor, style: css.borderTopStyle, rim: css.borderImageSource, shadow: css.boxShadow };
+          el.remove();
+          return edge;
+        });
+      }, { mode, overlays });
+      for (const e of edges) {
+        expect(e.rim, `${mode} ${e.className}`).toBe('none');
+        expect(e.shadow, `${mode} ${e.className}`).not.toContain('inset');
+        expect([e.width, e.style], `${mode} ${e.className}`).toEqual(['1px', 'solid']);
+        const none = e.color === 'rgba(0, 0, 0, 0)';
+        expect(none, `${mode} ${e.className}: ${e.color}`).toBe(mode === 'glass' || mode === 'solid');
+      }
+    }
+  } finally { await browser.close(); }
+});

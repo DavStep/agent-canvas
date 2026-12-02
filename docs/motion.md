@@ -230,8 +230,9 @@ activity log. They share one shell and one motion, the chat dock's, so a new one
 `.side-panel` (and `.is-right` at the right).
 
 - **One shell.** A pane floating inset from the window by `--side-gap` (8 px) with the chat's
-  corners (`--side-radius`), smoked glass (`--board-pane`, `--board-blur`, the `--pane-stroke` rim,
-  `--board-shadow`) and header (`.side-head`: `--side-head-pad`, `--side-title`). Glass follows
+  corners (`--side-radius`), smoked glass (`--board-pane`, `--board-blur`, `--board-shadow`; no
+  outline, as the cards: `--overlay-edge` is transparent and turns visible under Reduce
+  Transparency, Increase Contrast and forced colors) and header (`.side-head`: `--side-head-pad`, `--side-title`). Glass follows
   Settings → Glass zones (`data-glass-zones`, mirrored on the root for panels portalled out of
   `.app`); Reduce Transparency and forced colors give a solid pane. A file, a diff, a terminal or a
   page sits on an opaque face inside the glass (`.side-solid`, or the preview's own frame).

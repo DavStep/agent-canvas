@@ -8,7 +8,7 @@
   position: fixed; inset: auto; margin: 0; width: var(--run-menu-width); max-height: min(400px, calc(50dvh - 12px));
   top: calc(anchor(bottom) + 6px); left: clamp(8px, calc(anchor(right) - var(--run-menu-width)), calc(100vw - var(--run-menu-width) - 8px));
   position-try-fallbacks: flip-block; overflow: auto; overscroll-behavior: contain; padding: 5px;
-  border-radius: 11px; box-shadow: var(--lift-shadow); text-align: left; user-select: none;
+  border-color: var(--overlay-edge); border-radius: 11px; box-shadow: var(--lift-shadow-outer); text-align: left; user-select: none;
 }
 .run-menu button, .run-actions button, .project-run .pv-failure button { color: inherit; background: transparent; border: 0; border-radius: 5px; padding: 4px 7px; cursor: pointer; font: inherit; }
 .run-menu button { display: flex; width: 100%; gap: 10px; align-items: center; padding: 7px 9px; text-align: left; border-radius: 10px; corner-shape: squircle; }
