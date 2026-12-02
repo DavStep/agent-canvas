@@ -58,8 +58,6 @@
   color: var(--foreground); font-size: 12px; line-height: 16px; }
 .rail-filter:hover { background: var(--row-hover); }
 .rail-filter:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
-.rail-filter .hues { display: flex; gap: 2px; }
-.rail-filter .hues i { width: 6px; height: 12px; border-radius: 2px; }
 .rail-sessions { flex: 1; min-height: 0; overflow-y: auto; margin-top: 8px; }
 .rail-group + .rail-group { margin-top: 16px; }
 .rail-group h2 { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--muted); }

@@ -2,7 +2,7 @@ import { useContext, useMemo } from 'react';
 import type { SessionView } from '../../../shared/types.ts';
 import { ZoneFocus } from '../canvas/zoneFocus.ts';
 import { Dropdown } from './Dropdown.tsx';
-import { zoneHue } from './ZoneMark.tsx';
+import { ZoneMark, zoneHue } from './ZoneMark.tsx';
 
 /** The breadcrumb and Sessions rail change the same board scope. Counts exclude planned cards. */
 export function ZonePicker({ rail = false, sessions }: { rail?: boolean; sessions: readonly SessionView[] }) {
@@ -11,12 +11,16 @@ export function ZonePicker({ rail = false, sessions }: { rail?: boolean; session
   const options = useMemo(() => {
     const visible = new Set(sessions.map(s => s.id));
     return [
-      { id: '', label: 'All zones', detail: sessions.length, icon: <span className="hues" aria-hidden="true">
-        {groups?.slice(0, 4).map(({ zone }) => <i key={zone.id} style={{ background: zoneHue(zone) }} />)}
-      </span> },
+      {
+        id: '', label: 'All zones', detail: sessions.length, style: { color: 'var(--foreground)', fontWeight: 700 },
+        icon: <svg className="zone-mark" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M3 3h11M3 8h11M3 13h11" fill="none" stroke="currentColor"
+            strokeWidth="2.4" strokeLinecap="round" strokeDasharray="0 5" />
+        </svg>,
+      },
       ...(groups ?? []).map(({ zone, cards }) => ({
         id: zone.id, label: zone.name, detail: cards.filter(card => visible.has(card.id)).length,
-        icon: <i className="dropdown-dot" aria-hidden="true" style={{ background: zoneHue(zone) }} />,
+        icon: <ZoneMark icon={zone.icon} />, style: { color: zoneHue(zone), fontWeight: 700 },
       })),
     ];
   }, [sessions, groups]);

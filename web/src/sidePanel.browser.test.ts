@@ -24,6 +24,9 @@ async function open(page: Page) {
   await page.route('http://canvas.test/', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' }));
   await page.goto('http://canvas.test/');
   const snapshot = demoSnapshot(Date.now());
+  const dashboard = snapshot.layout.zones.find(zone => zone.name === 'garden-dashboard')!;
+  dashboard.icon = 'layers';
+  dashboard.color = '#25c7ae';
   snapshot.activityLog = [{ sessionId: snapshot.sessions[0]!.id, name: 'First', folder: 'garden-sim', kind: 'reply', at: 1, sourceAt: 1 }];
   await page.evaluate((snap) => {
     const bridge: Partial<CanvasBridge> = {
@@ -269,6 +272,10 @@ it.skipIf(!testBrowserReady())('the rail filters and restores focus, with its po
     const trigger = page.getByRole('combobox', { name: 'Filter by zone' });
     const list = page.getByRole('listbox', { name: 'Filter by zone' });
     const search = page.getByRole('searchbox', { name: 'Filter zones…' });
+    const crumb = page.getByRole('combobox', { name: 'Board zone' });
+    const labelStyle = (el: Element) => [getComputedStyle(el).color, getComputedStyle(el).fontWeight];
+    expect(await crumb.locator('.dropdown-value').evaluate(labelStyle)).toEqual(['rgb(241, 241, 241)', '700']);
+    await crumb.locator('path[stroke-dasharray]').waitFor();
     await trigger.press('ArrowDown');
     await search.waitFor();
     expect(await search.evaluate(el => el === document.activeElement)).toBe(true);
@@ -279,6 +286,10 @@ it.skipIf(!testBrowserReady())('the rail filters and restores focus, with its po
     await search.press('Enter');
     await list.waitFor({ state: 'hidden' });
     expect(await trigger.innerText()).toBe('garden-dashboard');
+    for (const picker of [trigger, crumb]) {
+      expect(await picker.locator('.zone-mark').getAttribute('data-icon')).toBe('layers');
+      expect(await picker.locator('.dropdown-value').evaluate(labelStyle)).toEqual(['rgb(37, 199, 174)', '700']);
+    }
     expect(await trigger.evaluate(el => el === document.activeElement)).toBe(true);
     await trigger.press('Enter');
     await search.press('ArrowDown');

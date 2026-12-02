@@ -37,8 +37,7 @@
   .dropdown-menu.dropdown-menu :focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 }
 
-.dropdown-menu .hues { display: flex; align-items: center; gap: 1px; }
-.dropdown-menu .hues i { width: 3px; height: 8px; border-radius: 2px; }
+:is(.dropdown-trigger, .dropdown-option) > .zone-mark { color: inherit; }
 
 /* These navigation menus open beside the rail so the session list stays available. */
 .dropdown-menu.running-sessions { top: clamp(8px, anchor(top), 50dvh); left: min(calc(anchor(--board-navigation right) + 6px), calc(100vw - var(--menu-width) - 8px)); }

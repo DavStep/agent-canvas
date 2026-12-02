@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { EXIT_MS, instant } from '../useClosing.ts';
 import './dropdown.css';
 
@@ -130,7 +130,7 @@ export function MenuSurface({ children, className = '', ref, label, listbox, dia
 }
 
 export interface DropdownOption {
-  id: string; label: string; icon?: ReactNode; detail?: string | number; disabled?: boolean;
+  id: string; label: string; icon?: ReactNode; detail?: string | number; disabled?: boolean; style?: CSSProperties;
 }
 
 export function Dropdown({ label, value, options, onChange, className = '', disabled, filter, icon, title, note, display, description }:
@@ -143,14 +143,14 @@ export function Dropdown({ label, value, options, onChange, className = '', disa
   return <>
     <button type="button" className={`dropdown-trigger ${className}`} role="combobox" aria-label={label}
       aria-expanded={open} aria-haspopup="listbox" aria-controls={id + '-options'} aria-description={description}
-      style={{ anchorName: anchor }} value={value} disabled={disabled} title={title ?? label} popoverTarget={id} onKeyDown={openMenuOnArrow}>
+      style={{ ...current?.style, anchorName: anchor }} value={value} disabled={disabled} title={title ?? label} popoverTarget={id} onKeyDown={openMenuOnArrow}>
       {icon ?? current?.icon}<span className="dropdown-value">{display ?? current?.label ?? (value || label)}</span>
       {note && <span className="picker-note" data-testid="picker-note">{note}</span>}
       <svg className="dropdown-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3"/></svg>
     </button>
     <MenuSurface id={id} style={{ positionAnchor: anchor }} label={label} listbox filter={filter} onToggle={e => setOpen(e.newState === 'open')}>
       {() => options.map(option => <button key={option.id} type="button" role="option" aria-selected={option.id === value}
-        className="dropdown-option" disabled={option.disabled} title={option.label} value={option.id} data-search={option.label} onClick={e => {
+        className="dropdown-option" style={option.style} disabled={option.disabled} title={option.label} value={option.id} data-search={option.label} onClick={e => {
           closeMenu(e.currentTarget);
           onChange(option.id);
         }}>
