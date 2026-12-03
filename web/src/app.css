@@ -198,8 +198,9 @@
 .zone.is-unplaced { visibility: hidden; }
 .zone-resize { position: absolute; right: 1px; bottom: 1px; width: 22px; height: 22px; display: grid; place-items: center;
   border: 0; border-radius: 6px; color: var(--muted); background: transparent; cursor: nwse-resize; touch-action: none; }
+.zone.is-bare > .zone-resize { left: 100%; right: auto; top: 0; bottom: auto; cursor: ew-resize; }
 .zone-resize svg { opacity: 0; }
-.zone:is(:hover, :focus-within, [data-live-resize]) .zone-resize svg { opacity: 1; }
+.zone.is-bare > .zone-resize svg, .zone:is(:hover, :focus-within, [data-live-resize]) .zone-resize svg { opacity: 1; }
 .zone-resize:hover { color: var(--foreground); }
 .zone-resize:focus-visible { outline: 2px solid var(--ring); }
 /* Addition (Task 7): zones sit at the board origin and are placed by transform; a zone moved

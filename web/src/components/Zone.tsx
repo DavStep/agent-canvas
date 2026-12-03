@@ -387,8 +387,8 @@ export function Zone({
   const roomKey = room && [room.left, room.col, room.top, room.resizedAt, room.width, room.height].join('/');
   const available = sizePreference ? sizePreference.width - 32 : Infinity;
   const movingCard = hand?.over !== undefined && hand.rest && items.some(card => card.id === hand.id) ? hand : null;
-  const flow = useMemo(() => zoneGeometry(items, room, itemTiles, frames, available, sections, movingCard?.id),
-    [items, movingCard?.id, roomKey, itemTiles, frames, available, sections]);
+  const flow = useMemo(() => zoneGeometry(items, room, itemTiles, frames, available, sections, { heldId: movingCard?.id, orchestrator: pinSlot }),
+    [items, movingCard?.id, roomKey, itemTiles, frames, available, sections, pinSlot]);
   const restingPreview = useRef(flow.boxes.get(PREVIEW_ID));
   if (!held) restingPreview.current = flow.boxes.get(PREVIEW_ID);
   const rest = held ? restingPreview.current : flow.boxes.get(PREVIEW_ID);
@@ -433,7 +433,7 @@ export function Zone({
       open={() => onOpenBoard?.(linked.id)}/>;
     if (id === pinSlot) {
       const target = pinnedId ?? id;
-      return <OrchestratorCard key={id} ref={cardEls.refFor(id)} style={style} onPointerDown={onCardPointerDown && (e => onCardPointerDown(id, e))} zoneName={zone.name}
+      return <OrchestratorCard key={id} ref={cardEls.refFor(id)} style={style} zoneName={zone.name}
         cardId={byId.has(target) ? target : id} destination={target} session={coordinator} registered={!!pinnedId} pinned={!!coordinator && pins.includes(coordinator.id)}
         selected={selectedId === target} hit={searchClass(search, target, search?.cards)}
         wait={waits?.get(target)} now={now} onOpen={(trigger, keyboard) => onSelect(target, trigger, keyboard)}
@@ -625,17 +625,18 @@ export function Zone({
             now={now} selected={id === selectedId} onSelect={onSelect} searchClass={searchClass(search, id, search?.cards)} />
         )}</div>}
       </div>}
-      {onResize && !bare && (
-        <button type="button" className="zone-resize" aria-label={`Resize ${zone.name} zone`}
-          title="Drag or use arrow keys to resize. Double-click or press Enter to fit contents."
+      {onResize && (
+        <button type="button" className="zone-resize" aria-label={bare ? `Resize ${zone.name} zone width` : `Resize ${zone.name} zone`}
+          title={bare ? 'Drag sideways or use Left and Right to change the zone width. Double-click or press Enter to fit contents.'
+            : 'Drag or use arrow keys to resize. Double-click or press Enter to fit contents.'}
           onPointerDown={e => {
             if (e.button !== 0) return;
             const el = e.currentTarget.closest<HTMLElement>('.zone')!;
             const width = el.offsetWidth;
             const height = el.offsetHeight;
             const scale = el.getBoundingClientRect().width / width;
-            const resized = (dx: number, dy: number) => zoneSize(width + dx / scale,
-              Math.abs(dy) < DRAG_THRESHOLD ? zone.size?.minHeight ?? MIN_ZONE_HEIGHT : height + dy / scale);
+            const resized = (dx: number, dy: number) => zoneSize(width + (bare ? 32 : 0) + dx / scale,
+              bare || Math.abs(dy) < DRAG_THRESHOLD ? zone.size?.minHeight ?? MIN_ZONE_HEIGHT : height + dy / scale);
             trackDrag(e.nativeEvent, e.currentTarget, {
               frameMoves: true,
               onMove: (dx, dy) => { onResizeStart?.(); setDraftSize(resized(dx, dy)); },
@@ -646,12 +647,13 @@ export function Zone({
           onKeyDown={e => {
             const el = e.currentTarget.closest<HTMLElement>('.zone')!;
             const height = zone.size?.minHeight ?? MIN_ZONE_HEIGHT;
+            const width = el.offsetWidth + (bare ? 32 : 0);
             let size: ZoneSize;
             switch (e.key) {
-              case 'ArrowLeft': size = zoneSize(el.offsetWidth - COLUMN_STEP, height); break;
-              case 'ArrowRight': size = zoneSize(el.offsetWidth + COLUMN_STEP, height); break;
-              case 'ArrowUp': size = zoneSize(el.offsetWidth, el.offsetHeight - 32); break;
-              case 'ArrowDown': size = zoneSize(el.offsetWidth, el.offsetHeight + 32); break;
+              case 'ArrowLeft': size = zoneSize(width - COLUMN_STEP, height); break;
+              case 'ArrowRight': size = zoneSize(width + COLUMN_STEP, height); break;
+              case 'ArrowUp': if (bare) return; size = zoneSize(el.offsetWidth, el.offsetHeight - 32); break;
+              case 'ArrowDown': if (bare) return; size = zoneSize(el.offsetWidth, el.offsetHeight + 32); break;
               default: return;
             }
             e.preventDefault();
@@ -660,7 +662,7 @@ export function Zone({
           }}
           onDoubleClick={() => onResize(null)}
           onClick={e => { if (e.detail === 0) onResize(null); }}>
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeLinecap="round" aria-hidden="true"><path d="m3 9 6-6m-2 6 2-2" /></svg>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeLinecap="round" aria-hidden="true"><path d={bare ? 'M1 6h10M4 3 1 6l3 3m4-6 3 3-3 3' : 'm3 9 6-6m-2 6 2-2'} /></svg>
         </button>
       )}
     </section>

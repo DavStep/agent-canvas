@@ -1,5 +1,5 @@
 // The same board-pixel rectangles drive drawing, drop feedback and the zone's outer bounds.
-import { COLUMN_GAP, COLUMN_STEP, COLUMN_W, type CardFrame } from '../../../shared/cardSlots.ts';
+import { COLUMN_GAP, COLUMN_STEP, COLUMN_W, MAX_SLOT_COLUMNS, type CardFrame } from '../../../shared/cardSlots.ts';
 import { CARD_GAP, stackCards, type StackItem } from '../canvas/stackCards.ts';
 import { flowZone, type ItemTile } from './flowItems.ts';
 import type { TileBox } from '../canvas/zoneFlow.ts';
@@ -11,7 +11,8 @@ export const INFRA_WIDTH = 172;
 export const PREVIEW_ID = '\0preview';
 
 export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles: ItemTile[],
-  frames: Record<string, CardFrame> = {}, available = Infinity, sections?: ConversationSection[], heldId?: string) {
+  frames: Record<string, CardFrame> = {}, available = Infinity, sections?: ConversationSection[],
+  { heldId, orchestrator }: { heldId?: string; orchestrator?: string | null } = {}) {
   const columns = stackCards(cards);
   const headers: { name: ConversationSection['name']; box: Box; divider: boolean }[] = [];
   const cardById = new Map(cards.map(card => [card.id, card]));
@@ -39,7 +40,7 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
   }
   for (const card of cards) {
     const frame = Object.hasOwn(frames, card.id) ? frames[card.id] : undefined;
-    if (!sections && frame && card.id !== heldId) fixed.push({ id: card.id, resizedAt: frame.resizedAt ?? 0, box: { ...frame, height: frame.height || card.cardH } });
+    if (!sections && frame && card.id !== heldId && card.id !== orchestrator) fixed.push({ id: card.id, resizedAt: frame.resizedAt ?? 0, box: { ...frame, height: frame.height || card.cardH } });
   }
   let width = 0;
   let height = 0;
@@ -49,9 +50,8 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
     height = Math.max(height, box.top + box.height);
   }
   function place(id: string, requested: Box, fullRow = false) {
-    // A resize grows from its top-left corner. Folding a narrowed zone can wrap
-    // an anchor that no longer fits, but the width of the object never moves its anchor.
-    const left = requested.left >= available ? 0 : requested.left;
+    // The preferred width wraps automatic rows. Explicit positions grow the zone to fit.
+    const left = requested.left;
     const body = { ...requested, left, top: 0 };
     const group = [{ id, box: body }];
     const side = left + body.width + COLUMN_GAP;
@@ -87,6 +87,12 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
     }
     for (const entry of group) put(entry.id, { ...entry.box, top: top + entry.box.top });
   }
+  // Reserve the project corner before resolving any saved frames, notes or live drop targets.
+  const anchor = orchestrator ? cardById.get(orchestrator) : undefined;
+  if (anchor) {
+    const frame = frames[anchor.id];
+    place(anchor.id, { left: 0, top: 0, width: frame?.width ?? COLUMN_W, height: frame?.height || anchor.cardH });
+  }
   fixed.sort((a, b) => b.resizedAt - a.resizedAt || a.box.top - b.box.top || a.box.left - b.box.left || a.id.localeCompare(b.id));
   for (const entry of fixed) place(entry.id, entry.box);
   const hasCardFrames = Object.keys(frames).length > 0;
@@ -96,13 +102,15 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
     group.forEach((column, col) => {
       let top = origin;
       for (const id of column) {
-        if (id === heldId || boxes.has(id)) continue;
+        if (id === heldId || (boxes.has(id) && id !== anchor?.id)) continue;
         // In sections a saved frame provides dimensions. Its manual coordinates
         // remain on disk and take effect again in manual mode.
         const frame = Object.hasOwn(frames, id) ? frames[id] : undefined;
         const box = { left: starts?.[col] ?? col * COLUMN_STEP, top, width: widthOf(id), height: frame?.height || cardById.get(id)!.cardH };
-        if (fixed.length || notes.size || hasCardFrames) place(id, box);
-        else put(id, box);
+        if (id !== anchor?.id) {
+          if (fixed.length || notes.size || hasCardFrames) place(id, box);
+          else put(id, box);
+        }
         const placed = boxes.get(id)!;
         top = placed.top + placed.height + CARD_GAP;
         bottom = Math.max(bottom, top - CARD_GAP);
@@ -115,11 +123,16 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
     return bottom;
   }
   if (sections) {
-    const count = Math.max(1, Math.min(3, Math.floor((available + COLUMN_GAP) / COLUMN_STEP),
+    const count = Math.max(1, Math.min(Number.isFinite(available) ? MAX_SLOT_COLUMNS : 3, Math.floor((available + COLUMN_GAP) / COLUMN_STEP),
       Math.max(1, ...sections.map(section => section.families.reduce((n, family) => n + family.length, 0)))));
     let top = 0;
     const rowWidth = count * COLUMN_STEP - COLUMN_GAP;
     for (const section of sections) {
+      // If every chat is recent, its band starts below the anchored project card.
+      const families = section.name === 'Recent conversations' && anchor
+        ? section.families.map(family => family.filter(id => id !== anchor.id)).filter(family => family.length)
+        : section.families;
+      if (!families.length) continue;
       if (section.name !== 'Priority') {
         const key = '\0section:' + section.name;
         const divider = section !== sections[0];
@@ -136,7 +149,7 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
       };
       // A dependency family starts together when it fits. Within a mixed family, keep
       // successive chips on the same line when the zone has enough room for the chain.
-      for (const family of section.families) {
+      for (const family of families) {
         const span = family.reduce((w, id) => w + widthOf(id) + COLUMN_GAP, -COLUMN_GAP);
         const mixedChain = family.some(id => cardById.get(id)?.compact) && !cardById.get(family[0]!)?.compact;
         if (row.length && nextLeft + span > rowWidth && !(mixedChain && span > rowWidth)) finishRow();

@@ -1,5 +1,5 @@
 import { HatchRule } from '../micro/HatchRule.tsx';
-import { useId, useRef, type CSSProperties, type PointerEvent } from 'react';
+import { useId, useRef, type CSSProperties } from 'react';
 import type { SessionView } from '../../../shared/types.ts';
 import { BoardGlobe } from '../agent/BoardGlobe.tsx';
 import { cardStateKey } from '../cardState.ts';
@@ -17,7 +17,6 @@ interface Props {
   cardId: string;
   destination?: string;
   style?: CSSProperties;
-  onPointerDown?(e: PointerEvent<HTMLElement>): void;
   zoneName: string;
   session?: SessionView;
   registered: boolean;
@@ -35,7 +34,7 @@ interface Props {
 /** Steps a card shows at once; the rest are counted. */
 const PLAN_ROWS = 4;
 
-export function OrchestratorCard({ ref, cardId, destination, style, onPointerDown, zoneName, session, registered, pinned = false, selected, hit, now, wait, onOpen, plan, onOpenStep }: Props) {
+export function OrchestratorCard({ ref, cardId, destination, style, zoneName, session, registered, pinned = false, selected, hit, now, wait, onOpen, plan, onOpenStep }: Props) {
   const opener = useRef<HTMLButtonElement>(null);
   const detailId = useId();
   const hasLog = session && (hasActivity(session) || !!session.recentSteps?.length);
@@ -44,7 +43,7 @@ export function OrchestratorCard({ ref, cardId, destination, style, onPointerDow
   const shown = phase === 'gone' ? undefined : plan;
   const excerpt = session && !hasLog && !shown && plainText(session.lastAnswer?.trim() || session.lastPrompt || '');
   const Surface = session ? 'article' : 'div';
-  return <Surface ref={ref} style={style} onPointerDown={onPointerDown} data-fixed-size={style?.height ? true : undefined} className={`card project-chat-card orchestrator-card${selected ? ' is-selected' : ''}${hit}`}
+  return <Surface ref={ref} style={style} data-fixed-size={style?.height ? true : undefined} className={`card project-chat-card orchestrator-card${selected ? ' is-selected' : ''}${hit}`}
     data-card-id={cardId} data-note-target={destination ?? cardId} aria-current={selected || undefined} tabIndex={-1}
     onFocus={e => { if (e.target === e.currentTarget) opener.current?.focus({ preventScroll: true }); }}
     onClick={e => { if (opener.current) onOpen(opener.current, e.detail === 0); }}>

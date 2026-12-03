@@ -569,7 +569,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
 
   const startCardDrag = (id: string, session: SessionView | undefined, from: string, e: PointerEvent<HTMLElement>) => {
     const root = board.current;
-    if (e.button !== 0 || !root) return;
+    if (e.button !== 0 || !root || !session) return;
     const el = e.currentTarget;
     const targetAt = dragZoneAt(root, view.transform.k);
     const rest = { left: el.offsetLeft, top: el.offsetTop };
@@ -592,8 +592,6 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
       onLift: () => setDrag({ kind: 'card', id, from, over: null }),
       onFrame: ({ event, zoom, grip }) => {
         target = targetAt(event.clientX, event.clientY, zoom);
-        // The project orchestrator belongs to its folder, including before its first chat.
-        if (!session && target?.dataset.zoneId !== from) target = null;
         const next = target?.dataset.zoneId ?? null;
         if (next !== over) setDrag({ kind: 'card', id, from, over: next === from ? null : next });
         over = next;
@@ -614,16 +612,16 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
         const point = zonePlace(over, requested.x, requested.y);
         const frame = { left: point.left, top: point.top, width, height: savedHeight };
 
-        if (session && over !== from) onLayoutOp({ type: 'assign', sessionId: id,
+        if (over !== from) onLayoutOp({ type: 'assign', sessionId: id,
           zoneId: over === `folder:${session.folder}` ? null : over }).catch(() => {});
         const heading = target && [...target.querySelectorAll<HTMLElement>('[data-section]')].find(el => {
+          if (el.closest('[inert]')) return false;
           const r = el.getBoundingClientRect();
           return event.clientX >= r.left && event.clientX < r.right && event.clientY >= r.top && event.clientY < r.bottom;
         });
         // A free drop is an explicit manual placement. A drop on a section heading
         // keeps the zone grouped and changes the pin instead.
-        if ((!heading || !session) && sectioned(over)) toggleChoice('manualZones', over);
-        if (!session) { onFrameCard?.(from, id, frame); return; }
+        if (!heading && sectioned(over)) toggleChoice('manualZones', over);
         if (heading && conversations && !infraTasks.has(id) && (heading.dataset.section === 'Priority') !== conversations.pins.includes(id)) toggleChoice('pins', id);
         onPlaceCard?.(over, id, slot.col, slot.before, heading ? undefined : frame);
       },

@@ -160,7 +160,7 @@ test('slots: the Needs you sidebar group opens a session and its card stays wher
   }
 });
 
-for (const zoom of [0.53, 1.5]) test(`mixed zone: exact edges, orchestrator drag, card resize and reload at ${zoom}x`, async () => {
+for (const zoom of [0.53, 1.5]) test(`mixed zone: exact edges, fixed orchestrator, card resize and reload at ${zoom}x`, async () => {
   const app = await launch();
   try {
     const page = await app.firstWindow();
@@ -196,15 +196,10 @@ for (const zoom of [0.53, 1.5]) test(`mixed zone: exact edges, orchestrator drag
     const dest = { x: origin.x + 260 * zoom + grip.x, y: origin.y + grip.y + 2 * zoom };
     await page.mouse.move(dest.x, dest.y, { steps: 12 });
     const marker = target.locator('.board-item-slot');
-    await expect(marker).toBeVisible();
-    const landing = (await marker.boundingBox())!;
-    expect(Math.abs(landing.x - dest.x + grip.x)).toBeLessThan(2);
-    expect(Math.abs(landing.y - dest.y + grip.y)).toBeLessThan(2);
+    await expect(marker).toHaveCount(0);
     await page.mouse.up();
-    await expect.poll(() => coordinator.evaluate(el => el.getAnimations().filter(a => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime)).length)).toBe(0);
     let placed = await bounds();
-    expect(Math.abs(placed.left - 260)).toBeLessThanOrEqual(2);
-    expect(Math.abs(placed.top - 2)).toBeLessThanOrEqual(2);
+    expect([placed.left, placed.top]).toEqual([0, 0]);
     await expect(page.locator('.chat-screen')).toHaveCount(0);
     const handle = target.getByRole('button', { name: 'Resize Project orchestrator', exact: true });
     for (const [dx, dy] of [[70, 40], [-110, -18]] as const) {

@@ -69,8 +69,8 @@ it('grows a pinned card from its corner, releases the space on shrink, and keeps
     for (const width of [160, 270, 480, 232]) {
       const frames = { orchestrator: { left: 14, top: 8, width, height: 72 } };
       const thread = { ...tile('thread', 0, 0, 232, 127), beside: 'orchestrator' };
-      const flow = zoneGeometry(cards, null, [thread], frames, available);
-      expect(flow.boxes.get('orchestrator')).toMatchObject(frames.orchestrator);
+      const flow = zoneGeometry(cards, null, [thread], frames, available, undefined, { orchestrator: 'orchestrator' });
+      expect(flow.boxes.get('orchestrator')).toEqual({ left: 0, top: 0, width, height: 72 });
       checkBounds(flow);
     }
   }
@@ -106,4 +106,30 @@ it('resizing a lower tile through its neighbour keeps the held corner and reflow
   expect(flow.boxes.get('resize')).toMatchObject({ left: 12, top: 20, width: 320 });
   expect(flow.boxes.get('old')!.top).toBeGreaterThanOrEqual(100);
   checkBounds(flow);
+});
+
+it('reserves the project corner before saved frames, a note or a live drop', () => {
+  const cards = ['project', 'worker'].map((id, col) => ({ id, col, cardH: 90 }));
+  const frames = { project: { left: 480, top: 310, width: 270, height: 155 },
+    worker: { left: 710, top: 0, width: 232, height: 0 } };
+  const note = { ...tile('note', 0, 0, 200, 100), resizedAt: 99 };
+  const preview = tile('preview', 1050, 0, 232, 90);
+  const family = [['project'], ['worker']];
+  for (const sections of [undefined, [{ name: 'Recent conversations' as const, families: family }],
+    [{ name: 'Priority' as const, families: family }]]) {
+    const flow = zoneGeometry(cards, preview, [note], frames, 300, sections, { orchestrator: 'project' });
+    expect(flow.boxes.get('project')).toEqual({ left: 0, top: 0, width: 270, height: 155 });
+    expect(flow.boxes.get('note')!.top).toBeGreaterThan(155);
+    expect(flow.boxes.get(PREVIEW_ID)!.left).toBe(1050);
+    if (!sections) expect(flow.boxes.get('worker')).toMatchObject({ left: 710, top: 0 });
+    checkBounds(flow);
+  }
+});
+
+it('uses the extra columns of an explicitly widened section', () => {
+  const cards = Array.from({ length: 6 }, (_, i) => ({ id: String(i), cardH: 80 }));
+  const sections = [{ name: 'Priority' as const, families: cards.map(c => [c.id]) }];
+  const wide = zoneGeometry(cards, null, [], {}, 5 * 256 - 24, sections, { orchestrator: '0' });
+  expect(cards.map(c => wide.boxes.get(c.id)!.left)).toEqual([0, 256, 512, 768, 1024, 0]);
+  checkBounds(wide);
 });

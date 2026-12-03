@@ -4,13 +4,23 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { session } from '../web/src/testSession.ts';
 import { demoSnapshot } from '../server/demo.ts';
+import { applyLayoutOp } from '../server/layoutOps.ts';
+import type { Layout, LayoutOp } from '../shared/types.ts';
 
 test.use({ channel: process.platform === 'darwin' ? 'chrome' : undefined, viewport: { width: 1440, height: 900 } });
 
-async function loadFixture(page: Page, snapshot: ReturnType<typeof demoSnapshot>) {
-  await page.addInitScript(s => {
+async function loadFixture(page: Page, snapshot: ReturnType<typeof demoSnapshot>, persist = false) {
+  if (persist) await page.exposeFunction('fixtureLayoutOp', (op: LayoutOp) => {
+    snapshot.layout = applyLayoutOp(snapshot.layout, op);
+    return snapshot.layout;
+  });
+  await page.addInitScript(({ s, persist }) => {
+    let publish: ((value: typeof s) => void) | undefined;
+    const saved = persist && localStorage.getItem('fixture-layout');
+    if (saved) s.layout = JSON.parse(saved);
     Object.defineProperty(window, 'canvas', { value: {
       onSnapshot: (cb: (value: typeof s) => void) => {
+        publish = cb;
         const update = () => {
           const next = structuredClone(s);
           next.generatedAt++;
@@ -21,11 +31,16 @@ async function loadFixture(page: Page, snapshot: ReturnType<typeof demoSnapshot>
         queueMicrotask(() => cb(s));
         return () => window.removeEventListener('fixture-update', update);
       },
-      layoutOp: async () => {}, onOpenSession: () => () => {}, projectChat: async () => null,
+      layoutOp: async (op: LayoutOp) => {
+        if (!persist) return;
+        s.layout = await (window as unknown as { fixtureLayoutOp(op: LayoutOp): Promise<Layout> }).fixtureLayoutOp(op);
+        localStorage.setItem('fixture-layout', JSON.stringify(s.layout));
+        publish?.({ ...s, generatedAt: ++s.generatedAt });
+      }, onOpenSession: () => () => {}, projectChat: async () => null,
       accounts: async () => { throw new Error('Offline fixture'); }, onAccountsChanged: () => () => {},
       permissions: async () => ({ notifications: 'on' }), onPreview: () => () => {}, onPreviewZoom: () => () => {},
     } });
-  }, snapshot);
+  }, { s: snapshot, persist });
   await page.route('http://board.test/**', route => {
     const file = new URL(route.request().url()).pathname.slice(1) || 'index.html';
     return route.fulfill({ path: path.join('web/dist', file) });
@@ -206,4 +221,67 @@ test('zone travel reverses, retargets and yields to the owner on a populated boa
   await back();
   expect(await transform()).toBe(overview);
   await expect(zones).toHaveCount(snapshot.layout.zones.length);
+});
+
+test('a focused zone widens sideways and keeps its orchestrator anchored after reload', async ({ page }) => {
+  const snapshot = demoSnapshot(Date.now());
+  const id = 'folder:garden-dashboard';
+  const project = snapshot.layout.zones.find(z => z.id === id)!;
+  project.size = { width: 264, minHeight: 240 };
+  const workerId = 'demo-dbviz';
+  snapshot.layout.slots = { [id]: { columns: [[workerId]], earlier: [],
+    frames: { ['@project:' + id]: { left: 370, top: 210, width: 244, height: 96 } } } };
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await loadFixture(page, snapshot, true);
+  await page.goto('http://board.test/');
+  const zone = page.locator(`[data-zone-id="${id}"]`);
+  await zone.locator('.zone-label .name').dispatchEvent('dblclick');
+  const anchor = zone.locator('.orchestrator-card');
+  const position = (el: HTMLElement) => [el.offsetLeft, el.offsetTop];
+  const handle = zone.getByRole('button', { name: 'Resize garden-dashboard zone width' });
+  await expect(handle).toBeVisible();
+  expect(await anchor.evaluate(position)).toEqual([0, 0]);
+  const projectBox = (await anchor.boundingBox())!;
+  await page.mouse.move(projectBox.x + 12, projectBox.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(projectBox.x + projectBox.width + 40, projectBox.y + 35, { steps: 6 });
+  await expect(zone.locator('.board-item-slot')).toHaveCount(0);
+  await page.mouse.up();
+  expect(await anchor.evaluate(position)).toEqual([0, 0]);
+  await expect(page.locator('.chat-screen')).toHaveCount(0);
+  const grip = (await handle.boundingBox())!;
+  const scale = await zone.evaluate((el: HTMLElement) => el.getBoundingClientRect().width / el.offsetWidth);
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2 + 94 * scale, grip.y + grip.height / 2 + 20, { steps: 5 });
+  await page.mouse.up();
+  const size = () => page.evaluate(id => (JSON.parse(localStorage.getItem('fixture-layout')!) as Layout).zones.find(z => z.id === id)?.size, id);
+  await expect.poll(size).toMatchObject({ width: 370, minHeight: 240 }); // The 244 px project card set the initial content width.
+  await handle.press('ArrowRight');
+  await expect.poll(size).toMatchObject({ width: 626, minHeight: 240 });
+  const worker = zone.locator(`[data-card-id="${workerId}"]`);
+  const area = (await zone.locator(':scope > .cards').boundingBox())!;
+  // Make room on screen for a drop beyond even the widened zone.
+  const ws = page.locator('.workspace');
+  await ws.dispatchEvent('wheel', { deltaX: 330, deltaY: 0 });
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  const origin = (await zone.locator(':scope > .cards').boundingBox())!;
+  const start = (await worker.boundingBox())!;
+  expect(origin.x).toBeLessThan(area.x);
+  await page.mouse.move(start.x + 18, start.y + 14);
+  await page.mouse.down();
+  await page.mouse.move(origin.x + 665 * scale + 18, origin.y + 14, { steps: 10 });
+  const marker = zone.locator('.board-item-slot');
+  await expect(marker).toHaveAttribute('data-left', /66[4-6]/);
+  await page.mouse.up();
+  await expect.poll(() => worker.evaluate(position).then(p => p[0])).toBeCloseTo(665, -1);
+  const right = await worker.evaluate(position);
+  expect(right[1]).toBe(0);
+  expect(await anchor.evaluate(position)).toEqual([0, 0]);
+  if (process.env.ZONE_FOCUS_SHOTS) await page.screenshot({ path: path.join(process.env.ZONE_FOCUS_SHOTS, 'horizontal-layout.png') });
+  await page.reload();
+  await expect.poll(() => worker.evaluate(position)).toEqual(right);
+  await page.getByRole('button', { name: 'Show all zones', exact: true }).click();
+  await expect.poll(() => worker.evaluate(position)).toEqual(right);
+  expect(await anchor.evaluate(position)).toEqual([0, 0]);
 });
