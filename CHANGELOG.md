@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.15] - 2026-12-03
+
+### Changed
+
+- The corner globe has a lighter backdrop so nearby board labels read more clearly.
+- Project Run previews have a compact toolbar and use the full card. Live previews move and clip with their cards when the board moves.
+- Focusing or leaving a zone stays responsive on populated boards. Focused project actions sit beside the board view controls. Zones can grow sideways while keeping their orchestrator anchored.
+- Account settings show provider portrait tiles and links to Claude billing and OpenAI credit grants. Select the organization that pays for your API usage to see its balance.
+
 ## [0.1.14] - 2026-12-03
 
 ### Fixed
