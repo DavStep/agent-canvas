@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState,
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
   type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { PreviewCommand, PreviewState } from '../../../shared/bridge.ts';
@@ -9,7 +9,7 @@ import { resizeAnchor } from '../board/geometry.ts';
 import { moveBoardItem } from '../board/moveBoardItem.ts';
 import { trackDrag } from '../canvas/drag.ts';
 import { CardIcon } from '../components/CardIcon.tsx';
-import { Dropdown } from '../components/Dropdown.tsx';
+import { closeMenu, Dropdown, MenuSurface, openMenuOnArrow } from '../components/Dropdown.tsx';
 import { usePreviewPlacement } from '../preview/usePreviewPlacement.ts';
 import { useOverlayOpen } from '../preview/useOverlayOpen.ts';
 import { loadFailure } from '../preview/loadFailure.ts';
@@ -26,7 +26,43 @@ const choices = [
   { id: 'fit', label: 'Fit', detail: 'Responsive' },
 ];
 
-export function RunPreview({ root, result, heading, panelRef }: { root: string; result: ProjectResult; heading: ReactNode; panelRef: RefObject<HTMLElement | null> }) {
+interface HeadingProps { projectName: string; result: ProjectResult; actions: ReactNode; onHide(): void }
+function PreviewHeading({ projectName, result, actions, onHide }: HeadingProps) {
+  const { target, url } = result;
+  const detailsId = useId();
+  const detailsAnchor = '--run-details-' + detailsId.replace(/[^a-zA-Z0-9_-]/g, '');
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const status = result.listener ? 'Attached' : result.status === 'running' ? 'Running' : 'Environment';
+  const statusDetail = result.listener ? 'Connected to an existing server' : result.status === 'running' ? 'Process started by Canvas' : 'Environment URL';
+  return <div className="run-preview-titlebar">
+    <div className="run-preview-identity">
+      <strong title={projectName}>{projectName}</strong>
+      <span className="run-preview-status" title={statusDetail} data-live={result.status === 'running' || undefined}>{status}</span>
+    </div>
+    <button type="button" className="run-icon-button" aria-label="Run details and actions" title="Run details and actions"
+      popoverTarget={detailsId} aria-controls={detailsId} aria-expanded={detailsOpen} aria-haspopup="menu"
+      style={{ anchorName: detailsAnchor }} onKeyDown={openMenuOnArrow}><CardIcon name="ellipsis"/></button>
+    <MenuSurface id={detailsId} className="run-preview-menu is-end" style={{ positionAnchor: detailsAnchor }}
+      label="Run details and actions" onClick={e => { if ((e.target as Element).closest('[role="menuitem"]')) closeMenu(e.currentTarget); }}
+      onToggle={e => setDetailsOpen(e.newState === 'open')}>
+      {() => <>
+        <div className="run-launch-details">
+          <strong>{projectName}</strong>
+          <dl>
+            {projectName !== target.name && <><dt>Target</dt><dd>{target.name}</dd></>}
+            {target.type !== 'url' && <><dt>Configured command</dt><dd>{target.command}</dd></>}
+            {target.type !== 'url' && target.cwd && <><dt>Working directory</dt><dd>{target.cwd}</dd></>}
+            <dt>Preview URL</dt><dd>{url}</dd>
+          </dl>
+        </div>
+        {actions}
+      </>}
+    </MenuSurface>
+    <button type="button" className="run-icon-button" aria-label="Hide run result" title="Hide run result" onClick={onHide}><ToolGlyph path="m4 4 8 8M12 4l-8 8"/></button>
+  </div>;
+}
+
+export function RunPreview({ root, result, projectName, actions, onHide, panelRef }: { root: string; panelRef: RefObject<HTMLElement | null> } & HeadingProps) {
   const { instance, url, target } = result;
   const key = prefsKey(root, target.id);
   const [prefs, setPrefs] = useState(() => readFrame(key));
@@ -120,7 +156,7 @@ export function RunPreview({ root, result, heading, panelRef }: { root: string; 
     requestAnimationFrame(() => panelRef.current?.focus({ preventScroll: true }));
   };
   const drag = (e: ReactPointerEvent<HTMLElement>) => {
-    if (e.button !== 0 || (e.target as Element).closest('button,select,a,.pv-frame,[role=listbox]')) return;
+    if (e.button !== 0 || (e.target as Element).closest('button,select,a,.pv-frame,[popover]')) return;
     const ws = home.current?.closest<HTMLElement>('.workspace');
     const el = panelRef.current;
     if (!context || !ws || !el) return;
@@ -159,17 +195,22 @@ export function RunPreview({ root, result, heading, panelRef }: { root: string; 
     ref={panelRef} data-free-run-preview={free ? '' : undefined} tabIndex={-1} data-no-pan data-run-root={root} aria-label={target.name + ' result'}
     style={{ width: width + 22, ...(free && { position: 'absolute', left: free.x, top: free.y }) }}
     onPointerDown={drag}>
-    <header title="Drag to move or dock the preview. Hold Space to pan the board." className={docked ? 'run-device-head side-head' : 'run-device-head'}>{heading}
+    <header title="Drag to move or dock the preview. Hold Space to pan the board." className={docked ? 'run-device-head side-head' : 'run-device-head'}>
+      <PreviewHeading projectName={projectName} result={result} actions={actions} onHide={onHide}/>
       <div className="run-device-tools">
-        <Dropdown label="Preview device" value={selection} display={presetLabel} options={choices}
-          onChange={v => save({ device: v === 'auto' ? undefined : v as RunDevice, actual: prefs.actual,
-            ...(v === 'fit' && { frame: geometry.frame }) })}/>
-        <button type="button" title="Rotate viewport" aria-label="Rotate viewport" onClick={() => save(rotateFrame(prefs))}><ToolGlyph path="M3 8.5V4h4.5M3.1 4.2a5.5 5.5 0 1 1-.3 7.2M6 7h4v5H6z"/></button>
-        <Dropdown label="Preview zoom" value={prefs.actual ? '100' : 'fit'} options={[{ id: 'fit', label: 'Fit' }, { id: '100', label: '100%' }]}
-          display={prefs.actual ? '100%' : Math.round(100 * width / viewport.width) + '%'} onChange={v => save({ ...prefs, actual: v === '100' })}/>
-        <button type="button" title="Reload preview" aria-label="Reload preview" onClick={reload}><ToolGlyph path="M13.5 2.5V7H9M13.3 6.7a5.5 5.5 0 1 0-.6 5"/></button>
-        <button type="button" title="Open in browser" aria-label="Open in browser" onClick={() => { const address = state.url || url; if (address && /^https?:\/\//i.test(address)) void window.canvas?.openExternal(address); }}><ToolGlyph path="M9 2h5v5m-.4-4.6-7 7M6.5 4H3v9h9V9.5"/></button>
-        <button type="button" title={docked ? 'Return to zone' : 'Dock preview'} aria-label={docked ? 'Return to zone' : 'Dock preview'} onClick={() => move(docked ? null : 'right')}><CardIcon name={docked ? 'board' : 'sidebar'}/></button>
+        <div className="run-device-settings" role="group" aria-label="Viewport settings">
+          <Dropdown label="Preview device" value={selection} display={presetLabel} options={choices}
+            onChange={v => save({ device: v === 'auto' ? undefined : v as RunDevice, actual: prefs.actual,
+              ...(v === 'fit' && { frame: geometry.frame }) })}/>
+          <button type="button" title="Rotate viewport" aria-label="Rotate viewport" onClick={() => save(rotateFrame(prefs))}><ToolGlyph path="M3 8.5V4h4.5M3.1 4.2a5.5 5.5 0 1 1-.3 7.2M6 7h4v5H6z"/></button>
+          <Dropdown label="Preview zoom" value={prefs.actual ? '100' : 'fit'} options={[{ id: 'fit', label: 'Fit' }, { id: '100', label: '100%' }]}
+            display={prefs.actual ? '100%' : Math.round(100 * width / viewport.width) + '%'} onChange={v => save({ ...prefs, actual: v === '100' })}/>
+        </div>
+        <div className="run-page-actions" role="group" aria-label="Preview actions">
+          <button type="button" title="Reload preview" aria-label="Reload preview" onClick={reload}><ToolGlyph path="M13.5 2.5V7H9M13.3 6.7a5.5 5.5 0 1 0-.6 5"/></button>
+          <button type="button" title="Open in browser" aria-label="Open in browser" onClick={() => { const address = state.url || url; if (address && /^https?:\/\//i.test(address)) void window.canvas?.openExternal(address); }}><ToolGlyph path="M9 2h5v5m-.4-4.6-7 7M6.5 4H3v9h9V9.5"/></button>
+          <button type="button" title={docked ? 'Return to zone' : 'Dock preview'} aria-label={docked ? 'Return to zone' : 'Dock preview'} onClick={() => move(docked ? null : 'right')}><CardIcon name={docked ? 'board' : 'sidebar'}/></button>
+        </div>
       </div>
     </header>
     <div className="run-viewport side-solid" tabIndex={settings.actual ? 0 : undefined} style={{ width, height }}>

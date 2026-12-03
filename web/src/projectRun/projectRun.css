@@ -40,12 +40,29 @@
 .run-conflict summary { cursor: pointer; }
 .run-preview-home { container-type: inline-size; min-width: 0; }
 .run-device-panel.project-run { position: relative; box-sizing: border-box; min-width: 0; padding: 9px 10px 17px; gap: 6px; overflow: visible; cursor: grab; }
-.run-device-head { display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; }
-.run-device-head .run-detail { display: block; }
-.run-device-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; color: var(--nav-ink); }
-.run-device-tools button { min-height: 24px; padding: 2px 5px; color: inherit; border: 0; background: transparent; border-radius: var(--radius-control); cursor: pointer; }
-.run-device-tools .card-icon { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.run-device-tools button:hover { background: var(--row-hover); }
+.run-device-head { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; }
+.run-preview-titlebar, .run-device-tools, .run-device-settings, .run-page-actions { display: flex; align-items: center; gap: 2px; }
+.run-preview-identity { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.run-preview-identity strong { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 13px/18px var(--font-sans); }
+.run-preview-status { display: inline-flex; gap: 5px; align-items: center; color: var(--muted); font: 400 11px/16px var(--font-sans); }
+.run-preview-status[data-live]::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--live); }
+.run-device-tools { justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+.run-device-settings { max-width: 100%; flex-wrap: wrap; gap: 0; background: var(--surface); border-radius: var(--radius-control); }
+.run-device-head :is(.run-icon-button, .run-device-settings > button, .run-page-actions > button) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px; flex: none;
+  min-width: 24px; height: 24px; padding: 0 4px; border: 0; border-radius: var(--radius-control);
+  color: var(--nav-ink); background: transparent; cursor: pointer; font: 500 12px/16px var(--font-sans);
+}
+.run-device-panel .run-device-settings .dropdown-trigger { padding-inline: 6px 4px; }
+.run-device-head .card-icon { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.run-device-head .run-icon-button:has(.card-icon) .card-icon { stroke-width: 2.4; }
+.run-device-head :is(.run-icon-button, .run-device-settings > button, .run-page-actions > button):is(:hover, [aria-expanded="true"]) { background: var(--accent); }
+.dropdown-menu.run-preview-menu { --menu-width: 280px; cursor: default; }
+.run-launch-details { padding: 5px 8px 9px; margin-bottom: 4px; border-bottom: 1px solid var(--card-border); overflow-wrap: anywhere; user-select: text; }
+.run-launch-details dl { margin: 0; }
+.run-launch-details dt { margin-top: 6px; color: var(--muted); font-size: 11px; }
+.run-launch-details dd { margin: 0; white-space: pre-wrap; font: 11px/16px var(--font-mono); }
+.run-preview-menu [role="menuitem"] { display: block; width: 100%; padding: 6px 8px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .run-viewport { position: relative; flex: none; overflow: auto; border: none; border-radius: var(--radius-control); cursor: default; }
 .run-device-panel .pv-frame { flex: none; border: 0; border-radius: 0; min-height: 0; min-width: 0; }
 .run-device-panel .pv-frame[data-zoom-paused]::after { content: 'Zoom in for live preview'; color: var(--muted); display: grid; height: 100%; place-items: center; }

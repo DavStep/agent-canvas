@@ -7,7 +7,7 @@ import { expect, it } from 'vitest';
 import { chromiumLaunchOptions } from '../../../server/browser/driver.ts';
 import { BrowserInstaller } from '../../../server/browser/install.ts';
 import { TEST_BROWSER_DIR, testBrowserReady } from '../../../server/browser/testBrowser.ts';
-import type { PreviewCommand } from '../../../shared/bridge.ts';
+import type { PreviewCommand, PreviewState } from '../../../shared/bridge.ts';
 import type { ProjectRunState, RunTarget } from '../../../shared/projectRun.ts';
 
 const rootDir = path.resolve(import.meta.dirname, '../../..');
@@ -23,10 +23,10 @@ window.canvas = {
     if (!gesture(root, op)) return Promise.reject(new Error('Owner click required'));
     return window.act(op);
   },
-  onRunPreview: () => () => {}, projectRunPreview: (instance, root, cmd) => window.place(cmd),
+  onRunPreview: (_id, cb) => { window.updatePreview = cb; return () => {}; }, projectRunPreview: (instance, root, cmd) => window.place(cmd),
 };
 const app = createRoot(document.querySelector('.board'));
-window.draw = (x, y, width) => app.render(<Zone projectFolder="/fixture" zone={{id:'folder:p',name:'Fixture',kind:'folder',folder:'p', size:{width,minHeight:96}}}
+window.draw = (x, y, width, name = 'Fixture') => app.render(<Zone projectFolder="/fixture" zone={{id:'folder:p',name,kind:'folder',folder:'p', size:{width,minHeight:96}}}
   sessions={[]} sessionCount={0} onTidy={()=>{}} onExplore={()=>{}} onNewSession={()=>{}} at={{x,y}} now={0} selectedId={null} onSelect={()=>{}}/>);
 window.draw(24,32,430);
 `;
@@ -35,6 +35,7 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
   const browser = await chromium.launch(chromiumLaunchOptions(executable!));
   try {
     const page = await browser.newPage({ viewport: { width: 1100, height: 700 } });
+    page.setDefaultTimeout(3500);
     const errors: string[] = [];
     page.on('pageerror', e => errors.push(e.message));
     const bundle = await build({ stdin: { contents: fixture, loader: 'tsx', resolveDir: rootDir }, bundle: true, write: false,
@@ -44,10 +45,12 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
     await page.addStyleTag({ content: '.workspace{width:1040px;height:640px}.board{transform-origin:0 0}.zone{transition:none}' });
     const calls: string[] = [];
     let placement: Extract<PreviewCommand, { kind: 'show' }> | undefined;
+    const preview: PreviewState = { url: 'http://localhost:4321/', loading: false, error: null, canGoBack: false };
     await page.exposeFunction('place', (cmd: PreviewCommand | { kind: 'open' }) => {
       if (cmd.kind === 'show') placement = cmd;
       if (cmd.kind === 'open') calls.push('preview');
-      return { url: 'http://localhost:4321/', loading: false, error: null, canGoBack: false };
+      if (cmd.kind === 'reload') { preview.error = null; calls.push('reload'); }
+      return preview;
     });
     const terminal: RunTarget = { id: 'one', name: 'Check', type: 'terminal', command: 'pwd' };
     const env: RunTarget = { id: 'two', name: 'Staging', type: 'url', url: 'http://localhost:4321/' };
@@ -56,7 +59,7 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
     await page.exposeFunction('act', async (op: { id: string; kind: string }) => {
       calls.push(op.kind + ' ' + op.id);
       const target = state.setup.targets.find(t => t.id === op.id)!;
-      state.results = [{ target, status: target.type === 'url' ? 'open' : op.kind === 'stop' ? 'stopped' : 'running', instance: target.id, url: target.type === 'url' ? target.url : undefined }];
+      state.results = [{ target, status: target.type === 'url' ? 'open' : op.kind === 'stop' ? 'stopped' : 'running', instance: target.id, url: target.type !== 'terminal' ? target.url : undefined }];
       state.selected = op.id; state.output = 'Fixture terminal output';
       await push();
     });
@@ -100,11 +103,11 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
     await page.getByRole('button', { name: 'Stop', exact: true }).click();
     await run.locator('circle').waitFor({ state: 'detached' });
     expect(await run.getAttribute('aria-description')).not.toContain('process is running');
-    async function transform(pan: string, x: number, y: number, width: number) {
-      await page.evaluate(({ pan, x, y, width }) => {
+    async function transform(pan: string, x: number, y: number, width: number, name?: string) {
+      await page.evaluate(({ pan, x, y, width, name }) => {
         document.querySelector<HTMLElement>('.board')!.style.transform = pan;
-        (window as unknown as { draw(x: number, y: number, width: number): void }).draw(x, y, width);
-      }, { pan, x, y, width });
+        (window as unknown as { draw(x: number, y: number, width: number, name?: string): void }).draw(x, y, width, name);
+      }, { pan, x, y, width, name });
     }
     async function inside(selector: string) {
       return page.locator(selector).evaluate(el => {
@@ -167,7 +170,7 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
         });
         return !!placement?.bounds && Object.entries(b).every(([key, value]) => Math.abs(value - placement!.bounds![key as keyof typeof b]) < 1);
       }).toBe(true);
-      expect(await inside('.project-run .pv-frame')).toBe(true);
+      await expect.poll(() => inside('.project-run .pv-frame')).toBe(true);
     }
     expect(calls).toEqual(['start one', 'stop one', 'start two', 'preview']);
     expect(await choose.locator('circle').count()).toBe(0);
@@ -176,6 +179,43 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
     await choose.locator('circle').waitFor();
     const local = state.setup.targets[0]!;
     state.selected = local.id;
+    const owned = { ...local, type: 'web', device: 'phone', command: 'npm run local -- ' + 'long-argument'.repeat(18),
+      name: 'Local development environment with a long target name', cwd: 'app', url: preview.url! } as const;
+    state.setup.targets[0] = owned;
+    state.results = [{ target: owned, instance: 'owned', status: 'running', url: owned.url }];
+    preview.loading = true;
+    await push();
+    const result = page.getByRole('region', { name: owned.name + ' result' });
+    await result.getByText('Opening page…').waitFor();
+    await result.getByText('Running', { exact: true }).waitFor();
+    const projectName = 'A very long project name for the local development environment';
+    await transform('scale(1)', 24, 32, 240, projectName);
+    const title = result.locator('.run-preview-identity strong');
+    await expect.poll(() => title.innerText()).toBe(projectName);
+    expect(await title.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    const head = result.locator('.run-device-head');
+    expect(await head.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    preview.loading = false;
+    preview.error = 'ERR_TIMED_OUT';
+    await page.evaluate(s => (window as unknown as { updatePreview(s: PreviewState): void }).updatePreview(s), preview);
+    await result.getByRole('button', { name: 'Retry preview' }).click();
+    expect(calls.at(-1)).toBe('reload');
+    await result.getByRole('button', { name: 'Retry preview' }).waitFor({ state: 'detached' });
+    const details = page.getByRole('button', { name: 'Run details and actions' });
+    const actions = page.getByRole('menu', { name: 'Run details and actions' });
+    await details.press('ArrowDown');
+    await actions.getByText(owned.command, { exact: true }).waitFor();
+    await actions.getByText(owned.name, { exact: true }).waitFor();
+    await actions.getByRole('menuitem', { name: 'Restart' }).click();
+    expect(calls).toContain('restart local');
+    await details.click();
+    await actions.getByRole('menuitem', { name: 'Output' }).click();
+    await output.waitFor();
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    await details.click();
+    await actions.getByRole('menuitem', { name: 'Stop', exact: true }).press('Enter');
+    expect(calls.at(-1)).toBe('stop local');
+    await transform('scale(1)', 24, 32, 430);
     state.results = [{ target: local, instance: 'fixture-conflict', status: 'conflict', canChangePort: true,
       listener: { sameProject: false, port: 4321, name: 'node', pid: 42, cwd: '/other-project' } }];
     await push();
