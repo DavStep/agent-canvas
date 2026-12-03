@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.14] - 2026-12-03
+
+### Fixed
+
+- A chat stays **Interrupted** after its worker disappears, including after opening the chat or relaunching Agent Canvas. The board, Sessions sidebar, and chat agree on the status. The chat explains the interruption and offers **Continue**, and dependent work waits for confirmed completion.
+- Older Codex turns that ended for an unknown reason show **Stopped** with **Continue**.
+
+### Changed
+
+- The GitHub README includes a short board demo and a direct download for Apple silicon Macs.
+
 ## [0.1.13] - 2026-12-02
 
 ### Removed
