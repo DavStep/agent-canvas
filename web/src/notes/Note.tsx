@@ -28,6 +28,7 @@ export interface NoteProps {
   fresh?: boolean;
   onFreshDone?(): void;
   onInteract(): void;
+  onOpenUsage(): void;
   onMoveStart(e: PointerEvent<HTMLElement>, el: HTMLElement): void;
   onResizeStart(e: PointerEvent<HTMLElement>, el: HTMLElement): void;
   onWidth(width: number, el: HTMLElement): void;
@@ -44,7 +45,7 @@ export interface NoteProps {
 
 export const noteHue = (hueIndex: number): string => `var(${hueToken(hueIndex)})`;
 
-export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInteract, onMoveStart, onResizeStart, onWidth, onRemove, onDuplicate, onTitle, onBlockEdit, onHue, onGrow, onAddFiles, onResizeImage }: NoteProps) {
+export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInteract, onOpenUsage, onMoveStart, onResizeStart, onWidth, onRemove, onDuplicate, onTitle, onBlockEdit, onHue, onGrow, onAddFiles, onResizeImage }: NoteProps) {
   const el = useRef<HTMLElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -279,13 +280,17 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInt
         {!details && <div className="bn-report-summary" onPointerDown={e => {
           if (e.button === 0 && el.current) onMoveStart(e, el.current);
         }}>
+          {summary.usage && <p className="bn-report-usage">{summary.usage}</p>}
           {summary.outcome && <p>{summary.outcome}</p>}
           {summary.next && <p>{summary.next}</p>}
         </div>}
-        <button type="button" className="bn-report-details" aria-expanded={details}
-          onClick={() => { onInteract(); setDetails(!details); }}>
-          <span aria-hidden="true">{details ? '▾' : '▸'}</span> {details ? 'Hide details' : 'Full report'}
-        </button>
+        <div className="bn-report-actions">
+          <button type="button" className="bn-report-details" aria-expanded={details}
+            onClick={() => { onInteract(); setDetails(!details); }}>
+            <span aria-hidden="true">{details ? '▾' : '▸'}</span> {details ? 'Hide details' : 'Full report'}
+          </button>
+          <button type="button" className="bn-report-details" onClick={onOpenUsage}>Current usage</button>
+        </div>
       </>}
       {(!report || details) && <div className="bn-content" style={{ paddingInline: CONTENT_PADDING }} onPointerDown={e => { e.stopPropagation(); onInteract(); }}
         onClick={e => {

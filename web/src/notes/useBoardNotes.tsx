@@ -41,6 +41,7 @@ export interface BoardNotesOptions {
   workspace: RefObject<HTMLElement | null>;
   view: PanZoom;
   search: SearchHits | null;
+  onOpenUsage(): void;
   onHandoff?(id: string, destination: string): void;
 }
 
@@ -57,7 +58,7 @@ export interface BoardNotes {
 
 const NO_ITEMS: readonly ZoneItem[] = [];
 
-export function useBoardNotes({ layout, send, workspace, view, search, onHandoff }: BoardNotesOptions): BoardNotes {
+export function useBoardNotes({ layout, send, workspace, view, search, onHandoff, onOpenUsage }: BoardNotesOptions): BoardNotes {
   const notes = useMemo(() => layout?.notes ?? [], [layout?.notes]);
   const [removed, setRemoved] = useState<NoteItem | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -240,6 +241,7 @@ export function useBoardNotes({ layout, send, workspace, view, search, onHandoff
       fresh={note.id === freshId}
       onFreshDone={freshDone}
       searchClass={searchClass(search, note.id, search?.items)}
+      onOpenUsage={onOpenUsage}
       onInteract={view.hold}
       onMoveStart={(e, el) => startMove(note, e, el)}
       onResizeStart={(e, el) => startResize(note, e, el)}
@@ -259,7 +261,7 @@ export function useBoardNotes({ layout, send, workspace, view, search, onHandoff
         sendOp({ type: 'resizeNoteImage', id: note.id, imageId, width, editedAt: Date.now() });
       }}
     />
-  ), [addFiles, duplicate, freshDone, freshId, remove, search, sendOp, startMove, startResize, view]);
+  ), [onOpenUsage, addFiles, duplicate, freshDone, freshId, remove, search, sendOp, startMove, startResize, view]);
 
   const byZone = useMemo(() => {
     const map = new Map<string, ZoneItem[]>();

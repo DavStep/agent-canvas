@@ -83,7 +83,7 @@ for (const zoom of [1, 0.75]) test(`process report moves, reflows and retains it
   await expect(grip).toHaveAttribute('aria-valuenow', '496');
   await more.focus();
   await page.keyboard.press('Enter');
-  await expect(node.locator('.bn-content')).toContainText('Usage and trend');
+  await expect(node.locator('.bn-content')).toContainText('Subscription usage');
   expect((await saved())?.text).toBe(originalText);
   const body = node.locator('.bn-content');
   await body.hover();

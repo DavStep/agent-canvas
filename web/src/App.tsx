@@ -288,9 +288,9 @@ export function App() {
   const backend = checkingLogin ? undefined : preferred && choices.includes(preferred) ? preferred : choices[0];
   const canonical = backend && globeChats?.[backend];
   const agent = !globeChats || snapshot?.agent?.id === canonical?.id ? snapshot?.agent ?? null : null;
-  const [backendSettings, setBackendSettings] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<'agents' | 'usage'>();
   const [selectionError, setSelectionError] = useState('');
-  const openBackendSettings = () => { setBackendSettings(true); setProfileOpen(true); };
+  const openBackendSettings = () => { setSettingsSection('agents'); setProfileOpen(true); };
   const agentOpen = snapshot !== null && selectedId === AGENT_ID;
   const [pickedRequest, setPickedRequest] = useState<AgentRequest>();
   const [agentPanel, setAgentPanel] = useState(AGENT_PANEL);
@@ -313,7 +313,8 @@ export function App() {
   // Images on the board (web/src/board): free, or kept in a zone, which then stays drawn.
   const board = useBoardItems({ layout, send, workspace, view, search: searchHits });
   // The owner's notes (web/src/notes), placed as images are; a zone holding one stays drawn too.
-  const notes = useBoardNotes({ layout, send, workspace, view, search: searchHits, onHandoff: (id, destination) => stageNote(id, destination) });
+  const openUsage = useCallback(() => { setSettingsSection('usage'); setProfileOpen(true); }, []);
+  const notes = useBoardNotes({ onOpenUsage: openUsage, layout, send, workspace, view, search: searchHits, onHandoff: (id, destination) => stageNote(id, destination) });
   const newZoneAt = useNewZoneAt({ layout, send, workspace, view });
   const threads = snapshot?.openThreads;
   const keptZones = useMemo(() => {
@@ -1055,9 +1056,9 @@ export function App() {
         onStarted={(cardId) => { setNewSession(null); setStartedId(cardId); setMode('panel'); go(cardId); }}
       />
     )}
-    {profileOpen && <ProfilePage initialSection={backendSettings ? 'agents' : undefined} onPermissions={() => setPermissionsOpen(true)} data={accounts} noteAppearance={noteAppearance}
+    {profileOpen && <ProfilePage initialSection={settingsSection} onPermissions={() => setPermissionsOpen(true)} data={accounts} noteAppearance={noteAppearance}
       glassZones={glassZones} onGlassZonesChange={(on) => { setGlassZones(on); saveGlassZones(on); }}
-      onNoteAppearanceChange={(value) => { setNoteAppearance(value); saveNoteAppearance(value); }} onClose={() => { setProfileOpen(false); setBackendSettings(false); }}
+      onNoteAppearanceChange={(value) => { setNoteAppearance(value); saveNoteAppearance(value); }} onClose={() => { setProfileOpen(false); setSettingsSection(undefined); }}
       canOpenChat={(id) => snapshot?.sessions.some((s) => s.id === id) ?? false}
       onOpenChat={(id) => { go(id); setRequest({ kind: 'card', id }); }} />}
     <PermissionsSheet accounts={accounts.accounts} open={permissionsOpen} setOpen={setPermissionsOpen}

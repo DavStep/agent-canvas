@@ -1,12 +1,11 @@
-// Settings → Usage: what working through Agent canvas costs. The tokens the canvas agent and the
-// project orchestrators used (the overhead), beside the sessions doing the work, for a period: a
-// headline, daily cost trends, the table by source and the costliest overhead turns. Costs are
-// estimates at API prices (server/usage/pricing.ts).
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import {
   compact, percent, totalTokens, usd, USAGE_PERIODS,
   type UsageDay, type UsagePeriod, type UsageRow, type UsageSummary, type UsageTotals,
 } from '../../../shared/usage.ts';
+import { QUOTA_PROVIDERS, quotaTime, subscriptionUsage } from '../../../shared/subscriptionUsage.ts';
+import type { Provider } from '../../../shared/chat.ts';
+import type { Accounts } from './useAccounts.ts';
 import { profileBridge } from '../bridge.ts';
 import { Picker } from '../chat/Composer.tsx';
 import { errorText } from '../preview/BrowserTab.tsx';
@@ -219,14 +218,14 @@ export interface UsageSettingsProps {
   onOpenChat?(sessionId: string): void;
 }
 
-export function UsageSettings({ canOpen = () => false, onOpenChat }: UsageSettingsProps) {
+function LocalUsage({ canOpen = () => false, onOpenChat }: UsageSettingsProps) {
   const [period, setPeriod] = useState<UsagePeriod>('7d');
   const { summary, stale, error } = useUsage(period);
   const s = summary ?? stale;
   return (
-    <section className="us" aria-labelledby="us-title" aria-busy={summary === null}>
+    <section className="us" aria-label="Local activity" aria-busy={summary === null && error === null}>
       <header className="pf-section-head us-head">
-        <h3 className="pf-section-title" id="us-title">Usage</h3>
+        <h4 className="us-headline">Activity on this Mac</h4>
         <Picker label="Usage period" value={period} options={periods} disabled={false} push
           onChange={(id) => { if ((USAGE_PERIODS as readonly string[]).includes(id)) setPeriod(id as UsagePeriod); }} />
       </header>
@@ -248,10 +247,41 @@ export function UsageSettings({ canOpen = () => false, onOpenChat }: UsageSettin
           <TopTurns s={s} canOpen={canOpen} onOpen={onOpenChat} />
         </div>
         <p className="pf-quiet us-note">
-          Estimates from per-model API prices checked {s.pricesChecked}. On a Claude or ChatGPT subscription nothing is billed per token:
-          read the cost as the share of plan usage those tokens take. Work counts every Claude Code and Codex session on this Mac.
+          Dollar estimates use API prices checked {s.pricesChecked}. Shares compare estimated costs across local sessions.
+          Only the provider reports subscription usage.
         </p>
       </>)}
     </section>
   );
+}
+
+export function UsageSettings({ data, ...activity }: UsageSettingsProps & { data: Accounts }) {
+  const [expanded, setExpanded] = useState(false);
+  const now = Date.now();
+  return <section className="us" aria-labelledby="us-title">
+    <header className="pf-section-head">
+      <h3 className="pf-section-title" id="us-title">Usage</h3>
+      <button className="t-btn outline" type="button" onClick={data.refresh} disabled={data.loading}>
+        {data.loading ? 'Refreshing…' : 'Refresh'}
+      </button>
+    </header>
+    <p className="pf-quiet">Subscription limits are shared across chats. Each window resets independently.</p>
+    {data.error && <p className="pf-error" role="alert">Could not refresh subscription usage.</p>}
+    {data.readAt !== null && <p className="pf-quiet">Checked {quotaTime(data.readAt)} local</p>}
+    {(Object.keys(QUOTA_PROVIDERS) as Provider[]).map(provider => {
+      const quota = subscriptionUsage(data.accounts?.[provider], data.readAt, now, !!data.error);
+      return <section key={provider} className={`pf-panel us-quota is-${provider}`} aria-label={QUOTA_PROVIDERS[provider] + ' subscription'}>
+        <header className="pf-panel-head"><i className="pf-mark" aria-hidden="true" /><h4>{QUOTA_PROVIDERS[provider]}</h4></header>
+        {quota.rows.map((row, i) => <div className="us-quota-row" key={i}>
+          <span>{row.label}</span><strong>{row.value}</strong><small>{row.timing}</small>
+        </div>)}
+        {quota.notice && <p className="pf-quiet">{!data.accounts && data.loading ? 'Reading usage…' : quota.notice}</p>}
+        {quota.advice && <p className="us-quota-advice">{quota.advice}</p>}
+      </section>;
+    })}
+    <details className="us-history" onToggle={e => setExpanded(e.currentTarget.open)}>
+      <summary>Local token activity and API cost estimates</summary>
+      {expanded && <LocalUsage {...activity} />}
+    </details>
+  </section>;
 }

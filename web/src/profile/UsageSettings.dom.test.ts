@@ -23,18 +23,41 @@ let host: HTMLElement | null = null;
 let root: Root | null = null;
 afterEach(() => { act(() => root?.unmount()); host?.remove(); host = root = null; });
 
-async function mount(props: Parameters<typeof UsageSettings>[0] = {}) {
+async function mount(props: Partial<Parameters<typeof UsageSettings>[0]> = {}, expand = true) {
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
-  await act(async () => { root!.render(createElement(UsageSettings, props)); });
+  await act(async () => { root!.render(createElement(UsageSettings, { data: { accounts: null, refresh() {}, readAt: null, error: null, loading: false }, ...props })); });
+  if (expand) await act(async () => {
+    host!.querySelector('details')!.open = true;
+    host!.querySelector('details')!.dispatchEvent(new Event('toggle'));
+  });
   return host;
 }
 
 describe('UsageSettings', () => {
+  it('opens on current account quotas, outside the local activity period', async () => {
+    const now = Date.now();
+    const account = { signedIn: true, subscription: true, email: null, plan: 'pro', note: null };
+    const refresh = vi.fn();
+    const el = await mount({ data: { loading: false, error: null, readAt: now, refresh, accounts: {
+      claude: { ...account, provider: 'claude', windows: [
+        { label: '5 h', usedPercent: 0, resetsAt: null }, { label: 'Weekly Opus', usedPercent: 95, resetsAt: now + 3600000 },
+      ] },
+      codex: { ...account, provider: 'codex', windows: [{ label: 'Weekly', usedPercent: null, resetsAt: null }] },
+    } } }, false);
+    expect(el.textContent).toContain('0% used');
+    expect(el.textContent).toContain('For optional Claude work under the Weekly Opus limit');
+    expect(el.textContent).toContain('Not reported');
+    expect(el.textContent).not.toContain('$');
+    expect(el.querySelector('.us-chart')).toBeNull();
+    await act(async () => el.querySelector('button')!.click());
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
   it('leads with the overhead for the last 7 days, then the chart and the table by source', async () => {
     const el = await mount();
     expect(usage).toHaveBeenLastCalledWith('7d');
-    expect(el.querySelector('.us-headline')!.textContent).toMatch(/^Agent canvas overhead in the last 7 days$/);
+    expect(el.querySelector('.us-metrics')!.previousElementSibling!.textContent).toMatch(/^Agent canvas overhead in the last 7 days$/);
     expect([...el.querySelectorAll('.us-metrics dd')].map(metric => metric.textContent)).toEqual(['8.1M', '$7.08', '10%']);
     expect(el.querySelectorAll('.us-chart .us-day-hit')).toHaveLength(7);
     const rows = [...el.querySelectorAll('.us-table tbody tr')].map(r => r.querySelector('th')!.textContent);
@@ -45,7 +68,7 @@ describe('UsageSettings', () => {
     expect(el.querySelector('.us-table thead')!.textContent).toBe('SourceTurnsTokensEst. costShare');
     await act(async () => { el.querySelectorAll<HTMLButtonElement>('.us-views button')[1]!.click(); });
     expect(el.querySelector('.us-table thead')!.textContent).toBe('SourceInputOutputCache readCache write');
-    expect(el.querySelector('.us-note')!.textContent).toContain('share of plan usage');
+    expect(el.querySelector('.us-note')!.textContent).toContain('Only the provider reports subscription usage');
   });
 
   it('reads another period when one is picked, and leaves the chart out for today', async () => {
@@ -53,7 +76,7 @@ describe('UsageSettings', () => {
     const select = el.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Usage period"]')!;
     await chooseOption(select, 'today');
     expect(usage).toHaveBeenLastCalledWith('today');
-    expect(el.querySelector('.us-headline')!.textContent).toMatch(/today$/);
+    expect(el.querySelector('.us-metrics')!.previousElementSibling!.textContent).toMatch(/today$/);
     expect(el.querySelector('.us-chart')).toBeNull();
   });
 

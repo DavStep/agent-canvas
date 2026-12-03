@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest';
 import { applyLayoutOp } from '../layoutOps.ts';
 import { demoUsageSummary } from '../usage/demo.ts';
 import { duplicateNote } from '../../shared/boardNotes.ts';
+import type { AccountsView } from '../../shared/account.ts';
 import type { Layout, LayoutOp } from '../../shared/types.ts';
 import { ProcessReports, restoreReportKinds } from './processReports.ts';
 
@@ -57,6 +58,36 @@ it('publishes once per local day, preserves copied and edited notes, expires ori
   }
 });
 
+it('captures subscription windows once per published report and never turns the price estimate into quota', async () => {
+  const now = +new Date(2026, 8, 4, 12);
+  const base = { signedIn: true, subscription: true, email: 'private@example.test', plan: 'pro', note: null };
+  const accounts = vi.fn(async (): Promise<AccountsView> => ({
+    claude: { ...base, provider: 'claude', windows: [
+      { label: '5 h', usedPercent: 0, resetsAt: null },
+      { label: 'Weekly Opus', usedPercent: 91, resetsAt: now + 86400000 },
+    ] },
+    codex: { ...base, provider: 'codex', windows: [
+      { label: 'Weekly', usedPercent: 90, resetsAt: now - 1 }, { label: 'Reviews', usedPercent: null, resetsAt: null },
+    ] },
+  }));
+  let layout: Layout = { version: 1, zones: [], assignments: {} };
+  const reports = await ProcessReports.open(null, { layout: () => layout, apply: op => { layout = applyLayoutOp(layout, op); },
+    usage: async () => demoUsageSummary('30d', now, '/agent'), accounts }, () => now);
+  try {
+    reports.record('completed');
+    await reports.publish();
+    await reports.publish();
+    expect(accounts).toHaveBeenCalledOnce();
+    const body = layout.notes![0]!.text;
+    expect(body).toContain('Claude · Weekly Opus 91% used');
+    expect(body).toContain('5 h · 0% used');
+    expect(body).toContain('Previously 90% used');
+    expect(body).toContain('Reviews · Not reported');
+    expect(body).toContain('For optional Claude work');
+    expect(body).not.toMatch(/\$|priced usage|private@example/);
+  } finally { await reports.stop(); }
+});
+
 it('compares completed requests across two full weeks and excludes the current day', async () => {
   let now = +new Date(2026, 8, 1, 10);
   let layout: Layout = { version: 1, zones: [], assignments: {} };
@@ -105,7 +136,7 @@ it('reads legacy counts, labels partial coverage and prints only verified incide
     for (const phrase of ['10:55', '11:55', '1 rejection has only an aggregate count', '1 stopped (independent totals)',
       'orchestrator targeted its own chat', 'No relay action needed', 'Inspect `example-chat`', 'Earlier follow-up totals have no recorded kind',
       'mean 20s waiting for dependencies', '25s ready but waiting', '5s unobserved', 'Longest ready wait · 25s for `target-chat`',
-      '7-day estimated API-equivalent spend', '30-day usage', 'Timing comparison incomplete']) expect(body).toContain(phrase);
+      'Account-wide snapshot', '30-day usage', 'Timing comparison incomplete']) expect(body).toContain(phrase);
     expect((JSON.parse(await readFile(file, 'utf8'))).incidents).toHaveLength(1);
     expect(await reports.publish()).toContain('Already published');
   } finally { await reports.stop(); await rm(dir, { recursive: true, force: true }); }

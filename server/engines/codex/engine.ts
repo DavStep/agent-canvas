@@ -1047,7 +1047,7 @@ export class CodexEngine implements Engine {
     };
     try {
       const requestedAt = this.now();
-      const { rateLimits, rateLimitResetCredits, ordinaryUsageAllowed } = await rpc.request<GetAccountRateLimitsResponse>(
+      const { rateLimits, rateLimitsByLimitId, rateLimitResetCredits, ordinaryUsageAllowed } = await rpc.request<GetAccountRateLimitsResponse>(
         'account/rateLimits/read', { excludeResetCreditDetails: true },
       );
       this.usageAllowedAt = account.type === 'chatgpt' && ordinaryUsageAllowed === true ? requestedAt : null;
@@ -1058,6 +1058,12 @@ export class CodexEngine implements Engine {
       const window = (w: RateLimitWindow): UsageWindow =>
         ({ label: windowLabel(w.windowDurationMins), usedPercent: w.usedPercent, resetsAt: w.resetsAt === null ? null : w.resetsAt * 1000 });
       out.windows = [rateLimits.primary, rateLimits.secondary].filter((w): w is RateLimitWindow => w !== null).map(window);
+      for (const [id, bucket] of Object.entries(rateLimitsByLimitId ?? {})) {
+        if (!bucket || id === (rateLimits.limitId ?? 'codex') || bucket.limitId === (rateLimits.limitId ?? 'codex')) continue;
+        for (const w of [bucket.primary, bucket.secondary]) {
+          if (w) out.windows.push({ ...window(w), label: `${bucket.limitName || id} · ${windowLabel(w.windowDurationMins)}` });
+        }
+      }
       const credits = rateLimits.credits;
       if (credits?.hasCredits) out.note = `Codex usage credits: ${credits.unlimited ? 'unlimited' : credits.balance ?? 'available'}`;
     } catch {

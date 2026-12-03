@@ -3,6 +3,16 @@
 export function reportSummary(text: string) {
   const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   const tagged = (pattern: RegExp) => lines.find(line => pattern.test(line))?.replace(pattern, '');
+  const quota = tagged(/^Account usage at publication · /);
+  const legacy = lines.some(line => line.includes('at estimated API prices.') || line.startsWith('7-day estimated API-equivalent spend'));
+  let usage: string | undefined;
+  if (quota === 'Claude · usage unavailable / Codex · usage unavailable') {
+    usage = 'Subscription usage unavailable at publication.';
+  } else if (quota) {
+    usage = ['Account usage at publication', ...quota.split(/ \/ (?=Codex · )/)].join('\n');
+  } else if (legacy) {
+    usage = 'Subscription usage wasn’t recorded in this report.';
+  }
   const today = lines.find(line => /^Today (through|so far)/.test(line));
   const totals = lines.find(line => /^Canvas requests ·|^\d+ finished canvas requests/.test(line));
   const finished = today?.match(/\b(\d+) finished\b/);
@@ -26,8 +36,9 @@ export function reportSummary(text: string) {
     ? 'Check the approval in the originating chat.' : advice;
   const next = tagged(/^(?:Next(?: step)?|Blocker):\s*/i)
     || (action && project && `${project} · ${action}`)
+    || lines.find(line => /^For optional (Claude|Codex) work under the /.test(line))
     || lines.find(line => /routing attempts failed\.|^Follow-ups outnumbered|^Check whether/.test(line));
   const outcome = tagged(/^(?:Outcome|Change):\s*/i) || counts
-    || lines.find(line => line !== next && !/^(?:#|\*\*Seven days through|(?:Next(?: step)?|Blocker):)/i.test(line));
-  return { outcome, next };
+    || lines.find(line => line !== next && !line.startsWith('Account usage at publication · ') && !/^(?:#|\*\*Seven days through|(?:Next(?: step)?|Blocker):)/i.test(line));
+  return { usage, outcome, next };
 }

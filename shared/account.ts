@@ -8,6 +8,8 @@ export interface ProviderAccount {
   subscription?: boolean;
   /** Manual usage resets remaining, when the provider reports a count. */
   availableResets?: number;
+  /** The current account read had no quota snapshot; windows came from earlier CLI events. */
+  windowsFromEvents?: boolean;
   windows: UsageWindow[]; note: string | null;   // e.g. "Log in with `claude` then /login"
 }
 export interface AccountsView { claude: ProviderAccount; codex: ProviderAccount }

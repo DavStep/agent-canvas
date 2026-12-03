@@ -84,8 +84,8 @@ export function alwaysLabel(suggestions: PermissionUpdate[]): string | null {
 }
 
 /** Plan usage windows → labels: the usage call's keys, and a rate_limit_event's rateLimitType. */
-const WINDOWS: [key: 'five_hour' | 'seven_day' | 'seven_day_opus' | 'seven_day_sonnet', label: string][] = [
-  ['five_hour', '5 h'], ['seven_day', 'Weekly'], ['seven_day_opus', 'Weekly Opus'], ['seven_day_sonnet', 'Weekly Sonnet'],
+const WINDOWS: [key: 'five_hour' | 'seven_day' | 'seven_day_opus' | 'seven_day_sonnet' | 'seven_day_oauth_apps', label: string][] = [
+  ['five_hour', '5 h'], ['seven_day', 'Weekly'], ['seven_day_opus', 'Weekly Opus'], ['seven_day_sonnet', 'Weekly Sonnet'], ['seven_day_oauth_apps', 'Weekly OAuth apps'],
 ];
 
 const TITLES: Record<string, string> = {
@@ -779,6 +779,7 @@ export class ClaudeEngine implements Engine {
         subscription: (!info.apiProvider || info.apiProvider === 'firstParty') && (!info.apiKeySource || info.apiKeySource === 'none')
           && !!(info.email || info.subscriptionType || usage?.subscription_type || (info.tokenSource && info.tokenSource !== 'none')),
         plan: info.subscriptionType ?? usage?.subscription_type ?? (info.apiKeySource && info.apiKeySource !== 'none' ? 'API key' : null),
+        ...(!usage?.rate_limits && { windowsFromEvents: true }),
         windows: usage?.rate_limits ? this.usageWindows(usage.rate_limits) : this.eventWindows(),
       };
     } finally {
@@ -1042,6 +1043,11 @@ export class ClaudeEngine implements Engine {
       const w = limits[key];
       if (!w) continue;
       out.push({ label, usedPercent: w.utilization, resetsAt: w.resets_at === null ? null : Date.parse(w.resets_at) });
+    }
+    for (const w of limits.model_scoped ?? []) {
+      const label = `Weekly ${w.display_name}`;
+      if (!out.some(row => row.label.toLowerCase() === label.toLowerCase()))
+        out.push({ label, usedPercent: w.utilization, resetsAt: w.resets_at === null ? null : Date.parse(w.resets_at) });
     }
     return out;
   }
