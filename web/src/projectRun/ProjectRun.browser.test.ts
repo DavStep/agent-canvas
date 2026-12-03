@@ -1,5 +1,4 @@
-// The actual empty folder zone in plain headless Chromium. Only the native preview is a
-// stand-in: check the placement IPC against Chromium's independently measured DOM rectangles.
+// The actual empty folder zone in plain headless Chromium, with a fixture Run bridge.
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
 import path from 'node:path';
@@ -7,7 +6,7 @@ import { expect, it } from 'vitest';
 import { chromiumLaunchOptions } from '../../../server/browser/driver.ts';
 import { BrowserInstaller } from '../../../server/browser/install.ts';
 import { TEST_BROWSER_DIR, testBrowserReady } from '../../../server/browser/testBrowser.ts';
-import type { PreviewCommand, PreviewState } from '../../../shared/bridge.ts';
+import type { RunPreviewCommand, PreviewState } from '../../../shared/bridge.ts';
 import type { ProjectRunState, RunTarget } from '../../../shared/projectRun.ts';
 
 const rootDir = path.resolve(import.meta.dirname, '../../..');
@@ -23,6 +22,7 @@ window.canvas = {
     if (!gesture(root, op)) return Promise.reject(new Error('Owner click required'));
     return window.act(op);
   },
+  onRunGuest: () => () => {},
   onRunPreview: (_id, cb) => { window.updatePreview = cb; return () => {}; }, projectRunPreview: (instance, root, cmd) => window.place(cmd),
 };
 const app = createRoot(document.querySelector('.board'));
@@ -44,10 +44,8 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
     for (const file of ['theme.css', 'app.css', 'chat/chat.css', 'overlays.css', 'explorer/explorer.css', 'projectRun/projectRun.css', 'components/dropdown.css']) await page.addStyleTag({ path: path.join(rootDir, 'web/src', file) });
     await page.addStyleTag({ content: '.workspace{width:1040px;height:640px}.board{transform-origin:0 0}.zone{transition:none}' });
     const calls: string[] = [];
-    let placement: Extract<PreviewCommand, { kind: 'show' }> | undefined;
     const preview: PreviewState = { url: 'http://localhost:4321/', loading: false, error: null, canGoBack: false };
-    await page.exposeFunction('place', (cmd: PreviewCommand | { kind: 'open' }) => {
-      if (cmd.kind === 'show') placement = cmd;
+    await page.exposeFunction('place', (cmd: RunPreviewCommand) => {
       if (cmd.kind === 'open') calls.push('preview');
       if (cmd.kind === 'reload') { preview.error = null; calls.push('reload'); }
       return preview;
@@ -163,13 +161,6 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
     await page.locator('.project-run .pv-frame').waitFor();
     for (const [pan, x, y, width] of [['translate(20px,15px) scale(1)', 24, 32, 430], ['translate(45px,30px) scale(.6)', 90, 70, 600]] as const) {
       await transform(pan, x, y, width);
-      await expect.poll(async () => {
-        const b = await page.locator('.pv-frame').evaluate(el => {
-          const r = el.getBoundingClientRect(), h = el as HTMLElement, k = r.width / h.offsetWidth;
-          return { x: r.left + h.clientLeft * k, y: r.top + h.clientTop * k, width: h.clientWidth * k, height: h.clientHeight * k };
-        });
-        return !!placement?.bounds && Object.entries(b).every(([key, value]) => Math.abs(value - placement!.bounds![key as keyof typeof b]) < 1);
-      }).toBe(true);
       await expect.poll(() => inside('.project-run .pv-frame')).toBe(true);
     }
     expect(calls).toEqual(['start one', 'stop one', 'start two', 'preview']);

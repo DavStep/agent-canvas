@@ -124,7 +124,8 @@ export interface CanvasBridge {
   projectRunWatch(root: string, on: boolean): Promise<void>;
   onProjectRun(root: string, cb: (state: import('./projectRun.ts').ProjectRunState) => void): () => void;
   projectRunAction(root: string, action: import('./projectRun.ts').ProjectRunAction): Promise<void>;
-  projectRunPreview(instance: string, root: string, cmd: Extract<PreviewCommand, { kind: 'show' }> | { kind: 'open' | 'reload' | 'clear' }): Promise<PreviewState>;
+  projectRunPreview(instance: string, root: string, cmd: RunPreviewCommand): Promise<PreviewState>;
+  onRunGuest(instance: string, cb: (event: RunGuestGrant | { focus: true }) => void): () => void;
   onRunPreview(instance: string, cb: (state: PreviewState) => void): () => void;
   gitStatus(root: string): Promise<import('./projectGit.ts').GitStatus>;
   gitDiff(root: string, file: string): Promise<string>;
@@ -192,6 +193,8 @@ export type PreviewCommand =
   | { kind: 'navigate'; url: string; typed: boolean; fresh?: boolean } | { kind: 'back' } | { kind: 'reload' }
   // Empties the pane (the view is closed; the next page gets a new one) when the chat moves to a session with no page.
   | { kind: 'clear' };
+export interface RunGuestGrant { src: string; partition: string }
+export type RunPreviewCommand = { kind: 'open' | 'clear' | 'reload' } | { kind: 'visible'; visible: boolean };
 export interface PreviewState { device?: 'phone' | 'desktop'; url: string | null; canGoBack: boolean; loading: boolean; error: string | null }
 /** Zoom over the preview's page, in the canvas page's CSS pixels (client coordinates): a ⌘/Ctrl
     wheel or a pinch at a point, or ⌘= / ⌘- / ⌘0 with the page focused (at the page's middle). */

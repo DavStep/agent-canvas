@@ -317,10 +317,8 @@ test('focused project controls follow the zone beside Fit, including over a dock
       },
       projectRunWatch: async () => {}, projectRunOutput: async () => {},
       projectRunAction: async (cwd, op) => { sessionStorage.setItem('sample-action', JSON.stringify([cwd, op.kind, 'id' in op && op.id])); },
-      onRunPreview: () => () => {}, projectRunPreview: async (_instance, _cwd, cmd) => {
-        if (cmd.kind === 'show') sessionStorage.setItem('sample-clip', JSON.stringify(cmd.bounds && cmd.clip));
-        return preview;
-      },
+      onRunGuest: (_instance, cb) => { queueMicrotask(() => cb({ src: 'about:blank', partition: 'fixture' })); return () => {}; },
+      onRunPreview: () => () => {}, projectRunPreview: async () => preview,
       openChat: async id => ({ sessionId: id, provider: 'claude', owner: 'here', title: 'Dashboard checks', cwd: firstRoot,
         items: [], hasOlder: false, turn: 'idle', model: 'm', models: [], mode: 'default', modes: [], banner: null }),
       closeChat: () => {}, onChat: () => () => {}, markSeen: async () => {}, preview: async () => preview,
@@ -388,14 +386,17 @@ test('focused project controls follow the zone beside Fit, including over a dock
   await expect(dock).toBeVisible();
   await reachable();
   const toolbarY = (await camera.boundingBox())!.y;
-  await expect.poll(() => page.evaluate(() => {
-    const clip = JSON.parse(sessionStorage.getItem('sample-clip') ?? 'null');
-    return clip ? clip.y + clip.height : Infinity;
-  })).toBeLessThan(toolbarY);
+  const guest = dock.locator('.run-guest-shell');
+  await expect(guest).toBeVisible();
+  expect(await dock.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThan(toolbarY);
   await capture('docked-preview');
   await run.click({ button: 'right' });
   await expect(menu).toBeVisible();
-  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('sample-clip'))).toBe('null');
+  await expect(guest).toBeVisible();
+  expect(await menu.evaluate(el => {
+    const b = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+  })).toBe(true);
   await page.keyboard.press('Escape');
   await expect(run).toBeFocused();
   await camera.getByTitle('Reset zoom to 100%').click();

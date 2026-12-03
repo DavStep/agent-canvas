@@ -56,6 +56,7 @@ import { checkStart, folderKind } from './newSession.ts';
 import { BRIDGE_METHODS, CHANNELS, CHAT_MEDIA_MENU, WINDOW_FULLSCREEN_CHANGED, WINDOW_ZOOM_CHANGED, chatChannel, validate } from './ipc.ts';
 import { childEnv, dataPaths, demoProfile, devPageUrl, findCodex, installedCodexPaths, loginShellFacts, resolveAppFile, type ShellFacts } from './paths.ts';
 import { checkPreviewUrl, PreviewController, previewPartition } from './preview.ts';
+import { runGuestSurface } from './runGuestSurface.ts';
 import { previewSurfaces, restrictPreviewGuests } from './previewSurface.ts';
 import { SignInWatch } from './signIn.ts';
 import { startDockIcon, type DockIcon } from './dockIcon.ts';
@@ -262,7 +263,8 @@ function openOutside(url: string): void {
 /** The Browser tab's view, added over the window's page and placed by the page. */
 function createPreview(w: BrowserWindow, instance?: string): PreviewController {
   return new PreviewController({
-    ...previewSurfaces(w, here, event => { if (!w.isDestroyed()) w.webContents.send(CHANNELS.onPreviewZoom, event); }, !!instance),
+    ...(instance ? runGuestSurface(w, grant => w.webContents.send(CHANNELS.onRunGuest + ':' + instance, grant))
+      : previewSurfaces(w, here, event => { if (!w.isDestroyed()) w.webContents.send(CHANNELS.onPreviewZoom, event); })),
     openExternal: instance ? () => {} : openOutside,
     scale: () => w.webContents.getZoomFactor(),
     changed: (state) => { if (!w.isDestroyed()) w.webContents.send(instance ? CHANNELS.onRunPreview + ':' + instance : CHANNELS.onPreview, state); },
@@ -299,7 +301,7 @@ function createWindow(): BrowserWindow {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
-      webviewTag: false,
+      webviewTag: true, // will-attach-webview admits only main-issued Run invitations.
       spellcheck: false,
     },
   });
@@ -1313,9 +1315,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       if (!view) { view = createPreview(win, instance); runPreviews.set(instance, view); }
       if (value.kind === 'open') return view.navigate(result.url, { typed: result.target.type === 'url' });
       if (value.kind === 'reload') return view.reload();
-      const cmd = validate.preview(value);
-      if (cmd.kind !== 'show') throw new Error('Invalid Run preview action.');
-      return view.show(cmd.bounds, cmd.clip, cmd.zoom, cmd.viewport);
+      if (value.kind === 'visible' && 'visible' in value && typeof value.visible === 'boolean') return view.visible(value.visible);
+      throw new Error('Invalid Run preview action.');
     },
     listFiles: (root, dir) => projectFiles.list(root, dir),
     previewFile: (root, file) => projectFiles.preview(root, file),
@@ -1409,7 +1410,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   for (const method of BRIDGE_METHODS) {
     // onChat (chatChannel), onPreview and onAccountsChanged are pushed, and closeChat is a one-way
     // message (below).
-    if (method === 'onProjectRun' || method === 'onRunPreview' || method === 'onChat' || method === 'onPreview' || method === 'onAccountsChanged' || method === 'closeChat') continue;
+    if (method === 'onProjectRun' || method === 'onRunPreview' || method === 'onRunGuest' || method === 'onChat' || method === 'onPreview' || method === 'onAccountsChanged' || method === 'closeChat') continue;
     const fn = handlers[method] ?? (() => { throw new Error('not yet'); });
     ipcMain.handle(CHANNELS[method], (e, ...args: unknown[]) => {
       if (!trusted(e)) throw new Error('refused');

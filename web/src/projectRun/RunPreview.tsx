@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
   type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import type { PreviewCommand, PreviewState } from '../../../shared/bridge.ts';
+import type { RunPreviewCommand, PreviewState } from '../../../shared/bridge.ts';
 import { zonePlace, type ItemPlace, type ZonePlace } from '../../../shared/boardItems.ts';
 import type { ProjectResult, RunDevice } from '../../../shared/projectRun.ts';
 import { itemLive } from '../board/itemLive.ts';
@@ -10,8 +10,7 @@ import { moveBoardItem } from '../board/moveBoardItem.ts';
 import { trackDrag } from '../canvas/drag.ts';
 import { CardIcon } from '../components/CardIcon.tsx';
 import { closeMenu, Dropdown, MenuSurface, openMenuOnArrow } from '../components/Dropdown.tsx';
-import { usePreviewPlacement } from '../preview/usePreviewPlacement.ts';
-import { useOverlayOpen } from '../preview/useOverlayOpen.ts';
+import { RunGuest, watchRunVisibility } from './runGuest.ts';
 import { loadFailure } from '../preview/loadFailure.ts';
 import { frameGeometry, prefsKey, readFrame, resizeFrame, rotateFrame, writeFrame, type FramePrefs } from './deviceFrame.ts';
 import { RunBoard } from './runBoard.tsx';
@@ -91,10 +90,18 @@ export function RunPreview({ root, result, projectName, actions, onHide, panelRe
   const geometry = frameGeometry(settings, hint, capacity, heightLimit);
   const { width, height } = geometry.frame;
   const viewport = useMemo(() => ({ ...geometry.viewport }), [geometry.viewport.width, geometry.viewport.height]);
-  const covered = useOverlayOpen();
-  const command = useCallback((cmd: Extract<PreviewCommand, { kind: 'show' }> | { kind: 'open' | 'reload' | 'clear' }) =>
+  const [guest] = useState(() => new RunGuest());
+  const attachFrame = useCallback((node: HTMLDivElement | null) => {
+    frame.current = node;
+    guest.place(node);
+  }, [guest]);
+  const command = useCallback((cmd: RunPreviewCommand) =>
     window.canvas!.projectRunPreview(instance, root, cmd), [root, instance]);
-  usePreviewPlacement(frame, covered, command, setState, viewport, host);
+  const scale = settings.actual ? 1 : width / viewport.width;
+  useLayoutEffect(() => { guest.size(viewport.width, viewport.height, scale); }, [guest, viewport, scale]);
+  useLayoutEffect(() => {
+    if (frame.current) return watchRunVisibility(frame.current, visible => { void command({ kind: 'visible', visible }).catch(() => {}); });
+  }, [command, host]);
   useLayoutEffect(() => {
     const zone = home.current?.closest<HTMLElement>('.zone')?.dataset.zoneId;
     if (register && zone) setPlace(zonePlace(zone, 0, 0));
@@ -134,12 +141,16 @@ export function RunPreview({ root, result, projectName, actions, onHide, panelRe
   }, [register, instance, tile, box]);
   useEffect(() => {
     let live = true;
+    const offGuest = window.canvas!.onRunGuest(instance, event => {
+      if ('focus' in event) panelRef.current?.focus({ preventScroll: true });
+      else guest.open(event);
+    });
     const off = window.canvas!.onRunPreview(instance, s => { if (live) setState(s); });
     void command({ kind: 'open' }).then(s => { if (live) setState(s); }, (e: Error) => {
       if (live) setState(s => ({ ...s, loading: false, error: e.message }));
     });
-    return () => { live = false; off(); if (itemLive.get()?.id === instance) itemLive.set(null); void command({ kind: 'clear' }).catch(() => {}); };
-  }, [command, url, instance]);
+    return () => { live = false; off(); offGuest(); guest.close(); if (itemLive.get()?.id === instance) itemLive.set(null); void command({ kind: 'clear' }).catch(() => {}); };
+  }, [command, url, instance, guest, panelRef]);
   const attempts = useRef(0);
   const reload = useCallback(() => {
     void command({ kind: 'reload' }).then(setState, (e: Error) => setState(s => ({ ...s, error: e.message })));
@@ -221,7 +232,7 @@ export function RunPreview({ root, result, projectName, actions, onHide, panelRe
       </div>
     </header>
     <div className="run-viewport side-solid" tabIndex={settings.actual ? 0 : undefined} style={{ width, height }}>
-      <div className="pv-frame" ref={frame} aria-label={target.name + ' web preview'} style={{
+      <div className="pv-frame" ref={attachFrame} data-load-error={failure ? true : undefined} aria-label={target.name + ' web preview'} style={{
         width: settings.actual ? viewport.width : width, height: settings.actual ? viewport.height : height,
       }}>
         {failure ? <div className="pv-failure" role="status"><strong>{failure.title}</strong><p>{failure.detail}</p>

@@ -27,7 +27,7 @@ export const BRIDGE_METHODS = [
   'importBoardImage', 'boardChatImage', 'usage', 'runOp',
   'importNoteImage', 'noteChatImage', 'clipboardHasImage', 'importClipboardImage', 'threadOp', 'permissions', 'askPermission',
   'onAppUpdate', 'updateApp',
-  'knowledge', 'projectRunOutput', 'projectRunWatch', 'onProjectRun', 'projectRunAction', 'projectRunPreview', 'onRunPreview',
+  'knowledge', 'projectRunOutput', 'projectRunWatch', 'onProjectRun', 'projectRunAction', 'projectRunPreview', 'onRunGuest', 'onRunPreview',
   'onSchedules', 'scheduleOp', 'scheduleTargets',
   'onWorkflows', 'workflows',
 ] as const satisfies readonly Method[];
@@ -107,6 +107,7 @@ export const CHANNELS: Record<Method, string> = {
   onProjectRun: 'canvas:projectRunState',
   projectRunAction: 'canvas:projectRunAction',
   projectRunPreview: 'canvas:projectRunPreview',
+  onRunGuest: 'canvas:runGuest',
   onRunPreview: 'canvas:runPreviewState',
   onSchedules: 'canvas:schedules',
   scheduleOp: 'canvas:scheduleOp',

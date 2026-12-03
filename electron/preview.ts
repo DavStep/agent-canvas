@@ -45,10 +45,11 @@ const LOOPBACK = new Set(['localhost', '127.0.0.1']);
 type Listener = (...args: never[]) => void;
 /** The part of Electron's WebContentsView the controller uses (a fake stands in for it in tests). */
 export interface PreviewView {
-  setBounds(bounds: Rect, clip: Rect, zoom: number, viewport?: Pick<Rect, 'width' | 'height'>): void;
+  setBounds?(bounds: Rect, clip: Rect, zoom: number, viewport?: Pick<Rect, 'width' | 'height'>): void;
   detectDevice?(): Promise<'phone' | 'desktop'>;
   setVisible(visible: boolean): void;
   webContents: {
+    isDestroyed?(): boolean;
     loadURL(url: string): Promise<void>;
     getURL(): string;
     reload(): void;
@@ -110,6 +111,7 @@ export class PreviewController {
       clear, gets a brand-new view: no document, history or events of the last page come with it. */
   private view: PreviewView | null = null;
   private creating: AbortController | null = null;
+  private onScreen = false;
   private bounds: Rect | null = null;
   private clip: Rect | null = null;
   private zoom = 1;
@@ -130,16 +132,24 @@ export class PreviewController {
   state(): PreviewState {
     if (this.pending !== null) return { url: this.pending, canGoBack: false, loading: true, error: this.error };
     const wc = this.view?.webContents;
-    if (!wc || !this.opened) return { url: null, canGoBack: false, loading: false, error: this.error };
+    if (!wc || wc.isDestroyed?.() || !this.opened) return { url: null, canGoBack: false, loading: false, error: this.error };
     return { ...(this.device && { device: this.device }), url: this.failedUrl ?? (wc.getURL() || null), canGoBack: wc.navigationHistory.canGoBack(), loading: wc.isLoading(), error: this.error };
   }
 
   /** Places the view over the pane (CSS pixels of the page), or hides it with null. */
   show(bounds: Rect | null, clip = bounds, zoom = 1, viewport?: Pick<Rect, 'width' | 'height'>): PreviewState {
+    this.onScreen = bounds !== null;
     this.bounds = bounds;
     this.clip = clip;
     this.zoom = zoom;
     this.viewport = viewport;
+    this.place();
+    return this.state();
+  }
+
+  /** The board compositor places Run guests. Only visibility affects their lifecycle. */
+  visible(onScreen: boolean): PreviewState {
+    this.onScreen = onScreen;
     this.place();
     return this.state();
   }
@@ -169,6 +179,7 @@ export class PreviewController {
       if (creation.signal.aborted) return this.state();
       this.pending = null;
       this.creating = null;
+      this.failedUrl = href;
       this.error = error instanceof Error ? error.message : 'Could not open the preview.';
       this.changed();
       return this.state();
@@ -218,11 +229,11 @@ export class PreviewController {
   private place(): void {
     const view = this.view;
     if (!view) return;
-    const visible = this.bounds !== null && this.opened && this.error === null;
-    if (visible) {
+    const visible = this.onScreen && this.opened && this.error === null;
+    if (visible && this.bounds && this.clip && view.setBounds) {
       const k = this.host.scale();
       const scaled = (b: Rect) => ({ x: Math.round(b.x * k), y: Math.round(b.y * k), width: Math.round(b.width * k), height: Math.round(b.height * k) });
-      view.setBounds(scaled(this.bounds!), scaled(this.clip!), this.zoom * k, this.viewport);
+      view.setBounds(scaled(this.bounds), scaled(this.clip), this.zoom * k, this.viewport);
     }
     view.setVisible(visible);
   }
@@ -264,7 +275,7 @@ export class PreviewController {
 
   private closeView(view: PreviewView): void {
     view.setVisible(false);
-    view.webContents.close();
+    if (!view.webContents.isDestroyed?.()) view.webContents.close();
     this.host.removeView(view);
   }
 

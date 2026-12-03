@@ -6,7 +6,6 @@ import { Zone } from '../../web/src/components/Zone.tsx';
 import { usePanZoom } from '../../web/src/canvas/usePanZoom.ts';
 import { RunBoard, useRunBoard } from '../../web/src/projectRun/runBoard.tsx';
 import { projectRunGesture } from '../../electron/projectRunGesture.ts';
-import { clipPage } from '../../electron/preview.ts';
 import type { CanvasBridge, PreviewState } from '../../shared/bridge.ts';
 import type { ProjectRunState } from '../../shared/projectRun.ts';
 import '../../web/src/theme.css';
@@ -25,7 +24,16 @@ let push: ((s: ProjectRunState) => void) | undefined;
 let change: ((s: PreviewState) => void) | undefined;
 let guest: HTMLIFrameElement | undefined;
 const status: PreviewState = { url, loading: false, error: null, canGoBack: false };
-const native = document.getElementById('native')!;
+let invite: ((g: {src: string; partition: string}) => void) | undefined;
+// A normal browser has no Electron element. Substitute only the guest, inside the
+// real movable document. Chromium still performs transforms, clipping and hit tests.
+const create = document.createElement.bind(document);
+document.createElement = ((name: string, options?: ElementCreationOptions) => {
+  if (name !== 'webview') return create(name, options);
+  guest = create('iframe');
+  guest.title = 'Fixture page';
+  return guest;
+}) as typeof document.createElement;
 const trusted = projectRunGesture();
 window.canvas = {
   projectRunWatch: async () => push?.({ ...model }),
@@ -37,24 +45,12 @@ window.canvas = {
     push?.({ ...model });
   },
   onRunPreview: (_id, cb) => { change = cb; return () => { change = undefined; }; },
+  onRunGuest: (_id, cb) => { invite = cb; return () => { invite = undefined; }; },
   projectRunPreview: async (_id, _root, cmd) => {
-    if (cmd.kind === 'open') {
-      guest = document.createElement('iframe'); guest.title = 'Fixture page'; guest.src = url;
-      guest.style.cssText = 'position:absolute;transform-origin:0 0;border:0';
-      native.replaceChildren(guest);
-    } else if (cmd.kind === 'clear') { native.replaceChildren(); guest = undefined; }
+    if (cmd.kind === 'open') invite?.({src: url, partition: 'fixture'});
+    else if (cmd.kind === 'clear') guest = undefined;
     else if (cmd.kind === 'reload') guest?.contentWindow?.location.reload();
-    else if (cmd.kind === 'show') {
-      native.hidden = !cmd.bounds;
-      if (cmd.bounds && guest) {
-        const { widget, page } = clipPage(cmd.bounds, cmd.clip ?? cmd.bounds);
-        const px = (n: number) => n + 'px';
-        Object.assign(native.style, { left: px(widget.x), top: px(widget.y), width: px(widget.width), height: px(widget.height) });
-        const viewport = cmd.viewport ?? page;
-        Object.assign(guest.style, { left: px(page.x), top: px(page.y), width: px(viewport.width), height: px(viewport.height),
-          transform: 'scale(' + page.width / viewport.width + ')' });
-      }
-    }
+    else if (cmd.kind === 'visible') document.body.dataset.guestActive = String(cmd.visible);
     return { ...status };
   },
   openExternal: async address => { document.body.dataset.opened = address; },

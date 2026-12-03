@@ -15,15 +15,15 @@ it.skipIf(!testBrowserReady())('reflows, locks, rotates and moves a live Run pag
     const errors: string[] = [];
     page.on('pageerror', e => errors.push(e.message));
     const open = () => page.getByRole('button',{name:'Run Trail log',exact:true}).click();
-    const doc = page.frameLocator('#native iframe');
+    const doc = page.frameLocator('.run-guest-shell').frameLocator('iframe');
     const dims = () => doc.locator('.view').innerText();
     const panel = page.locator('.run-device-panel');
     const grip = page.getByRole('button',{name:'Resize preview',exact:true});
     await page.goto(site.url + '/?phone'); await open();
     await expect.poll(dims).toBe('390 × 844 CSS px');
-    // Check the separate guest surface, including the final native bounds rounding.
+    // The embedding surface shares the card’s transform and its one-pixel rim.
     await expect.poll(async () => {
-      const guest = (await page.locator('#native').boundingBox())!;
+      const guest = (await page.locator('.run-guest-shell').boundingBox())!;
       const card = (await panel.boundingBox())!;
       return [guest.x - card.x, card.x + card.width - guest.x - guest.width,
         card.y + card.height - guest.y - guest.height];
@@ -38,7 +38,7 @@ it.skipIf(!testBrowserReady())('reflows, locks, rotates and moves a live Run pag
     await menu.getByRole('menuitem', { name: 'Edit run setup…' }).waitFor();
     expect(await menu.getByRole('menuitem').allTextContents()).toEqual(['Edit run setup…']);
     await menu.getByText('npm run dev', { exact:true }).waitFor();
-    await page.locator('#native').waitFor({ state:'hidden' });
+    expect(await doc.getByText('Saved', { exact:true }).isVisible()).toBe(true);
     await page.keyboard.press('Escape');
     await doc.getByText('Saved', { exact:true }).hover();
     expect(await details.evaluate(el => el === document.activeElement)).toBe(true);
@@ -98,11 +98,11 @@ it.skipIf(!testBrowserReady())('reflows, locks, rotates and moves a live Run pag
     await page.goto(site.url + '/'); await page.getByRole('button',{name:'Run Build history',exact:true}).click();
     await expect.poll(dims).toBe('1280 × 800 CSS px');
     await page.locator('.board').evaluate(el=>{(el as HTMLElement).style.transform='scale(.3)';});
-    await page.locator('#native').waitFor({ state:'hidden' });
+    await expect.poll(() => page.locator('body').getAttribute('data-guest-active')).toBe('false');
     await page.locator('.board').evaluate(el=>{(el as HTMLElement).style.transform='translate(0,0) scale(1)';});
-    await page.locator('#native').waitFor({state:'visible'});
+    await expect.poll(() => page.locator('body').getAttribute('data-guest-active')).toBe('true');
     await page.locator('.board').evaluate(el=>{(el as HTMLElement).style.transform='translate(3000px,0)';});
-    await page.locator('#native').waitFor({state:'hidden'});
+    await expect.poll(() => page.locator('body').getAttribute('data-guest-active')).toBe('false');
     expect(errors).toEqual([]);
   } finally { await browser.close(); site.close(); }
 },30000);

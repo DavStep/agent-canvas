@@ -14,13 +14,13 @@ export async function runFrameSite() {
     </style><header>${phone ? 'Field journal' : 'Continuous integration'}</header><main><div class="view"></div><h1>${phone ? 'Trail log' : 'Build history'}</h1>
     <button onclick="this.textContent='Saved'">Save view</button>${Array.from({length:16}, (_,i)=>'<article><b>'+(phone ? ['Pine ridge','Lake crossing','Summit lookout'][i%3] : 'Build #'+(128-i))+'</b> '+(phone ? (1.4+i*.3).toFixed(1)+' km' : 'Passed · main')+'</article>').join('')}</main>
     <script>function measure(){document.querySelector('.view').textContent=innerWidth+' × '+innerHeight+' CSS px'}measure();onresize=measure;
-    onload=()=>parent.postMessage((${runPageDevice.toString()})(),location.origin)</script>`;
+    onload=()=>top.postMessage((${runPageDevice.toString()})(),location.origin)</script>`;
   const server = http.createServer((req, res) => {
     const file = bundle.outputFiles.find(f => req.url === '/' + path.basename(f.path));
     if (file) { res.setHeader('Content-Type', file.path.endsWith('.js') ? 'text/javascript' : 'text/css'); res.end(file.contents); return; }
     res.setHeader('Content-Type','text/html; charset=utf-8');
     if (req.url === '/trail' || req.url === '/builds') { res.end('<!doctype html>'+page(req.url === '/trail')); return; }
-    res.end('<!doctype html><meta charset="utf-8"><title>Run preview test build</title><link rel="stylesheet" href="/board.css"><style>.workspace{width:100vw;height:100vh}.board{transform-origin:0 0}#native{position:fixed;overflow:hidden;z-index:8}</style><div id="root"></div><div id="native" hidden></div><script type="module" src="/board.js"></script>');
+    res.end('<!doctype html><meta charset="utf-8"><title>Run preview test build</title><link rel="stylesheet" href="/board.css"><style>.workspace{width:100vw;height:100vh}.board{transform-origin:0 0}</style><div id="root"></div><script type="module" src="/board.js"></script>');
   });
   server.listen(0,'127.0.0.1'); await once(server,'listening');
   const address = server.address();

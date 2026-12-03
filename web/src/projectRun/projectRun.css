@@ -40,7 +40,7 @@
 .run-conflict summary { cursor: pointer; }
 .run-preview-home { container-type: inline-size; min-width: 0; }
 .run-device-panel.project-run { position: relative; box-sizing: border-box; min-width: 0; padding: 0; gap: 0; overflow: visible; cursor: grab; }
-/* The native guest has rectangular bounds separate from the renderer. */
+/* The live page fills the square bottom corners of the undocked card. */
 .run-device-panel:not(.run-preview-dock) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .run-device-panel .run-device-head { padding: 8px 6px 6px; display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; }
 .run-preview-titlebar, .run-device-tools, .run-device-settings, .run-page-actions { display: flex; align-items: center; gap: 2px; }
@@ -67,7 +67,9 @@
 .run-launch-details dd { margin: 0; white-space: pre-wrap; font: 11px/16px var(--font-mono); }
 .run-preview-menu [role="menuitem"] { display: block; width: 100%; padding: 6px 8px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .run-device-panel .run-viewport { position: relative; flex: none; overflow: auto; border: none; border-radius: 0; cursor: default; }
-.run-device-panel .pv-frame { flex: none; border: 0; border-radius: 0; min-height: 0; min-width: 0; }
+.run-guest-shell { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.pv-frame:is([data-load-error], [data-zoom-paused]) > .run-guest-shell { visibility: hidden; }
+.run-device-panel .pv-frame { position: relative; flex: none; border: 0; border-radius: 0; min-height: 0; min-width: 0; }
 .run-device-panel .pv-frame[data-zoom-paused]::after { content: 'Zoom in for live preview'; color: var(--muted); display: grid; height: 100%; place-items: center; }
 .run-device-head .run-page-actions > .run-size-grip { cursor: nwse-resize; touch-action: none; }
 .run-device-panel.run-preview-dock { position: fixed; z-index: 6; top: var(--side-gap); bottom: var(--side-gap); margin: 0; max-width: calc(100vw - 16px); overflow: auto; }

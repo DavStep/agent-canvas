@@ -74,6 +74,7 @@ const bridge: CanvasBridge = {
     return ipcRenderer.invoke(CHANNELS.projectRunAction, root, action);
   },
   projectRunPreview: (instance, root, cmd) => ipcRenderer.invoke(CHANNELS.projectRunPreview, instance, root, cmd),
+  onRunGuest: (instance, cb) => listen(CHANNELS.onRunGuest + ':' + instance, cb),
   onRunPreview: (instance, cb) => listen(CHANNELS.onRunPreview + ':' + instance, cb),
   onSnapshot(cb) {
     let pushed = false;

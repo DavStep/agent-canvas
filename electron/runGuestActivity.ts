@@ -1,5 +1,5 @@
-// A hidden WebContentsView can retain a live, animating webview guest. Freeze only
-// Run guests, after short occlusions (drag, menus) have had time to clear.
+// Suspend offscreen Run pages after a short grace period so crossing a viewport
+// edge during a pan does not interrupt the game.
 interface Guest {
   isDestroyed(): boolean;
   isLoading(): boolean;
