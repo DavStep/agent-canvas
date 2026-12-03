@@ -1,6 +1,6 @@
 import { Dropdown } from '../components/Dropdown.tsx';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
-import { MAX_NOTE_IMAGES, MAX_NOTE_TEXT, MAX_NOTE_TITLE, NOTE_MAX, NOTE_PLAIN, noteImageUrl, noteTitle, toggleTask, type NoteItem } from '../../../shared/boardNotes.ts';
+import { MAX_NOTE_IMAGES, MAX_NOTE_TEXT, MAX_NOTE_TITLE, NOTE_MIN_W, NOTE_MAX, NOTE_PLAIN, noteImageUrl, noteTitle, toggleTask, type NoteItem } from '../../../shared/boardNotes.ts';
 import { BODY, MAX_TEXT_BLOCKS, blockText, noteRows, type BlockEdit, type NoteBlock, type Placement } from '../../../shared/noteBlocks.ts';
 import { imageFiles, useNoteDrops } from './useNoteDrops.ts';
 import { glideFrom } from '../canvas/dragItem.ts';
@@ -10,6 +10,7 @@ import { hueToken } from '../components/ZoneMark.tsx';
 import { useClosing } from '../useClosing.ts';
 import { NoteSendMenu } from './NoteHandoff.tsx';
 import { NotePicture } from './NotePicture.tsx';
+import { reportSummary } from './reportSummary.ts';
 import { NoteBody } from './NoteBody.tsx';
 
 /** How long typing rests before it is saved. */
@@ -29,12 +30,13 @@ export interface NoteProps {
   onInteract(): void;
   onMoveStart(e: PointerEvent<HTMLElement>, el: HTMLElement): void;
   onResizeStart(e: PointerEvent<HTMLElement>, el: HTMLElement): void;
+  onWidth(width: number, el: HTMLElement): void;
   onRemove(): void;
   onDuplicate(): void;
   onTitle(title: string): void;
   onBlockEdit(edit: BlockEdit): void;
   onHue(hueIndex: number): void;
-  /** Grown to fit what it holds (canvas px), never shrunk by itself. */
+  /** Measured content height in canvas pixels. Reports also shrink to fit. */
   onGrow(height: number): void;
   onAddFiles(files: (File | URL)[], at?: Placement): void;
   onResizeImage(id: string, width: number): void;
@@ -42,12 +44,15 @@ export interface NoteProps {
 
 export const noteHue = (hueIndex: number): string => `var(${hueToken(hueIndex)})`;
 
-export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInteract, onMoveStart, onResizeStart, onRemove, onDuplicate, onTitle, onBlockEdit, onHue, onGrow, onAddFiles, onResizeImage }: NoteProps) {
+export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInteract, onMoveStart, onResizeStart, onWidth, onRemove, onDuplicate, onTitle, onBlockEdit, onHue, onGrow, onAddFiles, onResizeImage }: NoteProps) {
   const el = useRef<HTMLElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [renaming, setRenaming] = useState(false);
   const titleButton = useRef<HTMLButtonElement>(null);
+  const report = note.kind === 'process-report';
+  const [details, setDetails] = useState(false);
+  const summary = useMemo(() => report ? reportSummary(note.text) : null, [report, note.text]);
   const rows = useMemo(() => noteRows(note), [note]);
   const blocks = rows.flat();
   const [editing, setEditing] = useState<string | null>(fresh ? BODY : null);
@@ -103,7 +108,7 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInt
     const node = el.current;
     const f = field.current;
     if (f) { f.style.height = '0px'; f.style.height = `${f.scrollHeight}px`; }
-    if (!node) return;
+    if (!node || report) return;
     if (note.fixedSize) {
       if (grownTimer.current !== null) clearTimeout(grownTimer.current);
       grownTimer.current = null;
@@ -115,10 +120,23 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInt
       if (grownTimer.current !== null) clearTimeout(grownTimer.current);
       grownTimer.current = setTimeout(() => { grownTimer.current = null; latest.current.onGrow(want); }, SAVE_MS);
     }
-  }, [draft, editing, note.fixedSize, note.images, note.width, note.height, note.text, note.rows, renaming]);
+  }, [report, draft, editing, note.fixedSize, note.images, note.width, note.height, note.text, note.rows, renaming]);
   useEffect(() => () => { if (grownTimer.current !== null) clearTimeout(grownTimer.current); }, []);
   // A saved size the note now has (resized, or grown and saved) is its size again.
-  useLayoutEffect(() => { if (el.current && grownTimer.current === null) el.current.style.height = `${note.height}px`; }, [note.height]);
+  useLayoutEffect(() => { if (!report && el.current && grownTimer.current === null) el.current.style.height = `${note.height}px`; }, [note.height, report]);
+
+  // The zone uses the same height as the visible report, including after font or width changes.
+  useLayoutEffect(() => {
+    const node = el.current;
+    if (!report || !node) return;
+    const measure = () => {
+      if (node.offsetWidth === note.width && node.offsetHeight !== note.height && !node.classList.contains('is-resizing'))
+        latest.current.onGrow(node.offsetHeight);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [report, note.width, note.height]);
 
   // Just dropped: it glides from where the hand left it (FLIP, as cards do), and does not arrive again.
   useLayoutEffect(() => {
@@ -143,6 +161,7 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInt
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === 'Enter') {
       e.preventDefault();
+      if (report && !details) { setDetails(true); return; }
       const first = blocks.find(b => b.text !== undefined)!;
       begin(first.id, first.text!);
     }
@@ -205,13 +224,13 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInt
       ref={el}
       className={`board-note${editing ? ' is-editing' : ''}${closing ? ' is-closing' : ''}${searchClass}`}
       data-item-id={note.id}
-      data-note-id={note.id} data-fixed-size={note.fixedSize || undefined}
+      data-note-id={note.id} data-fixed-size={(!report && note.fixedSize) || undefined} data-report={report || undefined}
       data-tinted={note.hueIndex !== NOTE_PLAIN || undefined}
       data-no-pan=""
       tabIndex={0}
-      aria-roledescription="note"
-      aria-label={`Note: ${title}`}
-      style={{ width: note.width, height: note.height, '--note-hue': noteHue(note.hueIndex) } as CSSProperties}
+      aria-roledescription={report ? 'report' : 'note'}
+      aria-label={report ? title : `Note: ${title}`}
+      style={{ width: note.width, height: report ? undefined : note.height, '--note-hue': noteHue(note.hueIndex) } as CSSProperties}
       onKeyDown={onKeyDown}
     >
       <header className="bn-header" onPointerDown={(e) => {
@@ -238,7 +257,7 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInt
           <button ref={titleButton} type="button" className="bn-title" aria-label={`Edit note title: ${title}`}
             title={title} onClick={() => setRenaming(true)}>{title}</button>
         )}
-        <div className="bn-tools">
+        {(!report || details) && <div className="bn-tools">
           <NoteSendMenu id={note.id} />
           <Dropdown className="bi-tool bn-hue-btn" label="Note colour" value={String(note.hueIndex)}
             display={<i className="bn-dot" aria-hidden="true" />} icon={false} onChange={v => onHue(Number(v))}
@@ -254,9 +273,21 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInt
           <button type="button" className="bi-tool" aria-label="Delete note" title="Delete (Delete)" onPointerDown={stopPress} onClick={close}>
             <svg className="i" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8" /></svg>
           </button>
-        </div>
+        </div>}
       </header>
-      <div className="bn-content" style={{ paddingInline: CONTENT_PADDING }} onPointerDown={e => { e.stopPropagation(); onInteract(); }}
+      {summary && <>
+        {!details && <div className="bn-report-summary" onPointerDown={e => {
+          if (e.button === 0 && el.current) onMoveStart(e, el.current);
+        }}>
+          {summary.outcome && <p>{summary.outcome}</p>}
+          {summary.next && <p>{summary.next}</p>}
+        </div>}
+        <button type="button" className="bn-report-details" aria-expanded={details}
+          onClick={() => { onInteract(); setDetails(!details); }}>
+          <span aria-hidden="true">{details ? '▾' : '▸'}</span> {details ? 'Hide details' : 'Full report'}
+        </button>
+      </>}
+      {(!report || details) && <div className="bn-content" style={{ paddingInline: CONTENT_PADDING }} onPointerDown={e => { e.stopPropagation(); onInteract(); }}
         onClick={e => {
           if (e.target === e.currentTarget && !editing) {
             const last = blocks.findLast(b => b.text !== undefined)!;
@@ -275,17 +306,31 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInt
             {rows.slice(1).map(row => drawBlock(row[0]!, false, true))}
           </div>}
         </>}
-      </div>
+      </div>}
       {note.dispatched && <small className="bn-dispatched">Sent to {note.dispatched.name} · <time
         dateTime={new Date(note.dispatched.at).toISOString()} title={new Date(note.dispatched.at).toLocaleString()}>
         {new Date(note.dispatched.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time></small>}
-      <span className="bn-resize" aria-hidden="true" title="Drag to resize"
+      {report ? <span role="separator" aria-orientation="vertical" aria-label="Report width" tabIndex={0}
+        aria-valuemin={NOTE_MIN_W} aria-valuemax={NOTE_MAX} aria-valuenow={note.width} className="bn-report-grip"
+        title="Drag to change width, or use the left and right arrow keys"
+        onKeyDown={e => {
+          if (!el.current || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+          e.preventDefault(); e.stopPropagation();
+          onWidth(note.width + (e.key === 'ArrowLeft' ? -16 : 16), el.current);
+        }}
+        onPointerDown={e => {
+          if (e.button !== 0 || !el.current) return;
+          e.stopPropagation(); e.preventDefault();
+          onResizeStart(e, el.current);
+        }}><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" className="i">
+          <path d="m5 5-3 3 3 3m6-6 3 3-3 3M2 8h12" /></svg></span>
+        : <span className="bn-resize" aria-hidden="true" title="Drag to resize"
         onPointerDown={(e) => {
           if (e.button !== 0 || !el.current) return;
           e.stopPropagation();
           e.preventDefault();
           onResizeStart(e, el.current);
-        }} />
+        }} />}
       <input ref={picker} type="file" accept="image/*" multiple hidden
         onChange={(e) => { const files = imageFiles(e.target.files); e.target.value = ''; if (files.length > 0) onAddFiles(files); }} />
       {viewing !== null && full[viewing] && (

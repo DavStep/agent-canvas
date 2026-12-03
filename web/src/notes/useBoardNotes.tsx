@@ -152,18 +152,20 @@ export function useBoardNotes({ layout, send, workspace, view, search, onHandoff
     });
   }, [sendOp, view, workspace]);
 
-  // ---------- resizing by its corner ----------
+  // ---------- resizing on the board ----------
 
   const startResize = useCallback((note: NoteItem, e: ReactPointerEvent<HTMLElement>, el: HTMLElement) => {
     const k = view.transform.k;
     const anchor = resizeAnchor(el);
     const start = { width: note.width, height: el.offsetHeight || note.height };
+    const widthOnly = note.kind === 'process-report';
     let next = start;
     let frame = 0;
     const paint = () => {
       frame = 0;
       el.style.width = `${next.width}px`;
-      el.style.height = `${next.height}px`;
+      if (widthOnly) next.height = el.offsetHeight;
+      else el.style.height = `${next.height}px`;
       if (note.place.zone !== null) itemLive.set({ id: note.id, home: note.place.zone, anchor, size: next });
     };
     const size = (dx: number, dy: number) => ({ width: clamp(start.width + dx / k, NOTE_MIN_W), height: clamp(start.height + dy / k, NOTE_MIN_H) });
@@ -176,14 +178,14 @@ export function useBoardNotes({ layout, send, workspace, view, search, onHandoff
         paint();
         el.classList.remove('is-resizing');
         itemLive.set(null);
-        sendOp({ type: 'resizeNote', id: note.id, ...next, anchor, fixedSize: true });
+        sendOp({ type: 'resizeNote', id: note.id, ...next, anchor, fixedSize: !widthOnly });
       },
       onCancel: () => {
         cancelAnimationFrame(frame);
         el.classList.remove('is-resizing');
         itemLive.set(null);
         el.style.width = `${start.width}px`;
-        el.style.height = `${start.height}px`;
+        if (!widthOnly) el.style.height = `${start.height}px`;
       },
     });
   }, [sendOp, view]);
@@ -241,6 +243,10 @@ export function useBoardNotes({ layout, send, workspace, view, search, onHandoff
       onInteract={view.hold}
       onMoveStart={(e, el) => startMove(note, e, el)}
       onResizeStart={(e, el) => startResize(note, e, el)}
+      onWidth={(width, el) => {
+        view.hold();
+        sendOp({ type: 'resizeNote', id: note.id, width: clamp(width, NOTE_MIN_W), height: el.offsetHeight, anchor: resizeAnchor(el) });
+      }}
       onRemove={() => remove(note)}
       onDuplicate={() => duplicate(note)}
       onTitle={(title) => sendOp({ type: 'editNote', id: note.id, patch: { title, editedAt: Date.now() } })}

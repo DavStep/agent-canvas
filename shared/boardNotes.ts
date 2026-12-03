@@ -47,6 +47,7 @@ export interface NoteImage {
 export interface NoteDispatch { recipient: string; name: string; at: number }
 
 export interface NoteItem {
+  kind?: 'process-report';
   id: string;
   place: ItemPlace;
   /** Its frame on the board, canvas px. */
@@ -131,6 +132,7 @@ const isDispatch = (v: unknown): v is NoteDispatch => isRecord(v) && typeof v.re
 
 export function isNoteItem(v: unknown): v is NoteItem {
   return isRecord(v) && isNoteId(v.id) && isItemPlace(v.place) && isW(v.width) && isH(v.height)
+    && (v.kind === undefined || v.kind === 'process-report')
     && (v.fixedSize === undefined || typeof v.fixedSize === 'boolean')
     && isNoteTitle(v.title) && isNoteText(v.text) && isHue(v.hueIndex)
     && (v.images === undefined || (Array.isArray(v.images) && v.images.length <= MAX_NOTE_IMAGES && v.images.every(isNoteImage)))

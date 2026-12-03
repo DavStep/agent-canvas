@@ -6,7 +6,7 @@ import { applyLayoutOp } from '../layoutOps.ts';
 import { demoUsageSummary } from '../usage/demo.ts';
 import { duplicateNote } from '../../shared/boardNotes.ts';
 import type { Layout, LayoutOp } from '../../shared/types.ts';
-import { ProcessReports } from './processReports.ts';
+import { ProcessReports, restoreReportKinds } from './processReports.ts';
 
 it('publishes once per local day, preserves copied and edited notes, expires originals after relaunch', async () => {
   let now = new Date(2026, 6, 5, 9).getTime();
@@ -28,6 +28,12 @@ it('publishes once per local day, preserves copied and edited notes, expires ori
     expect(layout.zones.map(z => z.name)).toEqual(['Process reports']);
     const original = layout.notes![0]!;
     expect(original.text).toContain('1 finished');
+    expect(original.kind).toBe('process-report');
+    const legacy = { ...original, kind: undefined, height: 1634 };
+    const ordinary = { ...legacy, id: 'note:' + 'a'.repeat(32) };
+    const restored = restoreReportKinds({ ...layout, notes: [legacy, ordinary] });
+    expect(restored.notes).toEqual([{ ...legacy, kind: 'process-report' }, ordinary]);
+    apply({ type: 'resizeNote', id: original.id, width: 508, height: 102 });
     const copy = duplicateNote(original, original.place, now);
     apply({ type: 'addNote', note: copy });
     await reports.stop();
@@ -38,6 +44,7 @@ it('publishes once per local day, preserves copied and edited notes, expires ori
     now += day;
     await reports.publish();
     const second = layout.notes!.at(-1)!;
+    expect(second.width).toBe(508);
     expect(second.text).toContain('60s');
     apply({ type: 'editNote', id: second.id, patch: { text: 'Keep this finding', editedAt: now } });
     await reports.stop();

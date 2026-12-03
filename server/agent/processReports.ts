@@ -139,6 +139,20 @@ export function processReport(history: History, usage: UsageSummary, now: number
   return lines.join('\n\n');
 }
 
+const reportId = (day: string) => 'note:' + createHash('sha256').update('canvas-process-report/' + day).digest('hex').slice(0, 32);
+
+/** Older layouts only kept the publisher's date-derived id and note title. */
+export function restoreReportKinds(layout: Layout): Layout {
+  if (!layout.notes) return layout;
+  return { ...layout, notes: layout.notes.map(note => {
+    if (note.kind || !/^note:[a-f0-9]{32}$/.test(note.id)) return note;
+    const day = /^Process report · (\d{4}-\d{2}-\d{2})$/.exec(note.title)?.[1];
+    if ((day && reportId(day) === note.id) || (note.editedAt && reportId(dayKey(note.editedAt)) === note.id))
+      return { ...note, kind: 'process-report' };
+    return note;
+  }) };
+}
+
 export class ProcessReports {
   private writes = Promise.resolve();
   private publishing: Promise<string | null> | null = null;
@@ -230,8 +244,12 @@ export class ProcessReports {
       if (!zone) throw new Error('Could not create the Process reports zone.');
       this.history.zone = zone.id;
     }
-    const id = 'note:' + createHash('sha256').update('canvas-process-report/' + today).digest('hex').slice(0, 32);
-    const note = newNote(agentNotePlace(layout, zone.id), { id, title: `Process report · ${today}`, text: body, editedAt: now });
+    const lastId = this.history.notes.at(-1)?.id;
+    const width = layout.notes?.find(n => n.id === lastId)?.width ?? 320;
+    const id = reportId(today);
+    const note: NoteItem = { ...newNote(agentNotePlace(layout, zone.id), {
+      id, title: `Process report · ${today}`, text: body, editedAt: now, width,
+    }), kind: 'process-report' };
     this.board.apply({ type: 'addNote', note });
     const saved = this.board.layout().notes?.find(n => n.id === id);
     if (!saved) throw new Error('Could not save the process report on the board.');
