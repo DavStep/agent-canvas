@@ -784,6 +784,12 @@ describe('CodexEngine', () => {
     await expect(engine.account()).resolves.toMatchObject({ signedIn: false, email: null, plan: null, windows: [], note: expect.stringContaining('codex login') });
   });
 
+  it.each(['27.50', '0'])('labels a reported balance of %s as Codex usage credits', async (balance) => {
+    const { fake, engine } = setup();
+    fake.rateLimits.rateLimits.credits = { hasCredits: true, unlimited: false, balance };
+    expect((await engine.account()).note).toBe(`Codex usage credits: ${balance}`);
+  });
+
   it('reads the available reset count independently of permission to resume ordinary usage', async () => {
     const { fake, engine } = setup();
     fake.rateLimits.rateLimitResetCredits = { availableCount: 3, credits: [] };

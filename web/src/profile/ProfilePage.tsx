@@ -361,6 +361,14 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
                     <Panel account={accounts.codex} now={now} />
                   </>) : <p className="pf-quiet">{loading ? 'Reading the accounts…' : 'No accounts read yet.'}</p>}
                 </div>
+                <Group title="API balances" hint="To see your remaining credit, select the organization that pays for your API usage on each billing page.">
+                  <Row name="Anthropic API" hint="Balance unavailable in Agent canvas">
+                    <a className="t-btn outline" href="https://platform.claude.com/settings/billing" target="_blank" rel="noreferrer">Claude billing</a>
+                  </Row>
+                  <Row name="OpenAI API" hint="Balance unavailable in Agent canvas">
+                    <a className="t-btn outline" href="https://platform.openai.com/settings/organization/billing/credit-grants" target="_blank" rel="noreferrer">OpenAI credit grants</a>
+                  </Row>
+                </Group>
               </>)}
               {section === 'agents' && (<>
                 <ChatSettings />

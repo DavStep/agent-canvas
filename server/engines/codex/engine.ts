@@ -1059,7 +1059,7 @@ export class CodexEngine implements Engine {
         ({ label: windowLabel(w.windowDurationMins), usedPercent: w.usedPercent, resetsAt: w.resetsAt === null ? null : w.resetsAt * 1000 });
       out.windows = [rateLimits.primary, rateLimits.secondary].filter((w): w is RateLimitWindow => w !== null).map(window);
       const credits = rateLimits.credits;
-      if (credits?.hasCredits) out.note = `Credits: ${credits.unlimited ? 'unlimited' : credits.balance ?? 'available'}`;
+      if (credits?.hasCredits) out.note = `Codex usage credits: ${credits.unlimited ? 'unlimited' : credits.balance ?? 'available'}`;
     } catch {
       // Usage is extra; the account itself is known.
     }
