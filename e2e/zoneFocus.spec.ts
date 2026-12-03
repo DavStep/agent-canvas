@@ -1,11 +1,36 @@
 import { pickDropdown } from './dropdown.ts';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { session } from '../web/src/testSession.ts';
 import { demoSnapshot } from '../server/demo.ts';
 
 test.use({ channel: process.platform === 'darwin' ? 'chrome' : undefined, viewport: { width: 1440, height: 900 } });
+
+async function loadFixture(page: Page, snapshot: ReturnType<typeof demoSnapshot>) {
+  await page.addInitScript(s => {
+    Object.defineProperty(window, 'canvas', { value: {
+      onSnapshot: (cb: (value: typeof s) => void) => {
+        const update = () => {
+          const next = structuredClone(s);
+          next.generatedAt++;
+          next.sessions[0]!.name = 'Updated during travel';
+          cb(next);
+        };
+        window.addEventListener('fixture-update', update);
+        queueMicrotask(() => cb(s));
+        return () => window.removeEventListener('fixture-update', update);
+      },
+      layoutOp: async () => {}, onOpenSession: () => () => {}, projectChat: async () => null,
+      accounts: async () => { throw new Error('Offline fixture'); }, onAccountsChanged: () => () => {},
+      permissions: async () => ({ notifications: 'on' }), onPreview: () => () => {}, onPreviewZoom: () => () => {},
+    } });
+  }, snapshot);
+  await page.route('http://board.test/**', route => {
+    const file = new URL(route.request().url()).pathname.slice(1) || 'index.html';
+    return route.fulfill({ path: path.join('web/dist', file) });
+  });
+}
 
 test('one zone shares the board and rail selection, keeps dependencies and survives reload', async ({ page, browser }) => {
   const now = Date.now();
@@ -26,18 +51,7 @@ test('one zone shares the board and rail selection, keeps dependencies and survi
     edges: [{ from: 'demo-reconnect', state: 'working' }, { from: 'demo-mcp', state: 'done' }],
     mode: 'all', prompt: 'Verify dashboard', handOff: false, by: 'owner', createdAt: 1, status: 'started', reason: 'Started',
   }];
-  await page.addInitScript(s => {
-    Object.defineProperty(window, 'canvas', { value: {
-      onSnapshot: (cb: (value: typeof s) => void) => { queueMicrotask(() => cb(s)); return () => {}; },
-      layoutOp: async () => {}, onOpenSession: () => () => {}, projectChat: async () => null,
-      accounts: async () => { throw new Error('Offline fixture'); }, onAccountsChanged: () => () => {},
-      permissions: async () => ({ notifications: 'on' }), onPreview: () => () => {}, onPreviewZoom: () => () => {},
-    } });
-  }, snapshot);
-  await page.route('http://board.test/**', route => {
-    const file = new URL(route.request().url()).pathname.slice(1) || 'index.html';
-    return route.fulfill({ path: path.join('web/dist', file) });
-  });
+  await loadFixture(page, snapshot);
   const shots = process.env.ZONE_FOCUS_SHOTS;
   async function capture(name: string) {
     if (shots) await page.screenshot({ path: path.join(shots, name) });
@@ -118,4 +132,78 @@ test('one zone shares the board and rail selection, keeps dependencies and survi
   await page.getByRole('button', { name: 'Edit garden-sim zone' }).click();
   await page.getByRole('button', { name: 'Focus zone' }).click();
   await expect(picker).toHaveAttribute('value', 'folder:garden-sim');
+});
+
+test('zone travel reverses, retargets and yields to the owner on a populated board', async ({ page }) => {
+  const snapshot = demoSnapshot(Date.now(), 'large');
+  snapshot.layout.zones.forEach((zone, i) => { zone.x = (i % 3) * 860; zone.y = Math.floor(i / 3) * 1080; });
+  await page.addInitScript(() => localStorage.setItem('agent-canvas:view', JSON.stringify({ x: 82, y: 83, k: 0.85 })));
+  await loadFixture(page, snapshot);
+  await page.goto('http://board.test/');
+  const board = page.locator('.board');
+  const zones = board.locator('[data-zone-id]');
+  const picker = page.getByRole('combobox', { name: 'Board zone' });
+  const first = snapshot.layout.zones[0]!.id, second = snapshot.layout.zones[1]!.id;
+  const zone = (id: string) => board.locator(`[data-zone-id="${id}"]`);
+  const transform = () => board.evaluate(el => el.style.transform);
+  const enter = (id: string) => zone(id).locator('.zone-label .name').dispatchEvent('dblclick');
+  const back = () => page.getByRole('button', { name: 'Show all zones', exact: true }).dispatchEvent('click');
+  await expect(zones).toHaveCount(snapshot.layout.zones.length);
+  const overview = await transform();
+
+  // The outgoing cards remain painted together during the fade but cannot receive input.
+  await enter(first);
+  await expect(zone(second)).toHaveAttribute('inert', '');
+  await back();
+  await enter(second);
+  await page.evaluate(() => window.dispatchEvent(new Event('fixture-update')));
+  await expect(picker).toHaveAttribute('value', second);
+  await expect(zones).toHaveCount(1);
+  await pickDropdown(picker, first);
+  await expect(zone(first).getByText('Updated during travel', { exact: true })).toBeVisible();
+
+  // A long main-thread frame must land the latest trip. No later callback may pull it back.
+  const settled = await transform();
+  await back();
+  await page.evaluate(() => { const until = performance.now() + 520; while (performance.now() < until) { /* stalled frame */ } });
+  await expect.poll(transform).toBe(overview);
+  expect(overview).not.toBe(settled);
+  await expect(zones).toHaveCount(snapshot.layout.zones.length);
+  await expect(board.locator('[inert][data-zone-id], [data-zone-placeholder]')).toHaveCount(0);
+
+  await enter(first);
+  const workspace = page.locator('.workspace');
+  await workspace.dispatchEvent('wheel', { deltaY: -12, ctrlKey: true, clientX: 800, clientY: 460 });
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  const interrupted = await transform();
+  await page.waitForTimeout(520);
+  expect(await transform()).toBe(interrupted);
+  await back();
+  await expect.poll(transform).toBe(overview);
+
+  // Start a background drag during the next trip, then release and check the camera stays put.
+  await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
+  await page.mouse.move(820, 410);
+  await page.keyboard.down('Space');
+  await expect(workspace).toHaveClass(/is-space-pan/);
+  await enter(second);
+  await page.mouse.down();
+  await expect(workspace).toHaveClass(/is-panning/);
+  const atPress = await board.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).e);
+  await page.mouse.move(730, 370, { steps: 3 });
+  await page.mouse.up();
+  await page.keyboard.up('Space');
+  expect(await board.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).e)).toBeCloseTo(atPress - 90, 1);
+  const dragged = await transform();
+  await page.waitForTimeout(520);
+  expect(await transform()).toBe(dragged);
+  await back();
+  await expect.poll(transform).toBe(overview);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await enter(second);
+  await expect(zones).toHaveCount(1);
+  await back();
+  expect(await transform()).toBe(overview);
+  await expect(zones).toHaveCount(snapshot.layout.zones.length);
 });

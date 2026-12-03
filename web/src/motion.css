@@ -149,6 +149,9 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .zone:not(.is-unplaced) { animation: zone-in 420ms var(--ease-snap) backwards; animation-delay: calc(min(var(--i, 0), 8) * 55ms); }
   .zone { transition: translate 280ms var(--ease-snap), scale 220ms var(--ease-spring), opacity var(--t-base) var(--ease-out),
       --earlier-open var(--fold-duration) var(--ease-fold); }
+  .board .zone[data-scope-arrival] { animation: none; }
+  @starting-style { .board .zone[data-scope-arrival] { opacity: 0; } }
+  .board .zone[data-scope-leaving] { opacity: 0; transition: opacity var(--t-exit) var(--ease-in); }
   .zone.is-unplaced, .zone.is-placing { transition: none; }
   /* While anything is dragged zones do not glide, but the lift and the drop ring still ease. */
   .board.is-dragging .zone { transition: scale 220ms var(--ease-spring), box-shadow 200ms var(--ease-out), background-color 200ms var(--ease-out); }

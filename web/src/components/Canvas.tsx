@@ -2,6 +2,7 @@ import { projectDraftId } from '../agent/agent.ts';
 import { useSlotSettings } from '../canvas/slotSettings.ts';
 import { useWorkflowSteps } from '../workflows/store.ts';
 import { boardInfraTasks } from '../canvas/boardInfraTasks.ts';
+import { useScopePaint } from '../canvas/useScopePaint.ts';
 import { ZoneFocus } from '../canvas/zoneFocus.ts';
 import { ZONE_CONTENT_TOP } from '../../../shared/zoneSize.ts';
 // The desk: zones at their layout positions on one board that pans and zooms. Zones move by
@@ -181,6 +182,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
   const packing = useContext(ZonePacking);
   const focus = scope?.current ?? null;
   const groups = useMemo(() => focus ? [focus] : allGroups, [allGroups, focus]);
+  const scopeId = focus?.zone.id ?? null;
   const [orderVersion, setOrderVersion] = useState(0);
   const [zoneOrderVersions, setZoneOrderVersions] = useState<Record<string, number>>({});
   useEffect(() => {
@@ -232,8 +234,16 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
     boardScale(k);
   }), [view.watch]);
 
+  // Bare content and its overview shell have different sizes. Keep the measured
+  // overview boxes while distant zones are unmounted so returning preserves their slots.
+  const overviewSizes = useRef(new Map<string, Size>());
   const measure = () => {
-    const next = new Map([...zoneEls.els].map(([id, el]) => [id, { w: el.offsetWidth, h: el.offsetHeight }]));
+    const next = new Map<string, Size>();
+    for (const [id, el] of zoneEls.els) {
+      const size = { w: el.offsetWidth, h: el.offsetHeight };
+      next.set(id, size);
+      if (!el.classList.contains('is-bare')) overviewSizes.current.set(id, size);
+    }
     setSizes((prev) => {
       const same = prev.size === next.size
         && [...next].every(([id, s]) => prev.get(id)?.w === s.w && prev.get(id)?.h === s.h);
@@ -243,6 +253,8 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
   // Zones coming and going, and zones re-rendering (a card arriving), are measured before the
   // browser paints; any other growth or shrinking (fonts, text) is seen by the observer.
   const zoneEls = useElementMap(measure, true);
+  const paint = useScopePaint(scopeId, allGroups, zoneEls.els, board, !!request);
+  const paintedGroups = focus && !paint.leaving.size ? groups : allGroups;
   useLayoutEffect(measure, [groups.map((g) => g.zone.id).join('\n')]);
   // Fonts arriving reflow every card at once; measure then too, not only when the observer reports.
   useEffect(() => {
@@ -251,6 +263,11 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
     return () => { live = false; };
   }, []);
 
+  useEffect(() => {
+    const ids = new Set(allGroups.map(g => g.zone.id));
+    for (const id of overviewSizes.current.keys()) if (!ids.has(id)) overviewSizes.current.delete(id);
+  }, [allGroups]);
+  const layoutSizes = focus ? sizes : overviewSizes.current;
   const zones = groups.map((g) => g.zone);
   // Saved positions are drawn as saved unless a zone has grown into another: then the lower zone
   // is drawn further down (resolveOverlaps). That is display only; nothing here is ever saved,
@@ -258,7 +275,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
   // counts at its saved position until release, so the others stay where they are meanwhile.
   const savedBoxes: ZoneBox[] = [];
   for (const z of zones) {
-    const s = sizes.get(z.id);
+    const s = layoutSizes.get(z.id);
     if (z.x !== null && z.y !== null && s) savedBoxes.push({ id: z.id, x: z.x, y: z.y, w: s.w, h: s.h });
   }
   const shown = resolveOverlaps(savedBoxes);
@@ -268,11 +285,11 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
   const needsPlacement = zones.some(z => z.x === null || z.y === null);
   const aspect = needsPlacement && workspace && workspace.clientHeight > 0 ? workspace.clientWidth / workspace.clientHeight : 16 / 9;
   const placed = placeZones(
-    zones.map((z) => ({ ...z, ...shown.get(z.id) })), sizes, rowWidthFor(zones, sizes, aspect),
+    zones.map((z) => ({ ...z, ...shown.get(z.id) })), layoutSizes, rowWidthFor(zones, layoutSizes, aspect),
   );
   const drawn = placed.size === 0 ? shown : resolveOverlaps([
     ...savedBoxes,
-    ...[...placed].map(([id, p]) => ({ id, ...p, w: sizes.get(id)!.w, h: sizes.get(id)!.h })),
+    ...[...placed].map(([id, p]) => ({ id, ...p, w: layoutSizes.get(id)!.w, h: layoutSizes.get(id)!.h })),
   ]);
   const frozen = useRef<Map<string, Point | null> | null>(null);
   const at = frozen.current ?? new Map<string, Point | null>(zones.map((z) => [
@@ -284,19 +301,19 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
   else if (!frozen.current) {
     const id = focus.zone.id;
     const p = allPositions.current.get(id) ?? at.get(id) ?? { x: 0, y: 0 };
+    allPositions.current.set(id, p);
     at.set(id, { x: p.x + 16, y: p.y + ZONE_CONTENT_TOP });
   }
   const rects: ZoneRect[] = [];
   for (const z of zones) {
     const p = at.get(z.id);
-    const s = sizes.get(z.id);
+    const s = layoutSizes.get(z.id);
     if (p && s) rects.push({ id: z.id, x: p.x, y: p.y, width: s.w, height: s.h });
   }
 
   // Cards that stay on the canvas glide to their new slot (a new column, another zone) instead
   // of arriving again; run after every render of the canvas or of a zone, before the paint.
   const cardGlide = useRef<ReturnType<typeof createCardGlide>>(null);
-  const scopeId = focus?.zone.id ?? null;
   useEffect(() => { setBoardId(null); setMenu(null); }, [scopeId]);
   const glideScope = useRef(scopeId);
   if (glideScope.current !== scopeId) {
@@ -390,11 +407,13 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
       const rect = rects.find(r => r.id === scopeId);
       const el = zoneEls.els.get(scopeId);
       if (!rect || !el || !el.offsetWidth) return;
-      if (!framedScope.current && sawOverview.current) overviewCamera.current = { ...view.transform };
+      // Re-entering while returning to the overview keeps the original destination.
+      if (!framedScope.current && sawOverview.current && view.destination !== overviewCamera.current) {
+        overviewCamera.current = { ...view.transform };
+      }
       view.fit([{ ...rect, width: el.offsetWidth, height: el.offsetHeight }], 1);
     } else if (overviewCamera.current) {
       view.glideTo(overviewCamera.current);
-      overviewCamera.current = null;
     } else {
       if (rects.length !== groups.length) return;
       view.fit(rects);
@@ -626,7 +645,15 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
         className={`board${drag ? ' is-dragging' : ''}${snap ? ' is-snapping' : ''}${search ? ' is-searching' : ''}`}
         onFocus={onFocus}
       >
-        {groups.map(({ zone, cards }, index) => {
+        {paintedGroups.map(({ zone, cards }, index) => {
+          const leaving = !!focus && zone.id !== scopeId;
+          if (leaving && !paint.leaving.has(zone.id)) return null;
+          const point = at.get(zone.id);
+          const size = layoutSizes.get(zone.id);
+          if (paint.deferred.has(zone.id) && point && size) {
+            return <div key={zone.id} aria-hidden="true" data-zone-placeholder={zone.id}
+              style={{ position: 'absolute', pointerEvents: 'none', left: point.x, top: point.y, width: size.w, height: size.h }} />;
+          }
           const cwd = zoneFolder(zone, sessions);
           const projectFolder = zone.kind === 'folder' ? zone.path ?? cwd : null;
           const projectChatId = projectFolder ? projectChats?.[projectFolder] : undefined;
@@ -634,7 +661,9 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
           return (
             <Zone
               key={zone.id}
-              bare={!!focus}
+              bare={!!focus && !leaving}
+              scopeLeaving={leaving}
+              scopeArrival={paint.arriving.has(zone.id)}
               onFocusZone={scope && !focus ? () => scope.choose(zone.id) : undefined}
               conversations={sectioned(zone.id) ? conversations : undefined}
               sectionLinks={sectionLinks}
@@ -654,7 +683,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
               linkedBoards={grouping.byZone.get(zone.id)}
               onOpenBoard={id => { setBoardError(''); setBoardId(id); }}
               sessions={grouping.cardsByZone.get(zone.id) ?? cards}
-              at={at.get(zone.id) ?? null}
+              at={(leaving ? allPositions.current : at).get(zone.id) ?? null}
               selectedId={selectedId}
               now={now}
               onSelect={onSelect}

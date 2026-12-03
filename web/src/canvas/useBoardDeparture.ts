@@ -13,7 +13,7 @@ export function useBoardDeparture(ref: RefObject<HTMLElement | null>, kind: 'zon
     const key = `${kind}:${id}`;
     board.querySelector(`.board-departure[data-departure-for="${CSS.escape(key)}"]`)?.remove();
     return () => {
-      if (instant() || !el.isConnected) return;
+      if (!el.isConnected || el.closest('[data-scope-leaving]') || instant()) return;
       const box = el.getBoundingClientRect();
       const origin = board.getBoundingClientRect();
       const zoom = new DOMMatrixReadOnly(getComputedStyle(board).transform).a;

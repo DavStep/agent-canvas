@@ -67,6 +67,8 @@ export interface BoardTile extends TileBox { node: ReactNode }
 
 export interface ZoneProps {
   bare?: boolean;
+  scopeLeaving?: boolean;
+  scopeArrival?: boolean;
   onFocusZone?(): void;
   conversations?: Conversations;
   sectionLinks?: readonly { from: string; to: string }[];
@@ -207,9 +209,12 @@ const NO_BOARDS: BoardRun[] = [];
 const NO_ITEMS: readonly ZoneItem[] = [];
 
 export function Zone({
-  bare, onFocusZone, conversations, sectionLinks, orderVersion, projectFolder, zone, measuredSize, onResize, previews, tile = null, boardItems = NO_ITEMS, sessions, sessionCount = sessions.length, linkedBoards = NO_BOARDS, onOpenBoard, archivedChats, projectChatId, sessionsById, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
+  bare, scopeLeaving, scopeArrival, onFocusZone, conversations, sectionLinks, orderVersion, projectFolder, zone, measuredSize, onResize, previews, tile = null, boardItems = NO_ITEMS, sessions, sessionCount = sessions.length, linkedBoards = NO_BOARDS, onOpenBoard, archivedChats, projectChatId, sessionsById, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
   dragCard = null, dropTarget = false, moving = false, lifted = false, index = 0, onRendered, search = null, slots, onTidy, waits, plans, infraTasks, ref, onFrameCard, onResizeStart,
 }: ZoneProps) {
+  // Returning to an existing zone reveals one surface. Only genuinely new cards
+  // arriving later should play their staggered entrances.
+  const [revealing] = useState(!!scopeArrival);
   const [draftSize, setDraftSize] = useState<ZoneSize | null>(null);
   const sizePreference = draftSize ?? zone.size;
   const limit = sizePreference && zoneColumns(sizePreference.width);
@@ -232,6 +237,11 @@ export function Zone({
   }
   const [runHeader, setRunHeader] = useState<HTMLSpanElement | null>(null);
   const label = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (revealing) {
+      for (const card of label.current?.parentElement?.querySelectorAll<HTMLElement>('.card') ?? []) card.dataset.moved = '';
+    }
+  }, [revealing]);
   useBoardDeparture(label, 'zone', zone.id);
   const [cardH, setCardH] = useState<Heights>({});
 
@@ -451,6 +461,9 @@ export function Zone({
   return (
     <section
       ref={ref}
+      inert={scopeLeaving || undefined}
+      data-scope-leaving={scopeLeaving || undefined}
+      data-scope-arrival={revealing || undefined}
       className={`zone${bare ? ' is-bare' : ''}${flags}${foldShown ? ' is-earlier-open' : ''}`}
       // Positioned by the translate property, so a zone pushed down by a neighbour glides there,
       // and scale (entrance, lift) stays about the zone's own middle.

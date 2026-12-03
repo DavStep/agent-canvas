@@ -150,6 +150,8 @@ function saveView(t: Transform): void {
 
 export interface PanZoom {
   readonly transform: Transform;
+  /** The destination of an in-flight camera trip. */
+  readonly destination?: Transform;
   /** Pan while a held board item is just inside the viewport edge. */
   panAtEdge(pointer: PointerEvent, elapsedMs: number): void;
   /** Paint the current view on attachment and on each subsequent move. */
@@ -406,6 +408,7 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
   return {
     get transform() { return view.transform; },
     get pristine() { return view.pristine; },
+    get destination() { return trip.current?.to; },
     watch: view.watch,
     fit(bounds, maxZoom) {
       const t = fitExposed(bounds, maxZoom);

@@ -216,6 +216,9 @@ glow around the whole shape, a dot or a word. See "No side stripes" in `AGENTS.m
    that is only changing place. With reduced motion cards jump and nothing is left behind.
 6. **The view travels; the owner's hand does not wait.** `fit`, `centerOn` and `zoomTo` glide; a
    wheel or a drag stops the trip where it is; panning, wheel zoom and dragging are never eased.
+   Zone focus uses this same camera. Other zones fade with their cards, then unmount. On return,
+   visible zones fade in together. Distant zones keep their measured space and mount as the camera
+   approaches or in small batches after the trip. Reversing a return keeps its overview destination.
    The first framing of a fresh board is instant. A hidden window, or reduced motion, jumps.
 7. **Exits need help.** Surfaces unmount when closed, so an exit needs one of two things. A
    surface that closes itself (a dialog, a row with its own ×) uses `useClosing(onClose)`: it sets
