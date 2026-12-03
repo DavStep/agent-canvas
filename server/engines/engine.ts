@@ -1,5 +1,6 @@
 // What a provider's chat engine offers the main process: ChatEngine for any (Claude, Codex and
 // ACP agents), Engine for a built-in provider, which also has an account.
+import type { CodexTurnLedger } from './codex/turnLedger.ts';
 import type { ProviderAccount } from '../../shared/account.ts';
 import type { NewSessionRequest, ProviderOptions } from '../../shared/bridge.ts';
 import type { ApprovalAnswer, ChatState, ChatUpdate, ImageRef, Provider, SessionProvider } from '../../shared/chat.ts';
@@ -77,6 +78,7 @@ export interface ChatEngine {
 
 /** A built-in provider's engine (Claude, Codex): a chat engine with an account. */
 export interface Engine extends ChatEngine {
+  readonly turnLedger?: CodexTurnLedger;
   readonly provider: Provider;
   /** Start of the latest account read that confirmed ordinary Codex usage is available. */
   readonly usageAllowedAt?: number | null;

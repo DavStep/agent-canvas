@@ -12,6 +12,7 @@ import { turnStep } from '../adapter/transcript.ts';
 import { readBrief } from '../../shared/brief.ts';
 
 export interface RecentSession {
+  promptId?: string;
   lastPromptAt?: number;
   completedAt?: number;
   id: string;
@@ -40,6 +41,7 @@ interface Parsed { mtimeMs: number; size: number; session: RecentSession | null 
 
 
 type Rec = {
+  uuid?: unknown;
   subtype?: unknown; isApiErrorMessage?: unknown; error?: unknown; apiErrorStatus?: unknown; quotaLimits?: unknown; apiErrorParams?: unknown;
   isCompactSummary?: unknown; isVisibleInTranscriptOnly?: unknown;
   type?: unknown; isSidechain?: unknown; isMeta?: unknown; cwd?: unknown; timestamp?: unknown; gitBranch?: unknown;
@@ -167,6 +169,7 @@ async function parse(c: Candidate): Promise<RecentSession | null> {
     ...(interruption ? { interruption } : {}),
     ...(last.outcome ? { outcome: last.outcome } : {}),
     ...(last.openQuestion ? { openQuestion: last.openQuestion } : {}),
+    ...(typeof lastPrompt?.uuid === 'string' ? { promptId: lastPrompt.uuid } : {}),
     ...(Number.isFinite(lastPromptAt) ? { lastPromptAt } : {}),
     ...(turn.completedAt !== undefined ? { completedAt: turn.completedAt } : {}),
     id: c.id, cwd, name: shortName(title ?? aiTitle ?? summary ?? prompt ?? ''), startedAt: started ?? c.mtimeMs, lastActive: c.mtimeMs,

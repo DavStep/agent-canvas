@@ -2,6 +2,7 @@
 // can read, so these are the cards' only source: which agent, its session id, the folder, and
 // what the card shows. Written atomically; a damaged file is moved aside. Without a file (demo
 // mode, tests) it lives in memory only.
+import type { SessionInterruption } from '../../../shared/types.ts';
 import { isAcpAgentId, isAcpIcon, type AcpIcon } from '../../../shared/acp.ts';
 import { loadJson, saveJsonAtomic } from '../../persist.ts';
 
@@ -18,6 +19,9 @@ export interface AcpRecord {
   title: string;
   startedAt: number;
   updatedAt: number;
+  activePrompt?: string;
+  manualStop?: boolean;
+  interruption?: SessionInterruption;
   lastPromptAt?: number;
   lastPrompt: string | null;
   lastAnswer: string | null;
@@ -35,6 +39,10 @@ const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
 
 function isAcpRecord(v: unknown): v is AcpRecord {
   return isRecord(v) && str(v.id) && isAcpAgentId(v.agent) && str(v.agentName) && isAcpIcon(v.icon) && str(v.sessionId) && str(v.cwd)
+    && (v.activePrompt === undefined || str(v.activePrompt))
+    && (v.manualStop === undefined || typeof v.manualStop === 'boolean')
+    && (v.interruption === undefined || (isRecord(v.interruption) && ['error','killed','limit'].includes(String(v.interruption.kind))
+      && str(v.interruption.reason) && num(v.interruption.at) && (v.interruption.resetsAt === null || num(v.interruption.resetsAt))))
     && str(v.title) && num(v.startedAt) && num(v.updatedAt) && nstr(v.lastPrompt) && nstr(v.lastAnswer) && nstr(v.model) && nstr(v.mode);
 }
 const isData = (v: unknown): v is Data => isRecord(v) && v.version === 1 && Array.isArray(v.sessions) && v.sessions.every(isAcpRecord);
@@ -61,6 +69,8 @@ export class AcpRecords {
     const r = this.get(id);
     return r ? this.put({ ...r, ...p }) : Promise.resolve();
   }
+
+  flush(): Promise<void> { return this.chain; }
 
   private save(): Promise<void> {
     const file = this.file;

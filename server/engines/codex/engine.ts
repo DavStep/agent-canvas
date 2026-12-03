@@ -1,6 +1,7 @@
 // CodexEngine: Codex chats driven through the one `codex app-server`. Each open thread keeps its
 // ChatState (changed only through applyUpdate), the server requests waiting on the owner, and
 // the running turn. Session ids are Codex thread ids. The engine never archives a thread.
+import type { CodexTurnLedger } from './turnLedger.ts';
 import { commandInfo, literalShellSource } from '../approvalInfo.ts';
 import { hash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -152,6 +153,7 @@ interface ThreadRun {
 }
 
 export interface CodexEngineOptions {
+  turnLedger?: CodexTurnLedger;
   onTaskUpdate?(sessionId: string, update: ChatUpdate, state?: ChatState, interrupted?: boolean): void;
   agent?: CodexCanvasAgent;
   codexPath: string | null;
@@ -295,6 +297,7 @@ const historyFingerprint = (item: ChatItem): string => hash('sha256', JSON.strin
 export class CodexEngine implements Engine {
   readonly provider = 'codex' as const;
   readonly interruptions = new Map<string, SessionInterruption>();
+  readonly turnLedger?: CodexTurnLedger;
   private readonly server: CodexServer;
   private readonly agent?: CodexCanvasAgent;
   private readonly rules: () => string | null;
@@ -330,6 +333,7 @@ export class CodexEngine implements Engine {
   private readonly onTaskUpdate: CodexEngineOptions['onTaskUpdate'];
 
   constructor(opts: CodexEngineOptions) {
+    this.turnLedger = opts.turnLedger;
     this.onTaskUpdate = opts.onTaskUpdate;
     this.agent = opts.agent;
     this.rules = opts.rules ?? (() => null);
@@ -523,7 +527,10 @@ export class CodexEngine implements Engine {
       // This turn carries the pick (or the thread already had it): nothing waits for the next one.
       run.turnUnder = { mode: run.state.mode, safety: run.state.safety };
       if (run.state.modeNext) this.apply(run, { op: 'meta', patch: { modeNext: null } });
-      if (turn.id !== run.lastTurnId && turn.status === 'inProgress') run.turnId = turn.id;
+      if (turn.id !== run.lastTurnId && turn.status === 'inProgress' && (!run.turnId || run.turnId === turn.id)) {
+        run.turnId = turn.id;
+        this.turnLedger?.started(run.id, turn.id, rpc.pid, this.now());
+      }
     } catch (err) {
       run.sentPreset = null;
       this.apply(run, { op: 'meta', patch: { turn: 'idle' } });
@@ -541,10 +548,14 @@ export class CodexEngine implements Engine {
     if (!run.turnId || !run.rpc || run.rpc.closed) return;
     const turnId = run.turnId;
     run.manualStopId = turnId;
+    this.turnLedger?.stopRequested(run.id, turnId, true);
     try {
       await run.rpc.request('turn/interrupt', { threadId: run.id, turnId });
     } catch (err) {
-      if (run.manualStopId === turnId) delete run.manualStopId;
+      if (err instanceof RpcError && run.manualStopId === turnId) {
+        delete run.manualStopId;
+        this.turnLedger?.stopRequested(run.id, turnId, false);
+      }
       throw err;
     }
   }
@@ -1063,6 +1074,9 @@ export class CodexEngine implements Engine {
     for (const run of this.threads.values()) this.stopPoll(run);
     await this.server.stop();
     for (const run of this.threads.values()) {
+      if (run.turnId && run.turnId !== run.manualStopId) {
+        this.interrupted(run, { kind: 'killed', reason: 'The app closed its Codex worker before the turn finished.', at: this.now(), resetsAt: null });
+      }
       this.settleOpen(run);
       run.rpc = null;
       run.turnId = null;
@@ -1491,7 +1505,9 @@ export class CodexEngine implements Engine {
         return;
       }
       case 'turn/started':
+        if ((params.turn as Turn).id === run.lastTurnId) return;
         run.turnId = (params.turn as Turn).id;
+        this.turnLedger?.started(run.id, run.turnId, rpc.pid, this.now());
         this.apply(run, { op: 'meta', patch: { turn: 'running', plan: [] } });
         // A turn something else started (another program, Codex's own queue) carries no pick
         // made here: a pick still waiting goes on waiting for the next turn this app starts.
@@ -1512,9 +1528,10 @@ export class CodexEngine implements Engine {
         if (run.state.turn === 'running' && !this.stopping && !(run.turnId !== null && run.turnId === run.manualStopId)) {
           this.interrupted(run, { kind: 'killed', reason: 'Codex closed the thread mid-turn', at: this.now(), resetsAt: null });
         }
-        for (const [itemId, p] of run.pending) if (p.local) this.expire(run, itemId, p);
+        this.settleOpen(run);
         run.rpc = null;
         this.loaded.delete(run.id);
+        run.turnId = null;
         this.turnGone(run);
         this.apply(run, { op: 'meta', patch: { owner: 'nobody', turn: 'idle' } });
         return;
@@ -1537,8 +1554,10 @@ export class CodexEngine implements Engine {
   }
 
   private turnEnded(run: ThreadRun, turn: Turn): void {
+    if (turn.status === 'completed') this.turnLedger?.completed(run.id, turn.id);
+    if (run.turnId && run.turnId !== turn.id) return;
     run.lastTurnId = turn.id;
-    if (run.turnId === turn.id || run.turnId === null) run.turnId = null;
+
     for (const [itemId, p] of run.pending) this.expire(run, itemId, p);
     const manual = run.manualStopId === turn.id;
     delete run.manualStopId;
@@ -1549,8 +1568,10 @@ export class CodexEngine implements Engine {
     if (turn.status === 'interrupted') {
       // Interrupted without a Stop here: Codex (or another program) cut it off.
       this.notice(run, manual ? 'info' : 'error', manual ? 'Stopped' : 'Interrupted before it finished');
-      if (!manual && !this.stopping) this.interrupted(run, { kind: 'killed', reason: 'Codex interrupted the turn before it finished', at: this.now(), resetsAt: null });
+      if (!manual) this.interrupted(run, { kind: 'killed', reason: 'Codex interrupted the turn before it finished', at: this.now(), resetsAt: null });
     }
+    if (turn.status === 'completed') this.interruptions.delete(run.id);
+    run.turnId = null;
     this.turnGone(run);
     this.apply(run, { op: 'meta', patch: { turn: 'idle' } });
     if (!run.emit && run.pending.size === 0) this.release(run);
@@ -1567,10 +1588,12 @@ export class CodexEngine implements Engine {
       const wasBusy = run.turnId !== null || run.pending.size > 0;
       this.settleOpen(run);
       run.rpc = null;
-      run.turnId = null;
       this.turnGone(run);
       if (wasBusy) this.notice(run, 'error', `Codex stopped unexpectedly (${reason.message}). Your next message starts it again.`);
-      if (wasBusy && !this.stopping) this.interrupted(run, { kind: 'error', reason: `Codex stopped unexpectedly (${reason.message})`, at: this.now(), resetsAt: null });
+      if (wasBusy && !this.stopping && run.manualStopId !== run.turnId) {
+        this.interrupted(run, { kind: 'killed', reason: `Lost the Codex worker before its turn finished (${reason.message})`, at: this.now(), resetsAt: null });
+      }
+      run.turnId = null;
       this.apply(run, { op: 'meta', patch: { turn: 'idle', owner: 'nobody', banner: this.banner } });
       if (!run.emit) this.threads.delete(run.id); // nobody is looking; the next open reads it afresh
     }
@@ -1586,7 +1609,8 @@ export class CodexEngine implements Engine {
 
   /** A turn cut off by something other than the owner: the card says so until a new turn starts. */
   private interrupted(run: ThreadRun, i: SessionInterruption): void {
-    this.interruptions.set(run.id, i);
+    this.interruptions.set(run.id, run.turnId ? { ...i, turnId: run.turnId } : i);
+    if (run.turnId) this.turnLedger?.lost(run.id, run.turnId, i);
   }
 
   private apply(run: ThreadRun, u: ChatUpdate): void {

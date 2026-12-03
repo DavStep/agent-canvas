@@ -107,10 +107,10 @@ describe('turnEnding: the divider says how the turn really ended', () => {
     expect(turnEnding([user, { kind: 'user', id: 'u2', at: NOW, text: '[Request interrupted by user]', images: [] }], null, NOW)?.kind).toBe('stopped');
   });
 
-  it("the session's interruption wins: a killed turn is Cut off", () => {
+  it("the session's interruption wins: a killed turn is Interrupted", () => {
     const tool: ChatItem = { kind: 'tool', id: 't', at: NOW, tool: 'command', name: 'Bash', target: 'npm test', status: 'running', output: null, exitCode: null, diffs: [] };
     expect(turnEnding([user, tool], { kind: 'killed', reason: 'Its process ended mid-turn', at: NOW, resetsAt: null }, NOW))
-      .toEqual({ kind: 'killed', label: 'Cut off', tookMs: null });
+      .toEqual({ kind: 'killed', label: 'Interrupted', tookMs: null });
     expect(turnEnding([user, tool], null, NOW)).toBeNull();
   });
 

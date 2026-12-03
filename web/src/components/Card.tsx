@@ -51,7 +51,7 @@ const readyToContinue = (s: SessionView, now: number): boolean => !!s.interrupti
 
 /** "Idle", or "Unknown" with the status as the app wrote it (when it wrote one) beside it. */
 function QuietChips({ session }: { session: SessionView }) {
-  if (session.state === 'idle') return <span className="chip">Idle</span>;
+  if (session.state === 'idle') return <span className="chip">{session.stopped ? 'Stopped' : 'Idle'}</span>;
   const raw = session.rawStatus.trim();
   return <>
     <span className="chip">Unknown</span>

@@ -1,5 +1,6 @@
 // The app: one window showing the canvas, the Dock badge, open-at-login, the chat engines, and the
 // IPC handlers behind window.canvas. `electron dist-electron/main.js [--demo | --demo=large]`.
+import { CodexTurnLedger } from '../server/engines/codex/turnLedger.ts';
 import type { ChatKind } from '../shared/chatKind.ts';
 import { markBrief, type BriefFrom } from '../shared/brief.ts';
 import { attachedNoteId, dispatchedNote, readSharedSource } from '../shared/noteHandoff.ts';
@@ -475,6 +476,7 @@ let recordNoteDispatch: ((id: string, noteId: string, at: number) => void) | und
 let taskPushPending = false;
 type WorkerState = import('../shared/chat.ts').ChatState;
 function taskChanged(id: string, update: TaskUpdate, state?: WorkerState, interrupted = false): void {
+  if (demo === null && update.op === 'meta' && update.patch.turn) queueMicrotask(() => running?.engineChanged?.());
   if (state && update.op === 'upsert') {
     const noteId = dispatchedNote(update.item, state);
     if (noteId) recordNoteDispatch?.(id, noteId, update.item.at);
@@ -1037,7 +1039,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const reason = busy.get(engineId);
       if (reason) return reason === 'turn' ? 'working' : 'waiting';
       const view = cardOf(s, id);
-      if (engine.interruptions?.has(engineId) || view?.need === 'interrupted') return 'interrupted';
+      if (engine.interruptions?.has(engineId) || view?.need === 'interrupted' || (view?.state === 'idle' && view.rawStatus === 'interrupted')) return 'interrupted';
       if (view?.owner === 'elsewhere') {
         if (view.state === 'working') return 'working';
         if (view.state === 'needs_you' && view.need !== 'reply') return 'waiting';
@@ -1523,6 +1525,7 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
       rules: communicationRules,
     }),
     codex: new CodexEngine({
+      turnLedger: new CodexTurnLedger(path.join(dataPaths().dataHome, 'codex-turns.sqlite')),
       onTaskUpdate: codexTask,
       agent: { projectFor: id => projectFor(CODEX_PREFIX + id), cwd: agentDirectory(agentCwd, 'codex-api'), loginCwd: agentDirectory(agentCwd, 'codex-login'), api: canvasApi, auth: keyLookup('codex') },
       codexPath: installedCodexPaths(facts.codex)[0] ?? null, resolveCodexPath, env,
@@ -1668,7 +1671,9 @@ async function start(): Promise<void> {
           state = chats.state(id) ?? state;
           if (state.items.length <= before) break;
         }
-        return { state, interrupted: engine.interruptions?.has(engineId) === true };
+        const view = cardOf(source.snapshot(), id);
+        return { state, interrupted: !!(engine.interruptions?.has(engineId) || view?.need === 'interrupted' || (view?.state === 'idle' && view.rawStatus === 'interrupted')),
+          uncertain: demo === null && (!view || view.state === 'unknown') };
       } finally { chats.close(id); }
     },
     post: async (origin, worker, key, outcome, excerpt) => {
@@ -1678,7 +1683,7 @@ async function start(): Promise<void> {
       chats.note(origin, note);
     },
   });
-  void results.recover().catch(console.error);
+  void Promise.resolve(running.refresh?.()).then(() => results?.recover()).catch(console.error);
   if (demo === null) await reports.initializeRoutine(async () => {
     if (!scheduleStore!.all().some(s => s.routine === 'process-report')) schedules!.clock.setRoutine('process-report', true);
     await scheduleStore!.flush();

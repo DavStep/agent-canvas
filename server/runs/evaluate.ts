@@ -40,7 +40,7 @@ export interface EvalResult {
 }
 
 /** A turn that ended on its own: idle, or a reply not looked at yet. */
-export const finished = (s: SessionView): boolean => s.state === 'idle' || (s.state === 'needs_you' && (s.need === 'reply' || s.askedInAnswer === true));
+export const finished = (s: SessionView): boolean => (s.state === 'idle' && s.rawStatus !== 'interrupted') || (s.state === 'needs_you' && s.need !== 'interrupted' && (s.need === 'reply' || s.askedInAnswer === true));
 
 const nameOf = (s: SessionView | undefined, fallback: string): string => (s?.name.trim() ? s.name.trim() : fallback);
 
@@ -85,7 +85,7 @@ export function evaluate({ runs, takeovers = [], sessions, maxRunning, orchestra
     if (isPlanId(from)) return 'pending';
     const s = byId.get(from);
     if (!s) return 'pending';
-    if (isInterrupted(s)) return 'interrupted';
+    if (isInterrupted(s) || (s.state === 'idle' && s.rawStatus === 'interrupted')) return 'interrupted';
     if (s.state === 'working') return 'working';
     if (waitingNodes.has(from) || !finished(s)) return 'pending';
     const sent = sentAt.get(from);

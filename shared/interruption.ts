@@ -49,7 +49,7 @@ export function countdown(at: number, now: number): string {
 export function interruptionLabel(i: SessionInterruption, now: number): string {
   if (limitReady(i, now)) return 'Ready to continue';
   if (i.kind === 'limit') return limitPending(i, now) ? `Limit hit · resets ${resetClock(i.resetsAt!, now)}` : 'Limit hit';
-  return i.kind === 'error' ? 'Error' : 'Cut off';
+  return i.kind === 'error' ? 'Error' : 'Interrupted';
 }
 
 /** The chat banner's sentence. */
@@ -59,7 +59,7 @@ export function interruptionHeadline(i: SessionInterruption, now: number): strin
     if (limitReady(i, now) || limitPending(i, now)) return limitLine(i, now);
     return i.resetsAt !== null ? 'Hit the usage limit · it has reset' : 'Hit a usage or rate limit';
   }
-  return i.kind === 'error' ? 'Stopped by an error' : 'Cut off mid-turn';
+  return i.kind === 'error' ? 'Stopped by an error' : 'Interrupted';
 }
 
 /** The top bar's note while any usage limit holds sessions: the soonest reset (null when none is
@@ -79,7 +79,8 @@ export const activeLimitLabel = (l: ActiveLimit, now: number): string => (l.rese
 
 /** The words sent by Continue. */
 export function continuePrompt(i: SessionInterruption): string {
-  const why = i.kind === 'limit' ? 'a usage limit' : i.kind === 'error' ? `an error: ${oneLine(i.reason, 160)}` : 'its process ended mid-turn';
+  if (i.kind === 'killed') return 'Your previous turn was interrupted. Continue where you left off.';
+  const why = i.kind === 'limit' ? 'a usage limit' : `an error: ${oneLine(i.reason, 160)}`;
   return `Your previous turn was interrupted (${why}). Continue where you left off.`;
 }
 

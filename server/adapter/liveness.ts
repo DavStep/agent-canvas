@@ -69,7 +69,7 @@ export function parseStart(text: string): number | null {
 const validPid = (pid: number): boolean => Number.isInteger(pid) && pid > 0;
 
 /** For each session file, whether its process is alive; one `ps` call covers every pid that needs a start time. */
-export async function whichAlive(raws: RawSession[], probe: Probe = defaultProbe): Promise<boolean[]> {
+export async function whichAlive(raws: Pick<RawSession, 'pid' | 'procStart'>[], probe: Probe = defaultProbe): Promise<boolean[]> {
   const pidAlive = raws.map((r) => validPid(r.pid) && probe.pidAlive(r.pid));
   const expected = raws.map((r) => (r.procStart === null ? null : parseStart(r.procStart)));
   const toProbe = [...new Set(raws.filter((r, i) => pidAlive[i] && expected[i] !== null).map((r) => r.pid))];

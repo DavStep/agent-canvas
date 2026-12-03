@@ -52,7 +52,7 @@ export class WorkerResults {
   private early = new Map<string, Set<string>>();
   private sending = new Map<string, Promise<string>>();
   constructor(private file: string | null, private rows: Delivery[], private readonly deps: {
-    read(worker: string, keys: readonly string[]): Promise<{ state: ChatState; interrupted: boolean }>;
+    read(worker: string, keys: readonly string[]): Promise<{ state: ChatState; interrupted: boolean; uncertain?: boolean }>;
     post(origin: string, worker: string, key: string, outcome: WorkerOutcome, excerpt?: string): Promise<void>;
   }) {}
   static async open(file: string | null, deps: WorkerResults['deps']) {
@@ -145,7 +145,8 @@ export class WorkerResults {
         }
         const keys = this.rows.filter(r => r.worker === worker && !r.delivered && !this.posting.has(r.key)).map(r => r.key);
         if (!keys.length) continue;
-        const { state, interrupted } = await this.deps.read(worker, keys);
+        const { state, interrupted, uncertain } = await this.deps.read(worker, keys);
+        if (uncertain && !interrupted) continue;
         this.observe(worker, state, interrupted);
         if (state.turn === 'idle') {
           for (const key of keys) {

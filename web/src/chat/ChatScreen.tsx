@@ -235,11 +235,9 @@ export function ChatScreen({
   const selectedTool = follow ? null : picked.id;
   const [moveNote, setMoveNote] = useState<string | null>(null);
   useEffect(() => { setMoveNote(null); }, [sessionId]);
-  // Continue sent for this interruption (its `at`): hidden until the snapshot shows the new turn.
-  const [continued, setContinued] = useState<number | null>(null);
   // Aborted just now: a short-lived Undo in its place.
   const [aborted, setAborted] = useState<string | null>(null);
-  useEffect(() => { setContinued(null); setAborted(null); }, [sessionId]);
+  useEffect(() => { setAborted(null); }, [sessionId]);
   useEffect(() => {
     if (aborted === null) return;
     const t = setTimeout(() => setAborted(null), 8000);
@@ -265,8 +263,8 @@ export function ChatScreen({
   const pending = state?.items.some((i) => i.kind === 'approval' && i.status === 'pending') ?? false;
   // The turn was cut off (a limit, an error, its process ending) and nothing has resumed it yet:
   // a card's chat and the canvas agent's alike.
-  const interruption = session?.interruption && isInterrupted(session) && state?.turn !== 'running'
-    && continued !== session.interruption.at ? session.interruption : null;
+  const interruption = session && isInterrupted(session) ? session.interruption ?? null : null;
+  const turning = !interruption && state?.turn === 'running';
   const canMove = session?.owner === 'nobody';
   const host = session?.host ?? null;
   const show = owner === 'elsewhere' ? showLabel(host) : null;
@@ -285,9 +283,9 @@ export function ChatScreen({
 
   const full = mode === 'full' && !agent;
   const items = state?.items ?? NO_ITEMS;
-  const suggestion = useComposerSuggestion(items, state?.turn === 'running', !!interruption, pending || session?.need === 'permission');
+  const suggestion = useComposerSuggestion(items, turning, !!interruption, pending || session?.need === 'permission');
   const { calls, localUrl } = usePreviewActivity(sessionId, items);
-  const active = session?.state === 'working' || state?.turn === 'running';
+  const active = session?.state === 'working' || turning;
   const portraitState = session?.state === 'needs_you' ? (session.need === 'reply' ? 'done' : 'needs_you') : active ? 'working' : 'idle';
   const otherPreview = !!preview?.pinned && preview.pinned !== sessionId;
   // Collapsed until the owner opens it with the header's toggle (or ⇧⌘P).
@@ -403,7 +401,7 @@ export function ChatScreen({
               items={state.items}
               hasOlder={state.hasOlder}
               now={now}
-              resting={state.turn === 'idle' && session?.state !== 'working'}
+              resting={!turning && session?.state !== 'working' && session?.state !== 'unknown' && (!!interruption || !session?.stopped)}
               pickedTool={follow ? null : selectedTool}
               onSelectTool={pick}
               onLoadOlder={chat.loadOlder}
@@ -424,7 +422,6 @@ export function ChatScreen({
                   blocked={blocks.blocked}
                   onContinue={async () => {
                     await chat.send(continuePrompt(interruption), []);
-                    setContinued(interruption.at);
                   }}
                   onAbort={async () => {
                     await dismissInterruption(sessionId);
@@ -439,6 +436,9 @@ export function ChatScreen({
                     dismissInterruption(sessionId, true).catch(() => {});
                   }}>Undo</button>
                 </div>
+              ) : !turning && session?.stopped && session.state === 'idle' ? (
+                <InterruptionBanner now={now} blocked={blocks.blocked}
+                  onContinue={() => chat.send('Continue where you left off.', [])} />
               ) : null}
               {session && (session.takeover || (interruption && session.canTakeover && !agent && !projectOrchestrator &&
                 owner !== 'elsewhere' && !state.items.some(i => (i.kind === 'approval' || i.kind === 'question') && i.status === 'pending'))) &&
@@ -478,7 +478,7 @@ export function ChatScreen({
               model={state.model}
               modes={state.modes}
               mode={state.mode}
-              running={state.turn === 'running' && !blocks.readOnly}
+              running={turning && !blocks.readOnly}
               queueInCodex={queuesInCodex}
               blocked={blocks.blocked}
               offHint={blocks.readOnly && !alongside && !queuesInCodex ? readOnlyPlaceholder(host) : undefined}

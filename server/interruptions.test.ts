@@ -52,6 +52,15 @@ describe('Claude transcripts: how the last turn ended', () => {
     expect(claudeInterruption(midTool, false)).toBeNull();
   });
 
+  it('text before a terminal record is partial, and a live process can still finish it', () => {
+    const records: ClaudeRecord[] = [{ type: 'user', message: { content: 'Check' } }, { type: 'assistant',
+      message: { stop_reason: null, content: [{ type: 'text', text: 'Working on it' }] } }];
+    expect(claudeInterruption(records, true)).toBeNull();
+    expect(claudeInterruption(records, false)?.kind).toBe('killed');
+    records.push({ type: 'system', subtype: 'turn_duration' });
+    expect(claudeInterruption(records, false)).toBeNull();
+  });
+
   it('a normal finish is not one, local command output after it neither', () => {
     expect(claudeInterruption(records('claude-finished.jsonl'), false)).toBeNull();
   });

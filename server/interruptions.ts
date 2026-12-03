@@ -82,7 +82,10 @@ export class ClaudeTurnTracker {
   add(r: ClaudeRecord): void {
     if (typeof r !== 'object' || r === null || r.isSidechain === true) return;
     if (r.type === 'system') {
-      if (r.subtype === 'stop_hook_summary' || r.subtype === 'turn_duration') this.open = false;
+      if (r.subtype === 'stop_hook_summary' || r.subtype === 'turn_duration') {
+        if (this.open) this.completedAt = timeOf(r) ?? undefined;
+        this.open = false;
+      }
       return;
     }
     if (r.type !== 'assistant' && r.type !== 'user') return;
@@ -110,9 +113,8 @@ export class ClaudeTurnTracker {
         return;
       }
       const stop = str(r.message?.stop_reason);
-      // A text message with no stop reason is taken as the end too: older transcripts wrote none.
-      if (stop !== null ? ENDED.has(stop) : blocks.some((b) => b.type === 'text')) this.open = false;
-      else this.open = true;
+      // Streamed text may be the last record written before a crash.
+      this.open = stop === null || !ENDED.has(stop);
       if (!this.open && at !== null) this.completedAt = at;
       this.tool = null;
       return;
@@ -194,7 +196,3 @@ function unwrap(message: string): string {
     return message;
   }
 }
-
-/** A Codex turn still in progress whose rollout stopped being written: its process is gone. */
-export const codexCutOff = (startedAt: number): SessionInterruption =>
-  ({ kind: 'killed', reason: 'Codex stopped writing mid-turn: its process ended', at: startedAt, resetsAt: null });

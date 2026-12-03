@@ -180,6 +180,14 @@ export class AcpEngine implements ChatEngine {
 
   constructor(private readonly opts: AcpEngineOptions) {
     this.now = opts.now ?? Date.now;
+    for (const r of opts.records.all()) {
+      // session/prompt belongs to the stdio connection. Loading history on a new connection
+      // cannot reattach its outstanding request; only its response closes this receipt.
+      const lost = r.interruption ?? (r.activePrompt && !r.manualStop ? { kind: 'killed' as const,
+        reason: 'The agent connection ended before it returned a result for this prompt.',
+        at: r.lastPromptAt ?? r.updatedAt, resetsAt: null } : undefined);
+      if (lost) this.interruptions.set(r.id, lost);
+    }
     this.terminals = new Terminals({ env: () => opts.env, shell: opts.shell ?? (process.env.SHELL || '/bin/zsh') });
   }
 
@@ -261,7 +269,10 @@ export class AcpEngine implements ChatEngine {
     // The spec: every permission still waiting is answered `cancelled`; the turn then ends with
     // stop reason `cancelled`.
     for (const [itemId, p] of run.pending) this.expire(run, itemId, p);
-    run.conn.cancel(run.record.sessionId);
+    const conn = run.conn;
+    const prompt = run.record.activePrompt;
+    await this.opts.records.patch(id, { manualStop: true });
+    if (run.turn && run.conn === conn && run.record.activePrompt === prompt) conn.cancel(run.record.sessionId);
   }
 
   async answerApproval(id: string, approvalId: string, answer: ApprovalAnswer): Promise<void> {
@@ -399,6 +410,7 @@ export class AcpEngine implements ChatEngine {
     const conns = await Promise.allSettled([...this.conns.values()]);
     await Promise.allSettled(conns.flatMap((c) => (c.status === 'fulfilled' ? [c.value.stop()] : [])));
     this.conns.clear();
+    await this.opts.records.flush();
   }
 
   // ── Sessions ──────────────────────────────────────────────────────────────────────────
@@ -566,16 +578,27 @@ export class AcpEngine implements ChatEngine {
     run.turn = true;
     this.cancelIdle(run.record.agent);
     const at = this.now();
-    void this.opts.records.patch(run.record.id, { lastPromptAt: at, lastPrompt: structuredClone(promptLine(text).slice(0, TEXT_MAX)), updatedAt: at });
+    const saving = this.opts.records.patch(run.record.id, { activePrompt: msg.itemId, interruption: undefined, manualStop: false, lastPromptAt: at, lastPrompt: structuredClone(promptLine(text).slice(0, TEXT_MAX)), updatedAt: at });
     run.record = this.opts.records.get(run.record.id) ?? run.record;
     this.changed(run);
+    try {
+      await saving;
+    } catch (err) {
+      run.turn = false;
+      this.apply(run, { op: 'meta', patch: { turn: 'idle' } });
+      await this.opts.records.patch(run.record.id, { activePrompt: undefined });
+      this.changed(run);
+      throw err;
+    }
+    if (run.conn !== conn || conn.closed || !run.turn) return;
     conn.request('session/prompt', { sessionId: run.record.sessionId, prompt }).then(
       (res) => {
+        if (run.conn !== conn || !run.turn || run.record.activePrompt !== msg.itemId) return;
         this.turnUsage(run, msg.itemId, (res as { usage?: unknown }).usage);
         this.turnEnded(run, res.stopReason);
       },
       (err: unknown) => {
-        if (conn.ending) return; // the exit handler says so
+        if (conn.ending || run.conn !== conn || !run.turn || run.record.activePrompt !== msg.itemId) return; // the exit handler says so
         this.notice(run, 'error', `${name}: ${errText(err)}`);
         this.turnEnded(run, null, errText(err));
       },
@@ -616,15 +639,18 @@ export class AcpEngine implements ChatEngine {
     }
     const n = reason ? stopNotice(reason, this.nameOf(run)) : null;
     if (n) this.notice(run, n.level, n.text);
-    const cutOff = reason !== 'end_turn' && reason !== 'cancelled';
+    const cancelledByAgent = reason === 'cancelled' && !this.opts.records.get(run.record.id)?.manualStop;
+    const cutOff = reason !== 'end_turn' && (reason !== 'cancelled' || cancelledByAgent);
     if (cutOff) {
       const why = n?.text ?? `${this.nameOf(run)}: ${error ?? 'the turn failed'}`;
-      this.interruptions.set(run.record.id, { kind: interruptionKind(reason, error), reason: why, at: this.now(), resetsAt: null });
+      this.interruptions.set(run.record.id, { kind: cancelledByAgent ? 'killed' : interruptionKind(reason, error),
+        reason: cancelledByAgent ? 'The agent cancelled the prompt before it finished.' : why, at: this.now(), resetsAt: null });
     }
     run.turn = false;
     this.apply(run, { op: 'meta', patch: { turn: 'idle' } });
     const answer = run.state.items.findLast(i => i.kind === 'assistant');
     void this.opts.records.patch(run.record.id, {
+      activePrompt: undefined, manualStop: undefined, interruption: this.interruptions.get(run.record.id),
       updatedAt: this.now(), title: run.state.title || run.record.title,
       ...(answer?.kind === 'assistant' ? { lastAnswer: structuredClone(answerBody(answer.text).slice(0, TEXT_MAX)) } : {}),
     });
@@ -727,9 +753,11 @@ export class AcpEngine implements ChatEngine {
       run.turn = false;
       // The process that ran the session's tools server is gone: the next attach offers afresh.
       this.releaseTools(run);
-      if (busy && !this.stopping) {
+      if (busy && !this.opts.records.get(run.record.id)?.manualStop) {
         this.notice(run, 'error', `${this.nameOf(run)} stopped unexpectedly (${reason}). Your next message starts it again.`);
-        this.interruptions.set(run.record.id, { kind: 'killed', reason: `${this.nameOf(run)} stopped unexpectedly`, at: this.now(), resetsAt: null });
+        const loss = { kind: 'killed' as const, reason: `The connection to ${this.nameOf(run)} ended before it returned a result.`, at: this.now(), resetsAt: null };
+        this.interruptions.set(run.record.id, loss);
+        void this.opts.records.patch(run.record.id, { activePrompt: undefined, interruption: loss });
       }
       this.holdQueue(run);
       this.apply(run, { op: 'meta', patch: { turn: 'idle', owner: 'nobody' } });

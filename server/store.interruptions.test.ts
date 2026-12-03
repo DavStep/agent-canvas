@@ -1,5 +1,6 @@
 // The Store's part in interruptions: a cut-off turn makes its card "Needs you · interrupted", an
 // Abort dismisses it for good (across restarts), and a new turn clears it.
+import { ClaudeWorkers } from './adapter/claudeWorkers.ts';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -28,6 +29,14 @@ async function home(fixtures: string[]): Promise<string> {
   await fs.mkdir(path.join(dir, 'sessions'));
   await fs.mkdir(path.join(dir, 'projects', '-work-demo'), { recursive: true });
   await Promise.all(fixtures.map((f, i) => fs.copyFile(path.join(FIXTURES, f), path.join(dir, 'projects', '-work-demo', `${sid(i + 1)}.jsonl`))));
+  // This fixture explicitly describes a dead worker. Older installs can still have
+  // its last status file, with the PID and the time it was working on the recorded prompt.
+  for (const [i, name] of fixtures.entries()) {
+    if (name !== 'claude-killed-tool.jsonl') continue;
+    await fs.writeFile(path.join(dir, 'sessions', '2147483647.json'), JSON.stringify({
+      sessionId: sid(i + 1), pid: 2147483647, status: 'busy', statusUpdatedAt: Date.parse('2026-11-17T12:00:05Z'),
+    }));
+  }
   return dir;
 }
 
@@ -48,6 +57,62 @@ function store(claudeHome: string, opts: { dismissed?: Record<string, number>; c
 const card = (s: Store, n: number) => s.snapshot().sessions.find((v) => v.id === sid(n));
 
 describe('Store: interrupted sessions', () => {
+  it('correlates an unfinished Claude prompt with the worker seen handling it, across restarts', async () => {
+    const dir = await home(['claude-killed-tool.jsonl']);
+    await fs.rm(path.join(dir, 'sessions', '2147483647.json'));
+    const file = path.join(dir, 'observed-workers.json');
+    let alive = true;
+    const fresh = async () => {
+      const s = new Store({ claudeHome: dir, minGapMs: 0, replies: new ReplyTracker(),
+        claudeWorkers: await ClaudeWorkers.load(file), layout: { version: 1, zones: [], assignments: {} },
+        probe: { pidAlive: () => alive, startTimes: async () => new Map() } });
+      stores.push(s); await s.poll(); return s;
+    };
+    const unknown = await fresh();
+    expect(card(unknown, 1)).toMatchObject({ state: 'unknown' });
+    const status = path.join(dir, 'sessions', '42.json');
+    await fs.writeFile(status, JSON.stringify({ pid: 42, sessionId: sid(1), cwd: '/work/demo', status: 'busy' }));
+    const current = await fresh();
+    expect(card(current, 1)?.state).toBe('working');
+    await fs.rm(status);
+    await current.poll();
+    expect(card(current, 1)?.state).toBe('working');
+    await current.stop();
+    const surviving = await fresh();
+    expect(card(surviving, 1)).toMatchObject({ state: 'working', owner: 'elsewhere' });
+    alive = false;
+    const lost = await fresh();
+    expect(card(lost, 1)).toMatchObject({ need: 'interrupted', interruption: { kind: 'killed' } });
+    await fs.appendFile(path.join(dir, 'projects', '-work-demo', sid(1) + '.jsonl'),
+      JSON.stringify({ type: 'assistant', timestamp: '2026-11-17T12:01:00Z', message: { content: [{ type: 'text', text: 'Checked.' }], stop_reason: 'end_turn' } }) + '\n');
+    expect(card(await fresh(), 1)?.interruption).toBeUndefined();
+  });
+  it('keeps a witnessed Claude disconnect for its prompt UUID until a final record arrives', async () => {
+    const dir = await home(['claude-killed-tool.jsonl']);
+    await fs.rm(path.join(dir, 'sessions', '2147483647.json'));
+    const transcript = path.join(dir, 'projects', '-work-demo', sid(1) + '.jsonl');
+    const lines = (await fs.readFile(transcript, 'utf8')).trimEnd().split('\n');
+    lines[0] = JSON.stringify({ ...JSON.parse(lines[0]!), uuid: 'first-prompt' });
+    await fs.writeFile(transcript, lines.join('\n') + '\n');
+    const file = path.join(dir, 'evidence.json');
+    const s = new Store({ claudeHome: dir, minGapMs: 0, replies: new ReplyTracker(),
+      claudeWorkers: await ClaudeWorkers.load(file), layout: { version: 1, zones: [], assignments: {} },
+      engines: { claude: engine([], [], new Map([[sid(1), { turnId: 'first-prompt', kind: 'error',
+        reason: 'Worker exited', at: Date.parse('2026-11-17T12:00:05Z'), resetsAt: null }]])) } });
+    await s.poll();
+    s.engineChanged();
+    await s.stop();
+    const again = new Store({ claudeHome: dir, minGapMs: 0, replies: new ReplyTracker(), claudeWorkers: await ClaudeWorkers.load(file),
+      layout: { version: 1, zones: [], assignments: {} } });
+    stores.push(again);
+    await again.poll();
+    expect(card(again, 1)).toMatchObject({ need: 'interrupted', interruption: { reason: 'Worker exited' } });
+    await fs.appendFile(transcript, JSON.stringify({ type: 'assistant', timestamp: '2026-11-17T12:01:00Z',
+      message: { content: [{ type: 'text', text: 'Finished.' }], stop_reason: 'end_turn' } }) + '\n');
+    await again.poll();
+    expect(card(again, 1)?.interruption).toBeUndefined();
+  });
+
   it('limit, error and cut-off turns need the owner; a manual stop and a finished turn do not', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(RESETS_AT - 3_600_000);

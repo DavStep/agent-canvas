@@ -64,6 +64,29 @@ const start = (e: AcpEngine, text: string) =>
   e.start({ provider: 'acp', agent: 'fake', cwd: dir, model: null, effort: null, mode: null, text, images: [] });
 
 describe('AcpEngine with a stdio ACP agent', () => {
+  it('records the unanswered prompt before dispatch and clears it on a real result', async () => {
+    const file = path.join(dir, 'acp.json');
+    const e = await make({}, await AcpRecords.load(file));
+    const id = await start(e, 'wait');
+    const chat = await watch(e, id);
+    await until(() => chat.state().items.some(i => i.kind === 'assistant'));
+    e.close(id);
+    expect(e.busy()).toContainEqual({ sessionId: id, reason: 'turn' });
+    // Reconstruct from exactly what an abrupt host exit would leave. No close hook writes this copy.
+    const checkpoint = path.join(dir, 'checkpoint.json');
+    await fs.copyFile(file, checkpoint);
+    const fresh = new AcpEngine({ agents: () => [agent()], resolve: async a => a.command, env: {},
+      records: await AcpRecords.load(checkpoint) });
+    expect(fresh.interruptions.get(id)).toMatchObject({ kind: 'killed' });
+    await fresh.stop();
+    await e.interrupt(id);
+    await until(() => e.busy().length === 0);
+    await e.send(id, 'write result.txt', []);
+    await until(() => e.busy().length === 0 && e.views()[0]?.lastAnswer?.includes('Wrote') === true);
+    await e.stop();
+    const reopened = await make({}, await AcpRecords.load(file));
+    expect(reopened.interruptions.has(id)).toBe(false);
+  });
   it('streams a turn: thought, message, tool calls, plan; a permission card runs a client terminal when allowed', async () => {
     const e = await make();
     const id = await start(e, 'Check the project');

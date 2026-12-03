@@ -1,3 +1,4 @@
+import { CodexTurnLedger } from './turnLedger.ts';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
@@ -13,12 +14,12 @@ import { FakeAppServer, RpcFailure, THREAD_ID as T, type Msg } from './fakeAppSe
 
 const NOW = 1795000300000;
 
-function setup(configure: (fake: FakeAppServer) => void = () => {}, pollMs = 60_000, handshakeMs?: number, agent?: CodexCanvasAgent, rules?: () => string | null) {
+function setup(configure: (fake: FakeAppServer) => void = () => {}, pollMs = 60_000, handshakeMs?: number, agent?: CodexCanvasAgent, rules?: () => string | null, turnLedger?: CodexTurnLedger) {
   const fake = new FakeAppServer();
   configure(fake);
   // The store's view of who writes a thread: here, the threads the fake says another process holds.
   const engine = new CodexEngine({
-    agent, codexPath: '/fake/bin/codex', spawn: fake.spawn, now: () => NOW, pollMs, elsewhere: (id) => fake.lockedElsewhere.has(id),
+    agent, turnLedger, codexPath: '/fake/bin/codex', spawn: fake.spawn, now: () => NOW, pollMs, elsewhere: (id) => fake.lockedElsewhere.has(id),
     ...(handshakeMs ? { handshakeMs } : {}), ...(rules ? { rules } : {}),
   });
   const updates: ChatUpdate[] = [];
@@ -540,6 +541,39 @@ describe('CodexEngine', () => {
     await until(() => item('approval'), 'approval');
     await engine.interrupt(T);
     expect(fake.requests('turn/interrupt')).toEqual([{ threadId: T, turnId: 'turn-a1' }]);
+  });
+
+  it('keeps a running turn when the chat closes, records a transport loss and ignores a late older completion', async () => {
+    const turnLedger = new CodexTurnLedger(':memory:');
+    const { fake, engine, open, until } = setup(undefined, 60_000, undefined, undefined, undefined, turnLedger);
+    try {
+      await open();
+      await engine.send(T, 'Check', []);
+      engine.close(T);
+      const id = 'turn-a1';
+      expect(turnLedger.turns().get(T)).toBe(id);
+      fake.write({ method: 'turn/completed', params: { threadId: T, turn: { id: 'previous', status: 'completed', items: [] } } });
+      fake.crash();
+      await until(() => engine.interruptions.has(T));
+      expect(turnLedger.reconcile(T, id, 'inProgress').loss).toMatchObject({ kind: 'killed' });
+      expect(engine.busy()).toEqual([]);
+    } finally { await engine.stop(); turnLedger.close(); }
+  });
+
+  it('holds an active turn when quitting the host, without classifying an owner Stop as a failure', async () => {
+    for (const manual of [false, true]) {
+      const ledger = new CodexTurnLedger(':memory:');
+      const { engine, open } = setup(undefined, 60_000, undefined, undefined, undefined, ledger);
+      try {
+        await open();
+        await engine.send(T, 'Check', []);
+        if (manual) await engine.interrupt(T);
+        await engine.stop();
+        const loss = ledger.reconcile(T, 'turn-a1', 'interrupted').loss;
+        if (manual) expect(loss).toBeUndefined();
+        else expect(loss).toMatchObject({ kind: 'killed' });
+      } finally { await engine.stop(); ledger.close(); }
+    }
   });
 
   it.each([true, false])('a Stop pressed here is no interruption; an interrupt nobody asked for is (Stop pressed: %s)', async (manual) => {

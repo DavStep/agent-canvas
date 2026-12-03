@@ -1,3 +1,8 @@
+import { CodexTurnLedger } from '../engines/codex/turnLedger.ts';
+import { Store } from '../store.ts';
+import { ReplyTracker } from '../state.ts';
+import type { Engine } from '../engines/engine.ts';
+import { finished } from '../runs/evaluate.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -48,6 +53,65 @@ afterEach(() => {
 });
 
 describe('CodexReader', () => {
+  it('reconciles the recorded worker and exact provider turn through repeated cold starts', async () => {
+    const home = make([{ id: 'worker', updatedAt: NOW }], [], [
+      { threadId: 'worker', ordinal: 2, type: 'agentMessage', json: { phase: 'commentary', text: 'Still checking' } },
+    ]);
+    const database = new DatabaseSync(path.join(home, 'thread_history_1.sqlite'));
+    database.exec('ALTER TABLE thread_turns ADD COLUMN turn_id TEXT');
+    const add = database.prepare('INSERT INTO thread_turns VALUES (?, ?, ?, ?, ?, ?)');
+    const at = Date.now();
+    add.run('worker', 1, 'completed', at / 1000 - 60, at / 1000 - 50, 'previous');
+    const receipts = path.join(home, 'worker.sqlite');
+    let alive = true;
+    let born = at - 15_000;
+    const start = () => {
+      const ledger = new CodexTurnLedger(receipts, {
+        pidAlive: () => alive,
+        startTimes: async pids => new Map(pids.map(pid => [pid, new Date(born).toISOString()])),
+      });
+      const engine = { turnLedger: ledger, owned: () => new Set(), busy: () => [], releasing: () => new Set(), lost() {} } as unknown as Engine;
+      const store = new Store({ claudeHome: home, codexHome: home, minGapMs: 0, engines: { codex: engine },
+        layout: { version: 1, zones: [], assignments: {} }, replies: new ReplyTracker() });
+      return { ledger, store };
+    };
+    let { ledger, store } = start();
+    const view = async () => { await store.poll(); return store.snapshot().sessions[0]!; };
+    const reopen = async () => { await store.stop(); ledger.close(); ({ ledger, store } = start()); };
+    try {
+      ledger.started('worker', 'one', 42, at);
+      expect(await view()).toMatchObject({ state: 'unknown' }); // still hydrating last turn
+      add.run('worker', 2, 'inProgress', Math.floor(at / 1000), null, 'one');
+      await reopen();
+      expect(await view()).toMatchObject({ state: 'working' }); // the worker survived the window/host
+      born = at + 10_000; // no shutdown hook, and the OS has reused the old PID
+      await reopen();
+      const interrupted = await view();
+      expect(interrupted).toMatchObject({ need: 'interrupted', interruption: { kind: 'killed' } });
+      expect(finished(interrupted)).toBe(false);
+      store.markSeen(['codex:worker']);
+      database.exec("UPDATE thread_turns SET status='interrupted' WHERE turn_id='one'");
+      await reopen();
+      expect((await view()).interruption).toEqual(interrupted.interruption);
+      database.exec("UPDATE thread_turns SET status='completed' WHERE turn_id='one'");
+      expect((await view()).interruption).toBeUndefined();
+      ledger.started('worker', 'two', 43, at + 1000);
+      born = at;
+      add.run('worker', 3, 'inProgress', Math.floor(at / 1000) + 1, null, 'two');
+      ledger.lost('worker', 'one', interrupted.interruption!); // delayed event for the previous turn
+      expect((await view()).state).toBe('working');
+      ledger.stopRequested('worker', 'two', true);
+      database.exec("UPDATE thread_turns SET status='interrupted' WHERE turn_id='two'");
+      await reopen();
+      expect(await view()).toMatchObject({ state: 'idle', rawStatus: 'interrupted', stopped: true });
+      expect((await view()).interruption).toBeUndefined();
+      ledger.started('worker', 'three', 44, at + 2000);
+      add.run('worker', 4, 'inProgress', Math.floor(at / 1000) + 2, null, 'three');
+      alive = false;
+      await reopen();
+      expect((await view()).need).toBe('interrupted');
+    } finally { await store.stop(); ledger.close(); database.close(); }
+  });
   it('uses the timestamp of the last user item even after later tool activity', async () => {
     const home = make([{ id: 'chat', updatedAt: NOW }], [{ threadId: 'chat', status: 'completed', startedAt: NOW / 1000 }]);
     const history = new DatabaseSync(path.join(home, 'thread_history_1.sqlite'));
@@ -165,7 +229,8 @@ describe('CodexReader', () => {
     const views = Object.fromEntries((await new CodexReader(home).read(NOW)).map(v => [v.hostId, v]));
     expect(views.ended).toMatchObject({ state: 'idle', rawStatus: 'completed' });
     expect(views.stopped).toMatchObject({ state: 'idle', rawStatus: 'interrupted' });
-    expect(views.abandoned).toMatchObject({ state: 'unknown', interruption: { kind: 'killed' } });
+    expect(views.abandoned?.state).toBe('unknown');
+    expect(views.abandoned?.interruption).toBeUndefined(); // no worker identity or terminal event
     expect(views.running).toMatchObject({ state: 'working', need: null });
   });
 

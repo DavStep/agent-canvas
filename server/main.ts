@@ -1,3 +1,4 @@
+import { ClaudeWorkers } from './adapter/claudeWorkers.ts';
 import { isAgentDirectory } from '../shared/agentConnection.ts';
 // Builds the canvas's source: the live Store with its saved layout and reply marks, or the demo.
 import path from 'node:path';
@@ -134,6 +135,7 @@ async function createBoardSource(opts: SourceOptions): Promise<RunningSource> {
   }, SAVE_DEBOUNCE_MS);
   const store = new Store({
     claudeHome: opts.claudeHome,
+    claudeWorkers: await ClaudeWorkers.load(path.join(opts.dataHome, 'claude-workers.json')),
     codexHome: opts.codexHome,
     layout,
     replies: new ReplyTracker(state.pendingReply),

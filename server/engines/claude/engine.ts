@@ -103,6 +103,7 @@ function approvalTitle(toolName: string): string {
 }
 
 interface Chat {
+  manualStop?: boolean;
   project?: ProjectProfile;
   id: string;
   state: ChatState;
@@ -453,6 +454,7 @@ export class ClaudeEngine implements Engine {
     }
     const uuid = randomUUID();
     // Shown at once, also mid-turn: the CLI queues it (or folds it into the running turn).
+    delete chat.manualStop;
     chat.session.send({ type: 'user', message: { role: 'user', content: message }, parent_tool_use_id: null, uuid, session_id: chat.id });
     this.apply(chat, { op: 'upsert', item: { kind: 'user', id: uuid, at: this.now(), text, images } });
     if (chat.state.turn !== 'running') this.apply(chat, { op: 'meta', patch: { turn: 'running' } });
@@ -462,7 +464,11 @@ export class ClaudeEngine implements Engine {
     const chat = this.chat(sessionId);
     chat.session?.touch();
     chat.session?.denyOwnerAsks();
-    if (chat.session?.live && chat.session.turn) await chat.session.interrupt();
+    if (chat.session?.live && chat.session.turn) {
+      chat.manualStop = true;
+      try { await chat.session.interrupt(); }
+      catch (err) { delete chat.manualStop; throw err; }
+    }
   }
 
   async answerApproval(sessionId: string, approvalId: string, answer: ApprovalAnswer): Promise<void> {
@@ -927,6 +933,7 @@ export class ClaudeEngine implements Engine {
         this.onAccountChanged?.();
         return;
       case 'turnEnd':
+        delete chat.manualStop;
         if (!keyed && (signal.signedOut || !signal.failed)) this.setSignedOut(!!signal.signedOut);
         this.onTaskUpdate?.(chat.id, { op: 'queuedTurns', remaining: signal.queued, failed: signal.failed }, chat.state, signal.failed);
         if (signal.queued === 0) {
@@ -957,9 +964,10 @@ export class ClaudeEngine implements Engine {
     }
     this.settleOpen(chat);
     if (error && wasBusy) this.notice(chat, 'error', `Claude Code stopped unexpectedly (${error.message}). Your next message starts it again.`);
-    // A crash mid-turn (not the app's own quit): the card says so until a new turn starts.
-    if (error && wasBusy && !this.stopping) {
-      this.interruptions.set(chat.id, { kind: 'error', reason: `Claude Code stopped unexpectedly (${error.message})`, at: this.now(), resetsAt: null });
+    if (wasBusy && !chat.manualStop && (error || this.stopping)) {
+      const turnId = chat.state.items.findLast(item => item.kind === 'user')?.id;
+      const reason = error ? `Claude Code stopped unexpectedly (${error.message})` : 'The app closed its Claude Code worker before the turn finished.';
+      this.interruptions.set(chat.id, { kind: error ? 'error' : 'killed', turnId, reason, at: this.now(), resetsAt: null });
     }
     // Written alongside another program that still has it open: back to following its writes.
     const owner: Owner = chat.shared && this.elsewhere(chat.id) ? 'elsewhere' : 'nobody';

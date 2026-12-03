@@ -60,7 +60,7 @@ const FINISHED: Record<ReplyReason, CardStateKey> = {
   blocked: 'blocked', plan: 'plan', asks: 'asks', answered: 'answered', shows: 'look', unchecked: 'unchecked',
 };
 
-type Facts = Parameters<typeof attentionOf>[0] & Pick<SessionView, 'state' | 'need' | 'outcome' | 'interruption'>;
+type Facts = Parameters<typeof attentionOf>[0] & Pick<SessionView, 'state' | 'need' | 'outcome' | 'interruption'> & Pick<SessionView, 'stopped'>;
 
 /** Which state a session is in, as the board shows it. */
 export function cardStateKey(s: Facts, now: number): CardStateKey {
@@ -84,5 +84,6 @@ export function cardStateKey(s: Facts, now: number): CardStateKey {
 
 export function cardStateOf(s: Facts, now: number): CardState {
   const key = cardStateKey(s, now);
+  if (key === 'idle' && s.stopped) return { key, ...CARD_STATES[key], word: 'Stopped' };
   return { key, ...CARD_STATES[key] };
 }

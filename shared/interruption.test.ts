@@ -13,7 +13,7 @@ describe('interruption words', () => {
     expect(interruptionLabel(limit, limit.resetsAt! + 1)).toBe('Ready to continue');
     expect(interruptionLabel({ ...limit, resetsAt: null }, NOW)).toBe('Limit hit');
     expect(interruptionLabel({ ...limit, kind: 'error', resetsAt: null }, NOW)).toBe('Error');
-    expect(interruptionLabel({ ...limit, kind: 'killed', resetsAt: null }, NOW)).toBe('Cut off');
+    expect(interruptionLabel({ ...limit, kind: 'killed', resetsAt: null }, NOW)).toBe('Interrupted');
   });
 
   it('the agent state, the countdown and whether the limit still holds', () => {

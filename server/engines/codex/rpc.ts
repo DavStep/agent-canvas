@@ -4,6 +4,7 @@
 import readline from 'node:readline';
 
 export interface RpcChild {
+  readonly pid?: number;
   stdin: NodeJS.WritableStream | null;
   stdout: NodeJS.ReadableStream | null;
   once(event: 'exit', listener: (code: number | null, signal: NodeJS.Signals | null) => void): unknown;
@@ -50,9 +51,15 @@ export class RpcClient {
     this.timeoutMs = opts.timeoutMs === undefined ? REQUEST_TIMEOUT_MS : opts.timeoutMs;
     // A write after the child is gone fails with EPIPE; the exit handler reports it instead.
     child.stdin?.on('error', () => {});
-    if (child.stdout) readline.createInterface({ input: child.stdout }).on('line', (line) => this.receive(line));
+    if (child.stdout) {
+      readline.createInterface({ input: child.stdout }).on('line', (line) => this.receive(line));
+      child.stdout.once('end', () => this.fail(new Error('Codex closed its output stream')));
+      child.stdout.once('error', err => this.fail(err));
+    }
     child.once('exit', (code, signal) => this.fail(new Error(`codex app-server exited (${signal ?? `code ${code}`})`)));
   }
+
+  get pid(): number | undefined { return this.child.pid; }
 
   get closed(): boolean {
     return this.closeReason !== null;

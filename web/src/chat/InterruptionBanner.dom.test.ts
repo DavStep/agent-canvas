@@ -36,7 +36,7 @@ function mount(interruption: SessionInterruption, now = NOW, blocked: string | n
 describe('InterruptionBanner', () => {
   it('says what happened, in the banner', () => {
     const { banner } = mount(killed);
-    expect(banner.textContent).toContain('Cut off mid-turn');
+    expect(banner.textContent).toContain('Interrupted');
     expect(banner.textContent).toContain('Its process ended mid-turn, while running Bash');
   });
 

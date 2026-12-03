@@ -1,9 +1,10 @@
 // Reads local Codex thread metadata and turn history through read-only SQLite connections.
+import type { CodexTurnLedger } from '../engines/codex/turnLedger.ts';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { ActivityEntry, RunStep, SessionInterruption, SessionView } from '../../shared/types.ts';
-import { codexCutOff, codexFailure } from '../interruptions.ts';
+import { codexFailure } from '../interruptions.ts';
 import { unwrapShell } from '../engines/codex/map.ts';
 import { titleFromPreview } from '../engines/codex/title.ts';
 import { folderOf } from '../activity.ts';
@@ -296,6 +297,7 @@ async function rolloutHistory(file: string): Promise<History | null> {
         break;
       case 'task_complete':
       case 'turn_aborted':
+        if (history.startedAt !== null && history.turnId && event.turn_id && event.turn_id !== history.turnId) break;
         history.status = event.type === 'task_complete' ? (history.interruption ? 'failed' : 'completed') : 'interrupted';
         history.turnId = text(event.turn_id) ?? history.turnId;
         // An abort is left alone: it is as likely the owner's own Stop.
@@ -349,6 +351,25 @@ function parseRecord(line: string): { type?: unknown; timestamp?: unknown; paylo
   }
 }
 
+/** Match provider events to their turn before using the rollout to advance a lagging index.
+ * Older indexes have only a whole-second start time; a terminal event on its own has no identity there. */
+function reconcileHistory(index: History | null, tail: History | null, tracked?: string): History | null {
+  if (!index || !tail?.status) return index ?? tail;
+  const sameStart = tail.startedAt != null && Math.floor(tail.startedAt) === index.startedAt;
+  const sameTurn = index.turnId && tail.turnId ? index.turnId === tail.turnId : sameStart;
+  if (sameTurn) {
+    const identified = index.turnId || !tail.turnId ? index : { ...index, turnId: tail.turnId };
+    if (index.status === 'completed' || index.status === 'failed' || tail.completedAt == null) return identified;
+  } else {
+    const knownStart = tracked && tail.turnId === tracked && index.turnId !== tracked;
+    const indexedAt = index.completedAt ?? index.startedAt;
+    const newerStart = tail.startedAt != null && indexedAt != null && tail.startedAt >= indexedAt + 1;
+    if (!knownStart && !newerStart) return index;
+  }
+  const { outcome: previousOutcome, openQuestion: previousQuestion, ...indexed } = index;
+  return { ...indexed, ...tail, lastPrompt: tail.lastPrompt ?? index.lastPrompt, lastAnswer: tail.lastAnswer ?? index.lastAnswer };
+}
+
 export class CodexReader {
   private readonly rollouts = new Map<string, { mtime: number; history: History | null }>();
 
@@ -357,7 +378,7 @@ export class CodexReader {
 
   private activeIndex: { file: string; at: number; ids: string[] } | null = null;
 
-  constructor(private readonly home: string) {}
+  constructor(private readonly home: string, private readonly ledger?: CodexTurnLedger) {}
 
   async read(now: number): Promise<SessionView[]> {
     let files: string[];
@@ -386,9 +407,11 @@ export class CodexReader {
           AND NOT EXISTS (SELECT 1 FROM thread_turns newer WHERE newer.thread_id=t.thread_id AND newer.rollout_ordinal>t.rollout_ordinal)`).all();
         this.activeIndex = { file: historyFile, at: now, ids: active.map(row => String(row.thread_id)) };
       }
+      const receipts = this.ledger?.turns() ?? new Map<string, string>();
+      if (receipts.size) await this.ledger?.refreshWorkers(now);
       const stateDb = new DatabaseSync(stateFile, { readOnly: true });
       let threads: Thread[];
-      try { threads = readThreads(stateDb, historyDb ? this.activeIndex?.ids ?? [] : []); }
+      try { threads = readThreads(stateDb, [...new Set([...(this.activeIndex?.ids ?? []), ...receipts.keys()])]); }
       finally { stateDb.close(); }
       // Newer Codex archives record how far each thread has been projected into SQLite.
       // A write to one conversation should not reparse every other conversation's JSON.
@@ -410,17 +433,17 @@ export class CodexReader {
       };
       const rolloutPaths = new Set(threads.map((thread) => thread.rolloutPath));
       for (const file of this.rollouts.keys()) if (!rolloutPaths.has(file)) this.rollouts.delete(file);
-      const views = await Promise.all(threads.map((thread) => this.toView(thread, history(thread.id), now)));
-      return views.filter((view, i) => i < THREAD_LIMIT || view.state === 'working' || view.state === 'needs_you');
+      const views = await Promise.all(threads.map((thread) => this.toView(thread, history(thread.id), now, receipts.get(thread.id))));
+      return views.filter((view, i) => i < THREAD_LIMIT || view.state === 'working' || view.state === 'needs_you' || !!view.interruption);
     } finally {
       historyDb?.close();
     }
   }
 
-  private async toView(thread: Thread, stored: History | null, now: number): Promise<SessionView> {
+  private async toView(thread: Thread, stored: History | null, now: number, tracked: string | undefined): Promise<SessionView> {
     let history = stored;
     let lastWrite = thread.updatedAt;
-    if (thread.rolloutPath !== '' && (!stored || stored.status === 'inProgress' || now - thread.updatedAt <= ACTIVE_WINDOW_MS)) {
+    if (thread.rolloutPath !== '' && (!stored || tracked || stored.status === 'inProgress' || now - thread.updatedAt <= ACTIVE_WINDOW_MS)) {
       try {
         const { mtimeMs } = await fs.stat(thread.rolloutPath);
         // Renaming or reopening the thread can touch its metadata after the provider stopped.
@@ -429,39 +452,28 @@ export class CodexReader {
         // A terminal record is still evidence after the activity window (including on relaunch).
         const openIndex = stored?.status === 'inProgress' && mtimeMs >= indexedAt;
         const recentWrite = now - mtimeMs <= ACTIVE_WINDOW_MS && mtimeMs > indexedAt + 1000;
-        if (!stored || openIndex || recentWrite) {
+        if (!stored || tracked || openIndex || recentWrite) {
           let cached = this.rollouts.get(thread.rolloutPath);
           if (cached?.mtime !== mtimeMs) {
             cached = { mtime: mtimeMs, history: await rolloutHistory(thread.rolloutPath) };
             this.rollouts.set(thread.rolloutPath, cached);
           }
-          const tail = cached.history;
-          const tailAt = (tail?.completedAt ?? tail?.startedAt ?? 0) * 1000;
-          // Within the index's one-second resolution, only a matching turn ID proves it ended.
-          const endedIndexedTurn = openIndex && tail?.completedAt != null && tail.turnId != null && tail.turnId === stored?.turnId;
-          if (!stored) history = tail;
-          else if (tail?.status && (tailAt >= indexedAt + 1000 || endedIndexedTurn)) {
-            // Take the ending from the rollout. The index may still describe an older turn.
-            const { outcome: _older, openQuestion: _asked, ...indexed } = stored;
-            history = { ...indexed, ...tail, lastPrompt: tail.lastPrompt ?? stored.lastPrompt, lastAnswer: tail.lastAnswer ?? stored.lastAnswer };
-          }
+          history = reconcileHistory(stored, cached.history, tracked);
         }
       } catch {
         // A rollout can be moved or pruned while its index row still exists.
       }
     }
-    const working = history?.status === 'inProgress' && now - lastWrite <= ACTIVE_WINDOW_MS;
+    const receipt = tracked ? this.ledger?.reconcile(thread.id, history?.turnId, history?.status ?? '', history?.startedAt, history?.completedAt != null ? history.completedAt * 1000 : now) : undefined;
+    const working = !receipt?.hydrating && !receipt?.loss && history?.status === 'inProgress' && (receipt?.live || now - lastWrite <= ACTIVE_WINDOW_MS);
     // Codex's own question, or one its finished answer puts to the owner as its own block: either
     // waits on them until they send a message.
-    const asking = history != null && history.status !== 'failed' && history.status !== 'interrupted'
+    const asking = !receipt?.hydrating && !receipt?.loss && history != null && history.status !== 'failed' && history.status !== 'interrupted'
       && (history.question != null || (history.status === 'completed' && !!history.openQuestion));
-    const state = asking ? 'needs_you' : working ? 'working' : history?.status === 'inProgress' ? 'unknown' : 'idle';
+    const state = receipt?.hydrating ? 'unknown' : asking ? 'needs_you' : working ? 'working' : history?.status === 'inProgress' ? 'unknown' : 'idle';
     const at = working ? history?.startedAt : history?.completedAt;
-    // A failed turn's limit or error; a turn left in progress that nothing writes to any more was
-    // cut off (its process is gone). The store makes it the card's state.
-    const interruption = asking || working || !history ? null
-      : history.status === 'inProgress' ? (history.startedAt != null ? codexCutOff(history.startedAt * 1000) : null)
-      : history.interruption ?? null;
+    // An external worker can be quiet for a long time; a stale file alone says nothing about its process.
+    const interruption = receipt?.hydrating ? undefined : receipt?.loss ?? history?.interruption;
     return {
       id: `codex:${thread.id}`,
       provider: 'codex',
@@ -476,6 +488,8 @@ export class CodexReader {
       ...(history?.status === 'inProgress' && history.recentSteps?.length ? { recentSteps: history.recentSteps } : {}),
       ...(interruption ? { interruption } : {}),
       rawStatus: history?.status ?? '',
+      ...(history?.status === 'interrupted' && !receipt?.loss && !receipt?.hydrating ? { stopped: true as const } : {}),
+      ...(history?.turnId ? { providerTurnId: history.turnId } : {}),
       stateSince: at == null ? thread.updatedAt : at * 1000,
       startedAt: thread.createdAt,
       branch: thread.branch === 'HEAD' ? null : thread.branch,

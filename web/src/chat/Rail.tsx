@@ -37,6 +37,7 @@ export function railGroups(inZone: SessionView[]): RailGroup[] {
 function detailOf(s: SessionView, now: number): string | null {
   if (s.interruption && isInterrupted(s)) return interruptionLabel(s.interruption, now);
   if (s.state === 'needs_you') return plainText(requestDetail(s)) || (s.need === 'reply' ? null : needLabel(s.need));
+  if (s.stopped && s.state === 'idle') return 'Stopped';
   if (s.activity && s.activity !== 'Working') return s.activity;
   return s.lastPrompt ? plainText(s.lastPrompt) : null;
 }

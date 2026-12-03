@@ -446,7 +446,7 @@ export function Thread(p: ThreadProps) {
   const isOpen = (key: string) => processOpen(p.sessionId, key) || (moving?.key === key && moving.closing);
   const blocks = threadBlocks(p.items, p.now, clean ? { turns, isOpen } : undefined);
   // Each finished turn's outcome, drawn above its final answer whether or not its process folds.
-  const outcomes = turnOutcomes(p.items, p.resting);
+  const outcomes = turnOutcomes(p.items, p.resting && !p.interruption);
   const tail = p.resting && p.onReply ? p.items.slice(p.items.findLastIndex(item => item.kind === 'user') + 1) : [];
   const final = finalAnswer(tail);
   const replyIds = new Set(final[0] && outcomes.has(final[0].id) ? final.map(item => item.id) : []);

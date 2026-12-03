@@ -18,6 +18,7 @@ export type NeedKind = 'permission' | 'question' | 'reply' | 'terminal' | 'inter
 /** Why a session's last turn stopped before it finished, when the owner did not stop it: a usage
     or rate limit, an error (an API or network failure, a crash), or the process gone mid-turn. */
 export interface SessionInterruption {
+  turnId?: string;
   kind: 'limit' | 'error' | 'killed';
   /** What happened, in the provider's words when it gave some. */
   reason: string;
@@ -57,6 +58,9 @@ export interface SessionView {
   interruption?: SessionInterruption;
   activity: string | null;
   recentSteps?: RunStep[];    // up to two tool calls from the latest turn, oldest first
+  /** A provider-recorded stop without evidence of worker loss. */
+  stopped?: true;
+  providerTurnId?: string;
   rawStatus: string;
   /** Latest completed Claude turn confirmed by its transcript. */
   completedAt?: number;

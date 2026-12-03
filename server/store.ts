@@ -1,3 +1,4 @@
+import { ClaudeWorkers } from './adapter/claudeWorkers.ts';
 import { directoryConnection, isAgentDirectory } from '../shared/agentConnection.ts';
 // The live source: polls Claude and Codex, then tells listeners when the snapshot changes. Each
 // poll also decides every card's owner, and tells an engine when a session it runs turns up in
@@ -40,6 +41,7 @@ const CODEX_PREFIX = 'codex:';
 export type StoreEngines = Partial<Record<Provider, Engine>> & { acp?: ChatEngine };
 export interface StoreOptions {
   claudeHome: string;
+  claudeWorkers?: ClaudeWorkers;
   codexHome?: string;
   layout: Layout;
   replies: ReplyTracker;
@@ -143,11 +145,14 @@ export class Store implements Source {
   private resetTimer: NodeJS.Timeout | null = null;
   private resetTimerAt: number | null = null;
   private checkingQuota = false;
+  private readonly claudeWorkers: ClaudeWorkers;
+  private uncertainClaude = new Set<string>();
 
   constructor(opts: StoreOptions) {
+    this.claudeWorkers = opts.claudeWorkers ?? new ClaudeWorkers();
     this.sessionsDir = path.join(opts.claudeHome, 'sessions');
     this.projectsDir = path.join(opts.claudeHome, 'projects');
-    this.codex = opts.codexHome ? new CodexReader(opts.codexHome) : null;
+    this.codex = opts.codexHome ? new CodexReader(opts.codexHome, opts.engines?.codex?.turnLedger) : null;
     this.layout = opts.layout;
     this.replies = opts.replies;
     this.pollMs = opts.pollMs ?? DEFAULT_POLL_MS;
@@ -246,7 +251,7 @@ export class Store implements Source {
     this.watcher?.close();
     this.watcher = null;
     this.again = false;
-    return (this.running ?? Promise.resolve()).then(() => { if (!this.timer) { this.recentIndex.close(); this.statusFiles.clear(); } });
+    return (this.running ?? Promise.resolve()).then(() => { if (!this.timer) { this.recentIndex.close(); this.statusFiles.clear(); } return this.claudeWorkers.flush(); });
   }
 
   /**
@@ -318,6 +323,17 @@ export class Store implements Source {
     const now = Date.now();
     await codexPoll;
     await recentPoll;
+    const unfinished = new Set(this.recent.filter(r => r.interruption?.kind === 'killed').map(r => r.id));
+    const missing = [...this.entries.values()].filter(e => unfinished.has(e.raw.sessionId) && !next.has(e.raw.sessionId)
+      && !files.some(raw => raw.sessionId === e.raw.sessionId));
+    const surviving = await whichAlive(missing.map(e => e.raw), this.probe);
+    for (const [i, entry] of missing.entries()) {
+      if (!surviving[i]) continue;
+      next.set(entry.raw.sessionId, entry);
+      liveFiles.push(entry.raw);
+    }
+    this.claudeWorkers.observe(this.engines.claude?.interruptions);
+    this.uncertainClaude = await this.claudeWorkers.reconcile(next.values(), this.recent, this.probe, files.filter((_, i) => !alive[i]));
     this.liveFiles = liveFiles;
     this.procs = procs;
     for (const entry of next.values()) {
@@ -456,6 +472,7 @@ export class Store implements Source {
   /** An engine without provider files (ACP) changed a card: its turns are seen as they happen
       (a finished one needs a reply, as a poll would have it), and the views are rebuilt. */
   engineChanged(): void {
+    this.claudeWorkers.observe(this.engines.claude?.interruptions);
     const now = Date.now();
     const acp = this.acpViews();
     for (const v of acp) this.replies.observe(v.id, v.rawStatus, now);
@@ -480,11 +497,19 @@ export class Store implements Source {
   private withInterruptions(views: SessionView[]): SessionView[] {
     return views.map((v) => {
       const target = this.engineFor(v);
-      const witnessed = target?.engine.interruptions?.get(target.id);
-      if (witnessed && v.state === 'working' && v.stateSince > witnessed.at) target!.engine.interruptions!.delete(target!.id);
+      let witnessed = target?.engine.interruptions?.get(target.id);
+      // An indexed terminal event for this turn, or a later identified turn, supersedes a
+      // transport failure. A recently touched thread or an assistant text item does not.
+      if (witnessed && (v.provider === 'codex' && witnessed.turnId
+        ? (v.providerTurnId === witnessed.turnId && v.rawStatus === 'completed')
+          || (v.providerTurnId && v.providerTurnId !== witnessed.turnId && (v.lastPromptAt ?? 0) > witnessed.at)
+        : v.provider === 'claude' && (v.completedAt ?? 0) > witnessed.at)) {
+        target!.engine.interruptions!.delete(target!.id);
+        witnessed = undefined;
+      }
       let found = witnessed ?? v.interruption;
-      if (found && !witnessed && found.kind === 'killed' && v.owner === 'here') found = undefined;
-      if (found && (v.state === 'working' || (v.state === 'needs_you' && v.need !== 'reply'))) found = undefined;
+      if (found && !witnessed && found.kind === 'killed' && v.provider === 'claude' && v.owner === 'here') found = undefined;
+      if (found && !witnessed && (v.state === 'working' || (v.state === 'needs_you' && v.need !== 'reply' && !v.askedInAnswer))) found = undefined;
       const dismissedAt = this.dismissed.get(v.id);
       if (found && dismissedAt !== undefined && found.at <= dismissedAt) found = undefined;
       if (!found) {
@@ -501,7 +526,7 @@ export class Store implements Source {
       }
       // A limit that has reset no longer holds the session: it only waits for Continue.
       const activity = found.kind === 'limit' && found.codexUsage !== 'available' && limitReady(found, Date.now()) ? 'Limit reset · you can continue' : found.reason;
-      return { ...v, state: 'needs_you', need: 'interrupted', interruption: found, activity, stateSince: found.at || v.stateSince, subagents: [] };
+      return { ...v, askedInAnswer: undefined, state: 'needs_you', need: 'interrupted', interruption: found, activity, stateSince: found.at || v.stateSince, subagents: [] };
     });
   }
 
@@ -522,7 +547,8 @@ export class Store implements Source {
         return { ...rest, state: 'working', need: null, activity: null };
       }
       if (!need || (v.state === 'needs_you' && v.need === need)) return v;
-      return { ...v, state: 'needs_you', need, activity: need === 'permission' ? 'Wants permission' : 'Has a question' };
+      const { interruption, ...rest } = v;
+      return { ...rest, state: 'needs_you', need, activity: need === 'permission' ? 'Wants permission' : 'Has a question' };
     });
   }
 
@@ -599,12 +625,23 @@ export class Store implements Source {
       const owner = e.tornPolls > 0 ? this.owners.get(id) ?? claudeOwner(id) : claudeOwner(id);
       return toView(e.raw, e.tail, e.subagents, this.replies.needsReply(id), owner, owner === 'elsewhere' ? this.hostFor(id, ctx) : null);
     });
-    const recent = this.recent.filter((r) => !this.entries.has(r.id)).map((r) => recentView(r, claudeOwner(r.id)));
+    const recent = this.recent.filter((r) => !this.entries.has(r.id)).map((r) => {
+      const view = recentView(r, claudeOwner(r.id));
+      if (this.claudeWorkers.surviving.has(r.id)) {
+        const { interruption, outcome, askedInAnswer, ...facts } = view;
+        return { ...facts, owner: 'elsewhere' as const, state: 'working' as const, need: null, activity: null };
+      }
+      const witnessed = this.claudeWorkers.witnessed(r);
+      if (witnessed) return { ...view, interruption: witnessed };
+      if (!this.uncertainClaude.has(r.id)) return view;
+      const { interruption, outcome, askedInAnswer, ...facts } = view;
+      return { ...facts, state: 'unknown' as const, need: null, activity: 'Turn outcome unknown' };
+    });
     const codex = this.codexSessions.map((s): SessionView => {
       const owner = ownerOf(s, ctx);
       const view: SessionView = { ...s, owner, ownerNote: owner === 'here' && releasing.has(s.id) ? RELEASING_NOTE : null };
       // Only an idle one is "finished": a question (Codex's own, or one its answer asks) stays a question.
-      return this.replies.needsReply(s.id) && view.state === 'idle' ? { ...view, state: 'needs_you', need: 'reply', activity: 'Finished' } : view;
+      return this.replies.needsReply(s.id) && view.state === 'idle' && view.rawStatus === 'completed' ? { ...view, state: 'needs_you', need: 'reply', activity: 'Finished' } : view;
     });
     // ACP sessions run only here; their cards come from the engine's own records.
     const acp = this.acpViews().map((v) => (this.replies.needsReply(v.id) && v.state === 'idle' ? { ...v, state: 'needs_you' as const, need: 'reply' as const, activity: 'Finished' } : v));
