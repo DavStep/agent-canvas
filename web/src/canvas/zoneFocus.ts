@@ -8,6 +8,8 @@ export interface ZoneScope {
   current: ZoneGroup | null;
   choose(id: string | null): void;
 }
+// The focused zone renders its existing header actions beside the board camera controls.
+export const ZoneActionsHost = createContext<HTMLElement | null>(null);
 export const ZoneFocus = createContext<ZoneScope | null>(null);
 
 export function useZoneFocus(groups: ZoneGroup[], ready: boolean): ZoneScope {

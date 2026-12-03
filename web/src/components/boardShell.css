@@ -136,6 +136,19 @@
 .board-view-tools { position: absolute; z-index: 1; right: calc(anchor(--right-preview left, 8px) + 9px); bottom: 17px; display: flex; align-items: center; padding: 2px;
   border: 1px solid var(--shell-edge); border-radius: var(--radius-control); background: var(--panel); }
 .board-view-tools .tool { height: 23px; font: 11px var(--font-mono); }
+.focused-zone-actions, .focused-zone-actions .zone-tools { display: flex; align-items: center; gap: var(--space-1); }
+.focused-zone-actions { padding-inline: var(--space-2) var(--space-1); }
+.focused-zone-actions .n { color: var(--nav-ink); font: 400 10px/16px var(--font-mono); text-transform: uppercase; white-space: nowrap; }
+.focused-zone-actions .zone-tools button { width: 28px; height: 28px; margin: 0; }
+/* Native preview pixels are above the renderer. Leave the focused toolbar a strip outside
+   the preview's measured viewport, including when the project preview is docked to the window. */
+.board-shell:has(.focused-zone-actions):has(.preview-window, .run-preview-home, .project-actions-more) > .canvas-area { margin-bottom: 52px; }
+.board-shell:has(.focused-zone-actions):has(.preview-window, .run-preview-home, .project-actions-more) > .board-view-tools { right: 17px; bottom: 10px; }
+.project-actions-more { anchor-name: --focused-actions-more; }
+.board-view-tools .focused-actions-popover[popover] { position-anchor: --focused-actions-more; width: max-content;
+  left: auto; right: clamp(8px, anchor(right), calc(100vw - 220px)); }
+body:has(.focused-zone-actions) .run-device-panel.run-preview-dock { bottom: 52px; }
+body:has(.focused-zone-actions) .run-preview-dock .run-viewport { flex-shrink: 1; min-height: 0; }
 .app > .is-panel { margin: var(--side-gap) var(--side-gap) var(--side-gap) 0; }
 .app > .is-panel .desk { border-radius: 0 0 var(--radius-pane) var(--radius-pane); }
 .app > .is-panel .t-you { background: rgb(255 255 255 / 6%); }

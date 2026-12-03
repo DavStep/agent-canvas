@@ -1,6 +1,6 @@
 import { MenuSurface, openMenuOnArrow } from './Dropdown.tsx';
 import { ZonePicker } from './ZonePicker.tsx';
-import { ZoneFocus } from '../canvas/zoneFocus.ts';
+import { ZoneActionsHost, ZoneFocus } from '../canvas/zoneFocus.ts';
 // Board chrome: window status, navigation, the Sessions sidebar and view controls.
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { PanZoom } from '../canvas/usePanZoom.ts';
@@ -275,6 +275,8 @@ export function BoardShell(props: BoardShellProps) {
     const ids = new Set(focused.cards.map(s => s.id));
     return props.sessions.filter(s => ids.has(s.id));
   }, [focused, props.sessions]);
+  const [compactActions, setCompactActions] = useState(false);
+  const [actionsHost, setActionsHost] = useState<HTMLDivElement | null>(null);
   const [packingMode, setPackingMode] = useState<PackingMode>('tidy');
   const [lastPacking, setLastPacking] = useState<PackingMode>('tidy');
   const packing = useMemo(() => ({ mode: packingMode, moved: setLastPacking,
@@ -296,10 +298,16 @@ export function BoardShell(props: BoardShellProps) {
   useLayoutEffect(() => {
     const pane = navigation.current;
     if (!pane || typeof ResizeObserver === 'undefined') return;
-    const sync = () => setAutoVisible(getComputedStyle(pane).getPropertyValue('--sessions-open').trim() === '1');
+    const shell = pane.parentElement!;
+    const sync = () => {
+      setAutoVisible(getComputedStyle(pane).getPropertyValue('--sessions-open').trim() === '1');
+      // Keep clear of the agent globe as well as the Sessions drawer and chat dock.
+      setCompactActions(shell.clientWidth - pane.clientWidth < 360);
+    };
     sync();
     const observer = new ResizeObserver(sync);
     observer.observe(pane);
+    observer.observe(shell);
     return () => observer.disconnect();
   }, []);
   return (
@@ -385,7 +393,9 @@ export function BoardShell(props: BoardShellProps) {
           </aside>
         </div>
       </div>
-      <ZonePacking.Provider value={packing}>{props.children}</ZonePacking.Provider>
+      <ZoneActionsHost.Provider value={actionsHost}>
+        <ZonePacking.Provider value={packing}>{props.children}</ZonePacking.Provider>
+      </ZoneActionsHost.Provider>
       <div className="board-overview" role="group" aria-label={focused ? `Board overview for ${focused.zone.name}` : "Board overview"}>
         <span className="board-breadcrumb"><button type="button" aria-label="Show all zones" onClick={props.onBoard}>Board</button> / <ZonePicker sessions={props.sessions ?? []} /></span>
         {sessions && <>
@@ -397,6 +407,18 @@ export function BoardShell(props: BoardShellProps) {
         </button>
       </div>
       <div className="board-view-tools" aria-label="Canvas view">
+        {focused && (compactActions ? <div key={focused.zone.id}>
+          <button className="tool project-actions-more" type="button" popoverTarget="focused-zone-more"
+            title="Project actions" aria-label={`Actions for ${focused.zone.name}`} onKeyDown={openMenuOnArrow}>
+            <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">{[3, 8, 13].map(x => <circle key={x} cx={x} cy="8" r="1" fill="currentColor" />)}</svg>
+          </button>
+          <div id="focused-zone-more" popover="auto" className="dropdown-menu focused-actions-popover" role="group"
+            aria-label={`Actions for ${focused.zone.name}`} onToggle={e => {
+              if (e.newState === 'open') e.currentTarget.querySelector('button')?.focus();
+            }}>
+            <div className="focused-zone-actions" ref={setActionsHost} />
+          </div>
+        </div> : <div className="focused-zone-actions" ref={setActionsHost} role="group" aria-label={`Actions for ${focused.zone.name}`} />)}
         {!focused && <button className="tool" type="button" onClick={() => packZones('arrange')} aria-label="Arrange zones" title="Arrange zones">
           <CardIcon name="board" />
         </button>}

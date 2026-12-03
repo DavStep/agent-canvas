@@ -1,3 +1,5 @@
+import { createPortal } from 'react-dom';
+import { ZoneActionsHost } from '../canvas/zoneFocus.ts';
 import { HatchRule } from '../micro/HatchRule.tsx';
 import { ProjectRun } from '../projectRun/ProjectRun.tsx';
 import { zonePlace } from '../../../shared/boardItems.ts';
@@ -12,7 +14,7 @@ import { memberOf, type BoardRun } from '../links/boardGrouping.ts';
 import { LinkedBoardCard } from '../links/LinkedBoard.tsx';
 // A zone: a tinted region with a label, a project marker, a count and its cards in tidy columns.
 // The label is the zone's handle: drag it to move the zone, double-click it (or Enter) to rename.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type KeyboardEvent, type PointerEvent, type Ref } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type KeyboardEvent, type PointerEvent, type Ref } from 'react';
 import type { SessionView, ZoneLayout } from '../../../shared/types.ts';
 import { MIN_ZONE_HEIGHT, ZONE_CONTENT_TOP, zoneColumns, zoneSize, type ZoneSize } from '../../../shared/zoneSize.ts';
 import { DRAG_THRESHOLD, trackDrag } from '../canvas/drag.ts';
@@ -235,6 +237,7 @@ export function Zone({
     setDismissedSearch(open ? null : search);
     try { localStorage.setItem(foldKey, open ? '1' : '0'); } catch { /* Use the in-memory choice. */ }
   }
+  const actionsHost = useContext(ZoneActionsHost);
   const [runHeader, setRunHeader] = useState<HTMLSpanElement | null>(null);
   const label = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -458,6 +461,59 @@ export function Zone({
       />
     );
   };
+  const showActions = bare || !editing;
+  const actions = <>
+    <span className="n" key={sessionCount}>{sessionCount}<span className="zone-count-unit"> {sessionCount === 1 ? 'session' : 'sessions'}</span></span>
+    <span className="zone-tools">
+      {projectFolder && showActions && <span ref={setRunHeader} className="run-buttons" />}
+      {onTidy && showActions && (
+        <button
+          type="button"
+          className="zone-tidy"
+          aria-label={`Tidy ${zone.name}`}
+          title={conversations ? "Refresh conversation order" : "Tidy cards · group linked chats and sort by recent activity"}
+          // As the "+": no zone drag, no rename.
+          onPointerDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+          onClick={onTidy}
+        >
+          <svg className="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h7M3 11.5h4" /></svg>
+        </button>
+      )}
+      {onExplore && showActions && (
+        <button
+          type="button"
+          className="zone-files"
+          aria-pressed={exploring}
+          aria-label={`Files in ${zone.name}`}
+          title={exploring ? `Close files in ${zone.name}` : `Files in ${zone.name}`}
+          // As the "+": no zone drag, no rename.
+          onPointerDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+          onClick={onExplore}
+        >
+          <svg className="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1Z" /><path d="M2 7h12" /></svg>
+        </button>
+      )}
+      {onNewSession && showActions && (
+        <button
+          type="button"
+          className="zone-new"
+          aria-label={`New session in ${zone.name}`}
+          title={`New session in ${zone.name}`}
+          // The label drags the zone and renames it on double-click; the button does neither.
+          onPointerDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+          onClick={onNewSession}
+        >
+          <svg className="i" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2.5v7M2.5 6h7" /></svg>
+        </button>
+      )}
+    </span>
+  </>;
   return (
     <section
       ref={ref}
@@ -501,58 +557,10 @@ export function Zone({
         {editing
           ? <RenameField name={zone.name} onDone={finishRename} />
           : <span className="name" title={zone.name}>{zone.name}</span>}
-        <span className="n" key={sessionCount}>{sessionCount}<span className="zone-count-unit"> {sessionCount === 1 ? 'session' : 'sessions'}</span></span>
-        <span className="zone-tools">
-          {projectFolder && !editing && <span ref={setRunHeader} className="run-buttons" />}
-          {onTidy && !editing && (
-            <button
-              type="button"
-              className="zone-tidy"
-              aria-label={`Tidy ${zone.name}`}
-              title={conversations ? "Refresh conversation order" : "Tidy cards · group linked chats and sort by recent activity"}
-              // As the "+": no zone drag, no rename.
-              onPointerDown={(e) => e.stopPropagation()}
-              onDoubleClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => e.stopPropagation()}
-              onClick={onTidy}
-            >
-              <svg className="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h7M3 11.5h4" /></svg>
-            </button>
-          )}
-          {onExplore && !editing && (
-            <button
-              type="button"
-              className="zone-files"
-              aria-pressed={exploring}
-              aria-label={`Files in ${zone.name}`}
-              title={exploring ? `Close files in ${zone.name}` : `Files in ${zone.name}`}
-              // As the "+": no zone drag, no rename.
-              onPointerDown={(e) => e.stopPropagation()}
-              onDoubleClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => e.stopPropagation()}
-              onClick={onExplore}
-            >
-              <svg className="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1Z" /><path d="M2 7h12" /></svg>
-            </button>
-          )}
-          {onNewSession && !editing && (
-            <button
-              type="button"
-              className="zone-new"
-              aria-label={`New session in ${zone.name}`}
-              title={`New session in ${zone.name}`}
-              // The label drags the zone and renames it on double-click; the button does neither.
-              onPointerDown={(e) => e.stopPropagation()}
-              onDoubleClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => e.stopPropagation()}
-              onClick={onNewSession}
-            >
-              <svg className="i" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2.5v7M2.5 6h7" /></svg>
-            </button>
-          )}
-        </span>
+        {!bare && actions}
         <HatchRule className="zone-rule" />
       </header>
+      {bare && actionsHost && createPortal(actions, actionsHost)}
       {projectFolder && <ProjectRun key={projectFolder} root={projectFolder} name={zone.name} header={runHeader} />}
       {previews}
       <div className={sections ? "cards zone-sections" : "cards"} style={{ minWidth: `max(var(--held-width, 0px), ${flow.width}px)`, minHeight: `max(var(--held-height, 0px), ${flow.height}px)` }}>

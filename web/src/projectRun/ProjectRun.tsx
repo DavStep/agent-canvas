@@ -1,5 +1,5 @@
 import { MenuSurface } from '../components/Dropdown.tsx';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { RUN_FILE, targetDetail, type ProjectRunAction, type ProjectRunState, type RunTarget } from '../../../shared/projectRun.ts';
 import { errorText } from '../preview/BrowserTab.tsx';
@@ -35,6 +35,11 @@ export function ProjectRun({ root, name, header }: { root: string; name: string;
     void bridge.projectRunWatch(root, true).catch(e => { if (live) setError(errorText(e)); });
     return () => { live = false; off(); void bridge.projectRunWatch(root, false).catch(() => {}); };
   }, [root]);
+  // A scope change can move the trigger while its project stays mounted for the exit fade.
+  useLayoutEffect(() => {
+    const menu = picker.current;
+    return () => { if (menu?.matches(':popover-open')) menu.hidePopover(); };
+  }, [header]);
   const hideMenu = () => picker.current?.hidePopover();
   const setup = state?.setup;
   const only = setup?.targets.length === 1 ? setup.targets[0] : undefined;
@@ -112,6 +117,12 @@ export function ProjectRun({ root, name, header }: { root: string; name: string;
       </svg>
     </button>, header)}
     <MenuSurface ref={picker} id={menuId} style={{ positionAnchor: anchorName }} className="run-menu" data-no-pan data-run-root={root}
+      onKeyDownCapture={e => {
+        if (e.key !== 'Escape') return;
+        e.preventDefault(); e.stopPropagation();
+        hideMenu();
+        runButton.current?.focus({ preventScroll: true });
+      }}
       label={`Run targets for ${name}`} onToggle={e => setMenu(e.newState === 'open')}>
       {() => <>
         {setup?.targets.map(t => {

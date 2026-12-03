@@ -5,6 +5,8 @@ import path from 'node:path';
 import { session } from '../web/src/testSession.ts';
 import { demoSnapshot } from '../server/demo.ts';
 import { applyLayoutOp } from '../server/layoutOps.ts';
+import type { ProjectRunState } from '../shared/projectRun.ts';
+import type { CanvasBridge } from '../shared/bridge.ts';
 import type { Layout, LayoutOp } from '../shared/types.ts';
 
 test.use({ channel: process.platform === 'darwin' ? 'chrome' : undefined, viewport: { width: 1440, height: 900 } });
@@ -41,6 +43,10 @@ async function loadFixture(page: Page, snapshot: ReturnType<typeof demoSnapshot>
       permissions: async () => ({ notifications: 'on' }), onPreview: () => () => {}, onPreviewZoom: () => () => {},
     } });
   }, { s: snapshot, persist });
+  await serveBoard(page);
+}
+
+async function serveBoard(page: Page) {
   await page.route('http://board.test/**', route => {
     const file = new URL(route.request().url()).pathname.slice(1) || 'index.html';
     return route.fulfill({ path: path.join('web/dist', file) });
@@ -284,4 +290,153 @@ test('a focused zone widens sideways and keeps its orchestrator anchored after r
   await page.getByRole('button', { name: 'Show all zones', exact: true }).click();
   await expect.poll(() => worker.evaluate(position)).toEqual(right);
   expect(await anchor.evaluate(position)).toEqual([0, 0]);
+});
+
+test('focused project controls follow the zone beside Fit, including over a docked preview', async ({ page }) => {
+  const snapshot = demoSnapshot(Date.now());
+  const first = 'garden-sim', second = 'garden-dashboard';
+  const root = (name: string) => snapshot.sessions.find(s => s.folder === name)!.cwd!;
+  for (const name of ['Review level pacing', 'Polish controller hints', 'Update encounter art', 'Check build status', 'Review field army']) {
+    snapshot.sessions.push(session({ id: 'fixture-' + snapshot.sessions.length, name, folder: first, cwd: root(first), stateSince: Date.now() }));
+  }
+  await page.addInitScript(({ snapshot, firstRoot }) => {
+    localStorage.setItem('agent-canvas:panel-width', '680');
+    const preview = { url: 'http://fixture.local/', loading: false, canGoBack: false, error: null };
+    const bridge: Partial<CanvasBridge> = {
+      onSnapshot: cb => { queueMicrotask(() => cb(snapshot)); return () => {}; },
+      layoutOp: async () => {}, onOpenSession: () => () => {}, projectChat: async () => null,
+      accounts: async () => { throw Error('Offline fixture'); }, onAccountsChanged: () => () => {},
+      onPreview: () => () => {}, onPreviewZoom: () => () => {},
+      onProjectRun: (cwd, cb) => {
+        const target = { id: 'board', name: cwd === firstRoot ? 'Preview' : 'Dashboard', type: 'url' as const, url: preview.url };
+        const state: ProjectRunState = {
+          setup: { revision: 'sample', text: null, targets: cwd === firstRoot ? [target] : [target, { id: 'check', type: 'terminal', command: 'check', name: 'Check' }] },
+          selected: 'board', results: [{ target, url: preview.url, instance: cwd, status: cwd === firstRoot ? 'running' : 'open' }], output: '',
+        };
+        cb(state); return () => {};
+      },
+      projectRunWatch: async () => {}, projectRunOutput: async () => {},
+      projectRunAction: async (cwd, op) => { sessionStorage.setItem('sample-action', JSON.stringify([cwd, op.kind, 'id' in op && op.id])); },
+      onRunPreview: () => () => {}, projectRunPreview: async (_instance, _cwd, cmd) => {
+        if (cmd.kind === 'show') sessionStorage.setItem('sample-clip', JSON.stringify(cmd.bounds && cmd.clip));
+        return preview;
+      },
+      openChat: async id => ({ sessionId: id, provider: 'claude', owner: 'here', title: 'Dashboard checks', cwd: firstRoot,
+        items: [], hasOlder: false, turn: 'idle', model: 'm', models: [], mode: 'default', modes: [], banner: null }),
+      closeChat: () => {}, onChat: () => () => {}, markSeen: async () => {}, preview: async () => preview,
+      permissions: async () => ({ notifications: 'on' }),
+      canOpenInEditor: async () => false, listFiles: async () => ({ entries: [], truncated: false }),
+      options: async () => { throw Error('Offline fixture'); }, getSettings: async () => { throw Error('Offline fixture'); },
+    };
+    window.canvas = bridge as CanvasBridge;
+  }, { snapshot, firstRoot: root(first) });
+  await serveBoard(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('http://board.test/');
+  const camera = page.locator('.board-view-tools');
+  const picker = page.getByRole('combobox', { name: 'Board zone' });
+  const controls = camera.locator('.focused-zone-actions');
+  const shots = process.env.FOCUSED_ACTION_SHOTS;
+  async function capture(name: string) {
+    if (shots) await page.screenshot({ path: path.join(shots, name + '.png') });
+  }
+  async function reachable() {
+    for (const button of await camera.getByRole('button').all()) {
+      expect(await button.evaluate(el => {
+        const b = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+      }), await button.getAttribute('title') ?? undefined).toBe(true);
+    }
+  }
+  await expect(controls).toHaveCount(0);
+  await pickDropdown(picker, 'folder:' + first);
+  await expect(controls).toHaveAccessibleName('Actions for ' + first);
+  await expect(controls).toContainText('10 sessions');
+  const run = controls.getByRole('button', { name: 'Run Preview', exact: true });
+  await expect(run.locator('circle')).toHaveCount(1);
+  await expect(run).toHaveAttribute('data-run-root', root(first));
+  const tidy = controls.getByTitle('Refresh conversation order');
+  await expect(tidy).toHaveAccessibleName('Tidy ' + first);
+  await tidy.click();
+  await reachable();
+  await capture('focused-actions');
+  await run.focus();
+  await run.press('ArrowDown');
+  const menu = page.getByRole('menu', { name: 'Run targets for ' + first });
+  await expect(menu.getByRole('menuitem').first()).toBeFocused();
+  const menuBox = (await menu.boundingBox())!, runBox = (await run.boundingBox())!;
+  expect(menuBox.y + menuBox.height).toBeLessThan(runBox.y);
+  await capture('run-targets');
+  await page.keyboard.press('Escape');
+  await expect(run).toBeFocused();
+  await run.click({ button: 'right' });
+  await expect(menu.getByText('Edit run setup…')).toBeVisible();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await pickDropdown(picker, 'folder:' + second);
+  await expect(menu).toBeHidden();
+  await expect(controls.locator('.run-trigger')).toHaveAttribute('data-run-root', root(second));
+  await pickDropdown(picker, 'folder:' + first);
+  await expect(controls.locator('.run-trigger')).toHaveCount(1);
+  await expect(run.locator('circle')).toHaveCount(1);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await run.click();
+  await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('sample-action')!))).toEqual([root(first), 'start', 'board']);
+  await page.setViewportSize({ width: 1100, height: 700 });
+  await camera.getByTitle('Fit ' + first + ' (F)').click();
+  await page.getByRole('button', { name: 'Dock preview', exact: true }).click();
+  const dock = page.locator('.run-preview-dock.is-right');
+  await expect(dock).toBeVisible();
+  await reachable();
+  const toolbarY = (await camera.boundingBox())!.y;
+  await expect.poll(() => page.evaluate(() => {
+    const clip = JSON.parse(sessionStorage.getItem('sample-clip') ?? 'null');
+    return clip ? clip.y + clip.height : Infinity;
+  })).toBeLessThan(toolbarY);
+  await capture('docked-preview');
+  await run.click({ button: 'right' });
+  await expect(menu).toBeVisible();
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('sample-clip'))).toBe('null');
+  await page.keyboard.press('Escape');
+  await expect(run).toBeFocused();
+  await camera.getByTitle('Reset zoom to 100%').click();
+  await camera.getByTitle('Fit ' + first + ' (F)').click();
+  await dock.getByRole('button', { name: 'Return to zone' }).click();
+  await pickDropdown(picker, 'folder:' + second);
+  await expect(controls).toHaveAccessibleName('Actions for ' + second);
+  await expect(controls).toContainText(snapshot.sessions.filter(s => s.folder === second).length + ' sessions');
+  const otherRun = controls.getByRole('button', { name: 'Run…' });
+  await expect(otherRun.locator('circle')).toHaveCount(0);
+  await otherRun.click();
+  await page.getByRole('menu', { name: 'Run targets for ' + second }).getByRole('menuitem', { name: /Dashboard/ }).click();
+  await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('sample-action')!))).toEqual([root(second), 'start', 'board']);
+  const files = controls.getByRole('button', { name: 'Files in ' + second });
+  await files.press('Enter');
+  await expect(page.locator('.ex-root')).toHaveAttribute('title', root(second));
+  await expect(files).toHaveAttribute('aria-pressed', 'true');
+  await reachable();
+  await files.click();
+  await controls.getByRole('button', { name: 'New session in ' + second }).click();
+  await expect(page.getByRole('combobox', { name: 'Folder', exact: true })).toHaveAttribute('value', root(second));
+  await page.keyboard.press('Escape');
+  // A wide chat dock plus the expanded drawer leaves only a narrow strip of canvas.
+  await page.locator('.rail-row').filter({ hasText: 'Database visualization' }).first().click();
+  await expect(page.locator('.chat-screen.is-panel')).toBeVisible();
+  const sidebar = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
+  if (await sidebar.getAttribute('aria-expanded') === 'false') await sidebar.click();
+  const more = camera.getByRole('button', { name: 'Actions for ' + second });
+  await more.press('ArrowDown');
+  await expect(otherRun).toBeFocused();
+  await reachable();
+  await capture('narrow-actions');
+  await otherRun.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: /Dashboard/ })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(otherRun).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
+  await page.getByRole('button', { name: 'Close chat', exact: true }).click();
+  await page.getByRole('button', { name: 'Show all zones' }).click();
+  await expect(controls).toHaveCount(0);
+  await expect(camera.getByRole('button', { name: 'Arrange zones' })).toBeVisible();
+  await expect(page.locator(`[data-zone-id="folder:${second}"] .zone-label .run-trigger`)).toHaveCount(1);
 });
