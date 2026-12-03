@@ -38,17 +38,17 @@
 .agent-btn { left: 30px; bottom: 12px; width: 72px; height: 72px; border-color: transparent; background: transparent; box-shadow: none;
   transition: transform 160ms var(--ease-out); }
 .agent-btn:hover, .agent-btn.is-open, .agent-btn.is-needs, .agent-btn.is-look, .agent-btn.is-done, .agent-btn.is-interrupted, .agent-btn.is-calling { border-color: transparent; background: transparent; }
-/* The projected ring is about 124 × 52px and sits 5px below the planet in
-   its tilted plane. Feather both silhouettes just beyond their outer pixels. */
+/* Shade the planet and its tilted ring with a tight feather. Brightness alone keeps
+   card text sharp between the globe's dots. The ring sits 5px below the planet. */
 @media (forced-colors: none) {
   .agent-btn::before {
     content: ""; position: absolute; left: 50%; top: 50%; pointer-events: none;
-    width: 166px; height: 106px; transform: translate(-50%, -50%) rotate(-25deg);
-    --feather-edge: rgb(0 0 0 / 16%) 85%, rgb(0 0 0 / 3%) 94%, transparent 100%;
-    mask-image: radial-gradient(circle 50px, black 43%, rgb(0 0 0 / 82%) 58%, var(--feather-edge)),
-      radial-gradient(ellipse 83px 47px at 50% calc(50% + 5px), black 54%, rgb(0 0 0 / 80%) 66%, var(--feather-edge));
+    width: 150px; height: 92px; transform: translate(-50%, -50%) rotate(-25deg);
+    --feather-edge: rgb(0 0 0 / 40%) 68%, rgb(0 0 0 / 12%) 86%, transparent 100%;
+    mask-image: radial-gradient(circle 43px, black 50%, var(--feather-edge)),
+      radial-gradient(ellipse 75px 41px at 50% calc(50% + 5px), black 51%, var(--feather-edge));
     opacity: 0.72;
-    backdrop-filter: blur(8px) brightness(0.5);
+    backdrop-filter: brightness(0.78);
   }
 }
 @media (forced-colors: none) and (prefers-reduced-transparency: reduce) {
