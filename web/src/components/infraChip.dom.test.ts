@@ -2,6 +2,7 @@
 import { act, createElement, Fragment } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
+import type { InfraTaskResult } from '../../../shared/infraTask.ts';
 import type { RunView } from '../../../shared/runs.ts';
 import { session } from '../testSession.ts';
 import { adoptStartedPlans } from '../canvas/conversations.ts';
@@ -50,5 +51,30 @@ it('opens the planned chat, remembers a menu override through dispatch, and rest
   } finally {
     act(() => root.unmount());
     rootEl.remove();
+  }
+});
+
+it('renders saved results without an unread reply, and keeps outstanding task states visible', () => {
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const worker = session({ id: 'checks', name: 'Run checks', chatKind: 'infra', lastAnswer: 'Tests passed.' });
+  const render = (result?: InfraTaskResult) => act(() => root.render(createElement(Card, {
+    session: worker, infraResult: result, now: 0, selected: false, onSelect() {},
+  })));
+  const check = (word: string, plate: string) => {
+    expect(host.querySelector('.infra-status')?.textContent).toBe(word);
+    expect(host.querySelector('.infra-state .mx')?.getAttribute('data-state')).toBe(plate);
+  };
+  try {
+    render();
+    check('Tests passed', 'idle');
+    render({ status: 'pending', word: 'Released · install pending' });
+    check('Install pending', 'idle');
+    render({ status: 'needs_you', word: 'Needs check' });
+    check('Needs check', 'needs');
+    render({ status: 'failed', word: 'Tests failed' });
+    check('Tests failed', 'interrupted');
+  } finally {
+    act(() => root.unmount());
   }
 });

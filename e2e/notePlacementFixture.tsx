@@ -22,7 +22,7 @@ function Board() {
     });
   };
   const options = { workspace, view, layout, send, search: null };
-  const notes = useBoardNotes(options);
+  const notes = useBoardNotes({ ...options, onOpenUsage() {} });
   const items = useBoardItems(options);
   useEffect(() => view.watch(t => {
     board.current!.style.transform = `translate(${t.x}px, ${t.y}px) scale(${t.k})`;

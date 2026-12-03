@@ -341,7 +341,7 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
           </button>
           <div className="pf-body" key={section} data-section={section}>
             {section === 'usage' ? (
-              <UsageSettings canOpen={canOpenChat} onOpenChat={onOpenChat && ((id) => { onClose(); onOpenChat(id); })} />
+              <UsageSettings data={data} canOpen={canOpenChat} onOpenChat={onOpenChat && ((id) => { onClose(); onOpenChat(id); })} />
             ) : section === 'knowledge' ? (
               <KnowledgeSettings canOpen={canOpenChat} onOpenChat={onOpenChat && ((id) => { onClose(); onOpenChat(id); })} />
             ) : section === 'workflows' ? (

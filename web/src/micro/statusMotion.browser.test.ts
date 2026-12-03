@@ -71,11 +71,16 @@ it.skipIf(!testBrowserReady())('settles both surfaces on state changes, preserve
     expect(await plate.locator('.mx-ring rect').evaluate(el => el.getAnimations().length)).toBe(1);
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await publish(done);
-    await publish(idle);
-    expect(await plate.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
-    expect(await plate.locator('circle').evaluateAll(dots => dots.map(dot => Number(getComputedStyle(dot).opacity)))).toEqual(
-      [.12, .12, .12, .12, 1, .12, .12, .12, .12]);
-    expect(await row.locator('.body').evaluate(el => el.getAnimations().length)).toBe(0);
+    const outcome = { kind: 'unverified', declared: true } as const;
+    for (const chatKind of ['task', 'infra'] as const) {
+      const matrix = chatKind === 'task' ? plate : page.locator('.infra-state > .mx');
+      await publish({ ...done, chatKind, outcome });
+      expect(await matrix.locator('circle.on').count()).toBe(9);
+      await publish({ ...idle, chatKind, outcome });
+      expect(await matrix.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
+      expect(await matrix.locator('circle').evaluateAll(dots => dots.map(dot => Number(getComputedStyle(dot).opacity)))).toEqual(
+        [.12, .12, .12, .12, 1, .12, .12, .12, .12]);
+      expect(await row.locator('.body').evaluate(el => el.getAnimations().length)).toBe(0);
+    }
   } finally { await browser.close(); }
 }, 15_000);

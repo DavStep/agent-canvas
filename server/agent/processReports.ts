@@ -5,7 +5,9 @@ import type { WorkerOutcome } from './workerResults.ts';
 import { createHash } from 'node:crypto';
 import { MAX_NOTES, newNote, type NoteItem } from '../../shared/boardNotes.ts';
 import type { Layout, LayoutOp } from '../../shared/types.ts';
-import { compact, totalTokens, usd, type UsageSummary } from '../../shared/usage.ts';
+import type { AccountsView } from '../../shared/account.ts';
+import { QUOTA_PROVIDERS, subscriptionUsage } from '../../shared/subscriptionUsage.ts';
+import { compact, totalTokens, type UsageSummary } from '../../shared/usage.ts';
 import { loadJson, saveJsonAtomic } from '../persist.ts';
 import { dayKey } from '../usage/summary.ts';
 import { agentNotePlace } from './noteTools.ts';
@@ -16,12 +18,12 @@ const counters = { created: 0, continued: 0, verified: 0, replayed: 0, refused: 
 type Counts = typeof counters;
 export type ProcessEvent = Exclude<keyof Counts, 'elapsedMs' | 'linkedWaitMs'>;
 interface Receipt { id: string; day: string; at: number; digest: string }
-interface Spend { overhead: number; work: number }
-interface History { detailSince?: number; incidents?: Incident[]; details?: Record<string, DailyDetail>; baseline?: Spend; since: number; days: Record<string, Counts>; notes: Receipt[]; zone?: string; initialized?: boolean }
+interface History { detailSince?: number; incidents?: Incident[]; details?: Record<string, DailyDetail>; since: number; days: Record<string, Counts>; notes: Receipt[]; zone?: string; initialized?: boolean }
 interface Board {
   layout(): Layout;
   apply(op: LayoutOp): void;
   usage(): Promise<UsageSummary>;
+  accounts?(): Promise<AccountsView>;
   outcome?(key: string): WorkerOutcome | 'pending' | undefined;
   worker?(key: string): string | undefined;
 }
@@ -31,7 +33,6 @@ function valid(v: unknown): v is History {
   return Number.isFinite(h.since) && !!h.days && typeof h.days === 'object' &&
     Object.entries(h.days).every(([day, c]) => /^\d{4}-\d{2}-\d{2}$/.test(day) && c &&
       Object.keys(counters).every(k => Number.isFinite(c[k as keyof Counts]) && c[k as keyof Counts] >= 0)) &&
-    (!h.baseline || (Number.isFinite(h.baseline.overhead) && Number.isFinite(h.baseline.work))) &&
     Array.isArray(h.notes) && h.notes.every(n => n && typeof n.id === 'string' && typeof n.day === 'string' &&
       typeof n.digest === 'string' && Number.isFinite(n.at));
 }
@@ -51,13 +52,6 @@ function total(days: History['days'], start: string, end: string): Counts {
   }
   return sum;
 }
-const rate = (count: number, n: number) => n ? Math.round(100 * count / n) : null;
-
-function spend(usage: UsageSummary, from: string, end: string): Spend {
-  return usage.days.filter(d => d.day >= from && d.day < end)
-    .reduce((sum, d) => ({ overhead: sum.overhead + d.overhead, work: sum.work + d.work }), { overhead: 0, work: 0 });
-}
-
 const seconds = (ms: number) => `${Math.round(ms / 1000)}s`;
 const stamp = (at: number) => `${dayKey(at)} ${String(new Date(at).getHours()).padStart(2, '0')}:${String(new Date(at).getMinutes()).padStart(2, '0')}`;
 const reasons = {
@@ -69,13 +63,13 @@ const reasons = {
 const inline = (s: string) => s.replace(/[^\p{L}\p{N} .:_-]/gu, ' ').trim().slice(0, 80);
 const sessionRef = (s: string) => '`' + inline(s) + '`';
 
-export function processReport(history: History, usage: UsageSummary, now: number, outcome?: Board['outcome'], worker?: Board['worker']): string | null {
+export function processReport(history: History, usage: UsageSummary, now: number, outcome?: Board['outcome'], worker?: Board['worker'], accounts?: AccountsView): string | null {
   const today = dayKey(now), week = daysAgo(now, 7), prior = daysAgo(now, 14), yesterday = daysAgo(now, 1);
   const current = total(history.days, week, today), previous = total(history.days, prior, week);
   const live = history.days[today] ?? counters;
-  const costs = spend(usage, week, today), base = spend(usage, prior, week);
+  const activity = usage.days.some(d => d.day >= week && d.day < today && (d.overhead > 0 || d.work > 0));
   const incidents = (history.incidents ?? []).filter(i => dayKey(i.at) >= week && i.at <= now);
-  if (!Object.values(current).some(Boolean) && !Object.values(live).some(Boolean) && !costs.overhead && !costs.work && !incidents.length &&
+  if (!Object.values(current).some(Boolean) && !Object.values(live).some(Boolean) && !activity && !incidents.length &&
       !Object.keys(history.details ?? {}).some(d => d >= week && d <= today)) return null;
   const start = new Date(now); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - 7);
   const lines = ['## Routing and outcomes',
@@ -118,18 +112,19 @@ export function processReport(history: History, usage: UsageSummary, now: number
     const missing = current.refused + live.refused - incidents.length;
     if (missing > 0) lines.push(`${missing === 1 ? '1 rejection has' : missing + ' rejections have'} only an aggregate count. Cause, task outcome and need for action are unknown.`);
   }
-  lines.push('## Usage and trend',
-    `7-day estimated API-equivalent spend · ${week} through ${yesterday} · coordination ${usd(costs.overhead)} · workers ${usd(costs.work)}.`,
+  const snapshot: string[] = [];
+  const headlines: string[] = [];
+  for (const provider of ['claude', 'codex'] as const) {
+    const quota = subscriptionUsage(accounts?.[provider], now, now);
+    headlines.push(`${QUOTA_PROVIDERS[provider]} · ${quota.headline}`);
+    const readings = quota.rows.map(row => `${row.label} · ${row.value} · ${row.timing}`);
+    snapshot.push([`**${QUOTA_PROVIDERS[provider]}**`, ...readings, quota.notice, quota.advice].filter(Boolean).join('\n'));
+  }
+  lines.unshift('## Subscription usage', `Account usage at publication · ${headlines.join(' / ')}`,
+    `Account-wide snapshot · ${stamp(now)} local. Check Settings → Usage for current limits.`, ...snapshot);
+  lines.push('## Local activity',
     `30-day usage · ${daysAgo(now, 29)} through ${stamp(now)} local · coordination ${compact(totalTokens(usage.overhead))} tokens · workers ${compact(totalTokens(usage.work))} tokens, including cache reads and writes.`);
   if (usage.since !== null && dayKey(usage.since) > daysAgo(now, 29)) lines.push(`Available usage records begin ${stamp(usage.since)} local. Earlier usage is unknown.`);
-  if (usage.overhead.unpriced || usage.work.unpriced) lines.push('Spend excludes unpriced models.');
-  const share = rate(costs.overhead, costs.overhead + costs.work), oldShare = rate(base.overhead, base.overhead + base.work);
-  if (share !== null && oldShare !== null && usage.since !== null && dayKey(usage.since) <= prior)
-    lines.push(`Coordination share of priced usage · ${share}% this week · ${oldShare}% preceding week (${prior} through ${daysAgo(now, 8)}).`);
-  if (history.baseline && share !== null && dayKey(history.since) < week) {
-    const before = rate(history.baseline.overhead, history.baseline.overhead + history.baseline.work);
-    if (before !== null) lines.push(`Pre-rollout coordination share · ${before}% (${daysAgo(history.since, 7)} through ${daysAgo(history.since, 1)}). This week · ${share}%.`);
-  }
   if (dayKey(history.since) < prior && current.completed && previous.completed) {
     const priorMean = previous.elapsedMs / previous.completed;
     const delta = Math.round((current.elapsedMs / current.completed - priorMean) / 1000);
@@ -137,6 +132,20 @@ export function processReport(history: History, usage: UsageSummary, now: number
   } else lines.push('Timing comparison incomplete. It needs finished requests in two fully observed weeks.');
   lines.push('Expires after 14 days. Edit or duplicate this note to keep it.');
   return lines.join('\n\n');
+}
+
+const reportId = (day: string) => 'note:' + createHash('sha256').update('canvas-process-report/' + day).digest('hex').slice(0, 32);
+
+/** Older layouts only kept the publisher's date-derived id and note title. */
+export function restoreReportKinds(layout: Layout): Layout {
+  if (!layout.notes) return layout;
+  return { ...layout, notes: layout.notes.map(note => {
+    if (note.kind || !/^note:[a-f0-9]{32}$/.test(note.id)) return note;
+    const day = /^Process report · (\d{4}-\d{2}-\d{2})$/.exec(note.title)?.[1];
+    if ((day && reportId(day) === note.id) || (note.editedAt && reportId(dayKey(note.editedAt)) === note.id))
+      return { ...note, kind: 'process-report' };
+    return note;
+  }) };
 }
 
 export class ProcessReports {
@@ -210,12 +219,8 @@ export class ProcessReports {
     if (prior) return `Already published the process report for ${today}.`;
     const usage = await this.board.usage();
     if (usage.backfilling) return null;
-    const baselineStart = daysAgo(this.history.since, 7);
-    if (!this.history.baseline && usage.since !== null && usage.from !== null &&
-        dayKey(usage.since) <= baselineStart && dayKey(usage.from) <= baselineStart) {
-      this.history.baseline = spend(usage, baselineStart, dayKey(this.history.since));
-    }
-    const body = processReport(this.history, usage, now, this.board.outcome, this.board.worker);
+    const accounts = await this.board.accounts?.();
+    const body = processReport(this.history, usage, now, this.board.outcome, this.board.worker, accounts);
     if (!body) return null;
     const layout = this.board.layout();
     if ((layout.notes?.length ?? 0) >= MAX_NOTES) throw new Error('The board is at its note limit.');
@@ -230,8 +235,12 @@ export class ProcessReports {
       if (!zone) throw new Error('Could not create the Process reports zone.');
       this.history.zone = zone.id;
     }
-    const id = 'note:' + createHash('sha256').update('canvas-process-report/' + today).digest('hex').slice(0, 32);
-    const note = newNote(agentNotePlace(layout, zone.id), { id, title: `Process report · ${today}`, text: body, editedAt: now });
+    const lastId = this.history.notes.at(-1)?.id;
+    const width = layout.notes?.find(n => n.id === lastId)?.width ?? 320;
+    const id = reportId(today);
+    const note: NoteItem = { ...newNote(agentNotePlace(layout, zone.id), {
+      id, title: `Process report · ${today}`, text: body, editedAt: now, width,
+    }), kind: 'process-report' };
     this.board.apply({ type: 'addNote', note });
     const saved = this.board.layout().notes?.find(n => n.id === id);
     if (!saved) throw new Error('Could not save the process report on the board.');

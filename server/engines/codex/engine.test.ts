@@ -784,6 +784,17 @@ describe('CodexEngine', () => {
     await expect(engine.account()).resolves.toMatchObject({ signedIn: false, email: null, plan: null, windows: [], note: expect.stringContaining('codex login') });
   });
 
+  it('includes the named quota buckets alongside the default windows exactly once', async () => {
+    const { fake, engine } = setup();
+    const standard = fake.rateLimits.rateLimits;
+    fake.rateLimits.rateLimitsByLimitId = { codex: standard, reviews: {
+      ...standard, limitId: 'reviews', limitName: 'Reviews', primary: null,
+      secondary: { usedPercent: 0, windowDurationMins: 10080, resetsAt: null },
+    } };
+    const account = await engine.account();
+    expect(account.windows.map(w => [w.label, w.usedPercent])).toEqual([['5 h', 12], ['Weekly', 40], ['Reviews · Weekly', 0]]);
+  });
+
   it.each(['27.50', '0'])('labels a reported balance of %s as Codex usage credits', async (balance) => {
     const { fake, engine } = setup();
     fake.rateLimits.rateLimits.credits = { hasCredits: true, unlimited: false, balance };

@@ -73,3 +73,10 @@ button.us-turn:focus-visible { outline: 2px solid var(--ring); outline-offset: 0
 .us-num { font: 400 11px/16px var(--font-mono); color: var(--muted); text-align: right; }
 .us-num:last-child { color: var(--foreground); }
 .us-note { margin-top: 0; }
+
+.us-quota h4 { font-size: 14px; }
+.us-quota-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 16px; margin-top: 9px; font-size: 13px; }
+.us-quota-row strong { font: 500 13px/18px var(--font-mono); }
+.us-quota-row small { grid-column: 1 / -1; color: var(--muted); font-size: 11px; }
+.us-quota-advice { margin-top: 12px; font-size: 12px; line-height: 18px; }
+.us-history summary { padding-block: 8px; cursor: pointer; color: var(--muted); font-size: 12px; }

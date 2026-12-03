@@ -1035,6 +1035,19 @@ describe('ClaudeEngine', () => {
       expect(sdk.last.closed).toBe(false);
     });
 
+    it('includes OAuth and model-scoped weekly windows without doubling legacy rows', async () => {
+      const { engine } = await setup({ configure: sdk => {
+        sdk.usage = usageWith({
+          seven_day_oauth_apps: { utilization: 0, resets_at: null },
+          seven_day_opus: { utilization: 24, resets_at: null },
+          model_scoped: [{ display_name: 'Opus', utilization: 24, resets_at: null }, { display_name: 'Fable', utilization: 72, resets_at: null }],
+        });
+      } });
+      expect((await engine.account()).windows.map(w => [w.label, w.usedPercent])).toEqual([
+        ['Weekly Opus', 24], ['Weekly OAuth apps', 0], ['Weekly Fable', 72],
+      ]);
+    });
+
     it('usage call failing → windows from last rate_limit_event', async () => {
       const hints: number[] = [];
       const sdk = new FakeSdk();
@@ -1050,6 +1063,7 @@ describe('ClaudeEngine', () => {
       for (let n = 0; n < 20; n++) await tick();
       expect(hints.length).toBe(3);
       const account = await engine.account();
+      expect(account.windowsFromEvents).toBe(true);
       expect(account.windows).toEqual([
         { label: '5 h', usedPercent: 35, resetsAt: 1795010000 * 1000 },
         { label: 'Weekly', usedPercent: 50, resetsAt: 1795400000 * 1000 },

@@ -1652,6 +1652,7 @@ async function start(): Promise<void> {
     layout: () => source.snapshot().layout,
     apply: op => source.applyLayout(op),
     usage: () => usage!.summary('30d'),
+    accounts: () => gatherAccounts(all),
     outcome: key => results?.outcome(key),
     worker: key => results?.worker(key),
   });
