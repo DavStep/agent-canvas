@@ -25,6 +25,7 @@ import { KnowledgeSettings } from '../knowledge/KnowledgeSettings.tsx';
 import { WorkflowsSettings } from '../workflows/WorkflowsSettings.tsx';
 import { RoutinesSettings } from '../schedule/RoutinesSettings.tsx';
 import { Group, Row, Switch } from './rows.tsx';
+import { HatchRule } from '../micro/HatchRule.tsx';
 import type { Accounts } from './useAccounts.ts';
 import { useClosing } from '../useClosing.ts';
 
@@ -60,26 +61,28 @@ function Panel({ account, now }: { account: ProviderAccount; now: number }) {
   const saysHow = account.note !== null && account.note.replace(/`/g, '').includes(signIn.replace(/`/g, '').replace(/^Run /, ''));
   return (
     <section className={`pf-panel is-${account.provider}${account.signedIn ? '' : ' is-out'}`} aria-label={name}>
-      <header className="pf-panel-head">
+      <header className="pf-panel-head pf-account-head">
         <i className="pf-mark" aria-hidden="true" />
-        <h3>{name}</h3>
-        {account.signedIn ? (plan !== null && <span className="pf-plan">{plan}</span>) : <span className="pf-plan is-out">Signed out</span>}
+        <div className="pf-account-id">
+          <div className="pf-account-name">
+            <h3>{name}</h3>
+            {account.signedIn ? (plan !== null && <span className="pf-plan">{plan}</span>) : <span className="pf-plan is-out">Signed out</span>}
+          </div>
+          {account.signedIn && <p className="pf-email">{account.email ?? 'No email reported'}</p>}
+        </div>
       </header>
       {account.signedIn ? (<>
-        <p className="pf-email">{account.email ?? 'No email reported'}</p>
         {account.windows.length > 0 ? (
           <ul className="pf-windows" aria-label={`${name} usage`}>
             {account.windows.map((w, i) => {
               const left = leftPercent(w.usedPercent);
               return <li key={`${w.label}-${i}`} className="pf-window" style={{ '--bar-hue': `var(${hueToken(i)})` } as CSSProperties}>
-                <div className="pf-window-row">
-                  <span className="pf-window-label">{w.label}</span>
-                  <span className="pf-window-text">{left === null ? 'Not reported' : `${left}% left`}</span>
-                </div>
+                <span className="pf-window-label">{w.label}</span>
                 {left !== null && <div className="pf-bar" role="meter" aria-label={`${w.label} remaining`} aria-valuemin={0} aria-valuemax={100}
                   aria-valuenow={left} aria-valuetext={usageLine(w, now)}>
                   <i style={{ width: `${left}%` }} />
                 </div>}
+                <span className="pf-window-text">{left === null ? 'Not reported' : `${left}% left`}</span>
                 {w.resetsAt !== null && <p className="pf-window-reset">Resets {resetLabel(w.resetsAt, now)}</p>}
               </li>;
             })}
@@ -361,12 +364,13 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
                     <Panel account={accounts.codex} now={now} />
                   </>) : <p className="pf-quiet">{loading ? 'Reading the accounts…' : 'No accounts read yet.'}</p>}
                 </div>
+                <HatchRule className="pf-account-divider" />
                 <Group title="API balances" hint="To see your remaining credit, select the organization that pays for your API usage on each billing page.">
                   <Row name="Anthropic API" hint="Balance unavailable in Agent canvas">
-                    <a className="t-btn outline" href="https://platform.claude.com/settings/billing" target="_blank" rel="noreferrer">Claude billing</a>
+                    <a className="pf-billing-link" href="https://platform.claude.com/settings/billing" target="_blank" rel="noreferrer">Claude billing</a>
                   </Row>
                   <Row name="OpenAI API" hint="Balance unavailable in Agent canvas">
-                    <a className="t-btn outline" href="https://platform.openai.com/settings/organization/billing/credit-grants" target="_blank" rel="noreferrer">OpenAI credit grants</a>
+                    <a className="pf-billing-link" href="https://platform.openai.com/settings/organization/billing/credit-grants" target="_blank" rel="noreferrer">OpenAI credit grants</a>
                   </Row>
                 </Group>
               </>)}

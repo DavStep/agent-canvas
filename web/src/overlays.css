@@ -168,19 +168,32 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .pf-mark { flex: none; width: 24px; height: 22px; background: url('./creature/claude-dot.png') center / contain no-repeat; }
 .pf-panel.is-codex .pf-mark { background-image: url('./creature/sebastian-violet.png'); }
 .pf-panel.is-out .pf-mark { filter: grayscale(1); }
-.pf-plan { margin-left: auto; padding: 0 8px; border-radius: 999px; background: var(--chip); color: var(--chip-ink); font-size: 11px; line-height: 18px; font-weight: 500; }
+.pf-account-head { gap: 12px; }
+.pf-account-head .pf-mark { width: 54px; height: 54px; border-radius: 12px; background-color: var(--surface); background-size: 46px auto; }
+.pf-account-id { min-width: 0; }
+.pf-account-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; overflow-wrap: anywhere; }
+.pf-account-name h3 { font-size: 16px; }
+.pf-plan { padding: 0 8px; border-radius: 999px; background: var(--chip); color: var(--chip-ink); font-size: 11px; line-height: 18px; font-weight: 500; }
 .pf-plan.is-out { background: transparent; box-shadow: inset 0 0 0 1px var(--control-border); color: var(--muted); }
 .pf-email { margin-top: 4px; overflow-wrap: anywhere; font: 400 12px/17px var(--font-sans); color: var(--muted); user-select: text; }
-.pf-windows { list-style: none; display: flex; flex-direction: column; gap: 14px; margin-top: 16px; }
+.pf-windows { list-style: none; display: grid; grid-template-columns: fit-content(36%) minmax(0, 1fr) max-content; gap: 12px 10px; margin-top: 18px; }
+.pf-window { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+.pf-window-label { overflow-wrap: anywhere; }
+.pf-window .pf-window-text { grid-column: 3; text-align: right; font-variant-numeric: tabular-nums; }
+.pf-window .pf-bar { grid-column: 2; }
 .pf-window-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .pf-panel > .pf-window-row { margin-top: 14px; }
 .pf-window-label { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--nav-ink); }
 .pf-window-text { margin-left: auto; font: 400 11px/16px var(--font-mono); color: var(--muted); white-space: nowrap; }
 .pf-window:has(.pf-bar) .pf-window-text { color: var(--foreground); }
-.pf-window-reset { margin-top: 4px; font-size: 11px; line-height: 16px; color: var(--muted); }
-.pf-bar { height: 6px; margin-top: 6px; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--card-border); overflow: hidden; }
+.pf-window-reset { grid-column: 1 / -1; margin-top: 2px; font-size: 11px; line-height: 16px; color: var(--muted); }
+.pf-bar { height: 6px; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--card-border); overflow: hidden; }
 .pf-bar i { display: block; height: 100%; border-radius: 999px; background: var(--bar-hue); }
 .pf-quiet { font-size: 12px; line-height: 16px; color: var(--muted); }
+.pf-body .pf-account-divider { margin-block: 20px 12px; }
+.pf-account-divider + .pf-group { margin-top: 0; }
+.pf-billing-link { padding-block: 5px; color: var(--foreground); font-size: 12px; text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+.pf-billing-link:hover { text-decoration-color: currentColor; }
 .pf-panel .pf-quiet { margin-top: 12px; }
 .pf-note { margin-top: 10px; font-size: 12px; line-height: 18px; color: var(--ink-soft); }
 .pf-how { margin-top: 6px; font-size: 12px; line-height: 18px; color: var(--muted); }
