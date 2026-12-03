@@ -21,6 +21,13 @@ it.skipIf(!testBrowserReady())('reflows, locks, rotates and moves a live Run pag
     const grip = page.getByRole('button',{name:'Resize preview',exact:true});
     await page.goto(site.url + '/?phone'); await open();
     await expect.poll(dims).toBe('390 × 844 CSS px');
+    // Check the separate guest surface, including the final native bounds rounding.
+    await expect.poll(async () => {
+      const guest = (await page.locator('#native').boundingBox())!;
+      const card = (await panel.boundingBox())!;
+      return [guest.x - card.x, card.x + card.width - guest.x - guest.width,
+        card.y + card.height - guest.y - guest.height];
+    }).toEqual([1, 1, 1]);
     await doc.getByText('Save view').click();
     const toolbar = panel.locator('.run-device-tools');
     expect(await toolbar.evaluate(el => el.firstElementChild!.getBoundingClientRect().y === el.lastElementChild!.getBoundingClientRect().y)).toBe(true);
@@ -70,14 +77,14 @@ it.skipIf(!testBrowserReady())('reflows, locks, rotates and moves a live Run pag
     await page.getByRole('button',{name:'Open in browser'}).click();
     expect(await page.locator('body').getAttribute('data-opened')).toBe(site.url+'/trail');
     await doc.getByText('Save view').click();
-    const move = async (x:number,y:number,edge=false) => {
+    const move = async (x:number,y:number) => {
       const b = (await panel.boundingBox())!;
-      await page.mouse.move(b.x+(edge ? 4 : 22),b.y+(edge ? 100 : 13));
+      await page.mouse.move(b.x+22,b.y+13);
       await page.mouse.down(); await page.mouse.move(x,y,{steps:12}); await page.mouse.up();
     };
     await move(960,270);
     await page.locator('.board > .run-device-panel').waitFor();
-    await move(180,125,true);
+    await move(180,125);
     await page.locator('.zone .board-item-tile .run-device-panel').waitFor();
     await move(135,160);
     await page.locator('.board-item-tile .run-device-panel').waitFor();

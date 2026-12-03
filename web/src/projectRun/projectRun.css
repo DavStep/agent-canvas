@@ -39,9 +39,12 @@
 .run-conflict details { margin-top: 6px; color: var(--muted); }
 .run-conflict summary { cursor: pointer; }
 .run-preview-home { container-type: inline-size; min-width: 0; }
-.run-device-panel.project-run { position: relative; box-sizing: border-box; min-width: 0; padding: 9px 10px 17px; gap: 6px; overflow: visible; cursor: grab; }
-.run-device-head { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; }
+.run-device-panel.project-run { position: relative; box-sizing: border-box; min-width: 0; padding: 0; gap: 0; overflow: visible; cursor: grab; }
+/* The native guest has rectangular bounds separate from the renderer. */
+.run-device-panel:not(.run-preview-dock) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.run-device-panel .run-device-head { padding: 8px 6px 6px; display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; }
 .run-preview-titlebar, .run-device-tools, .run-device-settings, .run-page-actions { display: flex; align-items: center; gap: 2px; }
+.run-preview-titlebar { padding-inline: 3px; }
 .run-preview-identity { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .run-preview-identity strong { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 13px/18px var(--font-sans); }
 .run-preview-status { display: inline-flex; gap: 5px; align-items: center; color: var(--muted); font: 400 11px/16px var(--font-sans); }
@@ -63,12 +66,11 @@
 .run-launch-details dt { margin-top: 6px; color: var(--muted); font-size: 11px; }
 .run-launch-details dd { margin: 0; white-space: pre-wrap; font: 11px/16px var(--font-mono); }
 .run-preview-menu [role="menuitem"] { display: block; width: 100%; padding: 6px 8px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.run-viewport { position: relative; flex: none; overflow: auto; border: none; border-radius: var(--radius-control); cursor: default; }
+.run-device-panel .run-viewport { position: relative; flex: none; overflow: auto; border: none; border-radius: 0; cursor: default; }
 .run-device-panel .pv-frame { flex: none; border: 0; border-radius: 0; min-height: 0; min-width: 0; }
 .run-device-panel .pv-frame[data-zoom-paused]::after { content: 'Zoom in for live preview'; color: var(--muted); display: grid; height: 100%; place-items: center; }
-.run-size-grip { position: absolute; bottom: 0; right: 0; width: 20px; height: 16px; display: grid; place-items: center; border: 0; color: var(--muted); background: transparent; cursor: nwse-resize; touch-action: none; }
+.run-device-head .run-page-actions > .run-size-grip { cursor: nwse-resize; touch-action: none; }
 .run-device-panel.run-preview-dock { position: fixed; z-index: 6; top: var(--side-gap); bottom: var(--side-gap); margin: 0; max-width: calc(100vw - 16px); overflow: auto; }
 .run-preview-dock.is-right { right: var(--side-gap); }
 .run-preview-dock.is-left { left: var(--side-gap); }
-.run-preview-dock .side-head { padding: 0; align-items: stretch; }
 .board > .run-device-panel { z-index: 3; }

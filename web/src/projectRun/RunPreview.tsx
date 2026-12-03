@@ -16,6 +16,8 @@ import { loadFailure } from '../preview/loadFailure.ts';
 import { frameGeometry, prefsKey, readFrame, resizeFrame, rotateFrame, writeFrame, type FramePrefs } from './deviceFrame.ts';
 import { RunBoard } from './runBoard.tsx';
 
+// The live page reaches the panel's one-pixel border on each side.
+const panelBorderWidth = 2;
 type Place = ItemPlace | 'left' | 'right' | null;
 function ToolGlyph({ path }: { path: string }) {
   return <svg className="i" aria-hidden="true" width="15" height="15" viewBox="0 0 16 16"><path d={path}/></svg>;
@@ -103,8 +105,8 @@ export function RunPreview({ root, result, projectName, actions, onHide, panelRe
     const measure = () => {
       // Inline-size containment keeps the guest from determining the zone's own width.
       const zone = slot?.closest<HTMLElement>('.zone');
-      const available = (zone?.querySelector<HTMLElement>(':scope > .cards')?.clientWidth || parent.clientWidth) - 22;
-      setCapacity(docked ? Math.min(960, window.innerWidth - 38) : free || (tile && settings.frame) ? 2400 : Math.max(1, available));
+      const available = (zone?.querySelector<HTMLElement>(':scope > .cards')?.clientWidth || parent.clientWidth) - panelBorderWidth;
+      setCapacity(docked ? Math.min(960, window.innerWidth - 16 - panelBorderWidth) : free || (tile && settings.frame) ? 2400 : Math.max(1, available));
       setHeightLimit(docked ? Math.max(180, window.innerHeight - 170) : Infinity);
       if (shell) {
         const width = shell.offsetWidth, height = shell.offsetHeight;
@@ -193,7 +195,7 @@ export function RunPreview({ root, result, projectName, actions, onHide, panelRe
   const presetLabel = choices.find(c => c.id === (selection === 'auto' ? hint : selection))!.label;
   const section = <section className={'project-run run-device-panel preview-window' + (docked ? ' run-preview-dock side-panel is-' + place : '')}
     ref={panelRef} data-free-run-preview={free ? '' : undefined} tabIndex={-1} data-no-pan data-run-root={root} aria-label={target.name + ' result'}
-    style={{ width: width + 22, ...(free && { position: 'absolute', left: free.x, top: free.y }) }}
+    style={{ width: width + panelBorderWidth, ...(free && { position: 'absolute', left: free.x, top: free.y }) }}
     onPointerDown={drag}>
     <header title="Drag to move or dock the preview. Hold Space to pan the board." className={docked ? 'run-device-head side-head' : 'run-device-head'}>
       <PreviewHeading projectName={projectName} result={result} actions={actions} onHide={onHide}/>
@@ -210,6 +212,11 @@ export function RunPreview({ root, result, projectName, actions, onHide, panelRe
           <button type="button" title="Reload preview" aria-label="Reload preview" onClick={reload}><ToolGlyph path="M13.5 2.5V7H9M13.3 6.7a5.5 5.5 0 1 0-.6 5"/></button>
           <button type="button" title="Open in browser" aria-label="Open in browser" onClick={() => { const address = state.url || url; if (address && /^https?:\/\//i.test(address)) void window.canvas?.openExternal(address); }}><ToolGlyph path="M9 2h5v5m-.4-4.6-7 7M6.5 4H3v9h9V9.5"/></button>
           <button type="button" title={docked ? 'Return to zone' : 'Dock preview'} aria-label={docked ? 'Return to zone' : 'Dock preview'} onClick={() => move(docked ? null : 'right')}><CardIcon name={docked ? 'board' : 'sidebar'}/></button>
+          <button className="run-size-grip" type="button" aria-label="Resize preview" title="Resize preview · Drag or use arrow keys" onPointerDown={resize}
+            onKeyDown={e => {
+              const delta = { ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] }[e.key];
+              if (delta) { e.preventDefault(); e.stopPropagation(); save(resizeFrame(prefs, geometry, delta[0]!, delta[1]!)); }
+            }}><ToolGlyph path="m3 13 10-10M3 9v4h4m2-10h4v4"/></button>
         </div>
       </div>
     </header>
@@ -221,11 +228,6 @@ export function RunPreview({ root, result, projectName, actions, onHide, panelRe
           <button type="button" onClick={reload}>Retry preview</button></div> : state.loading && <span className="pv-note">Opening page…</span>}
       </div>
     </div>
-    <button className="run-size-grip" type="button" aria-label="Resize preview" title="Drag to resize, or use arrow keys" onPointerDown={resize}
-      onKeyDown={e => {
-        const delta = { ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] }[e.key];
-        if (delta) { e.preventDefault(); e.stopPropagation(); save(resizeFrame(prefs, geometry, delta[0]!, delta[1]!)); }
-      }}><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" aria-hidden="true"><path d="M2 10l8-8m-4 8 4-4"/></svg></button>
   </section>;
-  return <><div className="run-preview-home" ref={home} style={{ minWidth: !place && settings.frame ? settings.frame.width + 22 : undefined }}>{!host && section}</div>{host && createPortal(section, host)}</>;
+  return <><div className="run-preview-home" ref={home} style={{ minWidth: !place && settings.frame ? settings.frame.width + panelBorderWidth : undefined }}>{!host && section}</div>{host && createPortal(section, host)}</>;
 }
