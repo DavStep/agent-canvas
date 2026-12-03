@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { CanvasBridge, PreviewState } from '../../shared/bridge.ts';
 import type { ChatState } from '../../shared/chat.ts';
 import type { Snapshot } from '../../shared/types.ts';
+import { ReplyTracker } from '../../server/state.ts';
 import { session } from './testSession.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -32,6 +33,8 @@ const chatState = (id: string): ChatState => ({
 const NO_PAGE: PreviewState = { url: null, canGoBack: false, loading: false, error: null };
 
 let markSeen: ReturnType<typeof vi.fn<CanvasBridge['markSeen']>>;
+let initial = SNAPSHOT;
+let publish: (s: Snapshot) => void;
 let App: typeof import('./App.tsx').App;
 
 beforeAll(async () => {
@@ -40,7 +43,7 @@ beforeAll(async () => {
   markSeen = vi.fn<CanvasBridge['markSeen']>(async () => {});
   // The page reads window.canvas when bridge.ts loads, so the stand-in comes first.
   (window as { canvas?: Partial<CanvasBridge> }).canvas = {
-    onSnapshot: (cb) => { queueMicrotask(() => cb(SNAPSHOT)); return () => {}; },
+    onSnapshot: (cb) => { publish = cb; queueMicrotask(() => cb(structuredClone(initial))); return () => {}; },
     layoutOp: async () => {}, markSeen,
     openChat: async (id) => chatState(id), closeChat: () => {}, onChat: () => () => {},
     permissions: async () => ({ notifications: 'on' }),
@@ -55,7 +58,8 @@ beforeAll(async () => {
 let root: Root | null = null;
 beforeEach(() => {
   window.history.replaceState(null, '', '/');
-  markSeen.mockClear();
+  initial = SNAPSHOT;
+  markSeen.mockReset();
 });
 afterEach(() => {
   act(() => root?.unmount());
@@ -81,6 +85,50 @@ const pressOn = async (el: EventTarget, button = 0) => {
 };
 
 describe('a finished session\'s Done', () => {
+  it('keeps compact and full plates in step through acknowledgement, fresh snapshots, and another turn', async () => {
+    let replies = new ReplyTracker();
+    const worker = session({ ...SNAPSHOT.sessions[0]!, id: 'sync', name: 'Sync catalog files', chatKind: 'infra',
+      rawStatus: 'completed', stateSince: Date.now(), lastPromptAt: Date.now() - 1000, state: 'idle', need: null, outcome: { kind: 'unverified', declared: true } });
+    const snapshot = (working = false): Snapshot => {
+      const unread = replies.needsReply(worker.id);
+      const current = session({ ...worker, state: working ? 'working' : unread ? 'needs_you' : 'idle', need: unread ? 'reply' : null });
+      return { ...SNAPSHOT, sessions: [current, { ...current, id: 'full', name: 'Full comparison', chatKind: 'task' }] };
+    };
+    const check = (state: string, group: string) => {
+      expect(q('[data-card-id="full"] .card-summary .mx')?.dataset.state).toBe(state);
+      expect(q(`.rail-group[aria-label="${group}"] [title="Sync catalog files"]`)).toBeTruthy();
+      expect(q('[data-card-id="sync"] .infra-state .mx')?.dataset.state).toBe(state);
+    };
+    const refresh = async (working = false) => { await act(async () => publish(structuredClone(snapshot(working)))); };
+    markSeen.mockImplementation(async ids => { replies.markSeen(ids); publish(snapshot()); });
+    replies.observe(worker.id, 'busy', 1);
+    replies.observe(worker.id, 'idle', 2);
+    initial = snapshot();
+    await render();
+    check('done', 'Done');
+    await click(card(worker.name));
+    check('done', 'Done');
+    expect(markSeen).not.toHaveBeenCalled();
+    await pressOn(q('.workspace')!);
+    expect(markSeen).toHaveBeenCalledWith([worker.id]);
+    check('idle', 'Idle');
+    expect(q('.infra-status')?.textContent).toBe('Changed · unverified');
+    await refresh();
+    check('idle', 'Idle');
+    await click(q('button[aria-label="Close chat"]'));
+    act(() => root!.unmount());
+    replies = new ReplyTracker(replies.toJSON());
+    initial = snapshot();
+    await render();
+    check('idle', 'Idle');
+    replies.observe(worker.id, 'busy', 3);
+    await refresh(true);
+    check('working', 'Working');
+    replies.observe(worker.id, 'idle', 4);
+    await refresh();
+    check('done', 'Done');
+  });
+
   it('is checked off by a press on the canvas, with the chat still open', async () => {
     await render();
     await click(card('Finished chat'));

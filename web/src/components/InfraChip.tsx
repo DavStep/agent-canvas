@@ -33,11 +33,11 @@ export function InfraChip({ session: s, wait, step, result = infraTaskResult(s) 
   const pending = result?.status === 'pending' && status.split(' · ')[1];
   const label = pending ? pending.charAt(0).toUpperCase() + pending.slice(1) : status;
   const failure = step?.state === 'failed' || result?.status === 'failed';
+  // The subtitle keeps the last result. The plate follows the session unless a task still needs action.
   let plate = matrixStateOf(s);
   if (failure) plate = 'interrupted';
   else if (result?.status === 'needs_you') plate = 'needs';
   else if (result?.status === 'pending' || (s.state !== 'working' && wait)) plate = 'idle';
-  else if (plate === 'idle' && (s.outcome || result)) plate = 'done';
   const glyph = /^(?:merge|push)/i.test(title) ? 'branch' : /^(?:verify|validate|test|run.*(?:tests|checks))/i.test(title) ? 'approval' : 'command';
   return (
     <div className="infra-line" title={[title, wait?.reason || status, s.state === 'working' && s.activity].filter(Boolean).join('\n')}>
