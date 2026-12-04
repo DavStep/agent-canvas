@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.1] - 2026-12-04
+
+### Added
+
+- Choose a worker's provider, model and effort for a single assignment. Switch between project orchestrator conversations and reopen saved conversations.
+- Account shows the plan and available quota for each configured Claude or Codex login.
+
+### Changed
+
+- Workflow diagrams show each task and its recorded dependencies. Release and install use the same compact status chip as Update.
+- Pinned chat cards use a rounded corner tab underneath the session indicator.
+
+### Fixed
+
+- Tidy and automatic placement use the available zone width for tasks, plan diagrams and handoffs.
+- The board and project chat list show the model reported by the session when a provider's picker only says Default.
+
 ## [0.3.0] - 2026-12-04
 
 ### Added
