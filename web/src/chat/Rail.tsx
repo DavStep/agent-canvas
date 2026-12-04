@@ -9,6 +9,7 @@ import type { CardWait } from '../links/links.ts';
 import { ago } from '../ago.ts';
 import { isDone, needLabel, needsOwner, plainText, requestDetail, titleOf } from '../briefing.ts';
 import { interruptionLabel, isInterrupted } from '../../../shared/interruption.ts';
+import { replyReason } from '../../../shared/attention.ts';
 import { cardStateOf } from '../cardState.ts';
 import { ZoneFocus } from '../canvas/zoneFocus.ts';
 import { ZonePicker } from '../components/ZonePicker.tsx';
@@ -18,17 +19,25 @@ import { MatrixGlyph } from '../micro/MatrixGlyph.tsx';
 import { DotGlyph } from '../micro/DotGlyph.tsx';
 import { Roll } from '../micro/Roll.tsx';
 
-export interface RailGroup { key: 'interrupted' | 'needs' | 'done' | 'working' | 'idle'; label: string; sessions: SessionView[] }
+export interface RailGroup { key: 'interrupted' | 'needs' | 'unchecked' | 'done' | 'working' | 'idle'; label: string; sessions: SessionView[] }
 
 /** Groups the sessions visible under the current zone filter. Needs you holds exactly what the top
     bar counts as needing the owner (shared/attention.ts `needsOwner`), Answered included (the owner's
     call), less the interrupted, which have their own group; so a waiting row never sits under Done. */
 export function railGroups(inZone: SessionView[]): RailGroup[] {
+  const unchecked: SessionView[] = [];
+  const done: SessionView[] = [];
+  for (const s of inZone) {
+    if (!isDone(s) || needsOwner(s)) continue;
+    if (replyReason(s) === 'unchecked') unchecked.push(s);
+    else done.push(s);
+  }
   const groups: RailGroup[] = [
     { key: 'interrupted', label: 'Interrupted', sessions: inZone.filter(isInterrupted) },
     { key: 'needs', label: 'Needs you', sessions: inZone.filter((s) => needsOwner(s) && !isInterrupted(s)) },
     { key: 'working', label: 'Working', sessions: inZone.filter((s) => s.state === 'working') },
-    { key: 'done', label: 'Done', sessions: inZone.filter((s) => isDone(s) && !needsOwner(s)) },
+    { key: 'unchecked', label: 'Unchecked', sessions: unchecked },
+    { key: 'done', label: 'Done', sessions: done },
     { key: 'idle', label: 'Idle', sessions: inZone.filter((s) => s.state === 'idle' || s.state === 'unknown') },
   ];
   return groups.filter((g) => g.sessions.length > 0);

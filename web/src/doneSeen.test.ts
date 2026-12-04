@@ -105,9 +105,9 @@ describe('a finished session\'s Done', () => {
     replies.observe(worker.id, 'idle', 2);
     initial = snapshot();
     await render();
-    check('unchecked', 'Done');
+    check('unchecked', 'Unchecked');
     await click(card(worker.name));
-    check('unchecked', 'Done');
+    check('unchecked', 'Unchecked');
     expect(markSeen).not.toHaveBeenCalled();
     await pressOn(q('.workspace')!);
     expect(markSeen).toHaveBeenCalledWith([worker.id]);
@@ -126,7 +126,7 @@ describe('a finished session\'s Done', () => {
     check('working', 'Working');
     replies.observe(worker.id, 'idle', 4);
     await refresh();
-    check('unchecked', 'Done');
+    check('unchecked', 'Unchecked');
   });
 
   it('is checked off by a press on the canvas, with the chat still open', async () => {

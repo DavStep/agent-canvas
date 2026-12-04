@@ -107,7 +107,8 @@ describe('a card wears one state: its plate and its word never disagree', () => 
     const groups = Object.fromEntries(railGroups(all).map((g) => [g.key, g.sessions.map((s) => s.id)]));
     // Answered counts as needing the owner (their call), so it sits under Needs you, in its blue.
     expect(groups.needs).toEqual(['approval', 'question', 'terminal', 'plan', 'asks', 'blocked', 'answered']);
-    expect(groups.done).toEqual(['look', 'unchecked', 'done', 'delegated']);
+    expect(groups.unchecked).toEqual(['unchecked']);
+    expect(groups.done).toEqual(['look', 'done', 'delegated']);
     expect(groups.interrupted).toEqual(['interrupted', 'ready']);
     // The top bar's "N need you" is the rail's Needs you and Interrupted groups together.
     expect(needsCount(all)).toBe(groups.needs!.length + groups.interrupted!.length);

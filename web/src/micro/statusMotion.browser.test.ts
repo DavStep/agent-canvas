@@ -108,7 +108,9 @@ it.skipIf(!testBrowserReady())('settles both surfaces on state changes, preserve
       });
     });
     for (const fills of frames) expect(fills).toEqual(Array(9).fill(warning));
-    expect(await row.evaluate(el => el.closest('section')!.ariaLabel)).toBe('Done');
+    expect(await row.evaluate(el => el.closest('section')!.ariaLabel)).toBe('Unchecked');
+    const headerDots = page.locator('.rail-group[aria-label="Unchecked"] h2 circle.on');
+    expect(await headerDots.evaluateAll(dots => dots.map(dot => getComputedStyle(dot).fill))).toEqual(Array(9).fill(warning));
     expect(await row.locator('.d span').first().evaluate(el => getComputedStyle(el).color)).toBe(warning);
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
