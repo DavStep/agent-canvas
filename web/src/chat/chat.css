@@ -82,6 +82,7 @@
 .rail-row .d .age { margin-left: auto; flex: none; }
 .rail-row.is-needs .d .age { color: var(--foreground); }
 .rail-row.is-answered .d span:first-of-type { color: var(--answered-ink); }
+.rail-row.is-unchecked .d span:first-of-type { color: var(--orb-warning); }
 .rail-row.is-done .d span:first-of-type { color: var(--done-ink); }
 .rail-row.is-look .d span:first-of-type { color: var(--look-ink); }
 .rail-row.is-idle { padding-block: 5px; }

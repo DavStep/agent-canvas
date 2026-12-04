@@ -33,9 +33,7 @@
 
 /* The finished labels the outcome picks (shared/attention.ts finishedReason). Plan ready waits for
    the owner's go-ahead, so its card and word take the request's amber (.card.is-needs);
-   Blocked takes the interruption's calm red (.card.is-interrupted); Unchecked is finished
-   (green card) with its word and "!" in amber. */
-.request-state.is-unchecked, .request-state.is-unchecked .card-icon { color: var(--orb-warning); }
+   Blocked takes the interruption's calm red (.card.is-interrupted). */
 .request-state.is-blocked, .request-state.is-blocked .card-icon { color: var(--interrupt-ink); }
 
 /* The chat's closing divider says the same word in the same colour. */

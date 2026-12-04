@@ -4,25 +4,29 @@
 // going" and "waiting on you" loop, the calm ones play once and hold a still frame.
 import { memo, type CSSProperties } from 'react';
 
-export type MatrixState = 'working' | 'needs' | 'answered' | 'done' | 'look' | 'interrupted' | 'idle';
+export type MatrixState = 'working' | 'needs' | 'answered' | 'done' | 'unchecked' | 'look' | 'interrupted' | 'idle';
 
 /** A state is a 3 × 3 plate of large dots, so it reads at list size (the owner's pick). */
 const STATE_GRID = { n: 3, pitch: 5, r: 1.75 } as const;
 /** A provider's character needs more cells: 5 × 5 finer dots. */
 const PROVIDER_GRID = { n: 5, pitch: 3, r: 1.1 } as const;
 
+const FULL_PLATE = [0, 1, 2, 3, 4, 5, 6, 7, 8] as const;
+
 /** Lit cells per state, as row * 3 + column. Working's ring is in walking order (clockwise from the top left). */
 export const MATRIX_CELLS: Record<MatrixState, readonly number[]> = {
   // The outer ring; one bright dot circles it with a trail while the session works.
   working: [0, 1, 2, 5, 8, 7, 6, 3],
   // The whole plate, amber: the loudest mark.
-  needs: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+  needs: FULL_PLATE,
   // The whole plate in the answered ink: a reply that answers the owner.
-  answered: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+  answered: FULL_PLATE,
   // The whole plate, green.
-  done: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+  done: FULL_PLATE,
+  // Finished without verification: the same steady plate, in warning amber.
+  unchecked: FULL_PLATE,
   // The whole plate in the look ink: something made to look at; its centre winks.
-  look: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+  look: FULL_PLATE,
   // "×".
   interrupted: [0, 2, 4, 6, 8],
   // One dot at rest in the middle.

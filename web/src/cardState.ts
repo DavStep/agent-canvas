@@ -14,7 +14,7 @@ export type CardStateKey =
   | 'interrupted' | 'ready' | 'idle' | 'unknown';
 
 /** The colour family a state wears, on its plate and its word alike. */
-export type Ink = 'working' | 'needs' | 'answered' | 'look' | 'done' | 'interrupted' | 'idle';
+export type Ink = 'working' | 'needs' | 'answered' | 'look' | 'done' | 'unchecked' | 'interrupted' | 'idle';
 
 export interface CardState {
   key: CardStateKey;
@@ -45,7 +45,7 @@ export const CARD_STATES: Record<CardStateKey, { word: string } & Look> = {
   blocked: { word: 'Blocked', ink: 'interrupted', plate: 'interrupted', icon: 'alert', tone: 'is-interrupted is-blocked', card: 'is-interrupted is-blocked' },
   answered: { word: 'Answered', ink: 'answered', plate: 'answered', icon: 'message', tone: 'is-answered', card: 'is-answered' },
   look: { word: 'To look at', ink: 'look', plate: 'look', icon: 'look', tone: 'is-done is-look', card: 'is-done is-look' },
-  unchecked: { word: 'Unchecked', ink: 'done', plate: 'done', icon: 'alert', tone: 'is-done is-unchecked', card: 'is-done is-unchecked' },
+  unchecked: { word: 'Unchecked', ink: 'unchecked', plate: 'unchecked', icon: 'alert', tone: 'is-unchecked', card: 'is-done is-unchecked' },
   done: { word: 'Done', ink: 'done', plate: 'done', icon: 'done', tone: 'is-done', card: 'is-done' },
   // Done here, its work handed to other sessions: the chat's closing divider says Delegated too.
   delegated: { word: 'Delegated', ink: 'done', plate: 'done', icon: 'done', tone: 'is-done', card: 'is-done' },

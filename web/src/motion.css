@@ -248,6 +248,9 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .mx[data-state] circle { transition: fill var(--t-base) steps(4, jump-start),
       opacity var(--t-base) steps(4, jump-start) calc(var(--d, 0) * var(--t-dot)); }
   .mx[data-state] .on { transition-delay: 0s; }
+  /* Unchecked changes ink with its label. Keep the dot sweep without blending in the previous status colour. */
+  .mx[data-state="unchecked"] { transition: none; }
+  .mx[data-state="unchecked"] .on { transition-property: opacity; }
   /* Keep the new word legible throughout, including when its row moves to another group. */
   .rail-row > :is(.body, .cr), .card-summary > .state, .orchestrator-head .state {
     animation: status-settle var(--t-enter) var(--ease-snap); }

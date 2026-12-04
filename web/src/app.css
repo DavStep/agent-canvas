@@ -326,6 +326,7 @@
 
 .card.is-done { background: var(--done-fill); }
 .request-state.is-answered, .request-state.is-answered .card-icon { color: var(--answered-ink); }
+.request-state.is-unchecked, .request-state.is-unchecked .card-icon { color: var(--orb-warning); }
 .request-state.is-done { color: var(--done-ink); }
 .request-state.is-done .card-icon { color: var(--live); }
 .card.is-look { background: var(--look-fill); }

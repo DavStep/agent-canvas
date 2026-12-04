@@ -11,6 +11,7 @@
 .mx.is-needs { color: var(--orb-warning); }
 .mx.is-answered { color: var(--answered-ink); }
 .mx.is-look { color: var(--status-look); }
+.mx.is-unchecked { color: var(--orb-warning); }
 .mx.is-done { color: var(--live); }
 .mx.is-interrupted { color: var(--interrupt-ink); }
 .mx.is-idle { color: var(--muted); }

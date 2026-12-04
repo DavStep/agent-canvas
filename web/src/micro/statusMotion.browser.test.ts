@@ -15,9 +15,10 @@ it.skipIf(!testBrowserReady())('settles both surfaces on state changes, preserve
     stdin: { resolveDir: src, loader: 'tsx', contents: `
       import {createRoot} from 'react-dom/client';
       import {flushSync} from 'react-dom';
+      import './theme.css'; import './app.css'; import './chat/chat.css'; import './micro/micro.css';
       import {Card} from './components/Card.tsx';
       import {Rail} from './chat/Rail.tsx';
-      import './theme.css'; import './app.css'; import './chat/chat.css'; import './micro/micro.css'; import './motion.css';
+      import './motion.css';
       const root = createRoot(document.body);
       window.addEventListener('snapshot', ({detail: s}) => flushSync(() => root.render(<>
         <Card session={s} now={0} onSelect={()=>{}} selected={false}/>
@@ -85,17 +86,46 @@ it.skipIf(!testBrowserReady())('settles both surfaces on state changes, preserve
     await publish(working);
     expect(await plate.locator('.mx-ring rect').evaluate(el => el.getAnimations().length)).toBe(1);
 
+    const outcome = { kind: 'unverified', declared: true, where: { at: 'branch', branch: 'dav/test' } } as const;
+    await publish({ ...done, name: 'Adjust shelf spacing and brackets', branch: 'dav/test', outcome });
+    expect(await page.locator('.card-summary .request-state').textContent()).toBe('Unchecked');
+    expect(await page.locator('.card-outcome').textContent()).toContain('dav/test');
+    const warning = await page.locator('.request-state').evaluate(label => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--orb-warning)';
+      label.append(probe);
+      const ink = getComputedStyle(probe).color;
+      probe.remove();
+      return ink;
+    });
+    expect(await page.locator('.request-state').evaluate(el => getComputedStyle(el).color)).toBe(warning);
+    // Sample the initial, intermediate and settled fills while the label already says Unchecked.
+    const frames = await plate.evaluate(el => {
+      const animations = el.getAnimations({ subtree: true });
+      return [0, 90, 400].map(time => {
+        for (const animation of animations) { animation.pause(); animation.currentTime = time; }
+        return [...el.querySelectorAll('circle.on')].map(dot => getComputedStyle(dot).fill);
+      });
+    });
+    for (const fills of frames) expect(fills).toEqual(Array(9).fill(warning));
+    expect(await row.evaluate(el => el.closest('section')!.ariaLabel)).toBe('Done');
+    expect(await row.locator('.d span').first().evaluate(el => getComputedStyle(el).color)).toBe(warning);
+
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    const outcome = { kind: 'unverified', declared: true } as const;
     for (const chatKind of ['task', 'infra'] as const) {
       const matrix = chatKind === 'task' ? plate : page.locator('.infra-state > .mx');
       await publish({ ...done, chatKind, outcome });
-      expect(await matrix.locator('circle.on').count()).toBe(9);
+      expect(await matrix.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
+      expect(await matrix.locator('circle.on').evaluateAll(dots => dots.map(dot => getComputedStyle(dot).fill))).toEqual(Array(9).fill(warning));
       await publish({ ...idle, chatKind, outcome });
       expect(await matrix.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
       expect(await matrix.locator('circle').evaluateAll(dots => dots.map(dot => Number(getComputedStyle(dot).opacity)))).toEqual(
         [.12, .12, .12, .12, 1, .12, .12, .12, .12]);
       expect(await row.locator('.body').evaluate(el => el.getAnimations().length)).toBe(0);
     }
+    await publish({ ...done, outcome: { kind: 'verified', declared: true } });
+    const doneInk = await page.locator('.request-state.is-done').evaluate(el => getComputedStyle(el).color);
+    expect(doneInk).not.toBe(warning);
+    expect(await plate.locator('circle.on').evaluateAll(dots => dots.map(dot => getComputedStyle(dot).fill))).toEqual(Array(9).fill(doneInk));
   } finally { await browser.close(); }
 }, 15_000);

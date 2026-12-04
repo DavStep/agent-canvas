@@ -68,7 +68,7 @@ describe('the card', () => {
     expect(merged).toContain('<span class="card-outcome-where">merged to main</span>');
     expect(merged).not.toContain('card-outcome-label');
     const unchecked = line({ outcome: { kind: 'unverified', where: { at: 'branch', branch: 'feat/x' }, declared: true } });
-    expect(unchecked).toContain('<span class="request-state is-done is-unchecked">');
+    expect(unchecked).toContain('<span class="request-state is-unchecked">');
     expect(unchecked).toContain('Unchecked</span>');
     expect(unchecked).toContain('feat/x · not merged');
     expect(line({ outcome: { kind: 'blocked', declared: true } })).toContain('<span class="request-state is-interrupted is-blocked">');
