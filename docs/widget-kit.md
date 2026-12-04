@@ -334,6 +334,9 @@ block automatically for a formal run (`workflow:<run id>`), a project plan
 (`plan:<owner chat id>:<plan creation time>`), or a coordinator's worker handoffs
 (`assignments:<origin chat id>`). A note or an AG-UI widget can carry that binding too.
 The renderer reads the workflow runner, plan and queue views, and marked assignment receipts.
-Lines connect each step to its recorded predecessors. Plan order and unlinked handoffs supply no arrows.
+Each task box uses the orchestrator's step glyph and status word. Solid arrows point from
+prerequisites to dependents. Dashed arrows identify direct assignments with a matching delivery
+record. Steps with no recorded relationship get independent boxes. Narrow views use the same
+edges beside a single column of tasks. Longer diagrams scroll inside their reserved board tile.
 Details lists recorded predecessors, including external chats and “any” joins, and exposes
 the runner's existing review and retry buttons. Opening the diagram only reads these records.

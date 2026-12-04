@@ -300,7 +300,7 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
       if (!e.ctrlKey && !e.metaKey && e.target instanceof Element) {
         if (e.target.closest('.preview-window .pv-panel, .project-run:not(.run-device-panel), .run-menu')) return;
         if (e.target.closest('.run-viewport') && !hasBoardWheel(el)) return;
-        const content = e.target.closest<HTMLElement>('.board-note:is([data-fixed-size], [data-report]) .bn-content, .zone .card[data-fixed-size]');
+        const content = e.target.closest<HTMLElement>('.board-note:is([data-fixed-size], [data-report]) .bn-content, .zone .card[data-fixed-size], .wf-graph-scroll');
         if (content && content.scrollHeight > content.clientHeight) return;
       }
       e.preventDefault();

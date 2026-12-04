@@ -25,6 +25,7 @@ import { projectScheduleTools, type SchedulesApi } from '../schedule/tools.ts';
 import { projectWorkflowTools } from '../workflows/tools.ts';
 import type { WorkflowsApi } from '../workflows/service.ts';
 import { outcomeText } from '../../shared/outcome.ts';
+import type { PlanStep } from '../../shared/plans.ts';
 import { chatInAnswer, linkStep, planTools, stepArg, type PlansApi } from '../plans/tools.ts';
 
 export interface ProjectRole { folder: string; connection: AgentConnection }
@@ -236,7 +237,7 @@ ${ARTIFACTS_BRIEF}`,
         queuedBrief: z.enum(['append', 'replace']).optional().describe('With after, append this update to the queued brief by default. Choose replace only to rewrite the whole task.'), when: whenArg, after: afterArg('the message'), afterMode: afterModeArg, handOff: handOffArg, step: stepArg }, safe: false,
         handler: async (_, {id, kind, summary, prompt: asked, attachments, when, after, afterMode, handOff, queuedBrief, purpose, step}) => {
           const handedAt = Date.now();
-          const linked = (text: string) => done(text + linkStep(actions.plans, owner(), step, actions.runs?.resolvePlan?.(id) ?? id, handedAt));
+          const linked = (text: string, queue?: PlanStep['queue']) => done(text + linkStep(actions.plans, owner(), step, id, handedAt, queue));
           id = actions.runs?.resolvePlan?.(id) ?? id;
           // Marked where it is sent (here, ChatControl, or the queue when it is delivered), so an
           // update appended to a queued brief never carries a second sender note.
@@ -256,7 +257,7 @@ ${ARTIFACTS_BRIEF}`,
               returnTo: origin ?? undefined, amend: queuedBrief ?? 'append', handOff, attachments: kept, by: 'orchestrator' }));
             actions.delegated?.(role.folder);
             actions.follow?.(purpose === 'retry' ? 'retry' : 'other');
-            return linked(`Queued for ${s.name} (${id}, run ${run.id}): ${startsWhen(prerequisites, afterMode)}.`);
+            return linked(`Queued for ${s.name} (${id}, run ${run.id}): ${startsWhen(run.after, run.mode)}.`, { id: run.id, after: run.after, mode: run.mode });
           }
           if (actions.control) {
             const receipt = await new ChatControl(actions.control, 'orchestrator', actions.deliver && origin ? { origin, deliver: actions.deliver } : undefined).deliverMessage(id, { prompt, attachments, when, chatKind: kind });

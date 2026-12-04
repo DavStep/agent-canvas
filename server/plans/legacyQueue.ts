@@ -1,0 +1,49 @@
+// Before plans retained queue metadata, continue_chat still returned the run, its exact
+// prerequisites and the step link in one tool acknowledgement. Only accept that result
+// when the durable delivery and the step's destination and link time agree.
+import type { BoardPlan, PlanStep } from '../../shared/plans.ts';
+import type { WorkerAssignment } from '../../shared/types.ts';
+import { codexRolloutPath } from '../adapter/codex.ts';
+import { readWindow } from '../adapter/transcript.ts';
+import type { PlanStore } from './store.ts';
+
+export function recoverQueueLinks(plan: BoardPlan, deliveries: readonly WorkerAssignment[], log: string): BoardPlan {
+  const records = new Map(deliveries.filter(a => a.origin === plan.owner).map(a => [a.id, a]));
+  const found = new Map<string, PlanStep['queue']>();
+  for (const line of log.split('\n')) {
+    if (line.length > 32768 || !line.includes('of your plan now follows this chat.')) continue;
+    let record;
+    try { record = JSON.parse(line); } catch { continue; }
+    const p = record?.payload;
+    if (record?.type !== 'response_item' || !['custom_tool_call_output', 'function_call_output'].includes(p?.type)) continue;
+    const blocks = Array.isArray(p.output) ? p.output : [{ text: p.output }];
+    for (const block of blocks) {
+      if (typeof block?.text !== 'string') continue;
+      const match = /^Queued for [^\n]+ \(([^,\s]+), run (run-[\w-]+)\): it starts by itself once (.+) finished\.\nStep (\S+) of your plan now follows this chat\.$/.exec(block.text);
+      if (!match) continue;
+      const [, chat, run, clause, id] = match;
+      const step = plan.steps.find(s => s.id === id && s.chat === chat);
+      const at = Date.parse(record.timestamp);
+      if (!step?.linkedAt || step.queue || !Number.isFinite(at) || Math.abs(at - step.linkedAt) > 5000 || records.get(run!)?.worker !== chat) continue;
+      const mode = clause!.startsWith('the first of ') ? 'any' : 'all';
+      const after = clause!.replace(/^the first of /, '').replace(/ have all$/, '').split(', ');
+      if (after.every(k => /^[\w:.-]+$/.test(k))) found.set(step.id, { id: run!, after, mode });
+    }
+  }
+  return found.size ? { ...plan, steps: plan.steps.map(s => found.has(s.id) ? { ...s, queue: found.get(s.id) } : s) } : plan;
+}
+
+/** One bounded background read per eligible older plan at startup, never on a snapshot or frame. */
+export async function restoreLegacyPlanQueues(store: PlanStore, deliveries: WorkerAssignment[], home: string) {
+  for (const plan of store.all()) {
+    if (!plan.owner.startsWith('codex:')) continue;
+    const legacy = deliveries.filter(a => a.origin === plan.owner && a.id.startsWith('run-') && !a.queue &&
+      plan.steps.some(s => !s.queue && s.chat === a.worker && s.linkedAt && a.at >= s.linkedAt));
+    if (!legacy.length) continue;
+    const file = await codexRolloutPath(home, plan.owner.slice(6)).catch(() => null);
+    if (!file) continue;
+    const tail = await readWindow(file, 4 * 1024 * 1024).catch(() => '');
+    const recovered = recoverQueueLinks(plan, legacy, tail);
+    if (recovered !== plan && store.get(plan.owner) === plan) store.put(recovered);
+  }
+}

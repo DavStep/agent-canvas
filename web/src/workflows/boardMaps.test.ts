@@ -86,3 +86,16 @@ it('locates a canvas-agent plan on its project before its queued worker starts',
   expect(maps[0]).toMatchObject({ kind: 'Linked plan', zone: 'folder:garden-dashboard', done: 0,
     steps: [{ chat: 'plan:verify', planStatus: 'pending', state: 'Waiting' }] });
 });
+
+it('retains a mirrored finished step’s required release outcome and pending owner check', () => {
+  const s = board(), now = s.generatedAt;
+  s.sessions = [{ ...demoSnapshot(now).sessions[0]!, id: 'install', name: 'Ship', state: 'idle', stateSince: now, lastPromptAt: now,
+    outcome: { kind: 'verified', declared: true } }];
+  s.plans = [{ owner: 'coordinator', title: 'Deployment', createdAt: now, updatedAt: now, steps: [
+    { id: '1', title: 'Install the release', chat: 'install' },
+  ] }];
+  const flow: WorkflowRunView = { id: 'deployment', workflowId: 'deployment', name: 'Deployment', task: '', by: 'owner',
+    folder: '/fixture/garden-dashboard', createdAt: now, status: 'done', reason: '', steps: [{ id: 'install', title: 'Install the release',
+      node: 'install', index: 0, state: 'done', reason: '', after: [], safety: 'auto', provider: 'codex', review: false, actions: [] }] };
+  expect(boardMaps(s, s.layout, [flow])[0]!.steps[0]).toMatchObject({ planStatus: 'needs_you', state: 'Needs check' });
+});

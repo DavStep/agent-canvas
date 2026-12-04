@@ -82,7 +82,9 @@ describe('linking', () => {
     const store = await PlanStore.load(path.join(tmp, 'plans.json'));
     const sessions = [session({ id: 'orch', cwd: '/work/a' }), session({ id: 'manual', cwd: '/work/a' })];
     const plans: PlansApi = { get: (o) => store.get(o), put: (p) => store.put(p), remove: (o) => store.remove(o), now: () => 5_000, context: () => ({ sessions, plans: store.all() }) };
+    const queue = await RunStore.load(null);
     const actions = {
+      runs: { views: () => [], maxRunning: () => ({}), apply: queue.apply.bind(queue), queue: queue.queue.bind(queue), messages: () => [] },
       folders: async () => ['/work/a'], sessions: () => sessions, isOrchestrator: (id: string) => id === 'orch',
       options: vi.fn(), create: vi.fn().mockResolvedValue('new-chat'), send: vi.fn(), rename: vi.fn(), attachments: async () => [],
       orchestratorId: () => 'orch', plans,
@@ -97,8 +99,11 @@ describe('linking', () => {
     expect(sent.text).toContain('Step 2 of your plan now follows this chat.');
     expect(store.get('orch')!.steps.map((s) => s.chat)).toEqual(['new-chat', 'manual']);
     expect((await call('continue_chat', { id: 'manual', prompt: 'More', step: '9' })).text).toContain('Your plan has no step 9');
+    const queued = await call('continue_chat', { id: 'manual', prompt: 'Ship', step: '2', after: ['orch'] });
+    expect(queued.isError).toBe(false);
     await store.flush();
     const again = await PlanStore.load(path.join(tmp, 'plans.json'), 6_000);
+    expect(again.get('orch')!.steps[1]).toMatchObject({ chat: 'manual', queue: { id: queue.runs()[0]!.id, after: ['orch'], mode: 'all' } });
     expect(again.get('orch')!.steps[0]).toMatchObject({ chat: 'new-chat', linkedAt: expect.any(Number) });
   });
 });

@@ -3,7 +3,7 @@
 // compact (a few steps, the rest counted); in the chat it sits above the composer with each step's
 // status in words. A step a chat carries opens that chat. State is a glyph and a word, never a
 // stripe or a colour alone.
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { markPlanSeen, usePlanPhase, usePlanSeen } from './settle.ts';
 import { STATUS_WORD, type PlanView, type StepStatus, type StepView } from '../../../shared/plans.ts';
 
@@ -25,24 +25,24 @@ export function StepGlyph({ status }: { status: StepStatus }) {
   );
 }
 
-function Step({ step, compact, onOpen }: { step: StepView; compact: boolean; onOpen?(id: string, trigger: HTMLButtonElement, keyboard: boolean): void }) {
+export function PlanStepRow({ step, compact, onOpen, style, relationship }: { step: StepView; compact: boolean; style?: CSSProperties; relationship?: string; onOpen?(id: string, trigger: HTMLButtonElement, keyboard: boolean): void }) {
   // The glyph pops once when the status changes after the step was first drawn (motion.css), never on arrival.
   const first = useRef(step.status);
   const changed = step.status !== first.current;
-  const tip = [step.word, step.detail, step.chatKind === 'infra' ? 'Infrastructure chat' : null].filter(Boolean).join(' · ');
+  const tip = [step.word, step.detail, relationship, step.chatKind === 'infra' ? 'Infrastructure chat' : null].filter(Boolean).join(' · ');
   const inner = <>
     <span className={`plan-glyph-box${changed ? ' is-changed' : ''}`} key={step.status}><StepGlyph status={step.status} /></span>
     <span className="plan-step-title">{step.title}</span>
     <span className={compact ? 'plan-sr' : 'plan-step-word'}>{compact ? `: ${step.word}` : step.word}</span>
   </>;
   return (
-    <li className={`plan-step is-${step.status}`} title={`${step.title}\n${tip}`}>
+    <li style={style} data-step-id={step.id} className={`plan-step is-${step.status}`} title={`${step.title}\n${tip}`}>
       {step.chat && onOpen ? (
         <button type="button" className="plan-step-row" aria-label={`${step.title}: ${tip}. Open its chat`}
           onClick={(e: MouseEvent<HTMLButtonElement>) => { e.stopPropagation(); onOpen(step.chat!, e.currentTarget, e.detail === 0); }}>
           {inner}
         </button>
-      ) : <div className="plan-step-row">{inner}</div>}
+      ) : <div className="plan-step-row">{inner}{relationship && <span className="plan-sr">{relationship}</span>}</div>}
     </li>
   );
 }
@@ -73,7 +73,7 @@ export function PlanChecklist({ plan, max, variant, onOpen }: PlanChecklistProps
     <div className={`plan-list is-${variant}`}>
       {before > 0 && <p className="plan-more">{before} done above</p>}
       <ol aria-label={`${plan.title}: ${plan.done} of ${plan.total} done`}>
-        {shown.map((s) => <Step key={s.id} step={s} compact={compact} onOpen={onOpen} />)}
+        {shown.map((s) => <PlanStepRow key={s.id} step={s} compact={compact} onOpen={onOpen} />)}
       </ol>
       {after > 0 && <p className="plan-more">{after} more</p>}
     </div>

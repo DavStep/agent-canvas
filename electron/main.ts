@@ -73,6 +73,7 @@ import { busyElsewhere, isBlockingBanner } from '../shared/banners.ts';
 import { RunStore } from '../server/runs/store.ts';
 import { followStartedRuns, PlanStore } from '../server/plans/store.ts';
 import type { BoardPlan } from '../shared/plans.ts';
+import { restoreLegacyPlanQueues } from '../server/plans/legacyQueue.ts';
 import { ChatNotes } from '../server/chatNotes.ts';
 import type { ChatControlDeps } from '../server/agent/chatControl.ts';
 import { ThreadStore } from '../server/threads/store.ts';
@@ -1833,6 +1834,7 @@ async function start(): Promise<void> {
     w.on('focus', () => { void signIn.focus(); void running?.refreshCodexLimit?.(); });
     signIn.start();
   }
+  if (demo === null && results) void restoreLegacyPlanQueues(plans, results.assignments(), codexHome).catch(error => console.warn('Plan queue history unavailable', error));
   running.start();
   scheduler?.start();
   schedules?.start();

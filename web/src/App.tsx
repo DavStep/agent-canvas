@@ -36,7 +36,7 @@ import { AguiProvider } from './agui/useAgui.tsx';
 import { UiController, type UiControls } from './agui/UiController.tsx';
 import { boardMaps } from './workflows/boardMaps.ts';
 import { useWorkflowRuns } from './workflows/store.ts';
-import { mapTileHeight } from './workflows/WorkflowMap.tsx';
+import { mapTileSize } from './workflows/mapLayout.ts';
 import { WidgetContentView } from './widgets/Widget.tsx';
 import { WidgetDataProvider, type WidgetData } from './agui/Widget.tsx';
 import { GhostStage, SpeechPredictor } from './agui/Predictive.tsx';
@@ -541,17 +541,17 @@ export function App() {
     openCard: openThreadCard, openAgent: openThreadAgent, onStarted: enterThreadSession,
   });
   const zoneItems = useMemo(() => {
-    const merged = new Map<string, import('./board/ZoneItems.tsx').ZoneItem[]>();
+    const merged = new Map<string, { width?: number; items: import('./board/ZoneItems.tsx').ZoneItem[] }>();
     return (zone: ZoneLayout) => {
-      let items = merged.get(zone.id);
-      if (!items) {
-        items = [...board.zoneItems(zone.id), ...notes.zoneItems(zone.id), ...openThreads.zoneItems(zone.id), ...(runBoard.zoneItems.get(zone.id) ?? [])];
-        for (const map of diagrams) if (map.zone === zone.id) {
-          items.push({ id: map.id, col: 0, top: 0, width: 334, height: mapTileHeight(map.steps.length),
-            node: <div className="wf-map-tile"><WidgetContentView place="note" content={{ blocks: [{ type: 'workflow_map', id: map.id }] }} /></div> });
-        }
-        merged.set(zone.id, items);
+      const cached = merged.get(zone.id);
+      if (cached && cached.width === zone.size?.width) return cached.items;
+      const items = [...board.zoneItems(zone.id), ...notes.zoneItems(zone.id), ...openThreads.zoneItems(zone.id), ...(runBoard.zoneItems.get(zone.id) ?? [])];
+      for (const map of diagrams) if (map.zone === zone.id) {
+        const size = mapTileSize(map.steps, zone.size && zone.size.width - 32);
+        items.push({ id: map.id, col: 0, top: 0, ...size,
+          node: <div className="wf-map-tile" style={size}><WidgetContentView place="note" content={{ blocks: [{ type: 'workflow_map', id: map.id }] }} /></div> });
       }
+      merged.set(zone.id, { width: zone.size?.width, items });
       return items;
     };
   }, [diagrams, board.zoneItems, notes.zoneItems, openThreads.zoneItems, runBoard.zoneItems]);

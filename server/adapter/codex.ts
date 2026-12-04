@@ -82,6 +82,17 @@ function questionOf(questions: unknown): string | null {
   return text(first?.title) ?? text(first?.question) ?? '';
 }
 
+/** Native log for a specific thread, without opening a provider session. */
+export async function codexRolloutPath(home: string, id: string): Promise<string | null> {
+  const file = databasePath(home, await fs.readdir(home), 'state');
+  if (!file) return null;
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    const row = db.prepare('SELECT rollout_path FROM threads WHERE id = ?').get(id);
+    return typeof row?.rollout_path === 'string' ? row.rollout_path : null;
+  } finally { db.close(); }
+}
+
 function databasePath(home: string, files: string[], prefix: string): string | null {
   const pattern = new RegExp(`^${prefix}_(\\d+)\\.sqlite$`);
   const found = files.flatMap((file) => {
