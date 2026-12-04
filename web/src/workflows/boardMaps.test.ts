@@ -27,16 +27,18 @@ it('keeps a queued handoff and its any-join identifiable when it becomes a marke
   s.runs = [queued('tests'), queued('package'), queued('check', ['plan:tests', 'plan:package'])];
   const maps = () => boardMaps(s, s.layout, []);
   expect(maps()).toHaveLength(1);
-  const map = maps()[0]!;
+  const entries = () => maps()[0]!.history!;
+  expect(maps()[0]!.title).toBe('Assignments and history');
+  const map = entries()[0]!;
   expect(map.zone).toBe('folder:garden-dashboard');
   const check = { id: 'check', after: ['tests', 'package'], mode: 'any' };
   expect(map.steps.find(s => s.id === 'check')).toMatchObject({ ...check, chat: 'plan:check', state: 'Waiting' });
   s.workerAssignments = [{ id: 'check', origin: 'coordinator', at: 20, worker: 'worker', title: 'Test results', outcome: 'permission',
     queue: { mode: 'any', after: ['plan:tests', 'plan:package'] } }];
-  expect(maps()[0]!.steps.filter(st => st.id === 'check')).toMatchObject([{ ...check, chat: 'worker', state: 'Needs you' }]);
+  expect(entries()[0]!.steps.filter(st => st.id === 'check')).toMatchObject([{ ...check, chat: 'worker', state: 'Needs you' }]);
   s.runs.pop();
   s.workerAssignments[0]!.outcome = 'finished';
-  expect(maps()[0]).toMatchObject({ id: map.id, steps: expect.arrayContaining([expect.objectContaining({ ...check, state: 'Done' })]) });
+  expect(entries()[0]).toMatchObject({ id: map.id, steps: expect.arrayContaining([expect.objectContaining({ ...check, state: 'Done' })]) });
 });
 
 it('follows stored plan queue links through alias resolution, retirement and reload without inventing a dependency', async () => {
@@ -127,4 +129,30 @@ it('keeps a direct request in place as its plan, receipts and workflow arrive, a
   expect(maps.map(m => m.id)).toEqual([id, 'request:message-B']);
   expect(maps[0]).toMatchObject({ title: 'Release pipeline', steps: [{ id: 'verify', state: 'Review needed' }] });
   expect(maps[1]?.steps).toMatchObject([{ id: 'two', state: 'Needs you' }]);
+});
+
+it('recognizes launch evidence for indirect requests, including a main assignment under a generic turn', () => {
+  const s = board(), root = { id: 'generic', title: 'Go ahead', chat: 'coordinator' };
+  s.operationRequests = [{ ...root, at: 3, state: 'active', word: 'Working' }];
+  const maps = () => boardMaps(s, s.layout, []);
+  expect(maps()).toEqual([]);
+  s.workerAssignments = [{ operation: root, id: 'post', at: 4, origin: root.chat, worker: 'announcer',
+    title: 'Post the update to Discord', outcome: 'pending', working: true }];
+  expect(maps()).toMatchObject([{ id: 'request:generic', title: 'Post the update to Discord', steps: [{ id: 'post' }] }]);
+  s.workerAssignments[0]!.title = 'Prepare slides';
+  s.workerAssignments[0]!.operation = { ...root, boardAction: 'Open the community livestream' };
+  expect(maps()).toMatchObject([{ id: 'request:generic', title: 'Open the community livestream' }]);
+  s.workerAssignments = [];
+  s.operationRequests[0]!.mainAction = 'discord';
+  expect(maps()).toMatchObject([{ id: 'request:generic', title: 'Post to Discord' }]);
+  s.operationRequests[0]!.state = 'done';
+  expect(maps()).toMatchObject([{ kind: 'History', history: [{ id: 'request:generic', title: 'Post to Discord' }] }]);
+});
+
+it('applies the same boundary to working sessions discovered outside the request ledger', () => {
+  const s = board(), base = demoSnapshot(s.generatedAt).sessions[0]!;
+  s.sessions = ['Inspect GitHub Actions logs', 'Start GitHub CI/CD'].map((lastPrompt, i) => ({
+    ...base, id: 'external-' + i, lastPrompt, lastPromptAt: 12, state: 'working', cwd: '/fixture/garden-dashboard', folder: 'garden-dashboard',
+  }));
+  expect(boardMaps(s, s.layout, [])).toMatchObject([{ title: 'Start GitHub CI/CD', steps: [{ chat: 'external-1' }] }]);
 });

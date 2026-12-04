@@ -123,9 +123,9 @@ export function WorkflowMap({ id }: { id: string }) {
   if (history) {
     const entry = history.find(m => m.id === selected);
     return <section className="wf-map wf-history" data-workflow-map={id} onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
-      <button type="button" aria-haspopup="dialog" onClick={() => setDetails(true)}>Operation history <span>{history.length} ↗</span></button>
-      {details && createPortal(<dialog className="wf-map-dialog" aria-label="Operation history" ref={historyDialog} onCancel={() => setDetails(false)}>
-        <header><h2>Operation history</h2><button aria-label="Close history" onClick={() => setDetails(false)}>×</button></header>
+      <button type="button" aria-haspopup="dialog" onClick={() => setDetails(true)}>{map.title} <span>{history.length} ↗</span></button>
+      {details && createPortal(<dialog className="wf-map-dialog" aria-label={map.title} ref={historyDialog} onCancel={() => setDetails(false)}>
+        <header><h2>{map.title}</h2><button aria-label="Close history" onClick={() => setDetails(false)}>×</button></header>
         <ul className="wf-history-list">{history.map(m => <li key={m.id}><button type="button" onClick={() => setSelected(m.id)}>
           <strong>{m.title}</strong><span>{m.steps.length === 1 ? m.steps[0]!.state : m.steps.length + ' tasks'}</span>
         </button></li>)}</ul>

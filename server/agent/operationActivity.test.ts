@@ -51,3 +51,24 @@ it('persists the captured request through a delayed dispatch, retry and restart 
     ]);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+it('keeps a recognized dispatch on its originating request after commentary, worker reuse and reload', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'main-action-'));
+  try {
+    const file = path.join(dir, 'requests.json'), journal = await OperationActivity.open(file, vi.fn());
+    const first: ChatItem = { kind: 'user', id: 'a', at: 10, text: 'Go ahead', images: [] };
+    const state = { items: [first], turn: 'running' } as ChatState;
+    journal.update('owner', { op: 'upsert', item: first }, state, false, () => undefined);
+    const request = journal.request('owner')!;
+    const assigned: ChatItem = { ...first, id: 'b', at: 11, text: '<!-- canvas-result assigned -->\nProceed' };
+    const tool: ChatItem = { kind: 'tool', tool: 'command', id: 'tool', at: 12, name: 'shell', target: 'gh workflow run build.yml',
+      status: 'running', output: null, exitCode: null, diffs: [] };
+    journal.update('worker', { op: 'upsert', item: tool }, { ...state, items: [assigned, tool] }, false, () => request);
+    const next: ChatItem = { ...first, id: 'c', at: 20, text: 'Read the CI logs' };
+    journal.update('owner', { op: 'upsert', item: next }, { ...state, items: [first, next] }, false, () => undefined);
+    journal.update('owner', { op: 'upsert', item: tool }, { ...state, items: [first, tool, next] }, false, () => undefined);
+    await journal.flush();
+    const restored = await OperationActivity.open(file, vi.fn());
+    expect(restored.views().map(r => [r.title, r.mainAction])).toEqual([['Go ahead', 'ci'], ['Read the CI logs', undefined]]);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});

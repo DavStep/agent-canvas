@@ -222,6 +222,19 @@ describe('project orchestration: stopping and messaging busy workers', async () 
     expect(new Set(runStore.runs().map(run => run.requestKey)).size).toBe(2);
   });
 
+  it('carries an explicitly named main action through dispatch without changing worker identity', async () => {
+    const { actions, runStore } = await withControl();
+    const root = { id: 'turn-1', chat: 'origin', title: 'Go ahead' };
+    const profile = projectProfile({ connection: 'claude-api', folder: '/work/a', id: 'origin' }, { ...actions, operation: () => root });
+    const call = (name: string, args: Record<string, unknown>) => profile.tools.find(t => t.name === name)!.handler({} as CanvasApi, args);
+    const args = { title: 'Livestream', prompt: 'Open the broadcast', provider: 'codex', after: ['busy'] };
+    const boardAction = 'Open the community livestream';
+    await call('create_chat', { ...args, boardAction });
+    await call('create_chat', args);
+    await call('continue_chat', { id: 'idle', prompt: 'Begin broadcast', after: ['busy'], boardAction });
+    expect(runStore.runs().map(r => r.operation)).toEqual([{ ...root, boardAction }, { ...root, boardAction }]);
+  });
+
   it('counts observed follow-up kinds and carries the result destination through queued sends', async () => {
     const { call, follow, runStore } = await withControl(true);
     await call('project_chats', { id: 'idle' });

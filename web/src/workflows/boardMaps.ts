@@ -174,6 +174,7 @@ export function boardMaps(snapshot: Snapshot | null, layout: Layout | null, flow
   function add(origin: string, zone: string, step: MapStep, after: readonly string[], operation?: OperationRef) {
     const id = operation ? 'request:' + operation.id : 'assignments:' + origin;
     const map: BoardMap = assignments.get(id) ?? { id, operation, kind: operation ? 'Operation' : 'Worker assignments', originLabel: projects.has(origin) ? 'Orchestrator' : sessions.get(origin)?.name || 'Assigning chat', zone, title: operation?.title ?? 'Earlier assignments', steps: [] };
+    if (operation?.boardAction && !map.operation?.boardAction) map.operation = operation;
     step.requiredChats = after;
     step.assignmentId = step.id;
     step.retryOf = operation?.retryOf;

@@ -1,4 +1,5 @@
 import type { ChatState } from '../../shared/chat.ts';
+import { recordedMainAction } from '../../shared/mainActions.ts';
 import { submissionKey, isOperation, operationTitle, type OperationRef, type RequestActivity } from '../../shared/operations.ts';
 import { declaredOutcome, openQuestion } from '../../shared/outcome.ts';
 import { createDebouncedSave, loadJson, saveJsonAtomic } from '../persist.ts';
@@ -34,7 +35,8 @@ export class OperationActivity {
   flush() { return this.save.flush(); }
 
   update(chat: string, u: TaskUpdate, state: ChatState, interrupted: boolean, parent: (key: string) => OperationRef | undefined) {
-    if (!(u.op === 'upsert' && ['user','approval','question'].includes(u.item.kind)
+    const action = u.op === 'upsert' && u.item.kind === 'tool' ? recordedMainAction(u.item) : undefined;
+    if (!(action || u.op === 'upsert' && ['user','approval','question'].includes(u.item.kind)
       || u.op === 'upsert' && u.item.kind === 'assistant' && u.item.commentary && !u.item.streaming
       || u.op === 'upsert' && u.item.kind === 'notice' && u.item.level === 'error'
       || u.op === 'meta' && (u.patch.turn || u.patch.plan) || u.op === 'reset' && state.turn === 'running')) return;
@@ -49,6 +51,7 @@ export class OperationActivity {
     }
     const user = state.items.findLast(i => i.kind === 'user' && !i.questionAnswers && !i.queued);
     if (user?.kind !== 'user') return;
+    if (action && u.op === 'upsert' && u.item.at < user.at) return;
     const key = submissionKey(user.text);
     const id = JSON.stringify([chat, user.id]);
     const prior = this.current.get(chat);
@@ -69,7 +72,12 @@ export class OperationActivity {
     const label = state.turn === 'running' ? (currentPlan || lastSentence || '').slice(0, 240) : undefined;
     if (key) {
       const root = parent(key);
-      if (root && state.turn === 'running') this.current.set(chat, { id: root.id, chat: root.chat, title: root.title, via: key });
+      const record = root && this.records.get(root.id);
+      if (action && record && !record.mainAction) {
+        this.records.set(record.id, { ...record, mainAction: action });
+        this.save.schedule(); this.changed();
+      }
+      if (root && state.turn === 'running') this.current.set(chat, { id: root.id, chat: root.chat, title: root.title, ...(root.boardAction && { boardAction: root.boardAction }), via: key });
       else this.current.delete(chat);
       const old = this.workerSteps.get(chat);
       if (label && (old?.key !== key || old.label !== label)) {
@@ -98,9 +106,9 @@ export class OperationActivity {
     else if (final) { status = 'done'; word = 'Done'; }
     const reason = open?.kind === 'approval' ? open.title : open?.kind === 'question' ? open.questions[0]?.text
       : failed && loss?.kind === 'notice' ? loss.text : question || (blocked && verdict.body) || label;
-    const row: RequestActivity = { id, title: root.title, chat, at: root.at, state: status, word, activity: reason?.slice(0, 240) || undefined };
+    const row: RequestActivity = { mainAction: old?.mainAction ?? action, id, title: root.title, chat, at: root.at, state: status, word, activity: reason?.slice(0, 240) || undefined };
     this.current.set(chat, { id, title: root.title, chat });
-    if (old && old.state === row.state && old.word === row.word && old.activity === row.activity) return;
+    if (old && old.state === row.state && old.word === row.word && old.activity === row.activity && old.mainAction === row.mainAction) return;
     this.records.set(id, row);
     if (this.records.size > MAX) {
       const oldest = [...this.records.values()].find(r => r.state !== 'active' && r.state !== 'needs_you') ?? this.records.values().next().value!;

@@ -71,3 +71,38 @@ test('retry in a combined request targets the failed queue attempt and keeps the
   await expect(page.getByRole('button', { name: 'Retry assignment' })).toHaveCount(0);
   await page.keyboard.press('Escape'); await expect(card).toContainText('Starting worker');
 });
+
+test('only main actions get standalone operation cards on a mixed project board', async ({ page }) => {
+  const s = demoSnapshot(Date.now()), zone = s.layout.zones.find(z => z.folder === 'garden-dashboard')!;
+  Object.assign(zone, { path: '/fixture/garden-dashboard', x: 10, y: 10, size: { width: 980, minHeight: 200 } });
+  s.layout.zones = [zone]; s.runs = []; s.plans = []; s.sessions = [];
+  s.projectChats = { [zone.path!]: 'coordinator' };
+  const root = { chat: 'coordinator', at: 10, state: 'active' as const, word: 'Working' };
+  s.operationRequests = [
+    { ...root, id: 'ci', title: 'Start GitHub CI/CD', activity: 'Dispatching the build workflow' },
+    { ...root, id: 'post', title: 'Start Discord posting', activity: 'Publishing the announcement' },
+    { ...root, id: 'inspect', title: 'Read GitHub CI/CD logs' },
+    { ...root, id: 'draft', title: 'Draft a Discord post' },
+  ];
+  s.workerAssignments = [{ id: 'check', origin: root.chat, worker: 'worker', at: 12, outcome: 'permission', title: 'Read build logs',
+    operation: s.operationRequests[2] }];
+  await page.addInitScript(() => localStorage.setItem('agent-canvas:view', JSON.stringify({ x: 370, y: 30, k: 1 })));
+  await loadFixture(page, s, false, { runs: [] }); await page.goto('http://board.test/');
+  const cards = page.locator('[data-workflow-map^="request:"]');
+  await expect(cards.locator('h3')).toHaveText(['Start GitHub CI/CD', 'Start Discord posting']);
+  if (process.env.MAIN_ACTION_SHOT) {
+    await page.screenshot({ path: process.env.MAIN_ACTION_SHOT, animations: 'disabled',
+      clip: { x: 440, y: 40, width: 965, height: 378 } });
+  }
+  const ci = cards.first(), original = await ci.elementHandle();
+  s.operationRequests[0]!.activity = 'Waiting for the build result';
+  s.operationRequests[3]!.state = 'blocked';
+  await page.evaluate(snapshot => window.dispatchEvent(new CustomEvent('fixture-snapshot', { detail: snapshot })), s);
+  await expect(ci).toContainText('Waiting for the build result');
+  expect(await original!.evaluate(node => node.isConnected)).toBe(true);
+  await expect(cards).toHaveCount(2);
+  await page.reload();
+  await expect(cards.locator('h3')).toHaveText(['Start GitHub CI/CD', 'Start Discord posting']);
+  await page.getByRole('button', {name: /Assignments and history/}).click();
+  await expect(page.getByRole('dialog').getByRole('button', {name: /Read GitHub CI\/CD logs/})).toBeVisible();
+});

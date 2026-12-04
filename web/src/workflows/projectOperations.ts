@@ -1,3 +1,4 @@
+import { isMainActionTitle, mainActionLabels } from '../../../shared/mainActions.ts';
 import { operationTitle } from '../../../shared/operations.ts';
 import type { RequestActivity } from '../../../shared/operations.ts';
 import type { Snapshot } from '../../../shared/types.ts';
@@ -90,9 +91,11 @@ export function projectOperations(formal: BoardMap[], assignments: BoardMap[], s
       at: s.lastPromptAt ?? s.stateSince, state: s.state === 'working' ? 'active' : 'needs_you', word: s.state === 'working' ? 'Working' : 'Needs you' });
   }
 
+  const actionTitles = new Map<string, string>();
   for (const r of requests) {
     const zone = zoneOf(r.chat);
     if (!zone) continue;
+    if (r.mainAction && Object.hasOwn(mainActionLabels, r.mainAction)) actionTitles.set(r.id, mainActionLabels[r.mainAction]);
     const group = groups.get(r.id);
     const s = sessions.get(r.chat);
     const resumed = r.word === 'Last seen working' && s?.lastPromptAt === r.at;
@@ -106,14 +109,26 @@ export function projectOperations(formal: BoardMap[], assignments: BoardMap[], s
   }
   const visible: BoardMap[] = [], histories = new Map<string, BoardMap[]>();
   for (const map of result) {
-    if (currentSteps(map).length) { visible.push(map); continue; }
+    let primary = true;
+    if (map.kind === 'Operation' && map.operation?.boardAction) map.title = map.operation.boardAction;
+    else if (map.kind === 'Operation' && !isMainActionTitle(map.title)) {
+      const action = (map.operation && actionTitles.get(map.operation.id)) || map.steps.find(s => isMainActionTitle(s.title))?.title;
+      if (action) map.title = action;
+      else {
+        // Ordinary turns already have a chat card. Keep recorded assignments
+        // available for inspection and retry behind one compact zone control.
+        if (!map.steps.some(s => s.assignmentId)) continue;
+        primary = false;
+      }
+    }
+    if (primary && currentSteps(map).length) { visible.push(map); continue; }
     const list = histories.get(map.zone) ?? []; list.push(map); histories.set(map.zone, list);
   }
   const started = (m: BoardMap) => m.rootActivity?.assignedAt ?? m.createdAt ?? Math.min(...m.steps.map(s => s.assignedAt ?? Infinity));
   visible.sort((a, b) => started(a) - started(b));
   for (const [zone, history] of histories) {
     history.sort((a,b) => (b.steps[0]?.assignedAt ?? 0) - (a.steps[0]?.assignedAt ?? 0));
-    visible.push({ id: 'history:' + zone, zone, title: 'Operation history', kind: 'History', steps: [], history });
+    visible.push({ id: 'history:' + zone, zone, title: history.some(m => currentSteps(m).length) ? 'Assignments and history' : 'Operation history', kind: 'History', steps: [], history });
   }
   return visible;
 }

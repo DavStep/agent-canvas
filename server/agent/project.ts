@@ -80,6 +80,8 @@ export const whenArg = z.enum(['idle', 'now', 'after_turn']).optional().describe
   'For a busy chat. "after_turn" (the default when it is busy): queued and sent by itself as soon as its current turn ends, also after an app relaunch. "now": sent into the running turn where the provider takes that (Claude, Codex), else queued for after the turn. "idle": only if it is free now, else an error. A chat waiting for its owner (a permission or a question) is never answered for them: the message queues behind it.');
 const message = z.string().trim().min(1);
 /** The 1–3 line summary a brief opens with (shared/brief.ts): the owner reads it in the worker's chat. */
+const boardActionArg = z.string().trim().min(1).max(100).optional()
+  .describe('Short name of the main operation the owner asked to launch, such as a CI pipeline, announcement campaign or deployment. Omit for supporting steps, status checks, drafts and routine assignments.');
 const summaryArg = z.string().trim().max(400).optional()
   .describe('1–3 lines the owner reads first in the worker chat: what is wrong or wanted, and what done means. Leave it out only when the prompt already opens with "Summary:".');
 const done = (text: string) => ({ text, isError: false });
@@ -127,7 +129,10 @@ export function projectProfile(role: ProjectRole, actions: ProjectActions): Proj
   let thread = role.id;
   let assignment: { pick: WorkerPick; key?: string } | undefined;
   const owner = () => thread ?? actions.orchestratorId?.(role.folder) ?? null;
-  const operationForRequest = () => { const id = owner(); return id ? actions.operation?.(id) : undefined; };
+  const operationForRequest = (boardAction?: string) => {
+    const id = owner(), root = id ? actions.operation?.(id) : undefined;
+    return boardAction && root && !root.boardAction ? { ...root, boardAction } : root;
+  };
   const secondary = () => thread && thread !== actions.orchestratorId?.(role.folder) ? thread : null;
   const delegated = () => actions.delegated?.(role.folder, owner() ?? undefined);
   const workers = async () => {
@@ -193,7 +198,7 @@ ${ARTIFACTS_BRIEF}`,
           return done(JSON.stringify(await actions.options(p.provider, p.agent)));
         } }),
       define({ name: 'create_chat', description: 'Start a named worker chat in this project. Give it a self-contained task and choose effort according to difficulty. Pass the attachments it needs in `attachments`.',
-        shape: { title, kind: chatKindArg, summary: summaryArg, prompt: message,
+        shape: { title, kind: chatKindArg, boardAction: boardActionArg, summary: summaryArg, prompt: message,
           verification: z.enum(['integrated-build', 'changed-target', 'independent-review', 'owner-request']).optional()
             .describe('For a separate verification worker, state the distinct reason. Omit for implementation with routine checks.'), folder: z.string().optional().describe('Absolute path of a checkout belonging to this project. Defaults to the primary folder.'), provider: providerArg, model: z.string().optional(), effort: z.string().optional(), mode: z.string().optional(), safety: safetyArg, attachments: attachmentsArg('this task'),
           after: afterArg('the chat'), afterMode: afterModeArg, handOff: handOffArg, step: stepArg }, safe: false,
@@ -203,8 +208,9 @@ ${ARTIFACTS_BRIEF}`,
           if (pick && (args.provider !== pick.provider || args.model !== pick.model || args.effort !== pick.effort)) {
             throw new Error(`The owner selected ${pick.provider} / ${pick.model} / ${pick.effort} for this assignment. Pass this exact selection to create_chat.`);
           }
-          const operation = operationForRequest();
-          const key = createHash('sha256').update(JSON.stringify(operation ? [role.folder, operation.id, args] : secondary() ? [role.folder, thread, args] : [role.folder, args])).digest('hex');
+          const { boardAction, ...assignmentArgs } = args;
+          const operation = operationForRequest(boardAction);
+          const key = createHash('sha256').update(JSON.stringify(operation ? [role.folder, operation.id, assignmentArgs] : secondary() ? [role.folder, thread, assignmentArgs] : [role.folder, assignmentArgs])).digest('hex');
           if (selection?.key && selection.key !== key) throw new Error('This message already assigned its worker.');
           if (selection) selection.key = key;
           const handedAt = Date.now();
@@ -258,13 +264,13 @@ ${ARTIFACTS_BRIEF}`,
           });
           return args.step === undefined ? result : { ...result, text: result.text + linkStep(actions.plans, owner(), args.step, chatInAnswer(result.text), handedAt, undefined, owner() ? actions.creationReceipt?.(owner()!, key) : undefined) };
         } }),
-      define({ name: 'continue_chat', description: 'Send a project worker a related task or a message. A free chat gets it now. A busy one gets it after its current turn (queued, and sent by itself), or with `when: "now"` inside the running turn where the provider takes that; a chat waiting for its owner keeps its question for them and the message waits behind it. The result says whether it was sent, steered or queued (with its place in the queue). Pass the attachments it needs in `attachments`. With `after`, the message is queued instead and sent by itself once those chats have finished and this one is free (`after: []`: as soon as it is free and the project has a slot).', shape: { id: z.string(), kind: chatKindArg, summary: summaryArg, prompt: message, attachments: attachmentsArg('this message'),
+      define({ name: 'continue_chat', description: 'Send a project worker a related task or a message. A free chat gets it now. A busy one gets it after its current turn (queued, and sent by itself), or with `when: "now"` inside the running turn where the provider takes that; a chat waiting for its owner keeps its question for them and the message waits behind it. The result says whether it was sent, steered or queued (with its place in the queue). Pass the attachments it needs in `attachments`. With `after`, the message is queued instead and sent by itself once those chats have finished and this one is free (`after: []`: as soon as it is free and the project has a slot).', shape: { id: z.string(), kind: chatKindArg, boardAction: boardActionArg, summary: summaryArg, prompt: message, attachments: attachmentsArg('this message'),
         purpose: z.literal('retry').optional().describe('Declare a retry only when resuming the same failed or interrupted work. Read project_chats with an id for status without starting a turn.'),
         queuedBrief: z.enum(['append', 'replace']).optional().describe('With after, append this update to the queued brief by default. Choose replace only to rewrite the whole task.'), when: whenArg, after: afterArg('the message'), afterMode: afterModeArg, handOff: handOffArg, step: stepArg }, safe: false,
-        handler: async (_, {id, kind, summary, prompt: asked, attachments, when, after, afterMode, handOff, queuedBrief, purpose, step}) => {
+        handler: async (_, {id, kind, boardAction, summary, prompt: asked, attachments, when, after, afterMode, handOff, queuedBrief, purpose, step}) => {
           if (assignment) throw new Error('The owner selected a worker for this assignment. Use create_chat with the selected provider, model and effort.');
           const handedAt = Date.now();
-          const root = operationForRequest();
+          const root = operationForRequest(boardAction);
           const sender = owner();
           const retryOf = purpose === 'retry' && root && sender ? actions.retryOf?.(sender, id, root.id) : undefined;
           const operation = root && retryOf ? { ...root, retryOf } : root;

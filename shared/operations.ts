@@ -1,11 +1,13 @@
 import { promptLine, splitFiles } from './attachments.ts';
 import { briefDigest, readBrief } from './brief.ts';
+import type { MainAction } from './mainActions.ts';
 import type { StepStatus } from './plans.ts';
 
 /** Captured when a project tool starts, before a later user message can steer the chat. */
-export interface OperationRef { id: string; title: string; chat: string; via?: string; retryOf?: string }
+export interface OperationRef { id: string; title: string; chat: string; boardAction?: string; via?: string; retryOf?: string }
 export interface RequestActivity extends OperationRef {
   at: number;
+  mainAction?: MainAction;
   state: StepStatus;
   word: string;
   activity?: string;
@@ -15,6 +17,7 @@ export function isOperation(value: unknown): value is OperationRef {
   if (!value || typeof value !== 'object') return false;
   return 'id' in value && typeof value.id === 'string' && !!value.id && value.id.length <= 1024
     && 'chat' in value && typeof value.chat === 'string' && !!value.chat
+    && (!('boardAction' in value) || typeof value.boardAction === 'string' && value.boardAction.length <= 100)
     && 'title' in value && typeof value.title === 'string' && value.title.length <= 160;
 }
 

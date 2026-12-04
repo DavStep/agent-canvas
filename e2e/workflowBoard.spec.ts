@@ -93,9 +93,9 @@ test('a direct project handoff shows its actual worker and opens that chat', asy
   await page.addInitScript(() => localStorage.setItem('agent-canvas:view', JSON.stringify({ x: 60, y: 30, k: 1 })));
   await loadFixture(page, s, false, { runs: [] });
   await page.goto('http://board.test/');
-  const tile = page.locator('[data-workflow-map="assignment:fresh"]');
-  await tile.getByRole('button', { name: 'Details' }).click();
-  const map = page.getByRole('dialog');
+  await page.getByRole('button', { name: /Assignments and history/ }).click();
+  await page.getByRole('button', { name: /Prepare candidate Needs you/ }).click();
+  const map = page.getByRole('dialog', { name: 'Prepare candidate' });
   await expect(map).toContainText('Needs you');
   await expect(map.locator('[data-kind="prerequisite"]')).toHaveCount(0);
   await expect(map.locator('[data-kind="handoff"][data-from="origin"][data-to="step:fresh"]')).toHaveCount(1);
