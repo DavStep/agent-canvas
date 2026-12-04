@@ -4,15 +4,15 @@
   background: transparent; color: var(--foreground); cursor: pointer; }
 .update-app::before, .update-app::after { position: absolute; border-radius: inherit; pointer-events: none; }
 .update-app::before { content: ""; inset: 3.5px; border: 1px solid var(--border); background: var(--background); }
-.update-matrix { position: relative; z-index: 1; width: 27px; height: 27px; fill: var(--control-border); }
-.update-matrix .on { fill: currentColor; stroke: currentColor; stroke-width: .45px; stroke-opacity: .25; }
+.update-matrix { position: relative; z-index: 1; width: 28px; height: 28px; fill: var(--control-border); }
+.update-matrix .on { fill: currentColor; }
 .update-app:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .update-app:disabled { cursor: default; color: var(--muted); }
 .update-app:is(:hover:enabled, :has(+ .up-pop:popover-open))::before { box-shadow: 0 0 0 1px var(--control-border); }
 
 @media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
   .update-app::before { background: linear-gradient(var(--background), color-mix(in srgb, var(--background) 85%, var(--glass-smoke))) padding-box, var(--glass-rim) border-box;
-    border-color: transparent; backdrop-filter: var(--glass-backdrop); }
+    border-color: color-mix(in srgb, var(--control-border) 50%, transparent); backdrop-filter: var(--glass-backdrop); }
   .update-app::after { content: ""; inset: 4.5px;
     background: radial-gradient(circle at 34% 20%, rgb(255 255 255 / 18%), transparent 78%); opacity: .65; }
   .update-app:disabled::after { opacity: .68; }

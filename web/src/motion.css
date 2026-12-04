@@ -301,7 +301,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   /* The arrow stays legible between sweeps. Each row brightens just after the row above it. */
   .update-app[data-tone="ready"] .update-matrix g {
     animation: update-row var(--t-update-pulse) ease-in-out infinite;
-    animation-delay: calc((var(--row) - 8) * 105ms);
+    animation-delay: calc((var(--row) - 6) * 140ms);
   }
   @keyframes update-row {
     0%, 42%, 100% { color: var(--nav-ink); fill: var(--control-border); }

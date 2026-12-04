@@ -14,16 +14,16 @@ import { creatureOf } from '../creature/generate.ts';
 import { CardIcon } from './CardIcon.tsx';
 // Spaces trim the display to a disc. Each remaining cell is an unlit or lit LED.
 const updatePatterns = {
-  download: ['   ...   ', ' ...#... ', ' ...#... ', '..#.#.#..', '...###...', '....#....', ' ....... ', ' .#####. ', '   ...   '],
-  clock:    ['   ...   ', ' ..###.. ', ' .#.#.#. ', '.#..#..#.', '.#..##.#.', '.#.....#.', ' .#...#. ', ' ..###.. ', '   ...   '],
+  download: ['  .#.  ', ' ..#.. ', '.#.#.#.', '..###..', '...#...', ' ..... ', '  ###  '],
+  clock:    ['  ...  ', ' .###. ', '.#.#.#.', '.#.###.', '.#...#.', ' .###. ', '  ...  '],
 } as const;
 
 function UpdateMatrix({ pattern }: { pattern: keyof typeof updatePatterns }) {
-  return <svg className="update-matrix" data-pattern={pattern} viewBox="-.5 -.5 27 27" aria-hidden="true">
+  return <svg className="update-matrix" data-pattern={pattern} viewBox="0 0 28 28" aria-hidden="true">
     {updatePatterns[pattern].map((row, y) => (
       <g key={y} style={{ '--row': y } as CSSProperties}>
         {[...row].map((cell, x) => cell !== ' ' && (
-          <circle key={x} cx={3 * x + 1.5} cy={3 * y + 1.5} r={cell === '#' ? 1.18 : .85} className={cell === '#' ? 'on' : undefined} />
+          <circle key={x} cx={4 * x + 2} cy={4 * y + 2} r={cell === '#' ? 1.5 : 1.15} className={cell === '#' ? 'on' : undefined} />
         ))}
       </g>
     ))}
