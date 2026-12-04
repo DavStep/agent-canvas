@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.3.0] - 2026-12-04
+
+### Added
+
+- Create a mind board from a project's Files panel to connect text, local images and video.
+- Inspect workflow steps, plan progress and worker handoffs on the project board.
+
+### Changed
+
+- The rail shows an available update with a descending dotted arrow. With Reduce Motion enabled, the arrow stays centered.
+
+### Fixed
+
+- A wheel pan that starts on the board continues when a live Run preview passes under the pointer.
+- Account portraits sit centered in their tiles.
+
 ## [0.1.18] - 2026-12-04
 
 ### Added
