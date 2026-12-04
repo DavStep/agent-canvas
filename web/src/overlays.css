@@ -169,7 +169,11 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .pf-panel.is-codex .pf-mark { background-image: url('./creature/sebastian-violet.png'); }
 .pf-panel.is-out .pf-mark { filter: grayscale(1); }
 .pf-account-head { gap: 12px; }
-.pf-account-head .pf-mark { width: 54px; height: 54px; border-radius: 12px; background-color: var(--surface); background-size: 46px auto; }
+.pf-account-head .pf-mark {
+  width: 54px; height: 54px; border-radius: 12px; background-color: var(--surface); background-size: 46px auto;
+  /* Both sprites have more transparent padding on the right. Center the visible artwork. */
+  background-position: calc(50% + 4.75px) calc(50% - 0.6px);
+}
 .pf-account-id { min-width: 0; }
 .pf-account-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; overflow-wrap: anywhere; }
 .pf-account-name h3 { font-size: 16px; }
