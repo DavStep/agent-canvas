@@ -116,7 +116,9 @@ test('one zone shares the board and rail selection, keeps dependencies and survi
 test('zone travel reverses, retargets and yields to the owner on a populated board', async ({ page }) => {
   const snapshot = demoSnapshot(Date.now(), 'large');
   snapshot.layout.zones.forEach((zone, i) => { zone.x = (i % 3) * 860; zone.y = Math.floor(i / 3) * 1080; });
-  await page.addInitScript(() => localStorage.setItem('agent-canvas:view', JSON.stringify({ x: 82, y: 83, k: 0.85 })));
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('agent-canvas:view')) localStorage.setItem('agent-canvas:view', JSON.stringify({ x: 82, y: 83, k: 0.85 }));
+  });
   await loadFixture(page, snapshot);
   await page.goto('http://board.test/');
   const board = page.locator('.board');
@@ -165,13 +167,18 @@ test('zone travel reverses, retargets and yields to the owner on a populated boa
   await page.mouse.move(820, 410);
   await page.keyboard.down('Space');
   await expect(workspace).toHaveClass(/is-space-pan/);
+  const cursor = page.locator('[data-pan-cursor]');
+  await expect(cursor).toHaveCount(1);
+  await expect(cursor).toHaveCSS('cursor', 'grab');
   await enter(second);
   await page.mouse.down();
   await expect(workspace).toHaveClass(/is-panning/);
+  await expect(cursor).toHaveCSS('cursor', 'grabbing');
   const atPress = await board.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).e);
   await page.mouse.move(730, 370, { steps: 3 });
   await page.mouse.up();
   await page.keyboard.up('Space');
+  await expect(cursor).toHaveCount(0);
   expect(await board.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).e)).toBeCloseTo(atPress - 90, 1);
   const dragged = await transform();
   await page.waitForTimeout(520);
@@ -185,6 +192,20 @@ test('zone travel reverses, retargets and yields to the owner on a populated boa
   await back();
   expect(await transform()).toBe(overview);
   await expect(zones).toHaveCount(snapshot.layout.zones.length);
+
+  // A burst with reversals can arrive before one animation frame. The camera
+  // must apply every delta and save the resulting overview pose.
+  const start = await board.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).e);
+  await workspace.evaluate(el => {
+    for (const deltaX of [16, 8, -12, -5, 2]) {
+      el.dispatchEvent(new WheelEvent('wheel', { deltaX, bubbles: true, cancelable: true }));
+    }
+  });
+  await expect.poll(() => board.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).e)).toBeCloseTo(start - 9, 2);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('agent-canvas:view')!).x)).toBeCloseTo(start - 9, 2);
+  const panned = await transform();
+  await page.reload();
+  await expect.poll(transform).toBe(panned);
 });
 
 test('a focused zone widens sideways and keeps its orchestrator anchored after reload', async ({ page }) => {

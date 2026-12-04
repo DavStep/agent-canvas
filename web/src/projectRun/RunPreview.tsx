@@ -31,7 +31,7 @@ interface HeadingProps { projectName: string; result: ProjectResult; actions: Re
 function PreviewHeading({ projectName, result, actions, onHide }: HeadingProps) {
   const { target, url } = result;
   const detailsId = useId();
-  const detailsAnchor = '--run-details-' + detailsId.replace(/[^a-zA-Z0-9_-]/g, '');
+  const detailsTrigger = useRef<HTMLButtonElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const status = result.listener ? 'Attached' : result.status === 'running' ? 'Running' : 'Environment';
   const statusDetail = result.listener ? 'Connected to an existing server' : result.status === 'running' ? 'Process started by Canvas' : 'Environment URL';
@@ -40,10 +40,10 @@ function PreviewHeading({ projectName, result, actions, onHide }: HeadingProps) 
       <strong title={projectName}>{projectName}</strong>
       <span className="run-preview-status" title={statusDetail} data-live={result.status === 'running' || undefined}>{status}</span>
     </div>
-    <button type="button" className="run-icon-button" aria-label="Run details and actions" title="Run details and actions"
+    <button type="button" ref={detailsTrigger} className="run-icon-button" aria-label="Run details and actions" title="Run details and actions"
       popoverTarget={detailsId} aria-controls={detailsId} aria-expanded={detailsOpen} aria-haspopup="menu"
-      style={{ anchorName: detailsAnchor }} onKeyDown={openMenuOnArrow}><CardIcon name="ellipsis"/></button>
-    <MenuSurface id={detailsId} className="run-preview-menu is-end" style={{ positionAnchor: detailsAnchor }}
+      onKeyDown={openMenuOnArrow}><CardIcon name="ellipsis"/></button>
+    <MenuSurface id={detailsId} anchorRef={detailsTrigger} className="run-preview-menu is-end"
       label="Run details and actions" onClick={e => { if ((e.target as Element).closest('[role="menuitem"]')) closeMenu(e.currentTarget); }}
       onToggle={e => setDetailsOpen(e.newState === 'open')}>
       {() => <>

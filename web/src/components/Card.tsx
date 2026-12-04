@@ -1,6 +1,6 @@
 import { HatchRule } from '../micro/HatchRule.tsx';
 // One session on the canvas, in one of the mockup's densities: working, needs you, idle (compact).
-import type { CSSProperties, KeyboardEvent, PointerEvent, Ref } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent, type PointerEvent, type Ref } from 'react';
 import type { RunStep, SessionView, SubagentView } from '../../../shared/types.ts';
 import { ago } from '../ago.ts';
 import { attentionOf, isDone, plainText, requestDetail, stepLabel, titleOf } from '../briefing.ts';
@@ -127,13 +127,16 @@ function stepTime(step: RunStep): string {
 
 export function RunActivity({ session: s, now = Date.now() }: { session: SessionView; now?: number }) {
   const activity = hasActivity(s) ? plainText(s.state === 'needs_you' ? requestDetail(s) || s.activity! : s.activity!) : null;
+  const current = useRef<HTMLLIElement>(null);
+  // Replay the entrance on new text while keeping the row in the layout tree.
+  useLayoutEffect(() => { current.current?.toggleAttribute('data-step-repeat'); }, [activity]);
   const steps = s.recentSteps ?? [];
   if (!activity && !steps.length) return null;
   return <ol className="run-steps" aria-label="Recent activity">
     {steps.map((step, i) => <li key={i} className={`run-step is-${step.status}`} title={step.label}>
       <CardIcon name={step.kind} /><span>{stepLabel(step.label)}</span><small>{stepTime(step)}</small>
     </li>)}
-    {activity && <li key={`now:${activity}`} className="run-step is-current">
+    {activity && <li key="current" ref={current} className="run-step is-current">
       <CardIcon name={activityIcon(s, now)} /><span title={activity}>{activity}</span>
     </li>}
   </ol>;
