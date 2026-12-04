@@ -25,11 +25,6 @@
 /* ---------- board status and navigation ---------- */
 .counts { display: flex; align-items: center; gap: 8px; height: 16px; font-size: 12px; line-height: 16px; color: var(--muted); white-space: nowrap; }
 .counts .sep { color: var(--chart-quiet); }
-.update-app {
-  height: 26px; padding: 0 9px; gap: 6px; border: 1px solid var(--border); border-radius: var(--radius-control);
-  background: var(--panel); color: var(--foreground); cursor: pointer;
-}
-.update-app:hover:enabled, .update-app:has(+ .up-pop:popover-open) { background: var(--row-hover); border-color: var(--control-border); }
 .needs-caret { flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
 /* Addition: the reader is unreachable. A hollow dot, so it reads apart from the amber "need you". */
 .conn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--foreground); white-space: nowrap; }
@@ -40,23 +35,6 @@
 .limit-note:hover { border-color: var(--control-border); background: var(--row-hover); }
 .limit-note:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .limit-note i { display: inline-grid; place-items: center; width: 12px; height: 12px; border-radius: 50%; background: var(--interrupt-ink); color: var(--background); font: 700 9px/1 var(--font-sans); font-style: normal; }
-/* The checkout this app is built from changed: a calm pill offering the update, its dot the live
-   green ("ready"); while it builds the pill reads Updating… and cannot be pressed again. */
-.update-app { display: inline-flex; align-items: center; margin-right: 8px; font: 500 12px/16px var(--font-sans); white-space: nowrap; }
-.update-app:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.update-app:disabled { cursor: default; color: var(--muted); }
-.update-app i { width: 7px; height: 7px; border-radius: 50%; background: var(--ready-ink); }
-/* What the update waits for, and the two ways out of waiting. */
-.update-panel { position: fixed; inset: 48px 12px auto auto; margin: 0; width: 320px; max-height: 60vh; overflow: auto; padding: 14px 14px 12px;
-  background: var(--panel); color: var(--foreground); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--card-shadow); -webkit-app-region: no-drag; }
-.update-panel h2 { font-size: 13px; margin: 0 0 4px; }
-.update-panel p { margin: 0 0 10px; color: var(--muted); font-size: 12px; line-height: 18px; }
-.update-panel ul { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 2px; }
-.update-panel li { display: grid; gap: 2px; padding: 6px 8px; border-radius: 6px; background: var(--row-hover); font-size: 12px; line-height: 16px; }
-.update-panel li strong, .update-panel li span, .update-panel li code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.update-panel li span, .update-panel li.more { color: var(--muted); }
-.update-panel .update-files li { background: transparent; padding: 2px 8px; }
-.update-panel code { font: 400 11px/16px var(--font-mono); }
 .update-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .update-actions .t-btn { height: 28px; padding: 0 12px; font-size: 12px; border: 1px solid var(--control-border); background: transparent; color: var(--foreground); }
 .update-actions .t-btn.is-primary { border-color: var(--foreground); background: var(--foreground); color: var(--panel); }

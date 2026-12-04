@@ -1,4 +1,4 @@
-// The top bar's "Update ready": the installed app was built from main in a checkout of this repo,
+// The rail's "Update available" indicator: the installed app was built from main in a checkout of this repo,
 // and main has new commits since (electron/appUpdate.ts); uncommitted work does not count.
 // Pressing it rebuilds, installs and reopens the app (scripts/update-app.sh).
 
@@ -13,7 +13,7 @@ export interface UpdateBusy {
 }
 
 /** `current`: nothing to update (or not an installed build). `available` (shown as "Update
-    ready"): main has build inputs the app lacks.
+    available"): main has build inputs the app lacks.
     `updating`: an update runs (`phase`); while it waits it names the sessions it waits for
     (`busy`), and the app quits itself once they are idle, or at once on Install now. `failed`: the
     last update stopped before installing (`note` says why: a failed build, sessions busy too long,

@@ -23,7 +23,7 @@ describe('UpdateButton', () => {
   it('shows only while there is something to update', () => {
     expect(html()).toBe('');
     expect(html({ status: 'current', failed: false })).toBe('');
-    expect(html({ status: 'available', failed: false })).toMatch(/data-tone="ready"[^>]*>.*Update ready</);
+    expect(html({ status: 'available', failed: false })).toMatch(/data-tone="ready"[^>]*aria-label="Update available"[^>]*>.*dg-download/);
   });
 
   it('opens a changelog by release under the next version, with Update now', () => {
@@ -83,7 +83,7 @@ describe('UpdateButton', () => {
     expect(html({ status: 'updating', failed: false, phase: 'installing' })).toContain('Installing…');
     const waiting = html({ status: 'updating', failed: false, phase: 'waiting', busy: [{ title: 'Fix login', reason: 'turn' }, { title: 'Ship it', reason: 'approval' }] },
       [session({ id: 'f', name: 'Fix login' })]);
-    expect(waiting).toContain('Update ready<span class="update-more"> · waiting for 2</span>');
+    expect(waiting).toContain('aria-label="Update ready · waiting for 2"');
     expect(waiting).toMatch(/Fix login.*working · 3m.*Ship it.*waiting for approval/);
     expect(waiting).toMatch(/data-testid="update-cancel"[^>]*>Cancel</);
     expect(waiting).toMatch(/data-testid="update-install-now"[^>]*>Install now</);

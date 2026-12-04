@@ -1,4 +1,4 @@
-// The top bar's Update pill and its popover. Pressing the pill opens what the update brings (the
+// The rail's Update button and its popover. Pressing the button opens what the update brings (the
 // changelog: main's commits this app lacks, by release), and under it what, if anything, holds the
 // update: the sessions still working on the app (its checkout or a worktree), the files they have
 // not committed yet, or the busy sessions an update that is built waits for. The actions follow:
@@ -12,6 +12,7 @@ import { updateApp } from '../bridge.ts';
 import { Creature } from '../creature/Creature.tsx';
 import { creatureOf } from '../creature/generate.ts';
 import { CardIcon } from './CardIcon.tsx';
+import { DotGlyph } from '../micro/DotGlyph.tsx';
 
 const UPDATE_LOG = '~/Library/Logs/agent-canvas-update.log';
 const BUSY_WORDS: Record<UpdateBusy['reason'], string> = { turn: 'working', approval: 'waiting for approval', question: 'asking you a question' };
@@ -19,7 +20,7 @@ const hidePanel = (e: MouseEvent<HTMLElement>) => e.currentTarget.closest<HTMLEl
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const baseName = (file: string) => file.slice(file.lastIndexOf('/') + 1);
 
-/** The pill's state, which its dot's colour shows (update.css). */
+/** The rail control's state, also exposed by its accessible name and tooltip. */
 export type UpdateTone = 'ready' | 'held' | 'queued' | 'waiting' | 'failed' | 'building';
 
 /** Sessions working on the app now: working, in its checkout or one of its worktrees. */
@@ -109,10 +110,13 @@ export function UpdateButton({ update, onUpdate, onInstallNow, onCancel, session
 }) {
   if (!update || update.status === 'current' || !onUpdate) return null;
   if (update.status === 'updating' && update.phase !== 'waiting') {
+    const installing = update.phase === 'installing';
+    const label = installing ? 'Installing…' : 'Building update…';
+    const detail = installing ? 'Agent canvas reopens in a moment.' : 'Building the new version while you work. Nothing quits until it is ready.';
     return (
-      <button type="button" className="update-app is-updating" data-tone="building" data-testid="update-app" disabled
-        title={update.phase === 'installing' ? 'Installing the new version; Agent canvas reopens in a moment.' : 'Building the new version while you work. Nothing quits until it is ready.'}>
-        <i aria-hidden="true" />{update.phase === 'installing' ? 'Installing…' : 'Building update…'}
+      <button type="button" className="update-app" data-tone="building" data-testid="update-app" disabled
+        aria-label={label} title={`${label} ${detail}`}>
+        <DotGlyph name="clock" />
       </button>
     );
   }
@@ -127,16 +131,14 @@ export function UpdateButton({ update, onUpdate, onInstallNow, onCancel, session
   const queued = update.queued === true;
 
   const tone: UpdateTone = waiting ? 'waiting' : queued ? 'queued' : held.length > 0 ? 'held' : update.failed ? 'failed' : 'ready';
-  const label = waiting ? <>Update ready<span className="update-more"> · {busy.length === 0 ? 'installing' : `waiting for ${busy.length}`}</span></>
-    : queued ? <>Update<span className="update-more"> queued</span></>
-    : held.length > 0 ? <>Update<span className="update-more"> on hold</span></>
-    : update.failed ? 'Retry update' : 'Update ready';
-  const pillTitle = waiting ? 'The new version is built. It installs once the busy sessions finish.'
+  const label = waiting ? `Update ready · ${busy.length === 0 ? 'installing' : `waiting for ${busy.length}`}`
+    : queued ? 'Update queued'
+    : held.length > 0 ? 'Update on hold'
+    : update.failed ? 'Retry update' : 'Update available';
+  const detail = waiting ? 'The new version is built. It installs once the busy sessions finish.'
     : queued ? 'The update starts by itself once the sessions working on the app finish.'
-    : held.length > 0 ? 'An update is ready, waiting for work in progress on the app'
-    : update.note ? update.note
-    : update.failed ? `The last update did not finish (${UPDATE_LOG}).`
-    : 'New work is on main that this app does not have yet';
+    : held.length > 0 ? 'Waiting for work in progress on the app.'
+    : update.note ?? (update.failed ? `The last update did not finish (${UPDATE_LOG}).` : null);
 
   const byTitle = (t: string) => sessions.find(s => titleOf(s) === t) ?? null;
   const start = (e: MouseEvent<HTMLElement>) => { hidePanel(e); onUpdate(); };
@@ -145,10 +147,9 @@ export function UpdateButton({ update, onUpdate, onInstallNow, onCancel, session
 
   return (
     <>
-      <button type="button" className={`update-app${held.length > 0 ? ' is-held' : ''}${update.failed ? ' is-failed' : ''}`} data-tone={tone}
-        data-testid="update-app" popoverTarget="update-panel" title={pillTitle}>
-        <i aria-hidden="true" /><span>{label}</span>
-        <svg className="needs-caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4" /></svg>
+      <button type="button" className="update-app" data-tone={tone} data-testid="update-app"
+        popoverTarget="update-panel" aria-label={label} title={detail ? `${label}. ${detail}` : label}>
+        <DotGlyph name={waiting || queued ? 'clock' : 'download'} />
       </button>
       <aside id="update-panel" popover="auto" className="up-pop" data-testid="update-panel" aria-labelledby="up-title">
         <header className="up-head">

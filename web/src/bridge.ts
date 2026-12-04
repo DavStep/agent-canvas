@@ -131,7 +131,7 @@ export const profileBridge = {
   usage: (period: UsagePeriod): Promise<UsageSummary> => (canvas ? canvas.usage(period) : missing()),
 };
 
-/** The top bar's "Update ready": whether main, in the checkout the app is built from, has commits it lacks. */
+/** The rail's "Update available" indicator: whether main, in the checkout the app is built from, has commits it lacks. */
 export function useAppUpdate(): AppUpdateState {
   const [state, setState] = useState<AppUpdateState>(NO_UPDATE);
   useEffect(() => (canvas?.onAppUpdate ? canvas.onAppUpdate(setState) : undefined), []);

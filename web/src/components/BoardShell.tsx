@@ -355,6 +355,8 @@ export function BoardShell(props: BoardShellProps) {
             <button role="menuitem" className="menu-item" type="button" popoverTarget="board-more" popoverTargetAction="hide" onClick={props.onProfile}>Settings</button>
           </MenuSurface>
           <div className="nav-accounts">
+            <UpdateButton update={props.update} onUpdate={props.onUpdate} onInstallNow={props.onInstallNow} onCancel={props.onCancel}
+              sessions={props.updateSessions} onOpen={props.onJump} now={props.now} />
             <SubscriptionRings accounts={props.accounts} now={props.now ?? Date.now()} refresh={props.refreshAccounts} />
             <Avatar accounts={props.accounts} onOpen={props.onProfile} />
           </div>
@@ -388,8 +390,6 @@ export function BoardShell(props: BoardShellProps) {
               {!connected && <span className="conn" role="status"><i />Reconnecting…</span>}
             </header>
             {props.sidebar}
-            <UpdateButton update={props.update} onUpdate={props.onUpdate} onInstallNow={props.onInstallNow} onCancel={props.onCancel}
-              sessions={props.updateSessions} onOpen={props.onJump} now={props.now} />
           </aside>
         </div>
       </div>

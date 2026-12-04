@@ -66,10 +66,10 @@
     rgb(176 176 176 / 18%) calc(100% - 16px), rgb(176 176 176 / 7%)); }
 .desktop:where(:not([data-window-fullscreen])) .navrail::after { top: var(--radius-pane); }
 .board-shell[data-sidebar="closed"] .navrail::after { display: none; }
-.navrail > button, .navrail .menu-wrap > button, .nav-accounts > button { position: relative; inset: auto; display: grid; grid-template-columns: 1fr; place-content: center; place-items: center;
+.navrail > button, .navrail .menu-wrap > button, .nav-accounts > button:where(:not(.update-app)) { position: relative; inset: auto; display: grid; grid-template-columns: 1fr; place-content: center; place-items: center;
   width: 36px; height: 36px; margin: 0; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent;
   color: var(--muted); box-shadow: none; cursor: pointer; }
-.navrail > button:hover, .navrail .menu-wrap > button:hover, .nav-accounts > button:hover { background: var(--row-hover); color: var(--foreground); }
+.navrail > button:hover, .navrail .menu-wrap > button:hover, .nav-accounts > button:where(:not(.update-app)):hover { background: var(--row-hover); color: var(--foreground); }
 .desktop .navrail { z-index: 3; }
 .desktop:where(:not([data-window-fullscreen])) .navrail > .sidebar-toggle { position: absolute; left: var(--window-button-space, 88px);
   top: calc((var(--toggle-size) + var(--nav-top)) / -2); width: var(--toggle-size); height: var(--toggle-size);
@@ -112,7 +112,6 @@
 .sessions-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 6px; margin: 4px 12px 12px; }
 .sessions-summary > h2 { flex-basis: 100%; margin: 0; font-size: 23px; font-weight: 600; letter-spacing: -.025em; }
 .sessions-summary .counts { flex-basis: 100%; }
-.board-sessions > .update-app { anchor-name: --update-app; align-self: flex-start; margin: 0 12px 8px; }
 .board-sessions .rail { flex: 1; padding-inline-end: 12px; }
 .board-sessions .rail-row { grid-template-columns: 23px minmax(0,1fr); gap: 8px; content-visibility: auto; contain-intrinsic-block-size: auto 38px; }
 .board-sessions .rail-row.is-selected, .navrail > .board-home { background: rgb(124 124 124 / 20%); }

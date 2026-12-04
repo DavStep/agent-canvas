@@ -1,16 +1,33 @@
-/* The sidebar's Update pill and its popover (UpdatePopover.tsx). The pill's dot says the state:
-   green ready, a quiet grey on hold, a green ring queued, red after a failed run, breathing green
-   while it builds or waits (motion.css). The popover is the Activity log's panel: the changelog
-   first, then what holds the update in rows like the log's, then the actions. */
+/* The glass control sits at the head of the rail's account stack. Its highlight is
+   a separate layer so the dot glyph and button stay still throughout the pulse. */
+.update-app { anchor-name: --update-app; position: relative; display: grid; place-items: center;
+  width: 36px; height: 36px; padding: 0; border: 1px solid var(--foreground); border-radius: 50%;
+  background: var(--foreground); color: var(--background); cursor: pointer; }
+.update-app .mx { position: relative; width: 18px; height: 18px; }
+.update-app .mx circle:not(.on) { display: none; }
+.update-app:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.update-app:disabled { cursor: default; color: color-mix(in srgb, var(--background) 78%, var(--foreground)); }
+.update-app:is(:hover:enabled, :has(+ .up-pop:popover-open)) { box-shadow: 0 0 0 1px var(--control-border); }
 
-.update-app[data-tone] i { background: var(--ready-ink); box-shadow: none; }
-.update-app[data-tone="held"] i { background: var(--muted); }
-.update-app[data-tone="queued"] i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ready-ink); }
-.update-app[data-tone="failed"] i { background: var(--interrupt-ink); }
-.update-app[data-tone="building"] { color: var(--muted); }
-.update-app:disabled { background: transparent; border-color: transparent; }
+@media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
+  .update-app { background: linear-gradient(var(--glass-smoke), var(--glass-smoke)) padding-box, var(--glass-rim) border-box;
+    border-color: transparent; backdrop-filter: var(--glass-backdrop); }
+  .update-app::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: radial-gradient(circle at 34% 20%, white, rgb(255 255 255 / 79%) 75%); opacity: .82; }
+  .update-app:disabled::before { opacity: .68; }
+}
 
-.up-pop { position: fixed; position-anchor: --update-app; inset: auto auto anchor(bottom) min(calc(anchor(--board-navigation right) + 6px), calc(100vw - min(380px, 100vw - 24px) - 8px)); margin: 0; width: min(380px, calc(100vw - 24px)); max-height: min(78vh, 620px);
+@media (forced-colors: active) {
+  .update-app { background: ButtonFace; border-color: ButtonText; color: ButtonText; }
+  .update-app:disabled { color: GrayText; }
+  .update-app:focus-visible { outline-color: Highlight; }
+}
+
+/* The popover sits beside the rail in either drawer state. The bottom inset is capped
+   so the panel always fits, including when the window is short or the page is zoomed. */
+.up-pop { position: fixed; position-anchor: --update-app; margin: 0;
+  inset: auto auto clamp(8px, anchor(bottom, 8px), 22dvh) min(calc(var(--nav-width) + 6px), max(8px, calc(100vw - 388px)));
+  width: min(380px, calc(100vw - 24px)); max-height: min(74dvh, 620px);
   display: flex; flex-direction: column; padding: 0; overflow: hidden;
   border: 1px solid var(--overlay-edge); border-radius: var(--radius-card); background: var(--panel); color: var(--foreground);
   box-shadow: var(--lift-shadow-outer); -webkit-app-region: no-drag; text-align: left; }

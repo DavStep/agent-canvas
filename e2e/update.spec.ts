@@ -1,4 +1,4 @@
-// The sidebar's Update pill and popover, in the hidden demo app (AGENT_CANVAS_DEMO_UPDATE): what
+// The sidebar's Update control and popover, in the hidden demo app (AGENT_CANVAS_DEMO_UPDATE): what
 // the update brings comes first; under it, what holds the update (the sessions still working on the
 // app, their uncommitted files) or what a built update waits for, and the ways on.
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test';
@@ -24,11 +24,11 @@ async function closeApp(app: ElectronApplication): Promise<void> {
 async function shot(page: Page, panel: Locator, name: string): Promise<void> {
   await settled(page);
   const box = (await panel.boundingBox())!;
-  const pill = (await page.getByTestId('update-app').boundingBox())!;
+  const control = (await page.getByTestId('update-app').boundingBox())!;
   const width = await page.evaluate(() => window.innerWidth);
-  const x = Math.max(0, Math.min(box.x, pill.x) - 16);
-  const y = Math.max(0, Math.min(box.y, pill.y) - 16);
-  const bottom = Math.max(box.y + box.height, pill.y + pill.height);
+  const x = Math.max(0, Math.min(box.x, control.x) - 16);
+  const y = Math.max(0, Math.min(box.y, control.y) - 16);
+  const bottom = Math.max(box.y + box.height, control.y + control.height);
   await page.screenshot({ path: `e2e/shots/${name}.png`, clip: { x, y, width: Math.min(box.x + box.width + 16, width) - x, height: bottom - y + 12 } });
 }
 
@@ -37,9 +37,14 @@ test('update popover: the changelog first, then Update now; once built it says w
   try {
     const page = await app.firstWindow();
     const update = page.getByTestId('update-app');
-    await expect(update).toHaveText('Update ready');
+    await expect(update).toHaveAccessibleName('Update available');
     await expect(update).toHaveAttribute('data-tone', 'ready');
-    await update.click();
+    await expect(page.locator('.nav-accounts > .update-app + .up-pop + .usage-ring')).toHaveCount(1);
+    const toggle = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await update.focus();
+    await update.press('Enter');
     const panel = page.getByTestId('update-panel');
     await expect(panel).toBeVisible();
     await expect(panel.getByRole('heading', { level: 2 })).toHaveText('Update to 0.2.13');
@@ -63,24 +68,24 @@ test('update popover: the changelog first, then Update now; once built it says w
 
     await panel.getByTestId('update-now').click();
     await expect(panel).toBeHidden();
-    await expect(update).toHaveText('Building update…');
+    await expect(update).toHaveAccessibleName('Building update…');
     await expect(update).toBeDisabled();
-    // Built: the pill names how many it waits for, and the popover names them, under the changelog.
-    await expect(update).toHaveText('Update ready · waiting for 1');
+    // Built: the control names how many it waits for, and the popover names them, under the changelog.
+    await expect(update).toHaveAccessibleName('Update ready · waiting for 1');
     await update.click();
     await expect(panel.getByTestId('update-busy')).toContainText('Enable account deletion approvals on Hostly');
     await expect(panel.getByTestId('update-busy')).toContainText('working');
     await expect(panel.getByTestId('update-changelog')).toBeVisible();
     await shot(page, panel, 'update-popover-waiting');
     await panel.getByTestId('update-cancel').click();
-    await expect(update).toHaveText('Update ready');
+    await expect(update).toHaveAccessibleName('Update available');
     await expect(update).toHaveAttribute('title', /Update cancelled\./);
     await update.click();
     await panel.getByTestId('update-now').click();
-    await expect(update).toHaveText('Update ready · waiting for 1');
+    await expect(update).toHaveAccessibleName('Update ready · waiting for 1');
     await update.click();
     await panel.getByTestId('update-install-now').click();
-    await expect(update).toHaveText('Installing…');
+    await expect(update).toHaveAccessibleName('Installing…');
   } finally { await closeApp(app); }
 });
 
@@ -89,7 +94,7 @@ test('update popover on hold: the sessions still working on the app, their files
   try {
     const page = await app.firstWindow();
     const update = page.getByTestId('update-app');
-    await expect(update).toHaveText('Update on hold');
+    await expect(update).toHaveAccessibleName('Update on hold');
     await expect(update).toHaveAttribute('data-tone', 'held');
     await update.click();
     const panel = page.getByTestId('update-panel');
@@ -110,14 +115,14 @@ test('update popover on hold: the sessions still working on the app, their files
     await expect(hold.getByTestId('update-held').locator('li')).toHaveCount(6);
     await shot(page, panel, 'update-popover-held-files');
 
-    // Queued: the pill says so; the popover offers Cancel.
+    // Queued: the control says so; the popover offers Cancel.
     await panel.getByTestId('update-queue').click();
-    await expect(update).toHaveText('Update queued');
+    await expect(update).toHaveAccessibleName('Update queued');
     await expect(update).toHaveAttribute('data-tone', 'queued');
     await update.click();
     await expect(panel.locator('.up-queued')).toHaveText('Starts by itself once they finish.');
     await panel.getByTestId('update-unqueue').click();
-    await expect(update).toHaveText('Update on hold');
+    await expect(update).toHaveAccessibleName('Update on hold');
 
     // A session row opens that chat.
     await expect(panel).toBeVisible();
