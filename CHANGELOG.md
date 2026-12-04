@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.5] - 2026-12-05
+
+### Fixed
+
+- Only predefined multi-step workflow runs automatically place diagrams on the board. Linked plans stay available through their orchestrator, and explicitly pinned widgets still work.
+- The Idle Wizard npm release command shows its main recorded stages, including the two Discord notices, in one compact workflow card.
+
 ## [0.3.4] - 2026-12-05
 
 ### Changed
