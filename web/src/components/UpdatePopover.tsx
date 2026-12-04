@@ -3,7 +3,7 @@
 // update: the sessions still working on the app (its checkout or a worktree), the files they have
 // not committed yet, or the busy sessions an update that is built waits for. The actions follow:
 // Update now; Update when they finish (queued); Install now and Cancel while it waits.
-import type { CSSProperties, MouseEvent } from 'react';
+import { useId, type CSSProperties, type MouseEvent } from 'react';
 import type { SessionView } from '../../../shared/types.ts';
 import { inRoots, type AppUpdateState, type UpdateBusy, type UpdateNotes, type UpdateRelease } from '../../../shared/appUpdate.ts';
 import { ago } from '../ago.ts';
@@ -19,15 +19,28 @@ const updatePatterns = {
 } as const;
 
 function UpdateMatrix({ pattern }: { pattern: keyof typeof updatePatterns }) {
+  const id = useId();
+  const cells = updatePatterns[pattern].flatMap((row, y) =>
+    [...row].flatMap((cell, x) => cell === ' ' ? [] : [{ x: 4 * x, y: 4 * y, lit: cell === '#' }]));
   return <svg className="update-matrix" data-pattern={pattern} viewBox="0 0 28 28" aria-hidden="true">
-    {pattern === 'download' && <path className="update-shaft" d="M14 6v16 M6 14l8 8 8-8" />}
-    {updatePatterns[pattern].map((row, y) => (
-      <g key={y}>
-        {[...row].map((cell, x) => cell !== ' ' && (
-          <circle key={x} cx={4 * x + 2} cy={4 * y + 2} r={cell === '#' ? 1.5 : 1.15} className={cell === '#' ? 'on' : undefined} />
-        ))}
+    <defs>
+      <g id={id + '-cells'}>
+        {cells.map(({ x, y }) => <circle key={y * 28 + x} cx={x + 2} cy={y + 2} r="1.15" />)}
       </g>
-    ))}
+      <mask id={id} maskUnits="userSpaceOnUse" x="0" y="0" width="28" height="28" style={{ maskType: 'alpha' }}>
+        <use href={'#' + id + '-cells'} fill="white" stroke="white" strokeWidth=".7" />
+      </mask>
+      {pattern === 'download' && <filter id={id + '-fade'} x="-10%" y="-30%" width="120%" height="160%">
+        <feGaussianBlur stdDeviation="0 1.15" />
+      </filter>}
+    </defs>
+    {/* Fixed round apertures let the moving light fade from one row into the next. */}
+    <use href={'#' + id + '-cells'} />
+    <g mask={`url(#${id})`}>
+      <g className="update-lights" filter={pattern === 'download' ? `url(#${id}-fade)` : undefined}>
+        {cells.filter(cell => cell.lit).map(({ x, y }) => <rect key={y * 28 + x} x={x} y={y} width="4" height="4" />)}
+      </g>
+    </g>
   </svg>;
 }
 

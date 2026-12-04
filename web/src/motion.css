@@ -298,7 +298,15 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
      dot of its hold note breathes while sessions are still working on the app. */
   .up-pop:popover-open .up-log li { animation: reveal var(--t-slow) var(--ease-snap) backwards; animation-delay: calc(min(var(--i, 0), 8) * var(--stagger-row)); }
   .up-hold-title:not(.is-plain) i { animation: breathe 1.4s ease-in-out infinite; }
-  /* Only the light behind the matrix breathes. The arrow holds its contrast. */
+  .update-app[data-tone="ready"] .update-lights {
+    animation: update-descent var(--t-update-pulse) infinite;
+    animation-delay: calc(-.10 * var(--t-update-pulse));
+  }
+  @keyframes update-descent {
+    0% { transform: translateY(-26px); animation-timing-function: var(--ease-out); }
+    36%, 64% { transform: translateY(0); animation-timing-function: ease-in; }
+    100% { transform: translateY(26px); }
+  }
   .update-app[data-tone="ready"]::after { animation: update-highlight var(--t-update-pulse) ease-in-out infinite; }
   @keyframes update-highlight {
     0%, 100% { opacity: .35; }

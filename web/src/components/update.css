@@ -6,8 +6,7 @@
 .update-app::before { content: ""; inset: 3.5px; border: 1px solid var(--border); background: var(--background); }
 .update-matrix { position: relative; z-index: 1; width: 28px; height: 28px; fill: var(--control-border); }
 .update-matrix[data-pattern="download"] { fill: color-mix(in srgb, var(--control-border) 75%, var(--background)); }
-.update-shaft { fill: none; stroke: currentColor; stroke-width: 1.35; stroke-opacity: .72; stroke-linecap: round; stroke-linejoin: round; }
-.update-matrix .on { fill: currentColor; }
+.update-lights { fill: currentColor; }
 .update-app:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .update-app:disabled { cursor: default; color: var(--muted); }
 .update-app:is(:hover:enabled, :has(+ .up-pop:popover-open))::before { box-shadow: 0 0 0 1px var(--control-border); }
