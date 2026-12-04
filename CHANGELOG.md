@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.17] - 2026-12-04
+
+### Added
+
+- Agents can add interactive widgets to board notes and update them independently of the note text.
+- Existing Process Reports show Finished and Stopped widgets from their saved counts. Full report opens the original text.
+- Inspect failed queue starts and dismiss entries when it is safe to do so.
+
+### Fixed
+
+- Opening or collapsing a Process Report preserves its saved dimensions. The canvas lays out the compact card using the measured height.
+- The Unchecked dot matches its amber label.
+
 ## [0.1.16] - 2026-12-04
 
 ### Added
