@@ -493,12 +493,12 @@
 .card[data-conversation] .card-head { min-height: 32px; }
 .conversation-status { display: flex; align-items: center; gap: 6px; min-height: 20px; margin-top: 4px; }
 .conversation-status .state { min-width: 0; margin: 0; }
-/* The pin caps the card's top-right corner, a few pixels past its edges and right of the creature, so the state plate, age and creature keep their places. */
-.chat-pin-anchor { display: block; position: absolute; inset: -4px -4px auto auto; height: 0; pointer-events: none; z-index: 1; }
+/* The pin caps the card's top-right corner, just past its edges, beside the creature (which draws over its 2px of overlap), so the state plate, age and creature keep their places. */
+.chat-pin-anchor { display: block; position: absolute; inset: -2px -2px auto auto; height: 0; pointer-events: none; z-index: 1; }
 .chat-pin { display: grid; place-items: center; box-sizing: border-box; width: 16px; height: 25px;
   border-radius: 7px; corner-shape: squircle;
   background: color-mix(in srgb, var(--nav-ink) 65%, var(--foreground)); color: var(--background); }
-.chat-pin .dg-pin { width: 12px; height: 12px; }
+.chat-pin .dg-pin { width: 15px; height: 15px; }
 .chat-pin .dg-pin circle:not(.on) { fill: currentColor; opacity: .09; }
 /* Resized cards scroll internally. Keep their mark in the same corner while scrolling. */
 .card[data-fixed-size] > .chat-pin-anchor { position: sticky; inset: -12px auto auto; width: 12px;
@@ -507,7 +507,7 @@
 .card[data-fixed-size] .chat-pin { width: 12px; height: 23px; border-radius: 6px; }
 /* The creature art is 140% wide; it and its status dot draw over the pin where they meet. */
 .card:has(> .chat-pin-anchor) .card-summary > .cr { z-index: 2; }
-.card[data-fixed-size] .chat-pin .dg-pin { width: 10px; height: 10px; }
+.card[data-fixed-size] .chat-pin .dg-pin { width: 12px; height: 12px; }
 .orchestrator-card[data-fixed-size] > .chat-pin-anchor { inset-block-start: -14px; margin-block: -14px 14px; margin-inline-end: -14px; }
 .orchestrator-card[data-fixed-size] .chat-pin { width: 14px; }
 @media (forced-colors: active) {
