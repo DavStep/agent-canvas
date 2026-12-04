@@ -76,12 +76,15 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
     const folder = page.getByRole('button', { name: 'Files in Fixture' });
     expect(await run.evaluate(appearance)).toEqual(await folder.evaluate(appearance));
     const menu = page.getByRole('menu', { name: 'Run targets for Fixture' });
+    const anchorName = (el: Element) => getComputedStyle(el).anchorName;
+    expect(await run.evaluate(anchorName)).toBe('none');
     await run.focus();
     await page.keyboard.press('ArrowDown');
     await menu.getByRole('menuitem', { name: 'Edit run setup…' }).waitFor();
     await page.keyboard.press('Escape');
     await menu.waitFor({ state: 'hidden' });
     expect(await run.evaluate(el => el === document.activeElement)).toBe(true);
+    await expect.poll(() => run.evaluate(anchorName)).toBe('none');
     await run.click({ button: 'right' });
     await menu.getByRole('menuitem', { name: 'Edit run setup…' }).click();
     await page.getByRole('button', { name: 'Cancel' }).click();

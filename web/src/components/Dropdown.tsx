@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { EXIT_MS, instant } from '../useClosing.ts';
 import './dropdown.css';
 
@@ -23,8 +23,8 @@ export function openMenuOnArrow(e: KeyboardEvent<HTMLButtonElement>) {
 }
 
 /** Shared top-layer surface for both value pickers and menus containing commands. */
-export function MenuSurface({ children, className = '', ref, label, listbox, dialog, filter, onToggle, ...props }:
-  Omit<ComponentPropsWithRef<'div'>, 'children'> & { children: ReactNode | (() => ReactNode); label: string; listbox?: boolean; dialog?: boolean; filter?: string | false }) {
+export function MenuSurface({ children, className = '', ref, label, listbox, dialog, filter, anchorRef, onToggle, onBeforeToggle, style, ...props }:
+  Omit<ComponentPropsWithRef<'div'>, 'children'> & { children: ReactNode | (() => ReactNode); label: string; listbox?: boolean; dialog?: boolean; filter?: string | false; anchorRef?: RefObject<HTMLButtonElement | null> }) {
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [present, setPresent] = useState(false);
@@ -35,6 +35,16 @@ export function MenuSurface({ children, className = '', ref, label, listbox, dia
   const prefix = useRef({ text: '', at: 0 });
   const fallbackId = useId();
   const listId = props.id ? props.id + '-options' : fallbackId;
+
+  const anchorName = '--menu-' + fallbackId.replace(/[^a-zA-Z0-9_-]/g, '');
+  // A named anchor on a moving board control invalidates layout on every pan.
+  // Register it only while the popover is in the top layer, including its exit.
+  useLayoutEffect(() => {
+    const trigger = anchorRef?.current;
+    if (!present || !trigger) return;
+    trigger.style.anchorName = anchorName;
+    return () => { trigger.style.removeProperty('anchor-name'); };
+  }, [present, anchorRef, anchorName]);
 
   // Keep the same rows and filter visible until the top layer has finished fading out.
   useEffect(() => {
@@ -110,7 +120,14 @@ export function MenuSurface({ children, className = '', ref, label, listbox, dia
     } else return;
     e.preventDefault(); e.stopPropagation(); next?.focus();
   };
-  return <div {...props} ref={node => {
+  return <div {...props} style={anchorRef ? { ...style, positionAnchor: anchorName } : style}
+    onBeforeToggle={e => {
+      if (e.target === e.currentTarget && e.newState === 'open' && anchorRef?.current) {
+        anchorRef.current.style.anchorName = anchorName;
+        setPresent(true);
+      }
+      onBeforeToggle?.(e);
+    }} ref={node => {
     panel.current = node;
     if (typeof ref === 'function') return ref(node);
     if (ref) ref.current = node;
@@ -137,18 +154,18 @@ export function Dropdown({ label, value, options, onChange, className = '', disa
   { label: string; value: string; options: readonly DropdownOption[]; onChange(value: string): void; className?: string;
     disabled?: boolean; filter?: string; icon?: ReactNode; title?: string; note?: string; display?: ReactNode; description?: string }) {
   const id = useId();
-  const anchor = '--dropdown-' + id.replace(/[^a-zA-Z0-9_-]/g, '');
+  const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const current = options.find(option => option.id === value);
   return <>
-    <button type="button" className={`dropdown-trigger ${className}`} role="combobox" aria-label={label}
+    <button type="button" ref={trigger} className={`dropdown-trigger ${className}`} role="combobox" aria-label={label}
       aria-expanded={open} aria-haspopup="listbox" aria-controls={id + '-options'} aria-description={description}
-      style={{ ...current?.style, anchorName: anchor }} value={value} disabled={disabled} title={title ?? label} popoverTarget={id} onKeyDown={openMenuOnArrow}>
+      style={current?.style} value={value} disabled={disabled} title={title ?? label} popoverTarget={id} onKeyDown={openMenuOnArrow}>
       {icon ?? current?.icon}<span className="dropdown-value">{display ?? current?.label ?? (value || label)}</span>
       {note && <span className="picker-note" data-testid="picker-note">{note}</span>}
       <svg className="dropdown-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3"/></svg>
     </button>
-    <MenuSurface id={id} style={{ positionAnchor: anchor }} label={label} listbox filter={filter} onToggle={e => setOpen(e.newState === 'open')}>
+    <MenuSurface id={id} anchorRef={trigger} label={label} listbox filter={filter} onToggle={e => setOpen(e.newState === 'open')}>
       {() => options.map(option => <button key={option.id} type="button" role="option" aria-selected={option.id === value}
         className="dropdown-option" style={option.style} disabled={option.disabled} title={option.label} value={option.id} data-search={option.label} onClick={e => {
           closeMenu(e.currentTarget);

@@ -24,7 +24,6 @@ export function ProjectRun({ root, name, header }: { root: string; name: string;
   const [busy, setBusy] = useState(false);
   const panel = useRef<HTMLElement>(null);
   const menuId = useId();
-  const anchorName = `--run-${menuId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const picker = useRef<HTMLDivElement>(null);
   const runButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -96,7 +95,7 @@ export function ProjectRun({ root, name, header }: { root: string; name: string;
     {(only || previewing) && <button type="button" role={actionRole} onClick={edit}>Edit run setup…</button>}
   </>;
   return <>
-    {header && createPortal(<button type="button" ref={runButton} className="run-trigger" style={{ anchorName }}
+    {header && createPortal(<button type="button" ref={runButton} className="run-trigger"
       aria-label={runLabel} title={runLabel} aria-description={runDescription || undefined} disabled={busy}
       popoverTarget={only ? undefined : menuId} aria-haspopup="menu" aria-expanded={menu} aria-controls={menuId}
       aria-keyshortcuts="ArrowDown" data-run-root={root} data-run-revision={setup?.revision} data-run-action={only && 'start'} data-run-id={only?.id}
@@ -116,7 +115,7 @@ export function ProjectRun({ root, name, header }: { root: string; name: string;
         {running && <circle cx="13.5" cy="2.5" r="2.25" fill="var(--live)"/>}
       </svg>
     </button>, header)}
-    <MenuSurface ref={picker} id={menuId} style={{ positionAnchor: anchorName }} className="run-menu" data-no-pan data-run-root={root}
+    <MenuSurface ref={picker} anchorRef={runButton} id={menuId} className="run-menu" data-no-pan data-run-root={root}
       onKeyDownCapture={e => {
         if (e.key !== 'Escape') return;
         e.preventDefault(); e.stopPropagation();

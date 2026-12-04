@@ -319,7 +319,22 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
     let spaceHeld = false;
     let pannedWhileHeld = false;
     let spaceOn: Element | null = null;
-    const showSpace = (on: boolean) => el.classList.toggle('is-space-pan', on);
+    // Cursor is inherited. Styling every descendant on Space press/release
+    // restyles thousands of stationary board nodes before the first drag frame.
+    let cursorTarget: Element | null = null;
+    const setCursor = (target: Element | null) => {
+      if (cursorTarget !== target) cursorTarget?.removeAttribute('data-pan-cursor');
+      cursorTarget = target;
+      if (target) target.setAttribute('data-pan-cursor', el.classList.contains('is-panning') ? 'grabbing' : 'grab');
+    };
+    const showSpace = (on: boolean) => {
+      el.classList.toggle('is-space-pan', on);
+      setCursor(on && el.matches(':hover') ? [...el.querySelectorAll(':hover')].at(-1) ?? el : null);
+    };
+    const over = (e: PointerEvent) => {
+      if (spaceHeld && e.target instanceof Element) setCursor(e.target);
+    };
+    const leave = () => setCursor(null);
     const release = () => {
       spaceHeld = false;
       showSpace(false);
@@ -349,9 +364,11 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
       stop();
       const start = view.transform;
       el.classList.add('is-panning');
+      if (spaceHeld) setCursor(el);
       const done = () => {
         flushPan();
         el.classList.remove('is-panning');
+        if (spaceHeld) setCursor(cursorTarget);
       };
       trackDrag(e, el, {
         onMove: (dx, dy) => queuePan({ ...start, x: start.x + dx, y: start.y + dy }),
@@ -383,6 +400,8 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
       pan(e);
     };
 
+    el.addEventListener('pointerover', over);
+    el.addEventListener('pointerleave', leave);
     el.addEventListener('wheel', onWheel, { passive: false });
     el.addEventListener('gesturestart', stopGesture);
     el.addEventListener('gesturechange', stopGesture);
@@ -393,6 +412,9 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
     window.addEventListener('keyup', onKeyUp, true);
     window.addEventListener('blur', release);
     return () => {
+      setCursor(null);
+      el.removeEventListener('pointerover', over);
+      el.removeEventListener('pointerleave', leave);
       el.removeEventListener('pointerdown', onPointerDownCapture, true);
       el.removeEventListener('click', onClickCapture, true);
       window.removeEventListener('keydown', onKeyDown, true);

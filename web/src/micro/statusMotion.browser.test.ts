@@ -44,6 +44,21 @@ it.skipIf(!testBrowserReady())('settles both surfaces on state changes, preserve
     await publish(working);
     const ring = await plate.locator('.mx-ring rect').evaluateHandle(el => el.getAnimations()[0]!);
     await publish({ ...working, activity: 'Reading progress' });
+    const step = page.locator('.run-step.is-current');
+    const original = await step.elementHandle();
+    const entrance = () => step.evaluate(el => {
+      const css = getComputedStyle(el);
+      return [css.animationName, css.animationDuration, css.animationTimingFunction];
+    });
+    const first = await entrance();
+    await publish({ ...working, activity: 'Reading the next update' });
+    expect(await step.evaluate((el, prior) => el === prior, original)).toBe(true);
+    const next = await entrance();
+    expect(next[0]).not.toBe(first[0]);
+    expect(next.slice(1)).toEqual(first.slice(1));
+    await publish({ ...working, activity: 'Reading the next update' });
+    expect(await entrance()).toEqual(next);
+
     expect(await plate.locator('.mx-ring rect').evaluate((el, before) => el.getAnimations()[0] === before, ring)).toBe(true);
     await publish(done);
     await plate.evaluate(async el => {
