@@ -103,6 +103,7 @@ const bridge: CanvasBridge = {
   setMode: (sessionId, mode) => ipcRenderer.invoke(CHANNELS.setMode, sessionId, mode),
   setSafety: (sessionId, level) => ipcRenderer.invoke(CHANNELS.setSafety, sessionId, level),
   moveHere: (sessionId) => ipcRenderer.invoke(CHANNELS.moveHere, sessionId),
+  projectChoices: (...args) => ipcRenderer.invoke(CHANNELS.projectChoices, ...args),
   projectChat: cwd => ipcRenderer.invoke(CHANNELS.projectChat, cwd),
   projectTask: (...args) => ipcRenderer.invoke(CHANNELS.projectTask, ...args),
   newSession: (req, after) => ipcRenderer.invoke(CHANNELS.newSession, req, after),

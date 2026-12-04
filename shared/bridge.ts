@@ -89,8 +89,9 @@ export interface CanvasBridge {
       this: nothing an agent can reach does, so a raise is always the owner's click. */
   setSafety(sessionId: string, level: import('./safety.ts').SafetyLevel): Promise<void>;
   moveHere(sessionId: string): Promise<boolean>;
+  projectChoices(origin: string, kind: 'worker' | 'coordinator'): Promise<import('./projectConversations.ts').ProjectChoice[]>;
   projectChat(cwd: string): Promise<string | null>;
-  projectTask(cwd: string, text: string, images: ImageRef[], profile?: string, noteId?: string): Promise<string>;
+  projectTask(cwd: string, text: string, images: ImageRef[], profile?: string, noteId?: string, connection?: AgentConnection): Promise<string>;
   newSession(req: NewSessionRequest, after?: string): Promise<string>; // the new card's id, planned while waiting
   /** Whether the canvas agent can run, and what it is connected to. */
   agentInfo(): Promise<{ connection: AgentConnection; available: boolean; reason: string | null }>;

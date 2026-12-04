@@ -202,6 +202,7 @@ export function Card({
   // One state for the plate, the word and the card's colour (web/src/cardState.ts).
   const shown = cardStateOf(s, now);
 
+  const model = modelLabel(s.provider, s.model, s.effort) || (s.acp ? 'Not reported' : '');
   const ageLabel = lastMessage ? (conversation?.message ? 'You' : 'Last prompt') : 'Last active';
   return (
     <article
@@ -238,7 +239,7 @@ export function Card({
       </>}
       {(s.acp || s.model || s.branch) && <dl className="board-card-facts">
         {s.acp && <><dt>Agent</dt><dd title={s.acp.name}>{s.acp.name}</dd></>}
-        {s.model && <><dt>Model</dt><dd title={modelLabel(s.provider, s.model, s.effort)}>{modelLabel(s.provider, s.model, s.effort)}</dd></>}
+        {model && <><dt>Model</dt><dd title={model}>{model}</dd></>}
         {s.branch && <><dt>Branch</dt><dd title={s.branch}>{s.branch}</dd></>}
       </dl>}
       <CardExtraRows session={s} now={now} />

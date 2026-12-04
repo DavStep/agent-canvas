@@ -1,3 +1,7 @@
+import { ClaudeEngine } from '../claude/engine.ts';
+import { FakeSdk } from '../claude/fakeSdk.ts';
+import { projectProfile, type ProjectActions } from '../../agent/project.ts';
+import { assignmentMessage } from '../../../shared/projectConversations.ts';
 import { CodexTurnLedger } from './turnLedger.ts';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -57,6 +61,44 @@ function setup(configure: (fake: FakeAppServer) => void = () => {}, pollMs = 60_
 const textInput = (text: string) => ({ type: 'text', text, text_elements: [] });
 
 describe('CodexEngine', () => {
+  it('routes a selected Claude worker from a Codex project turn through its approval and exact model checks', async () => {
+    const sdk = new FakeSdk();
+    const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'project-routing-'));
+    const claude = new ClaudeEngine({ claudeHome: dir, sdk, env: {} });
+    const pick = { provider: 'claude' as const, model: 'claude-opus-5-5', effort: 'medium' };
+    const deliver: NonNullable<ProjectActions['deliver']> = vi.fn((origin, _worker, text, start) => {
+      expect(origin).toBe('codex:' + T);
+      return start(text);
+    });
+    const project = projectProfile({ id: 'codex:' + T, folder: dir, connection: 'codex-login' }, {
+      sessions: () => [], folders: async () => [dir], isOrchestrator: () => false, orchestratorId: () => 'other',
+      options: vi.fn(), create: req => claude.start(req), send: vi.fn(), rename: vi.fn(), attachments: async () => [], deliver,
+    });
+    const agent: CodexCanvasAgent = { cwd: '/agent', api: {} as CodexCanvasAgent['api'], auth: { command: 'fake', args: [] }, projectFor: () => project };
+    const { open, engine, fake, current, until } = setup(f => { f.thread.cwd = dir; }, 60_000, undefined, agent);
+    const args = { ...pick, title: 'Review', prompt: 'Check the index' };
+    async function create(id: number, args: object, decision: ApprovalAnswer) {
+      fake.write({ id, method: 'item/tool/call', params: { threadId: T, turnId: 'turn-a1', callId: 'c' + id, namespace: null, tool: 'create_chat', arguments: args } });
+      const pending = () => current().items.find(i => i.kind === 'approval' && i.status === 'pending');
+      await until(pending);
+      await engine.answerApproval(T, pending()!.id, decision);
+      await until(() => fake.replyTo(id));
+      return fake.replyTo(id)?.result;
+    }
+    try {
+      await open();
+      await engine.send(T, assignmentMessage(pick, 'Check the index'), []);
+      expect(await create(201, args, 'deny')).toMatchObject({ success: false });
+      expect(await create(202, { ...args, effort: 'high' }, 'allow')).toMatchObject({ success: false });
+      expect(sdk.queries).toHaveLength(0);
+      expect(await create(203, args, 'allow')).toMatchObject({ success: true });
+      expect(sdk.last.options).toMatchObject({ model: pick.model, effort: pick.effort, permissionMode: 'auto' });
+      expect(deliver).toHaveBeenCalledOnce();
+      expect(await create(204, { ...args, title: 'Duplicate' }, 'allow')).toMatchObject({ success: false });
+      expect(sdk.queries).toHaveLength(1);
+    } finally { await engine.stop(); await claude.stop(); await fsp.rm(dir, { recursive: true, force: true }); }
+  });
+
   it('resumes an API agent with keyed auth and asks before changing the canvas', async () => {
     const cwd = '/data/agent/codex-api';
     const findFolders = vi.fn().mockResolvedValue([]);

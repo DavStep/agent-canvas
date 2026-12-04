@@ -1,3 +1,6 @@
+import { composerDraft } from './composerDraft.ts';
+import { ProjectRouting } from './ProjectRouting.tsx';
+import type { ProjectConversation } from '../../../shared/projectConversations.ts';
 import { BackendPicker, type BackendMenu } from '../agent/BackendPicker.tsx';
 import { AGENT_CONNECTIONS, providerOf } from '../../../shared/agentConnection.ts';
 import { creatureOf } from '../creature/generate.ts';
@@ -8,7 +11,7 @@ import { Creature, ProviderDot } from '../creature/Creature.tsx';
 // Browser) on the right, with the rail and the preview resizable. The conversation is the same
 // element in both, so switching keeps the open chat and the composer's draft. App handles Esc:
 // full screen → panel → canvas.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from 'react';
 import type { AccountsView } from '../../../shared/account.ts';
 import { busyElsewhere, type ProviderBanner } from '../../../shared/banners.ts';
 import type { ChatItem, ChatState, Provider } from '../../../shared/chat.ts';
@@ -64,6 +67,7 @@ export function openUrlFor(s: Pick<SessionView, 'provider' | 'hostId'>): string 
 
 /** The header's model: the chat's own when open (its menu names aliases), else the card's. */
 function headerModel(state: ChatState | null, session: SessionView | undefined | null): string | null {
+  if (session?.provider === 'acp') return modelLabel('acp', session.model, session.effort) || 'Not reported';
   const label = state && state.model !== null
     ? modelLabel(state.provider, state.model, state.effort ?? session?.effort, { models: state.models })
     : session ? modelLabel(session.provider, session.model, session.effort) : '';
@@ -169,6 +173,7 @@ export interface ChatScreenProps {
   /** Set when the chat is the canvas agent's rather than a card's. */
   agent?: AgentChat;
   projectIds?: ReadonlySet<string>;
+  project?: ProjectConversation;
   pins?: readonly string[];
   waits?: ReadonlyMap<string, CardWait>;
   preview?: {
@@ -214,13 +219,15 @@ export interface ChatScreenProps {
 }
 
 export function ChatScreen({
-  sessionId, agent, projectIds, pins, waits, preview, focusHeading, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued, plan, approvalTask,
+  sessionId, agent, projectIds, project, pins, waits, preview, focusHeading, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued, plan, approvalTask,
 }: ChatScreenProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     if (focusHeading) heading.current?.focus({ preventScroll: true });
   }, [focusHeading]);
+  const [projectModel, projectEffort] = project?.profile?.split('|') ?? [];
   const projectOrchestrator = projectIds?.has(sessionId);
+  const projectEditor = useMemo(() => project ? composerDraft(sessionId) : undefined, [sessionId, !!project]);
   const chat = useChat(sessionId);
   const { state, send } = chat;
   const sessionLinks = useSessionLinks(sessions, onOpen);
@@ -381,6 +388,8 @@ export function ChatScreen({
       {/* Keyed by the chat: another chat in the same panel is a new conversation swapping in
           (motion.css), while panel ↔ full screen keeps this one, its thread and its draft. */}
       <section className="desk" key={`desk-${sessionId}`} aria-label="Chat">
+        {project && projectEditor && <ProjectRouting editor={projectEditor} key={sessionId} origin={sessionId} folder={project.folder}
+          disableWorker={!state || !!blocks?.blocked || !!blocks?.readOnly || turning || pending} onOpen={onOpen} />}
         {chat.error !== null ? (
           <p className="desk-note" role="alert">Could not open this chat: {chat.error}</p>
         ) : state === null || blocks === null ? (
@@ -468,7 +477,7 @@ export function ChatScreen({
             {queued && queued.length > 0 && <QueuedMessages runs={queued} />}
             <Composer
               key={sessionId}
-              draftId={sessionId}
+              draftId={sessionId} editor={projectEditor}
               suggestion={suggestion}
               provider={provider}
               name={projectOrchestrator ? 'the project orchestrator' : agent ? 'the canvas agent' : acp?.name}
@@ -483,6 +492,7 @@ export function ChatScreen({
               blocked={blocks.blocked}
               offHint={blocks.readOnly && !alongside && !queuesInCodex ? readOnlyPlaceholder(host) : undefined}
               autoFocus={!pending && !focusHeading && !interruption}
+              fixedModel={projectModel && modelLabel(provider, projectModel, projectEffort)}
               onSend={chat.send}
               onStop={chat.interrupt}
               onModel={chat.setModel}

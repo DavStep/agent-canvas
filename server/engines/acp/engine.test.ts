@@ -64,6 +64,50 @@ const start = (e: AcpEngine, text: string) =>
   e.start({ provider: 'acp', agent: 'fake', cwd: dir, model: null, effort: null, mode: null, text, images: [] });
 
 describe('AcpEngine with a stdio ACP agent', () => {
+  it('keeps the automatic selection in the picker, reports the root model and persists switches', async () => {
+    const file = path.join(dir, 'records.json');
+    const e = await make({ FAKE_ACP_DEFAULT: '1' }, await AcpRecords.load(file));
+    const id = await start(e, 'write start.txt');
+    await until(() => !e.busy().length);
+    const chat = await watch(e, id);
+    expect(chat.state().models).toContainEqual({ id: 'default', label: 'Default (recommended)', isDefault: true });
+    expect(e.views()[0]?.model).toBeNull();
+    await e.send(id, 'report root model', []);
+    await until(() => !e.busy().length);
+    expect(chat.state().model).toBe('default');
+    expect(e.views()[0]?.model).toBe('claude-opus-5-5');
+    await e.stop();
+    const resumed = await make({ FAKE_ACP_DEFAULT: '1' }, await AcpRecords.load(file));
+    expect(resumed.views()[0]?.model).toBe('claude-opus-5-5');
+    await watch(resumed, id);
+    expect(resumed.views()[0]?.model).toBe('claude-opus-5-5');
+    await resumed.setModel(id, 'fake-smart');
+    expect(resumed.views()[0]?.model).toBe('fake-smart');
+  });
+
+  it('backfills a legacy Claude ACP card only from its parent transcript and respects a later model switch', async () => {
+    const records = await AcpRecords.load(path.join(dir, 'records.json'));
+    const sessionId = 'cccccccc-0000-4000-8000-000000000011';
+    const r = { id: 'example', sessionId, agent: 'work', agentName: 'Claude work', icon: 'claude' as const, cwd: '/work/a',
+      title: 'Pin appearance', model: null, mode: null, lastPrompt: null, lastAnswer: null, startedAt: 0, updatedAt: 0 };
+    await records.put(r);
+    engine = new AcpEngine({ agents: () => [{ ...agent(), command: 'claude-agent-acp', id: 'work', env: { CLAUDE_CONFIG_DIR: dir } }],
+      resolve: async () => null, env: {}, records });
+    await engine.refreshSavedModels();
+    expect(engine.views()[0]?.model).toBeNull();
+    const folder = path.join(dir, 'projects', '-work-a');
+    await fs.mkdir(folder, { recursive: true });
+    const line = { sessionId, timestamp: new Date(1000).toISOString(), type: 'assistant', perTurnEffort: 'medium', message: { model: 'claude-opus-5-5' } };
+    const file = path.join(folder, sessionId + '.jsonl');
+    const rows = [line, { ...line, isSidechain: true }, { ...line, agentId: 'child' }, { ...line, sessionId: 'different' }];
+    await fs.writeFile(file, rows.map((v, i) => JSON.stringify(i ? { ...v, message: { model: 'other' } } : v)).join('\n'));
+    await engine.refreshSavedModels();
+    expect(engine.views()[0]).toMatchObject({ model: 'claude-opus-5-5', effort: 'medium', owner: 'nobody' });
+    await records.patch(r.id, { modelSince: 2000, model: 'default', activeModel: null, effort: null });
+    await engine.refreshSavedModels();
+    expect(engine.views()[0]?.model).toBeNull();
+  });
+
   it('records the unanswered prompt before dispatch and clears it on a real result', async () => {
     const file = path.join(dir, 'acp.json');
     const e = await make({}, await AcpRecords.load(file));

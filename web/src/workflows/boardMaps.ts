@@ -47,6 +47,7 @@ export function boardMaps(snapshot: Snapshot | null, layout: Layout | null, flow
   if (!snapshot || !layout) return [];
   const sessions = new Map(snapshot.sessions.map(s => [s.id, s]));
   const projects = new Map(Object.entries(snapshot.projectChats ?? {}).map(([folder, owner]) => [owner, folder]));
+  for (const c of snapshot.projectConversations ?? []) projects.set(c.id, c.folder);
   const runs = snapshot.runs ?? [];
   const queues = new Map(runs.map(r => [r.id, r]));
   const zoneOfFolder = (folder: string) => layout.zones.find(z => z.path === folder)?.id ?? 'folder:' + (folder.split('/').filter(Boolean).at(-1) ?? '');

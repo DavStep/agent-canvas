@@ -190,6 +190,7 @@ function update(s: SchedulesApi, args: { id: string; when?: string; prompt?: str
 
 /** What a project orchestrator's schedule tools need. */
 export interface ProjectScheduleDeps {
+  secondary?(): string | null;
   folder: string;
   schedules(): SchedulesApi | undefined;
   /** A worker chat in this project, or a thrown error naming project_chats. */
@@ -216,7 +217,7 @@ export function projectScheduleTools(define: typeof Define, deps: ProjectSchedul
     const kept = await Promise.all(views.map(async (v) => {
       if (v.routine) return false;
       const t = v.target;
-      if (t.kind === 'session') return ids.has(t.id);
+      if (t.kind === 'session') return ids.has(t.id) || t.id === deps.secondary?.();
       if (t.kind === 'project') return path.resolve(t.cwd) === path.resolve(deps.folder);
       if (t.kind === 'new' || t.kind === 'workflow') return deps.inProject(t.cwd);
       return false;
@@ -251,7 +252,8 @@ export function projectScheduleTools(define: typeof Define, deps: ProjectSchedul
           await deps.worker(args.session);
           target = { kind: 'session', id: args.session };
         } else if (args.to === 'project') {
-          target = { kind: 'project', cwd: deps.folder };
+          const id = deps.secondary?.();
+          target = id ? { kind: 'session', id } : { kind: 'project', cwd: deps.folder };
         } else if (args.to === 'workflow') {
           const folder = args.folder ? path.resolve(args.folder) : deps.folder;
           if (args.folder && !await deps.inProject(folder)) throw new Error('Choose a checkout belonging to this project.');

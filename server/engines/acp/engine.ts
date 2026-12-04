@@ -22,6 +22,7 @@ import type { BusySession, ChatEngine, StartOptions } from '../engine.ts';
 import type { OwnerAsk, SessionToolsOffer, StdioServer } from '../../browser/offer.ts';
 import { AcpConnection, type ClientHandlers, type SpawnLike } from './connection.ts';
 import { approvalItem, modelsOf, modesOf, recentSteps, stopNotice, UpdateMapper, type Choices } from './map.ts';
+import { childConfig, claudeTranscriptModel, reported, sessionConfig } from './model.ts';
 import type { AcpRecord, AcpRecords } from './records.ts';
 import { locate, readText, writeText } from './scope.ts';
 import { promptBlocks } from './prompt.ts';
@@ -136,6 +137,7 @@ interface Run {
   /** Paths outside the folder the owner allowed for this session ("Always allow"). */
   allowedOutside: Set<string>;
   modelConfigId: string | null;
+  nextModelRead?: number;
   /** Terminal ids embedded in tool rows: terminal → tool item. */
   terminalRows: Map<string, string>;
   stateSince: number;
@@ -201,7 +203,7 @@ export class AcpEngine implements ChatEngine {
       const working = run?.turn === true;
       const items = run?.state.items ?? [];
       const lastTool = working ? items.findLast(i => i.kind === 'tool') : undefined;
-      const modelLabel = run?.state.models.find((m) => m.id === run.state.model)?.label ?? run?.state.model ?? r.model;
+      const activeModel = r.activeModel ?? reported(r.model);
       return {
         id: acpCardId(r.id), provider: 'acp', acp: badgeOf(r, agents.get(r.agent)), hostId: null,
         name: run?.state.title || r.title, cwd: r.cwd, folder: folderOf(r.cwd),
@@ -209,7 +211,7 @@ export class AcpEngine implements ChatEngine {
         activity: waiting ? 'Wants permission' : working ? (lastTool?.kind === 'tool' && lastTool.status === 'running' ? lastTool.action?.target || lastTool.target : 'Thinking') : null,
         ...(working && run ? { recentSteps: recentSteps(run.state.items) } : {}),
         rawStatus: waiting ? 'waiting' : working ? 'busy' : 'idle',
-        stateSince: run?.stateSince ?? r.updatedAt, startedAt: r.startedAt, branch: null, model: modelLabel ?? null,
+        stateSince: run?.stateSince ?? r.updatedAt, startedAt: r.startedAt, branch: null, model: activeModel, effort: r.effort ?? null,
         ...(typeof r.lastPromptAt === 'number' && Number.isFinite(r.lastPromptAt) ? { lastPromptAt: r.lastPromptAt } : {}),
         lastPrompt: r.lastPrompt, lastAnswer: r.lastAnswer, subagents: [],
         owner: run?.conn && !run.conn.closed ? 'here' : 'nobody', ownerNote: null, host: null,
@@ -229,6 +231,7 @@ export class AcpEngine implements ChatEngine {
     run.emit = emit;
     this.cancelIdle(run.record.agent);
     if (!run.conn || run.conn.closed) await this.attach(run).catch(() => {});
+    await this.refreshModel(run.record);
     return run.state;
   }
 
@@ -328,7 +331,8 @@ export class AcpEngine implements ChatEngine {
     const res = await run.conn.request('session/set_config_option', { sessionId: run.record.sessionId, configId: run.modelConfigId, value: model });
     const m = modelsOf(res.configOptions);
     this.apply(run, { op: 'meta', patch: m ? { models: m.models, model: m.model } : { model } });
-    void this.opts.records.patch(run.record.id, { model });
+    this.configModel(run, res.configOptions);
+    this.changed();
     this.remember(run);
   }
 
@@ -501,12 +505,48 @@ export class AcpEngine implements ChatEngine {
   }
 
   private setUp(run: Run, modes: acp.SessionModeState | null | undefined, configOptions: acp.SessionConfigOption[] | null | undefined): void {
+    this.configModel(run, configOptions);
     const m = modesOf(modes);
     const models = modelsOf(configOptions);
     run.modelConfigId = models?.configId ?? null;
     this.apply(run, { op: 'meta', patch: {
       owner: 'here', banner: null, modes: m.modes, mode: m.mode, models: models?.models ?? [], model: models?.model ?? run.record.model,
     } });
+  }
+
+  private configModel(run: Run, options: acp.SessionConfigOption[] | null | undefined): void {
+    const r = this.opts.records.get(run.record.id)!;
+    const config = sessionConfig(options, !!run.conn && path.basename(run.conn.agent.command) === 'claude-agent-acp');
+    if (!config) return;
+    const switched = (r.model !== null && r.model !== config.selector) ||
+      (r.model === null && !!r.activeModel && !!config.active && config.active !== r.activeModel) ||
+      (r.configModel !== undefined && r.configModel !== config.active);
+    const effortChanged = r.configEffort !== undefined && r.configEffort !== config.effort;
+    const activeModel = switched ? config.active : r.activeModel ?? config.active;
+    const effort = switched || effortChanged ? config.effort : r.effort ?? config.effort;
+    if (r.model === config.selector && r.configModel === config.active && r.activeModel === activeModel && r.effort === effort && r.configEffort === config.effort) return;
+    void this.opts.records.patch(r.id, { model: config.selector, activeModel, effort, configModel: config.active, configEffort: config.effort,
+      ...(switched || effortChanged ? { modelSince: this.now(), modelReportedAt: undefined } : {}) });
+  }
+
+  /** Backfill old records without attaching to a running session or starting its agent. */
+  async refreshSavedModels(): Promise<void> {
+    for (const r of this.opts.records.all()) await this.refreshModel(r);
+  }
+
+  private async refreshModel(record: AcpRecord): Promise<void> {
+    const agent = this.opts.agents().find(a => a.id === record.agent);
+    const evidence = await claudeTranscriptModel(record, agent, this.opts.env);
+    const r = this.opts.records.get(record.id);
+    if (!evidence || !r || evidence.at < (r.modelSince ?? 0)) return;
+    // Legacy records saved explicit changes without a selector timestamp.
+    if (r.activeModel === undefined && reported(r.model) && r.model !== evidence.model && evidence.at < r.updatedAt) return;
+    const older = evidence.at < (r.modelReportedAt ?? 0);
+    if (older && (r.activeModel !== evidence.model || r.effort || !evidence.effort)) return;
+    const effort = evidence.effort ?? r.configEffort ?? null;
+    if (r.activeModel === evidence.model && r.effort === effort && evidence.at <= (r.modelReportedAt ?? 0)) return;
+    await this.opts.records.patch(r.id, { activeModel: evidence.model, effort, modelReportedAt: Math.max(evidence.at, r.modelReportedAt ?? 0) });
+    this.changed();
   }
 
   private remember(run: Run): void {
@@ -621,7 +661,7 @@ export class AcpEngine implements ChatEngine {
     const output = n('outputTokens') + n('thoughtTokens');
     if (input + output + n('cachedReadTokens') + n('cachedWriteTokens') === 0) return;
     this.opts.onTurnUsage({
-      sessionId: run.record.id, agent: run.record.agent, cwd: run.record.cwd, model: run.state.model ?? run.record.agentName, turn, at: this.now(),
+      sessionId: run.record.id, agent: run.record.agent, cwd: run.record.cwd, model: this.opts.records.get(run.record.id)?.activeModel ?? reported(run.state.model) ?? 'Not reported', turn, at: this.now(),
       input, output, cacheRead: n('cachedReadTokens'), cacheWrite: n('cachedWriteTokens'),
     });
   }
@@ -655,6 +695,7 @@ export class AcpEngine implements ChatEngine {
       ...(answer?.kind === 'assistant' ? { lastAnswer: structuredClone(answerBody(answer.text).slice(0, TEXT_MAX)) } : {}),
     });
     this.changed(run);
+    void this.refreshModel(run.record);
     const next = cutOff ? undefined : run.queue.shift();
     if (next && run.conn && !run.conn.closed) {
       void this.startTurn(run, next).catch((err: unknown) => this.notice(run, 'error', `Not sent: ${errText(err)}`));
@@ -827,7 +868,24 @@ export class AcpEngine implements ChatEngine {
   }
 
   private onUpdate(run: Run, update: acp.SessionUpdate): void {
+    if ((update.sessionUpdate === 'config_option_update' || update.sessionUpdate === 'usage_update') && childConfig(update)) return;
+    if (update.sessionUpdate === 'config_option_update') {
+      const models = modelsOf(update.configOptions);
+      if (models) run.modelConfigId = models.configId;
+      this.configModel(run, update.configOptions);
+    }
+    if (run.turn && update.sessionUpdate === 'agent_message_chunk' && this.now() >= (run.nextModelRead ?? 0) && !childConfig(update)) {
+      run.nextModelRead = this.now() + 10_000;
+      void this.refreshModel(run.record);
+    }
     if (update.sessionUpdate === 'usage_update') {
+      const model = reported(update._meta?.['_claude/model']);
+      const r = this.opts.records.get(run.record.id)!;
+      if (model && (!run.turn || (r.lastPromptAt ?? 0) >= (r.modelSince ?? 0))) {
+        void this.opts.records.patch(r.id, { activeModel: model, modelReportedAt: this.now(),
+          effort: r.activeModel === model ? r.effort : r.configEffort });
+        this.changed();
+      }
       this.opts.onUsage?.({ sessionId: run.record.id, agent: run.record.agent, used: update.used, size: update.size, cost: update.cost ?? null, at: this.now() });
       return;
     }
@@ -843,7 +901,7 @@ export class AcpEngine implements ChatEngine {
       run.terminalRows.set(terminalId, itemId);
       this.followTerminal(run, terminalId);
     }
-    if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update' || patch?.title) this.changed();
+    if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update' || patch?.title || patch?.models) this.changed();
   }
 
   /** A terminal embedded in a tool row streams its output into that row. */

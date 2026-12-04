@@ -22,7 +22,7 @@ type Method = keyof CanvasBridge;
 
 export const BRIDGE_METHODS = [
   'onSnapshot', 'layoutOp', 'markSeen', 'dismissInterruption', 'previewTakeover', 'confirmTakeover', 'retryTakeover', 'openChat', 'onChat', 'closeChat', 'loadOlder', 'send', 'interrupt',
-  'answerApproval', 'answerQuestion', 'setModel', 'setMode', 'setSafety', 'moveHere', 'newSession', 'projectTask', 'projectChat', 'agentInfo', 'startAgent', 'onOpenSession', 'accounts', 'onAccountsChanged',
+  'answerApproval', 'answerQuestion', 'setModel', 'setMode', 'setSafety', 'moveHere', 'newSession', 'projectChoices', 'projectTask', 'projectChat', 'agentInfo', 'startAgent', 'onOpenSession', 'accounts', 'onAccountsChanged',
   'options', 'pickFolder', 'preview', 'onPreview', 'onPreviewZoom', 'openExternal', 'canOpenInEditor', 'getSettings', 'setSettings', 'showHost', 'revealFile', 'listFiles', 'previewFile', 'gitStatus', 'gitDiff', 'gitAction',
   'importBoardImage', 'boardChatImage', 'usage', 'runOp',
   'importNoteImage', 'noteChatImage', 'clipboardHasImage', 'importClipboardImage', 'threadOp', 'permissions', 'askPermission',
@@ -67,6 +67,7 @@ export const CHANNELS: Record<Method, string> = {
   moveHere: 'canvas:moveHere',
   newSession: 'canvas:newSession',
   projectChat: 'canvas:projectChat',
+  projectChoices: 'canvas:projectChoices',
   projectTask: 'canvas:projectTask',
   agentInfo: 'canvas:agentInfo',
   startAgent: 'canvas:startAgent',

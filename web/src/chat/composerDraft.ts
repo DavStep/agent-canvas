@@ -3,7 +3,7 @@
 import type { FileRef } from '../../../shared/attachments.ts';
 import type { ImageRef } from '../../../shared/chat.ts';
 
-export interface Draft { noteId?: string; text: string; images: ImageRef[]; files: FileRef[] }
+export interface Draft { worker?: import('../../../shared/projectConversations.ts').ProjectChoice; noteId?: string; text: string; images: ImageRef[]; files: FileRef[] }
 export interface FailedSend { draft: Draft; reason: string }
 const empty = (): Draft => ({ text: '', images: [], files: [] });
 const hasContent = (d: Draft) => !!(d.noteId || d.text || d.images.length || d.files.length);

@@ -3,7 +3,6 @@
 // aside and the list starts empty. Without a file (demo mode) it lives in memory only.
 import { isChatKind, type ChatKind } from '../shared/chatKind.ts';
 import { type AgentConnection, isAgentConnection } from '../shared/agentConnection.ts';
-import type { ProjectRole } from './agent/project.ts';
 import type { Provider } from '../shared/chat.ts';
 import { loadJson, saveJsonAtomic } from './persist.ts';
 import { isSafetyLevel, type SafetyLevel } from '../shared/safety.ts';
@@ -15,7 +14,7 @@ export interface ChatSettings {
   /** The safety level picked for the chat (shared/safety.ts); absent: none was, and the mode says. */
   safety?: SafetyLevel;
 }
-interface ProjectChat extends ProjectRole { id: string }
+type ProjectChat = import('../shared/projectConversations.ts').ProjectConversation;
 interface SessionsData { globeChats?: Partial<Record<AgentConnection, string>>; projects?: ProjectChat[]; version: 1; started: StartedSession[]; settings: Record<string, ChatSettings> }
 
 /** The newest entries kept of each list. */
@@ -33,7 +32,7 @@ function isStarted(v: unknown): v is StartedSession {
 function isSessionsData(v: unknown): v is SessionsData {
   return isRecord(v) && v.version === 1 && Array.isArray(v.started) && v.started.every(isStarted) && isRecord(v.settings)
     && (v.globeChats === undefined || (isRecord(v.globeChats) && Object.entries(v.globeChats).every(([k, id]) => isAgentConnection(k) && typeof id === 'string')))
-    && (v.projects === undefined || (Array.isArray(v.projects) && v.projects.every(p => isRecord(p) && typeof p.id === 'string' && typeof p.folder === 'string' && isAgentConnection(p.connection))))
+    && (v.projects === undefined || (Array.isArray(v.projects) && v.projects.every(p => isRecord(p) && typeof p.id === 'string' && typeof p.folder === 'string' && (p.profile === undefined || typeof p.profile === 'string') && isAgentConnection(p.connection))))
     && Object.values(v.settings).every((s) => isRecord(s) && (s.chatKind === undefined || isChatKind(s.chatKind)) && isNullableString(s.model) && isNullableString(s.mode) && (s.effort === undefined || isNullableString(s.effort)) && (s.safety === undefined || isSafetyLevel(s.safety)));
 }
 
@@ -55,16 +54,18 @@ export class SessionsFile {
     return this.save();
   }
 
+  conversations(): readonly ProjectChat[] { return this.data.projects ?? []; }
+
   projectChats(): Record<string, string> {
-    return Object.fromEntries((this.data.projects ?? []).map(p => [p.folder, p.id]));
+    return Object.fromEntries(this.conversations().filter(p => !p.profile).map(p => [p.folder, p.id]));
   }
 
-  project(folder: string): ProjectChat | undefined { return this.data.projects?.find(p => p.folder === folder); }
+  project(folder: string): ProjectChat | undefined { return this.data.projects?.find(p => p.folder === folder && !p.profile); }
 
   role(id: string): ProjectChat | undefined { return this.data.projects?.find(p => p.id === id); }
 
   recordProject(project: ProjectChat): Promise<void> {
-    this.data = { ...this.data, projects: [...(this.data.projects ?? []).filter(p => p.folder !== project.folder), project] };
+    this.data = { ...this.data, projects: [...(this.data.projects ?? []).filter(p => p.folder !== project.folder || p.profile !== project.profile || (!!p.profile && p.connection !== project.connection)), project] };
     return this.save();
   }
 

@@ -107,6 +107,7 @@ export const previewBridge = {
 
 /** The New session dialog's calls. */
 export const newSessionBridge = {
+  projectChoices: (...args: Parameters<CanvasBridge['projectChoices']>) => canvas ? canvas.projectChoices(...args) : missing(),
   projectChat: (cwd: string): Promise<string | null> => canvas ? canvas.projectChat(cwd) : missing(),
   projectTask: (...args: Parameters<CanvasBridge['projectTask']>): Promise<string> => canvas ? ownerMessage(canvas.projectTask(...args), id => id) : missing(),
   options: (provider: SessionProvider, agent?: string): Promise<ProviderOptions> => (canvas ? canvas.options(provider, agent) : missing()),

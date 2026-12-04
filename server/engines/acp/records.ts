@@ -25,7 +25,15 @@ export interface AcpRecord {
   lastPromptAt?: number;
   lastPrompt: string | null;
   lastAnswer: string | null;
+  /** The provider's picker value, which may be "default". */
   model: string | null;
+  activeModel?: string | null;
+  effort?: string | null;
+  configModel?: string | null;
+  configEffort?: string | null;
+  /** Ignore transcript evidence from before a selector change. */
+  modelSince?: number;
+  modelReportedAt?: number;
   mode: string | null;
 }
 
@@ -43,6 +51,8 @@ function isAcpRecord(v: unknown): v is AcpRecord {
     && (v.manualStop === undefined || typeof v.manualStop === 'boolean')
     && (v.interruption === undefined || (isRecord(v.interruption) && ['error','killed','limit'].includes(String(v.interruption.kind))
       && str(v.interruption.reason) && num(v.interruption.at) && (v.interruption.resetsAt === null || num(v.interruption.resetsAt))))
+    && [v.activeModel, v.effort, v.configModel, v.configEffort].every(x => x === undefined || nstr(x))
+    && [v.modelSince, v.modelReportedAt].every(x => x === undefined || num(x))
     && str(v.title) && num(v.startedAt) && num(v.updatedAt) && nstr(v.lastPrompt) && nstr(v.lastAnswer) && nstr(v.model) && nstr(v.mode);
 }
 const isData = (v: unknown): v is Data => isRecord(v) && v.version === 1 && Array.isArray(v.sessions) && v.sessions.every(isAcpRecord);

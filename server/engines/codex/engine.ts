@@ -494,6 +494,7 @@ export class CodexEngine implements Engine {
       kind: 'notice', id: user.id, at: this.now(), level: 'error', text: `Not sent: ${err instanceof Error ? err.message : String(err)}`,
     } });
     if (submission && run.turnId) throw new Error('The replacement already has a running turn.');
+    run.project?.beginMessage?.(text, !!run.turnId || !!run.starting);
     if (!user.questionAnswers) this.apply(run, { op: 'upsert', item: user });
     if (run.turnId) {
       try {
@@ -900,6 +901,7 @@ export class CodexEngine implements Engine {
     // A level the owner picked binds every later turn too, also after a resume.
     if (safety !== undefined && safety !== 'auto') run.modePicked = true;
     run.project = options.project;
+    run.project?.bind?.('codex:' + threadId);
     try {
       if (options.takeover) {
         await options.takeover.allocated(run.id);

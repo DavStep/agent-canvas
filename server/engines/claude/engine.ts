@@ -454,6 +454,7 @@ export class ClaudeEngine implements Engine {
     }
     const uuid = randomUUID();
     // Shown at once, also mid-turn: the CLI queues it (or folds it into the running turn).
+    chat.project?.beginMessage?.(text, chat.session.turn);
     delete chat.manualStop;
     chat.session.send({ type: 'user', message: { role: 'user', content: message }, parent_tool_use_id: null, uuid, session_id: chat.id });
     this.apply(chat, { op: 'upsert', item: { kind: 'user', id: uuid, at: this.now(), text, images } });
@@ -708,9 +709,11 @@ export class ClaudeEngine implements Engine {
       rejectId(new Error(NOT_STARTED));
     }, this.startTimeoutMs);
     timer.unref?.();
+    options.project?.beginMessage?.(req.text, false);
     chat.session = this.launch(chat, env, { cwd: req.cwd, resume: null, model: req.model, effort: req.effort, mode, title: options.title }, {
       init: (id) => {
         clearTimeout(timer);
+        options.project?.bind?.(id);
         chat.id = id;
         chat.state = { ...chat.state, sessionId: id };
         this.chats.set(id, chat);
@@ -964,6 +967,7 @@ export class ClaudeEngine implements Engine {
         this.onAccountChanged?.();
         return;
       case 'turnEnd':
+        chat.project?.beginMessage?.('', false);
         delete chat.manualStop;
         if (!keyed && (signal.signedOut || !signal.failed)) this.setSignedOut(!!signal.signedOut);
         this.onTaskUpdate?.(chat.id, { op: 'queuedTurns', remaining: signal.queued, failed: signal.failed }, chat.state, signal.failed);

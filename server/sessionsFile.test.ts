@@ -38,9 +38,14 @@ describe('SessionsFile', () => {
     const sessions = await SessionsFile.load(file);
     const project = { folder: '/work/a', connection: 'codex-api', id: 'codex:coordinator' } as const;
     await sessions.recordProject(project);
+    const second = { ...project, id: 'secondary', connection: 'claude-login' as const, profile: 'claude-opus-5-5|medium' };
+    await sessions.recordProject(second);
     await sessions.recordStarted({ cwd: project.folder, id: 'other', startedAt: 1, provider: 'claude' });
     const restored = await SessionsFile.load(file);
     expect(restored.project(project.folder)).toEqual(project);
+    expect(restored.projectChats()).toEqual({ '/work/a': project.id });
+    expect(restored.role(second.id)).toEqual(second);
+    expect(restored.conversations()).toEqual([project, second]);
     expect(restored.role(project.id)).toEqual(project);
     expect(restored.role('other')).toBeUndefined();
     expect(restored.project('/another/a')).toBeUndefined();

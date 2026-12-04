@@ -33,9 +33,10 @@ const sessions = new Map(); // id → { cwd, history: [{role, text}], cancel: nu
 let n = 0;
 
 const modes = (current) => ({ currentModeId: current, availableModes: [{ id: 'ask', name: 'Ask first' }, { id: 'auto', name: 'Auto' }] });
+const initialModel = process.env.FAKE_ACP_DEFAULT ? 'default' : 'fake-fast';
 const config = (model) => [{
   id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: model,
-  options: [{ value: 'fake-fast', name: 'Fake Fast' }, { value: 'fake-smart', name: 'Fake Smart' }],
+  options: [...(process.env.FAKE_ACP_DEFAULT ? [{ value: 'default', name: 'Default (recommended)' }] : []), { value: 'fake-fast', name: 'Fake Fast' }, { value: 'fake-smart', name: 'Fake Smart' }],
 }];
 
 async function prompt(sessionId, blocks) {
@@ -43,6 +44,14 @@ async function prompt(sessionId, blocks) {
   const text = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
   s.history.push({ role: 'user', text });
   const say = (t) => { update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: t } }); s.history.push({ role: 'agent', text: t }); };
+  if (text === 'report root model') {
+    const usage = { sessionUpdate: 'usage_update', used: 100, size: 10000 };
+    update(sessionId, { ...usage, _meta: { '_claude/model': 'claude-opus-5-5' } });
+    const child = { claudeCode: { parentToolUseId: 'child' } };
+    update(sessionId, { ...usage, _meta: { ...child, '_claude/model': 'child-model' } });
+    update(sessionId, { sessionUpdate: 'config_option_update', configOptions: config('fake-fast'), _meta: child });
+    return 'end_turn';
+  }
   const sh = /^sh (.+)$/m.exec(text);
   if (sh) {
     try {
@@ -134,18 +143,18 @@ const handlers = {
     logParams('session/new', params);
     const { cwd } = params;
     const sessionId = `fake-${++n}`;
-    sessions.set(sessionId, { cwd, history: [], cancel: null, mode: 'ask', model: 'fake-fast' });
+    sessions.set(sessionId, { cwd, history: [], cancel: null, mode: 'ask', model: initialModel });
     if (process.env.FAKE_ACP_EARLY === '1') {
       const chunk = { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Before registration' } };
       update('unclaimed-session', chunk);
       update(sessionId, chunk);
     }
-    return { sessionId, modes: modes('ask'), configOptions: config('fake-fast') };
+    return { sessionId, modes: modes('ask'), configOptions: config(initialModel) };
   },
   'session/load': (params) => {
     logParams('session/load', params);
     const { sessionId, cwd } = params;
-    const s = sessions.get(sessionId) ?? { cwd, history: [{ role: 'user', text: 'An earlier question' }, { role: 'agent', text: 'An earlier answer' }], cancel: null, mode: 'ask', model: 'fake-fast' };
+    const s = sessions.get(sessionId) ?? { cwd, history: [{ role: 'user', text: 'An earlier question' }, { role: 'agent', text: 'An earlier answer' }], cancel: null, mode: 'ask', model: initialModel };
     sessions.set(sessionId, s);
     for (const h of s.history) {
       update(sessionId, { sessionUpdate: h.role === 'user' ? 'user_message_chunk' : 'agent_message_chunk', content: { type: 'text', text: h.text } });

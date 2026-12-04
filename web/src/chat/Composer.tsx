@@ -16,6 +16,7 @@ import { Picker } from './Picker.tsx';
 import type { SafetyLevel } from '../../../shared/safety.ts';
 import { useAgui } from '../agui/useAgui.tsx';
 import { PredictedSuggestions, usePrediction } from '../agui/Predictive.tsx';
+import { assignmentMessage } from '../../../shared/projectConversations.ts';
 import { allowedProfiles, profileId, profileLabel } from '../../../shared/modelPolicy.ts';
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 import type { ImageRef, ModelOption, ModeOption, SessionProvider } from '../../../shared/chat.ts';
@@ -91,6 +92,8 @@ export interface ComposerProps {
   autoFocus: boolean;
   onSend(text: string, images: ImageRef[], noteId?: string): Promise<string | void>;
   onStop(): Promise<void>;
+  fixedModel?: string;
+  editor?: ReturnType<typeof composerDraft>;
   onModel(model: string): Promise<void>;
   onMode(mode: string): Promise<void>;
   /** Drawn before the send button in place of dictation: the canvas agent's call button
@@ -115,7 +118,7 @@ export function composerStatus(s: { listening: boolean; running: boolean; waitin
 }
 
 export function Composer(p: ComposerProps) {
-  const editor = useMemo(() => composerDraft(p.draftId), [p.draftId]);
+  const editor = useMemo(() => p.editor ?? composerDraft(p.draftId), [p.editor, p.draftId]);
   const { draft, pending: sending, failed } = useSyncExternalStore(editor.subscribe, editor.read);
   const { text, images, files } = draft;
   const board = useContext(NoteHandoffContext);
@@ -138,7 +141,7 @@ export function Composer(p: ComposerProps) {
   const { error, setError } = attach;
   const field = useRef<HTMLTextAreaElement>(null);
   const ready = (note ? p.blocked === null : !draft.noteId && canSend(text, images, p.blocked, files)) && !sending && !attach.reading;
-  const name = p.name ?? (p.provider === 'codex' ? 'Codex' : 'Claude');
+  const name = draft.worker ? draft.worker.label + ' worker' : p.name ?? (p.provider === 'codex' ? 'Codex' : 'Claude');
 
   const dictation = useComposerDictation({ field, onText: setText, onError: setError, disabled: p.blocked !== null, enabled: p.mic === undefined });
   const status = composerStatus({ listening: dictation.listening, running: p.running, waiting: !!p.waiting });
@@ -181,7 +184,8 @@ export function Composer(p: ComposerProps) {
       if (sent.noteId && !source) throw new Error('The attached note is no longer on the board.');
       const body = source ? withNote(sent.text, source) : sent.text;
       const attachments = source ? [...await noteImagesForSend(source), ...sent.images] : sent.images;
-      const session = await p.onSend(withFiles(p.provider, body, sent.files), attachments, ...(source ? [source.id] as const : []));
+      const message = withFiles(p.provider, body, sent.files);
+      const session = await p.onSend(sent.worker ? assignmentMessage(sent.worker, message) : message, attachments, ...(source ? [source.id] as const : []));
       editor.confirm(session);
     } catch (err) {
       editor.reject(sent, errorText(err));
@@ -247,7 +251,7 @@ export function Composer(p: ComposerProps) {
         <div className="cp-bar">
           <AttachButton disabled={p.blocked !== null || attach.full} onClick={attach.pick} />
           {attach.pickerInput}
-          {profiles && profiles.length > 0 ? (
+          {p.fixedModel ? <span className="cp-chip">{p.fixedModel}</span> : profiles && profiles.length > 0 ? (
             <Picker label="Model and thinking" value={profile ? profileId(profile) : ''} options={profiles.map(x => ({ id: profileId(x), label: profileLabel(x) }))}
               disabled={p.running || p.blocked !== null || !!p.queueInCodex} onChange={(v) => run(p.onModel(v))} />
           ) : p.models.length > 0 && p.model !== null && (

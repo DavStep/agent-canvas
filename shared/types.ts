@@ -179,6 +179,7 @@ export interface Snapshot {
   agentThreads?: AgentThread[];
   /** Project folder to persistent orchestrator chat, including chats outside the recent session list. */
   projectChats?: Record<string, string>;
+  projectConversations?: readonly import('./projectConversations.ts').ProjectConversation[];
   /** Queued runs and the links they wait on ("B runs after A", shared/runs.ts); absent: none. */
   runs?: RunView[];
   /** A project folder's (folder key's) most sessions working at once, where the owner set one. */

@@ -71,7 +71,7 @@ describe('project orchestration', () => {
     await call('name_chat', { id: 'manual', title: 'Parser review' });
     expect(actions.delegated).not.toHaveBeenCalled();
     await call('continue_chat', { id: 'manual', prompt: 'Review parser coverage' });
-    expect(actions.delegated).toHaveBeenLastCalledWith('/work/a');
+    expect(actions.delegated).toHaveBeenLastCalledWith('/work/a', undefined);
     await call('create_chat', { provider: 'codex', title: 'Docs', prompt: 'Write the docs' });
     expect(actions.delegated).toHaveBeenCalledTimes(2);
   });
@@ -195,7 +195,7 @@ describe('project orchestration: stopping and messaging busy workers', async () 
     };
     const profile = projectProfile({ connection: 'claude-api', folder: roots[0]! }, actions);
     const call = (name: string, args = {}) => profile.tools.find(t => t.name === name)!.handler({} as CanvasApi, args);
-    return { profile, call, sent, notes, runStore, follow, cards: () => cards };
+    return { profile, actions, call, sent, notes, runStore, follow, cards: () => cards };
   }
 
   it('a replay reports a failed or cancelled assignment and leaves the queue alone', async () => {
@@ -208,6 +208,18 @@ describe('project orchestration: stopping and messaging busy workers', async () 
     runStore.apply({ type: 'cancelRun', id }, 'owner');
     expect((await call('create_chat', args)).isError).toBe(true);
     expect(runStore.runs()).toHaveLength(0);
+  });
+
+  it('keeps identical queued assignments and their result destinations separate across project conversations', async () => {
+    const { call, actions, runStore } = await withControl(true);
+    const secondary = projectProfile({ id: 'alternate', connection: 'codex-login', folder: '/work/a' }, actions);
+    const create = secondary.tools.find(t => t.name === 'create_chat')!;
+    const args = { title: 'Check', provider: 'claude', model: 'claude-opus-5-5', effort: 'high', prompt: 'Check the index', after: ['busy'] };
+    expect((await call('create_chat', args)).isError).toBe(false);
+    expect((await create.handler({} as CanvasApi, args)).isError).toBe(false);
+    expect((await create.handler({} as CanvasApi, args)).isError).toBe(false);
+    expect(runStore.runs().map(run => run.returnTo).sort()).toEqual(['alternate', 'origin']);
+    expect(new Set(runStore.runs().map(run => run.requestKey)).size).toBe(2);
   });
 
   it('counts observed follow-up kinds and carries the result destination through queued sends', async () => {

@@ -19,6 +19,8 @@ import { hasAgentKey, keyLookup, readAgentKey, saveAgentKey } from './agentKeys.
 import { agentExtras, agentFolder } from '../server/agent/agent.ts';
 import { findFolders } from '../server/agent/folders.ts';
 import { projectFolders } from '../server/agent/projectFolders.ts';
+import { requestedWorker } from '../shared/projectConversations.ts';
+import { projectChoices } from '../server/agent/projectChoices.ts';
 import { ProjectHandoffs, projectProfile, type ProjectActions, type ProjectProfile } from '../server/agent/project.ts';
 import { AttachmentStore, workerMessage, orchestratorMessage, attachmentInstructions, type Attachment } from '../server/agent/taskAttachments.ts';
 import type { CanvasApi, TaskRequest } from '../server/agent/tools.ts';
@@ -34,6 +36,7 @@ import { SessionsFile } from '../server/sessionsFile.ts';
 import { SettingsFile } from '../server/settingsFile.ts';
 import { activeRules } from '../shared/communicationRules.ts';
 import { applyDefaults } from '../shared/settings.ts';
+import { modelLabel } from '../shared/modelLabel.ts';
 import { allowedProfiles, catalogProfiles, chooseProfile, profileId, restrictOptions } from '../shared/modelPolicy.ts';
 import type { AppSettings, NewSessionRequest } from '../shared/bridge.ts';
 import type { ChatUpdate, ImageRef, Provider, SessionProvider } from '../shared/chat.ts';
@@ -695,7 +698,13 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     chooseProfile(provider, await profiles(provider), settings.get().defaults[provider], { model, effort });
 
   const coordinatorModel = async (provider: Provider, profile?: string) => {
-    if (!policyOn) return { model: null, effort: null };
+    if (!policyOn) {
+      if (!profile) return { model: null, effort: null };
+      const models = (await optionsFor(provider)).models;
+      const [model, effort] = profile.split('|');
+      if (!model || !effort || !models.find(m => m.id === model)?.efforts?.includes(effort)) throw new Error('The selected model and thinking level are unavailable.');
+      return { model, effort };
+    }
     const available = await profiles(provider);
     if (profile === undefined) return chooseProfile(provider, available, settings.get().defaults[provider]);
     const selected = available.find(p => profileId(p) === profile);
@@ -781,11 +790,16 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     if (policyOn && engine.provider !== 'acp' && engine.setModelProfile) {
       if (state.turn !== 'running' && (state.owner !== 'elsewhere' || engine.provider === 'claude')) {
         const available = await profiles(engine.provider);
-        const selected = available.find(p => p.model === (saved.model ?? state.model) && p.effort === (saved.effort ?? state.effort))
+        const locked = sessions.role(cardId)?.profile;
+        // A disabled saved conversation remains readable. Sending rechecks availability.
+        const selected = locked ? available.find(p => profileId(p) === locked) : available.find(p => p.model === (saved.model ?? state.model) && p.effort === (saved.effort ?? state.effort))
           ?? chooseProfile(engine.provider, available, settings.get().defaults[engine.provider]);
-        await engine.setModelProfile(engineId, selected.model, selected.effort);
+        if (selected) await engine.setModelProfile(engineId, selected.model, selected.effort);
       }
-    } else if (saved.model !== null && saved.model !== state.model) await engine.setModel(engineId, saved.model).catch(() => {});
+    } else if (saved.model !== null && saved.model !== state.model && (engine.provider !== 'acp' || state.model === null)) {
+      // ACP load/config events carry the session's current selector, including provider-side changes.
+      await engine.setModel(engineId, saved.model).catch(() => {});
+    }
     // Codex shows Auto for a chat opened read-only (its sandbox is known only once resumed): a
     // saved pick is applied even when it reads the same, so it binds; with none saved, the thread
     // keeps its own sandbox (Full access stays Full access).
@@ -805,8 +819,27 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     return { provider, reason } as const;
   };
 
-  const sendToChat = (id: string, text: string, images: ImageRef[], worker = false) =>
-    chats.sendToChat(id, text, images, restore, worker);
+  const workerReason = async (provider: Provider) => {
+    const engine = all[provider];
+    if (engine.banner && isBlockingBanner(engine.banner)) return engine.banner;
+    const account = await engine.account();
+    return account.signedIn ? null : account.note || `Sign in to ${provider} to start a worker.`;
+  };
+  const checkWorker = async (provider: Provider) => {
+    const reason = await workerReason(provider);
+    if (reason) throw new Error(reason);
+  };
+  const checkConversation = async (id: string) => {
+    const role = sessions.role(id);
+    if (!role?.profile) return;
+    const { provider, reason } = await agentStatus(role.connection);
+    if (reason) throw new Error(reason);
+    await coordinatorModel(provider, role.profile);
+  };
+  const sendToChat = async (id: string, text: string, images: ImageRef[], worker = false) => {
+    await checkConversation(id);
+    return chats.sendToChat(id, text, images, restore, worker);
+  };
   const runs: RunsApi = {
     views: () => scheduler?.views() ?? [],
     maxRunning: () => store.maxRunning(),
@@ -905,8 +938,16 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     sessions: () => withEffort(source.snapshot().sessions),
     folders: folder => demo !== null ? Promise.resolve([path.resolve(folder)]) : projectFolders(folder),
     isOrchestrator: id => !!sessions.role(id),
-    options: async (p, agent) => p === 'acp' ? all.acp.options(agent) : optionsFor(p),
-    validateWorkerProfile: async req => { if (policyOn && req.provider !== "acp") await resolved(req.provider, req.model, req.effort); },
+    options: async (p, agent) => {
+      if (p === 'acp') return all.acp.options(agent);
+      const [options, unavailable] = await Promise.all([optionsFor(p), workerReason(p)]);
+      return unavailable ? { ...options, unavailable } : options;
+    },
+    validateWorkerProfile: async req => {
+      if (req.provider === 'acp') return;
+      if (policyOn) await resolved(req.provider, req.model, req.effort);
+      await checkWorker(req.provider);
+    },
     create: (req, title, chatKind) => start(validate.newSession(req), { title, chatKind, by: 'agent' }),
     setSafety: (id, level) => desk.change(id, level, 'agent'),
     send: async (id, text, images, chatKind) => {
@@ -924,8 +965,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     plans: plansApi,
     orchestratorId: folder => sessions.project(folder)?.id ?? null,
     // A turn that handed work on finishes without "Done": the workers' own cards report back.
-    delegated: folder => {
-      const id = sessions.project(folder)?.id;
+    delegated: (folder, origin) => {
+      const id = origin ?? sessions.project(folder)?.id;
       if (id) running?.handedOff?.(id);
     },
   };
@@ -933,9 +974,13 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     const role = sessions.role(id);
     return role && projectProfile(role, actions);
   };
+  const savedProfile = (id: string) => {
+    const { model, effort } = sessions.settings(id);
+    return model && effort ? profileId({ model, effort }) : undefined;
+  };
   const handoffs = new ProjectHandoffs();
   const backendChats = new GlobeChats(sessions);
-  const delegate = async (cwd: string, text: string, images: ImageRef[], attachments: Attachment[] = [], profile?: string, from?: BriefFrom) => {
+  const delegate = async (cwd: string, text: string, images: ImageRef[], attachments: Attachment[] = [], profile?: string, from?: BriefFrom, selectedConnection?: AgentConnection) => {
     const [folder] = await actions.folders(cwd);
     if (!folder) throw new Error('Choose a project folder.');
     if (folder === agentCwd || folder.startsWith(agentCwd + path.sep)) throw new Error('Choose a project folder.');
@@ -950,19 +995,23 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     // A brief the canvas agent hands on shows compact in the orchestrator's chat (shared/brief.ts).
     const brief = from ? markBrief(composed, { from }) : composed;
     return handoffs.dispatch(folder, async () => {
-      const existing = sessions.project(folder);
+      const primary = sessions.project(folder);
+      if (selectedConnection && (!primary || !profile || settings.get().hiddenBackends?.includes(selectedConnection))) throw new Error('Choose an enabled connection for this project.');
+      const existing = selectedConnection ? sessions.conversations().find(c => c.folder === folder && c.connection === selectedConnection &&
+        (c.profile ?? savedProfile(c.id)) === profile) : primary;
       if (existing) {
         await sendToChat(existing.id, brief, shown);
         return existing.id;
       }
-      const connection = settings.get().agentConnection;
+      const connection = selectedConnection ?? settings.get().agentConnection;
       const { provider, reason } = await agentStatus(connection);
       if (reason) throw new Error(reason);
       const project = projectProfile({ folder, connection }, actions);
       const { model, effort } = await coordinatorModel(provider, profile);
+      const name = selectedConnection ? modelLabel(provider, model, effort) + ' orchestrator' : 'Project orchestrator';
       const id = await start({ provider, cwd: folder, model, effort, mode: provider === 'codex' ? 'full-access' : 'bypassPermissions', text: brief, images: shown },
-        { project, title: `Project orchestrator · ${path.basename(folder) || folder}` });
-      await sessions.recordProject({ folder, connection, id });
+        { project, title: `${name} · ${path.basename(folder) || folder}` });
+      await sessions.recordProject({ folder, connection, id, ...(selectedConnection && { profile }) });
       win?.webContents.send(CHANNELS.onSnapshot, snapshot());
       return id;
     }).then(id => { void known.attach(id); return id; });
@@ -1025,6 +1074,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       if (t.kind === 'new') {
         const transfer = store.takeovers().find(op => op.run === run.id);
         if (transfer) return takeover.launch(transfer, run, text, start);
+        if (run.by === 'orchestrator' && t.provider !== 'acp') await checkWorker(t.provider);
         // What an agent queued shows in the worker's chat as its delegated brief (shared/brief.ts).
         const message = await workerMessage(t.provider, run.by === 'owner' ? text : markBrief(text, { from: run.by, title: t.title ?? undefined }), run.attachments ?? []);
         // A run the owner queued keeps the level they picked; one an agent queued is capped again here.
@@ -1051,7 +1101,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     const safety = isCoordinator(v.id) ? undefined : saved.safety ?? (v.provider === 'codex' && own === null ? undefined : levelOf(v.provider, saved, own));
     if (saved.chatKind) v = { ...v, chatKind: saved.chatKind };
     const next = safety !== undefined && safety !== 'auto' ? { ...v, safety } : v;
-    if (next.effort) return next;
+    if (next.effort || next.provider === 'acp') return next;
     return saved.effort ? { ...next, effort: saved.effort } : next;
   });
   const snapshot = () => {
@@ -1092,7 +1142,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     }
     const selected = globeChats[settings.get().agentConnection];
     const agent = selected ? source.agentView?.(selected.id) ?? (s.agent?.id === selected.id ? s.agent : null) : null;
-    return { ...s, agent, globeChats, agentRequests, workerAssignments: results?.assignments(), sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [], plans: boardPlans(), ...(appVersion ? { appVersion } : {}) };
+    return { ...s, agent, globeChats, agentRequests, workerAssignments: results?.assignments(), sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), projectConversations: sessions.conversations(), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [], plans: boardPlans(), ...(appVersion ? { appVersion } : {}) };
   };
   readSnapshot = snapshot;
   // The project explorer reads only the folders the canvas shows. The demo's folders are
@@ -1172,6 +1222,13 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const message = validate.message(text, images);
       const noteId = attachedId(sourceNote, message.text);
       if (noteId && !isCoordinator(t.cardId)) throw new Error('Choose an orchestrator for this note.');
+      const pick = sessions.role(t.cardId) && requestedWorker(message.text);
+      if (pick) {
+        if (chats.state(t.cardId)?.owner === 'elsewhere' || runsTurn(t.cardId)) throw new Error('Send this assignment from an idle project chat on this canvas.');
+        await checkWorker(pick.provider);
+        await coordinatorModel(pick.provider, profileId(pick));
+      }
+      await checkConversation(t.cardId);
       const m = await ownerAttachments(message, noteId);
       if (policyOn) await restore(t.cardId);
       const agent = agentIds.has(t.cardId) || isAgentDirectory(agentCwd, chats.state(t.cardId)?.cwd ?? '')
@@ -1196,6 +1253,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     },
     setModel: async (id, model) => {
       const t = target(id);
+      if (sessions.role(t.cardId)?.profile) throw new Error('Use Switch orchestrator to choose another model.');
       const m = validate.choice(model);
       if (policyOn && t.engine.provider !== 'acp' && t.engine.setModelProfile) {
         const [model, effort] = m.split('|');
@@ -1224,10 +1282,17 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const [folder] = await actions.folders(path);
       return folder ? sessions.project(folder)?.id ?? null : null;
     },
-    projectTask: async (cwd, text, images, profile, sourceNote) => {
+    projectChoices: async (id, kind) => {
+      const origin = sessions.role(validate.sessionId(id));
+      if (!origin || (kind !== 'worker' && kind !== 'coordinator')) throw new Error('Choose a project orchestrator.');
+      return projectChoices(kind, { options: optionsFor, workerReason, connectionReason: async c => (await agentStatus(c)).reason,
+        hidden: settings.get().hiddenBackends, saved: sessions.conversations().filter(c => c.folder === origin.folder), profile: savedProfile });
+    },
+    projectTask: async (cwd, text, images, profile, sourceNote, connection) => {
+      if (connection !== undefined && !isAgentConnection(connection)) throw new Error('Choose a project connection.');
       const m = validate.agentMessage(text, images);
       const noteId = attachedId(sourceNote, m.text);
-      const id = await delegate(validate.filePath(cwd), m.text, m.images, [], profile === undefined ? undefined : validate.choice(profile));
+      const id = await delegate(validate.filePath(cwd), m.text, m.images, [], profile === undefined ? undefined : validate.choice(profile), undefined, connection);
       shareSource(id, noteId);
       return id;
     },
@@ -1488,7 +1553,7 @@ async function acpViews<T extends AcpAgentConfig>(agents: readonly T[]): Promise
 /** The engine for the ACP agents in Settings (shared/acp.ts, docs/acp.md). Its sessions are
     cards from its own records; a change there rebuilds the views. */
 async function createAcpEngine(env: Record<string, string>, recordsFile: string | null): Promise<AcpEngine> {
-  return new AcpEngine({
+  const engine = new AcpEngine({
     agents: () => settingsFile?.get().acpAgents ?? [],
     rules: communicationRules,
     resolve: (a) => findProgram(a.command, env.PATH ?? acpPath),
@@ -1508,6 +1573,8 @@ async function createAcpEngine(env: Record<string, string>, recordsFile: string 
       });
     },
   });
+  await engine.refreshSavedModels();
+  return engine;
 }
 
 /** Demo turns (AGENT_CANVAS_DEMO_TURNS): the card follows its scripted turn. One that took
@@ -1644,10 +1711,7 @@ async function start(): Promise<void> {
     const store = new UsageStore({
       dir: path.join(dataHome, 'usage'), claudeHome, codexHome, agentCwd,
       // The orchestrators on record, by card id (the store remembers ones later replaced).
-      roles: () => Object.fromEntries(Object.values(sessions.projectChats()).flatMap(id => {
-        const role = sessions.role(id);
-        return role ? [[id, { folder: role.folder, connection: role.connection }]] : [];
-      })),
+      roles: () => Object.fromEntries(sessions.conversations().map(role => [role.id, { folder: role.folder, connection: role.connection }])),
       log: (msg) => { process.stderr.write(`agent-canvas: ${msg}\n`); },
     });
     usage = store;

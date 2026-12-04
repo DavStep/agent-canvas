@@ -267,14 +267,19 @@ export function App() {
     ? rawSessions.filter(s => !Object.hasOwn(archivedChats, s.id)) : rawSessions) : null, [rawSessions, archivedChats]);
   const [archiveError, setArchiveError] = useState('');
   const planned = useMemo(() => plannedCards(snapshot?.runs), [snapshot?.runs]);
-  const boardSessions = useMemo(() => sessions && planned.length ? [...sessions, ...planned] : sessions, [sessions, planned]);
+  const projectConversations = snapshot?.projectConversations;
+  const boardSessions = useMemo(() => {
+    const secondary = new Set(projectConversations?.filter(c => c.profile).map(c => c.id));
+    const cards = secondary.size ? sessions?.filter(s => !secondary.has(s.id)) : sessions;
+    return cards && planned.length ? [...cards, ...planned] : cards;
+  }, [sessions, planned, projectConversations]);
   const planId = selectedId && isPlanId(selectedId) ? selectedId : null;
   const openPlan = planId ? snapshot?.runs?.find(r => r.id === runOfPlan(planId)) : undefined;
   const planOpen = !!planId && (!!openPlan || startedId === planId);
   // Only what really needs the owner counts (shared/attention.ts): finished work alone is done.
   const waiting = sessions ? needsCount(sessions) : 0;
   const selected = rawSessions?.find((s) => s.id === selectedId) ?? null;
-  const projectIds = useMemo(() => new Set(Object.values(snapshot?.projectChats ?? {})), [snapshot?.projectChats]);
+  const projectIds = useMemo(() => new Set([...Object.values(snapshot?.projectChats ?? {}), ...(projectConversations ?? []).map(c => c.id)]), [snapshot?.projectChats, projectConversations]);
   const isProjectChat = selectedId !== null && projectIds.has(selectedId);
   const inLog = snapshot?.activityLog?.some(entry => entry.sessionId === selectedId);
   const chatId = selected?.id ?? (selectedId !== null && ((!planId && selectedId === startedId) || isProjectChat || inLog) ? selectedId : null);
@@ -1030,6 +1035,7 @@ export function App() {
         <ChatScreen
           waits={waits} pins={conversations.pins}
           sessionId={chatId}
+          project={projectConversations?.find(c => c.id === chatId)}
           fill={openThreads.fill?.sessionId === chatId ? openThreads.fill : null}
           queued={queuedFor(snapshot.runs, chatId)}
           plan={chatPlan(snapshot, chatId)}
