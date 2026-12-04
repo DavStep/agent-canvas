@@ -192,11 +192,11 @@ describe('the agents’ tools', () => {
     expect(runs[0].steps.map((s: { step: string }) => s.step)).toEqual(['code', 'history', 'report']);
   });
 
-  it('the orchestrator’s run_workflow asks first, queues as the orchestrator, and stays in its project', async () => {
+  it.each([undefined, 'alternate-chat'])('run_workflow asks first, stays in its project and credits the originating chat (role %s)', async (id) => {
     const { root, workflows, queue } = await setup();
     const delegated = vi.fn();
-    const profile = projectProfile({ connection: 'claude-api', folder: root }, {
-      folders: async () => [root], sessions: () => [], isOrchestrator: () => false,
+    const profile = projectProfile({ id, connection: 'claude-api', folder: root }, {
+      folders: async () => [root], sessions: () => [], isOrchestrator: () => false, orchestratorId: () => 'primary-chat',
       options: vi.fn(), create: vi.fn(), send: vi.fn(), rename: vi.fn(), attachments: async () => [], delegated, workflows,
     } as never);
     const tool = (n: string) => profile.tools.find((t) => t.name === n)!;
@@ -205,7 +205,7 @@ describe('the agents’ tools', () => {
     const r = await tool('run_workflow').handler({} as CanvasApi, { workflow: 'Fix a bug', task: 'Crash on save' });
     expect(r.isError).toBe(false);
     expect(queue.runs().every((q) => q.by === 'orchestrator' && q.target.kind === 'new' && q.target.cwd === root)).toBe(true);
-    expect(delegated).toHaveBeenCalledWith(root);
+    expect(delegated).toHaveBeenCalledWith(root, id ?? 'primary-chat');
     const out = await tool('run_workflow').handler({} as CanvasApi, { workflow: 'Fix a bug', task: 'x', folder: '/elsewhere' });
     expect(out).toMatchObject({ isError: true });
     expect(out.text).toMatch(/belonging to this project/);
