@@ -44,6 +44,9 @@ import { gatherAccounts } from './accounts.ts';
 import { createProjectGit } from './projectGit.ts';
 import { ProjectRuns } from './projectRuns.ts';
 import { Terminals } from '../server/engines/acp/terminals.ts';
+import { createMindBoards } from './mindBoards.ts';
+import { mindBoardSources } from './mindBoardSources.ts';
+import { mediaTypes } from '../shared/chatMedia.ts';
 import { canvasRoots, createProjectFiles } from './files.ts';
 import { showMediaMenu } from './mediaMenu.ts';
 import { keepTitleBarWhileShared } from './sharingBadge.ts';
@@ -217,6 +220,7 @@ let scheduler: RunScheduler | null = null;
 /** Scheduled messages and routines (electron/schedules.ts): the store is loaded in start(), the clock wired in registerIpc. */
 let scheduleStore: ScheduleStore | null = null;
 let schedules: ReturnType<typeof wireSchedules> | null = null;
+let mindBoards: ReturnType<typeof createMindBoards> | null = null;
 let readSnapshot: (() => Snapshot) | null = null;
 /** Open threads (server/threads): the questions left in chats the owner moved on from, and the scan that finds them. */
 let threads: ThreadStore | null = null;
@@ -657,6 +661,13 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     title: (cardId) => cardOf(source.snapshot(), cardId)?.name ?? '',
     notes: (cardId, state) => notes.merge(cardId, state),
   });
+  const boardsHome = demo !== null ? app.getPath('userData') : dataPaths().dataHome;
+  const sources = mindBoardSources({
+    attachmentDir: attachmentStore.root, grantsDir: path.join(boardsHome, 'mind-board-grants'),
+    cwd: id => source.snapshot().sessions.find(s => s.id === id)?.cwd, runs: () => store.runs(),
+    artifactFile: (session, media) => artifacts.store.mediaFile(session, media),
+    artifactList: async session => (await artifacts.store.get(session)).media,
+  });
   const policyOn = demo === null || process.env.AGENT_CANVAS_DEMO_MODEL_POLICY === '1';
   const profiles = async (provider: Provider) =>
     allowedProfiles(provider, settings.get().modelPermissions?.[provider]);
@@ -917,8 +928,10 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     // The project's knowledge base: its pinned and matching entries go in as background notes.
     const known = await withKnowledge(knowledge?.hook, folder, text, 'orchestrator');
     // Pasted images are kept as files too, so the orchestrator can hand them on by path.
+    const kept = [...await attachmentStore.keepImages(images), ...attachments];
+    await sources.grant(folder, kept);
     const { text: composed, images: shown } = await orchestratorMessage(checkout === folder ? known.text : `Requested checkout: ${checkout}\n\n${known.text}`,
-      [...await attachmentStore.keepImages(images), ...attachments]);
+      kept);
     // A brief the canvas agent hands on shows compact in the orchestrator's chat (shared/brief.ts).
     const brief = from ? markBrief(composed, { from }) : composed;
     return handoffs.dispatch(folder, async () => {
@@ -1072,6 +1085,19 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   const demoFiles = demo !== null ? process.env.AGENT_CANVAS_DEMO_FILES : undefined;
   const projectOptions = { roots: () => canvasRoots(source.snapshot()), onDisk: demoFiles ? () => demoFiles : undefined };
   const projectFiles = createProjectFiles(projectOptions);
+  const boards = mindBoards = createMindBoards({
+    ...projectOptions, roots: () => [...canvasRoots(source.snapshot()), ...Object.keys(sessions.projectChats())],
+    dataDir: path.join(boardsHome, 'mind-boards'), artifact: sources.artifact, attachment: sources.attachment,
+    fetchFile: (url, init) => net.fetch(url, init),
+    pick: async () => {
+      if (!win || win.isDestroyed()) throw new Error('Open the canvas to choose media.');
+      const picked = await dialog.showOpenDialog(win, { title: 'Add images or videos', properties: ['openFile', 'multiSelections'],
+        filters: [{ name: 'Images and videos', extensions: Object.keys(mediaTypes) }] });
+      return picked.canceled ? [] : picked.filePaths;
+    },
+  });
+  actions.mindBoards = boards;
+  actions.boardArtifacts = sources.list;
   const runsOnBoard = projectRuns = new ProjectRuns(projectOptions, new Terminals({ env: () => childEnv(process.env, acpPath) }),
     (root, state) => { if (win && !win.isDestroyed()) win.webContents.send(CHANNELS.onProjectRun + ':' + root, state); });
   const projectGit = createProjectGit(projectOptions);
@@ -1318,6 +1344,11 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       if (value.kind === 'visible' && 'visible' in value && typeof value.visible === 'boolean') return view.visible(value.visible);
       throw new Error('Invalid Run preview action.');
     },
+    listMindBoards: (root) => boards.list(root as string),
+    readMindBoard: (root, id) => boards.read(root as string, id as string),
+    updateMindBoard: (root, patch) => boards.update(root as string, patch as import('../shared/mindBoards.ts').MindPatch),
+    removeMindBoard: (root, id) => boards.remove(root as string, id as string),
+    pickMindBoardMedia: (root, id) => boards.pick(root as string, id as string),
     listFiles: (root, dir) => projectFiles.list(root, dir),
     previewFile: (root, file) => projectFiles.preview(root, file),
     // Board images: dropped or pasted bytes, or a dropped web address fetched once (boardImages.ts).
@@ -1701,6 +1732,7 @@ async function start(): Promise<void> {
   }
   protocol.handle('canvas-media', request => new URL(request.url).host === 'artifact'
     ? artifacts.serve(request)
+    : new URL(request.url).host === 'mind-board' && mindBoards !== null ? mindBoards.serve(request)
     : new URL(request.url).host === 'board' && boardImages !== null
     ? boardImages.serve(request)
     : new URL(request.url).host === 'note' && noteImages !== null

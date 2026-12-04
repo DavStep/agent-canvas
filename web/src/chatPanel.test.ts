@@ -101,6 +101,28 @@ async function type(text: string) {
   });
 }
 
+it('opens a project mind board from its zone and keeps Escape inside the editor', async () => {
+  const read = vi.fn<CanvasBridge['readMindBoard']>().mockResolvedValue({
+    version: 1, id: 'route', name: 'Route review', nodes: [{ id: 'idea', text: 'A route', x: 50, y: 60 }], connections: [],
+  });
+  Object.assign(window.canvas!, {
+    listFiles: async () => ({ entries: [], truncated: false }),
+    listMindBoards: async () => [{ id: 'route', name: 'Route review' }], readMindBoard: read,
+  });
+  await render();
+  await click(q('.zone-files'));
+  await click(q('#ex-tab-Boards'));
+  await click(q('.mb-entry'));
+  expect(read).toHaveBeenCalledWith('/work/alpha', 'route');
+  const editor = q<HTMLDialogElement>('dialog.mb-editor');
+  expect(editor?.open).toBe(true);
+  expect(editor?.querySelector('[data-mind-node="idea"]')?.textContent).toContain('A route');
+  await press('Escape', editor!);
+  expect(q('dialog.mb-editor')).toBeNull();
+  expect(q('#ex-tab-Boards')?.getAttribute('aria-selected')).toBe('true');
+  expect(openChat).not.toHaveBeenCalled();
+});
+
 describe('the chat panel', () => {
   it('updates a card title without measuring other card positions, then measures a moved zone', async () => {
     await render();

@@ -7,7 +7,7 @@ const centre = { x: 0, y: 0 };
 const clamp = (n: number, range: number) => Math.max(-range, Math.min(range, n));
 
 export function ZoomImage({ media, src, marks, onRegion, marking, onFail }: {
-  media: MediaArtifact; src: string; marks: ReactNode; onRegion(r: Region): void; marking: boolean; onFail(): void;
+  media: Pick<MediaArtifact, 'name' | 'caption' | 'width' | 'height'>; src: string; marks: ReactNode; onRegion(r: Region): void; marking: boolean; onFail(): void;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
   const [space, setSpace] = useState({ width: 1, height: 1 });

@@ -160,6 +160,11 @@ const bridge: CanvasBridge = {
     ipcRenderer.invoke(CHANNELS.onWorkflows).then((s: Parameters<typeof cb>[0]) => { if (!pushed) cb(s); }).catch(() => {});
     return off;
   },
+  listMindBoards: (...args) => ipcRenderer.invoke(CHANNELS.listMindBoards, ...args),
+  readMindBoard: (...args) => ipcRenderer.invoke(CHANNELS.readMindBoard, ...args),
+  updateMindBoard: (...args) => ipcRenderer.invoke(CHANNELS.updateMindBoard, ...args),
+  removeMindBoard: (...args) => ipcRenderer.invoke(CHANNELS.removeMindBoard, ...args),
+  pickMindBoardMedia: (...args) => ipcRenderer.invoke(CHANNELS.pickMindBoardMedia, ...args),
   workflows: (req) => ipcRenderer.invoke(CHANNELS.workflows, req),
 };
 

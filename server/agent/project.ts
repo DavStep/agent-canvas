@@ -1,3 +1,4 @@
+import { boardId, patchSchema, type MindBoardsApi } from '../../shared/mindBoards.ts';
 import { rejectionReason } from './routingMetrics.ts';
 import { markBrief, withSummary } from '../../shared/brief.ts';
 import { createHash } from 'node:crypto';
@@ -30,6 +31,8 @@ export interface ProjectRole { folder: string; connection: AgentConnection }
 export interface ProjectProfile { tools: CanvasTool[]; prompt: string; connection: AgentConnection }
 
 export interface ProjectActions {
+  mindBoards?: MindBoardsApi;
+  boardArtifacts?(root: string, session: string): Promise<{ session: string; media: string; name: string; kind: string }[]>;
   sessions(): SessionView[];
   readAttachedNote?(owner: string, id: string): string;
   previousCreate?(origin: string, key: string): string | undefined;
@@ -301,6 +304,15 @@ ${ARTIFACTS_BRIEF}`,
           queueOf(actions).apply({ type: 'setMaxRunning', folder: folderOf(role.folder), max }, 'orchestrator');
           return done(max === null ? 'No cap on chats running at once in this project.' : `At most ${max} chat${max === 1 ? '' : 's'} run at once in this project.`);
         } }),
+      ...(actions.mindBoards ? [
+        define({ name: 'read_mind_board', description: 'List this project’s mind boards, read one by id, or give a project session id to list its available artifact media references.',
+          shape: { id: boardId.optional(), session: z.string().min(1).max(512).optional() }, safe: true, readOnly: true,
+          handler: async (_, { id, session }) => done(JSON.stringify(session ? await actions.boardArtifacts?.(role.folder, session)
+            : id ? await actions.mindBoards!.read(role.folder, id) : await actions.mindBoards!.list(role.folder))) }),
+        define({ name: 'upsert_mind_board', description: 'Create a named local visual board or edit it by stable id. Send partial nodes and undirected connect/disconnect pairs; removeNodes removes incident edges. New nodes use a grid unless x/y are supplied. A source takes {session,media} from read_mind_board, {attachment} for a kept project handoff, {projectFile} relative to the project, or {asset} from this board. Omit fields to preserve owner edits.',
+          shape: patchSchema.shape, safe: false,
+          handler: async (_, patch) => done(JSON.stringify(await actions.mindBoards!.update(role.folder, patch))) }),
+      ] : []),
       ...projectKnowledgeTools(define, role.folder, actions.knowledge, () => actions.orchestratorId?.(role.folder) ?? null,
         async id => (await workers()).some(s => s.id === id)),
       ...projectScheduleTools(define, { folder: role.folder, schedules: () => actions.schedules, workflows: () => actions.workflows, worker, workers, inProject: async (cwd) => inProject(cwd, await actions.folders(role.folder)) }),

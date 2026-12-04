@@ -162,6 +162,12 @@ export interface CanvasBridge {
   scheduleTargets(): Promise<import('./schedule/types.ts').ScheduleTargets>;
   /** Reusable workflows (shared/workflows.ts): the runs, then each change. */
   onWorkflows(cb: (s: import('./workflows.ts').WorkflowState) => void): () => void;
+  /** Local project mind boards, reached from the project explorer. */
+  listMindBoards: import('./mindBoards.ts').MindBoardsApi['list'];
+  readMindBoard: import('./mindBoards.ts').MindBoardsApi['read'];
+  updateMindBoard: import('./mindBoards.ts').MindBoardsApi['update'];
+  removeMindBoard(root: string, id: string): Promise<void>;
+  pickMindBoardMedia(root: string, id: string): Promise<import('./mindBoards.ts').MindBoard>;
   /** Settings → Workflows and the board's step actions; a refusal rejects with its reason. */
   workflows(req: import('./workflows.ts').WorkflowRequest): Promise<import('./workflows.ts').WorkflowReply>;
   /** Settings → Usage: the tokens the canvas agent and orchestrators used against the work, for a period. */

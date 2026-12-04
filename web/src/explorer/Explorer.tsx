@@ -5,6 +5,7 @@
 // (sidePanel.css): they float over the board, which stays where it is, and slide in from the left.
 // Everything is read through the main process, which keeps it read-only and inside the folder.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
+import { MindBoards } from '../mindBoards/MindBoards.tsx';
 import { formatSize, previewKindOf, type FilePreview } from '../../../shared/files.ts';
 import type { GitStatus } from '../../../shared/projectGit.ts';
 import type { ZoneLayout } from '../../../shared/types.ts';
@@ -218,8 +219,10 @@ function FileViewer({ root, file, preview, canEdit, width, explorerWidth, resize
   );
 }
 
+const projectViews = ['Files', 'Git', 'Boards'] as const;
+
 export function Explorer({ zone, root, onClose, onOpenChat, closing }: ExplorerProps) {
-  const [tab, setTab] = useState<'Files' | 'Git'>('Files');
+  const [tab, setTab] = useState<typeof projectViews[number]>('Files');
   const [revision, setRevision] = useState(0);
   const [message, setMessage] = useState('');
   const [dirs, setDirs] = useState<Dirs>({});
@@ -371,7 +374,7 @@ export function Explorer({ zone, root, onClose, onOpenChat, closing }: ExplorerP
           <h2>{zone.name}</h2>
           <span className="ex-root" title={root}>{shortPath(root, home)}</span>
         </div>
-        <button type="button" className="ex-icon" aria-label={tab === 'Files' ? 'Reload files' : 'Refresh Git changes'} title="Reload"
+        <button type="button" className="ex-icon" aria-label={tab === 'Files' ? 'Reload files' : tab === 'Git' ? 'Refresh Git changes' : 'Refresh mind boards'} title="Reload"
           onClick={() => { setTurns(n => n + 1); if (tab === 'Files') reload(); else setRevision(n => n + 1); }}>
           <svg key={turns} className={`i${turns ? ' ex-turn' : ''}`} width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.55M13 2.5v2.5h-2.5" /></svg>
         </button>
@@ -380,18 +383,19 @@ export function Explorer({ zone, root, onClose, onOpenChat, closing }: ExplorerP
         </button>
       </header>
       <div className="ex-views ex-seg" role="tablist" aria-label="Project views">
-        {(['Files', 'Git'] as const).map(view => <button key={view} type="button" role="tab" id={`ex-tab-${view}`}
+        {projectViews.map(view => <button key={view} type="button" role="tab" id={`ex-tab-${view}`}
           aria-selected={view === tab} aria-controls="ex-panel" className={view === tab ? 'is-on' : ''} tabIndex={view === tab ? 0 : -1}
           onClick={() => setTab(view)} onKeyDown={e => {
             if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
             e.preventDefault();
-            const next = e.key === 'Home' ? 'Files' : e.key === 'End' ? 'Git' : view === 'Git' ? 'Files' : 'Git';
+            const index = projectViews.indexOf(view) + (e.key === 'ArrowLeft' ? -1 : 1);
+            const next = e.key === 'Home' ? 'Files' : e.key === 'End' ? 'Boards' : projectViews.at(index % projectViews.length)!;
             setTab(next);
             document.getElementById(`ex-tab-${next}`)?.focus();
           }}>{view}</button>)}
       </div>
       <div className="ex-panel" id="ex-panel" role="tabpanel" aria-labelledby={`ex-tab-${tab}`}>
-      {tab === 'Git' ? <GitPanel root={root} revision={revision} message={message} setMessage={setMessage} onOpenChat={onOpenChat} seen={gitSeen} /> : <>
+      {tab === 'Boards' ? <MindBoards root={root} revision={revision} /> : tab === 'Git' ? <GitPanel root={root} revision={revision} message={message} setMessage={setMessage} onOpenChat={onOpenChat} seen={gitSeen} /> : <>
       <div className="ex-tree" role="tree" aria-label={`${zone.name} files`} onKeyDown={onTreeKey}>
         {(!rootState || rootState.status === 'loading') && <p className="ex-note is-loading">Loading…</p>}
         {rootState?.status === 'error' && <p className="ex-note is-error" role="alert">{rootState.message}</p>}
