@@ -239,4 +239,4 @@ a { color: inherit; text-decoration: none; }
 
 /* Fraction of the Earlier fold currently visible. */
 @property --earlier-open { syntax: "<number>"; inherits: true; initial-value: 0; }
-:root { --backend-claude: #f29b75; --backend-codex: #c7a2ff; --t-backend-swap: 420ms; --t-globe-blink-step: 720ms; --t-globe-blink: 1800ms; }
+:root { --backend-claude: #f29b75; --backend-codex: #c7a2ff; --t-backend-swap: 420ms; --t-planet-moon: 16s; --t-globe-blink-step: 720ms; --t-globe-blink: 1800ms; }

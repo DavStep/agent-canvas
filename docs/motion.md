@@ -445,6 +445,12 @@ existing visible-frame clock drives them. Reduce Motion keeps every square neutr
 backends orbit only while their chat is working. Requests remain available in the backend picker's
 Recent requests list. Every face and orbit shares the existing visibility and reduced-motion rules.
 
+The selected backend has its own small moon in its accent (orange for Claude, violet for Codex)
+in the gap between the ball and the rings, in the rings' tilt: once round every `--t-planet-moon`
+(16 s), in front of the ball's lower face on the near side and behind it on the far side, pure CSS
+(`offset-path`, requestGlobes.css and motion.css). Reduce Motion parks it on the near side; it
+pauses while the reader is stale.
+
 The moons follow the tilt of the rings on a 24-second orbit. Their targets hold when pointed at
 or focused. Picking a moon transfers two snapshots of the painted faces over 420 ms, keeping the
 rings fixed. Reduce Motion parks the moons and switches the faces immediately. The selected
