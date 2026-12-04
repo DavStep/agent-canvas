@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.1.16] - 2026-12-04
+
+### Added
+
+- Reorder projects in the zone picker. The picker remembers your order without moving zones on the board.
+- See account subscription usage in Settings and daily Process Reports.
+
+### Changed
+
+- Daily Process Reports use compact, width-adjustable board cards.
+- Board pans stay responsive while a project preview and sessions are running.
+
+### Fixed
+
+- Live Run previews match the board card's rounded corners and can be resized directly from the corner. Preview menu rows appear together with keyboard focus.
+- Compact infrastructure cards settle to **Idle** after you acknowledge their results.
+
 ## [0.1.15] - 2026-12-03
 
 ### Changed
