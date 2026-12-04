@@ -105,7 +105,7 @@
   /* A plate waiting on the owner (needs you) dims once every
      --t-call, a slow stepped pulse. */
   --t-call: 2.4s;
-  --t-update-pulse: 3.2s;
+  --t-update-pulse: 4.8s;
   /* Micrographics primitives (micro/): a heatmap's or a barcode's dots switch on --t-dot-sweep
      apart, quicker than a plate's, as there are many more of them. */
   --t-dot-sweep: 8ms;

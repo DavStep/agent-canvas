@@ -5,6 +5,8 @@
 .update-app::before, .update-app::after { position: absolute; border-radius: inherit; pointer-events: none; }
 .update-app::before { content: ""; inset: 3.5px; border: 1px solid var(--border); background: var(--background); }
 .update-matrix { position: relative; z-index: 1; width: 28px; height: 28px; fill: var(--control-border); }
+.update-matrix[data-pattern="download"] { fill: color-mix(in srgb, var(--control-border) 75%, var(--background)); }
+.update-shaft { fill: none; stroke: currentColor; stroke-width: 1.35; stroke-opacity: .72; stroke-linecap: round; stroke-linejoin: round; }
 .update-matrix .on { fill: currentColor; }
 .update-app:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .update-app:disabled { cursor: default; color: var(--muted); }
@@ -14,13 +16,13 @@
   .update-app::before { background: linear-gradient(var(--background), color-mix(in srgb, var(--background) 85%, var(--glass-smoke))) padding-box, var(--glass-rim) border-box;
     border-color: color-mix(in srgb, var(--control-border) 50%, transparent); backdrop-filter: var(--glass-backdrop); }
   .update-app::after { content: ""; inset: 4.5px;
-    background: radial-gradient(circle at 34% 20%, rgb(255 255 255 / 18%), transparent 78%); opacity: .65; }
+    background: radial-gradient(circle at 50% 38%, rgb(255 255 255 / 24%), transparent 74%); opacity: .65; }
   .update-app:disabled::after { opacity: .68; }
 }
 
 @media (forced-colors: active) {
   .update-app::before { background: ButtonFace; border-color: ButtonText; }
-  .update-matrix { fill: GrayText; color: ButtonText; }
+  .update-app .update-matrix { fill: GrayText; color: ButtonText; }
   .update-app:disabled .update-matrix { color: GrayText; }
   .update-app:focus-visible { outline-color: Highlight; }
 }

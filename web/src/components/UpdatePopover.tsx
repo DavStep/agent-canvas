@@ -14,14 +14,15 @@ import { creatureOf } from '../creature/generate.ts';
 import { CardIcon } from './CardIcon.tsx';
 // Spaces trim the display to a disc. Each remaining cell is an unlit or lit LED.
 const updatePatterns = {
-  download: ['  .#.  ', ' ..#.. ', '.#.#.#.', '..###..', '...#...', ' ..... ', '  ###  '],
+  download: ['  ...  ', ' ..#.. ', '...#...', '.#.#.#.', '..###..', ' ..#.. ', '  ...  '],
   clock:    ['  ...  ', ' .###. ', '.#.#.#.', '.#.###.', '.#...#.', ' .###. ', '  ...  '],
 } as const;
 
 function UpdateMatrix({ pattern }: { pattern: keyof typeof updatePatterns }) {
   return <svg className="update-matrix" data-pattern={pattern} viewBox="0 0 28 28" aria-hidden="true">
+    {pattern === 'download' && <path className="update-shaft" d="M14 6v16 M6 14l8 8 8-8" />}
     {updatePatterns[pattern].map((row, y) => (
-      <g key={y} style={{ '--row': y } as CSSProperties}>
+      <g key={y}>
         {[...row].map((cell, x) => cell !== ' ' && (
           <circle key={x} cx={4 * x + 2} cy={4 * y + 2} r={cell === '#' ? 1.5 : 1.15} className={cell === '#' ? 'on' : undefined} />
         ))}
