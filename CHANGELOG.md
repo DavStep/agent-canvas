@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.2] - 2026-12-04
+
+### Fixed
+
+- Pinned chat cards keep the original dot size on both regular and resized cards. The rounded tab sits closer to the corner and leaves the session indicator visible.
+
+This update includes the workflow cards, per-login subscription details, orchestrator switching and Tidy improvements in [v0.3.1](https://github.com/DavStep/agent-canvas/releases/tag/v0.3.1).
+
 ## [0.3.1] - 2026-12-04
 
 ### Added
