@@ -64,10 +64,21 @@ it.skipIf(!testBrowserReady())('reflows, locks, rotates and moves a live Run pag
     await page.mouse.click(right - bounds.width * .75, bottom - bounds.height * .75);
     expect(await game.getAttribute('data-corner-click')).toBe('yes');
     const beforeCorner = await dims();
-    await page.mouse.move(right - 3, bottom - 3);
+    const cornerIsOutside = await handle.evaluate(el => {
+      const { right, bottom } = el.getBoundingClientRect();
+      return !el.closest('.run-device-panel')!.contains(document.elementFromPoint(right - 1, bottom - 1));
+    });
+    expect(cornerIsOutside).toBe(true);
+    await page.mouse.move(right - 8, bottom - 8);
     await page.mouse.down();
     await page.mouse.move(right + 27, bottom + 17, { steps: 6 });
+    const gameReceivesPointer = () => page.locator('.run-guest-shell').evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return document.elementFromPoint(rect.x + 16, rect.y + 16) === el;
+    });
+    await expect.poll(gameReceivesPointer).toBe(false);
     await page.mouse.up();
+    await expect.poll(gameReceivesPointer).toBe(true);
     await expect.poll(dims).not.toBe(beforeCorner);
     const afterCorner = await dims();
     await handle.press('ArrowLeft');

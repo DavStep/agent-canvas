@@ -232,7 +232,8 @@ export function RunPreview({ root, result, projectName, actions, onHide, panelRe
         </div>
       </div>
     </header>
-    <div className="run-viewport side-solid" tabIndex={settings.actual ? 0 : undefined} style={{ width, height }}>
+    {/* A locked device can grow under the pointer during resize. Keep the release on the host. */}
+    <div className="run-viewport side-solid" tabIndex={settings.actual ? 0 : undefined} style={{ width, height, pointerEvents: draft ? 'none' : undefined }}>
       <div className="pv-frame" ref={attachFrame} data-load-error={failure ? true : undefined} aria-label={target.name + ' web preview'} style={{
         width: settings.actual ? viewport.width : width, height: settings.actual ? viewport.height : height,
       }}>

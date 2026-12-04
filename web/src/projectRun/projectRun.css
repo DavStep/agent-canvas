@@ -40,8 +40,8 @@
 .run-conflict summary { cursor: pointer; }
 .run-preview-home { container-type: inline-size; min-width: 0; }
 .run-device-panel.project-run { position: relative; box-sizing: border-box; min-width: 0; padding: 0; gap: 0; overflow: visible; cursor: grab; }
-/* The live page fills the square bottom corners of the undocked card. */
-.run-device-panel:not(.run-preview-dock) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+/* The live guest and its resize grip share the board card’s rounded edge. */
+.run-device-panel:not(.run-preview-dock) { border-radius: var(--radius-card); overflow: clip; }
 .run-device-panel .run-device-head { padding: 8px 6px 6px; display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; }
 .run-preview-titlebar, .run-device-tools, .run-device-settings, .run-page-actions { display: flex; align-items: center; gap: 2px; }
 .run-preview-titlebar { padding-inline: 3px; }
@@ -73,7 +73,7 @@
 .run-device-panel .pv-frame[data-zoom-paused]::after { content: 'Zoom in for live preview'; color: var(--muted); display: grid; height: 100%; place-items: center; }
 .run-device-head .run-page-actions > .run-size-grip { cursor: nwse-resize; touch-action: none; }
 /* Clip the hit area too, so clicks across the diagonal reach the live game. */
-.run-corner-grip { position: absolute; right: -1px; bottom: -1px; width: 32px; height: 32px; padding: 0 3px 3px 0;
+.run-corner-grip { position: absolute; right: -1px; bottom: -1px; width: 32px; height: 32px; padding: 0 5px 5px 0;
   display: grid; place-items: end; border: 0; border-radius: 0; clip-path: polygon(100% 0, 100% 100%, 0 100%);
   background: var(--panel); color: var(--muted); cursor: nwse-resize; touch-action: none; }
 .run-corner-grip:is(:hover, :active, :focus-visible) { background: var(--accent); color: var(--foreground); }
