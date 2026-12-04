@@ -49,7 +49,7 @@
 .run-preview-identity strong { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 13px/18px var(--font-sans); }
 .run-preview-status { display: inline-flex; gap: 5px; align-items: center; color: var(--muted); font: 400 11px/16px var(--font-sans); }
 .run-preview-status[data-live]::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--live); }
-.run-device-tools { justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+.run-device-tools { container-type: inline-size; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
 .run-device-settings { max-width: 100%; flex-wrap: wrap; gap: 0; background: var(--surface); border-radius: var(--radius-control); }
 .run-device-head :is(.run-icon-button, .run-device-settings > button, .run-page-actions > button) {
   display: inline-flex; align-items: center; justify-content: center; gap: 3px; flex: none;
@@ -57,9 +57,14 @@
   color: var(--nav-ink); background: transparent; cursor: pointer; font: 500 12px/16px var(--font-sans);
 }
 .run-device-panel .run-device-settings .dropdown-trigger { padding-inline: 6px 4px; }
+@container (max-width: 270px) {
+  .run-page-actions { gap: 0; }
+  .run-device-panel .run-device-settings .dropdown-trigger { padding-inline: 2px; gap: 1px; }
+}
 .run-device-head .card-icon { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .run-device-head .run-icon-button:has(.card-icon) .card-icon { stroke-width: 2.4; }
 .run-device-head :is(.run-icon-button, .run-device-settings > button, .run-page-actions > button):is(:hover, [aria-expanded="true"]) { background: var(--accent); }
+.run-page-actions button[aria-pressed="true"] { background: var(--sel-fill); }
 .dropdown-menu.run-preview-menu { --menu-width: 280px; cursor: default; }
 .run-launch-details { padding: 5px 8px 9px; margin-bottom: 4px; border-bottom: 1px solid var(--card-border); overflow-wrap: anywhere; user-select: text; }
 .run-launch-details dl { margin: 0; }

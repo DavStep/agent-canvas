@@ -29,6 +29,16 @@ it.skipIf(!testBrowserReady())('reflows, locks, rotates and moves a live Run pag
         card.y + card.height - guest.y - guest.height];
     }).toEqual([1, 1, 1]);
     await doc.getByText('Save view').click();
+    const mute = panel.getByRole('button', { name: 'Mute preview audio', exact: true });
+    const unmute = panel.getByRole('button', { name: 'Unmute preview audio', exact: true });
+    const guestPage = page.frameLocator('.run-guest-shell').locator('iframe');
+    expect(await mute.getAttribute('aria-pressed')).toBe('false');
+    await mute.click();
+    await expect.poll(() => guestPage.getAttribute('data-muted')).toBe('true');
+    expect(await unmute.getAttribute('aria-pressed')).toBe('true');
+    expect(await unmute.getAttribute('title')).toBe('Unmute preview audio');
+    await unmute.press('Space');
+    await expect.poll(() => guestPage.getAttribute('data-muted')).toBe('false');
     const toolbar = panel.locator('.run-device-tools');
     expect(await toolbar.evaluate(el => el.firstElementChild!.getBoundingClientRect().y === el.lastElementChild!.getBoundingClientRect().y)).toBe(true);
     const details = page.getByRole('button', { name: 'Run details and actions' });
@@ -112,6 +122,7 @@ it.skipIf(!testBrowserReady())('reflows, locks, rotates and moves a live Run pag
       await page.mouse.move(b.x+22,b.y+13);
       await page.mouse.down(); await page.mouse.move(x,y,{steps:12}); await page.mouse.up();
     };
+    await mute.click();
     await move(960,270);
     await page.locator('.board > .run-device-panel').waitFor();
     await move(180,125);
@@ -125,6 +136,9 @@ it.skipIf(!testBrowserReady())('reflows, locks, rotates and moves a live Run pag
     await page.locator('.zone .board-item-tile .run-device-panel').waitFor();
     await page.getByRole('button',{name:'Reload preview'}).click();
     await doc.getByText('Save view').waitFor();
+    expect(await guestPage.getAttribute('data-muted')).toBe('true');
+    await unmute.click();
+    expect(await guestPage.getAttribute('data-muted')).toBe('false');
     await page.goto(site.url + '/'); await page.getByRole('button',{name:'Run Build history',exact:true}).click();
     await expect.poll(dims).toBe('1280 × 800 CSS px');
     await page.locator('.board').evaluate(el=>{(el as HTMLElement).style.transform='scale(.3)';});

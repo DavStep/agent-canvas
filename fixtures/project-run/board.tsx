@@ -32,6 +32,9 @@ document.createElement = ((name: string, options?: ElementCreationOptions) => {
   if (name !== 'webview') return create(name, options);
   guest = create('iframe');
   guest.title = 'Fixture page';
+  const page = guest;
+  Object.assign(page, { setAudioMuted(muted: boolean) { page.dataset.muted = String(muted); } });
+  page.addEventListener('load', () => page.dispatchEvent(new Event('dom-ready')));
   return guest;
 }) as typeof document.createElement;
 const trusted = projectRunGesture();

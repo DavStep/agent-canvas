@@ -7,7 +7,9 @@ export class RunGuest {
   private shell: HTMLIFrameElement | null = null;
   private slot: HTMLElement | null = null;
   private grant: RunGuestGrant | null = null;
-  private page: HTMLElement | null = null;
+  private page: Electron.WebviewTag | null = null;
+  private audioReady = false;
+  private muted = false;
   private width = 1;
   private height = 1;
   private scale = 1;
@@ -41,12 +43,23 @@ export class RunGuest {
     // Electron registers this element in the top-level renderer's custom element
     // registry. The blank wrapper owns its layout; main authorizes the isolated guest.
     const page = document.createElement('webview');
+    // The initial blank guest becomes callable at dom-ready, before the game navigates.
+    page.addEventListener('dom-ready', () => {
+      if (this.page !== page) return;
+      this.audioReady = true;
+      if (this.muted) page.setAudioMuted(true);
+    });
     page.setAttribute('partition', this.grant.partition);
     page.setAttribute('src', this.grant.src);
     page.style.cssText = 'display:flex;position:absolute;inset:0 auto auto 0;border:0;transform-origin:0 0';
     this.page = page;
     this.size(this.width, this.height, this.scale);
     body.append(page);
+  }
+
+  setAudioMuted(muted: boolean) {
+    if (this.audioReady) this.page?.setAudioMuted(muted);
+    this.muted = muted;
   }
 
   size(width: number, height: number, scale: number) {
@@ -58,6 +71,7 @@ export class RunGuest {
 
   close() {
     this.grant = null;
+    this.audioReady = false;
     this.page = null;
     this.shell?.remove();
     this.shell = null;

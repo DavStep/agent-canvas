@@ -91,6 +91,8 @@ export function RunPreview({ root, result, projectName, actions, onHide, panelRe
   const { width, height } = geometry.frame;
   const viewport = useMemo(() => ({ ...geometry.viewport }), [geometry.viewport.width, geometry.viewport.height]);
   const [guest] = useState(() => new RunGuest());
+  const [muted, setMuted] = useState(false);
+  const audioLabel = muted ? 'Unmute preview audio' : 'Mute preview audio';
   const attachFrame = useCallback((node: HTMLDivElement | null) => {
     frame.current = node;
     guest.place(node);
@@ -224,6 +226,10 @@ export function RunPreview({ root, result, projectName, actions, onHide, panelRe
             display={prefs.actual ? '100%' : Math.round(100 * width / viewport.width) + '%'} onChange={v => save({ ...prefs, actual: v === '100' })}/>
         </div>
         <div className="run-page-actions" role="group" aria-label="Preview actions">
+          <button type="button" aria-label={audioLabel} title={audioLabel} aria-pressed={muted} onClick={() => {
+            guest.setAudioMuted(!muted);
+            setMuted(!muted);
+          }}><ToolGlyph path={'M2 6h3l4-3v10l-4-3H2z ' + (muted ? 'M11 6l4 4m0-4-4 4' : 'M11 5.5a4 4 0 0 1 0 5m2-7a7 7 0 0 1 0 9')}/></button>
           <button type="button" title="Reload preview" aria-label="Reload preview" onClick={reload}><ToolGlyph path="M13.5 2.5V7H9M13.3 6.7a5.5 5.5 0 1 0-.6 5"/></button>
           <button type="button" title="Open in browser" aria-label="Open in browser" onClick={() => { const address = state.url || url; if (address && /^https?:\/\//i.test(address)) void window.canvas?.openExternal(address); }}><ToolGlyph path="M9 2h5v5m-.4-4.6-7 7M6.5 4H3v9h9V9.5"/></button>
           <button type="button" title={docked ? 'Return to zone' : 'Dock preview'} aria-label={docked ? 'Return to zone' : 'Dock preview'} onClick={() => move(docked ? null : 'right')}><CardIcon name={docked ? 'board' : 'sidebar'}/></button>
