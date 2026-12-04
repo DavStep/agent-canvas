@@ -81,3 +81,30 @@ it('coalesces sends with the same run key and refuses an ambiguous outcome assoc
   expect(send).toHaveBeenCalledTimes(2);
   expect(results.reference('origin', 'worker')).toBeUndefined();
 });
+
+it('projects the marked assignment, its saved dependencies and owner hold across restart', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'assignment-projection-'));
+  const file = path.join(dir, 'receipts.json');
+  let transcript = state([]);
+  const deps = { read: async () => ({ state: transcript, interrupted: false }), post: async () => {} };
+  try {
+    let results = await WorkerResults.open(file, deps);
+    await results.deliver('origin', null, markBrief('Private fixture prompt', { from: 'orchestrator', title: 'Review build' }), async text => {
+      transcript = state([user(text)], 'running');
+      return 'worker';
+    }, 'gate', undefined, { after: ['plan:verify'], mode: 'all' });
+    results.update('worker', { op: 'meta', patch: { turn: 'running' } }, transcript, false);
+    expect(results.assignments()).toEqual([{ id: 'gate', title: 'Review build', worker: 'worker', origin: 'origin',
+      at: expect.any(Number), working: true, outcome: 'pending', queue: { after: ['plan:verify'], mode: 'all' } }]);
+    transcript.items.push({ kind: 'approval', status: 'pending' } as ChatItem);
+    results.update('worker', { op: 'upsert', item: transcript.items.at(-1)! }, transcript, false);
+    await results.flush();
+    results = await WorkerResults.open(file, deps);
+    expect(results.assignments()[0]?.outcome).toBe('permission');
+    transcript = state([transcript.items[0]!, answer('Private fixture answer')]);
+    await results.recover();
+    await results.flush();
+    expect(results.assignments()[0]).toMatchObject({ id: 'gate', outcome: 'finished', queue: { after: ['plan:verify'] } });
+    expect(JSON.stringify(results.assignments())).not.toContain('Private fixture');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});

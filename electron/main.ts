@@ -488,7 +488,10 @@ function taskChanged(id: string, update: TaskUpdate, state?: WorkerState, interr
     if (noteId) recordNoteDispatch?.(id, noteId, update.item.at);
   }
   if (state) results?.update(id, update, state, interrupted);
-  if (!requests.update(id, update) || taskPushPending) return;
+  if (requests.update(id, update)) queueSnapshotPush();
+}
+function queueSnapshotPush() {
+  if (taskPushPending) return;
   taskPushPending = true;
   queueMicrotask(() => {
     taskPushPending = false;
@@ -1014,13 +1017,13 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
         const message = await workerMessage(t.provider, run.by === 'owner' ? text : markBrief(text, { from: run.by, title: t.title ?? undefined }), run.attachments ?? []);
         // A run the owner queued keeps the level they picked; one an agent queued is capped again here.
         const send = (text: string) => start(validate.newSession({ ...t, ...message, text }), { title: t.title ?? undefined, chatKind: t.chatKind, by: actorOfRun(run.by) });
-        return run.returnTo && run.by === 'orchestrator' ? results!.deliver(run.returnTo, null, message.text, send, run.id) : send(message.text);
+        return run.returnTo && run.by === 'orchestrator' ? results!.deliver(run.returnTo, null, message.text, send, run.id, undefined, { after: run.after, mode: run.mode }) : send(message.text);
       }
       const card = source.snapshot().sessions.find(s => s.id === t.id);
       if (!card) throw new NotYet('The session is unavailable');
       const message = await workerMessage(card.provider, run.by === 'owner' ? text : markBrief(text, { from: run.by }), run.attachments ?? []);
       const send = async (text: string) => { await sendToChat(card.id, text, message.images, true); return card.id; };
-      if (run.returnTo && run.by === 'orchestrator') await results!.deliver(run.returnTo, card.id, message.text, send, run.id);
+      if (run.returnTo && run.by === 'orchestrator') await results!.deliver(run.returnTo, card.id, message.text, send, run.id, undefined, { after: run.after, mode: run.mode });
       else await send(message.text);
       if (t.chatKind) await sessions.setSettings(card.id, { chatKind: t.chatKind }).catch(logSaveError);
       return card.id;
@@ -1077,7 +1080,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     }
     const selected = globeChats[settings.get().agentConnection];
     const agent = selected ? source.agentView?.(selected.id) ?? (s.agent?.id === selected.id ? s.agent : null) : null;
-    return { ...s, agent, globeChats, agentRequests, sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [], plans: boardPlans(), ...(appVersion ? { appVersion } : {}) };
+    return { ...s, agent, globeChats, agentRequests, workerAssignments: results?.assignments(), sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [], plans: boardPlans(), ...(appVersion ? { appVersion } : {}) };
   };
   readSnapshot = snapshot;
   // The project explorer reads only the folders the canvas shows. The demo's folders are
@@ -1690,6 +1693,7 @@ async function start(): Promise<void> {
   canvasApi.publishProcessReport = () => reports!.publish();
   const chats = registerIpc(source, all, sessions, settings, store, chatNotes);
   results = await WorkerResults.open(demo === null ? path.join(dataHome, 'worker-results.json') : null, {
+    changed: queueSnapshotPush,
     read: async (id, keys) => {
       let state = await chats.open(id);
       try {

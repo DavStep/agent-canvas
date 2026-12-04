@@ -34,6 +34,8 @@ export interface PlanStep {
   chat?: string;
   /** When the work was handed to that chat (epoch ms): a turn that ended before it is not this step's. */
   linkedAt?: number;
+  /** Last recorded dependencies for this exact queued assignment, retained after it starts. */
+  queue?: { id: string; after: string[]; mode: 'all' | 'any' };
   /** What the agent said of it (SetStatus). Ignored, except 'skipped', while a chat carries it. */
   set?: SetStatus;
 }

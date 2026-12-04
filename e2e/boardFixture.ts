@@ -1,19 +1,35 @@
+import type { WorkflowRequest, WorkflowState } from '../shared/workflows.ts';
 import type { Page } from '@playwright/test';
 import path from 'node:path';
 import type { demoSnapshot } from '../server/demo.ts';
 import { applyLayoutOp } from '../server/layoutOps.ts';
 import type { Layout, LayoutOp } from '../shared/types.ts';
 
-export async function loadFixture(page: Page, snapshot: ReturnType<typeof demoSnapshot>, persist = false) {
+export async function loadFixture(page: Page, snapshot: ReturnType<typeof demoSnapshot>, persist = false, workflowState?: WorkflowState) {
   if (persist) await page.exposeFunction('fixtureLayoutOp', (op: LayoutOp) => {
     snapshot.layout = applyLayoutOp(snapshot.layout, op);
     return snapshot.layout;
   });
-  await page.addInitScript(({ s, persist }) => {
+  await page.addInitScript(({ s, persist, workflowState }) => {
     let publish: ((value: typeof s) => void) | undefined;
     const saved = persist && localStorage.getItem('fixture-layout');
     if (saved) s.layout = JSON.parse(saved);
     Object.defineProperty(window, 'canvas', { value: {
+      ...(workflowState && {
+        onWorkflows: (cb: (value: WorkflowState) => void) => {
+          const update = (e: Event) => cb((e as CustomEvent<WorkflowState>).detail);
+          window.addEventListener('fixture-workflows', update);
+          queueMicrotask(() => cb(JSON.parse(sessionStorage.getItem('fixture-workflows') || 'null') ?? workflowState));
+          return () => window.removeEventListener('fixture-workflows', update);
+        },
+        workflows: (req: WorkflowRequest) => (window as unknown as { fixtureWorkflowAction(req: WorkflowRequest): Promise<void> }).fixtureWorkflowAction(req),
+        openChat: async (id: string) => {
+          const card = s.sessions.find(c => c.id === id)!;
+          return { sessionId: id, title: card.name, provider: card.provider, cwd: card.cwd, owner: card.owner,
+            items: [], hasOlder: false, turn: 'idle', model: null, models: [], mode: '', modes: [] };
+        },
+        closeChat: () => {}, onChat: () => () => {},
+      }),
       onSnapshot: (cb: (value: typeof s) => void) => {
         publish = cb;
         const update = () => {
@@ -35,7 +51,7 @@ export async function loadFixture(page: Page, snapshot: ReturnType<typeof demoSn
       accounts: async () => { throw new Error('Offline fixture'); }, onAccountsChanged: () => () => {},
       permissions: async () => ({ notifications: 'on' }), onPreview: () => () => {}, onPreviewZoom: () => () => {},
     } });
-  }, { s: snapshot, persist });
+  }, { s: snapshot, persist, workflowState });
   await serveBoard(page);
 }
 

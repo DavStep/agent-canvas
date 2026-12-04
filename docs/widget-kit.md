@@ -326,3 +326,14 @@ new one; never repeat in words what the widget shows.
 
 Exact pixel values within the rules above; the icon drawings; how `useArrival` stores what played
 (memory is enough); the gallery's layout; which demo scripts show which components.
+
+### Project workflow diagrams
+
+A `workflow_map` block stores one binding in its `id`. The project board places the same
+block automatically for a formal run (`workflow:<run id>`), a project plan
+(`plan:<owner chat id>:<plan creation time>`), or a coordinator's worker handoffs
+(`assignments:<origin chat id>`). A note or an AG-UI widget can carry that binding too.
+The renderer reads the workflow runner, plan and queue views, and marked assignment receipts.
+Lines connect each step to its recorded predecessors. Plan order and unlinked handoffs supply no arrows.
+Details lists recorded predecessors, including external chats and “any” joins, and exposes
+the runner's existing review and retry buttons. Opening the diagram only reads these records.

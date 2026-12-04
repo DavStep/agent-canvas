@@ -34,6 +34,10 @@ import { usePreviewZoom } from './canvas/previewZoom.ts';
 import { Canvas, zonesWithCards, type ViewRequest } from './components/Canvas.tsx';
 import { AguiProvider } from './agui/useAgui.tsx';
 import { UiController, type UiControls } from './agui/UiController.tsx';
+import { boardMaps } from './workflows/boardMaps.ts';
+import { useWorkflowRuns } from './workflows/store.ts';
+import { mapTileHeight } from './workflows/WorkflowMap.tsx';
+import { WidgetContentView } from './widgets/Widget.tsx';
 import { WidgetDataProvider, type WidgetData } from './agui/Widget.tsx';
 import { GhostStage, SpeechPredictor } from './agui/Predictive.tsx';
 import { useCardSlots, type CardTidy } from './canvas/useCardSlots.ts';
@@ -317,15 +321,19 @@ export function App() {
   const notes = useBoardNotes({ onOpenUsage: openUsage, layout, send, workspace, view, search: searchHits, onHandoff: (id, destination) => stageNote(id, destination) });
   const newZoneAt = useNewZoneAt({ layout, send, workspace, view });
   const threads = snapshot?.openThreads;
+  const workflowRuns = useWorkflowRuns();
+  const diagrams = useMemo(() => boardMaps(snapshot, layout, workflowRuns), [snapshot, layout, workflowRuns]);
+  const workflowMaps = useMemo(() => new Map(diagrams.map(m => [m.id, m])), [diagrams]);
   const keptZones = useMemo(() => {
     const ids = new Set([...savedZones, ...board.zoneIds, ...notes.zoneIds]);
+    for (const map of diagrams) ids.add(map.zone);
     for (const run of snapshot?.runs ?? []) {
       if (run.board) { ids.add(run.board.zoneId); ids.add(`folder:${run.folder}`); }
     }
     const folders = new Set(threads?.map((t) => t.folder));
     for (const zone of layout?.zones ?? []) if (zone.folder !== null && folders.has(zone.folder)) ids.add(zone.id);
     return ids;
-  }, [savedZones, board.zoneIds, notes.zoneIds, layout?.zones, threads, snapshot?.runs]);
+  }, [diagrams, savedZones, board.zoneIds, notes.zoneIds, layout?.zones, threads, snapshot?.runs]);
   const groups = useMemo(() => boardSessions && layout ? zonesWithCards(boardSessions, layout, keptZones) : [], [boardSessions, layout, keptZones]);
   const scope = useZoneFocus(groups, !!layout && !!boardSessions);
   const links = useMemo(() => linesOf(snapshot?.runs), [snapshot?.runs]);
@@ -533,16 +541,20 @@ export function App() {
     openCard: openThreadCard, openAgent: openThreadAgent, onStarted: enterThreadSession,
   });
   const zoneItems = useMemo(() => {
-    const merged = new Map<string, ReturnType<typeof board.zoneItems>>();
+    const merged = new Map<string, import('./board/ZoneItems.tsx').ZoneItem[]>();
     return (zone: ZoneLayout) => {
       let items = merged.get(zone.id);
       if (!items) {
         items = [...board.zoneItems(zone.id), ...notes.zoneItems(zone.id), ...openThreads.zoneItems(zone.id), ...(runBoard.zoneItems.get(zone.id) ?? [])];
+        for (const map of diagrams) if (map.zone === zone.id) {
+          items.push({ id: map.id, col: 0, top: 0, width: 334, height: mapTileHeight(map.steps.length),
+            node: <div className="wf-map-tile"><WidgetContentView place="note" content={{ blocks: [{ type: 'workflow_map', id: map.id }] }} /></div> });
+        }
         merged.set(zone.id, items);
       }
       return items;
     };
-  }, [board.zoneItems, notes.zoneItems, openThreads.zoneItems, runBoard.zoneItems]);
+  }, [diagrams, board.zoneItems, notes.zoneItems, openThreads.zoneItems, runBoard.zoneItems]);
   const openRequest = (task: AgentRequest, trigger?: HTMLButtonElement) => {
     if (trigger && activeRequest === task.id) { closeChat(); return; }
     if (trigger) setOpener({ id: AGENT_ID, trigger, keyboard: trigger.matches(':focus-visible'), requestHistory: true });
@@ -754,6 +766,7 @@ export function App() {
     restoreView: (t) => view.glideTo(t),
   };
   const widgetData: WidgetData = {
+    workflowMaps, openWorkflowChat: enterThreadSession,
     snapshot, layout, now,
     ask: (text) => {
       const id = globeChats ? canonicalId : selectedThread;

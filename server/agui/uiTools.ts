@@ -47,6 +47,7 @@ function blockSummary(b: Block): string {
     case 'chart': return `a ${b.kind} chart${b.usage ? ` of usage (${b.usage})` : ''}`;
     case 'files': return `${b.files.length} files${b.diff ? ' with a diff' : ''}`;
     case 'gallery': return `${b.images.length} images`;
+    case 'workflow_map': return 'the recorded steps and dependencies for ' + b.id;
     case 'timeline': return b.session ? `the live run of session ${b.session}` : `a timeline of ${b.steps?.length ?? 0} steps`;
     case 'stats': return `${b.items.length} figures`;
     case 'actions': return `buttons: ${b.items.map((i) => i.label).join(', ')}`;
@@ -116,7 +117,7 @@ export const UI_TOOLS: CanvasTool[] = [
   }),
   define({
     name: 'render_widget',
-    description: 'Show a live widget in your answer (place chat, the default), on the stage beside the canvas (stage), or both. A widget is a card of 1 to 6 blocks: session, zone, usage, threads (the app\'s own cards, by id); status (a list of sessions bound live with sessions:{state, zone, query}, or literal items); table (columns, rows); carousel (items: 3 to 8 blocks of the same type, one per swipeable page); chart (kind line, column, bar or donut; items, or categories and series; or usage: a period to chart tokens by day); files (paths with added/removed, and an optional unified diff); gallery (board image ids); timeline (session: a run\'s steps live, or literal steps and progress); stats (labelled figures); actions (up to 4 buttons: open_session, point_at, open_panel, navigate_board, ask, or tool with a canvas tool name; a tool that changes things always asks the owner to confirm); text (markdown). Prefer bound blocks for anything on the canvas: they read the app\'s numbers, so never write those yourself. Answers the widget id; do not repeat in words what the widget shows.',
+    description: 'Show a live widget in your answer (place chat, the default), on the stage beside the canvas (stage), or both. A widget is a card of 1 to 6 blocks: session, zone, usage, threads (the app\'s own cards, by id); status (a list of sessions bound live with sessions:{state, zone, query}, or literal items); table (columns, rows); carousel (items: 3 to 8 blocks of the same type, one per swipeable page); chart (kind line, column, bar or donut; items, or categories and series; or usage: a period to chart tokens by day); files (paths with added/removed, and an optional unified diff); gallery (board image ids); workflow_map (id workflow:<run>, plan:<owner>:<createdAt>, or assignments:<origin>, live recorded steps and dependencies); timeline (session: a run\'s steps live, or literal steps and progress); stats (labelled figures); actions (up to 4 buttons: open_session, point_at, open_panel, navigate_board, ask, or tool with a canvas tool name; a tool that changes things always asks the owner to confirm); text (markdown). Prefer bound blocks for anything on the canvas: they read the app\'s numbers, so never write those yourself. Answers the widget id; do not repeat in words what the widget shows.',
     shape: { ...widgetShape, place: z.enum(PLACES).optional() },
     safe: true, readOnly: true,
     handler: async (api, args) => {

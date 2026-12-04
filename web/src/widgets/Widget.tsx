@@ -10,6 +10,7 @@ import { useWidget } from '../agui/useAgui.tsx';
 import { Carousel } from './kit/Carousel.tsx';
 import { useArrival } from './kit/motion.ts';
 import { Shell, BlockTitle, type Place } from './kit/Shell.tsx';
+import { WorkflowMap } from '../workflows/WorkflowMap.tsx';
 import { ActionsBlock } from './blocks/actions.tsx';
 import { CardBlock } from './blocks/cards.tsx';
 import { ChartBlock } from './blocks/chart.tsx';
@@ -31,7 +32,7 @@ export const widgetIdOf = (output: string | null): string | null => /\bwidget:(w
 
 /** Blocks that read the canvas and change on their own. */
 const bound = (b: Block): boolean => (b.type === 'carousel' && b.items.some(bound)) || (b.type === 'status' && !!b.sessions) || (b.type === 'timeline' && !!b.session)
-  || (b.type === 'chart' && !!b.usage) || b.type === 'session' || b.type === 'zone' || b.type === 'usage' || b.type === 'threads';
+  || (b.type === 'chart' && !!b.usage) || b.type === 'session' || b.type === 'zone' || b.type === 'usage' || b.type === 'threads' || b.type === 'workflow_map';
 
 /** The widget in the chat: a placeholder while it is made, then the card, or its text. */
 export function ChatWidget({ item }: { item: ToolItem }) {
@@ -79,6 +80,7 @@ export function BlockView({ block, index = 0, animate = false }: { block: Block;
 
 function inner(block: Block, animate: boolean): ReactNode {
   switch (block.type) {
+    case 'workflow_map': return <WorkflowMap id={block.id} />;
     case 'status': return <StatusBlock block={block} />;
     case 'carousel': return <Carousel label={block.title || 'Widget pages'}
       names={block.items.map((item, i) => ('title' in item && item.title) || 'Page ' + (i + 1))}

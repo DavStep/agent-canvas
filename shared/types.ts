@@ -152,7 +152,20 @@ export function agentThreads(views: readonly SessionView[], max = 30): AgentThre
     .map((v) => ({ id: v.id, name: v.name, startedAt: v.startedAt, lastAt: Math.max(v.stateSince, v.startedAt) }));
 }
 
+export type AssignmentQueue = Pick<import('./runs.ts').QueuedRun, 'after' | 'mode'>;
+export interface WorkerAssignment {
+  working?: true;
+  title?: string;
+  queue?: AssignmentQueue;
+  id: string;
+  origin: string;
+  worker: string;
+  at: number;
+  outcome: 'finished' | 'blocked' | 'stopped' | 'interrupted' | 'permission' | 'unknown' | 'pending';
+}
+
 export interface Snapshot {
+  workerAssignments?: WorkerAssignment[];
   globeChats?: Partial<Record<import('./agentConnection.ts').AgentConnection, { id: string; state?: SessionView['state']; need?: SessionView['need'] }>>;
   agentRequests?: AgentRequest[];
   activityLog?: ActivityEntry[];

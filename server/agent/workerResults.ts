@@ -1,4 +1,6 @@
 // A result belongs to a marked submission. A newer answer in the same chat is never substituted.
+import type { AssignmentQueue, WorkerAssignment } from '../../shared/types.ts';
+import { readBrief } from '../../shared/brief.ts';
 import { splitFiles } from '../../shared/attachments.ts';
 import { finalAnswer } from '../../shared/finalAnswer.ts';
 import { declaredOutcome } from '../../shared/outcome.ts';
@@ -8,10 +10,10 @@ import { loadJson, saveJsonAtomic } from '../persist.ts';
 import type { ChatState } from '../../shared/chat.ts';
 
 export type WorkerOutcome = 'finished' | 'blocked' | 'stopped' | 'interrupted' | 'permission' | 'unknown';
-interface Delivery { createKey?: string; key: string; origin: string; worker: string | null; at: number; outcome?: WorkerOutcome; delivered?: boolean; sent?: boolean; superseded?: boolean; excerpt?: string }
+interface Delivery { title?: string; queue?: AssignmentQueue; createKey?: string; key: string; origin: string; worker: string | null; at: number; outcome?: WorkerOutcome; delivered?: boolean; sent?: boolean; superseded?: boolean; excerpt?: string }
 interface File { deliveries: Delivery[] }
 type Send = (text: string) => Promise<string>;
-export type Deliver = (origin: string, worker: string | null, text: string, send: Send, key?: string, createKey?: string) => Promise<string>;
+export type Deliver = (origin: string, worker: string | null, text: string, send: Send, key?: string, createKey?: string, queue?: AssignmentQueue) => Promise<string>;
 const MAX = 1024;
 const marker = (key: string) => `<!-- canvas-result ${key} -->`;
 export function submissionKey(text: string) {
@@ -46,12 +48,14 @@ export function workerResult(state: Pick<ChatState, 'items' | 'turn'>, key: stri
 }
 
 export class WorkerResults {
+  private working = new Map<string, string>();
   private writes = Promise.resolve();
   private posting = new Map<string, Promise<void>>();
   // A newly created worker may finish before start() returns its authoritative card id.
   private early = new Map<string, Set<string>>();
   private sending = new Map<string, Promise<string>>();
   constructor(private file: string | null, private rows: Delivery[], private readonly deps: {
+    changed?(): void;
     read(worker: string, keys: readonly string[]): Promise<{ state: ChatState; interrupted: boolean; uncertain?: boolean }>;
     post(origin: string, worker: string, key: string, outcome: WorkerOutcome, excerpt?: string): Promise<void>;
   }) {}
@@ -59,22 +63,29 @@ export class WorkerResults {
     const data = file ? await loadJson<File>(file, { deliveries: [] }, (v): v is File => !!v && Array.isArray((v as File).deliveries)) : { deliveries: [] };
     return new WorkerResults(file, data.deliveries.filter(r => r && typeof r.key === 'string' && typeof r.origin === 'string' && Number.isFinite(r.at) && Date.now() - r.at < 35 * 86400000).slice(-MAX), deps);
   }
+  assignments(): WorkerAssignment[] {
+    return this.rows.flatMap(row => row.sent && row.worker
+      ? [{ id: row.key, ...(this.working.get(row.worker) === row.key && { working: true as const }),
+          ...(row.title && { title: row.title }), ...(row.queue && { queue: row.queue }), origin: row.origin, worker: row.worker, at: row.at, outcome: row.outcome ?? (row.superseded ? 'unknown' : 'pending') }]
+      : []);
+  }
   private save() {
+    this.deps.changed?.();
     if (this.file) this.writes = this.writes.catch(() => {}).then(() => saveJsonAtomic(this.file!, { deliveries: this.rows }));
     return this.writes;
   }
-  readonly deliver: Deliver = async (origin, worker, text, send, key = randomUUID(), createKey) => {
+  readonly deliver: Deliver = async (origin, worker, text, send, key = randomUUID(), createKey, queue) => {
     const active = this.sending.get(key);
     if (active) return active;
-    const dispatch = this.dispatch(origin, worker, text, send, key, createKey);
+    const dispatch = this.dispatch(origin, worker, text, send, key, createKey, queue);
     this.sending.set(key, dispatch);
     try { return await dispatch; } finally { this.sending.delete(key); this.early.delete(key); }
   };
-  private async dispatch(origin: string, worker: string | null, text: string, send: Send, key: string, createKey?: string) {
+  private async dispatch(origin: string, worker: string | null, text: string, send: Send, key: string, createKey?: string, queue?: AssignmentQueue) {
     let row = this.rows.find(r => r.key === key);
     if (row?.worker && row.sent) return row.worker;
     if (!row) {
-      row = { key, origin, worker, at: Date.now(), createKey };
+      row = { key, origin, worker, at: Date.now(), createKey, title: readBrief(text).mark?.title, ...(queue && { queue }) };
       if (this.rows.length >= MAX) {
         const evict = this.rows.findIndex(r => r.delivered || Date.now() - r.at > 35 * 86400000);
         if (evict < 0) throw new Error('Too many outstanding worker result deliveries.');
@@ -112,9 +123,18 @@ export class WorkerResults {
     const r = this.rows.find(r => r.key === key);
     return r?.delivered || r?.outcome === 'permission' ? r?.outcome : r?.sent ? 'pending' : undefined;
   }
+  private trackTurn(worker: string, state: ChatState) {
+    const last = state.turn === 'running' && state.items.findLast(i => i.kind === 'user');
+    const key = last && submissionKey(last.text);
+    if (key === this.working.get(worker) || (!key && !this.working.has(worker))) return;
+    if (key) this.working.set(worker, key);
+    else this.working.delete(worker);
+    this.deps.changed?.();
+  }
   // The same engine state that feeds the open chat is available on a terminal update even if the
   // chat is closed. Read a historical page only when recovering outstanding deliveries at startup.
   update(worker: string, u: TaskUpdate, state: ChatState, interrupted: boolean) {
+    if (u.op === 'meta' && u.patch.turn || u.op === 'upsert' && u.item.kind === 'user') this.trackTurn(worker, state);
     if (u.op === 'upsert' && u.item.kind === 'user') {
       const key = submissionKey(u.item.text);
       for (const prior of this.rows) {
@@ -147,6 +167,7 @@ export class WorkerResults {
         if (!keys.length) continue;
         const { state, interrupted, uncertain } = await this.deps.read(worker, keys);
         if (uncertain && !interrupted) continue;
+        this.trackTurn(worker, state);
         this.observe(worker, state, interrupted);
         if (state.turn === 'idle') {
           for (const key of keys) {

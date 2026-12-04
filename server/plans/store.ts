@@ -16,10 +16,13 @@ const SAVE_DEBOUNCE_MS = 300;
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
+type QueueLink = Pick<import('../../shared/runs.ts').QueuedRun, 'id' | 'after' | 'mode'>;
 function isStep(v: unknown): v is PlanStep {
   return isRecord(v) && typeof v.id === 'string' && v.id !== '' && typeof v.title === 'string' && v.title.length <= MAX_STEP_TITLE
     && (v.chat === undefined || (typeof v.chat === 'string' && v.chat !== ''))
     && (v.linkedAt === undefined || isTime(v.linkedAt))
+    && (v.queue === undefined || (isRecord(v.queue) && typeof v.queue.id === 'string' && Array.isArray(v.queue.after)
+      && v.queue.after.every(id => typeof id === 'string') && (v.queue.mode === 'all' || v.queue.mode === 'any')))
     && (v.set === undefined || (SET_STATUSES as readonly unknown[]).includes(v.set));
 }
 
@@ -72,12 +75,22 @@ export class PlanStore {
   }
 
   /** A queued chat (plan:<run>) started as `session`: steps linked to the one now name the other. */
-  resolve(resolvePlan: (id: string) => string): void {
+  resolve(resolvePlan: (id: string) => string, queue: readonly QueueLink[] = []): void {
+    const byId = new Map(queue.map(run => [run.id, run]));
     let changed = false;
-    this.plans = this.plans.map((p) => {
-      if (!p.steps.some((s) => s.chat?.startsWith('plan:') && resolvePlan(s.chat) !== s.chat)) return p;
-      changed = true;
-      return { ...p, steps: p.steps.map((s) => (s.chat?.startsWith('plan:') ? { ...s, chat: resolvePlan(s.chat) } : s)) };
+    this.plans = this.plans.map(plan => {
+      const steps = plan.steps.map(step => {
+        if (!step.chat) return step;
+        const runId = step.chat.startsWith('plan:') ? step.chat.slice(5) : step.queue?.id;
+        const run = runId && byId.get(runId);
+        const chat = resolvePlan(step.chat);
+        const same = !run || (step.queue?.id === run.id && step.queue.mode === run.mode
+          && step.queue.after.length === run.after.length && run.after.every((v, i) => v === step.queue!.after[i]));
+        if (chat === step.chat && same) return step;
+        changed = true;
+        return { ...step, chat, ...(run ? { queue: { id: run.id, after: [...run.after], mode: run.mode } } : {}) };
+      });
+      return steps.every((s, i) => s === plan.steps[i]) ? plan : { ...plan, steps };
     });
     if (changed) this.changed();
   }
@@ -93,8 +106,8 @@ export class PlanStore {
 /** Steps linked to a queued chat (plan:<run>) follow the chat it started as for good: written into
     the plan when the run starts, and once now for runs that started while the app was closed, so a
     step still reads after its run leaves the queue and the queue's receipt for it expires. */
-export function followStartedRuns(plans: PlanStore, runs: { resolvePlan(id: string): string; onChange(cb: () => void): () => void }): () => void {
-  const follow = () => plans.resolve((id) => runs.resolvePlan(id));
+export function followStartedRuns(plans: PlanStore, runs: { runs?(): readonly QueueLink[]; resolvePlan(id: string): string; onChange(cb: () => void): () => void }): () => void {
+  const follow = () => plans.resolve((id) => runs.resolvePlan(id), runs.runs?.());
   follow();
   return runs.onChange(follow);
 }

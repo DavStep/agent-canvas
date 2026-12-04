@@ -130,7 +130,8 @@ const cardBlock = z.object({
   period: z.enum(['today', '7d', '30d', 'all']).optional().describe('For usage'),
 });
 
-const leafBlock = z.union([statusBlock, tableBlock, chartBlock, filesBlock, galleryBlock, timelineBlock, statsBlock, actionsBlock, textBlock, cardBlock]);
+const workflowMap = z.object({ type: z.literal('workflow_map'), id: id.describe('workflow:<run>, plan:<owner>:<createdAt>, or assignments:<origin>') });
+const leafBlock = z.union([workflowMap, statusBlock, tableBlock, chartBlock, filesBlock, galleryBlock, timelineBlock, statsBlock, actionsBlock, textBlock, cardBlock]);
 const carouselBlock = z.object({
   type: z.literal('carousel'),
   title: label.optional(),
@@ -140,7 +141,7 @@ const carouselBlock = z.object({
 export const blockSchema = z.union([leafBlock, carouselBlock]);
 export type Block = z.infer<typeof blockSchema>;
 export type BlockType = Block['type'];
-export const BLOCK_TYPES = ['carousel', 'status', 'table', 'chart', 'files', 'gallery', 'timeline', 'stats', 'actions', 'text', 'session', 'zone', 'usage', 'threads'] as const;
+export const BLOCK_TYPES = ['workflow_map', 'carousel', 'status', 'table', 'chart', 'files', 'gallery', 'timeline', 'stats', 'actions', 'text', 'session', 'zone', 'usage', 'threads'] as const;
 
 export const widgetShape = {
   title: label.optional(),

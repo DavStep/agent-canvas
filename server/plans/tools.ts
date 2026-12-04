@@ -19,6 +19,12 @@ export interface PlansApi {
   now(): number;
 }
 
+function recordedQueue(ctx: PlanContext, chat: string | undefined): PlanStep['queue'] {
+  if (!chat?.startsWith('plan:')) return undefined;
+  const run = ctx.runs?.find(r => r.id === chat.slice(5));
+  return run && { id: run.id, after: run.edges.map(e => e.from), mode: run.mode };
+}
+
 const stepTitle = z.string().trim().min(1).max(MAX_STEP_TITLE);
 const chatArg = z.string().trim().min(1).describe('The chat that carries it: a chat id, or the plan:<id> create_chat gave a queued chat');
 
@@ -49,7 +55,7 @@ export function linkStep(plans: PlansApi | undefined, owner: string | null, step
   const ctx = plans.context();
   const id = followed(ctx, chat);
   const linkedAt = at ?? linkTime(ctx, id, plan.createdAt, now);
-  plans.put({ ...plan, updatedAt: now, steps: plan.steps.map((s) => (s.id === step ? { ...s, chat: id, linkedAt, set: s.set === 'skipped' ? undefined : s.set } : s)) });
+  plans.put({ ...plan, updatedAt: now, steps: plan.steps.map((s) => (s.id === step ? { ...s, queue: recordedQueue(ctx, chat) ?? (s.chat === id ? s.queue : undefined), chat: id, linkedAt, set: s.set === 'skipped' ? undefined : s.set } : s)) });
   return `\nStep ${step} of your plan now follows this chat.`;
 }
 
@@ -101,7 +107,7 @@ export function planTools(define: typeof Define, deps: {
         const now = plans.now();
         const ctx = plans.context();
         const steps: PlanStep[] = args.steps.map((s, i) => ({
-          id: String(i + 1), title: s.title, ...(s.chat ? { chat: followed(ctx, s.chat), linkedAt: linkTime(ctx, followed(ctx, s.chat), now, now) } : {}),
+          id: String(i + 1), title: s.title, ...(s.chat ? { queue: recordedQueue(ctx, s.chat), chat: followed(ctx, s.chat), linkedAt: linkTime(ctx, followed(ctx, s.chat), now, now) } : {}),
         }));
         const plan: BoardPlan = { owner, title: args.title, steps, createdAt: now, updatedAt: now };
         plans.put(plan);
@@ -135,7 +141,7 @@ export function planTools(define: typeof Define, deps: {
             if (!change.title) return { isError: true, text: 'A new step needs a title.' };
             if (steps.length >= MAX_STEPS) return { isError: true, text: `A plan has at most ${MAX_STEPS} steps.` };
             const chat = change.chat ? followed(ctx, change.chat) : undefined;
-            steps.push({ id: nextStepId(steps), title: change.title, ...(chat ? { chat, linkedAt: linkTime(ctx, chat, plan.createdAt, now) } : {}),
+            steps.push({ id: nextStepId(steps), title: change.title, ...(chat ? { queue: recordedQueue(ctx, change.chat ?? undefined), chat, linkedAt: linkTime(ctx, chat, plan.createdAt, now) } : {}),
               ...(change.status && (!chat || change.status === 'skipped') ? { set: change.status } : {}) });
             continue;
           }
@@ -143,10 +149,10 @@ export function planTools(define: typeof Define, deps: {
           if (at < 0) return { isError: true, text: `Your plan has no step ${change.id}. Its steps: ${steps.map((s) => s.id).join(', ')}.` };
           let step = { ...steps[at]! };
           if (change.title) step.title = change.title;
-          if (change.chat === null) { delete step.chat; delete step.linkedAt; }
+          if (change.chat === null) { delete step.chat; delete step.linkedAt; delete step.queue; }
           else if (change.chat !== undefined) {
             const chat = followed(ctx, change.chat);
-            if (chat !== step.chat) step = { ...step, chat, linkedAt: linkTime(ctx, chat, plan.createdAt, now) };
+            if (chat !== step.chat) step = { ...step, queue: recordedQueue(ctx, change.chat), chat, linkedAt: linkTime(ctx, chat, plan.createdAt, now) };
           }
           if (change.status !== undefined) {
             if (step.chat && change.status !== 'skipped') {

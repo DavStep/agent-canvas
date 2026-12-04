@@ -1,0 +1,25 @@
+.wf-map-tile { width: 334px; padding: 0 13px; box-sizing: border-box; border: 1px solid var(--card-border); border-radius: 14px; background: var(--panel); }
+.wf-map { min-width: 0; padding: 8px 0 3px; color: var(--foreground); }
+.wf-map-meta, .wf-map footer, .wf-map-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.wf-map-meta, .wf-map-dialog header small { font: 11px/16px var(--font-mono); color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.wf-map h3 { margin: 3px 0 9px; font-size: 17px; line-height: 22px; }
+.wf-map h3, .wf-map-row span, .wf-map footer span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wf-map-graph { display: grid; align-items: start; margin: 4px 0; }
+.wf-map-graph path { fill: none; stroke: var(--muted); stroke-width: 1; }
+.wf-map-graph circle { fill: currentColor; }
+.wf-map-row { width: 100%; height: 32px; padding: 0 4px; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: inherit; font: inherit; font-size: 13px; border: 0; border-radius: 5px; background: transparent; text-align: left; }
+.wf-map-row small { flex: none; font: 10px/15px var(--font-mono); }
+.wf-map button, .wf-map-dialog button { cursor: pointer; }
+button.wf-map-row:hover, .wf-map footer button:hover, .wf-map-dialog header button:hover { background: var(--row-hover); }
+.wf-map footer { height: 26px; font-size: 11px; color: var(--muted); }
+.wf-map footer button, .wf-map-dialog header button { flex: none; border: 0; border-radius: 5px; background: transparent; padding: 4px; color: var(--foreground); font: inherit; }
+.map-needs { color: var(--pill-warning); } .map-bad { color: var(--pill-negative); } .map-live { color: var(--live); } .map-done { color: var(--pill-positive); } .map-quiet { color: var(--muted); }
+.wf-map-dialog { width: min(480px, 90vw); max-height: 78vh; padding: 22px; overflow-y: auto; border-radius: 18px; border: 1px solid var(--card-border); background: var(--panel); color: var(--foreground); }
+.wf-map-dialog::backdrop { background: rgb(0 0 0 / .52); }
+.wf-map-dialog h2 { margin: 3px 0 8px; font-size: 21px; }
+.wf-map-dialog header button { font-size: 23px; }
+.wf-map-dialog h3 { font-size: 14px; margin: 15px 0 6px; }
+.wf-map-dialog ol { padding-inline-start: 20px; margin: 0; }
+.wf-map-dialog li { padding: 6px 0; font-size: 13px; }
+.wf-map-dialog li span { margin-inline-start: 8px; color: var(--muted); }
+.wf-map-dialog p { margin: 4px 0 8px; color: var(--muted); font-size: 13px; }

@@ -85,6 +85,7 @@ export type EdgeState = 'working' | 'pending' | 'done' | 'interrupted';
 
 /** What the canvas and the tools are told about a run. */
 export interface RunView {
+  returnTo?: string;
   board?: LinkedBoard;
   id: string;
   target: RunTarget;
