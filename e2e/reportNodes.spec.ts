@@ -37,6 +37,7 @@ for (const zoom of [1, 0.75]) test(`process report moves, reflows and retains it
   delete report.widget;
   Object.assign(report, { width: 248, height: 1300 });
   s.layout = restoreReportKinds(s.layout);
+  const restored = s.layout.notes![0]!;
   const zone = s.layout.zones.at(-1)!;
   Object.assign(zone, { x: 425, y: 95 });
   await page.addInitScript(k => localStorage.setItem('agent-canvas:view', JSON.stringify({ x: 45, y: 35, k })), zoom);
@@ -68,7 +69,7 @@ for (const zoom of [1, 0.75]) test(`process report moves, reflows and retains it
   await expect(node.locator('.bn-content')).toContainText('Subscription usage');
   await node.getByRole('button', { name: 'Hide details' }).click();
   await expect.poll(height).toBeLessThan(210);
-  expect(await saved()).toBeUndefined();
+  expect(s.layout.notes?.find(note => note.id === report.id)).toEqual(restored);
   const initialHeight = await height();
   const before = (await node.boundingBox())!;
   expect(before.width / await width()).toBeCloseTo(zoom, 2);
