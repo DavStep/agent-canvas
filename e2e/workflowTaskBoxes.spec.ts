@@ -19,7 +19,7 @@ for (const compact of [false, true]) test('six task boxes match their orchestrat
   s.workerAssignments = [0,4,5].map(i => ({ id: 'direct-' + i, worker: plan.steps[i]!.chat!, origin: plan.owner, at: now, outcome: 'finished' }));
   s.plans = [plan]; s.runs = []; s.projectChats = { [zone.path!]: plan.owner };
   s.sessions = plan.steps.map((st, i) => session({ id: st.chat!, folder: zone.folder!, cwd: zone.path!, stateSince: now + 1000, lastPromptAt: now,
-    name: st.title, chatKind: 'task', outcome: { kind: 'verified', declared: true, ...(i === 2 && { where: { at: 'released', version: 'v0.3.0' } }) } }));
+    name: st.title, chatKind: i === 2 || i === 3 ? 'infra' : 'task', outcome: { kind: 'verified', declared: true, ...(i === 2 && { where: { at: 'released', version: 'v0.3.0' } }) } }));
   await loadFixture(page, s, false, { runs: [] });
   await page.goto('http://board.test/');
   const map = page.locator('[data-workflow-map^="plan:"]');
@@ -34,7 +34,13 @@ for (const compact of [false, true]) test('six task boxes match their orchestrat
   await expect(tasks.nth(3)).toContainText('Needs check');
   const ink = (row: Locator) => row.locator('.plan-glyph').evaluate(svg => [...svg.children].map(c =>
     [c.outerHTML, getComputedStyle(c).fill, getComputedStyle(c).stroke, getComputedStyle(c).strokeWidth]));
-  for (const id of ['3','4','5','6']) {
+  const operations = tasks.filter({ has: page.locator('.infra-line') });
+  await expect(operations).toHaveCount(2);
+  await expect(operations.first().locator('.mx')).toHaveAttribute('data-state', 'done');
+  await expect(operations.last().locator('.mx')).toHaveAttribute('data-state', 'needs');
+  expect(await operations.first().evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight])).toEqual([172, 44]);
+  expect(await tasks.first().evaluate((el: HTMLElement) => el.offsetHeight)).toBeGreaterThan(44);
+  for (const id of ['5','6']) {
     expect(await ink(map.locator('[data-step-id="' + id + '"]'))).toEqual(await ink(page.locator('.orch-plan [data-step-id="' + id + '"]')));
   }
   const scroll = map.locator('.wf-graph-scroll');
@@ -50,6 +56,11 @@ for (const compact of [false, true]) test('six task boxes match their orchestrat
       const end = line.points.getItem(line.points.length - 1);
       const { left, top, width, height } = step.style;
       const x = parseFloat(left), y = parseFloat(top), right = x + parseFloat(width), bottom = y + parseFloat(height);
+      if (step.dataset.chatKind === 'infra') {
+        const radius = parseFloat(height) / 2;
+        const cx = Math.max(x + radius, Math.min(end.x, right - radius));
+        return Math.abs(Math.hypot(end.x - cx, end.y - y - radius) - radius) < .01;
+      }
       return end.x >= x - .01 && end.x <= right + .01 && end.y >= y - .01 && end.y <= bottom + .01 &&
         Math.min(Math.abs(end.x-x), Math.abs(end.x-right), Math.abs(end.y-y), Math.abs(end.y-bottom)) < .01;
     });
@@ -58,9 +69,9 @@ for (const compact of [false, true]) test('six task boxes match their orchestrat
   await expect.poll(geometry).toEqual({ overlaps: false, obscured: false, attached: true });
   const box = await map.boundingBox();
   if (compact) expect(box!.width).toBeLessThan(350);
-  const row = tasks.last().getByRole('button');
+  const row = operations.last().getByRole('button');
   await row.focus(); await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/worker-5/);
+  await expect(page).toHaveURL(/worker-3/);
 });
 
 test('a long assignment history scrolls inside the board and keyboard access reaches its last task', async ({ page }) => {

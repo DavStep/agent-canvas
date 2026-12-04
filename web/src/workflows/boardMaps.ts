@@ -1,3 +1,4 @@
+import { boardChatKind, workflowChatKind, type ChatKind } from '../../../shared/chatKind.ts';
 import { planView, type StepView, type StepStatus } from '../../../shared/plans.ts';
 import type { Layout, Snapshot, WorkerAssignment } from '../../../shared/types.ts';
 import { STEP_STATE_LABEL, type StepState, type WorkflowRunView } from '../../../shared/workflows.ts';
@@ -42,7 +43,7 @@ const assignmentStatus: Record<WorkerAssignment['outcome'], StepStatus> = {
   pending: 'pending', finished: 'done', blocked: 'blocked', stopped: 'skipped', interrupted: 'failed', permission: 'needs_you', unknown: 'pending',
 };
 
-export function boardMaps(snapshot: Snapshot | null, layout: Layout | null, flows: readonly WorkflowRunView[]): BoardMap[] {
+export function boardMaps(snapshot: Snapshot | null, layout: Layout | null, flows: readonly WorkflowRunView[], kinds?: Readonly<Record<string, ChatKind>>): BoardMap[] {
   if (!snapshot || !layout) return [];
   const sessions = new Map(snapshot.sessions.map(s => [s.id, s]));
   const projects = new Map(Object.entries(snapshot.projectChats ?? {}).map(([folder, owner]) => [owner, folder]));
@@ -59,6 +60,10 @@ export function boardMaps(snapshot: Snapshot | null, layout: Layout | null, flow
     const queued = id.startsWith('plan:') && queues.get(id.slice(5));
     return queued ? 'folder:' + queued.folder : undefined;
   };
+  function kindOf(chat: string | null | undefined, title: string, queuedKind?: ChatKind, fallbackKind?: ChatKind) {
+    const session = chat ? sessions.get(chat) : undefined;
+    return boardChatKind(session ?? { name: title, lastPrompt: null, chatKind: fallbackKind }, chat ? kinds?.[chat] : undefined, queuedKind);
+  }
   const result: BoardMap[] = [];
   const claims = new Map<string, Set<string>>();
   function claim(chat: string, map: string) {
@@ -66,12 +71,16 @@ export function boardMaps(snapshot: Snapshot | null, layout: Layout | null, flow
     ids.add(map);
     claims.set(chat, ids);
   }
+  const queueByNode = new Map(runs.filter(r => r.node).map(r => [r.node, r]));
   for (const flow of flows) {
     const id = 'workflow:' + flow.id;
     const steps = flow.steps.map(s => {
       if (s.node) claim(s.node, id);
       if (s.sessionId) claim(s.sessionId, id);
-      return { id: s.id, title: s.title, detail: s.reason, planStatus: flowStatus[s.state], state: s.state === 'review' ? 'Review needed' : STEP_STATE_LABEL[s.state],
+      const chat = s.sessionId ?? s.node;
+      const target = queueByNode.get(s.node)?.target;
+      const chatKind = kindOf(chat, s.title, target && target.kind !== 'handoff' ? target.chatKind : undefined, workflowChatKind(s.id));
+      return { id: s.id, title: s.title, chatKind, detail: s.reason, planStatus: flowStatus[s.state], state: s.state === 'review' ? 'Review needed' : STEP_STATE_LABEL[s.state],
         chat: s.sessionId ?? s.node ?? undefined, after: s.after };
     });
     result.push({ id, kind: 'Workflow', title: flow.name, task: flow.task, detail: flow.reason, zone: zoneOfFolder(flow.folder), steps });
@@ -117,7 +126,7 @@ export function boardMaps(snapshot: Snapshot | null, layout: Layout | null, flow
       const direct = sender && !required?.length && (required !== undefined || (receipt && !receipt.id.startsWith('run-')));
       const handoff = direct && sender === plan.owner ? { from: null }
         : direct && source?.length === 1 && source[0] !== s.id ? { from: source[0]! } : undefined;
-      return { id: s.id, title: s.title, state: s.word, planStatus: s.status, chatKind: s.chatKind, detail: s.detail, chat, after, external, handoff,
+      return { id: s.id, title: s.title, state: s.word, planStatus: s.status, chatKind: kindOf(chat, s.title, run && run.target.kind !== 'handoff' ? run.target.chatKind : undefined, s.chatKind), detail: s.detail, chat, after, external, handoff,
         mode: run?.mode ?? raw.queue?.mode ?? receipt?.queue?.mode };
     });
     // Hide a plan mirror only when every step points to the very same recorded workflow.
@@ -157,6 +166,7 @@ export function boardMaps(snapshot: Snapshot | null, layout: Layout | null, flow
     if (linkedReceipts.has(run.id) || (run.node && linked.has(run.returnTo + '\n' + run.node))) continue;
     const title = run.target.kind === 'new' ? run.target.title : run.node && sessions.get(run.node)?.name;
     add(run.returnTo, zoneOfChat(run.returnTo) ?? 'folder:' + run.folder, { id: run.id, title: title || 'Worker chat',
+      chatKind: kindOf(run.node, title || '', run.target.kind !== 'handoff' ? run.target.chatKind : undefined),
       assignedAt: run.createdAt, planStatus: run.status === 'blocked' ? 'blocked' : run.status === 'starting' ? 'active' : 'pending',
       handoff: run.edges.length ? undefined : { from: null }, state: run.status[0]!.toUpperCase() + run.status.slice(1), detail: run.reason, chat: run.node ?? undefined,
       after: [], mode: run.mode }, run.edges.map(e => e.from));
@@ -170,7 +180,7 @@ export function boardMaps(snapshot: Snapshot | null, layout: Layout | null, flow
     if (a.outcome === 'pending' && a.working) {
       state = session?.state === 'needs_you' && (session.need === 'question' || session.need === 'permission') ? 'Needs you' : 'Working';
     }
-    add(a.origin, zone, { id: a.id, title: a.title || session?.name || 'Worker chat', state,
+    add(a.origin, zone, { id: a.id, title: a.title || session?.name || 'Worker chat', state, chatKind: kindOf(a.worker, a.title ?? ''),
       planStatus: state === 'Working' ? 'active' : state === 'Needs you' ? 'needs_you' : assignmentStatus[a.outcome],
       handoff: (a.queue ? !a.queue.after.length : !a.id.startsWith('run-')) ? { from: null } : undefined, assignedAt: a.at, chat: a.worker, after: [], mode: a.queue?.mode,
       detail: a.outcome === 'permission' ? 'Open the worker chat to review its permission request.' : undefined }, a.queue?.after ?? []);

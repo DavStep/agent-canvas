@@ -99,3 +99,14 @@ it('retains a mirrored finished step’s required release outcome and pending ow
       node: 'install', index: 0, state: 'done', reason: '', after: [], safety: 'auto', provider: 'codex', review: false, actions: [] }] };
   expect(boardMaps(s, s.layout, [flow])[0]!.steps[0]).toMatchObject({ planStatus: 'needs_you', state: 'Needs check' });
 });
+
+it('sizes unlinked operations and feature work using board kinds, including owner overrides', () => {
+  const s = board();
+  s.sessions = [{ ...demoSnapshot(s.generatedAt).sessions[0]!, id: 'release', chatKind: 'infra' }];
+  s.plans = [{ title: 'Plan', owner: 'coordinator', createdAt: 1, updatedAt: 1, steps: [
+    { id: 'ship', title: 'Publish candidate', chat: 'release' }, { id: 'update', title: 'Update app' }, { id: 'feature', title: 'Build a release picker' },
+  ] }];
+  const steps = (kinds?: Record<string, 'task' | 'infra'>) => boardMaps(s, s.layout, [], kinds)[0]!.steps.map(st => st.chatKind);
+  expect(steps()).toEqual(['infra', 'infra', 'task']);
+  expect(steps({ release: 'task' })).toEqual(['task', 'infra', 'task']);
+});

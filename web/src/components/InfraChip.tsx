@@ -7,7 +7,7 @@ import type { SessionView } from '../../../shared/types.ts';
 import { doneLabel, isDone, titleOf } from '../briefing.ts';
 import type { CardWait } from '../links/links.ts';
 import { matrixStateOf } from '../micro/status.ts';
-import { MatrixGlyph } from '../micro/MatrixGlyph.tsx';
+import { MatrixGlyph, type MatrixState } from '../micro/MatrixGlyph.tsx';
 import { CardIcon } from './CardIcon.tsx';
 
 export function showsInfraChip(s: SessionView, override?: ChatKind, wait?: CardWait | null, step?: WorkflowStepView): boolean {
@@ -38,12 +38,17 @@ export function InfraChip({ session: s, wait, step, result = infraTaskResult(s) 
   if (failure) plate = 'interrupted';
   else if (result?.status === 'needs_you') plate = 'needs';
   else if (result?.status === 'pending' || (s.state !== 'working' && wait)) plate = 'idle';
+  return <InfraChipFace heading title={title} label={label + (s.state === 'working' && wait ? ' · queued' : '')} plate={plate}
+    tip={[title, wait?.reason || status, s.state === 'working' && s.activity].filter(Boolean).join('\n')} />;
+}
+
+export function InfraChipFace({ title, label, plate, tip, heading }: { heading?: boolean; title: string; label: string; plate: MatrixState; tip?: string }) {
   const glyph = /^(?:merge|push)/i.test(title) ? 'branch' : /^(?:verify|validate|test|run.*(?:tests|checks))/i.test(title) ? 'approval' : 'command';
   return (
-    <div className="infra-line" title={[title, wait?.reason || status, s.state === 'working' && s.activity].filter(Boolean).join('\n')}>
+    <span className="infra-line" title={tip}>
       <span className="infra-glyph"><CardIcon name={glyph} /></span>
-      <div className="infra-copy"><h3>{title}</h3><span className="infra-status">{label}{s.state === 'working' && wait && ' · queued'}</span></div>
+      <span className="infra-copy"><span className="infra-title" role={heading ? 'heading' : undefined} aria-level={heading ? 3 : undefined}>{title}</span><span className="infra-status">{label}</span></span>
       <span className="infra-state" aria-hidden="true"><MatrixGlyph state={plate} /></span>
-    </div>
+    </span>
   );
 }

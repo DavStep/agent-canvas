@@ -74,7 +74,7 @@ test('a successful command folds after reading it, remains reachable and returns
   await expect(link).toBeVisible();
   await shoot('03-expanded.png');
   await toggle.click();
-  await page.locator('.plan-step').filter({ hasText: 'Verify checkout tests' }).click();
+  await page.locator('.orchestrator-card').getByRole('button', { name: /^Verify checkout tests:/ }).click();
   await expect(page.locator('.chat-screen')).toContainText('Verify checkout');
   await page.getByRole('button', { name: 'Close chat' }).click();
   await page.getByRole('button', { name: 'Search zones, sessions…' }).click();

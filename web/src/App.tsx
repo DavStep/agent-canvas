@@ -322,7 +322,8 @@ export function App() {
   const newZoneAt = useNewZoneAt({ layout, send, workspace, view });
   const threads = snapshot?.openThreads;
   const workflowRuns = useWorkflowRuns();
-  const diagrams = useMemo(() => boardMaps(snapshot, layout, workflowRuns), [snapshot, layout, workflowRuns]);
+  const savedConversations = useConversations();
+  const diagrams = useMemo(() => boardMaps(snapshot, layout, workflowRuns, savedConversations.kinds), [snapshot, layout, workflowRuns, savedConversations.kinds]);
   const workflowMaps = useMemo(() => new Map(diagrams.map(m => [m.id, m])), [diagrams]);
   const keptZones = useMemo(() => {
     const ids = new Set([...savedZones, ...board.zoneIds, ...notes.zoneIds]);
@@ -337,7 +338,6 @@ export function App() {
   const groups = useMemo(() => boardSessions && layout ? zonesWithCards(boardSessions, layout, keptZones) : [], [boardSessions, layout, keptZones]);
   const scope = useZoneFocus(groups, !!layout && !!boardSessions);
   const links = useMemo(() => linesOf(snapshot?.runs), [snapshot?.runs]);
-  const savedConversations = useConversations();
   const waits = useMemo(() => cardWaits(snapshot?.runs), [snapshot?.runs]);
   const conversations = useMemo(() => {
     const pins = chatPins(savedConversations, boardSessions, projectIds, waits);

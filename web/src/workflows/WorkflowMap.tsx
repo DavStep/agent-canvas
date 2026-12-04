@@ -1,5 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { InfraChipFace } from '../components/InfraChip.tsx';
+import type { MatrixState } from '../micro/MatrixGlyph.tsx';
 import { PlanStepRow } from '../plans/PlanChecklist.tsx';
 import { mapLayout, MAX_GRAPH_HEIGHT, origin, taskKey } from './mapLayout.ts';
 import { HatchRule } from '../micro/HatchRule.tsx';
@@ -8,6 +10,10 @@ import { StepActions } from './StepRow.tsx';
 import { useWorkflowRuns } from './store.ts';
 import type { BoardMap, MapStep } from './boardMaps.ts';
 import './workflowMap.css';
+
+const operationPlate = {
+  pending: 'idle', active: 'working', done: 'done', needs_you: 'needs', failed: 'interrupted', blocked: 'interrupted', skipped: 'idle',
+} satisfies Record<MapStep['planStatus'], MatrixState>;
 
 function Graph({ map, open }: { map: BoardMap; open?: (id: string) => void }) {
   const viewport = useRef<HTMLDivElement>(null);
@@ -37,7 +43,9 @@ function Graph({ map, open }: { map: BoardMap; open?: (id: string) => void }) {
       </svg>
       {graph.boxes.has(origin) && <div className="wf-map-origin" style={css(origin)} title={map.originLabel}>{map.originLabel}</div>}
       <ol aria-label={map.title + ' tasks'}>{map.steps.map(s => <PlanStepRow key={s.id} step={{ ...s, status: s.planStatus, word: s.state }}
-        compact={false} style={css(taskKey(s.id))} onOpen={open} relationship={relationship(map, s)} />)}</ol>
+        compact={false} style={css(taskKey(s.id))} onOpen={open} relationship={relationship(map, s)}>
+        {s.chatKind === 'infra' ? <InfraChipFace title={s.title} label={s.state} plate={operationPlate[s.planStatus]} /> : undefined}
+      </PlanStepRow>)}</ol>
     </div>
   </div>;
 }

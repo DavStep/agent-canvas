@@ -1,4 +1,4 @@
-.wf-map-tile { padding: 0 14px; box-sizing: border-box; border: 1px solid var(--card-border); border-radius: 14px; background: var(--panel); }
+.wf-map-tile { padding: 0 14px; box-sizing: border-box; border: 1px solid var(--card-border); border-radius: 14px; background: var(--surface); }
 .wf-map { min-width: 0; padding: 6px 0; color: var(--foreground); }
 .wf-map-meta, .wf-map footer, .wf-map-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .wf-map-meta, .wf-map-dialog header small { font: 11px/16px var(--font-mono); color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
@@ -15,10 +15,12 @@
 .wf-routes marker path { fill: currentColor; }
 .wf-task-graph .plan-step, .wf-map-origin { position: absolute; box-sizing: border-box; }
 .wf-task-graph .plan-step-row, .wf-map-origin { border: 1px solid var(--card-border); background: var(--surface); border-radius: 10px; }
-.wf-task-graph .plan-step-row { height: 100%; padding: 8px 10px; grid-template-columns: 14px minmax(0,1fr); gap: 2px 7px; align-content: center; }
-.wf-task-graph .plan-glyph-box { align-self: start; margin-top: 1px; }
-.wf-task-graph .plan-step-title { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
-.wf-task-graph .plan-step-word { grid-column: 2; overflow: hidden; text-overflow: ellipsis; }
+.wf-task-graph .plan-step-row { height: 100%; padding: 10px 12px; grid-template-columns: 14px minmax(0,1fr); grid-template-areas: "glyph word" "title title"; gap: 4px 7px; align-content: center; border-radius: var(--radius-card); background: var(--panel); box-shadow: var(--board-shadow); }
+.wf-task-graph [data-chat-kind="infra"] .plan-step-row { display: block; padding: 5px 12px 5px 7px; border-color: transparent; border-radius: var(--radius-infra-chip); }
+.wf-task-graph .infra-copy { text-align: left; }
+.wf-task-graph .plan-glyph-box { grid-area: glyph; align-self: start; margin-top: 1px; }
+.wf-task-graph .plan-step-title { grid-area: title; color: var(--foreground); font: 500 13px/17px var(--font-sans); white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.wf-task-graph .plan-step-word { grid-area: word; overflow: hidden; text-overflow: ellipsis; }
 .wf-task-graph button.plan-step-row:hover { background: var(--row-hover); }
 .wf-map-origin { text-align: center; padding: 5px 8px; color: var(--muted); font: 500 11px/16px var(--font-sans); border-radius: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wf-map-key { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 12px; }

@@ -255,8 +255,8 @@
 .infra-glyph { display: grid; place-items: center; flex: none; width: 28px; height: 28px;
   border-radius: 50%; background: var(--shell-selection); color: var(--nav-ink); }
 .infra-copy { flex: 1; min-width: 0; }
-.infra-copy h3, .infra-status { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.infra-copy h3 { margin: 0; font-size: 12px; font-weight: 500; line-height: 16px; }
+.infra-title, .infra-status { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.infra-title { margin: 0; font-size: 12px; font-weight: 500; line-height: 16px; }
 .infra-status { color: var(--muted); font-size: 10px; line-height: 14px; }
 .infra-state { display: grid; place-items: center; flex: none; color: var(--muted); }
 
