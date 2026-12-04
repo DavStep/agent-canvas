@@ -279,7 +279,7 @@ export class PreviewController {
     this.host.removeView(view);
   }
 
-  /** A new view, hardened: no preload (see previewWebPreferences), no permissions, no downloads,
+  /** A new view, hardened: isolated from app APIs (see previewWebPreferences), no permissions, no downloads,
       new windows to the real browser for http(s) only, navigation and redirects on http(s) only. */
   private configure(view: PreviewView): void {
     const wc = view.webContents;

@@ -1,4 +1,6 @@
 import type { RunGuestGrant } from '../../../shared/bridge.ts';
+import { guestBoardWheel, RUN_WHEEL_ARM, RUN_WHEEL_DELTA, type RunWheelDelta } from '../../../shared/runWheel.ts';
+import { watchBoardWheel } from '../canvas/boardWheel.ts';
 
 /** The blank, app-owned frame is movable without disconnecting its document.
  * Electron destroys a webview's guest on disconnectedCallback, including a React
@@ -8,13 +10,20 @@ export class RunGuest {
   private slot: HTMLElement | null = null;
   private grant: RunGuestGrant | null = null;
   private page: Electron.WebviewTag | null = null;
-  private audioReady = false;
+  private gesture: number | null = null;
+  private armShell?: (id: number | null) => void;
+  private stopWheel?: () => void;
+  private ready = false;
   private muted = false;
   private width = 1;
   private height = 1;
   private scale = 1;
 
   place(slot: HTMLElement | null) {
+    if (slot !== this.slot) {
+      this.stopWheel?.();
+      this.stopWheel = undefined;
+    }
     this.slot = slot;
     const shell = this.shell;
     if (shell && shell.parentNode !== slot) {
@@ -32,7 +41,8 @@ export class RunGuest {
   }
 
   private attach() {
-    if (!this.grant || !this.slot || this.shell) return;
+    if (!this.grant || !this.slot) return;
+    if (this.shell) { this.watchWheel(); return; }
     const shell = document.createElement('iframe');
     shell.className = 'run-guest-shell';
     shell.title = 'Interactive project preview';
@@ -46,8 +56,13 @@ export class RunGuest {
     // The initial blank guest becomes callable at dom-ready, before the game navigates.
     page.addEventListener('dom-ready', () => {
       if (this.page !== page) return;
-      this.audioReady = true;
+      this.ready = true;
       if (this.muted) page.setAudioMuted(true);
+      if (this.gesture !== null) void this.sendGesture();
+    });
+    this.armShell = guestBoardWheel(delta => this.continueWheel(delta), shell.contentWindow!);
+    page.addEventListener('ipc-message', e => {
+      if (this.page === page && e.channel === RUN_WHEEL_DELTA) this.continueWheel(e.args[0]);
     });
     page.setAttribute('partition', this.grant.partition);
     page.setAttribute('src', this.grant.src);
@@ -55,10 +70,35 @@ export class RunGuest {
     this.page = page;
     this.size(this.width, this.height, this.scale);
     body.append(page);
+    this.watchWheel();
+  }
+
+  private continueWheel(delta?: RunWheelDelta) {
+    if (this.gesture === null || !delta || delta.id !== this.gesture || !Number.isFinite(delta.dx) || !Number.isFinite(delta.dy) ||
+        ![0, 1, 2].includes(delta.mode) || typeof delta.shift !== 'boolean') return;
+    this.slot?.closest('.workspace')?.dispatchEvent(new WheelEvent('wheel', {
+      cancelable: true, deltaX: delta.dx, deltaY: delta.dy, deltaMode: delta.mode, shiftKey: delta.shift,
+    }));
+  }
+
+  private watchWheel() {
+    if (this.stopWheel || !this.page || !this.slot) return;
+    this.stopWheel = watchBoardWheel(this.slot, gesture => {
+      if (gesture === this.gesture) return;
+      this.gesture = gesture;
+      this.slot?.toggleAttribute('data-board-wheel', gesture !== null);
+      this.armShell?.(gesture);
+      void this.sendGesture();
+    });
+  }
+
+  private async sendGesture() {
+    if (!this.ready) return;
+    try { await this.page?.send(RUN_WHEEL_ARM, this.gesture); } catch { /* Guest detached during navigation. */ }
   }
 
   setAudioMuted(muted: boolean) {
-    if (this.audioReady) this.page?.setAudioMuted(muted);
+    if (this.ready) this.page?.setAudioMuted(muted);
     this.muted = muted;
   }
 
@@ -71,7 +111,10 @@ export class RunGuest {
 
   close() {
     this.grant = null;
-    this.audioReady = false;
+    this.ready = false;
+    this.stopWheel?.();
+    this.stopWheel = undefined;
+    this.armShell = undefined;
     this.page = null;
     this.shell?.remove();
     this.shell = null;

@@ -150,3 +150,58 @@ it.skipIf(!testBrowserReady())('reflows, locks, rotates and moves a live Run pag
     expect(errors).toEqual([]);
   } finally { await browser.close(); site.close(); }
 },30000);
+
+
+it.skipIf(!testBrowserReady())('continues a board wheel burst across the live game and returns the next gesture to the game', async () => {
+  const site = await runFrameSite();
+  const executable = await new BrowserInstaller({ dir: TEST_BROWSER_DIR, canDownload: false }).installed('chromium');
+  const browser = await chromium.launch(chromiumLaunchOptions(executable!));
+  try {
+    const page = await browser.newPage({ viewport: { width: 1400, height: 960 } });
+    await page.addInitScript(() => localStorage.setItem('agent-canvas:view', JSON.stringify({ x: 150, y: 20, k: 0.83 })));
+    await page.goto(site.url + '/?phone');
+    await page.getByRole('button', { name: 'Run Trail log' }).click();
+    const game = page.frameLocator('.run-guest-shell').frameLocator('iframe');
+    await game.getByText('Save view').click();
+    const board = page.locator('.board');
+    const pose = () => board.evaluate(el => {
+      const m = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+      return [m.e, m.f];
+    });
+    const saved = () => page.evaluate(() => {
+      const { x, y } = JSON.parse(localStorage.getItem('agent-canvas:view')!);
+      return [x, y];
+    });
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const rect = (await page.locator('.run-guest-shell').boundingBox())!;
+      const x = dx > 0 ? Math.floor(rect.x) - 8 : dx < 0 ? Math.ceil(rect.x + rect.width) + 8 : rect.x + rect.width / 2;
+      const y = dy > 0 ? Math.floor(rect.y) - 8 : dy < 0 ? Math.ceil(rect.y + rect.height) + 8 : rect.y + rect.height / 2;
+      const [startX, startY] = await pose();
+      await page.mouse.move(x, y);
+      for (const step of [12, 24, 32, -20, -8]) {
+        await page.mouse.wheel(dx * step, dy * step);
+        await page.waitForTimeout(32);
+      }
+      const end = [startX! - dx * 40, startY! - dy * 40];
+      await expect.poll(pose).toEqual(end);
+      if (dx === 1) {
+        // A press during the still-active burst is native game input immediately.
+        await game.locator('html').evaluate(el => el.addEventListener('pointerdown', e => {
+          if (e.isTrusted) el.setAttribute('data-pressed', '');
+        }, { once: true }));
+        await page.mouse.down();
+        await page.mouse.up();
+        expect(await game.locator('html').getAttribute('data-pressed')).toBe('');
+        await page.mouse.wheel(0, 80);
+        await expect.poll(() => game.locator('html').evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+        await game.locator('html').evaluate(el => { el.scrollTop = 0; });
+      }
+      await expect.poll(saved).toEqual(end);
+    }
+    const settled = await pose();
+    await page.mouse.wheel(0, 120);
+    await expect.poll(() => game.locator('html').evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+    expect(await pose()).toEqual(settled);
+    await expect.poll(() => game.getByText('Saved', { exact: true }).isVisible()).toBe(true);
+  } finally { await browser.close(); site.close(); }
+});

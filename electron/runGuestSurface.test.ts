@@ -26,8 +26,9 @@ it('binds a single invitation to its embedder and partition and supplies main-ow
   expect(claimRunGuest(embedder, supplied, { ...invite, src: 'about:blank' })).toBe(false);
   expect(claimRunGuest(embedder, supplied, { ...invite, partition: 'other' })).toBe(false);
   expect(claimRunGuest(embedder, supplied, { ...invite, webpreferences: 'unexpected' })).toBe(false);
+  expect(claimRunGuest(embedder, supplied, { ...invite, preload: '/unwanted' })).toBe(false);
   expect(claimRunGuest(embedder, supplied, { ...invite })).toBe(true);
-  expect(supplied).toEqual({ ...prefs, disablePopups: true, webSecurity: true });
+  expect(supplied).toEqual({ ...prefs, preload: expect.stringMatching(/[/]runWheelPreload\.cjs$/), disablePopups: true, webSecurity: true });
   expect(claimRunGuest(embedder, {}, { ...invite })).toBe(false);
   controller.abort();
   await expect(pending).rejects.toThrow('attachment ended');

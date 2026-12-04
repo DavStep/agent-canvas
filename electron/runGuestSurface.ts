@@ -1,5 +1,6 @@
 // Run guests are embedded by Chromium in the card. Main still owns their creation,
 // partition, navigation policy and lifetime. The renderer receives a one-use blank URL.
+import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { BrowserWindow, WebContents, WebPreferences } from 'electron';
 import type { RunGuestGrant } from '../shared/bridge.ts';
@@ -18,7 +19,7 @@ export function claimRunGuest(embedder: WebContents, prefs: WebPreferences, para
   if (params.preload || params.webpreferences || params.nodeintegration || params.disablewebsecurity ||
       params.allowpopups || params.plugins || params.blinkfeatures || params.disableblinkfeatures) return false;
   for (const key of Object.keys(prefs)) Reflect.deleteProperty(prefs, key);
-  Object.assign(prefs, grant.prefs, { webSecurity: true, disablePopups: true });
+  Object.assign(prefs, grant.prefs, { preload: path.join(import.meta.dirname, 'runWheelPreload.cjs'), webSecurity: true, disablePopups: true });
   grant.claimed = true;
   return true;
 }

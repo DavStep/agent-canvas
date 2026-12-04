@@ -73,6 +73,14 @@
 .run-preview-menu [role="menuitem"] { display: block; width: 100%; padding: 6px 8px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .run-device-panel .run-viewport { position: relative; flex: none; overflow: auto; border: none; border-radius: 0; cursor: default; }
 .run-guest-shell { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+/* Fractional transforms can round a wheel hit into the child surface while its
+   local coordinate is outside the child. Keep the seam in the embedding document
+   for the duration of a board wheel gesture. */
+.run-device-panel .pv-frame[data-board-wheel]::before {
+  content: ''; position: absolute; inset: 0; z-index: 1;
+  clip-path: polygon(evenodd, -2px -2px, calc(100% + 2px) -2px, calc(100% + 2px) calc(100% + 2px), -2px calc(100% + 2px), -2px -2px,
+    0 0, 0 100%, 100% 100%, 100% 0, 0 0);
+}
 .pv-frame:is([data-load-error], [data-zoom-paused]) > .run-guest-shell { visibility: hidden; }
 .run-device-panel .pv-frame { position: relative; flex: none; border: 0; border-radius: 0; min-height: 0; min-width: 0; }
 .run-device-panel .pv-frame[data-zoom-paused]::after { content: 'Zoom in for live preview'; color: var(--muted); display: grid; height: 100%; place-items: center; }

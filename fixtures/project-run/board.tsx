@@ -33,7 +33,12 @@ document.createElement = ((name: string, options?: ElementCreationOptions) => {
   guest = create('iframe');
   guest.title = 'Fixture page';
   const page = guest;
-  Object.assign(page, { setAudioMuted(muted: boolean) { page.dataset.muted = String(muted); } });
+  Object.assign(page, {
+    setAudioMuted(muted: boolean) { page.dataset.muted = String(muted); },
+    async send(channel: string, gesture: number | null) {
+      page.contentWindow?.postMessage({ channel, gesture }, location.origin);
+    },
+  });
   page.addEventListener('load', () => page.dispatchEvent(new Event('dom-ready')));
   return guest;
 }) as typeof document.createElement;

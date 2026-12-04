@@ -4,6 +4,7 @@
 // wheel, zooms about the pointer. Holding Space turns any press on the canvas, on a card or a zone
 // label too, into a pan, and nothing else. The view (never the layout) is remembered in this browser only.
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { endBoardWheel, hasBoardWheel, startBoardWheel } from './boardWheel.ts';
 import { trackDrag } from './drag.ts';
 
 export interface Transform { x: number; y: number; k: number }
@@ -206,6 +207,7 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
       }
       saveTimer.current = undefined;
       ref.current?.classList.remove('is-navigating');
+      endBoardWheel(ref.current);
       saveView(view.transform);
     };
     saveTimer.current = setTimeout(saveWhenStill, SAVE_MS);
@@ -295,8 +297,9 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
     // The page never scrolls or browser-zooms under the canvas: every wheel here is ours.
     const onWheel = (e: WheelEvent) => {
       if (e.target instanceof Element && e.target.closest('.linked-view')) return;
-      if (!e.ctrlKey && !e.metaKey && e.target instanceof Element && e.target.closest('.preview-window .pv-panel, .project-run:not(.run-device-panel), .run-viewport, .run-menu')) return;
       if (!e.ctrlKey && !e.metaKey && e.target instanceof Element) {
+        if (e.target.closest('.preview-window .pv-panel, .project-run:not(.run-device-panel), .run-menu')) return;
+        if (e.target.closest('.run-viewport') && !hasBoardWheel(el)) return;
         const content = e.target.closest<HTMLElement>('.board-note:is([data-fixed-size], [data-report]) .bn-content, .zone .card[data-fixed-size]');
         if (content && content.scrollHeight > content.clientHeight) return;
       }
@@ -306,9 +309,11 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
       const p = w.ctrlKey || w.metaKey ? local(e) : { x: 0, y: 0 };
       stop();
       if (w.ctrlKey || w.metaKey) {
+        endBoardWheel(el);
         flushPan();
         set(wheelView(view.transform, w, p));
       } else {
+        if (e.isTrusted) startBoardWheel(el);
         queuePan(wheelView(pendingPan.current ?? view.transform, w, p));
       }
     };
@@ -336,6 +341,7 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
     };
     const leave = () => setCursor(null);
     const release = () => {
+      endBoardWheel(el);
       spaceHeld = false;
       showSpace(false);
     };
@@ -382,6 +388,7 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
       window.addEventListener('pointerup', done, { once: true });
     };
     const onPointerDownCapture = (e: PointerEvent) => {
+      endBoardWheel(el);
       flushPan();
       if (!spaceHeld || e.button !== 0 || (e.target instanceof Element && e.target.closest('.linked-view'))) return;
       e.preventDefault();
@@ -412,6 +419,7 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
     window.addEventListener('keyup', onKeyUp, true);
     window.addEventListener('blur', release);
     return () => {
+      endBoardWheel(el);
       setCursor(null);
       el.removeEventListener('pointerover', over);
       el.removeEventListener('pointerleave', leave);
