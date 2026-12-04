@@ -299,7 +299,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .up-pop:popover-open .up-log li { animation: reveal var(--t-slow) var(--ease-snap) backwards; animation-delay: calc(min(var(--i, 0), 8) * var(--stagger-row)); }
   .up-hold-title:not(.is-plain) i { animation: breathe 1.4s ease-in-out infinite; }
   .update-app .mx .on { animation: none; }
-  .update-app[data-tone="ready"]::before { animation: update-highlight var(--t-update-pulse) ease-in-out infinite; }
+  .update-app[data-tone="ready"]::after { animation: update-highlight var(--t-update-pulse) ease-in-out infinite; }
   @keyframes update-highlight {
     0%, 100% { opacity: .68; }
     50% { opacity: .98; }

@@ -1,25 +1,30 @@
-/* The glass control sits at the head of the rail's account stack. Its highlight is
-   a separate layer so the dot glyph and button stay still throughout the pulse. */
+/* The 29px face matches the painted subscription rings inside the rail's 36px targets. */
 .update-app { anchor-name: --update-app; position: relative; display: grid; place-items: center;
-  width: 36px; height: 36px; padding: 0; border: 1px solid var(--foreground); border-radius: 50%;
-  background: var(--foreground); color: var(--background); cursor: pointer; }
-.update-app .mx { position: relative; width: 18px; height: 18px; }
-.update-app .mx circle:not(.on) { display: none; }
+  width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--foreground); cursor: pointer; }
+.update-app::before, .update-app::after { position: absolute; border-radius: inherit; pointer-events: none; }
+.update-app::before { content: ""; inset: 3.5px; border: 1px solid var(--foreground); background: var(--foreground); }
+/* The dark plate gives both the idle cells and the lit pictogram a stable background. */
+.update-app .mx { position: relative; z-index: 1; width: 21px; height: 21px; padding: 2px;
+  border-radius: 6px; background: var(--background); }
+.update-app .mx circle:not(.on) { opacity: .42; }
 .update-app:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.update-app:disabled { cursor: default; color: color-mix(in srgb, var(--background) 78%, var(--foreground)); }
-.update-app:is(:hover:enabled, :has(+ .up-pop:popover-open)) { box-shadow: 0 0 0 1px var(--control-border); }
+.update-app:disabled { cursor: default; color: var(--muted); }
+.update-app:is(:hover:enabled, :has(+ .up-pop:popover-open))::before { box-shadow: 0 0 0 1px var(--control-border); }
 
 @media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
-  .update-app { background: linear-gradient(var(--glass-smoke), var(--glass-smoke)) padding-box, var(--glass-rim) border-box;
+  .update-app::before { background: linear-gradient(var(--glass-smoke), var(--glass-smoke)) padding-box, var(--glass-rim) border-box;
     border-color: transparent; backdrop-filter: var(--glass-backdrop); }
-  .update-app::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  .update-app::after { content: ""; inset: 4.5px;
     background: radial-gradient(circle at 34% 20%, white, rgb(255 255 255 / 79%) 75%); opacity: .82; }
-  .update-app:disabled::before { opacity: .68; }
+  .update-app:disabled::after { opacity: .68; }
 }
 
 @media (forced-colors: active) {
-  .update-app { background: ButtonFace; border-color: ButtonText; color: ButtonText; }
-  .update-app:disabled { color: GrayText; }
+  .update-app::before { background: ButtonFace; border-color: ButtonText; }
+  .update-app .mx { background: ButtonFace; color: ButtonText; }
+  .update-app:disabled .mx { color: GrayText; }
+  .update-app .mx circle:not(.on) { fill: ButtonText; }
   .update-app:focus-visible { outline-color: Highlight; }
 }
 
