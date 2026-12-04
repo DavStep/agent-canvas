@@ -42,3 +42,12 @@
 /* These navigation menus open beside the rail so the session list stays available. */
 .dropdown-menu.running-sessions { top: clamp(8px, anchor(top), 50dvh); left: min(calc(anchor(--board-navigation right) + 6px), calc(100vw - var(--menu-width) - 8px)); }
 .dropdown-menu.board-more-menu { top: clamp(8px, anchor(top), 50dvh); left: min(calc(anchor(right) + 6px), calc(100vw - var(--menu-width) - 8px)); --menu-width: 240px; }
+
+.dropdown-menu .dropdown-option[draggable="true"] { cursor: grab; position: relative; }
+.dropdown-menu .dropdown-option[data-dragging] { opacity: .6; cursor: grabbing; }
+.dropdown-option[data-insert]::after { content: ''; position: absolute; inset-inline: 5px; height: 2px; border-radius: 2px; background: var(--ring); pointer-events: none; }
+.dropdown-option[data-insert="before"]::after { top: 0; }
+.dropdown-option[data-insert="after"]::after { bottom: 0; }
+@media (forced-colors: active) {
+  .dropdown-option[data-insert]::after { background: Highlight; forced-color-adjust: none; }
+}

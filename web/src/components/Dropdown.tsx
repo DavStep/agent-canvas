@@ -147,12 +147,16 @@ export function MenuSurface({ children, className = '', ref, label, listbox, dia
   </div>;
 }
 
+export type OptionInteractions = Pick<ComponentPropsWithRef<'button'>,
+  'draggable' | 'onDragStart' | 'onDragOver' | 'onDragLeave' | 'onDragEnd' | 'onDrop' | 'onKeyDown' | 'aria-keyshortcuts' | 'aria-description' | 'title'>;
+
 export interface DropdownOption {
   id: string; label: string; icon?: ReactNode; detail?: string | number; disabled?: boolean; style?: CSSProperties;
 }
 
-export function Dropdown({ label, value, options, onChange, className = '', disabled, filter, icon, title, note, display, description }:
+export function Dropdown({ label, value, options, onChange, optionInteractions, className = '', disabled, filter, icon, title, note, display, description }:
   { label: string; value: string; options: readonly DropdownOption[]; onChange(value: string): void; className?: string;
+    optionInteractions?(option: DropdownOption): OptionInteractions | undefined;
     disabled?: boolean; filter?: string; icon?: ReactNode; title?: string; note?: string; display?: ReactNode; description?: string }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -168,7 +172,7 @@ export function Dropdown({ label, value, options, onChange, className = '', disa
     </button>
     <MenuSurface id={id} anchorRef={trigger} label={label} listbox filter={filter} onToggle={e => setOpen(e.newState === 'open')}>
       {() => options.map(option => <button key={option.id} type="button" role="option" aria-selected={option.id === value}
-        className="dropdown-option" style={option.style} disabled={option.disabled} title={option.label} value={option.id} data-search={option.label} onClick={e => {
+        className="dropdown-option" style={option.style} disabled={option.disabled} title={option.label} value={option.id} data-search={option.label} {...optionInteractions?.(option)} onClick={e => {
           closeMenu(e.currentTarget);
           onChange(option.id);
         }}>
