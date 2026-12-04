@@ -1152,7 +1152,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     }
     const selected = globeChats[settings.get().agentConnection];
     const agent = selected ? source.agentView?.(selected.id) ?? (s.agent?.id === selected.id ? s.agent : null) : null;
-    return { ...s, agent, globeChats, agentRequests, operationRequests: operations?.views(), workerAssignments: results?.assignments().map(a => a.working ? { ...a, activity: operations?.step(a.worker, a.id) } : a), sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), projectConversations: sessions.conversations(), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [], plans: boardPlans(), ...(appVersion ? { appVersion } : {}) };
+    return { ...s, agent, globeChats, agentRequests, operationRequests: operations?.views(), scriptWorkflows: operations?.workflows.views(), workerAssignments: results?.assignments().map(a => a.working ? { ...a, activity: operations?.step(a.worker, a.id) } : a), sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), projectConversations: sessions.conversations(), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [], plans: boardPlans(), ...(appVersion ? { appVersion } : {}) };
   };
   readSnapshot = snapshot;
   // The project explorer reads only the folders the canvas shows. The demo's folders are

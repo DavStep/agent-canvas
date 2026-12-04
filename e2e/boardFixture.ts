@@ -5,6 +5,15 @@ import type { demoSnapshot } from '../server/demo.ts';
 import { applyLayoutOp } from '../server/layoutOps.ts';
 import type { Layout, LayoutOp } from '../shared/types.ts';
 
+/** Opt in to a diagram through the same widget binding an owner can keep on a note. */
+export function pinWorkflowMap(s: ReturnType<typeof demoSnapshot>, id: string, width = 440) {
+  const zone = s.layout.zones[0]!;
+  const notes = s.layout.notes ??= [];
+  notes.push({ id: 'bound-map-' + notes.length, title: 'Pinned diagram', text: '', hueIndex: 0, editedAt: s.generatedAt,
+    width, height: 460, place: { zone: zone.id, col: 0, top: notes.length * 480 },
+    widget: { blocks: [{ type: 'workflow_map', id }] } });
+}
+
 export async function loadFixture(page: Page, snapshot: ReturnType<typeof demoSnapshot>, persist = false, workflowState?: WorkflowState) {
   if (persist) await page.exposeFunction('fixtureLayoutOp', (op: LayoutOp) => {
     snapshot.layout = applyLayoutOp(snapshot.layout, op);

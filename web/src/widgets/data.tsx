@@ -5,7 +5,7 @@ import type { UsagePeriod, UsageSummary } from '../../../shared/usage.ts';
 import { useCallApi } from '../voice/useCall.tsx';
 
 export interface WidgetData {
-  workflowMaps?: ReadonlyMap<string, import('../workflows/boardMaps.ts').BoardMap>;
+  workflowMap?(id: string): import('../workflows/boardMaps.ts').BoardMap | undefined;
   openWorkflowChat?(id: string): void;
   expandedOperations?: ReadonlySet<string>;
   toggleOperation?(id: string): void;

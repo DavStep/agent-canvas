@@ -168,6 +168,7 @@ export interface WorkerAssignment {
 }
 
 export interface Snapshot {
+  scriptWorkflows?: import('./scriptWorkflow.ts').ScriptWorkflow[];
   operationRequests?: import('./operations.ts').RequestActivity[];
   workerAssignments?: WorkerAssignment[];
   globeChats?: Partial<Record<import('./agentConnection.ts').AgentConnection, { id: string; state?: SessionView['state']; need?: SessionView['need'] }>>;

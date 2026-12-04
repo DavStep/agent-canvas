@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { demoSnapshot } from '../server/demo.ts';
 import { session } from '../web/src/testSession.ts';
-import { loadFixture } from './boardFixture.ts';
+import { loadFixture, pinWorkflowMap } from './boardFixture.ts';
 
 test.use({ channel: process.platform === 'darwin' ? 'chrome' : undefined, viewport: { width: 1440, height: 900 } });
 
-for (const zoom of [1, 0.75]) test('ordinary release, parallel work, standalone gathering and history at ' + zoom, async ({ page }) => {
+for (const zoom of [1, 0.75]) test('explicitly pinned request, parallel work and history at ' + zoom, async ({ page }) => {
   const s = demoSnapshot(Date.now()), zone = s.layout.zones.find(z => z.folder === 'garden-dashboard')!;
   Object.assign(zone, { path: '/fixture/garden-dashboard', x: 10, y: 10, size: { width: zoom === 1 ? 960 : 368, minHeight: 200 } });
   s.layout.zones = [zone]; s.runs = []; s.plans = [];
@@ -21,10 +21,12 @@ for (const zoom of [1, 0.75]) test('ordinary release, parallel work, standalone 
   s.workerAssignments.push({ id: 'publish', operation: release, origin: release.chat, worker: 'worker', at: 55, title: 'Release candidate',
     outcome: 'pending', working: true, activity: 'Gathering build checks' });
   await page.addInitScript(k => localStorage.setItem('agent-canvas:view', JSON.stringify({ x: 370, y: 30, k })), zoom);
+  pinWorkflowMap(s, 'request:release-request');
+  pinWorkflowMap(s, 'history:' + zone.id);
   await loadFixture(page, s, false, { runs: [] }); await page.goto('http://board.test/');
   const op = page.locator('[data-workflow-map="request:release-request"]');
   await expect(op).toContainText('Gathering build checks');
-  await expect(page.getByRole('heading', { name: 'Gather player feedback' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Gather player feedback' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Operation history 49/ })).toBeVisible();
   const element = await op.elementHandle();
   s.workerAssignments.at(-1)!.activity = 'Releasing the signed build';
@@ -57,6 +59,7 @@ test('retry in a combined request targets the failed queue attempt and keeps the
     edges: [], mode: 'all', prompt: 'Verify signed build', handOff: false, createdAt: 2, status: 'blocked', reason: 'Runner unavailable',
     failure: { attempt: 3, canRetry: true, canDismiss: false, reset: false, continued: false } }];
   const actions: unknown[] = [];
+  pinWorkflowMap(s, 'request:message');
   await page.exposeFunction('recordRetry', (op: unknown) => { actions.push(op); });
   await loadFixture(page, s, false, { runs: [] });
   await page.goto('http://board.test/');
@@ -72,7 +75,7 @@ test('retry in a combined request targets the failed queue attempt and keeps the
   await page.keyboard.press('Escape'); await expect(card).toContainText('Starting worker');
 });
 
-test('only main actions get standalone operation cards on a mixed project board', async ({ page }) => {
+test('ad hoc plans, main-action titles and assignments never create automatic workflow cards', async ({ page }) => {
   const s = demoSnapshot(Date.now()), zone = s.layout.zones.find(z => z.folder === 'garden-dashboard')!;
   Object.assign(zone, { path: '/fixture/garden-dashboard', x: 10, y: 10, size: { width: 980, minHeight: 200 } });
   s.layout.zones = [zone]; s.runs = []; s.plans = []; s.sessions = [];
@@ -88,21 +91,11 @@ test('only main actions get standalone operation cards on a mixed project board'
     operation: s.operationRequests[2] }];
   await page.addInitScript(() => localStorage.setItem('agent-canvas:view', JSON.stringify({ x: 370, y: 30, k: 1 })));
   await loadFixture(page, s, false, { runs: [] }); await page.goto('http://board.test/');
-  const cards = page.locator('[data-workflow-map^="request:"]');
-  await expect(cards.locator('h3')).toHaveText(['Start GitHub CI/CD', 'Start Discord posting']);
-  if (process.env.MAIN_ACTION_SHOT) {
-    await page.screenshot({ path: process.env.MAIN_ACTION_SHOT, animations: 'disabled',
-      clip: { x: 440, y: 40, width: 965, height: 378 } });
-  }
-  const ci = cards.first(), original = await ci.elementHandle();
-  s.operationRequests[0]!.activity = 'Waiting for the build result';
-  s.operationRequests[3]!.state = 'blocked';
+  await expect(page.locator('.zone').first()).toBeVisible();
+  await expect(page.locator('[data-workflow-map]')).toHaveCount(0);
+  s.plans = [{ owner: root.chat, title: 'Perf pass, then release and install', createdAt: 3, updatedAt: 4,
+    steps: Array.from({length: 11}, (_, i) => ({id: String(i), title: 'Install a release', set: 'active'})) }];
   await page.evaluate(snapshot => window.dispatchEvent(new CustomEvent('fixture-snapshot', { detail: snapshot })), s);
-  await expect(ci).toContainText('Waiting for the build result');
-  expect(await original!.evaluate(node => node.isConnected)).toBe(true);
-  await expect(cards).toHaveCount(2);
-  await page.reload();
-  await expect(cards.locator('h3')).toHaveText(['Start GitHub CI/CD', 'Start Discord posting']);
-  await page.getByRole('button', {name: /Assignments and history/}).click();
-  await expect(page.getByRole('dialog').getByRole('button', {name: /Read GitHub CI\/CD logs/})).toBeVisible();
+  await expect(page.locator('.orch-plan').first()).toBeVisible();
+  await expect(page.locator('[data-workflow-map]')).toHaveCount(0);
 });

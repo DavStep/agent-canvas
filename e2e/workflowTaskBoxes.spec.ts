@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import { demoSnapshot } from '../server/demo.ts';
 import { session } from '../web/src/testSession.ts';
 import type { BoardPlan } from '../shared/plans.ts';
-import { loadFixture } from './boardFixture.ts';
+import { loadFixture, pinWorkflowMap } from './boardFixture.ts';
 
 test.use({ channel: process.platform === 'darwin' ? 'chrome' : undefined, viewport: { width: 1440, height: 900 } });
 for (const compact of [false, true]) test('six task boxes match their orchestrator at ' + (compact ? 'compact' : 'full') + ' width', async ({ page }) => {
@@ -20,6 +20,7 @@ for (const compact of [false, true]) test('six task boxes match their orchestrat
   s.plans = [plan]; s.runs = []; s.projectChats = { [zone.path!]: plan.owner };
   s.sessions = plan.steps.map((st, i) => session({ id: st.chat!, folder: zone.folder!, cwd: zone.path!, stateSince: now + 1000, lastPromptAt: now,
     name: st.title, chatKind: i === 2 || i === 3 ? 'infra' : 'task', outcome: { kind: 'verified', declared: true, ...(i === 2 && { where: { at: 'released', version: 'v0.3.0' } }) } }));
+  pinWorkflowMap(s, 'plan:' + plan.owner + ':' + plan.createdAt, compact ? 330 : 560);
   await loadFixture(page, s, false, { runs: [] });
   await page.goto('http://board.test/');
   const map = page.locator('[data-workflow-map^="plan:"]');
@@ -49,7 +50,7 @@ for (const compact of [false, true]) test('six task boxes match their orchestrat
     const nodes = [...el.querySelectorAll<HTMLElement>('.plan-step')];
     const overlap = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
     const overlaps = nodes.some((a, i) => nodes.slice(i + 1).some(b => overlap(a.getBoundingClientRect(), b.getBoundingClientRect())));
-    const tile = el.closest('.wf-map-tile')!.getBoundingClientRect();
+    const tile = el.closest('[data-note-id]')!.getBoundingClientRect();
     const obscured = [...el.closest('.zone')!.querySelectorAll('.card')].some(c => overlap(tile, c.getBoundingClientRect()));
     const attached = [...el.querySelectorAll<SVGPolylineElement>('polyline')].every(line => {
       const step = nodes.find(n => 'step:' + n.dataset.stepId === line.dataset.to)!;
@@ -81,6 +82,7 @@ test('a long assignment history scrolls inside the board and keyboard access rea
   s.sessions = [session({ id: 'worker', name: 'Build worker', cwd: zone.path, folder: zone.folder! })];
   s.workerAssignments = Array.from({ length: 36 }, (_, i) => ({ id: 'turn-' + i, origin: 'origin', worker: 'worker',
     at: s.generatedAt + i, title: 'Build candidate ' + i, outcome: 'finished' }));
+  pinWorkflowMap(s, 'history:' + zone.id);
   await loadFixture(page, s, false, { runs: [] });
   await page.goto('http://board.test/');
   const history = page.getByRole('button', { name: /Operation history/ });

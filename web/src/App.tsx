@@ -329,14 +329,23 @@ export function App() {
   const threads = snapshot?.openThreads;
   const workflowRuns = useWorkflowRuns();
   const savedConversations = useConversations();
-  const diagrams = useMemo(() => boardMaps(snapshot, layout, workflowRuns, savedConversations.kinds), [snapshot, layout, workflowRuns, savedConversations.kinds]);
+  const diagrams = useMemo(() => boardMaps(snapshot, layout, workflowRuns, savedConversations.kinds, 'automatic'), [snapshot, layout, workflowRuns, savedConversations.kinds]);
   const [expandedOperations, setExpandedOperations] = useState<ReadonlySet<string>>(new Set());
   const toggleOperation = (id: string) => setExpandedOperations(prev => {
     const next = new Set(prev);
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
   });
-  const workflowMaps = useMemo(() => new Map(diagrams.map(m => [m.id, m])), [diagrams]);
+  const workflowMap = useMemo(() => {
+    const automatic = new Map(diagrams.map(m => [m.id, m]));
+    let bound: Map<string, (typeof diagrams)[number]> | undefined;
+    return (id: string) => {
+      const placed = automatic.get(id);
+      if (placed) return placed;
+      bound ??= new Map(boardMaps(snapshot, layout, workflowRuns, savedConversations.kinds).map(m => [m.id, m]));
+      return bound.get(id);
+    };
+  }, [diagrams, snapshot, layout, workflowRuns, savedConversations.kinds]);
   const keptZones = useMemo(() => {
     const ids = new Set([...savedZones, ...board.zoneIds, ...notes.zoneIds]);
     for (const map of diagrams) ids.add(map.zone);
@@ -562,7 +571,7 @@ export function App() {
         const available = zone.size && zone.size.width - 32;
         const rows = currentSteps(map).length;
         const activityHeight = Math.min(rows, 3) * 36 + (rows > 3 ? 18 : 0);
-        const compact = map.kind !== 'Linked plan' && !expandedOperations.has(map.id);
+        const compact = !expandedOperations.has(map.id);
         const size = map.history ? { width: Math.min(available ?? 334, 334), height: 46 }
           : compact ? { width: Math.min(available ?? 360, 360), height: 102 + activityHeight }
           : mapTileSize(map.steps, available);
@@ -785,7 +794,7 @@ export function App() {
     restoreView: (t) => view.glideTo(t),
   };
   const widgetData: WidgetData = {
-    workflowMaps, expandedOperations, toggleOperation, openWorkflowChat: enterThreadSession,
+    workflowMap, expandedOperations, toggleOperation, openWorkflowChat: enterThreadSession,
     snapshot, layout, now,
     ask: (text) => {
       const id = globeChats ? canonicalId : selectedThread;

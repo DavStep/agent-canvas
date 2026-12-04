@@ -1,3 +1,5 @@
+import { ScriptWorkflows } from './scriptWorkflows.ts';
+import type { ScriptWorkflow } from '../../shared/scriptWorkflow.ts';
 import type { ChatState } from '../../shared/chat.ts';
 import { recordedMainAction } from '../../shared/mainActions.ts';
 import { submissionKey, isOperation, operationTitle, type OperationRef, type RequestActivity } from '../../shared/operations.ts';
@@ -6,16 +8,16 @@ import { createDebouncedSave, loadJson, saveJsonAtomic } from '../persist.ts';
 import type { TaskUpdate } from '../engines/engine.ts';
 
 const MAX = 512;
-type File = { requests: RequestActivity[] };
+type File = { requests: RequestActivity[]; workflows?: ScriptWorkflow[] };
 
 /** Short display records only. Never retains a chat, opens history, or subscribes to token deltas. */
 export class OperationActivity {
   private current = new Map<string, OperationRef>();
   private workerSteps = new Map<string, { key: string; label: string }>();
   private readonly save = createDebouncedSave(async () => {
-    if (this.file) await saveJsonAtomic(this.file, { requests: [...this.records.values()] });
+    if (this.file) await saveJsonAtomic(this.file, { requests: [...this.records.values()], workflows: this.workflows.views() });
   }, 250);
-  private constructor(private file: string | null, private records: Map<string, RequestActivity>, private changed: () => void) {}
+  private constructor(private file: string | null, private records: Map<string, RequestActivity>, private changed: () => void, readonly workflows: ScriptWorkflows) {}
 
   static async open(file: string | null, changed: () => void) {
     const data = file ? await loadJson<File>(file, { requests: [] }, (v): v is File => !!v && Array.isArray((v as File).requests)) : { requests: [] };
@@ -23,7 +25,7 @@ export class OperationActivity {
       && ['active','pending','needs_you','failed','blocked','done','skipped'].includes(r.state) && (r.activity === undefined || typeof r.activity === 'string')).slice(-MAX);
     // A crash cannot leave an unconfirmed tool or turn showing as still running.
     for (const row of rows) if (row.state === 'active') Object.assign(row, { state: 'pending', word: 'Last seen working', activity: undefined });
-    return new OperationActivity(file, new Map(rows.map(r => [r.id, r])), changed);
+    return new OperationActivity(file, new Map(rows.map(r => [r.id, r])), changed, new ScriptWorkflows(Array.isArray(data.workflows) ? data.workflows : []));
   }
 
   request(chat: string) { return this.current.get(chat); }
@@ -35,6 +37,7 @@ export class OperationActivity {
   flush() { return this.save.flush(); }
 
   update(chat: string, u: TaskUpdate, state: ChatState, interrupted: boolean, parent: (key: string) => OperationRef | undefined) {
+    if (this.workflows.update(chat, u, state)) { this.save.schedule(); this.changed(); }
     const action = u.op === 'upsert' && u.item.kind === 'tool' ? recordedMainAction(u.item) : undefined;
     if (!(action || u.op === 'upsert' && ['user','approval','question'].includes(u.item.kind)
       || u.op === 'upsert' && u.item.kind === 'assistant' && u.item.commentary && !u.item.streaming

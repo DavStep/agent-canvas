@@ -329,11 +329,10 @@ Exact pixel values within the rules above; the icon drawings; how `useArrival` s
 
 ### Project workflow diagrams
 
-A `workflow_map` block stores one binding in its `id`. The project board places the same
-block automatically for a formal run (`workflow:<run id>`), a project plan
-(`plan:<owner chat id>:<plan creation time>`), or a coordinator's worker handoffs
-(`assignments:<origin chat id>`). A note or an AG-UI widget can carry that binding too.
-The renderer reads the workflow runner, plan and queue views, and marked assignment receipts.
+A `workflow_map` block stores one binding in its `id`. The project board automatically places one compact diagram per run of a predefined multi-step workflow. Finished runs share a workflow history control. A linked plan, ordinary request or worker assignment can be inspected in its chat or through an explicitly bound widget. Two runs stay separate even when the same request started them.
+
+The Idle Wizard npm release pipeline also reports a diagram when its command runs in a Canvas chat. Its package banner identifies the script and its recorded stage headings identify each main action, including the separate Discord start and completion posts. Routine command output stays in the transcript.
+
 The map follows the board’s task and infrastructure classifications, including the owner’s
 presentation override. Operations use the board’s compact command chip and matrix indicator.
 Feature work uses a regular card with the orchestrator’s step glyph. Both carry the live step label. Solid arrows point from

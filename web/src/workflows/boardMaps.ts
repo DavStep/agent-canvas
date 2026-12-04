@@ -55,8 +55,9 @@ const assignmentStatus: Record<WorkerAssignment['outcome'], StepStatus> = {
   pending: 'pending', finished: 'done', blocked: 'blocked', stopped: 'skipped', interrupted: 'failed', permission: 'needs_you', unknown: 'pending',
 };
 
-export function boardMaps(snapshot: Snapshot | null, layout: Layout | null, flows: readonly WorkflowRunView[], kinds?: Readonly<Record<string, ChatKind>>): BoardMap[] {
+export function boardMaps(snapshot: Snapshot | null, layout: Layout | null, flows: readonly WorkflowRunView[], kinds?: Readonly<Record<string, ChatKind>>, placement: 'widget' | 'automatic' = 'widget'): BoardMap[] {
   if (!snapshot || !layout) return [];
+  if (placement === 'automatic' && !flows.length && !snapshot.scriptWorkflows?.length) return [];
   const sessions = new Map(snapshot.sessions.map(s => [s.id, s]));
   const projects = new Map(Object.entries(snapshot.projectChats ?? {}).map(([folder, owner]) => [owner, folder]));
   for (const c of snapshot.projectConversations ?? []) projects.set(c.id, c.folder);
@@ -86,6 +87,7 @@ export function boardMaps(snapshot: Snapshot | null, layout: Layout | null, flow
   }
   const queueByNode = new Map(runs.filter(r => r.node).map(r => [r.node, r]));
   for (const flow of flows) {
+    if (placement === 'automatic' && flow.steps.length < 2) continue;
     const id = 'workflow:' + flow.id;
     const steps = flow.steps.map(s => {
       if (s.queueId) claim('plan:' + s.queueId, id);
@@ -98,6 +100,33 @@ export function boardMaps(snapshot: Snapshot | null, layout: Layout | null, flow
         chat: s.sessionId ?? s.node ?? undefined, after: s.after };
     });
     result.push({ id, operation: flow.operation, createdAt: flow.createdAt, kind: 'Workflow', title: flow.name, task: flow.task, detail: flow.reason, zone: zoneOfFolder(flow.folder), steps });
+  }
+  // Only executions of a predefined multi-step pipeline get automatic board space.
+  // Each run owns its card, even when two workflows share the same originating request.
+  if (placement === 'automatic') {
+    const finished = new Set(flows.filter(f => f.status === 'done' || f.status === 'stopped').map(f => 'workflow:' + f.id));
+    for (const run of snapshot.scriptWorkflows ?? []) {
+      // A template may itself delegate the release command to one of its step chats.
+      if (run.assignmentId && flows.some(flow => flow.steps.length >= 2 && flow.steps.some(step => step.queueId === run.assignmentId))) continue;
+      const id = 'script:' + run.id;
+      const steps = run.steps.map((s, i): MapStep => ({ id: String(i), title: s.title, chat: run.chat, chatKind: 'infra',
+        after: i ? [String(i - 1)] : [], planStatus: flowStatus[s.state], state: STEP_STATE_LABEL[s.state] }));
+      const settled = run.status === 'done';
+      if (settled) finished.add(id);
+      const status = run.status === 'running' ? 'working' : run.status;
+      const rootActivity: MapStep | undefined = steps.some(s => s.planStatus === flowStatus[status]) ? undefined
+        : { id: 'run', title: 'Idle Wizard release', chat: run.chat, after: [], planStatus: flowStatus[status], state: STEP_STATE_LABEL[status] };
+      result.push({ id, zone: zoneOfChat(run.chat) ?? zoneOfFolder(run.folder), kind: 'Workflow', createdAt: run.at,
+        title: 'Idle Wizard release', steps, rootActivity });
+    }
+    const active = result.filter(m => !finished.has(m.id));
+    const history = new Map<string, BoardMap[]>();
+    for (const m of result) if (finished.has(m.id)) {
+      const rows = history.get(m.zone) ?? []; rows.push(m); history.set(m.zone, rows);
+    }
+    for (const [zone, rows] of history) active.push({ id: 'workflow-history:' + zone, zone, kind: 'History', title: 'Workflow history',
+      steps: [], history: rows.sort((a,b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)) });
+    return active;
   }
   for (const run of runs) if (run.workflow) claim('plan:' + run.id, 'workflow:' + run.workflow.run);
 

@@ -113,7 +113,7 @@ function Details({ map, close, open }: { map: BoardMap; close(): void; open?: (i
 
 export function WorkflowMap({ id }: { id: string }) {
   const data = useWidgetData();
-  const map = data?.workflowMaps?.get(id);
+  const map = data?.workflowMap?.(id);
   const [details, setDetails] = useState(false);
   const [selected, setSelected] = useState<string>();
   const historyDialog = useRef<HTMLDialogElement>(null);

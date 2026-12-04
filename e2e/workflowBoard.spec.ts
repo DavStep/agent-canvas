@@ -3,7 +3,7 @@ import path from 'node:path';
 import { demoSnapshot } from '../server/demo.ts';
 import { session } from '../web/src/testSession.ts';
 import type { WorkflowRequest, WorkflowRunView, WorkflowStepView } from '../shared/workflows.ts';
-import { loadFixture } from './boardFixture.ts';
+import { loadFixture, pinWorkflowMap } from './boardFixture.ts';
 
 test.use({ channel: process.platform === 'darwin' ? 'chrome' : undefined, viewport: { width: 1440, height: 900 } });
 
@@ -48,7 +48,7 @@ test('a release fork, review hold and join on the real project board, including 
   const plan = page.locator('[data-workflow-map^="plan:coordinator:"]');
   await expect(tile).toBeVisible();
   await tile.getByRole('button', { name: 'Show tasks' }).click();
-  await expect(plan).toContainText('Draft changelog');
+  await expect(plan).toHaveCount(0);
   await expect(page.locator('[data-workflow-map^="assignments:"]')).toHaveCount(0);
   await expect(tile.locator('.wf-routes polyline[data-kind="prerequisite"]')).toHaveCount(4);
   await expect(tile.getByRole('button', { name: /^Review package: Review needed/ })).toBeVisible();
@@ -76,7 +76,7 @@ test('a release fork, review hold and join on the real project board, including 
   await expect(tile.getByRole('button', { name: /^Publish release: Working/ })).toBeVisible();
   await expect(tile.locator('.wf-routes polyline[data-kind="prerequisite"]')).toHaveCount(4);
   await shot('resumed.png');
-  await shot('linked-plan.png', plan.locator('xpath=ancestor::*[contains(@class,"wf-map-tile")][1]'));
+  await expect(plan).toHaveCount(0);
   await tile.getByRole('button', { name: /^Review package: Done/ }).click();
   await expect(page).toHaveURL(/chat-package/);
   expect(actions).toEqual([{ op: 'approve', run: flow.id, step: 'package' }]);
@@ -91,6 +91,7 @@ test('a direct project handoff shows its actual worker and opens that chat', asy
   s.sessions = [session({ id: 'build-worker', name: 'Candidate build', folder: zone.folder!, cwd: zone.path! })];
   s.workerAssignments = [{ id: 'fresh', origin: 'coordinator', worker: 'build-worker', at: s.generatedAt, outcome: 'permission', title: 'Prepare candidate' }];
   await page.addInitScript(() => localStorage.setItem('agent-canvas:view', JSON.stringify({ x: 60, y: 30, k: 1 })));
+  pinWorkflowMap(s, 'history:' + zone.id);
   await loadFixture(page, s, false, { runs: [] });
   await page.goto('http://board.test/');
   await page.getByRole('button', { name: /Assignments and history/ }).click();
@@ -103,4 +104,29 @@ test('a direct project handoff shows its actual worker and opens that chat', asy
     .screenshot({ path: path.join(process.env.WORKFLOW_BOARD_SHOTS, 'direct-handoff.png') });
   await map.getByRole('button', { name: /^Prepare candidate: Needs you/ }).click();
   await expect(page).toHaveURL(/build-worker/);
+});
+
+test('a recorded Idle Wizard release has one compact card and its two Discord posts stay distinct', async ({page}) => {
+  const s = demoSnapshot(Date.now());
+  const zone = s.layout.zones[0]!;
+  Object.assign(zone, { path: '/fixture/idle-wizard', folder: 'idle-wizard', id: 'folder:idle-wizard', x: 400, y: 20 });
+  s.layout.zones = [zone];
+  s.sessions = [session({id:'release-worker', cwd:zone.path!, folder:'idle-wizard'})];
+  s.scriptWorkflows = [{id:'production', chat:'release-worker', folder:zone.path!, at:1, status:'running', steps:[
+    {title:'Post Discord start notice', state:'done'}, {title:'Push to GitHub', state:'done'},
+    {title:'Promote Vercel deployment',state:'done'}, {title:'Post Discord completion changelog',state:'working'},
+  ]}];
+  await loadFixture(page,s,false,{runs:[]});
+  await page.goto('http://board.test/');
+  const card = page.locator('[data-workflow-map]');
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText('Post Discord completion changelog');
+  await expect(card.locator('.wf-task-graph')).toHaveCount(0);
+  if (process.env.WORKFLOW_BOARD_SHOTS) await card.screenshot({path:path.join(process.env.WORKFLOW_BOARD_SHOTS,'idle-wizard.png')});
+  await card.getByRole('button',{name:'Show tasks'}).click();
+  await expect(card.locator('.plan-step')).toHaveCount(4);
+  await expect(card.locator('.plan-step').filter({hasText:'Post Discord start notice'})).toHaveCount(1);
+  s.scriptWorkflows[0]!.status = 'done'; s.scriptWorkflows[0]!.steps[3]!.state = 'done';
+  await page.evaluate(snapshot => window.dispatchEvent(new CustomEvent('fixture-snapshot',{detail:snapshot})),s);
+  await expect(page.getByRole('button',{name:'Workflow history 1 ↗'})).toBeVisible();
 });
