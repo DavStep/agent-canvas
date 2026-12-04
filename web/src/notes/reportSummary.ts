@@ -1,3 +1,5 @@
+import { requestOutcomes } from '../../../shared/reportWidget.ts';
+
 // Read the current note, including the original seven-day format, so edits cannot
 // leave a cached preview out of step with the full report.
 export function reportSummary(text: string) {
@@ -7,11 +9,11 @@ export function reportSummary(text: string) {
   const legacy = lines.some(line => line.includes('at estimated API prices.') || line.startsWith('7-day estimated API-equivalent spend'));
   let usage: string | undefined;
   if (quota === 'Claude · usage unavailable / Codex · usage unavailable') {
-    usage = 'Subscription usage unavailable at publication.';
+    usage = 'Quota unavailable at publication.';
   } else if (quota) {
     usage = ['Account usage at publication', ...quota.split(/ \/ (?=Codex · )/)].join('\n');
   } else if (legacy) {
-    usage = 'Subscription usage wasn’t recorded in this report.';
+    usage = 'No quota snapshot recorded.';
   }
   const today = lines.find(line => /^Today (through|so far)/.test(line));
   const totals = lines.find(line => /^Canvas requests ·|^\d+ finished canvas requests/.test(line));
@@ -40,5 +42,9 @@ export function reportSummary(text: string) {
     || lines.find(line => /routing attempts failed\.|^Follow-ups outnumbered|^Check whether/.test(line));
   const outcome = tagged(/^(?:Outcome|Change):\s*/i) || counts
     || lines.find(line => line !== next && !line.startsWith('Account usage at publication · ') && !/^(?:#|\*\*Seven days through|(?:Next(?: step)?|Blocker):)/i.test(line));
-  return { usage, outcome, next };
+  // Old reports have no widget payload. Reuse the report summary's recorded counts only.
+  const weekly = totals?.match(/^(?:Canvas requests · )?(\d+) finished(?: canvas requests)? · (\d+) stopped(?: \(independent totals\))?\.$/);
+  const widget = finished && stopped ? requestOutcomes('Report day', Number(finished[1]), Number(stopped[1]))
+    : weekly && !lines.some(line => line.endsWith('has no routing coverage.')) ? requestOutcomes('Past week', Number(weekly[1]), Number(weekly[2])) : undefined;
+  return { usage, outcome, next, widget, counts };
 }

@@ -9,6 +9,7 @@
 // Pure, and safe for the sandboxed preload: no `node:` imports.
 import { isImageSource, isItemPlace, resizeAnchorOf, type ZonePlace, type ImageSource, type ItemPlace } from './boardItems.ts';
 import { editBlocks, isBlockEdit, reconcileNoteRows, rowsMatchNote, type BlockEdit, type NoteRows } from './noteBlocks.ts';
+import { blockSchema, widgetSchema, type WidgetContent } from './widgets/schema.ts';
 import { ZONE_CONTENT_TOP } from './zoneSize.ts';
 import { COLUMN_STEP } from './cardSlots.ts';
 import type { Layout } from './types.ts';
@@ -48,6 +49,8 @@ export interface NoteDispatch { recipient: string; name: string; at: number }
 
 export interface NoteItem {
   kind?: 'process-report';
+  /** Declarative kit content alongside the editable body. Null explicitly clears a report widget. */
+  widget?: WidgetContent | null;
   id: string;
   place: ItemPlace;
   /** Its frame on the board, canvas px. */
@@ -69,6 +72,7 @@ export interface NoteItem {
 }
 
 export interface NotePatch {
+  widget?: WidgetContent | null;
   title?: string;
   text?: string;
   hueIndex?: number;
@@ -132,6 +136,7 @@ const isDispatch = (v: unknown): v is NoteDispatch => isRecord(v) && typeof v.re
 
 export function isNoteItem(v: unknown): v is NoteItem {
   return isRecord(v) && isNoteId(v.id) && isItemPlace(v.place) && isW(v.width) && isH(v.height)
+    && (v.widget == null || widgetSchema.safeParse(v.widget).success)
     && (v.kind === undefined || v.kind === 'process-report')
     && (v.fixedSize === undefined || typeof v.fixedSize === 'boolean')
     && isNoteTitle(v.title) && isNoteText(v.text) && isHue(v.hueIndex)
@@ -162,6 +167,21 @@ export function cleanNotes(v: unknown): NoteItem[] {
   const out: NoteItem[] = [];
   for (const saved of v) {
     let note = migrateNote(saved);
+    // Recover individual unsupported blocks on load. New writes use the strict catalogue.
+    if (isRecord(note) && note.widget != null) {
+      const w = note.widget;
+      const blocks = isRecord(w) && Array.isArray(w.blocks) ? w.blocks.slice(0, 6) : [];
+      const recover = (b: unknown) => {
+        const parsed = blockSchema.safeParse(b);
+        if (parsed.success) return parsed.data;
+        const label = isRecord(b) && typeof b.title === 'string' ? b.title.slice(0, 120) : '';
+        return { type: 'text', markdown: label ? label + ' (unsupported block).' : 'This version cannot display this block.' };
+      };
+      note = { ...note, widget: {
+        ...(isRecord(w) && typeof w.title === 'string' && w.title.trim() && { title: w.title.trim().slice(0, 120) }),
+        blocks: blocks.length ? blocks.map(recover) : [recover(null)],
+      } };
+    }
     // A damaged receipt or sharing list must never hide the owner's text and pictures.
     if (isRecord(note) && note.dispatched !== undefined && !isDispatch(note.dispatched)) {
       const { dispatched: _invalid, ...rest } = note;
@@ -205,7 +225,7 @@ const clampH = (n: number): number => Math.round(Math.min(NOTE_MAX, Math.max(NOT
 
 /** A new note, ready to go on the board with an addNote op. */
 export function newNote(place: ItemPlace, opts: {
-  id?: string; title?: string; text?: string; hueIndex?: number; width?: number; height?: number; images?: NoteImage[]; editedAt?: number;
+  widget?: WidgetContent | null; id?: string; title?: string; text?: string; hueIndex?: number; width?: number; height?: number; images?: NoteImage[]; editedAt?: number;
 } = {}): NoteItem {
   const images = cleanNoteImages(opts.images ?? []);
   return {
@@ -216,6 +236,7 @@ export function newNote(place: ItemPlace, opts: {
     title: isNoteTitle(opts.title) ? opts.title.trim() : '',
     text: isNoteText(opts.text) ? opts.text! : '',
     hueIndex: isHue(opts.hueIndex) ? opts.hueIndex! : NOTE_PLAIN,
+    ...(opts.widget !== undefined && { widget: opts.widget }),
     ...(images.length > 0 ? { images } : {}),
     ...(opts.editedAt !== undefined && isNum(opts.editedAt) ? { editedAt: opts.editedAt } : {}),
   };
@@ -253,6 +274,11 @@ export function parseNoteOp(v: Record<string, unknown>): NoteOp | null {
       if (!isNoteId(v.id) || !isRecord(v.patch)) return null;
       const p = v.patch;
       const patch: NotePatch = {};
+      if (p.widget !== undefined) {
+        const parsed = widgetSchema.nullable().safeParse(p.widget);
+        if (!parsed.success) return null;
+        patch.widget = parsed.data;
+      }
       if (p.title !== undefined) {
         if (!isNoteTitle(p.title)) return null;
         patch.title = p.title.trim();
@@ -307,9 +333,12 @@ function replaceNote(layout: Layout, id: string, update: (note: NoteItem) => Not
 export function applyNoteOp(layout: Layout, op: NoteOp): Layout {
   const notes = layout.notes ?? [];
   switch (op.type) {
-    case 'addNote':
+    case 'addNote': {
       if (!isNoteItem(op.note) || notes.some((n) => n.id === op.note.id) || notes.length >= MAX_NOTES) return layout;
-      return { ...layout, notes: [...notes, op.note] };
+      // Render the schema's output, including when a direct layout op carries extra fields.
+      const note = op.note.widget ? { ...op.note, widget: widgetSchema.parse(op.note.widget) } : op.note;
+      return { ...layout, notes: [...notes, note] };
+    }
     case 'moveNote':
       if (!isItemPlace(op.place)) return layout;
       return replaceNote(layout, op.id, (n) => ({
@@ -337,6 +366,11 @@ export function applyNoteOp(layout: Layout, op: NoteOp): Layout {
       return replaceNote(layout, op.id, (n) => {
         const next: NoteItem = { ...n };
         const { title, text, hueIndex, images, editedAt } = op.patch;
+        if (op.patch.widget !== undefined) {
+          const parsed = widgetSchema.nullable().safeParse(op.patch.widget);
+          if (!parsed.success) return n;
+          next.widget = parsed.data;
+        }
         if (isNoteTitle(title)) next.title = title.trim();
         if (text !== undefined && isNoteText(text)) next.text = text;
         if (hueIndex !== undefined && isHue(hueIndex)) next.hueIndex = hueIndex;

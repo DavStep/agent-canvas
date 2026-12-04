@@ -4,7 +4,7 @@
 // text. Bound blocks read the live snapshot and change as the canvas does. A widget plays its
 // arrival once, when it is new (useArrival); otherwise it is drawn complete.
 import type { CSSProperties, ReactNode } from 'react';
-import { BLOCK_TYPES, type Block, type Widget } from '../../../shared/widgets/schema.ts';
+import { BLOCK_TYPES, type Block, type Widget, type WidgetContent } from '../../../shared/widgets/schema.ts';
 import type { ToolItem } from '../chat/items/ToolRow.tsx';
 import { useWidget } from '../agui/useAgui.tsx';
 import { Carousel } from './kit/Carousel.tsx';
@@ -46,10 +46,17 @@ export function ChatWidget({ item }: { item: ToolItem }) {
 
 export function WidgetCard({ widget, place, header }: { widget: Widget; place: Place; header?: ReactNode }) {
   const animate = useArrival(place === 'stage' ? `stage:${widget.id}` : widget.id, widget.at, Date.now(), { firstSeen: place === 'stage' });
+  return <WidgetContentView content={widget} place={place} header={header} animate={animate} at={widget.at} id={widget.id} />;
+}
+
+/** Notes own the content directly. Chat and stage additionally have a hub id and arrival time. */
+export function WidgetContentView({ content: widget, place, header, animate = false, at, id }: {
+  content: WidgetContent; place: Place; header?: ReactNode; animate?: boolean; at?: number; id?: string;
+}) {
   const live = widget.blocks.some((b) => b && typeof b === 'object' && bound(b));
   return (
-    <Shell place={place} title={widget.title} live={live} asOf={live ? undefined : widget.at} actions={header}
-      data-widget-id={widget.id} data-testid="agui-widget" data-arrive={animate ? '' : undefined}>
+    <Shell place={place} title={widget.title} live={live} asOf={live ? undefined : at} actions={header}
+      data-widget-id={id} data-testid="agui-widget" data-arrive={animate ? '' : undefined}>
       {widget.blocks.map((b, i) => <BlockView key={i} block={b} index={i} animate={animate} />)}
     </Shell>
   );
@@ -82,7 +89,7 @@ function inner(block: Block, animate: boolean): ReactNode {
     case 'gallery': return <GalleryBlock block={block} />;
     case 'timeline': return <TimelineBlock block={block} animate={animate} />;
     case 'stats': return <StatsBlock block={block} animate={animate} />;
-    case 'actions': return <ActionsBlock block={block} />;
+    case 'actions': return <ActionsBlock key={JSON.stringify(block.items)} block={block} />;
     case 'text': return <TextBlock block={block} />;
     default: return <CardBlock block={block} animate={animate} />;
   }

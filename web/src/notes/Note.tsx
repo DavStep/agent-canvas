@@ -10,6 +10,7 @@ import { hueToken } from '../components/ZoneMark.tsx';
 import { useClosing } from '../useClosing.ts';
 import { NoteSendMenu } from './NoteHandoff.tsx';
 import { NotePicture } from './NotePicture.tsx';
+import { WidgetContentView } from '../widgets/Widget.tsx';
 import { reportSummary } from './reportSummary.ts';
 import { NoteBody } from './NoteBody.tsx';
 
@@ -54,6 +55,8 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInt
   const report = note.kind === 'process-report';
   const [details, setDetails] = useState(false);
   const summary = useMemo(() => report ? reportSummary(note.text) : null, [report, note.text]);
+  const widget = note.widget === undefined ? summary?.widget : note.widget;
+  const widgetView = widget && <WidgetContentView content={widget} place="note" />;
   const rows = useMemo(() => noteRows(note), [note]);
   const blocks = rows.flat();
   const [editing, setEditing] = useState<string | null>(fresh ? BODY : null);
@@ -115,13 +118,21 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInt
       grownTimer.current = null;
       return;
     }
-    const want = Math.min(NOTE_MAX, node.scrollHeight);
-    if (want > node.clientHeight + 1) {
-      node.style.height = `${want}px`;
-      if (grownTimer.current !== null) clearTimeout(grownTimer.current);
-      grownTimer.current = setTimeout(() => { grownTimer.current = null; latest.current.onGrow(want); }, SAVE_MS);
-    }
-  }, [report, draft, editing, note.fixedSize, note.images, note.width, note.height, note.text, note.rows, renaming]);
+    const grow = () => {
+      const want = Math.min(NOTE_MAX, node.scrollHeight);
+      if (want > node.clientHeight + 1) {
+        node.style.height = `${want}px`;
+        if (grownTimer.current !== null) clearTimeout(grownTimer.current);
+        grownTimer.current = setTimeout(() => { grownTimer.current = null; latest.current.onGrow(want); }, SAVE_MS);
+      }
+    };
+    grow();
+    const content = node.querySelector('.wk-shell.is-note');
+    if (!content) return;
+    const observer = new ResizeObserver(grow);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [report, draft, editing, note.fixedSize, note.images, note.width, note.height, note.text, note.rows, note.widget, renaming]);
   useEffect(() => () => { if (grownTimer.current !== null) clearTimeout(grownTimer.current); }, []);
   // A saved size the note now has (resized, or grown and saved) is its size again.
   useLayoutEffect(() => { if (!report && el.current && grownTimer.current === null) el.current.style.height = `${note.height}px`; }, [note.height, report]);
@@ -278,10 +289,12 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInt
       </header>
       {summary && <>
         {!details && <div className="bn-report-summary" onPointerDown={e => {
-          if (e.button === 0 && el.current) onMoveStart(e, el.current);
+          const control = (e.target as Element).closest('button, a, input, [tabindex]');
+          if (e.button === 0 && el.current && !(control && e.currentTarget.contains(control))) onMoveStart(e, el.current);
         }}>
+          {widgetView}
           {summary.usage && <p className="bn-report-usage">{summary.usage}</p>}
-          {summary.outcome && <p>{summary.outcome}</p>}
+          {summary.outcome && (!widget || summary.outcome !== summary.counts) && <p>{summary.outcome}</p>}
           {summary.next && <p>{summary.next}</p>}
         </div>}
         <div className="bn-report-actions">
@@ -299,6 +312,7 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInt
             begin(last.id, last.text!);
           }
         }}>
+        {widgetView}
         {note.rows ? <>
           {visibleRows.some(row => row.length === 2) && <p className="bn-stack-notice bn-narrow">Paired blocks stack at this width.</p>}
           {visibleRows.map(row => <div key={row[0]!.id} className="bn-row" data-paired={row.length === 2 || undefined}

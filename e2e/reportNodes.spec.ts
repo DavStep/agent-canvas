@@ -34,6 +34,7 @@ for (const zoom of [1, 0.75]) test(`process report moves, reflows and retains it
   const originalText = report.text;
   // The original publisher saved plain notes and the full measured text height.
   delete report.kind;
+  delete report.widget;
   Object.assign(report, { width: 248, height: 1300 });
   s.layout = restoreReportKinds(s.layout);
   const zone = s.layout.zones.at(-1)!;
@@ -60,7 +61,7 @@ for (const zoom of [1, 0.75]) test(`process report moves, reflows and retains it
     await page.mouse.move(x + dx, y + dy, { steps: 8 });
     await page.mouse.up();
   };
-  await expect(summary).toContainText('12 finished · 1 stopped');
+  await expect(summary.locator('.wk-stat')).toHaveText(['Finished12', 'Stopped1']);
   await expect(summary).toContainText('Garden');
   await expect.poll(async () => (await saved())?.height).toBeLessThan(210);
   const initialHeight = await height();

@@ -196,3 +196,15 @@ canvas tool is) and from the agent in speech mode.
   prediction rule, the UI tool handlers over a fake hub.
 - e2e (`e2e/agui.spec.ts`, the demo): an answer with live widgets; the UI previewing while a
   question is typed, before send; a scripted call that opens and arranges panels.
+
+### Widgets on ordinary notes and Process reports
+
+The canvas agent can pass the same `{title?, blocks}` content to `create_note` or `update_note`.
+Either tool can also copy an existing `w-` id returned by `render_widget`. `list_notes` returns the saved content. Updating the widget leaves the editable text and pictures in place.
+Passing `widget: null` clears it. As with other canvas tools, the call and result travel in the
+AG-UI stream. The note owns its validated blocks in the layout, so it survives chat widget
+eviction and offline reload. Its buttons use the same widget actions and confirmation flow.
+
+New Process reports save literal request counts for the recorded reporting window. Older published
+notes display the counts already present in their saved summary when read. This projection creates
+no new note or quota snapshot and leaves the publisher's expiry receipt intact.

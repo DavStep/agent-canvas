@@ -7,7 +7,7 @@ import { demoUsageSummary } from '../usage/demo.ts';
 import { duplicateNote } from '../../shared/boardNotes.ts';
 import type { AccountsView } from '../../shared/account.ts';
 import type { Layout, LayoutOp } from '../../shared/types.ts';
-import { ProcessReports, restoreReportKinds } from './processReports.ts';
+import { ProcessReports, restorePublishedReports, restoreReportKinds } from './processReports.ts';
 
 it('publishes once per local day, preserves copied and edited notes, expires originals after relaunch', async () => {
   let now = new Date(2026, 6, 5, 9).getTime();
@@ -139,5 +139,28 @@ it('reads legacy counts, labels partial coverage and prints only verified incide
       'Account-wide snapshot', '30-day usage', 'Timing comparison incomplete']) expect(body).toContain(phrase);
     expect((JSON.parse(await readFile(file, 'utf8'))).incidents).toHaveLength(1);
     expect(await reports.publish()).toContain('Already published');
+  } finally { await reports.stop(); await rm(dir, { recursive: true, force: true }); }
+});
+
+it('recovers a renamed publisher note by receipt, independently of its last edit or zone', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'report-receipts-'));
+  const file = path.join(dir, 'process-reports.json');
+  const now = +new Date(2026, 6, 5, 9);
+  let layout: Layout = { version: 1, zones: [], assignments: {} };
+  const reports = await ProcessReports.open(file, { layout: () => layout,
+    apply: op => { layout = applyLayoutOp(layout, op); }, usage: async () => demoUsageSummary('30d', now, '/fixture') }, () => now);
+  try {
+    reports.record('completed');
+    await reports.publish();
+    const original = layout.notes![0]!;
+    expect(original.widget?.blocks[0]).toMatchObject({ type: 'stats', items: [
+      { label: 'Finished', value: '1' }, { label: 'Stopped', value: '0' },
+    ] });
+    const legacy = { ...original, kind: undefined, widget: undefined, title: 'Owner title', editedAt: now + 86400000 };
+    const other = { ...legacy, id: 'note:' + 'f'.repeat(32) };
+    const saved = { ...layout, notes: [legacy, other] };
+    const restored = await restorePublishedReports(saved, file);
+    expect(restored.notes).toEqual([{ ...legacy, kind: 'process-report' }, other]);
+    expect(await restorePublishedReports(restored, file)).toEqual(restored);
   } finally { await reports.stop(); await rm(dir, { recursive: true, force: true }); }
 });

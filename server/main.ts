@@ -4,7 +4,7 @@ import { isAgentDirectory } from '../shared/agentConnection.ts';
 import path from 'node:path';
 import { createDemoSource, type DemoTurnPhase, type DemoVariant, type StartedSession } from './demo.ts';
 import { withCleanItems } from '../shared/boardItems.ts';
-import { restoreReportKinds } from './agent/processReports.ts';
+import { restorePublishedReports } from './agent/processReports.ts';
 import { withCleanNotes } from '../shared/boardNotes.ts';
 import { withCleanSlots } from '../shared/cardSlots.ts';
 import { createDebouncedSave, isLayout, isReplyState, loadJson, saveJsonAtomic, type ReplyState } from './persist.ts';
@@ -123,7 +123,7 @@ async function createBoardSource(opts: SourceOptions): Promise<RunningSource> {
   const layoutFile = path.join(opts.dataHome, 'layout.json');
   const stateFile = path.join(opts.dataHome, 'state.json');
   const storedLayout = withCleanNotes(withCleanSlots(withCleanItems(await loadJson<Layout>(layoutFile, { version: 1, zones: [], assignments: {} }, isLayout))));
-  const layout = restoreReportKinds(storedLayout);
+  const layout = await restorePublishedReports(storedLayout, path.join(opts.dataHome, 'process-reports.json'));
   const state = await loadJson<ReplyState>(stateFile, { version: 1, pendingReply: {} }, isReplyState);
 
   let latest: { layout: Layout; pendingReply: Record<string, number>; dismissed: Record<string, number> } | null = null;

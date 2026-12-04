@@ -5,6 +5,7 @@
 // canvas_overview. Only types come from tools.ts, so importing this file never runs tools.ts first.
 import path from 'node:path';
 import { z } from 'zod';
+import { widgetSchema, type WidgetContent } from '../../shared/widgets/schema.ts';
 import type { ItemPlace } from '../../shared/boardItems.ts';
 import {
   isNoteTitle, MAX_NOTE_IMAGES, MAX_NOTE_TEXT, MAX_NOTE_TITLE, NOTE_HEIGHT, NOTE_HUES, NOTE_WIDTH, newNote, noteById, noteTitle,
@@ -52,6 +53,18 @@ const imagesArg = z.array(z.string()).max(MAX_NOTE_IMAGES).optional();
 const colorArg = z.number().int().min(0).max(NOTE_HUES - 1).optional()
   .describe('Its colour: 0-5 are the zone colours in order, 6 is a quiet grey');
 
+const widgetArg = z.union([widgetSchema, z.string().regex(/^w-[a-z0-9-]+$/).max(80)])
+  .describe('A widget ({title?, blocks} from render_widget), or its existing w- id to copy it here');
+
+function resolveWidget(api: CanvasApi, input: WidgetContent | string): WidgetContent | string {
+  if (typeof input !== 'string') return input;
+  const widget = api.ui?.state().widgets[input];
+  if (!widget) return 'That widget is no longer available. Supply its blocks instead.';
+  // Saved hub entries may come from an older app. Copy only validated renderable content.
+  const parsed = widgetSchema.safeParse(widget);
+  return parsed.success ? parsed.data : 'This version cannot copy that widget. Supply supported blocks instead.';
+}
+
 /** Copies each path in, or says which one could not be. */
 async function keepPictures(api: CanvasApi, paths: string[]): Promise<NoteImage[] | string> {
   if (!api.notes) return 'Pictures in notes are not available here.';
@@ -77,7 +90,7 @@ export function noteTools(define: typeof Define): CanvasTool[] {
   return [
     define({
       name: 'list_notes',
-      description: "The owner's notes on the canvas: each one's id, title, where it is, its pictures' names and its full text (plain paragraphs with a little Markdown: headings, bold, lists, `- [ ]` checkboxes). Read-only.",
+      description: "The owner's notes on the canvas: each one's id, title, where it is, its widget content, pictures' names and full text (plain paragraphs with a little Markdown: headings, bold, lists, `- [ ]` checkboxes). Read-only.",
       shape: { id: z.string().optional().describe('Just this note') },
       safe: true, readOnly: true,
       handler: async (api, { id }) => {
@@ -89,7 +102,7 @@ export function noteTools(define: typeof Define): CanvasTool[] {
           id: n.id, title: n.title, zone: n.place.zone, color: n.hueIndex,
           ...(n.editedAt ? { editedAt: new Date(n.editedAt).toISOString() } : {}),
           ...(n.images?.length ? { pictures: n.images.map((img) => img.name) } : {}),
-          text: n.text,
+          text: n.text, ...(n.widget && { widget: n.widget }),
         })), null, 1));
       },
     }),
@@ -97,6 +110,7 @@ export function noteTools(define: typeof Define): CanvasTool[] {
       name: 'create_note',
       description: 'Writes a new note on the canvas, for the owner to read and edit: plain paragraphs with a little Markdown (# headings, **bold**, - lists, - [ ] checkboxes, links). With zoneId it goes into that zone below its cards; without, it floats free above the zones. Pictures come by absolute path and are copied into the note. Answers with the note id.',
       shape: {
+        widget: widgetArg.optional(),
         title: titleArg,
         text: z.string().max(MAX_NOTE_TEXT).describe("The note's text"),
         zoneId: z.string().optional().describe('The zone to put it in; leave out for a free note'),
@@ -107,11 +121,13 @@ export function noteTools(define: typeof Define): CanvasTool[] {
       handler: async (api, args) => {
         const layout = api.snapshot().layout;
         if (args.zoneId !== undefined && !zoneIn(layout, args.zoneId)) return fail(`No zone has the id ${args.zoneId}. canvas_overview lists the zones.`);
+        const widget = args.widget && resolveWidget(api, args.widget);
+        if (typeof widget === 'string') return fail(widget);
         const pictures = await keepPictures(api, args.images ?? []);
         if (typeof pictures === 'string') return fail(pictures);
         const note = newNote(agentNotePlace(layout, args.zoneId ?? null), {
           ...(args.title !== undefined ? { title: args.title } : {}), text: args.text, ...(args.color !== undefined ? { hueIndex: args.color } : {}), images: pictures, editedAt: api.now(),
-          width: NOTE_WIDTH, height: NOTE_HEIGHT,
+          ...(widget && { widget }), width: NOTE_WIDTH, height: NOTE_HEIGHT,
         });
         api.applyLayout({ type: 'addNote', note });
         const added = noteById(api.snapshot().layout, note.id);
@@ -124,6 +140,7 @@ export function noteTools(define: typeof Define): CanvasTool[] {
       description: "Changes a note: its title, its whole text (send the full new text; list_notes shows the current one), its colour, pictures to add by absolute path, or pictures to take off by name. Leave out what stays.",
       shape: {
         id: z.string().describe('The note id'),
+        widget: widgetArg.nullable().optional().describe('Replace the widget with supported blocks or an existing w- id; null clears it. Omit to keep it.'),
         title: titleArg,
         text: z.string().max(MAX_NOTE_TEXT).optional().describe('The new full text'),
         color: colorArg,
@@ -135,6 +152,11 @@ export function noteTools(define: typeof Define): CanvasTool[] {
         const note = noteById(api.snapshot().layout, args.id);
         if (!note) return fail(`No note has the id ${args.id}. list_notes lists them.`);
         const patch: NotePatch = {};
+        if (args.widget !== undefined) {
+          const widget = args.widget && resolveWidget(api, args.widget);
+          if (typeof widget === 'string') return fail(widget);
+          patch.widget = widget;
+        }
         if (args.title !== undefined) patch.title = args.title;
         if (args.text !== undefined) patch.text = args.text;
         if (args.color !== undefined) patch.hueIndex = args.color;
@@ -154,7 +176,7 @@ export function noteTools(define: typeof Define): CanvasTool[] {
           if (images.length > MAX_NOTE_IMAGES) return fail(`A note holds at most ${MAX_NOTE_IMAGES} pictures.`);
           patch.images = images;
         }
-        if (Object.keys(patch).length === 0) return fail('Nothing to change: give title, text, color, addImages or removeImages.');
+        if (Object.keys(patch).length === 0) return fail('Nothing to change: give title, text, widget, color, addImages or removeImages.');
         patch.editedAt = api.now();
         api.applyLayout({ type: 'editNote', id: note.id, patch });
         const now = noteById(api.snapshot().layout, note.id) ?? note;

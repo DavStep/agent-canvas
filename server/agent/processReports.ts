@@ -2,6 +2,8 @@
 // durations and note receipts live here. Usage already has its own local history.
 import { detail, type DailyDetail, type FollowKind, type Incident, type RoutingFailure, type WaitSample, type WaitCause } from './routingMetrics.ts';
 import type { WorkerOutcome } from './workerResults.ts';
+import { readFile } from 'node:fs/promises';
+import { requestOutcomes } from '../../shared/reportWidget.ts';
 import { createHash } from 'node:crypto';
 import { MAX_NOTES, newNote, type NoteItem } from '../../shared/boardNotes.ts';
 import type { Layout, LayoutOp } from '../../shared/types.ts';
@@ -37,7 +39,7 @@ function valid(v: unknown): v is History {
       typeof n.digest === 'string' && Number.isFinite(n.at));
 }
 const digest = (note: NoteItem) => createHash('sha256')
-  .update(JSON.stringify([note.title, note.text, note.images, note.rows, note.hueIndex])).digest('hex');
+  .update(JSON.stringify([note.title, note.text, note.images, note.rows, note.hueIndex, ...(note.widget !== undefined ? [note.widget] : [])])).digest('hex');
 
 function daysAgo(now: number, days: number): string {
   const date = new Date(now);
@@ -63,7 +65,7 @@ const reasons = {
 const inline = (s: string) => s.replace(/[^\p{L}\p{N} .:_-]/gu, ' ').trim().slice(0, 80);
 const sessionRef = (s: string) => '`' + inline(s) + '`';
 
-export function processReport(history: History, usage: UsageSummary, now: number, outcome?: Board['outcome'], worker?: Board['worker'], accounts?: AccountsView): string | null {
+function processReport(history: History, usage: UsageSummary, now: number, outcome?: Board['outcome'], worker?: Board['worker'], accounts?: AccountsView) {
   const today = dayKey(now), week = daysAgo(now, 7), prior = daysAgo(now, 14), yesterday = daysAgo(now, 1);
   const current = total(history.days, week, today), previous = total(history.days, prior, week);
   const live = history.days[today] ?? counters;
@@ -131,21 +133,36 @@ export function processReport(history: History, usage: UsageSummary, now: number
     lines.push(`Finished requests took ${delta ? seconds(Math.abs(delta) * 1000) + (delta > 0 ? ' longer' : ' shorter') : 'the same time'} on average versus the preceding week (${previous.completed} finished, mean ${seconds(priorMean)}). Task mix can change.`);
   } else lines.push('Timing comparison incomplete. It needs finished requests in two fully observed weeks.');
   lines.push('Expires after 14 days. Edit or duplicate this note to keep it.');
-  return lines.join('\n\n');
+  const hasToday = Object.values(live).some(Boolean);
+  const window = hasToday ? live : current;
+  const widget = hasToday || dayKey(history.since) < today
+    ? requestOutcomes(hasToday ? 'Report day' : 'Past week', window.completed, window.stopped) : null;
+  return { text: lines.join('\n\n'), widget };
 }
 
 const reportId = (day: string) => 'note:' + createHash('sha256').update('canvas-process-report/' + day).digest('hex').slice(0, 32);
 
 /** Older layouts only kept the publisher's date-derived id and note title. */
-export function restoreReportKinds(layout: Layout): Layout {
+export function restoreReportKinds(layout: Layout, receipts: ReadonlySet<string> = new Set()): Layout {
   if (!layout.notes) return layout;
   return { ...layout, notes: layout.notes.map(note => {
     if (note.kind || !/^note:[a-f0-9]{32}$/.test(note.id)) return note;
     const day = /^Process report · (\d{4}-\d{2}-\d{2})$/.exec(note.title)?.[1];
-    if ((day && reportId(day) === note.id) || (note.editedAt && reportId(dayKey(note.editedAt)) === note.id))
+    if (receipts.has(note.id) || (day && reportId(day) === note.id) || (note.editedAt && reportId(dayKey(note.editedAt)) === note.id))
       return { ...note, kind: 'process-report' };
     return note;
   }) };
+}
+
+// A renamed legacy note edited on a later day can only be identified by its publisher receipt.
+export async function restorePublishedReports(layout: Layout, receiptFile: string): Promise<Layout> {
+  const restored = restoreReportKinds(layout);
+  if (!restored.notes?.some(n => !n.kind && /^note:[a-f0-9]{32}$/.test(n.id))) return restored;
+  try {
+    const history: unknown = JSON.parse(await readFile(receiptFile, 'utf8'));
+    if (valid(history)) return restoreReportKinds(restored, new Set(history.notes.filter(r => reportId(r.day) === r.id).map(r => r.id)));
+  } catch { /* The layout's own publisher identities still work without the receipts. */ }
+  return restored;
 }
 
 export class ProcessReports {
@@ -239,7 +256,7 @@ export class ProcessReports {
     const width = layout.notes?.find(n => n.id === lastId)?.width ?? 320;
     const id = reportId(today);
     const note: NoteItem = { ...newNote(agentNotePlace(layout, zone.id), {
-      id, title: `Process report · ${today}`, text: body, editedAt: now, width,
+      id, title: `Process report · ${today}`, ...body, editedAt: now, width,
     }), kind: 'process-report' };
     this.board.apply({ type: 'addNote', note });
     const saved = this.board.layout().notes?.find(n => n.id === id);

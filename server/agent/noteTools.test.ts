@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { createAguiHub } from '../agui/hub.ts';
+import { UI_TOOLS } from '../agui/uiTools.ts';
 import { cleanNotes, noteMatches, noteMessageText, type NoteImage } from '../../shared/boardNotes.ts';
 import type { Layout, Snapshot } from '../../shared/types.ts';
 import { applyLayoutOp } from '../layoutOps.ts';
@@ -117,4 +119,45 @@ describe('the note tools', () => {
     const b = agentNotePlace({ ...layout, notes: [{ id: 'note:aaaaaaaa', place: a, width: 248, height: 152, title: '', text: '', hueIndex: 6 }] }, null);
     expect(b).not.toEqual(a);
   });
+});
+
+it('authors, revises and clears note widgets through the canvas tools without replacing owner edits', async () => {
+  const { api, layout } = fakeApi();
+  const widget = { blocks: [{ type: 'stats', items: [{ label: 'Checked', value: '4' }] }] };
+  const created = await run(api, 'create_note', { title: 'Release checks', text: 'First pass.', widget, images: ['/tmp/a.png'] });
+  expect(created.isError).toBe(false);
+  const original = layout().notes![0]!;
+  const id = original.id;
+  api.applyLayout({ type: 'editNoteBlocks', id, edit: { kind: 'write', id: 'body', text: 'Owner annotation' }, editedAt: NOW });
+  const revised = { blocks: [{ type: 'table', columns: ['Step', 'Result'], rows: [['Build', 'Passed']] }] };
+  expect((await run(api, 'update_note', { id, widget: revised })).isError).toBe(false);
+  expect((await run(api, 'update_note', { id, widget: { blocks: [{ type: 'unknown' }] } })).isError).toBe(true);
+  await run(api, 'update_note', { id, title: 'Checks today' });
+  expect(JSON.parse((await run(api, 'list_notes', { id })).text)[0].widget).toEqual(revised);
+  const [reloaded] = cleanNotes(JSON.parse(JSON.stringify(layout().notes)));
+  expect(reloaded).toEqual({ ...original, title: 'Checks today', text: 'Owner annotation', widget: revised });
+  const [future] = cleanNotes([{ ...reloaded, widget: { blocks: [...revised.blocks, { type: 'future', title: 'Forecast' }] } }]);
+  expect(future?.widget?.blocks).toEqual([...revised.blocks, { type: 'text', markdown: 'Forecast (unsupported block).' }]);
+  expect(future?.text).toBe('Owner annotation');
+  await run(api, 'update_note', { id, widget: null });
+  expect(layout().notes![0]).toMatchObject({ id, widget: null, text: 'Owner annotation', images: original.images });
+});
+
+it('copies the validated content of an AG-UI render_widget result into the saved note', async () => {
+  const { api, layout } = fakeApi();
+  const events: string[] = [];
+  const hub = createAguiHub({ send: event => { events.push(event.type); return true; } });
+  api.ui = { state: hub.state, request: hub.request, addWidget: hub.addWidget };
+  const content = { blocks: [{ type: 'text', markdown: 'Release checks passed.' }] };
+  const result = await UI_TOOLS.find(t => t.name === 'render_widget')!.handler(api, content);
+  const widget = result.text.match(/widget:(w-[a-z0-9-]+)/)?.[1];
+  expect(widget).toBeTruthy();
+  expect(events).toContain('STATE_DELTA');
+  expect((await run(api, 'create_note', { text: 'Release notes', widget })).isError).toBe(false);
+  const note = layout().notes![0]!;
+  expect(note.widget).toEqual(content);
+  delete api.ui;
+  expect((await run(api, 'update_note', { id: note.id, widget })).isError).toBe(true);
+  expect(layout().notes![0]).toBe(note);
+  expect(cleanNotes(JSON.parse(JSON.stringify([note])))).toEqual([note]);
 });

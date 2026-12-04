@@ -4,7 +4,7 @@
 import type { ReactNode } from 'react';
 import { Icon, type IconName } from './Icon.tsx';
 
-export type Place = 'chat' | 'stage' | 'ghost';
+export type Place = 'chat' | 'stage' | 'ghost' | 'note';
 
 const time = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 

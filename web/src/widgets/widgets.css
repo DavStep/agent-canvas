@@ -13,6 +13,9 @@
 }
 .wk-shell.is-chat { margin: 6px 0 10px; max-width: 640px; }
 .wk-shell.is-stage { --wk-gap: 16px; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.wk-shell.is-note { padding: 3px 0 7px; border: 0; background: transparent; box-shadow: none; }
+.wk-shell.is-note .wk-block { gap: 4px; }
+.wk-shell.is-note .wk-metric { font-size: 20px; line-height: 24px; }
 .wk-shell.is-ghost { border-style: dashed; border-color: var(--ghost-edge); background: color-mix(in oklch, var(--panel) 82%, transparent); box-shadow: none; }
 .wk-shell :where(h3, h4, p, dl, dd, ul, ol, figure) { margin: 0; }
 

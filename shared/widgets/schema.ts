@@ -148,10 +148,10 @@ export const widgetShape = {
 };
 export const widgetSchema = z.object(widgetShape);
 
-export interface Widget {
+export type WidgetContent = z.infer<typeof widgetSchema>;
+
+export interface Widget extends WidgetContent {
   id: string;
-  title?: string;
-  blocks: Block[];
   /** When it was made, for "As of". */
   at: number;
 }
