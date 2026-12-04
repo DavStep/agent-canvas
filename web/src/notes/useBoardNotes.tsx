@@ -63,6 +63,14 @@ export function useBoardNotes({ layout, send, workspace, view, search, onHandoff
   const [removed, setRemoved] = useState<NoteItem | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [freshId, setFreshId] = useState<string | null>(null);
+  const [reportHeights, setReportHeights] = useState<ReadonlyMap<string, number>>(() => new Map());
+  useEffect(() => {
+    const reports = new Set(notes.filter(note => note.kind === 'process-report').map(note => note.id));
+    setReportHeights(heights => {
+      const visible = [...heights].filter(([id]) => reports.has(id));
+      return visible.length === heights.size ? heights : new Map(visible);
+    });
+  }, [notes]);
   const latest = useRef({ notes, send, onHandoff });
   latest.current = { notes, send, onHandoff };
   const sendOp = useCallback((op: LayoutOp) => { latest.current.send(op).catch(() => {}); }, []);
@@ -193,11 +201,11 @@ export function useBoardNotes({ layout, send, workspace, view, search, onHandoff
 
   // ---------- duplicating, and deleting with an undo ----------
 
-  const duplicate = useCallback((note: NoteItem) => {
+  const duplicate = useCallback((note: NoteItem, height: number) => {
     const p = note.place;
     const place: ItemPlace = p.zone === null
       ? { zone: null, x: p.x + STEP, y: p.y + STEP }
-      : { zone: p.zone, col: p.col, left: p.left, top: p.top + note.height + 12 };
+      : { zone: p.zone, col: p.col, left: p.left, top: p.top + height + 12 };
     const copy = duplicateNote(note, place, Date.now());
     sendOp({ type: 'addNote', note: copy });
     requestAnimationFrame(() => workspace.current?.querySelector<HTMLElement>(`[data-note-id="${CSS.escape(copy.id)}"]`)?.focus({ preventScroll: true }));
@@ -250,18 +258,25 @@ export function useBoardNotes({ layout, send, workspace, view, search, onHandoff
         sendOp({ type: 'resizeNote', id: note.id, width: clamp(width, NOTE_MIN_W), height: el.offsetHeight, anchor: resizeAnchor(el) });
       }}
       onRemove={() => remove(note)}
-      onDuplicate={() => duplicate(note)}
+      onDuplicate={() => duplicate(note, reportHeights.get(note.id) ?? note.height)}
       onTitle={(title) => sendOp({ type: 'editNote', id: note.id, patch: { title, editedAt: Date.now() } })}
       onBlockEdit={edit => sendOp({ type: 'editNoteBlocks', id: note.id, edit, editedAt: Date.now() })}
       onHue={(hueIndex) => sendOp({ type: 'editNote', id: note.id, patch: { hueIndex } })}
-      onGrow={(height) => sendOp({ type: 'resizeNote', id: note.id, width: note.width, height })}
+      onGrow={height => {
+        if (note.kind === 'process-report') {
+          if (note.place.zone !== null)
+            setReportHeights(heights => heights.get(note.id) === height ? heights : new Map(heights).set(note.id, height));
+          return;
+        }
+        sendOp({ type: 'resizeNote', id: note.id, width: note.width, height });
+      }}
       onAddFiles={(files, at) => { view.hold(); void addFiles(note.id, files, at); }}
       onResizeImage={(imageId, width) => {
         view.hold();
         sendOp({ type: 'resizeNoteImage', id: note.id, imageId, width, editedAt: Date.now() });
       }}
     />
-  ), [onOpenUsage, addFiles, duplicate, freshDone, freshId, remove, search, sendOp, startMove, startResize, view]);
+  ), [onOpenUsage, addFiles, duplicate, freshDone, freshId, remove, reportHeights, search, sendOp, startMove, startResize, view]);
 
   const byZone = useMemo(() => {
     const map = new Map<string, ZoneItem[]>();
@@ -269,11 +284,11 @@ export function useBoardNotes({ layout, send, workspace, view, search, onHandoff
       const p = note.place;
       if (p.zone === null) continue;
       const list = map.get(p.zone) ?? [];
-      list.push({ id: note.id, ...p, width: note.width, height: note.height, node: nodeFor(note) });
+      list.push({ id: note.id, ...p, width: note.width, height: reportHeights.get(note.id) ?? note.height, node: nodeFor(note) });
       map.set(p.zone, list);
     }
     return map;
-  }, [notes, nodeFor]);
+  }, [notes, nodeFor, reportHeights]);
   const zoneIds = useMemo(() => new Set(byZone.keys()), [byZone]);
   const zoneItems = useCallback((zoneId: string) => byZone.get(zoneId) ?? NO_ITEMS, [byZone]);
 

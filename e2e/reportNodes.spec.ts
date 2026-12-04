@@ -63,7 +63,12 @@ for (const zoom of [1, 0.75]) test(`process report moves, reflows and retains it
   };
   await expect(summary.locator('.wk-stat')).toHaveText(['Finished12', 'Stopped1']);
   await expect(summary).toContainText('Garden');
-  await expect.poll(async () => (await saved())?.height).toBeLessThan(210);
+  await expect.poll(height).toBeLessThan(210);
+  await more.click();
+  await expect(node.locator('.bn-content')).toContainText('Subscription usage');
+  await node.getByRole('button', { name: 'Hide details' }).click();
+  await expect.poll(height).toBeLessThan(210);
+  expect(await saved()).toBeUndefined();
   const initialHeight = await height();
   const before = (await node.boundingBox())!;
   expect(before.width / await width()).toBeCloseTo(zoom, 2);

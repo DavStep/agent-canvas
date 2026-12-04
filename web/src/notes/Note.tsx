@@ -38,7 +38,7 @@ export interface NoteProps {
   onTitle(title: string): void;
   onBlockEdit(edit: BlockEdit): void;
   onHue(hueIndex: number): void;
-  /** Measured content height in canvas pixels. Reports also shrink to fit. */
+  /** Measured content height in canvas pixels. Report measurements are for layout only. */
   onGrow(height: number): void;
   onAddFiles(files: (File | URL)[], at?: Placement): void;
   onResizeImage(id: string, width: number): void;
@@ -142,13 +142,13 @@ export function Note({ note, searchClass = '', fresh = false, onFreshDone, onInt
     const node = el.current;
     if (!report || !node) return;
     const measure = () => {
-      if (node.offsetWidth === note.width && node.offsetHeight !== note.height && !node.classList.contains('is-resizing'))
+      if (node.offsetWidth === note.width && !node.classList.contains('is-resizing'))
         latest.current.onGrow(node.offsetHeight);
     };
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [report, note.width, note.height]);
+  }, [report, note.width]);
 
   // Just dropped: it glides from where the hand left it (FLIP, as cards do), and does not arrive again.
   useLayoutEffect(() => {
