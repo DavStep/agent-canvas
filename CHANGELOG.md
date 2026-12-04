@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.18] - 2026-12-04
+
+### Added
+
+- Mute or unmute a game in its Run preview toolbar.
+
+### Changed
+
+- Unread replies marked Unchecked have their own amber section in Sessions. Reading one moves it to Idle.
+
 ## [0.1.17] - 2026-12-04
 
 ### Added
