@@ -122,9 +122,10 @@ export function MenuSurface({ children, className = '', ref, label, listbox, dia
   };
   return <div {...props} style={anchorRef ? { ...style, positionAnchor: anchorName } : style}
     onBeforeToggle={e => {
-      if (e.target === e.currentTarget && e.newState === 'open' && anchorRef?.current) {
-        anchorRef.current.style.anchorName = anchorName;
-        setPresent(true);
+      if (e.target === e.currentTarget && anchorRef?.current) {
+        if (e.newState === 'open') anchorRef.current.style.anchorName = anchorName;
+        // A rapid open/close can finish before toggle mounts the menu rows.
+        else if (!present) anchorRef.current.style.removeProperty('anchor-name');
       }
       onBeforeToggle?.(e);
     }} ref={node => {

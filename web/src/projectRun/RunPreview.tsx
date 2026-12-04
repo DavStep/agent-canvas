@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
-  type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
+  type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { RunPreviewCommand, PreviewState } from '../../../shared/bridge.ts';
 import { zonePlace, type ItemPlace, type ZonePlace } from '../../../shared/boardItems.ts';
@@ -201,6 +201,10 @@ export function RunPreview({ root, result, projectName, actions, onHide, panelRe
       onCancel: () => { finish(); setDraft(null); },
     });
   };
+  const resizeOnArrow = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const delta = { ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] }[e.key];
+    if (delta) { e.preventDefault(); e.stopPropagation(); save(resizeFrame(prefs, geometry, delta[0]!, delta[1]!)); }
+  };
   const failure = state.error && loadFailure(state.error, url ?? null);
   const selection = prefs.device ?? 'auto';
   const presetLabel = choices.find(c => c.id === (selection === 'auto' ? hint : selection))!.label;
@@ -224,10 +228,7 @@ export function RunPreview({ root, result, projectName, actions, onHide, panelRe
           <button type="button" title="Open in browser" aria-label="Open in browser" onClick={() => { const address = state.url || url; if (address && /^https?:\/\//i.test(address)) void window.canvas?.openExternal(address); }}><ToolGlyph path="M9 2h5v5m-.4-4.6-7 7M6.5 4H3v9h9V9.5"/></button>
           <button type="button" title={docked ? 'Return to zone' : 'Dock preview'} aria-label={docked ? 'Return to zone' : 'Dock preview'} onClick={() => move(docked ? null : 'right')}><CardIcon name={docked ? 'board' : 'sidebar'}/></button>
           <button className="run-size-grip" type="button" aria-label="Resize preview" title="Resize preview · Drag or use arrow keys" onPointerDown={resize}
-            onKeyDown={e => {
-              const delta = { ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] }[e.key];
-              if (delta) { e.preventDefault(); e.stopPropagation(); save(resizeFrame(prefs, geometry, delta[0]!, delta[1]!)); }
-            }}><ToolGlyph path="m3 13 10-10M3 9v4h4m2-10h4v4"/></button>
+            onKeyDown={resizeOnArrow}><ToolGlyph path="m3 13 10-10M3 9v4h4m2-10h4v4"/></button>
         </div>
       </div>
     </header>
@@ -239,6 +240,10 @@ export function RunPreview({ root, result, projectName, actions, onHide, panelRe
           <button type="button" onClick={reload}>Retry preview</button></div> : state.loading && <span className="pv-note">Opening page…</span>}
       </div>
     </div>
+    {!docked && <button type="button" className="run-corner-grip" aria-label="Resize from bottom-right corner"
+      title="Drag to resize, or use arrow keys" onPointerDown={resize} onKeyDown={resizeOnArrow}>
+      <ToolGlyph path="m3 13 10-10m-5 10 5-5"/>
+    </button>}
   </section>;
   return <><div className="run-preview-home" ref={home} style={{ minWidth: !place && settings.frame ? settings.frame.width + panelBorderWidth : undefined }}>{!host && section}</div>{host && createPortal(section, host)}</>;
 }

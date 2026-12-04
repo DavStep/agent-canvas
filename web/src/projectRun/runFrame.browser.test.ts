@@ -55,6 +55,25 @@ it.skipIf(!testBrowserReady())('reflows, locks, rotates and moves a live Run pag
     await page.mouse.move(corner.x + 92, corner.y + 30, { steps: 6 });
     await page.mouse.up();
     await expect.poll(dims).not.toBe(afterKey);
+    const handle = page.getByRole('button', { name: 'Resize from bottom-right corner' });
+    const bounds = (await handle.boundingBox())!;
+    const right = bounds.x + bounds.width, bottom = bounds.y + bounds.height;
+    const game = doc.locator('body');
+    await game.evaluate(el => el.addEventListener('pointerdown', () => el.dataset.cornerClick = 'yes', { once: true }));
+    // The unpainted half of the handle's bounding box still belongs to the game.
+    await page.mouse.click(right - bounds.width * .75, bottom - bounds.height * .75);
+    expect(await game.getAttribute('data-corner-click')).toBe('yes');
+    const beforeCorner = await dims();
+    await page.mouse.move(right - 3, bottom - 3);
+    await page.mouse.down();
+    await page.mouse.move(right + 27, bottom + 17, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(dims).not.toBe(beforeCorner);
+    const afterCorner = await dims();
+    await handle.press('ArrowLeft');
+    await expect.poll(dims).not.toBe(afterCorner);
+    expect(await game.getAttribute('data-corner-click')).toBe('yes');
+    expect(await doc.getByText('Saved', { exact: true }).isVisible()).toBe(true);
     const responsive = await page.evaluate(() => {
       const { viewport } = JSON.parse(localStorage.getItem('agent-canvas:run-frame:' + JSON.stringify(['/fixture','trail']))!);
       return viewport.width + ' × ' + viewport.height + ' CSS px';
