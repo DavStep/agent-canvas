@@ -32,7 +32,7 @@ for arg in "$@"; do
   [[ $arg == --allow-dirty ]] && export AC_ALLOW_DIRTY=1
   [[ $arg == --allow-pending ]] && export AC_ALLOW_PENDING=1
 done
-check_source() { (cd "$ROOT" && node --import tsx scripts/install-source.ts); }
+check_source() { (cd "$ROOT" && node scripts/install-source.ts); }
 
 if [[ -z $AC_UPDATE_DETACHED ]]; then
   # Checked here first, so a refusal shows in the terminal at once.

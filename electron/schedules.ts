@@ -128,7 +128,7 @@ export async function releaseCheck(root: string, sessions: readonly SessionView[
   const count = Number(await git(['rev-list', '--count', tag ? `${tag}..main` : 'main', '--', ...INPUTS]));
   if (!Number.isFinite(count) || count === 0) return { skip: `Nothing unreleased on main${tag ? ` since ${tag}` : ''}.` };
   try {
-    await run('node', ['--import', 'tsx', 'scripts/install-source.ts', '--source-only']);
+    await run('node', ['scripts/install-source.ts', '--source-only']);
   } catch (err) {
     const out = `${(err as { stdout?: string }).stdout ?? ''}${(err as { stderr?: string }).stderr ?? ''}`.trim() || (err as Error).message;
     const line = out.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 3).join(' ');
