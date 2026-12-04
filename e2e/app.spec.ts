@@ -1494,11 +1494,11 @@ test('profile: both demo accounts with plans and usage bars, Refresh, and Open a
     await expect(codex.locator('.pf-window-row').filter({ hasText: 'Available resets' })).toHaveText('Available resets2');
     await expect(claude.locator('.pf-email')).toHaveText('demo@example.com');
     await expect(claude.locator('.pf-window-label')).toHaveText(['5 h', 'Weekly']);
-    await expect(claude.locator('.pf-window-text').first()).toHaveText('12% used');
+    await expect(claude.locator('.pf-window-text').first()).toHaveText('88% left');
     await expect(claude.locator('.pf-window-reset').first()).toHaveText(/^Resets \w{3} \d{2}:\d{2}$/);
     await expect(codex.locator('.pf-window-text').nth(1)).toHaveText('Not reported');
-    await expect(codex.getByRole('meter', { name: 'Weekly used' })).toHaveCount(0);
-    await expect(claude.getByRole('meter', { name: 'Weekly used' })).toHaveAttribute('aria-valuenow', '40');
+    await expect(codex.getByRole('meter', { name: /Weekly remaining/ })).toHaveCount(0);
+    await expect(claude.getByRole('meter', { name: /Weekly remaining/ })).toHaveAttribute('aria-valuenow', '60');
 
     await profile.getByRole('button', { name: 'Refresh' }).click();
     await expect(profile.getByRole('button', { name: 'Refresh' })).toBeEnabled();

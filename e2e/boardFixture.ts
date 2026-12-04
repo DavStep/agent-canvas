@@ -48,7 +48,11 @@ export async function loadFixture(page: Page, snapshot: ReturnType<typeof demoSn
         localStorage.setItem('fixture-layout', JSON.stringify(s.layout));
         publish?.({ ...s, generatedAt: ++s.generatedAt });
       }, onOpenSession: () => () => {}, projectChat: async () => null,
-      accounts: async () => { throw new Error('Offline fixture'); }, onAccountsChanged: () => () => {},
+      accounts: async () => {
+        const read = (window as unknown as { fixtureAccounts?: () => Promise<import('../shared/account.ts').AccountsView> }).fixtureAccounts;
+        if (read) return read();
+        throw new Error('Offline fixture');
+      }, onAccountsChanged: () => () => {},
       permissions: async () => ({ notifications: 'on' }), onPreview: () => () => {}, onPreviewZoom: () => () => {},
     } });
   }, { s: snapshot, persist, workflowState });

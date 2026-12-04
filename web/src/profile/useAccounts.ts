@@ -29,7 +29,7 @@ export function useAccounts(profileOpen: boolean): Accounts {
     setLoading(true);
     profileBridge.accounts().then(
       (a) => { setAccounts(a); setError(null); setReadAt(Date.now()); },
-      (err: unknown) => setError(errorText(err)),
+      (err: unknown) => { setAccounts(null); setReadAt(null); setError(errorText(err)); },
     ).finally(() => {
       inFlight.current = false;
       setLoading(false);

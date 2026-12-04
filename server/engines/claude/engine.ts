@@ -28,15 +28,16 @@ import { claudeHistory, originalRequest } from './history.ts';
 import { claudeUpdates, classifyClaudeTool, freshStream, mcpArguments, mcpToolName, type ClaudeSignal, type StreamState } from './map.ts';
 import {
   realMcp, realSdk, type McpLike, type AccountInfo, type EffortLevel, type Options, type PermissionMode, type PermissionResult, type PermissionUpdate, type PermissionUpdateDestination,
-  type SDKMessage, type SDKRateLimitInfo, type SDKUserMessage, type SdkLike, type UsageResponse,
+  type SDKMessage, type SDKUserMessage, type SdkLike, type UsageResponse,
 } from './sdk.ts';
+import { confirmClaudeLogin, readClaudeLogin } from './loginStatus.ts';
 import { ClaudeSession, type Ask } from './session.ts';
 
 export { READ_ONLY_BANNER, SIGNED_OUT_BANNER } from '../../../shared/banners.ts';
 const DENIED = 'Denied in Agent canvas';
 const PAGE = 200;
 const IDLE_MS = 600_000;
-const ACCOUNT_TIMEOUT_MS = 15_000;
+const ACCOUNT_TIMEOUT_MS = 3_500;
 /** How long a new session's process may take to say which session it is. */
 const START_TIMEOUT_MS = 30_000;
 export const NOT_STARTED = "Claude didn't start";
@@ -337,8 +338,7 @@ export class ClaudeEngine implements Engine {
   private stopping = false;
   private models: ModelOption[] | null = null;
   private signedOut = false;
-  /** The last rate_limit_event of each window: the account's usage when the usage call fails. */
-  private readonly rateLimits = new Map<string, SDKRateLimitInfo>();
+
   private seq = 0;
 
   private readonly onTaskUpdate: ClaudeEngineOptions['onTaskUpdate'];
@@ -746,44 +746,75 @@ export class ClaudeEngine implements Engine {
     });
   }
 
-  async account(): Promise<ProviderAccount> {
+  private accountRead: Promise<ProviderAccount> | null = null;
+
+  account(): Promise<ProviderAccount> {
+    this.accountRead ??= this.confirmedAccount().finally(() => { this.accountRead = null; });
+    return this.accountRead;
+  }
+
+  private async confirmedAccount(): Promise<ProviderAccount> {
+    const snapshot = await this.readAccount();
+    if (this.stopping) return snapshot;
+    const status = this.sdk === realSdk ? await readClaudeLogin(this.env) : null;
+    const account = confirmClaudeLogin(snapshot, status);
+    if (!account.unavailable) this.setSignedOut(!account.signedIn);
+    return account;
+  }
+
+  private async readAccount(): Promise<ProviderAccount> {
     const none: ProviderAccount = { provider: 'claude', signedIn: false, email: null, plan: null, windows: [], note: null };
     if (this.stopping) return { ...none, note: QUITTING };
-    // A running process answers; otherwise a short one that sends nothing and writes no transcript.
-    const live = [...this.chats.values()].find((c) => c.session?.live && !c.state.apiKeyAuth)?.session ?? null;
-    const session = live ?? this.spawn({
+    // A fresh, prompt-free process reads the login for this configuration. A live chat
+    // can still belong to the login that launched it before the owner changed accounts.
+    const session = this.spawn({
       cwd: os.homedir(), resume: null, model: null, mode: 'default', env: { ...this.env }, idleMs: this.idleMs,
+      extras: { strictMcpConfig: true, tools: [], settings: { disableAllHooks: true } },
       persist: false, nextId: (kind) => this.nextId(kind),
     }, { message: () => {}, ask: () => {}, askGone: () => {}, ended: () => {} });
     try {
       let info: AccountInfo;
       try {
         info = await withTimeout(session.accountInfo(), ACCOUNT_TIMEOUT_MS, 'Claude Code');
-      } catch (err) {
-        return { ...none, note: `Claude Code could not read the account: ${errText(err)}` };
+      } catch {
+        return { ...none, unavailable: true, note: 'Claude Code could not read this login.' };
       }
       let usage: UsageResponse | null = null;
       try {
-        usage = await withTimeout(session.usage(), ACCOUNT_TIMEOUT_MS, 'Claude Code');
+        usage = await withTimeout(session.usage(), 3_000, 'Claude Code');
       } catch {
-        // Usage is extra (and an experimental call): the last rate_limit_events stand in.
+        // An unsupported quota read leaves the independently reported identity and tier intact.
+      }
+      if (usage?.rate_limits || usage?.subscription_type) {
+        // A login can change while the quota request is outstanding.
+        let current: AccountInfo;
+        try { current = await withTimeout(session.accountInfo(), 1_500, 'Claude Code'); }
+        catch { return { ...none, unavailable: true, note: 'Claude Code could not confirm this login.' }; }
+        if (current.email !== info.email || current.organization !== info.organization || current.subscriptionType !== info.subscriptionType
+          || current.tokenSource !== info.tokenSource || current.apiKeySource !== info.apiKeySource || current.apiProvider !== info.apiProvider) usage = null;
+        info = current;
       }
       // Signed out reads {tokenSource:'none', apiProvider:'firstParty'} with nothing else.
       const signedIn = Boolean(info.email) || (info.tokenSource !== undefined && info.tokenSource !== 'none')
         || (info.apiKeySource !== undefined && info.apiKeySource !== 'none')
         || (info.apiProvider !== undefined && info.apiProvider !== 'firstParty') || Boolean(usage?.subscription_type);
-      this.setSignedOut(!signedIn);
       if (!signedIn) return { ...none, note: SIGNED_OUT_BANNER };
+      const key = info.apiKeySource && info.apiKeySource !== 'none';
+      const external = info.apiProvider && info.apiProvider !== 'firstParty';
+      if (key || external) return { ...none, signedIn: true, subscription: false, plan: key ? 'API key' : info.apiProvider ?? null };
+      const tier = info.subscriptionType?.trim() || null;
+      const quotaTier = usage?.subscription_type?.trim() || null;
+      const normalize = (value: string) => value.toLowerCase().replace(/^claude[ _-]+/, '');
+      const conflict = tier && quotaTier && normalize(tier) !== normalize(quotaTier);
       return {
-        ...none, signedIn: true, email: info.email ?? null,
-        subscription: (!info.apiProvider || info.apiProvider === 'firstParty') && (!info.apiKeySource || info.apiKeySource === 'none')
-          && !!(info.email || info.subscriptionType || usage?.subscription_type || (info.tokenSource && info.tokenSource !== 'none')),
-        plan: info.subscriptionType ?? usage?.subscription_type ?? (info.apiKeySource && info.apiKeySource !== 'none' ? 'API key' : null),
-        ...(!usage?.rate_limits && { windowsFromEvents: true }),
-        windows: usage?.rate_limits ? this.usageWindows(usage.rate_limits) : this.eventWindows(),
+        ...none, signedIn: true, subscription: true, email: info.email ?? null,
+        ...(info.organization && { organization: info.organization }),
+        plan: conflict ? null : tier ?? quotaTier,
+        windows: !conflict && usage?.rate_limits ? this.usageWindows(usage.rate_limits) : [],
+        note: conflict ? 'Claude reported different plans for this login. Refresh to check again.' : null,
       };
     } finally {
-      if (!live) session.close();
+      session.close();
     }
   }
 
@@ -930,7 +961,6 @@ export class ClaudeEngine implements Engine {
         return;
       case 'rateLimit':
         if (keyed) return;
-        if (signal.info.rateLimitType) this.rateLimits.set(signal.info.rateLimitType, signal.info);
         this.onAccountChanged?.();
         return;
       case 'turnEnd':
@@ -1050,18 +1080,6 @@ export class ClaudeEngine implements Engine {
         out.push({ label, usedPercent: w.utilization, resetsAt: w.resets_at === null ? null : Date.parse(w.resets_at) });
     }
     return out;
-  }
-
-  /** rate_limit_event utilization is a fraction (0–1) and resetsAt is in seconds. */
-  private eventWindows(): UsageWindow[] {
-    return WINDOWS.flatMap(([key, label]) => {
-      const info = this.rateLimits.get(key);
-      if (!info) return [];
-      return [{
-        label, usedPercent: info.utilization === undefined ? null : Math.round(info.utilization * 1000) / 10,
-        resetsAt: info.resetsAt === undefined ? null : info.resetsAt * 1000,
-      }];
-    });
   }
 
   private setSignedOut(out: boolean): void {

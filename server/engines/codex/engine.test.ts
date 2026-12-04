@@ -784,6 +784,16 @@ describe('CodexEngine', () => {
     await expect(engine.account()).resolves.toMatchObject({ signedIn: false, email: null, plan: null, windows: [], note: expect.stringContaining('codex login') });
   });
 
+  it('discards quota on a workspace switch between identity and rate-limit reads', async () => {
+    const { fake, engine } = setup();
+    fake.handlers['account/rateLimits/read'] = () => {
+      fake.account.account.workspaceName = 'Studio';
+      return fake.rateLimits;
+    };
+    expect(await engine.account()).toMatchObject({ unavailable: true, plan: null, windows: [] });
+    expect(await engine.account()).toMatchObject({ organization: 'Studio', plan: 'pro', windows: expect.any(Array) });
+  });
+
   it('includes the named quota buckets alongside the default windows exactly once', async () => {
     const { fake, engine } = setup();
     const standard = fake.rateLimits.rateLimits;

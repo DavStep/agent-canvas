@@ -1,3 +1,7 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { ACP_PRESETS } from '../shared/acp.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ProviderAccount } from '../shared/account.ts';
 import { gatherAccounts } from './accounts.ts';
@@ -23,7 +27,7 @@ describe('gatherAccounts', () => {
       claude: { account: async () => { throw new Error('spawn claude ENOENT'); } },
       codex: { account: async () => signedIn('codex') },
     });
-    expect(view.claude).toEqual({ provider: 'claude', signedIn: false, email: null, plan: null, windows: [], note: 'Could not read the account: spawn claude ENOENT' });
+    expect(view.claude).toEqual({ provider: 'claude', signedIn: false, unavailable: true, email: null, plan: null, windows: [], note: 'Could not read this account. Refresh to try again.' });
     expect(view.codex).toEqual(signedIn('codex'));
   });
 
@@ -41,7 +45,7 @@ describe('gatherAccounts', () => {
     await vi.advanceTimersByTimeAsync(1);
     const view = await pending;
     expect(view.claude).toEqual(signedIn('claude'));
-    expect(view.codex).toEqual({ provider: 'codex', signedIn: false, email: null, plan: null, windows: [], note: 'Codex did not answer within 10 s' });
+    expect(view.codex).toEqual({ provider: 'codex', signedIn: false, unavailable: true, email: null, plan: null, windows: [], note: 'Codex did not answer within 10 s' });
   });
 
   it('a malformed answer is replaced too, so the page always gets the right provider', async () => {
@@ -52,4 +56,24 @@ describe('gatherAccounts', () => {
     expect(view.claude).toMatchObject({ provider: 'claude', signedIn: true });
     expect(view.codex).toMatchObject({ provider: 'codex', signedIn: false, note: 'Could not read the account: no answer' });
   });
+});
+
+it('reads separately configured native adapter homes, collapses aliases, and never runs a custom command or forwards environment credentials', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'subscription-test-'));
+  try {
+    const claude = { ...ACP_PRESETS[1]!, id: 'work', name: 'Work login', env: { CLAUDE_CONFIG_DIR: dir } };
+    const agents = [ACP_PRESETS[1]!, claude, { ...claude, id: 'alias', name: 'Also work' },
+      { ...claude, id: 'other', command: 'other-agent' }, { ...claude, id: 'external', env: { AUTH_OVERRIDE: 'invented-value' } }];
+    const read = vi.fn(async () => ({ ...signedIn('claude'), plan: 'free', email: 'sam2@example.com', windows: [] }));
+    const engines = { claude: { account: async () => ({ ...signedIn('claude'), email: 'sam@example.com' }) }, codex: { account: async () => signedIn('codex') } };
+    const result = await gatherAccounts(engines, 2000, { agents: () => agents, read });
+    expect(read.mock.calls).toEqual([['claude', dir]]);
+    expect(result.claude).toMatchObject({ plan: 'pro', email: 'sam@example.com' });
+    expect(result.profiles).toMatchObject([{ profile: 'Work login · Also work', email: 'sam2@example.com', plan: 'free', windows: [] },
+      { profileId: 'external', unavailable: true, email: null, plan: null, windows: [] }]);
+    expect(JSON.stringify(result)).not.toContain('invented-value');
+    expect(JSON.stringify(result)).not.toContain(dir);
+    agents.splice(1);
+    expect((await gatherAccounts(engines, 2000, { agents: () => agents, read })).profiles).toBeUndefined();
+  } finally { await rm(dir, { recursive: true, force: true }); }
 });

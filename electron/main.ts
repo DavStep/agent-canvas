@@ -40,7 +40,7 @@ import type { ChatUpdate, ImageRef, Provider, SessionProvider } from '../shared/
 import { levelOf, type SafetyActor, type SafetyLevel } from '../shared/safety.ts';
 import { actorOfRun, SafetyDesk } from '../server/safety/desk.ts';
 import type { LookItem, SessionView, Snapshot } from '../shared/types.ts';
-import { gatherAccounts } from './accounts.ts';
+import { gatherAccounts, type AccountProfiles } from './accounts.ts';
 import { createProjectGit } from './projectGit.ts';
 import { ProjectRuns } from './projectRuns.ts';
 import { Terminals } from '../server/engines/acp/terminals.ts';
@@ -649,6 +649,17 @@ const voice = createVoiceMain({
 });
 
 function registerIpc(source: RunningSource['source'], all: Engines, sessions: SessionsFile, settings: SettingsFile, store: RunStore, notes: ChatNotes): ChatHub {
+  const accountProfiles: AccountProfiles | undefined = demo !== null ? undefined : {
+    agents: () => settings.get().acpAgents,
+    read: async (provider, directory) => {
+      const env = childEnv(process.env, acpPath);
+      const reader = provider === 'claude'
+        ? new ClaudeEngine({ claudeHome: directory, env: { ...env, CLAUDE_CONFIG_DIR: directory } })
+        : new CodexEngine({ codexPath: null, resolveCodexPath: () => findCodex(), env: { ...env, CODEX_HOME: directory } });
+      try { return await reader.account(); }
+      finally { await reader.stop(); }
+    },
+  };
   const chats = new ChatHub({
     route: chatRouter(id => cardOf(source.snapshot(), id)?.provider, all),
     stream: cardId => {
@@ -1269,7 +1280,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       return id;
     },
     // Each provider on its own: one that fails or hangs gets a signed-out panel saying why.
-    accounts: () => gatherAccounts(all),
+    accounts: () => gatherAccounts(all, undefined, accountProfiles),
     // The owner's saved defaults (Settings) chosen, where the provider still offers them.
     options: async (provider, agent) => {
       const o = validate.options(provider, agent);

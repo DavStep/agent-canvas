@@ -1025,14 +1025,16 @@ describe('ClaudeEngine', () => {
       expect((await engine.account()).windows).toEqual([{ label: '5 h', usedPercent: 1, resetsAt: null }]);
     });
 
-    it('a running session answers it', async () => {
+    it('a fresh configuration-scoped reader leaves the running session alone', async () => {
       const { sdk, engine, open } = await setup();
       await open();
       await engine.send(S, 'hi', []);
+      const live = sdk.last;
       await engine.account();
-      expect(sdk.queries).toHaveLength(1);
+      expect(sdk.queries).toHaveLength(2);
       expect(sdk.last.calls).toContainEqual(['accountInfo']);
-      expect(sdk.last.closed).toBe(false);
+      expect(sdk.last.closed).toBe(true);
+      expect(live.closed).toBe(false);
     });
 
     it('includes OAuth and model-scoped weekly windows without doubling legacy rows', async () => {
@@ -1048,7 +1050,7 @@ describe('ClaudeEngine', () => {
       ]);
     });
 
-    it('usage call failing → windows from last rate_limit_event', async () => {
+    it('usage call failing after a login change leaves the new account’s windows unavailable', async () => {
       const hints: number[] = [];
       const sdk = new FakeSdk();
       sdk.usage = new Error('usage is not available');
@@ -1062,12 +1064,11 @@ describe('ClaudeEngine', () => {
       sdk.last.emit(rate('five_hour', 0.35, 1795010000));
       for (let n = 0; n < 20; n++) await tick();
       expect(hints.length).toBe(3);
+      sdk.accountInfo = { email: 'owner2@example.com', subscriptionType: 'free', tokenSource: 'claude.ai' };
       const account = await engine.account();
-      expect(account.windowsFromEvents).toBe(true);
-      expect(account.windows).toEqual([
-        { label: '5 h', usedPercent: 35, resetsAt: 1795010000 * 1000 },
-        { label: 'Weekly', usedPercent: 50, resetsAt: 1795400000 * 1000 },
-      ]);
+      expect(account.windows).toEqual([]);
+      expect(account.plan).toBe('free');
+      expect(account.email).toBe('owner2@example.com');
       expect(account.signedIn).toBe(true);
     });
 

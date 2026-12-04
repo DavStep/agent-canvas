@@ -1,0 +1,43 @@
+// The bundled CLI's public auth status command reports the selected login even when quota
+// is unsupported. Only these nonsecret fields leave this reader.
+import { execFile } from 'node:child_process';
+import os from 'node:os';
+import type { ProviderAccount } from '../../../shared/account.ts';
+import { SIGNED_OUT_BANNER } from '../../../shared/banners.ts';
+import { bundledExecutable, unpackedPath } from './sdk.ts';
+
+export interface ClaudeLogin {
+  loggedIn: boolean; authMethod: string | null; email: string | null;
+  orgId: string | null; orgName: string | null; tier: string | null;
+}
+export async function readClaudeLogin(env: Record<string, string>): Promise<ClaudeLogin | null> {
+  const exe = bundledExecutable();
+  if (!exe) return null;
+  // Signed out can exit nonzero with a valid status. Never forward stdout or stderr as an error.
+  const output = await new Promise<string>(resolve => execFile(unpackedPath(exe) ?? exe, ['auth', 'status', '--json'],
+    { env, cwd: os.homedir(), timeout: 1800, maxBuffer: 64 * 1024 }, (_err, stdout) => resolve(stdout)));
+  try {
+    const status = JSON.parse(output);
+    if (typeof status?.loggedIn !== 'boolean') return null;
+    const field = (name: string) => typeof status[name] === 'string' && status[name].trim() ? status[name].trim() as string : null;
+    return { loggedIn: status.loggedIn, authMethod: field('authMethod'), email: field('email'), tier: field('subscriptionType'),
+      orgName: field('orgName'), orgId: field('orgId') };
+  } catch { return null; }
+}
+
+export function confirmClaudeLogin(account: ProviderAccount, login: ClaudeLogin | null): ProviderAccount {
+  if (!login) return account;
+  if (!login.loggedIn) return { provider: 'claude', signedIn: false, email: null, plan: null, windows: [], note: SIGNED_OUT_BANNER };
+  if (login.authMethod !== 'claude.ai') return account.subscription
+    ? { provider: 'claude', signedIn: true, subscription: false, email: null, plan: null, windows: [], note: 'This login uses a different authentication method.' }
+    : account;
+  const same = account.subscription && !!login.email && account.email === login.email &&
+    (!!account.organization && (account.organization === login.orgName || account.organization === login.orgId) ||
+      !account.organization && !login.orgName && !login.orgId);
+  const tier = (s: string) => s.trim().toLowerCase().replace(/^claude[ _-]+/, '');
+  const consistent = same && (!login.tier || !account.plan || tier(login.tier) === tier(account.plan));
+  return { provider: 'claude', signedIn: true, subscription: true, email: login.email,
+    ...(login.orgName || login.orgId ? { organization: login.orgName ?? login.orgId! } : {}),
+    plan: login.tier ?? (same ? account.plan : null), windows: consistent ? account.windows : [],
+    note: consistent ? account.note : null };
+}

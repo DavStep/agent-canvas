@@ -1025,32 +1025,47 @@ export class CodexEngine implements Engine {
 
   private async readAccount(): Promise<ProviderAccount> {
     const none: ProviderAccount = { provider: 'codex', signedIn: false, email: null, plan: null, windows: [], note: MISSING_BANNER };
-    if (this.stopping) return { ...none, note: QUITTING };
+    if (this.stopping) return { ...none, unavailable: true, note: QUITTING };
     let rpc: RpcClient;
     try {
       rpc = await this.ensure();
     } catch (err) {
-      return { ...none, note: err instanceof CodexMissingError ? MISSING_BANNER : err instanceof CodexStartError ? NOT_STARTED_BANNER : `Codex did not start: ${String(err)}` };
+      return { ...none, unavailable: true, note: err instanceof CodexMissingError ? MISSING_BANNER : err instanceof CodexStartError ? NOT_STARTED_BANNER : 'Codex did not start' };
     }
-    let account: GetAccountResponse['account'];
+    const read = () => rpc.request<GetAccountResponse>('account/read', { refreshToken: false });
+    let identity: GetAccountResponse;
     try {
-      ({ account } = await rpc.request<GetAccountResponse>('account/read', { refreshToken: false }));
-    } catch (err) {
-      return { ...none, note: `Codex could not read the account: ${err instanceof Error ? err.message : String(err)}` };
+      identity = await read();
+    } catch {
+      return { ...none, unavailable: true, note: 'Codex could not read this login.' };
     }
+    const account = identity.account;
     if (account?.type !== 'chatgpt') this.usageAllowedAt = null;
     if (!account) return { ...none, note: 'Not signed in. Run `codex login` in a terminal.' };
     const out: ProviderAccount = {
       ...none, signedIn: true, note: null, subscription: account.type === 'chatgpt',
       email: account.type === 'chatgpt' ? account.email : null,
+      ...(account.type === 'chatgpt' && account.workspaceName && { organization: account.workspaceName }),
       plan: account.type === 'chatgpt' ? account.planType : account.type === 'apiKey' ? 'API key' : account.type === 'amazonBedrock' ? 'Amazon Bedrock' : account.type === 'gcp' ? 'Google Cloud' : null,
     };
+    if (account.type !== 'chatgpt') return out;
     try {
       const requestedAt = this.now();
       const { rateLimits, rateLimitsByLimitId, rateLimitResetCredits, ordinaryUsageAllowed } = await rpc.request<GetAccountRateLimitsResponse>(
-        'account/rateLimits/read', { excludeResetCreditDetails: true },
+        'account/rateLimits/read', { excludeResetCreditDetails: true }, { timeoutMs: 4_000 },
       );
-      this.usageAllowedAt = account.type === 'chatgpt' && ordinaryUsageAllowed === true ? requestedAt : null;
+      const current = await read();
+      if (current.userId !== identity.userId || current.account?.type !== account.type ||
+        (current.account?.type === 'chatgpt' && account.type === 'chatgpt' &&
+          (current.account.email !== account.email || current.account.workspaceName !== account.workspaceName || current.account.planType !== account.planType))) {
+        this.usageAllowedAt = null;
+        return { ...none, unavailable: true, note: 'The Codex login changed. Refresh to read its usage.' };
+      }
+      if (rateLimits.planType && rateLimits.planType !== 'unknown' && account.planType !== 'unknown' && rateLimits.planType !== account.planType) {
+        this.usageAllowedAt = null;
+        return { ...out, note: 'Codex reported a different plan for these limits. Refresh to check again.' };
+      }
+      this.usageAllowedAt = ordinaryUsageAllowed === true ? requestedAt : null;
       if (rateLimitResetCredits?.availableCount != null) {
         const count = Number(rateLimitResetCredits.availableCount);
         if (Number.isSafeInteger(count) && count >= 0) out.availableResets = count;

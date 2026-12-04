@@ -53,37 +53,42 @@ export function Avatar({ accounts, onOpen }: { accounts: AccountsView | null; on
   );
 }
 
-function Panel({ account, now }: { account: ProviderAccount; now: number }) {
-  const plan = planLabel(account.plan);
+function Panel({ account, now, stale }: { account: ProviderAccount; now: number; stale: boolean }) {
+  const plan = planLabel(account.plan === 'unknown' ? null : account.plan);
+  const windows = account.windowsFromEvents ? [] : account.windows;
+  const identity = account.email ?? account.profile;
   const name = NAME[account.provider];
   const signIn = SIGN_IN[account.provider];
   // The engines' signed-out notes usually say how already; otherwise the instructions follow.
   const saysHow = account.note !== null && account.note.replace(/`/g, '').includes(signIn.replace(/`/g, '').replace(/^Run /, ''));
   return (
-    <section className={`pf-panel is-${account.provider}${account.signedIn ? '' : ' is-out'}`} aria-label={name}>
+    <section className={`pf-panel is-${account.provider}${account.signedIn ? '' : ' is-out'}`} aria-label={account.profile ? [name, account.profile, account.email].filter(Boolean).join(' · ') : name}>
       <header className="pf-panel-head pf-account-head">
         <i className="pf-mark" aria-hidden="true" />
         <div className="pf-account-id">
           <div className="pf-account-name">
             <h3>{name}</h3>
-            {account.signedIn ? (plan !== null && <span className="pf-plan">{plan}</span>) : <span className="pf-plan is-out">Signed out</span>}
+            <span className={`pf-plan${account.signedIn && plan ? '' : ' is-out'}`}>{account.signedIn ? plan ?? 'Plan not reported' : account.unavailable ? 'Unavailable' : 'Signed out'}</span>
           </div>
-          {account.signedIn && <p className="pf-email">{account.email ?? 'No email reported'}</p>}
+          {account.signedIn && <p className="pf-email">{account.email ?? 'Email not reported'}</p>}
+          {account.organization && <p className="pf-account-context">{account.provider === 'codex' ? 'Workspace' : 'Organization'} · {account.organization}</p>}
+          {account.profile && <p className="pf-account-context">Profile · {account.profile}</p>}
         </div>
       </header>
       {account.signedIn ? (<>
-        {account.windows.length > 0 ? (
+        {windows.length > 0 ? (
           <ul className="pf-windows" aria-label={`${name} usage`}>
-            {account.windows.map((w, i) => {
-              const left = leftPercent(w.usedPercent);
+            {windows.map((w, i) => {
+              const expired = stale || (w.resetsAt !== null && w.resetsAt <= now);
+              const left = expired ? null : leftPercent(w.usedPercent);
               return <li key={`${w.label}-${i}`} className="pf-window" style={{ '--bar-hue': `var(${hueToken(i)})` } as CSSProperties}>
                 <span className="pf-window-label">{w.label}</span>
-                {left !== null && <div className="pf-bar" role="meter" aria-label={`${w.label} remaining`} aria-valuemin={0} aria-valuemax={100}
+                {left !== null && <div className="pf-bar" role="meter" aria-label={`${name} ${identity ?? ''} ${w.label} remaining`} aria-valuemin={0} aria-valuemax={100}
                   aria-valuenow={left} aria-valuetext={usageLine(w, now)}>
                   <i style={{ width: `${left}%` }} />
                 </div>}
-                <span className="pf-window-text">{left === null ? 'Not reported' : `${left}% left`}</span>
-                {w.resetsAt !== null && <p className="pf-window-reset">Resets {resetLabel(w.resetsAt, now)}</p>}
+                <span className="pf-window-text">{expired ? 'Refresh usage' : left === null ? 'Not reported' : `${left}% left`}</span>
+                {w.resetsAt !== null && <p className="pf-window-reset">{w.resetsAt <= now ? 'Reset time passed' : `Resets ${resetLabel(w.resetsAt, now)}`}</p>}
               </li>;
             })}
           </ul>
@@ -95,7 +100,7 @@ function Panel({ account, now }: { account: ProviderAccount; now: number }) {
         {account.note !== null && <p className="pf-quiet">{withCode(account.note)}</p>}
       </>) : (<>
         {account.note !== null && <p className="pf-note">{withCode(account.note)}</p>}
-        {!saysHow && <p className="pf-how">{withCode(`${signIn} in a terminal.`)}</p>}
+        {!saysHow && !account.profile && !account.unavailable && <p className="pf-how">{withCode(`${signIn} in a terminal.`)}</p>}
       </>)}
     </section>
   );
@@ -290,9 +295,10 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
     const el = dialog.current;
     if (el && !el.open) el.showModal();
   }, []);
-  const now = readAt ?? Date.now();
+  const now = Date.now();
+  const stale = readAt !== null && now - readAt >= 5 * 60_000;
   const initial = avatarInitial(accounts);
-  const email = accounts?.claude.email ?? accounts?.codex.email ?? null;
+
   const title = SECTIONS.find((s) => s.id === section)!.label;
 
   /** Up and Down (and Home, End) move through the sections and show each, as a sidebar does. */
@@ -320,7 +326,7 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
             <span className="pf-avatar" aria-hidden="true">{initial ?? '·'}</span>
             <div className="pf-who">
               <h2 id="pf-title">Settings</h2>
-              <span className="pf-quiet" title={email ?? undefined}>{email ?? 'Accounts and plan usage'}</span>
+              <span className="pf-quiet">Provider accounts</span>
             </div>
           </div>
           <ul ref={navRef} onKeyDown={onNavKey}>
@@ -359,11 +365,16 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
               {section === 'account' && (<>
                 {error !== null && <p className="pf-error" role="alert">Could not read the accounts: {error}</p>}
                 <div className="pf-panels">
-                  {accounts ? (<>
-                    <Panel account={accounts.claude} now={now} />
-                    <Panel account={accounts.codex} now={now} />
-                  </>) : <p className="pf-quiet">{loading ? 'Reading the accounts…' : 'No accounts read yet.'}</p>}
+                  {accounts ? (['claude', 'codex'] as const).flatMap(provider =>
+                    [accounts[provider], ...(accounts.profiles ?? []).filter(p => p.provider === provider)].map(a =>
+                      <Panel key={a.profileId ? provider + ':' + a.profileId : provider} account={a} now={now} stale={stale} />)) : <p className="pf-quiet">{loading ? 'Reading the accounts…' : 'No accounts read yet.'}</p>}
                 </div>
+                <details className="pf-connect-profile">
+                  <summary>Connect another account</summary>
+                  <p>Sign in from Terminal with the profile directory set for that command. In <button type="button" className="pf-agents-link" onClick={() => setSection('agents')}>Settings → Agents</button>, add a custom ACP agent with the matching command and environment. Then return here and refresh.</p>
+                  <p><strong>Claude</strong> · Use <code>claude-agent-acp</code> and set <code>CLAUDE_CONFIG_DIR</code> to the same absolute directory path for both <code>claude auth login</code> and the adapter.</p>
+                  <p><strong>Codex</strong> · Use <code>codex-acp</code> and set <code>CODEX_HOME</code> to the same absolute directory path for both <code>codex login</code> and the adapter.</p>
+                </details>
                 <HatchRule className="pf-account-divider" />
                 <Group title="API balances" hint="To see your remaining credit, select the organization that pays for your API usage on each billing page.">
                   <Row name="Anthropic API" hint="Balance unavailable in Agent canvas">
