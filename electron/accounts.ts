@@ -1,6 +1,8 @@
 // The profile page's accounts: both engines asked at once, each on its own, so one provider that
 // fails or hangs never hides the other.
-import { stat } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { homedir } from 'node:os';
+import { realpath, stat } from 'node:fs/promises';
 import type { AcpAgentConfig } from '../shared/acp.ts';
 import path from 'node:path';
 import type { AccountsView, ProviderAccount } from '../shared/account.ts';
@@ -44,12 +46,17 @@ export async function gatherAccounts(engines: Record<Provider, Pick<Engine, 'acc
  * pass their environment to an account probe. Only an explicit provider home selects it. */
 export interface AccountProfiles {
   agents(): readonly AcpAgentConfig[];
+  /** Homes used by the native CLI login, before applying a named adapter override. */
+  nativeHomes?: Record<Provider, string>;
   read(provider: Provider, directory: string): Promise<ProviderAccount>;
 }
 
 async function namedAccounts(source: AccountProfiles, timeout: number): Promise<ProviderAccount[]> {
   const jobs: Array<() => Promise<ProviderAccount>> = [];
   const homes = new Map<string, string[]>();
+  const native = source.nativeHomes ?? { claude: path.join(homedir(), '.claude'), codex: path.join(homedir(), '.codex') };
+  const canonical = (directory: string) => realpath(directory).catch(() => path.resolve(directory));
+  const nativePaths = { claude: await canonical(native.claude), codex: await canonical(native.codex) };
   for (const agent of source.agents()) {
     const command = path.basename(agent.command);
     const provider = command === 'claude-agent-acp' ? 'claude' : command === 'codex-acp' ? 'codex' : null;
@@ -62,7 +69,9 @@ async function namedAccounts(source: AccountProfiles, timeout: number): Promise<
       continue;
     }
     if (!directory) continue; // The preset uses the same login as the native provider.
-    const address = provider + ':' + directory;
+    const resolved = await canonical(directory);
+    if (resolved === nativePaths[provider]) continue;
+    const address = provider + ':' + resolved;
     const alias = homes.get(address);
     if (alias) { alias.push(agent.name); continue; }
     const names = [agent.name];
@@ -72,7 +81,10 @@ async function namedAccounts(source: AccountProfiles, timeout: number): Promise<
         : unavailable(provider, 'The configured profile directory is unavailable.');
       const account = await one(provider, { account: read }, timeout);
       const note = !account.signedIn && !account.unavailable ? 'Sign in using this profile’s CLI directory, then refresh.' : account.note;
-      return { ...account, note, profile: names.join(' · '), profileId: agent.id };
+      // Keep the profile key across adapter renames, reordering or removal of one
+      // alias, without sending its filesystem path to the renderer.
+      const profileId = 'home:' + createHash('sha256').update(address).digest('hex');
+      return { ...account, note, profile: names.join(' · '), profileId };
     });
   }
   const result: ProviderAccount[] = [];

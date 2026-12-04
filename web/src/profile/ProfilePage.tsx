@@ -5,7 +5,7 @@
 // General follow. Every section is built from the same rounded card the account panels use, with
 // uniform rows inside: the name and one line about it on the left, the control on the right.
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
-import type { AccountsView, ProviderAccount } from '../../../shared/account.ts';
+import { accountKey, providerAccounts, type AccountsView, type ProviderAccount } from '../../../shared/account.ts';
 import type { Provider } from '../../../shared/chat.ts';
 import { noteAppearances, type NoteAppearance } from '../notes/appearance.ts';
 import { profileBridge } from '../bridge.ts';
@@ -366,8 +366,8 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
                 {error !== null && <p className="pf-error" role="alert">Could not read the accounts: {error}</p>}
                 <div className="pf-panels">
                   {accounts ? (['claude', 'codex'] as const).flatMap(provider =>
-                    [accounts[provider], ...(accounts.profiles ?? []).filter(p => p.provider === provider)].map(a =>
-                      <Panel key={a.profileId ? provider + ':' + a.profileId : provider} account={a} now={now} stale={stale} />)) : <p className="pf-quiet">{loading ? 'Reading the accounts…' : 'No accounts read yet.'}</p>}
+                    providerAccounts(accounts, provider).map(a =>
+                      <Panel key={accountKey(a)} account={a} now={now} stale={stale} />)) : <p className="pf-quiet">{loading ? 'Reading the accounts…' : 'No accounts read yet.'}</p>}
                 </div>
                 <details className="pf-connect-profile">
                   <summary>Connect another account</summary>

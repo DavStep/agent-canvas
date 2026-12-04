@@ -1047,6 +1047,7 @@ export class CodexEngine implements Engine {
     const out: ProviderAccount = {
       ...none, signedIn: true, note: null, subscription: account.type === 'chatgpt',
       email: account.type === 'chatgpt' ? account.email : null,
+      ...(account.type === 'chatgpt' && identity.userId && { userId: identity.userId }),
       ...(account.type === 'chatgpt' && account.workspaceName && { organization: account.workspaceName }),
       plan: account.type === 'chatgpt' ? account.planType : account.type === 'apiKey' ? 'API key' : account.type === 'amazonBedrock' ? 'Amazon Bedrock' : account.type === 'gcp' ? 'Google Cloud' : null,
     };

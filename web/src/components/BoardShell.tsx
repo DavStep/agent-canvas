@@ -28,6 +28,7 @@ export interface BoardShellProps {
   sidebar: ReactNode;
   activityLog: ReactNode;
   onBoard(): void;
+  accountsReadAt: number | null;
   refreshAccounts(): void;
   projectIds?: ReadonlySet<string>;
   /** Images on the board, for search (by file name or caption), and the view travelling to one. */
@@ -357,7 +358,7 @@ export function BoardShell(props: BoardShellProps) {
           <div className="nav-accounts">
             <UpdateButton update={props.update} onUpdate={props.onUpdate} onInstallNow={props.onInstallNow} onCancel={props.onCancel}
               sessions={props.updateSessions} onOpen={props.onJump} now={props.now} />
-            <SubscriptionRings accounts={props.accounts} now={props.now ?? Date.now()} refresh={props.refreshAccounts} />
+            <SubscriptionRings accounts={props.accounts} readAt={props.accountsReadAt} now={props.now ?? Date.now()} refresh={props.refreshAccounts} />
             <Avatar accounts={props.accounts} onOpen={props.onProfile} />
           </div>
         </nav>

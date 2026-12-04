@@ -66,10 +66,10 @@
     rgb(176 176 176 / 18%) calc(100% - 16px), rgb(176 176 176 / 7%)); }
 .desktop:where(:not([data-window-fullscreen])) .navrail::after { top: var(--radius-pane); }
 .board-shell[data-sidebar="closed"] .navrail::after { display: none; }
-.navrail > button, .navrail .menu-wrap > button, .nav-accounts > button:where(:not(.update-app)) { position: relative; inset: auto; display: grid; grid-template-columns: 1fr; place-content: center; place-items: center;
+.navrail > button, .navrail .menu-wrap > button, .nav-accounts :is(.usage-ring, .avatar) { position: relative; inset: auto; display: grid; grid-template-columns: 1fr; place-content: center; place-items: center;
   width: 36px; height: 36px; margin: 0; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent;
   color: var(--muted); box-shadow: none; cursor: pointer; }
-.navrail > button:hover, .navrail .menu-wrap > button:hover, .nav-accounts > button:where(:not(.update-app)):hover { background: var(--row-hover); color: var(--foreground); }
+.navrail > button:hover, .navrail .menu-wrap > button:hover, .nav-accounts :is(.usage-ring, .avatar):hover { background: var(--row-hover); color: var(--foreground); }
 .desktop .navrail { z-index: 3; }
 .desktop:where(:not([data-window-fullscreen])) .navrail > .sidebar-toggle { position: absolute; left: var(--window-button-space, 88px);
   top: calc((var(--toggle-size) + var(--nav-top)) / -2); width: var(--toggle-size); height: var(--toggle-size);
@@ -82,7 +82,22 @@
 .navrail .dropdown-menu.zones-menu { --menu-width: 264px; top: clamp(8px, anchor(top), 50dvh);
   right: auto; left: min(calc(anchor(right) + 6px), calc(100vw - var(--menu-width) - 8px)); }
 .navrail hr { width: 22px; height: 1px; margin: 4px; border: 0; background: var(--shell-edge); }
-.nav-accounts { margin-top: auto; display: grid; justify-items: center; gap: 9px; }
+.nav-accounts { margin-top: auto; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 9px; }
+.nav-accounts > button, .subscription-rings > button { flex: none; }
+.subscription-stack { display: flex; flex-direction: column; width: 100%; min-height: 0; row-gap: inherit; }
+.quota-scroll { display: flex; flex: none; justify-content: center; }
+.quota-scroll button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-control);
+  background: transparent; color: var(--muted); cursor: pointer; }
+.quota-scroll button:hover { background: var(--row-hover); color: var(--foreground); }
+.subscription-rings .usage-ring:focus-visible { outline-offset: -1px; }
+.subscription-rings { display: flex; flex-direction: column; align-items: center; gap: inherit; width: 100%; min-height: 0;
+  padding-block: 2px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+.subscription-rings::-webkit-scrollbar { width: 5px; }
+.subscription-rings::-webkit-scrollbar-thumb { border: 0; background: var(--muted); border-radius: 4px; }
+.quota-hint { display: none; position: fixed; z-index: 4; bottom: 48px; left: calc(var(--nav-width) + 4px);
+  max-width: 270px; padding: 7px 10px; border: 1px solid var(--overlay-edge); border-radius: var(--radius-control);
+  text-align: left; overflow-wrap: anywhere; color: var(--foreground); background: var(--panel); pointer-events: none; }
+.subscription-rings:not(:has(:popover-open)) .usage-ring:is(:hover, :focus-visible) .quota-hint { display: block; }
 .nav-accounts .avatar > span { width: 30px; height: 30px; background: #798787; color: white; }
 @media (max-height: 560px) {
   .navrail { gap: 2px; padding-block: 4px; }
@@ -94,9 +109,8 @@
 .quota-pop { position: fixed; inset: auto auto 49px calc(var(--nav-width) + 1px); margin: 0; width: 238px; max-height: calc(100vh - 66px); overflow: auto;
   padding: 14px 16px; color: var(--foreground); background: var(--panel); border: 1px solid var(--overlay-edge);
   border-radius: var(--radius-card); box-shadow: var(--lift-shadow-outer); font-size: 12px; }
-.quota-pop h2, .quota-pop h3 { font-size: 13px; font-weight: 600; }
-.quota-pop h3 { display: flex; align-items: center; gap: 7px; margin: 10px 0 5px; }
-.quota-pop section + section { margin-top: 11px; padding-top: 3px; border-top: 1px solid var(--border); }
+.quota-pop h2 { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; }
+.quota-pop p { color: var(--muted); overflow-wrap: anywhere; margin: 4px 0 10px; }
 .quota-window { margin-top: 7px; }
 .quota-window > div { display: flex; justify-content: space-between; }
 .quota-window meter { display: block; width: 100%; height: 8px; }

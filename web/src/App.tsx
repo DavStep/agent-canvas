@@ -838,6 +838,7 @@ export function App() {
         <SessionLinksContext.Provider value={boardChatLinks}><BoardShell
           activityLog={activityLog}
           onBoard={() => { closeChat(); scope.choose(null); }}
+          accountsReadAt={accounts.readAt}
           refreshAccounts={accounts.refresh}
           sidebar={sessions && layout && <Rail sessions={sessions} layout={layout} projectIds={projectIds} waits={waits} pins={conversations.pins}
             currentId={selectedId ?? ''} now={now} onOpen={openBoardChat}

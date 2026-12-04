@@ -39,7 +39,7 @@ test('update popover: the changelog first, then Update now; once built it says w
     const update = page.getByTestId('update-app');
     await expect(update).toHaveAccessibleName('Update available');
     await expect(update).toHaveAttribute('data-tone', 'ready');
-    await expect(page.locator('.nav-accounts > .update-app + .up-pop + .usage-ring')).toHaveCount(1);
+    await expect(page.locator('.nav-accounts > .update-app + .up-pop + .subscription-stack .usage-ring:first-child')).toHaveCount(1);
     const toggle = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');

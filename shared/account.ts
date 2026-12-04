@@ -8,6 +8,9 @@ export interface ProviderAccount {
   profile?: string;
   profileId?: string;
   organization?: string;
+  /** Identity fields from the login response, independently of quota availability. */
+  userId?: string;
+  organizationId?: string;
   /** Its login could not be checked, e.g. the provider timed out. */
   unavailable?: boolean;
   /** Native subscription credentials are available for canvas conversations. */
@@ -19,3 +22,15 @@ export interface ProviderAccount {
   windows: UsageWindow[]; note: string | null;   // e.g. "Log in with `claude` then /login"
 }
 export interface AccountsView { claude: ProviderAccount; codex: ProviderAccount; profiles?: ProviderAccount[] }
+
+/** Native login followed by its independently configured profiles. Home aliases are
+ * resolved by the account reader. Matching display names alone never imply an alias. */
+export function providerAccounts(view: AccountsView, provider: Provider): ProviderAccount[] {
+  return [view[provider], ...(view.profiles ?? []).filter(account => account.provider === provider)];
+}
+
+/** Keep an open view attached across reorder, but retire it when its login changes. */
+export function accountKey(account: ProviderAccount): string {
+  return JSON.stringify([account.provider, account.profileId ?? null, account.userId ?? account.email,
+    account.organizationId ?? account.organization ?? null]);
+}

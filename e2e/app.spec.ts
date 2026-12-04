@@ -126,8 +126,8 @@ test('glass board opens live sessions and subscription windows from its navigati
     await expect(sidebar.locator('.mx.is-working')).toHaveCSS('width', '15px');
     await page.screenshot({ path: 'e2e/shots/glass-board-chat.png', scale: 'css' });
     await nav.getByRole('button', { name: /Codex limits/ }).click();
-    const limits = page.getByRole('region', { name: 'Subscription limits' });
-    await expect(limits.getByRole('heading', { name: 'Claude' })).toBeVisible();
+    const limits = page.getByRole('region', { name: /^Codex subscription limits/ });
+    await expect(limits.getByRole('heading', { name: /Codex/ })).toBeVisible();
     await expect(limits.getByRole('meter').first()).toBeVisible();
     await page.keyboard.press('Escape');
     await nav.getByRole('button', { name: 'Board', exact: true }).click();
@@ -387,7 +387,7 @@ test('dialogs and popovers start at the invoking control and settle at their rea
       });
     });
     for (const [trigger, selector, shortcut] of [
-      [nav.getByRole('button', { name: /Codex limits/ }), '#subscription-limits', ''],
+      [nav.getByRole('button', { name: /Codex limits/ }), '.quota-pop:popover-open', ''],
       [nav.getByRole('button', { name: 'Profile and usage' }), 'dialog.pf', ''],
       [nav.locator('.jump'), '.jump-dialog', 'Meta+k'],
       // The activity log is a side panel: it slides in from the left (sidePanel.browser.test.ts).
@@ -427,7 +427,7 @@ test('activity log reopens a cleared Done and an approval request', async () => 
     await expect(page.getByRole('complementary', { name: 'Session sidebar' })).toBeHidden();
     await expect(navigation.getByRole('button', { name: /Codex limits/ })).toBeVisible();
     await navigation.getByRole('button', { name: /Claude limits/ }).click();
-    await expect(page.getByRole('region', { name: 'Subscription limits' })).toBeVisible();
+    await expect(page.getByRole('region', { name: /^Claude subscription limits/ })).toBeVisible();
     await page.keyboard.press('Escape');
     expect(corner.width).toBe(36);
     const board = workspace.locator('.board');

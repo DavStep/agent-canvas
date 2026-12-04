@@ -37,6 +37,7 @@ export function confirmClaudeLogin(account: ProviderAccount, login: ClaudeLogin 
   const tier = (s: string) => s.trim().toLowerCase().replace(/^claude[ _-]+/, '');
   const consistent = same && (!login.tier || !account.plan || tier(login.tier) === tier(account.plan));
   return { provider: 'claude', signedIn: true, subscription: true, email: login.email,
+    ...(login.orgId && { organizationId: login.orgId }),
     ...(login.orgName || login.orgId ? { organization: login.orgName ?? login.orgId! } : {}),
     plan: login.tier ?? (same ? account.plan : null), windows: consistent ? account.windows : [],
     note: consistent ? account.note : null };

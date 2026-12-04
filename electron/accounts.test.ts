@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, symlink, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ACP_PRESETS } from '../shared/acp.ts';
@@ -76,4 +76,25 @@ it('reads separately configured native adapter homes, collapses aliases, and nev
     agents.splice(1);
     expect((await gatherAccounts(engines, 2000, { agents: () => agents, read })).profiles).toBeUndefined();
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+it('uses a stable profile identity for aliases of one home and skips aliases of the native login', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'rail-test-'));
+  try {
+    const native = path.join(root, 'native'), work = path.join(root, 'work'), link = path.join(root, 'alias');
+    await mkdir(native);
+    await mkdir(work);
+    await symlink(work, link);
+    const agent = (id: string, dir: string) => ({ ...ACP_PRESETS[1]!, id, name: id, env: { CLAUDE_CONFIG_DIR: dir } });
+    const agents = [agent('main', native), agent('team', work), agent('alias', link)];
+    const engines = { claude: { account: async () => signedIn('claude') }, codex: { account: async () => signedIn('codex') } };
+    const source = { agents: () => agents, nativeHomes: { claude: native, codex: native }, read: vi.fn(async () => signedIn('claude')) };
+    const first = await gatherAccounts(engines, 2000, source);
+    expect(first.profiles).toHaveLength(1);
+    expect(first.profiles![0]!.profile).toBe('team · alias');
+    agents.reverse();
+    const next = await gatherAccounts(engines, 2000, source);
+    expect(next.profiles![0]!.profileId).toBe(first.profiles![0]!.profileId);
+    expect(source.read).toHaveBeenCalledTimes(2);
+  } finally { await rm(root, { recursive: true, force: true }); }
 });

@@ -52,7 +52,15 @@ export async function loadFixture(page: Page, snapshot: ReturnType<typeof demoSn
         const read = (window as unknown as { fixtureAccounts?: () => Promise<import('../shared/account.ts').AccountsView> }).fixtureAccounts;
         if (read) return read();
         throw new Error('Offline fixture');
-      }, onAccountsChanged: () => () => {},
+      }, onAccountsChanged: (cb: () => void) => {
+        window.addEventListener('fixture-accounts-changed', cb);
+        return () => window.removeEventListener('fixture-accounts-changed', cb);
+      },
+      onAppUpdate: (cb: (state: import('../shared/appUpdate.ts').AppUpdateState) => void) => {
+        const change = (e: Event) => cb((e as CustomEvent).detail);
+        window.addEventListener('fixture-app-update', change);
+        return () => window.removeEventListener('fixture-app-update', change);
+      },
       permissions: async () => ({ notifications: 'on' }), onPreview: () => () => {}, onPreviewZoom: () => () => {},
     } });
   }, { s: snapshot, persist, workflowState });
