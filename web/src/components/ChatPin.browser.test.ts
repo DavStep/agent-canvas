@@ -44,7 +44,7 @@ it.skipIf(!testBrowserReady())('keeps the shared plate and pre-pin header geomet
           return { fixed: card.hasAttribute('data-fixed-size'), pinned: !!pin, idle: card.matches('.is-idle'),
             x: (plate.left - rect.left) / scale, y: (plate.top - rect.top) / scale,
             w: plate.width / scale, h: plate.height / scale, gap: (label.left - plate.right) / scale,
-            end: (rect.right - provider.right) / scale, clear: !pin || pin.bottom <= provider.top || pin.left >= provider.right };
+            end: (rect.right - provider.right) / scale, clear: !pin || ((pin.bottom <= provider.top || pin.left >= provider.right - 2.01) && pin.top >= rect.top - 2.01 && pin.right <= rect.right + 2.01) };
         });
       }, zoom);
       for (const card of cards) {
