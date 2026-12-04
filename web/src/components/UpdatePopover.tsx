@@ -12,7 +12,23 @@ import { updateApp } from '../bridge.ts';
 import { Creature } from '../creature/Creature.tsx';
 import { creatureOf } from '../creature/generate.ts';
 import { CardIcon } from './CardIcon.tsx';
-import { DotGlyph } from '../micro/DotGlyph.tsx';
+// Spaces trim the display to a disc. Each remaining cell is an unlit or lit LED.
+const updatePatterns = {
+  download: ['   ...   ', ' ...#... ', ' ...#... ', '..#.#.#..', '...###...', '....#....', ' ....... ', ' .#####. ', '   ...   '],
+  clock:    ['   ...   ', ' ..###.. ', ' .#.#.#. ', '.#..#..#.', '.#..##.#.', '.#.....#.', ' .#...#. ', ' ..###.. ', '   ...   '],
+} as const;
+
+function UpdateMatrix({ pattern }: { pattern: keyof typeof updatePatterns }) {
+  return <svg className="update-matrix" data-pattern={pattern} viewBox="-.5 -.5 27 27" aria-hidden="true">
+    {updatePatterns[pattern].map((row, y) => (
+      <g key={y} style={{ '--row': y } as CSSProperties}>
+        {[...row].map((cell, x) => cell !== ' ' && (
+          <circle key={x} cx={3 * x + 1.5} cy={3 * y + 1.5} r={cell === '#' ? 1.18 : .85} className={cell === '#' ? 'on' : undefined} />
+        ))}
+      </g>
+    ))}
+  </svg>;
+}
 
 const UPDATE_LOG = '~/Library/Logs/agent-canvas-update.log';
 const BUSY_WORDS: Record<UpdateBusy['reason'], string> = { turn: 'working', approval: 'waiting for approval', question: 'asking you a question' };
@@ -116,7 +132,7 @@ export function UpdateButton({ update, onUpdate, onInstallNow, onCancel, session
     return (
       <button type="button" className="update-app" data-tone="building" data-testid="update-app" disabled
         aria-label={label} title={`${label} ${detail}`}>
-        <DotGlyph name="clock" />
+        <UpdateMatrix pattern="clock" />
       </button>
     );
   }
@@ -149,7 +165,7 @@ export function UpdateButton({ update, onUpdate, onInstallNow, onCancel, session
     <>
       <button type="button" className="update-app" data-tone={tone} data-testid="update-app"
         popoverTarget="update-panel" aria-label={label} title={detail ? `${label}. ${detail}` : label}>
-        <DotGlyph name={waiting || queued ? 'clock' : 'download'} />
+        <UpdateMatrix pattern={waiting || queued ? 'clock' : 'download'} />
       </button>
       <aside id="update-panel" popover="auto" className="up-pop" data-testid="update-panel" aria-labelledby="up-title">
         <header className="up-head">

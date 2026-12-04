@@ -23,8 +23,6 @@ export const DOT_GLYPHS = {
   branch: [21, 16, 11, 6, 1, 17, 13, 8, 3],
   // A round face, its hands at three o'clock.
   clock: [1, 2, 3, 9, 14, 19, 23, 22, 21, 15, 10, 5, 7, 12, 13],
-  // A down arrow, for the rail’s app update.
-  download: [2, 7, 12, 10, 14, 16, 18, 22],
   // A cube seen from a corner: the hexagon and the edge down its front.
   model: [2, 8, 14, 19, 23, 22, 21, 15, 10, 6, 12, 17],
   // A folder with its tab up on the left.

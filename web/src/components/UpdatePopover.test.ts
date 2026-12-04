@@ -23,7 +23,7 @@ describe('UpdateButton', () => {
   it('shows only while there is something to update', () => {
     expect(html()).toBe('');
     expect(html({ status: 'current', failed: false })).toBe('');
-    expect(html({ status: 'available', failed: false })).toMatch(/data-tone="ready"[^>]*aria-label="Update available"[^>]*>.*dg-download/);
+    expect(html({ status: 'available', failed: false })).toMatch(/data-tone="ready"[^>]*aria-label="Update available"[^>]*>.*data-pattern="download"/);
   });
 
   it('opens a changelog by release under the next version, with Update now', () => {
