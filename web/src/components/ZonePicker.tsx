@@ -2,12 +2,13 @@ import { useContext, useMemo } from 'react';
 import type { SessionView } from '../../../shared/types.ts';
 import { ZoneFocus } from '../canvas/zoneFocus.ts';
 import { Dropdown } from './Dropdown.tsx';
+import { useZoneRowOrder } from './useZoneRowOrder.ts';
 import { ZoneMark, zoneHue } from './ZoneMark.tsx';
 
 /** The breadcrumb and Sessions rail change the same board scope. Counts exclude planned cards. */
 export function ZonePicker({ rail = false, sessions }: { rail?: boolean; sessions: readonly SessionView[] }) {
   const scope = useContext(ZoneFocus);
-  const groups = scope?.groups;
+  const groups = scope?.pickerGroups;
   const options = useMemo(() => {
     const visible = new Set(sessions.map(s => s.id));
     return [
@@ -24,6 +25,9 @@ export function ZonePicker({ rail = false, sessions }: { rail?: boolean; session
       })),
     ];
   }, [sessions, groups]);
-  return <Dropdown label={rail ? 'Filter by zone' : 'Board zone'} className={rail ? 'rail-filter' : 'board-zone-picker'}
-    value={scope?.current?.zone.id ?? ''} options={options} filter="Filter zones…" onChange={id => scope?.choose(id || null)} />;
+  const order = useZoneRowOrder(scope?.orderVisible);
+  return <><Dropdown label={rail ? 'Filter by zone' : 'Board zone'} className={rail ? 'rail-filter' : 'board-zone-picker'}
+    value={scope?.current?.zone.id ?? ''} options={options} filter="Filter zones…" onChange={id => scope?.choose(id || null)}
+    optionInteractions={option => option.id ? order.props : undefined} />
+    <span className="sr-only" role="status">{order.announcement}</span></>;
 }
