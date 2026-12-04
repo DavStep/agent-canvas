@@ -493,20 +493,23 @@
 .card[data-conversation] .card-head { min-height: 32px; }
 .conversation-status { display: flex; align-items: center; gap: 6px; min-height: 20px; margin-top: 4px; }
 .conversation-status .state { min-width: 0; margin: 0; }
-/* The pin straddles the top edge, clear of the header even on compact idle cards. */
-.chat-pin-anchor { display: block; position: absolute; inset: -8px -1px auto auto; height: 0; pointer-events: none; z-index: 1; }
-.chat-pin { display: grid; place-items: center;
-  width: 24px; height: 18px; border-radius: 5px var(--radius-card) 0 7px;
+/* The pin caps the card's top-right corner, a few pixels past its edges and right of the creature, so the state plate, age and creature keep their places. */
+.chat-pin-anchor { display: block; position: absolute; inset: -4px -4px auto auto; height: 0; pointer-events: none; z-index: 1; }
+.chat-pin { display: grid; place-items: center; box-sizing: border-box; width: 16px; height: 25px;
+  border-radius: 7px; corner-shape: squircle;
   background: color-mix(in srgb, var(--nav-ink) 65%, var(--foreground)); color: var(--background); }
-.chat-pin .dg-pin { width: 15px; height: 15px; }
+.chat-pin .dg-pin { width: 12px; height: 12px; }
 .chat-pin .dg-pin circle:not(.on) { fill: currentColor; opacity: .09; }
-/* Resized cards scroll internally. Keep their mark in the existing right gutter while scrolling. */
-.card[data-fixed-size] > .chat-pin-anchor { position: sticky; inset: calc(-1 * var(--pin-inset, 12px)) auto auto; width: 12px;
-  margin-inline: auto -12px; margin-block: calc(-1 * var(--pin-inset, 12px)) var(--pin-inset, 12px); }
-.card.is-idle { --pin-inset: 10px; }
-.orchestrator-card[data-fixed-size] > .chat-pin-anchor { --pin-inset: 14px; margin-inline-end: -14px; }
-.card[data-fixed-size] .chat-pin { width: 12px; height: 21px; border-radius: 0 var(--radius-card) 0 5px; }
-.card[data-fixed-size] .chat-pin .dg-pin { width: 12px; height: 12px; }
+/* Resized cards scroll internally. Keep their mark in the same corner while scrolling. */
+.card[data-fixed-size] > .chat-pin-anchor { position: sticky; inset: -12px auto auto; width: 12px;
+  margin-inline: auto -12px; margin-block: -12px 12px; }
+/* A scrolling card clips overflow, so its tab stays inside the corner. */
+.card[data-fixed-size] .chat-pin { width: 12px; height: 23px; border-radius: 6px; }
+/* The creature art is 140% wide; it and its status dot draw over the pin where they meet. */
+.card:has(> .chat-pin-anchor) .card-summary > .cr { z-index: 2; }
+.card[data-fixed-size] .chat-pin .dg-pin { width: 10px; height: 10px; }
+.orchestrator-card[data-fixed-size] > .chat-pin-anchor { inset-block-start: -14px; margin-block: -14px 14px; margin-inline-end: -14px; }
+.orchestrator-card[data-fixed-size] .chat-pin { width: 14px; }
 @media (forced-colors: active) {
   .chat-pin { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .chat-pin .dg-pin .on { fill: currentColor; }
