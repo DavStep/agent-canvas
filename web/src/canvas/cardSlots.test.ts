@@ -128,7 +128,7 @@ describe('card slots: Tidy, undo, auto-tidy and drag', () => {
     ];
     const before: ZoneSlots = { columns: [['a', 'z', 'gone'], ['c', 'b'], ['d']], earlier: [] };
     const after = tidyZone(before, cards, { now: NOW, foldAfterMs: DAY });
-    expect(after).toEqual({ columns: [['b', 'c'], ['d', 'a']], earlier: ['z'] });
+    expect(after).toEqual({ packed: true, columns: [['b', 'c'], ['d', 'a']], earlier: ['z'] });
     // Undo is putting the slots back: arranging them again keeps them as they were.
     expect(arrangeZone(before, cards, ctx())).toBe(before);
     // A card that arrived after the tidy is still placed after an undo.
@@ -140,7 +140,7 @@ describe('card slots: Tidy, undo, auto-tidy and drag', () => {
     const saved: ZoneSlots = { columns: [['a'], ['b']], earlier: [] };
     expect(arrangeZone(saved, cards, ctx({ autoTidy: true }))).toBe(saved);
     expect(arrangeZone(saved, cards, ctx({ away: true }))).toBe(saved);
-    expect(arrangeZone(saved, cards, ctx({ away: true, autoTidy: true }))).toEqual({ columns: [['b'], ['a']], earlier: [] });
+    expect(arrangeZone(saved, cards, ctx({ away: true, autoTidy: true }))).toEqual({ packed: true, columns: [['b'], ['a']], earlier: [] });
   });
 
   it('a drag puts a card in the slot under the pointer, moving only its old and new columns', () => {

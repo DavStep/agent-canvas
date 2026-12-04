@@ -82,7 +82,9 @@ test('one zone shares the board and rail selection, keeps dependencies and survi
   await page.waitForTimeout(600);
   await expect(zone.locator('[data-item-id="note:1212abcd"]')).toBeVisible();
   await expect(zone.locator('.infra-chip')).toBeVisible();
-  await expect(zone.getByText('Test chart', { exact: true })).toBeVisible();
+  for (const surface of ['.orchestrator-card', '.wf-map-tile']) {
+    await expect(zone.locator(surface).getByText('Test chart', { exact: true })).toBeVisible();
+  }
   expect(await cardSlots()).toEqual(slots);
   await capture('02-one-zone.png');
   await sampleCPU('focusedZone');

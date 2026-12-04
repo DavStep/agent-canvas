@@ -1,9 +1,10 @@
 // The same board-pixel rectangles drive drawing, drop feedback and the zone's outer bounds.
-import { COLUMN_GAP, COLUMN_STEP, COLUMN_W, MAX_SLOT_COLUMNS, type CardFrame } from '../../../shared/cardSlots.ts';
+import { COLUMN_GAP, COLUMN_STEP, COLUMN_W, type CardFrame } from '../../../shared/cardSlots.ts';
 import { CARD_GAP, stackCards, type StackItem } from '../canvas/stackCards.ts';
 import { flowZone, type ItemTile } from './flowItems.ts';
 import type { TileBox } from '../canvas/zoneFlow.ts';
 
+import { packRect } from './packRect.ts';
 import type { ConversationSection } from '../canvas/conversationSections.ts';
 
 export interface Box { left: number; top: number; width: number; height: number }
@@ -12,7 +13,7 @@ export const PREVIEW_ID = '\0preview';
 
 export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles: ItemTile[],
   frames: Record<string, CardFrame> = {}, available = Infinity, sections?: ConversationSection[],
-  { heldId, orchestrator }: { heldId?: string; orchestrator?: string | null } = {}) {
+  { heldId, orchestrator, packedFamilies }: { heldId?: string; orchestrator?: string | null; packedFamilies?: string[][] } = {}) {
   const columns = stackCards(cards);
   const headers: { name: ConversationSection['name']; box: Box; divider: boolean }[] = [];
   const cardById = new Map(cards.map(card => [card.id, card]));
@@ -29,18 +30,20 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
     } else unanchored.push(tile);
   }
   // Resolve the original compacted slots for layouts written before pixel placement.
-  const legacy = unanchored.filter(tile => tile.left === undefined);
+  const automatic = unanchored.filter(tile => tile.automatic);
+  const positioned = unanchored.filter(tile => !tile.automatic);
+  const legacy = positioned.filter(tile => tile.left === undefined);
   const oldPreview = preview && preview.left === undefined ? preview : null;
   const old = legacy.length || oldPreview ? flowZone(cards, oldPreview, legacy,
     Math.max(1, Math.floor((available + COLUMN_GAP) / COLUMN_STEP))) : null;
-  for (const tile of preview ? [...unanchored, { ...preview, id: PREVIEW_ID }] : unanchored) {
+  for (const tile of preview ? [...positioned, { ...preview, id: PREVIEW_ID }] : positioned) {
     const saved = tile.id === PREVIEW_ID ? old?.tile : old?.items.get(tile.id);
     fixed.push({ id: tile.id, resizedAt: tile.resizedAt ?? 0, box: { left: tile.left ?? (saved?.col ?? tile.col) * COLUMN_STEP,
       top: tile.left === undefined ? saved?.top ?? tile.top : tile.top, width: tile.width, height: tile.height } });
   }
   for (const card of cards) {
     const frame = Object.hasOwn(frames, card.id) ? frames[card.id] : undefined;
-    if (!sections && frame && card.id !== heldId && card.id !== orchestrator) fixed.push({ id: card.id, resizedAt: frame.resizedAt ?? 0, box: { ...frame, height: frame.height || card.cardH } });
+    if (!sections && frame && !frame.sizeOnly && card.id !== heldId && card.id !== orchestrator) fixed.push({ id: card.id, resizedAt: frame.resizedAt ?? 0, box: { ...frame, height: frame.height || card.cardH } });
   }
   let width = 0;
   let height = 0;
@@ -49,19 +52,22 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
     width = Math.max(width, box.left + box.width);
     height = Math.max(height, box.top + box.height);
   }
-  function place(id: string, requested: Box, fullRow = false) {
-    // The preferred width wraps automatic rows. Explicit positions grow the zone to fit.
-    const left = requested.left;
-    const body = { ...requested, left, top: 0 };
+  function withThreads(id: string, body: Box, limit: number) {
     const group = [{ id, box: body }];
-    const side = left + body.width + COLUMN_GAP;
+    const side = body.left + body.width + COLUMN_GAP;
     const attached = notes.get(id) ?? [];
-    const beside = attached.every(tile => side + tile.width <= available);
+    const beside = attached.every(tile => side + tile.width <= limit);
     let offset = beside ? 0 : body.height + CARD_GAP;
     for (const tile of attached) {
-      group.push({ id: tile.id, box: { left: beside ? side : left, top: offset, width: tile.width, height: tile.height } });
+      group.push({ id: tile.id, box: { left: beside ? side : body.left, top: offset, width: tile.width, height: tile.height } });
       offset += tile.height + CARD_GAP;
     }
+    return group;
+  }
+  function place(id: string, requested: Box, fullRow = false) {
+    const left = requested.left;
+    const body = { ...requested, top: 0 };
+    const group = withThreads(id, body, available);
     // Each horizontal intersection forbids a vertical interval for the whole group.
     // Merge those in order so skipping one obstacle cannot land in an earlier one.
     const intervals: [number, number][] = [];
@@ -95,81 +101,106 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
   }
   fixed.sort((a, b) => b.resizedAt - a.resizedAt || a.box.top - b.box.top || a.box.left - b.box.left || a.id.localeCompare(b.id));
   for (const entry of fixed) place(entry.id, entry.box);
-  const hasCardFrames = Object.keys(frames).length > 0;
   const widthOf = (id: string) => cardById.get(id)?.compact ? INFRA_WIDTH : frames[id]?.width ?? COLUMN_W;
-  function layout(group: string[][], origin: number, starts?: number[]) {
-    let bottom = origin;
-    group.forEach((column, col) => {
-      let top = origin;
-      for (const id of column) {
-        if (id === heldId || (boxes.has(id) && id !== anchor?.id)) continue;
-        // In sections a saved frame provides dimensions. Its manual coordinates
-        // remain on disk and take effect again in manual mode.
-        const frame = Object.hasOwn(frames, id) ? frames[id] : undefined;
-        const box = { left: starts?.[col] ?? col * COLUMN_STEP, top, width: widthOf(id), height: frame?.height || cardById.get(id)!.cardH };
-        if (id !== anchor?.id) {
-          if (fixed.length || notes.size || hasCardFrames) place(id, box);
-          else put(id, box);
-        }
-        const placed = boxes.get(id)!;
-        top = placed.top + placed.height + CARD_GAP;
-        bottom = Math.max(bottom, top - CARD_GAP);
-        for (const note of notes.get(id) ?? []) {
-          const neighbor = boxes.get(note.id)!;
-          bottom = Math.max(bottom, neighbor.top + neighbor.height);
-        }
+  const boxOf = (id: string) => ({ width: widthOf(id), height: frames[id]?.height || cardById.get(id)!.cardH });
+  // An unsized zone uses its natural card columns, or the space its positioned items
+  // already require. Feeding a measured rim back into this calculation prevents shrinkage.
+  const naturalColumns = Math.max(1, sections ? Math.min(3, cards.length) : columns.length);
+  const capacity = Math.max(width, Number.isFinite(available) ? available : naturalColumns * COLUMN_STEP - COLUMN_GAP,
+    ...automatic.map(tile => tile.width), ...cards.map(card => widthOf(card.id)));
+  type Group = { id: string; box: Box }[];
+  function pack(group: Group, span: number, tall: number, start: number) {
+    const at = packRect(boxes.values(), span, tall, capacity, start);
+    for (const { id, box } of group) put(id, { ...box, left: at.left + box.left, top: at.top + box.top });
+    return at.top + tall;
+  }
+  function packTiles() {
+    for (const tile of automatic) {
+      const group = withThreads(tile.id, { left: 0, top: 0, width: tile.width, height: tile.height }, capacity);
+      pack(group, Math.max(...group.map(g => g.box.left + g.box.width)), Math.max(...group.map(g => g.box.top + g.box.height)), 0);
+    }
+  }
+
+  // Keep linked cards side by side when they fit. A long family wraps in order,
+  // and a contiguous chain of compact operations can start on its own line.
+  function packFamily(family: string[], start: number) {
+    const members = family.filter(id => id !== heldId && !boxes.has(id));
+    let row: Group = [];
+    let span = 0, tall = 0, bottom = start;
+    function flush() {
+      if (!row.length) return;
+      bottom = pack(row, span, tall, start);
+      start = bottom + CARD_GAP;
+      row = []; span = 0; tall = 0;
+    }
+    for (let i = 0; i < members.length; i++) {
+      const id = members[i]!;
+      const group = withThreads(id, { left: 0, top: 0, ...boxOf(id) }, capacity);
+      const w = Math.max(...group.map(g => g.box.left + g.box.width));
+      let needed = w;
+      if (cardById.get(id)?.compact && !cardById.get(members[i - 1]!)?.compact) {
+        for (let j = i + 1; j < members.length && cardById.get(members[j]!)?.compact; j++) needed += COLUMN_GAP + INFRA_WIDTH;
       }
-    });
+      if (row.length && span + COLUMN_GAP + needed > capacity) flush();
+      const left = row.length ? span + COLUMN_GAP : 0;
+      for (const entry of group) {
+        entry.box.left += left;
+        row.push(entry);
+        tall = Math.max(tall, entry.box.top + entry.box.height);
+      }
+      span = left + w;
+    }
+    flush();
     return bottom;
   }
+
+  if (sections || packedFamilies) packTiles();
   if (sections) {
-    const count = Math.max(1, Math.min(Number.isFinite(available) ? MAX_SLOT_COLUMNS : 3, Math.floor((available + COLUMN_GAP) / COLUMN_STEP),
-      Math.max(1, ...sections.map(section => section.families.reduce((n, family) => n + family.length, 0)))));
     let top = 0;
-    const rowWidth = count * COLUMN_STEP - COLUMN_GAP;
     for (const section of sections) {
-      // If every chat is recent, its band starts below the anchored project card.
-      const families = section.name === 'Recent conversations' && anchor
-        ? section.families.map(family => family.filter(id => id !== anchor.id)).filter(family => family.length)
-        : section.families;
-      if (!families.length) continue;
       if (section.name !== 'Priority') {
+        if (!section.families.some(f => f.some(id => id !== anchor?.id))) continue;
         const key = '\0section:' + section.name;
         const divider = section !== sections[0];
-        place(key, { left: 0, top, width: rowWidth, height: 30 }, divider);
+        // A dividing rule spans the band. A leading heading only needs its text width.
+        const headerWidth = divider ? Math.max(width, COLUMN_W) : COLUMN_W;
+        const at = divider ? { left: 0, top } : packRect(boxes.values(), headerWidth, 30, capacity, top);
+        place(key, { ...at, width: headerWidth, height: 30 }, divider);
         const box = boxes.get(key)!;
         headers.push({ name: section.name, box, divider });
         top = box.top + box.height + CARD_GAP;
       }
-      let row: string[][] = [], starts: number[] = [];
-      let nextLeft = 0;
-      const finishRow = () => {
-        top = layout(row, top, starts) + CARD_GAP;
-        row = []; starts = []; nextLeft = 0;
-      };
-      // A dependency family starts together when it fits. Within a mixed family, keep
-      // successive chips on the same line when the zone has enough room for the chain.
-      for (const family of families) {
-        const span = family.reduce((w, id) => w + widthOf(id) + COLUMN_GAP, -COLUMN_GAP);
-        const mixedChain = family.some(id => cardById.get(id)?.compact) && !cardById.get(family[0]!)?.compact;
-        if (row.length && nextLeft + span > rowWidth && !(mixedChain && span > rowWidth)) finishRow();
-        for (let i = 0; i < family.length; i++) {
-          const id = family[i]!;
-          let needed = widthOf(id);
-          if (cardById.get(id)?.compact && (i === 0 || !cardById.get(family[i - 1]!)?.compact)) {
-            for (let j = i + 1; j < family.length && cardById.get(family[j]!)?.compact; j++) needed += COLUMN_GAP + INFRA_WIDTH;
-            needed = Math.min(needed, rowWidth);
-          }
-          if (row.length && nextLeft + needed > rowWidth) finishRow();
-          starts.push(nextLeft);
-          row.push([id]);
-          nextLeft += widthOf(id) + COLUMN_GAP;
+      let bottom = top;
+      if (anchor && section.families.some(f => f.includes(anchor.id))) {
+        for (const id of [anchor.id, ...(notes.get(anchor.id) ?? []).map(t => t.id)]) {
+          const box = boxes.get(id)!;
+          bottom = Math.max(bottom, box.top + box.height);
         }
       }
-      if (row.length) finishRow();
-      top += 16 - CARD_GAP;
+      for (const family of section.families) bottom = Math.max(bottom, packFamily(family, top));
+      top = bottom + 16;
     }
     for (const header of headers) boxes.delete('\0section:' + header.name);
-  } else layout(columns, 0);
+  } else if (packedFamilies) {
+    for (const family of packedFamilies) packFamily(family, 0);
+  } else {
+    // Existing manual slots retain their column and order. Generated diagrams have
+    // no saved position and fill the gaps left by the cards and anchored items.
+    const obstacles = fixed.length || notes.size || anchor || Object.keys(frames).length;
+    columns.forEach((column, col) => {
+      let top = 0;
+      for (const id of column) {
+        if (id === heldId || (boxes.has(id) && id !== anchor?.id)) continue;
+        if (id !== anchor?.id) {
+          const box = { left: col * COLUMN_STEP, top, ...boxOf(id) };
+          if (obstacles) place(id, box);
+          else put(id, box);
+        }
+        const box = boxes.get(id)!;
+        top = Math.max(top, box.top + box.height + CARD_GAP);
+      }
+    });
+    packTiles();
+  }
   return { columns, boxes, width, height, headers };
 }

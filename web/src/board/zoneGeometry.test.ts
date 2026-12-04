@@ -133,3 +133,46 @@ it('uses the extra columns of an explicitly widened section', () => {
   expect(cards.map(c => wide.boxes.get(c.id)!.left)).toEqual([0, 256, 512, 768, 1024, 0]);
   checkBounds(wide);
 });
+
+it('fills measured gaps beside a fixed preview with generated diagrams and tidied cards', () => {
+  const cards = Array.from({ length: 12 }, (_, i) => ({
+    id: String(i), col: i % 4, cardH: i % 3 ? 170 : 44, compact: i % 3 === 0 && i > 0,
+  }));
+  const families = cards.map(c => [c.id]);
+  const maps = ['plan', 'handoffs'].map(id => ({ ...tile(id, 0, 0, 334, 245), automatic: true }));
+  const preview = tile('game', 0, 120, 312, 610);
+  const frames = { '1': { left: 8, top: 4000, width: 280, height: 140, sizeOnly: true as const } };
+  for (const width of [1186, 232]) {
+    const flow = zoneGeometry(cards, preview, maps, frames, width, undefined, { orchestrator: '0', packedFamilies: families });
+    expect(flow.boxes.size).toBe(15);
+    expect(flow.boxes.get('0')).toMatchObject({ left: 0, top: 0 });
+    expect(flow.boxes.get('1')).toMatchObject({ width: 280, height: 140 });
+    expect(flow.boxes.get(PREVIEW_ID)).toMatchObject({ left: 0, top: 120 });
+    expect(flow.width).toBeLessThanOrEqual(Math.max(width, 334)); // Only the indivisible map overflows.
+    if (width === 1186) {
+      for (const map of maps) {
+        const box = flow.boxes.get(map.id)!;
+        expect(box.top).toBe(0);
+        expect(box.left).toBeGreaterThanOrEqual(preview.width + 24);
+      }
+    }
+    checkBounds(flow);
+  }
+});
+
+it('keeps late report measurements and a compact/full state change in the same section', () => {
+  const cards = [{ id: 'project', cardH: 114 }, { id: 'operation', cardH: 44, compact: true }, { id: 'other', cardH: 170 }];
+  const sections = [{ name: 'Priority' as const, families: [['project', 'operation']] },
+    { name: 'Recent conversations' as const, families: [['other']] }];
+  for (const h of [86, 650, 122]) for (const compact of [true, false]) {
+    const measured = cards.map(c => c.id === 'operation' ? { ...c, compact, cardH: compact ? 44 : 162 } : c);
+    const report = tile('report', 325, 2, 248, h);
+    const flow = zoneGeometry(measured, null, [report], {}, 1022, sections, { orchestrator: 'project' });
+    expect(flow.boxes.get('report')).toMatchObject({ left: 325, top: 2, height: h });
+    expect(flow.boxes.get('operation')!.width).toBe(compact ? 172 : 232);
+    expect(flow.headers[0]!.box.top).toBeGreaterThanOrEqual(flow.boxes.get('operation')!.top + (compact ? 44 : 162));
+    expect(flow.boxes.get('other')!.top).toBeGreaterThan(flow.headers[0]!.box.top);
+    expect(zoneGeometry(measured, null, [report], {}, 1022, sections, { orchestrator: 'project' })).toEqual(flow);
+    checkBounds(flow);
+  }
+});

@@ -3,7 +3,7 @@ import { ZoneActionsHost } from '../canvas/zoneFocus.ts';
 import { HatchRule } from '../micro/HatchRule.tsx';
 import { ProjectRun } from '../projectRun/ProjectRun.tsx';
 import { zonePlace } from '../../../shared/boardItems.ts';
-import { conversationSections, priorityChat } from '../canvas/conversationSections.ts';
+import { conversationSections, familySections, priorityChat } from '../canvas/conversationSections.ts';
 import { INFRA_WIDTH } from '../board/zoneGeometry.ts';
 import { useWorkflowSteps } from '../workflows/store.ts';
 import type { BoardInfraTask } from '../canvas/boardInfraTasks.ts';
@@ -19,6 +19,7 @@ import type { SessionView, ZoneLayout } from '../../../shared/types.ts';
 import { MIN_ZONE_HEIGHT, ZONE_CONTENT_TOP, zoneColumns, zoneSize, type ZoneSize } from '../../../shared/zoneSize.ts';
 import { DRAG_THRESHOLD, trackDrag } from '../canvas/drag.ts';
 import { useSlotSettings } from '../canvas/slotSettings.ts';
+import { stackCards } from '../canvas/stackCards.ts';
 import { wrapSlots } from '../canvas/cardSlots.ts';
 import { COLUMN_GAP, COLUMN_STEP, type TileBox } from '../canvas/zoneFlow.ts';
 import { useTileLive } from '../preview/boardTile.ts';
@@ -387,11 +388,24 @@ export function Zone({
     // Keep the manual anchor. Restore the saved full-card size when the chat needs attention.
     return Object.fromEntries(Object.entries(saved).map(([id, f]) => [id, chips.has(id) ? { ...f, width: INFRA_WIDTH, height: 0 } : f]));
   }, [slots?.frames, resizingCard, chips]);
+  // In a manually ordered zone Tidy's persisted slots supply the reading order. Reuse
+  // the section dependency sort to keep a family together without adding section headings.
+  const packedFamilies = useMemo(() => {
+    if (sections || !slots?.packed) return undefined;
+    const columns = stackCards(items);
+    const ids: string[] = [];
+    const rows = Math.max(0, ...columns.map(col => col.length));
+    for (let row = 0; row < rows; row++) for (const col of columns) {
+      if (col[row] !== undefined) ids.push(col[row]!);
+    }
+    if (!localEdges.length) return ids.map(id => [id]);
+    return familySections(ids.map(id => ({ id, compact: chips.has(id) })), localEdges, pinSlot).flatMap(s => s.families);
+  }, [slots?.packed, sections, items, localEdges, pinSlot, chips]);
   const roomKey = room && [room.left, room.col, room.top, room.resizedAt, room.width, room.height].join('/');
   const available = sizePreference ? sizePreference.width - 32 : Infinity;
   const movingCard = hand?.over !== undefined && hand.rest && items.some(card => card.id === hand.id) ? hand : null;
-  const flow = useMemo(() => zoneGeometry(items, room, itemTiles, frames, available, sections, { heldId: movingCard?.id, orchestrator: pinSlot }),
-    [items, movingCard?.id, roomKey, itemTiles, frames, available, sections, pinSlot]);
+  const flow = useMemo(() => zoneGeometry(items, room, itemTiles, frames, available, sections, { heldId: movingCard?.id, orchestrator: pinSlot, packedFamilies }),
+    [items, movingCard?.id, roomKey, itemTiles, frames, available, sections, pinSlot, packedFamilies]);
   const restingPreview = useRef(flow.boxes.get(PREVIEW_ID));
   if (!held) restingPreview.current = flow.boxes.get(PREVIEW_ID);
   const rest = held ? restingPreview.current : flow.boxes.get(PREVIEW_ID);

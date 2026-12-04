@@ -8,7 +8,7 @@ import { CARD_GAP, columnsFor, type StackItem } from '../canvas/stackCards.ts';
 import { COLUMN_STEP, flowCards, tileSpan, type FlowEntry, type TileBox, type TileSlot, type ZoneFlow } from '../canvas/zoneFlow.ts';
 
 /** A thread names its source card so the two are placed together in adjacent columns. */
-export interface ItemTile extends TileBox { id: string; beside?: string }
+export interface ItemTile extends TileBox { id: string; beside?: string; automatic?: boolean }
 export type PlacedTile = TileSlot & { span: number };
 
 interface Tile { id: string; col: number; span: number; top: number; height: number }

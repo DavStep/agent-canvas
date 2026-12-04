@@ -11,8 +11,8 @@ export function itemTilesFor(items: readonly ZoneItem[], hand: ItemLive | null, 
   const tiles: ItemTile[] = [];
   for (const it of items) {
     if (hand?.id === it.id && hand.over !== undefined) continue;
-    const { id, col, left, top, resizedAt, width, height, beside } = it;
-    tiles.push({ id, col, left, top, resizedAt, width, height, beside, ...(hand?.id === id ? { ...hand.anchor, ...hand.size } : undefined) });
+    const { id, col, left, top, resizedAt, width, height, beside, automatic } = it;
+    tiles.push({ id, col, left, top, resizedAt, width, height, beside, automatic, ...(hand?.id === id ? { ...hand.anchor, ...hand.size } : undefined) });
   }
   const over = hand?.over;
   if (over?.zone === zone && hand) {
