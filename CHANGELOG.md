@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.4] - 2026-12-05
+
+### Changed
+
+- The board rail shows a subscription ring for each connected account. Select a ring to see that account's usage.
+- Project activity is grouped by request. Main actions such as publishing a release or running CI get their own cards. Supporting assignments stay in the request history, including after dispatch or retry.
+
 ## [0.3.3] - 2026-12-04
 
 ### Fixed
