@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.3] - 2026-12-04
+
+### Fixed
+
+- Updating from an older checkout now installs missing build dependencies before packaging. Previously an update could fail when the workflow diagram needed a library the previous build did not use.
+
+### Changed
+
+- The selected provider appears as a small moon on the canvas agent globe. Reduce Motion keeps it still.
+
 ## [0.3.2] - 2026-12-04
 
 ### Fixed
