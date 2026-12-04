@@ -1,3 +1,4 @@
+import { isOperation } from '../../shared/operations.ts';
 // Runs a workflow (docs/workflows.md) on the run queue (server/runs): each step is queued as an
 // ordinary planned session, `after` the steps it waits for (`plan:<run id>` until they start), so
 // the queue's scheduler starts it, its project's max running holds it, the board draws it as a
@@ -60,6 +61,7 @@ export interface StoredStep {
 }
 
 export interface StoredRun {
+  operation?: import('../../shared/operations.ts').OperationRef;
   id: string;
   workflowId: string;
   name: string;
@@ -104,6 +106,7 @@ export interface RunnerDeps {
 }
 
 export interface StartRequest {
+  operation?: import('../../shared/operations.ts').OperationRef;
   workflow: Workflow;
   folder: string;
   task: string;
@@ -131,7 +134,7 @@ function isStep(v: unknown): v is StoredStep {
     && typeof v.attemptAt === 'number' && typeof v.attempt === 'number';
 }
 function isStoredRun(v: unknown): v is StoredRun {
-  return isRecord(v) && isStr(v.id) && isStr(v.workflowId) && isStr(v.name) && isStr(v.folder) && isStr(v.task)
+  return isRecord(v) && (v.operation === undefined || isOperation(v.operation)) && isStr(v.id) && isStr(v.workflowId) && isStr(v.name) && isStr(v.folder) && isStr(v.task)
     && (v.by === 'owner' || v.by === 'agent' || v.by === 'orchestrator') && typeof v.createdAt === 'number'
     && Array.isArray(v.steps) && v.steps.every(isStep);
 }
@@ -189,7 +192,7 @@ export class WorkflowRunner {
     if (task.length > MAX_TASK) throw new WorkflowRunError('That task is too long.');
     const id = `wf-${randomUUID().slice(0, 8)}`;
     const run: StoredRun = {
-      id, workflowId: req.workflow.id, name: req.workflow.name, folder: req.folder, task, by: req.by, createdAt: this.now(),
+      id, operation: req.operation, workflowId: req.workflow.id, name: req.workflow.name, folder: req.folder, task, by: req.by, createdAt: this.now(),
       ...(req.knowledge?.block ? { knowledge: req.knowledge.block } : {}),
       ...(req.knowledge?.briefId ? { briefId: req.knowledge.briefId } : {}),
       steps: [],
@@ -531,14 +534,14 @@ export class WorkflowRunner {
     const steps: WorkflowStepView[] = run.steps.map((s, index) => {
       const d = states.get(s.id)!;
       return {
-        id: s.id, title: s.title, index, state: d.state, reason: d.reason, node: d.node,
+        id: s.id, queueId: s.runId, title: s.title, index, state: d.state, reason: d.reason, node: d.node,
         ...(s.sessionId ? { sessionId: s.sessionId } : {}),
         review: s.review, after: s.after, provider: s.provider, safety: s.safety,
         actions: run.stopped ? [] : d.actions,
       };
     });
     const { status, reason } = this.statusOf(run, steps);
-    return { id: run.id, workflowId: run.workflowId, name: run.name, folder: run.folder, task: short(run.task, 300), by: run.by, createdAt: run.createdAt, status, reason, steps };
+    return { id: run.id, operation: run.operation, workflowId: run.workflowId, name: run.name, folder: run.folder, task: short(run.task, 300), by: run.by, createdAt: run.createdAt, status, reason, steps };
   }
 
   private statusOf(run: StoredRun, steps: WorkflowStepView[]): { status: WorkflowRunStatus; reason: string } {

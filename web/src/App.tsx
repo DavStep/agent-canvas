@@ -36,6 +36,7 @@ import { AguiProvider } from './agui/useAgui.tsx';
 import { UiController, type UiControls } from './agui/UiController.tsx';
 import { boardMaps } from './workflows/boardMaps.ts';
 import { useWorkflowRuns } from './workflows/store.ts';
+import { currentSteps } from './workflows/projectOperations.ts';
 import { mapTileSize } from './workflows/mapLayout.ts';
 import { WidgetContentView } from './widgets/Widget.tsx';
 import { WidgetDataProvider, type WidgetData } from './agui/Widget.tsx';
@@ -329,6 +330,12 @@ export function App() {
   const workflowRuns = useWorkflowRuns();
   const savedConversations = useConversations();
   const diagrams = useMemo(() => boardMaps(snapshot, layout, workflowRuns, savedConversations.kinds), [snapshot, layout, workflowRuns, savedConversations.kinds]);
+  const [expandedOperations, setExpandedOperations] = useState<ReadonlySet<string>>(new Set());
+  const toggleOperation = (id: string) => setExpandedOperations(prev => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
   const workflowMaps = useMemo(() => new Map(diagrams.map(m => [m.id, m])), [diagrams]);
   const keptZones = useMemo(() => {
     const ids = new Set([...savedZones, ...board.zoneIds, ...notes.zoneIds]);
@@ -552,14 +559,21 @@ export function App() {
       if (cached && cached.width === zone.size?.width) return cached.items;
       const items = [...board.zoneItems(zone.id), ...notes.zoneItems(zone.id), ...openThreads.zoneItems(zone.id), ...(runBoard.zoneItems.get(zone.id) ?? [])];
       for (const map of diagrams) if (map.zone === zone.id) {
-        const size = mapTileSize(map.steps, zone.size && zone.size.width - 32);
+        const available = zone.size && zone.size.width - 32;
+        const rows = currentSteps(map).length;
+        const activityHeight = Math.min(rows, 3) * 36 + (rows > 3 ? 18 : 0);
+        const compact = map.kind !== 'Linked plan' && !expandedOperations.has(map.id);
+        const size = map.history ? { width: Math.min(available ?? 334, 334), height: 46 }
+          : compact ? { width: Math.min(available ?? 360, 360), height: 102 + activityHeight }
+          : mapTileSize(map.steps, available);
+        if (!map.history && !compact) size.height += activityHeight;
         items.push({ id: map.id, automatic: true, col: 0, top: 0, ...size,
           node: <div className="wf-map-tile" style={size}><WidgetContentView place="note" content={{ blocks: [{ type: 'workflow_map', id: map.id }] }} /></div> });
       }
       merged.set(zone.id, { width: zone.size?.width, items });
       return items;
     };
-  }, [diagrams, board.zoneItems, notes.zoneItems, openThreads.zoneItems, runBoard.zoneItems]);
+  }, [diagrams, expandedOperations, board.zoneItems, notes.zoneItems, openThreads.zoneItems, runBoard.zoneItems]);
   const openRequest = (task: AgentRequest, trigger?: HTMLButtonElement) => {
     if (trigger && activeRequest === task.id) { closeChat(); return; }
     if (trigger) setOpener({ id: AGENT_ID, trigger, keyboard: trigger.matches(':focus-visible'), requestHistory: true });
@@ -771,7 +785,7 @@ export function App() {
     restoreView: (t) => view.glideTo(t),
   };
   const widgetData: WidgetData = {
-    workflowMaps, openWorkflowChat: enterThreadSession,
+    workflowMaps, expandedOperations, toggleOperation, openWorkflowChat: enterThreadSession,
     snapshot, layout, now,
     ask: (text) => {
       const id = globeChats ? canonicalId : selectedThread;

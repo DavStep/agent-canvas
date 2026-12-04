@@ -31,8 +31,8 @@ export function markBrief(text: string, mark: BriefMark): string {
 /** The sender's note, if the text has one, and the brief without it. */
 export function readBrief(text: string): { mark: BriefMark | null; body: string } {
   const m = MARK.exec(text);
-  if (!m) return { mark: null, body: text };
-  const body = text.slice(m[0].length).replace(/^<!-- canvas-result [a-zA-Z0-9-]+ -->\n?/, '');
+  const body = text.slice(m?.[0].length ?? 0).replace(/^<!-- canvas-result [a-zA-Z0-9-]+ -->\n?/, '');
+  if (!m) return { mark: null, body };
   try {
     const v = JSON.parse(m[1]!) as { from?: unknown; title?: unknown };
     if (v.from !== 'orchestrator' && v.from !== 'agent') return { mark: null, body };

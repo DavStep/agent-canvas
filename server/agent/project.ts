@@ -2,7 +2,7 @@ import { boardId, patchSchema, type MindBoardsApi } from '../../shared/mindBoard
 import { requestedWorker, type WorkerPick } from '../../shared/projectConversations.ts';
 import { rejectionReason } from './routingMetrics.ts';
 import { markBrief, withSummary } from '../../shared/brief.ts';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { inProject } from './projectFolders.ts';
 import { z } from 'zod';
 import { chatKindArg } from './chatKindArg.ts';
@@ -33,6 +33,9 @@ export interface ProjectRole { id?: string; folder: string; connection: AgentCon
 export interface ProjectProfile { beginMessage?(text: string, busy: boolean): void; bind?(cardId: string): void; tools: CanvasTool[]; prompt: string; connection: AgentConnection }
 
 export interface ProjectActions {
+  retryOf?(origin: string, worker: string, operation: string): string | undefined;
+  creationReceipt?(origin: string, createKey: string): string | undefined;
+  operation?(origin: string): import('../../shared/operations.ts').OperationRef | undefined;
   mindBoards?: MindBoardsApi;
   boardArtifacts?(root: string, session: string): Promise<{ session: string; media: string; name: string; kind: string }[]>;
   sessions(): SessionView[];
@@ -124,6 +127,7 @@ export function projectProfile(role: ProjectRole, actions: ProjectActions): Proj
   let thread = role.id;
   let assignment: { pick: WorkerPick; key?: string } | undefined;
   const owner = () => thread ?? actions.orchestratorId?.(role.folder) ?? null;
+  const operationForRequest = () => { const id = owner(); return id ? actions.operation?.(id) : undefined; };
   const secondary = () => thread && thread !== actions.orchestratorId?.(role.folder) ? thread : null;
   const delegated = () => actions.delegated?.(role.folder, owner() ?? undefined);
   const workers = async () => {
@@ -199,7 +203,8 @@ ${ARTIFACTS_BRIEF}`,
           if (pick && (args.provider !== pick.provider || args.model !== pick.model || args.effort !== pick.effort)) {
             throw new Error(`The owner selected ${pick.provider} / ${pick.model} / ${pick.effort} for this assignment. Pass this exact selection to create_chat.`);
           }
-          const key = createHash('sha256').update(JSON.stringify(secondary() ? [role.folder, thread, args] : [role.folder, args])).digest('hex');
+          const operation = operationForRequest();
+          const key = createHash('sha256').update(JSON.stringify(operation ? [role.folder, operation.id, args] : secondary() ? [role.folder, thread, args] : [role.folder, args])).digest('hex');
           if (selection?.key && selection.key !== key) throw new Error('This message already assigned its worker.');
           if (selection) selection.key = key;
           const handedAt = Date.now();
@@ -230,7 +235,7 @@ ${ARTIFACTS_BRIEF}`,
               const kept = await actions.attachments(args.attachments ?? []);
               const run = queued(() => runs.queue({
                 target: { kind: 'new', ...(args.kind && { chatKind: args.kind }), cwd, provider: p.provider, ...(p.agent ? { agent: p.agent } : {}), model: args.model ?? null, effort: args.effort ?? null, mode: asked.mode, title: args.title, ...(asked.safety ? { safety: asked.safety } : {}) },
-                returnTo: owner() ?? undefined, after: args.after!, requestKey: key, mode: args.afterMode, prompt: brief.text, handOff: args.handOff, attachments: kept, by: 'orchestrator',
+                operation, returnTo: owner() ?? undefined, after: args.after!, requestKey: key, mode: args.afterMode, prompt: brief.text, handOff: args.handOff, attachments: kept, by: 'orchestrator',
               }));
               remember(run.id);
               delegated();
@@ -241,7 +246,7 @@ ${ARTIFACTS_BRIEF}`,
             const m = await workerMessage(p.provider, text, await actions.attachments(args.attachments ?? []));
             const send = (text: string) => actions.create({ ...p, cwd, text, model: args.model ?? null,
               effort: args.effort ?? null, mode: asked.mode, images: m.images, ...(asked.safety ? { safety: asked.safety } : {}) }, args.title, ...(args.kind ? [args.kind] as const : []));
-            const created = actions.deliver && origin ? await actions.deliver(origin, null, m.text, send, undefined, key) : await send(m.text);
+            const created = actions.deliver && origin ? await actions.deliver(origin, null, m.text, send, undefined, key, undefined, operation) : await send(m.text);
             if (args.verification) actions.observe?.('verified');
             actions.observe?.('created');
             await brief.attach(created);
@@ -251,7 +256,7 @@ ${ARTIFACTS_BRIEF}`,
             if (selection) delete selection.key;
             throw error;
           });
-          return args.step === undefined ? result : { ...result, text: result.text + linkStep(actions.plans, owner(), args.step, chatInAnswer(result.text), handedAt) };
+          return args.step === undefined ? result : { ...result, text: result.text + linkStep(actions.plans, owner(), args.step, chatInAnswer(result.text), handedAt, undefined, owner() ? actions.creationReceipt?.(owner()!, key) : undefined) };
         } }),
       define({ name: 'continue_chat', description: 'Send a project worker a related task or a message. A free chat gets it now. A busy one gets it after its current turn (queued, and sent by itself), or with `when: "now"` inside the running turn where the provider takes that; a chat waiting for its owner keeps its question for them and the message waits behind it. The result says whether it was sent, steered or queued (with its place in the queue). Pass the attachments it needs in `attachments`. With `after`, the message is queued instead and sent by itself once those chats have finished and this one is free (`after: []`: as soon as it is free and the project has a slot).', shape: { id: z.string(), kind: chatKindArg, summary: summaryArg, prompt: message, attachments: attachmentsArg('this message'),
         purpose: z.literal('retry').optional().describe('Declare a retry only when resuming the same failed or interrupted work. Read project_chats with an id for status without starting a turn.'),
@@ -259,7 +264,11 @@ ${ARTIFACTS_BRIEF}`,
         handler: async (_, {id, kind, summary, prompt: asked, attachments, when, after, afterMode, handOff, queuedBrief, purpose, step}) => {
           if (assignment) throw new Error('The owner selected a worker for this assignment. Use create_chat with the selected provider, model and effort.');
           const handedAt = Date.now();
-          const linked = (text: string, queue?: PlanStep['queue']) => done(text + linkStep(actions.plans, owner(), step, id, handedAt, queue));
+          const root = operationForRequest();
+          const sender = owner();
+          const retryOf = purpose === 'retry' && root && sender ? actions.retryOf?.(sender, id, root.id) : undefined;
+          const operation = root && retryOf ? { ...root, retryOf } : root;
+          const linked = (text: string, queue?: PlanStep['queue'], assignmentId?: string) => done(text + linkStep(actions.plans, owner(), step, id, handedAt, queue, assignmentId));
           id = actions.runs?.resolvePlan?.(id) ?? id;
           // Marked where it is sent (here, ChatControl, or the queue when it is delivered), so an
           // update appended to a queued brief never carries a second sender note.
@@ -276,16 +285,18 @@ ${ARTIFACTS_BRIEF}`,
             checkAfter(actions, runs, prerequisites);
             const kept = await actions.attachments(attachments ?? []);
             const run = queued(() => runs.queue({ target: { kind: 'session', id, ...(kind && { chatKind: kind }) }, after: prerequisites, mode: afterMode, prompt,
-              returnTo: origin ?? undefined, amend: queuedBrief ?? 'append', handOff, attachments: kept, by: 'orchestrator' }));
+              operation, returnTo: origin ?? undefined, amend: queuedBrief ?? 'append', handOff, attachments: kept, by: 'orchestrator' }));
             delegated();
             actions.follow?.(purpose === 'retry' ? 'retry' : 'other');
             return linked(`Queued for ${s.name} (${id}, run ${run.id}): ${startsWhen(run.after, run.mode)}.`, { id: run.id, after: run.after, mode: run.mode });
           }
           if (actions.control) {
-            const receipt = await new ChatControl(actions.control, 'orchestrator', actions.deliver && origin ? { origin, deliver: actions.deliver } : undefined).deliverMessage(id, { prompt, attachments, when, chatKind: kind });
+            const deliveryKey = randomUUID();
+            const receipt = await new ChatControl(actions.control, 'orchestrator', actions.deliver && origin ? { origin, deliver: actions.deliver, operation, key: deliveryKey } : undefined).deliverMessage(id, { prompt, attachments, when, chatKind: kind });
             delegated();
             actions.follow?.(purpose === 'retry' ? 'retry' : receipt.state === 'steered' ? 'steering' : receipt.state === 'sent' ? 'reuse' : 'other');
-            return linked(receipt.text);
+            if (receipt.state === 'queued') return linked(receipt.text, { id: receipt.run, after: [], mode: 'all' });
+            return linked(receipt.text, undefined, actions.deliver ? deliveryKey : undefined);
           }
           if (!('owner' in s)) throw new Error('This plan is starting. Refresh its chat id.');
           if (s.owner === 'elsewhere' || (s.state !== 'idle' && !(s.state === 'needs_you' && s.need === 'reply'))) throw new Error('This worker is busy or waiting for its owner.');
@@ -341,7 +352,7 @@ ${ARTIFACTS_BRIEF}`,
       ...projectScheduleTools(define, { folder: role.folder, secondary, schedules: () => actions.schedules, workflows: () => actions.workflows, worker, workers, inProject: async (cwd) => inProject(cwd, await actions.folders(role.folder)) }),
       ...planTools(define, { plans: () => actions.plans, owner, dispatch: 'create_chat or continue_chat' }),
       ...projectWorkflowTools(define, {
-        folder: role.folder, workflows: () => actions.workflows, inProject: async (cwd) => inProject(cwd, await actions.folders(role.folder)),
+        operation: operationForRequest, folder: role.folder, workflows: () => actions.workflows, inProject: async (cwd) => inProject(cwd, await actions.folders(role.folder)),
         known: (id) => actions.sessions().some((s) => s.id === (actions.runs?.resolvePlan?.(id) ?? id)) || (actions.runs?.views().some((r) => r.status !== 'started' && r.node === id) ?? false),
         delegated,
       }),

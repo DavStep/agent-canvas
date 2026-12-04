@@ -154,6 +154,9 @@ export function agentThreads(views: readonly SessionView[], max = 30): AgentThre
 
 export type AssignmentQueue = Pick<import('./runs.ts').QueuedRun, 'after' | 'mode'>;
 export interface WorkerAssignment {
+  operation?: import('./operations.ts').OperationRef;
+  activity?: string;
+  reason?: string;
   working?: true;
   title?: string;
   queue?: AssignmentQueue;
@@ -165,6 +168,7 @@ export interface WorkerAssignment {
 }
 
 export interface Snapshot {
+  operationRequests?: import('./operations.ts').RequestActivity[];
   workerAssignments?: WorkerAssignment[];
   globeChats?: Partial<Record<import('./agentConnection.ts').AgentConnection, { id: string; state?: SessionView['state']; need?: SessionView['need'] }>>;
   agentRequests?: AgentRequest[];

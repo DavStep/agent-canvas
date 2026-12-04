@@ -7,7 +7,7 @@ import type { MapStep } from './boardMaps.ts';
 type Point = { x: number; y: number };
 type Box = Point & { width: number; height: number };
 type Edge = { from: string; to: string; kind: 'prerequisite' | 'handoff'; points: Point[] };
-export interface MapLayout { boxes: Map<string, Box>; edges: Edge[]; width: number; height: number }
+export interface MapLayout { trunks?: { from: string; points: Point[] }[]; boxes: Map<string, Box>; edges: Edge[]; width: number; height: number }
 export const origin = 'origin';
 export const taskKey = (id: string) => 'step:' + id;
 const cache = new RecentCache<string, MapLayout>(32);
@@ -32,6 +32,13 @@ function chipPort(box: Box, point: Point): Point {
 // overlapping interval via a separate track beside the boxes; arrows end on the destination.
 function stacked(ids: string[], edges: Edge[], width: number, chips: ReadonlySet<string>): MapLayout {
   const index = new Map(ids.map((id, i) => [id, i]));
+  const fans = new Map<string, Edge[]>();
+  for (const edge of edges) if (edge.kind === 'handoff') {
+    const fan = fans.get(edge.from) ?? [];
+    fan.push(edge); fans.set(edge.from, fan);
+  }
+  const buses = new Map<Edge, Edge[]>();
+  for (const fan of fans.values()) if (fan.length >= 4) for (const edge of fan) buses.set(edge, fan);
   const ends: number[] = [];
   const tracks = new Map<Edge, number>();
   const incoming = new Map<string, number>();
@@ -40,10 +47,19 @@ function stacked(ids: string[], edges: Edge[], width: number, chips: ReadonlySet
   for (const edge of [...edges].sort((a, b) => firstRow(a) - firstRow(b))) {
     entryPort.set(edge, incoming.get(edge.to) ?? 0);
     incoming.set(edge.to, entryPort.get(edge)! + 1);
-    let lane = ends.findIndex(end => end < firstRow(edge));
+  }
+  // Allocate one lane for a shared handoff bus, reserving its full range even
+  // in a mixed dependency graph. Prerequisites retain their own solid routes.
+  const spans = edges.filter(edge => !buses.has(edge) || buses.get(edge)![0] === edge).map(edge => {
+    const members = buses.get(edge) ?? [edge];
+    const rows = [index.get(edge.from)!, ...members.map(e => index.get(e.to)!)];
+    return { members, first: Math.min(...rows), last: Math.max(...rows) };
+  }).sort((a, b) => a.first - b.first);
+  for (const span of spans) {
+    let lane = ends.findIndex(end => end < span.first);
     if (lane < 0) lane = ends.length;
-    ends[lane] = Math.max(index.get(edge.from)!, index.get(edge.to)!);
-    tracks.set(edge, lane);
+    ends[lane] = span.last;
+    for (const edge of span.members) tracks.set(edge, lane);
   }
   const gutter = edges.length ? Math.min(width / 3, 14 + ends.length * 8) : 4;
   const boxes = new Map<string, Box>();
@@ -61,7 +77,16 @@ function stacked(ids: string[], edges: Edge[], width: number, chips: ReadonlySet
     const end = b.y + b.height * (.15 + .4 * (1 + entryPort.get(edge)!) / (1 + incoming.get(edge.to)!));
     edge.points = [{ x: gutter, y: start }, { x: track, y: start }, { x: track, y: end }, { x: gutter, y: end }];
   }
-  return { boxes, edges, width, height: y };
+  const trunks: NonNullable<MapLayout['trunks']> = [];
+  for (const fan of fans.values()) {
+    if (fan.length < 4) continue;
+    const first = fan[0]!, [port, turn] = first.points;
+    const ys = [turn!.y, ...fan.map(e => e.points[2]!.y)];
+    const fromPort = chips.has(first.from) ? chipPort(boxes.get(first.from)!, port!) : port!;
+    trunks.push({ from: first.from, points: [fromPort, turn!, { x: turn!.x, y: Math.min(...ys) }, { x: turn!.x, y: Math.max(...ys) }] });
+    for (const edge of fan) edge.points = edge.points.slice(2);
+  }
+  return { boxes, edges, trunks, width, height: y };
 }
 
 export function mapLayout(steps: MapStep[], hostWidth = MAX_W): MapLayout {
@@ -100,9 +125,10 @@ export function mapLayout(steps: MapStep[], hostWidth = MAX_W): MapLayout {
     }
   }
   result ??= stacked(ids, edges, Math.min(width, 460), chips);
+  const busSources = new Set(result.trunks?.map(t => t.from));
   for (const edge of result.edges) {
     const points = edge.points;
-    if (chips.has(edge.from)) points[0] = chipPort(result.boxes.get(edge.from)!, points[0]!);
+    if (chips.has(edge.from) && !(edge.kind === 'handoff' && busSources.has(edge.from))) points[0] = chipPort(result.boxes.get(edge.from)!, points[0]!);
     if (chips.has(edge.to)) points[points.length - 1] = chipPort(result.boxes.get(edge.to)!, points[points.length - 1]!);
   }
   cache.set(signature, result);

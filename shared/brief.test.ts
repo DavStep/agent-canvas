@@ -27,6 +27,7 @@ describe('delegated briefs', () => {
     expect(promptLine(withFiles('claude', marked, [{ name: 'a.md', path: '/x/a.md' }]))).toBe('Review the parser');
     expect(promptLine(withFiles('codex', marked, [{ name: 'a.md', path: '/x/a.md' }]))).toBe('Review the parser');
     expect(stripBrief(marked)).toBe('Review the parser');
+    expect(promptLine('<!-- canvas-result run-id -->\nReview the parser')).toBe('Review the parser');
   });
 
   it('open with the sender’s summary as a "Summary:" paragraph, unless they already do', () => {

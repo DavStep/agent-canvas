@@ -1,7 +1,7 @@
 // A result belongs to a marked submission. A newer answer in the same chat is never substituted.
 import type { AssignmentQueue, WorkerAssignment } from '../../shared/types.ts';
-import { readBrief } from '../../shared/brief.ts';
-import { splitFiles } from '../../shared/attachments.ts';
+import { markSubmission, submissionKey, operationTitle, isOperation, type OperationRef } from '../../shared/operations.ts';
+export { submissionKey } from '../../shared/operations.ts';
 import { finalAnswer } from '../../shared/finalAnswer.ts';
 import { declaredOutcome } from '../../shared/outcome.ts';
 import type { TaskUpdate } from '../engines/engine.ts';
@@ -10,16 +10,11 @@ import { loadJson, saveJsonAtomic } from '../persist.ts';
 import type { ChatState } from '../../shared/chat.ts';
 
 export type WorkerOutcome = 'finished' | 'blocked' | 'stopped' | 'interrupted' | 'permission' | 'unknown';
-interface Delivery { title?: string; queue?: AssignmentQueue; createKey?: string; key: string; origin: string; worker: string | null; at: number; outcome?: WorkerOutcome; delivered?: boolean; sent?: boolean; superseded?: boolean; excerpt?: string }
+interface Delivery { reason?: string; operation?: OperationRef; title?: string; queue?: AssignmentQueue; createKey?: string; key: string; origin: string; worker: string | null; at: number; outcome?: WorkerOutcome; delivered?: boolean; sent?: boolean; superseded?: boolean; excerpt?: string }
 interface File { deliveries: Delivery[] }
 type Send = (text: string) => Promise<string>;
-export type Deliver = (origin: string, worker: string | null, text: string, send: Send, key?: string, createKey?: string, queue?: AssignmentQueue) => Promise<string>;
+export type Deliver = (origin: string, worker: string | null, text: string, send: Send, key?: string, createKey?: string, queue?: AssignmentQueue, operation?: OperationRef) => Promise<string>;
 const MAX = 1024;
-const marker = (key: string) => `<!-- canvas-result ${key} -->`;
-export function submissionKey(text: string) {
-  if (!text.includes('<!-- canvas-result ')) return undefined;
-  return /^(?:<!-- agent-canvas:brief [^\n]*? -->\n)?<!-- canvas-result ([a-zA-Z0-9-]+) -->(?:\n|$)/.exec(splitFiles(text).text)?.[1];
-}
 export function workerResult(state: Pick<ChatState, 'items' | 'turn'>, key: string, interrupted = false): { outcome: WorkerOutcome; excerpt?: string } | null {
   const index = state.items.findIndex(i => i.kind === 'user' && submissionKey(i.text) === key);
   if (index < 0) return null;
@@ -66,7 +61,7 @@ export class WorkerResults {
   assignments(): WorkerAssignment[] {
     return this.rows.flatMap(row => row.sent && row.worker
       ? [{ id: row.key, ...(this.working.get(row.worker) === row.key && { working: true as const }),
-          ...(row.title && { title: row.title }), ...(row.queue && { queue: row.queue }), origin: row.origin, worker: row.worker, at: row.at, outcome: row.outcome ?? (row.superseded ? 'unknown' : 'pending') }]
+          ...(row.reason && { reason: row.reason }), ...(isOperation(row.operation) && { operation: row.operation }), ...(row.title && { title: row.title }), ...(row.queue && { queue: row.queue }), origin: row.origin, worker: row.worker, at: row.at, outcome: row.outcome ?? (row.superseded ? 'unknown' : 'pending') }]
       : []);
   }
   private save() {
@@ -74,18 +69,18 @@ export class WorkerResults {
     if (this.file) this.writes = this.writes.catch(() => {}).then(() => saveJsonAtomic(this.file!, { deliveries: this.rows }));
     return this.writes;
   }
-  readonly deliver: Deliver = async (origin, worker, text, send, key = randomUUID(), createKey, queue) => {
+  readonly deliver: Deliver = async (origin, worker, text, send, key = randomUUID(), createKey, queue, operation) => {
     const active = this.sending.get(key);
     if (active) return active;
-    const dispatch = this.dispatch(origin, worker, text, send, key, createKey, queue);
+    const dispatch = this.dispatch(origin, worker, text, send, key, createKey, queue, operation);
     this.sending.set(key, dispatch);
     try { return await dispatch; } finally { this.sending.delete(key); this.early.delete(key); }
   };
-  private async dispatch(origin: string, worker: string | null, text: string, send: Send, key: string, createKey?: string, queue?: AssignmentQueue) {
+  private async dispatch(origin: string, worker: string | null, text: string, send: Send, key: string, createKey?: string, queue?: AssignmentQueue, operation?: OperationRef) {
     let row = this.rows.find(r => r.key === key);
     if (row?.worker && row.sent) return row.worker;
     if (!row) {
-      row = { key, origin, worker, at: Date.now(), createKey, title: readBrief(text).mark?.title, ...(queue && { queue }) };
+      row = { key, origin, worker, at: Date.now(), createKey, title: operationTitle(text), ...(operation && { operation }), ...(queue && { queue }) };
       if (this.rows.length >= MAX) {
         const evict = this.rows.findIndex(r => r.delivered || Date.now() - r.at > 35 * 86400000);
         if (evict < 0) throw new Error('Too many outstanding worker result deliveries.');
@@ -95,9 +90,8 @@ export class WorkerResults {
       await this.save();
     }
     // Keep the sender mark first so the brief still renders compactly.
-    const brief = text.replace(/(<!-- agent-canvas:brief [^\n]*? -->\n)/, '$1' + marker(key) + '\n');
     let id: string;
-    try { id = await send(brief === text ? marker(key) + '\n' + text : brief); }
+    try { id = await send(markSubmission(text, key)); }
     catch (err) { if (!row.sent) this.rows = this.rows.filter(r => r !== row); await this.save(); throw err; }
     row.worker = id;
     row.sent = true;
@@ -110,6 +104,13 @@ export class WorkerResults {
     }
     return id;
   }
+  retryOf(origin: string, worker: string, operation: string) {
+    const previous = this.rows.findLast(r => r.sent && r.worker === worker && r.origin === origin && r.operation?.id === operation);
+    return previous?.outcome && ['blocked','interrupted','stopped'].includes(previous.outcome) ? previous.key : undefined;
+  }
+  creationReceipt(origin: string, key: string) {
+    return this.rows.findLast(r => r.sent && r.origin === origin && r.createKey === key)?.key;
+  }
   previousCreate(origin: string, createKey: string): string | undefined {
     return this.rows.findLast(r => r.sent && r.origin === origin && r.createKey === createKey && Date.now() - r.at < 120_000)?.worker ?? undefined;
   }
@@ -118,6 +119,17 @@ export class WorkerResults {
     const matches = this.rows.filter(r => r.origin === origin && r.worker === worker);
     return matches.length === 1 && !matches[0]!.superseded ? matches[0]!.key : undefined;
   }
+  async restoreDetails(names: ReadonlyMap<string, { title: string; reason?: string }>) {
+    let changed = false;
+    for (const row of this.rows) {
+      const detail = names.get(row.key);
+      if (!detail) continue;
+      if (!row.title) { row.title = detail.title; changed = true; }
+      if (!row.reason && row.outcome === 'blocked' && detail.reason) { row.reason = detail.reason; changed = true; }
+    }
+    if (changed) await this.save();
+  }
+  operation(key: string, worker: string) { return this.rows.find(r => r.key === key && r.worker === worker)?.operation; }
   worker(key: string) { return this.rows.find(r => r.key === key)?.worker ?? undefined; }
   outcome(key: string): WorkerOutcome | 'pending' | undefined {
     const r = this.rows.find(r => r.key === key);
@@ -190,6 +202,7 @@ export class WorkerResults {
         continue;
       }
       Object.assign(row, result);
+      if (result.outcome === 'blocked' && result.excerpt) row.reason = (declaredOutcome(result.excerpt)?.body || result.excerpt).trim().slice(0, 240);
       this.post(row, worker, result.outcome, result.excerpt);
     }
   }

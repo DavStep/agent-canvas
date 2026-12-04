@@ -1,3 +1,4 @@
+import { isOperation } from '../../shared/operations.ts';
 // ~/.agent-canvas/plans.json: each agent's current board plan (shared/plans.ts), one per chat that
 // posted it, so a relaunch shows the same checklist. Plans not touched for PLAN_KEEP_MS are
 // dropped when the file is read. Without a file (the demo) it lives in memory only.
@@ -29,6 +30,7 @@ function isStep(v: unknown): v is PlanStep {
 export function isPlan(v: unknown): v is BoardPlan {
   return isRecord(v) && typeof v.owner === 'string' && v.owner !== '' && typeof v.title === 'string' && v.title.length <= MAX_PLAN_TITLE
     && Array.isArray(v.steps) && v.steps.length <= MAX_STEPS && v.steps.every(isStep)
+    && (v.operation === undefined || isOperation(v.operation))
     && isTime(v.createdAt) && isTime(v.updatedAt);
 }
 

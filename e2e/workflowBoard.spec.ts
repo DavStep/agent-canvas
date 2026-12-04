@@ -47,6 +47,7 @@ test('a release fork, review hold and join on the real project board, including 
   const tile = page.locator('[data-workflow-map="workflow:release-fixture"]');
   const plan = page.locator('[data-workflow-map^="plan:coordinator:"]');
   await expect(tile).toBeVisible();
+  await tile.getByRole('button', { name: 'Show tasks' }).click();
   await expect(plan).toContainText('Draft changelog');
   await expect(page.locator('[data-workflow-map^="assignments:"]')).toHaveCount(0);
   await expect(tile.locator('.wf-routes polyline[data-kind="prerequisite"]')).toHaveCount(4);
@@ -71,6 +72,7 @@ test('a release fork, review hold and join on the real project board, including 
   await expect(dialog.getByRole('button', { name: /^Publish release: Working/ })).toBeVisible();
   await page.keyboard.press('Escape');
   await page.reload();
+  await tile.getByRole('button', { name: 'Show tasks' }).click();
   await expect(tile.getByRole('button', { name: /^Publish release: Working/ })).toBeVisible();
   await expect(tile.locator('.wf-routes polyline[data-kind="prerequisite"]')).toHaveCount(4);
   await shot('resumed.png');
@@ -91,11 +93,13 @@ test('a direct project handoff shows its actual worker and opens that chat', asy
   await page.addInitScript(() => localStorage.setItem('agent-canvas:view', JSON.stringify({ x: 60, y: 30, k: 1 })));
   await loadFixture(page, s, false, { runs: [] });
   await page.goto('http://board.test/');
-  const map = page.locator('[data-workflow-map="assignments:coordinator"]');
+  const tile = page.locator('[data-workflow-map="assignment:fresh"]');
+  await tile.getByRole('button', { name: 'Details' }).click();
+  const map = page.getByRole('dialog');
   await expect(map).toContainText('Needs you');
   await expect(map.locator('[data-kind="prerequisite"]')).toHaveCount(0);
   await expect(map.locator('[data-kind="handoff"][data-from="origin"][data-to="step:fresh"]')).toHaveCount(1);
-  if (process.env.WORKFLOW_BOARD_SHOTS) await map.locator('xpath=ancestor::*[contains(@class,"wf-map-tile")][1]')
+  if (process.env.WORKFLOW_BOARD_SHOTS) await map
     .screenshot({ path: path.join(process.env.WORKFLOW_BOARD_SHOTS, 'direct-handoff.png') });
   await map.getByRole('button', { name: /^Prepare candidate: Needs you/ }).click();
   await expect(page).toHaveURL(/build-worker/);

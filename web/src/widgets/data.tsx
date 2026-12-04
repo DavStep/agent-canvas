@@ -7,6 +7,8 @@ import { useCallApi } from '../voice/useCall.tsx';
 export interface WidgetData {
   workflowMaps?: ReadonlyMap<string, import('../workflows/boardMaps.ts').BoardMap>;
   openWorkflowChat?(id: string): void;
+  expandedOperations?: ReadonlySet<string>;
+  toggleOperation?(id: string): void;
   snapshot: Snapshot | null;
   layout: Layout | null;
   now: number;

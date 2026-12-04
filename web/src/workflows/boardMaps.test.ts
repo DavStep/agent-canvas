@@ -30,7 +30,7 @@ it('keeps a queued handoff and its any-join identifiable when it becomes a marke
   const map = maps()[0]!;
   expect(map.zone).toBe('folder:garden-dashboard');
   const check = { id: 'check', after: ['tests', 'package'], mode: 'any' };
-  expect(map.steps.at(-1)).toMatchObject({ ...check, chat: 'plan:check', state: 'Waiting' });
+  expect(map.steps.find(s => s.id === 'check')).toMatchObject({ ...check, chat: 'plan:check', state: 'Waiting' });
   s.workerAssignments = [{ id: 'check', origin: 'coordinator', at: 20, worker: 'worker', title: 'Test results', outcome: 'permission',
     queue: { mode: 'any', after: ['plan:tests', 'plan:package'] } }];
   expect(maps()[0]!.steps.filter(st => st.id === 'check')).toMatchObject([{ ...check, chat: 'worker', state: 'Needs you' }]);
@@ -72,7 +72,7 @@ it('shows a single workflow for an exact plan mirror and retains separately reco
   s.plans[0]!.steps.push({ id: 'b', title: 'Draft announcement' });
   expect(maps().map(m => m.kind)).toEqual(['Workflow', 'Linked plan']);
   s.workerAssignments = [{ id: 'later', origin: 'coordinator', worker: 'worker', at: 8000, outcome: 'finished' }];
-  expect(maps().at(-1)?.steps[0]!.id).toBe('later');
+  expect(maps().at(-1)?.history?.[0]?.steps[0]?.id).toBe('later');
 });
 
 it('locates a canvas-agent plan on its project before its queued worker starts', () => {
@@ -109,4 +109,22 @@ it('sizes unlinked operations and feature work using board kinds, including owne
   const steps = (kinds?: Record<string, 'task' | 'infra'>) => boardMaps(s, s.layout, [], kinds)[0]!.steps.map(st => st.chatKind);
   expect(steps()).toEqual(['infra', 'infra', 'task']);
   expect(steps({ release: 'task' })).toEqual(['task', 'infra', 'task']);
+});
+
+it('keeps a direct request in place as its plan, receipts and workflow arrive, and separates an unrelated request to the same worker', () => {
+  const s = board(), root = { id: 'message-A', chat: 'coordinator', title: 'Release the update' };
+  s.operationRequests = [{ ...root, at: 2, state: 'active', word: 'Working', activity: 'Checking rollout' }];
+  const id = boardMaps(s, s.layout, [])[0]!.id;
+  s.workerAssignments = [{ id: 'one', origin: root.chat, worker: 'worker', at: 3, operation: root, working: true, outcome: 'pending' },
+    { id: 'two', origin: root.chat, worker: 'worker', at: 9, operation: { ...root, id: 'message-B' }, outcome: 'permission' }];
+  s.plans = [{ owner: root.chat, operation: root, createdAt: 2, updatedAt: 4, title: 'Release plan',
+    steps: [{ id: 'verify', title: 'Verify', chat: 'worker', assignmentId: 'one' }] }];
+  const flow: WorkflowRunView = { id: 'flow', operation: root, workflowId: 'release', name: 'Release pipeline', task: '', by: 'orchestrator',
+    createdAt: 2, folder: '/fixture/garden-dashboard', status: 'review', reason: 'Review candidate',
+    steps: [{ id: 'verify', queueId: 'one', title: 'Verify', node: 'worker', index: 0, state: 'review', reason: 'Review candidate',
+      review: true, after: [], provider: 'codex', safety: 'auto', actions: ['approve'] }] };
+  const maps = boardMaps(s, s.layout, [flow]);
+  expect(maps.map(m => m.id)).toEqual([id, 'request:message-B']);
+  expect(maps[0]).toMatchObject({ title: 'Release pipeline', steps: [{ id: 'verify', state: 'Review needed' }] });
+  expect(maps[1]?.steps).toMatchObject([{ id: 'two', state: 'Needs you' }]);
 });

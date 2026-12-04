@@ -27,6 +27,7 @@ export type SetStatus = 'pending' | 'active' | 'done' | 'skipped';
 export const SET_STATUSES: readonly SetStatus[] = ['pending', 'active', 'done', 'skipped'];
 
 export interface PlanStep {
+  assignmentId?: string;
   /** "1", "2", …: stable for the plan's life, so the agent can name a step. */
   id: string;
   title: string;
@@ -41,6 +42,7 @@ export interface PlanStep {
 }
 
 export interface BoardPlan {
+  operation?: import('./operations.ts').OperationRef;
   /** The chat that posted it: a project orchestrator's, or the canvas agent's. */
   owner: string;
   title: string;

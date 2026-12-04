@@ -107,6 +107,7 @@ export type StepState =
 export type StepAction = 'retry' | 'skip' | 'approve';
 
 export interface WorkflowStepView {
+  queueId?: string;
   id: string;
   title: string;
   index: number;
@@ -127,6 +128,7 @@ export interface WorkflowStepView {
 export type WorkflowRunStatus = 'running' | 'review' | 'blocked' | 'done' | 'stopped';
 
 export interface WorkflowRunView {
+  operation?: import('./operations.ts').OperationRef;
   id: string;
   workflowId: string;
   name: string;

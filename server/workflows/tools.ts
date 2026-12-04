@@ -49,7 +49,7 @@ function api(get: () => WorkflowsApi | undefined): WorkflowsApi {
 }
 
 /** Starts a workflow as an agent: what start_task's `workflow` argument does. */
-export async function runWorkflow(workflows: WorkflowsApi | undefined, req: { folder: string; workflow: string; task: string; by: RunBy; safety?: 'strict' | 'auto'; after?: string[] }): Promise<string> {
+export async function runWorkflow(workflows: WorkflowsApi | undefined, req: { operation?: import('../../shared/operations.ts').OperationRef; folder: string; workflow: string; task: string; by: RunBy; safety?: 'strict' | 'auto'; after?: string[] }): Promise<string> {
   const run = await api(() => workflows).start(req);
   return startedText(run);
 }
@@ -76,6 +76,7 @@ export function workflowTools(define: typeof Define, folderOf: (api: import('../
 }
 
 export interface ProjectWorkflowDeps {
+  operation?(): import('../../shared/operations.ts').OperationRef | undefined;
   folder: string;
   workflows(): WorkflowsApi | undefined;
   inProject(cwd: string): Promise<boolean>;
@@ -107,10 +108,11 @@ export function projectWorkflowTools(define: typeof Define, deps: ProjectWorkflo
       },
       safe: false,
       handler: async (_, args) => {
+        const operation = deps.operation?.();
         const cwd = args.folder ?? deps.folder;
         if (args.folder && !await deps.inProject(cwd)) throw new Error('Choose a checkout belonging to this project.');
         for (const id of args.after ?? []) if (!deps.known(id)) throw new Error(`No chat has the id ${id}. project_chats lists them.`);
-        const text = await runWorkflow(deps.workflows(), { folder: cwd, workflow: args.workflow, task: args.task, by: 'orchestrator', ...(args.safety ? { safety: args.safety } : {}), ...(args.after?.length ? { after: args.after } : {}) });
+        const text = await runWorkflow(deps.workflows(), { ...(operation && { operation }), folder: cwd, workflow: args.workflow, task: args.task, by: 'orchestrator', ...(args.safety ? { safety: args.safety } : {}), ...(args.after?.length ? { after: args.after } : {}) });
         deps.delegated?.();
         return ok(text);
       },

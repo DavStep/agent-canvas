@@ -1,3 +1,6 @@
+import { markSubmission } from '../shared/operations.ts';
+import { legacyAssignmentDetails } from '../server/adapter/codex.ts';
+import { OperationActivity } from '../server/agent/operationActivity.ts';
 // The app: one window showing the canvas, the Dock badge, open-at-login, the chat engines, and the
 // IPC handlers behind window.canvas. `electron dist-electron/main.js [--demo | --demo=large]`.
 import { CodexTurnLedger } from '../server/engines/codex/turnLedger.ts';
@@ -480,6 +483,7 @@ const agentCwd = demo !== null ? DEMO_AGENT_CWD : agentFolder(dataPaths().dataHo
 const attachmentStore = new AttachmentStore(path.join(dataPaths().dataHome, 'attachments'));
 /** The agent conversations started in this run, for the quit dialog's wording. */
 let reports: ProcessReports | undefined;
+let operations: OperationActivity | undefined;
 let results: WorkerResults | undefined;
 const requests = new AgentRequests(request => reports?.record(request.status === 'done' ? 'completed' : 'stopped', Date.now() - request.at));
 let recordNoteDispatch: ((id: string, noteId: string, at: number) => void) | undefined;
@@ -491,6 +495,7 @@ function taskChanged(id: string, update: TaskUpdate, state?: WorkerState, interr
     const noteId = dispatchedNote(update.item, state);
     if (noteId) recordNoteDispatch?.(id, noteId, update.item.at);
   }
+  if (state) operations?.update(id, update, state, interrupted, key => results?.operation(key, id));
   if (state) results?.update(id, update, state, interrupted);
   if (requests.update(id, update)) queueSnapshotPush();
 }
@@ -855,7 +860,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   const boardPlans = (): BoardPlan[] => (plans?.all() ?? []).map(p => p.steps.some(st => st.chat?.startsWith('plan:'))
     ? { ...p, steps: p.steps.map(st => (st.chat?.startsWith('plan:') ? { ...st, chat: store.resolvePlan(st.chat) } : st)) } : p);
   const plansApi: PlansApi | undefined = plans ? {
-    get: owner => plans!.get(owner), put: plan => plans!.put(plan), remove: owner => plans!.remove(owner), now: () => Date.now(),
+    get: owner => plans!.get(owner), put: plan => plans!.put(plans!.get(plan.owner)?.createdAt === plan.createdAt ? plan : { ...plan, operation: operations?.request(plan.owner) }), remove: owner => plans!.remove(owner), now: () => Date.now(),
     context: () => ({ sessions: withEffort(source.snapshot().sessions), runs: runs.views(), plans: boardPlans(), resolve: id => store.resolvePlan(id), ...(appVersion ? { appVersion } : {}) }),
   } : undefined;
   canvasApi.plans = plansApi;
@@ -921,6 +926,9 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     readAttachedNote: (owner, id) => readSharedSource(source.snapshot().layout.notes ?? [], owner, id),
     observe: event => reports?.record(event),
     deliver: (...args) => results!.deliver(...args),
+    retryOf: (origin, worker, operation) => results?.retryOf(origin, worker, operation),
+    creationReceipt: (origin, key) => results?.creationReceipt(origin, key),
+    operation: id => operations?.request(id),
     previousCreate: (origin, key) => results?.previousCreate(origin, key),
     failure: (incident, upstream) => {
       const plan = upstream && isPlanId(upstream) ? store.run(runOfPlan(upstream)) : undefined;
@@ -1076,16 +1084,18 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
         if (transfer) return takeover.launch(transfer, run, text, start);
         if (run.by === 'orchestrator' && t.provider !== 'acp') await checkWorker(t.provider);
         // What an agent queued shows in the worker's chat as its delegated brief (shared/brief.ts).
-        const message = await workerMessage(t.provider, run.by === 'owner' ? text : markBrief(text, { from: run.by, title: t.title ?? undefined }), run.attachments ?? []);
+        const brief = run.by === 'owner' ? text : markBrief(text, { from: run.by, title: t.title ?? undefined });
+        const message = await workerMessage(t.provider, run.workflow ? markSubmission(brief, run.id) : brief, run.attachments ?? []);
         // A run the owner queued keeps the level they picked; one an agent queued is capped again here.
         const send = (text: string) => start(validate.newSession({ ...t, ...message, text }), { title: t.title ?? undefined, chatKind: t.chatKind, by: actorOfRun(run.by) });
-        return run.returnTo && run.by === 'orchestrator' ? results!.deliver(run.returnTo, null, message.text, send, run.id, undefined, { after: run.after, mode: run.mode }) : send(message.text);
+        return run.returnTo && run.by === 'orchestrator' ? results!.deliver(run.returnTo, null, message.text, send, run.id, undefined, { after: run.after, mode: run.mode }, run.operation) : send(message.text);
       }
       const card = source.snapshot().sessions.find(s => s.id === t.id);
       if (!card) throw new NotYet('The session is unavailable');
-      const message = await workerMessage(card.provider, run.by === 'owner' ? text : markBrief(text, { from: run.by }), run.attachments ?? []);
+      const brief = run.by === 'owner' ? text : markBrief(text, { from: run.by });
+      const message = await workerMessage(card.provider, run.workflow ? markSubmission(brief, run.id) : brief, run.attachments ?? []);
       const send = async (text: string) => { await sendToChat(card.id, text, message.images, true); return card.id; };
-      if (run.returnTo && run.by === 'orchestrator') await results!.deliver(run.returnTo, card.id, message.text, send, run.id, undefined, { after: run.after, mode: run.mode });
+      if (run.returnTo && run.by === 'orchestrator') await results!.deliver(run.returnTo, card.id, message.text, send, run.id, undefined, { after: run.after, mode: run.mode }, run.operation);
       else await send(message.text);
       if (t.chatKind) await sessions.setSettings(card.id, { chatKind: t.chatKind }).catch(logSaveError);
       return card.id;
@@ -1142,7 +1152,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     }
     const selected = globeChats[settings.get().agentConnection];
     const agent = selected ? source.agentView?.(selected.id) ?? (s.agent?.id === selected.id ? s.agent : null) : null;
-    return { ...s, agent, globeChats, agentRequests, workerAssignments: results?.assignments(), sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), projectConversations: sessions.conversations(), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [], plans: boardPlans(), ...(appVersion ? { appVersion } : {}) };
+    return { ...s, agent, globeChats, agentRequests, operationRequests: operations?.views(), workerAssignments: results?.assignments().map(a => a.working ? { ...a, activity: operations?.step(a.worker, a.id) } : a), sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), projectConversations: sessions.conversations(), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [], plans: boardPlans(), ...(appVersion ? { appVersion } : {}) };
   };
   readSnapshot = snapshot;
   // The project explorer reads only the folders the canvas shows. The demo's folders are
@@ -1768,6 +1778,7 @@ async function start(): Promise<void> {
   });
   canvasApi.publishProcessReport = () => reports!.publish();
   const chats = registerIpc(source, all, sessions, settings, store, chatNotes);
+  operations = await OperationActivity.open(demo === null ? path.join(dataHome, 'operations.json') : null, queueSnapshotPush);
   results = await WorkerResults.open(demo === null ? path.join(dataHome, 'worker-results.json') : null, {
     changed: queueSnapshotPush,
     read: async (id, keys) => {
@@ -1909,6 +1920,8 @@ async function start(): Promise<void> {
     w.on('focus', () => { void signIn.focus(); void running?.refreshCodexLimit?.(); });
     signIn.start();
   }
+  if (demo === null && results) void legacyAssignmentDetails(codexHome, results.assignments())
+    .then(names => results?.restoreDetails(names)).catch(error => console.warn('Legacy assignment details unavailable', error));
   if (demo === null && results) void restoreLegacyPlanQueues(plans, results.assignments(), codexHome).catch(error => console.warn('Plan queue history unavailable', error));
   running.start();
   scheduler?.start();
@@ -1971,6 +1984,7 @@ const quitFlow = new QuitFlow({
     await scheduler?.stop();
     await workflowsMain?.stop();
     await schedules?.clock.stop();
+    await operations?.flush();
     await results?.flush();
     await reports?.stop();
     await Promise.allSettled([projectRuns?.close(), running?.stop(), threadScanner?.stop() ?? threads?.flush(), plans?.flush(), browser.stop(), ...Object.values(engines ?? {}).map((e) => e.stop())]);

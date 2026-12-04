@@ -1,3 +1,5 @@
+import { operationTitle, type OperationRef } from '../../../shared/operations.ts';
+import { projectOperations } from './projectOperations.ts';
 import { boardChatKind, workflowChatKind, type ChatKind } from '../../../shared/chatKind.ts';
 import { planView, type StepView, type StepStatus } from '../../../shared/plans.ts';
 import type { Layout, Snapshot, WorkerAssignment } from '../../../shared/types.ts';
@@ -11,10 +13,16 @@ export interface MapStep {
   chatKind?: StepView['chatKind'];
   /** The assigning chat is distinct from a prerequisite. A null source denotes the map's origin. */
   handoff?: { from: string | null };
+  activity?: string;
+  assignmentId?: string;
+  workflowStep?: { run: string; step: string };
+  retryOf?: string;
+  retryAttempt?: number;
   assignedAt?: number;
   detail?: string;
   chat?: string;
   after: string[];
+  requiredChats?: readonly string[];
   external?: string[];
   mode?: 'all' | 'any';
 }
@@ -24,7 +32,11 @@ export interface BoardMap {
   originLabel?: string;
   task?: string;
   done?: number;
-  kind: 'Workflow' | 'Linked plan' | 'Worker assignments';
+  operation?: OperationRef;
+  history?: BoardMap[];
+  rootActivity?: MapStep;
+  createdAt?: number;
+  kind: 'Operation' | 'History' | 'Workflow' | 'Linked plan' | 'Worker assignments';
   title: string;
   detail?: string;
   steps: MapStep[];
@@ -76,15 +88,16 @@ export function boardMaps(snapshot: Snapshot | null, layout: Layout | null, flow
   for (const flow of flows) {
     const id = 'workflow:' + flow.id;
     const steps = flow.steps.map(s => {
+      if (s.queueId) claim('plan:' + s.queueId, id);
       if (s.node) claim(s.node, id);
       if (s.sessionId) claim(s.sessionId, id);
       const chat = s.sessionId ?? s.node;
       const target = queueByNode.get(s.node)?.target;
       const chatKind = kindOf(chat, s.title, target && target.kind !== 'handoff' ? target.chatKind : undefined, workflowChatKind(s.id));
-      return { id: s.id, title: s.title, chatKind, detail: s.reason, planStatus: flowStatus[s.state], state: s.state === 'review' ? 'Review needed' : STEP_STATE_LABEL[s.state],
+      return { id: s.id, assignmentId: s.queueId, workflowStep: { run: flow.id, step: s.id }, title: s.title, chatKind, detail: s.reason, activity: s.state === 'working' && chat ? sessions.get(chat)?.activity ?? undefined : undefined, planStatus: flowStatus[s.state], state: s.state === 'review' ? 'Review needed' : STEP_STATE_LABEL[s.state],
         chat: s.sessionId ?? s.node ?? undefined, after: s.after };
     });
-    result.push({ id, kind: 'Workflow', title: flow.name, task: flow.task, detail: flow.reason, zone: zoneOfFolder(flow.folder), steps });
+    result.push({ id, operation: flow.operation, createdAt: flow.createdAt, kind: 'Workflow', title: flow.name, task: flow.task, detail: flow.reason, zone: zoneOfFolder(flow.folder), steps });
   }
   for (const run of runs) if (run.workflow) claim('plan:' + run.id, 'workflow:' + run.workflow.run);
 
@@ -99,10 +112,10 @@ export function boardMaps(snapshot: Snapshot | null, layout: Layout | null, flow
     for (const s of plan.steps) {
       const at = s.linkedAt ?? plan.createdAt;
       const matches = receipts.filter(a => a.worker === s.chat && (a.origin === plan.owner || plan.steps.some(p => p.chat === a.origin)) &&
-        (s.queue ? a.id === s.queue.id : Math.abs(a.at - at) < 5000));
+        ((s.assignmentId || s.queue) ? a.id === (s.assignmentId ?? s.queue?.id) : plan.operation ? a.operation?.id === plan.operation.id : Math.abs(a.at - at) < 5000));
       const receipt = matches.length === 1 ? matches[0] : undefined;
       if (receipt) recorded.set(s.id, receipt);
-      const queueId = s.queue?.id ?? receipt?.id;
+      const queueId = s.queue?.id ?? s.assignmentId ?? receipt?.id;
       for (const key of new Set([s.chat, queueId && 'plan:' + queueId])) {
         if (key) aliases.set(key, [...aliases.get(key) ?? [], s.id]);
       }
@@ -110,7 +123,7 @@ export function boardMaps(snapshot: Snapshot | null, layout: Layout | null, flow
     const steps = view.steps.map((s, i): MapStep => {
       const raw = plan.steps[i]!;
       const receipt = recorded.get(s.id);
-      const runId = raw.chat?.startsWith('plan:') ? raw.chat.slice(5) : raw.queue?.id ?? receipt?.id;
+      const runId = raw.chat?.startsWith('plan:') ? raw.chat.slice(5) : raw.queue?.id ?? raw.assignmentId ?? receipt?.id;
       const run = runId ? queues.get(runId) : undefined;
       const required = run?.edges.map(e => e.from) ?? raw.queue?.after ?? receipt?.queue?.after;
       const after: string[] = [], external: string[] = [];
@@ -127,11 +140,14 @@ export function boardMaps(snapshot: Snapshot | null, layout: Layout | null, flow
       const direct = sender && !required?.length && (required !== undefined || (receipt && !receipt.id.startsWith('run-')));
       const handoff = direct && sender === plan.owner ? { from: null }
         : direct && source?.length === 1 && source[0] !== s.id ? { from: source[0]! } : undefined;
-      return { id: s.id, title: s.title, state: s.word, planStatus: s.status, chatKind: kindOf(chat, s.title, run && run.target.kind !== 'handoff' ? run.target.chatKind : undefined, s.chatKind), detail: s.detail, chat, after, external, handoff,
+      return { id: s.id, requiredChats: required, assignmentId: runId, retryAttempt: run?.failure?.canRetry ? run.failure.attempt : undefined, title: s.title, state: s.word, planStatus: s.status, chatKind: kindOf(chat, s.title, run && run.target.kind !== 'handoff' ? run.target.chatKind : undefined, s.chatKind), detail: s.detail, activity: s.status === 'active' && chat ? receipt?.activity || sessions.get(chat)?.activity || undefined : undefined, chat, after, external, handoff,
         mode: run?.mode ?? raw.queue?.mode ?? receipt?.queue?.mode };
     });
     // Hide a plan mirror only when every step points to the very same recorded workflow.
-    const mirror = result.find(flow => flow.kind === 'Workflow' && plan.steps.every(s => s.chat && claims.get(s.chat)?.has(flow.id)));
+    const mirror = result.find(flow => flow.kind === 'Workflow' && plan.steps.every((s, i) => {
+      if (s.queue || s.assignmentId || plan.operation || flow.operation) return !!steps[i]?.assignmentId && flow.steps.some(f => f.assignmentId === steps[i]!.assignmentId);
+      return s.chat && claims.get(s.chat)?.has(flow.id);
+    }));
     if (mirror) {
       // The runner owns holds and actions. For finished work the linked chat may report
       // a more precise outcome, or still owe the stage the owner's plan asked for.
@@ -148,29 +164,33 @@ export function boardMaps(snapshot: Snapshot | null, layout: Layout | null, flow
     }
     const memberZones = [...new Set(steps.flatMap(s => s.chat ? zoneOfChat(s.chat) ?? [] : []))];
     const zone = zoneOfChat(plan.owner) ?? (memberZones.length === 1 ? memberZones[0] : undefined);
-    if (zone) result.push({ id: 'plan:' + plan.owner + ':' + plan.createdAt, kind: 'Linked plan', originLabel: projects.has(plan.owner) ? 'Orchestrator' : sessions.get(plan.owner)?.name || 'Assigning chat', zone, title: plan.title, done: view.done, steps });
+    if (zone) result.push({ id: 'plan:' + plan.owner + ':' + plan.createdAt, operation: plan.operation, createdAt: plan.createdAt, kind: 'Linked plan', originLabel: projects.has(plan.owner) ? 'Orchestrator' : sessions.get(plan.owner)?.name || 'Assigning chat', zone, title: plan.title, done: view.done, steps });
   }
 
   // A queued handoff and the marked worker submission share the run id, including on relaunch.
   const sent = new Map(receipts.map(a => [a.id, a]));
   const assignments = new Map<string, BoardMap>();
   const upstream = new Map<string, readonly string[]>();
-  function add(origin: string, zone: string, step: MapStep, after: readonly string[]) {
-    const id = 'assignments:' + origin;
-    const map: BoardMap = assignments.get(id) ?? { id, kind: 'Worker assignments', originLabel: projects.has(origin) ? 'Orchestrator' : sessions.get(origin)?.name || 'Assigning chat', zone, title: 'Worker handoffs', steps: [] };
+  function add(origin: string, zone: string, step: MapStep, after: readonly string[], operation?: OperationRef) {
+    const id = operation ? 'request:' + operation.id : 'assignments:' + origin;
+    const map: BoardMap = assignments.get(id) ?? { id, operation, kind: operation ? 'Operation' : 'Worker assignments', originLabel: projects.has(origin) ? 'Orchestrator' : sessions.get(origin)?.name || 'Assigning chat', zone, title: operation?.title ?? 'Earlier assignments', steps: [] };
+    step.requiredChats = after;
+    step.assignmentId = step.id;
+    step.retryOf = operation?.retryOf;
+    if (step.handoff && operation?.via) step.handoff = { from: operation.via };
     map.steps.push(step);
     assignments.set(id, map);
     upstream.set(step.id, after);
   }
   for (const run of runs) {
     if (run.by !== 'orchestrator' || !run.returnTo || run.workflow || sent.has(run.id) || run.status === 'started') continue;
-    if (linkedReceipts.has(run.id) || (run.node && linked.has(run.returnTo + '\n' + run.node))) continue;
-    const title = run.target.kind === 'new' ? run.target.title : run.node && sessions.get(run.node)?.name;
+    if (linkedReceipts.has(run.id) || (!run.operation && run.node && linked.has(run.returnTo + '\n' + run.node))) continue;
+    const title = (run.target.kind === 'new' && run.target.title) || (run.prompt && operationTitle(run.prompt)) || (run.node && sessions.get(run.node)?.name);
     add(run.returnTo, zoneOfChat(run.returnTo) ?? 'folder:' + run.folder, { id: run.id, title: title || 'Worker chat',
       chatKind: kindOf(run.node, title || '', run.target.kind !== 'handoff' ? run.target.chatKind : undefined),
-      assignedAt: run.createdAt, planStatus: run.status === 'blocked' ? 'blocked' : run.status === 'starting' ? 'active' : 'pending',
+      assignedAt: run.createdAt, retryAttempt: run.failure?.canRetry ? run.failure.attempt : undefined, planStatus: run.status === 'blocked' ? 'blocked' : run.status === 'starting' ? 'active' : 'pending',
       handoff: run.edges.length ? undefined : { from: null }, state: run.status[0]!.toUpperCase() + run.status.slice(1), detail: run.reason, chat: run.node ?? undefined,
-      after: [], mode: run.mode }, run.edges.map(e => e.from));
+      after: [], mode: run.mode }, run.edges.map(e => e.from), run.operation);
   }
   for (const a of [...sent.values()].reverse()) {
     if (linkedReceipts.has(a.id) || claims.has('plan:' + a.id)) continue;
@@ -181,10 +201,11 @@ export function boardMaps(snapshot: Snapshot | null, layout: Layout | null, flow
     if (a.outcome === 'pending' && a.working) {
       state = session?.state === 'needs_you' && (session.need === 'question' || session.need === 'permission') ? 'Needs you' : 'Working';
     }
-    add(a.origin, zone, { id: a.id, title: a.title || session?.name || 'Worker chat', state, chatKind: kindOf(a.worker, a.title ?? ''),
+    add(a.origin, zone, { id: a.id, title: a.title || ('Assignment · ' + new Date(a.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' })), state, chatKind: kindOf(a.worker, a.title ?? ''),
+      activity: a.working ? a.activity || session?.activity || session?.recentSteps?.findLast(s => s.status === 'running')?.label : undefined,
       planStatus: state === 'Working' ? 'active' : state === 'Needs you' ? 'needs_you' : assignmentStatus[a.outcome],
       handoff: (a.queue ? !a.queue.after.length : !a.id.startsWith('run-')) ? { from: null } : undefined, assignedAt: a.at, chat: a.worker, after: [], mode: a.queue?.mode,
-      detail: a.outcome === 'permission' ? 'Open the worker chat to review its permission request.' : undefined }, a.queue?.after ?? []);
+      detail: a.reason || (a.outcome === 'permission' ? 'Open the worker chat to review its permission request.' : !a.title ? session?.name : undefined) }, a.queue?.after ?? [], a.operation);
   }
   for (const map of assignments.values()) {
     for (const step of map.steps) {
@@ -195,5 +216,5 @@ export function boardMaps(snapshot: Snapshot | null, layout: Layout | null, flow
       }
     }
   }
-  return [...result, ...assignments.values()];
+  return projectOperations(result, [...assignments.values()], snapshot, zoneOfChat);
 }

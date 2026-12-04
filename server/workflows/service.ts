@@ -9,6 +9,7 @@ import { WorkflowRunError, type WorkflowRunner } from './runner.ts';
 import type { WorkflowStore } from './store.ts';
 
 export interface StartWorkflow {
+  operation?: import('../../shared/operations.ts').OperationRef;
   folder: string;
   /** A workflow's id or name. */
   workflow: string;
@@ -43,7 +44,7 @@ export class Workflows implements WorkflowsApi {
     const brief = await withKnowledge(this.deps.knowledge?.(), req.folder, task, 'worker');
     const block = brief.text.length > task.length ? brief.text.slice(task.length).trim() : '';
     return this.deps.runner.start({
-      workflow, folder: req.folder, task, by: req.by,
+      workflow, operation: req.operation, folder: req.folder, task, by: req.by,
       ...(req.safety ? { safety: req.safety } : {}),
       ...(req.after?.length ? { after: req.after } : {}),
       ...(block ? { knowledge: { block, briefId: brief.briefId } } : {}),

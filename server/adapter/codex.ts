@@ -1,3 +1,5 @@
+import { declaredOutcome } from '../../shared/outcome.ts';
+import { submissionKey, operationTitle } from '../../shared/operations.ts';
 // Reads local Codex thread metadata and turn history through read-only SQLite connections.
 import type { CodexTurnLedger } from '../engines/codex/turnLedger.ts';
 import fs from 'node:fs/promises';
@@ -91,6 +93,46 @@ export async function codexRolloutPath(home: string, id: string): Promise<string
     const row = db.prepare('SELECT rollout_path FROM threads WHERE id = ?').get(id);
     return typeof row?.rollout_path === 'string' ? row.rollout_path : null;
   } finally { db.close(); }
+}
+
+/** Only short marked prompts for known receipts, once at startup. Images and tool output
+    stay in the provider database. A missing index or older schema leaves the receipt intact. */
+export async function legacyAssignmentDetails(home: string, assignments: readonly import('../../shared/types.ts').WorkerAssignment[]) {
+  const names = new Map<string, { title: string; reason?: string }>();
+  const blocked = new Set(assignments.filter(a => a.outcome === 'blocked' && !a.reason).map(a => a.id));
+  const wanted = new Map<string, Set<string>>();
+  for (const a of assignments) if ((!a.title || blocked.has(a.id)) && a.worker.startsWith('codex:')) {
+    const thread = a.worker.slice(6);
+    const keys = wanted.get(thread) ?? new Set(); keys.add(a.id); wanted.set(thread, keys);
+  }
+  if (!wanted.size) return names;
+  const file = databasePath(home, await fs.readdir(home), 'thread_history');
+  if (!file) return names;
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    const query = db.prepare(`SELECT turn_id, rollout_ordinal, substr(json_extract(item_json, '$.content[0].text'), 1, 4096) AS prompt
+      FROM thread_items WHERE thread_id = ? AND item_type = 'userMessage'
+      ORDER BY rollout_ordinal DESC LIMIT 128`);
+    // Only the marked submission's own final answer can explain its recorded block.
+    const answer = db.prepare(`SELECT substr(json_extract(item_json, '$.text'), 1, 720) AS text
+      FROM thread_items WHERE thread_id = ?1 AND turn_id = ?2 AND rollout_ordinal > ?3
+        AND rollout_ordinal < coalesce((SELECT min(rollout_ordinal) FROM thread_items
+          WHERE thread_id = ?1 AND item_type = 'userMessage' AND rollout_ordinal > ?3), 9223372036854775807)
+        AND item_type = 'agentMessage' AND json_extract(item_json, '$.phase') = 'final_answer'
+      ORDER BY rollout_ordinal DESC LIMIT 1`);
+    for (const [thread, keys] of wanted) {
+      for (const row of query.all(thread)) {
+        if (typeof row.prompt !== 'string') continue;
+        const key = submissionKey(row.prompt);
+        if (!key || !keys.has(key)) continue;
+        const text = blocked.has(key) ? answer.get({ 1: thread, 2: row.turn_id!, 3: row.rollout_ordinal! })?.text : undefined;
+        const outcome = typeof text === 'string' ? declaredOutcome(text) : null;
+        names.set(key, { title: operationTitle(row.prompt), ...(outcome?.kind === 'blocked' && { reason: outcome.body.trim().slice(0, 240) }) });
+      }
+      await new Promise<void>(resolve => setImmediate(resolve));
+    }
+  } finally { db.close(); }
+  return names;
 }
 
 function databasePath(home: string, files: string[], prefix: string): string | null {

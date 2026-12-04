@@ -45,7 +45,7 @@ export function linkTime(ctx: PlanContext, chat: string, planAt: number, now: nu
 
 /** Links a step of `owner`'s plan to the chat now carrying it. Answers with a note for the tool's
     answer, on its own line, as the handoff readers take a create_chat id from the first (shared/delegation.ts). */
-export function linkStep(plans: PlansApi | undefined, owner: string | null, step: string | undefined, chat: string | null, at?: number, queue?: PlanStep['queue']): string {
+export function linkStep(plans: PlansApi | undefined, owner: string | null, step: string | undefined, chat: string | null, at?: number, queue?: PlanStep['queue'], assignmentId?: string): string {
   if (!plans || !owner || step === undefined) return '';
   const plan = plans.get(owner);
   if (!plan) return '\nNo plan to link the step to: post one with set_plan.';
@@ -55,7 +55,7 @@ export function linkStep(plans: PlansApi | undefined, owner: string | null, step
   const ctx = plans.context();
   const id = followed(ctx, chat);
   const linkedAt = at ?? linkTime(ctx, id, plan.createdAt, now);
-  plans.put({ ...plan, updatedAt: now, steps: plan.steps.map((s) => (s.id === step ? { ...s, queue: queue ?? recordedQueue(ctx, chat), chat: id, linkedAt, set: s.set === 'skipped' ? undefined : s.set } : s)) });
+  plans.put({ ...plan, updatedAt: now, steps: plan.steps.map((s) => (s.id === step ? { ...s, assignmentId, queue: queue ?? recordedQueue(ctx, chat), chat: id, linkedAt, set: s.set === 'skipped' ? undefined : s.set } : s)) });
   return `\nStep ${step} of your plan now follows this chat.`;
 }
 
@@ -149,10 +149,10 @@ export function planTools(define: typeof Define, deps: {
           if (at < 0) return { isError: true, text: `Your plan has no step ${change.id}. Its steps: ${steps.map((s) => s.id).join(', ')}.` };
           let step = { ...steps[at]! };
           if (change.title) step.title = change.title;
-          if (change.chat === null) { delete step.chat; delete step.linkedAt; delete step.queue; }
+          if (change.chat === null) { delete step.chat; delete step.linkedAt; delete step.queue; delete step.assignmentId; }
           else if (change.chat !== undefined) {
             const chat = followed(ctx, change.chat);
-            if (chat !== step.chat) step = { ...step, queue: recordedQueue(ctx, change.chat), chat, linkedAt: linkTime(ctx, chat, plan.createdAt, now) };
+            if (chat !== step.chat) step = { ...step, assignmentId: undefined, queue: recordedQueue(ctx, change.chat), chat, linkedAt: linkTime(ctx, chat, plan.createdAt, now) };
           }
           if (change.status !== undefined) {
             if (step.chat && change.status !== 'skipped') {

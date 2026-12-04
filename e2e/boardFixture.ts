@@ -38,9 +38,11 @@ export async function loadFixture(page: Page, snapshot: ReturnType<typeof demoSn
           next.sessions[0]!.name = 'Updated during travel';
           cb(next);
         };
+        const replace = (e: Event) => { s = (e as CustomEvent<typeof s>).detail; cb(s); };
+        window.addEventListener('fixture-snapshot', replace);
         window.addEventListener('fixture-update', update);
         queueMicrotask(() => cb(s));
-        return () => window.removeEventListener('fixture-update', update);
+        return () => { window.removeEventListener('fixture-update', update); window.removeEventListener('fixture-snapshot', replace); };
       },
       layoutOp: async (op: LayoutOp) => {
         if (!persist) return;

@@ -1,3 +1,4 @@
+import { isOperation } from '../../shared/operations.ts';
 // The queue of runs (shared/runs.ts) and each project's max running, kept in runs.json in the
 // app's data folder so a relaunch picks them up again. Changes from the owner and the agents come
 // as RunOps; the scheduler moves a run through starting and started, and each of those is on
@@ -56,6 +57,7 @@ export function isRun(v: unknown): v is QueuedRun {
     && (v.state === 'waiting' || v.state === 'starting' || v.state === 'started' || v.state === 'failed')
     && (v.startedAt === undefined || typeof v.startedAt === 'number') && (v.startedId === undefined || isStr(v.startedId))
     && (v.failureAttempt === undefined || (typeof v.failureAttempt === 'number' && Number.isSafeInteger(v.failureAttempt) && v.failureAttempt >= 0))
+    && (v.operation === undefined || isOperation(v.operation))
     && (v.requestKey === undefined || isStr(v.requestKey))
     && (v.error === undefined || isStr(v.error))
     && (v.message === undefined || (v.message === true && v.target.kind === 'session' && v.after.length === 0))
@@ -84,6 +86,7 @@ export function afterRelaunch(runs: unknown[], maxRunning: Record<string, unknow
 
 /** A new run's fields, before it has an id and a state. */
 export interface RunDraft {
+  operation?: QueuedRun['operation'];
   returnTo?: string;
   target: RunTarget; after: string[]; mode?: RunMode; prompt: string; handOff?: boolean; by: RunBy;
   attachments?: RunAttachment[];
@@ -249,7 +252,7 @@ export class RunStore {
     }
     for (const a of after) if (isPlanId(a) && !this.run(runOfPlan(a))) throw new RunError(`No planned session is ${a}.`);
     const run: QueuedRun = {
-      id: transfer ? `run-${randomUUID()}` : newRunId(), ...(draft.returnTo && { returnTo: draft.returnTo }), ...(draft.requestKey && { requestKey: draft.requestKey }), target: draft.target, after, mode: draft.mode ?? 'all', prompt, handOff: draft.handOff ?? false,
+      id: transfer ? `run-${randomUUID()}` : newRunId(), ...(draft.operation && { operation: draft.operation }), ...(draft.returnTo && { returnTo: draft.returnTo }), ...(draft.requestKey && { requestKey: draft.requestKey }), target: draft.target, after, mode: draft.mode ?? 'all', prompt, handOff: draft.handOff ?? false,
       ...(draft.attachments && draft.attachments.length > 0 ? { attachments: draft.attachments } : {}),
       by: draft.by, createdAt: this.now(), state: 'waiting', ...(draft.message ? { message: true as const } : {}),
       ...(draft.workflow ? { workflow: { run: draft.workflow.run, step: draft.workflow.step } } : {}),
