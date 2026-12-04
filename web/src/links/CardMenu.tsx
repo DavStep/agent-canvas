@@ -51,7 +51,7 @@ export function CardMenu({ name, at, wait, failed, groups, onRunAfter, onRemoveW
       )}
       {wait && (
         <button type="button" role="menuitem" className="menu-item" onClick={pick(onRemoveWait)}>
-          <span className="name">{wait.kind === 'message' ? ((wait.count ?? 1) > 1 ? `Cancel the ${wait.count} queued messages` : 'Cancel the queued message') : 'Remove the wait'}</span>
+          <span className="name">{wait.failure?.canDismiss ? 'Dismiss notice' : wait.kind === 'message' ? ((wait.count ?? 1) > 1 ? `Cancel the ${wait.count} queued messages` : 'Cancel the queued message') : 'Remove the wait'}</span>
         </button>
       )}
       {onArchive && <>

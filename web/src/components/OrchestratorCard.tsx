@@ -61,7 +61,7 @@ export function OrchestratorCard({ ref, cardId, destination, style, zoneName, se
         </div>
       </div>
     </div>
-    {wait && <><HatchRule className="section-rule" /><div><WaitChip wait={wait} /></div></>}
+    {wait && <><HatchRule className="section-rule" /><div><WaitChip onOpenChat={onOpen} wait={wait} destination={`${zoneName} · Orchestrator`} /></div></>}
     {session && hasLog && <RunActivity session={session} />}
     {shown && phase === 'folded' && <div className="orch-plan is-folded"><HatchRule className="section-rule" /><PlanDone plan={shown} /></div>}
     {shown && phase === 'open' && <div className={`orch-plan${shown.settledAt !== undefined ? ' is-settled' : ''}`}>

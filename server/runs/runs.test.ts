@@ -49,6 +49,50 @@ describe('parseRunOp', () => {
 });
 
 describe('RunStore', () => {
+  it('archives a pre-existing failed reset without replay, including after relaunch', async () => {
+    const file = await tempFile();
+    const legacy: QueuedRun = {
+      id: 'run-old', requestKey: 'limit-reset:project:900', by: 'owner',
+      createdAt: 1000, target: { kind: 'session', id: 'project' }, after: [], mode: 'all', handOff: false,
+      prompt: 'Your previous turn was interrupted (a usage limit). Continue where you left off.',
+      state: 'failed', error: 'This chat uses model provider “canvas_openai”, which is no longer configured. Restore this provider’s configuration to continue.',
+    };
+    const other: QueuedRun = { ...legacy, id: 'run-worker', requestKey: undefined, target: { kind: 'session', id: 'worker' }, state: 'waiting', after: ['review'] };
+    await fs.writeFile(file, JSON.stringify({ version: 1, runs: [legacy, other], maxRunning: {} }));
+    const store = await RunStore.load(file);
+    const view = evaluate({ runs: store.runs(), sessions: [card({ id: 'project', lastPromptAt: 1200 })], maxRunning: {}, now: T0 });
+    expect(view.views[0]?.failure).toEqual({ attempt: 0, reset: true, continued: true, canRetry: false, canDismiss: true });
+    expect(view.ready).not.toContain(legacy.id);
+    const dismiss = parseRunOp({ type: 'dismissFailedStart', id: legacy.id, attempt: 0 });
+    expect(() => store.apply(dismiss, 'agent')).toThrow();
+    expect(() => store.apply({ type: 'retryRun', id: legacy.id }, 'owner')).toThrow(/current interruption/);
+    store.apply(dismiss, 'owner');
+    await store.flush();
+    expect(JSON.parse(await fs.readFile(file, 'utf8')).dismissedFailures).toEqual([legacy]);
+    const opened = await RunStore.load(file);
+    expect(opened.runs()).toEqual([other]);
+    expect(() => opened.queue(legacy)).toThrow(/already dismissed/);
+    expect(opened.queue({ ...legacy, requestKey: 'limit-reset:project:2000' }).state).toBe('waiting');
+    await opened.flush();
+  });
+
+  it('matches acknowledgements to an attempt and rechecks live dependencies before removal', async () => {
+    const store = await RunStore.load(null);
+    const { id } = store.queue({ by: 'owner', target: { kind: 'session', id: 'task' }, after: [], prompt: 'Review change' });
+    const dismiss = { type: 'dismissFailedStart', id, attempt: 1 } as const;
+    expect(() => store.apply(dismiss, 'owner')).toThrow();
+    await store.markFailed(id, 'Connection refused');
+    store.apply({ type: 'retryRun', id, attempt: 1 }, 'owner');
+    await store.markFailed(id, 'Connection refused');
+    expect(() => store.apply(dismiss, 'owner')).toThrow();
+    expect(() => store.apply({ type: 'retryRun', id, attempt: 1 }, 'owner')).toThrow();
+    const dependent = store.queue({ by: 'owner', target: { kind: 'session', id: 'review' }, after: ['task'], prompt: 'Ship' });
+    expect(() => store.apply({ ...dismiss, attempt: 2 }, 'owner')).toThrow(/linked/);
+    expect(store.run(dependent.id)?.state).toBe('waiting');
+    expect(store.run(id)?.failureAttempt).toBe(2);
+    expect(() => parseRunOp({ type: 'dismissFailedStart', id })).toThrow();
+  });
+
   it('links, merges a second link into the same run, and unlinks down to nothing', async () => {
     const store = await RunStore.load(null);
     const run = store.apply({ type: 'link', from: ['a'], to: 'b', prompt: 'Ship it' }, 'owner')!;

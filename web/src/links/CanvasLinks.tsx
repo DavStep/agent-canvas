@@ -60,7 +60,7 @@ export function CanvasLinks({ outside, board, scale, runs, sessions, onArchive, 
     const host = board.current;
     if (!host) return;
     const cardOf = (e: Event): HTMLElement | null => {
-      if (!(e.target instanceof Element) || e.target.closest('.wf-acts')) return null;
+      if (!(e.target instanceof Element) || e.target.closest('.wf-acts, [data-run-notice]')) return null;
       const el = e.target.closest<HTMLElement>('.card[data-card-id]');
       return el && host.contains(el) ? el : null;
     };
@@ -117,7 +117,7 @@ export function CanvasLinks({ outside, board, scale, runs, sessions, onArchive, 
   const menuChat = menu?.worker && byId.get(menu.id);
   const menuKind = menuChat && boardChatKind(menuChat, kinds?.[menuChat.id], menuWait?.chatKind);
   const menuRun = menu ? runFor(menu.id) : null;
-  const failed = !!menuRun?.error && menuRun.status === 'blocked' && !menuRun.edges.some((e) => e.state === 'interrupted');
+  const failed = menuRun?.failure?.canRetry ?? (!!menuRun?.error && menuRun.status === 'blocked' && !menuRun.edges.some((e) => e.state === 'interrupted'));
   return (
     <>
       <Connectors
@@ -153,10 +153,11 @@ export function CanvasLinks({ outside, board, scale, runs, sessions, onArchive, 
           onArchive={byId.has(menu.id) && !isPlanned(menu.id) ? () => onArchive(menu.id, nameOf(menu.id)) : undefined}
           onSchedule={isPlanned(menu.id) ? undefined : () => setScheduling(menu.id)}
           onRemoveWait={() => {
-            if (menuWait?.kind === 'message') for (const id of menuWait.runIds ?? []) runOp({ type: 'cancelRun', id }).catch(() => {});
+            if (menuWait?.failure?.canDismiss) runOp({ type: 'dismissFailedStart', id: menuWait.runId, attempt: menuWait.failure.attempt }).catch(() => {});
+            else if (menuWait?.kind === 'message') for (const id of menuWait.runIds ?? []) runOp({ type: 'cancelRun', id }).catch(() => {});
             else if (menuRun) runOp({ type: 'cancelRun', id: menuRun.id }).catch(() => {});
           }}
-          onRetry={() => { if (menuRun) runOp({ type: 'retryRun', id: menuRun.id }).catch(() => {}); }}
+          onRetry={() => { if (menuRun) runOp({ type: 'retryRun', id: menuRun.id, attempt: menuRun.failure?.attempt }).catch(() => {}); }}
           onClose={closeMenu}
         />
       )}

@@ -1,6 +1,7 @@
 // What the queue should do now, decided from the runs and the cards alone (no clock or I/O of
 // its own): each run's status and reason for the canvas and the tools, the runs to start now,
 // and the sent runs whose lines can go. RunScheduler (scheduler.ts) acts on it.
+import { failedStart } from './failure.ts';
 import { stepResult } from '../../shared/workflows.ts';
 import { completedReplacement, type WorkerTakeover } from '../../shared/takeover.ts';
 import { folderOf } from '../activity.ts';
@@ -179,7 +180,7 @@ export function evaluate({ runs, takeovers = [], sessions, maxRunning, orchestra
       continue;
     }
     if (run.state === 'failed') {
-      views.push({ ...base, node: pendingNode, status: 'blocked', reason: `Did not start: ${run.error ?? 'unknown error'}` });
+      views.push({ ...base, node: pendingNode, status: 'blocked', failure: failedStart(run, runs, takeovers, pendingNode ? byId.get(pendingNode) : undefined), reason: `Did not start: ${run.error ?? 'unknown error'}` });
       continue;
     }
 

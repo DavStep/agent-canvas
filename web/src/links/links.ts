@@ -14,6 +14,7 @@ export interface CardWait {
   reason: string;
   prompt: string;
   blocked: boolean;
+  failure?: NonNullable<RunView['failure']> & { error: string; queuedAt: number; target: RunView['target'] };
   chatKind?: import('../../../shared/chatKind.ts').ChatKind;
   pendingSources?: number;
   afterAny?: boolean;
@@ -35,13 +36,17 @@ export function queuedFor(runs: readonly RunView[] | undefined, id: string): Run
   return (runs ?? []).filter((r) => r.message && r.node === id && r.status !== 'started').sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
 }
 
+const failureOf = (run: RunView) => run.failure ? { failure: {
+  ...run.failure, error: run.error ?? 'Unknown launch error', queuedAt: run.createdAt, target: run.target,
+} } : {};
+
 /** The cards that wait, by card id. Sent runs are not waits any more. A card that waits on others
     shows that; one with only messages queued shows the next message and how many there are. */
 export function cardWaits(runs: readonly RunView[] | undefined): Map<string, CardWait> {
   const out = new Map<string, CardWait>();
   for (const r of runs ?? []) {
     if (r.status === 'started' || r.node === null || r.message) continue;
-    out.set(r.node, { runId: r.id, kind: 'wait', ...(r.target.kind !== 'handoff' && r.target.chatKind && { chatKind: r.target.chatKind }), ...(r.status === 'waiting' && r.edges.some(e => e.state !== 'done') && { pendingSources: r.edges.filter(e => e.state !== 'done').length, afterAny: r.mode === 'any' }), status: r.status, reason: r.reason, prompt: r.prompt, blocked: r.status === 'blocked' });
+    out.set(r.node, { runId: r.id, kind: 'wait', ...failureOf(r), ...(r.target.kind !== 'handoff' && r.target.chatKind && { chatKind: r.target.chatKind }), ...(r.status === 'waiting' && r.edges.some(e => e.state !== 'done') && { pendingSources: r.edges.filter(e => e.state !== 'done').length, afterAny: r.mode === 'any' }), status: r.status, reason: r.reason, prompt: r.prompt, blocked: r.status === 'blocked' });
   }
   for (const r of runs ?? []) {
     if (!r.message || r.status === 'started' || r.node === null || out.has(r.node)) continue;
@@ -49,7 +54,7 @@ export function cardWaits(runs: readonly RunView[] | undefined): Map<string, Car
     const next = list[0]!;
     const more = list.length > 1 ? ` (+${list.length - 1})` : '';
     out.set(r.node, {
-      runId: next.id, kind: 'message', status: next.status, reason: `${queuedLine(next)}${more}`, prompt: next.prompt,
+      runId: next.id, kind: 'message', ...failureOf(next), status: next.status, reason: `${queuedLine(next)}${more}`, prompt: next.prompt,
       blocked: next.status === 'blocked', count: list.length, runIds: list.map((m) => m.id),
     });
   }

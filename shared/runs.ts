@@ -64,6 +64,8 @@ export interface QueuedRun {
   /** The session it was sent to or started (for 'new' and 'handoff', the one created or used). */
   startedId?: string;
   error?: string;
+  /** Incremented on every failed attempt. Legacy failures start at zero. */
+  failureAttempt?: number;
   /** A message for a chat that was busy (continue_chat or send_to_session with `when`): several
       may wait for one chat, each sent as its own turn in order once the chat is free; the
       project's max running never holds one back. Always a session target with nothing in `after`. */
@@ -108,6 +110,7 @@ export interface RunView {
   startedAt?: number;
   startedId?: string;
   error?: string;
+  failure?: { attempt: number; reset: boolean; continued: boolean; canRetry: boolean; canDismiss: boolean };
   /** A queued message for a busy chat (QueuedRun.message), and its place in that chat's queue (1 = next). */
   message?: true;
   position?: number;
@@ -127,7 +130,8 @@ export type RunOp =
   | { type: 'cancelRun'; id: string }
   | { type: 'editRun'; id: string; prompt?: string; mode?: RunMode; handOff?: boolean }
   /** A failed run waits again (and starts when it can). */
-  | { type: 'retryRun'; id: string }
+  | { type: 'retryRun'; id: string; attempt?: number }
+  | { type: 'dismissFailedStart'; id: string; attempt: number }
   /** At most `max` sessions working at once in a project folder (its zone's folder key); null: no limit. */
   | { type: 'setMaxRunning'; folder: string; max: number | null };
 
@@ -210,8 +214,12 @@ export function parseRunOp(value: unknown): RunOp {
       break;
     case 'ungroupRun':
     case 'cancelRun':
-    case 'retryRun':
       if (isId(v.id)) return { type: v.type, id: v.id };
+      break;
+    case 'dismissFailedStart':
+    case 'retryRun':
+      if (isId(v.id) && typeof v.attempt === 'number' && Number.isSafeInteger(v.attempt) && v.attempt >= 0) return { type: v.type, id: v.id, attempt: v.attempt };
+      if (v.type === 'retryRun' && v.attempt === undefined && isId(v.id)) return { type: v.type, id: v.id };
       break;
     case 'editRun':
       if (isId(v.id)) return { type: 'editRun', id: v.id, ...extras };

@@ -229,7 +229,7 @@ export function Card({
       </div>
       <div className="card-head"><h3 className="title" title={title}>{title}</h3></div>
       {!compact && <RunActivity session={s} now={now} />}
-      {wait && <div className="link-wait-row"><WaitChip wait={wait} /></div>}
+      {wait && <div className="link-wait-row"><WaitChip onOpenChat={openChat} wait={wait} destination={title} /></div>}
       {!wait && dependencyReady && <span className="chip linked-ready"><CardIcon name="done"/>Ready</span>}
       <CardExtras session={s} now={now} />
       {s.subagents.length > 0 && <>

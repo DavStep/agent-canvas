@@ -11,12 +11,13 @@ import {
 } from '../../shared/runs.ts';
 import { loadJson, saveJsonAtomic } from '../persist.ts';
 
+import { failedStart } from './failure.ts';
 import { resetRunKey } from '../limitResets.ts';
 import type { WorkerTakeover } from '../../shared/takeover.ts';
 
 interface PlanReceipt { run: string; session: string; at: number }
 
-export interface RunsFile { version: 1; runs: QueuedRun[]; maxRunning: Record<string, number>; plans?: PlanReceipt[]; takeovers?: WorkerTakeover[] }
+export interface RunsFile { version: 1; runs: QueuedRun[]; maxRunning: Record<string, number>; plans?: PlanReceipt[]; dismissedFailures?: QueuedRun[]; takeovers?: WorkerTakeover[] }
 
 /** A run the app was sending when it closed: it may or may not have arrived, so it is not sent again. */
 export const CLOSED_WHILE_STARTING = 'Agent canvas closed while this was being sent. Check the session, then try again or remove it.';
@@ -54,6 +55,8 @@ export function isRun(v: unknown): v is QueuedRun {
     && typeof v.createdAt === 'number' && Number.isFinite(v.createdAt)
     && (v.state === 'waiting' || v.state === 'starting' || v.state === 'started' || v.state === 'failed')
     && (v.startedAt === undefined || typeof v.startedAt === 'number') && (v.startedId === undefined || isStr(v.startedId))
+    && (v.failureAttempt === undefined || (typeof v.failureAttempt === 'number' && Number.isSafeInteger(v.failureAttempt) && v.failureAttempt >= 0))
+    && (v.requestKey === undefined || isStr(v.requestKey))
     && (v.error === undefined || isStr(v.error))
     && (v.message === undefined || (v.message === true && v.target.kind === 'session' && v.after.length === 0))
     && (v.workflow === undefined || (isRecord(v.workflow) && isStr(v.workflow.run) && isStr(v.workflow.step)))
@@ -70,7 +73,7 @@ export function afterRelaunch(runs: unknown[], maxRunning: Record<string, unknow
   for (const r of runs) {
     if (!isRun(r)) { log('runs.json: dropped a damaged run'); continue; }
     if (!r.board && r.state === 'started' && now - (r.startedAt ?? r.createdAt) > KEEP_STARTED_MS) continue;
-    kept.push(r.state === 'starting' ? { ...r, state: 'failed', error: CLOSED_WHILE_STARTING } : r);
+    kept.push(r.state === 'starting' ? { ...r, state: 'failed', error: CLOSED_WHILE_STARTING, failureAttempt: (r.failureAttempt ?? 0) + 1 } : r);
   }
   const limits: Record<string, number> = {};
   for (const [folder, max] of Object.entries(maxRunning)) {
@@ -102,6 +105,7 @@ const pending = (r: QueuedRun): boolean => r.state !== 'started';
 export class RunStore {
   private list: QueuedRun[];
   private plans: PlanReceipt[] = [];
+  private dismissedFailures: QueuedRun[] = [];
   private transfers: WorkerTakeover[] = [];
   private limits: Record<string, number>;
   private readonly listeners = new Set<() => void>();
@@ -118,6 +122,7 @@ export class RunStore {
     const raw = await loadJson<RunsFile>(file, { version: 1, runs: [], maxRunning: {} }, isRunsFile);
     const data = afterRelaunch(raw.runs, raw.maxRunning, now());
     const store = new RunStore(file, data, now);
+    if (Array.isArray(raw.dismissedFailures)) store.dismissedFailures = raw.dismissedFailures.filter(isRun);
     if (raw.takeovers !== undefined) {
       if (!Array.isArray(raw.takeovers) || !raw.takeovers.every(t => t && isStr(t.source) && isStr(t.run) &&
         Number.isFinite(t.at) && isStr(t.folder) && Array.isArray(t.waits) && t.waits.every(isStr) &&
@@ -213,6 +218,10 @@ export class RunStore {
     if (prompt === '' && !draft.attachments?.length) throw new RunError('A queued run needs a prompt: what to send when it starts.');
     if (prompt.length > MAX_PROMPT) throw new RunError('That prompt is too long.');
     const after = [...new Set(draft.after.map(id => this.resolvePlan(id)))];
+    if (draft.requestKey?.startsWith('limit-reset:')) {
+      const seen = this.dismissedFailures.find(r => r.requestKey === draft.requestKey);
+      if (seen) throw new RunError('This usage-limit continuation was already dismissed.');
+    }
     if (draft.requestKey && draft.target.kind === 'new') {
       const existing = this.list.find(r => r.requestKey === draft.requestKey && r.state !== 'started');
       if (existing) return existing;
@@ -333,10 +342,23 @@ export class RunStore {
         if (op.prompt !== undefined && !prompt) throw new RunError('A queued run needs a prompt.');
         return this.replace(op.id, { ...(run.requestKey?.startsWith('limit-reset:') ? { requestKey: undefined } : {}), ...(prompt ? { prompt } : {}), ...(op.mode ? { mode: op.mode } : {}), ...(op.handOff !== undefined ? { handOff: op.handOff } : {}) });
       }
+      case 'dismissFailedStart': {
+        const run = this.run(op.id);
+        if (by !== 'owner' || run?.state !== 'failed' || (run.failureAttempt ?? 0) !== op.attempt)
+          throw new RunError('This failed attempt is no longer available to dismiss.');
+        if (!failedStart(run, this.list, this.transfers).canDismiss)
+          throw new RunError('This run belongs to linked work. Manage it from its queue.');
+        // Release the standalone wait, retaining its failed prompt, error and reset identity on disk.
+        this.dismissedFailures.push(run);
+        this.remove(run.id);
+        return null;
+      }
       case 'retryRun': {
         const run = this.run(op.id);
         if (!run) throw new RunError(`No queued run is ${op.id}.`);
         if (run.state !== 'failed') throw new RunError('Only a run that failed can be tried again.');
+        if (op.attempt !== undefined && (run.failureAttempt ?? 0) !== op.attempt) throw new RunError('The failed attempt has changed.');
+        if (failedStart(run, this.list, this.transfers).reset) throw new RunError('Open the chat to continue its current interruption.');
         return this.replace(op.id, { state: 'waiting', error: undefined });
       }
       case 'setMaxRunning': {
@@ -393,7 +415,7 @@ export class RunStore {
   }
 
   markFailed(id: string, error: string): Promise<void> {
-    this.replace(id, { state: 'failed', error: error.slice(0, 300) });
+    this.replace(id, { state: 'failed', error, failureAttempt: (this.run(id)?.failureAttempt ?? 0) + 1 });
     return this.chain;
   }
 
@@ -473,7 +495,7 @@ export class RunStore {
     const file = this.file;
     this.chain = this.chain
       .catch(() => {}) // A later write retries the whole current queue.
-      .then(() => saveJsonAtomic(file, { version: 1, runs: this.list, maxRunning: this.limits, ...(this.plans.length ? { plans: this.plans } : {}), ...(this.transfers.length ? { takeovers: this.transfers } : {}) } satisfies RunsFile));
+      .then(() => saveJsonAtomic(file, { version: 1, runs: this.list, maxRunning: this.limits, ...(this.dismissedFailures.length ? { dismissedFailures: this.dismissedFailures } : {}), ...(this.plans.length ? { plans: this.plans } : {}), ...(this.transfers.length ? { takeovers: this.transfers } : {}) } satisfies RunsFile));
     return this.chain;
   }
 }

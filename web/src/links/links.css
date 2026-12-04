@@ -112,3 +112,11 @@
 .link-offboard { pointer-events: auto; color: var(--nav-ink); }
 .link-offboard circle { fill: var(--surface); stroke: var(--card-border); }
 .link-offboard path { stroke: currentColor; stroke-width: 1.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+
+button.chip.failed-start { cursor: pointer; font: inherit; font-size: 11px; border: 0; }
+button.chip.failed-start:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.failed-start-panel { display: grid; gap: 12px; max-height: calc(100vh - 48px); overflow: auto; overflow-wrap: anywhere; user-select: text; }
+.failed-start-panel > p, .failed-start-panel blockquote { margin: 0; white-space: pre-wrap; }
+.failed-start-panel blockquote { border-radius: 8px; background: var(--surface); padding: 8px 12px; }
+.failed-start-panel .ns-foot { margin-top: 0; justify-content: flex-end; }
+.failed-start-reason { color: var(--foreground); }
