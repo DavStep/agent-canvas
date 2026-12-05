@@ -168,6 +168,8 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .pf-mark { flex: none; width: 24px; height: 22px; background: url('./creature/claude-dot.png') center / contain no-repeat; }
 .pf-panel.is-codex .pf-mark { background-image: url('./creature/sebastian-violet.png'); }
 .pf-panel.is-out .pf-mark { filter: grayscale(1); }
+.pf-panel[data-selected-profile] { outline: 1px solid var(--muted); outline-offset: -1px; }
+.pf-panel[data-selected-profile]:focus-visible { outline: 2px solid var(--ring); }
 .pf-account-head { gap: 12px; }
 .pf-account-head .pf-mark {
   width: 54px; height: 54px; border-radius: 12px; background-color: var(--surface); background-size: 46px auto;
@@ -190,15 +192,24 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .pf-window { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
 .pf-window-label { overflow-wrap: anywhere; }
 .pf-window .pf-window-text { grid-column: 3; text-align: right; font-variant-numeric: tabular-nums; }
-.pf-window .pf-bar { grid-column: 2; }
+.pf-window .quota-dots { grid-column: 2; }
 .pf-window-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .pf-panel > .pf-window-row { margin-top: 14px; }
-.pf-window-label { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--nav-ink); }
+.pf-window-label { font: var(--type-label); letter-spacing: var(--label-track); text-transform: uppercase; color: var(--nav-ink); }
 .pf-window-text { margin-left: auto; font: 400 11px/16px var(--font-mono); color: var(--muted); white-space: nowrap; }
-.pf-window:has(.pf-bar) .pf-window-text { color: var(--foreground); }
-.pf-window-reset { grid-column: 1 / -1; margin-top: 2px; font-size: 11px; line-height: 16px; color: var(--muted); }
-.pf-bar { height: 6px; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--card-border); overflow: hidden; }
-.pf-bar i { display: block; height: 100%; border-radius: 999px; background: var(--bar-hue); }
+.pf-window:has(.quota-dots) .pf-window-text { color: var(--foreground); }
+.pf-window-reset { grid-column: 1 / -1; margin-top: 2px; font: var(--type-kv); color: var(--muted); }
+.quota-dots { display: block; width: 140px; max-width: 100%; height: auto; fill: color-mix(in srgb, var(--foreground) 20%, transparent); }
+.quota-dots .is-lit { fill: var(--foreground); }
+@media (forced-colors: active) {
+  .quota-dots circle { forced-color-adjust: none; fill: Canvas; stroke: CanvasText; }
+  .quota-dots .is-lit { fill: CanvasText; }
+}
+.pf-account-action { display: block; padding: 4px 0; margin-top: 12px; border: none; background: none; color: var(--ink-soft);
+  text-decoration: underline; text-underline-offset: 3px; font: 500 12px var(--font-sans); cursor: pointer; }
+.pf-signout-confirm { margin-top: 12px; font: 12px/17px var(--font-sans); overflow-wrap: anywhere; }
+.pf-signout-confirm p { margin-block: 4px; color: var(--muted); }
+.pf-signout-confirm button { margin: 5px 6px 0 0; }
 .pf-quiet { font-size: 12px; line-height: 16px; color: var(--muted); }
 .pf-body .pf-account-divider { margin-block: 20px 12px; }
 .pf-account-divider + .pf-group { margin-top: 0; }

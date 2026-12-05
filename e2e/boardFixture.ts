@@ -50,6 +50,8 @@ export async function loadFixture(page: Page, snapshot: ReturnType<typeof demoSn
         localStorage.setItem('fixture-layout', JSON.stringify(s.layout));
         publish?.({ ...s, generatedAt: ++s.generatedAt });
       }, onOpenSession: () => () => {}, projectChat: async () => null,
+      signOutClaude: (profile: string, identity: string) =>
+        (window as unknown as { fixtureSignOutClaude(p: string, k: string): Promise<void> }).fixtureSignOutClaude(profile, identity),
       accounts: async () => {
         const read = (window as unknown as { fixtureAccounts?: () => Promise<import('../shared/account.ts').AccountsView> }).fixtureAccounts;
         if (read) return read();

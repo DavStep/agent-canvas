@@ -255,7 +255,7 @@ function LocalUsage({ canOpen = () => false, onOpenChat }: UsageSettingsProps) {
   );
 }
 
-export function UsageSettings({ data, ...activity }: UsageSettingsProps & { data: Accounts }) {
+export function UsageSettings({ data, ...activity }: UsageSettingsProps & { data: Omit<Accounts, 'signOutClaude'> }) {
   const [expanded, setExpanded] = useState(false);
   const now = Date.now();
   return <section className="us" aria-labelledby="us-title">

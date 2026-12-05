@@ -333,6 +333,8 @@ export class ClaudeEngine implements Engine {
   /** Every Claude Code process this engine started, until it has exited: running chats, starts
       still waiting for their init, processes replaced (Bypass restart) or let go (lost), and
       account queries. stop() waits for all of them. */
+  private changingLogin = false;
+  private readonly loginSessions = new Set<ClaudeSession>();
   private readonly processes = new Set<ClaudeSession>();
   /** Set by stop(): nothing new is started from then on. */
   private stopping = false;
@@ -435,6 +437,7 @@ export class ClaudeEngine implements Engine {
       alongside = chat.state.owner === 'elsewhere' || this.elsewhere(chat.id) || await this.foreignFile(chat.id).catch(() => true);
       if (alongside && this.workingElsewhere(chat.id)) throw new Error(BUSY_ELSEWHERE);
     }
+    if (this.changingLogin && !chat.state.apiKeyAuth) throw new Error('This Claude profile is signing out.');
     // Another send may have started the process while the files were read.
     if (chat.session && !chat.session.live) chat.session = null;
     if (!chat.session) {
@@ -682,6 +685,7 @@ export class ClaudeEngine implements Engine {
     if (req.effort !== null && !isEffort(req.effort)) throw new Error(`Unknown Claude thinking level: ${req.effort}`);
     const env = await this.sessionEnv(req.cwd, options.project);
     this.refuseIfStopping();
+    if (this.changingLogin && !env.ANTHROPIC_API_KEY) throw new Error('This Claude profile is signing out.');
     const message = content(req.text, req.images);
     const uuid = randomUUID();
     const user: ChatItem = { kind: 'user', id: uuid, at: this.now(), text: req.text, images: req.images };
@@ -831,6 +835,16 @@ export class ClaudeEngine implements Engine {
     while (this.processes.size > 0) await Promise.all([...this.processes].map((s) => s.done));
   }
 
+  /** Retire only idle subscription workers, so later turns read the CLI login afresh. */
+  reserveLogin(): () => void {
+    if (this.changingLogin || [...this.loginSessions].some(s => s.live && (s.turn || s.asks.length))) {
+      throw new Error('Wait for this Claude profile’s current turn to finish, then sign out.');
+    }
+    this.changingLogin = true;
+    for (const s of this.loginSessions) if (s.live) s.close();
+    return () => { this.changingLogin = false; };
+  }
+
   private async sessionEnv(cwd: string, project?: ProjectProfile): Promise<Record<string, string>> {
     if (this.agentKey?.cwd !== cwd && project?.connection !== 'claude-api') return this.env;
     const key = await this.agentKey?.read();
@@ -892,6 +906,10 @@ export class ClaudeEngine implements Engine {
         if (chat.session === session) this.ended(chat, error);
       },
     });
+    if (!chat.state.apiKeyAuth) {
+      this.loginSessions.add(session);
+      void session.done.finally(() => this.loginSessions.delete(session));
+    }
     return session;
   }
 

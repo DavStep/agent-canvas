@@ -33,7 +33,7 @@ test('real rail shows each login in both drawer states and keeps the selected pr
   await loadFixture(page, demoSnapshot(Date.now()));
   await page.goto('http://board.test/');
   const nav = page.getByRole('navigation', { name: 'Canvas navigation' });
-  const rings = nav.getByRole('group', { name: 'Connected subscriptions' }).getByRole('button');
+  const rings = nav.getByRole('group', { name: 'Connected subscriptions' }).getByRole('button', { name: /limits ·/ });
   const team = nav.getByRole('button', { name: /Claude limits · Team · Studio login/ });
   const free = nav.getByRole('button', { name: /Claude limits · Free/ });
   const pro = nav.getByRole('button', { name: /Codex limits · Pro/ });
@@ -53,14 +53,14 @@ test('real rail shows each login in both drawer states and keeps the selected pr
       await expect(details).toBeVisible();
       if (ring === team) {
         await expect(details).toContainText('Studio login');
-        await expect(details.getByRole('meter', { name: 'Claude 5 h remaining' })).toHaveAttribute('value', '100');
+        await expect(details.getByRole('meter', { name: 'Claude 5 h remaining' })).toHaveAttribute('aria-valuenow', '100');
         await expect(details).toContainText('53% left');
         await expect(details).toContainText('Resets ');
         await shot(page, drawer + '-three-profiles');
       } else if (ring === free) {
         await expect(details).toContainText('Usage not reported');
         await expect(details.getByRole('meter')).toHaveCount(0);
-      } else await expect(details.getByRole('meter')).toHaveAttribute('value', '0');
+      } else await expect(details.getByRole('meter')).toHaveAttribute('aria-valuenow', '0');
       await page.keyboard.press('Escape');
     }
     if (drawer === 'expanded') await toggle.click();

@@ -30,9 +30,9 @@ export function barPercent(p: number | null): number {
   return p === null ? 0 : Math.min(100, Math.max(0, p));
 }
 
-/** What is left of a window, a whole 0–100 from the used share; null when not reported. */
+/** What is left of a window, 0–100 from the used share; null when not reported. */
 export function leftPercent(usedPercent: number | null): number | null {
-  return usedPercent === null ? null : 100 - Math.round(barPercent(usedPercent));
+  return usedPercent === null ? null : Number((100 - barPercent(usedPercent)).toFixed(10));
 }
 
 /** A plan as words: "pro" → "Pro", "claude_team" → "Claude team"; labels already written stay. */

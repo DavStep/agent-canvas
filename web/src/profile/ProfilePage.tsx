@@ -4,14 +4,14 @@
 // as bars in the zone hues, or how to sign in) opens first; Usage, Agents, Models, Canvas and
 // General follow. Every section is built from the same rounded card the account panels use, with
 // uniform rows inside: the name and one line about it on the left, the control on the right.
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { accountKey, providerAccounts, type AccountsView, type ProviderAccount } from '../../../shared/account.ts';
 import type { Provider } from '../../../shared/chat.ts';
 import { noteAppearances, type NoteAppearance } from '../notes/appearance.ts';
 import { profileBridge } from '../bridge.ts';
 import { setSnap, useSnap } from '../canvas/snap.ts';
 import { FOLD_CHOICES, setSlotSettings, useSlotSettings } from '../canvas/slotSettings.ts';
-import { hueToken } from '../components/ZoneMark.tsx';
+import { QuotaDots } from './QuotaDots.tsx';
 import { errorText } from '../preview/BrowserTab.tsx';
 import { Picker } from '../chat/Composer.tsx';
 import { avatarInitial, leftPercent, planLabel, resetLabel, usageLine } from './format.ts';
@@ -53,7 +53,23 @@ export function Avatar({ accounts, onOpen }: { accounts: AccountsView | null; on
   );
 }
 
-function Panel({ account, now, stale }: { account: ProviderAccount; now: number; stale: boolean }) {
+function Panel({ account, now, stale, selected, signOut }: {
+  account: ProviderAccount; now: number; stale: boolean; selected: boolean; signOut(): Promise<void>;
+}) {
+  const panel = useRef<HTMLElement>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState('');
+  useEffect(() => {
+    if (selected) { panel.current?.focus({ preventScroll: true }); panel.current?.scrollIntoView({ block: 'nearest' }); }
+  }, [selected]);
+  const submit = async () => {
+    setPending(true);
+    setFailure('');
+    try { await signOut(); }
+    catch (err) { setFailure(errorText(err)); }
+    finally { setPending(false); setConfirm(false); }
+  };
   const plan = planLabel(account.plan === 'unknown' ? null : account.plan);
   const windows = account.windowsFromEvents ? [] : account.windows;
   const identity = account.email ?? account.profile;
@@ -62,7 +78,7 @@ function Panel({ account, now, stale }: { account: ProviderAccount; now: number;
   // The engines' signed-out notes usually say how already; otherwise the instructions follow.
   const saysHow = account.note !== null && account.note.replace(/`/g, '').includes(signIn.replace(/`/g, '').replace(/^Run /, ''));
   return (
-    <section className={`pf-panel is-${account.provider}${account.signedIn ? '' : ' is-out'}`} aria-label={account.profile ? [name, account.profile, account.email].filter(Boolean).join(' · ') : name}>
+    <section ref={panel} data-selected-profile={selected || undefined} tabIndex={-1} className={`pf-panel is-${account.provider}${account.signedIn ? '' : ' is-out'}`} aria-label={account.profile ? [name, account.profile, account.email].filter(Boolean).join(' · ') : name}>
       <header className="pf-panel-head pf-account-head">
         <i className="pf-mark" aria-hidden="true" />
         <div className="pf-account-id">
@@ -81,12 +97,9 @@ function Panel({ account, now, stale }: { account: ProviderAccount; now: number;
             {windows.map((w, i) => {
               const expired = stale || (w.resetsAt !== null && w.resetsAt <= now);
               const left = expired ? null : leftPercent(w.usedPercent);
-              return <li key={`${w.label}-${i}`} className="pf-window" style={{ '--bar-hue': `var(${hueToken(i)})` } as CSSProperties}>
+              return <li key={`${w.label}-${i}`} className="pf-window">
                 <span className="pf-window-label">{w.label}</span>
-                {left !== null && <div className="pf-bar" role="meter" aria-label={`${name} ${identity ?? ''} ${w.label} remaining`} aria-valuemin={0} aria-valuemax={100}
-                  aria-valuenow={left} aria-valuetext={usageLine(w, now)}>
-                  <i style={{ width: `${left}%` }} />
-                </div>}
+                {left !== null && <QuotaDots left={left} label={`${name} ${identity ?? ''} ${w.label} remaining`} description={usageLine(w, now)} />}
                 <span className="pf-window-text">{expired ? 'Refresh usage' : left === null ? 'Not reported' : `${left}% left`}</span>
                 {w.resetsAt !== null && <p className="pf-window-reset">{w.resetsAt <= now ? 'Reset time passed' : `Resets ${resetLabel(w.resetsAt, now)}`}</p>}
               </li>;
@@ -98,6 +111,16 @@ function Panel({ account, now, stale }: { account: ProviderAccount; now: number;
           <span className="pf-window-text">{account.availableResets ?? 'Not reported'}</span>
         </div>}
         {account.note !== null && <p className="pf-quiet">{withCode(account.note)}</p>}
+        {account.provider === 'claude' && account.subscription && <>
+          {confirm ? <div className="pf-signout-confirm">
+            <strong>Sign out of {account.profile ?? 'the default Claude login'}?</strong>
+            <p>{[account.email, account.organization, plan].filter(Boolean).join(' · ')}</p>
+            <p>Claude Code and every adapter using this login will need to sign in again.</p>
+            <button type="button" className="t-btn outline" onClick={() => setConfirm(false)} disabled={pending}>Cancel</button>
+            <button type="button" className="t-btn outline" disabled={pending} onClick={submit}>{pending ? 'Signing out…' : 'Confirm sign out'}</button>
+          </div> : <button type="button" className="pf-account-action" onClick={() => { setFailure(''); setConfirm(true); }}>Sign out of this profile</button>}
+          {failure && <p role="alert" className="pf-error">{failure}</p>}
+        </>}
       </>) : (<>
         {account.note !== null && <p className="pf-note">{withCode(account.note)}</p>}
         {!saysHow && !account.profile && !account.unavailable && <p className="pf-how">{withCode(`${signIn} in a terminal.`)}</p>}
@@ -282,16 +305,18 @@ export interface ProfilePageProps {
   onOpenChat?(sessionId: string): void;
   /** The section shown first; Account when not given. */
   initialSection?: SectionId;
+  selectedAccount?: string;
 }
 
 export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppearanceChange, glassZones, onGlassZonesChange,
-  onClose: onClosed, canOpenChat, onOpenChat, initialSection = 'account' }: ProfilePageProps) {
+  onClose: onClosed, canOpenChat, onOpenChat, initialSection = 'account', selectedAccount }: ProfilePageProps) {
   const { closing, close: onClose } = useClosing(onClosed);
   const dialog = useRef<HTMLDialogElement>(null);
+  const [disconnected, setDisconnected] = useState<{ id: string; label: string }>();
   const navRef = useRef<HTMLUListElement>(null);
   const [section, setSection] = useState<SectionId>(initialSection);
   const { accounts, loading, error, readAt, refresh } = data;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = dialog.current;
     if (el && !el.open) el.showModal();
   }, []);
@@ -364,10 +389,16 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
               </header>
               {section === 'account' && (<>
                 {error !== null && <p className="pf-error" role="alert">Could not read the accounts: {error}</p>}
+                {disconnected && <p role="status" className="pf-quiet">Signed out of {disconnected.label}.</p>}
                 <div className="pf-panels">
                   {accounts ? (['claude', 'codex'] as const).flatMap(provider =>
                     providerAccounts(accounts, provider).map(a =>
-                      <Panel key={accountKey(a)} account={a} now={now} stale={stale} />)) : <p className="pf-quiet">{loading ? 'Reading the accounts…' : 'No accounts read yet.'}</p>}
+                      <Panel key={accountKey(a)} account={a} now={now} stale={stale} selected={selectedAccount === accountKey(a) ||
+                          (!a.signedIn && a.provider === 'claude' && disconnected?.id === (a.profileId ?? 'native'))}
+                        signOut={async () => {
+                          await data.signOutClaude(a);
+                          setDisconnected({ id: a.profileId ?? 'native', label: a.profile ?? 'the default Claude login' });
+                        }} />)) : <p className="pf-quiet">{loading ? 'Reading the accounts…' : 'No accounts read yet.'}</p>}
                 </div>
                 <details className="pf-connect-profile">
                   <summary>Connect another account</summary>

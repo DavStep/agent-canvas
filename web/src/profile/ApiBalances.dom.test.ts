@@ -22,7 +22,7 @@ const cases: Array<[string, AccountsView | null, string | null]> = [
 it.each(cases)('shows the organization billing links for %s', (_name, accounts, error) => {
   const el = document.createElement('div');
   el.innerHTML = renderToStaticMarkup(createElement(ProfilePage, {
-    data: { accounts, loading: false, error, readAt: null, refresh() {} },
+    data: { accounts, loading: false, error, readAt: null, refresh() {}, async signOutClaude() {} },
     onPermissions() {}, noteAppearance: 'canvas', onNoteAppearanceChange() {},
     glassZones: false, onGlassZonesChange() {}, onClose() {},
   }));

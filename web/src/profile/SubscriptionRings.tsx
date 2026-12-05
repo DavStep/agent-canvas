@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { accountKey, providerAccounts, type AccountsView, type ProviderAccount } from '../../../shared/account.ts';
 import { subscriptionReady } from '../../../shared/agentConnection.ts';
 import { subscriptionUsage } from '../../../shared/subscriptionUsage.ts';
+import { QuotaDots } from './QuotaDots.tsx';
 import { leftPercent, planLabel, resetLabel } from './format.ts';
 import codexMark from '../creature/sebastian-violet.png';
 import claudeMark from '../creature/claude-dot.png';
@@ -11,9 +12,9 @@ const artwork = {
   codex: { name: 'Codex', mark: codexMark, x: 8.031, y: 8.759 },
   claude: { name: 'Claude', mark: claudeMark, x: 7.975, y: 8.703 },
 };
-type Reading = { now: number; readAt: number | null; refresh(): void };
+type Reading = { now: number; readAt: number | null; refresh(): void; manage(key: string): void };
 
-function AccountRing({ account, now, readAt, refresh }: Reading & { account: ProviderAccount }) {
+function AccountRing({ account, now, readAt, refresh, manage }: Reading & { account: ProviderAccount }) {
   const id = useId();
   const { name, mark, x, y } = artwork[account.provider];
   const { rows } = subscriptionUsage(account, readAt, now);
@@ -42,10 +43,14 @@ function AccountRing({ account, now, readAt, refresh }: Reading & { account: Pro
         const remaining = row.previous ? null : leftPercent(row.used);
         return <div className="quota-window" key={`${row.label}-${i}`}>
           <div>{row.label}<strong>{row.previous ? 'Refresh usage' : remaining === null ? 'Not reported' : `${remaining}% left`}</strong></div>
-          {remaining !== null && <meter min={0} max={100} value={remaining} aria-label={`${name} ${row.label} remaining`} />}
+          {remaining !== null && <QuotaDots left={remaining} label={`${name} ${row.label} remaining`} />}
           {row.reset !== null && <small>{row.reset <= now ? 'Reset time passed' : `Resets ${resetLabel(row.reset, now)}`}</small>}
         </div>;
       }) : <small>Usage not reported</small>}
+      <button type="button" className="pf-account-action" onClick={e => {
+        e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover();
+        manage(accountKey(account));
+      }}>Manage this profile</button>
     </section>
   </>;
 }

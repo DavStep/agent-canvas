@@ -69,6 +69,7 @@ export interface BoardShellProps {
   /** For the avatar's initial. */
   accounts: AccountsView | null;
   onProfile(): void;
+  onManageAccount(key: string): void;
   /** A usage limit holding sessions now ("Limit · resets 16:00"); null once it has reset. */
   limit?: ActiveLimit | null;
   now?: number;
@@ -358,7 +359,7 @@ export function BoardShell(props: BoardShellProps) {
           <div className="nav-accounts">
             <UpdateButton update={props.update} onUpdate={props.onUpdate} onInstallNow={props.onInstallNow} onCancel={props.onCancel}
               sessions={props.updateSessions} onOpen={props.onJump} now={props.now} />
-            <SubscriptionRings accounts={props.accounts} readAt={props.accountsReadAt} now={props.now ?? Date.now()} refresh={props.refreshAccounts} />
+            <SubscriptionRings accounts={props.accounts} readAt={props.accountsReadAt} now={props.now ?? Date.now()} refresh={props.refreshAccounts} manage={props.onManageAccount} />
             <Avatar accounts={props.accounts} onOpen={props.onProfile} />
           </div>
         </nav>

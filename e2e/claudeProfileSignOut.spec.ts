@@ -1,0 +1,67 @@
+import { expect, test } from '@playwright/test';
+import { rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { demoSnapshot } from '../server/demo.ts';
+import { loadFixture } from './boardFixture.ts';
+import { signOutFixture } from './claudeSignOutFixture.ts';
+
+test.use({ channel: process.platform === 'darwin' ? 'chrome' : undefined, viewport: { width: 1440, height: 900 } });
+for (const native of [false, true]) test(`ring manages and signs out only the ${native ? 'native' : 'named'} Claude login`, async ({ page }) => {
+  const f = await signOutFixture();
+  try {
+    await page.exposeFunction('fixtureAccounts', f.accounts);
+    await page.exposeFunction('fixtureSignOutClaude', f.signOut);
+    await loadFixture(page, demoSnapshot(Date.now()));
+    await page.goto('http://board.test/');
+    const rail = page.getByRole('group', { name: 'Connected subscriptions' });
+    const team = rail.getByRole('button', { name: /Claude limits · Team/ });
+    const max = rail.getByRole('button', { name: /Claude limits · Max/ });
+    const clicked = native ? max : team, survivor = native ? team : max;
+    const dir = native ? f.native : f.team;
+    await clicked.click();
+    if (!native && process.env.SIGNOUT_SHOTS) await page.locator('.quota-pop:popover-open').screenshot({
+      animations: 'disabled', path: path.join(process.env.SIGNOUT_SHOTS, 'popover-after.png') });
+    await page.getByRole('button', { name: 'Manage this profile' }).click();
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    const card = settings.getByRole('region', { name: native ? 'Claude' : /Claude · Studio login/, exact: native });
+    await expect(card).toBeFocused();
+    const named = settings.getByRole('region', { name: /Claude · Studio login/ });
+    const weekly = named.getByRole('meter', { name: /Weekly remaining/ });
+    await expect(weekly).toHaveAttribute('aria-valuenow', '53');
+    await expect(weekly.locator('circle.is-lit')).toHaveCount(11);
+    await expect(weekly.locator('circle')).toHaveCount(20);
+    await expect(named.getByRole('meter', { name: /5 h remaining/ }).locator('.is-lit')).toHaveCount(20);
+    await expect(settings.getByRole('region', { name: 'Codex', exact: true }).getByRole('meter').locator('.is-lit')).toHaveCount(0);
+    const shot = async (name: string) => {
+      if (process.env.SIGNOUT_SHOTS && !native) await settings.screenshot({ animations: 'disabled', path: path.join(process.env.SIGNOUT_SHOTS, name + '.png') });
+    };
+    await shot('account-after');
+    const start = card.getByRole('button', { name: 'Sign out of this profile' });
+    await start.click();
+    await expect(card.getByText(native ? 'Sign out of the default Claude login?' : 'Sign out of Studio login?')).toBeVisible();
+    await shot('target-confirmation');
+    await card.getByRole('button', { name: 'Cancel' }).click();
+    await start.click();
+    const confirm = card.getByRole('button', { name: 'Confirm sign out' });
+    await writeFile(path.join(dir, 'fail'), 'synthetic failure');
+    await confirm.click();
+    await expect(card.getByRole('alert')).toContainText('Claude could not complete sign-out');
+    await expect(card).not.toContainText('private fixture diagnostic');
+    await rm(path.join(dir, 'fail'));
+    await start.click();
+    await confirm.click();
+    await expect(card.locator('.pf-plan')).toHaveText('Signed out');
+    await expect(card.getByRole('meter')).toHaveCount(0);
+    await settings.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(clicked).toHaveCount(0);
+    await expect(survivor).toBeVisible();
+    await page.reload();
+    await expect(rail.getByRole('button')).toHaveCount(2);
+    await survivor.click();
+    await expect(page.locator('.quota-pop:popover-open')).toContainText(native ? '53% left' : 'Usage not reported');
+    await page.keyboard.press('Escape');
+    await rail.getByRole('button', { name: /Codex limits · Pro/ }).click();
+    await expect(page.locator('.quota-pop:popover-open')).toContainText('0% left');
+    for (const d of [f.native, f.team]) expect(await f.history(d)).toBe('Synthetic conversation');
+  } finally { await f.close(); }
+});

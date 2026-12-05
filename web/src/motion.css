@@ -340,7 +340,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .ms-pair.is-closing { animation: card-out var(--t-exit) var(--ease-in) forwards; pointer-events: none; }
   .ms-remove, .ms-add { transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), scale var(--t-base) var(--ease-spring); }
   :is(.ms-remove, .ms-add):active:not(:disabled) { scale: 0.94; transition-duration: 60ms; }
-  .pf-bar i { transform-origin: left; animation: grow 700ms var(--ease-snap) 200ms backwards; }
   .img-stage img { animation: img-pop 240ms var(--ease-spring); }
   .img-bar { animation: rise var(--t-slow) var(--ease-snap) 80ms backwards; }
   .cp-images li { animation: wake var(--t-slow) var(--ease-spring); }

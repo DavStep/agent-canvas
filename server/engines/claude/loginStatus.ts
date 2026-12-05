@@ -7,20 +7,21 @@ import { SIGNED_OUT_BANNER } from '../../../shared/banners.ts';
 import { bundledExecutable, unpackedPath } from './sdk.ts';
 
 export interface ClaudeLogin {
+  configDirectory?: string | null;
   loggedIn: boolean; authMethod: string | null; email: string | null;
   orgId: string | null; orgName: string | null; tier: string | null;
 }
-export async function readClaudeLogin(env: Record<string, string>): Promise<ClaudeLogin | null> {
-  const exe = bundledExecutable();
+export async function readClaudeLogin(env: Record<string, string>, executable = bundledExecutable()): Promise<ClaudeLogin | null> {
+  const exe = executable;
   if (!exe) return null;
   // Signed out can exit nonzero with a valid status. Never forward stdout or stderr as an error.
   const output = await new Promise<string>(resolve => execFile(unpackedPath(exe) ?? exe, ['auth', 'status', '--json'],
-    { env, cwd: os.homedir(), timeout: 1800, maxBuffer: 64 * 1024 }, (_err, stdout) => resolve(stdout)));
+    { env, cwd: env.HOME || os.homedir(), timeout: 1800, maxBuffer: 64 * 1024 }, (err, stdout) => resolve(!err || (err.code === 1 && !err.killed) ? stdout : '')));
   try {
     const status = JSON.parse(output);
     if (typeof status?.loggedIn !== 'boolean') return null;
     const field = (name: string) => typeof status[name] === 'string' && status[name].trim() ? status[name].trim() as string : null;
-    return { loggedIn: status.loggedIn, authMethod: field('authMethod'), email: field('email'), tier: field('subscriptionType'),
+    return { configDirectory: field('configDirectory'), loggedIn: status.loggedIn, authMethod: field('authMethod'), email: field('email'), tier: field('subscriptionType'),
       orgName: field('orgName'), orgId: field('orgId') };
   } catch { return null; }
 }

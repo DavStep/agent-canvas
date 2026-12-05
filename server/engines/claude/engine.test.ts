@@ -1166,3 +1166,18 @@ describe('ClaudeEngine', () => {
     });
   });
 });
+
+it('reserves only the Claude subscription and leaves an outstanding turn intact', async () => {
+  const { engine, sdk } = await setup();
+  const req = { provider: 'claude' as const, cwd: '/work/new', model: null, effort: null, mode: 'default', text: 'Synthetic turn', images: [] };
+  const release = engine.reserveLogin();
+  await expect(engine.start(req)).rejects.toThrow('signing out');
+  expect(sdk.queries).toHaveLength(0);
+  release();
+  await engine.start(req);
+  void sdk.last.ask('Bash', { command: 'pwd' });
+  await tick();
+  expect(() => engine.reserveLogin()).toThrow('current turn');
+  expect(sdk.last.closed).toBe(false);
+  await engine.stop();
+});
