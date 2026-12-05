@@ -538,6 +538,26 @@ describe('CodexEngine', () => {
     await engine.stop();
   });
 
+  it('keeps an in-flight answer attached to its request across a close and reopen before acknowledgement', async () => {
+    const { engine, fake, open, item, until } = setup(f => {
+      f.lockedElsewhere.add(T);
+      f.thread.turns.at(-1).items.push(installQuestion);
+      f.hangs.add('thread/queue/add');
+    });
+    await open();
+    const sending = engine.answerQuestion(T, installQuestion.id, installAnswer);
+    await until(() => fake.requests('thread/queue/add').length);
+    engine.close(T);
+    await open();
+    await expect(engine.answerQuestion(T, installQuestion.id, installAnswer)).rejects.toThrow('no longer waiting');
+    fake.write({ id: fake.sent.find(m => m.method === 'thread/queue/add')!.id, result: {} });
+    await sending;
+    expect(item('question')).toMatchObject({ status: 'answered', answers: installAnswer });
+    expect(fake.requests('thread/queue/add')).toHaveLength(1);
+    engine.close(T);
+    await engine.stop();
+  });
+
   it('delivers async replies by question ID, across concurrent clicks and a stale provider item', async () => {
     const { engine, fake, open, item, until } = setup();
     await open();

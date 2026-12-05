@@ -373,8 +373,12 @@ export class CodexEngine implements Engine {
 
   async open(sessionId: string, emit: (u: ChatUpdate) => void): Promise<ChatState> {
     const known = this.threads.get(sessionId);
-    if (known?.rpc && !known.rpc.closed) {
+    if (known && (known.sendingAnswers.size || (known.rpc && !known.rpc.closed))) {
       known.emit = emit;
+      if (known.state.owner === 'elsewhere' && !known.poll) {
+        const rpc = await this.ensure();
+        if (known.emit === emit && known.state.owner === 'elsewhere') this.startPoll(known, rpc);
+      }
       return known.state;
     }
     if (known) this.forget(known);
@@ -422,6 +426,8 @@ export class CodexEngine implements Engine {
     if (!run) return;
     run.emit = null;
     this.stopPoll(run);
+    // A queued async reply can still be awaiting acknowledgement without a writer lock.
+    if (run.sendingAnswers.size) return;
     // Keep a running thread going; an idle one is let go so other apps may open it.
     if (!run.rpc) this.threads.delete(sessionId);
     else if (!run.turnId && run.pending.size === 0) this.release(run);
@@ -632,6 +638,7 @@ export class CodexEngine implements Engine {
       try { await sending; } finally {
         if (run.answerDelivery === sending) delete run.answerDelivery;
         for (const row of rows) run.sendingAnswers.delete(row.questionItemId);
+        if (!run.emit && !run.sendingAnswers.size && this.threads.get(run.id) === run) this.close(run.id);
       }
       return;
     }
@@ -1007,7 +1014,7 @@ export class CodexEngine implements Engine {
     }
     this.apply(run, { op: 'meta', patch: { owner: 'elsewhere', turn: 'idle', banner: this.banner } });
     if (!run.emit) {
-      this.forget(run);
+      if (!run.sendingAnswers.size) this.forget(run);
       return;
     }
     // Followed read-only, as any chat another program writes.
@@ -1612,7 +1619,7 @@ export class CodexEngine implements Engine {
     run.turnId = null;
     this.turnGone(run);
     this.apply(run, { op: 'meta', patch: { turn: 'idle' } });
-    if (!run.emit && run.pending.size === 0) this.release(run);
+    if (!run.emit && !run.sendingAnswers.size && run.pending.size === 0) this.release(run);
   }
 
   /** Review Focus 4: the process died. Open chats it ran say so, nothing waits on it any more,
