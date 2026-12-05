@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.6] - 2026-12-05
+
+### Changed
+
+- Select a Claude subscription ring, then **Manage this profile** to open that login in Account. The sign-out confirmation identifies the selected login and checks its identity before signing it out.
+- Account and the subscription popover show quota remaining with a 20-dot meter, exact percentage and reset time.
+
 ## [0.3.5] - 2026-12-05
 
 ### Fixed
