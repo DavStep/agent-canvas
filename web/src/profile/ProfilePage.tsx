@@ -1,9 +1,5 @@
 // Settings: a native modal <dialog>, mounted only while open, so the browser preview hides under it.
-// A sidebar (the account's avatar and email, then the sections) and one section at a time beside
-// it, as macOS System Settings does. Account (one panel per provider: email, plan, usage windows
-// as bars in the zone hues, or how to sign in) opens first; Usage, Agents, Models, Canvas and
-// General follow. Every section is built from the same rounded card the account panels use, with
-// uniform rows inside: the name and one line about it on the left, the control on the right.
+// Account opens first and shows subscription windows for each connected profile.
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { accountKey, providerAccounts, type AccountsView, type ProviderAccount } from '../../../shared/account.ts';
 import type { Provider } from '../../../shared/chat.ts';
@@ -20,7 +16,8 @@ import { ChatSettings } from './ChatSettings.tsx';
 import { AgentSettings } from './AgentSettings.tsx';
 import { VoiceSettings } from './VoiceSettings.tsx';
 import { ModelSettings } from './ModelSettings.tsx';
-import { UsageSettings } from './UsageSettings.tsx';
+import { LocalActivity } from './LocalActivity.tsx';
+import { quotaTime, subscriptionUsage } from '../../../shared/subscriptionUsage.ts';
 import { KnowledgeSettings } from '../knowledge/KnowledgeSettings.tsx';
 import { WorkflowsSettings } from '../workflows/WorkflowsSettings.tsx';
 import { RoutinesSettings } from '../schedule/RoutinesSettings.tsx';
@@ -53,8 +50,8 @@ export function Avatar({ accounts, onOpen }: { accounts: AccountsView | null; on
   );
 }
 
-function Panel({ account, now, stale, selected, signOut }: {
-  account: ProviderAccount; now: number; stale: boolean; selected: boolean; signOut(): Promise<void>;
+function Panel({ account, now, readAt, selected, signOut }: {
+  account: ProviderAccount; now: number; readAt: number | null; selected: boolean; signOut(): Promise<void>;
 }) {
   const panel = useRef<HTMLElement>(null);
   const [confirm, setConfirm] = useState(false);
@@ -71,7 +68,7 @@ function Panel({ account, now, stale, selected, signOut }: {
     finally { setPending(false); setConfirm(false); }
   };
   const plan = planLabel(account.plan === 'unknown' ? null : account.plan);
-  const windows = account.windowsFromEvents ? [] : account.windows;
+  const quota = subscriptionUsage(account, readAt, now);
   const identity = account.email ?? account.profile;
   const name = NAME[account.provider];
   const signIn = SIGN_IN[account.provider];
@@ -92,20 +89,21 @@ function Panel({ account, now, stale, selected, signOut }: {
         </div>
       </header>
       {account.signedIn ? (<>
-        {windows.length > 0 ? (
+        {quota.rows.length > 0 ? (
           <ul className="pf-windows" aria-label={`${name} usage`}>
-            {windows.map((w, i) => {
-              const expired = stale || (w.resetsAt !== null && w.resetsAt <= now);
-              const left = expired ? null : leftPercent(w.usedPercent);
+            {quota.rows.map((w, i) => {
+              const left = w.previous ? null : leftPercent(w.used);
               return <li key={`${w.label}-${i}`} className="pf-window">
                 <span className="pf-window-label">{w.label}</span>
-                {left !== null && <QuotaDots left={left} label={`${name} ${identity ?? ''} ${w.label} remaining`} description={usageLine(w, now)} />}
-                <span className="pf-window-text">{expired ? 'Refresh usage' : left === null ? 'Not reported' : `${left}% left`}</span>
-                {w.resetsAt !== null && <p className="pf-window-reset">{w.resetsAt <= now ? 'Reset time passed' : `Resets ${resetLabel(w.resetsAt, now)}`}</p>}
+                {left !== null && <QuotaDots left={left} label={`${name} ${identity ?? ''} ${w.label} remaining`} description={usageLine({ label: w.label, usedPercent: w.used, resetsAt: w.reset }, now)} />}
+                <span className="pf-window-text">{w.previous ? 'Refresh usage' : left === null ? 'Not reported' : `${left}% left`}</span>
+                <p className="pf-window-reset">{w.previous && w.used !== null && `Previously ${leftPercent(w.used)}% left · `}
+                  {w.reset === null ? 'Reset time unavailable' : w.reset <= now ? 'Reset time passed' : `Resets ${resetLabel(w.reset, now)}`}</p>
               </li>;
             })}
           </ul>
-        ) : <p className="pf-quiet">Usage not reported</p>}
+        ) : <p className="pf-quiet">{account.subscription === false ? quota.notice : 'Usage not reported'}</p>}
+        {quota.advice && <p className="pf-quiet">{quota.advice}</p>}
         {account.provider === 'codex' && <div className="pf-window-row">
           <span className="pf-window-label">Available resets</span>
           <span className="pf-window-text">{account.availableResets ?? 'Not reported'}</span>
@@ -268,7 +266,6 @@ function GlassZonesSwitch({ on, onChange }: { on: boolean; onChange(on: boolean)
 /** The sidebar's sections, in order; Account opens first. */
 export const SECTIONS = [
   { id: 'account', label: 'Account' },
-  { id: 'usage', label: 'Usage' },
   { id: 'agents', label: 'Agents' },
   { id: 'models', label: 'Models' },
   { id: 'knowledge', label: 'Knowledge' },
@@ -282,7 +279,6 @@ export type SectionId = typeof SECTIONS[number]['id'];
 /** Small line glyphs for the sidebar, drawn as the app's other 16px icons. */
 const ICONS: Record<SectionId, ReactNode> = {
   account: <><circle cx="8" cy="5.5" r="2.5" /><path d="M3 13.5c.7-2.5 2.7-3.8 5-3.8s4.3 1.3 5 3.8" /></>,
-  usage: <path d="M3 13.5h10M4.5 11V8M8 11V4.5M11.5 11V6.5" />,
   agents: <><rect x="3" y="4.5" width="10" height="8" rx="2" /><path d="M8 2.5v2M6 8.5v.5M10 8.5v.5" /></>,
   models: <><path d="M8 2.5 13 5v6l-5 2.5L3 11V5z" /><path d="M3 5l5 2.5L13 5M8 7.5v6" /></>,
   knowledge: <><path d="M3 3.5h3.5A1.5 1.5 0 0 1 8 5v8a1.5 1.5 0 0 0-1.5-1.5H3zM13 3.5H9.5A1.5 1.5 0 0 0 8 5v8a1.5 1.5 0 0 1 1.5-1.5H13z" /></>,
@@ -300,11 +296,11 @@ export interface ProfilePageProps {
   glassZones: boolean;
   onGlassZonesChange(on: boolean): void;
   onClose(): void;
-  /** Usage's costliest turns: whether a chat is a card, and opening it (the page closes first). */
+  /** Local history's costliest turns: whether a chat is a card, and opening it (the page closes first). */
   canOpenChat?(sessionId: string): boolean;
   onOpenChat?(sessionId: string): void;
   /** The section shown first; Account when not given. */
-  initialSection?: SectionId;
+  initialSection?: SectionId | 'usage';
   selectedAccount?: string;
 }
 
@@ -313,18 +309,24 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
   const { closing, close: onClose } = useClosing(onClosed);
   const dialog = useRef<HTMLDialogElement>(null);
   const [disconnected, setDisconnected] = useState<{ id: string; label: string }>();
+  const [focusAccount, setFocusAccount] = useState(selectedAccount);
   const navRef = useRef<HTMLUListElement>(null);
-  const [section, setSection] = useState<SectionId>(initialSection);
+  const [section, setSection] = useState<SectionId>(initialSection === 'usage' ? 'account' : initialSection);
   const { accounts, loading, error, readAt, refresh } = data;
   useLayoutEffect(() => {
     const el = dialog.current;
     if (el && !el.open) el.showModal();
   }, []);
   const now = Date.now();
-  const stale = readAt !== null && now - readAt >= 5 * 60_000;
   const initial = avatarInitial(accounts);
 
   const title = SECTIONS.find((s) => s.id === section)!.label;
+
+  const navigateTo = (id: SectionId) => {
+    setFocusAccount(undefined);
+    setDisconnected(undefined);
+    setSection(id);
+  };
 
   /** Up and Down (and Home, End) move through the sections and show each, as a sidebar does. */
   const onNavKey = (e: KeyboardEvent<HTMLUListElement>) => {
@@ -333,7 +335,7 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
       : e.key === 'Home' ? 0 : e.key === 'End' ? SECTIONS.length - 1 : -1;
     if (to < 0) return;
     e.preventDefault();
-    setSection(SECTIONS[to]!.id);
+    navigateTo(SECTIONS[to]!.id);
     navRef.current?.querySelectorAll<HTMLButtonElement>('button')[to]?.focus();
   };
 
@@ -358,7 +360,7 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
             {SECTIONS.map((s) => (
               <li key={s.id}>
                 <button type="button" className={`pf-nav-item${s.id === section ? ' is-on' : ''}`} aria-current={s.id === section ? 'page' : undefined}
-                  tabIndex={s.id === section ? 0 : -1} onClick={() => setSection(s.id)}>
+                  tabIndex={s.id === section ? 0 : -1} onClick={() => navigateTo(s.id)}>
                   <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">{ICONS[s.id]}</svg>
                   {s.label}
                 </button>
@@ -371,9 +373,7 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
             <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
           </button>
           <div className="pf-body" key={section} data-section={section}>
-            {section === 'usage' ? (
-              <UsageSettings data={data} canOpen={canOpenChat} onOpenChat={onOpenChat && ((id) => { onClose(); onOpenChat(id); })} />
-            ) : section === 'knowledge' ? (
+            {section === 'knowledge' ? (
               <KnowledgeSettings canOpen={canOpenChat} onOpenChat={onOpenChat && ((id) => { onClose(); onOpenChat(id); })} />
             ) : section === 'workflows' ? (
               <WorkflowsSettings />
@@ -388,12 +388,14 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
                 )}
               </header>
               {section === 'account' && (<>
+                <p className="pf-quiet">Limits are shared across chats on each subscription. Each window resets independently.
+                  {readAt !== null && ` Checked ${quotaTime(readAt)} local.`}</p>
                 {error !== null && <p className="pf-error" role="alert">Could not read the accounts: {error}</p>}
                 {disconnected && <p role="status" className="pf-quiet">Signed out of {disconnected.label}.</p>}
                 <div className="pf-panels">
                   {accounts ? (['claude', 'codex'] as const).flatMap(provider =>
                     providerAccounts(accounts, provider).map(a =>
-                      <Panel key={accountKey(a)} account={a} now={now} stale={stale} selected={selectedAccount === accountKey(a) ||
+                      <Panel key={accountKey(a)} account={a} now={now} readAt={readAt} selected={focusAccount === accountKey(a) ||
                           (!a.signedIn && a.provider === 'claude' && disconnected?.id === (a.profileId ?? 'native'))}
                         signOut={async () => {
                           await data.signOutClaude(a);
@@ -402,7 +404,7 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
                 </div>
                 <details className="pf-connect-profile">
                   <summary>Connect another account</summary>
-                  <p>Sign in from Terminal with the profile directory set for that command. In <button type="button" className="pf-agents-link" onClick={() => setSection('agents')}>Settings → Agents</button>, add a custom ACP agent with the matching command and environment. Then return here and refresh.</p>
+                  <p>Sign in from Terminal with the profile directory set for that command. In <button type="button" className="pf-agents-link" onClick={() => navigateTo('agents')}>Settings → Agents</button>, add a custom ACP agent with the matching command and environment. Then return here and refresh.</p>
                   <p><strong>Claude</strong> · Use <code>claude-agent-acp</code> and set <code>CLAUDE_CONFIG_DIR</code> to the same absolute directory path for both <code>claude auth login</code> and the adapter.</p>
                   <p><strong>Codex</strong> · Use <code>codex-acp</code> and set <code>CODEX_HOME</code> to the same absolute directory path for both <code>codex login</code> and the adapter.</p>
                 </details>
@@ -415,6 +417,7 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
                     <a className="pf-billing-link" href="https://platform.openai.com/settings/organization/billing/credit-grants" target="_blank" rel="noreferrer">OpenAI credit grants</a>
                   </Row>
                 </Group>
+                <LocalActivity canOpen={canOpenChat} onOpenChat={onOpenChat && (id => { onClose(); onOpenChat(id); })} />
               </>)}
               {section === 'agents' && (<>
                 <ChatSettings />

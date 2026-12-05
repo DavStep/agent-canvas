@@ -218,7 +218,7 @@ async function clipboardImage(): Promise<Blob | null> {
   }
   return null;
 }
-/** Settings → Usage and get_usage_summary: the live store over the transcripts, or the demo's. Set in start(). */
+/** Account → Local activity history and get_usage_summary: the live store over the transcripts, or the demo's. Set in start(). */
 let usage: { summary(period: UsagePeriod): Promise<UsageSummary> } | null = null;
 /** Each project's knowledge base (electron/knowledge.ts), set at start. */
 let knowledge: KnowledgeMain | null = null;

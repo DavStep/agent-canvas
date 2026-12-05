@@ -53,6 +53,11 @@ for (const zoom of [1, 0.75]) test(`process report moves, reflows and retains it
     if (process.env.REPORT_NODE_SHOTS) await page.screenshot({ animations: 'disabled', path: path.join(process.env.REPORT_NODE_SHOTS, `${name}-${zoom}.png`) });
   };
   await expect(node).toBeVisible();
+  await node.getByRole('button', { name: 'Current usage' }).click();
+  const account = page.getByRole('dialog', { name: 'Settings' });
+  await expect(account.getByRole('button', { name: 'Account', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(account.locator('.us-history')).not.toHaveAttribute('open', '');
+  await account.getByRole('button', { name: 'Close', exact: true }).click();
   const width = () => node.evaluate((n: HTMLElement) => n.offsetWidth);
   const height = () => node.evaluate((n: HTMLElement) => n.offsetHeight);
   await expect.poll(async () => (await node.boundingBox())!.width / await width()).toBeCloseTo(zoom, 2);

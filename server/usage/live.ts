@@ -15,7 +15,7 @@ export interface SdkResultLike { session_id?: string; modelUsage?: Record<string
 
 const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
 
-/** One delta per model the query used, as overhead under `label` (a row of its own in Settings → Usage). */
+/** One delta per model the query used, as overhead under `label` (a row of its own in Account → Local activity history). */
 export function internalUsage(result: SdkResultLike, label: string, at = Date.now()): UsageDelta[] {
   const turn = `${label}:${result.session_id ?? at}`;
   return Object.entries(result.modelUsage ?? {}).flatMap(([model, u]) => {

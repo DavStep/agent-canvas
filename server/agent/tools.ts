@@ -62,7 +62,7 @@ export interface CanvasApi {
   /** Opens a card in the window as a click on it does (its chat or terminal, the view gliding to
       the card) and brings the window to the front; throws when the window cannot (it is quitting). */
   openSession(id: string): void;
-  /** Settings → Usage: this app's own agents' tokens against the work sessions' (server/usage). */
+  /** Account → Local activity history: this app's own agents' tokens against the work sessions' (server/usage). */
   usageSummary?(period: UsagePeriod): Promise<UsageSummary>;
   publishProcessReport?(): Promise<string | null>;
   /** Links between sessions and their queued prompts (linkTools.ts); the snapshot carries their views. */

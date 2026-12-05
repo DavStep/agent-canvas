@@ -123,7 +123,7 @@ function processReport(history: History, usage: UsageSummary, now: number, outco
     snapshot.push([`**${QUOTA_PROVIDERS[provider]}**`, ...readings, quota.notice, quota.advice].filter(Boolean).join('\n'));
   }
   lines.unshift('## Subscription usage', `Account usage at publication · ${headlines.join(' / ')}`,
-    `Account-wide snapshot · ${stamp(now)} local. Check Settings → Usage for current limits.`, ...snapshot);
+    `Account-wide snapshot · ${stamp(now)} local. Check Settings → Account for current limits.`, ...snapshot);
   lines.push('## Local activity',
     `30-day usage · ${daysAgo(now, 29)} through ${stamp(now)} local · coordination ${compact(totalTokens(usage.overhead))} tokens · workers ${compact(totalTokens(usage.work))} tokens, including cache reads and writes.`);
   if (usage.since !== null && dayKey(usage.since) > daysAgo(now, 29)) lines.push(`Available usage records begin ${stamp(usage.since)} local. Earlier usage is unknown.`);

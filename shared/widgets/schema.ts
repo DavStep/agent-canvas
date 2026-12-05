@@ -47,7 +47,7 @@ const chartBlock = z.object({
   kind: z.enum(CHART_KINDS),
   title: label.optional(),
   unit: z.string().max(12).optional().describe('Shown after values, like "%" or "tokens"'),
-  /** Binds to Settings → Usage: tokens by day for a period. */
+  /** Binds to Account → Local activity history: tokens by day for a period. */
   usage: z.enum(['today', '7d', '30d', 'all']).optional(),
   items: z.array(item).max(24).optional().describe('bar, column, donut: one value per label'),
   categories: z.array(z.string().max(30)).max(36).optional().describe('line, column: the x labels'),

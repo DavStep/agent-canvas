@@ -1,4 +1,4 @@
-// Settings → Usage's chart as numbers: daily or weekly points for total cost and overhead, with a clean y scale and the x labels that fit.
+// Account → Local activity history's chart as numbers: daily or weekly points for total cost and overhead, with a clean y scale and the x labels that fit.
 import type { UsageDay } from '../../../shared/usage.ts';
 
 export const CHART = { height: 144, left: 40, right: 12, top: 10, bottom: 24 } as const;

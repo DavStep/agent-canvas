@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Settings → Usage: the headline, the table by source, the chart's bars and the period picker,
+// Local activity history: the headline, the table by source, the chart's bars and the period picker,
 // over the demo's summary.
 import { chooseOption } from '../components/dropdownTestUtils.ts';
 import { act, createElement } from 'react';
@@ -12,21 +12,21 @@ import { layoutChart, niceMax, tickLabel, CHART } from './usageChart.ts';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const NOW = Date.parse('2026-11-27T09:00:00.000Z');
 const usage = vi.fn<CanvasBridge['usage']>(async (period) => demoUsageSummary(period, NOW, '/demo/agent'));
-let UsageSettings: typeof import('./UsageSettings.tsx').UsageSettings;
+let LocalActivity: typeof import('./LocalActivity.tsx').LocalActivity;
 
 beforeAll(async () => {
   (window as { canvas?: Partial<CanvasBridge> }).canvas = { usage };
-  ({ UsageSettings } = await import('./UsageSettings.tsx'));
+  ({ LocalActivity } = await import('./LocalActivity.tsx'));
 });
 
 let host: HTMLElement | null = null;
 let root: Root | null = null;
 afterEach(() => { act(() => root?.unmount()); host?.remove(); host = root = null; });
 
-async function mount(props: Partial<Parameters<typeof UsageSettings>[0]> = {}, expand = true) {
+async function mount(props: Partial<Parameters<typeof LocalActivity>[0]> = {}, expand = true) {
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
-  await act(async () => { root!.render(createElement(UsageSettings, { data: { accounts: null, refresh() {}, readAt: null, error: null, loading: false }, ...props })); });
+  await act(async () => { root!.render(createElement(LocalActivity, props)); });
   if (expand) await act(async () => {
     host!.querySelector('details')!.open = true;
     host!.querySelector('details')!.dispatchEvent(new Event('toggle'));
@@ -34,24 +34,12 @@ async function mount(props: Partial<Parameters<typeof UsageSettings>[0]> = {}, e
   return host;
 }
 
-describe('UsageSettings', () => {
-  it('opens on current account quotas, outside the local activity period', async () => {
-    const now = Date.now();
-    const account = { signedIn: true, subscription: true, email: null, plan: 'pro', note: null };
-    const refresh = vi.fn();
-    const el = await mount({ data: { loading: false, error: null, readAt: now, refresh, accounts: {
-      claude: { ...account, provider: 'claude', windows: [
-        { label: '5 h', usedPercent: 0, resetsAt: null }, { label: 'Weekly Opus', usedPercent: 95, resetsAt: now + 3600000 },
-      ] },
-      codex: { ...account, provider: 'codex', windows: [{ label: 'Weekly', usedPercent: null, resetsAt: null }] },
-    } } }, false);
-    expect(el.textContent).toContain('0% used');
-    expect(el.textContent).toContain('For optional Claude work under the Weekly Opus limit');
-    expect(el.textContent).toContain('Not reported');
-    expect(el.textContent).not.toContain('$');
-    expect(el.querySelector('.us-chart')).toBeNull();
-    await act(async () => el.querySelector('button')!.click());
-    expect(refresh).toHaveBeenCalledOnce();
+describe('LocalActivity', () => {
+  it('waits until expanded before reading local history', async () => {
+    usage.mockClear();
+    const el = await mount({}, false);
+    expect(el.textContent).toBe('Local activity history');
+    expect(usage).not.toHaveBeenCalled();
   });
 
   it('leads with the overhead for the last 7 days, then the chart and the table by source', async () => {

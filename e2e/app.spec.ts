@@ -1545,7 +1545,7 @@ test('settings: a sidebar shows one section at a time, arrow keys move through i
     await page.locator('.navrail').getByRole('button', { name: 'Profile and usage' }).click();
     const settings = page.getByRole('dialog', { name: 'Settings' });
     const nav = settings.getByRole('navigation', { name: 'Settings sections' });
-    await expect(nav.getByRole('button')).toHaveText(['Account', 'Usage', 'Agents', 'Models', 'Knowledge', 'Workflows', 'Routines', 'Canvas', 'General']);
+    await expect(nav.getByRole('button')).toHaveText(['Account', 'Agents', 'Models', 'Knowledge', 'Workflows', 'Routines', 'Canvas', 'General']);
     // Account opens first, with the account panels and nothing from the other sections.
     await expect(nav.getByRole('button', { name: 'Account' })).toHaveAttribute('aria-current', 'page');
     await expect(settings.getByRole('region', { name: 'Claude', exact: true })).toBeVisible();
@@ -1569,9 +1569,9 @@ test('settings: a sidebar shows one section at a time, arrow keys move through i
     // Up and Down walk the sidebar and show each section; Home and End jump to the ends.
     await nav.getByRole('button', { name: 'Account' }).focus();
     await page.keyboard.press('ArrowDown');
-    await expect(nav.getByRole('button', { name: 'Usage' })).toBeFocused();
-    await expect(nav.getByRole('button', { name: 'Usage' })).toHaveAttribute('aria-current', 'page');
-    await expect(settings.getByRole('region', { name: 'Usage' })).toBeVisible();
+    await expect(nav.getByRole('button', { name: 'Agents' })).toBeFocused();
+    await expect(nav.getByRole('button', { name: 'Agents' })).toHaveAttribute('aria-current', 'page');
+    await expect(settings.locator('.pf-body')).toHaveAttribute('data-section', 'agents');
     await expect(settings.getByRole('region', { name: 'Claude', exact: true })).toHaveCount(0);
     await settled(page);
     expect(await size()).toEqual(first);
@@ -1590,7 +1590,7 @@ test('settings: a sidebar shows one section at a time, arrow keys move through i
     // At the smallest window the whole sheet shows, and each section scrolls inside it.
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1100, 700));
     await expect.poll(() => page.evaluate(() => innerHeight)).toBe(700);
-    for (const name of ['Account', 'Usage', 'Agents', 'Models', 'Knowledge', 'Workflows', 'Routines', 'Canvas', 'General']) {
+    for (const name of ['Account', 'Agents', 'Models', 'Knowledge', 'Workflows', 'Routines', 'Canvas', 'General']) {
       await nav.getByRole('button', { name }).click();
       await settled(page);
       const box = (await settings.locator('.pf-sheet').boundingBox())!;
@@ -1607,7 +1607,7 @@ test('settings: a sidebar shows one section at a time, arrow keys move through i
     const cards = settings.locator('.pf-panel');
     await settled(page);
     expect((await cards.nth(1).boundingBox())!.y).toBeGreaterThan((await cards.first().boundingBox())!.y);
-    await nav.getByRole('button', { name: 'Usage' }).click();
+    await settings.getByText('Local activity history', { exact: true }).click();
     await expect(settings.getByRole('table', { name: 'Usage by source' })).toBeVisible();
     expect(await settings.locator('.us-table-scroll').evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
     expect(await settings.locator('.pf-body').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -3585,10 +3585,9 @@ test('profile: usage shows the overhead of the canvas agent and orchestrators ag
     await page.reload();
     await expect(page.locator('article.card')).toHaveCount(11);
     await page.locator('.navrail').getByRole('button', { name: 'Profile and usage' }).click();
-    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Usage', exact: true }).click();
-    const usage = page.getByRole('dialog', { name: 'Settings' }).getByRole('region', { name: 'Usage' });
-    await expect(usage.getByRole('region', { name: 'Claude subscription' })).toBeVisible();
-    await usage.getByText('Local token activity and API cost estimates', { exact: true }).click();
+    const usage = page.getByRole('dialog', { name: 'Settings' });
+    await expect(usage.getByRole('region', { name: 'Claude', exact: true })).toBeVisible();
+    await usage.getByText('Local activity history', { exact: true }).click();
     await expect(usage.getByRole('heading', { name: /^Agent canvas overhead/ })).toHaveText(/^Agent canvas overhead in the last 7 days$/);
     await expect(usage.locator('.us-chart .us-day-hit')).toHaveCount(7);
     await expect(usage.getByRole('rowheader', { name: /^Orchestrator · storefront/ })).toBeVisible();

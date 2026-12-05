@@ -1,5 +1,5 @@
 // Token usage of this app's own agents (the canvas agent, the project orchestrators, any internal
-// model call) against the sessions doing the actual work: what Settings → Usage and the canvas
+// model call) against the sessions doing the actual work: what Account → Local activity history and the canvas
 // agent's get_usage_summary show. Costs are estimates from server/usage/pricing.ts.
 
 export type UsagePeriod = 'today' | '7d' | '30d' | 'all';

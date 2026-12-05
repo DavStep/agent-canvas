@@ -172,7 +172,7 @@ export interface CanvasBridge {
   pickMindBoardMedia(root: string, id: string): Promise<import('./mindBoards.ts').MindBoard>;
   /** Settings → Workflows and the board's step actions; a refusal rejects with its reason. */
   workflows(req: import('./workflows.ts').WorkflowRequest): Promise<import('./workflows.ts').WorkflowReply>;
-  /** Settings → Usage: the tokens the canvas agent and orchestrators used against the work, for a period. */
+  /** Account → Local activity history: the tokens the canvas agent and orchestrators used against the work, for a period. */
   usage(period: UsagePeriod): Promise<UsageSummary>;
   /** What macOS has allowed the app (shared/permissions.ts), read without making macOS ask. */
   permissions(): Promise<import('./permissions.ts').PermissionsView>;

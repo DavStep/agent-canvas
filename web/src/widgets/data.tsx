@@ -14,7 +14,7 @@ export interface WidgetData {
   now: number;
   /** Sends text to the canvas agent as the owner's message. */
   ask(text: string): void;
-  /** Settings → Usage for a period (null while it is read). Left out, the voice call's read is used. */
+  /** Account → Local activity history for a period (null while it is read). Left out, the voice call's read is used. */
   usageFor?(period: UsagePeriod): UsageSummary | null;
 }
 

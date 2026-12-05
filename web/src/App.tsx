@@ -299,7 +299,7 @@ export function App() {
   const backend = checkingLogin ? undefined : preferred && choices.includes(preferred) ? preferred : choices[0];
   const canonical = backend && globeChats?.[backend];
   const agent = !globeChats || snapshot?.agent?.id === canonical?.id ? snapshot?.agent ?? null : null;
-  const [settingsSection, setSettingsSection] = useState<'agents' | 'usage'>();
+  const [settingsSection, setSettingsSection] = useState<'agents' | 'account'>();
   const [selectionError, setSelectionError] = useState('');
   const openBackendSettings = () => { setSettingsSection('agents'); setProfileOpen(true); };
   const agentOpen = snapshot !== null && selectedId === AGENT_ID;
@@ -324,7 +324,7 @@ export function App() {
   // Images on the board (web/src/board): free, or kept in a zone, which then stays drawn.
   const board = useBoardItems({ layout, send, workspace, view, search: searchHits });
   // The owner's notes (web/src/notes), placed as images are; a zone holding one stays drawn too.
-  const openUsage = useCallback(() => { setSettingsSection('usage'); setProfileOpen(true); }, []);
+  const openUsage = useCallback(() => { setSelectedAccount(undefined); setSettingsSection('account'); setProfileOpen(true); }, []);
   const notes = useBoardNotes({ onOpenUsage: openUsage, layout, send, workspace, view, search: searchHits, onHandoff: (id, destination) => stageNote(id, destination) });
   const newZoneAt = useNewZoneAt({ layout, send, workspace, view });
   const threads = snapshot?.openThreads;

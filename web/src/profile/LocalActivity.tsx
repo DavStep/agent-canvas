@@ -3,9 +3,6 @@ import {
   compact, percent, totalTokens, usd, USAGE_PERIODS,
   type UsageDay, type UsagePeriod, type UsageRow, type UsageSummary, type UsageTotals,
 } from '../../../shared/usage.ts';
-import { QUOTA_PROVIDERS, quotaTime, subscriptionUsage } from '../../../shared/subscriptionUsage.ts';
-import type { Provider } from '../../../shared/chat.ts';
-import type { Accounts } from './useAccounts.ts';
 import { profileBridge } from '../bridge.ts';
 import { Picker } from '../chat/Composer.tsx';
 import { errorText } from '../preview/BrowserTab.tsx';
@@ -212,13 +209,13 @@ function TopTurns({ s, canOpen, onOpen }: { s: UsageSummary; canOpen(id: string)
   );
 }
 
-export interface UsageSettingsProps {
+export interface LocalActivityProps {
   /** Whether a chat is a card the page can open; the canvas agent's conversations are not. */
   canOpen?(sessionId: string): boolean;
   onOpenChat?(sessionId: string): void;
 }
 
-function LocalUsage({ canOpen = () => false, onOpenChat }: UsageSettingsProps) {
+function LocalUsage({ canOpen = () => false, onOpenChat }: LocalActivityProps) {
   const [period, setPeriod] = useState<UsagePeriod>('7d');
   const { summary, stale, error } = useUsage(period);
   const s = summary ?? stale;
@@ -255,33 +252,10 @@ function LocalUsage({ canOpen = () => false, onOpenChat }: UsageSettingsProps) {
   );
 }
 
-export function UsageSettings({ data, ...activity }: UsageSettingsProps & { data: Omit<Accounts, 'signOutClaude'> }) {
+export function LocalActivity(activity: LocalActivityProps) {
   const [expanded, setExpanded] = useState(false);
-  const now = Date.now();
-  return <section className="us" aria-labelledby="us-title">
-    <header className="pf-section-head">
-      <h3 className="pf-section-title" id="us-title">Usage</h3>
-      <button className="t-btn outline" type="button" onClick={data.refresh} disabled={data.loading}>
-        {data.loading ? 'Refreshing…' : 'Refresh'}
-      </button>
-    </header>
-    <p className="pf-quiet">Subscription limits are shared across chats. Each window resets independently.</p>
-    {data.error && <p className="pf-error" role="alert">Could not refresh subscription usage.</p>}
-    {data.readAt !== null && <p className="pf-quiet">Checked {quotaTime(data.readAt)} local</p>}
-    {(Object.keys(QUOTA_PROVIDERS) as Provider[]).map(provider => {
-      const quota = subscriptionUsage(data.accounts?.[provider], data.readAt, now, !!data.error);
-      return <section key={provider} className={`pf-panel us-quota is-${provider}`} aria-label={QUOTA_PROVIDERS[provider] + ' subscription'}>
-        <header className="pf-panel-head"><i className="pf-mark" aria-hidden="true" /><h4>{QUOTA_PROVIDERS[provider]}</h4></header>
-        {quota.rows.map((row, i) => <div className="us-quota-row" key={i}>
-          <span>{row.label}</span><strong>{row.value}</strong><small>{row.timing}</small>
-        </div>)}
-        {quota.notice && <p className="pf-quiet">{!data.accounts && data.loading ? 'Reading usage…' : quota.notice}</p>}
-        {quota.advice && <p className="us-quota-advice">{quota.advice}</p>}
-      </section>;
-    })}
-    <details className="us-history" onToggle={e => setExpanded(e.currentTarget.open)}>
-      <summary>Local token activity and API cost estimates</summary>
-      {expanded && <LocalUsage {...activity} />}
-    </details>
-  </section>;
+  return <details className="us-history" onToggle={e => setExpanded(e.currentTarget.open)}>
+    <summary>Local activity history</summary>
+    {expanded && <LocalUsage {...activity} />}
+  </details>;
 }
