@@ -231,7 +231,16 @@ export function ChatScreen({
   const chat = useChat(sessionId);
   const { state, send } = chat;
   const sessionLinks = useSessionLinks(sessions, onOpen);
-  const reply = useCallback((text: string) => send(text, []), [send]);
+  // Independent prose controls can be pressed in the same tick. A provider that
+  // is starting its turn must accept the first message before it receives the next.
+  const reply = useMemo(() => {
+    let last = Promise.resolve();
+    return (text: string) => {
+      const deliver = () => send(text, []);
+      last = last.then(deliver, deliver);
+      return last;
+    };
+  }, [send]);
   const panels = usePanelWidths();
   const columns = { '--rail-w': `${panels.widths.rail}px`, '--preview-w': `${panels.widths.preview}px` } as CSSProperties;
   const session = agent ? (agent.session?.id === sessionId ? agent.session : null) : sessions.find((s) => s.id === sessionId) ?? null;
@@ -290,7 +299,7 @@ export function ChatScreen({
 
   const full = mode === 'full' && !agent;
   const items = state?.items ?? NO_ITEMS;
-  const suggestion = useComposerSuggestion(items, turning, !!interruption, pending || session?.need === 'permission');
+  const { suggestion, previewedWidgets } = useComposerSuggestion(items, turning, !!interruption, pending || session?.need === 'permission');
   const { calls, localUrl } = usePreviewActivity(sessionId, items);
   const active = session?.state === 'working' || turning;
   const portraitState = session?.state === 'needs_you' ? (session.need === 'reply' ? 'done' : 'needs_you') : active ? 'working' : 'idle';
@@ -415,7 +424,7 @@ export function ChatScreen({
               onSelectTool={pick}
               onLoadOlder={chat.loadOlder}
               onAnswerApproval={chat.answerApproval}
-              onAnswerQuestion={chat.answerQuestion}
+              onAnswerQuestion={chat.answerQuestion} previewedWidgets={previewedWidgets}
               onReply={blocks.blocked === null && !interruption && !pending ? reply : undefined}
               emptyNote={emptyNote}
               interruption={interruption}

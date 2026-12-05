@@ -3,7 +3,7 @@
 import fs from 'node:fs/promises';
 import type { ChatItem, ImageRef } from '../../../shared/chat.ts';
 import { capChatItem } from '../chatLog.ts';
-import { classifyClaudeTool, settleTool } from './map.ts';
+import { claudeQuestions, classifyClaudeTool, resultText, settleTool } from './map.ts';
 
 const CHUNK = 256 * 1024;
 
@@ -15,6 +15,7 @@ type Block = {
 };
 type Rec = {
   type?: unknown; uuid?: unknown; timestamp?: unknown; isSidechain?: unknown; isMeta?: unknown; isCompactSummary?: unknown;
+  toolUseResult?: { answers?: Record<string, unknown> };
   message?: { id?: unknown; content?: unknown };
 };
 interface Line { offset: number; rec: Rec }
@@ -128,6 +129,14 @@ function buildItems(lines: Line[], atStart: boolean, taken: ReadonlySet<string>)
         else if (b.type === 'thinking' && typeof b.thinking === 'string' && b.thinking !== '') {
           addText(`${messageId}:thinking`, 'reasoning', b.thinking, at, offset);
         } else if (b.type === 'tool_use' && typeof b.id === 'string' && typeof b.name === 'string') {
+          if (b.name === 'AskUserQuestion') {
+            const questions = claudeQuestions(b.input);
+            if (questions.length) {
+              // History has no live callback. Only a live provider request can accept a reply.
+              tools.set(b.id, add({ kind: 'question', id: b.id, at, questions, status: 'expired', answers: null }, offset));
+              continue;
+            }
+          }
           const { tool, target, diffs, output } = classifyClaudeTool(b.name, b.input);
           tools.set(b.id, add({
             kind: 'tool', id: b.id, at, tool, name: b.name, target, status: 'running', output: output ?? null, exitCode: null, diffs,
@@ -140,6 +149,19 @@ function buildItems(lines: Line[], atStart: boolean, taken: ReadonlySet<string>)
         const call = tools.get(b.tool_use_id);
         if (call?.item.kind === 'tool') {
           call.item = settleTool(call.item, b);
+          call.last = offset;
+        } else if (call?.item.kind === 'question') {
+          if (!b.is_error) {
+            const recorded = rec.toolUseResult?.answers;
+            const text = resultText(b.content);
+            // Older transcripts kept only the SDK's quoted question/answer pairs.
+            const quoted = new Map(Array.from(text.matchAll(/"([^"]+)"="([^"]*)"/g), m => [m[1], m[2]]));
+            const entries = call.item.questions.flatMap(q => {
+              const value = recorded?.[q.id] ?? quoted.get(q.id);
+              return typeof value === 'string' ? [[q.id, value]] : [];
+            });
+            call.item = { ...call.item, status: 'answered', answers: Object.fromEntries(entries) };
+          }
           call.last = offset;
         } else if (!atStart) {
           orphan = Math.max(orphan, offset); // its call is before the window: the older page owns it

@@ -1,5 +1,5 @@
 // These controls reply to the chat that owns the answer. A pick is an ordinary owner message.
-import { useRef, useState } from 'react';
+import { useQuestionDraft } from '../../chat/questionDraft.ts';
 import type { AnswerPart } from '../../../../shared/outcome.ts';
 import { Markdown } from '../../chat/Markdown.tsx';
 import { Shell } from '../kit/Shell.tsx';
@@ -8,39 +8,41 @@ export function ReplyChoice({ label, disabled, primary, onPick }: { label: strin
   return <button type="button" className={`wk-btn wk-answer-option${primary ? ' is-primary' : ''}`} disabled={disabled} onClick={onPick}>{label}</button>;
 }
 
-export function AnswerReplies({ parts, onReply }: { parts: AnswerPart[]; onReply(text: string): Promise<void> }) {
-  const [drafts, setDrafts] = useState<Record<number, string>>({});
-  const [locked, setLocked] = useState(false);
-  const sending = useRef(false);
-  const [error, setError] = useState('');
-  async function send(text: string) {
-    if (!text.trim() || sending.current) return;
-    sending.current = true;
-    setLocked(true);
-    setError('');
-    try { await onReply(text); }
-    catch (e) {
-      sending.current = false;
-      setLocked(false);
-      setError(e instanceof Error ? e.message : 'Could not send the reply.');
-    }
-  }
+export function AnswerReplies({ parts, source, answered, onReply }: {
+  parts: AnswerPart[]; source?: string; answered?: Set<number>; onReply(text: string): Promise<void>;
+}) {
+  const editor = useQuestionDraft(source);
+  const occurrences = new Map<string, number>();
   return <>{parts.map((part, i) => {
     if (part.kind === 'markdown') return <Markdown key={i} text={part.text} />;
-    const draft = drafts[i] ?? '';
-    const answer = (value: string) => send(part.text + '\n\n' + value.trim());
-    return <Shell key={i} place="chat" title={part.kind === 'question' ? 'Question' : 'Suggestion'}>
+    if (part.kind === 'suggestion') return <Shell key={i} place="chat" title="Suggestion"><Markdown text={part.text} /></Shell>;
+    const ordinal = occurrences.get(part.text) ?? 0;
+    occurrences.set(part.text, ordinal + 1);
+    const id = JSON.stringify([part.text, ordinal]);
+    const field = editor.field(id);
+    const draft = field.text ?? '';
+    const busy = editor.busy.has(id);
+    const done = field.sent || (answered?.has(i) && !editor.errors.has(id));
+    const send = (value: string) => {
+      if (done || !value.trim()) return;
+      editor.edit(id, { text: value });
+      void editor.deliver(id, async () => {
+        await onReply(part.text + '\n\n' + value.trim());
+        editor.edit(id, { sent: true });
+      });
+    };
+    return <Shell key={id} place="chat" title="Question">
       <Markdown text={part.text} />
-      {part.kind === 'question' ? <>
+      {done ? part.options.length > 0 && <ul>{part.options.map((option, n) => <li key={n}><Markdown text={option} /></li>)}</ul> : <>
         {part.options.length > 0 && <div className="wk-buttons">{part.options.map((option, n) =>
-          <ReplyChoice key={n} label={option} disabled={locked} onPick={() => void answer(option)} />)}</div>}
-        <form className="wk-answer-form" onSubmit={e => { e.preventDefault(); if (draft.trim()) void answer(draft); }}>
-          <input aria-label={'Reply to ' + part.text} placeholder="Your reply" disabled={locked} value={draft}
-            onChange={e => setDrafts({ ...drafts, [i]: e.target.value })} />
-          <button type="submit" className="wk-btn" disabled={locked || !draft.trim()}>Send reply</button>
+          <button key={n} type="button" className="wk-btn wk-answer-option" disabled={busy} onClick={() => send(option)}><Markdown text={option} /></button>)}</div>}
+        <form className="wk-answer-form" onSubmit={e => { e.preventDefault(); send(draft); }}>
+          <input aria-label={'Reply to ' + part.text} placeholder="Your reply" disabled={busy} value={draft}
+            onChange={e => editor.edit(id, { text: e.target.value })} />
+          <button type="submit" className="wk-btn" disabled={busy || !draft.trim()}>Send reply</button>
         </form>
-      </> : <div className="wk-buttons"><button type="button" className="wk-btn" disabled={locked}
-        onClick={() => void send(part.text)}>Send suggestion</button></div>}
+        {editor.errors.has(id) && <p role="alert">{editor.errors.get(id)}</p>}
+      </>}
     </Shell>;
-  })}{error && <p role="alert">{error}</p>}</>;
+  })}</>;
 }

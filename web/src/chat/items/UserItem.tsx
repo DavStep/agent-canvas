@@ -16,8 +16,8 @@ import { BriefItem } from './BriefItem.tsx';
 
 /** Drawn again only when its props change: unchanged items keep their identity (applyUpdate),
     so a streaming chat redraws only the item that grows. */
-export const UserItem = memo(function UserItem({ item }: { item: Extract<ChatItem, { kind: 'user' }> }) {
-  const { text: marked, files } = splitFiles(item.text);
+export const UserItem = memo(function UserItem({ item, replyText }: { replyText?: string; item: Extract<ChatItem, { kind: 'user' }> }) {
+  const { text: marked, files } = splitFiles(replyText ?? item.text);
   // A brief an agent delegated shows compact (BriefItem); the owner's own words as Markdown.
   const { mark, body: text } = readBrief(marked);
   const noteId = sourceNoteId(text);

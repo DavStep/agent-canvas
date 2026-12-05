@@ -196,14 +196,14 @@ export function answerParts(answer: string): AnswerPart[] {
       continue;
     }
     if (mark) { fence = mark; continue; }
-    if (i && lines[i - 1]!.trim() && !/^ {0,3}[-*] /.test(line)) continue;
+    if (i && start !== i && lines[i - 1]!.trim() && !/^ {0,3}[-*] /.test(line)) continue;
     const ask = ASK.exec(line);
     if (!ask) continue;
     prose(i);
     const question = (ask[2] ?? ask[3])!.toLowerCase().startsWith('question');
     let end = i + 1;
     const body = [ask[4]!];
-    while (end < lines.length && lines[end]!.trim() && !/^\s*(?:[-*+#>|]|\d+[.)] |[\x60]{3}|~{3})/.test(lines[end]!)) {
+    while (end < lines.length && lines[end]!.trim() && !ASK.test(lines[end]!) && !/^\s*(?:[-*+#>|]|\d+[.)] |[\x60]{3}|~{3})/.test(lines[end]!)) {
       body.push(lines[end++]!);
     }
     const text = body.join('\n').trim();
@@ -221,7 +221,22 @@ export function answerParts(answer: string): AnswerPart[] {
       if (options.length >= 2 && options.length <= 6 && (after === lines.length || !lines[after]!.trim())) end = after;
       else options.length = 0;
       parts.push({ kind: 'question', text, options });
-    } else parts.push({ kind: 'suggestion', text });
+    } else {
+      // A top-level suggestion can include supporting paragraphs, lists and fenced code.
+      // A labelled list item ends with its item, just as it does in Markdown.
+      if (!/^ {0,3}[-*] /.test(line)) {
+        let code = '';
+        while (end < lines.length) {
+          const next = lines[end]!;
+          if (!code && (ASK.test(next) || /^ {0,3}#{1,6} /.test(next))) break;
+          const mark = FENCE.exec(next)?.[1];
+          if (code && mark?.startsWith(code) && next.trim() === mark) code = '';
+          else if (!code && mark) code = mark;
+          body.push(next); end++;
+        }
+      }
+      parts.push({ kind: 'suggestion', text: body.join('\n').trim() });
+    }
     start = end;
     i = end - 1;
   }

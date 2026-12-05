@@ -23,11 +23,11 @@ function mount(questions: Question[]) {
   const root = createRoot(host);
   act(() => root.render(createElement(QuestionCard, { item, onAnswer: async (a) => { sent.push(a); } })));
   const el = host;
-  const button = (name: string) => [...el.querySelectorAll<HTMLButtonElement>('fieldset:not([hidden]) button, .t-ask-actions button, .t-q-pager button')]
+  const button = (name: string) => [...el.querySelectorAll<HTMLButtonElement>('button')]
     .find((b) => (b.hasAttribute('aria-label') ? b.getAttribute('aria-label') === name : (b.textContent ?? '').trim().startsWith(name)))!;
   const click = async (name: string) => { await act(async () => { button(name).click(); }); };
   const type = async (text: string) => {
-    const input = el.querySelector<HTMLInputElement>('fieldset:not([hidden]) input')!;
+    const input = el.querySelector<HTMLInputElement>('form input')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
       input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -59,13 +59,11 @@ describe('QuestionCard, in use', () => {
     expect(c.sent).toEqual([{ db: 'Redis' }]);
   });
 
-  it('walks several questions a page at a time: pick, Next, then Skip on the last sends both', async () => {
+  it('stages an answer and submits one complete request on the last skip', async () => {
     const c = mount([db, scope]);
-    expect(c.button('Next').disabled).toBe(true);
     await c.click('SQLite');
-    expect(c.el.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe('SQLite');
-    await c.click('Next');
-    expect(c.el.querySelector('.t-q-pager')!.textContent).toContain('2 of 2');
+    await c.click('Answer');
+    expect(c.sent).toEqual([]);
     await c.click('Skip');
     expect(c.sent).toEqual([{ db: 'SQLite', scope: SKIPPED }]);
   });
@@ -84,11 +82,49 @@ describe('QuestionCard, in use', () => {
   it('going back to a skipped question and answering it replaces the skip', async () => {
     const c = mount([db, scope]);
     await c.click('Skip');
-    await c.click('Previous question');
+    await c.click('Edit answer');
     await c.click('SQLite');
-    await c.click('Next');
+    await c.click('Answer');
     await c.click('All');
     await c.click('Answer');
     expect(c.sent).toEqual([{ db: 'SQLite', scope: 'All' }]);
   });
+});
+
+it('stages a three-question batch, retries the last send, and keeps a staged password only in its field', async () => {
+  const rootEl = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(rootEl);
+  const calls: Record<string, string>[] = [];
+  let fail = true;
+  const questions = [db, { ...scope, isSecret: true, options: [] }, { ...db, id: 'extra', options: [] }];
+  const item: QuestionItem = { kind: 'question', id: 'batch', at: 0, status: 'pending', questions, answers: null };
+  const render = () => root.render(createElement(QuestionCard, { sessionId: 'batch-example', item, onAnswer: async answers => {
+    if (fail) { fail = false; throw new Error('Offline'); }
+    calls.push(answers);
+  } }));
+  try {
+    act(render);
+    const fill = (input: HTMLInputElement, text: string) => act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const click = (el: HTMLElement) => act(async () => { el.click(); });
+    const buttons = () => [...rootEl.querySelectorAll<HTMLButtonElement>('form[aria-label] button[type="submit"]')];
+    const secret = rootEl.querySelector<HTMLInputElement>('input[type=password]')!;
+    fill(secret, 'fixture password');
+    await click(buttons()[1]!);
+    expect(buttons()).toHaveLength(2);
+    expect(secret.hidden).toBe(true);
+    expect(JSON.stringify(sessionStorage)).not.toContain('fixture password');
+    await click(rootEl.querySelector<HTMLElement>('[role=radio]')!);
+    await click(buttons()[0]!);
+    expect(calls).toHaveLength(0);
+    fill(rootEl.querySelector<HTMLInputElement>('form[aria-label] input')!, 'last');
+    await click(buttons()[0]!);
+    expect(rootEl.querySelector('[role=alert]')?.textContent).toBe('Offline');
+    await act(async () => { const last = buttons()[0]!; last.click(); last.click(); });
+    expect(calls).toEqual([{ db: 'Postgres (Recommended)', scope: 'fixture password', extra: 'last' }]);
+    expect(secret.value).toBe('');
+    expect(JSON.stringify(sessionStorage)).not.toContain('fixture password');
+  } finally { act(() => root.unmount()); rootEl.remove(); }
 });

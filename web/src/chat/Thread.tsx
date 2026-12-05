@@ -1,7 +1,7 @@
 // The conversation: the day, the owner's messages, the session's replies with their tool rows
 // grouped, approvals and questions in place. It follows the newest item until the owner
 // scrolls up, and loads older pages near the top.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { requestMessage, type AgentRequest } from '../../../shared/agentRequests.ts';
 import type { AcpBadge } from '../../../shared/acp.ts';
 import type { ApprovalAnswer, ChatItem, SessionProvider } from '../../../shared/chat.ts';
@@ -32,6 +32,8 @@ import { handoffsOf, type Handoff } from '../../../shared/delegation.ts';
 import { HandoffChips } from './HandoffChips.tsx';
 import { finalAnswer, foldedTurns, processOpen, setProcessOpen, type FoldedTurn } from './cleanTurns.ts';
 import { turnOutcomes } from './outcomes.ts';
+import { questionKey, hasQuestionDraft } from './questionDraft.ts';
+import { partsOf, threadReplies } from './replyParts.ts';
 import { openQuestion } from '../../../shared/outcome.ts';
 import { Chevron } from './items/ToolRow.tsx';
 import { useSettings } from '../settings.ts';
@@ -91,6 +93,7 @@ export function threadBlocks(items: ChatItem[], now: number, fold?: ThreadFold):
   // A tool waiting on a pending approval is drawn inside the approval card.
   const held = new Map<string, string>();
   for (const i of items) if (i.kind === 'approval' && i.status === 'pending' && i.toolItemId !== null) held.set(i.toolItemId, i.id);
+  for (const i of items) if (i.kind === 'question' && i.toolItemId) held.set(i.toolItemId, i.id);
   const tools = new Map(items.filter((i): i is ToolItem => i.kind === 'tool').map((t) => [t.id, t]));
 
   const out: ThreadBlock[] = [];
@@ -298,6 +301,7 @@ export interface ThreadProps {
   onSelectTool(id: string): void;
   onLoadOlder(): Promise<void>;
   onAnswerApproval(id: string, answer: ApprovalAnswer): Promise<void>;
+  previewedWidgets?: ReadonlySet<string>;
   onReply?(text: string): Promise<void>;
   onAnswerQuestion(id: string, answers: Record<string, string>): Promise<void>;
   /** What an empty thread says instead of "No messages yet." */
@@ -447,9 +451,7 @@ export function Thread(p: ThreadProps) {
   const blocks = threadBlocks(p.items, p.now, clean ? { turns, isOpen } : undefined);
   // Each finished turn's outcome, drawn above its final answer whether or not its process folds.
   const outcomes = turnOutcomes(p.items, p.resting && !p.interruption);
-  const tail = p.resting && p.onReply ? p.items.slice(p.items.findLastIndex(item => item.kind === 'user') + 1) : [];
-  const final = finalAnswer(tail);
-  const replyIds = new Set(final[0] && outcomes.has(final[0].id) ? final.map(item => item.id) : []);
+  const replies = useMemo(() => threadReplies(p.items, p.resting), [p.items, p.resting]);
   const toggleProcess = (turn: FoldedTurn, open: boolean) => {
     if (!open) follow.current = false;
     const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -544,16 +546,21 @@ export function Thread(p: ThreadProps) {
         );
       }
       case 'widget':
-        return <ChatWidget key={b.key} item={b.item} />;
+        return <ChatWidget key={b.key} item={b.item} previewed={p.previewedWidgets} />;
       case 'approval':
         return <ApprovalCard key={b.key} item={b.item} tool={b.tool} context={p.approvalOrigin} onAnswer={answersFor(b.item.id).approval} />;
       case 'item':
         switch (b.item.kind) {
-          case 'user': return <UserItem key={b.key} item={b.item} />;
-          case 'assistant': return <AssistantItem key={b.key} item={b.item} outcome={outcomes.get(b.item.id)} onReply={replyIds.has(b.item.id) ? p.onReply : undefined} />;
+          case 'user': return <UserItem key={b.key} item={b.item} replyText={replies.replies.get(b.item.id)} />;
+          case 'assistant': {
+            const source = questionKey(p.sessionId, b.item.id);
+            return <AssistantItem key={source} item={b.item} outcome={outcomes.get(b.item.id)} source={source}
+              answered={replies.answered.get(b.item.id)}
+              onReply={replies.sources.has(b.item.id) || (!b.item.streaming && partsOf(b.item).some(p => p.kind === 'question') && hasQuestionDraft(source)) ? p.onReply : undefined} />;
+          }
           case 'reasoning': return <ReasoningItem key={b.key} item={b.item} />;
           case 'notice': return <NoticeItem key={b.key} item={b.item} />;
-          case 'question': return <QuestionCard key={b.key} item={b.item} onAnswer={answersFor(b.item.id).question} />;
+          case 'question': return <QuestionCard key={JSON.stringify([p.sessionId, b.key])} sessionId={p.sessionId} item={b.item} onAnswer={answersFor(b.item.id).question} />;
         }
     }
   };

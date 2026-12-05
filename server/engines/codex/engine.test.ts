@@ -538,6 +538,54 @@ describe('CodexEngine', () => {
     await engine.stop();
   });
 
+  it('delivers async replies by question ID, across concurrent clicks and a stale provider item', async () => {
+    const { engine, fake, open, item, until } = setup();
+    await open();
+    await engine.send(T, 'Choose the layout', []);
+    const ask = { ...installQuestion, questions: ['A', 'B', 'C'].map(title => ({ title, options: null })) };
+    const notify = () => fake.write({ method: 'item/completed', params: { threadId: T, item: ask } });
+    notify();
+    await until(() => item('question'));
+    const ids = item('question')!.questions.map(q => q.id);
+    const answer = (n: number) => engine.answerQuestion(T, ask.id, { [ids[n]!]: 'pick ' + n });
+    await answer(1);
+    notify();
+    await until(() => item('question')?.answers?.[ids[1]!] === 'pick 1');
+    await expect(answer(1)).rejects.toThrow('no longer waiting');
+    await Promise.all([answer(2), answer(0)]);
+    expect(fake.requests('turn/steer').map(r => r.input)).toEqual([1, 2, 0].map(n =>
+      [textInput('<send_user_message_question_reply>\n' + JSON.stringify([{
+        questionItemId: ids[n], question: ask.questions[n]!.title, answer: 'pick ' + n,
+      }]) + '\n</send_user_message_question_reply>')]));
+    expect(item('question')?.status).toBe('answered');
+    await engine.stop();
+  });
+
+  it('keeps concurrent blocking requests distinct, rejects partial batches, and expires only the resolved request', async () => {
+    const { engine, fake, open, current, until } = setup();
+    await open();
+    await engine.send(T, 'Choose', []);
+    for (const [id, names] of [[301, ['a', 'b', 'c']], [302, ['b']], [303, ['b']]] as const)
+      fake.write({ id, method: 'item/tool/requestUserInput', params: { threadId: T, turnId: 'turn-a1', itemId: 'call-' + id,
+        questions: names.map(name => ({ id: name, question: name, header: '', options: [], isOther: true, isSecret: false })) } });
+    const requests = () => current().items.filter(i => i.kind === 'question');
+    await until(() => requests().length === 3);
+    const [one, two, three] = requests();
+    await engine.answerQuestion(T, two!.id, { b: 'second' });
+    await expect(engine.answerQuestion(T, one!.id, { b: 'partial' })).rejects.toThrow('every question');
+    expect(requests().map(q => q.status)).toEqual(['pending', 'answered', 'pending']);
+    fake.write({ method: 'serverRequest/resolved', params: { threadId: T, requestId: 303 } });
+    await until(() => requests()[2]?.status === 'expired');
+    await expect(engine.answerQuestion(T, three!.id, { b: 'late' })).rejects.toThrow();
+    await engine.answerQuestion(T, one!.id, { a: '1', b: '2', c: '3' });
+    await until(() => fake.replyTo(301));
+    expect(fake.sent.filter(m => !m.method && [301,302,303].includes(Number(m.id)))).toEqual([
+      { id: 302, result: { answers: { b: { answers: ['second'] } } } },
+      { id: 301, result: { answers: { a: { answers: ['1'] }, b: { answers: ['2'] }, c: { answers: ['3'] } } } },
+    ]);
+    await engine.stop();
+  });
+
   it('requestUserInput → question item; answer sends {answers}', async () => {
     const { fake, engine, open, item, until } = setup();
     await open();

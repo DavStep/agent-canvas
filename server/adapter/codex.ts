@@ -7,7 +7,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { ActivityEntry, RunStep, SessionInterruption, SessionView } from '../../shared/types.ts';
 import { codexFailure } from '../interruptions.ts';
-import { unwrapShell } from '../engines/codex/map.ts';
+import { asyncQuestionId, questionReply, unwrapShell } from '../engines/codex/map.ts';
 import { titleFromPreview } from '../engines/codex/title.ts';
 import { folderOf } from '../activity.ts';
 import { readWindow } from './transcript.ts';
@@ -82,6 +82,22 @@ function questionOf(questions: unknown): string | null {
   if (!Array.isArray(questions) || questions.length === 0) return null;
   const first = questions[0] as Record<string, unknown> | null;
   return text(first?.title) ?? text(first?.question) ?? '';
+}
+
+/** A reply envelope settles only the async question IDs in its rows. Older logs
+    without IDs retain the original ordinary-message boundary. */
+function collectQuestions(pending: Map<string, string>, id: unknown, questions: unknown) {
+  if (!Array.isArray(questions)) return;
+  questions.forEach((q, index) => {
+    const key = asyncQuestionId(typeof id === 'string' ? id : '', index);
+    pending.set(key, text(q?.title) ?? text(q?.question) ?? '');
+  });
+}
+function applyQuestionMessage(pending: Map<string, string>, message: string) {
+  const reply = questionReply(message);
+  if (reply.questionAnswers) for (const id of Object.keys(reply.questionAnswers)) pending.delete(id);
+  else pending.clear();
+  return reply.text;
 }
 
 /** Native log for a specific thread, without opening a provider session. */
@@ -256,6 +272,16 @@ function historyReader(db: DatabaseSync): (id: string) => History | null {
         WHERE thread_id = ?1 AND item_type = 'userMessage'), -1)
     ORDER BY rollout_ordinal DESC LIMIT 1
   `);
+  // Only a reply envelope needs the earlier question group. Ordinary prompts keep the cheap latest-row lookup.
+  const questionGroup = db.prepare(`
+    SELECT json_extract(item_json, '$.id') AS id, json_extract(item_json, '$.questions') AS questions,
+      CASE WHEN item_type = 'userMessage' THEN json_extract(item_json, '$.content[0].text') END AS reply
+    FROM thread_items WHERE thread_id = ?1 AND (
+      item_type = 'userMessage' OR (item_type = 'agentMessage' AND json_array_length(item_json, '$.questions') > 0))
+      AND rollout_ordinal > coalesce((SELECT max(rollout_ordinal) FROM thread_items WHERE thread_id = ?1 AND item_type = 'userMessage'
+        AND coalesce(json_extract(item_json, '$.content[0].text'), '') NOT GLOB '<send_user_message_question_reply>*'), -1)
+    ORDER BY rollout_ordinal
+  `);
   // Project just the short tool metadata. A file change's diff or a command's output can be large.
   const steps = db.prepare(`
     SELECT item_type AS type, json_extract(item_json, '$.status') AS status,
@@ -305,8 +331,18 @@ function historyReader(db: DatabaseSync): (id: string) => History | null {
     const row = latest.get(id) as (Pick<History, 'status' | 'turnId' | 'startedAt' | 'completedAt'> & { error: string | null }) | undefined;
     if (row === undefined) return null;
     const { error, ...turn } = row;
-    const asked = question.get(id)?.questions;
     const last = prompt.get(id);
+    const asked = question.get(id)?.questions;
+    let pendingQuestion = typeof asked === 'string' ? questionOf(JSON.parse(asked)) : null;
+    let lastPrompt = said(last?.message);
+    if (typeof last?.message === 'string' && last.message.startsWith('<send_user_message_question_reply>')) {
+      const pending = new Map<string, string>();
+      for (const row of questionGroup.iterate(id)) {
+        if (typeof row.reply === 'string') lastPrompt = said(applyQuestionMessage(pending, row.reply));
+        else if (typeof row.questions === 'string') collectQuestions(pending, row.id, JSON.parse(row.questions));
+      }
+      pendingQuestion = pending.values().next().value ?? null;
+    }
     return {
       ...turn,
       interruption: turn.status === 'failed'
@@ -323,8 +359,8 @@ function historyReader(db: DatabaseSync): (id: string) => History | null {
           ...(typeof row.durationMs === 'number' && row.durationMs >= 0 ? { durationMs: row.durationMs } : {}) }];
       }),
       ...(typeof last?.at === 'number' && last.at > 0 ? { lastPromptAt: last.at } : {}),
-      lastPrompt: said(last?.message), lastAnswer: answered(answer.get(id)?.message),
-      question: typeof asked === 'string' ? questionOf(JSON.parse(asked)) : null,
+      lastPrompt, lastAnswer: answered(answer.get(id)?.message),
+      question: pendingQuestion,
       ...(turn.status === 'inProgress' ? {} : finishedOf(id)),
     };
   };
@@ -332,6 +368,7 @@ function historyReader(db: DatabaseSync): (id: string) => History | null {
 
 async function rolloutHistory(file: string): Promise<History | null> {
   const history: History = { status: '', startedAt: null, completedAt: null, lastPrompt: null, lastAnswer: null, question: null };
+  const pending = new Map<string, string>();
   for (const line of (await readWindow(file)).split('\n')) {
     const record = parseRecord(line);
     if (record?.type !== 'event_msg' || record.payload == null) continue;
@@ -344,7 +381,6 @@ async function rolloutHistory(file: string): Promise<History | null> {
         history.turnId = text(event.turn_id);
         history.interruption = null;
         history.commentary = null;
-        history.question = null;
         history.startedAt = timestamp;
         history.completedAt = null;
         break;
@@ -364,8 +400,7 @@ async function rolloutHistory(file: string): Promise<History | null> {
         break;
       case 'user_message':
         if (timestamp !== null) history.lastPromptAt = timestamp * 1000;
-        history.lastPrompt = said(event.message);
-        history.question = null; // An answer arrives as a user message.
+        history.lastPrompt = said(applyQuestionMessage(pending, text(event.message) ?? ''));
         break;
       case 'item_completed': {
         const item = event.item as Record<string, unknown> | null | undefined;
@@ -373,12 +408,11 @@ async function rolloutHistory(file: string): Promise<History | null> {
         const content = Array.isArray(item.content) ? item.content.flatMap(part => typeof part?.text === 'string' ? [part.text] : []).join('\n') : '';
         if (item.type === 'UserMessage') {
           if (timestamp !== null) history.lastPromptAt = timestamp * 1000;
-          history.lastPrompt = said(content) ?? history.lastPrompt;
-          history.question = null;
+          history.lastPrompt = said(applyQuestionMessage(pending, content)) ?? history.lastPrompt;
         } else if (item.type === 'AgentMessage') {
           if (item.phase === 'commentary') history.commentary = text(content);
           else history.lastAnswer = text(content) ?? history.lastAnswer;
-          history.question = questionOf(item.questions) ?? history.question;
+          collectQuestions(pending, item.id, item.questions);
         }
         break;
       }
@@ -392,6 +426,7 @@ async function rolloutHistory(file: string): Promise<History | null> {
   const outcome = history.status === 'completed' ? turnOutcome(history.lastAnswer, null) : null;
   if (outcome) history.outcome = outcome;
   history.openQuestion = history.status === 'completed' ? openQuestion(history.lastAnswer) : null;
+  history.question = pending.values().next().value ?? null;
   history.lastAnswer = answered(history.lastAnswer);
   return history.status || history.lastPrompt || history.lastAnswer ? history : null;
 }

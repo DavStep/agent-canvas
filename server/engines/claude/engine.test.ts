@@ -298,6 +298,29 @@ describe('ClaudeEngine', () => {
     expect(item('question')).toMatchObject({ status: 'answered', answers: { 'Which colour?': 'Blue' } });
   });
 
+  it('settles concurrent AskUserQuestion callbacks separately and accepts a complete batch once', async () => {
+    const { engine, sdk, open, current, until } = await setup();
+    await open();
+    await engine.send(S, 'Choose', []);
+    const ask = (toolUseID: string, names: string[]) => sdk.last.ask('AskUserQuestion', {
+      questions: names.map(question => ({ question, options: [] })),
+    }, { toolUseID });
+    const first = ask('first', ['A?', 'B?', 'C?']);
+    const second = ask('second', ['B?']);
+    const questions = () => current().items.filter(i => i.kind === 'question');
+    await until(() => questions().length === 2);
+    const [one, two] = questions();
+    await engine.answerQuestion(S, two!.id, { 'B?': 'Second' });
+    await expect(second).resolves.toMatchObject({ updatedInput: { answers: { 'B?': 'Second' } } });
+    await expect(engine.answerQuestion(S, one!.id, { 'A?': 'Partial' })).rejects.toThrow('every question');
+    expect(questions().map(q => q.status)).toEqual(['pending', 'answered']);
+    const answers = { 'A?': 'One', 'B?': 'Two', 'C?': 'Three' };
+    await engine.answerQuestion(S, one!.id, answers);
+    await expect(first).resolves.toMatchObject({ updatedInput: { answers } });
+    await expect(engine.answerQuestion(S, one!.id, answers)).rejects.toThrow('no longer waiting');
+    expect(sdk.last.permissions).toHaveLength(2);
+  });
+
   it('interrupt calls query.interrupt()', async () => {
     const { sdk, engine, open } = await setup();
     await open();

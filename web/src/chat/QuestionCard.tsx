@@ -2,6 +2,8 @@
 // question is typed into a masked field that React never holds: its value is read once on
 // sending, then cleared, and the thread shows "Hidden" in its place.
 import { memo, useRef, useState } from 'react';
+import { Markdown } from './Markdown.tsx';
+import { questionKey, useQuestionDraft } from './questionDraft.ts';
 import type { ChatItem, Question } from '../../../shared/chat.ts';
 
 export type QuestionItem = Extract<ChatItem, { kind: 'question' }>;
@@ -33,212 +35,112 @@ export function shownAnswer(q: Question, answer: string | undefined): string {
 
 const wasAnswered = (answer: string | undefined): boolean => answer !== undefined && answer !== '' && answer !== SKIPPED;
 
-/** `otherOn`: the "Other" row is chosen and its field shown. `skipped`: passed over with Skip. */
-interface Draft { picked: string[]; other: string; otherOn: boolean; skipped: boolean }
-const EMPTY: Draft = { picked: [], other: '', otherOn: false, skipped: false };
-
-function answerOf(d: Draft | undefined): string {
-  if (!d) return '';
-  const other = d.otherOn ? d.other.trim() : '';
-  return [...d.picked, ...(other ? [other] : [])].join(', ');
-}
-
 export interface QuestionCardProps {
   item: QuestionItem;
+  sessionId?: string;
   onAnswer(answers: Record<string, string>): Promise<void>;
 }
 
-/** Drawn again only when its props change: unchanged items keep their identity (applyUpdate),
-    so a streaming chat redraws only the item that grows. */
-export const QuestionCard = memo(function QuestionCard({ item, onAnswer }: QuestionCardProps) {
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
-  // Whether each secret field has something in it; never the text itself.
-  const [filled, setFilled] = useState<Record<string, boolean>>({});
+export const QuestionCard = memo(function QuestionCard({ item, sessionId, onAnswer }: QuestionCardProps) {
+  const source = item.replyAsMessage ? item.id : JSON.stringify([item.id, item.at]);
+  const editor = useQuestionDraft(sessionId && questionKey(sessionId, source), item.status !== 'pending');
   const secrets = useRef(new Map<string, HTMLInputElement>());
-  // Several questions are asked one at a time; `page` is the one shown.
-  const [page, setPage] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const existing = item.answers;
-  const questions = item.status === 'pending' && existing
-    ? item.questions.filter(q => !Object.hasOwn(existing, q.id)) : item.questions;
-  const count = questions.length;
-
-  if (item.status !== 'pending') {
-    const answered = item.questions.filter((q) => wasAnswered(item.answers?.[q.id])).length;
-    return (
-      <div className={`t-question is-${item.status}`} role="group" aria-label="Question">
-        {count > 1 && item.status === 'answered' && <div className="t-q-tally">{answered}/{count} answered</div>}
-        {item.questions.map((q) => (
-          <div key={q.id} className="t-q-done">
-            <span className="t-q-head">{q.header || q.text}</span>
-            <span className={`t-q-answer${item.status === 'answered' && !q.isSecret && !wasAnswered(item.answers?.[q.id]) ? ' is-none' : ''}`}>
-              {item.status === 'expired' ? 'Expired' : shownAnswer(q, item.answers?.[q.id])}
-            </span>
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  const draft = (id: string): Draft => drafts[id] ?? EMPTY;
-  const set = (id: string, d: Draft) => setDrafts((all) => ({ ...all, [id]: d }));
-  const pick = (q: Question, label: string) => {
-    const d = draft(q.id);
-    if (q.multiSelect) set(q.id, { ...d, skipped: false, picked: d.picked.includes(label) ? d.picked.filter((l) => l !== label) : [...d.picked, label] });
-    else set(q.id, { ...EMPTY, other: d.other, picked: [label] });
-  };
-  const pickOther = (q: Question) => {
-    const d = draft(q.id);
-    if (q.multiSelect) set(q.id, { ...d, skipped: false, otherOn: !d.otherOn });
-    else set(q.id, { ...EMPTY, other: d.other, otherOn: true });
-  };
-  const has = (q: Question): boolean => (q.isSecret ? filled[q.id] === true : answerOf(drafts[q.id]) !== '');
-  const settled = (q: Question, skips: ReadonlySet<string>): boolean => has(q) || skips.has(q.id) || draft(q.id).skipped;
-
-  const at = Math.min(page, count - 1);
-  const current = questions[at];
-  const last = at === count - 1;
-  const none = new Set<string>();
-  const ready = questions.every((q) => settled(q, none));
-  const untouched = questions.every((q) => !settled(q, none));
-
-  // One press answers the whole card with the session's own picks, when every question has one.
-  const picks = questions.map(recommendedOf);
-  const canRecommend = count > 0 && picks.every((p) => p !== null);
-
-  const send = (answers: Record<string, string>) => {
-    // The secret leaves the page in this one call; the fields are emptied at once.
-    for (const input of secrets.current.values()) input.value = '';
-    setFilled({});
-    setBusy(true);
-    setError(null);
-    onAnswer(answers).catch((err: unknown) => setError(err instanceof Error ? err.message : String(err))).finally(() => setBusy(false));
-  };
-  const submit = (skips: ReadonlySet<string> = none) => {
-    if (busy || !questions.every((q) => settled(q, skips))) return;
-    const answers: Record<string, string> = {};
-    for (const q of questions) {
-      const skipped = skips.has(q.id) || (draft(q.id).skipped && !has(q));
-      answers[q.id] = skipped ? SKIPPED : q.isSecret ? secrets.current.get(q.id)?.value ?? '' : answerOf(drafts[q.id]);
+  const [filled, setFilled] = useState<Record<string, boolean>>({});
+  // A staged password stays in its mounted, masked input until the complete request succeeds.
+  const [secretReady, setSecretReady] = useState<Record<string, boolean>>({});
+  const pending = item.status === 'pending';
+  const batch = !item.replyAsMessage;
+  const staged = (q: Question) => editor.field(q.id).confirmed !== undefined || (q.isSecret && secretReady[q.id] === true);
+  const accepted = (q: Question) => Object.hasOwn(item.answers ?? {}, q.id) || editor.field(q.id).sent;
+  const send = (q: Question, value: string) => {
+    if (!pending || !value || accepted(q) || editor.busy.has(q.id) || (batch && editor.busy.size)) return;
+    if (batch && item.questions.some(other => other.id !== q.id && !staged(other))) {
+      if (q.isSecret && value !== SKIPPED) setSecretReady(all => ({ ...all, [q.id]: true }));
+      else editor.edit(q.id, { ...editor.field(q.id), confirmed: value });
+      return;
     }
-    send(answers);
+    const answers: Record<string, string> = batch ? Object.fromEntries(item.questions.map(other => [
+      other.id, other.id === q.id ? value : editor.field(other.id).confirmed ?? secrets.current.get(other.id)?.value ?? '',
+    ])) : { [q.id]: value };
+    void deliver(q.id, answers);
   };
-  const useRecommended = () => {
-    if (busy || !canRecommend) return;
-    send(Object.fromEntries(questions.map((q, i) => [q.id, picks[i]!])));
-  };
-  /** Next on every page but the last, where it answers. */
-  const advance = () => {
-    if (!current || !settled(current, none)) return;
-    if (last) submit(); else setPage(at + 1);
-  };
-  const skip = () => {
-    if (!current || busy) return;
-    const input = secrets.current.get(current.id);
-    if (input) { input.value = ''; setFilled((f) => ({ ...f, [current.id]: false })); }
-    set(current.id, { ...EMPTY, skipped: true });
-    // The last page answers at once; the skip just made is not in `drafts` yet, so it is passed along.
-    if (last) submit(new Set([current.id])); else setPage(at + 1);
-  };
-
-  return (
-    <form className={`t-question is-pending${count > 1 ? ' has-pager' : ''}`} aria-label="Question" onSubmit={(e) => { e.preventDefault(); advance(); }}>
-      {count > 1 && (
-        <div className="t-q-pager">
-          <span>{at + 1} of {count}</span>
-          <button type="button" aria-label="Previous question" disabled={at === 0} onClick={() => setPage(at - 1)}>
-            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" /></svg>
-          </button>
-          <button type="button" aria-label="Next question" disabled={last} onClick={() => setPage(at + 1)}>
-            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6 4.5 9.5" /></svg>
-          </button>
-        </div>
-      )}
-      {questions.map((q, i) => {
-        const d = draft(q.id);
-        const mark = q.multiSelect ? 'mark box' : 'mark';
-        const role = q.multiSelect ? 'checkbox' : 'radio';
-        return (
-          // Every question stays mounted (a secret field holds its own text); only the page shown is visible.
-          <fieldset key={q.id} className="t-q" hidden={i !== at}>
-            {q.header !== '' && <legend className="t-q-head">{q.header}</legend>}
-            <p className="t-q-text">{q.text}</p>
-            {item.replyAsMessage && <p className="t-ask-note">Codex can keep working while you decide.</p>}
-            {q.isSecret ? (
-              <input
-                className="t-q-input"
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                aria-label={q.header || q.text}
-                ref={(el) => { if (el) secrets.current.set(q.id, el); else secrets.current.delete(q.id); }}
-                onInput={(e) => { const full = e.currentTarget.value !== ''; setFilled((f) => (f[q.id] === full ? f : { ...f, [q.id]: full })); }}
-              />
-            ) : q.options.length === 0 ? (
-              <input
-                className="t-q-input"
-                type="text"
-                placeholder="Your answer"
-                aria-label={q.header || q.text}
-                value={d.other}
-                onChange={(e) => set(q.id, { ...EMPTY, otherOn: true, other: e.target.value })}
-              />
-            ) : (
-              <div className="t-q-options" role={q.multiSelect ? 'group' : 'radiogroup'}>
-                {q.options.map((o) => {
-                  const on = d.picked.includes(o.label);
-                  const { name, recommended } = optionLabel(o.label);
-                  return (
-                    <button key={o.label} type="button" className={`t-q-option${on ? ' is-on' : ''}`}
-                      role={role} aria-checked={on} onClick={() => pick(q, o.label)}>
-                      <i className={mark} aria-hidden="true" />
-                      <span className="b">
-                        <span className="l">{name}{recommended && <em className="t-q-rec">Recommended</em>}</span>
-                        {o.description !== '' && <span className="d">{o.description}</span>}
-                      </span>
-                    </button>
-                  );
-                })}
-                {q.allowOther && (
-                  <>
-                    <button type="button" className={`t-q-option${d.otherOn ? ' is-on' : ''}`} role={role} aria-checked={d.otherOn} onClick={() => pickOther(q)}>
-                      <i className={mark} aria-hidden="true" />
-                      <span className="b"><span className="l">Other</span></span>
-                    </button>
-                    {d.otherOn && (
-                      <input
-                        className="t-q-input"
-                        type="text"
-                        autoFocus
-                        placeholder="Type your own answer"
-                        aria-label={`${q.header || q.text}: other`}
-                        value={d.other}
-                        onChange={(e) => set(q.id, { ...d, skipped: false, other: e.target.value })}
-                      />
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-          </fieldset>
-        );
-      })}
-      <div className="t-ask-actions">
-        {canRecommend && untouched && (
-          <button type="button" className="t-btn t-q-primary" disabled={busy} onClick={useRecommended}>
-            <span>{count === 1 ? `Use ${optionLabel(picks[0]!).name}` : count === 2 ? 'Use both recommendations' : `Use all ${count} recommendations`}</span>
-            <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8 3.2 3.2L13 4.5" /></svg>
-          </button>
-        )}
-        <button type="submit" className={`t-btn ${canRecommend && untouched ? 'outline' : 't-q-primary'}`} disabled={busy || !current || !settled(current, none) || (last && !ready)}>
-          {last ? 'Answer' : 'Next'}
-          {!last && <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8.5 3.5 13 8l-4.5 4.5" /></svg>}
-        </button>
-        <button type="button" className="t-btn ghost" disabled={busy} onClick={skip}>Skip</button>
-        {error !== null && <span className="t-ask-error" role="alert">{error}</span>}
-      </div>
-    </form>
-  );
+  const deliver = (id: string, answers: Record<string, string>) => editor.deliver(id, async () => {
+    await onAnswer(answers);
+    for (const key of Object.keys(answers)) {
+      const input = secrets.current.get(key);
+      if (input) input.value = '';
+      editor.edit(key, { sent: true });
+    }
+  });
+  const untouched = item.questions.every(q => !accepted(q) && !staged(q) && !editor.field(q.id).picked?.length && !editor.field(q.id).otherOn);
+  const recommendations = item.questions.map(recommendedOf);
+  function acceptRecommendations() {
+    if (editor.busy.size || item.questions.some(accepted)) return;
+    const answers = Object.fromEntries(item.questions.map((q, i) => [q.id, recommendations[i]!]));
+    void deliver(item.questions[0]!.id, answers);
+  }
+  return <div className={`t-question is-${item.status}`} role="group" aria-label="Question">
+    {!pending && item.questions.length > 1 && item.status === 'answered' &&
+      <div className="t-q-tally">{item.questions.filter(q => wasAnswered(item.answers?.[q.id])).length}/{item.questions.length} answered</div>}
+    {item.questions.map(q => {
+      const field = editor.field(q.id);
+      const picked = field.picked ?? [];
+      const other = field.text ?? '';
+      const value = [...picked, ...(field.otherOn && other.trim() ? [other.trim()] : [])].join(', ');
+      const done = !pending || accepted(q) || staged(q);
+      const busy = batch ? editor.busy.size > 0 : editor.busy.has(q.id);
+      const recommended = recommendedOf(q);
+      const role = q.multiSelect ? 'checkbox' : 'radio';
+      const disabled = done || busy;
+      const Row = pending ? 'form' : 'div';
+      return <Row aria-label={done ? undefined : item.questions.length === 1 ? 'Question' : q.header || q.text} key={q.id} onSubmit={e => {
+        e.preventDefault();
+        send(q, q.isSecret ? secrets.current.get(q.id)?.value ?? '' : value);
+      }}>
+        <fieldset className="t-q" disabled={disabled}>
+          {q.header && q.header !== q.text && <legend className="t-q-head">{q.header}</legend>}
+          <div className="t-q-text"><Markdown text={q.text} /></div>
+          {done && !q.isSecret && q.options.length > 0 && <ul className="t-q-choices">{q.options.map(o =>
+            <li key={o.label}><Markdown text={[optionLabel(o.label).name, o.description].filter(Boolean).join(' — ')} /></li>)}</ul>}
+          {q.isSecret && pending ? <input type="password" className="t-q-input" hidden={done} autoComplete="off" spellCheck={false}
+            aria-label={q.header || q.text} ref={el => { if (el) secrets.current.set(q.id, el); else secrets.current.delete(q.id); }}
+            onInput={e => { const full = !!e.currentTarget.value; setFilled(f => ({ ...f, [q.id]: full })); }} />
+          : !done && <>
+            {q.options.length > 0 && <div className="t-q-options" role={q.multiSelect ? 'group' : 'radiogroup'}>
+              {q.options.map(o => {
+                const on = picked.includes(o.label);
+                const { name, recommended } = optionLabel(o.label);
+                return <button type="button" key={o.label} className={`t-q-option${on ? ' is-on' : ''}`} role={role} aria-checked={on}
+                  onClick={() => editor.edit(q.id, { ...field, otherOn: q.multiSelect && field.otherOn,
+                    picked: q.multiSelect ? on ? picked.filter(p => p !== o.label) : [...picked, o.label] : [o.label] })}>
+                  <i className={q.multiSelect ? 'mark box' : 'mark'} aria-hidden="true" />
+                  <div className="b"><div className="l"><Markdown text={name} />{recommended && <em className="t-q-rec">Recommended</em>}</div>
+                    {o.description && <div className="d"><Markdown text={o.description} /></div>}</div>
+                </button>;
+              })}
+              {q.allowOther && <button type="button" className={`t-q-option${field.otherOn ? ' is-on' : ''}`} role={role}
+                aria-checked={!!field.otherOn} onClick={() => editor.edit(q.id, { ...field, picked: q.multiSelect ? picked : [], otherOn: !field.otherOn })}>
+                <i className={q.multiSelect ? 'mark box' : 'mark'} aria-hidden="true" />Other
+              </button>}
+            </div>}
+            {(!q.options.length || field.otherOn) && <input className="t-q-input" type="text" aria-label={q.header || q.text}
+              placeholder="Your answer" value={other} onChange={e => editor.edit(q.id, { ...field, otherOn: true, text: e.target.value })} />}
+          </>}
+        </fieldset>
+        {done ? <div className="t-q-answer">{pending && !accepted(q) && <button type="button" className="t-btn ghost" disabled={busy}
+          onClick={() => { setSecretReady(all => ({ ...all, [q.id]: false })); editor.edit(q.id, { ...field, confirmed: undefined }); }}>Edit answer</button>}<Markdown text={item.status === 'expired' ? 'Expired' : item.replyAsMessage ? 'Answered'
+          : shownAnswer(q, item.answers?.[q.id] ?? field.confirmed ?? (field.sent ? 'Answered' : undefined))} /></div>
+        : <div className="t-ask-actions">
+          {recommended && !value && <button type="button" className="t-btn t-q-primary" disabled={busy}
+            onClick={() => send(q, recommended)}><span>Use {optionLabel(recommended).name}</span></button>}
+          <button type="submit" className="t-btn t-q-primary" disabled={busy || (q.isSecret ? !filled[q.id] : !value)}>Answer</button>
+          <button type="button" className="t-btn ghost" disabled={busy} onClick={() => send(q, SKIPPED)}>Skip</button>
+          {editor.errors.has(q.id) && <span className="t-ask-error" role="alert">{editor.errors.get(q.id)}</span>}
+        </div>}
+      </Row>;
+    })}
+    {pending && item.replyAsMessage && <p className="t-ask-note">Codex can keep working while you decide.</p>}
+    {pending && batch && untouched && item.questions.length > 1 && recommendations.every(p => p !== null) &&
+      <button type="button" className="t-btn outline" disabled={editor.busy.size > 0} onClick={acceptRecommendations}>Use {item.questions.length === 2 ? 'both' : 'all ' + item.questions.length} recommendations</button>}
+  </div>;
 });

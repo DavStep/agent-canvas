@@ -61,7 +61,7 @@ function resolveQuestionReplies(items: ChatItem[]): ChatItem[] {
   if (!replies.size) return items;
   return items.map(item => {
     if (item.kind !== 'question' || !item.replyAsMessage || item.status !== 'pending') return item;
-    const answers = { ...item.answers };
+    const answers: Record<string, string> = Object.assign(Object.create(null), item.answers);
     let changed = false;
     for (const q of item.questions) {
       const answer = replies.get(q.id);
@@ -75,6 +75,19 @@ function resolveQuestionReplies(items: ChatItem[]): ChatItem[] {
   });
 }
 
+/** History can replay the original pending prompt after its reply has been accepted.
+    Carry confirmed answers only to the same request and question IDs. */
+function keepQuestionAnswers(before: ChatItem | undefined, item: ChatItem): ChatItem {
+  if (item.kind !== 'question' || item.status !== 'pending' || before?.kind !== 'question') return item;
+  if (!item.replyAsMessage) return before.at === item.at && before.status !== 'pending' ? before : item;
+  if (!before.replyAsMessage || !before.answers) return item;
+  const answers = Object.fromEntries(item.questions.flatMap(q => Object.hasOwn(before.answers!, q.id)
+    ? [[q.id, before.answers![q.id]!]] : []));
+  if (!Object.keys(answers).length) return item;
+  const merged = { ...answers, ...item.answers };
+  return { ...item, answers: merged, status: item.questions.every(q => Object.hasOwn(merged, q.id)) ? 'answered' : 'pending' };
+}
+
 // Consecutive chunks usually target the same item. Only the next immutable array
 // knows its cursor. A prepend, reset or upsert gets a fresh lookup, and the map
 // does not retain closed chats. The first matching ID still wins on overlapping pages.
@@ -83,12 +96,13 @@ const appendCursor = new WeakMap<ChatItem[], number>();
 export function applyUpdate(state: ChatState, u: ChatUpdate): ChatState {
   switch (u.op) {
     case 'reset': {
-      const items = resolveQuestionReplies(u.state.items.map(capChatItem));
+      const prior = new Map(state.sessionId === u.state.sessionId ? state.items.filter(i => i.kind === 'question').map(i => [i.id, i]) : []);
+      const items = resolveQuestionReplies(u.state.items.map(item => capChatItem(keepQuestionAnswers(prior.get(item.id), item))));
       return items.some((item, i) => item !== u.state.items[i]) ? { ...u.state, items } : u.state;
     }
     case 'upsert': {
       const at = state.items.findIndex((i) => i.id === u.item.id);
-      const item = capChatItem(ownCount(state.items[at], u.item));
+      const item = capChatItem(ownCount(state.items[at], keepQuestionAnswers(state.items[at], u.item)));
       const items = at === -1 ? [...state.items, item] : state.items.with(at, item);
       const hasReplies = (item.kind === 'user' && item.questionAnswers !== undefined) || (item.kind === 'question' && item.replyAsMessage);
       return { ...state, items: hasReplies ? resolveQuestionReplies(items) : items };

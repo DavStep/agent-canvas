@@ -1,6 +1,7 @@
 // CodexEngine: Codex chats driven through the one `codex app-server`. Each open thread keeps its
 // ChatState (changed only through applyUpdate), the server requests waiting on the owner, and
 // the running turn. Session ids are Codex thread ids. The engine never archives a thread.
+import { completeQuestionAnswers } from '../../../shared/chat.ts';
 import type { CodexTurnLedger } from './turnLedger.ts';
 import { commandInfo, literalShellSource } from '../approvalInfo.ts';
 import { hash, randomUUID } from 'node:crypto';
@@ -115,6 +116,7 @@ interface ThreadRun {
   /** Server requests waiting on the owner, by chat item id. */
   pending: Map<string, Pending>;
   sendingAnswers: Set<string>;
+  answerDelivery?: Promise<void>;
   /** Items read from history but not shown yet (older than the page, local images not inlined),
       and whether more turns exist. */
   older: ChatItem[];
@@ -607,23 +609,35 @@ export class CodexEngine implements Engine {
     const run = this.run(sessionId);
     const item = run.state.items.find(i => i.id === questionId);
     if (item?.kind === 'question' && item.replyAsMessage) {
-      if (item.status !== 'pending' || run.sendingAnswers.has(questionId)) throw new Error('This question is no longer waiting');
-      const rows = item.questions.filter(q => !Object.hasOwn(item.answers ?? {}, q.id)).map(q => {
-        const answer = answers[q.id];
-        if (!answer?.trim()) throw new Error('Choose or type an answer for each question');
-        return { questionItemId: q.id, question: q.text, answer };
+      const rows = Object.entries(answers).map(([id, answer]) => {
+        const q = item.questions.find(q => q.id === id);
+        if (!q || item.status !== 'pending' || Object.hasOwn(item.answers ?? {}, id) || run.sendingAnswers.has(id))
+          throw new Error('This question is no longer waiting');
+        if (!answer.trim()) throw new Error('Choose or type an answer');
+        return { questionItemId: id, question: q.text, answer };
       });
-      run.sendingAnswers.add(questionId);
-      try {
+      if (!rows.length) throw new Error('Choose or type an answer');
+      for (const row of rows) run.sendingAnswers.add(row.questionItemId);
+      // Two answers can arrive between turns. Let the first start its turn before steering the next.
+      const deliver = async () => {
+        const current = run.state.items.find(i => i.id === questionId);
+        if (this.threads.get(run.id) !== run || current?.kind !== 'question' || current.status !== 'pending' ||
+            rows.some(row => Object.hasOwn(current.answers ?? {}, row.questionItemId)))
+          throw new Error('This question is no longer waiting');
         const reply = `<send_user_message_question_reply>\n${JSON.stringify(rows)}\n</send_user_message_question_reply>`;
         await this.send(sessionId, reply, []);
-      } finally {
-        run.sendingAnswers.delete(questionId);
+      };
+      const sending = (run.answerDelivery ?? Promise.resolve()).then(deliver, deliver);
+      run.answerDelivery = sending;
+      try { await sending; } finally {
+        if (run.answerDelivery === sending) delete run.answerDelivery;
+        for (const row of rows) run.sendingAnswers.delete(row.questionItemId);
       }
       return;
     }
     const pending = run.pending.get(questionId);
     if (pending?.kind !== 'question') throw new Error('This question is no longer waiting');
+    if (item?.kind !== 'question' || !completeQuestionAnswers(item.questions, answers)) throw new Error('Answer every question in this request');
     run.pending.delete(questionId);
     const reply: ToolRequestUserInputResponse = {
       answers: Object.fromEntries(Object.entries(answers).map(([id, value]) => [id, { answers: [value] }])),

@@ -2,7 +2,7 @@
 // tool calls → tool kinds with targets and diffs, tool results → settled tools, and SDK messages →
 // ChatUpdate ops. Pure: callers pass what is shown and the stream state, and get both back.
 import { handoffTarget, isHandoffTool } from '../../../shared/delegation.ts';
-import type { ChatItem, ChatUpdate, FileDiff, ToolKind } from '../../../shared/chat.ts';
+import type { ChatItem, ChatUpdate, FileDiff, Question, ToolKind } from '../../../shared/chat.ts';
 import { fileDiff, fromUnified, hunksBetween } from '../diffs.ts';
 import type { PermissionMode, SDKMessage, SDKRateLimitInfo } from './sdk.ts';
 
@@ -12,6 +12,14 @@ type Tool = Extract<ChatItem, { kind: 'tool' }>;
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const blocksOf = (content: unknown): Input[] =>
   Array.isArray(content) ? content.filter((b): b is Input => typeof b === 'object' && b !== null) : [];
+
+export function claudeQuestions(input: unknown): Question[] {
+  if (!input || typeof input !== 'object' || !('questions' in input)) return [];
+  return blocksOf(input.questions).flatMap(q => typeof q.question === 'string' ? [{
+    id: q.question, text: q.question, header: str(q.header), multiSelect: q.multiSelect === true, allowOther: true,
+    options: blocksOf(q.options).map(o => ({ label: str(o.label), description: str(o.description) })),
+  }] : []);
+}
 
 export function resultText(content: unknown): string {
   if (typeof content === 'string') return content;

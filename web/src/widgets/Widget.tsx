@@ -35,13 +35,24 @@ const bound = (b: Block): boolean => (b.type === 'carousel' && b.items.some(boun
   || (b.type === 'chart' && !!b.usage) || b.type === 'session' || b.type === 'zone' || b.type === 'usage' || b.type === 'threads' || b.type === 'workflow_map';
 
 /** The widget in the chat: a placeholder while it is made, then the card, or its text. */
-export function ChatWidget({ item }: { item: ToolItem }) {
+export function ChatWidget({ item, previewed }: { item: ToolItem; previewed?: ReadonlySet<string> }) {
   const id = widgetIdOf(item.output);
   const widget = useWidget(id);
   if (item.status === 'running' || item.status === 'waiting') {
     return <div className="wk-shell is-chat is-pending" data-testid="agui-widget-pending" aria-busy="true"><div className="wk-ghost"><span /><span /><span /></div></div>;
   }
   if (!widget) return <div className="wk-shell is-chat is-text" data-testid="agui-widget-text"><p className="wk-fallback">{(item.output ?? '').replace(/^widget:\S+\s*/, '') || 'A widget that is no longer available.'}</p></div>;
+  // Only the unconfirmed follow-ups mirrored by this chat's composer move there.
+  // Tool and confirmation actions keep their original handlers and ordering.
+  if (id && previewed?.has(id)) {
+    const blocks = widget.blocks.flatMap((block): Block[] => {
+      if (block.type !== 'actions') return [block];
+      const items = block.items.filter(it => it.action.kind !== 'ask' || it.confirm);
+      return items.length ? [{ ...block, items }] : [];
+    });
+    if (!blocks.length && !widget.title) return null;
+    return <WidgetCard widget={{ ...widget, blocks }} place="chat" />;
+  }
   return <WidgetCard widget={widget} place="chat" />;
 }
 

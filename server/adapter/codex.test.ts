@@ -391,3 +391,16 @@ describe('CodexReader', () => {
     expect(view).toMatchObject({ lastPrompt: 'Summarise it' });
   });
 });
+
+it('keeps the card waiting on the remaining IDs after a partial async question reply', async () => {
+  const home = make([{ id: 'partial', updatedAt: NOW - MIN }], [
+    { threadId: 'partial', status: 'inProgress', startedAt: (NOW - MIN) / 1000 },
+  ], [
+    { threadId: 'partial', ordinal: 1, type: 'agentMessage', json: { type: 'agentMessage', id: 'ask',
+      text: 'Choose', questions: ['Layout?', 'Theme?', 'Size?'].map(title => ({ title })), phase: 'commentary' } },
+    { threadId: 'partial', ordinal: 2, type: 'userMessage', json: { type: 'userMessage', content: [{ type: 'text',
+      text: '<send_user_message_question_reply>\n' + JSON.stringify([{ questionItemId: JSON.stringify(['request_user_input_async', 'ask', 0]),
+        question: 'Layout?', answer: 'Compact' }]) + '\n</send_user_message_question_reply>' }] } },
+  ]);
+  expect((await new CodexReader(home).read(NOW))[0]).toMatchObject({ need: 'question', activity: 'Theme?', lastPrompt: 'Compact' });
+});

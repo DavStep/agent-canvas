@@ -87,6 +87,8 @@ function resultMedia(content: JsonValue[]): ChatMedia[] {
   });
 }
 
+export const asyncQuestionId = (itemId: string, index: number) => JSON.stringify(['request_user_input_async', itemId, index]);
+
 /** Async replies are persisted as a user message containing a small JSON envelope. */
 export function questionReply(text: string): { text: string; questionAnswers?: Record<string, string> } {
   const body = /^<send_user_message_question_reply>\s*([\s\S]*?)\s*<\/send_user_message_question_reply>\s*$/.exec(text)?.[1];
@@ -95,7 +97,7 @@ export function questionReply(text: string): { text: string; questionAnswers?: R
       const rows: unknown = JSON.parse(body);
       if (Array.isArray(rows) && rows.length && rows.every(row => typeof row?.answer === 'string')) {
         const answers = rows.filter(row => typeof row.questionItemId === 'string');
-        return { text: rows.map(row => row.answer).join('\n'),
+        return { text: rows.map(row => row.answer).join('\n\n'),
           ...(answers.length ? { questionAnswers: Object.fromEntries(answers.map(row => [row.questionItemId, row.answer])) } : {}) };
       }
     } catch { /* Keep unrecognised content intact. */ }
@@ -127,7 +129,7 @@ export function codexItem(item: ThreadItem, at: number, fallbackId: string): Cha
       if (item.questions?.length) {
         return { kind: 'question', id: item.id, at, replyAsMessage: true, status: 'pending', answers: null,
           questions: item.questions.map((q, index) => ({
-            id: JSON.stringify(['request_user_input_async', item.id, index]), header: '', text: q.title,
+            id: asyncQuestionId(item.id, index), header: '', text: q.title,
             options: (q.options ?? []).map(label => ({ label, description: '' })), multiSelect: false, allowOther: true,
           })) };
       }

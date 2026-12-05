@@ -24,7 +24,7 @@ it('sends an explicit option to the current chat once and keeps code examples in
   const pick = buttons()[1]!;
   await act(async () => { pick.click(); pick.click(); });
   expect(send.mock.calls).toEqual([['Where?\n\nChat']]);
-  expect(pick.disabled).toBe(true);
+  expect(buttons()).toHaveLength(0);
 });
 
 it('keeps a typed reply after a failed send and accepts a retry', async () => {
@@ -42,13 +42,12 @@ it('keeps a typed reply after a failed send and accepts a retry', async () => {
   expect(send).toHaveBeenLastCalledWith('Which color?\n\nBlue');
 });
 
-it('sends the displayed follow-up only on click and preserves its Markdown', async () => {
+it('renders the formatted suggestion without a duplicate send action', async () => {
   const send = vi.fn().mockResolvedValue(undefined);
   mount('Suggestion: **Review** the result.', send);
   expect(host.querySelector('strong')?.textContent).toBe('Review');
   expect(send).not.toHaveBeenCalled();
-  await act(async () => buttons()[0]!.click());
-  expect(send.mock.calls).toEqual([['**Review** the result.']]);
+  expect(buttons()).toHaveLength(0);
 });
 
 it.each([false, true])('keeps non-actionable or streaming history as Markdown (%s)', streaming => {

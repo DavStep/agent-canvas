@@ -40,25 +40,22 @@ describe('QuestionCard', () => {
     expect(optionLabel('SQLite')).toEqual({ name: 'SQLite', recommended: false });
     expect(recommendedOf(db)).toBe('Postgres (Recommended)');
     const out = render(item({ questions: [db] }));
-    expect(out).toMatch(/aria-checked="false"[^>]*>.*Postgres<em class="t-q-rec">Recommended<\/em>/);
+    expect(out).toMatch(/aria-checked="false"[^>]*>.*Postgres.*<em class="t-q-rec">Recommended<\/em>/);
     expect(out).toContain('>Use Postgres</span>');
     expect(out).not.toContain('(Recommended)');
     // No one-press answer when a question on the card has no recommendation.
     expect(render(item({ questions: [db, plain] }))).not.toContain('Use both recommendations');
-    expect(render(item({ questions: [db, { ...db, id: 'db2' }] }))).toContain('>Use both recommendations</span>');
+    expect(render(item({ questions: [db, { ...db, id: 'db2' }] }))).toContain('>Use both recommendations</button>');
     expect(shownAnswer(db, 'Postgres (Recommended)')).toBe('Postgres');
   });
 
-  it('asks several questions one at a time, with Next, Skip and a pager', () => {
+  it('shows each pending question with its own answer form', () => {
     const out = render(item());
-    expect(out).toContain('1 of 2');
-    expect(out).toMatch(/<fieldset class="t-q">.*Which environment/);
-    expect(out).toMatch(/<fieldset class="t-q" hidden="">.*Paste the deploy token/);
-    expect(out).toContain('>Next<svg');
-    expect(out).toContain('>Skip</button>');
-    const one = render(item({ questions: [plain] }));
-    expect(one).not.toContain('1 of 1');
-    expect(one).toContain('>Answer</button>');
+    expect(out.match(/<form /g)).toHaveLength(2);
+    expect(out).toContain('Which environment?');
+    expect(out).toContain('Paste the deploy token');
+    expect(out.match(/>Answer<\/button>/g)).toHaveLength(2);
+    expect(out).not.toContain('<fieldset hidden');
   });
 
   it('offers Other as the last option only where the question allows it', () => {

@@ -2,6 +2,7 @@
 // ChatState (changed only through applyUpdate), the history paging cursor, and, while this app
 // runs it, one ClaudeSession (the SDK process). Session ids are Claude session ids; a session not
 // running here is resumed (`resume: <id>`) on the next message.
+import { completeQuestionAnswers } from '../../../shared/chat.ts';
 import { commandInfo } from '../approvalInfo.ts';
 import type { ApprovalInfo } from '../../../shared/approvalInfo.ts';
 import { randomUUID } from 'node:crypto';
@@ -13,7 +14,7 @@ import type { ProviderAccount, UsageWindow } from '../../../shared/account.ts';
 import { BUSY_ELSEWHERE, READ_ONLY_BANNER, SIGNED_OUT_BANNER, WRITING_ALONGSIDE } from '../../../shared/banners.ts';
 import type { NewSessionRequest, ProviderOptions } from '../../../shared/bridge.ts';
 import type {
-  ApprovalAnswer, ChatItem, ChatState, ChatUpdate, ImageRef, ModelOption, ModeOption, Owner, Question,
+  ApprovalAnswer, ChatItem, ChatState, ChatUpdate, ImageRef, ModelOption, ModeOption, Owner,
 } from '../../../shared/chat.ts';
 import { findTranscript, readWindow } from '../../adapter/transcript.ts';
 import { applyEngineUpdate } from '../chatLog.ts';
@@ -25,7 +26,7 @@ import { levelForMode, levelOfMode, modeFor, type SafetyLevel } from '../../../s
 import { sessionFolder } from '../../../shared/projectRoot.ts';
 import type { SessionInterruption } from '../../../shared/types.ts';
 import { claudeHistory, originalRequest } from './history.ts';
-import { claudeUpdates, classifyClaudeTool, freshStream, mcpArguments, mcpToolName, type ClaudeSignal, type StreamState } from './map.ts';
+import { claudeUpdates, claudeQuestions, classifyClaudeTool, freshStream, mcpArguments, mcpToolName, type ClaudeSignal, type StreamState } from './map.ts';
 import {
   realMcp, realSdk, type McpLike, type AccountInfo, type EffortLevel, type Options, type PermissionMode, type PermissionResult, type PermissionUpdate, type PermissionUpdateDestination,
   type SDKMessage, type SDKUserMessage, type SdkLike, type UsageResponse,
@@ -504,6 +505,8 @@ export class ClaudeEngine implements Engine {
     const chat = this.chat(sessionId);
     const ask = chat.session?.ask(questionId);
     if (!ask || ask.kind !== 'question') throw new Error('This question is no longer waiting');
+    const item = chat.state.items.find(i => i.id === questionId);
+    if (item?.kind !== 'question' || !completeQuestionAnswers(item.questions, answers)) throw new Error('Answer every question in this request');
     // AskUserQuestion reads its answers keyed by question text (our question ids).
     chat.session!.answer(questionId, { behavior: 'allow', updatedInput: { questions: ask.input.questions, answers } });
     chat.session!.touch();
@@ -1046,16 +1049,8 @@ export class ClaudeEngine implements Engine {
       return;
     }
     if (a.kind === 'question') {
-      const raw = Array.isArray(a.input.questions) ? (a.input.questions as Record<string, unknown>[]) : [];
-      const questions: Question[] = raw.map((q) => {
-        const text = typeof q.question === 'string' ? q.question : '';
-        const options = Array.isArray(q.options) ? (q.options as Record<string, unknown>[]) : [];
-        return {
-          id: text, header: typeof q.header === 'string' ? q.header : '', text, multiSelect: q.multiSelect === true, allowOther: true,
-          options: options.map((o) => ({ label: String(o.label ?? ''), description: String(o.description ?? '') })),
-        };
-      });
-      this.apply(chat, { op: 'upsert', item: { kind: 'question', id: a.id, at: this.now(), questions, status: 'pending', answers: null } });
+      this.apply(chat, { op: 'upsert', item: { kind: 'question', id: a.id, toolItemId: a.toolUseID,
+        at: this.now(), questions: claudeQuestions(a.input), status: 'pending', answers: null } });
       // Its call waits on the owner as an approval's does, and runs again once answered.
       this.patch(chat, a.toolUseID, { status: 'waiting' }, 'running');
       return;

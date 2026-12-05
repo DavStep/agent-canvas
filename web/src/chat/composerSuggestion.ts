@@ -1,4 +1,6 @@
 import { useMemo, useSyncExternalStore } from 'react';
+import { threadReplies } from './replyParts.ts';
+import { useSettings } from '../settings.ts';
 import { useAgui } from '../agui/useAgui.tsx';
 import { isWidgetTool, widgetIdOf } from '../widgets/Widget.tsx';
 import type { ChatItem } from '../../../shared/chat.ts';
@@ -23,6 +25,7 @@ export function composerSuggestion(items: ChatItem[], running: boolean, interrup
 const noSubscription = () => () => {};
 export function useComposerSuggestion(items: ChatItem[], running: boolean, interrupted: boolean, pendingApproval: boolean) {
   const agui = useAgui();
+  const previews = useSettings()?.composerSuggestions !== false;
   const ids = useMemo(() => {
     const ids: string[] = [];
     if (running || interrupted || pendingApproval) return ids;
@@ -37,16 +40,22 @@ export function useComposerSuggestion(items: ChatItem[], running: boolean, inter
     return ids;
   }, [items, running, interrupted, pendingApproval]);
   // Today's widget schema expresses a follow-up as an "ask" action. Only watch the latest turn.
-  const ask = useSyncExternalStore(ids.length && agui ? agui.client.subscribe : noSubscription, () => {
-    for (const id of ids) {
-      const widget = agui?.client.state().widgets[id];
-      for (const block of widget?.blocks ?? []) {
+  const widgets = useSyncExternalStore(ids.length && agui ? agui.client.subscribe : noSubscription,
+    () => ids.length ? agui?.client.state().widgets : undefined, () => undefined);
+  return useMemo(() => {
+    const previewedWidgets = new Set<string>();
+    const choices = new Set<string>();
+    if (previews && widgets) for (const id of ids) {
+      for (const block of widgets[id]?.blocks ?? []) {
         if (block.type !== 'actions') continue;
-        for (const { action } of block.items) if (action.kind === 'ask') return action.text;
+        for (const { action, confirm } of block.items) if (action.kind === 'ask' && !confirm) {
+          previewedWidgets.add(id);
+          choices.add(action.text);
+        }
       }
     }
-    return null;
-  });
-  return useMemo(() => pendingApproval ? null : ask ?? composerSuggestion(items, running, interrupted),
-    [pendingApproval, ask, items, running, interrupted]);
+    if (pendingApproval) return { suggestion: null, previewedWidgets };
+    if (!interrupted) for (const text of threadReplies(items, !running).suggestions) choices.add(text);
+    return { suggestion: choices.size ? [...choices] : composerSuggestion(items, running, interrupted), previewedWidgets };
+  }, [pendingApproval, widgets, ids, previews, items, running, interrupted]);
 }

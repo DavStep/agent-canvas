@@ -258,6 +258,21 @@ describe('claudeHistory', () => {
     expect(third.hasOlder).toBe(false);
   });
 
+  it('reopens a question as readable history with the exact recorded Markdown answer', async () => {
+    const file = await tempFile();
+    const reply = '**Blue**\n\n- Ocean\n- Sky';
+    const input = { questions: [{ question: 'Which colour?', header: 'Colour', options: [{ label: 'Blue', description: 'Cool' }] }] };
+    const use = { type: 'tool_use', name: 'AskUserQuestion', id: 'ask-1', input };
+    const result = { type: 'tool_result', tool_use_id: use.id, content: 'User has answered your questions.' };
+    await fs.writeFile(file, [
+      { type: 'assistant', message: { content: [use] } },
+      { type: 'user', toolUseResult: { ...input, answers: { 'Which colour?': reply } }, message: { content: [result] } },
+    ].map(r => JSON.stringify(r)).join('\n') + '\n');
+    expect(await walk(file, 1)).toEqual([expect.objectContaining({ kind: 'question', id: use.id, status: 'answered',
+      questions: [expect.objectContaining({ text: 'Which colour?', options: input.questions[0]!.options })],
+      answers: { 'Which colour?': reply } })]);
+  });
+
   it('a page never splits a tool call from its result', async () => {
     const file = await tempFile();
     const rec = (r: object) => JSON.stringify(r) + '\n';

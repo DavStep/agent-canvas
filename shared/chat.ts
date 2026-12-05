@@ -27,13 +27,18 @@ export type ChatItem =
       action?: { name: string; target: string }; }
   | { kind: 'approval'; id: string; at: number; toolItemId: string | null; title: string; detail: string;
       info?: import('./approvalInfo.ts').ApprovalInfo; alwaysLabel: string | null; status: 'pending' | 'allowed' | 'allowedAlways' | 'denied' | 'expired' }
-  | { kind: 'question'; id: string; at: number; questions: Question[]; replyAsMessage?: boolean;
+  | { kind: 'question'; id: string; toolItemId?: string; at: number; questions: Question[]; replyAsMessage?: boolean;
       status: 'pending' | 'answered' | 'expired'; answers: Record<string, string> | null }
   | { kind: 'notice'; id: string; at: number; level: 'info' | 'warn' | 'error'; text: string; worker?: string };
 export interface Question {
   id: string; header: string; text: string; options: { label: string; description: string }[]; multiSelect: boolean; allowOther: boolean;
   /** A password-like answer (Codex `isSecret`): typed masked, never shown or kept in the thread. */
   isSecret?: boolean;
+}
+/** Blocking provider requests accept exactly one complete, ID-keyed response. */
+export function completeQuestionAnswers(questions: Question[], answers: Record<string, string>): boolean {
+  return questions.length > 0 && questions.length === Object.keys(answers).length &&
+    questions.every(q => Object.hasOwn(answers, q.id) && typeof answers[q.id] === 'string' && (q.isSecret ? answers[q.id] : answers[q.id]!.trim()) !== '');
 }
 export type ApprovalAnswer = 'allow' | 'allowAlways' | 'deny';
 export interface ModelOption {

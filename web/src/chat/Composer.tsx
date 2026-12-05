@@ -10,6 +10,7 @@
 // while it listens a light rises from the box's foot with the voice (ComposerGlow.tsx).
 import { NoteHandoffContext, AttachedNote, noteImagesForSend } from '../notes/NoteHandoff.tsx';
 import { withNote } from '../../../shared/noteHandoff.ts';
+import { Markdown } from './Markdown.tsx';
 import { ReplyChoice } from '../widgets/blocks/AnswerReplies.tsx';
 import { PermissionsPicker } from '../safety/PermissionsPicker.tsx';
 import { Picker } from './Picker.tsx';
@@ -64,7 +65,7 @@ export function ThinkingIcon() {
 
 export interface ComposerProps {
   draftId: string;
-  suggestion: string | null;
+  suggestion: string | string[] | null;
   provider: SessionProvider;
   models: ModelOption[];
   model: string | null;
@@ -123,7 +124,10 @@ export function Composer(p: ComposerProps) {
   const { text, images, files } = draft;
   const board = useContext(NoteHandoffContext);
   const note = draft.noteId ? board?.find(draft.noteId) : undefined;
-  const suggestion = note ? noteActions[0][1] : p.suggestion;
+  const choices = !note && Array.isArray(p.suggestion) ? p.suggestion : [];
+  const [picked, setPicked] = useState('');
+  const index = Math.max(0, choices.indexOf(picked));
+  const suggestion = note ? noteActions[0][1] : Array.isArray(p.suggestion) ? choices[index] : p.suggestion;
   const setText = (value: string) => editor.edit({ text: value });
   const [dismissed, setDismissed] = useState<string | null>(null);
   const agui = useAgui();
@@ -230,19 +234,27 @@ export function Composer(p: ComposerProps) {
         )}
         <ImageStrip images={images} label="Images to send" onRemove={attach.remove} />
         <FileStrip files={files} label="Files to send" onRemove={attach.removeFile} />
-        <textarea
-          ref={field}
-          className="cp-field"
-          rows={2}
-          value={text}
-          aria-description={ghost ? `Suggested message: ${ghost} — Tab or Right Arrow accepts. Escape dismisses.` : undefined}
-          placeholder={ghost ?? (p.blocked !== null ? p.offHint ?? 'Sending is off' : p.queueInCodex ? 'Queue a message in Codex…' : p.placeholder ?? `Message ${name}…`)}
-          aria-label={`Message ${name}`}
-          disabled={p.blocked !== null}
-          onChange={e => dictation.edit(e.target.value)}
-          onKeyDown={onKeyDown}
-          onPaste={attach.onPaste}
-        />
+        <div className={ghost && choices.length ? 'cp-preview-field' : undefined}>
+          {ghost && choices.length > 0 && <div className="cp-suggestion" aria-hidden="true" inert><Markdown text={ghost} /></div>}
+          <textarea
+            ref={field}
+            className="cp-field"
+            rows={2}
+            value={text}
+            aria-description={ghost ? `Suggested message: ${ghost} — Tab or Right Arrow accepts. Escape dismisses.` : undefined}
+            placeholder={(ghost && choices.length ? '' : ghost) ?? (p.blocked !== null ? p.offHint ?? 'Sending is off' : p.queueInCodex ? 'Queue a message in Codex…' : p.placeholder ?? `Message ${name}…`)}
+            aria-label={`Message ${name}`}
+            disabled={p.blocked !== null}
+            onChange={e => dictation.edit(e.target.value)}
+            onKeyDown={onKeyDown}
+            onPaste={attach.onPaste}
+          />
+        </div>
+        {ghost && choices.length > 0 && <div className="cp-suggestion-actions">
+          <button type="button" className="cp-chip" onClick={() => { setText(ghost); field.current?.focus(); }}>Use suggestion</button>
+          {choices.length > 1 && <button type="button" className="cp-chip" aria-label="Next suggestion"
+            onClick={() => setPicked(choices[(index + 1) % choices.length]!)}>{index + 1} of {choices.length} ›</button>}
+        </div>}
         {failed.map((f, index) => <div className="cp-error" role="alert" key={index}>
           Not sent{f.draft !== draft && ` · ${f.draft.text.slice(0, 80) || f.draft.files[0]?.name || 'Image attachment'}`} · {f.reason}{' '}
           <button type="button" className="t-btn outline" disabled={sending || p.blocked !== null || !!attach.reading} onClick={() => void send(f)}>Retry</button>
