@@ -51,6 +51,9 @@ export interface AccountProfiles {
   read(provider: Provider, directory: string): Promise<ProviderAccount>;
 }
 
+export const homeProfileId = (provider: Provider, resolved: string) =>
+  'home:' + createHash('sha256').update(provider + ':' + resolved).digest('hex');
+
 async function namedAccounts(source: AccountProfiles, timeout: number): Promise<ProviderAccount[]> {
   const jobs: Array<() => Promise<ProviderAccount>> = [];
   const homes = new Map<string, string[]>();
@@ -83,7 +86,7 @@ async function namedAccounts(source: AccountProfiles, timeout: number): Promise<
       const note = !account.signedIn && !account.unavailable ? 'Sign in using this profile’s CLI directory, then refresh.' : account.note;
       // Keep the profile key across adapter renames, reordering or removal of one
       // alias, without sending its filesystem path to the renderer.
-      const profileId = 'home:' + createHash('sha256').update(address).digest('hex');
+      const profileId = homeProfileId(provider, resolved);
       return { ...account, note, profile: names.join(' · '), profileId };
     });
   }

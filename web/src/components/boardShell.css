@@ -113,8 +113,8 @@
 .quota-pop p { color: var(--muted); overflow-wrap: anywhere; margin: 4px 0 10px; }
 .quota-window { margin-top: 7px; }
 .quota-window > div { display: flex; justify-content: space-between; }
-.quota-window meter { display: block; width: 100%; height: 8px; }
-.quota-window meter::-webkit-meter-optimum-value { background: var(--ink-soft); }
+.quota-window .quota-dots { margin-block: 4px; }
+.quota-window > div, .quota-window small { font: var(--type-kv); }
 .quota-pop small { color: var(--muted); }
 /* Clip the sliding list at the inside edge of the icon rail. */
 .sessions-viewport { position: absolute; inset: 0 auto 0 var(--nav-width); width: var(--sessions-width);

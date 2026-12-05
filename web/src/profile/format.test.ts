@@ -11,9 +11,9 @@ const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 23, 13, 0);
 
 describe('leftPercent', () => {
-  it('turns the used share into what is left, clamped and whole', () => {
+  it('turns the used share into what is left, with the reported precision', () => {
     expect(leftPercent(92)).toBe(8);
-    expect(leftPercent(12.6)).toBe(87);
+    expect(leftPercent(12.6)).toBe(87.4);
     expect(leftPercent(130)).toBe(0);
     expect(leftPercent(-5)).toBe(100);
     expect(leftPercent(null)).toBeNull();
@@ -30,8 +30,8 @@ describe('usageLine', () => {
     expect(usageLine({ label: '5 h', usedPercent: null, resetsAt: null }, NOW)).toBe('Not reported');
   });
 
-  it('rounds the percentage and leaves out an unknown reset time', () => {
-    expect(usageLine({ label: '5 h', usedPercent: 12.6, resetsAt: null }, NOW)).toBe('87% left');
+  it('keeps a fractional percentage and leaves out an unknown reset time', () => {
+    expect(usageLine({ label: '5 h', usedPercent: 12.6, resetsAt: null }, NOW)).toBe('87.4% left');
   });
 
   it('says the time in local time, from a UTC instant', () => {

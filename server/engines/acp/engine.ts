@@ -174,6 +174,8 @@ export class AcpEngine implements ChatEngine {
   private readonly offered = new Map<string, { modes: ModeOption[]; mode: string; models: ModelOption[]; model: string | null }>();
   /** Updates for a session not registered yet (sent before session/new answered). */
   private readonly starts = new WeakMap<AcpConnection, PendingStarts>();
+  private signingOut?: (agent: AcpAgentConfig) => boolean;
+  private readonly connectionAgents = new WeakMap<Promise<AcpConnection>, AcpAgentConfig>();
   private readonly idleStops = new WeakSet<AcpConnection>();
   private readonly terminals: Terminals;
   private readonly now: () => number;
@@ -422,6 +424,7 @@ export class AcpEngine implements ChatEngine {
   /** A provider can send updates before session/new returns the id. Buffer those updates
       only for this connection and only until all its pending starts have registered. */
   private async newRun(conn: AcpConnection, agent: AcpAgentConfig, req: NewSessionRequest, options: StartOptions): Promise<Run> {
+    if (this.signingOut?.(agent) || conn.closed) throw new Error('This agent connection has closed. Try again after refreshing Account.');
     const starts = this.starts.get(conn)!;
     starts.count++;
     // The record's id is not known before session/new answers: the offer asks for it when it is used.
@@ -612,6 +615,7 @@ export class AcpEngine implements ChatEngine {
     const conn = run.conn!;
     const name = this.nameOf(run);
     const { prompt, text } = await this.promptOf(conn, msg.text, msg.images);
+    if (this.signingOut?.(conn.agent) || conn.closed) throw new Error('This agent connection has closed. Try again after refreshing Account.');
     this.interruptions.delete(run.record.id);
     this.apply(run, { op: 'upsert', item: { kind: 'user', id: msg.itemId, at: this.now(), text: msg.text, images: msg.images } });
     this.apply(run, { op: 'meta', patch: { turn: 'running', plan: [] } });
@@ -721,8 +725,33 @@ export class AcpEngine implements ChatEngine {
     if (this.stopping) throw new Error(QUITTING);
   }
 
+  /** Compare the configuration that launched each process. An adapter id can
+   * now point to a different login, or have been removed from Settings. */
+  async reserveLogins(matches: (agent: AcpAgentConfig) => boolean): Promise<() => void> {
+    if (this.signingOut) throw new Error('A profile is already signing out.');
+    this.signingOut = matches;
+    const release = () => { this.signingOut = undefined; };
+    try {
+      const opening = [...this.conns.values()].filter(c => matches(this.connectionAgents.get(c)!));
+      const connections = new Set(await Promise.all(opening.map(c => c.catch(() => undefined))));
+      for (const run of this.runs.values()) {
+        if (!run.conn || run.conn.closed || !matches(run.conn.agent)) continue;
+        if (run.turn || run.pending.size) throw new Error('Wait for this Claude profile’s current turn to finish, then sign out.');
+        connections.add(run.conn);
+      }
+      if ([...connections].some(c => c && this.starts.get(c)?.count)) throw new Error('This profile is starting a session. Try again when it finishes.');
+      await Promise.all([...connections].map(async c => {
+        if (!c || c.closed) return;
+        this.idleStops.add(c);
+        await c.stop();
+      }));
+      return release;
+    } catch (err) { release(); throw err; }
+  }
+
   private connect(agent: AcpAgentConfig, cwd: string): Promise<AcpConnection> {
     this.refuseIfStopping();
+    if (this.signingOut?.(agent)) throw new Error('This Claude profile is signing out.');
     const known = this.conns.get(agent.id);
     if (known) {
       return known.then((c) => {
@@ -749,6 +778,7 @@ export class AcpEngine implements ChatEngine {
       conn.onExit((reason) => this.exited(conn, reason));
       return conn;
     })();
+    this.connectionAgents.set(opening, agent);
     this.conns.set(agent.id, opening);
     opening.catch(() => { if (this.conns.get(agent.id) === opening) this.conns.delete(agent.id); });
     return opening;

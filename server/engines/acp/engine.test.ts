@@ -442,3 +442,14 @@ describe('communication rules over ACP', () => {
     expect(acpRulesMeta('x')).toEqual({ _meta: { systemPrompt: { append: rulesBlock('x') } } });
   });
 });
+
+it('keeps an unrelated ACP login usable and refuses logout while the selected adapter has a live turn', async () => {
+  const e = await make();
+  const releaseOther = await e.reserveLogins(a => a.id === 'other-profile');
+  const id = await start(e, 'Check the project');
+  const chat = await watch(e, id);
+  await until(() => chat.state().items.some(i => i.kind === 'approval'));
+  releaseOther();
+  await expect(e.reserveLogins(a => a.id === 'fake')).rejects.toThrow('current turn');
+  expect(e.busy()).toEqual([{ sessionId: id, reason: 'approval' }]);
+});

@@ -46,6 +46,7 @@ import type { ChatUpdate, ImageRef, Provider, SessionProvider } from '../shared/
 import { levelOf, type SafetyActor, type SafetyLevel } from '../shared/safety.ts';
 import { actorOfRun, SafetyDesk } from '../server/safety/desk.ts';
 import type { LookItem, SessionView, Snapshot } from '../shared/types.ts';
+import { claudeSignOut } from './claudeSignOut.ts';
 import { gatherAccounts, type AccountProfiles } from './accounts.ts';
 import { createProjectGit } from './projectGit.ts';
 import { ProjectRuns } from './projectRuns.ts';
@@ -86,7 +87,7 @@ import { ThreadStore } from '../server/threads/store.ts';
 import { ThreadScanner } from '../server/threads/scan.ts';
 import { createJudge } from '../server/threads/judge.ts';
 import { demoThreads } from '../server/threads/demo.ts';
-import { realSdk } from '../server/engines/claude/sdk.ts';
+import { bundledExecutable, realSdk, unpackedPath } from '../server/engines/claude/sdk.ts';
 import { RunScheduler, NotYet } from '../server/runs/scheduler.ts';
 import { WorkerTakeovers } from './workerTakeover.ts';
 import { LimitResets, resetNotice } from '../server/limitResets.ts';
@@ -1176,6 +1177,22 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   const runsOnBoard = projectRuns = new ProjectRuns(projectOptions, new Terminals({ env: () => childEnv(process.env, acpPath) }),
     (root, state) => { if (win && !win.isDestroyed()) win.webContents.send(CHANNELS.onProjectRun + ':' + root, state); });
   const projectGit = createProjectGit(projectOptions);
+  const claudeCli = unpackedPath(bundledExecutable());
+  const signOut = accountProfiles && claudeCli ? claudeSignOut({
+    agents: accountProfiles.agents, executable: claudeCli, env: { ...childEnv(process.env, acpPath), HOME: os.homedir() },
+    reserve: async (native, matches) => {
+      if (native && source.snapshot().sessions.some(s => s.provider === 'claude' && s.owner === 'elsewhere' &&
+        (s.state === 'working' || s.state === 'needs_you'))) {
+        throw new Error('A Claude turn outside Canvas may be using the native login. Let it finish before signing out.');
+      }
+      const releaseAdapters = await all.acp.reserveLogins(matches);
+      try {
+        if (native && !(all.claude instanceof ClaudeEngine)) throw new Error('Cannot verify the native Claude connection.');
+        const releaseNative = native ? (all.claude as ClaudeEngine).reserveLogin() : undefined;
+        return () => { releaseNative?.(); releaseAdapters(); };
+      } catch (err) { releaseAdapters(); throw err; }
+    },
+  }) : null;
   const handlers: Partial<Record<(typeof BRIDGE_METHODS)[number], (...args: unknown[]) => unknown>> = {
     onSnapshot: snapshot,
     runOp: async value => {
@@ -1356,6 +1373,10 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     },
     // Each provider on its own: one that fails or hangs gets a signed-out panel saying why.
     accounts: () => gatherAccounts(all, undefined, accountProfiles),
+    signOutClaude: async (profile, identity) => {
+      if (!signOut) throw new Error('The Claude CLI is unavailable.');
+      try { await signOut(profile, identity); } finally { accountsChanged(); }
+    },
     // The owner's saved defaults (Settings) chosen, where the provider still offers them.
     options: async (provider, agent) => {
       const o = validate.options(provider, agent);

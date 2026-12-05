@@ -100,6 +100,7 @@ export interface CanvasBridge {
   /** The canvas agent's open_session: open this card as a click on it does, and travel to it. */
   onOpenSession(cb: (sessionId: string) => void): () => void;
   accounts(): Promise<AccountsView>;
+  signOutClaude(profile: string, identity: string): Promise<void>;
   /** A provider's usage changed (a rate limit event): the profile page may ask accounts() again. */
   onAccountsChanged(cb: () => void): () => void;
   /** The provider's models and permission modes for a new session (for 'acp': the agent's, by id). */
