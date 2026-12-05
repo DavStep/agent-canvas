@@ -1,7 +1,5 @@
 import { useMemo, useState } from 'react';
 import { artifactMediaUrl, type MediaArtifact, type SessionArtifacts, type Walkthrough } from '../../../shared/artifacts.ts';
-import { BlockView } from '../agui/Widget.tsx';
-import { checksBlock, walkthroughStats } from './blocks.ts';
 import { ThreadView } from './Comments.tsx';
 import { useArtifactsApi } from './context.ts';
 import { CommentableDoc } from './Docs.tsx';
@@ -32,47 +30,47 @@ function Tile({ media, comments, open }: { media: MediaArtifact; comments: numbe
 }
 
 function MoreEvidence({ label, items, children }: { label: string; items: MediaArtifact[]; children: React.ReactNode }) {
-  const [expanded, setExpanded] = useState(items.length <= 4);
+  const [expanded, setExpanded] = useState(items.length <= 4 && label !== 'More listed evidence');
   return <details data-testid="artifact-more" open={expanded} onToggle={e => setExpanded(e.currentTarget.open)}>
     <summary>{label} <span>{items.length}</span></summary>{expanded && children}
   </details>;
 }
 
-export function WalkthroughTab({ walkthrough: w, artifacts }: { walkthrough: Walkthrough; artifacts: SessionArtifacts }) {
+export function WalkthroughTab({ walkthrough: w, artifacts, showOrphans = true }: { walkthrough: Walkthrough; artifacts: SessionArtifacts; showOrphans?: boolean }) {
   const api = useArtifactsApi();
   const kept = useMemo(() => w.media.flatMap((id) => artifacts.media.find((m) => m.id === id) ?? []), [w.media, artifacts.media]);
   // Listed media first, then what was only found, tiny and blank images last (evidence.ts). The
   // viewer steps through them in the order they are drawn.
   const { primary, other, otherLabel } = useMemo(() => evidenceGroups(kept), [kept]);
   const media = useMemo(() => [...primary, ...other], [primary, other]);
+  const summaryThreads = api.threads.some(t => t.anchor.kind === 'text' && t.anchor.where === 'walkthrough');
   const threads = useMemo(() => api.threads.filter((t): t is MediaThread => t.anchor.kind === 'media'), [api.threads]);
   const [viewer, setViewer] = useState<{ id: string; opener: HTMLButtonElement } | null>(null);
   const index = media.findIndex(m => m.id === viewer?.id);
   const grid = (items: MediaArtifact[]) => <ul className="af-gallery" data-testid="artifact-gallery">{items.map(m =>
     <Tile key={m.id + ':' + m.at} media={m} comments={threads.filter(t => !t.resolved && t.anchor.media === m.id).length}
       open={opener => setViewer({ id: m.id, opener })} />)}</ul>;
-  const stats = walkthroughStats(w, artifacts);
-  const checks = checksBlock(w.checks);
+  const failures = w.checks.filter(c => c.status === 'fail').length;
   // Comments on a file that is no longer kept are still shown.
-  const orphans = threads.filter((t) => !media.some((m) => m.id === t.anchor.media));
+  const orphans = threads.filter((t) => !artifacts.media.some((m) => m.id === t.anchor.media));
   return (
     <div className="af-walk" data-testid="artifact-walkthrough">
-      <header className="af-walk-top">
-        <h2>{w.title}</h2>
-        <p className="af-hint">{w.source === 'manifest' ? "The session's own walkthrough." : 'Put together from what the session ran and saved; it wrote no walkthrough of its own.'}</p>
-        {w.issues && <p className="af-note" role="status">Its walkthrough.json could not be read ({w.issues}).</p>}
-      </header>
-      {stats && <BlockView block={stats} />}
-      {checks && <div className="af-checks" data-testid="artifact-checks"><BlockView block={checks} /></div>}
-      {w.summary && <CommentableDoc where="walkthrough" markdown={w.summary} />}
+      {w.title && <h4 className="af-inline-title">{w.title}</h4>}
+      {w.version && <span className="af-hint">Version {w.version}</span>}
+      {w.issues && <p className="af-note" role="status">{w.issues}</p>}
+      {(w.summary || (showOrphans && summaryThreads && !artifacts.walkthrough?.summary)) && <CommentableDoc where="walkthrough" markdown={w.summary ?? ''} />}
       {media.length > 0 && <section className="af-evidence" aria-label="Screenshots and recordings">
-        <h4 className="af-sub">Evidence</h4>
-        {primary.length > 0 && grid(primary)}
+        {primary.length > 0 && grid(primary.slice(0, 4))}
+        {primary.length > 4 && <MoreEvidence label="More listed evidence" items={primary.slice(4)}>{grid(primary.slice(4))}</MoreEvidence>}
         {other.length > 0 && <MoreEvidence label={otherLabel} items={other}>{grid(other)}</MoreEvidence>}
-        {viewer && index >= 0 && <WalkthroughViewer media={media} index={index} opener={viewer.opener} checks={w.checks} threads={threads}
+        {viewer && index >= 0 && <WalkthroughViewer media={media} index={index} opener={viewer.opener} checks={[...w.checks, ...artifacts.walkthrough?.checks ?? []]} threads={threads}
           select={id => setViewer({ ...viewer, id })} dismiss={() => setViewer(null)} />}
       </section>}
-      {orphans.length > 0 && <div className="af-gone"><h4 className="af-sub">On files no longer kept</h4>
+      {w.checks.length > 0 && <details className="inline-checks" data-testid="artifact-checks">
+        <summary>{w.checks.length} {w.checks.length === 1 ? 'check' : 'checks'} · {failures ? failures + ' failed' : w.checks.every(c => c.status === 'pass') ? 'all passed' : w.checks.filter(c => c.status === 'skip').length + ' skipped'}</summary>
+        <ul>{w.checks.map((c,i) => <li key={i}><b>{c.status === 'pass' ? 'Passed' : c.status === 'fail' ? 'Failed' : 'Skipped'}</b> {c.label}{c.detail && ' · ' + c.detail}</li>)}</ul>
+      </details>}
+      {showOrphans && orphans.length > 0 && <div className="af-gone"><h4 className="af-sub">On files no longer kept</h4>
         {orphans.map((t) => <ThreadView key={t.id} thread={t} label={t.anchor.name} outdated />)}
       </div>}
     </div>

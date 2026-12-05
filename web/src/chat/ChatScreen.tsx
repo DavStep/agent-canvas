@@ -405,7 +405,7 @@ export function ChatScreen({
           <p className="desk-note">Opening…</p>
         ) : (
           <>
-            {!agent && session && <ChatArtifacts sessionId={sessionId} sessionName={providerName} look={attentionOf(session) === 'look'} onLooked={() => { markSeen([session.id]).catch(() => {}); }} />}
+            <ChatArtifacts enabled={!agent && !!session} items={state.items} cwd={state.cwd} sessionId={sessionId} sessionName={providerName} look={!!session && attentionOf(session) === 'look'} onLooked={() => { markSeen([sessionId]).catch(() => {}); }}>
             <SessionLinksContext.Provider value={sessionLinks}><Thread
               approvalOrigin={{ id: sessionId, chat: title, workspace: state.cwd,
                 task: approvalTask ?? currentStep }}
@@ -463,7 +463,7 @@ export function ChatScreen({
                 <WorkerRecovery key={`${sessionId}:${interruption?.at ?? session.takeover?.at}`} session={session} links={sessionLinks}
                   unavailable={banners.codex?.blocking ? banners.codex.text : undefined} />}
               </>}
-            /></SessionLinksContext.Provider>
+            /></SessionLinksContext.Provider></ChatArtifacts>
             {alongside && (
               <div className="cs-banner is-alongside" role="status"><span>{alongsideText(host)}</span></div>
             )}

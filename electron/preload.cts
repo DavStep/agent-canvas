@@ -241,7 +241,7 @@ const artifacts: import('../shared/artifacts.ts').ArtifactsBridge = {
     void firstCounts.then((c) => { if (c && !pushed) cb(c); });
     return off;
   },
-  get: (sessionId) => ipcRenderer.invoke(AR.get, sessionId),
+  get: (sessionId, includeFiles) => ipcRenderer.invoke(AR.get, sessionId, includeFiles),
   comment: (req) => ipcRenderer.invoke(AR.comment, req),
   editReviewDraft: (sessionId, thread, text) => ipcRenderer.invoke(AR.editReviewDraft, sessionId, thread, text),
   sendReview: (sessionId, selection) => ipcRenderer.invoke(AR.sendReview, sessionId, selection),

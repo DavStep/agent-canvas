@@ -30,7 +30,14 @@ export interface ChangedFile {
 }
 
 /** A screenshot or recording kept for the session. `id` is stable for a file, so comments stay on it. */
+export interface EvidenceOption { requestId: string; questionId: string; label: string }
 export interface MediaArtifact {
+  /** Stable transcript item that supplied this file, when known. */
+  itemId?: string;
+  sourceSlot?: number;
+  /** Path of the kept original relative to the session artifacts folder. */
+  file?: string;
+  option?: EvidenceOption;
   id: string;
   kind: 'image' | 'video';
   name: string;
@@ -52,6 +59,8 @@ export type CheckStatus = 'pass' | 'fail' | 'skip';
 export interface CheckItem { label: string; status: CheckStatus; detail?: string }
 
 export interface Walkthrough {
+  listedMedia?: string[];
+  itemId?: string;
   title: string;
   /** Markdown, drawn through the chat's sanitising renderer. */
   summary?: string;
@@ -162,6 +171,8 @@ export interface SessionArtifacts {
   dir: string | null;
   plan: PlanArtifact | null;
   tasks: TaskList | null;
+  previousReports?: (Pick<Walkthrough, 'title' | 'summary' | 'version' | 'checks'> & { itemId: string })[];
+  checkRuns?: (CheckItem & { itemId: string })[];
   files: ChangedFile[];
   media: MediaArtifact[];
   walkthrough: Walkthrough | null;
@@ -184,7 +195,7 @@ export interface MediaMenuPoint { x: number; y: number }
 export interface ArtifactsBridge {
   /** Every session's counts: the current ones at once, then each change. */
   onCounts(cb: (counts: Record<string, ArtifactCounts>) => void): () => void;
-  get(sessionId: string): Promise<SessionArtifacts>;
+  get(sessionId: string, includeFiles?: boolean): Promise<SessionArtifacts>;
   /** Keeps the comment and sends it to the session as steering, quoting its anchor. */
   comment(req: CommentRequest): Promise<CommentResult>;
   editReviewDraft(sessionId: string, thread: string, text: string | null): Promise<CommentThread[]>;

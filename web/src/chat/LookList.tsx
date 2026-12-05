@@ -9,6 +9,7 @@ import { MediaPreview } from './ChatMedia.tsx';
 const fileName = (p: string): string => p.slice(p.lastIndexOf('/') + 1);
 
 export function LookList({ items, onOpen }: { items: readonly LookItem[]; onOpen(): void }) {
+  if (!items.length) return null;
   const inline = items.filter((i) => i.kind !== 'preview' && !i.path).length;
   return <ul className="t-look" aria-label="To look at">
     {items.map((item) => {

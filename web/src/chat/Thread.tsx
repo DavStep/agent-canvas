@@ -1,7 +1,7 @@
 // The conversation: the day, the owner's messages, the session's replies with their tool rows
 // grouped, approvals and questions in place. It follows the newest item until the owner
 // scrolls up, and loads older pages near the top.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { requestMessage, type AgentRequest } from '../../../shared/agentRequests.ts';
 import type { AcpBadge } from '../../../shared/acp.ts';
 import type { ApprovalAnswer, ChatItem, SessionProvider } from '../../../shared/chat.ts';
@@ -20,6 +20,9 @@ import { UserItem } from './items/UserItem.tsx';
 import { QuestionCard } from './QuestionCard.tsx';
 import type { LookItem, SessionInterruption } from '../../../shared/types.ts';
 import { LookList } from './LookList.tsx';
+import { EvidenceContext, FileChanges, InlineEvidence } from '../artifacts/InlineEvidence.tsx';
+import { takeRequest } from '../artifacts/store.ts';
+import { HiddenMedia } from './ChatMedia.tsx';
 import { LookOpen } from '../artifacts/LookOpen.tsx';
 import { countdown, interruptionLabel, limitLine, limitReady, resetClock } from '../../../shared/interruption.ts';
 import { useLiveNow } from './useLiveNow.ts';
@@ -391,6 +394,19 @@ export function Thread(p: ThreadProps) {
     fromBottom.current = el.scrollHeight - el.scrollTop;
   }, [p.items]);
 
+  const evidence = useContext(EvidenceContext);
+  useEffect(() => {
+    const req = evidence?.request;
+    if (req?.tab !== 'walkthrough' || !evidence?.layout) return;
+    const targets = column.current?.querySelectorAll<HTMLElement>('[data-evidence-turn], .af-option-inspect');
+    const target = targets?.[targets.length - 1];
+    if (!target) return;
+    follow.current = false;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'center' });
+    takeRequest(req);
+  }, [evidence?.request, evidence?.layout]);
+
   const revealed = useRef<AgentRequest>(undefined);
   useLayoutEffect(() => {
     const task = p.request;
@@ -565,15 +581,32 @@ export function Thread(p: ThreadProps) {
     }
   };
 
+  const rows = groupProcess(history, inProcess);
+  const after = new Map<number, string>();
+  if (evidence?.layout) {
+    const { turns, groups } = evidence.layout;
+    const last = new Map<string, number>();
+    rows.forEach((row, index) => {
+      for (const b of row.blocks) {
+        const ids = b.type === 'process' ? [b.turn.key] : blockIds(b);
+        for (const id of ids) {
+          const key = turns.get(id);
+          if (key && groups.has(key)) last.set(key, index);
+        }
+      }
+    });
+    for (const [key, index] of last) after.set(index, key);
+  }
   return (
     <div ref={scroller} className="thread" onScroll={onScroll} aria-label="Conversation" role="log">
       <div ref={column} className="thread-col">
         {p.hasOlder && <button type="button" className="t-older" onClick={loadOlder}>Earlier messages</button>}
-        {blocks.length === 0 ? <div className="t-empty">{p.emptyNote ?? 'No messages yet.'}</div> : groupProcess(history, inProcess).map((g) => g.turn === null ? [draw(g.blocks[0]!), aside(g.blocks[0]!)] : (
+        <InlineEvidence turn={null} />
+        {blocks.length === 0 ? <div className="t-empty">{p.emptyNote ?? 'No messages yet.'}</div> : rows.map((g, i) => <HiddenMedia.Provider key={g.blocks[0]!.key} value={evidence?.layout?.inline.get(g.blocks[0]!.key)}>{g.turn === null ? [draw(g.blocks[0]!), aside(g.blocks[0]!)] : (
           <div key={`body-${g.blocks[0]!.key}`} className={`t-process-body${moving?.key === g.turn ? (moving.closing ? ' is-closing' : ' is-opening') : ''}`}>
             {g.blocks.map(block => draw(block))}
           </div>
-        ))}
+        )}{after.has(i) && <InlineEvidence turn={after.get(i)!} />}</HiddenMedia.Provider>)}
         {pending.length > 0 && <PendingApprovals requests={pending} context={p.approvalOrigin} onAnswer={answersFor(pending[0]!.item.id).approval} />}
         {ending && (ending.kind === 'done' ? <>
           {/* The same state as the card: "To look at" (purple) while what the turn made waits to
@@ -598,7 +631,7 @@ export function Thread(p: ThreadProps) {
             </div>
           )}
           {ending.handoffs && <HandoffChips handoffs={ending.handoffs} title={p.sessionTitle} onOpen={p.onOpenSession} />}
-          {p.look && p.look.items.length > 0 && <LookList items={p.look.items} onOpen={() => p.onLook?.()} />}
+          {p.look && p.look.items.length > 0 && <LookList items={p.look.items.filter(l => !l.path || !evidence?.layout?.paths.has(evidence.layout.keyFor(l.path)))} onOpen={() => p.onLook?.()} />}
         </> : (
           // Not done: stopped by the owner (quiet), or cut off (red, with a "!" like the card's dot).
           // A limit that has reset: calm green, a dot instead of the "!".
@@ -607,6 +640,7 @@ export function Thread(p: ThreadProps) {
             <b>{ending.label}</b>
           </div>
         ))}
+        <FileChanges />
         {p.footer}
       </div>
     </div>

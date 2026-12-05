@@ -1,7 +1,9 @@
 // A question from the session (Claude's AskUserQuestion, Codex's requestUserInput). A secret
 // question is typed into a masked field that React never holds: its value is read once on
 // sending, then cleared, and the thread shows "Hidden" in its place.
-import { memo, useRef, useState } from 'react';
+import { InspectOption, OptionImages } from '../artifacts/InlineEvidence.tsx';
+import { Fragment, memo, useRef, useState } from 'react';
+import { OptionMediaLabel } from './ChatMedia.tsx';
 import { Markdown } from './Markdown.tsx';
 import { questionKey, useQuestionDraft } from './questionDraft.ts';
 import type { ChatItem, Question } from '../../../shared/chat.ts';
@@ -100,8 +102,6 @@ export const QuestionCard = memo(function QuestionCard({ item, sessionId, onAnsw
         <fieldset className="t-q" disabled={disabled}>
           {q.header && q.header !== q.text && <legend className="t-q-head">{q.header}</legend>}
           <div className="t-q-text"><Markdown text={q.text} /></div>
-          {done && !q.isSecret && q.options.length > 0 && <ul className="t-q-choices">{q.options.map(o =>
-            <li key={o.label}><Markdown text={[optionLabel(o.label).name, o.description].filter(Boolean).join(' — ')} /></li>)}</ul>}
           {q.isSecret && pending ? <input type="password" className="t-q-input" hidden={done} autoComplete="off" spellCheck={false}
             aria-label={q.header || q.text} ref={el => { if (el) secrets.current.set(q.id, el); else secrets.current.delete(q.id); }}
             onInput={e => { const full = !!e.currentTarget.value; setFilled(f => ({ ...f, [q.id]: full })); }} />
@@ -110,13 +110,13 @@ export const QuestionCard = memo(function QuestionCard({ item, sessionId, onAnsw
               {q.options.map(o => {
                 const on = picked.includes(o.label);
                 const { name, recommended } = optionLabel(o.label);
-                return <button type="button" key={o.label} className={`t-q-option${on ? ' is-on' : ''}`} role={role} aria-checked={on}
+                return <Fragment key={o.label}><button type="button" className={`t-q-option${on ? ' is-on' : ''}`} role={role} aria-checked={on}
                   onClick={() => editor.edit(q.id, { ...field, otherOn: q.multiSelect && field.otherOn,
                     picked: q.multiSelect ? on ? picked.filter(p => p !== o.label) : [...picked, o.label] : [o.label] })}>
                   <i className={q.multiSelect ? 'mark box' : 'mark'} aria-hidden="true" />
-                  <div className="b"><div className="l"><Markdown text={name} />{recommended && <em className="t-q-rec">Recommended</em>}</div>
-                    {o.description && <div className="d"><Markdown text={o.description} /></div>}</div>
-                </button>;
+                  <OptionMediaLabel.Provider value><div className="b"><OptionImages request={item.id} question={q.id} label={o.label} /><div className="l"><Markdown text={name} />{recommended && <em className="t-q-rec">Recommended</em>}</div>
+                    {o.description && <div className="d"><Markdown text={o.description} /></div>}</div></OptionMediaLabel.Provider>
+                </button><InspectOption request={item.id} question={q.id} label={o.label} /></Fragment>;
               })}
               {q.allowOther && <button type="button" className={`t-q-option${field.otherOn ? ' is-on' : ''}`} role={role}
                 aria-checked={!!field.otherOn} onClick={() => editor.edit(q.id, { ...field, picked: q.multiSelect ? picked : [], otherOn: !field.otherOn })}>
@@ -127,6 +127,10 @@ export const QuestionCard = memo(function QuestionCard({ item, sessionId, onAnsw
               placeholder="Your answer" value={other} onChange={e => editor.edit(q.id, { ...field, otherOn: true, text: e.target.value })} />}
           </>}
         </fieldset>
+        {done && !q.isSecret && q.options.length > 0 && <ul className="t-q-choices">{q.options.map(o =>
+          <li key={o.label}><OptionImages request={item.id} question={q.id} label={o.label} />
+            <OptionMediaLabel.Provider value><Markdown text={[optionLabel(o.label).name, o.description].filter(Boolean).join(' — ')} /></OptionMediaLabel.Provider>
+            <InspectOption request={item.id} question={q.id} label={o.label} /></li>)}</ul>}
         {done ? <div className="t-q-answer">{pending && !accepted(q) && <button type="button" className="t-btn ghost" disabled={busy}
           onClick={() => { setSecretReady(all => ({ ...all, [q.id]: false })); editor.edit(q.id, { ...field, confirmed: undefined }); }}>Edit answer</button>}<Markdown text={item.status === 'expired' ? 'Expired' : item.replyAsMessage ? 'Answered'
           : shownAnswer(q, item.answers?.[q.id] ?? field.confirmed ?? (field.sent ? 'Answered' : undefined))} /></div>

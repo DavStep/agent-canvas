@@ -55,7 +55,7 @@ async function comment(page: Page, scope: Locator, text: string): Promise<void> 
   await expect(scope.locator('.af-draft')).toHaveCount(0);
 }
 
-test('artifacts: the strip, the four views, and comments on text, a diff line and a screenshot region', async () => {
+test('artifacts: inline evidence, file changes, and comments on text, a diff line and a screenshot region', async () => {
   const app = await launch();
   try {
     const page = await app.firstWindow();
@@ -78,15 +78,14 @@ test('artifacts: the strip, the four views, and comments on text, a diff line an
     // A press on the card's Diff icon opens the chat on the diff.
     await strip.locator('[data-tab="diff"]').click();
     const panel = page.getByTestId('artifacts-panel');
-    await expect(panel).toBeVisible();
-    await expect(tab(page, 'Diff')).toHaveAttribute('aria-selected', 'true');
-    await expect(panel.getByTestId('artifact-file')).toHaveCount(3);
+    const changes = page.locator('.inline-changes');
+    await expect(changes).toHaveAttribute('open', '');
+    await expect(changes.getByTestId('artifact-file')).toHaveCount(3);
 
-    // Back to the chat: the same four as named chips.
-    await page.getByTestId('artifacts-close').click();
+    await changes.locator('summary').click();
     await expect(panel).toHaveCount(0);
     const chips = page.getByTestId('chat-artifacts');
-    await expect(chips.locator('.af-chip')).toHaveText(['Plan', 'Tasks5/5', 'Diff3', 'Walkthrough2']);
+    await expect(chips.locator('.af-chip')).toHaveText(['Plan', 'Tasks5/5']);
     await page.screenshot({ path: `${SHOTS}/artifacts-chat-strip.png` });
 
     // Plan: select text, comment. It goes to the session quoting what was selected.
@@ -102,7 +101,7 @@ test('artifacts: the strip, the four views, and comments on text, a diff line an
     await expect(planThread.getByTestId('comment-state')).toHaveText('Open');
     await expect(planThread).toContainText('Why not remove the flag entirely?');
     await expect(planThread.getByTestId('comment-delivery')).toHaveText('Sent');
-    await expect(panel.getByTestId('comment-note')).toBeVisible();
+    await expect(page.getByTestId('comment-note')).toBeVisible();
     // The session's answer shows under the comment it answers.
     await expect(planThread.locator('.af-msg.is-session')).toContainText('Found it', { timeout: 20_000 });
     await page.screenshot({ path: `${SHOTS}/artifacts-plan-comment.png` });
@@ -114,8 +113,9 @@ test('artifacts: the strip, the four views, and comments on text, a diff line an
     await page.screenshot({ path: `${SHOTS}/artifacts-tasks.png` });
 
     // Diff: a comment on a run of lines sits under them.
-    await tab(page, 'Diff').click();
-    const file = panel.locator('[data-testid="artifact-file"][data-file="src/purchases/products.ts"]');
+    await page.getByTestId('artifacts-close').click();
+    await changes.locator('summary').click();
+    const file = changes.locator('[data-testid="artifact-file"][data-file="src/purchases/products.ts"]');
     const lines = file.getByTestId('diff-line');
     await lines.nth(4).click();
     await lines.nth(5).click({ modifiers: ['Shift'] });
@@ -129,8 +129,8 @@ test('artifacts: the strip, the four views, and comments on text, a diff line an
     await page.screenshot({ path: `${SHOTS}/artifacts-diff-comment.png` });
 
     // Walkthrough: its facts and checks, and a comment on a dragged region of a screenshot.
-    await tab(page, 'Walkthrough').click();
-    const walk = panel.getByTestId('artifact-walkthrough');
+    await changes.locator('summary').click();
+    const walk = page.getByTestId('artifact-walkthrough').filter({ hasText: 'Purchases work in production' });
     await expect(walk).toContainText('Purchases work in production');
     await expect(walk).toContainText('1.8.2');
     await expect(walk.getByTestId('artifact-checks').locator('li')).toHaveCount(4);
@@ -185,7 +185,6 @@ test('artifacts: the strip, the four views, and comments on text, a diff line an
     await page.keyboard.press('Escape');
     await expect(opener).toBeFocused();
     await expect(walk.getByTestId('artifact-stage')).toHaveCount(0);
-    await page.getByTestId('artifacts-close').click();
     await expect(page.getByTestId('open-comments')).toHaveText('2 open');
     await expect(strip.locator('.is-open')).toHaveText('2');
 
@@ -193,14 +192,14 @@ test('artifacts: the strip, the four views, and comments on text, a diff line an
     await page.keyboard.press('Escape');
     await expect(page.locator('.chat-screen')).toHaveCount(0);
     await strip.locator('[data-tab="walkthrough"]').click();
-    await expect(tab(page, 'Walkthrough')).toHaveAttribute('aria-selected', 'true');
-    await panel.getByRole('button', { name: 'Open The shop after the fix' }).click();
-    const again = panel.getByTestId('artifact-stage').getByTestId('comment-thread');
+    await expect(panel).toHaveCount(0);
+    await walk.getByRole('button', { name: 'Open The shop after the fix' }).click();
+    const again = walk.getByTestId('artifact-stage').getByTestId('comment-thread');
     await expect(again.getByTestId('comment-state')).toHaveText('Resolved');
     await again.getByRole('button', { name: 'Reopen' }).click();
     await expect(again.getByTestId('comment-state')).toHaveText('Open');
     await page.keyboard.press('Escape');
-    await tab(page, 'Plan').click();
+    await chips.locator('[data-tab="plan"]').click();
     await expect(panel.getByTestId('artifact-plan-text').getByTestId('comment-thread')).toContainText('Why not remove the flag entirely?');
     expect(errors).toEqual([]);
   } finally {
@@ -263,13 +262,12 @@ test('artifacts: a comment steers a running turn, and is queued for a session an
 
     // A session running its turn in this app takes the comment into that turn.
     await card(page, 'demo-reconnect').getByTestId('card-artifacts').locator('[data-tab="diff"]').click();
-    const file = panel.getByTestId('artifact-file');
+    const file = page.locator('.inline-changes').getByTestId('artifact-file');
     await file.getByTestId('diff-line').nth(3).click();
     await comment(page, file, 'Name the 180 ms: it is the exit duration.');
     const running = file.getByTestId('comment-thread');
     await expect(running.getByTestId('comment-delivery')).toHaveText('Sent into the running turn');
     await page.screenshot({ path: `${SHOTS}/artifacts-steered.png` });
-    await page.getByTestId('artifacts-close').click();
     await page.keyboard.press('Escape');
 
     // One that another app runs cannot be interrupted from here: the comment waits in its queue.
@@ -323,20 +321,18 @@ test('artifacts: "To look at" opens the walkthrough, from the card and from the 
     await expect(preview).toHaveClass(/is-look/, { timeout: 30_000 });
     await expect(preview.getByTestId('card-artifacts').locator('[data-tab="walkthrough"]')).toHaveText('2', { timeout: 15_000 });
     await preview.locator('.title').click();
-    await expect(panel).toBeVisible();
-    await expect(tab(page, 'Walkthrough')).toHaveAttribute('aria-selected', 'true');
-    await panel.getByTestId('artifact-gallery').getByRole('button').first().click();
-    const stage = panel.getByTestId('artifact-stage');
+    await expect(panel).toHaveCount(0);
+    await page.getByTestId('artifact-gallery').getByRole('button').first().click();
+    const stage = page.getByTestId('artifact-stage');
     await expect(stage.locator('.af-stage-frame img')).toHaveJSProperty('complete', true);
     expect(await stage.locator('.af-stage-frame img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(100);
     // It is put together from what the session saved; nothing claims to be the session's own summary.
-    await expect(panel.getByTestId('artifact-walkthrough')).toContainText('it wrote no walkthrough of its own');
+    await expect(page.getByTestId('artifact-walkthrough').first()).toBeVisible();
     await page.waitForTimeout(700); // the panel has finished opening
     await page.screenshot({ path: `${SHOTS}/artifacts-look-from-card.png` });
     await page.keyboard.press('Escape');
     // Looking is looking: the card is no longer "To look at".
     await expect(preview).not.toHaveClass(/is-look/);
-    await page.getByTestId('artifacts-close').click();
     await page.keyboard.press('Escape');
 
     // From the chat: the turn ends while the chat is open, and its "To look at" line opens it.
@@ -347,9 +343,8 @@ test('artifacts: "To look at" opens the walkthrough, from the card and from the 
     await expect(line).toBeVisible({ timeout: 30_000 });
     await expect(panel).toHaveCount(0);
     await line.getByTestId('look-open').click();
-    await expect(panel).toBeVisible();
-    await expect(tab(page, 'Walkthrough')).toHaveAttribute('aria-selected', 'true');
-    await expect(panel.getByTestId('artifact-gallery').locator('li')).toHaveCount(2);
+    await expect(panel).toHaveCount(0);
+    await expect(page.getByTestId('artifact-gallery').locator('li')).toHaveCount(2);
     await page.waitForTimeout(700); // the panel has finished opening
     await page.screenshot({ path: `${SHOTS}/artifacts-look-from-chat.png` });
     expect(errors).toEqual([]);

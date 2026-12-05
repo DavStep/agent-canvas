@@ -257,11 +257,11 @@ export function createArtifactsMain(opts: ArtifactsMainOptions) {
   }
 
   const handlers: Record<Exclude<keyof typeof ARTIFACT_CHANNELS, 'counts'>, (...args: unknown[]) => unknown> = {
-    get: async (id): Promise<SessionArtifacts> => {
+    get: async (id, includeFiles): Promise<SessionArtifacts> => {
       if (!isId(id)) throw new TypeError('session id must be a non-empty string');
       // The chat's own words first (it may never have been opened here), then what is on disk.
       if (card(id)) await captureNow(id).catch(() => {});
-      return store.get(id, metaOf(id));
+      return store.get(id, metaOf(id), includeFiles !== false);
     },
     comment,
     editReviewDraft: (id, thread, text) => {

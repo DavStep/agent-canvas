@@ -3,12 +3,16 @@ import { createPortal } from 'react-dom';
 import type { ChatMedia } from '../../../shared/chatMedia.ts';
 import { ImageViewer } from './images.tsx';
 
+export const HiddenMedia = createContext<ReadonlySet<string> | undefined>(undefined);
+export const OptionMediaLabel = createContext(false);
 export const MediaSession = createContext('');
 export function MediaPreview({ media }: { media: ChatMedia }) {
   const session = useContext(MediaSession);
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const { src, kind } = media;
+  const optionLabel = useContext(OptionMediaLabel);
+  if (useContext(HiddenMedia)?.has(src)) return optionLabel ? (media.label || src.split('/').pop() || kind) : null;
   const remote = /^https:\/\//i.test(src);
   const direct = remote || new RegExp(`^data:${kind}/[\\w.+-]+;base64,`, 'i').test(src);
   const url = direct ? src : `canvas-media://item/?${new URLSearchParams({ session, src })}`;

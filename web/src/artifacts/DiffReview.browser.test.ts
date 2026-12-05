@@ -1,4 +1,4 @@
-// Exercises the actual Diff tab and on-disk drafts in plain Chromium. The delivery recorder
+// Exercises the inline file review and on-disk drafts in plain Chromium. The delivery recorder
 // stands in for the provider so an unexpected early send fails the test.
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -15,14 +15,12 @@ import type { CommentRequest, ReviewSelection } from '../../../shared/artifacts.
 const root = path.resolve(import.meta.dirname, '../../..');
 const fixture = `
 import { createRoot } from 'react-dom/client';
-import { ArtifactsPanel } from './web/src/artifacts/ArtifactsPanel.tsx';
-window.canvasArtifacts = { get: window.getArtifacts, comment: window.addComment,
-  editReviewDraft: window.editDraft, sendReview: window.submitReview };
-createRoot(document.body).render(<ArtifactsPanel sessionId="test" sessionName="Worker"
-  counts={{ files: 2, rev: 1 }} tab="diff" onClose={() => {}} onTab={() => {}} />);
+import { ChatArtifacts } from './web/src/artifacts/ArtifactStrip.tsx';
+import { FileChanges } from './web/src/artifacts/InlineEvidence.tsx';
+createRoot(document.body).render(<ChatArtifacts sessionId="test" sessionName="Worker" items={[]} cwd="/"><FileChanges /></ChatArtifacts>);
 `;
 
-test.skipIf(!testBrowserReady())('reviews two files together, including an edited draft, after reopening the Diff tab', async () => {
+test.skipIf(!testBrowserReady())('reviews two files together, including an edited draft, after reopening inline file changes', async () => {
   const executable = await new BrowserInstaller({ dir: TEST_BROWSER_DIR, canDownload: false }).installed('chromium');
   const browser = await chromium.launch(chromiumLaunchOptions(executable!));
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'canvas-diff-review-'));
@@ -51,7 +49,10 @@ test.skipIf(!testBrowserReady())('reviews two files together, including an edite
     async function open() {
       await page.goto('about:blank');
       for (const file of ['theme.css', 'artifacts/artifacts.css']) await page.addStyleTag({ path: path.join(root, 'web/src', file) });
+      await page.addScriptTag({ content: `window.canvasArtifacts = { onCounts: cb => { cb({test: {files:2,rev:1}}); return () => {}; }, get: window.getArtifacts, comment: window.addComment,
+  editReviewDraft: window.editDraft, sendReview: window.submitReview };` });
       await page.addScriptTag({ type: 'module', content: bundle.outputFiles[0]!.text });
+      await page.getByText('2 files changed', { exact: true }).click();
     }
     await open();
     const a = page.locator('[data-file="a.ts"]');

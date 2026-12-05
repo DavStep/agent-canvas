@@ -4,5 +4,5 @@
 export const ARTIFACTS_BRIEF = [
   'Evidence: when a task should be checked by looking (a UI change, an install, a test run worth showing), tell the worker in its prompt to save its screenshots and recordings in its own artifacts folder,',
   '"$AGENT_CANVAS_ARTIFACTS/<its session id>/" (Claude Code: "$AGENT_CANVAS_ARTIFACTS/$CLAUDE_CODE_SESSION_ID/"), or, when it does not know its id, in "$AGENT_CANVAS_ARTIFACTS/inbox/<a short name>/" and to name that folder in its answer.',
-  'Never inside the repository. A walkthrough.json there ({"title", "summary", "version", "checks": [{"label", "status": "pass" | "fail" | "skip", "detail"}], "media": [{"file", "caption"}]}) becomes the session\'s Walkthrough on its card and in its chat; the owner can comment on it, and the comments arrive as messages to the worker.',
+  'Never inside the repository. A walkthrough.json there ({"title", "summary", "version", "checks": [{"label", "status": "pass" | "fail" | "skip", "detail"}], "media": [{"file", "caption"}]}) appears in the conversation. Link the exact media paths in the answer. A manifest or media entry can name its producing transcript item with itemId. For visual choices, bind a media entry to the real provider question with option: {requestId, questionId, label}. The owner can inspect and comment on the originals.',
 ].join(' ');

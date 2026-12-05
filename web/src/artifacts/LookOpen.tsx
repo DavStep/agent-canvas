@@ -7,5 +7,5 @@ export function LookOpen({ sessionId }: { sessionId: string }) {
   const counts = useArtifactCounts(sessionId);
   const tab = counts ? lookTab(counts) : null;
   if (!tab) return null;
-  return <button type="button" className="af-look-open" data-testid="look-open" onClick={() => openArtifacts(sessionId, tab)}>Open the {TAB_LABEL[tab].toLowerCase()}</button>;
+  return <button type="button" className="af-look-open" data-testid="look-open" onClick={() => openArtifacts(sessionId, tab)}>{tab === 'walkthrough' ? 'Show evidence' : tab === 'diff' ? 'Show file changes' : 'Open ' + TAB_LABEL[tab].toLowerCase()}</button>;
 }

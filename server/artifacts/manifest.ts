@@ -5,7 +5,7 @@
 // an address, markup or code, and the summary is drawn as sanitised Markdown. See AGENTS.md
 // "Artifacts".
 import { z } from 'zod';
-import type { CheckItem } from '../../shared/artifacts.ts';
+import type { CheckItem, EvidenceOption } from '../../shared/artifacts.ts';
 
 export const MANIFEST_NAME = 'walkthrough.json';
 export const MAX_MANIFEST_BYTES = 256 * 1024;
@@ -22,7 +22,10 @@ const check = z.object({
   detail: z.string().trim().max(500).optional(),
 });
 
+const itemId = z.string().trim().min(1).max(500);
 const media = z.object({
+  itemId: itemId.optional(),
+  option: z.object({ requestId: itemId, questionId: itemId, label: z.string().min(1).max(500) }).optional(),
   file: relativeFile,
   check: z.string().trim().min(1).max(200).optional(),
   caption: z.string().trim().max(300).optional(),
@@ -31,6 +34,7 @@ const media = z.object({
 export const manifestSchema = z.object({
   /** The format's version; 1 when absent. */
   v: z.literal(1).optional(),
+  itemId: itemId.optional(),
   title: z.string().trim().min(1).max(200),
   summary: z.string().trim().max(8000).optional(),
   /** The version installed and checked, as the app names it ("0.2.31"). */
@@ -40,11 +44,12 @@ export const manifestSchema = z.object({
 });
 
 export interface WalkthroughManifest {
+  itemId?: string;
   title: string;
   summary?: string;
   version?: string;
   checks: CheckItem[];
-  media: { file: string; caption?: string; check?: string }[];
+  media: { file: string; itemId?: string; option?: EvidenceOption; caption?: string; check?: string }[];
 }
 
 export type ManifestResult = { ok: true; manifest: WalkthroughManifest } | { ok: false; issues: string };
@@ -60,10 +65,11 @@ export function parseManifest(input: unknown): ManifestResult {
     ok: true,
     manifest: {
       title: d.title,
+      ...(d.itemId ? { itemId: d.itemId } : {}),
       ...(d.summary ? { summary: d.summary } : {}),
       ...(d.version ? { version: d.version } : {}),
       checks: (d.checks ?? []).map((c) => ({ label: c.label, status: c.status, ...(c.detail ? { detail: c.detail } : {}) })),
-      media: (d.media ?? []).map((m) => ({ file: m.file, ...(m.check ? { check: m.check } : {}), ...(m.caption ? { caption: m.caption } : {}) })),
+      media: d.media ?? [],
     },
   };
 }

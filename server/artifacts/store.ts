@@ -19,7 +19,7 @@ import { MAX_PROMPT, type RunView } from '../../shared/runs.ts';
 import type { SessionView } from '../../shared/types.ts';
 import { captureChat, type Captured, type CapturedEdit } from './capture.ts';
 import { linkReplies, newCommentId, parseThreads, settleDeliveries, type Delivered } from './comments.ts';
-import { MANIFEST_NAME, MAX_MANIFEST_BYTES, readManifest, type ManifestResult } from './manifest.ts';
+import { MANIFEST_NAME, MAX_MANIFEST_BYTES, parseManifest, readManifest, type WalkthroughManifest, type ManifestResult } from './manifest.ts';
 
 export const APP_DIR = '.canvas';
 export const CAPTURED_DIR = 'captured';
@@ -56,6 +56,8 @@ export const artifactsRoot = (dataHome: string): string => path.join(dataHome, '
 type ImageSize = { width: number; height: number };
 
 interface StoredMedia {
+  itemId?: string;
+  sourceSlot?: number;
   id: string;
   kind: 'image' | 'video';
   name: string;
@@ -70,7 +72,19 @@ interface StoredMedia {
   height?: number;
 }
 
+interface SavedReport { itemId: string; from: string | null; manifest: WalkthroughManifest }
+
+function readReports(value: unknown): SavedReport[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(-24).flatMap(r => {
+    if (typeof r?.itemId !== 'string') return [];
+    const parsed = parseManifest(r.manifest);
+    return parsed.ok ? [{ itemId: r.itemId, from: typeof r.from === 'string' ? r.from : null, manifest: parsed.manifest }] : [];
+  });
+}
+
 interface Index {
+  reports: SavedReport[];
   v: 1;
   sessionId: string;
   name: string;
@@ -79,11 +93,13 @@ interface Index {
   tasks: TaskList | null;
   edits: CapturedEdit[];
   media: StoredMedia[];
+  checkRuns: Captured['checkRuns'];
   checks: CheckItem[];
   version: string | null;
   answer: { text: string; at: number } | null;
   /** The folder a walkthrough.json was adopted from, when it was not written into the session's own. */
   manifestFrom: string | null;
+  manifestOwner: { digest: string; itemId: string } | null;
   updatedAt: number;
 }
 
@@ -123,7 +139,7 @@ const hash = (s: string | Buffer): string => createHash('sha1').update(s).digest
 const exists = (p: string): Promise<boolean> => fs.stat(p).then(() => true, () => false);
 
 const emptyIndex = (sessionId: string): Index => ({
-  v: 1, sessionId, name: '', cwd: null, plan: null, tasks: null, edits: [], media: [], checks: [], version: null, answer: null, manifestFrom: null, updatedAt: 0,
+  v: 1, sessionId, name: '', cwd: null, plan: null, tasks: null, edits: [], media: [], checks: [], checkRuns: [], version: null, answer: null, manifestFrom: null, manifestOwner: null, reports: [], updatedAt: 0,
 });
 
 /** index.json as read: only what is well-formed is kept, never trusted whole. */
@@ -137,6 +153,7 @@ function readIndex(text: string, sessionId: string): Index {
   const plan = v.plan as PlanArtifact | null;
   const tasks = v.tasks as TaskList | null;
   const answer = v.answer as Index['answer'];
+  const owner = v.manifestOwner as Partial<NonNullable<Index['manifestOwner']>> | null;
   return {
     ...base,
     name: s(v.name) ?? '', cwd: s(v.cwd),
@@ -148,13 +165,18 @@ function readIndex(text: string, sessionId: string): Index {
       .map((e) => ({ id: e.id, at: n(e.at), path: e.path, unified: e.unified, added: n(e.added), removed: n(e.removed) })) : [],
     media: Array.isArray(v.media) ? (v.media as StoredMedia[]).filter((m) => m && typeof m.id === 'string' && typeof m.file === 'string' && (m.kind === 'image' || m.kind === 'video')
       && !path.isAbsolute(m.file) && !m.file.split('/').includes('..'))
-      .map((m) => ({ id: m.id, kind: m.kind, name: s(m.name) ?? path.basename(m.file), file: m.file, source: s(m.source), mtimeMs: n(m.mtimeMs), size: n(m.size),
+      .map((m) => ({ ...(typeof m.itemId === 'string' ? { itemId: m.itemId } : {}), ...(Number.isInteger(m.sourceSlot) ? { sourceSlot: m.sourceSlot } : {}), id: m.id, kind: m.kind, name: s(m.name) ?? path.basename(m.file), file: m.file, source: s(m.source), mtimeMs: n(m.mtimeMs), size: n(m.size),
         ...(typeof m.caption === 'string' ? { caption: m.caption } : {}), ...(m.width && m.height ? { width: n(m.width), height: n(m.height) } : {}) })) : [],
+    checkRuns: Array.isArray(v.checkRuns) ? v.checkRuns.filter(c => c && typeof c.itemId === 'string' && typeof c.label === 'string' && ['pass', 'fail', 'skip'].includes(c.status)).slice(-200)
+      .map(c => ({ itemId: c.itemId, label: c.label, status: c.status, ...(typeof c.detail === 'string' ? { detail: c.detail } : {}) })) : [],
     checks: Array.isArray(v.checks) ? (v.checks as CheckItem[]).filter((c) => c && typeof c.label === 'string' && ['pass', 'fail', 'skip'].includes(c.status))
       .map((c) => ({ label: c.label, status: c.status, ...(typeof c.detail === 'string' ? { detail: c.detail } : {}) })) : [],
     version: s(v.version),
     answer: answer && typeof answer.text === 'string' ? { text: answer.text, at: n(answer.at) } : null,
+    reports: readReports(v.reports),
     manifestFrom: s(v.manifestFrom),
+    manifestOwner: owner && typeof owner.digest === 'string' && typeof owner.itemId === 'string'
+      ? { digest: owner.digest, itemId: owner.itemId } : null,
     updatedAt: n(v.updatedAt),
   };
 }
@@ -237,7 +259,7 @@ export class ArtifactStore {
       files: new Set(index.edits.map((e) => e.path)).size,
       ...(!index.edits.length && rec.comments.some(t => t.anchor.kind === 'diff') && { hasDiffComments: true as const }),
       media: index.media.length,
-      walkthrough: this.walkthroughOf(rec) !== null,
+      walkthrough: rec.index.reports.length > 0 || this.walkthroughOf(rec) !== null,
       open: rec.comments.filter((t) => !t.resolved && !isReviewDraft(t)).length,
       rev: rec.rev,
     };
@@ -256,11 +278,11 @@ export class ArtifactStore {
         return found ? [found.id] : [];
       });
       return {
-        title: manifest.manifest.title,
+        title: manifest.manifest.title, itemId: manifest.manifest.itemId ?? index.manifestOwner?.itemId,
         ...(manifest.manifest.summary ? { summary: manifest.manifest.summary } : {}),
         ...(manifest.manifest.version ?? index.version ? { version: (manifest.manifest.version ?? index.version)! } : {}),
         checks: manifest.manifest.checks.length > 0 ? manifest.manifest.checks : index.checks,
-        media: [...new Set([...named, ...captured])],
+        media: [...new Set([...named, ...captured])], listedMedia: named,
         source: 'manifest',
         at: index.updatedAt,
       };
@@ -286,10 +308,16 @@ export class ArtifactStore {
   private mediaOf(rec: Rec): MediaArtifact[] {
     const manifest = rec.manifest?.ok ? rec.manifest.manifest : null;
     const from = rec.index.manifestFrom ?? rec.dir;
-    const listed = new Map<string, { caption?: string; check?: string }>();
+    const listed = new Map<string, WalkthroughManifest['media'][number]>();
+    for (const report of rec.index.reports) {
+      for (const entry of report.manifest.media) {
+        const found = this.mediaForManifest(rec, report.from ?? rec.dir, entry.file);
+        if (found) listed.set(found.id, { ...entry, itemId: entry.itemId ?? found.itemId ?? report.itemId });
+      }
+    }
     for (const entry of manifest?.media ?? []) {
       const found = this.mediaForManifest(rec, from, entry.file);
-      if (found) listed.set(found.id, entry);
+      if (found) listed.set(found.id, { ...entry, itemId: entry.itemId ?? found.itemId ?? listed.get(found.id)?.itemId });
     }
     return rec.index.media.map(m => {
       const entry = listed.get(m.id);
@@ -298,7 +326,7 @@ export class ArtifactStore {
       const compact = m.width && m.height && (Math.max(m.width, m.height) <= 128 ||
         (/\.png$/i.test(m.name) && m.size < m.width * m.height * 0.015));
       return {
-        id: m.id, kind: m.kind, name: m.name, at: m.mtimeMs, from: m.source ?? 'saved',
+        id: m.id, file: m.file, sourceSlot: m.sourceSlot, itemId: entry?.itemId ?? m.itemId, option: entry?.option, kind: m.kind, name: m.name, at: m.mtimeMs, from: m.source ?? 'saved',
         caption: entry?.caption ?? m.caption, check: entry?.check, listed: !!entry,
         ...(compact ? { compact: true } : {}),
         ...(m.width && m.height ? { width: m.width, height: m.height } : {}),
@@ -306,21 +334,24 @@ export class ArtifactStore {
     });
   }
 
-  private view(rec: Rec): SessionArtifacts {
+  private view(rec: Rec, includeFiles: boolean): SessionArtifacts {
     return {
       sessionId: rec.sessionId, dir: rec.dir,
       plan: rec.index.plan, tasks: rec.index.tasks,
-      files: changedFiles(rec.index.edits, rec.index.cwd),
-      media: this.mediaOf(rec), walkthrough: this.walkthroughOf(rec),
+      files: includeFiles ? changedFiles(rec.index.edits, rec.index.cwd) : [],
+      previousReports: rec.index.reports.filter(r => r.itemId !== (rec.manifest?.ok && (rec.manifest.manifest.itemId ?? rec.index.manifestOwner?.itemId))).map(r => ({
+        itemId: r.itemId, title: r.manifest.title, summary: r.manifest.summary, checks: r.manifest.checks, version: r.manifest.version,
+      })),
+      checkRuns: rec.index.checkRuns, media: this.mediaOf(rec), walkthrough: this.walkthroughOf(rec),
       comments: [...rec.comments], rev: rec.rev,
     };
   }
 
   /** Everything kept for a session, read again from its folder first (a file it just saved shows). */
-  async get(sessionId: string, meta: SessionMeta = {}): Promise<SessionArtifacts> {
+  async get(sessionId: string, meta: SessionMeta = {}, includeFiles = true): Promise<SessionArtifacts> {
     const rec = await this.rec(sessionId);
     await this.change(rec, async () => { this.applyMeta(rec, meta); await this.scanOwn(rec); });
-    return this.view(rec);
+    return this.view(rec, includeFiles);
   }
 
   /** The file behind one of a session's media, or null when it lists none by that id. */
@@ -353,8 +384,32 @@ export class ArtifactStore {
     await this.change(rec, async () => {
       this.applyMeta(rec, { cwd: state.cwd || null, ...meta });
       this.merge(rec, captured);
-      await this.collect(rec, [...captured.paths.map((p) => ({ src: p })), ...captured.media.map((m) => ({ src: m.src, label: m.label }))], meta.startedAt ?? null);
+      await this.collect(rec, [...captured.paths.map((p) => ({ src: p })), ...captured.media.map((m) => ({ src: m.src, label: m.label, itemId: m.itemId, sourceSlot: m.sourceSlot }))], meta.startedAt ?? null);
       await this.scanOwn(rec);
+      // Join by the original path (or content id for inline bytes), never by arrival time.
+      const sources = new Map<string, string | null>();
+      for (const [src, id] of captured.pathItems) {
+        const key = this.expand(src, rec.index.cwd);
+        if (key) sources.set(key, id);
+      }
+      for (const [file, id] of captured.savedFiles) sources.set(file, id);
+      const manifest = rec.manifest?.ok ? rec.manifest.manifest : null;
+      if (manifest && !rec.index.manifestOwner) {
+        const from = rec.index.manifestFrom;
+        const file = path.join(from ?? rec.dir, MANIFEST_NAME);
+        const declared = state.items.findLast(i => i.kind === 'tool' && i.status === 'done' &&
+          i.name.includes('browser_walkthrough') && i.output?.includes(`Wrote the walkthrough "${manifest.title}"`) && i.output.includes(file));
+        const itemId = manifest.itemId ?? declared?.id ?? (from ? sources.get(from) : undefined);
+        if (itemId) {
+          rec.index.manifestOwner = { digest: hash(JSON.stringify(manifest)), itemId };
+          this.touch(rec);
+        }
+      }
+      for (const m of rec.index.media) {
+        const itemId = sources.get(m.source ?? path.join(rec.dir, m.file));
+        if (!m.itemId && itemId) { m.itemId = itemId; this.touch(rec); }
+      }
+      if (this.keepReport(rec)) this.touch(rec);
       const linked = linkReplies(rec.comments, state.items);
       if (linked !== rec.comments) { rec.comments = linked; await this.saveComments(rec); this.touch(rec); }
     });
@@ -439,6 +494,12 @@ export class ArtifactStore {
         index.edits = list;
       }
     }
+    if (c.checkRuns.length) {
+      const runs = new Map(index.checkRuns.map(c => [c.itemId, c]));
+      for (const run of c.checkRuns) runs.set(run.itemId, run);
+      const next = [...runs.values()].slice(-200);
+      if (!sameJson(next, index.checkRuns)) { index.checkRuns = next; changed = true; }
+    }
     if (c.checks.length > 0 && !sameJson(c.checks, index.checks)) { index.checks = c.checks; changed = true; }
     if (c.version && c.version !== index.version) { index.version = c.version; changed = true; }
     if (c.answer && (!index.answer || c.answer.at >= index.answer.at) && !sameJson(c.answer, index.answer)) { index.answer = c.answer; changed = true; }
@@ -456,12 +517,12 @@ export class ArtifactStore {
   /** Evidence named by the session: each existing image or video is kept (a copy, unless it is
       already in the session's folder), a folder that holds evidence is swept, and bytes a tool
       returned inline are written out. `since`: files older than the session are not its work. */
-  private async collect(rec: Rec, candidates: readonly { src: string; label?: string }[], since: number | null): Promise<void> {
+  private async collect(rec: Rec, candidates: readonly { src: string; label?: string; itemId?: string; sourceSlot?: number }[], since: number | null): Promise<void> {
     const attachments = `${path.sep}.agent-canvas${path.sep}attachments${path.sep}`;
     const seen = new Set<string>();
     for (const c of candidates) {
       if (rec.index.media.length >= MAX_MEDIA) break;
-      if (c.src.startsWith('data:')) { await this.keepInline(rec, c.src, c.label).catch(() => {}); continue; }
+      if (c.src.startsWith('data:')) { await this.keepInline(rec, c.src, c.label, c.itemId, c.sourceSlot).catch(() => {}); continue; }
       if (/^https?:\/\//i.test(c.src)) continue;
       const p = this.expand(c.src, rec.index.cwd);
       if (p === null || seen.has(p) || p.includes(attachments)) continue;
@@ -538,13 +599,17 @@ export class ArtifactStore {
     this.touch(rec);
   }
 
-  private async keepInline(rec: Rec, dataUrl: string, label?: string): Promise<void> {
+  private async keepInline(rec: Rec, dataUrl: string, label?: string, itemId?: string, sourceSlot?: number): Promise<void> {
     const m = /^data:(image\/(?:png|jpeg|gif|webp)|video\/(?:mp4|webm));base64,(.*)$/is.exec(dataUrl);
     if (!m || m[2]!.length > MAX_INLINE_BYTES * 1.4) return;
     const bytes = Buffer.from(m[2]!, 'base64');
     if (bytes.length === 0 || bytes.length > MAX_INLINE_BYTES) return;
     const id = hash(bytes);
-    if (rec.index.media.some((x) => x.id === id)) return;
+    const existing = rec.index.media.find(x => x.id === id);
+    if (existing) {
+      if (!existing.itemId && itemId) { existing.itemId = itemId; existing.sourceSlot = sourceSlot; this.touch(rec); }
+      return;
+    }
     const ext = m[1]!.split('/')[1]!.replace('jpeg', 'jpg');
     const kind = m[1]!.startsWith('video/') ? 'video' : 'image';
     const n = rec.index.media.filter((x) => x.file.includes('inline-')).length + 1;
@@ -552,9 +617,23 @@ export class ArtifactStore {
     await fs.mkdir(path.join(rec.dir, CAPTURED_DIR), { recursive: true, mode: 0o700 });
     await fs.writeFile(path.join(rec.dir, rel), bytes, { mode: 0o600 });
     const size = kind === 'image' ? await this.opts.imageSize?.(path.join(rec.dir, rel)) ?? null : null;
-    rec.index.media = [...rec.index.media, { id, kind, name: `${kind === 'video' ? 'Recording' : 'Screenshot'} ${n}.${ext}`, file: rel, source: null, mtimeMs: this.now(), size: bytes.length,
+    rec.index.media = [...rec.index.media, { id, kind, name: `${kind === 'video' ? 'Recording' : 'Screenshot'} ${n}.${ext}`, file: rel, itemId, sourceSlot, source: null, mtimeMs: this.now(), size: bytes.length,
       ...(label && !/^(image|video|\[image\])$/i.test(label) ? { caption: label } : {}), ...(size ?? {}) }];
     this.touch(rec);
+  }
+
+  /** walkthrough.json can be replaced on the next turn. Keep bounded, identified declarations
+      alongside the existing index; repeated scans of one declaration update the same record. */
+  private keepReport(rec: Rec): boolean {
+    if (!rec.manifest?.ok) return false;
+    const manifest = rec.manifest.manifest;
+    const itemId = manifest.itemId ?? rec.index.manifestOwner?.itemId;
+    if (!itemId) return false;
+    const report = { itemId, from: rec.index.manifestFrom, manifest };
+    const old = rec.index.reports.find(r => r.itemId === itemId);
+    if (old && sameJson(old, report)) return false;
+    rec.index.reports = [...rec.index.reports.filter(r => r.itemId !== itemId), report].slice(-24);
+    return true;
   }
 
   /** The session's own folder: the media it saved there itself, and its walkthrough.json. */
@@ -607,8 +686,13 @@ export class ArtifactStore {
       if (text !== null) break;
     }
     const manifest = text === null ? null : readManifest(text);
+    if (rec.index.manifestOwner && (!manifest?.ok || rec.index.manifestOwner.digest !== hash(JSON.stringify(manifest.manifest)))) {
+      rec.index.manifestOwner = null;
+      changed = true;
+    }
     if (!sameJson(manifest, rec.manifest)) { rec.manifest = manifest; changed = true; }
     if (text !== null && from === null && rec.index.manifestFrom !== null) { rec.index.manifestFrom = null; changed = true; }
+    if (this.keepReport(rec)) changed = true;
     if (changed) this.touch(rec);
   }
 

@@ -372,3 +372,30 @@ describe('the demo', () => {
     expect(got.files.map((f) => f.path)).toEqual(['src/purchases/products.ts', 'src/purchases/store.ts', 'src/purchases/products.test.ts']);
   });
 });
+
+test('keeps the originating items across a later turn, a rewritten manifest and a relaunch', async () => {
+  const s = store();
+  const folder = path.join(root, 's');
+  await fs.mkdir(folder, { recursive: true });
+  const file = path.join(folder, 'first.png');
+  await fs.writeFile(file, PNG);
+  const answer = says(`![First](${file})`);
+  const run = tool({ name: 'shell', tool: 'command', target: 'npm test' });
+  await s.ingestChat('s', chat([run, answer]));
+  await s.ingestChat('s', chat([says('Another task is finished.')]));
+  await fs.writeFile(path.join(folder, 'walkthrough.json'), JSON.stringify({
+    title: 'First review', itemId: answer.id, media: [{file:'first.png',caption:'First comparison'}],
+  }));
+  await s.get('s');
+  await s.flush();
+  const again = store();
+  const reloaded = await again.get('s');
+  expect(reloaded.media[0]).toMatchObject({ itemId: answer.id, file:'first.png', caption:'First comparison' });
+  expect(reloaded.checkRuns).toContainEqual({ itemId:run.id, status:'pass', label:'npm test' });
+  expect(reloaded.walkthrough?.itemId).toBe(answer.id);
+  await fs.writeFile(path.join(folder, 'walkthrough.json'), JSON.stringify({ title: 'Second review', itemId: 'turn-two', checks: [{ label: 'Diff', status: 'pass' }] }));
+  const replaced = await again.get('s');
+  expect(replaced.previousReports).toContainEqual(expect.objectContaining({ title: 'First review', itemId: answer.id }));
+  expect(replaced.media[0]).toMatchObject({ itemId: answer.id, caption: 'First comparison' });
+  await again.flush();
+});

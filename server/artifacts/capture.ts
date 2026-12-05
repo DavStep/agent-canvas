@@ -14,7 +14,7 @@ type Assistant = Extract<ChatItem, { kind: 'assistant' }>;
 
 export interface CapturedEdit { id: string; at: number; path: string; unified: string; added: number; removed: number }
 /** An image or video a tool returned or a reply showed: a path on disk, or its bytes as a data URL. */
-export interface CapturedMedia { src: string; kind: 'image' | 'video'; label?: string; at: number }
+export interface CapturedMedia { sourceSlot?: number; itemId: string; src: string; kind: 'image' | 'video'; label?: string; at: number }
 
 export interface Captured {
   plan: PlanArtifact | null;
@@ -23,6 +23,9 @@ export interface Captured {
   media: CapturedMedia[];
   /** Files and folders named in commands and in answers, where evidence may have been saved. */
   paths: string[];
+  pathItems: Map<string, string | null>;
+  savedFiles: Map<string, string>;
+  checkRuns: (CheckItem & { itemId: string })[];
   checks: CheckItem[];
   version: string | null;
   /** The last complete answer: an end-of-task summary when no walkthrough.json gives one. */
@@ -137,18 +140,17 @@ export function testSummary(output: string): string | null {
   return parts.length > 0 ? parts.join(', ') : null;
 }
 
-function checksOf(tools: readonly Tool[]): CheckItem[] {
-  const latest = new Map<string, CheckItem>();
+function checksOf(tools: readonly Tool[]) {
+  const runs: Captured['checkRuns'] = [];
   for (const t of tools) {
     if (t.tool !== 'command' || !isCheckCommand(t.target)) continue;
     if (t.status !== 'done' && t.status !== 'failed') continue;
     const label = checkLabel(t.target);
     const summary = testSummary(t.output ?? '');
     const failed = t.status === 'failed' || (t.exitCode !== null && t.exitCode !== 0) || (summary !== null && /\d+ failed/.test(summary));
-    latest.delete(label); // a later run of the same check moves to the end
-    latest.set(label, { label, status: failed ? 'fail' : 'pass', ...(summary ? { detail: summary } : t.exitCode !== null && t.exitCode !== 0 ? { detail: `exit code ${t.exitCode}` } : {}) });
+    runs.push({ itemId: t.id, label, status: failed ? 'fail' : 'pass', ...(summary ? { detail: summary } : t.exitCode !== null && t.exitCode !== 0 ? { detail: `exit code ${t.exitCode}` } : {}) });
   }
-  return [...latest.values()].slice(-MAX_CHECKS);
+  return runs;
 }
 
 // ── Evidence ────────────────────────────────────────────────────────────────────────────────
@@ -192,30 +194,56 @@ export function captureChat(state: Pick<ChatState, 'items' | 'plan'>): Captured 
 
   const edits: CapturedEdit[] = [];
   const media: CapturedMedia[] = [];
-  const paths: string[] = [];
+  const pathItems = new Map<string, string | null>();
+  const savedFiles = new Map<string, string>();
+  const turns = new Map<string, string>();
+  let turn = '';
+  for (const i of items) {
+    if (!turn || (i.kind === 'user' && !/^\[Request interrupted by user/.test(i.text))) turn = i.id;
+    turns.set(i.id, turn);
+  }
+  const note = (p: string, id: string) => {
+    const old = pathItems.get(p);
+    if (old === undefined) pathItems.set(p, id);
+    else if (old && turns.get(old) !== turns.get(id)) pathItems.set(p, null);
+  };
   for (const t of tools) {
     if (t.status !== 'done') continue;
     t.diffs.forEach((d, n) => {
       if (d.path !== '' && (d.unified !== '' || d.added + d.removed > 0)) edits.push({ id: `${t.id}:${n}`, at: t.at, path: d.path, unified: d.unified, added: d.added, removed: d.removed });
     });
-    for (const m of t.media ?? []) media.push({ src: m.src, kind: m.kind, ...(m.label ? { label: m.label } : {}), at: t.at });
-    if (t.tool === 'command') paths.push(...commandPaths(t.target));
+    for (const m of t.media ?? []) media.push({ itemId: t.id, src: m.src, kind: m.kind, ...(m.label ? { label: m.label } : {}), at: t.at });
+    if (t.tool === 'command') commandPaths(t.target).forEach(p => note(p, t.id));
     // A file a tool read or wrote that is an image or a video (a screenshot it took, then looked at).
-    else if ((t.tool === 'read' || t.tool === 'edit') && mediaKind(t.target) !== null) paths.push(t.target);
+    else if ((t.tool === 'read' || t.tool === 'edit') && mediaKind(t.target) !== null) note(t.target, t.id);
+    // The browser returns the file it actually saved, including paths with spaces.
+    if (t.output && /browser_(?:screenshot|record)/.test(t.name)) {
+      const file = /Saved the (?:screenshot|recording) to ([^\n]+?)(?:\.?(?:\n|$))/.exec(t.output)?.[1];
+      if (file) savedFiles.set(file, t.id);
+    }
   }
   for (const a of answers) {
+    let slot = 0;
     for (const m of a.text.matchAll(mediaLinkPattern)) {
       const link = mediaLink(m[2]!, m[1]!);
-      if (link) media.push({ src: link.src, kind: link.kind, ...(link.label ? { label: link.label } : {}), at: a.at });
+      if (link) media.push({ itemId: a.id, sourceSlot: slot++, src: link.src, kind: link.kind, ...(link.label ? { label: link.label } : {}), at: a.at });
     }
-    paths.push(...answerClues(a.text).paths);
+    answerClues(a.text).paths.forEach(p => note(p, a.id));
   }
+  const paths = [...pathItems.keys()].slice(-MAX_PATHS);
+  for (const m of media) if (!m.src.startsWith('data:')) note(m.src, m.itemId);
 
   const last = answers.at(-1) ?? null;
+  const checkRuns = checksOf(tools);
+  const latest = new Map<string, CheckItem>();
+  for (const { itemId, ...check } of checkRuns) {
+    latest.delete(check.label);
+    latest.set(check.label, check);
+  }
   return {
     plan, tasks, edits, media,
-    paths: [...new Set(paths)].slice(-MAX_PATHS),
-    checks: checksOf(tools),
+    paths, pathItems, savedFiles, checkRuns,
+    checks: [...latest.values()].slice(-MAX_CHECKS),
     version: last ? versionIn(last.text) : null,
     answer: last ? { text: last.text, at: last.at } : null,
   };

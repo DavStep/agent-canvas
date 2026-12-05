@@ -68,10 +68,11 @@ export async function writeWalkthrough(dir: string, patch: WalkthroughPatch, fal
   const saved = await readCaptions(dir);
   const present: EvidenceFile[] = [];
   for (const e of saved) if (await fs.stat(path.join(dir, e.file)).then((s) => s.isFile(), () => false)) present.push(e);
-  const media = [...(old?.media ?? []).filter((m) => !present.some((e) => e.file === m.file)), ...present].slice(-60);
+  const media = [...(old?.media ?? []).filter((m) => !present.some((e) => e.file === m.file)), ...present.map(e => ({ ...old?.media.find(m => m.file === e.file), ...e }))].slice(-60);
   const checks = [...(old?.checks ?? []).filter((c) => !(patch.checks ?? []).some((n) => n.label === c.label)), ...(patch.checks ?? [])].slice(-100);
   const next = parseManifest({
     v: 1,
+    itemId: old?.itemId,
     title: (patch.title?.trim() || old?.title || fallbackTitle).slice(0, 200),
     ...(patch.summary?.trim() ?? old?.summary ? { summary: (patch.summary?.trim() || old?.summary)!.slice(0, 8000) } : {}),
     ...(patch.version?.trim() ?? old?.version ? { version: (patch.version?.trim() || old?.version)!.slice(0, 60) } : {}),

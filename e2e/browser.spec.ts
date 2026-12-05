@@ -197,18 +197,16 @@ test('browser agent: a session drives a local page, the owner watches and stops 
 
     // The Walkthrough: the demo session's own two pictures, and the screenshot and recording the
     // tools saved, with no file copied by the agent.
-    const chips = page.locator('.af-chip', { hasText: 'Walkthrough' }).first();
-    await expect(chips).toContainText('4', { timeout: 15_000 });
+    const chat = page.getByRole('log', { name: 'Conversation' });
+    await expect(chat.getByTestId('artifact-gallery').locator('li')).toHaveCount(4, { timeout: 15_000 });
     // Declaring the walkthrough adds the check and the captions to the session's own, replacing nothing.
     const wrote = await tools.call('browser_walkthrough', { checks: [{ label: 'Greeting in the browser', status: 'pass', detail: 'Hi Ada (dev build, e2e)' }] });
     expect(wrote.text).toContain('Wrote the walkthrough "Purchases work in production" (5 checks, 4 screenshots and recordings)');
-    await chips.click();
-    const panel = page.getByTestId('artifacts-panel');
-    const walk = panel.getByTestId('artifact-walkthrough');
+    const walk = chat;
     await expect(walk.getByTestId('artifact-gallery').locator('li')).toHaveCount(4);
     await expect(walk.getByTestId('artifact-checks').locator('li')).toHaveCount(5);
     await expect(walk).toContainText('Greeting in the browser');
-    await walk.getByTestId('artifact-gallery').locator('li', { has: page.locator('.af-clip') }).locator('button').click();
+    await walk.getByTestId('artifact-gallery').locator('li', { has: page.locator('.af-play') }).locator('button').click();
     const player = walk.locator('video');
     await expect(player).toHaveCount(1);
     await expect.poll(() => player.evaluate((v: HTMLVideoElement) => v.readyState >= 1 && v.videoWidth), { timeout: 15_000 }).toBeGreaterThan(600);
