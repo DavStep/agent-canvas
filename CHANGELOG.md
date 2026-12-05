@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.7] - 2026-12-05
+
+### Changed
+
+- Remaining quota lights from the left in the subscription popover and Account. Both show the exact percentage and reset time.
+- Settings now keeps current usage and local activity history together in Account. The Current usage shortcut opens Account, and Manage this profile focuses the selected subscription.
+
 ## [0.3.6] - 2026-12-05
 
 ### Changed
