@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.8] - 2026-12-07
+
+### Fixed
+
+- While the board is visible, each subscription ring refreshes automatically every two minutes. Focus and wake check overdue readings. A slow or failed profile lets the other rings update as their results arrive.
+- Chat questions keep their own answers, including a reply in flight when a chat reopens. Suggestions go through the composer.
+
+### Changed
+
+- Walkthrough checks, media and visual choices appear with the chat turn that produced them.
+
 ## [0.3.7] - 2026-12-05
 
 ### Changed
