@@ -1,6 +1,16 @@
 # Project mind boards
 
-Open a project zone’s **Files** button, choose **Boards**, then **New board**. Give it a name and select **Create**. Reopen it from the same list. A board saves in local app data and belongs to the project, including its linked Git worktrees.
+Open a project zone’s **Files** button, choose **Boards**, then **New board**. Give it a name and select **Create**. A board saves in local app data and belongs to the project, including its linked Git worktrees.
+
+## On the project board
+
+Each board sits in its project's zone on the canvas, as a tile among the zone's sessions. Agents' edits appear in the tile as they are saved. It pans and zooms with the canvas, and the board inside it is edited in place: drag frames and parts, select one for its actions, use the arrow keys, and press ⌘Z to undo. When something is selected, its actions take over the tile's title row, so they never cover the board. Paste (⌘V) or drop screenshots on the tile to add them.
+
+- The board shows at native size up to 1200 px wide, and wider boards scale to fit. The tile is as tall as its board. Drag its bottom-right corner to set a width. The canvas zoom covers the rest.
+- **Expand** (or the board's name) opens the full editor: its own zoom, **Rename**, the full-size image view and **Cut a part**. Double-clicking an image in the tile opens it there.
+- **Hide from board** takes the tile off the canvas. The board stays in **Files → Boards**, whose eye button shows or hides each board. Opening a board from that list opens the full editor.
+- The tile's place is kept in `<board>.tile.json` beside the board (`shown`, `width`). Changing it is not a board edit: it adds nothing to Undo, and older copies of the app ignore it.
+- A press on the tile's empty space pans the canvas. Frames, parts and notes carry `data-no-pan`, and the tile takes pastes and drops before the canvas's own image import (native listeners, as notes do).
 
 **＋ Text** adds a text card. **Add media…** opens the local file chooser for images or videos. The board keeps a copy, so the original can move. Drag a node by its header, or focus the header and use the arrow keys. Shift moves it farther. Use **Fit** to see the whole board. Select an image to inspect it at actual size, or use the video’s playback and fullscreen controls.
 

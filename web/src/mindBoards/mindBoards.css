@@ -49,7 +49,7 @@
 .mb-error { margin: 0; padding: 8px 16px; font-size: 13px; color: var(--pill-negative); }
 .mb-inspect { overflow: hidden; background: var(--background); }
 .mb-inspect .af-zoom { left: 50%; transform: translateX(-50%); }
-.mb-editor button:disabled { opacity: .55; cursor: default; }
+:is(.mb-editor, .mb-tile) button:disabled { opacity: .55; cursor: default; }
 @media (forced-colors: active) { .mb-links line { stroke: CanvasText; } .mb-node.is-selected { outline-color: Highlight; } }
 
 /* Design sheets: frames with their parts, each named above it; components painted with the frame's tokens. */
@@ -62,11 +62,11 @@
 .mb-frame.is-target { box-shadow: 0 0 0 2px var(--ring); }
 .mb-frame-body { position: absolute; inset: 0; overflow: visible; }
 .mb-frame-empty { position: absolute; inset: 45% 0 auto; text-align: center; color: var(--dc-muted); font: 12px/1.4 var(--font-sans); pointer-events: none; }
-.mb-editor .mb-frame-label, .mb-editor .mb-part-label { position: absolute; left: 0; bottom: 100%; max-width: 100%; display: flex; align-items: baseline; gap: 8px;
+:is(.mb-editor, .mb-tile) :is(.mb-frame-label, .mb-part-label) { position: absolute; left: 0; bottom: 100%; max-width: 100%; display: flex; align-items: baseline; gap: 8px;
   padding: 0 0 4px; border: 0; background: none; color: var(--muted); cursor: grab; touch-action: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
-.mb-editor .mb-frame-label { font: 600 13px/18px var(--font-sans); color: var(--foreground); }
+:is(.mb-editor, .mb-tile) .mb-frame-label { font: 600 13px/18px var(--font-sans); color: var(--foreground); }
 .mb-frame-label small { color: var(--muted); font: 11px/18px var(--font-mono); }
-.mb-editor .mb-part-label { font: 500 11px/16px var(--font-mono); }
+:is(.mb-editor, .mb-tile) .mb-part-label { font: 500 11px/16px var(--font-mono); }
 .mb-part-label small { color: var(--muted); font: inherit; }
 .mb-frame-label:active, .mb-part-label:active { cursor: grabbing; }
 .mb-part { position: absolute; box-sizing: border-box; user-select: none; }
@@ -78,7 +78,7 @@
 .mb-crop { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; }
 .mb-crop img { position: absolute; max-width: none; display: block; }
 .mb-resize { position: absolute; right: -6px; bottom: -6px; width: 12px; height: 12px; border-radius: 3px; background: var(--foreground); box-shadow: 0 0 0 2px var(--background); cursor: nwse-resize; touch-action: none; z-index: 3; }
-.mb-foot .mb-swatch { display: inline-flex; align-items: center; gap: 6px; }
+:is(.mb-foot, .mb-context) .mb-swatch { display: inline-flex; align-items: center; gap: 6px; }
 .mb-swatch i { width: 12px; height: 12px; border-radius: 50%; background: linear-gradient(135deg, var(--sw-a) 50%, var(--sw-b) 50%); box-shadow: 0 0 0 1px var(--card-border); }
 
 /* Components, drawn from their description. --dc-pad scales the spacing with the frame's density. */
@@ -123,3 +123,36 @@
 .dc-toolbar { padding: 0 calc(12px * var(--dc-pad)); background: var(--dc-surface); border-radius: var(--dc-radius); box-shadow: inset 0 0 0 1px var(--dc-border), var(--dc-shadow); }
 .dc-toolbar b { margin-right: auto; } .dc-tool { padding: 4px 10px; border-radius: calc(var(--dc-radius) * .7); color: var(--dc-muted); font-size: 13px; }
 @media (forced-colors: active) { .mb-frame, .mb-part.is-image .mb-part-body { outline: 1px solid CanvasText; } .mb-part.is-selected, .mb-frame.is-selected { outline: 2px solid Highlight; } }
+
+/* A board on the canvas: a tile in its project's zone, like the zone's other tiles. The canvas
+   pans and zooms it; its frames and parts are edited where they are. */
+.mb-tile { position: relative; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; color: var(--foreground);
+  border: 1px solid var(--card-border); border-radius: var(--radius-card); background: var(--surface); font-family: var(--font-sans); }
+.mb-tile .mb-head { gap: 2px; padding: 6px 6px 6px 12px; min-height: 40px; box-sizing: border-box; background: transparent; border-bottom: 1px solid var(--border); }
+.mb-tile button { font: 500 12px/1.4 var(--font-sans); color: var(--foreground); cursor: pointer; }
+.mb-tile .mb-title { min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 4px 6px; margin-left: -6px; border: 0; border-radius: var(--radius-control); background: none; text-align: left; }
+.mb-tile .mb-title:hover { background: var(--row-hover); }
+.mb-title small { flex: none; color: var(--muted); font: var(--type-label); letter-spacing: var(--label-track); text-transform: uppercase; }
+.mb-title b { font: 600 13px/18px var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mb-tile .mb-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); }
+.mb-tile .mb-icon:hover:not(:disabled) { background: var(--row-hover); color: var(--foreground); }
+.mb-tile .mb-icon:disabled { opacity: .4; cursor: default; }
+.mb-tile svg.i { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.mb-tile .mb-notice { max-width: 45%; margin-right: 6px; }
+.mb-tile .mb-viewport { overflow: hidden; background-color: var(--background); }
+.mb-tile .mb-empty { inset: 42% 16px auto; }
+/* What the selection offers replaces the tools in the title row, so it never covers the board. */
+.mb-tile .mb-context { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 0 1 auto; overflow-x: auto; scrollbar-width: none; color: var(--muted); font-size: 12px; }
+.mb-tile .mb-context > span { flex: none; padding: 0 4px; white-space: nowrap; }
+.mb-tile .mb-context button { flex: none; padding: 5px 10px; border: 0; border-radius: var(--radius-control); background: var(--shell-selection); white-space: nowrap; }
+.mb-tile .mb-context button:hover:not(:disabled) { background: var(--chip); }
+.mb-tile .mb-draft { width: auto; gap: 6px; }
+.mb-tile .mb-draft label { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.mb-tile .mb-draft textarea { width: 220px; height: 28px; padding: 4px 8px; box-sizing: border-box; resize: none; }
+.mb-tile .mb-error { padding: 6px 12px; font-size: 12px; }
+.mb-tile-resize { position: absolute; right: 2px; bottom: 2px; width: 16px; height: 16px; border-radius: 0 0 10px 0; cursor: ew-resize; touch-action: none; opacity: 0;
+  background: linear-gradient(135deg, transparent 50%, var(--muted) 50% 58%, transparent 58% 70%, var(--muted) 70% 78%, transparent 78%); }
+.mb-tile:is(:hover, :focus-within) .mb-tile-resize { opacity: 1; }
+.mb-tile :focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+@media (forced-colors: active) { .mb-tile { border-color: CanvasText; }  }
+.mb-entry small { color: var(--muted); font-weight: 400; }

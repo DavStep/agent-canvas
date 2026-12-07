@@ -7,7 +7,7 @@ import { mediaTypes } from '../shared/chatMedia.ts';
 import { relativeSteps } from '../shared/files.ts';
 import {
   assetId, boardId, boardSchema, edgeKey, MAX_NODES, node as nodeSchema, patchSchema, uiSpec,
-  type Author, type BoardView, type IncomingMedia, type MediaSource, type MindBoard, type MindBoardsApi, type MindEdge, type MindNode, type MindPatch, type Placement,
+  type Author, type BoardChange, type BoardTile, type BoardView, tileSchema, type IncomingMedia, type MediaSource, type MindBoard, type MindBoardsApi, type MindEdge, type MindNode, type MindPatch, type Placement,
 } from '../shared/mindBoards.ts';
 import { applyStyle, arrange, besideFrame, childrenOf, copyId, describeChange, isFrame, sizeOf, usesDesign } from '../shared/designBoard.ts';
 import { RecentCache } from '../shared/recentCache.ts';
@@ -23,8 +23,8 @@ interface Options extends ProjectFilesOptions {
   attachment(root: string, file: string): Promise<string | null>;
   pick(): Promise<string[]>;
   fetchFile(url: string, init: RequestInit): Promise<Response>;
-  /** A board was saved: an open editor for it reads it again. */
-  onChange?(change: { id: string; by: Author }): void;
+  /** A board (or its tile) was saved: an open editor or tile for it reads it again. */
+  onChange?(change: BoardChange): void;
 }
 const missing = (err: unknown) => (err as NodeJS.ErrnoException).code === 'ENOENT';
 const maxBytes = 512 * 1024 * 1024;
@@ -33,6 +33,11 @@ const maxIncoming = 64 * 1024 * 1024;
 const HISTORY = 30;
 const dataFile = (dir: string, id: string) => path.join(dir, id + '.json');
 const historyFile = (dir: string, id: string) => path.join(dir, id + '.history.json');
+/** The board's tile on the canvas, apart from the board so it has no history and older copies ignore it. */
+const tileFile = (dir: string, id: string) => path.join(dir, id + '.tile.json');
+async function readTile(dir: string, id: string): Promise<BoardTile | undefined> {
+  try { return tileSchema.parse(JSON.parse(await fs.readFile(tileFile(dir, id), 'utf8'))); } catch { return undefined; }
+}
 
 /** One saved change: the nodes and connections it touched, before and after. */
 interface Entry { summary: string; by: Author; before: Record<string, MindNode | null>; after: Record<string, MindNode | null>; edges: { before: MindEdge[]; after: MindEdge[] } }
@@ -96,6 +101,8 @@ export function createMindBoards(opts: Options): MindBoardsApi & {
   serve(request: Request): Promise<Response>;
   /** A retained copy's file, for the agent's read of a board. */
   assetFile(root: string, id: string, asset: string): Promise<string>;
+  /** Shows or hides a board on its project's zone, or sizes its tile; the rest of the tile stays. */
+  setTile(root: string, id: string, tile: unknown): Promise<BoardTile>;
 } {
   const homes = new RecentCache<string, Promise<string>>(64);
   function folder(root: string) {
@@ -252,7 +259,7 @@ export function createMindBoards(opts: Options): MindBoardsApi & {
       if (!entry && !created) { committed = true; return view(before, history); }
       const { board, kept } = await commit(dir, before, after, entry ? [...history, entry] : history, newAssets);
       committed = true;
-      opts.onChange?.({ id: board.id, by });
+      opts.onChange?.({ id: board.id, by, root });
       return view(board, kept);
     } finally {
       if (!committed) {
@@ -282,7 +289,7 @@ export function createMindBoards(opts: Options): MindBoardsApi & {
     for (const c of last.edges.before) if (nodes.has(c.from) && nodes.has(c.to)) edges.set(edgeKey(c), c);
     const after: MindBoard = { ...before, nodes: order.filter(n => nodes.has(n)).map(n => nodes.get(n)!), connections: [...edges.values()] };
     const { board, kept } = await commit(dir, before, after, history, new Set(Object.values(last.after).flatMap(n => n?.asset ? [n.asset] : [])));
-    opts.onChange?.({ id, by });
+    opts.onChange?.({ id, by, root });
     return view(board, kept);
   }
 
@@ -311,7 +318,8 @@ export function createMindBoards(opts: Options): MindBoardsApi & {
       for (const f of files) if (f.endsWith('.json') && boardId.safeParse(f.slice(0, -5)).success) {
         try {
           const { id, name } = await readBoard(dir, f.slice(0, -5));
-          results.push({ id, name });
+          const tile = await readTile(dir, id);
+          results.push(tile ? { id, name, tile } : { id, name });
         } catch (err) {
           // One unreadable board (from a newer copy of the app, say) leaves the others listed.
           if (!missing(err) && !(err instanceof SyntaxError) && (err as Error).name !== 'ZodError') throw err;
@@ -332,13 +340,16 @@ export function createMindBoards(opts: Options): MindBoardsApi & {
     },
     async remove(root, value) {
       const id = boardId.parse(value);
-      const dir = await folder(await projectRoot(root, opts));
+      const real = await projectRoot(root, opts);
+      const dir = await folder(real);
       const file = dataFile(dir, id);
       await serialize(file, async () => {
         await fs.rm(file, { force: true });
         await fs.rm(historyFile(dir, id), { force: true });
+        await fs.rm(tileFile(dir, id), { force: true });
         await fs.rm(path.join(dir, id), { recursive: true, force: true });
       });
+      opts.onChange?.({ id, by: 'owner', root: real });
     },
     async pick(root, value, at) {
       const id = boardId.parse(value);
@@ -364,6 +375,19 @@ export function createMindBoards(opts: Options): MindBoardsApi & {
         }
         return await addFiles(root, id, kept, at);
       } finally { await fs.rm(dir, { recursive: true, force: true }); }
+    },
+    async setTile(root, value, change) {
+      const id = boardId.parse(value);
+      const patch = tileSchema.parse(change);
+      const real = await projectRoot(root, opts);
+      const dir = await folder(real);
+      return serialize(dataFile(dir, id), async () => {
+        await readBoard(dir, id);
+        const tile = tileSchema.parse({ ...await readTile(dir, id), ...patch });
+        await saveJsonAtomic(tileFile(dir, id), tile);
+        opts.onChange?.({ id, by: 'owner', root: real });
+        return tile;
+      });
     },
     async assetFile(root, value, asset) {
       const id = boardId.parse(value);

@@ -173,6 +173,8 @@ export interface CanvasBridge {
   /** The file chooser's images and videos, placed where given (and in a frame, when named). */
   pickMindBoardMedia(root: string, id: string, at?: import('./mindBoards.ts').Placement): Promise<import('./mindBoards.ts').BoardView>;
   undoMindBoard(root: string, id: string): Promise<import('./mindBoards.ts').BoardView>;
+  /** Show or hide a board on its project's zone, or size its tile. */
+  setMindBoardTile(root: string, id: string, tile: import('./mindBoards.ts').BoardTile): Promise<import('./mindBoards.ts').BoardTile>;
   /** Pasted or dropped images and videos, as bytes. */
   importMindBoardMedia(root: string, id: string, files: import('./mindBoards.ts').IncomingMedia[], at?: import('./mindBoards.ts').Placement): Promise<import('./mindBoards.ts').BoardView>;
   /** Any board saved, by the owner or an agent; an open editor for it reads it again. */

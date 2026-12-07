@@ -1503,6 +1503,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     removeMindBoard: (root, id) => boards.remove(root as string, id as string),
     pickMindBoardMedia: (root, id, at) => boards.pick(root as string, id as string, placement(at)),
     undoMindBoard: (root, id) => boards.undo(root as string, id as string, 'owner'),
+    setMindBoardTile: (root, id, tile) => boards.setTile(root as string, id as string, tile),
     importMindBoardMedia: (root, id, files, at) => boards.importMedia(root as string, id as string, files as import('../shared/mindBoards.ts').IncomingMedia[], placement(at)),
     listFiles: (root, dir) => projectFiles.list(root, dir),
     previewFile: (root, file) => projectFiles.preview(root, file),

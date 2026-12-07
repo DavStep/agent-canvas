@@ -160,3 +160,22 @@ it('keeps pasted images with their size and takes the paste back in one undo', a
   expect((await boards.undo(root, 'p')).nodes).toEqual([]);
   await expect(boards.undo(root, 'p')).rejects.toThrow(/Nothing to undo/);
 });
+
+it('keeps a board’s place on the canvas apart from the board: shown or hidden, its width, no history', async () => {
+  const { root, other, boards, changes, opts } = await setup();
+  await boards.update(root, { id: 't', name: 'Tiles', nodes: [{ id: 'a', text: 'one' }] });
+  expect(await boards.list(root)).toEqual([{ id: 't', name: 'Tiles' }]);
+  expect(await boards.setTile(root, 't', { width: 900 })).toEqual({ width: 900 });
+  expect(await boards.setTile(root, 't', { shown: false })).toEqual({ width: 900, shown: false });
+  expect(await boards.list(root)).toEqual([{ id: 't', name: 'Tiles', tile: { width: 900, shown: false } }]);
+  expect(changes.slice(-2)).toEqual(['owner:t', 'owner:t']);
+  // A tile change is not a board change: the board and its undo stay as they were.
+  expect((await boards.read(root, 't')).undo).toEqual({ summary: 'Add “one”', by: 'owner' });
+  expect((await boards.read(root, 't')).version).toBe(1);
+  await expect(boards.setTile(root, 't', { width: 10 })).rejects.toThrow();
+  await expect(boards.setTile(root, 'missing', { shown: true })).rejects.toThrow();
+  expect(await boards.list(other)).toEqual([]);
+  await boards.remove(root, 't');
+  const home = path.join(opts.dataDir, (await fs.readdir(opts.dataDir))[0]!);
+  expect((await fs.readdir(home)).filter(f => f.startsWith('t.'))).toEqual([]);
+});

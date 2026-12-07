@@ -47,6 +47,7 @@ import { UndoToast } from './components/UndoToast.tsx';
 import { ChatScreen, type ChatMode } from './chat/ChatScreen.tsx';
 import { loadPanelWidth, panelWidthCss, savePanelWidth } from './chat/panelWidth.ts';
 import { zoneFolder } from './newSession/form.ts';
+import { useMindBoardTiles } from './mindBoards/tiles.tsx';
 import { NewSessionDialog } from './newSession/NewSessionDialog.tsx';
 import { Explorer } from './explorer/Explorer.tsx';
 import { useBoardItems } from './board/useBoardItems.tsx';
@@ -563,12 +564,23 @@ export function App() {
     openChatId: agentOpen ? agentId : chatId,
     openCard: openThreadCard, openAgent: openThreadAgent, onStarted: enterThreadSession,
   });
+  // Each project's mind boards sit in its zone as tiles, edited in place.
+  const boardRoots = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const zone of layout?.zones ?? []) {
+      const root = sessions ? zoneFolder(zone, sessions) : null;
+      if (root) map.set(zone.id, root);
+    }
+    return map;
+  }, [layout?.zones, sessions]);
+  const mindTiles = useMindBoardTiles(boardRoots);
   const zoneItems = useMemo(() => {
     const merged = new Map<string, { width?: number; items: import('./board/ZoneItems.tsx').ZoneItem[] }>();
     return (zone: ZoneLayout) => {
       const cached = merged.get(zone.id);
       if (cached && cached.width === zone.size?.width) return cached.items;
-      const items = [...board.zoneItems(zone.id), ...notes.zoneItems(zone.id), ...openThreads.zoneItems(zone.id), ...(runBoard.zoneItems.get(zone.id) ?? [])];
+      const items = [...board.zoneItems(zone.id), ...notes.zoneItems(zone.id), ...openThreads.zoneItems(zone.id), ...(runBoard.zoneItems.get(zone.id) ?? []),
+        ...mindTiles.zoneItems(zone.id, zone.size && zone.size.width - 32)];
       for (const map of diagrams) if (map.zone === zone.id) {
         const available = zone.size && zone.size.width - 32;
         const rows = currentSteps(map).length;
@@ -584,7 +596,7 @@ export function App() {
       merged.set(zone.id, { width: zone.size?.width, items });
       return items;
     };
-  }, [diagrams, expandedOperations, board.zoneItems, notes.zoneItems, openThreads.zoneItems, runBoard.zoneItems]);
+  }, [diagrams, expandedOperations, board.zoneItems, notes.zoneItems, openThreads.zoneItems, runBoard.zoneItems, mindTiles.zoneItems]);
   const openRequest = (task: AgentRequest, trigger?: HTMLButtonElement) => {
     if (trigger && activeRequest === task.id) { closeChat(); return; }
     if (trigger) setOpener({ id: AGENT_ID, trigger, keyboard: trigger.matches(':focus-visible'), requestHistory: true });
@@ -996,6 +1008,7 @@ export function App() {
             </div>}
             {board.overlay}
             {notes.overlay}
+            {mindTiles.overlay}
             <BoardMenu workspace={workspace} enabled={!full && !modalOpen} onNewNote={notes.createAt} onNewZone={newZoneAt} onNewSession={() => startIn(scope.current?.zone ?? null)} />
             {tidied !== null && (
               <UndoToast message="Canvas tidied" onUndo={undoTidy} onDismiss={() => setTidied(null)} />

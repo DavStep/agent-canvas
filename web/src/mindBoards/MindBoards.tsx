@@ -16,6 +16,8 @@ export function MindBoards({ root, revision }: { root: string; revision: number 
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const opener = useRef<HTMLElement | null>(null);
+  // A board shown or hidden on the canvas, or changed by an agent, updates the list here too.
+  useEffect(() => window.canvas?.onMindBoard?.(() => setRefresh(v => v + 1)), []);
   useEffect(() => {
     let live = true;
     window.canvas!.listMindBoards(root).then(items => { if (live) { setList(items); setError(''); } }, e => { if (live) setError(errorText(e)); });
@@ -39,9 +41,16 @@ export function MindBoards({ root, revision }: { root: string; revision: number 
       <button type="button" onClick={() => setCreating(false)}>Cancel</button>
     </form> : <button className="mb-new" disabled={busy} onClick={() => setCreating(true)}>＋ New board</button>}
     {error && <p role="alert">{error}</p>}
-    {list?.length === 0 && !creating && <p>Connect text, images and videos from your Mac.</p>}
+    {list?.length === 0 && !creating && <p>Boards sit in this project’s zone on the canvas: screenshots, components and notes, edited in place.</p>}
     {list?.map(b => <div key={b.id} className="mb-entry-row">
-      <button disabled={busy} className="mb-entry" onClick={() => void open(b.id)}>{b.name}</button>
+      <button disabled={busy} className="mb-entry" onClick={() => void open(b.id)}>{b.name}
+        {b.tile?.shown === false && <small> · hidden</small>}</button>
+      <button className="mb-trash" aria-pressed={b.tile?.shown !== false} aria-label={`Show ${b.name} on the board`}
+        title={b.tile?.shown === false ? 'Show on the board' : 'Hide from the board'} disabled={busy}
+        onClick={() => { void window.canvas!.setMindBoardTile(root, b.id, { shown: b.tile?.shown === false }).catch(e => setError(errorText(e))); }}>
+        <svg className="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4Z" />
+          {b.tile?.shown === false ? <path d="M3 13 13 3" /> : <circle cx="8" cy="8" r="1.8" />}</svg>
+      </button>
       <button className="mb-trash" aria-label={'Delete board ' + b.name} title="Delete board" disabled={busy} onClick={() => setRemoving(b)}>
         <svg className="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M6 4V2.5h4V4M4 4.5l.7 9h6.6l.7-9M6.5 6.5l.3 5M9.5 6.5l-.3 5" /></svg>
       </button>

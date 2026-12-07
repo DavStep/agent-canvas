@@ -96,13 +96,25 @@ export const node = z.strictObject({
   media: size.optional(),
 });
 export const MAX_NODES = 400;
+export const TILE_MIN_W = 320;
+export const TILE_MIN_H = 200;
+/** A tile shows its board at native size up to this width; wider boards are scaled to it. */
+export const TILE_MAX_AUTO = 1200;
+/** The tile's title row. */
+export const TILE_HEAD = 41;
 export const boardSchema = z.strictObject({
   version: z.union([z.literal(1), z.literal(2)]), id: boardId, name, nodes: z.array(node).max(MAX_NODES), connections: z.array(edge).max(500),
 });
 export type MindBoard = z.infer<typeof boardSchema>;
 export type MindNode = z.infer<typeof node>;
 export type MindEdge = z.infer<typeof edge>;
-export type BoardSummary = Pick<MindBoard, 'id' | 'name'>;
+/** How a board sits on its project's zone on the canvas: shown or not, and the tile's width (canvas px); its height follows the board. */
+export const tileSchema = z.strictObject({
+  shown: z.boolean().optional(),
+  width: z.number().int().min(TILE_MIN_W).max(4000).optional(),
+});
+export type BoardTile = z.infer<typeof tileSchema>;
+export type BoardSummary = Pick<MindBoard, 'id' | 'name'> & { tile?: BoardTile };
 export type Author = 'owner' | 'agent';
 /** The latest change that Undo would take back. */
 export interface UndoInfo { summary: string; by: Author }
@@ -115,8 +127,8 @@ export const mediaUrl = (root: string, board: string, asset: string) =>
 export interface IncomingMedia { name: string; data: Uint8Array }
 export const placement = z.strictObject({ x: z.number().min(0).max(100_000).optional(), y: z.number().min(0).max(100_000).optional(), parent: boardId.optional() });
 export type Placement = z.infer<typeof placement>;
-/** A board changed, by whom; an editor showing it reads it again. */
-export interface BoardChange { id: string; by: Author }
+/** A board changed (or its tile), by whom, in which project; an editor or tile showing it reads it again. */
+export interface BoardChange { id: string; by: Author; root: string }
 
 export interface MindBoardsApi {
   list(root: string): Promise<BoardSummary[]>;

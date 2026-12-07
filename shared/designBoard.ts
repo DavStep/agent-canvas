@@ -70,6 +70,13 @@ export function absolute(n: MindNode, byId: Map<string, MindNode>): { x: number;
   return p ? { x: p.x + n.x, y: p.y + n.y } : { x: n.x, y: n.y };
 }
 
+/** The board's drawn area: its top-level nodes and a margin. */
+export function extentOf(nodes: MindNode[], size: (n: MindNode) => { w: number; h: number } = n => sizeOf(n)): { w: number; h: number } {
+  const ids = new Set(nodes.map(n => n.id));
+  const top = nodes.filter(n => !n.parent || !ids.has(n.parent));
+  return { w: Math.max(360, ...top.map(n => n.x + size(n).w + 36)), h: Math.max(200, ...top.map(n => n.y + size(n).h + 36)) };
+}
+
 /** The frame's children in reading order: by row, then left to right. */
 export function childrenOf(board: Pick<MindBoard, 'nodes'>, frame: string): MindNode[] {
   return board.nodes.filter(n => n.parent === frame).sort((a, b) => a.y - b.y || a.x - b.x || (a.id < b.id ? -1 : 1));
