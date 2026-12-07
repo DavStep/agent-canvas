@@ -64,7 +64,10 @@ Settings → **ACP agents** lists the agents with what was found on this Mac:
   (`claude-acp`, `codex-acp`) or by its program (`claude-agent-acp`, `codex-acp`, also behind a
   path). That holds for adapters added before the toggle existed. Turn an adapter on to test it
   side by side with the native engine, and off to hide it again.
-  The toggle decides the same thing everywhere:
+  The owner's New session picker also offers a plain adapter with a separate CLI login directory by default.
+  A confirmed sign-out removes that login from the picker. The explicit toggle still wins.
+  Automated starts keep the adapter's original visibility default.
+  With an explicit toggle:
   - The New session dialog's tabs list Claude, Codex and the shown agents only.
   - The canvas agent's `canvas_overview` lists only the shown agents, and `start_task` refuses a
     hidden one.

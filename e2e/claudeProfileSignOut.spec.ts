@@ -50,7 +50,8 @@ for (const native of [false, true]) test(`ring manages and signs out only the ${
     await rm(path.join(dir, 'fail'));
     await start.click();
     await confirm.click();
-    await expect(card.locator('.pf-plan')).toHaveText('Signed out');
+    await expect(card).toHaveCount(0);
+    await expect(settings.getByRole('status')).toContainText('Signed out of');
     await expect(card.getByRole('meter')).toHaveCount(0);
     await settings.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(clicked).toHaveCount(0);

@@ -349,7 +349,8 @@ export const validate = {
     const { text, images: imgs } = validate.message(v.text, v.images);
     if (text.trim() === '' && imgs.length === 0) throw new TypeError('a new session needs a first message');
     if (v.safety !== undefined && !isSafetyLevel(v.safety)) throw new TypeError('safety must be strict, auto or turbo');
-    return { provider: v.provider, cwd: v.cwd, model: v.model, effort, mode: v.mode, text, images: imgs, ...(v.provider === 'acp' ? { agent: v.agent as string } : {}), ...(v.safety !== undefined ? { safety: v.safety } : {}) };
+    if (v.loginBinding !== undefined && (typeof v.loginBinding !== 'string' || !/^[a-f0-9]{64}$/.test(v.loginBinding))) throw new TypeError('Invalid login selection');
+    return { ...(v.loginBinding && { loginBinding: v.loginBinding }), provider: v.provider, cwd: v.cwd, model: v.model, effort, mode: v.mode, text, images: imgs, ...(v.provider === 'acp' ? { agent: v.agent as string } : {}), ...(v.safety !== undefined ? { safety: v.safety } : {}) };
   },
 
   safetyLevel(value: unknown): SafetyLevel {

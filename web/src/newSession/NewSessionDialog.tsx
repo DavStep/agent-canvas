@@ -3,7 +3,8 @@ import { Dropdown } from '../components/Dropdown.tsx';
 // and the first message, with any images or files pasted, dropped or attached. Start sends it; the card appears in the folder's zone and its chat opens.
 // A native modal <dialog>, mounted only while open, so the browser preview hides under it.
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { showsInNewSession } from '../../../shared/acp.ts';
+import { routedAccount, signedOut, type AccountsView } from '../../../shared/account.ts';
+import { showsInOwnerPicker, showsInNewSession } from '../../../shared/acp.ts';
 import type { ProviderOptions } from '../../../shared/bridge.ts';
 import type { Layout, SessionView } from '../../../shared/types.ts';
 import { newSessionBridge } from '../bridge.ts';
@@ -28,6 +29,7 @@ const PROVIDERS: { id: ProviderChoice; name: string; missing: string | null }[] 
 const CHOOSE = '\u0000choose';
 
 export interface NewSessionDialogProps {
+  accounts?: AccountsView | null;
   sessions: SessionView[];
   layout: Layout;
   /** The folder to start in (a zone's "+"), or null for the most recent one. */
@@ -38,7 +40,7 @@ export interface NewSessionDialogProps {
   onStarted(cardId: string): void;
 }
 
-export function NewSessionDialog({ sessions, layout, cwd, after, onClose, onStarted }: NewSessionDialogProps) {
+export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after, onClose, onStarted }: NewSessionDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const [picked, setPicked] = useState<string[]>(() => (cwd !== null ? [cwd] : []));
@@ -54,14 +56,28 @@ export function NewSessionDialog({ sessions, layout, cwd, after, onClose, onStar
   });
   const attach = useAttachments(starting);
   const choice = choiceOf(form);
-  const current = options[choice] ?? null;
+  const [pin, setPin] = useState<string | null>(accounts?.claude.loginBinding ?? null);
+  const [invalid, setInvalid] = useState(false);
   const settings = useSettings();
-  const thinking = effortChoices(current?.models.find((m) => m.id === form.model));
+
   // The ACP agents in Settings join Claude and Codex; one whose command is not on this Mac is
   // listed, but cannot be chosen, and says why.
-  const agents = settings?.acpAgents.filter(showsInNewSession) ?? [];
-  const starters = [...PROVIDERS, ...agents.map((a) => ({ id: `acp:${a.id}`, name: a.name, missing: a.path === null ? `${a.name} is not installed: \`${a.command}\` was not found` : null }))];
-  const name = starters.find((p) => p.id === choice)?.name ?? 'the agent';
+  const agents = settings?.acpAgents.filter(a => showsInNewSession(a) || (showsInOwnerPicker(a) && accounts?.adapterRoutes?.[a.id]?.profileId)) ?? [];
+  const accountFor = (key: ProviderChoice) => key === 'claude' || key === 'codex' ? accounts?.[key]
+    : routedAccount(accounts, accounts?.adapterRoutes?.[key.slice(4)]);
+  const starters = [...PROVIDERS, ...agents.map((a) => ({ id: `acp:${a.id}`, name: a.name, missing: a.path === null ? `${a.name} is not installed: \`${a.command}\` was not found` : null }))]
+    .filter(p => !signedOut(accountFor(p.id)));
+  const selected = starters.find(p => p.id === choice);
+  const binding = accountFor(choice)?.loginBinding;
+  const changed = !selected || (!!pin && !!binding && pin !== binding);
+  const usable = !invalid && !changed && !selected?.missing;
+  const name = usable ? selected!.name : 'the agent';
+  const current = usable ? options[choice] ?? null : null;
+  const thinking = effortChoices(current?.models.find((m) => m.id === form.model));
+  useEffect(() => {
+    if (changed) setInvalid(true);
+    else if (!invalid && !pin && binding) setPin(binding);
+  }, [changed, invalid, pin, binding]);
 
   useEffect(() => {
     const el = dialog.current;
@@ -72,7 +88,7 @@ export function NewSessionDialog({ sessions, layout, cwd, after, onClose, onStar
   // Each provider's models and modes, asked for once, when it is first chosen.
   const asked = useRef(new Set<ProviderChoice>());
   useEffect(() => {
-    if (orchestrate) return;
+    if (orchestrate || !usable) return;
     const key = choice;
     if (asked.current.has(key)) return;
     asked.current.add(key);
@@ -84,7 +100,7 @@ export function NewSessionDialog({ sessions, layout, cwd, after, onClose, onStar
       asked.current.delete(key);
       setOptionsError((all) => ({ ...all, [key]: errorText(err) }));
     });
-  }, [choice, orchestrate]);
+  }, [choice, orchestrate, usable]);
 
   // Closing never waits for a start: one still on its way carries on, and its card appears with
   // the next snapshot, but its chat is not opened (nor its error shown) once the dialog is gone.
@@ -99,8 +115,10 @@ export function NewSessionDialog({ sessions, layout, cwd, after, onClose, onStar
 
   const chooseProvider = (next: ProviderChoice) => {
     setOrchestrate(false);
-    if (next === choice) return;
+    setInvalid(false);
+    setPin(accountFor(next)?.loginBinding ?? null);
     setError(null);
+    if (next === choice) return;
     setOptionsError((all) => ({ ...all, [next]: undefined }));
     setForm((f) => switchProvider(f, next, options[next] ?? null));
   };
@@ -116,11 +134,12 @@ export function NewSessionDialog({ sessions, layout, cwd, after, onClose, onStar
   };
 
   const start = () => {
-    if (!canStart(form, starting, attach.images, attach.files)) return;
+    if ((!orchestrate && !usable) || !canStart(form, starting, attach.images, attach.files)) return;
     dictation.stop();
     setStarting(true);
     setError(null);
     const req = startRequest(form, current, attach.images, attach.files);
+    if (pin || binding) req.loginBinding = pin ?? binding;
     const request = orchestrate ? newSessionBridge.projectTask(req.cwd, req.text, req.images) : newSessionBridge.start(req, after?.id);
     request.then(
       (cardId) => { if (!gone.current) { setStarting(false); onStarted(cardId); } },
@@ -136,7 +155,7 @@ export function NewSessionDialog({ sessions, layout, cwd, after, onClose, onStar
   };
 
   const folder = choices.find((c) => c.path === form.cwd) ?? null;
-  const ready = canStart(form, starting, attach.images, attach.files);
+  const ready = (orchestrate || usable) && canStart(form, starting, attach.images, attach.files);
   const note = error ?? attach.error ?? (orchestrate ? null : optionsError[choice]) ?? null;
 
   return (
@@ -164,13 +183,13 @@ export function NewSessionDialog({ sessions, layout, cwd, after, onClose, onStar
         {after && <p className="lk-note">The first message will run after “{after.name}” finishes.</p>}
         <div className="ns-agents" role="radiogroup" aria-label="Start with">
           {starters.map((p) => {
-            const on = !orchestrate && choice === p.id;
+            const on = !orchestrate && usable && choice === p.id;
             const { missing } = p;
             const { provider, agent } = fromChoice(p.id);
             const acp = agents.find(a => a.id === agent);
             const portrait = creatureOf({ provider, acp });
             return (
-              <button key={p.id} type="button" role="radio" aria-checked={on} disabled={missing !== null} title={missing ?? undefined}
+              <button key={p.id} type="button" role="radio" aria-checked={on} disabled={missing !== null} title={missing ?? ([accountFor(p.id)?.plan, accountFor(p.id)?.organization].filter(Boolean).join(' · ') || undefined)}
                 className={`ns-seg-btn${on ? ' is-on' : ''}${missing ? ' is-missing' : ''}`} onClick={() => chooseProvider(p.id)}>
                 <span aria-hidden="true"><Creature {...portrait} state="idle" size={20} /></span>{p.name}{missing !== null && <span className="ns-seg-note">Not installed</span>}
               </button>
@@ -182,6 +201,8 @@ export function NewSessionDialog({ sessions, layout, cwd, after, onClose, onStar
           </button>}
         </div>
 
+        {!orchestrate && !usable && <p className="lk-note" role="status">{starters.some(p => !p.missing)
+          ? 'Choose a connected profile to start this session.' : 'Connect a profile in Settings → Account to start a session.'}</p>}
         <div className={`composer ns-composer${dictation.listening ? ' is-listening' : ''}`} onDragOver={attach.onDragOver} onDrop={attach.onDrop}>
           <ComposerGlow active={dictation.listening} />
           {dictation.listening && <p className="cp-status is-live" role="status"><span className="cp-dot" />Listening</p>}
@@ -210,7 +231,7 @@ export function NewSessionDialog({ sessions, layout, cwd, after, onClose, onStar
               <Picker label="Thinking" icon={<ThinkingIcon />} value={form.effort ?? AUTO_EFFORT} options={thinking} disabled={starting}
                 onChange={(effort) => setForm((f) => ({ ...f, effort: effort === AUTO_EFFORT ? null : effort }))} />
             )}
-            {!orchestrate && <PermissionsPicker provider={form.provider} modes={current?.modes ?? []} mode={form.mode}
+            {!orchestrate && usable && <PermissionsPicker provider={form.provider} modes={current?.modes ?? []} mode={form.mode}
               level={form.safety} own={current?.mode} disabled={starting}
               onSafety={level => setForm(f => chooseSafety(f, current, level))}
               onMode={mode => setForm(f => chooseMode(f, current, mode))} />}

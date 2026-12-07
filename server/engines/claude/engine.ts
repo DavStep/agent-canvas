@@ -774,7 +774,7 @@ export class ClaudeEngine implements Engine {
 
   private async readAccount(): Promise<ProviderAccount> {
     const none: ProviderAccount = { provider: 'claude', signedIn: false, email: null, plan: null, windows: [], note: null };
-    if (this.stopping) return { ...none, note: QUITTING };
+    if (this.stopping) return { ...none, unavailable: true, note: QUITTING };
     // A fresh, prompt-free process reads the login for this configuration. A live chat
     // can still belong to the login that launched it before the owner changed accounts.
     const session = this.spawn({
@@ -808,7 +808,8 @@ export class ClaudeEngine implements Engine {
       const signedIn = Boolean(info.email) || (info.tokenSource !== undefined && info.tokenSource !== 'none')
         || (info.apiKeySource !== undefined && info.apiKeySource !== 'none')
         || (info.apiProvider !== undefined && info.apiProvider !== 'firstParty') || Boolean(usage?.subscription_type);
-      if (!signedIn) return { ...none, note: SIGNED_OUT_BANNER };
+      if (!signedIn) return info.tokenSource === 'none' ? { ...none, note: SIGNED_OUT_BANNER }
+        : { ...none, unavailable: true, note: 'Claude Code could not verify this login.' };
       const key = info.apiKeySource && info.apiKeySource !== 'none';
       const external = info.apiProvider && info.apiProvider !== 'firstParty';
       if (key || external) return { ...none, signedIn: true, subscription: false, plan: key ? 'API key' : info.apiProvider ?? null };

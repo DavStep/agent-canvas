@@ -15,6 +15,8 @@ export interface BusySession { sessionId: string; reason: 'turn' | 'approval' | 
 export type TaskUpdate = ChatUpdate | { op: 'queuedTurns'; remaining: number; failed: boolean };
 
 export interface StartOptions {
+  /** The main process verified the login chosen by the owner for this new session. */
+  ownerProfile?: boolean;
   title?: string;
   takeover?: {
     submission: string;

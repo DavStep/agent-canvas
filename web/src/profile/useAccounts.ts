@@ -1,6 +1,6 @@
 // Refresh the visible rail even when Settings has never opened. Main owns each login's deadline.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { accountKey, type AccountReadMode, type AccountsView, type ProviderAccount } from '../../../shared/account.ts';
+import { accountKey, routedAccount, type AccountReadMode, type AccountsView, type ProviderAccount } from '../../../shared/account.ts';
 import { profileBridge } from '../bridge.ts';
 import { errorText } from '../preview/BrowserTab.tsx';
 
@@ -14,10 +14,25 @@ export interface Accounts {
   signOutClaude(account: ProviderAccount): Promise<void>;
 }
 
+// Keep a known subscription identifiable during a failed read, only in the rail. Its old quota is cleared.
+function railReading(previous: AccountsView | null, account: ProviderAccount): ProviderAccount {
+  const last = routedAccount(previous, account);
+  if (!account.unavailable || !last?.subscription) return account;
+  return { ...last, signedIn: false, unavailable: true, windows: [], note: account.note, checkedAt: account.checkedAt };
+}
+
+function readFailed(previous: AccountsView | null): AccountsView | null {
+  if (!previous) return null;
+  const failed = (a: ProviderAccount): ProviderAccount => a.signedIn
+    ? { ...a, signedIn: false, unavailable: true, windows: [], note: 'Could not verify this login.' } : a;
+  return { ...previous, claude: failed(previous.claude), codex: failed(previous.codex), profiles: previous.profiles?.map(failed) };
+}
+
 function updateRailAccount(previous: AccountsView | null, account: ProviderAccount): AccountsView {
   const pending = (provider: ProviderAccount['provider']): ProviderAccount =>
-    ({ provider, signedIn: false, email: null, plan: null, windows: [], note: null });
+    ({ provider, signedIn: false, unavailable: true, email: null, plan: null, windows: [], note: null });
   const view = previous ?? { claude: pending('claude'), codex: pending('codex') };
+  account = railReading(previous, account);
   if (!account.profileId) return { ...view, [account.provider]: account };
   const profiles = [...view.profiles ?? []];
   const index = profiles.findIndex(p => p.provider === account.provider && p.profileId === account.profileId);
@@ -67,14 +82,15 @@ export function useAccounts(profileOpen: boolean): Accounts & { railAccounts: Ac
       profileBridge.accounts({ id, mode }).then(view => {
         if (active.current !== id) return;
         setAccounts(view);
-        setRailAccounts(view);
+        setRailAccounts(prev => ({ ...view, claude: railReading(prev, view.claude), codex: railReading(prev, view.codex),
+          profiles: view.profiles?.map(a => railReading(prev, a)) }));
         setError(null);
         const times = [view.claude, view.codex, ...(view.profiles ?? [])].map(a => a.checkedAt ?? Date.now());
         setReadAt(Math.max(...times));
         nextRead = view.nextReadAt ?? Date.now() + 120_000;
       }, (err: unknown) => {
         if (active.current !== id) return;
-        setAccounts(null); setRailAccounts(null); setReadAt(null); setError(errorText(err));
+        setAccounts(readFailed); setRailAccounts(readFailed); setReadAt(null); setError(errorText(err));
         nextRead = Date.now() + 30_000;
       }).finally(() => {
         if (disposed) return;

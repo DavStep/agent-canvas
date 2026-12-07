@@ -5,6 +5,7 @@
 // prompt (as the New session dialog would, with the provider's default model and permission
 // mode). Done and Abort can be undone.
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { signedOut, type AccountsView } from '../../../shared/account.ts';
 import type { OpenThread, ThreadOp } from '../../../shared/threads.ts';
 import type { Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import type { ZoneItem } from '../board/ZoneItems.tsx';
@@ -17,6 +18,7 @@ import { dropLabel, threadMessage, type ThreadDrop } from './threads.ts';
 export interface ThreadFill { sessionId: string; text: string; append: boolean }
 
 export interface UseOpenThreadsOptions {
+  accounts?: AccountsView | null;
   threads: OpenThread[] | undefined;
   sessions: SessionView[] | undefined;
   layout: Layout | undefined;
@@ -60,7 +62,7 @@ export function useOpenThreads(o: UseOpenThreadsOptions): OpenThreadsOnBoard {
   const [dragging, setDragging] = useState<string | null>(null);
   const [hover, setHover] = useState<ThreadDrop | null>(null);
   const [heights, setHeights] = useState<Record<string, number>>({});
-  const { sessions, layout, groups, now, agentSessionId, openChatId, openCard, openAgent, onStarted } = o;
+  const { accounts, sessions, layout, groups, now, agentSessionId, openChatId, openCard, openAgent, onStarted } = o;
 
   // ⌘Z, as the toast says, while focus is not in a field, a chat or a dialog.
   useEffect(() => {
@@ -112,17 +114,19 @@ export function useOpenThreads(o: UseOpenThreadsOptions): OpenThreadsOnBoard {
   /** Starts a session in a folder with the message as its first prompt. */
   const startIn = useCallback(async (t: OpenThread, cwd: string) => {
     if (cwd === '') { setNote('That thread has no folder to start a session in.'); return; }
+    const login = accounts?.[t.provider];
+    if (signedOut(login)) { setNote('This profile is signed out. Choose a connected profile in New session.'); return; }
     setNote('Starting a session…');
     try {
       const opts = await newSessionBridge.options(t.provider);
-      const cardId = await newSessionBridge.start({ provider: t.provider, cwd, model: opts.model, effort: opts.effort, mode: opts.mode, text: threadMessage(t, Date.now()), images: [] });
+      const cardId = await newSessionBridge.start({ provider: t.provider, ...(login?.loginBinding && { loginBinding: login.loginBinding }), cwd, model: opts.model, effort: opts.effort, mode: opts.mode, text: threadMessage(t, Date.now()), images: [] });
       setNote(null);
       done(t, 'Thread started as a new session');
       onStarted(cardId);
     } catch (err) {
       setNote(err instanceof Error ? err.message : String(err));
     }
-  }, [done, onStarted]);
+  }, [accounts, done, onStarted]);
 
   const onContinue = useCallback((t: OpenThread) => {
     if (canOpen(t)) into(t, t.sessionId, false);

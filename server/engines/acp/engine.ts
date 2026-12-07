@@ -8,7 +8,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type * as acp from '@agentclientprotocol/sdk';
-import { acpCardId, showsInNewSession, type AcpAgentConfig, type AcpBadge } from '../../../shared/acp.ts';
+import { acpCardId, showsInNewSession, showsInOwnerPicker, type AcpAgentConfig, type AcpBadge } from '../../../shared/acp.ts';
 import { promptLine } from '../../../shared/attachments.ts';
 import type { NewSessionRequest, ProviderOptions } from '../../../shared/bridge.ts';
 import type { ApprovalAnswer, ChatItem, ChatState, ChatUpdate, ImageRef, ModelOption, ModeOption } from '../../../shared/chat.ts';
@@ -372,9 +372,8 @@ export class AcpEngine implements ChatEngine {
     this.refuseIfStopping();
     const agent = this.opts.agents().find((a) => a.id === req.agent);
     if (!agent) throw new Error(req.agent ? `No ACP agent "${req.agent}" in Settings` : 'Choose an ACP agent');
-    // The same rule as every picker: a hidden agent (by default the Claude and Codex adapters)
-    // starts nothing new. Its past sessions still open and continue.
-    if (!showsInNewSession(agent)) throw new Error(`${agent.name} is hidden from New session. Turn on "Show in New session" for it in Settings › ACP agents.`);
+    // Only a verified owner choice can use a named login that is hidden from agent-driven starts.
+    if (!(options.ownerProfile ? showsInOwnerPicker(agent) : showsInNewSession(agent))) throw new Error(`${agent.name} is hidden from New session. Turn on "Show in New session" for it in Settings › ACP agents.`);
     const conn = await this.connect(agent, req.cwd);
     const run = await this.newRun(conn, agent, req, options);
     const record = run.record;

@@ -1,9 +1,12 @@
-import { mkdtemp, rm, symlink, mkdir } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, symlink, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ACP_PRESETS } from '../shared/acp.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ProviderAccount } from '../shared/account.ts';
+import { signOutFixture } from '../e2e/claudeSignOutFixture.ts';
+import { RunStore } from '../server/runs/store.ts';
+import { validate } from './ipc.ts';
+import { accountKey, type ProviderAccount } from '../shared/account.ts';
 import { gatherAccounts, interactiveAccounts } from './accounts.ts';
 
 const signedIn = (provider: 'claude' | 'codex'): ProviderAccount =>
@@ -156,4 +159,32 @@ describe('interactive account sync', () => {
     await reader.read('due', sink);
     expect(codex).toHaveBeenCalledTimes(2);
   });
+});
+
+it('pins a queued owner start to the selected adapter and refuses a replacement login after reload', async () => {
+  const f = await signOutFixture();
+  try {
+    const accounts = await f.accounts({ mode: 'manual', id: 'picker' });
+    const team = accounts.profiles![0]!;
+    expect(accounts.adapterRoutes?.studio).toEqual({ provider: 'claude', profileId: team.profileId });
+    const req = validate.newSession({ provider: 'acp', agent: 'studio', loginBinding: team.loginBinding, cwd: f.home,
+      model: null, mode: null, text: 'Synthetic draft', images: [] });
+    expect(req.loginBinding).toMatch(/^[a-f0-9]{64}$/);
+    await expect(f.checkStart(req)).resolves.toBe(req.loginBinding);
+    const file = path.join(f.home, 'runs.json');
+    const store = await RunStore.load(file);
+    const queued = store.queue({ target: { kind: 'new', ...req, title: null }, after: ['upstream'], prompt: req.text, by: 'owner' });
+    await store.flush();
+    const target = (await RunStore.load(file)).run(queued.id)!.target;
+    if (target.kind !== 'new') throw Error('missing fixture target');
+    expect(target.loginBinding).toBe(req.loginBinding);
+    await f.signOut('native', accountKey(accounts.claude));
+    await expect(f.checkStart(target)).resolves.toBe(req.loginBinding);
+    await expect(f.checkStart({ provider: 'claude' })).rejects.toThrow('signed out');
+    const login = path.join(f.team, 'login.json');
+    const status = JSON.parse(await readFile(login, 'utf8'));
+    await writeFile(login, JSON.stringify({ ...status, orgId: 'another-studio' }));
+    await expect(f.checkStart(target)).rejects.toThrow('selected login changed');
+    expect(await f.history(f.team)).toBe('Synthetic conversation');
+  } finally { await f.close(); }
 });

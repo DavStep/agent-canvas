@@ -7,6 +7,8 @@ export interface ProviderAccount {
   /** Local named login, when this is an additional account profile. */
   profile?: string;
   profileId?: string;
+  /** Opaque identity for validating the selected login when a new session starts. */
+  loginBinding?: string;
   organization?: string;
   /** Identity fields from the login response, independently of quota availability. */
   userId?: string;
@@ -25,7 +27,17 @@ export interface ProviderAccount {
   quotaReadFailed?: boolean;
   windows: UsageWindow[]; note: string | null;   // e.g. "Log in with `claude` then /login"
 }
-export interface AccountsView { claude: ProviderAccount; codex: ProviderAccount; profiles?: ProviderAccount[]; nextReadAt?: number }
+export function signedOut(account?: ProviderAccount) {
+  return account?.signedIn === false && !account.unavailable;
+}
+
+export interface AccountRoute { provider: Provider; profileId?: string }
+export function routedAccount(view: AccountsView | null, route?: AccountRoute) {
+  if (!view || !route) return undefined;
+  return route.profileId ? view.profiles?.find(a => a.provider === route.provider && a.profileId === route.profileId) : view[route.provider];
+}
+
+export interface AccountsView { adapterRoutes?: Record<string, AccountRoute>; claude: ProviderAccount; codex: ProviderAccount; profiles?: ProviderAccount[]; nextReadAt?: number }
 
 /** Native login followed by its independently configured profiles. Home aliases are
  * resolved by the account reader. Matching display names alone never imply an alias. */
@@ -39,6 +51,9 @@ export function accountKey(account: ProviderAccount): string {
     account.organizationId ?? account.organization ?? null]);
 }
 
+export function manageAccountKey(account: ProviderAccount) {
+  return account.unavailable ? JSON.stringify([account.provider, account.profileId ?? null, 'unavailable']) : accountKey(account);
+}
 
 export type AccountReadMode = 'due' | 'manual' | Provider;
 export interface AccountReadRequest { id: string; mode: AccountReadMode }

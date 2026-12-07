@@ -1,5 +1,6 @@
 import type { AccountNotice, AccountReadRequest, AccountsView } from '../shared/account.ts';
 import type { WorkflowRequest, WorkflowState } from '../shared/workflows.ts';
+import type { AppSettings } from '../shared/bridge.ts';
 import type { Page } from '@playwright/test';
 import path from 'node:path';
 import type { demoSnapshot } from '../server/demo.ts';
@@ -15,16 +16,21 @@ export function pinWorkflowMap(s: ReturnType<typeof demoSnapshot>, id: string, w
     widget: { blocks: [{ type: 'workflow_map', id }] } });
 }
 
-export async function loadFixture(page: Page, snapshot: ReturnType<typeof demoSnapshot>, persist = false, workflowState?: WorkflowState) {
+export async function loadFixture(page: Page, snapshot: ReturnType<typeof demoSnapshot>, persist = false, workflowState?: WorkflowState, settings?: Partial<AppSettings>) {
   if (persist) await page.exposeFunction('fixtureLayoutOp', (op: LayoutOp) => {
     snapshot.layout = applyLayoutOp(snapshot.layout, op);
     return snapshot.layout;
   });
-  await page.addInitScript(({ s, persist, workflowState }) => {
+  await page.addInitScript(({ s, persist, workflowState, settings }) => {
     let publish: ((value: typeof s) => void) | undefined;
     const saved = persist && localStorage.getItem('fixture-layout');
     if (saved) s.layout = JSON.parse(saved);
     Object.defineProperty(window, 'canvas', { value: {
+      ...(settings && {
+        getSettings: async () => settings,
+        options: async () => ({ models: [], modes: [], mode: '', model: null, effort: null }),
+        newSession: (...args: unknown[]) => (window as unknown as { fixtureStart(...args: unknown[]): Promise<string> }).fixtureStart(...args),
+      }),
       ...(workflowState && {
         onWorkflows: (cb: (value: WorkflowState) => void) => {
           const update = (e: Event) => cb((e as CustomEvent<WorkflowState>).detail);
@@ -78,7 +84,7 @@ export async function loadFixture(page: Page, snapshot: ReturnType<typeof demoSn
       },
       permissions: async () => ({ notifications: 'on' }), onPreview: () => () => {}, onPreviewZoom: () => () => {},
     } });
-  }, { s: snapshot, persist, workflowState });
+  }, { s: snapshot, persist, workflowState, settings });
   await serveBoard(page);
 }
 

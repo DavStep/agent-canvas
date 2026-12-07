@@ -557,6 +557,7 @@ export function App() {
   const openThreadAgent = useCallback(() => { setAgentPanel(AGENT_PANEL); setMode('panel'); go(AGENT_ID); }, [go]);
   const enterThreadSession = useCallback((id: string) => { setStartedId(id); setMode('panel'); go(id); }, [go]);
   const openThreads = useOpenThreads({
+    accounts: accounts.railAccounts,
     threads, sessions: sessions ?? undefined, layout: layout ?? undefined, groups, now,
     agentSessionId: agent?.id ?? null,
     openChatId: agentOpen ? agentId : chatId,
@@ -1099,6 +1100,7 @@ export function App() {
     </div>
     {newSession !== null && sessions && layout && (
       <NewSessionDialog
+        accounts={accounts.railAccounts}
         sessions={sessions}
         layout={layout}
         cwd={newSession.cwd}

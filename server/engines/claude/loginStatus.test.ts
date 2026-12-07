@@ -17,3 +17,10 @@ it('retains an explicitly free login when the SDK cannot report an account or an
     .toMatchObject({ signedIn: true, plan: 'free', windows: [] });
   expect(confirmClaudeLogin(sdk, { ...status, email: 'samm@example.com', tier: null })).toMatchObject({ plan: null, windows: [] });
 });
+
+it('keeps verified API-key auth when there is no interactive subscription login', () => {
+  const api = { ...sdk, subscription: false, plan: 'API key', windows: [] };
+  expect(confirmClaudeLogin(api, { ...status, loggedIn: false })).toBe(api);
+  expect(confirmClaudeLogin({ ...api, signedIn: false, unavailable: true }, { ...status, authMethod: 'api_key' }))
+    .toMatchObject({ signedIn: true, subscription: false, windows: [] });
+});

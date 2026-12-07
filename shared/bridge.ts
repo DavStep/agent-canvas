@@ -15,6 +15,7 @@ import type { UsagePeriod, UsageSummary } from './usage.ts';
 export interface NewSessionRequest {
   provider: SessionProvider; cwd: string; model: string | null; effort: string | null; mode: string | null; text: string; images: ImageRef[];
   agent?: string;
+  loginBinding?: string;
   /** The safety level picked (shared/safety.ts); absent: read from the mode, as before levels. */
   safety?: import('./safety.ts').SafetyLevel;
 }

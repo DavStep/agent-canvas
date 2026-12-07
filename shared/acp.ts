@@ -62,6 +62,22 @@ export function showsInNewSession(agent: AcpAgentConfig): boolean {
   return agent.showInNewSession ?? !isNativeAdapter(agent);
 }
 
+/** The owner's picker also offers independently configured logins. An explicit visibility choice always wins. */
+export function showsInOwnerPicker(agent: AcpAgentConfig) {
+  return agent.showInNewSession ?? (!!adapterLogin(agent)?.directory || showsInNewSession(agent));
+}
+
+/** Only plain provider adapters have a login Canvas can identify. Custom commands and environments stay independent. */
+export function adapterLogin(agent: AcpAgentConfig) {
+  const command = agent.command.split('/').pop();
+  const provider = command === 'claude-agent-acp' ? 'claude' as const : command === 'codex-acp' ? 'codex' as const : null;
+  if (!provider) return null;
+  const key = provider === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME';
+  const directory = agent.env[key];
+  if (agent.args.length || Object.keys(agent.env).some(k => k !== key) || (directory && !directory.startsWith('/'))) return null;
+  return { provider, directory };
+}
+
 /** At most this many agents, args and env entries; far above any real setup. */
 export const MAX_AGENTS = 32;
 const MAX_ARGS = 64;

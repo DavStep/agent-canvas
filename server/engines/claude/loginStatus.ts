@@ -28,10 +28,10 @@ export async function readClaudeLogin(env: Record<string, string>, executable = 
 
 export function confirmClaudeLogin(account: ProviderAccount, login: ClaudeLogin | null): ProviderAccount {
   if (!login) return account;
+  if (!login.loggedIn && account.signedIn && account.subscription === false) return account;
   if (!login.loggedIn) return { provider: 'claude', signedIn: false, email: null, plan: null, windows: [], note: SIGNED_OUT_BANNER };
-  if (login.authMethod !== 'claude.ai') return account.subscription
-    ? { provider: 'claude', signedIn: true, subscription: false, email: null, plan: null, windows: [], note: 'This login uses a different authentication method.' }
-    : account;
+  if (login.authMethod !== 'claude.ai') return account.signedIn && account.subscription === false ? account
+    : { provider: 'claude', signedIn: true, subscription: false, email: null, plan: null, windows: [], note: 'The CLI reports a login without subscription details.' };
   const same = account.subscription && !!login.email && account.email === login.email &&
     (!!account.organization && (account.organization === login.orgName || account.organization === login.orgId) ||
       !account.organization && !login.orgName && !login.orgId);

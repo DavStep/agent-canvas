@@ -1064,6 +1064,7 @@ export class CodexEngine implements Engine {
     }
     const account = identity.account;
     if (account?.type !== 'chatgpt') this.usageAllowedAt = null;
+    if (account === undefined) return { ...none, unavailable: true, note: 'Codex could not verify this login.' };
     if (!account) return { ...none, note: 'Not signed in. Run `codex login` in a terminal.' };
     const out: ProviderAccount = {
       ...none, signedIn: true, note: null, subscription: account.type === 'chatgpt',

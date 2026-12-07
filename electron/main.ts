@@ -47,7 +47,7 @@ import { levelOf, type SafetyActor, type SafetyLevel } from '../shared/safety.ts
 import { actorOfRun, SafetyDesk } from '../server/safety/desk.ts';
 import type { LookItem, SessionView, Snapshot } from '../shared/types.ts';
 import { claudeSignOut } from './claudeSignOut.ts';
-import { gatherAccounts, interactiveAccounts, type AccountProfiles } from './accounts.ts';
+import { gatherAccounts, interactiveAccounts, verifyStartLogin, type AccountProfiles } from './accounts.ts';
 import { createProjectGit } from './projectGit.ts';
 import { ProjectRuns } from './projectRuns.ts';
 import { Terminals } from '../server/engines/acp/terminals.ts';
@@ -670,6 +670,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     },
   };
   const accountReader = interactiveAccounts(all, accountProfiles);
+  const invalidateAccounts = () => { accountReader.clear(); accountsChanged(); };
+  const checkLogin = (req: NewSessionRequest) => verifyStartLogin(req, all, accountProfiles, invalidateAccounts);
   const chats = new ChatHub({
     route: chatRouter(id => cardOf(source.snapshot(), id)?.provider, all),
     stream: cardId => {
@@ -763,7 +765,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   canvasApi.setSafety = (id, level) => desk.change(id, level, 'agent');
 
   /** `by`: who asked. Only the page's own New session passes 'owner'; everything else is an agent. */
-  const start = async (req: NewSessionRequest, options?: StartOptions & { by?: SafetyActor; chatKind?: ChatKind }): Promise<string> => {
+  const start = async (req: NewSessionRequest, options?: StartOptions & { by?: SafetyActor; chatKind?: ChatKind; checkLogin?: boolean }): Promise<string> => {
     // A folder that is gone, or a provider that cannot start (signed out, missing): the dialog
     // says so and stays open. Demo folders are invented, so the demo has its own stand-in.
     await checkStart(req.cwd, options?.project?.connection === 'claude-api' ? { banner: null } : all[req.provider], demo !== null ? demoFolderKind : folderKind);
@@ -773,6 +775,10 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     }
     // A coordinator's mode is the app's own; any other session starts at the level its asker may have.
     if (!options?.project) req = (await desk.start(req, options?.by ?? 'agent')).req;
+    if (req.loginBinding || options?.checkLogin) {
+      const binding = await checkLogin(req);
+      if (binding && options?.by === 'owner') options = { ...options, ownerProfile: true };
+    }
     const id = await all[req.provider].start(req, options);
     const cardId = req.provider === 'codex' ? CODEX_PREFIX + id : req.provider === 'acp' ? acpCardId(id) : id;
     // An ACP card comes from the engine's own records (it said so through onChange).
@@ -1326,15 +1332,16 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     },
     newSession: async (value, after) => {
       const req = validate.newSession(value);
-      if (after === undefined) return start(req, { by: 'owner' });
+      if (after === undefined) return start(req, { by: 'owner', checkLogin: true });
       const upstream = validate.sessionId(after);
       await checkStart(req.cwd, all[req.provider], demo !== null ? demoFolderKind : folderKind);
       await actions.validateWorkerProfile?.(req);
       const error = checkUpstreams(snapshot(), [upstream]);
       if (error) throw new Error(error);
+      const loginBinding = await checkLogin(req);
       const { text, images, ...settings } = req;
       const attachments = await attachmentStore.keepImages(images);
-      const run = store.queue({ target: { kind: 'new', ...settings, title: null }, after: [upstream],
+      const run = store.queue({ target: { kind: 'new', ...settings, ...(loginBinding && { loginBinding }), title: null }, after: [upstream],
         prompt: text, attachments, by: 'owner' });
       await store.flush();
       return planId(run.id);
@@ -1383,7 +1390,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     },
     signOutClaude: async (profile, identity) => {
       if (!signOut) throw new Error('The Claude CLI is unavailable.');
-      try { await signOut(profile, identity); } finally { accountReader.clear(); accountsChanged(); }
+      try { await signOut(profile, identity); } finally { invalidateAccounts(); }
     },
     // The owner's saved defaults (Settings) chosen, where the provider still offers them.
     options: async (provider, agent) => {
@@ -1431,7 +1438,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
         else app.setLoginItemSettings({ openAtLogin: patch.openAtLogin });
       }
       await settings.update(patch);
-      if (patch.acpAgents) { accountReader.clear(); accountsChanged(); }
+      if (patch.acpAgents) invalidateAccounts();
       if (patch.agentConnection || patch.hiddenBackends) win?.webContents.send(CHANNELS.onSnapshot, snapshot());
       if (patch.animateDockIcon !== undefined) dockIcon?.setEnabled(patch.animateDockIcon);
     },

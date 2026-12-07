@@ -3,10 +3,10 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { gatherAccounts } from '../electron/accounts.ts';
+import { gatherAccounts, interactiveAccounts, verifyStartLogin } from '../electron/accounts.ts';
 import { claudeSignOut } from '../electron/claudeSignOut.ts';
 import { confirmClaudeLogin, readClaudeLogin } from '../server/engines/claude/loginStatus.ts';
-import type { ProviderAccount } from '../shared/account.ts';
+import type { AccountReadRequest, ProviderAccount } from '../shared/account.ts';
 import { ACP_PRESETS, type AcpAgentConfig } from '../shared/acp.ts';
 
 export async function signOutFixture() {
@@ -46,8 +46,11 @@ fs.writeFileSync(file, JSON.stringify({ loggedIn: false, configDirectory: dir, a
   const codex: ProviderAccount = { provider: 'codex', signedIn: true, subscription: true, plan: 'pro', email: 'codex@example.com',
     windows: [{ label: 'Weekly', usedPercent: 100, resetsAt: reset }], note: null };
   const scope = { agents: () => agents, env, executable: exe, reserve: async (_native: boolean, _matches: (agent: AcpAgentConfig) => boolean) => () => {} };
-  const accounts = () => gatherAccounts({ claude: { account: () => read() }, codex: { account: async () => codex } }, 4000,
-    { agents: scope.agents, nativeHomes: { claude: native, codex: path.join(home, '.codex') }, read: (_p, dir) => read(dir) });
+  const engines = { claude: { account: () => read() }, codex: { account: async () => codex } };
+  const profiles = { agents: scope.agents, nativeHomes: { claude: native, codex: path.join(home, '.codex') }, read: (_provider: string, dir: string) => read(dir) };
+  const reader = interactiveAccounts(engines, profiles, 4000);
+  const accounts = (request?: AccountReadRequest) => request ? reader.read(request.mode, () => {}) : gatherAccounts(engines, 4000, profiles);
   return { home, native, team, scope, accounts, signOut: claudeSignOut(scope),
+    checkStart: (req: Parameters<typeof verifyStartLogin>[0]) => verifyStartLogin(req, engines, profiles),
     history: (dir: string) => readFile(path.join(dir, 'history.txt'), 'utf8'), close: () => rm(home, { recursive: true, force: true }) };
 }

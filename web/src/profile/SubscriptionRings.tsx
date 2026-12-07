@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { accountKey, providerAccounts, type AccountsView, type ProviderAccount } from '../../../shared/account.ts';
+import { accountKey, manageAccountKey, providerAccounts, type AccountsView, type ProviderAccount } from '../../../shared/account.ts';
 import { subscriptionReady } from '../../../shared/agentConnection.ts';
 import { subscriptionUsage } from '../../../shared/subscriptionUsage.ts';
 import { QuotaDots } from './QuotaDots.tsx';
@@ -23,7 +23,7 @@ function AccountRing({ account, now, readAt, refresh, manage }: Reading & { acco
   const left = leftPercent(tightest?.used ?? null);
   const plan = planLabel(account.plan === 'unknown' ? null : account.plan) ?? 'Plan not reported';
   const identity = [account.profile, account.email, account.organization].filter(Boolean).join(' · ') || 'Default login';
-  const noReading = account.quotaReadFailed ? 'Usage unavailable' : 'Usage not reported';
+  const noReading = account.unavailable ? 'Login unavailable' : account.quotaReadFailed ? 'Usage unavailable' : 'Usage not reported';
   const reading = tightest ? `${tightest.label}: ${left}% left${tightest.reset === null ? '' : ` · resets ${resetLabel(tightest.reset, now)}`}`
     : rows.some(row => row.previous) ? 'Refresh usage' : noReading;
   const label = `${name} limits · ${plan} · ${identity} · ${reading}`;
@@ -50,7 +50,7 @@ function AccountRing({ account, now, readAt, refresh, manage }: Reading & { acco
       }) : <small>{noReading}</small>}
       <button type="button" className="pf-account-action" onClick={e => {
         e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover();
-        manage(accountKey(account));
+        manage(manageAccountKey(account));
       }}>Manage this profile</button>
     </section>
   </>;
@@ -58,7 +58,7 @@ function AccountRing({ account, now, readAt, refresh, manage }: Reading & { acco
 
 export function SubscriptionRings({ accounts, ...reading }: Reading & { accounts: AccountsView | null }) {
   const connected = accounts ? (['codex', 'claude'] as const).flatMap(provider =>
-    providerAccounts(accounts, provider).filter(subscriptionReady)) : [];
+    providerAccounts(accounts, provider).filter(a => subscriptionReady(a) || (a.unavailable && a.subscription))) : [];
   const stack = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [overflow, setOverflow] = useState(false);

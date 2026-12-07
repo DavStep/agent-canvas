@@ -35,6 +35,7 @@ function isTarget(v: unknown): v is RunTarget {
   if (v.kind === 'session') return isStr(v.id) && v.id !== '';
   if (v.kind === 'new') {
     return isStr(v.cwd) && (v.provider === 'claude' || v.provider === 'codex' || v.provider === 'acp')
+      && (v.loginBinding === undefined || (isStr(v.loginBinding) && /^[a-f0-9]{64}$/.test(v.loginBinding)))
       && isNullStr(v.model) && isNullStr(v.effort) && isNullStr(v.mode) && isNullStr(v.title) && (v.agent === undefined || isStr(v.agent))
       && (v.safety === undefined || v.safety === 'strict' || v.safety === 'auto' || v.safety === 'turbo');
   }

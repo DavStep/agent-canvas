@@ -3,9 +3,9 @@
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { realpath, stat } from 'node:fs/promises';
-import type { AcpAgentConfig } from '../shared/acp.ts';
+import { adapterLogin, type AcpAgentConfig } from '../shared/acp.ts';
 import path from 'node:path';
-import type { AccountReadMode, AccountsView, ProviderAccount } from '../shared/account.ts';
+import { accountKey, signedOut, type AccountRoute, type AccountReadMode, type AccountsView, type ProviderAccount } from '../shared/account.ts';
 import type { Provider } from '../shared/chat.ts';
 import type { Engine } from '../server/engines/engine.ts';
 
@@ -40,12 +40,13 @@ const direct: Probe = async (_provider, profileId, read, profile) =>
   ({ ...await read(), ...(profileId && { profileId, profile }) });
 
 export async function gatherAccounts(engines: Engines, timeoutMs = ACCOUNTS_TIMEOUT_MS, profiles?: AccountProfiles, probe: Probe = direct): Promise<AccountsView> {
+  const routes: Record<string, AccountRoute> = Object.create(null);
   const [claude, codex, named] = await Promise.all([
     probe('claude', undefined, () => one('claude', engines.claude, timeoutMs)),
     probe('codex', undefined, () => one('codex', engines.codex, timeoutMs)),
-    profiles ? namedAccounts(profiles, timeoutMs, probe) : [],
+    profiles ? namedAccounts(profiles, timeoutMs, probe, routes) : [],
   ]);
-  return { claude, codex, ...(named.length && { profiles: named }) };
+  return { claude, codex, ...(Object.keys(routes).length && { adapterRoutes: routes }), ...(named.length && { profiles: named }) };
 }
 
 /** Cache only interactive reads, by canonical CLI home. The report publisher still asks for a fresh snapshot. */
@@ -80,7 +81,8 @@ export function interactiveAccounts(engines: Engines, profiles?: AccountProfiles
           }).finally(() => { entry.pending = undefined; });
         }
         const value = await (entry.pending ?? entry.value!);
-        const account = profileId ? { ...value, profileId, profile } : value;
+        const account = { ...value, ...(profileId && { profileId, profile }) };
+        if (account.signedIn) account.loginBinding = bindingOf(account);
         publish(account);
         return account;
       };
@@ -104,35 +106,77 @@ export interface AccountProfiles {
 export const homeProfileId = (provider: Provider, resolved: string) =>
   'home:' + createHash('sha256').update(provider + ':' + resolved).digest('hex');
 
-async function namedAccounts(source: AccountProfiles, timeout: number, probe: Probe): Promise<ProviderAccount[]> {
+function bindingOf(account: ProviderAccount) {
+  const auth = account.subscription === false ? account.plan : 'login';
+  return createHash('sha256').update(JSON.stringify([accountKey(account), auth])).digest('hex');
+}
+
+const canonical = (directory: string) => realpath(directory).catch(() => path.resolve(directory));
+
+async function resolveLogin(agent: AcpAgentConfig, source: AccountProfiles) {
+  const login = adapterLogin(agent);
+  if (!login) return null;
+  const { provider, directory } = login;
+  if (!directory) return { provider, directory: undefined, profileId: undefined };
+  const native = source.nativeHomes?.[provider] ?? path.join(homedir(), '.' + provider);
+  const [resolved, nativePath] = await Promise.all([canonical(directory), canonical(native)]);
+  return { provider, directory, profileId: resolved === nativePath ? undefined : homeProfileId(provider, resolved) };
+}
+
+/** Recheck the exact selected route before the first message, including queued starts after relaunch. */
+export async function verifyStartLogin(req: { provider: Provider | 'acp'; agent?: string; loginBinding?: string }, engines: Engines, source?: AccountProfiles, invalidate?: () => void) {
+  function refuse(reason: string): never { invalidate?.(); throw new Error(reason); }
+  const changed = 'The selected login changed. Choose a connected profile in New session.';
+  const configured = () => source?.agents().find(a => a.id === req.agent);
+  const agent = req.provider === 'acp' ? configured() : undefined;
+  const original = agent && JSON.stringify(agent);
+  const route = req.provider === 'acp' ? (agent && source ? await resolveLogin(agent, source) : null)
+    : { provider: req.provider, directory: undefined, profileId: undefined };
+  if (!route) {
+    if (req.loginBinding) refuse(changed);
+    return;
+  }
+  const { provider, directory, profileId } = route;
+  if (directory && !(await stat(directory).catch(() => null))?.isDirectory()) refuse('The selected profile directory is unavailable.');
+  const reader = directory && source ? { account: () => source.read(provider, directory) } : engines[provider];
+  const account = await one(provider, reader, ACCOUNTS_TIMEOUT_MS);
+  if (signedOut(account)) refuse('This profile is signed out. Choose a connected profile in New session.');
+  if (!account.signedIn || account.unavailable) throw new Error('Could not verify this login. Refresh Account and try again.');
+  const binding = bindingOf({ ...account, profileId });
+  if ((req.loginBinding && binding !== req.loginBinding) || (agent && JSON.stringify(configured()) !== original)) refuse(changed);
+  return binding;
+}
+
+async function namedAccounts(source: AccountProfiles, timeout: number, probe: Probe, routes: Record<string, AccountRoute>): Promise<ProviderAccount[]> {
   const jobs: Array<() => Promise<ProviderAccount>> = [];
-  const homes = new Map<string, string[]>();
-  const native = source.nativeHomes ?? { claude: path.join(homedir(), '.claude'), codex: path.join(homedir(), '.codex') };
-  const canonical = (directory: string) => realpath(directory).catch(() => path.resolve(directory));
-  const nativePaths = { claude: await canonical(native.claude), codex: await canonical(native.codex) };
+  const homes = new Map<string, { names: string[]; directory: string }>();
   for (const agent of source.agents()) {
     const command = path.basename(agent.command);
     const provider = command === 'claude-agent-acp' ? 'claude' : command === 'codex-acp' ? 'codex' : null;
     if (!provider) continue;
-    const key = provider === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME';
-    const directory = agent.env[key];
-    if (agent.args.length || Object.keys(agent.env).some(k => k !== key) || (directory && !path.isAbsolute(directory))) {
+    const route = await resolveLogin(agent, source);
+    if (!route) {
       jobs.push(async () => ({ ...unavailable(provider, 'Canvas cannot verify this adapter’s login configuration. Check its environment in Settings → Agents.'),
         profile: agent.name, profileId: agent.id }));
       continue;
     }
-    if (!directory) continue; // The preset uses the same login as the native provider.
-    const resolved = await canonical(directory);
-    if (resolved === nativePaths[provider]) continue;
-    const address = provider + ':' + resolved;
+    const { directory, profileId } = route;
+    // Claude can select a different Keychain item when its native home is explicitly set.
+    // Only associate an adapter with a result read in its own login environment.
+    if (!directory || !profileId) {
+      if (!directory || provider === 'codex') routes[agent.id] = { provider };
+      continue;
+    }
+    const address = profileId;
     const alias = homes.get(address);
-    if (alias) { alias.push(agent.name); continue; }
+    if (!alias || alias.directory === directory || provider === 'codex') routes[agent.id] = { provider, profileId };
+    if (alias) { alias.names.push(agent.name); continue; }
     const names = [agent.name];
-    homes.set(address, names);
+    homes.set(address, { names, directory });
     jobs.push(async () => {
       const read = async () => (await stat(directory)).isDirectory() ? source.read(provider, directory)
         : unavailable(provider, 'The configured profile directory is unavailable.');
-      return probe(provider, homeProfileId(provider, resolved), async () => {
+      return probe(provider, profileId, async () => {
         const account = await one(provider, { account: read }, timeout);
         const note = !account.signedIn && !account.unavailable ? 'Sign in using this profile’s CLI directory, then refresh.' : account.note;
         return { ...account, note };

@@ -12,7 +12,7 @@ export type RunTarget =
   /** Starts a new session (a "planned" card until then). */
   | {
     kind: 'new'; chatKind?: ChatKind; cwd: string; provider: SessionProvider; model: string | null; effort: string | null; mode: string | null;
-    title: string | null; agent?: string;
+    title: string | null; agent?: string; loginBinding?: string;
     /** The safety level it starts at (shared/safety.ts); absent: read from the mode. */
     safety?: import('./safety.ts').SafetyLevel;
   }

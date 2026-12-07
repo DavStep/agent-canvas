@@ -1,7 +1,7 @@
 // Settings: a native modal <dialog>, mounted only while open, so the browser preview hides under it.
 // Account opens first and shows subscription windows for each connected profile.
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { accountKey, providerAccounts, type AccountsView, type ProviderAccount } from '../../../shared/account.ts';
+import { accountKey, manageAccountKey, providerAccounts, signedOut, type AccountsView, type ProviderAccount } from '../../../shared/account.ts';
 import type { Provider } from '../../../shared/chat.ts';
 import { noteAppearances, type NoteAppearance } from '../notes/appearance.ts';
 import { profileBridge } from '../bridge.ts';
@@ -308,7 +308,7 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
   onClose: onClosed, canOpenChat, onOpenChat, initialSection = 'account', selectedAccount }: ProfilePageProps) {
   const { closing, close: onClose } = useClosing(onClosed);
   const dialog = useRef<HTMLDialogElement>(null);
-  const [disconnected, setDisconnected] = useState<{ id: string; label: string }>();
+  const [disconnected, setDisconnected] = useState<string>();
   const [focusAccount, setFocusAccount] = useState(selectedAccount);
   const navRef = useRef<HTMLUListElement>(null);
   const [section, setSection] = useState<SectionId>(initialSection === 'usage' ? 'account' : initialSection);
@@ -319,6 +319,8 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
   }, []);
   const now = Date.now();
   const initial = avatarInitial(accounts);
+  const visibleAccounts = accounts ? (['claude', 'codex'] as const).flatMap(provider =>
+    providerAccounts(accounts, provider)).filter(a => !signedOut(a)) : [];
 
   const title = SECTIONS.find((s) => s.id === section)!.label;
 
@@ -391,20 +393,19 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
                 <p className="pf-quiet">Limits are shared across chats on each subscription. Each window resets independently.
                   {readAt !== null && ` Checked ${quotaTime(readAt)} local.`}</p>
                 {error !== null && <p className="pf-error" role="alert">Could not read the accounts: {error}</p>}
-                {disconnected && <p role="status" className="pf-quiet">Signed out of {disconnected.label}.</p>}
+                {disconnected && <p role="status" className="pf-quiet">Signed out of {disconnected}.</p>}
                 <div className="pf-panels">
-                  {accounts ? (['claude', 'codex'] as const).flatMap(provider =>
-                    providerAccounts(accounts, provider).map(a =>
-                      <Panel key={accountKey(a)} account={a} now={now} readAt={readAt} selected={focusAccount === accountKey(a) ||
-                          (!a.signedIn && a.provider === 'claude' && disconnected?.id === (a.profileId ?? 'native'))}
+                  {visibleAccounts.length ? visibleAccounts.map(a =>
+                      <Panel key={accountKey(a)} account={a} now={now} readAt={readAt} selected={focusAccount === manageAccountKey(a)}
                         signOut={async () => {
                           await data.signOutClaude(a);
-                          setDisconnected({ id: a.profileId ?? 'native', label: a.profile ?? 'the default Claude login' });
-                        }} />)) : <p className="pf-quiet">{loading ? 'Reading the accounts…' : 'No accounts read yet.'}</p>}
+                          setDisconnected(a.profile ?? 'the default Claude login');
+                        }} />) : <p className="pf-quiet">{accounts ? 'No connected profiles.' : loading ? 'Reading the accounts…' : 'No accounts read yet.'}</p>}
                 </div>
                 <details className="pf-connect-profile">
                   <summary>Connect another account</summary>
-                  <p>Sign in from Terminal with the profile directory set for that command. In <button type="button" className="pf-agents-link" onClick={() => navigateTo('agents')}>Settings → Agents</button>, add a custom ACP agent with the matching command and environment. Then return here and refresh.</p>
+                  <p>For a default login, run <code>claude auth login</code> or <code>codex login</code> in Terminal, then refresh Account.</p>
+                  <p>For another profile, sign in from Terminal with the profile directory set for that command. In <button type="button" className="pf-agents-link" onClick={() => navigateTo('agents')}>Settings → Agents</button>, add a custom ACP agent with the matching command and environment. Then return here and refresh.</p>
                   <p><strong>Claude</strong> · Use <code>claude-agent-acp</code> and set <code>CLAUDE_CONFIG_DIR</code> to the same absolute directory path for both <code>claude auth login</code> and the adapter.</p>
                   <p><strong>Codex</strong> · Use <code>codex-acp</code> and set <code>CODEX_HOME</code> to the same absolute directory path for both <code>codex login</code> and the adapter.</p>
                 </details>

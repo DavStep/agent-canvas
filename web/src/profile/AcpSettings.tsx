@@ -4,7 +4,7 @@
 // each command is on this Mac is read with the settings and shown beside it.
 import { useState } from 'react';
 import {
-  ACP_ICONS, ACP_PRESETS, acpAgentConfig, acpAgentProblem, agentIdFor, argsLine, isNativeAdapter, parseArgs, parseEnvLines, showsInNewSession,
+  ACP_ICONS, ACP_PRESETS, acpAgentConfig, acpAgentProblem, agentIdFor, argsLine, parseArgs, parseEnvLines, showsInOwnerPicker,
   type AcpAgentConfig, type AcpAgentView, type AcpIcon,
 } from '../../../shared/acp.ts';
 import { Picker } from '../chat/Composer.tsx';
@@ -72,10 +72,8 @@ export function AcpSettings() {
             <Status agent={a} />
           </div>
           <span className="pf-controls">
-            {/* Every agent has it: off by default for the Claude and Codex adapters (the native
-                engines come first), on for the rest. Hidden agents keep their sessions. */}
-            <label className="acp-visibility" title={isNativeAdapter(a) ? 'Claude and Codex already run natively. Show this adapter to test it side by side.' : undefined}>
-              <input type="checkbox" checked={showsInNewSession(a)} disabled={saving}
+            <label className="acp-visibility">
+              <input type="checkbox" checked={showsInOwnerPicker(a)} disabled={saving}
                 aria-label={`Show ${a.name} in New session`}
                 onChange={(e) => { void save(agents.map((agent) => agent.id === a.id ? { ...agent, showInNewSession: e.target.checked } : agent)); }} />
               Show in New session
