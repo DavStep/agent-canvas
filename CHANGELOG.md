@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.11] - 2026-12-07
+
+### Fixed
+
+- New session labels Agent mode and Canvas safety separately. Provider default uses the new session’s own mode. When the adapter has yet to advertise choices, Agent mode shows At start.
+- An explicit agent mode is applied after model configuration. If the adapter refuses or reports another mode, Canvas stops before sending the first prompt.
+- Named Claude logins include the model and thinking choices introduced in build 39.
+
 ## [0.3.10] - 2026-12-07
 
 ### Fixed
