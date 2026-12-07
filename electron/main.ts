@@ -52,6 +52,7 @@ import { createProjectGit } from './projectGit.ts';
 import { ProjectRuns } from './projectRuns.ts';
 import { Terminals } from '../server/engines/acp/terminals.ts';
 import { createMindBoards } from './mindBoards.ts';
+import { placement as placementSchema } from '../shared/mindBoards.ts';
 import { mindBoardSources } from './mindBoardSources.ts';
 import { mediaTypes } from '../shared/chatMedia.ts';
 import { canvasRoots, createProjectFiles } from './files.ts';
@@ -229,6 +230,8 @@ let scheduler: RunScheduler | null = null;
 let scheduleStore: ScheduleStore | null = null;
 let schedules: ReturnType<typeof wireSchedules> | null = null;
 let mindBoards: ReturnType<typeof createMindBoards> | null = null;
+/** Where the page asks new board media to go; anything else is refused. */
+const placement = (at: unknown) => at === undefined || at === null ? undefined : placementSchema.parse(at);
 let readSnapshot: (() => Snapshot) | null = null;
 /** Open threads (server/threads): the questions left in chats the owner moved on from, and the scan that finds them. */
 let threads: ThreadStore | null = null;
@@ -1193,6 +1196,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     ...projectOptions, roots: () => [...canvasRoots(source.snapshot()), ...Object.keys(sessions.projectChats())],
     dataDir: path.join(boardsHome, 'mind-boards'), artifact: sources.artifact, attachment: sources.attachment,
     fetchFile: (url, init) => net.fetch(url, init),
+    onChange: change => { if (win && !win.isDestroyed()) win.webContents.send(CHANNELS.onMindBoard, change); },
     pick: async () => {
       if (!win || win.isDestroyed()) throw new Error('Open the canvas to choose media.');
       const picked = await dialog.showOpenDialog(win, { title: 'Add images or videos', properties: ['openFile', 'multiSelections'],
@@ -1497,7 +1501,9 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     readMindBoard: (root, id) => boards.read(root as string, id as string),
     updateMindBoard: (root, patch) => boards.update(root as string, patch as import('../shared/mindBoards.ts').MindPatch),
     removeMindBoard: (root, id) => boards.remove(root as string, id as string),
-    pickMindBoardMedia: (root, id) => boards.pick(root as string, id as string),
+    pickMindBoardMedia: (root, id, at) => boards.pick(root as string, id as string, placement(at)),
+    undoMindBoard: (root, id) => boards.undo(root as string, id as string, 'owner'),
+    importMindBoardMedia: (root, id, files, at) => boards.importMedia(root as string, id as string, files as import('../shared/mindBoards.ts').IncomingMedia[], placement(at)),
     listFiles: (root, dir) => projectFiles.list(root, dir),
     previewFile: (root, file) => projectFiles.preview(root, file),
     // Board images: dropped or pasted bytes, or a dropped web address fetched once (boardImages.ts).
@@ -1590,7 +1596,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   for (const method of BRIDGE_METHODS) {
     // onChat (chatChannel), onPreview and onAccountsChanged are pushed, and closeChat is a one-way
     // message (below).
-    if (method === 'onProjectRun' || method === 'onRunPreview' || method === 'onRunGuest' || method === 'onChat' || method === 'onPreview' || method === 'onAccountsChanged' || method === 'closeChat') continue;
+    if (method === 'onProjectRun' || method === 'onMindBoard' || method === 'onRunPreview' || method === 'onRunGuest' || method === 'onChat' || method === 'onPreview' || method === 'onAccountsChanged' || method === 'closeChat') continue;
     const fn = handlers[method] ?? (() => { throw new Error('not yet'); });
     ipcMain.handle(CHANNELS[method], (e, ...args: unknown[]) => {
       if (!trusted(e)) throw new Error('refused');

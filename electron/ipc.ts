@@ -29,7 +29,7 @@ export const BRIDGE_METHODS = [
   'onAppUpdate', 'updateApp',
   'knowledge', 'projectRunOutput', 'projectRunWatch', 'onProjectRun', 'projectRunAction', 'projectRunPreview', 'onRunGuest', 'onRunPreview',
   'onSchedules', 'scheduleOp', 'scheduleTargets',
-  'listMindBoards', 'readMindBoard', 'updateMindBoard', 'pickMindBoardMedia', 'removeMindBoard',
+  'listMindBoards', 'readMindBoard', 'updateMindBoard', 'pickMindBoardMedia', 'removeMindBoard', 'undoMindBoard', 'importMindBoardMedia', 'onMindBoard',
   'onWorkflows', 'workflows',
 ] as const satisfies readonly Method[];
 
@@ -121,6 +121,9 @@ export const CHANNELS: Record<Method, string> = {
   updateMindBoard: 'canvas:updateMindBoard',
   removeMindBoard: 'canvas:removeMindBoard',
   pickMindBoardMedia: 'canvas:pickMindBoardMedia',
+  undoMindBoard: 'canvas:undoMindBoard',
+  importMindBoardMedia: 'canvas:importMindBoardMedia',
+  onMindBoard: 'canvas:mindBoardChanged',
   workflows: 'canvas:workflows',
 };
 

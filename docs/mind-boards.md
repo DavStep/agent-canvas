@@ -33,3 +33,36 @@ Use stable lowercase IDs. New nodes without coordinates start on a deterministic
 A source accepts a confined project-relative file, a kept handoff attachment granted to the project (`{"attachment":"<kept path>"}`), a project-session artifact (`{"session":"<card id>","media":"<media id>"}`), or an existing asset ID on this board. Use `"source":null` to turn a media node into text. Edges are undirected, and the endpoints identify a pair. Use `disconnect` for specific pairs or `removeNodes` for node IDs.
 
 Drawing, layout, saving, opening an agent-authored board, and media playback run locally. A provider may charge for the agent turn that chooses the content and calls the tool.
+
+## Design sheets
+
+A board can also hold a small design workspace: screenshots, the components of a screen laid out as a labelled sheet, and restyled alternatives beside the original. It is a local editor, not a Figma integration, and nothing in it calls a provider.
+
+- **Frames.** **＋ Frame** adds a named frame. A node in a frame has `parent` set and its `x`/`y` measured from the frame's corner, so moving the frame moves what is in it. Drag a part onto another frame (or off every frame) to move it there. Removing a frame removes its parts.
+- **Screenshots.** Paste (⌘V) or drop images and videos onto the board; with a frame selected, or when dropped on a frame, they go into it. **Add media…** does the same through the file chooser. Images keep their ratio when resized, and double-clicking one opens it at full size.
+- **Parts cut from a screenshot.** In the full-size view, **Cut a part** and drag over the image. The named region goes into a "Parts of …" frame beside the screenshot, which is arranged after each cut. A region is pixels: it is labelled “region”, and a style variant copies it unchanged.
+- **Components.** A node with `ui` is drawn locally from its description: `button`, `input`, `toggle`, `checkbox`, `chip`, `badge`, `card`, `list`, `tabs`, `heading`, `text`, `progress`, `avatar` or `toolbar`, with `label`, `detail`, `items`, `tone`, `state`, `value`, and `ref` naming the project file and element it comes from. Components come from the project's source or from a person's selection, never inferred from a flat screenshot.
+- **Styles and variants.** A frame's `style` holds tokens (`canvas`, `surface`, `text`, `muted`, `accent`, `onAccent`, `border` as `#rrggbb`, `radius`, `font`, `density`, `shadow`); its components paint with them. **New style…** on a selected frame (or `variants` from an agent) copies the frame and its parts beside it with a preset (Graphite, Paper, Terminal or Candy) or explicit tokens. The source is untouched; each copy gets the id `<variant>-<source part>` and `from` naming its source.
+- **Arranging.** **Arrange** (or `arrange: [{ "frame": "…", "columns": 2 }]`) lays a frame's parts out in reading order as a labelled grid and sizes the frame around them. Arrow keys move the selected node (Shift for 32), Alt with the arrows resizes it, and the corner handle resizes it with the pointer.
+- **Undo.** **Undo** (⌘Z) takes back the latest saved change to the board, whether the owner or an agent made it. A node someone changed again since is left as it is. The board keeps the last 30 changes, and the media copies they name, in `<board>.history.json`.
+
+An agent's saved changes appear in an open board as they land, with a one-line note of what changed. Boards with any of these fields save as version 2. Boards without them stay version 1, so an older copy of the app can still read them. A board the app cannot read is left out of the list rather than hiding the others.
+
+### Agent tools for design sheets
+
+`read_mind_board({"id": …})` returns the board with `outline` (each frame, its parts, their positions and sizes, and which parts are image regions), `files` (the path of each kept image, to look at it) and `undo`. `upsert_mind_board` takes the fields above in one atomic batch, applied in this order: removals, nodes, variants, arrangement, then connections. `undo_mind_board({"id": …})` takes back the latest change. Example, for “Put the Boards panel screenshot on a board, lay out its components, make a Paper version beside it and drop Cancel from that version”:
+
+```json
+{ "id": "boards-panel", "name": "Boards panel redesign",
+  "nodes": [
+    { "id": "source", "kind": "frame", "text": "Source · Boards panel screenshot", "x": 40, "y": 48 },
+    { "id": "screenshot", "parent": "source", "text": "design/boards-panel.png", "source": { "projectFile": "design/boards-panel.png" }, "w": 420 },
+    { "id": "components", "kind": "frame", "text": "Components", "x": 600, "y": 48 },
+    { "id": "create", "parent": "components", "text": "Create", "ui": { "type": "button", "label": "Create", "tone": "secondary", "ref": "web/src/mindBoards/MindBoards.tsx" } },
+    { "id": "cancel", "parent": "components", "text": "Cancel", "ui": { "type": "button", "label": "Cancel", "tone": "secondary", "ref": "web/src/mindBoards/MindBoards.tsx" } },
+    { "id": "form-region", "parent": "components", "text": "New board form", "source": { "projectFile": "design/boards-panel.png" }, "crop": { "x": 0, "y": 0.16, "w": 1, "h": 0.33 }, "w": 300 }
+  ],
+  "arrange": [{ "frame": "source" }, { "frame": "components", "columns": 2 }] }
+```
+
+then `{"id":"boards-panel","variants":[{"from":"components","id":"paper","style":{"preset":"paper"}}]}` and `{"id":"boards-panel","removeNodes":["paper-cancel"],"arrange":[{"frame":"paper","columns":2}]}`. Repeating any of these is safe: an existing variant keeps its copies and the edits made to them, and only its name and style follow the request. `web/src/mindBoards/designBoard.browser.test.ts` runs this sequence through the registered MCP server against the open editor.

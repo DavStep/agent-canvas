@@ -68,7 +68,10 @@ it('runs a mixed-media project tool batch, safely replays it and merges concurre
   expect(removed.connections).toEqual([]);
   expect(removed.nodes.map(n => n.id)).toEqual(['idea', 'video', 'owner']);
   expect((await boards.serve(new Request(image))).status).toBe(404);
-  expect(JSON.parse((await call('read_mind_board', { id: 'research' })).text)).toEqual(removed);
+  const read = JSON.parse((await call('read_mind_board', { id: 'research' })).text);
+  expect(read).toMatchObject({ ...removed, undo: { summary: 'Remove “map”', by: 'owner' } });
+  expect(read.outline[0]).toBe('idea: text “Review” at 32,250 size 244×132');
+  expect(removed.version).toBe(1);
 });
 
 it('owner file selection writes the same board format; invalid batches and cross-project references leave it intact', async () => {

@@ -170,7 +170,13 @@ export interface CanvasBridge {
   readMindBoard: import('./mindBoards.ts').MindBoardsApi['read'];
   updateMindBoard: import('./mindBoards.ts').MindBoardsApi['update'];
   removeMindBoard(root: string, id: string): Promise<void>;
-  pickMindBoardMedia(root: string, id: string): Promise<import('./mindBoards.ts').MindBoard>;
+  /** The file chooser's images and videos, placed where given (and in a frame, when named). */
+  pickMindBoardMedia(root: string, id: string, at?: import('./mindBoards.ts').Placement): Promise<import('./mindBoards.ts').BoardView>;
+  undoMindBoard(root: string, id: string): Promise<import('./mindBoards.ts').BoardView>;
+  /** Pasted or dropped images and videos, as bytes. */
+  importMindBoardMedia(root: string, id: string, files: import('./mindBoards.ts').IncomingMedia[], at?: import('./mindBoards.ts').Placement): Promise<import('./mindBoards.ts').BoardView>;
+  /** Any board saved, by the owner or an agent; an open editor for it reads it again. */
+  onMindBoard(cb: (change: import('./mindBoards.ts').BoardChange) => void): () => void;
   /** Settings → Workflows and the board's step actions; a refusal rejects with its reason. */
   workflows(req: import('./workflows.ts').WorkflowRequest): Promise<import('./workflows.ts').WorkflowReply>;
   /** Account → Local activity history: the tokens the canvas agent and orchestrators used against the work, for a period. */

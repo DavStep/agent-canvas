@@ -167,6 +167,9 @@ const bridge: CanvasBridge = {
   updateMindBoard: (...args) => ipcRenderer.invoke(CHANNELS.updateMindBoard, ...args),
   removeMindBoard: (...args) => ipcRenderer.invoke(CHANNELS.removeMindBoard, ...args),
   pickMindBoardMedia: (...args) => ipcRenderer.invoke(CHANNELS.pickMindBoardMedia, ...args),
+  undoMindBoard: (...args) => ipcRenderer.invoke(CHANNELS.undoMindBoard, ...args),
+  importMindBoardMedia: (...args) => ipcRenderer.invoke(CHANNELS.importMindBoardMedia, ...args),
+  onMindBoard: (cb) => listen(CHANNELS.onMindBoard, cb),
   workflows: (req) => ipcRenderer.invoke(CHANNELS.workflows, req),
 };
 
