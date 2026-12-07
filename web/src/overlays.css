@@ -78,6 +78,7 @@ dialog .t-btn.outline { border: 1px solid var(--control-border); }
 }
 .ns-composer .cp-bar { flex-wrap: wrap; margin: 16px 0 0; }
 .ns-composer .cp-bar .picker { max-width: min(15em, 55%); }
+.ns-composer .cp-bar .picker:has(.picker-category) { flex: none; max-width: 100%; }
 .ns-draft .ns-start { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 13px; border-radius: 999px; }
 .ns-start svg { flex: none; opacity: .7; }
 .ns-foot { display: flex; align-items: center; gap: 8px; margin-top: 14px; }

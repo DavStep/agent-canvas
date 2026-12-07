@@ -168,6 +168,15 @@ describe('the thinking level', () => {
 
 describe('an ACP agent as the provider', () => {
   const OFFER = { models: [], model: null, effort: null, modes: [], mode: '' };
+  it('uses the new session default even with an older cached Auto, and never carries an explicit mode to another login', () => {
+    const options = { ...OFFER, modes: [{ id: 'auto', label: 'Auto' }], mode: 'auto' };
+    const inherited = switchProvider(initialForm('claude', '/work/a'), 'acp:work', options);
+    expect(startRequest(inherited, options).mode).toBeNull();
+    const explicit = { ...inherited, mode: 'auto' };
+    expect(startRequest(explicit, options).mode).toBe('auto');
+    expect(startRequest(switchProvider(explicit, 'acp:personal', options), options)).toMatchObject({ agent: 'personal', mode: null });
+  });
+
   it('is chosen by acp:<id>, starts with no mode when the agent offers none, and names its agent', () => {
     let form = switchProvider(initialForm('claude', '/work/alpha'), 'acp:gemini', null);
     expect(form).toMatchObject({ provider: 'acp', agent: 'gemini', model: null, mode: null });

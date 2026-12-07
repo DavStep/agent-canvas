@@ -9,7 +9,7 @@ import type { ProviderOptions } from '../../../shared/bridge.ts';
 import type { Layout, SessionView } from '../../../shared/types.ts';
 import { newSessionBridge } from '../bridge.ts';
 import { AUTO_EFFORT, effortChoices, visibleModels } from '../../../shared/settings.ts';
-import { composerKey, ThinkingIcon } from '../chat/Composer.tsx';
+import { composerKey } from '../chat/Composer.tsx';
 import { useComposerDictation } from '../chat/useComposerDictation.tsx';
 import { ComposerGlow } from '../chat/ComposerGlow.tsx';
 import { Creature } from '../creature/Creature.tsx';
@@ -46,8 +46,9 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
   const [picked, setPicked] = useState<string[]>(() => (cwd !== null ? [cwd] : []));
   const choices = folderChoices(sessions, layout, picked);
   const [form, setForm] = useState<NewSessionForm>(() => initialForm('claude', cwd ?? choices.find((c) => c.kind === 'folder')?.path ?? null));
-  const [options, setOptions] = useState<Partial<Record<ProviderChoice, ProviderOptions>>>({});
+  const [options, setOptions] = useState<{ choice: ProviderChoice; binding?: string | null; value: ProviderOptions } | null>(null);
   const [optionsError, setOptionsError] = useState<Partial<Record<ProviderChoice, string>>>({});
+  const [optionsAttempt, retryOptions] = useState(0);
   const [starting, setStarting] = useState(false);
   const [orchestrate, setOrchestrate] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +73,10 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
   const changed = !selected || (!!pin && !!binding && pin !== binding);
   const usable = !invalid && !changed && !selected?.missing;
   const name = usable ? selected!.name : 'the agent';
-  const current = usable ? options[choice] ?? null : null;
+  const current = usable && options?.choice === choice && options.binding === binding ? options.value : null;
+  const inheritModel = form.provider === 'acp' && current?.model === null;
+  const models = current ? namedModels(form.provider, visibleModels(current.models,
+    form.provider === 'acp' || settings?.availableModelProfiles ? null : settings?.shownModels[form.provider], form.model)) : [];
   const thinking = effortChoices(current?.models.find((m) => m.id === form.model));
   useEffect(() => {
     if (changed) setInvalid(true);
@@ -85,22 +89,19 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
     field.current?.focus();
   }, []);
 
-  // Each provider's models and modes, asked for once, when it is first chosen.
-  const asked = useRef(new Set<ProviderChoice>());
+  // Query the selected login again on each visit. An older request cannot populate a newer draft.
   useEffect(() => {
     if (orchestrate || !usable) return;
-    const key = choice;
-    if (asked.current.has(key)) return;
-    asked.current.add(key);
-    const { provider, agent } = fromChoice(key);
-    newSessionBridge.options(provider, agent ?? undefined).then((o) => {
-      setOptions((all) => ({ ...all, [key]: o }));
-      setForm((f) => withOptions(f, key, o));
-    }, (err: unknown) => {
-      asked.current.delete(key);
-      setOptionsError((all) => ({ ...all, [key]: errorText(err) }));
-    });
-  }, [choice, orchestrate, usable]);
+    let active = true;
+    const { provider, agent } = fromChoice(choice);
+    newSessionBridge.options(provider, agent ?? undefined).then(value => {
+      if (!active) return;
+      setOptions({ choice, binding, value });
+      setOptionsError(all => ({ ...all, [choice]: undefined }));
+      setForm(f => withOptions(f, choice, value));
+    }, (err: unknown) => { if (active) setOptionsError(all => ({ ...all, [choice]: errorText(err) })); });
+    return () => { active = false; };
+  }, [choice, binding, orchestrate, usable, optionsAttempt]);
 
   // Closing never waits for a start: one still on its way carries on, and its card appears with
   // the next snapshot, but its chat is not opened (nor its error shown) once the dialog is gone.
@@ -118,9 +119,11 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
     setInvalid(false);
     setPin(accountFor(next)?.loginBinding ?? null);
     setError(null);
-    if (next === choice) return;
+    if (next === choice && usable && current) return;
+    if (next === choice && optionsError[next]) retryOptions(n => n + 1);
+    setOptions(null);
     setOptionsError((all) => ({ ...all, [next]: undefined }));
-    setForm((f) => switchProvider(f, next, options[next] ?? null));
+    setForm((f) => switchProvider(f, next, null));
   };
 
   const chooseFolder = (value: string) => {
@@ -134,7 +137,7 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
   };
 
   const start = () => {
-    if ((!orchestrate && !usable) || !canStart(form, starting, attach.images, attach.files)) return;
+    if ((!orchestrate && !current) || !canStart(form, starting, attach.images, attach.files)) return;
     dictation.stop();
     setStarting(true);
     setError(null);
@@ -155,7 +158,7 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
   };
 
   const folder = choices.find((c) => c.path === form.cwd) ?? null;
-  const ready = (orchestrate || usable) && canStart(form, starting, attach.images, attach.files);
+  const ready = (orchestrate || current !== null) && canStart(form, starting, attach.images, attach.files);
   const note = error ?? attach.error ?? (orchestrate ? null : optionsError[choice]) ?? null;
 
   return (
@@ -223,15 +226,16 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
           <div className="cp-bar">
             <AttachButton disabled={starting || attach.full} onClick={attach.pick} />
             {attach.pickerInput}
-            {!orchestrate && current && form.model !== null && (
-              <Picker label="Model" value={form.model} options={namedModels(form.provider, visibleModels(current.models, form.provider === 'acp' || settings?.availableModelProfiles ? null : settings?.shownModels[form.provider], form.model))}
-                disabled={starting} onChange={(model) => setForm((f) => chooseModel(f, current, model))} />
+            {!orchestrate && current && models.length > 0 && (
+              <Picker label="Model" category="Model" value={form.model ?? ''} options={inheritModel ? [{ id: '', label: 'Provider default' }, ...models] : models}
+                disabled={starting} onChange={model => setForm(f => model ? chooseModel(f, current, model) : { ...f, model: null, effort: null })} />
             )}
             {!orchestrate && thinking.length > 0 && (
-              <Picker label="Thinking" icon={<ThinkingIcon />} value={form.effort ?? AUTO_EFFORT} options={thinking} disabled={starting}
+              <Picker label="Thinking" category="Thinking" value={form.effort ?? AUTO_EFFORT} options={thinking} disabled={starting}
                 onChange={(effort) => setForm((f) => ({ ...f, effort: effort === AUTO_EFFORT ? null : effort }))} />
             )}
             {!orchestrate && usable && <PermissionsPicker provider={form.provider} modes={current?.modes ?? []} mode={form.mode}
+              inheritAgentMode={form.provider === 'acp' ? () => setForm(f => ({ ...f, mode: null })) : undefined}
               level={form.safety} own={current?.mode} disabled={starting}
               onSafety={level => setForm(f => chooseSafety(f, current, level))}
               onMode={mode => setForm(f => chooseMode(f, current, mode))} />}

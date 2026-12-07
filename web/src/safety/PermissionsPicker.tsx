@@ -11,13 +11,14 @@ interface Props {
   own?: string | null;
   /** The pick waits for the next turn (ChatState.modeNext): the running turn cannot take it up. */
   next?: { allowing: boolean } | null;
+  inheritAgentMode?(): void;
   disabled: boolean;
   push?: boolean;
   onMode(mode: string): void;
   onSafety(level: SafetyLevel): void;
 }
 
-export function PermissionsPicker({ provider, modes, mode, level, own, next, disabled, push, onMode, onSafety }: Props) {
+export function PermissionsPicker({ provider, modes, mode, level, own, next, inheritAgentMode, disabled, push, onMode, onSafety }: Props) {
   const gate = useTurboGate();
   // The menu never claims a mode the turn is not running under: a pick that waits says so.
   const waits = next ? { note: 'next turn', title: nextTurnTip(provider, next.allowing) } : null;
@@ -25,14 +26,20 @@ export function PermissionsPicker({ provider, modes, mode, level, own, next, dis
     disabled={disabled} push={push} onChange={onMode} note={waits?.note} title={waits?.title} />;
 
   // ACP agents define their own workflow modes independently of the permissions Canvas enforces.
-  const agentModes = provider === 'acp' && modes.length > 0;
+  const acp = provider === 'acp';
+  const agentModes = acp && modes.length > 0;
   const hasPresets = provider !== 'acp' && modes.length > 0;
   const strictMode = mode === 'plan' || mode === 'read-only' ? modes.find(m => m.id === mode)?.label : null;
   const strict = { id: 'strict', label: strictMode && hasPresets ? `Strict (${strictMode})` : 'Strict' };
   const options = hasPresets
     ? [strict, ...modes.map(m => isTurboMode(provider, m.id) ? { ...m, label: 'Full access' } : m)]
     : [strict, { id: 'auto', label: 'Auto' }, { id: 'turbo', label: 'Full access' }];
-  const value = hasPresets && level !== 'strict' ? mode ?? 'auto' : level;
+  const value = hasPresets && level !== 'strict' ? mode ?? '' : level;
+  const agentOptions = inheritAgentMode ? [{ id: '', label: 'Provider default' }, ...modes] : modes;
+  const modeLabel = modes.find(m => m.id === mode)?.label;
+  const agentValue = modeLabel ?? (inheritAgentMode && !mode && agentModes ? 'Provider default' : inheritAgentMode ? 'At start' : 'Not reported');
+  const safetyLabel = acp ? 'Canvas safety' : 'Permissions';
+  const agentHint = modes.find(m => m.id === mode)?.description ?? (inheritAgentMode && !mode ? 'Use the mode the agent reports when this session starts.' : undefined);
   const pick = async (id: string) => {
     if (id === 'strict') return onSafety('strict');
     if (id === 'turbo' || isTurboMode(provider, id)) {
@@ -45,8 +52,11 @@ export function PermissionsPicker({ provider, modes, mode, level, own, next, dis
     ? 'Commands can access files across this Mac and use the network.'
     : safetyTruth(provider, level, { mode, own }).summary;
   return <>
-    {agentModes && <Picker label="Agent mode" value={mode ?? ''} options={modes} onChange={onMode} disabled={disabled} push={push} />}
-    <Picker label="Permissions" title={waits?.title ?? tip} note={waits?.note} value={value} options={options} disabled={disabled} push={push && !agentModes}
+    {acp && (agentModes || inheritAgentMode) && <Picker label="Agent mode" category="Agent mode" value={mode ?? ''} options={agentOptions}
+      display={agentValue}
+      menuHint={agentHint} title={agentHint} onChange={v => { if (v) onMode(v); else inheritAgentMode?.(); }}
+      disabled={disabled || !agentModes} push={push} />}
+    <Picker label={safetyLabel} category={safetyLabel} menuHint={acp ? tip : undefined} title={waits?.title ?? tip} note={waits?.note} value={value} options={options} disabled={disabled} push={push && !agentModes}
       onChange={id => { void pick(id); }} />
     {gate.dialog}
   </>;

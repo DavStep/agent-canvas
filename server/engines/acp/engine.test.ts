@@ -109,6 +109,50 @@ describe('AcpEngine with a stdio ACP agent', () => {
     await expect(engine.setMode(id, 'bypassPermissions')).rejects.toThrow(/Unknown mode/);
   });
 
+  it('inherits the new login session mode, confirms explicit selections before prompting and restores the pinned selection', async () => {
+    const command = path.join(dir, 'claude-agent-acp');
+    await fs.symlink(process.execPath, command);
+    const log = path.join(dir, 'transport.jsonl');
+    const file = path.join(dir, 'sessions.json');
+    const config = { ...agent(), command, showInNewSession: true, env: {
+      FAKE_ACP_CLAUDE: '1', FAKE_ACP_MODE_CONFIG: '1', FAKE_ACP_MODE: 'auto', FAKE_ACP_PARAMS_LOG: log,
+    } };
+    const open = async () => new AcpEngine({ agents: () => [config], resolve: async a => a.command,
+      env: {}, records: await AcpRecords.load(file) });
+    const req = { provider: 'acp' as const, agent: config.id, cwd: dir, model: 'claude-opus-5-5', effort: 'medium', images: [], text: 'write ok.txt' };
+    const calls = async () => (await fs.readFile(log, 'utf8')).trim().split('\n').map(l => JSON.parse(l))
+      .filter(c => c.method !== 'session/new' && c.method !== 'session/load').map(c => [c.method, c.params]);
+    engine = await open();
+    expect((await engine.options(config.id)).modes).toEqual([]);
+    const first = await engine.start({ ...req, mode: 'plan', safety: 'strict' });
+    await until(() => !engine.busy().length);
+    expect(await calls()).toEqual([
+      ['session/set_config_option', { configId: 'model', value: req.model }],
+      ['session/set_config_option', { configId: 'effort', value: req.effort }],
+      ['session/set_config_option', { configId: 'permission_mode', value: 'plan' }], ['session/prompt', { mode: 'plan' }],
+    ]);
+    const options = await engine.options(config.id);
+    expect(options.mode).toBe('');
+    expect(options.modes.map(m => m.id)).toEqual(['default', 'acceptEdits', 'plan', 'auto']);
+    await fs.writeFile(log, '');
+    const inherited = await engine.start({ ...req, mode: null });
+    await until(() => !engine.busy().length);
+    expect((await calls()).at(-1)).toEqual(['session/prompt', { mode: 'auto' }]);
+    expect((await calls()).flat(2)).not.toContainEqual({ configId: 'permission_mode', value: 'auto' });
+    await engine.stop();
+    engine = await open();
+    expect((await watch(engine, first)).state().mode).toBe('plan');
+    expect((await watch(engine, inherited)).state().mode).toBe('auto');
+    await engine.stop();
+    Object.assign(config.env, { FAKE_ACP_AUTO_FALLBACK: '1' });
+    engine = await open();
+    await fs.writeFile(log, '');
+    await expect(engine.start({ ...req, mode: 'auto' })).rejects.toThrow(/applied acceptEdits/);
+    await expect(engine.start({ ...req, mode: 'bypassPermissions' })).rejects.toThrow(/Unknown mode/);
+    expect((await calls()).map(c => c[0])).not.toContain('session/prompt');
+    expect(engine.views()).toHaveLength(2);
+  });
+
   it('backfills a legacy Claude ACP card only from its parent transcript and respects a later model switch', async () => {
     const records = await AcpRecords.load(path.join(dir, 'records.json'));
     const sessionId = 'cccccccc-0000-4000-8000-000000000011';

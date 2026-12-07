@@ -76,7 +76,7 @@ describe('New session: a level moves the mode, a mode moves the level', () => {
   it('an ACP agent keeps its own mode at every level: the level is Agent canvas’s to enforce', () => {
     const base = switchProvider(claude(), 'acp:gemini', ACP);
     for (const level of ['strict', 'turbo', 'auto'] as const) {
-      expect(chooseSafety(base, ACP, level)).toMatchObject({ provider: 'acp', agent: 'gemini', safety: level, mode: 'ask' });
+      expect(chooseSafety(base, ACP, level)).toMatchObject({ provider: 'acp', agent: 'gemini', safety: level, mode: null });
     }
     expect(chooseMode(chooseSafety(base, ACP, 'strict'), ACP, 'auto')).toMatchObject({ safety: 'strict', mode: 'auto' });
     expect(startRequest({ ...chooseSafety(base, ACP, 'strict'), text: 'Go' }, ACP)).toMatchObject({ provider: 'acp', agent: 'gemini', safety: 'strict' });

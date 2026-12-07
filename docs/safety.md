@@ -30,7 +30,7 @@ The browser tools (docs/browser.md) follow the same level. Strict: the browser o
 
 ## Levels and the old modes
 
-New session and the chat composer use one Permissions dropdown. Strict adds the provider’s sandbox to a compatible mode, including Plan or Read only when already selected. Selecting an ordinary provider preset exits Strict. Full access explicitly enables Turbo and gets its one-time confirmation. An inherited Codex full-access configuration also displays Full access. ACP agents can additionally offer their own workflow modes under Agent mode.
+New session and the chat composer use one Permissions dropdown. Strict adds the provider’s sandbox to a compatible mode, including Plan or Read only when already selected. Selecting an ordinary provider preset exits Strict. Full access explicitly enables Turbo and gets its one-time confirmation. An inherited Codex full-access configuration also displays Full access. ACP has two separate controls. **Agent mode** sets the adapter’s mode. **Provider default** leaves it to the new provider session. **At start** means Canvas has no mode list for this connection yet. For Claude, Manual asks before changes, Accept edits automatically accepts file edits, Plan prepares a plan before changes, and Auto delegates permission decisions to Claude. A selected mode must be accepted before the first prompt. **Canvas safety** controls the permission requests, file operations and terminals the adapter passes to Canvas. Changing it leaves Agent mode alone.
 
 Existing sessions were not migrated on disk. A session with no saved level reads its level from its saved mode: Bypass or Full access is Turbo, everything else is Auto. Strict is never inferred. Full access that is simply the owner's Codex config is Auto.
 

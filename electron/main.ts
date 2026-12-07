@@ -809,11 +809,11 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     return { cardId, ...chats.route(cardId) };
   };
   /** The model and mode the owner last picked for this chat, applied when it opens. */
-  const restore = async (cardId: string) => {
+  const restore = async (cardId: string, sending = true) => {
     const saved = sessions.settings(cardId);
     const state = chats.state(cardId);
     const { engine, engineId } = chats.route(cardId);
-    if (!state) return;
+    if (!state || (engine.provider === 'acp' && state.turn === 'running')) return;
     const pairs = pairsOf(engine, engineId);
     if (pairs && engine.setModelProfile) {
       if (state.turn !== 'running' && (state.owner !== 'elsewhere' || pairs === 'claude')) {
@@ -822,7 +822,10 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
         // A disabled saved conversation remains readable. Sending rechecks availability.
         const selected = locked ? available.find(p => profileId(p) === locked) : available.find(p => p.model === (saved.model ?? state.model) && p.effort === (saved.effort ?? state.effort))
           ?? chooseProfile(pairs, available, settings.get().defaults[pairs]);
-        if (selected) await engine.setModelProfile(engineId, selected.model, selected.effort).catch(err => { if (engine.provider !== 'acp') throw err; });
+        // Old ACP sessions without a pinned pair keep the profile reported by session/load.
+        const restorePair = engine.provider !== 'acp' || (saved.model === selected?.model && saved.effort === selected?.effort &&
+          (state.model !== saved.model || state.effort !== saved.effort));
+        if (selected && restorePair) await engine.setModelProfile(engineId, selected.model, selected.effort).catch(err => { if (engine.provider !== 'acp' || sending) throw err; });
       }
     } else if (saved.model !== null && saved.model !== state.model && (engine.provider !== 'acp' || state.model === null)) {
       // ACP load/config events carry the session's current selector, including provider-side changes.
@@ -832,7 +835,10 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     // saved pick is applied even when it reads the same, so it binds; with none saved, the thread
     // keeps its own sandbox (Full access stays Full access).
     // A mode saved before a level was picked never loosens that level when the chat reopens.
-    if (saved.mode !== null && (saved.mode !== state.mode || engine.provider === 'codex') && await desk.restorable(cardId, saved.mode)) await engine.setMode(engineId, saved.mode).catch(() => {});
+    const currentMode = chats.state(cardId)?.mode;
+    if (saved.mode !== null && (saved.mode !== currentMode || engine.provider === 'codex') && await desk.restorable(cardId, saved.mode)) {
+      await engine.setMode(engineId, saved.mode).catch(error => { if (engine.provider === 'acp' && sending) throw error; });
+    }
   };
 
   const demoKeys: Record<Provider, boolean> = { claude: false, codex: false };
@@ -1262,7 +1268,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     openChat: async (id) => {
       const cardId = validate.sessionId(id);
       const state = await chats.open(cardId);
-      await restore(cardId);
+      await restore(cardId, false);
       return chats.state(cardId) ?? state;
     },
     loadOlder: (id) => { const t = target(id); return t.engine.loadOlder(t.engineId); },

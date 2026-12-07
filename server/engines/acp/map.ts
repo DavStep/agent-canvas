@@ -150,9 +150,14 @@ export function planOf(entries: acp.PlanEntry[]): NonNullable<ChatState['plan']>
 }
 
 /** The Permissions picker from the agent's modes. */
-export function modesOf(state: acp.SessionModeState | null | undefined): { modes: ModeOption[]; mode: string } {
+export function modesOf(state: acp.SessionModeState | null | undefined, config?: acp.SessionConfigOption[] | null): { modes: ModeOption[]; mode: string } {
+  const select = config?.find(o => o.category === 'mode' && o.type === 'select');
+  if (select?.type === 'select') {
+    const options = select.options.flatMap(o => 'group' in o ? o.options : [o]);
+    return { mode: select.currentValue, modes: options.map(o => ({ id: o.value, label: o.name, ...(o.description && { description: o.description }) })) };
+  }
   if (!state) return { modes: [], mode: '' };
-  return { modes: state.availableModes.map((m) => ({ id: m.id, label: m.name })), mode: state.currentModeId };
+  return { modes: state.availableModes.map((m) => ({ id: m.id, label: m.name, ...(m.description && { description: m.description }) })), mode: state.currentModeId };
 }
 
 /** The Model picker from a config option of category "model" (a select), with its id. */
@@ -299,6 +304,8 @@ export class UpdateMapper {
       case 'config_option_update': {
         const m = modelsOf(update.configOptions);
         if (m) patch = { models: m.models, model: m.model };
+        const mode = modesOf(null, update.configOptions);
+        if (mode.mode) patch = { ...patch, ...mode };
         break;
       }
       case 'session_info_update':

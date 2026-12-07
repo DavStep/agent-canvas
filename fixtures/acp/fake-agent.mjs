@@ -36,9 +36,20 @@ let n = 0;
 const claude = process.env.FAKE_ACP_CLAUDE === '1';
 const modes = (current) => ({ currentModeId: current, availableModes: [{ id: 'ask', name: 'Ask first' }, { id: 'auto', name: 'Auto' },
   ...(claude ? [{ id: 'bypassPermissions', name: 'Bypass permissions' }] : [])] });
+const permissionConfig = process.env.FAKE_ACP_MODE_CONFIG === '1';
+const initialMode = permissionConfig ? (process.env.FAKE_ACP_MODE ?? 'auto') : 'ask';
+const permissionOptions = [
+  { value: 'default', name: 'Manual', description: 'Always ask before making changes' },
+  { value: 'acceptEdits', name: 'Accept edits', description: 'Automatically accept all file edits' },
+  { value: 'plan', name: 'Plan', description: 'Create a plan before making changes' },
+  { value: 'auto', name: 'Auto', description: 'Claude handles permission decisions' },
+  { value: 'bypassPermissions', name: 'Bypass permissions' },
+];
 const initialModel = process.env.FAKE_ACP_DEFAULT ? 'default' : claude ? 'opus' : 'fake-fast';
 const CLAUDE_ALIASES = { 'claude-opus-5-5': 'opus', 'claude-fable-5-2': 'fable' };
-const config = (model, effort = 'default') => [{
+const config = (model, effort = 'default', mode = initialMode) => [...(permissionConfig ? [{
+  id: 'permission_mode', category: 'mode', name: 'Mode', type: 'select', currentValue: mode, options: permissionOptions,
+}] : []), {
   id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: model,
   options: claude ? [{ value: 'opus', name: 'Opus' }, { value: 'fable', name: 'Fable' }]
     : [...(process.env.FAKE_ACP_DEFAULT ? [{ value: 'default', name: 'Default (recommended)' }] : []), { value: 'fake-fast', name: 'Fake Fast' }, { value: 'fake-smart', name: 'Fake Smart' }],
@@ -149,7 +160,7 @@ const handlers = {
     logParams('session/new', params);
     const { cwd } = params;
     const sessionId = `fake-${++n}`;
-    sessions.set(sessionId, { cwd, history: [], cancel: null, mode: 'ask', model: initialModel });
+    sessions.set(sessionId, { cwd, history: [], cancel: null, mode: initialMode, model: initialModel });
     if (process.env.FAKE_ACP_EARLY === '1') {
       const chunk = { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Before registration' } };
       update('unclaimed-session', chunk);
@@ -160,14 +171,15 @@ const handlers = {
   'session/load': (params) => {
     logParams('session/load', params);
     const { sessionId, cwd } = params;
-    const s = sessions.get(sessionId) ?? { cwd, history: [{ role: 'user', text: 'An earlier question' }, { role: 'agent', text: 'An earlier answer' }], cancel: null, mode: 'ask', model: initialModel };
+    const s = sessions.get(sessionId) ?? { cwd, history: [{ role: 'user', text: 'An earlier question' }, { role: 'agent', text: 'An earlier answer' }], cancel: null, mode: initialMode, model: initialModel };
     sessions.set(sessionId, s);
     for (const h of s.history) {
       update(sessionId, { sessionUpdate: h.role === 'user' ? 'user_message_chunk' : 'agent_message_chunk', content: { type: 'text', text: h.text } });
     }
-    return { modes: modes(s.mode), configOptions: config(s.model) };
+    return { modes: modes(s.mode), configOptions: config(s.model, s.effort, s.mode) };
   },
   'session/set_mode': ({ sessionId, modeId }) => {
+    if (permissionConfig) logParams('session/set_mode', { modeId });
     sessions.get(sessionId).mode = modeId;
     update(sessionId, { sessionUpdate: 'current_mode_update', currentModeId: modeId });
     return {};
@@ -177,14 +189,17 @@ const handlers = {
     if (configId === 'effort') {
       if (!['default', 'low', 'medium', 'high'].includes(value)) throw new Error(`Invalid value for config option effort: ${value}`);
       s.effort = value;
+    } else if (configId === 'permission_mode') {
+      s.mode = value === 'auto' && process.env.FAKE_ACP_AUTO_FALLBACK ? 'acceptEdits' : value;
     } else s.model = CLAUDE_ALIASES[value] ?? value;
     logParams('session/set_config_option', { configId, value });
-    return { configOptions: config(s.model, s.effort) };
+    return { configOptions: config(s.model, s.effort, s.mode) };
   },
-  'session/prompt': async ({ sessionId, prompt: blocks }) => ({
-    stopReason: await prompt(sessionId, blocks),
-    usage: { totalTokens: 1500, inputTokens: 1000, outputTokens: 400, thoughtTokens: 50, cachedReadTokens: 50 },
-  }),
+  'session/prompt': async ({ sessionId, prompt: blocks }) => {
+    if (permissionConfig) logParams('session/prompt', { mode: sessions.get(sessionId).mode });
+    return { stopReason: await prompt(sessionId, blocks),
+      usage: { totalTokens: 1500, inputTokens: 1000, outputTokens: 400, thoughtTokens: 50, cachedReadTokens: 50 } };
+  },
 };
 
 createInterface({ input: process.stdin }).on('line', async (line) => {

@@ -25,6 +25,17 @@ function setup(cards: Record<string, Card>, own: Partial<Record<SessionProvider,
   return { desk, applied, cards, changes: () => changes };
 }
 
+it('changing Canvas safety preserves inherited ACP mode even when the adapter currently reports Auto', async () => {
+  const saved: SavedSafety = { mode: null };
+  const desk = new SafetyDesk({
+    provider: () => 'acp', coordinator: () => false, own: async () => null,
+    saved: () => saved, save: async (_, patch) => { Object.assign(saved, patch); },
+    apply: async (_, safety) => ({ safety, mode: 'auto' }),
+  });
+  await desk.change('worker', 'strict', 'owner');
+  expect(saved).toEqual({ mode: null, safety: 'strict' });
+});
+
 const req = (over: Partial<NewSessionRequest> = {}): NewSessionRequest =>
   ({ provider: 'claude', cwd: '/work/demo', model: null, effort: null, mode: null, text: 'Do the thing', images: [], ...over });
 

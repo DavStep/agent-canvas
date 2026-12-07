@@ -80,6 +80,11 @@ export class AcpRecords {
     return r ? this.put({ ...r, ...p }) : Promise.resolve();
   }
 
+  remove(id: string): Promise<void> {
+    this.data = { ...this.data, sessions: this.data.sessions.filter(s => s.id !== id) };
+    return this.save();
+  }
+
   flush(): Promise<void> { return this.chain; }
 
   private save(): Promise<void> {

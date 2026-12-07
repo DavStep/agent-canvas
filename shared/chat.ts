@@ -56,7 +56,7 @@ export function effortLabel(effort: string): string {
   };
   return known[effort] ?? effort.charAt(0).toUpperCase() + effort.slice(1);
 }
-export interface ModeOption { id: string; label: string }
+export interface ModeOption { id: string; label: string; description?: string }
 export interface ChatState {
   /** This conversation authenticates independently of the provider login shown on the canvas. */
   apiKeyAuth?: boolean;

@@ -72,7 +72,7 @@ export class SafetyDesk {
     }
     if (from === level && this.deps.saved(cardId).safety === level) return level;
     const after = await this.deps.apply(cardId, level);
-    await this.deps.save(cardId, { safety: after.safety ?? level, ...(after.mode ? { mode: after.mode } : {}) });
+    await this.deps.save(cardId, { safety: after.safety ?? level, ...(after.mode && this.deps.provider(cardId) !== 'acp' ? { mode: after.mode } : {}) });
     this.deps.changed?.();
     return after.safety ?? level;
   }

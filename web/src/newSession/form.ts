@@ -109,11 +109,16 @@ function modeAt(provider: SessionProvider, level: SafetyLevel, current: string |
   return modeFor(provider, level, current, own);
 }
 
+// ACP only reports the active mode of an existing session. Inherit session/new until the owner picks.
+function draftMode(provider: SessionProvider, safety: SafetyLevel, options: ProviderOptions | null) {
+  return provider === 'acp' || !options ? null : modeAt(provider, safety, modeOf(options), options);
+}
+
 /** Another provider: its own default model, and its mode for the level already picked (or none
     until its options arrive). The level stays: it is the owner's choice for this session. */
 export function switchProvider(form: NewSessionForm, choice: ProviderChoice, options: ProviderOptions | null): NewSessionForm {
   const next = fromChoice(choice);
-  return { ...form, ...next, model: options?.model ?? null, effort: options?.effort ?? null, mode: options ? modeAt(next.provider, form.safety, modeOf(options), options) : null };
+  return { ...form, ...next, model: options?.model ?? null, effort: options?.effort ?? null, mode: draftMode(next.provider, form.safety, options) };
 }
 
 /** Another level: the mode moves to one that fits it, so the two never contradict each other. */
@@ -136,7 +141,7 @@ export function chooseModel(form: NewSessionForm, options: ProviderOptions | nul
 export function withOptions(form: NewSessionForm, choice: ProviderChoice, options: ProviderOptions): NewSessionForm {
   if (choice !== choiceOf(form) || (form.model !== null && form.mode !== null)) return form;
   // The mode for the level picked while the options were on their way.
-  const mode = form.mode ?? modeAt(form.provider, form.safety, modeOf(options), options);
+  const mode = form.mode ?? draftMode(form.provider, form.safety, options);
   if (form.model !== null) return { ...form, mode };
   return { ...form, model: options.model, effort: options.effort, mode };
 }
@@ -152,7 +157,7 @@ export function canStart(form: NewSessionForm, starting: boolean, images: ImageR
 export function startRequest(form: NewSessionForm, options: ProviderOptions | null, images: ImageRef[] = [], files: FileRef[] = []): NewSessionRequest {
   if (form.cwd === null) throw new Error('Choose a folder first');
   const own = options?.models.find((m) => m.id === form.model)?.isDefault === true;
-  const model = form.model !== null && own ? null : form.model;
+  const model = form.provider !== 'acp' && own ? null : form.model;
   if (form.provider === 'acp' && !form.agent) throw new Error('Choose an agent first');
   return {
     provider: form.provider, cwd: form.cwd, model, effort: form.effort, mode: form.mode, text: withFiles(form.provider, form.text, files), images,

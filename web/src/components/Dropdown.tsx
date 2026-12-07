@@ -23,8 +23,8 @@ export function openMenuOnArrow(e: KeyboardEvent<HTMLButtonElement>) {
 }
 
 /** Shared top-layer surface for both value pickers and menus containing commands. */
-export function MenuSurface({ children, className = '', ref, label, listbox, dialog, filter, anchorRef, onToggle, onBeforeToggle, style, ...props }:
-  Omit<ComponentPropsWithRef<'div'>, 'children'> & { children: ReactNode | (() => ReactNode); label: string; listbox?: boolean; dialog?: boolean; filter?: string | false; anchorRef?: RefObject<HTMLButtonElement | null> }) {
+export function MenuSurface({ children, menuHint, className = '', ref, label, listbox, dialog, filter, anchorRef, onToggle, onBeforeToggle, style, ...props }:
+  Omit<ComponentPropsWithRef<'div'>, 'children'> & { children: ReactNode | (() => ReactNode); label: string; menuHint?: string; listbox?: boolean; dialog?: boolean; filter?: string | false; anchorRef?: RefObject<HTMLButtonElement | null> }) {
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [present, setPresent] = useState(false);
@@ -143,6 +143,7 @@ export function MenuSurface({ children, className = '', ref, label, listbox, dia
     {present && searchable && <input ref={search} className="dropdown-search" type="search" aria-label={filter || `Filter ${label}`}
       placeholder={filter || 'Filter…'} aria-controls={listId} value={query} onChange={e => setQuery(e.target.value)} />}
     <div id={listId} role={dialog ? 'dialog' : listbox ? 'listbox' : 'menu'} aria-label={label}>{typeof children === 'function' ? present && children() : children}</div>
+    {present && menuHint && <p className="dropdown-empty">{menuHint}</p>}
     {present && empty && <p className="dropdown-empty" role="status">No matches</p>}
   </div>;
 }
@@ -154,10 +155,10 @@ export interface DropdownOption {
   id: string; label: string; icon?: ReactNode; detail?: string | number; disabled?: boolean; style?: CSSProperties;
 }
 
-export function Dropdown({ label, value, options, onChange, optionInteractions, className = '', disabled, filter, icon, title, note, display, description }:
+export function Dropdown({ label, value, options, onChange, optionInteractions, className = '', disabled, filter, icon, title, note, display, description, menuHint }:
   { label: string; value: string; options: readonly DropdownOption[]; onChange(value: string): void; className?: string;
     optionInteractions?(option: DropdownOption): OptionInteractions | undefined;
-    disabled?: boolean; filter?: string; icon?: ReactNode; title?: string; note?: string; display?: ReactNode; description?: string }) {
+    disabled?: boolean; filter?: string; icon?: ReactNode; title?: string; note?: string; display?: ReactNode; menuHint?: string; description?: string }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -170,7 +171,7 @@ export function Dropdown({ label, value, options, onChange, optionInteractions, 
       {note && <span className="picker-note" data-testid="picker-note">{note}</span>}
       <svg className="dropdown-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3"/></svg>
     </button>
-    <MenuSurface id={id} anchorRef={trigger} label={label} listbox filter={filter} onToggle={e => setOpen(e.newState === 'open')}>
+    <MenuSurface id={id} anchorRef={trigger} label={label} menuHint={menuHint} listbox filter={filter} onToggle={e => setOpen(e.newState === 'open')}>
       {() => options.map(option => <button key={option.id} type="button" role="option" aria-selected={option.id === value}
         className="dropdown-option" style={option.style} disabled={option.disabled} title={option.label} value={option.id} data-search={option.label} {...optionInteractions?.(option)} onClick={e => {
           closeMenu(e.currentTarget);

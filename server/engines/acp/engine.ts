@@ -141,6 +141,8 @@ interface Run {
   pending: Map<string, Pending>;
   /** Paths outside the folder the owner allowed for this session ("Always allow"). */
   allowedOutside: Set<string>;
+  modeReports: number;
+  modeConfigId?: string;
   modelConfigId: string | null;
   /** The agent's thinking option (a select of category thought_level), when it offers one. */
   effortConfigId?: string | null;
@@ -159,6 +161,9 @@ interface Run {
 
 const badgeOf = (r: AcpRecord, agent: AcpAgentConfig | undefined): AcpBadge =>
   ({ id: r.agent, name: agent?.name ?? r.agentName, icon: agent?.icon ?? r.icon });
+
+const sameLaunch = (a: AcpAgentConfig, b: AcpAgentConfig) =>
+  a.command === b.command && JSON.stringify(a.args) === JSON.stringify(b.args) && JSON.stringify(a.env) === JSON.stringify(b.env);
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -181,7 +186,7 @@ export class AcpEngine implements ChatEngine {
   private readonly conns = new Map<string, Promise<AcpConnection>>();
   private readonly idleTimers = new Map<string, NodeJS.Timeout>();
   /** The modes and models each agent offered last, for New session's pickers. */
-  private readonly offered = new Map<string, { modes: ModeOption[]; mode: string; models: ModelOption[]; model: string | null }>();
+  private readonly offered = new Map<string, { agent: AcpAgentConfig; modes: ModeOption[]; models: ModelOption[] }>();
   /** Updates for a session not registered yet (sent before session/new answered). */
   private readonly starts = new WeakMap<AcpConnection, PendingStarts>();
   private signingOut?: (agent: AcpAgentConfig) => boolean;
@@ -345,6 +350,7 @@ export class AcpEngine implements ChatEngine {
     const m = modelsOf(res.configOptions);
     run.effortConfigId = effortConfigOf(res.configOptions);
     this.apply(run, { op: 'meta', patch: m ? { models: m.models, model: m.model } : { model } });
+    this.reportModes(run, res.configOptions);
     this.configModel(run, res.configOptions);
     this.changed();
     this.remember(run);
@@ -358,7 +364,12 @@ export class AcpEngine implements ChatEngine {
     await this.setModel(id, model);
     if (!run.conn || !run.effortConfigId) throw new Error(`${this.nameOf(run)} offers no thinking level for this model`);
     const res = await run.conn.request('session/set_config_option', { sessionId: run.record.sessionId, configId: run.effortConfigId, value: effort });
+    this.reportModes(run, res.configOptions);
     this.configModel(run, res.configOptions);
+    const confirmed = res.configOptions.find(o => o.category === 'thought_level' && o.type === 'select');
+    if (confirmed?.type !== 'select' || confirmed.currentValue !== effort) {
+      throw new Error(`${this.nameOf(run)} did not confirm the requested thinking level ${effort}.`);
+    }
     run.profile = { model, effort };
     this.apply(run, { op: 'meta', patch: { model, effort } });
     this.changed();
@@ -368,9 +379,21 @@ export class AcpEngine implements ChatEngine {
     const run = this.runFor(id);
     if (!run.conn || run.state.modes.length === 0) throw new Error(`${this.nameOf(run)} offers no modes here`);
     if (!run.state.modes.some((m) => m.id === mode)) throw new Error(`Unknown mode: ${mode}`);
-    await run.conn.request('session/set_mode', { sessionId: run.record.sessionId, modeId: mode });
-    this.apply(run, { op: 'meta', patch: { mode } });
-    void this.opts.records.patch(run.record.id, { mode });
+    const reports = run.modeReports;
+    if (run.modeConfigId) {
+      const { configOptions } = await run.conn.request('session/set_config_option', {
+        sessionId: run.record.sessionId, configId: run.modeConfigId, value: mode,
+      });
+      this.reportModes(run, configOptions);
+      if (run.modeReports === reports) throw new Error(`${this.nameOf(run)} did not report the selected mode.`);
+    } else {
+      await run.conn.request('session/set_mode', { sessionId: run.record.sessionId, modeId: mode });
+    }
+    // ACP acknowledges with an empty response. A provider can separately report a fallback
+    // (including the same mode it was already using) before that acknowledgement arrives.
+    if (run.modeReports === reports) this.apply(run, { op: 'meta', patch: { mode } });
+    if (run.state.mode !== mode) throw new Error(`${this.nameOf(run)} applied ${run.state.mode} instead of the requested mode ${mode}.`);
+    await this.opts.records.patch(run.record.id, { mode });
     this.remember(run);
   }
 
@@ -403,17 +426,32 @@ export class AcpEngine implements ChatEngine {
     const conn = await this.connect(agent, req.cwd);
     const run = await this.newRun(conn, agent, req, options);
     const record = run.record;
-    if (req.mode && req.mode !== run.state.mode && run.state.modes.some((m) => m.id === req.mode)) await this.setMode(record.id, req.mode).catch(() => {});
-    if (req.model && req.effort && isClaudeAdapter(agent)) await this.setModelProfile(record.id, req.model, req.effort).catch(() => {});
-    else if (req.model && req.model !== run.state.model && run.modelConfigId) await this.setModel(record.id, req.model).catch(() => {});
+    try {
+      if (req.model && req.effort && isClaudeAdapter(agent)) await this.setModelProfile(record.id, req.model, req.effort);
+      else if (req.model && req.model !== run.state.model) await this.setModel(record.id, req.model);
+      // A model switch can change its available modes. Validate the final mode before prompting.
+      if (req.mode) await this.setMode(record.id, req.mode);
+      this.checkActiveMode(run);
+    } catch (error) {
+      this.bySession.delete(record.sessionId);
+      this.runs.delete(record.id);
+      this.releaseTools(run);
+      await this.opts.records.remove(record.id);
+      this.scheduleIdle(agent.id);
+      this.changed();
+      throw error;
+    }
     this.remember(run);
     await this.startTurn(run, { itemId: `user-${++this.seq}`, text: req.text, images: req.images });
     return record.id;
   }
 
   async options(agentId?: string): Promise<ProviderOptions> {
-    const o = agentId ? this.offered.get(agentId) : undefined;
-    return { models: o?.models ?? [], model: o?.model ?? null, effort: null, modes: o?.modes ?? [], mode: o?.mode ?? '' };
+    const config = this.opts.agents().find(a => a.id === agentId);
+    const cached = config && this.offered.get(config.id);
+    const o = config && cached && sameLaunch(cached.agent, config) ? cached : undefined;
+    // These are capabilities from this connection. session/new resolves its own current values.
+    return { models: o?.models.map(m => ({ ...m, isDefault: false })) ?? [], model: null, effort: null, modes: o?.modes ?? [], mode: '' };
   }
 
   lost(): void { /* ACP sessions are only ever run here */ }
@@ -513,7 +551,7 @@ export class AcpEngine implements ChatEngine {
     const agent = this.opts.agents().find((a) => a.id === record.agent);
     const run: Run = {
       record, conn, emit: null, mapper: new UpdateMapper(`acp-${record.id.slice(0, 8)}`, this.now), root: null, turn: false, queue: [],
-      pending: new Map(), allowedOutside: new Set(), modelConfigId: null, terminalRows: new Map(), stateSince: record.updatedAt, attaching: null,
+      pending: new Map(), allowedOutside: new Set(), modeReports: 0, modelConfigId: null, terminalRows: new Map(), stateSince: record.updatedAt, attaching: null,
       state: {
         sessionId: record.id, provider: 'acp', acp: badgeOf(record, agent), owner: conn ? 'here' : 'nobody', title: record.title, cwd: record.cwd,
         items: [], hasOlder: false, turn: 'idle', plan: [], model: record.model, models: [], mode: record.mode ?? '', modes: [],
@@ -535,13 +573,22 @@ export class AcpEngine implements ChatEngine {
 
   private setUp(run: Run, modes: acp.SessionModeState | null | undefined, configOptions: acp.SessionConfigOption[] | null | undefined): void {
     this.configModel(run, configOptions);
-    const m = modesOf(modes);
+    const m = modesOf(modes, configOptions);
+    run.modeConfigId = configOptions?.find(o => o.category === 'mode' && o.type === 'select')?.id;
     const models = modelsOf(configOptions);
     run.modelConfigId = models?.configId ?? null;
     run.effortConfigId = effortConfigOf(configOptions);
     this.apply(run, { op: 'meta', patch: {
       owner: 'here', banner: null, modes: m.modes, mode: m.mode, models: models?.models ?? [], model: models?.model ?? run.record.model,
     } });
+  }
+
+  private reportModes(run: Run, config: acp.SessionConfigOption[]): void {
+    const modes = modesOf(null, config);
+    if (!modes.mode) return;
+    run.modeConfigId = config.find(o => o.category === 'mode' && o.type === 'select')?.id;
+    run.modeReports++;
+    this.apply(run, { op: 'meta', patch: modes });
   }
 
   private configModel(run: Run, options: acp.SessionConfigOption[] | null | undefined): void {
@@ -580,7 +627,8 @@ export class AcpEngine implements ChatEngine {
   }
 
   private remember(run: Run): void {
-    this.offered.set(run.record.agent, { modes: run.state.modes, mode: run.state.mode, models: run.state.models, model: run.state.model });
+    if (!run.conn) return;
+    this.offered.set(run.record.agent, { agent: run.conn.agent, modes: run.state.modes, models: run.state.models });
   }
 
   /** Brings a past session back on a live process: load (its history replayed into the chat),
@@ -627,8 +675,8 @@ export class AcpEngine implements ChatEngine {
       }
       // A reopened session may come back in the agent's default mode: the one picked for this
       // conversation (kept in its record) is put back, so a resume never drops it.
-      const picked = run.record.mode;
-      if (picked && picked !== run.state.mode && run.state.modes.some((m) => m.id === picked)) await this.setMode(run.record.id, picked).catch(() => {});
+      const picked = this.opts.records.get(run.record.id)?.mode;
+      if (picked && picked !== run.state.mode) await this.setMode(run.record.id, picked);
       this.remember(run);
     } catch (err) {
       run.conn = null;
@@ -638,7 +686,14 @@ export class AcpEngine implements ChatEngine {
     this.changed();
   }
 
+  private checkActiveMode(run: Run): void {
+    if (isClaudeAdapter(run.conn?.agent) && CLAUDE_ADAPTER_HIDDEN_MODES.includes(run.state.mode)) {
+      throw new Error('Choose an available Claude permission mode before sending.');
+    }
+  }
+
   private async startTurn(run: Run, msg: Queued): Promise<void> {
+    this.checkActiveMode(run);
     const conn = run.conn!;
     const name = this.nameOf(run);
     const { prompt, text } = await this.promptOf(conn, msg.text, msg.images);
@@ -783,7 +838,7 @@ export class AcpEngine implements ChatEngine {
     if (known) {
       return known.then((c) => {
         // A process that died, or an agent whose command changed, is started afresh.
-        const same = JSON.stringify([c.agent.command, c.agent.args, c.agent.env]) === JSON.stringify([agent.command, agent.args, agent.env]);
+        const same = sameLaunch(c.agent, agent);
         if (!c.closed && same) return c;
         if (this.conns.get(agent.id) === known) this.conns.delete(agent.id);
         if (!c.closed && !this.agentBusy(agent.id)) void c.stop();
@@ -925,8 +980,10 @@ export class AcpEngine implements ChatEngine {
   }
 
   private onUpdate(run: Run, update: acp.SessionUpdate): void {
-    if ((update.sessionUpdate === 'config_option_update' || update.sessionUpdate === 'usage_update') && childConfig(update)) return;
+    if (childConfig(update) && ['config_option_update', 'usage_update', 'current_mode_update'].includes(update.sessionUpdate)) return;
     if (update.sessionUpdate === 'config_option_update') {
+      const mode = update.configOptions.find(o => o.category === 'mode' && o.type === 'select');
+      if (mode) run.modeConfigId = mode.id;
       const models = modelsOf(update.configOptions);
       if (models) run.modelConfigId = models.configId;
       const effortId = effortConfigOf(update.configOptions);
@@ -960,6 +1017,7 @@ export class AcpEngine implements ChatEngine {
       if (Object.keys(patch).length === 0) patch = null;
     }
     if (patch) {
+      if (patch.mode !== undefined) run.modeReports++;
       this.apply(run, { op: 'meta', patch });
       if (patch.title) void this.opts.records.patch(run.record.id, { title: patch.title });
       if (patch.mode !== undefined || patch.models) this.remember(run);
@@ -1077,7 +1135,7 @@ export class AcpEngine implements ChatEngine {
   }
 
   private apply(run: Run, u: ChatUpdate): void {
-    if (u.op === 'meta' && u.patch.modes && isClaudeAdapter(this.agentOf(run))) {
+    if (u.op === 'meta' && u.patch.modes && isClaudeAdapter(run.conn?.agent ?? this.agentOf(run))) {
       u = { ...u, patch: { ...u.patch, modes: u.patch.modes.filter((m) => !CLAUDE_ADAPTER_HIDDEN_MODES.includes(m.id)) } };
     }
     applyEngineUpdate(run, u);

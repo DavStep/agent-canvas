@@ -45,7 +45,7 @@ async function mount(el: ReturnType<typeof createElement>): Promise<void> {
 }
 const click = (el: Element | null | undefined) => act(async () => { (el as HTMLElement).click(); });
 const button = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === name);
-const permissions = () => document.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Permissions"]')!;
+const permissions = () => document.querySelector<HTMLButtonElement>('[role="combobox"]:is([aria-label="Permissions"], [aria-label="Canvas safety"])')!;
 const select = (value: string) => chooseOption(permissions(), value);
 const explanation = () => document.querySelector('[data-testid="turbo-explanation"]');
 
@@ -87,7 +87,7 @@ describe('the New session permissions menu', () => {
   it('shows one permissions menu using the provider labels and starts with the configured default', async () => {
     await open();
     expect(dropdownOptions(permissions()).map(o => o.textContent)).toEqual(['Strict', 'Auto', 'Ask', 'Plan', 'Full access']);
-    expect(document.querySelectorAll('[role="combobox"][aria-label="Permissions"]')).toHaveLength(1);
+    expect(document.querySelectorAll('[role="combobox"]:is([aria-label="Permissions"], [aria-label="Canvas safety"])')).toHaveLength(1);
     expect(document.querySelector('[data-testid="safety-picker"]')).toBeNull();
     await click(button('Start'));
     expect(newSession).toHaveBeenCalledWith(expect.objectContaining({ mode: 'auto' }), undefined);
