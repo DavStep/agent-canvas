@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.9] - 2026-12-07
+
+### Fixed
+
+- Signing out of a profile removes it from Account, the subscription rail and New session. Signing back in restores it on refresh. Temporary read errors and missing quota leave the profile available.
+- If the selected login signs out, an open draft keeps its text and asks you to choose a profile again. Queued starts recheck the selected login before sending.
+
 ## [0.3.8] - 2026-12-07
 
 ### Fixed
