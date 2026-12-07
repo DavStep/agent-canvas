@@ -2,7 +2,7 @@
 
 Agent Canvas puts your Claude Code and Codex sessions on one Mac board, grouped by project folder. See which sessions are working and which need an answer. Open a card to continue the conversation or approve a tool call.
 
-**[Download Agent Canvas for Mac (DMG)](https://github.com/DavStep/agent-canvas/releases/download/v0.3.7/agent-canvas-macos-arm64.dmg)** · Apple silicon · macOS 13 or later
+**[Download Agent Canvas for Mac (DMG)](https://github.com/DavStep/agent-canvas/releases/download/v0.3.8/agent-canvas-macos-arm64.dmg)** · Apple silicon · macOS 13 or later
 
 [![Trail Atlas board with one session asking a question and a map review waiting for Trail geometry. Open the six-second demo.](docs/media/trail-atlas-board.png)](docs/media/open-review.gif)
 
