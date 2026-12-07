@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.10] - 2026-12-07
+
+### Fixed
+
+- A Claude login added as an ACP agent now offers the same model and thinking choices as Claude in New session and in its chat, and the thinking level you pick is applied. Its Agent mode menu no longer lists Bypass permissions; Full access stays in the Permissions menu.
+
 ## [0.3.9] - 2026-12-07
 
 ### Fixed
