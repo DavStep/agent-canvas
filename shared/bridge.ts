@@ -1,7 +1,7 @@
 // The page's only way into the main process: exposed as `window.canvas` by electron/preload.cts.
 import type { AcpAgentConfig, AcpAgentView } from './acp.ts';
 import type { AgentConnection } from './agentConnection.ts';
-import type { AccountsView } from './account.ts';
+import type { AccountNotice, AccountReadRequest, AccountsView } from './account.ts';
 import type { ApprovalAnswer, ChatState, ChatUpdate, ImageRef, ModelOption, ModeOption, Provider, SessionProvider } from './chat.ts';
 import type { DirListing, FilePreview } from './files.ts';
 import type { LayoutOp, Snapshot } from './types.ts';
@@ -99,10 +99,10 @@ export interface CanvasBridge {
   startAgent(text: string, images: ImageRef[], profile?: string, connection?: AgentConnection, noteId?: string): Promise<string>;
   /** The canvas agent's open_session: open this card as a click on it does, and travel to it. */
   onOpenSession(cb: (sessionId: string) => void): () => void;
-  accounts(): Promise<AccountsView>;
+  accounts(request?: AccountReadRequest): Promise<AccountsView>;
   signOutClaude(profile: string, identity: string): Promise<void>;
-  /** A provider's usage changed (a rate limit event): the profile page may ask accounts() again. */
-  onAccountsChanged(cb: () => void): () => void;
+  /** Per-profile results for an interactive read, or an invalidation from a provider or wake. */
+  onAccountsChanged(cb: (notice?: AccountNotice) => void): () => void;
   /** The provider's models and permission modes for a new session (for 'acp': the agent's, by id). */
   options(provider: SessionProvider, agent?: string): Promise<ProviderOptions>;
   /** The system folder picker, over the main window: the folder chosen, or null. */

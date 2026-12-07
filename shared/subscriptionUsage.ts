@@ -16,6 +16,7 @@ function quotaWindow(w: UsageWindow, now: number, stale: boolean) {
 }
 
 export function subscriptionUsage(account: ProviderAccount | undefined, checkedAt: number | null, now: number, failed = false) {
+  checkedAt = account?.checkedAt ?? checkedAt;
   const stale = failed || checkedAt === null || now - checkedAt >= 5 * 60_000;
   // Claude's fallback rate-limit events can outlive a sign-in change. They cannot establish
   // what the current subscription has used.

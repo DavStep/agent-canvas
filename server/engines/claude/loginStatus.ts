@@ -41,5 +41,6 @@ export function confirmClaudeLogin(account: ProviderAccount, login: ClaudeLogin 
     ...(login.orgId && { organizationId: login.orgId }),
     ...(login.orgName || login.orgId ? { organization: login.orgName ?? login.orgId! } : {}),
     plan: login.tier ?? (same ? account.plan : null), windows: consistent ? account.windows : [],
+    ...((account.unavailable || (consistent && account.quotaReadFailed)) && { quotaReadFailed: true }),
     note: consistent ? account.note : null };
 }

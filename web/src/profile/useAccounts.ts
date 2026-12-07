@@ -1,7 +1,6 @@
-// Both accounts for the avatar and the profile page: read once when the page loads, again on
-// Refresh and whenever the profile page opens, and after a rate limit event while it is open.
+// Refresh the visible rail even when Settings has never opened. Main owns each login's deadline.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { accountKey, type AccountsView, type ProviderAccount } from '../../../shared/account.ts';
+import { accountKey, type AccountReadMode, type AccountsView, type ProviderAccount } from '../../../shared/account.ts';
 import { profileBridge } from '../bridge.ts';
 import { errorText } from '../preview/BrowserTab.tsx';
 
@@ -15,51 +14,120 @@ export interface Accounts {
   signOutClaude(account: ProviderAccount): Promise<void>;
 }
 
-export function useAccounts(profileOpen: boolean): Accounts {
+function updateRailAccount(previous: AccountsView | null, account: ProviderAccount): AccountsView {
+  const pending = (provider: ProviderAccount['provider']): ProviderAccount =>
+    ({ provider, signedIn: false, email: null, plan: null, windows: [], note: null });
+  const view = previous ?? { claude: pending('claude'), codex: pending('codex') };
+  if (!account.profileId) return { ...view, [account.provider]: account };
+  const profiles = [...view.profiles ?? []];
+  const index = profiles.findIndex(p => p.provider === account.provider && p.profileId === account.profileId);
+  if (index < 0) profiles.push(account);
+  else profiles[index] = account;
+  return { ...view, profiles };
+}
+
+export function useAccounts(profileOpen: boolean): Accounts & { railAccounts: AccountsView | null } {
   const [accounts, setAccounts] = useState<AccountsView | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [readAt, setReadAt] = useState<number | null>(null);
-  // One read at a time; a refresh asked for meanwhile runs once the current one is back.
-  const revision = useRef(0);
-  const inFlight = useRef(false);
-  const again = useRef(false);
+  // Only the rail paints partial reads. Backend selection consumes a complete account inventory.
+  const [railAccounts, setRailAccounts] = useState<AccountsView | null>(null);
+  const active = useRef<string | null>(null);
+  const request = useRef<(mode: AccountReadMode) => void>(() => {});
+  const refresh = useCallback(() => request.current('manual'), []);
 
-  const refresh = useCallback(() => {
-    if (inFlight.current) { again.current = true; return; }
-    inFlight.current = true;
-    const at = revision.current;
-    setLoading(true);
-    profileBridge.accounts().then(
-      (a) => { if (at !== revision.current) return; setAccounts(a); setError(null); setReadAt(Date.now()); },
-      (err: unknown) => { if (at !== revision.current) return; setAccounts(null); setReadAt(null); setError(errorText(err)); },
-    ).finally(() => {
-      inFlight.current = false;
-      setLoading(false);
-      if (again.current) { again.current = false; refresh(); }
-    });
-  }, []);
-
-  useEffect(() => { refresh(); }, [refresh]);
   useEffect(() => {
-    if (!profileOpen) return;
-    refresh();
-    window.addEventListener('focus', refresh);
-    return () => window.removeEventListener('focus', refresh);
-  }, [profileOpen, refresh]);
-  useEffect(() => profileBridge.onChanged(refresh), [refresh]);
+    let disposed = false, busy = false, nextRead = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const queued = new Set<AccountReadMode>();
+    const lastEvent = new Map<AccountReadMode, number>();
+    function check() {
+      clearTimeout(timer);
+      if (disposed || busy || document.hidden) return;
+      const next = queued.has('manual') ? 'manual' : queued.values().next().value;
+      if (next) {
+        if (next === 'manual') queued.clear();
+        else queued.delete(next);
+        run(next);
+      } else if (Date.now() >= nextRead) run('due');
+      else timer = setTimeout(check, nextRead - Date.now());
+    }
+    function run(mode: AccountReadMode) {
+      if (disposed) return;
+      if (busy || document.hidden) {
+        if (mode !== 'due') queued.add(mode);
+        return;
+      }
+      clearTimeout(timer);
+      busy = true;
+      const id = crypto.getRandomValues(new Uint32Array(4)).join('-');
+      active.current = id;
+      setLoading(true);
+      profileBridge.accounts({ id, mode }).then(view => {
+        if (active.current !== id) return;
+        setAccounts(view);
+        setRailAccounts(view);
+        setError(null);
+        const times = [view.claude, view.codex, ...(view.profiles ?? [])].map(a => a.checkedAt ?? Date.now());
+        setReadAt(Math.max(...times));
+        nextRead = view.nextReadAt ?? Date.now() + 120_000;
+      }, (err: unknown) => {
+        if (active.current !== id) return;
+        setAccounts(null); setRailAccounts(null); setReadAt(null); setError(errorText(err));
+        nextRead = Date.now() + 30_000;
+      }).finally(() => {
+        if (disposed) return;
+        active.current = null;
+        busy = false;
+        setLoading(false);
+        check();
+      });
+    }
+    request.current = run;
+    const off = profileBridge.onChanged(notice => {
+      if (notice && typeof notice === 'object' && 'id' in notice) {
+        if (notice.id === active.current) {
+          setRailAccounts(prev => updateRailAccount(prev, notice.account));
+        }
+        return;
+      }
+      if (notice === 'wake') { check(); return; }
+      if (notice === 'claude' || notice === 'codex') {
+        if (Date.now() - (lastEvent.get(notice) ?? -Infinity) < 30_000) return;
+        lastEvent.set(notice, Date.now());
+        run(notice);
+      } else {
+        active.current = null;
+        nextRead = 0;
+        run('manual');
+      }
+    });
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    check();
+    return () => {
+      disposed = true; active.current = null;
+      request.current = () => {};
+      clearTimeout(timer); off();
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, []);
+  useEffect(() => { if (profileOpen) refresh(); }, [profileOpen, refresh]);
 
   const signOutClaude = async (account: ProviderAccount) => {
     const key = accountKey(account);
     try {
       await profileBridge.signOutClaude(account.profileId ?? 'native', key);
-      revision.current++;
+      active.current = null;
       const clear = (a: ProviderAccount): ProviderAccount => accountKey(a) !== key ? a : {
         provider: 'claude', profile: a.profile, profileId: a.profileId, signedIn: false,
         email: null, plan: null, windows: [], note: null,
       };
-      setAccounts(view => view && { ...view, claude: clear(view.claude), profiles: view.profiles?.map(clear) });
+      const signedOut = (view: AccountsView | null) => view && { ...view, claude: clear(view.claude), profiles: view.profiles?.map(clear) };
+      setAccounts(signedOut); setRailAccounts(signedOut);
     } finally { refresh(); }
   };
-  return { accounts, loading, error, readAt, refresh, signOutClaude };
+  return { accounts, railAccounts, loading, error, readAt, refresh, signOutClaude };
 }

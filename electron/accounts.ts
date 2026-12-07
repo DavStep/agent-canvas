@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { realpath, stat } from 'node:fs/promises';
 import type { AcpAgentConfig } from '../shared/acp.ts';
 import path from 'node:path';
-import type { AccountsView, ProviderAccount } from '../shared/account.ts';
+import type { AccountReadMode, AccountsView, ProviderAccount } from '../shared/account.ts';
 import type { Provider } from '../shared/chat.ts';
 import type { Engine } from '../server/engines/engine.ts';
 
@@ -34,12 +34,62 @@ async function one(provider: Provider, engine: Pick<Engine, 'account'>, timeoutM
   }
 }
 
-export async function gatherAccounts(engines: Record<Provider, Pick<Engine, 'account'>>, timeoutMs = ACCOUNTS_TIMEOUT_MS, profiles?: AccountProfiles): Promise<AccountsView> {
+type Engines = Record<Provider, Pick<Engine, 'account'>>;
+type Probe = (provider: Provider, profileId: string | undefined, read: () => Promise<ProviderAccount>, profile?: string) => Promise<ProviderAccount>;
+const direct: Probe = async (_provider, profileId, read, profile) =>
+  ({ ...await read(), ...(profileId && { profileId, profile }) });
+
+export async function gatherAccounts(engines: Engines, timeoutMs = ACCOUNTS_TIMEOUT_MS, profiles?: AccountProfiles, probe: Probe = direct): Promise<AccountsView> {
   const [claude, codex, named] = await Promise.all([
-    one('claude', engines.claude, timeoutMs), one('codex', engines.codex, timeoutMs),
-    profiles ? namedAccounts(profiles, timeoutMs) : [],
+    probe('claude', undefined, () => one('claude', engines.claude, timeoutMs)),
+    probe('codex', undefined, () => one('codex', engines.codex, timeoutMs)),
+    profiles ? namedAccounts(profiles, timeoutMs, probe) : [],
   ]);
   return { claude, codex, ...(named.length && { profiles: named }) };
+}
+
+/** Cache only interactive reads, by canonical CLI home. The report publisher still asks for a fresh snapshot. */
+export function interactiveAccounts(engines: Engines, profiles?: AccountProfiles, timeoutMs = ACCOUNTS_TIMEOUT_MS, clock = Date.now) {
+  type Entry = { value?: ProviderAccount; pending?: Promise<ProviderAccount>; failures: number; due: number };
+  let cache = new Map<string, Entry>();
+  let generation = 0;
+  return {
+    clear() { cache = new Map(); generation++; },
+    async read(mode: AccountReadMode, publish: (account: ProviderAccount) => void) {
+      const entries = cache;
+      const seen = new Set<string>();
+      const version = ++generation;
+      const probe: Probe = async (provider, profileId, read, profile) => {
+        const key = provider + ':' + (profileId ?? '');
+        seen.add(key);
+        const entry = entries.get(key) ?? { failures: 0, due: 0 };
+        entries.set(key, entry);
+        const now = clock();
+        // Native CLI notifications concern that native login only. Coalesce bursts and
+        // respect failure backoff even if the provider keeps sending limit events.
+        if (mode === provider && !profileId && !entry.failures && entry.value?.checkedAt !== undefined) {
+          entry.due = Math.min(entry.due, entry.value.checkedAt + 30_000);
+        }
+        if (!entry.pending && (mode === 'manual' || !entry.value || now >= entry.due)) {
+          entry.pending = read().then(value => {
+            const checkedAt = clock();
+            entry.value = { ...value, checkedAt };
+            entry.failures = value.unavailable || value.quotaReadFailed ? Math.min(5, entry.failures + 1) : 0;
+            entry.due = checkedAt + (entry.failures ? 30_000 * 2 ** (entry.failures - 1) : 120_000);
+            return entry.value;
+          }).finally(() => { entry.pending = undefined; });
+        }
+        const value = await (entry.pending ?? entry.value!);
+        const account = profileId ? { ...value, profileId, profile } : value;
+        publish(account);
+        return account;
+      };
+      const view = await gatherAccounts(engines, timeoutMs, profiles, probe);
+      if (version === generation) for (const key of entries.keys()) if (!seen.has(key)) entries.delete(key);
+      const deadlines = [...seen].map(key => entries.get(key)?.due ?? clock());
+      return { ...view, nextReadAt: Math.min(...deadlines) };
+    },
+  };
 }
 
 /** Settings is the source of configured adapter logins. Never run adapter commands or
@@ -54,7 +104,7 @@ export interface AccountProfiles {
 export const homeProfileId = (provider: Provider, resolved: string) =>
   'home:' + createHash('sha256').update(provider + ':' + resolved).digest('hex');
 
-async function namedAccounts(source: AccountProfiles, timeout: number): Promise<ProviderAccount[]> {
+async function namedAccounts(source: AccountProfiles, timeout: number, probe: Probe): Promise<ProviderAccount[]> {
   const jobs: Array<() => Promise<ProviderAccount>> = [];
   const homes = new Map<string, string[]>();
   const native = source.nativeHomes ?? { claude: path.join(homedir(), '.claude'), codex: path.join(homedir(), '.codex') };
@@ -82,17 +132,21 @@ async function namedAccounts(source: AccountProfiles, timeout: number): Promise<
     jobs.push(async () => {
       const read = async () => (await stat(directory)).isDirectory() ? source.read(provider, directory)
         : unavailable(provider, 'The configured profile directory is unavailable.');
-      const account = await one(provider, { account: read }, timeout);
-      const note = !account.signedIn && !account.unavailable ? 'Sign in using this profile’s CLI directory, then refresh.' : account.note;
-      // Keep the profile key across adapter renames, reordering or removal of one
-      // alias, without sending its filesystem path to the renderer.
-      const profileId = homeProfileId(provider, resolved);
-      return { ...account, note, profile: names.join(' · '), profileId };
+      return probe(provider, homeProfileId(provider, resolved), async () => {
+        const account = await one(provider, { account: read }, timeout);
+        const note = !account.signedIn && !account.unavailable ? 'Sign in using this profile’s CLI directory, then refresh.' : account.note;
+        return { ...account, note };
+      }, names.join(' · '));
     });
   }
   const result: ProviderAccount[] = [];
-  for (let i = 0; i < jobs.length; i += 2) {
-    result.push(...await Promise.all(jobs.slice(i, i + 2).map(read => read())));
-  }
+  let next = 0;
+  const worker = async () => {
+    while (next < jobs.length) {
+      const i = next++;
+      result[i] = await jobs[i]!();
+    }
+  };
+  await Promise.all([worker(), worker()]);
   return result;
 }

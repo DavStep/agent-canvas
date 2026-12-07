@@ -820,6 +820,7 @@ export class ClaudeEngine implements Engine {
         ...none, signedIn: true, subscription: true, email: info.email ?? null,
         ...(info.organization && { organization: info.organization }),
         plan: conflict ? null : tier ?? quotaTier,
+        ...((!usage || (usage.rate_limits_available && !usage.rate_limits)) && !conflict && { quotaReadFailed: true }),
         windows: !conflict && usage?.rate_limits ? this.usageWindows(usage.rate_limits) : [],
         note: conflict ? 'Claude reported different plans for this login. Refresh to check again.' : null,
       };

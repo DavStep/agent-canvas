@@ -4,7 +4,7 @@ import path from 'node:path';
 import { ACP_PRESETS } from '../shared/acp.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ProviderAccount } from '../shared/account.ts';
-import { gatherAccounts } from './accounts.ts';
+import { gatherAccounts, interactiveAccounts } from './accounts.ts';
 
 const signedIn = (provider: 'claude' | 'codex'): ProviderAccount =>
   ({ provider, signedIn: true, email: `${provider}@example.com`, plan: 'pro', windows: [{ label: '5 h', usedPercent: 10, resetsAt: null }], note: null });
@@ -97,4 +97,63 @@ it('uses a stable profile identity for aliases of one home and skips aliases of 
     expect(next.profiles![0]!.profileId).toBe(first.profiles![0]!.profileId);
     expect(source.read).toHaveBeenCalledTimes(2);
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+describe('interactive account sync', () => {
+  it('publishes each login immediately, coalesces overlap and backs off only failed reads', async () => {
+    vi.useFakeTimers();
+    const a = signedIn('claude'), b = signedIn('codex');
+    let finish!: (value: ProviderAccount) => void;
+    const slow = new Promise<ProviderAccount>(resolve => { finish = resolve; });
+    const claude = vi.fn().mockImplementationOnce(() => slow).mockResolvedValue({ ...a, windows: [], quotaReadFailed: true });
+    const codex = vi.fn(async () => b);
+    const reader = interactiveAccounts({ claude: { account: claude }, codex: { account: codex } });
+    const updates = vi.fn();
+    const first = reader.read('due', updates);
+    const manual = reader.read('manual', () => {});
+    await vi.advanceTimersByTimeAsync(1);
+    expect(updates.mock.calls.map(([v]) => v.provider)).toEqual(['codex']);
+    expect(codex).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(9999);
+    const initial = await first;
+    expect((await manual).claude.unavailable).toBe(true);
+    const codexTime = initial.codex.checkedAt;
+    await vi.advanceTimersByTimeAsync(30_000);
+    const retry = await reader.read('due', updates);
+    expect(retry.claude).toMatchObject({ signedIn: true, quotaReadFailed: true, windows: [] });
+    expect(retry.nextReadAt).toBe(Date.now() + 60_000);
+    expect(retry.codex.checkedAt).toBe(codexTime);
+    finish(a);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect((await reader.read('claude', updates)).claude.quotaReadFailed).toBe(true);
+    expect(claude).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(70_000);
+    await reader.read('due', updates);
+    expect(codex).toHaveBeenCalledTimes(2);
+    expect(claude).toHaveBeenCalledTimes(3);
+    // An explicit refresh bypasses backoff. A valid empty response is not a failed request.
+    claude.mockResolvedValue({ ...a, windows: [] });
+    const current = await reader.read('manual', updates);
+    expect(current.nextReadAt).toBe(Date.now() + 120_000);
+    expect(current.claude.quotaReadFailed).toBeUndefined();
+  });
+
+  it('bounds repeated native notifications, reuses a warm snapshot, and discards obsolete cache after invalidation', async () => {
+    vi.useFakeTimers();
+    const claude = vi.fn(async () => signedIn('claude'));
+    const codex = vi.fn(async () => signedIn('codex'));
+    const reader = interactiveAccounts({ claude: { account: claude }, codex: { account: codex } });
+    const sink = () => {};
+    await reader.read('due', sink);
+    await vi.advanceTimersByTimeAsync(1_000);
+    for (let i = 0; i < 10; i++) await reader.read('claude', sink);
+    expect(claude).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(29_000);
+    await reader.read('due', sink);
+    expect(claude).toHaveBeenCalledTimes(2);
+    expect(codex).toHaveBeenCalledTimes(1);
+    reader.clear();
+    await reader.read('due', sink);
+    expect(codex).toHaveBeenCalledTimes(2);
+  });
 });

@@ -900,7 +900,7 @@ export function App() {
           onResetZoom={() => view.zoomTo(1)}
           onFit={() => setRequest({ kind: 'fit' })}
           onNewSession={() => startIn(scope.current?.zone ?? null)}
-          accounts={accounts.accounts}
+          accounts={accounts.railAccounts}
           onManageAccount={key => { setSelectedAccount(key); setSettingsSection(undefined); setProfileOpen(true); }}
           onProfile={() => setProfileOpen(true)}
           update={appUpdate}

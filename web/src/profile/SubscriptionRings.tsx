@@ -23,8 +23,9 @@ function AccountRing({ account, now, readAt, refresh, manage }: Reading & { acco
   const left = leftPercent(tightest?.used ?? null);
   const plan = planLabel(account.plan === 'unknown' ? null : account.plan) ?? 'Plan not reported';
   const identity = [account.profile, account.email, account.organization].filter(Boolean).join(' · ') || 'Default login';
+  const noReading = account.quotaReadFailed ? 'Usage unavailable' : 'Usage not reported';
   const reading = tightest ? `${tightest.label}: ${left}% left${tightest.reset === null ? '' : ` · resets ${resetLabel(tightest.reset, now)}`}`
-    : rows.some(row => row.previous) ? 'Refresh usage' : 'Usage not reported';
+    : rows.some(row => row.previous) ? 'Refresh usage' : noReading;
   const label = `${name} limits · ${plan} · ${identity} · ${reading}`;
   return <>
     <button type="button" className="usage-ring" aria-label={label} popoverTarget={id}>
@@ -46,7 +47,7 @@ function AccountRing({ account, now, readAt, refresh, manage }: Reading & { acco
           {remaining !== null && <QuotaDots left={remaining} label={`${name} ${row.label} remaining`} />}
           {row.reset !== null && <small>{row.reset <= now ? 'Reset time passed' : `Resets ${resetLabel(row.reset, now)}`}</small>}
         </div>;
-      }) : <small>Usage not reported</small>}
+      }) : <small>{noReading}</small>}
       <button type="button" className="pf-account-action" onClick={e => {
         e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover();
         manage(accountKey(account));

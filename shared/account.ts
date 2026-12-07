@@ -19,9 +19,13 @@ export interface ProviderAccount {
   availableResets?: number;
   /** The current account read had no quota snapshot; windows came from earlier CLI events. */
   windowsFromEvents?: boolean;
+  /** Time of this profile's response in the interactive account reader. */
+  checkedAt?: number;
+  /** The quota request failed after identity was confirmed. Missing windows alone do not imply failure. */
+  quotaReadFailed?: boolean;
   windows: UsageWindow[]; note: string | null;   // e.g. "Log in with `claude` then /login"
 }
-export interface AccountsView { claude: ProviderAccount; codex: ProviderAccount; profiles?: ProviderAccount[] }
+export interface AccountsView { claude: ProviderAccount; codex: ProviderAccount; profiles?: ProviderAccount[]; nextReadAt?: number }
 
 /** Native login followed by its independently configured profiles. Home aliases are
  * resolved by the account reader. Matching display names alone never imply an alias. */
@@ -34,3 +38,8 @@ export function accountKey(account: ProviderAccount): string {
   return JSON.stringify([account.provider, account.profileId ?? null, account.userId ?? account.email,
     account.organizationId ?? account.organization ?? null]);
 }
+
+
+export type AccountReadMode = 'due' | 'manual' | Provider;
+export interface AccountReadRequest { id: string; mode: AccountReadMode }
+export type AccountNotice = Provider | 'wake' | { id: string; account: ProviderAccount };

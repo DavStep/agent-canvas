@@ -1,3 +1,4 @@
+import type { AccountNotice, AccountReadRequest, AccountsView } from '../shared/account.ts';
 import type { WorkflowRequest, WorkflowState } from '../shared/workflows.ts';
 import type { Page } from '@playwright/test';
 import path from 'node:path';
@@ -61,13 +62,14 @@ export async function loadFixture(page: Page, snapshot: ReturnType<typeof demoSn
       }, onOpenSession: () => () => {}, projectChat: async () => null,
       signOutClaude: (profile: string, identity: string) =>
         (window as unknown as { fixtureSignOutClaude(p: string, k: string): Promise<void> }).fixtureSignOutClaude(profile, identity),
-      accounts: async () => {
-        const read = (window as unknown as { fixtureAccounts?: () => Promise<import('../shared/account.ts').AccountsView> }).fixtureAccounts;
-        if (read) return read();
+      accounts: async (request?: AccountReadRequest) => {
+        const read = (window as unknown as { fixtureAccounts?: (request?: AccountReadRequest) => Promise<AccountsView> }).fixtureAccounts;
+        if (read) return read(request);
         throw new Error('Offline fixture');
-      }, onAccountsChanged: (cb: () => void) => {
-        window.addEventListener('fixture-accounts-changed', cb);
-        return () => window.removeEventListener('fixture-accounts-changed', cb);
+      }, onAccountsChanged: (cb: (notice?: AccountNotice) => void) => {
+        const receive = (e: Event) => cb((e as CustomEvent<AccountNotice>).detail);
+        window.addEventListener('fixture-accounts-changed', receive);
+        return () => window.removeEventListener('fixture-accounts-changed', receive);
       },
       onAppUpdate: (cb: (state: import('../shared/appUpdate.ts').AppUpdateState) => void) => {
         const change = (e: Event) => cb((e as CustomEvent).detail);

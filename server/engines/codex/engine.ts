@@ -1106,7 +1106,8 @@ export class CodexEngine implements Engine {
       const credits = rateLimits.credits;
       if (credits?.hasCredits) out.note = `Codex usage credits: ${credits.unlimited ? 'unlimited' : credits.balance ?? 'available'}`;
     } catch {
-      // Usage is extra; the account itself is known.
+      // Keep the verified login while its quota read backs off.
+      out.quotaReadFailed = true;
     }
     return out;
   }

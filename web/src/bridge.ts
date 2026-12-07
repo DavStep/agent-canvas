@@ -2,7 +2,7 @@
 import { recordMessage } from './canvas/conversations.ts';
 import { useEffect, useState } from 'react';
 import type { ThreadOp } from '../../shared/threads.ts';
-import type { AccountsView } from '../../shared/account.ts';
+import type { AccountReadRequest, AccountsView } from '../../shared/account.ts';
 import type { DirListing, FilePreview } from '../../shared/files.ts';
 import type { AppSettings, BoardImageImport, CanvasBridge, UpdateAction, CanvasFiles, NewSessionRequest, PreviewCommand, PreviewState, PreviewZoom, ProviderOptions, SettingsPatch } from '../../shared/bridge.ts';
 import type { ApprovalAnswer, ChatUpdate, ImageRef, Provider, SessionProvider } from '../../shared/chat.ts';
@@ -126,8 +126,8 @@ export const agentBridge = {
 /** The profile page's calls. */
 export const profileBridge = {
   signOutClaude: (profile: string, identity: string): Promise<void> => canvas ? canvas.signOutClaude(profile, identity) : missing(),
-  accounts: (): Promise<AccountsView> => (canvas ? canvas.accounts() : missing()),
-  onChanged: (cb: () => void): (() => void) => (canvas ? canvas.onAccountsChanged(cb) : () => {}),
+  accounts: (request?: AccountReadRequest): Promise<AccountsView> => (canvas ? canvas.accounts(request) : missing()),
+  onChanged: (cb: Parameters<CanvasBridge['onAccountsChanged']>[0]): (() => void) => (canvas ? canvas.onAccountsChanged(cb) : () => {}),
   getSettings: (): Promise<AppSettings> => (canvas ? canvas.getSettings() : missing()),
   setSettings: (s: SettingsPatch): Promise<void> => (canvas ? canvas.setSettings(s) : missing()),
   usage: (period: UsagePeriod): Promise<UsageSummary> => (canvas ? canvas.usage(period) : missing()),

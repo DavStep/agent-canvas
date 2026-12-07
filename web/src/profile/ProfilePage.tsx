@@ -102,7 +102,7 @@ function Panel({ account, now, readAt, selected, signOut }: {
               </li>;
             })}
           </ul>
-        ) : <p className="pf-quiet">{account.subscription === false ? quota.notice : 'Usage not reported'}</p>}
+        ) : <p className="pf-quiet">{account.subscription === false ? quota.notice : account.quotaReadFailed ? 'Usage unavailable' : 'Usage not reported'}</p>}
         {quota.advice && <p className="pf-quiet">{quota.advice}</p>}
         {account.provider === 'codex' && <div className="pf-window-row">
           <span className="pf-window-label">Available resets</span>

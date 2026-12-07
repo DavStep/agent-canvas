@@ -47,7 +47,7 @@ import { levelOf, type SafetyActor, type SafetyLevel } from '../shared/safety.ts
 import { actorOfRun, SafetyDesk } from '../server/safety/desk.ts';
 import type { LookItem, SessionView, Snapshot } from '../shared/types.ts';
 import { claudeSignOut } from './claudeSignOut.ts';
-import { gatherAccounts, type AccountProfiles } from './accounts.ts';
+import { gatherAccounts, interactiveAccounts, type AccountProfiles } from './accounts.ts';
 import { createProjectGit } from './projectGit.ts';
 import { ProjectRuns } from './projectRuns.ts';
 import { Terminals } from '../server/engines/acp/terminals.ts';
@@ -669,6 +669,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       finally { await reader.stop(); }
     },
   };
+  const accountReader = interactiveAccounts(all, accountProfiles);
   const chats = new ChatHub({
     route: chatRouter(id => cardOf(source.snapshot(), id)?.provider, all),
     stream: cardId => {
@@ -1372,10 +1373,17 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       return id;
     },
     // Each provider on its own: one that fails or hangs gets a signed-out panel saying why.
-    accounts: () => gatherAccounts(all, undefined, accountProfiles),
+    accounts: (request) => {
+      if (request === undefined) return gatherAccounts(all, undefined, accountProfiles);
+      const r = request as Partial<import('../shared/account.ts').AccountReadRequest> | null;
+      if (!r || typeof r.id !== 'string' || r.id.length > 64 ||
+        !(r.mode === 'manual' || r.mode === 'due' || r.mode === 'claude' || r.mode === 'codex')) throw new Error('Invalid account read.');
+      const id = r.id;
+      return accountReader.read(r.mode, account => accountsChanged({ id, account }));
+    },
     signOutClaude: async (profile, identity) => {
       if (!signOut) throw new Error('The Claude CLI is unavailable.');
-      try { await signOut(profile, identity); } finally { accountsChanged(); }
+      try { await signOut(profile, identity); } finally { accountReader.clear(); accountsChanged(); }
     },
     // The owner's saved defaults (Settings) chosen, where the provider still offers them.
     options: async (provider, agent) => {
@@ -1423,6 +1431,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
         else app.setLoginItemSettings({ openAtLogin: patch.openAtLogin });
       }
       await settings.update(patch);
+      if (patch.acpAgents) { accountReader.clear(); accountsChanged(); }
       if (patch.agentConnection || patch.hiddenBackends) win?.webContents.send(CHANNELS.onSnapshot, snapshot());
       if (patch.animateDockIcon !== undefined) dockIcon?.setEnabled(patch.animateDockIcon);
     },
@@ -1568,8 +1577,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   return chats;
 }
 
-function accountsChanged(): void {
-  if (win !== null && !win.isDestroyed()) win.webContents.send(CHANNELS.onAccountsChanged);
+function accountsChanged(notice?: import('../shared/account.ts').AccountNotice): void {
+  if (win !== null && !win.isDestroyed()) win.webContents.send(CHANNELS.onAccountsChanged, notice);
 }
 
 /** The owner's communication rules in force now (Settings → Agents), read by each engine whenever
@@ -1655,7 +1664,7 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
     // A rate limit event from either provider: an open profile page reads the accounts again.
     claude: new ClaudeEngine({
       onTaskUpdate: taskChanged,
-      claudeHome, env, elsewhere: (id) => running?.owner(id) === 'elsewhere', onAccountChanged: accountsChanged,
+      claudeHome, env, elsewhere: (id) => running?.owner(id) === 'elsewhere', onAccountChanged: () => accountsChanged('claude'),
       safetyOf: id => savedSafety(id), agentFolder: cwd => isAgentDirectory(agentCwd, cwd),
       workingElsewhere: (id) => {
         const s = running?.source.snapshot();
@@ -1674,7 +1683,7 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
       onTaskUpdate: codexTask,
       agent: { projectFor: id => projectFor(CODEX_PREFIX + id), cwd: agentDirectory(agentCwd, 'codex-api'), loginCwd: agentDirectory(agentCwd, 'codex-login'), api: canvasApi, auth: keyLookup('codex') },
       codexPath: installedCodexPaths(facts.codex)[0] ?? null, resolveCodexPath, env,
-      onAccountChanged: () => { accountsChanged(); void running?.refreshCodexLimit?.(); },
+      onAccountChanged: () => { accountsChanged('codex'); void running?.refreshCodexLimit?.(); },
       elsewhere: (id) => running?.owner(CODEX_PREFIX + id) === 'elsewhere',
       safetyOf: id => savedSafety(CODEX_PREFIX + id),
       sessionTools: browser.offer,
@@ -2057,6 +2066,7 @@ if (demo === null && !app.requestSingleInstanceLock()) {
   }
   app.whenReady().then(() => {
     // The Mac shutting down or restarting must not wait on a session: stop them now.
+    powerMonitor.on('resume', () => accountsChanged('wake'));
     powerMonitor.on('shutdown', () => { if (running !== null) void quitFlow.request({ force: true }); });
     return start();
   }).catch((err: unknown) => {
