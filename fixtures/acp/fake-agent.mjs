@@ -32,12 +32,18 @@ const update = (sessionId, u) => notify('session/update', { sessionId, update: u
 const sessions = new Map(); // id → { cwd, history: [{role, text}], cancel: null | () => void, mode, model }
 let n = 0;
 
-const modes = (current) => ({ currentModeId: current, availableModes: [{ id: 'ask', name: 'Ask first' }, { id: 'auto', name: 'Auto' }] });
-const initialModel = process.env.FAKE_ACP_DEFAULT ? 'default' : 'fake-fast';
-const config = (model) => [{
+// FAKE_ACP_CLAUDE=1 acts like claude-agent-acp: alias model values, an effort option, a Bypass mode.
+const claude = process.env.FAKE_ACP_CLAUDE === '1';
+const modes = (current) => ({ currentModeId: current, availableModes: [{ id: 'ask', name: 'Ask first' }, { id: 'auto', name: 'Auto' },
+  ...(claude ? [{ id: 'bypassPermissions', name: 'Bypass permissions' }] : [])] });
+const initialModel = process.env.FAKE_ACP_DEFAULT ? 'default' : claude ? 'opus' : 'fake-fast';
+const CLAUDE_ALIASES = { 'claude-opus-5-5': 'opus', 'claude-fable-5-2': 'fable' };
+const config = (model, effort = 'default') => [{
   id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: model,
-  options: [...(process.env.FAKE_ACP_DEFAULT ? [{ value: 'default', name: 'Default (recommended)' }] : []), { value: 'fake-fast', name: 'Fake Fast' }, { value: 'fake-smart', name: 'Fake Smart' }],
-}];
+  options: claude ? [{ value: 'opus', name: 'Opus' }, { value: 'fable', name: 'Fable' }]
+    : [...(process.env.FAKE_ACP_DEFAULT ? [{ value: 'default', name: 'Default (recommended)' }] : []), { value: 'fake-fast', name: 'Fake Fast' }, { value: 'fake-smart', name: 'Fake Smart' }],
+}, ...(claude ? [{ id: 'effort', name: 'Effort', category: 'thought_level', type: 'select', currentValue: effort,
+  options: ['default', 'low', 'medium', 'high'].map((value) => ({ value, name: value })) }] : [])];
 
 async function prompt(sessionId, blocks) {
   const s = sessions.get(sessionId);
@@ -166,9 +172,14 @@ const handlers = {
     update(sessionId, { sessionUpdate: 'current_mode_update', currentModeId: modeId });
     return {};
   },
-  'session/set_config_option': ({ sessionId, value }) => {
-    sessions.get(sessionId).model = value;
-    return { configOptions: config(value) };
+  'session/set_config_option': ({ sessionId, configId, value }) => {
+    const s = sessions.get(sessionId);
+    if (configId === 'effort') {
+      if (!['default', 'low', 'medium', 'high'].includes(value)) throw new Error(`Invalid value for config option effort: ${value}`);
+      s.effort = value;
+    } else s.model = CLAUDE_ALIASES[value] ?? value;
+    logParams('session/set_config_option', { configId, value });
+    return { configOptions: config(s.model, s.effort) };
   },
   'session/prompt': async ({ sessionId, prompt: blocks }) => ({
     stopReason: await prompt(sessionId, blocks),

@@ -34,7 +34,7 @@ import type { ChatEngine, Engine, StartOptions, TaskUpdate } from '../server/eng
 import { AcpEngine } from '../server/engines/acp/engine.ts';
 import { AcpRecords } from '../server/engines/acp/records.ts';
 import { findProgram } from '../server/engines/acp/which.ts';
-import { ACP_PREFIX, ACP_PRESETS, acpCardId, isAcpCardId, showsInNewSession, type AcpAgentConfig, type AcpAgentView } from '../shared/acp.ts';
+import { ACP_PREFIX, ACP_PRESETS, acpCardId, isAcpCardId, isClaudeAdapter, showsInNewSession, type AcpAgentConfig, type AcpAgentView } from '../shared/acp.ts';
 import { SessionsFile } from '../server/sessionsFile.ts';
 import { SettingsFile } from '../server/settingsFile.ts';
 import { activeRules } from '../shared/communicationRules.ts';
@@ -703,6 +703,19 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     return policyOn ? restrictOptions(provider, raw, await profiles(provider), settings.get().defaults[provider])
       : applyDefaults(raw, settings.get().defaults[provider]);
   };
+  /** Claude Code's ACP adapter (a named Claude login) offers what Claude does: the allowed model
+      and thinking pairs, not the adapter's own model list. */
+  const claudeAgent = (agentId: string | null | undefined) => isClaudeAdapter(settings.get().acpAgents.find(a => a.id === agentId));
+  const acpOptions = async (agentId?: string) => {
+    const raw = await all.acp.options(agentId);
+    return policyOn && claudeAgent(agentId) ? restrictOptions('claude', raw, await profiles('claude'), settings.get().defaults.claude) : raw;
+  };
+  /** Which provider's allowed pairs a chat's engine takes, or null when it takes a model only. */
+  const pairsOf = (engine: ChatEngine, engineId: string): Provider | null => {
+    if (!policyOn || !engine.setModelProfile) return null;
+    if (engine.provider !== 'acp') return engine.provider;
+    return isClaudeAdapter(all.acp.agentFor(engineId)) ? 'claude' : null;
+  };
   const resolved = async (provider: Provider, model: string | null, effort: string | null) =>
     chooseProfile(provider, await profiles(provider), settings.get().defaults[provider], { model, effort });
 
@@ -769,8 +782,9 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     // A folder that is gone, or a provider that cannot start (signed out, missing): the dialog
     // says so and stays open. Demo folders are invented, so the demo has its own stand-in.
     await checkStart(req.cwd, options?.project?.connection === 'claude-api' ? { banner: null } : all[req.provider], demo !== null ? demoFolderKind : folderKind);
-    if (policyOn && req.provider !== 'acp') {
-      const { model, effort } = await resolved(req.provider, req.model, req.effort);
+    const pairs = req.provider === 'acp' ? (claudeAgent(req.agent) ? 'claude' : null) : req.provider;
+    if (policyOn && pairs) {
+      const { model, effort } = await resolved(pairs, req.model, req.effort);
       req = { ...req, model, effort };
     }
     // A coordinator's mode is the app's own; any other session starts at the level its asker may have.
@@ -800,14 +814,15 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     const state = chats.state(cardId);
     const { engine, engineId } = chats.route(cardId);
     if (!state) return;
-    if (policyOn && engine.provider !== 'acp' && engine.setModelProfile) {
-      if (state.turn !== 'running' && (state.owner !== 'elsewhere' || engine.provider === 'claude')) {
-        const available = await profiles(engine.provider);
+    const pairs = pairsOf(engine, engineId);
+    if (pairs && engine.setModelProfile) {
+      if (state.turn !== 'running' && (state.owner !== 'elsewhere' || pairs === 'claude')) {
+        const available = await profiles(pairs);
         const locked = sessions.role(cardId)?.profile;
         // A disabled saved conversation remains readable. Sending rechecks availability.
         const selected = locked ? available.find(p => profileId(p) === locked) : available.find(p => p.model === (saved.model ?? state.model) && p.effort === (saved.effort ?? state.effort))
-          ?? chooseProfile(engine.provider, available, settings.get().defaults[engine.provider]);
-        if (selected) await engine.setModelProfile(engineId, selected.model, selected.effort);
+          ?? chooseProfile(pairs, available, settings.get().defaults[pairs]);
+        if (selected) await engine.setModelProfile(engineId, selected.model, selected.effort).catch(err => { if (engine.provider !== 'acp') throw err; });
       }
     } else if (saved.model !== null && saved.model !== state.model && (engine.provider !== 'acp' || state.model === null)) {
       // ACP load/config events carry the session's current selector, including provider-side changes.
@@ -955,7 +970,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     folders: folder => demo !== null ? Promise.resolve([path.resolve(folder)]) : projectFolders(folder),
     isOrchestrator: id => !!sessions.role(id),
     options: async (p, agent) => {
-      if (p === 'acp') return all.acp.options(agent);
+      if (p === 'acp') return acpOptions(agent);
       const [options, unavailable] = await Promise.all([optionsFor(p), workerReason(p)]);
       return unavailable ? { ...options, unavailable } : options;
     },
@@ -1289,9 +1304,10 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const t = target(id);
       if (sessions.role(t.cardId)?.profile) throw new Error('Use Switch orchestrator to choose another model.');
       const m = validate.choice(model);
-      if (policyOn && t.engine.provider !== 'acp' && t.engine.setModelProfile) {
+      const pairs = pairsOf(t.engine, t.engineId);
+      if (pairs && t.engine.setModelProfile) {
         const [model, effort] = m.split('|');
-        const choice = await resolved(t.engine.provider, model!, effort ?? null);
+        const choice = await resolved(pairs, model!, effort ?? null);
         await t.engine.setModelProfile(t.engineId, choice.model, choice.effort);
         await sessions.setSettings(t.cardId, { model: choice.model, effort: choice.effort });
         return;
@@ -1396,7 +1412,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     options: async (provider, agent) => {
       const o = validate.options(provider, agent);
       // An ACP agent offers what it offers; Settings keeps no defaults for it.
-      if (o.provider === 'acp') return all.acp.options(o.agent);
+      if (o.provider === 'acp') return acpOptions(o.agent);
       return optionsFor(o.provider);
     },
     pickFolder: async (...args) => {

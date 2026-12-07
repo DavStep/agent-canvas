@@ -8,7 +8,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type * as acp from '@agentclientprotocol/sdk';
-import { acpCardId, showsInNewSession, showsInOwnerPicker, type AcpAgentConfig, type AcpBadge } from '../../../shared/acp.ts';
+import { acpCardId, CLAUDE_ADAPTER_HIDDEN_MODES, isClaudeAdapter, showsInNewSession, showsInOwnerPicker, type AcpAgentConfig, type AcpBadge } from '../../../shared/acp.ts';
 import { promptLine } from '../../../shared/attachments.ts';
 import type { NewSessionRequest, ProviderOptions } from '../../../shared/bridge.ts';
 import type { ApprovalAnswer, ChatItem, ChatState, ChatUpdate, ImageRef, ModelOption, ModeOption } from '../../../shared/chat.ts';
@@ -28,6 +28,11 @@ import { locate, readText, writeText } from './scope.ts';
 import { promptBlocks } from './prompt.ts';
 import { Terminals } from './terminals.ts';
 import { answerBody } from '../../../shared/outcome.ts';
+
+/** The id of the agent's thinking option, a select of category thought_level, or null. */
+function effortConfigOf(options: acp.SessionConfigOption[] | null | undefined): string | null {
+  return options?.find((o) => o.category === 'thought_level' && o.type === 'select')?.id ?? null;
+}
 
 /** Images saved for an agent that takes none, when main gives no attachments folder. */
 async function keepInTemp(images: ImageRef[]): Promise<{ name: string; path: string }[]> {
@@ -137,6 +142,11 @@ interface Run {
   /** Paths outside the folder the owner allowed for this session ("Always allow"). */
   allowedOutside: Set<string>;
   modelConfigId: string | null;
+  /** The agent's thinking option (a select of category thought_level), when it offers one. */
+  effortConfigId?: string | null;
+  /** The model and thinking pair Agent canvas last applied to a Claude adapter's session. Its
+      chat shows this pair, not the adapter's own selector ("default", "opus"). */
+  profile?: { model: string; effort: string } | null;
   nextModelRead?: number;
   /** Terminal ids embedded in tool rows: terminal → tool item. */
   terminalRows: Map<string, string>;
@@ -331,11 +341,27 @@ export class AcpEngine implements ChatEngine {
     const run = this.runFor(id);
     if (!run.conn || run.modelConfigId === null) throw new Error(`${this.nameOf(run)} offers no model choice here`);
     const res = await run.conn.request('session/set_config_option', { sessionId: run.record.sessionId, configId: run.modelConfigId, value: model });
+    run.profile = null;
     const m = modelsOf(res.configOptions);
+    run.effortConfigId = effortConfigOf(res.configOptions);
     this.apply(run, { op: 'meta', patch: m ? { models: m.models, model: m.model } : { model } });
     this.configModel(run, res.configOptions);
     this.changed();
     this.remember(run);
+  }
+
+  /** A model and thinking pair from the owner's allowed list (Settings › Models), for Claude Code's
+      adapter: the model first, since the thinking levels on offer follow it, then the level. */
+  async setModelProfile(id: string, model: string, effort: string): Promise<void> {
+    const run = this.runFor(id);
+    if (!isClaudeAdapter(this.agentOf(run))) throw new Error(`${this.nameOf(run)} takes a model only`);
+    await this.setModel(id, model);
+    if (!run.conn || !run.effortConfigId) throw new Error(`${this.nameOf(run)} offers no thinking level for this model`);
+    const res = await run.conn.request('session/set_config_option', { sessionId: run.record.sessionId, configId: run.effortConfigId, value: effort });
+    this.configModel(run, res.configOptions);
+    run.profile = { model, effort };
+    this.apply(run, { op: 'meta', patch: { model, effort } });
+    this.changed();
   }
 
   async setMode(id: string, mode: string): Promise<void> {
@@ -378,7 +404,8 @@ export class AcpEngine implements ChatEngine {
     const run = await this.newRun(conn, agent, req, options);
     const record = run.record;
     if (req.mode && req.mode !== run.state.mode && run.state.modes.some((m) => m.id === req.mode)) await this.setMode(record.id, req.mode).catch(() => {});
-    if (req.model && req.model !== run.state.model && run.modelConfigId) await this.setModel(record.id, req.model).catch(() => {});
+    if (req.model && req.effort && isClaudeAdapter(agent)) await this.setModelProfile(record.id, req.model, req.effort).catch(() => {});
+    else if (req.model && req.model !== run.state.model && run.modelConfigId) await this.setModel(record.id, req.model).catch(() => {});
     this.remember(run);
     await this.startTurn(run, { itemId: `user-${++this.seq}`, text: req.text, images: req.images });
     return record.id;
@@ -511,6 +538,7 @@ export class AcpEngine implements ChatEngine {
     const m = modesOf(modes);
     const models = modelsOf(configOptions);
     run.modelConfigId = models?.configId ?? null;
+    run.effortConfigId = effortConfigOf(configOptions);
     this.apply(run, { op: 'meta', patch: {
       owner: 'here', banner: null, modes: m.modes, mode: m.mode, models: models?.models ?? [], model: models?.model ?? run.record.model,
     } });
@@ -901,6 +929,8 @@ export class AcpEngine implements ChatEngine {
     if (update.sessionUpdate === 'config_option_update') {
       const models = modelsOf(update.configOptions);
       if (models) run.modelConfigId = models.configId;
+      const effortId = effortConfigOf(update.configOptions);
+      if (effortId) run.effortConfigId = effortId;
       this.configModel(run, update.configOptions);
     }
     if (run.turn && update.sessionUpdate === 'agent_message_chunk' && this.now() >= (run.nextModelRead ?? 0) && !childConfig(update)) {
@@ -918,8 +948,17 @@ export class AcpEngine implements ChatEngine {
       this.opts.onUsage?.({ sessionId: run.record.id, agent: run.record.agent, used: update.used, size: update.size, cost: update.cost ?? null, at: this.now() });
       return;
     }
-    const { updates, patch, terminals } = run.mapper.apply(update, run.state.items, run.record.cwd);
+    const { updates, patch: mapped, terminals } = run.mapper.apply(update, run.state.items, run.record.cwd);
     for (const u of updates) this.apply(run, u);
+    // A Claude adapter's chat keeps the pair Agent canvas applied; the adapter's selector names it
+    // another way ("opus" for claude-opus-5-5).
+    let patch = mapped;
+    if (patch && run.profile && (patch.models || patch.model !== undefined)) {
+      patch = { ...patch };
+      delete patch.models;
+      delete patch.model;
+      if (Object.keys(patch).length === 0) patch = null;
+    }
     if (patch) {
       this.apply(run, { op: 'meta', patch });
       if (patch.title) void this.opts.records.patch(run.record.id, { title: patch.title });
@@ -1027,7 +1066,20 @@ export class AcpEngine implements ChatEngine {
     return this.opts.agents().find((a) => a.id === run.record.agent)?.name ?? run.record.agentName;
   }
 
+  /** The configured agent a session runs with, by its local id. */
+  agentFor(id: string): AcpAgentConfig | undefined {
+    const agent = this.opts.records.get(id)?.agent;
+    return agent === undefined ? undefined : this.opts.agents().find((a) => a.id === agent);
+  }
+
+  private agentOf(run: Run): AcpAgentConfig | undefined {
+    return this.opts.agents().find((a) => a.id === run.record.agent);
+  }
+
   private apply(run: Run, u: ChatUpdate): void {
+    if (u.op === 'meta' && u.patch.modes && isClaudeAdapter(this.agentOf(run))) {
+      u = { ...u, patch: { ...u.patch, modes: u.patch.modes.filter((m) => !CLAUDE_ADAPTER_HIDDEN_MODES.includes(m.id)) } };
+    }
     applyEngineUpdate(run, u);
     this.opts.onTaskUpdate?.(run.record.id, u, run.state, this.interruptions.has(run.record.id));
   }

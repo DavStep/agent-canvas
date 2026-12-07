@@ -58,6 +58,16 @@ export function isNativeAdapter(agent: AcpAgentConfig): boolean {
   return agent.id === 'claude-acp' || agent.id === 'codex-acp' || program === 'claude-agent-acp' || program === 'codex-acp';
 }
 
+/** Claude Code through its ACP adapter (the preset, or a named Claude login). Its sessions offer
+    the same model and thinking pairs as Claude, and its own Bypass mode is left out: Full access
+    is the Permissions menu's, as for Claude. */
+export function isClaudeAdapter(agent: Pick<AcpAgentConfig, 'command'> | undefined): boolean {
+  return agent?.command.trim().split('/').pop() === 'claude-agent-acp';
+}
+
+/** Claude Code's ACP modes that only the Permissions menu's Full access may stand for. */
+export const CLAUDE_ADAPTER_HIDDEN_MODES: readonly string[] = ['bypassPermissions'];
+
 export function showsInNewSession(agent: AcpAgentConfig): boolean {
   return agent.showInNewSession ?? !isNativeAdapter(agent);
 }

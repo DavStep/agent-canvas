@@ -85,6 +85,30 @@ describe('AcpEngine with a stdio ACP agent', () => {
     expect(resumed.views()[0]?.model).toBe('fake-smart');
   });
 
+  it('gives Claude Code\'s adapter model and thinking pairs and leaves its Bypass mode to Full access', async () => {
+    const bin = path.join(dir, 'bin');
+    await fs.mkdir(bin);
+    const command = path.join(bin, 'claude-agent-acp');
+    await fs.symlink(process.execPath, command);
+    const log = path.join(dir, 'params.jsonl');
+    engine = new AcpEngine({
+      agents: () => [{ id: 'work', name: 'Claude work', command, args: [STUB], env: { FAKE_ACP_CLAUDE: '1', FAKE_ACP_PARAMS_LOG: log }, icon: 'claude', showInNewSession: true }],
+      resolve: async (a) => a.command, env: { PATH: process.env.PATH ?? '' }, records: await AcpRecords.load(null),
+    });
+    const id = await engine.start({ provider: 'acp', agent: 'work', cwd: dir, model: 'claude-opus-5-5', effort: 'high', mode: null, text: 'write start.txt', images: [] });
+    await until(() => !engine.busy().length);
+    const chat = await watch(engine, id);
+    expect(chat.state().modes.map(m => m.id)).toEqual(['ask', 'auto']);
+    expect(chat.state()).toMatchObject({ model: 'claude-opus-5-5', effort: 'high' });
+    const sent = (await fs.readFile(log, 'utf8')).trim().split('\n').map(l => JSON.parse(l)).filter(l => l.method === 'session/set_config_option').map(l => l.params);
+    expect(sent).toEqual([{ configId: 'model', value: 'claude-opus-5-5' }, { configId: 'effort', value: 'high' }]);
+    expect((await engine.options('work')).modes.map(m => m.id)).toEqual(['ask', 'auto']);
+    await engine.setModelProfile(id, 'claude-fable-5-2', 'medium');
+    expect(chat.state()).toMatchObject({ model: 'claude-fable-5-2', effort: 'medium' });
+    await expect(engine.setModelProfile(id, 'claude-fable-5-2', 'max')).rejects.toThrow(/effort/);
+    await expect(engine.setMode(id, 'bypassPermissions')).rejects.toThrow(/Unknown mode/);
+  });
+
   it('backfills a legacy Claude ACP card only from its parent transcript and respects a later model switch', async () => {
     const records = await AcpRecords.load(path.join(dir, 'records.json'));
     const sessionId = 'cccccccc-0000-4000-8000-000000000011';

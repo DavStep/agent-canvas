@@ -19,6 +19,7 @@ import { useAgui } from '../agui/useAgui.tsx';
 import { PredictedSuggestions, usePrediction } from '../agui/Predictive.tsx';
 import { assignmentMessage } from '../../../shared/projectConversations.ts';
 import { allowedProfiles, profileId, profileLabel } from '../../../shared/modelPolicy.ts';
+import { isClaudeAdapter } from '../../../shared/acp.ts';
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 import type { ImageRef, ModelOption, ModeOption, SessionProvider } from '../../../shared/chat.ts';
 import { withFiles, type FileRef } from '../../../shared/attachments.ts';
@@ -67,6 +68,8 @@ export interface ComposerProps {
   draftId: string;
   suggestion: string | string[] | null;
   provider: SessionProvider;
+  /** An ACP chat's agent id: Claude Code's adapter takes Claude's model and thinking pairs. */
+  acpAgent?: string;
   models: ModelOption[];
   model: string | null;
   effort?: string | null;
@@ -134,9 +137,10 @@ export function Composer(p: ComposerProps) {
   usePrediction(text, p.predictive === true);
   const shown = useSettings();
   const provider = p.provider;
-  const available = provider !== 'acp' ? shown?.availableModelProfiles?.[provider] : undefined;
-  const profiles = provider !== 'acp' && available
-    ? allowedProfiles(provider, shown?.modelPermissions?.[provider])
+  const pairs = provider !== 'acp' ? provider : isClaudeAdapter(shown?.acpAgents.find(a => a.id === p.acpAgent)) ? 'claude' : null;
+  const available = pairs ? shown?.availableModelProfiles?.[pairs] : undefined;
+  const profiles = pairs && available
+    ? allowedProfiles(pairs, shown?.modelPermissions?.[pairs])
     : null;
   const profile = profiles?.find(x => x.model === p.model && x.effort === p.effort);
   const attach = useAttachmentInput(p.blocked !== null, images, files,
