@@ -105,7 +105,9 @@ export function applyUpdate(state: ChatState, u: ChatUpdate): ChatState {
       const item = capChatItem(ownCount(state.items[at], keepQuestionAnswers(state.items[at], u.item)));
       const items = at === -1 ? [...state.items, item] : state.items.with(at, item);
       const hasReplies = (item.kind === 'user' && item.questionAnswers !== undefined) || (item.kind === 'question' && item.replyAsMessage);
-      return { ...state, items: hasReplies ? resolveQuestionReplies(items) : items };
+      // A new message from the owner answers the guess at it: the guess is spent.
+      const spent = at === -1 && item.kind === 'user' && state.nextPrompt != null;
+      return { ...state, items: hasReplies ? resolveQuestionReplies(items) : items, ...(spent ? { nextPrompt: null } : {}) };
     }
     case 'append': {
       // A chunk for an item this side never saw (dropped, or before a reset) is ignored.
@@ -120,9 +122,12 @@ export function applyUpdate(state: ChatState, u: ChatUpdate): ChatState {
     }
     case 'older':
       return { ...state, items: resolveQuestionReplies([...u.items.map(capChatItem), ...state.items]), hasOlder: u.hasOlder };
-    case 'meta':
+    case 'meta': {
+      // A turn starting (the owner's or one the provider began itself) makes the last guess stale.
+      const stale = u.patch.turn === 'running' && state.turn !== 'running' && state.nextPrompt != null && u.patch.nextPrompt === undefined;
       // The patch's type has no items, but it crosses IPC: never let one through.
-      return { ...state, ...u.patch, items: state.items };
+      return { ...state, ...u.patch, ...(stale ? { nextPrompt: null } : {}), items: state.items };
+    }
   }
 }
 

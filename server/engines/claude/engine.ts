@@ -985,6 +985,12 @@ export class ClaudeEngine implements Engine {
         }
         this.apply(chat, { op: 'meta', patch: { mode: signal.mode } });
         return;
+      case 'nextPrompt':
+        // It arrives after the turn's result. Once the owner (or Claude Code) has started the next
+        // turn it guesses at a message already overtaken: dropped.
+        if (chat.state.turn !== 'idle' || chat.session?.turn) return;
+        this.apply(chat, { op: 'meta', patch: { nextPrompt: signal.text } });
+        return;
       case 'rateLimit':
         if (keyed) return;
         this.onAccountChanged?.();

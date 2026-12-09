@@ -301,7 +301,7 @@ export function ChatScreen({
 
   const full = mode === 'full' && !agent;
   const items = state?.items ?? NO_ITEMS;
-  const { suggestion, previewedWidgets } = useComposerSuggestion(items, turning, !!interruption, pending || session?.need === 'permission');
+  const { suggestion, previewedWidgets } = useComposerSuggestion(items, turning, !!interruption, pending || session?.need === 'permission', state?.nextPrompt);
   const resting = !turning && session?.state !== 'working' && session?.state !== 'unknown' && (!!interruption || !session?.stopped);
   // Questions waiting on the owner: a panel on top of the composer, one at a time (QuestionComposer.tsx).
   // They arrive folded while the owner is typing a message, so the draft is never interrupted.

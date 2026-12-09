@@ -12,6 +12,18 @@ const tool = (id: string, output: string | null): ChatItem => ({
 });
 
 describe('applyUpdate', () => {
+  it('spends the guess at the next message when the owner writes one or another turn starts', () => {
+    const guessed = applyUpdate(state(), { op: 'meta', patch: { nextPrompt: 'Ship it' } });
+    expect(guessed.nextPrompt).toBe('Ship it');
+    const sent = applyUpdate(guessed, { op: 'upsert', item: { kind: 'user', id: 'u1', at: 2, text: 'Something else', images: [] } });
+    expect(sent.nextPrompt).toBeNull();
+    // A turn the provider began itself (a background task finishing) makes the guess stale too.
+    expect(applyUpdate(guessed, { op: 'meta', patch: { turn: 'running' } }).nextPrompt).toBeNull();
+    // Re-sending an item the chat already has is no new message.
+    const known = applyUpdate(state([{ kind: 'user', id: 'u1', at: 1, text: 'Hi', images: [] }]), { op: 'meta', patch: { nextPrompt: 'Ship it' } });
+    expect(applyUpdate(known, { op: 'upsert', item: { kind: 'user', id: 'u1', at: 1, text: 'Hi', images: [] } }).nextPrompt).toBe('Ship it');
+  });
+
   it('upsert replaces by id and keeps order', () => {
     let s = state([assistant('a', 'one'), assistant('b', 'two')]);
     s = applyUpdate(s, { op: 'upsert', item: assistant('a', 'ONE') });

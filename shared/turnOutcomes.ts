@@ -1,9 +1,15 @@
 // What each finished turn in a thread amounts to (shared/outcome.ts), keyed by the first item of its
 // final answer: that item draws the badge above itself and leaves its Outcome line out. A turn
 // still running, still streaming, or waiting on an approval or a question has no outcome yet.
-import type { ChatItem } from '../../../shared/chat.ts';
-import { turnOutcome, type Outcome, type TurnStep } from '../../../shared/outcome.ts';
-import { finalAnswer, MANUAL_STOP } from './cleanTurns.ts';
+// The chat's badge and closing divider (web/src/chat/Thread.tsx) and the cards of engines that keep
+// no transcript the app can read (ACP, server/engines/acp) read the same rule, so a card never says
+// Done while its chat says Blocked.
+import type { ChatItem } from './chat.ts';
+import { turnOutcome, type Outcome, type TurnStep } from './outcome.ts';
+import { finalAnswer } from './finalAnswer.ts';
+
+/** The owner pressed Stop in Claude Code: a user line that is part of the turn it ended. */
+export const MANUAL_STOP = /^\[Request interrupted by user/;
 
 type Tool = Extract<ChatItem, { kind: 'tool' }>;
 
@@ -35,3 +41,6 @@ export function turnOutcomes(items: readonly ChatItem[], resting: boolean): Map<
   });
   return out;
 }
+
+/** The outcome of the thread's last turn, once it has finished; undefined while it has none. */
+export const lastTurnOutcome = (items: readonly ChatItem[]): Outcome | undefined => [...turnOutcomes(items, true).values()].at(-1);
