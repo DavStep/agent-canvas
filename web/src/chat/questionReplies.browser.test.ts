@@ -70,7 +70,7 @@ test.skipIf(!testBrowserReady())('asks questions one at a time in the composer a
       body: '<!doctype html><body class="app"><div id="root"></div></body>' }));
     const open = async () => {
       await page.goto('http://questions.test/');
-      for (const file of ['theme.css', 'app.css', 'chat/chat.css', 'widgets/widgets.css']) {
+      for (const file of ['theme.css', 'app.css', 'micro/micro.css', 'chat/chat.css', 'widgets/widgets.css']) {
         await page.addStyleTag({ path: path.join(root, 'web/src', file) });
       }
       await page.addStyleTag({ content: 'body{background:var(--panel);color:var(--foreground)}main{display:flex;height:100vh;flex-direction:column}.thread{min-height:0;flex:1}.thread-col{padding:12px}.composer-wrap{flex:none;padding:0 12px 12px}' });
@@ -82,29 +82,28 @@ test.skipIf(!testBrowserReady())('asks questions one at a time in the composer a
       await fs.mkdir(shots, { recursive: true });
       await page.screenshot({ path: path.join(shots, name) });
     };
-    const status = page.locator('.cp-ask .cp-status');
     const field = page.locator('.cp-ask textarea');
     const message = page.getByRole('textbox', { name: 'Message Codex' });
     await open();
 
     // Codex's three open questions: one at a time, nothing sent until the last.
-    await status.filter({ hasText: 'Question 1 of 3' }).waitFor();
+    await page.locator('.cp-ask form[aria-label="Question 1 of 3"]').waitFor();
     // The thread reads the same whoever asked: labelled questions pointing at the composer.
     expect(await page.locator('.t-question.is-pending .t-pq-label').allTextContents()).toEqual(
       ['Question 1 of 3 · answer below', 'Question 2 of 3 · answer below', 'Question 3 of 3 · answer below']);
     await field.fill('Compact');
     await field.press('Enter');
-    await status.filter({ hasText: 'Question 2 of 3' }).waitFor();
+    await page.locator('.cp-ask form[aria-label="Question 2 of 3"]').waitFor();
     await field.fill('**Markdown**');
     await field.press('Enter');
-    await status.filter({ hasText: 'Question 3 of 3' }).waitFor();
+    await page.locator('.cp-ask form[aria-label="Question 3 of 3"]').waitFor();
     expect(calls).toEqual([]);
     await snap('codex-question-3-of-3.png');
 
     // A reopen keeps the step and every answer typed so far.
     await render('other', []);
     await open();
-    await status.filter({ hasText: 'Question 3 of 3' }).waitFor();
+    await page.locator('.cp-ask form[aria-label="Question 3 of 3"]').waitFor();
     await page.getByRole('button', { name: 'Back' }).click();
     expect(await field.inputValue()).toBe('**Markdown**');
     await field.press('Enter');
@@ -128,7 +127,7 @@ test.skipIf(!testBrowserReady())('asks questions one at a time in the composer a
     expect(await field.isVisible()).toBe(false);
     await snap('prose-folded-while-typing.png');
     await page.locator('.cp-ask-notice').click();
-    await status.filter({ hasText: 'Question 1 of 3' }).waitFor();
+    await page.locator('.cp-ask form[aria-label="Question 1 of 3"]').waitFor();
     expect(await message.inputValue()).toBe('Half a thought');
     expect(await page.locator('.t-reply .t-pq-label').allTextContents()).toEqual(['Suggestion',
       'Question 1 of 3 · answer below', 'Question 2 of 3 · answer below', 'Question 3 of 3 · answer below']);
@@ -138,7 +137,7 @@ test.skipIf(!testBrowserReady())('asks questions one at a time in the composer a
     expect(await page.getByRole('radio', { name: 'Other', exact: true }).getAttribute('aria-checked')).toBe('true');
     await snap('prose-other.png');
     await page.getByRole('radio', { name: 'Large' }).click();
-    await status.filter({ hasText: 'Question 2 of 3' }).waitFor();
+    await page.locator('.cp-ask form[aria-label="Question 2 of 3"]').waitFor();
     expect(await page.locator('.cp-ask .cp-suggestion li').count()).toBe(2);
     await snap('prose-suggestion.png');
     await field.press('Tab');
@@ -149,7 +148,7 @@ test.skipIf(!testBrowserReady())('asks questions one at a time in the composer a
     // Folded and opened again, it is where it was.
     await page.getByRole('button', { name: 'Hide questions' }).click();
     await page.locator('.cp-ask-notice').click();
-    await status.filter({ hasText: 'Question 3 of 3' }).waitFor();
+    await page.locator('.cp-ask form[aria-label="Question 3 of 3"]').waitFor();
     expect(await field.inputValue()).toBe('Round');
     await page.getByRole('button', { name: 'Send answers' }).click();
     await page.waitForFunction(() => !document.querySelector('.cp-ask'));

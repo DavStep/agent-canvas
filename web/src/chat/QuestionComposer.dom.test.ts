@@ -46,7 +46,7 @@ function mount(questions: FlowQuestion[], onAnswer: (a: Record<string, string>) 
     });
   };
   const key = async (target: HTMLElement, k: string) => { await act(async () => { target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); }); };
-  const heading = () => el.querySelector('.cp-status')?.textContent;
+  const heading = () => { const f = el.querySelector('form'); const t = el.querySelector('.cp-ask-topic')?.textContent; return f?.getAttribute('aria-label') + (t ? ' · ' + t : ''); };
   return { el, sent, button, click, field, type, key, heading, onFold };
 }
 
@@ -123,6 +123,20 @@ describe('QuestionComposer', () => {
     expect(c.el.querySelector('.cp-q-toggle')!.getAttribute('aria-checked')).toBe('false');
     await c.click('Send answer');
     expect(c.sent).toEqual([{ db: 'SQLite' }]);
+  });
+
+  it('picks with the number keys and folds with Esc, away from the fields', async () => {
+    const c = mount([db, scope]);
+    const form = c.el.querySelector('form')!;
+    await c.key(form, '2');
+    expect(c.heading()).toBe('Question 2 of 2 · Scope');
+    await c.key(c.field()!, '1');
+    expect(c.button('All').getAttribute('aria-checked')).toBe('false');
+    await c.key(form, 'Escape');
+    expect(c.onFold).toHaveBeenCalledOnce();
+    await c.click('Back');
+    expect(c.button('SQLite').getAttribute('aria-checked')).toBe('true');
+    expect(c.el.querySelector('.cp-q-option.is-on .mx .on')).not.toBeNull();
   });
 
   it("shows the session's suggested answer in the field; Tab takes it", async () => {
