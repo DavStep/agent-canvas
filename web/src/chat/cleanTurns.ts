@@ -1,6 +1,7 @@
 // Clean answers (Settings → Agents): once a turn has finished, the thread shows its final answer and
 // folds everything that led to it (narration, tool calls, command groups, thinking) into one
-// "Process · N steps · 4m 12s" disclosure above the answer. While a turn runs, nothing folds.
+// "Process · N steps · 4m 12s" disclosure above the answer. While a turn runs (or waits on the
+// owner) the same disclosure is one live line: typing dots and the step it is on (liveTurn).
 //
 // Never folded: approvals, questions to the owner, notices (errors, Stopped, a limit), an API error
 // written as an answer, the owner's own Stop line, the canvas agent's widgets and calls that made an
@@ -33,7 +34,15 @@ export interface FoldedTurn {
   summary: string | null;
   /** The final answer's items, in order (empty for a turn that ended on tools). */
   answer: string[];
+  /** A turn still under way: its disclosure is the live line, saying the step it is on. */
+  live?: LiveStep;
+  /** Nothing has come back yet: the line goes right after the prompt (`headId`), not in its place. */
+  afterHead?: true;
 }
+
+/** The step a running turn is on. `id`: the item it describes, null before the first one;
+    a new id is a new step (the line rolls to it), the same id only updates its words. */
+export interface LiveStep { id: string | null; text: string; working: boolean }
 
 /** An item that stays in sight whatever the turn shows. */
 export function keptInSight(i: ChatItem): boolean {
@@ -105,6 +114,82 @@ export function foldedTurns(items: readonly ChatItem[], resting: boolean): Folde
     });
   });
   return out;
+}
+
+const base = (path: string): string => path.split('/').filter(Boolean).at(-1) ?? path;
+const flat = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/** One line saying what an item of a running turn is doing, or did. */
+export function stepText(i: ChatItem): string {
+  switch (i.kind) {
+    case 'reasoning': {
+      if (i.streaming) return 'Thinking';
+      const s = i.durationMs === null ? 0 : Math.max(1, Math.round(i.durationMs / 1000));
+      return s === 0 ? 'Thought' : s < 60 ? `Thought for ${s}s` : `Thought for ${Math.floor(s / 60)}m ${s % 60}s`;
+    }
+    case 'assistant': {
+      // The newest thing it wrote: the last line with words, without Markdown's marks.
+      const lines = i.text.slice(-600).split('\n').map((l) => flat(l.replace(/[`*_#>|]+/g, ' ').replace(/^\s*(?:[-+]|\d+\.)\s+/, ''))).filter(Boolean);
+      return lines.at(-1) ?? 'Writing';
+    }
+    case 'tool': {
+      const running = i.status === 'running' || i.status === 'waiting';
+      const target = flat(i.action?.target ?? i.target);
+      const file = i.diffs.length > 0 ? i.diffs.map((d) => base(d.path)).join(', ') : base(target);
+      // [while running, once done, what it acted on]
+      const [doing, did, what] = ((): [string, string, string] => {
+        switch (i.tool) {
+          case 'edit': return ['Editing', 'Edited', file];
+          case 'read': return ['Reading', 'Read', file];
+          case 'command': return ['Running', 'Ran', target];
+          case 'search': return ['Searching', 'Searched', target];
+          case 'web': return ['Searching the web', 'Searched the web', target];
+          default: return ['', '', flat(`${i.action?.name ?? i.name.replace(/^mcp__/, '').split(/__|\//).filter(Boolean).join(' ')} ${target}`)];
+        }
+      })();
+      const join = (verb: string) => flat(verb === '' ? what : i.tool === 'web' && what ? `${verb}: ${what}` : `${verb} ${what}`);
+      if (i.status === 'waiting') return `Waiting for you: ${what}`;
+      if (i.status === 'denied') return `Denied: ${what}`;
+      if (i.status === 'failed' || (i.exitCode !== null && i.exitCode !== 0)) return `Failed: ${what}`;
+      return join(running ? doing : did);
+    }
+    case 'approval': return `Asks you: ${flat(i.title)}`;
+    case 'question': return 'Asks you a question';
+    case 'notice': return flat(i.text);
+    case 'user': return flat(i.text);
+  }
+}
+
+/** The thread's last turn while it is under way (`working`) or held on the owner, unless it has
+    already folded as finished: what it has done so far folds behind one live line. Kept in sight as
+    in a finished turn: approvals, questions, notices, media, widgets, and an answer Codex marks final. */
+export function liveTurn(items: readonly ChatItem[], working: boolean): FoldedTurn | null {
+  if (items.length === 0) return null;
+  const start = Math.max(0, items.findLastIndex((i) => i.kind === 'user' && !MANUAL_STOP.test(i.text)));
+  const prompt = items[start]!.kind === 'user' && !MANUAL_STOP.test((items[start] as { text: string }).text) ? items[start]! : null;
+  const response = items.slice(prompt ? start + 1 : start);
+  const hidden = new Set<string>();
+  let steps = 0;
+  let latest: ChatItem | null = null;
+  for (const i of response) {
+    if (keptInSight(i) || (i.kind === 'assistant' && i.final)) continue;
+    hidden.add(i.id);
+    if (i.kind === 'reasoning' && !i.streaming && !i.text.trim()) continue;
+    if (i.kind === 'assistant' && !i.text.trim()) continue;
+    steps++;
+    latest = i;
+  }
+  const head = response[0] ?? null;
+  if (!head && !prompt) return null;
+  const held = response.some((i) => ((i.kind === 'approval' || i.kind === 'question') && i.status === 'pending') || (i.kind === 'tool' && i.status === 'waiting'));
+  const now = response.at(-1)?.at ?? prompt!.at;
+  const took = prompt ? now - prompt.at : 0;
+  return {
+    key: (prompt ?? head!).id, headId: (head ?? prompt!).id, hidden, steps, tookMs: took >= 1000 ? took : null, summary: null, answer: [],
+    // Held on the owner (an approval or a question still open): no typing dots, it is not working.
+    live: { id: latest?.id ?? null, text: latest ? stepText(latest) : 'Working', working: working && !held },
+    ...(head ? {} : { afterHead: true as const }),
+  };
 }
 
 // Which turns the owner opened, per session, kept across relaunches (the newest few hundred).

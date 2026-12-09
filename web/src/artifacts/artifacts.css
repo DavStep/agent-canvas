@@ -203,14 +203,14 @@ dialog.af-viewer { box-sizing: border-box; position: fixed; inset: 0; margin: au
 .inline-evidence .af-thumb { aspect-ratio: 16/10; max-height: 320px; }
 .inline-evidence .af-caption { display: block; }
 .inline-checks summary, .inline-changes summary, .af-option-inspect {
-  width: fit-content; cursor: pointer; color: var(--ink-soft); font: 500 12px/1.5 var(--font-sans); padding: 5px 0;
+  width: fit-content; cursor: pointer; color: var(--ink-soft); font: 500 12px/18px var(--font-sans); padding: 3px 0;
 }
 .inline-changes, .inline-checks ul { border-top: 1px solid var(--border); }
-.inline-checks ul { margin: 4px 0; padding: 6px 0; list-style: none; overflow-wrap: anywhere; }
-.inline-checks li { padding-block: 2px; }
+.inline-checks ul { margin: 2px 0; padding: 4px 0; list-style: none; overflow-wrap: anywhere; }
+.inline-checks li { padding-block: 1px; }
 .inline-evidence:focus-visible, .inline-changes summary:focus-visible, .inline-checks summary:focus-visible, .af-option-inspect:focus-visible { outline: 2px solid var(--ring); }
 .af-option-images { display: grid; gap: 4px; }
 .af-option-images img { width: 100%; max-height: 210px; object-fit: contain; }
 .af-option-inspect { margin-inline-start: 24px; text-decoration: underline; }
 
-.inline-evidence { margin: 6px 0 16px; }
+.inline-evidence { margin: 4px 0 12px; }

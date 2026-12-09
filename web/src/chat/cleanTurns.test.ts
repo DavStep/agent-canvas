@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatItem } from '../../../shared/chat.ts';
-import { finalAnswer, foldedTurns, toolSummary } from './cleanTurns.ts';
+import { finalAnswer, foldedTurns, liveTurn, stepText, toolSummary } from './cleanTurns.ts';
 import { threadBlocks } from './Thread.tsx';
 
 const T0 = Date.UTC(2026, 10, 29, 9, 0, 0);
@@ -117,5 +117,43 @@ describe('clean answers: what the thread draws', () => {
 
   it('off: unchanged', () => {
     expect(threadBlocks(turn, at(100), undefined)).toEqual(threadBlocks(turn, at(100)));
+  });
+});
+
+describe('clean answers: a running turn is one live line', () => {
+  const types = (b: ReturnType<typeof threadBlocks>) => b.map((x) => x.type);
+
+  it('folds what it has done so far and names the newest step', () => {
+    const turn = [user('Fix it'), say('Checking:', 1), tool(2), tool(3, 'edit', { target: 'src/a/main.ts', status: 'running' })];
+    const live = liveTurn(turn, true)!;
+    expect(live.key).toBe(turn[0]!.id);
+    expect(live.steps).toBe(3);
+    expect(live.live).toEqual({ id: turn[3]!.id, text: 'Editing main.ts', working: true });
+    const blocks = threadBlocks(turn, at(100), { turns: [live], isOpen: () => false });
+    expect(types(blocks)).toEqual(['day', 'item', 'who', 'process']);
+    expect(JSON.stringify(blocks)).not.toContain('Checking:');
+  });
+
+  it('keeps in sight what a finished turn keeps, and a Codex final answer', () => {
+    const turn = [user('Ship'), tool(1), approval(2, 'pending'), say('Done.', 3, { final: true })];
+    const live = liveTurn(turn, true)!;
+    expect([...live.hidden]).toEqual([turn[1]!.id]);
+    // Waiting on the owner's approval: not working, so no typing dots.
+    expect(live.live!.working).toBe(false);
+  });
+
+  it('before anything comes back: Working, right after the prompt', () => {
+    const turn = [user('Go')];
+    const live = liveTurn(turn, true)!;
+    expect(live.live).toEqual({ id: null, text: 'Working', working: true });
+    expect(types(threadBlocks(turn, at(100), { turns: [live], isOpen: () => false }))).toEqual(['day', 'item', 'who', 'process']);
+  });
+
+  it('says each step in a few words', () => {
+    expect(stepText(tool(1, 'command', { target: 'npm   test', status: 'running' }))).toBe('Running npm test');
+    expect(stepText(tool(1, 'command', { target: 'npm test', exitCode: 1 }))).toBe('Failed: npm test');
+    expect(stepText(tool(1, 'read', { target: '/x/y/z.ts' }))).toBe('Read z.ts');
+    expect(stepText(say('First.\n\n- **Now** the `second` line', 1))).toBe('Now the second line');
+    expect(stepText({ kind: 'reasoning', id: 'r', at: 0, text: '', streaming: true, durationMs: null })).toBe('Thinking');
   });
 });

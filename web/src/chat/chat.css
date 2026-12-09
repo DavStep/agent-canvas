@@ -204,8 +204,8 @@ button.t-handoff:hover { background: color-mix(in oklch, var(--status-handoff) 2
 .t-who { display: flex; align-items: center; gap: 8px; height: 20px; margin-bottom: 12px; }
 .t-who b { font-size: 12px; line-height: 16px; font-weight: 600; }
 .t-who span { font: 400 11px/16px var(--font-mono); color: var(--muted); }
-.t-reasoning { margin-bottom: 8px; }
-.t-thought { display: inline-flex; align-items: center; gap: 6px; height: 24px; margin-left: -4px; padding: 0 8px 0 4px; border-radius: 6px; color: var(--muted); font-size: 12px; line-height: 16px; }
+.t-reasoning { margin-bottom: 6px; }
+.t-thought { display: inline-flex; align-items: center; gap: 6px; height: 22px; margin-left: -4px; padding: 0 8px 0 4px; border-radius: 6px; color: var(--muted); font-size: 12px; line-height: 16px; }
 .t-thought:hover { background: var(--row-hover); color: var(--foreground); }
 .t-thought-text { margin: 4px 0; padding: 8px 12px; border-radius: 8px; background: var(--row-hover); color: var(--muted); font-size: 12px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
@@ -260,21 +260,31 @@ button.t-handoff:hover { background: color-mix(in oklch, var(--status-handoff) 2
 .t-reply.is-streaming .md > :last-child:not(.md-table)::after { content: ""; display: inline-block; width: 7px; height: 14px; margin-left: 2px; vertical-align: -2px; background: var(--muted); animation: blink 1s steps(1, end) infinite; }
 
 /* Tool rows: one line each, expand in place. */
-.t-activity-block { margin-bottom: 12px; }
-.t-activity { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; max-width: 100%; min-height: 28px; padding: 3px 6px; margin-left: -6px; border-radius: 6px; text-align: left; font-size: 12px; line-height: 18px; color: var(--muted); }
+.t-activity-block { margin-bottom: 8px; }
+.t-activity { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; max-width: 100%; min-height: 24px; padding: 3px 6px; margin-left: -6px; border-radius: 6px; text-align: left; font-size: 12px; line-height: 18px; color: var(--muted); }
 .t-activity:hover { background: var(--row-hover); color: var(--foreground); }
 .t-activity .is-waiting { color: var(--orb-warning); }
 .t-activity .is-bad { color: var(--pill-negative); }
-.t-activity + .t-log { margin-top: 4px; }
+.t-activity + .t-log { margin-top: 2px; }
 /* Clean answers: a finished turn's process folded above its answer (cleanTurns.ts). The toggle is
    the Activity disclosure's quiet row; a turn that ended on tools says what it did under it. */
-.t-process { margin-bottom: 10px; }
+.t-process { margin-bottom: 8px; }
 .t-process-toggle .chev { margin-left: -2px; }
 .t-process-summary { margin: 2px 0 0; font-size: 14px; line-height: 22px; color: var(--foreground); }
 .t-process-body { margin-bottom: 4px; }
-.t-log { border: 1px solid var(--card-border); border-radius: 10px; background: var(--surface); overflow: hidden; }
+/* A running turn's process: one live line (LiveLine.tsx). Typing dots while it works, the step it is
+   on, and how many steps so far, quiet at the end. The step is one line, cut with an ellipsis. */
+.t-live-toggle { flex-wrap: nowrap; }
+.t-typing { flex: none; display: inline-flex; align-items: center; gap: 3px; height: 16px; padding: 0 2px; }
+.t-typing i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: 0.6; }
+.t-live-now { position: relative; flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--ink-soft); }
+.t-live-step { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t-live-step.is-leaving { position: absolute; inset: 0; visibility: hidden; }
+.t-live-count { flex: none; font: 400 11px/16px var(--font-mono); color: var(--muted); }
+.t-live-count::before { content: "·"; margin-right: 6px; }
+.t-log { border: 1px solid var(--card-border); border-radius: 8px; background: var(--surface); overflow: hidden; }
 .t-log > * + * { border-top: 1px solid var(--card-border); }
-.t-tool { display: grid; grid-template-columns: 16px minmax(40px, max-content) minmax(0, 1fr) auto; align-items: center; column-gap: 8px; width: 100%; height: 36px; padding: 0 12px 0 10px;
+.t-tool { display: grid; grid-template-columns: 16px minmax(32px, max-content) minmax(0, 1fr) auto; align-items: center; column-gap: 6px; width: 100%; height: 28px; padding: 0 10px 0 6px;
   font-size: 12px; line-height: 16px; color: var(--foreground); }
 button.t-tool:hover { background: var(--row-hover); }
 .t-tool .chev { color: var(--muted); }

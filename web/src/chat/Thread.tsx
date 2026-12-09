@@ -33,7 +33,8 @@ import { asksOwner, finishedReason } from '../../../shared/attention.ts';
 import { replyLabels } from '../briefing.ts';
 import { handoffsOf, type Handoff } from '../../../shared/delegation.ts';
 import { HandoffChips } from './HandoffChips.tsx';
-import { finalAnswer, foldedTurns, processOpen, setProcessOpen, type FoldedTurn } from './cleanTurns.ts';
+import { finalAnswer, foldedTurns, liveTurn, processOpen, setProcessOpen, type FoldedTurn } from './cleanTurns.ts';
+import { LiveLine } from './items/LiveLine.tsx';
 import { turnOutcomes } from './outcomes.ts';
 import { threadReplies } from './replyParts.ts';
 import { openQuestion } from '../../../shared/outcome.ts';
@@ -84,12 +85,14 @@ export function threadBlocks(items: ChatItem[], now: number, fold?: ThreadFold):
   // Clean answers: each folded turn's disclosure goes where its first reply item would be; the
   // items it holds are left out while it is closed, so they are never drawn (or mounted).
   const heads = new Map<string, { turn: FoldedTurn; open: boolean }>();
+  // A running turn with nothing back yet: its live line follows the prompt.
+  const tails = new Map<string, { turn: FoldedTurn; open: boolean }>();
   const hidden = new Set<string>();
   // An open process is the whole process: no Activity disclosure nests inside it.
   const shown = new Set<string>();
   for (const turn of fold?.turns ?? []) {
     const open = fold!.isOpen(turn.key);
-    heads.set(turn.headId, { turn, open });
+    (turn.afterHead ? tails : heads).set(turn.headId, { turn, open });
     for (const id of turn.hidden) (open ? shown : hidden).add(id);
   }
   // A tool waiting on a pending approval is drawn inside the approval card.
@@ -118,7 +121,16 @@ export function threadBlocks(items: ChatItem[], now: number, fold?: ThreadFold):
     if (hidden.has(item.id)) continue;
     if (item.kind === 'reasoning' && !item.streaming && !item.text.trim()) continue;
     dayOf(item);
-    if (item.kind === 'user') { out.push({ type: 'item', key: item.id, item }); needWho = true; continue; }
+    if (item.kind === 'user') {
+      out.push({ type: 'item', key: item.id, item });
+      needWho = true;
+      const tail = tails.get(item.id);
+      if (tail) {
+        out.push({ type: 'who', key: `who-live-${item.id}`, at: item.at }, { type: 'process', key: `process-${tail.turn.key}`, turn: tail.turn, open: tail.open });
+        needWho = false;
+      }
+      continue;
+    }
     if (item.kind === 'notice') { out.push({ type: 'item', key: item.id, item }); continue; }
     if (needWho) { out.push({ type: 'who', key: `who-${item.id}`, at: item.at }); needWho = false; }
     if (item.kind === 'tool') {
@@ -326,6 +338,8 @@ export interface ThreadProps {
   answerAside?(turnKey: string): ReactNode;
   /** False: never fold finished turns, whatever Settings says. */
   cleanAnswers?: boolean;
+  /** A turn is under way: with Clean answers its steps fold behind one live line. */
+  working?: boolean;
 }
 
 type ApprovalBlock = Extract<ThreadBlock, { type: 'approval' }>;
@@ -461,8 +475,13 @@ export function Thread(p: ThreadProps) {
   const [, setOpenTick] = useState(0);
   // The turn whose process is opening (it unfolds) or closing (it folds away, then unmounts).
   const [moving, setMoving] = useState<{ key: string; closing: boolean } | null>(null);
-  const turns = clean ? foldedTurns(p.items, p.resting) : [];
-  const isOpen = (key: string) => processOpen(p.sessionId, key) || (moving?.key === key && moving.closing);
+  const finished = clean ? foldedTurns(p.items, p.resting) : [];
+  // The last turn while it runs, or waits on the owner (an approval, a question): one live line.
+  const live = clean && (p.working || p.creatureState === 'needs_you') ? liveTurn(p.items, !!p.working) : null;
+  const turns = live && !finished.some((t) => t.key === live.key) ? [...finished, live] : finished;
+  // A call picked in Live work opens the fold that holds it, so the thread can mark its row.
+  const picked = p.pickedTool === null ? null : turns.find((t) => t.hidden.has(p.pickedTool!))?.key ?? null;
+  const isOpen = (key: string) => key === picked || processOpen(p.sessionId, key) || (moving?.key === key && moving.closing);
   const blocks = threadBlocks(p.items, p.now, clean ? { turns, isOpen } : undefined);
   // Each finished turn's outcome, drawn above its final answer whether or not its process folds.
   const outcomes = turnOutcomes(p.items, p.resting && !p.interruption);
@@ -484,7 +503,7 @@ export function Thread(p: ThreadProps) {
   };
   // Where each folded turn ends in sight: its answer's last item, else its disclosure.
   const asideAfter = new Map<string, string>();
-  if (p.answerAside) for (const turn of turns) asideAfter.set(turn.answer[turn.answer.length - 1] ?? `process:${turn.key}`, turn.key);
+  if (p.answerAside) for (const turn of turns) if (!turn.live) asideAfter.set(turn.answer[turn.answer.length - 1] ?? `process:${turn.key}`, turn.key);
   const aside = (b: ThreadBlock): ReactNode => {
     if (!p.answerAside) return null;
     const key = b.type === 'process' ? asideAfter.get(`process:${b.turn.key}`) : blockIds(b).map((id) => asideAfter.get(id)).find((k) => k !== undefined);
@@ -512,6 +531,7 @@ export function Thread(p: ThreadProps) {
     switch (b.type) {
       case 'process': {
         const open = b.open && !(moving?.key === b.turn.key && moving.closing);
+        if (b.turn.live) return <LiveLine key={b.key} turn={b.turn} step={b.turn.live} open={open} onToggle={() => toggleProcess(b.turn, open)} />;
         return <div key={b.key} className="t-process" data-turn={b.turn.key}>
           <button type="button" className="t-activity t-process-toggle" aria-expanded={open} onClick={() => toggleProcess(b.turn, open)}>
             <Chevron open={open} />
