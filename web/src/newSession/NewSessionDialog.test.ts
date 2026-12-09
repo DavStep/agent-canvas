@@ -69,10 +69,10 @@ function type(text: string): void {
 const button = (name: string) => [...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name)!;
 
 describe('NewSessionDialog under StrictMode', () => {
-  it('can still send to the orchestrator from the manual New session dialog', async () => {
+  it('opens on the orchestrator and sends to it', async () => {
     projectTask.mockResolvedValue('new-coordinator');
     const { onStarted } = await render();
-    await act(async () => { button('Orchestrator').click(); });
+    expect(button('Orchestrator').getAttribute('aria-checked')).toBe('true');
     await act(async () => { type('Route this task'); });
     await act(async () => { button('Send to orchestrator').click(); });
     expect(projectTask).toHaveBeenCalledWith('/work/alpha', 'Route this task', []);
@@ -82,6 +82,7 @@ describe('NewSessionDialog under StrictMode', () => {
   it('a refused start shows its reason inline and the dialog stays open', async () => {
     newSession.mockRejectedValueOnce(new Error("Error invoking remote method 'canvas:newSession': Error: The folder /work/alpha no longer exists"));
     const { onStarted, onClose } = await render();
+    await act(async () => { button('Claude').click(); });
     await act(async () => { type('Fix the build'); });
     expect(button('Start').disabled).toBe(false);
     await act(async () => { button('Start').click(); });
@@ -95,6 +96,7 @@ describe('NewSessionDialog under StrictMode', () => {
   it('a start that succeeds hands its card id on', async () => {
     newSession.mockResolvedValueOnce('card-1');
     const { onStarted } = await render();
+    await act(async () => { button('Claude').click(); });
     await act(async () => { type('Fix the build'); });
     await act(async () => { button('Start').click(); });
     expect(onStarted).toHaveBeenCalledWith('card-1');
@@ -105,23 +107,27 @@ describe('NewSessionDialog under StrictMode', () => {
     newSession.mockResolvedValueOnce('plan:run-1');
     const { onStarted } = await render(vi.fn(), vi.fn(), { id: 'source', name: 'Fix login' });
     expect(document.querySelector('dialog')?.textContent).toContain('after “Fix login” finishes');
+    // A queued session is never the orchestrator: it is not offered, and the dialog opens on Claude.
+    expect(button('Orchestrator')).toBeUndefined();
+    expect(button('Claude').getAttribute('aria-checked')).toBe('true');
     await act(async () => { type('Test login'); });
     await act(async () => { button('Queue session').click(); });
     expect(newSession).toHaveBeenLastCalledWith(expect.objectContaining({ cwd: '/work/alpha', text: 'Test login' }), 'source');
     expect(onStarted).toHaveBeenCalledWith('plan:run-1');
   });
 
-  it('offers Claude, Codex and the ACP agents shown in New session; the Claude and Codex adapters only when turned on', async () => {
+  it('offers the orchestrator first, then Claude, Codex and the ACP agents shown in New session; the Claude and Codex adapters only when turned on', async () => {
     await render();
     await act(async () => { await Promise.resolve(); });
     const tabs = [...document.querySelectorAll('[aria-label="Start with"] [role="radio"]')].map((b) => b.textContent);
-    expect(tabs).toEqual(['Claude', 'Codex', 'Gemini CLI', 'Codex (ACP)', 'Orchestrator']);
+    expect(tabs).toEqual(['Orchestrator', 'Claude', 'Codex', 'Gemini CLI', 'Codex (ACP)']);
   });
 
   it('Cancel closes while a start is pending, and its late answer opens nothing', async () => {
     let settle!: (id: string) => void;
     newSession.mockReturnValueOnce(new Promise<string>((r) => { settle = r; }));
     const { onStarted, onClose } = await render();
+    await act(async () => { button('Claude').click(); });
     await act(async () => { type('Fix the build'); });
     await act(async () => { button('Start').click(); });
     expect(button('Starting…').disabled).toBe(true);

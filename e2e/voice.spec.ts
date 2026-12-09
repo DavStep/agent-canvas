@@ -375,7 +375,7 @@ test('New session dictates an editable first message and starts with the transcr
     const field = dialog.getByLabel('First message');
     const mic = dialog.getByRole('button', { name: 'Dictate', exact: true });
     await expect(mic).toBeEnabled();
-    await expect(dialog.getByRole('button', { name: 'Start' })).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: 'Send to orchestrator' })).toBeDisabled();
     await dialog.getByRole('radio', { name: 'Codex' }).click();
     if (process.env.AGENT_CANVAS_E2E_SHOTS) {
       await dialog.screenshot({ path: `${process.env.AGENT_CANVAS_E2E_SHOTS}/new-session.png` });

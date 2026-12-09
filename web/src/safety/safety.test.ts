@@ -77,6 +77,9 @@ describe('the New session permissions menu', () => {
   const open = async () => {
     await mount(createElement(NewSessionDialog, { sessions: [], layout: { version: 1, zones: [], assignments: {} }, cwd: '/work/alpha', onClose: () => {}, onStarted: () => {} }));
     await act(async () => { await Promise.resolve(); });
+    // The dialog opens on the orchestrator, which has no permissions menu: choose Claude.
+    await click(button('Claude'));
+    await act(async () => { await Promise.resolve(); });
     const field = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="First message"]')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'Fix the build');

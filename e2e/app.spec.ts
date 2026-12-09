@@ -1336,6 +1336,11 @@ test('new session: folders most recent first, provider defaults, Start once ther
       'sailcloth-io — /Users/demo/Documents/sailcloth-io', 'Choose folder…',
     ]);
     await expect(folder).toHaveAttribute('value', '/Users/demo/Documents/garden-sim');
+    // It opens on the orchestrator, the first choice; Claude is next.
+    await expect(dialog.getByRole('radio')).toHaveText(['Orchestrator', 'Claude', 'Codex']);
+    await expect(dialog.getByRole('radio', { name: 'Orchestrator' })).toHaveAttribute('aria-checked', 'true');
+    await expect(dialog.getByRole('button', { name: 'Send to orchestrator' })).toBeDisabled();
+    await dialog.getByRole('radio', { name: 'Claude' }).click();
     await expect(dialog.getByRole('radio', { name: 'Claude' })).toHaveAttribute('aria-checked', 'true');
     await expect(dialog.getByRole('combobox', { name: 'Model', exact: true })).toHaveAttribute('value', 'demo-large');
     await expect(dialog.getByRole('combobox', { name: 'Permissions', exact: true })).toHaveAttribute('value', 'auto');
@@ -1430,6 +1435,7 @@ test('new session: a refused start shows its reason and keeps the dialog; Cancel
 
     // A folder that is gone (the demo's stand-in): main refuses, the reason shows, the dialog stays.
     await page.keyboard.press('Meta+N');
+    await dialog.getByRole('radio', { name: 'Claude' }).click();
     await pickNext('/Users/demo/Documents/missing-folder');
     await pickDropdown(folder, 'Choose folder…');
     await expect(folder).toHaveAttribute('value', '/Users/demo/Documents/missing-folder');
@@ -1458,6 +1464,7 @@ test('new session: a refused start shows its reason and keeps the dialog; Cancel
 
     // Esc closes during a start too.
     await page.keyboard.press('Meta+N');
+    await dialog.getByRole('radio', { name: 'Claude' }).click();
     await pickDropdown(folder, 'Choose folder…');
     await dialog.getByLabel('First message').fill('Again');
     await start.click();
@@ -1770,6 +1777,7 @@ test('settings: a default model and thinking level open New session with them, a
 
     await page.locator('.navrail').getByRole('button', { name: /New session/ }).click();
     const dialog = page.getByRole('dialog', { name: 'New session' });
+    await dialog.getByRole('radio', { name: 'Claude' }).click();
     await expect(dialog.getByRole('combobox', { name: 'Model', exact: true })).toHaveAttribute('value', 'demo-small');
     await expect(dialog.getByRole('combobox', { name: 'Thinking', exact: true })).toHaveAttribute('value', 'high');
     await expectChoices(dialog.getByRole('combobox', { name: 'Thinking', exact: true }), ['Low', 'Medium', 'High']);
@@ -2344,6 +2352,7 @@ test('images: attached or pasted show as small previews that open large; a remov
     // New session: the attach button adds a small preview; pressing it opens the image large.
     await page.locator('.navrail').getByRole('button', { name: /New session/ }).click();
     const dialog = page.getByRole('dialog', { name: 'New session' });
+    await dialog.getByRole('radio', { name: 'Claude' }).click();
     await dialog.locator('input[type="file"]').setInputFiles({ name: 'screen.png', mimeType: 'image/png', buffer: png });
     const thumbs = dialog.getByRole('list', { name: 'Images to send' }).getByRole('button', { name: /View image/ });
     await expect(thumbs).toHaveCount(1);
@@ -2457,6 +2466,7 @@ test('files: any file attaches by path as a name chip, in New session and the ch
 
     await page.locator('.navrail').getByRole('button', { name: /New session/ }).click();
     const dialog = page.getByRole('dialog', { name: 'New session' });
+    await dialog.getByRole('radio', { name: 'Claude' }).click();
     await expect(dialog.getByRole('button', { name: 'Attach files' })).toBeVisible();
     await dialog.locator('input[type="file"]').setInputFiles([report, notes]);
     const chips = dialog.getByRole('list', { name: 'Files to send' }).locator('.file-chip');

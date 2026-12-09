@@ -50,7 +50,8 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
   const [optionsError, setOptionsError] = useState<Partial<Record<ProviderChoice, string>>>({});
   const [optionsAttempt, retryOptions] = useState(0);
   const [starting, setStarting] = useState(false);
-  const [orchestrate, setOrchestrate] = useState(false);
+  // Opens on the project orchestrator, unless this session is queued after another (the orchestrator is not offered then).
+  const [orchestrate, setOrchestrate] = useState(!after);
   const [error, setError] = useState<string | null>(null);
   const dictation = useComposerDictation({
     field, onText: text => setForm(f => ({ ...f, text })), onError: setError, disabled: starting, showUnavailable: true,
@@ -185,6 +186,10 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
 
         {after && <p className="lk-note">The first message will run after “{after.name}” finishes.</p>}
         <div className="ns-agents" role="radiogroup" aria-label="Start with">
+          {!after && <button type="button" role="radio" aria-checked={orchestrate} className={`ns-seg-btn${orchestrate ? ' is-on' : ''}`}
+            onClick={() => { setError(null); setOrchestrate(true); }}>
+            <span aria-hidden="true"><Creature provider="orchestrator" state="idle" size={20} /></span>Orchestrator
+          </button>}
           {starters.map((p) => {
             const on = !orchestrate && usable && choice === p.id;
             const { missing } = p;
@@ -198,10 +203,6 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
               </button>
             );
           })}
-          {!after && <button type="button" role="radio" aria-checked={orchestrate} className={`ns-seg-btn${orchestrate ? ' is-on' : ''}`}
-            onClick={() => { setError(null); setOrchestrate(true); }}>
-            <span aria-hidden="true"><Creature provider="orchestrator" state="idle" size={20} /></span>Orchestrator
-          </button>}
         </div>
 
         {!orchestrate && !usable && <p className="lk-note" role="status">{starters.some(p => !p.missing)
