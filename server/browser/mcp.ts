@@ -48,8 +48,12 @@ function toolList(): unknown[] {
 
 type Rpc = { jsonrpc?: string; id?: number | string | null; method?: string; params?: Record<string, unknown> };
 
+/** What an MCP server served here says about itself, and the tools it lists. */
+export interface McpServerInfo { name: string; title: string; instructions?: string; tools(): unknown[] }
+const BROWSER_INFO: McpServerInfo = { name: BROWSER_SERVER, title: 'Agent canvas browser', instructions: SERVER_INSTRUCTIONS, tools: toolList };
+
 /** Answers one MCP client on a stream until it closes. `call` runs a tool for the stream's session. */
-export function serveMcp(stream: Duplex, call: (name: string, args: Record<string, unknown>) => Promise<ToolResult>, version = '1'): void {
+export function serveMcp(stream: Duplex, call: (name: string, args: Record<string, unknown>) => Promise<ToolResult>, version = '1', info: McpServerInfo = BROWSER_INFO): void {
   let buffer = '';
   const send = (message: unknown): void => { if (!stream.destroyed && stream.writable) stream.write(`${JSON.stringify(message)}\n`); };
   const answer = (id: Rpc['id'], result: unknown): void => send({ jsonrpc: '2.0', id, result });
@@ -63,12 +67,12 @@ export function serveMcp(stream: Duplex, call: (name: string, args: Record<strin
         answer(m.id, {
           protocolVersion: typeof m.params?.protocolVersion === 'string' ? m.params.protocolVersion : PROTOCOL,
           capabilities: { tools: {} },
-          serverInfo: { name: BROWSER_SERVER, title: 'Agent canvas browser', version },
-          instructions: SERVER_INSTRUCTIONS,
+          serverInfo: { name: info.name, title: info.title, version },
+          ...(info.instructions !== undefined && { instructions: info.instructions }),
         });
         return;
       case 'ping': answer(m.id, {}); return;
-      case 'tools/list': answer(m.id, { tools: toolList() }); return;
+      case 'tools/list': answer(m.id, { tools: info.tools() }); return;
       case 'resources/list': answer(m.id, { resources: [] }); return;
       case 'resources/templates/list': answer(m.id, { resourceTemplates: [] }); return;
       case 'prompts/list': answer(m.id, { prompts: [] }); return;

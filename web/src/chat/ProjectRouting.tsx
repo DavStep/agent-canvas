@@ -10,6 +10,8 @@ import type { composerDraft } from './composerDraft.ts';
 import { Composer } from './Composer.tsx';
 
 type Kind = 'worker' | 'coordinator';
+/** The login a choice runs on: a named profile's account, or the connection. */
+const backendName = (c: ProjectChoice) => c.account ?? (c.connection ? AGENT_CONNECTIONS[c.connection] : c.provider === 'claude' ? 'Claude' : 'Codex');
 const noop = async () => {};
 function ChoiceMenu({ origin, kind, selected, disabled, pick }: {
   origin: string; kind: Kind; selected?: ProjectChoice; disabled?: boolean;
@@ -48,7 +50,7 @@ function ChoiceMenu({ origin, kind, selected, disabled, pick }: {
         {rows.map((c, i) => <button key={c.chat ?? i} className="dropdown-option" role="menuitemradio"
           aria-checked={worker ? !!selected && selected.provider === c.provider && profileId(selected) === profileId(c) : c.chat === origin}
           disabled={!!c.reason && !c.chat} title={c.reason} onClick={e => { closeMenu(e.currentTarget); pick(c, trigger.current!); }}>
-          <ProviderDot provider={c.provider} /><span>{c.label}<br/><small>{c.chat && c.main ? 'Main · ' : c.chat ? 'Saved · ' : ''}{c.connection ? AGENT_CONNECTIONS[c.connection] : c.provider === 'claude' ? 'Claude' : 'Codex'}{c.reason && ` · ${c.reason}`}</small></span>
+          <ProviderDot provider={c.provider} /><span>{c.label}<br/><small>{c.chat && c.main ? 'Main · ' : c.chat ? 'Saved · ' : ''}{backendName(c)}{c.reason && ` · ${c.reason}`}</small></span>
         </button>)}
       </>}
     </MenuSurface>
@@ -65,11 +67,11 @@ function ConversationDraft({ choice, folder, close, opened }: { choice: ProjectC
   return createPortal(<dialog ref={dialog} className="ns project-draft" aria-label="New project conversation" onCancel={close}>
     <div className="ns-panel ns-draft">
       <header className="ns-head"><h2>{choice.label} orchestrator</h2><button type="button" className="cs-act" onClick={close}>Close</button></header>
-      <p className="lk-note" title={folder}>{AGENT_CONNECTIONS[choice.connection!]} · New conversation in {folder.split('/').filter(Boolean).at(-1) ?? folder}</p>
-      <Composer draftId={JSON.stringify(['project', folder, choice.connection, profile])} suggestion="What would you like to work on?" provider={choice.provider}
+      <p className="lk-note" title={folder}>{backendName(choice)} · New conversation in {folder.split('/').filter(Boolean).at(-1) ?? folder}</p>
+      <Composer draftId={JSON.stringify(['project', folder, choice.connection, profile, choice.agent ?? null])} suggestion="What would you like to work on?" provider={choice.provider}
         name={choice.label} models={[]} model={choice.model} effort={choice.effort} fixedModel={choice.label} modes={[]} mode="" running={false}
         blocked={null} autoFocus onSend={async (text, images, noteId) => {
-          const id = await newSessionBridge.projectTask(folder, text, images, profile, noteId, choice.connection);
+          const id = await newSessionBridge.projectTask(folder, text, images, profile, noteId, choice.connection, choice.agent);
           if (dialog.current?.open) opened(id);
           return id;
         }} onStop={noop} onModel={noop} onMode={noop} />

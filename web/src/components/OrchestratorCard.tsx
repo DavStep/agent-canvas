@@ -2,7 +2,7 @@ import { HatchRule } from '../micro/HatchRule.tsx';
 import { useId, useRef, type CSSProperties } from 'react';
 import type { SessionView } from '../../../shared/types.ts';
 import { BoardGlobe } from '../agent/BoardGlobe.tsx';
-import { cardStateKey } from '../cardState.ts';
+import { cardStateKey, cardStateOf } from '../cardState.ts';
 import { ChatPin } from './ChatPin.tsx';
 import { plainText } from '../briefing.ts';
 import type { CardWait } from '../links/links.ts';
@@ -29,12 +29,43 @@ interface Props {
   /** Its current plan (web/src/plans): a compact checklist under the head, each step opening its chat. */
   plan?: PlanView;
   onOpenStep?(id: string, trigger: HTMLElement, keyboard: boolean): void;
+  /** The project's other orchestrator conversations, hung under the card. */
+  others?: OrchestratorBox[];
 }
 
 /** Steps a card shows at once; the rest are counted. */
 const PLAN_ROWS = 4;
 
-export function OrchestratorCard({ ref, cardId, destination, style, zoneName, session, registered, pinned = false, selected, hit, now, wait, onOpen, plan, onOpenStep }: Props) {
+/** Another orchestrator conversation in the same project: on another subscription or model. */
+export interface OrchestratorBox { id: string; account: string; model: string; session?: SessionView }
+/** Boxes shown under the card; the rest are counted on a last row. */
+const BOX_ROWS = 3;
+/** The boxes' rows and the gap above them, as the zone stacks the cards below (Zone.tsx measure). */
+const BOX_ROW = 30, BOX_GAP = 6;
+export const boxesHang = (n: number) => n ? BOX_GAP + BOX_ROW * Math.min(n, BOX_ROWS + 1) : 0;
+
+/** The other orchestrators, hung under the card like tabs: each says its login and state. */
+function OtherOrchestrators({ boxes, now, onOpen }: { boxes: OrchestratorBox[]; now: number; onOpen(id: string, trigger: HTMLElement, keyboard: boolean): void }) {
+  const shown = boxes.length > BOX_ROWS + 1 ? boxes.slice(0, BOX_ROWS) : boxes;
+  const rest = boxes.length - shown.length;
+  return <ul className="orch-others" aria-label="Other orchestrators in this project" onClick={e => e.stopPropagation()}>
+    {shown.map(b => {
+      const state = b.session ? cardStateOf(b.session, now) : null;
+      return <li key={b.id}>
+        <button type="button" className="orch-other" data-ink={state?.ink ?? 'idle'} title={`${b.account} · ${b.model}`}
+          aria-label={`${b.account} orchestrator, ${b.model}${state ? `, ${state.word}` : ''}`}
+          onClick={e => onOpen(b.id, e.currentTarget, e.detail === 0)}>
+          <span className="orch-other-dot" aria-hidden="true" />
+          <span className="orch-other-account">{b.account}</span>
+          <span className="orch-other-state">{state?.word ?? 'Idle'}</span>
+        </button>
+      </li>;
+    })}
+    {rest > 0 && <li className="orch-other-more">+{rest} more in Switch orchestrator</li>}
+  </ul>;
+}
+
+export function OrchestratorCard({ ref, cardId, destination, style, zoneName, session, registered, pinned = false, selected, hit, now, wait, onOpen, plan, onOpenStep, others }: Props) {
   const opener = useRef<HTMLButtonElement>(null);
   const detailId = useId();
   const hasLog = session && (hasActivity(session) || !!session.recentSteps?.length);
@@ -44,7 +75,7 @@ export function OrchestratorCard({ ref, cardId, destination, style, zoneName, se
   const excerpt = session && !hasLog && !shown && plainText(session.lastAnswer?.trim() || session.lastPrompt || '');
   const Surface = session ? 'article' : 'div';
   return <Surface ref={ref} style={style} data-fixed-size={style?.height ? true : undefined} className={`card project-chat-card orchestrator-card${selected ? ' is-selected' : ''}${hit}`}
-    data-card-id={cardId} data-note-target={destination ?? cardId} aria-current={selected || undefined} tabIndex={-1}
+    data-card-id={cardId} data-note-target={destination ?? cardId} data-hang={others?.length ? boxesHang(others.length) : undefined} aria-current={selected || undefined} tabIndex={-1}
     onFocus={e => { if (e.target === e.currentTarget) opener.current?.focus({ preventScroll: true }); }}
     onClick={e => { if (opener.current) onOpen(opener.current, e.detail === 0); }}>
     {session && pinned && <ChatPin />}
@@ -70,5 +101,6 @@ export function OrchestratorCard({ ref, cardId, destination, style, zoneName, se
       <PlanChecklist plan={shown} variant="card" max={PLAN_ROWS} onOpen={onOpenStep} />
     </div>}
     {excerpt && <p className="project-chat-excerpt" title={excerpt}>{excerpt}</p>}
+    {others && others.length > 0 && onOpenStep && <OtherOrchestrators boxes={others} now={now} onOpen={onOpenStep} />}
   </Surface>;
 }

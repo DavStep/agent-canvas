@@ -34,3 +34,22 @@ it('drops a removed connection and its saved conversations, and offers it again 
   const back = await projectChoices('coordinator', { ...source, hidden: ['codex-api', 'claude-api'], connected });
   expect(back.filter(c => c.chat).map(c => c.chat)).toEqual(['primary', 'second']);
 });
+
+it('offers each signed-in subscription profile as its own orchestrator backend, with its saved chats', async () => {
+  const saved = [...source.saved, { id: 'acp:work', folder: '/project', connection: 'claude-login' as const, profile: 'claude-opus-5-5|high', agent: 'claude-work' }];
+  const choices = await projectChoices('coordinator', { ...source, saved, hidden: ['codex-api', 'claude-api'],
+    account: async c => c === 'claude-login' ? 'Claude · owner@example.com' : undefined,
+    profiles: async () => [{ agent: 'claude-work', provider: 'claude', account: 'Claude · Work' },
+      { agent: 'codex-home', provider: 'codex', account: 'Codex · Home', reason: 'Install codex-acp to run an orchestrator on this profile.' }] });
+  const work = choices.filter(c => c.agent === 'claude-work');
+  expect(work.length).toBeGreaterThan(1);
+  expect(work.every(c => c.connection === 'claude-login' && c.account === 'Claude · Work' && !c.reason)).toBe(true);
+  expect(work.find(c => c.chat)).toMatchObject({ chat: 'acp:work', model: 'claude-opus-5-5', effort: 'high' });
+  // The default login's saved chat is not mistaken for the profile's.
+  expect(choices.find(c => c.chat === 'second')).toMatchObject({ account: 'Claude · owner@example.com' });
+  expect(choices.find(c => c.chat === 'second')?.agent).toBeUndefined();
+  expect(choices.filter(c => c.agent === 'codex-home')).toEqual([expect.objectContaining({ reason: expect.stringContaining('codex-acp') })]);
+  // A profile that is gone takes its saved chat with it.
+  const gone = await projectChoices('coordinator', { ...source, saved, hidden: ['codex-api', 'claude-api'], profiles: async () => [] });
+  expect(gone.some(c => c.chat === 'acp:work' || c.agent)).toBe(false);
+});

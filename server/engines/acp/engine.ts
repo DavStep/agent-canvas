@@ -19,6 +19,7 @@ import { prepareSandbox, type PreparedSandbox } from '../../safety/sandbox.ts';
 import { folderOf } from '../../activity.ts';
 import { applyEngineUpdate } from '../chatLog.ts';
 import type { BusySession, ChatEngine, StartOptions } from '../engine.ts';
+import type { ProjectProfile } from '../../agent/project.ts';
 import type { OwnerAsk, SessionToolsOffer, StdioServer } from '../../browser/offer.ts';
 import { AcpConnection, type ClientHandlers, type SpawnLike } from './connection.ts';
 import { approvalItem, modelsOf, modesOf, recentSteps, stopNotice, UpdateMapper, type Choices } from './map.ts';
@@ -97,6 +98,24 @@ export interface AcpEngineOptions {
   /** The app's own tools for a work session (the browser desk, server/browser/offer.ts): a stdio
       MCP server the agent starts for the session. Asked at session/new, load and resume. */
   sessionTools?: SessionToolsOffer;
+  /** A project orchestrator's role, by card id: an orchestrator that runs on a named profile
+      through its adapter (electron/main.ts projectFor). Asked at start and on every reopen. */
+  projectFor?(cardId: string): ProjectProfile | undefined;
+  /** The orchestrator's tools as a stdio MCP server for the adapter (server/agent/toolsMcp.ts). */
+  projectTools?(project: ProjectProfile): StdioServer;
+}
+
+/** What an orchestrator may do itself: the app's tools and reading. Edits, moves, deletes,
+    commands and fetches it hands to workers, as it does on the native engines (tools: []). */
+const ORCHESTRATOR_REFUSES = new Set(['edit', 'delete', 'move', 'execute', 'fetch']);
+const ORCHESTRATOR_HANDS_OFF = 'A project orchestrator does not change files or run commands itself: hand this to a worker with start_task or continue_chat.';
+
+/** How an orchestrator's instructions reach the adapter. Claude's takes them, with no built-in
+    tools and only the app's MCP server, in `_meta`; others (codex-acp) take ACP's systemPrompt. */
+export function orchestratorParams(agent: AcpAgentConfig | undefined, project: ProjectProfile, rules: string | null): Record<string, unknown> {
+  const text = rules === null ? project.prompt : `${project.prompt}\n\n${rulesBlock(rules)}`;
+  if (isClaudeAdapter(agent)) return { _meta: { systemPrompt: { append: text }, claudeCode: { options: { tools: [], strictMcpConfig: true } } } };
+  return { systemPrompt: { mode: 'append', content: [{ type: 'text', text }] } };
 }
 
 /** A session's offered stdio server as session/new, load and resume take it (ACP's McpServerStdio). */
@@ -157,6 +176,8 @@ interface Run {
   attaching: Promise<void> | null;
   /** The app's own tools offered to this session's agent process (opts.sessionTools), if any. */
   tools?: StdioServer | null;
+  /** Set when this conversation is a project orchestrator on a named profile. */
+  project?: ProjectProfile;
 }
 
 const badgeOf = (r: AcpRecord, agent: AcpAgentConfig | undefined): AcpBadge =>
@@ -375,6 +396,21 @@ export class AcpEngine implements ChatEngine {
     this.changed();
   }
 
+  /** An orchestrator's model on an adapter that takes no pairs (codex-acp): the model when the
+      adapter offers it, then its thinking level when it has one. Otherwise its own default stays,
+      and the chat says so. */
+  private async orchestratorModel(run: Run, model: string | null, effort: string | null): Promise<void> {
+    if (!model) return;
+    if (run.modelConfigId === null || !run.state.models.some(m => m.id === model)) {
+      this.notice(run, 'info', `${this.nameOf(run)} does not offer ${model}, so this orchestrator uses its default model.`);
+      return;
+    }
+    if (model !== run.state.model) await this.setModel(run.record.id, model);
+    if (!effort || !run.conn || !run.effortConfigId) return;
+    const res = await run.conn.request('session/set_config_option', { sessionId: run.record.sessionId, configId: run.effortConfigId, value: effort }).catch(() => null);
+    if (res) { this.configModel(run, res.configOptions); this.apply(run, { op: 'meta', patch: { effort } }); }
+  }
+
   async setMode(id: string, mode: string): Promise<void> {
     const run = this.runFor(id);
     if (!run.conn || run.state.modes.length === 0) throw new Error(`${this.nameOf(run)} offers no modes here`);
@@ -428,9 +464,14 @@ export class AcpEngine implements ChatEngine {
     const record = run.record;
     try {
       if (req.model && req.effort && isClaudeAdapter(agent)) await this.setModelProfile(record.id, req.model, req.effort);
+      else if (options.project) await this.orchestratorModel(run, req.model, req.effort);
       else if (req.model && req.model !== run.state.model) await this.setModel(record.id, req.model);
       // A model switch can change its available modes. Validate the final mode before prompting.
-      if (req.mode) await this.setMode(record.id, req.mode);
+      if (options.project) {
+        // An orchestrator reads and delegates: the adapter's read-only or asking mode, where it has one.
+        const mode = ['read-only', 'default'].find(m => run.state.modes.some(o => o.id === m));
+        if (mode && mode !== run.state.mode) await this.setMode(record.id, mode);
+      } else if (req.mode) await this.setMode(record.id, req.mode);
       this.checkActiveMode(run);
     } catch (error) {
       this.bySession.delete(record.sessionId);
@@ -493,10 +534,14 @@ export class AcpEngine implements ChatEngine {
     starts.count++;
     // The record's id is not known before session/new answers: the offer asks for it when it is used.
     let recordId: string | null = null;
-    // Never for a coordinator (a project orchestrator): only ordinary work sessions get the tools.
-    const tools = options.project ? null : this.opts.sessionTools?.stdio({ provider: 'acp', id: () => recordId, cwd: req.cwd }) ?? null;
+    // A coordinator (a project orchestrator) gets its own tools and instructions, never the work tools.
+    const project = options.project;
+    if (project && !this.opts.projectTools) throw new Error('Project orchestrators cannot run on this agent.');
+    const tools = project ? this.opts.projectTools!(project) : this.opts.sessionTools?.stdio({ provider: 'acp', id: () => recordId, cwd: req.cwd }) ?? null;
     try {
-      const res = await conn.request('session/new', { cwd: req.cwd, mcpServers: mcpServersOf(tools), ...acpRulesMeta(this.opts.rules?.() ?? null) });
+      const rules = this.opts.rules?.() ?? null;
+      const res = await conn.request('session/new', { cwd: req.cwd, mcpServers: mcpServersOf(tools),
+        ...(project ? orchestratorParams(agent, project, rules) : acpRulesMeta(rules)) } as acp.NewSessionRequest);
       const at = this.now();
       const record: AcpRecord = {
         id: randomUUID(), agent: agent.id, agentName: agent.name, icon: agent.icon, sessionId: res.sessionId, cwd: req.cwd,
@@ -508,6 +553,7 @@ export class AcpEngine implements ChatEngine {
       const run = this.track(record, conn);
       recordId = record.id;
       run.tools = tools;
+      if (project) { run.project = project; project.bind?.(acpCardId(record.id)); }
       if (req.safety && req.safety !== run.state.safety) run.state = { ...run.state, safety: req.safety };
       this.setUp(run, res.modes, res.configOptions);
       return run;
@@ -657,19 +703,26 @@ export class AcpEngine implements ChatEngine {
     }
     run.conn = conn;
     this.bySession.set(run.record.sessionId, run.record.id);
+    // An orchestrator comes back as one: its tools and instructions again, never the work tools.
+    run.project ??= this.opts.projectFor?.(acpCardId(run.record.id));
+    const extra = (): Record<string, unknown> => {
+      const rules = this.opts.rules?.() ?? null;
+      return run.project ? orchestratorParams(agent, run.project, rules) : acpRulesMeta(rules);
+    };
     // One offer per run: a session that still has its own is not offered a second.
-    run.tools ??= this.opts.sessionTools?.stdio({ provider: 'acp', id: () => run.record.id, cwd: run.record.cwd }) ?? null;
+    run.tools ??= run.project ? this.opts.projectTools?.(run.project) ?? null
+      : this.opts.sessionTools?.stdio({ provider: 'acp', id: () => run.record.id, cwd: run.record.cwd }) ?? null;
     const mcpServers = mcpServersOf(run.tools);
     try {
       if (conn.canLoad) {
         // The history comes again as updates, before load answers: it replaces what was shown.
         run.mapper.reset();
         this.apply(run, { op: 'reset', state: { ...run.state, items: [], plan: [] } });
-        const res = await conn.request('session/load', { sessionId: run.record.sessionId, cwd: run.record.cwd, mcpServers, ...acpRulesMeta(this.opts.rules?.() ?? null) });
+        const res = await conn.request('session/load', { sessionId: run.record.sessionId, cwd: run.record.cwd, mcpServers, ...extra() } as acp.LoadSessionRequest);
         for (const u of run.mapper.close(run.state.items)) this.apply(run, u);
         this.setUp(run, res?.modes, res?.configOptions);
       } else {
-        const res = await conn.request('session/resume', { sessionId: run.record.sessionId, cwd: run.record.cwd, mcpServers, ...acpRulesMeta(this.opts.rules?.() ?? null) });
+        const res = await conn.request('session/resume', { sessionId: run.record.sessionId, cwd: run.record.cwd, mcpServers, ...extra() } as acp.ResumeSessionRequest);
         this.setUp(run, res.modes, res.configOptions);
         if (run.state.items.length === 0) this.notice(run, 'info', `${name} continues this conversation, but cannot show its earlier messages.`);
       }
@@ -699,6 +752,7 @@ export class AcpEngine implements ChatEngine {
     const { prompt, text } = await this.promptOf(conn, msg.text, msg.images);
     if (this.signingOut?.(conn.agent) || conn.closed) throw new Error('This agent connection has closed. Try again after refreshing Account.');
     this.interruptions.delete(run.record.id);
+    run.project?.beginMessage?.(msg.text, false);
     this.apply(run, { op: 'upsert', item: { kind: 'user', id: msg.itemId, at: this.now(), text: msg.text, images: msg.images } });
     this.apply(run, { op: 'meta', patch: { turn: 'running', plan: [] } });
     run.turn = true;
@@ -955,12 +1009,14 @@ export class AcpEngine implements ChatEngine {
       },
       writeTextFile: async (p) => {
         const run = this.runOf(p.sessionId);
+        if (run.project) throw new Error(ORCHESTRATOR_HANDS_OFF);
         const real = await this.inScope(run, p.path, 'write');
         await writeText(real, p.content);
         return {};
       },
       createTerminal: async (p) => {
         const run = this.runOf(p.sessionId);
+        if (run.project) throw new Error(ORCHESTRATOR_HANDS_OFF);
         const cwd = await this.inScope(run, p.cwd ?? run.record.cwd, 'run a command in');
         const sandbox = run.state.safety === 'strict' ? await this.strictSandbox(run) : undefined;
         const terminalId = this.terminals.create({ sessionId: p.sessionId, command: p.command, args: p.args, env: p.env, cwd, outputByteLimit: p.outputByteLimit, sandbox });
@@ -1051,6 +1107,18 @@ export class AcpEngine implements ChatEngine {
     const tool = run.state.items.find((i) => i.kind === 'tool' && i.id === `tool-${p.toolCall.toolCallId}`);
     const itemId = `approval-${++this.seq}`;
     const asked = approvalItem(itemId, p, tool?.kind === 'tool' ? tool : undefined, this.nameOf(run), this.now(), run.record.cwd);
+    // An orchestrator has no level (as on the native engines): its own tools run, and work that
+    // changes files or runs commands is refused, so it hands that to a worker.
+    if (run.project) {
+      const refuse = ORCHESTRATOR_REFUSES.has(p.toolCall.kind ?? 'other');
+      const option = refuse ? p.options.find(o => o.kind === 'reject_once') ?? p.options.find(o => o.kind === 'reject_always')
+        : p.options.find(o => o.kind === 'allow_once') ?? p.options.find(o => o.kind === 'allow_always');
+      if (option) {
+        this.apply(run, { op: 'upsert', item: { ...asked.item, status: refuse ? 'denied' : 'allowed' } });
+        return Promise.resolve({ outcome: { outcome: 'selected', optionId: option.optionId } });
+      }
+      if (refuse) return Promise.resolve({ outcome: { outcome: 'cancelled' } });
+    }
     // Turbo: the owner chose no prompts for this session, so the agent's own allow option is given.
     if (run.state.safety === 'turbo' && asked.choices.allow !== null) {
       this.apply(run, { op: 'upsert', item: { ...asked.item, status: 'allowed' } });

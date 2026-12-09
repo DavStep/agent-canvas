@@ -1,6 +1,8 @@
 import { ZoneFocus, useZoneFocus } from './canvas/zoneFocus.ts';
 import { SessionLinksContext, useSessionLinks } from './chat/sessionLinks.tsx';
-import { connections, configured, usesAgentKey, type AgentConnection } from '../../shared/agentConnection.ts';
+import { AGENT_CONNECTIONS, connections, configured, providerOf, usesAgentKey, type AgentConnection } from '../../shared/agentConnection.ts';
+import { modelLabel } from '../../shared/modelLabel.ts';
+import type { OrchestratorBox } from './components/OrchestratorCard.tsx';
 import { useSettings, saveSettings } from './settings.ts';
 import type { BackendMenu } from './agent/BackendPicker.tsx';
 import { BackendMoons } from './agent/BackendMoons.tsx';
@@ -289,6 +291,21 @@ export function App() {
   // The canvas agent's panel: open through its own place in the hash, showing the agent's
   // conversation or (before the first message, or after "New conversation") its empty state.
   const preferences = useSettings();
+  // A project's other orchestrator conversations, by folder: the board hangs them under its
+  // orchestrator card, each with the login it runs on, so a second one on another subscription shows.
+  const orchestratorBoxes = useMemo(() => {
+    const byId = new Map(rawSessions?.map(s => [s.id, s]));
+    const names = new Map(preferences?.acpAgents.map(a => [a.id, a.name]));
+    const out: Record<string, OrchestratorBox[]> = {};
+    for (const c of projectConversations ?? []) {
+      if (!c.profile) continue;
+      const provider = providerOf(c.connection);
+      const [model, effort] = c.profile.split('|');
+      const account = c.agent ? `${provider === 'claude' ? 'Claude' : 'Codex'} · ${names.get(c.agent) ?? 'profile'}` : AGENT_CONNECTIONS[c.connection];
+      (out[c.folder] ??= []).push({ id: c.id, account, model: modelLabel(provider, model, effort), session: byId.get(c.id) });
+    }
+    return out;
+  }, [projectConversations, rawSessions, preferences?.acpAgents]);
   const globeChats = snapshot?.globeChats;
   const choices = connections.filter(c => preferences && !preferences.hiddenBackends?.includes(c)
     && configured(c, preferences.agentKeys ?? {}, accounts.accounts));
@@ -972,6 +989,7 @@ export function App() {
                   return pin ? { col: pin.col, left: pin.left, resizedAt: pin.resizedAt, top: pin.top, width: pin.width, height: pin.height, node: <div ref={setBoardSlot} data-no-pan="" data-preview-session={pin.session} /> } : null;
                 }}
                 projectChats={snapshot.projectChats}
+                orchestratorBoxes={orchestratorBoxes}
                 runs={snapshot.runs}
                 plans={snapshot.plans}
                 appVersion={snapshot.appVersion}
