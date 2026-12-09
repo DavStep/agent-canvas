@@ -397,13 +397,15 @@ button.t-tool:hover { background: var(--row-hover); }
 .cp-q-text + * { clear: both; }
 /* Options: the Run picker's rows (projectRun.css), each led by a dot plate that lights when picked.
    Picked is a lighter neutral squircle, hover a softer one. */
-.cp-q-options { display: grid; gap: 2px; margin: 0 -6px 2px; max-height: 40vh; overflow: auto; }
+.cp-q-options { display: grid; gap: 4px; margin: 0 0 2px; max-height: 40vh; overflow: auto; }
 .cp-q-row { display: flex; align-items: center; gap: 4px; min-width: 0; border-radius: 10px; corner-shape: squircle; }
-.cp-q-option { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 0; padding: 7px 9px; border: 0; border-radius: 10px; corner-shape: squircle;
-  background: transparent; color: var(--foreground); font-size: 13px; line-height: 18px; text-align: left; }
-.cp-q-option:hover:not(:disabled), .cp-q-other:hover { background: var(--row-hover); }
-/* Neutral, not the chat's highlight-tinted --sel-fill: colour here is only the amber call. */
-.cp-q-option.is-on, .cp-q-other.is-on { background: color-mix(in oklch, var(--foreground) 9%, transparent); }
+.cp-q-option { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 0; padding: 9px 10px; border: 0; border-radius: 10px; corner-shape: squircle;
+  background: var(--q-fill); color: var(--foreground); font-size: 13px; line-height: 18px; text-align: left; }
+.cp-q-options { --q-fill: color-mix(in oklch, var(--foreground) 5%, transparent); }
+/* Every option, Other too, on a neutral fill of its own: lighter on hover, lighter again when picked.
+   Neutral, not the chat's highlight-tinted --sel-fill: colour here is only the amber call. */
+.cp-q-option:hover:not(:disabled), .cp-q-other:hover { background: color-mix(in oklch, var(--foreground) 8%, transparent); }
+.cp-q-option.is-on, .cp-q-other.is-on { background: color-mix(in oklch, var(--foreground) 12%, transparent); }
 .cp-q-option:focus-visible, .cp-q-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .cp-q-option .mx, .cp-q-toggle .mx { margin-top: 1.5px; }
 .cp-q-option .b { display: grid; gap: 2px; flex: 1; min-width: 0; }
@@ -416,7 +418,7 @@ button.t-tool:hover { background: var(--row-hover); }
 .mx.cp-q-plate circle:not(.on) { opacity: .22; }
 :is(.cp-q-option, .cp-q-toggle):hover .mx.cp-q-plate circle:not(.on) { opacity: .4; }
 /* Other: a row like the options, its plate a toggle and its words typed in place. */
-.cp-q-other { display: flex; align-items: flex-start; gap: 10px; padding: 7px 9px; cursor: text; }
+.cp-q-other { display: flex; align-items: flex-start; gap: 10px; padding: 9px 10px; background: var(--q-fill); cursor: text; }
 .cp-q-toggle { display: grid; place-items: center; flex: none; padding: 0; border: 0; border-radius: 4px; background: transparent; cursor: pointer; }
 .cp-q-write { flex: 1; min-width: 0; }
 .cp-q-write .cp-field, .cp-q-write .cp-suggestion { min-height: 18px; font: 400 13px/18px var(--font-sans); }
