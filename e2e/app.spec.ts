@@ -322,9 +322,11 @@ test('Sessions and the globe glide together over the same zone and reverse in pl
           const zone = document.querySelector('.zone')!;
           const pane = document.querySelector('.board-sessions')!;
           const globe = document.querySelector('.agent-btn')!;
+          const crumb = document.querySelector('.board-breadcrumb')!;
           function frame(now: number) {
             const r = zone.getBoundingClientRect();
-            points.push([r.x, r.y, r.width, r.height, pane.getBoundingClientRect().x, globe.getBoundingClientRect().x]);
+            points.push([r.x, r.y, r.width, r.height, pane.getBoundingClientRect().x, globe.getBoundingClientRect().x,
+              crumb.getBoundingClientRect().x]);
             if (now < end) requestAnimationFrame(frame);
             else resolve(points);
           }
@@ -336,6 +338,9 @@ test('Sessions and the globe glide together over the same zone and reverse in pl
       expect(new Set(frames.map(point => point.slice(0, 4).join(','))).size).toBe(1);
       expect(new Set(frames.map(point => point[4])).size).toBeGreaterThan(2);
       for (const point of frames) expect(Math.abs(point[5]! - point[4]! - offset)).toBeLessThan(1);
+      // The board's top bar beside the drawer travels with it instead of jumping to its new place.
+      expect(new Set(frames.map(point => Math.round(point[6]!))).size).toBeGreaterThan(2);
+      for (let i = 1; i < frames.length; i++) expect(Math.abs(frames[i]![6]! - frames[i - 1]![6]!)).toBeLessThan(drawer.width / 2);
       expect(await zone.boundingBox()).toEqual(initial);
       await expect(toggle).toHaveAttribute('aria-expanded', String(expanded));
       expect(await page.locator('#board-sessions').evaluate(el => el.hasAttribute('inert'))).toBe(!expanded);
@@ -3438,6 +3443,40 @@ test('project explorer: a zone\'s Files button opens its folder on the left, fol
     await closeApp(app);
     await rm(base, { recursive: true, force: true });
   }
+});
+
+test('project explorer: folding the Sessions drawer carries the explorer along instead of jumping', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const zone = page.locator('.zone[data-zone-id^="folder:"]').first();
+    await expect(zone).toBeVisible();
+    await zone.locator('.zone-label').hover();
+    await zone.getByRole('button', { name: /^Files in / }).click();
+    const explorer = page.locator('aside.explorer');
+    await expect(explorer).toBeVisible();
+    await settled(page);
+    const ex = (await explorer.boundingBox())!;
+    // It moves left, and down past the folded title tab, frame by frame; then back.
+    for (let pass = 0; pass < 2; pass++) {
+      const frames = await page.evaluate(() => new Promise<number[][]>(resolve => {
+        const panel = document.querySelector('aside.explorer')!;
+        const points: number[][] = [];
+        document.querySelector<HTMLButtonElement>('.sidebar-toggle')!.click();
+        const end = performance.now() + 450;
+        (function frame(now: number) {
+          const r = panel.getBoundingClientRect();
+          points.push([r.x, r.y]);
+          if (now < end) requestAnimationFrame(frame); else resolve(points);
+        })(performance.now());
+      }));
+      expect(new Set(frames.map(point => Math.round(point[0]!))).size).toBeGreaterThan(2);
+      expect(new Set(frames.map(point => Math.round(point[1]!))).size).toBeGreaterThan(2);
+      for (let i = 1; i < frames.length; i++) expect(Math.abs(frames[i]![0]! - frames[i - 1]![0]!)).toBeLessThan(113);
+    }
+    await settled(page);
+    expect(await explorer.boundingBox()).toEqual(ex);
+  } finally { await closeApp(app); }
 });
 
 test('project explorer: Git opens on a frame that stays put, comes back with the status it last showed, and the explorer arrives only once', async () => {

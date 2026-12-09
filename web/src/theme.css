@@ -207,6 +207,11 @@
    eased (motion.css); neither inherits. */
 @property --panel-open { syntax: '<number>'; inherits: false; initial-value: 0; }
 @property --dock-open { syntax: '<number>'; inherits: false; initial-value: 1; }
+/* How far open the Sessions drawer is, 0 to 1, eased from its target --sessions-open (boardShell.css)
+   on each child of the board shell, and inherited below them: the drawer's glass and width, and
+   everything placed beside it (the board's top bar, the left side panels, the linked view), so
+   nothing beside the drawer jumps when it opens or closes (motion.css). */
+@property --sessions-shown { syntax: '<number>'; inherits: true; initial-value: 1; }
 /* Which pose of a portrait's gaze strip shows (motion.css). An integer, so a turn cut short by the
    pointer leaving eases back through whole poses and never stops between two of them. */
 @property --gaze-frame { syntax: '<integer>'; inherits: false; initial-value: 0; }
