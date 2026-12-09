@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { accountKey, routedAccount, type AccountReadMode, type AccountsView, type ProviderAccount } from '../../../shared/account.ts';
 import { profileBridge } from '../bridge.ts';
 import { errorText } from '../preview/BrowserTab.tsx';
+import { readSettings } from '../settings.ts';
 
 export interface Accounts {
   accounts: AccountsView | null;
@@ -11,7 +12,8 @@ export interface Accounts {
   /** When the accounts shown were read (for the reset times' "now"). */
   readAt: number | null;
   refresh(): void;
-  signOutClaude(account: ProviderAccount): Promise<void>;
+  /** Signs a subscription login out through its provider; the cards and the rail let it go at once. */
+  signOut(account: ProviderAccount): Promise<void>;
 }
 
 // Keep a known subscription identifiable during a failed read, only in the rail. Its old quota is cleared.
@@ -132,18 +134,23 @@ export function useAccounts(profileOpen: boolean): Accounts & { railAccounts: Ac
   }, []);
   useEffect(() => { if (profileOpen) refresh(); }, [profileOpen, refresh]);
 
-  const signOutClaude = async (account: ProviderAccount) => {
+  const signOut = async (account: ProviderAccount) => {
     const key = accountKey(account);
+    const provider = account.provider;
     try {
-      await profileBridge.signOutClaude(account.profileId ?? 'native', key);
+      await (provider === 'claude' ? profileBridge.signOutClaude : profileBridge.signOutCodex)(account.profileId ?? 'native', key);
       active.current = null;
       const clear = (a: ProviderAccount): ProviderAccount => accountKey(a) !== key ? a : {
-        provider: 'claude', profile: a.profile, profileId: a.profileId, signedIn: false,
+        provider, profile: a.profile, profileId: a.profileId, signedIn: false,
         email: null, plan: null, windows: [], note: null,
       };
-      const signedOut = (view: AccountsView | null) => view && { ...view, claude: clear(view.claude), profiles: view.profiles?.map(clear) };
+      const signedOut = (view: AccountsView | null) => view && { ...view, [provider]: clear(view[provider]), profiles: view.profiles?.map(clear) };
       setAccounts(signedOut); setRailAccounts(signedOut);
-    } finally { refresh(); }
+    } finally {
+      refresh();
+      // Main drops an adapter it made for a signed-out profile.
+      if (account.profileId) void readSettings(true).catch(() => {});
+    }
   };
-  return { accounts, railAccounts, loading, error, readAt, refresh, signOutClaude };
+  return { accounts, railAccounts, loading, error, readAt, refresh, signOut };
 }

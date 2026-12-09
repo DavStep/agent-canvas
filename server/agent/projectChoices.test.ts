@@ -23,3 +23,14 @@ it('shows enabled pairs across providers and keeps saved conversations accessibl
   expect(workers.filter(c => c.model === 'claude-opus-5-5').map(c => c.effort)).toEqual(['high', 'medium']);
   expect(workers.every(c => !c.chat && !c.connection)).toBe(true);
 });
+
+it('drops a removed connection and its saved conversations, and offers it again once connected', async () => {
+  let removed = true;
+  const connected = async (c: string) => !(removed && c === 'claude-login');
+  const without = await projectChoices('coordinator', { ...source, hidden: ['codex-api', 'claude-api'], connected });
+  expect(without.some(c => c.connection === 'claude-login')).toBe(false);
+  expect(without.map(c => c.chat).filter(Boolean)).toEqual(['primary']);
+  removed = false;
+  const back = await projectChoices('coordinator', { ...source, hidden: ['codex-api', 'claude-api'], connected });
+  expect(back.filter(c => c.chat).map(c => c.chat)).toEqual(['primary', 'second']);
+});

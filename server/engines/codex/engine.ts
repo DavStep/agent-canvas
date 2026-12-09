@@ -31,6 +31,7 @@ import type { CommandExecutionRequestApprovalParams } from './protocol/v2/Comman
 import type { FileChangeRequestApprovalParams } from './protocol/v2/FileChangeRequestApprovalParams.ts';
 import type { GetAccountRateLimitsResponse } from './protocol/v2/GetAccountRateLimitsResponse.ts';
 import type { GetAccountResponse } from './protocol/v2/GetAccountResponse.ts';
+import type { LogoutAccountResponse } from './protocol/v2/LogoutAccountResponse.ts';
 import type { ModelListResponse } from './protocol/v2/ModelListResponse.ts';
 import type { RateLimitWindow } from './protocol/v2/RateLimitWindow.ts';
 import type { SandboxMode } from './protocol/v2/SandboxMode.ts';
@@ -1039,6 +1040,15 @@ export class CodexEngine implements Engine {
   }
 
   usageAllowedAt: number | null = null;
+
+  /** Signs this Codex home out (account/logout). Refused while a turn, approval or question is live. */
+  async logout(): Promise<void> {
+    if (this.busy().length) throw new Error('Wait for Codex’s current turns to finish, then sign out.');
+    const rpc = await this.ensure();
+    await rpc.request<LogoutAccountResponse>('account/logout', undefined);
+    this.usageAllowedAt = null;
+  }
+
   private accountRead: Promise<ProviderAccount> | null = null;
 
   account(): Promise<ProviderAccount> {

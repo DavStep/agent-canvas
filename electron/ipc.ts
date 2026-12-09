@@ -22,7 +22,7 @@ type Method = keyof CanvasBridge;
 
 export const BRIDGE_METHODS = [
   'onSnapshot', 'layoutOp', 'markSeen', 'dismissInterruption', 'previewTakeover', 'confirmTakeover', 'retryTakeover', 'openChat', 'onChat', 'closeChat', 'loadOlder', 'send', 'interrupt',
-  'answerApproval', 'answerQuestion', 'setModel', 'setMode', 'setSafety', 'moveHere', 'newSession', 'projectChoices', 'projectTask', 'projectChat', 'agentInfo', 'startAgent', 'onOpenSession', 'accounts', 'signOutClaude', 'onAccountsChanged',
+  'answerApproval', 'answerQuestion', 'setModel', 'setMode', 'setSafety', 'moveHere', 'newSession', 'projectChoices', 'projectTask', 'projectChat', 'agentInfo', 'startAgent', 'onOpenSession', 'accounts', 'signOutClaude', 'signOutCodex', 'connectSubscription', 'onAccountsChanged',
   'options', 'pickFolder', 'preview', 'onPreview', 'onPreviewZoom', 'openExternal', 'canOpenInEditor', 'getSettings', 'setSettings', 'showHost', 'revealFile', 'listFiles', 'previewFile', 'gitStatus', 'gitDiff', 'gitAction',
   'importBoardImage', 'boardChatImage', 'usage', 'runOp',
   'importNoteImage', 'noteChatImage', 'clipboardHasImage', 'importClipboardImage', 'threadOp', 'permissions', 'askPermission',
@@ -74,6 +74,8 @@ export const CHANNELS: Record<Method, string> = {
   onOpenSession: 'canvas:openSession',
   accounts: 'canvas:accounts',
   signOutClaude: 'canvas:signOutClaude',
+  signOutCodex: 'canvas:signOutCodex',
+  connectSubscription: 'canvas:connectSubscription',
   onAccountsChanged: 'canvas:accountsChanged',
   options: 'canvas:options',
   pickFolder: 'canvas:pickFolder',
@@ -432,7 +434,7 @@ export const validate = {
     if (v.agentKey !== undefined) {
       const entry = record(v.agentKey, 'agentKey');
       const provider = validate.provider(entry.provider);
-      if (typeof entry.key !== 'string' || !/^[!-~]{1,2048}$/.test(entry.key)) throw new TypeError('Enter a valid API key');
+      if (entry.key !== null && (typeof entry.key !== 'string' || !/^[!-~]{1,2048}$/.test(entry.key))) throw new TypeError('Enter a valid API key');
       out.agentKey = { provider, key: entry.key };
     }
     if (v.openAtLogin !== undefined) {

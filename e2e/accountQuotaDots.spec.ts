@@ -43,7 +43,7 @@ test('popover and Account light the same leftmost dots across refresh and naviga
     if (surface === card) {
       await pop.getByRole('button', { name: 'Manage this profile' }).click();
       await expect(card).toBeFocused();
-      await expect(card.getByRole('button', { name: 'Sign out of this profile' })).toBeVisible();
+      await expect(card.getByRole('button', { name: 'Hold to sign out' })).toBeVisible();
       await expect(card).toContainText('For optional Claude work under the 5 h limit');
       await expect(settings.getByRole('navigation').getByRole('button', { name: 'Usage', exact: true })).toHaveCount(0);
     }

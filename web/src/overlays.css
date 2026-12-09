@@ -129,9 +129,9 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .pf-section-head + .pf-group { margin-top: 16px; }
 .pf-group-title { margin: 0 0 6px 2px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--nav-ink); }
 .pf-group-hint { margin: -2px 0 8px 2px; }
-.pf-card, .pf-panel { border: 1px solid var(--card-border); border-radius: var(--radius-card); background: var(--panel); box-shadow: var(--card-shadow); }
+.pf-card, .pf-panel, .pf-key { border: 1px solid var(--card-border); border-radius: var(--radius-card); background: var(--panel); box-shadow: var(--card-shadow); }
 @media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
-  .pf-card, .pf-panel { background: var(--glass-card-smoke) padding-box; border-color: transparent;
+  .pf-card, .pf-panel, .pf-key { background: var(--glass-card-smoke) padding-box; border-color: transparent;
     border-image: var(--pane-stroke); box-shadow: var(--board-shadow); }
 }
 .pf-card { overflow: hidden; }
@@ -172,7 +172,8 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .pf-panel-head { display: flex; align-items: center; gap: 8px; }
 .pf-panel-head h3 { font-size: 14px; line-height: 20px; font-weight: 600; }
 .pf-mark { flex: none; width: 24px; height: 22px; background: url('./creature/claude-dot.png') center / contain no-repeat; }
-.pf-panel.is-codex .pf-mark { background-image: url('./creature/sebastian-violet.png'); }
+.pf-panel.is-codex .pf-mark, .pf-mark.is-codex { background-image: url('./creature/sebastian-violet.png'); }
+.pf-mark.is-claude { background-image: url('./creature/claude-dot.png'); }
 .pf-panel.is-out .pf-mark { filter: grayscale(1); }
 .pf-panel[data-selected-profile] { outline: 1px solid var(--muted); outline-offset: -1px; }
 .pf-panel[data-selected-profile]:focus-visible { outline: 2px solid var(--ring); }
@@ -183,11 +184,6 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
   background-position: calc(50% + 4.75px) calc(50% - 0.6px);
 }
 .pf-account-context { margin: 3px 0 0; overflow-wrap: anywhere; color: var(--muted); font-size: 11px; line-height: 15px; }
-.pf-connect-profile { margin-top: 14px; color: var(--muted); font-size: 12px; }
-.pf-connect-profile summary { width: fit-content; cursor: pointer; color: var(--nav-ink); }
-.pf-connect-profile p { margin: 9px 0; }
-.pf-connect-profile code { user-select: text; font: 11px/17px var(--font-mono); }
-.pf-agents-link { padding: 0; border: 0; background: none; color: var(--foreground); font: inherit; text-decoration: underline; cursor: pointer; }
 .pf-account-id { min-width: 0; }
 .pf-account-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; overflow-wrap: anywhere; }
 .pf-account-name h3 { font-size: 16px; }
@@ -211,11 +207,6 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
   .quota-dots circle { forced-color-adjust: none; fill: Canvas; stroke: CanvasText; }
   .quota-dots .is-lit { fill: CanvasText; }
 }
-.pf-account-action { display: block; padding: 4px 0; margin-top: 12px; border: none; background: none; color: var(--ink-soft);
-  text-decoration: underline; text-underline-offset: 3px; font: 500 12px var(--font-sans); cursor: pointer; }
-.pf-signout-confirm { margin-top: 12px; font: 12px/17px var(--font-sans); overflow-wrap: anywhere; }
-.pf-signout-confirm p { margin-block: 4px; color: var(--muted); }
-.pf-signout-confirm button { margin: 5px 6px 0 0; }
 .pf-quiet { font-size: 12px; line-height: 16px; color: var(--muted); }
 .pf-body .pf-account-divider { margin-block: 20px 12px; }
 .pf-account-divider + .pf-group { margin-top: 0; }
@@ -332,3 +323,88 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .permission-status > span { color: var(--foreground); }
 .permission-help { margin-top: 18px; }
 .permission-sheet .ns-foot { justify-content: space-between; }
+
+/* ---------- Account: subscription cards, API key cards, Add, hold to remove ----------
+   Subscriptions take the wide cards; a saved API key is a narrower card with a key on its
+   portrait, so the two read apart at a glance. Motion for these is in motion.css. */
+.pf-head-actions { display: inline-flex; align-items: center; gap: 8px; }
+.pf-account-status { margin-top: 8px; }
+.pf-account-status:empty { margin: 0; }
+.pf-body .pf-accounts { display: flex; flex-wrap: wrap; align-items: stretch; gap: 12px; margin-top: 14px; }
+.pf-accounts > .pf-panel { display: flex; flex-direction: column; flex: 2 1 300px; }
+.pf-accounts > .pf-key, .pf-accounts > .pf-panel.is-api { flex: 1 1 184px; max-width: 248px; }
+.pf-accounts-empty { margin-top: 12px; }
+.pf-grow { flex: 1 0 14px; }
+
+.pf-add { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 13px 0 4px; border: 0; border-radius: 999px;
+  background: var(--foreground); color: var(--panel); font: 600 12px/16px var(--font-sans); cursor: pointer;
+  box-shadow: 0 0 0 0 color-mix(in oklch, var(--foreground) 0%, transparent), 0 6px 16px -10px color-mix(in oklch, var(--foreground) 70%, transparent); }
+.pf-add-plus { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: color-mix(in oklch, var(--panel) 18%, transparent); }
+.pf-add-plus svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.pf-add:hover, .pf-add.is-open { box-shadow: 0 0 0 4px color-mix(in oklch, var(--foreground) 14%, transparent), 0 8px 20px -10px color-mix(in oklch, var(--foreground) 80%, transparent); }
+.pf-add:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.dropdown-menu.pf-add-menu[popover] { --menu-width: 272px; }
+.pf-add-section { margin: 7px 9px 3px; font: var(--type-label); letter-spacing: var(--label-track); text-transform: uppercase; color: var(--muted); }
+.pf-add-section:first-child { margin-top: 3px; }
+.dropdown-menu .pf-add-option { gap: 10px; }
+.pf-add-option .pf-mark { width: 30px; height: 30px; border-radius: 8px; background-color: var(--surface); background-size: 24px auto; background-position: calc(50% + 2px) 50%; }
+.pf-add-text { display: flex; flex-direction: column; min-width: 0; text-align: left; }
+.dropdown-menu .pf-add-text small { margin: 0; padding: 0; color: var(--muted); font: 11px/15px var(--font-sans); }
+
+/* The key on an API key's portrait. */
+.pf-mark { position: relative; }
+.pf-mark-key { position: absolute; right: -5px; bottom: -5px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--panel); color: var(--foreground); box-shadow: 0 0 0 1px var(--card-border); }
+.pf-mark-key svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+.pf-key { display: flex; flex-direction: column; gap: 10px; min-width: 0; box-sizing: border-box; padding: 14px; }
+.pf-key-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.pf-key-head .pf-mark { width: 40px; height: 40px; border-radius: 10px; background-color: var(--surface); background-size: 33px auto; background-position: calc(50% + 3px) 50%; }
+.pf-key .pf-account-name h3 { font-size: 15px; line-height: 20px; font-weight: 600; }
+.pf-key .pf-email { margin-top: 2px; }
+.pf-plan.is-key { background: transparent; box-shadow: inset 0 0 0 1px var(--control-border); color: var(--nav-ink); font: 500 10.5px/18px var(--font-mono); letter-spacing: .04em; text-transform: uppercase; }
+.pf-key-mask { display: flex; align-items: center; gap: 8px; margin: 0; padding: 7px 10px; border-radius: 8px; corner-shape: squircle;
+  background: var(--surface); color: var(--muted); font: 12px/16px var(--font-mono); letter-spacing: .14em; white-space: nowrap; overflow: hidden; }
+.pf-key-mask svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.pf-key > .pf-quiet { margin: 0; }
+.pf-key-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.pf-key-links .pf-billing-link { padding-block: 0; }
+.pf-key > .hold-btn { margin-top: auto; width: 100%; }
+.pf-key .pf-input { flex: none; height: 32px; font-family: var(--font-mono); }
+.pf-text-btn { padding: 0; border: 0; background: none; color: var(--foreground); font: 12px/16px var(--font-sans); cursor: pointer;
+  text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+.pf-text-btn:hover { text-decoration-color: currentColor; }
+.pf-text-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 3px; }
+
+/* Remove: hold, and the fill runs left to right for as long as is left to hold. */
+.hold-btn { position: relative; flex: none; overflow: hidden; height: 28px; padding: 0 12px; border: 1px solid var(--control-border); border-radius: 8px; corner-shape: squircle;
+  background: transparent; color: var(--foreground); font: 500 12px/16px var(--font-sans); cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none; }
+.hold-btn:hover, .hold-btn.is-holding { border-color: color-mix(in oklch, var(--pill-negative) 70%, var(--control-border)); }
+.hold-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.hold-btn[aria-disabled="true"] { cursor: default; }
+.hold-fill { position: absolute; inset: 0; background: color-mix(in oklch, var(--pill-negative) 42%, transparent); transform: scaleX(0); transform-origin: left center; pointer-events: none; }
+.hold-btn.is-busy .hold-fill { transform: scaleX(1); }
+.hold-label { position: relative; font-variant-numeric: tabular-nums; }
+@media (forced-colors: active) {
+  .hold-fill { forced-color-adjust: none; background: Highlight; }
+  .hold-btn.is-holding .hold-label, .hold-btn.is-busy .hold-label { color: HighlightText; forced-color-adjust: none; }
+}
+.pf-remove-row { display: flex; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.pf-panel .pf-remove-row .pf-quiet { flex: 1; min-width: 0; margin: 0; font-size: 11px; line-height: 15px; }
+
+/* A card being added: the shape it will have, outlined while it waits. */
+.pf-draft, .pf-key.is-draft { outline: 1px solid color-mix(in oklch, var(--foreground) 24%, transparent); outline-offset: -1px; }
+.pf-draft-choice { display: grid; gap: 8px; min-width: 0; margin: 16px 0 0; padding: 0; border: 0; }
+.pf-draft-choice legend { margin-bottom: 6px; padding: 0; }
+.pf-draft-choice label { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; cursor: pointer; }
+.pf-draft-choice label.is-off { color: var(--muted); cursor: default; }
+.pf-draft-choice label small { color: var(--muted); font-size: 12px; }
+.pf-draft-choice .pf-input { flex: none; height: 32px; margin-left: 24px; }
+.pf-draft-choice input[type="radio"] { margin: 0; accent-color: var(--foreground); }
+.pf-draft-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.pf-key .pf-draft-actions { margin-top: auto; }
+.pf-draft-actions .t-btn.outline { height: 28px; padding: 0 12px; font-size: 12px; }
+.pf-draft-actions .t-btn.is-primary { border-color: var(--foreground); background: var(--foreground); color: var(--panel); }
+.pf-draft-actions .t-btn:disabled { opacity: .5; }
+.pf-command { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 8px 10px; border-radius: 8px; corner-shape: squircle; background: var(--surface); }
+.pf-panel .pf-command code { flex: 1; min-width: 0; padding: 0; background: none; box-shadow: none; overflow-wrap: anywhere; font: 11px/16px var(--font-mono); user-select: text; }

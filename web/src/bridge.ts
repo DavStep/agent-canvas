@@ -126,6 +126,8 @@ export const agentBridge = {
 /** The profile page's calls. */
 export const profileBridge = {
   signOutClaude: (profile: string, identity: string): Promise<void> => canvas ? canvas.signOutClaude(profile, identity) : missing(),
+  signOutCodex: (profile: string, identity: string): Promise<void> => canvas ? canvas.signOutCodex(profile, identity) : missing(),
+  connectSubscription: (...args: Parameters<CanvasBridge['connectSubscription']>) => canvas ? canvas.connectSubscription(...args) : missing(),
   accounts: (request?: AccountReadRequest): Promise<AccountsView> => (canvas ? canvas.accounts(request) : missing()),
   onChanged: (cb: Parameters<CanvasBridge['onAccountsChanged']>[0]): (() => void) => (canvas ? canvas.onAccountsChanged(cb) : () => {}),
   getSettings: (): Promise<AppSettings> => (canvas ? canvas.getSettings() : missing()),
