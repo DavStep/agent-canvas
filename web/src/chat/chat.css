@@ -380,57 +380,79 @@ button.t-tool:hover { background: var(--row-hover); }
 .t-pq-answer.is-none { color: var(--muted); }
 .t-pq.is-suggested { margin-top: -6px; color: var(--ink-soft); }
 
-/* The composer asking: one question at a time in the message box (QuestionComposer.tsx). */
-.composer.is-question:has(.cp-field:focus, .cp-q-secret:focus) { border-color: var(--voice-focus); }
-.cp-q-head { display: flex; align-items: center; gap: 10px; margin: -2px 0 8px; }
-.cp-q-head .cp-status { margin: 0; min-width: 0; }
-.cp-q-header { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cp-q-steps { display: flex; align-items: center; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.cp-q-step { display: grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: transparent; }
-.cp-q-step:disabled { opacity: 1; cursor: default; }
-.cp-q-step::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: color-mix(in oklch, var(--muted) 45%, transparent); }
-.cp-q-step.is-answered::after { background: var(--ink-soft); }
-.cp-q-step.is-skipped::after { box-shadow: inset 0 0 0 1.5px var(--muted); background: transparent; }
-.cp-q-step.is-current::after { width: 8px; height: 8px; background: var(--needs-ink); }
-.cp-q-step:enabled:hover { background: var(--row-hover); }
-.cp-q-step:focus-visible { outline: 2px solid var(--ring); outline-offset: 0; }
-.cp-q-dismiss { margin-left: auto; flex: none; padding: 2px 6px; border-radius: 6px; font: 400 12px/18px var(--font-sans); color: var(--muted); }
-.cp-q-dismiss:hover:not(:disabled) { background: var(--row-hover); color: var(--foreground); }
-.cp-q-dismiss:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+/* Questions waiting: the approval card's call, attached to the top of the composer as its own
+   panel (QuestionComposer.tsx). The same dashed amber edge, amber ring and "Waiting for you"
+   micro-label, hatched rule, graphite primary and key plates; a little narrower than the composer,
+   it sits on the composer's top edge, so the question and the message never read as one field. */
+.cp-ask { position: relative; width: calc(100% - 24px); max-width: 656px; margin: 0 auto; overflow-wrap: anywhere;
+  border: 1px dashed var(--needs-edge); border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--needs-fill);
+  --ask-rule: color-mix(in oklch, var(--muted) 55%, transparent); }
+.cp-ask > form > .hatch { --hatch-height: var(--space-2); }
+.cp-ask-head, .cp-ask-notice { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 8px 0 12px; color: var(--needs-ink); }
+.cp-ask-state { flex: none; color: inherit; }
+.cp-ask-topic { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-ask-index { margin-left: auto; flex: none; }
+.cp-ask-notice { width: 100%; border: 0; border-radius: inherit; background: transparent; font: inherit; text-align: left; }
+.cp-ask-notice:hover { background: color-mix(in oklch, var(--needs-ink) 6%, transparent); }
+.cp-ask-notice:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.cp-ask-first { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 13px/18px var(--font-sans); color: var(--foreground); }
+.cp-ask-open { flex: none; padding: 3px 8px; border: 1px solid var(--control-border); border-radius: 6px; color: var(--foreground); }
+.cp-q-fold { display: grid; place-items: center; flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); }
+.cp-q-fold svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.cp-q-fold:hover:not(:disabled) { background: var(--row-hover); color: var(--foreground); }
+.cp-q-fold:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.cp-ask-body { padding: 12px 12px 10px; }
 .cp-q { min-width: 0; margin: 0; padding: 0; border: 0; }
-.cp-q-text { float: left; width: 100%; padding: 0; margin-bottom: 10px; font-size: 15px; line-height: 21px; font-weight: 600; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.cp-q-text { float: left; width: 100%; padding: 0; margin-bottom: 10px; font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.01em; }
 .cp-q-text + * { clear: both; }
-/* Options: the Run picker's rows. A lighter squircle when picked, softer on hover. */
-.cp-q-options { display: grid; gap: 2px; margin: 0 0 10px -6px; max-height: 40vh; overflow: auto; }
-.cp-q-row { display: flex; align-items: center; min-width: 0; }
-.cp-q-option { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 0; padding: 8px 10px; border: 0; border-radius: 10px; corner-shape: squircle; background: transparent;
-  color: var(--foreground); font-size: 13px; line-height: 18px; text-align: left; }
-.cp-q-option:hover:not(:disabled) { background: var(--row-hover); }
-.cp-q-option.is-on { background: var(--sel-fill); }
-.cp-q-option:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.cp-q-option .mark { flex: none; width: 14px; height: 14px; margin-top: 2px; border: 1.5px solid var(--muted); border-radius: 50%; }
-.cp-q-option .mark.box { border-radius: 4px; }
-.cp-q-option.is-on .mark { border-color: var(--highlight); background: var(--highlight); box-shadow: inset 0 0 0 2.5px var(--sel-fill); }
-.cp-q-option.is-on .mark.box { box-shadow: none; }
-.cp-q-option.is-on .mark.box::after { content: "✓"; display: block; text-align: center; color: var(--sidebar); font: 700 11px/12px var(--font-sans); }
-.cp-q-option .b { display: grid; gap: 2px; min-width: 0; }
+/* Options: the Run picker's rows (projectRun.css), each led by a dot plate that lights when picked.
+   Picked is a lighter neutral squircle, hover a softer one. */
+.cp-q-options { display: grid; gap: 4px; margin: 0 0 2px; max-height: 40vh; overflow: auto; }
+.cp-q-row { display: flex; align-items: center; gap: 4px; min-width: 0; border-radius: 10px; corner-shape: squircle; }
+.cp-q-option { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 0; padding: 9px 10px; border: 0; border-radius: 10px; corner-shape: squircle;
+  background: var(--q-fill); color: var(--foreground); font-size: 13px; line-height: 18px; text-align: left; }
+.cp-q-options { --q-fill: color-mix(in oklch, var(--foreground) 5%, transparent); }
+/* Every option, Other too, on a neutral fill of its own: lighter on hover, lighter again when picked.
+   Neutral, not the chat's highlight-tinted --sel-fill: colour here is only the amber call. */
+.cp-q-option:hover:not(:disabled), .cp-q-other:hover { background: color-mix(in oklch, var(--foreground) 8%, transparent); }
+.cp-q-option.is-on, .cp-q-other.is-on { background: color-mix(in oklch, var(--foreground) 12%, transparent); }
+.cp-q-option:focus-visible, .cp-q-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.cp-q-option .mx, .cp-q-toggle .mx { margin-top: 1.5px; }
+.cp-q-option .b { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .cp-q-option .l { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-weight: 500; }
 .cp-q-option .d { color: var(--muted); font-size: 12px; line-height: 17px; }
-.cp-q-rec { color: var(--pill-warning); font: 500 11px/16px var(--font-sans); }
-.cp-q-secret { display: block; width: 100%; height: 32px; margin-bottom: 2px; padding: 0 10px; border: 1px solid var(--voice-line); border-radius: var(--radius-control); background: transparent; color: var(--foreground); font: 400 13px/18px var(--font-mono); }
-.cp-q-secret:focus-visible { outline: none; border-color: var(--voice-focus); }
+/* The session's pick: one lowercase word in amber at the row's end. */
+.cp-q-rec { flex: none; margin-left: auto; padding-left: 12px; font: 400 13px/18px var(--font-sans); color: var(--needs-ink); }
+/* A choice's plate (ChoicePlate): faint dots at rest, lit in the text's ink when picked. */
+.mx.cp-q-plate { color: var(--foreground); }
+.mx.cp-q-plate circle:not(.on) { opacity: .22; }
+:is(.cp-q-option, .cp-q-toggle):hover .mx.cp-q-plate circle:not(.on) { opacity: .4; }
+/* Other: a row like the options, its plate a toggle and its words typed in place. */
+.cp-q-other { display: flex; align-items: flex-start; gap: 10px; padding: 9px 10px; background: var(--q-fill); cursor: text; }
+.cp-q-toggle { display: grid; place-items: center; flex: none; padding: 0; border: 0; border-radius: 4px; background: transparent; cursor: pointer; }
+.cp-q-write { flex: 1; min-width: 0; }
+.cp-q-write .cp-field, .cp-q-write .cp-suggestion { min-height: 18px; font: 400 13px/18px var(--font-sans); }
+.cp-q-write .cp-field::placeholder { color: var(--muted); }
+/* An open question's answer: the approval card's command well, its words in the composer's mono. */
+.cp-q-open { padding: 8px 10px; border-radius: 6px; background: var(--sidebar); cursor: text; }
+.cp-q-open .cp-q-write .cp-field, .cp-q-open .cp-q-write .cp-suggestion { min-height: 36px; font: 400 13px/18px var(--font-mono); }
+.cp-q-open:has(.cp-field:focus) { box-shadow: 0 0 0 1px var(--voice-focus); }
+.cp-q-secret { display: block; width: 100%; height: 34px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--sidebar); color: var(--foreground); font: 400 13px/18px var(--font-mono); }
+.cp-q-secret:focus-visible { outline: none; box-shadow: 0 0 0 1px var(--voice-focus); }
 .cp-q-secret[hidden] { display: none; }
-.composer.is-question .cp-field { min-height: 22px; }
-.cp-top { display: flex; align-items: center; gap: 8px; margin: -2px 0 8px; }
-.cp-top .cp-status { margin: 0; }
-.cp-resume { margin-left: auto; height: 26px; color: var(--foreground); }
-.cp-resume:hover { border-color: var(--voice-focus); }
-@media (forced-colors: active) {
-  .cp-q-option.is-on { outline: 2px solid Highlight; outline-offset: -2px; }
-  .cp-q-step.is-current::after { background: Highlight; }
-}
+/* The approval card's actions: the graphite primary first, Skip to the far end, the keys under them. */
+.cp-ask-actions { margin-top: 12px; }
+.cp-ask .t-btn { height: 34px; padding: 0 12px; }
+.cp-ask .t-btn.outline { gap: 6px; background: var(--surface); }
+.cp-ask .t-btn.ghost { margin-inline-start: auto; }
 @media (prefers-contrast: more) {
-  .cp-q-option.is-on { outline: 1px solid var(--foreground); outline-offset: -1px; }
+  .cp-ask { border-style: solid; border-color: var(--needs-ink); }
+  .cp-q-option.is-on, .cp-q-other.is-on { outline: 1px solid var(--foreground); outline-offset: -1px; }
+}
+@media (forced-colors: active) {
+  .cp-ask { border: 2px solid CanvasText; border-bottom: 0; }
+  .cp-q-option.is-on, .cp-q-other.is-on { outline: 2px solid Highlight; outline-offset: -2px; }
+  .mx.cp-q-plate { color: CanvasText; }
 }
 
 /* Notices */
@@ -563,7 +585,7 @@ dialog.img-viewer::backdrop { background: oklch(0 0 0 / 78%); }
 .img-count { min-width: 44px; text-align: center; font: 400 12px/16px var(--font-mono); color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .img-stage img { animation: none; } .cp-images .img-remove { transition: none; } }
 /* The foot: the attach button and the pickers as chips on the left; the microphone and Send round on the right. */
-.cp-bar { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 10px 0 0 -4px; }
+.cp-bar { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; min-width: 0; margin: 10px 0 0 -4px; container: cp-bar / inline-size; }
 .cp-end { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
 .icon-btn { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-control); color: var(--muted); }
 .icon-btn:hover:not(:disabled) { background: var(--row-hover); color: var(--foreground); }
@@ -582,6 +604,18 @@ dialog.img-viewer::backdrop { background: oklch(0 0 0 / 78%); }
   color: var(--ink-soft); font: 400 12px/18px var(--font-sans); }
 .cp-chip { display: inline-flex; align-items: center; padding: 0 12px; }
 .cp-bar .picker:hover:not(.is-disabled) { border-color: var(--voice-focus); background: transparent; }
+/* One row whatever the width: the attach button, mic and Send never shrink. The mode and safety chips show an
+   icon in place of their name; in a narrow bar (the chat dock) they become round icon buttons like attach, then the model ellipsizes. */
+.cp-bar > .icon-btn { flex: none; }
+.cp-bar .picker { flex: 0 1 auto; min-width: 5.5em; max-width: 14em; }
+.cp-bar .picker:has(> .sf-icon, > .cp-mode-icon) { flex: none; min-width: 0; max-width: 11em; }
+.cp-bar .picker > :is(.sf-icon, .cp-mode-icon) { flex: none; }
+.cp-mode-icon { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+@container cp-bar (max-width: 390px) {
+  .cp-bar .picker:has(> .sf-icon, > .cp-mode-icon) { justify-content: center; width: 30px; padding: 0; }
+  .cp-bar .picker:has(> .sf-icon, > .cp-mode-icon) > .dropdown-chevron { display: none; }
+  .cp-bar .picker:has(> .sf-icon, > .cp-mode-icon) > .dropdown-value { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 .cp-round { display: grid; place-items: center; flex: none; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: var(--voice-round); color: var(--foreground); }
 .cp-round:hover:not(:disabled) { background: var(--voice-round-hover); }
 .cp-round:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
@@ -887,9 +921,6 @@ dialog.preview-full-view { position: fixed; inset: 0; width: 100%; height: 100%;
   .ask-facts, .ask-choices { border-top-style: solid; }
 }
 
-.project-routing { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 10px; border-bottom: 1px solid var(--border); }
 .project-draft .ns-panel { display: grid; gap: 10px; padding-bottom: 14px; }
 .project-draft .composer { margin-inline: 20px; }
 
-.picker-category { color: var(--muted); white-space: nowrap; }
-.cp-bar:has(.picker-category) { flex-wrap: wrap; }

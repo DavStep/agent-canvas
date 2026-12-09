@@ -39,6 +39,11 @@ export function titleOf(session: Pick<SessionView, 'name'>): string {
   return name === '' ? 'Untitled session' : name;
 }
 
+/** A project orchestrator's chat is named for its project: "agent-canvas orchestrator". */
+export function orchestratorTitle(project: string): string {
+  return `${project} orchestrator`;
+}
+
 export const requestLabels: Record<NeedKind, string> = {
   permission: 'Approval requested', question: 'Question', reply: 'Done', terminal: 'Terminal prompt', interrupted: 'Interrupted',
 };

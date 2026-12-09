@@ -52,8 +52,9 @@ test('Account keeps the right plan, organization and quota with each CLI login a
   await expect(named.locator('.pf-plan')).toHaveText('Plan not reported');
   await expect(codex.locator('.pf-plan')).toHaveText('Pro');
   await shot('after-login-change');
-  await settings.getByText('Connect another account', { exact: true }).click();
-  await expect(settings.getByText('CLAUDE_CONFIG_DIR', { exact: true })).toBeVisible();
-  await settings.getByRole('button', { name: 'Settings → Agents' }).click();
-  await expect(settings.locator('.pf-body')).toHaveAttribute('data-section', 'agents');
+  await settings.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('menuitem', { name: /Claude subscription/ }).click();
+  const draft = settings.getByRole('region', { name: 'Connect a Claude subscription' });
+  await expect(draft.getByRole('radio', { name: /This Mac’s Claude login/ })).toBeDisabled();
+  await expect(draft.getByRole('textbox', { name: 'Profile name' })).toBeFocused();
 });

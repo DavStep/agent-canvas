@@ -411,6 +411,25 @@
 .orchestrator-hint { color: var(--muted); font: 400 12px/18px var(--font-sans); }
 .zone .orchestrator-card[data-fixed-size] { min-height: 0; }
 .orchestrator-card .run-steps, .orchestrator-card .project-chat-excerpt { margin-top: 10px; }
+/* The project's other orchestrators (another subscription or model) hang under the card as small
+   boxes of their own: outside its surface, so the main one stays the card. BOX_ROW and BOX_GAP in
+   OrchestratorCard.tsx size the space the zone leaves for them. */
+.orch-others { position: absolute; top: calc(100% + 6px); left: 10px; right: 10px; display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; cursor: default; }
+.orch-other { display: flex; align-items: center; gap: 7px; width: 100%; height: 26px; box-sizing: border-box; padding: 0 9px; border: 1px solid var(--card-border);
+  border-radius: 9px; corner-shape: squircle; background: var(--shell-surface); box-shadow: var(--board-shadow); color: var(--foreground);
+  font: 500 11.5px/16px var(--font-sans); text-align: left; cursor: pointer; }
+.orch-other:hover { background: color-mix(in oklch, var(--shell-surface) 88%, var(--foreground)); }
+.orch-other:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.orch-other-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.orch-other[data-ink="working"] .orch-other-dot { background: var(--live); }
+.orch-other[data-ink="needs"] .orch-other-dot { background: var(--orb-warning); }
+.orch-other[data-ink="interrupted"] .orch-other-dot { background: var(--interrupt-ink); }
+.orch-other[data-ink="done"] .orch-other-dot, .orch-other[data-ink="look"] .orch-other-dot { background: var(--done-ink); }
+.orch-other-account { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.orch-other-state { flex: none; color: var(--muted); font: 400 11px/16px var(--font-mono); }
+.orch-other[data-ink="needs"] .orch-other-state { color: var(--needs-ink); }
+.orch-other-more { padding: 5px 9px 0; color: var(--muted); font: 400 11px/16px var(--font-sans); }
+@media (forced-colors: active) { .orch-other-dot { forced-color-adjust: none; background: CanvasText; } }
 .project-chat-card .card-head { align-items: center; gap: 9px; }
 .project-chat-card .card-head .cr { order: -1; margin-right: 0; }
 .project-chat-card .card-head .title { padding: 0; color: var(--foreground); font-weight: 600; }

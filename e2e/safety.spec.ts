@@ -35,6 +35,7 @@ test('safety: one permissions picker in New session and chat, Full access explai
     await page.locator('.navrail').getByRole('button', { name: /New session/ }).click();
     const dialog = page.getByRole('dialog', { name: 'New session' });
     await expect(dialog).toBeVisible();
+    await dialog.getByRole('radio', { name: 'Claude' }).click();
     const permissions = dialog.getByRole('combobox', { name: 'Permissions' });
     await expect(dialog.getByTestId('safety-picker')).toHaveCount(0);
     await expect(permissions).toHaveAttribute('value', 'auto');

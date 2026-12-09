@@ -174,6 +174,23 @@ describe('ClaudeEngine', () => {
     expect(engine.busy()).toEqual([]);
   });
 
+  it('Claude Code\'s guess at the next message reaches the composer after the turn, and the next send spends it', async () => {
+    const { sdk, engine, open, current, until } = await setup();
+    await open();
+    await engine.send(S, 'Say hello', []);
+    expect(sdk.last.options.promptSuggestions).toBe(true);
+    await sdk.last.replay('stream-text.json');
+    await until(() => current().turn === 'idle', 'turn idle');
+    sdk.last.emit({ type: 'prompt_suggestion', suggestion: 'Now say goodbye', uuid: 'ps-1-a-b-c', session_id: S } as SDKMessage);
+    await until(() => current().nextPrompt === 'Now say goodbye', 'next prompt');
+    await engine.send(S, 'Something else', []);
+    expect(current().nextPrompt).toBeNull();
+    // A guess that arrives once the next turn has begun is stale: dropped.
+    sdk.last.emit({ type: 'prompt_suggestion', suggestion: 'Late guess', uuid: 'ps-2-a-b-c', session_id: S } as SDKMessage);
+    await tick(); await tick();
+    expect(current().nextPrompt).toBeNull();
+  });
+
   it('images go as base64 image blocks before the text', async () => {
     const { sdk, engine, open } = await setup();
     await open();
@@ -348,6 +365,22 @@ describe('ClaudeEngine', () => {
     expect(sdk.queries).toHaveLength(0);
     await engine.send(S, 'go', []);
     expect(sdk.last.options).toMatchObject({ model: 'opus', permissionMode: 'bypassPermissions', allowDangerouslySkipPermissions: true });
+  });
+
+  it('a model and thinking pick made while a turn runs waits for the next turn', async () => {
+    const { sdk, engine, open, current, until } = await setup();
+    await open();
+    await engine.send(S, 'Say hello', []);
+    const first = sdk.last;
+    await engine.setModelProfile(S, 'claude-opus-5-5', 'high');
+    expect(first.closed).toBe(false); // the running turn keeps its process
+    expect(current()).toMatchObject({ model: 'claude-opus-5-5', effort: 'high' });
+    await first.replay('stream-text.json');
+    await until(() => current().turn === 'idle', 'turn idle');
+    await engine.send(S, 'Continue', []);
+    expect(sdk.queries).toHaveLength(2);
+    expect(first.closed).toBe(true);
+    expect(sdk.last.options).toMatchObject({ model: 'claude-opus-5-5', effort: 'high' });
   });
 
   it('resumes the same chat with an exact profile that overrides retained subagent aliases', async () => {

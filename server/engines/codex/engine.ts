@@ -31,6 +31,7 @@ import type { CommandExecutionRequestApprovalParams } from './protocol/v2/Comman
 import type { FileChangeRequestApprovalParams } from './protocol/v2/FileChangeRequestApprovalParams.ts';
 import type { GetAccountRateLimitsResponse } from './protocol/v2/GetAccountRateLimitsResponse.ts';
 import type { GetAccountResponse } from './protocol/v2/GetAccountResponse.ts';
+import type { LogoutAccountResponse } from './protocol/v2/LogoutAccountResponse.ts';
 import type { ModelListResponse } from './protocol/v2/ModelListResponse.ts';
 import type { RateLimitWindow } from './protocol/v2/RateLimitWindow.ts';
 import type { SandboxMode } from './protocol/v2/SandboxMode.ts';
@@ -39,6 +40,7 @@ import type { QueuedSubmission } from './protocol/v2/QueuedSubmission.ts';
 import type { Thread } from './protocol/v2/Thread.ts';
 import type { ThreadAttachmentListResponse } from './protocol/v2/ThreadAttachmentListResponse.ts';
 import type { TurnPlanUpdatedNotification } from './protocol/v2/TurnPlanUpdatedNotification.ts';
+import type { ThreadPredictionUpdatedNotification } from './protocol/v2/ThreadPredictionUpdatedNotification.ts';
 import type { ThreadLoadedListResponse } from './protocol/v2/ThreadLoadedListResponse.ts';
 import type { ThreadReadResponse } from './protocol/v2/ThreadReadResponse.ts';
 import type { ThreadResumeResponse } from './protocol/v2/ThreadResumeResponse.ts';
@@ -669,7 +671,7 @@ export class CodexEngine implements Engine {
   async setModelProfile(sessionId: string, model: string, effort: string): Promise<void> {
     const run = this.run(sessionId);
     if (run.state.model === model && run.effort === effort) return;
-    if (run.turnId) throw new Error('Wait for this turn to finish before changing models.');
+    // A pick made while a turn runs goes out with the next turn/start; the running turn keeps its own.
     run.modelChosen = true;
     run.effort = effort;
     this.apply(run, { op: 'meta', patch: { model, effort } });
@@ -1039,6 +1041,15 @@ export class CodexEngine implements Engine {
   }
 
   usageAllowedAt: number | null = null;
+
+  /** Signs this Codex home out (account/logout). Refused while a turn, approval or question is live. */
+  async logout(): Promise<void> {
+    if (this.busy().length) throw new Error('Wait for Codex’s current turns to finish, then sign out.');
+    const rpc = await this.ensure();
+    await rpc.request<LogoutAccountResponse>('account/logout', undefined);
+    this.usageAllowedAt = null;
+  }
+
   private accountRead: Promise<ProviderAccount> | null = null;
 
   account(): Promise<ProviderAccount> {
@@ -1571,6 +1582,15 @@ export class CodexEngine implements Engine {
       case 'thread/name/updated':
         if (typeof params.threadName === 'string') this.apply(run, { op: 'meta', patch: { title: params.threadName } });
         return;
+      case 'thread/prediction/updated': {
+        // Codex's guess at the owner's next message after a turn: the composer offers it. Only the
+        // latest finished turn's, and only while no other turn has started since.
+        const { sourceTurnId, result } = params as ThreadPredictionUpdatedNotification;
+        if (sourceTurnId !== run.lastTurnId || run.state.turn !== 'idle') return;
+        const text = result.type === 'completed' ? result.text?.trim() ?? '' : '';
+        this.apply(run, { op: 'meta', patch: { nextPrompt: text || null } });
+        return;
+      }
       case 'thread/closed':
         if (run.state.turn === 'running' && !this.stopping && !(run.turnId !== null && run.turnId === run.manualStopId)) {
           this.interrupted(run, { kind: 'killed', reason: 'Codex closed the thread mid-turn', at: this.now(), resetsAt: null });

@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Question } from '../../../shared/chat.ts';
-import { QuestionComposer } from './QuestionComposer.tsx';
+import { FLOW, QuestionComposer } from './QuestionComposer.tsx';
 import { SKIPPED, type FlowQuestion, type QuestionFlow } from './questionFlow.ts';
 import { questionKey, useQuestionDraft } from './questionDraft.ts';
 
@@ -22,11 +22,13 @@ afterEach(() => { act(() => root?.unmount()); host?.remove(); host = null; root 
 
 function mount(questions: FlowQuestion[], onAnswer: (a: Record<string, string>) => Promise<void> = async () => {}) {
   const sent: Record<string, string>[] = [];
-  const onDismiss = vi.fn();
+  const onFold = vi.fn();
   const flow: QuestionFlow = { key: 'flow-' + n++, questions };
   function Harness() {
     const editor = useQuestionDraft(questionKey('fixture', flow.key));
-    return createElement(QuestionComposer, { flow, editor, onDismiss, onAnswer: async a => { await onAnswer(a); sent.push(a); } });
+    const fold = (dismissed: boolean) => editor.edit(FLOW, { ...editor.field(FLOW), dismissed });
+    return createElement(QuestionComposer, { flow, editor, folded: editor.field(FLOW).dismissed ?? false,
+      onFold: () => { onFold(); fold(true); }, onUnfold: () => fold(false), onAnswer: async a => { await onAnswer(a); sent.push(a); } });
   }
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
@@ -44,8 +46,8 @@ function mount(questions: FlowQuestion[], onAnswer: (a: Record<string, string>) 
     });
   };
   const key = async (target: HTMLElement, k: string) => { await act(async () => { target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); }); };
-  const heading = () => el.querySelector('.cp-status')?.textContent;
-  return { el, sent, button, click, field, type, key, heading, onDismiss };
+  const heading = () => { const f = el.querySelector('form'); const t = el.querySelector('.cp-ask-topic')?.textContent; return f?.getAttribute('aria-label') + (t ? ' · ' + t : ''); };
+  return { el, sent, button, click, field, type, key, heading, onFold };
 }
 
 describe('QuestionComposer', () => {
@@ -57,7 +59,7 @@ describe('QuestionComposer', () => {
     expect(c.sent).toEqual([]);
     expect(c.heading()).toBe('Question 2 of 3 · Scope');
     await c.click('Open');
-    await c.click('Next question');
+    await c.click('Next');
     expect(c.sent).toEqual([]);
     await c.type('Nova');
     await c.click('Send answers');
@@ -100,6 +102,53 @@ describe('QuestionComposer', () => {
     expect(c.heading()).toBe('Question 2 of 2');
   });
 
+  it('Other is a toggle of its own: typing switches it on, a pick switches it off, and off its words are not sent', async () => {
+    const c = mount([scope]);
+    const other = () => c.el.querySelector<HTMLButtonElement>('.cp-q-toggle')!;
+    expect(other().getAttribute('aria-checked')).toBe('false');
+    await c.type('Pinned');
+    expect(other().getAttribute('aria-checked')).toBe('true');
+    await c.click('Open');
+    await act(async () => { other().click(); });
+    expect(other().getAttribute('aria-checked')).toBe('false');
+    expect(c.field()!.value).toBe('Pinned');
+    await c.click('Send answer');
+    expect(c.sent).toEqual([{ scope: 'Open' }]);
+  });
+
+  it('for one answer, a pick switches Other off and typing switches the pick off', async () => {
+    const c = mount([db]);
+    await c.type('Redis');
+    await c.click('SQLite');
+    expect(c.el.querySelector('.cp-q-toggle')!.getAttribute('aria-checked')).toBe('false');
+    await c.click('Send answer');
+    expect(c.sent).toEqual([{ db: 'SQLite' }]);
+  });
+
+  it('picks with the number keys and folds with Esc, away from the fields', async () => {
+    const c = mount([db, scope]);
+    const form = c.el.querySelector('form')!;
+    await c.key(form, '2');
+    expect(c.heading()).toBe('Question 2 of 2 · Scope');
+    await c.key(c.field()!, '1');
+    expect(c.button('All').getAttribute('aria-checked')).toBe('false');
+    await c.key(form, 'Escape');
+    expect(c.onFold).toHaveBeenCalledOnce();
+    await c.click('Back');
+    expect(c.button('SQLite').getAttribute('aria-checked')).toBe('true');
+    expect(c.el.querySelector('.cp-q-option.is-on .mx .on')).not.toBeNull();
+  });
+
+  it('marks the option the session suggests, whether its label says so or a Suggestion names it', () => {
+    expect(mount([db]).button('Postgres').textContent).toContain('recommended');
+    const size: FlowQuestion = { id: 'size', header: '', text: 'Which size?', multiSelect: false, allowOther: true, suggestion: 'Go with Large.', suggested: 'Large',
+      options: [{ label: 'Small', description: '' }, { label: 'Large', description: '' }] };
+    const c = mount([size]);
+    expect(c.button('Large').textContent).toContain('recommended');
+    expect(c.button('Small').textContent).not.toContain('recommended');
+    expect(c.el.querySelector('.cp-suggestion')).toBeNull();
+  });
+
   it("shows the session's suggested answer in the field; Tab takes it", async () => {
     const c = mount([name]);
     expect(c.el.querySelector('.cp-suggestion')?.textContent).toBe('Atlas');
@@ -112,15 +161,23 @@ describe('QuestionComposer', () => {
 
   it('answers every recommendation in one press while untouched', async () => {
     const c = mount([db, scope]);
-    await c.click('Use all recommendations');
+    await c.click('Use all recommended');
     expect(c.sent).toEqual([{ db: 'Postgres (Recommended)', scope: 'All (Recommended)' }]);
-    expect(mount([db, name]).el.textContent).not.toContain('Use all recommendations');
+    expect(mount([db, name]).el.textContent).not.toContain('Use all recommended');
   });
 
-  it('can be set aside to write a message', async () => {
-    const c = mount([db]);
-    await c.click('Write a message');
-    expect(c.onDismiss).toHaveBeenCalledOnce();
+  it('folds to a one-line notice and opens again where it was', async () => {
+    const c = mount([db, name]);
+    await c.click('SQLite');
+    await c.type('Nova');
+    await c.click('Hide questions');
+    expect(c.onFold).toHaveBeenCalledOnce();
+    expect(c.el.querySelector('form')!.hidden).toBe(true);
+    expect(c.el.querySelector('.cp-ask-notice')?.textContent).toContain('2 questions waiting');
+    await c.click('2 questions waiting');
+    expect(c.el.querySelector('form')!.hidden).toBe(false);
+    expect(c.heading()).toBe('Question 2 of 2');
+    expect(c.field()!.value).toBe('Nova');
   });
 
   it('keeps a password only in its field, retries a failed send, and sends once', async () => {
@@ -132,7 +189,7 @@ describe('QuestionComposer', () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(secret, 'fixture password');
       secret.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    await c.click('Next question');
+    await c.click('Next');
     expect(secret.hidden).toBe(true);
     expect(JSON.stringify(sessionStorage)).not.toContain('fixture password');
     await c.type('Nova');

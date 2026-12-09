@@ -140,6 +140,9 @@ export class ClaudeSession {
     const pinned = opts.model?.startsWith('claude-') && opts.effort != null;
     const options: Options = {
       systemPrompt: { type: 'preset', preset: 'claude_code' },
+      // Claude Code's guess at the owner's next message after each turn (ChatState.nextPrompt):
+      // what the composer offers. The app's own internal queries have no owner to guess for.
+      ...(opts.persist === false ? {} : { promptSuggestions: true }),
       ...(opts.extras ?? {}),
       ...withRulesPrompt(opts.extras?.systemPrompt, opts.rules ?? null),
       cwd: opts.cwd,

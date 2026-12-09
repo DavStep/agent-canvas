@@ -117,7 +117,7 @@ describe('the pinned project chat', () => {
     await render();
     await click(q('button[aria-label^="Project orchestrator in"]'));
     expect(q('dialog')).toBeNull();
-    expect(q('.chat-screen.is-panel .cs-heading h1')?.textContent).toBe('Project orchestrator');
+    expect(q('.chat-screen.is-panel .cs-heading h1')?.textContent).toBe('alpha orchestrator');
     expect(q('.project-chat-card[aria-current="true"]')).not.toBeNull();
     expect(projectTask).not.toHaveBeenCalled();
     await type('Find the chat that worked on the parser');
@@ -127,6 +127,13 @@ describe('the pinned project chat', () => {
     expect(window.location.hash).toBe('#coordinator');
     expect(window.history.state.depth).toBe(depth);
     expect(q('.thread')?.textContent).toContain('Hello from coordinator');
+    // Named for its project on one row; Switch sits with the header buttons, the worker choice in the composer.
+    await act(async () => pushSnapshot({ ...first, projectChats: { '/work/alpha': 'coordinator' },
+      projectConversations: [{ id: 'coordinator', folder: '/work/alpha', connection: 'claude-login' }] }));
+    expect(q('.chat-screen.is-panel .cs-heading h1')?.textContent).toBe('alpha orchestrator');
+    expect(q('.chat-screen.is-panel .panel-location')).toBeNull();
+    expect(q('.chat-screen.is-panel .cs-window button[aria-label="Switch orchestrator"]')).not.toBeNull();
+    expect(q('.chat-screen.is-panel .cp-bar button[aria-label="Worker: Auto"]')).not.toBeNull();
     await type('Continue there');
     await click(q('button[aria-label="Send"]'));
     expect(send).toHaveBeenCalledWith('coordinator', 'Continue there', []);

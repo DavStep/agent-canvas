@@ -41,7 +41,6 @@ dialog .t-btn.outline { border: 1px solid var(--control-border); }
 .ns-head, .pf-head { display: flex; align-items: center; gap: 12px; }
 .ns-head h2, .pf-head h2 { font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.01em; }
 .ns-head .icon-btn, .pf-head .icon-btn { margin-left: auto; margin-right: -8px; }
-.pf-head .pf-refresh + .icon-btn { margin-left: 0; }
 
 /* ---------- New session ---------- */
 .ns-panel { width: 640px; padding: 16px 20px 16px; }
@@ -51,14 +50,6 @@ dialog .t-btn.outline { border: 1px solid var(--control-border); }
 .ns-draft > .ns-head h2 { margin-right: auto; font-size: 18px; line-height: 26px; letter-spacing: -.025em; }
 .ns-draft > .ns-head .icon-btn { flex: none; margin: 0 -5px 0 0; }
 .ns-draft > .lk-note { margin-inline: 20px; }
-.ns-agents { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 14px 20px 13px; }
-.ns-agents .ns-seg-btn { height: 32px; gap: 7px; padding: 0 10px; border-radius: 8px; }
-.ns-agents .ns-seg-btn > [aria-hidden] { display: inline-flex; }
-.ns-agents .ns-seg-btn:hover:not(:disabled) { background: var(--row-hover); }
-.ns-agents .ns-seg-btn.is-on { background: var(--sel-fill, var(--shell-selection)); }
-.ns-agents .is-on .cr.is-quiet :is(.cr-gaze, .cr-still) { filter: none; opacity: 1; }
-.ns-agents .is-on .cr[data-variant="agent"] :is(.cr-gaze, .cr-still) { filter: hue-rotate(150deg) saturate(.8); }
-.ns-agents .ns-seg-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .ns-seg { flex: none; display: inline-flex; padding: 2px; border: 1px solid var(--card-border); border-radius: var(--radius-control); }
 .ns-seg-btn { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--muted);
   font-size: 12px; line-height: 16px; font-weight: 500; }
@@ -72,19 +63,54 @@ dialog .t-btn.outline { border: 1px solid var(--control-border); }
   border-radius: var(--radius-control); color: var(--ink-soft); font-size: 12px; line-height: 16px; }
 .ns-folder:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
 .ns-draft .ns-composer { margin: 0 20px 18px; padding: 16px; }
+/* The New session sheet: Settings' two panes. The agents down a smoked-glass sidebar, and beside them the chosen
+   agent's name with the folder on one row, and a composer that fills the rest. One size whichever agent is chosen. */
+.ns-sheet { --sel-fill: color-mix(in oklch, var(--highlight) 12%, var(--sidebar));
+  display: grid; grid-template-columns: 232px minmax(0, 1fr); width: min(880px, calc(100vw - 48px)); height: min(440px, calc(100vh - 48px));
+  padding: 0; overflow: hidden; background: transparent; }
+.ns-nav { display: flex; flex-direction: column; gap: 18px; min-height: 0; padding: 18px 10px; background: var(--sidebar); overflow-y: auto; }
+@media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
+  .ns-nav { background: var(--board-pane); backdrop-filter: var(--board-blur); }
+}
+.ns-me { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0 6px; }
+.ns-me-mark { flex: none; display: inline-flex; margin: -1px 0 0 -4px; }
+.ns-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ns-who h2 { font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.ns-who .pf-quiet { font-size: 12px; line-height: 16px; color: var(--muted); overflow-wrap: anywhere; }
+.ns-agents { display: grid; gap: 2px; }
+.ns-agent { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; height: 36px; padding: 0 10px 0 8px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--muted); font: 500 13px/18px var(--font-sans); text-align: left; }
+.ns-agent-mark { flex: none; display: inline-flex; }
+.ns-agent-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ns-agent .ns-seg-note { margin-left: auto; flex: none; }
+.ns-agent:hover:not(:disabled) { background: var(--row-hover); color: var(--foreground); }
+.ns-agent.is-on { background: var(--sel-fill); color: var(--foreground); }
+.ns-agent:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.ns-agent.is-missing { cursor: not-allowed; }
+.ns-agent.is-on .cr.is-quiet :is(.cr-gaze, .cr-still) { filter: none; opacity: 1; }
+.ns-agent.is-on .cr[data-variant="agent"] :is(.cr-gaze, .cr-still) { filter: hue-rotate(150deg) saturate(.8); }
+.ns-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 14px 18px 18px 24px; background: var(--background); overflow-y: auto; }
+.ns-bar { display: flex; align-items: center; gap: 6px; min-height: 30px; margin-bottom: 14px; }
+.ns-bar .ns-intro-title { flex: 1 1 auto; min-width: 0; margin-right: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ns-bar .ns-folder { flex: 0 1 auto; max-width: 50%; }
+.ns-bar .icon-btn { flex: none; margin-right: -4px; }
+.ns-intro-title { font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -0.02em; }
+.ns-sheet .ns-composer { flex: 1 0 auto; display: flex; flex-direction: column; max-width: none; width: 100%; min-height: 172px; margin: 0; padding: 16px; }
+.ns-sheet .ns-composer .cp-field { flex: 1; max-height: none; }
+@media (forced-colors: active) {
+  .ns-agent.is-on { outline: 1px solid Highlight; outline-offset: -1px; }
+}
 .ns-composer .cp-field { min-height: 88px; overflow-x: hidden; padding: 0; font: 400 15px/22px var(--font-sans); }
 @media (forced-colors: active) {
   .ns-composer .cp-field:focus-visible { outline: 2px solid Highlight; outline-offset: 3px; }
 }
-/* One row: attach, then model, thinking and permissions, then the microphone and Start on the right.
-   The chips shrink (their values ellipsize) rather than wrap; the attach button, mic and Start never shrink. */
-.ns-composer .cp-bar { flex-wrap: nowrap; margin: 16px 0 0; }
-.ns-composer .cp-bar > .icon-btn { flex: none; }
-.ns-composer .cp-bar .picker { flex: 0 1 auto; max-width: 12em; }
+/* One row (chat.css .cp-bar): attach, then model, thinking and permissions, then the microphone and Start. */
+.ns-composer .cp-bar { margin: 16px 0 0; }
+.ns-composer .cp-bar .picker { max-width: 12em; }
 .ns-composer .cp-bar .picker.is-disabled { opacity: .55; }
-.ns-think-icon, .ns-composer .cp-bar .picker .sf-icon { flex: none; }
+.ns-think-icon { flex: none; }
 .ns-think-icon { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
-.ns-draft .ns-start { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 13px; border-radius: 999px; }
+:is(.ns-draft, .ns-sheet) .ns-start { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 13px; border-radius: 999px; }
 .ns-start svg { flex: none; opacity: .7; }
 .ns-foot { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
 .ns-foot .hint { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; font-size: 11px; line-height: 16px; color: var(--muted); }
@@ -129,9 +155,9 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .pf-section-head + .pf-group { margin-top: 16px; }
 .pf-group-title { margin: 0 0 6px 2px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--nav-ink); }
 .pf-group-hint { margin: -2px 0 8px 2px; }
-.pf-card, .pf-panel { border: 1px solid var(--card-border); border-radius: var(--radius-card); background: var(--panel); box-shadow: var(--card-shadow); }
+.pf-card, .pf-panel, .pf-key { border: 1px solid var(--card-border); border-radius: var(--radius-card); background: var(--panel); box-shadow: var(--card-shadow); }
 @media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
-  .pf-card, .pf-panel { background: var(--glass-card-smoke) padding-box; border-color: transparent;
+  .pf-card, .pf-panel, .pf-key { background: var(--glass-card-smoke) padding-box; border-color: transparent;
     border-image: var(--pane-stroke); box-shadow: var(--board-shadow); }
 }
 .pf-card { overflow: hidden; }
@@ -148,7 +174,6 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
   background: var(--surface); color: var(--foreground); font: inherit; font-size: 12px; }
 .pf-input:focus-visible { outline: 2px solid var(--ring); }
 .pf-card .t-btn.outline, .pf-section-head .t-btn.outline { height: 28px; padding: 0 12px; font-size: 12px; }
-.pf-card .pf-refresh, .pf-section-head .pf-refresh { padding: 0 12px 0 10px; }
 .pf-row-error { margin: 0; padding: 0 16px 12px; }
 .pf-textarea { width: 100%; box-sizing: border-box; min-height: 180px; padding: 8px 10px; border: 1px solid var(--control-border); border-radius: 6px;
   background: var(--surface); color: var(--foreground); font: 400 12px/18px var(--font-mono); resize: vertical; }
@@ -162,9 +187,10 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .pf-avatar { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--accent); font-size: 15px; line-height: 20px; font-weight: 600; }
 .pf-who { display: flex; flex-direction: column; min-width: 0; }
 .pf-who .pf-quiet { font-family: var(--font-mono); font-size: 11px; }
-.pf-refresh { margin-left: auto; gap: 6px; height: 30px; padding: 0 12px 0 10px; font-size: 12px; }
 .pf-refresh .i.is-spinning { animation: pf-spin 900ms linear infinite; }
 @keyframes pf-spin { to { transform: rotate(360deg); } }
+/* Refresh sits beside Close at the same height (.pf-close: top 14px, right 14px, 32px) and, like it, stays put while the pane scrolls. */
+.pf-section-head .pf-refresh { position: absolute; top: 14px; right: 50px; z-index: 1; }
 .pf-error { margin-top: 12px; font-size: 12px; line-height: 16px; color: var(--pill-negative); }
 .pf-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; margin-top: 18px; }
 .pf-panel { min-width: 0; padding: 14px 16px 16px; }
@@ -172,10 +198,9 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .pf-panel-head { display: flex; align-items: center; gap: 8px; }
 .pf-panel-head h3 { font-size: 14px; line-height: 20px; font-weight: 600; }
 .pf-mark { flex: none; width: 24px; height: 22px; background: url('./creature/claude-dot.png') center / contain no-repeat; }
-.pf-panel.is-codex .pf-mark { background-image: url('./creature/sebastian-violet.png'); }
+.pf-panel.is-codex .pf-mark, .pf-mark.is-codex { background-image: url('./creature/sebastian-violet.png'); }
+.pf-mark.is-claude { background-image: url('./creature/claude-dot.png'); }
 .pf-panel.is-out .pf-mark { filter: grayscale(1); }
-.pf-panel[data-selected-profile] { outline: 1px solid var(--muted); outline-offset: -1px; }
-.pf-panel[data-selected-profile]:focus-visible { outline: 2px solid var(--ring); }
 .pf-account-head { gap: 12px; }
 .pf-account-head .pf-mark {
   width: 54px; height: 54px; border-radius: 12px; background-color: var(--surface); background-size: 46px auto;
@@ -183,39 +208,31 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
   background-position: calc(50% + 4.75px) calc(50% - 0.6px);
 }
 .pf-account-context { margin: 3px 0 0; overflow-wrap: anywhere; color: var(--muted); font-size: 11px; line-height: 15px; }
-.pf-connect-profile { margin-top: 14px; color: var(--muted); font-size: 12px; }
-.pf-connect-profile summary { width: fit-content; cursor: pointer; color: var(--nav-ink); }
-.pf-connect-profile p { margin: 9px 0; }
-.pf-connect-profile code { user-select: text; font: 11px/17px var(--font-mono); }
-.pf-agents-link { padding: 0; border: 0; background: none; color: var(--foreground); font: inherit; text-decoration: underline; cursor: pointer; }
 .pf-account-id { min-width: 0; }
 .pf-account-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; overflow-wrap: anywhere; }
 .pf-account-name h3 { font-size: 16px; }
 .pf-plan { padding: 0 8px; border-radius: 999px; background: var(--chip); color: var(--chip-ink); font-size: 11px; line-height: 18px; font-weight: 500; }
 .pf-plan.is-out { background: transparent; box-shadow: inset 0 0 0 1px var(--control-border); color: var(--muted); }
 .pf-email { margin-top: 4px; overflow-wrap: anywhere; font: 400 12px/17px var(--font-sans); color: var(--muted); user-select: text; }
-.pf-windows { list-style: none; display: grid; grid-template-columns: fit-content(36%) minmax(0, 1fr) max-content; gap: 12px 10px; margin-top: 18px; }
-.pf-window { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
-.pf-window-label { overflow-wrap: anywhere; }
-.pf-window .pf-window-text { grid-column: 3; text-align: right; font-variant-numeric: tabular-nums; }
-.pf-window .quota-dots { grid-column: 2; }
+/* Each window is two lines: the label over its dots on the left, the reading over its reset time on the right,
+   so a long label never runs into the meter. The dots keep their full width; a long reset line wraps instead. */
+.pf-windows { list-style: none; display: grid; gap: 14px; margin-top: 18px; }
+.pf-window { display: grid; grid-template-columns: minmax(140px, 1fr) auto; grid-template-areas: 'label text' 'dots reset'; gap: 6px 16px; align-items: center; }
+.pf-window-label { grid-area: label; min-width: 0; overflow-wrap: anywhere; }
+.pf-window .pf-window-text { grid-area: text; text-align: right; font-variant-numeric: tabular-nums; }
+.pf-window .quota-dots { grid-area: dots; }
 .pf-window-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .pf-panel > .pf-window-row { margin-top: 14px; }
 .pf-window-label { font: var(--type-label); letter-spacing: var(--label-track); text-transform: uppercase; color: var(--nav-ink); }
 .pf-window-text { margin-left: auto; font: 400 11px/16px var(--font-mono); color: var(--muted); white-space: nowrap; }
 .pf-window:has(.quota-dots) .pf-window-text { color: var(--foreground); }
-.pf-window-reset { grid-column: 1 / -1; margin-top: 2px; font: var(--type-kv); color: var(--muted); }
+.pf-window-reset { grid-area: reset; text-align: right; font: var(--type-kv); color: var(--muted); }
 .quota-dots { display: block; width: 140px; max-width: 100%; height: auto; fill: color-mix(in srgb, var(--foreground) 20%, transparent); }
 .quota-dots .is-lit { fill: var(--foreground); }
 @media (forced-colors: active) {
   .quota-dots circle { forced-color-adjust: none; fill: Canvas; stroke: CanvasText; }
   .quota-dots .is-lit { fill: CanvasText; }
 }
-.pf-account-action { display: block; padding: 4px 0; margin-top: 12px; border: none; background: none; color: var(--ink-soft);
-  text-decoration: underline; text-underline-offset: 3px; font: 500 12px var(--font-sans); cursor: pointer; }
-.pf-signout-confirm { margin-top: 12px; font: 12px/17px var(--font-sans); overflow-wrap: anywhere; }
-.pf-signout-confirm p { margin-block: 4px; color: var(--muted); }
-.pf-signout-confirm button { margin: 5px 6px 0 0; }
 .pf-quiet { font-size: 12px; line-height: 16px; color: var(--muted); }
 .pf-body .pf-account-divider { margin-block: 20px 12px; }
 .pf-account-divider + .pf-group { margin-top: 0; }
@@ -332,3 +349,97 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .permission-status > span { color: var(--foreground); }
 .permission-help { margin-top: 18px; }
 .permission-sheet .ns-foot { justify-content: space-between; }
+
+/* ---------- Account: subscription cards, API key cards, Add, hold to remove ----------
+   Subscriptions take the wide cards; a saved API key is a narrower card with a key on its
+   portrait, so the two read apart at a glance. Motion for these is in motion.css. */
+.pf-head-actions { display: inline-flex; align-items: center; gap: 8px; }
+.pf-account-status { margin-top: 8px; }
+.pf-account-status:empty { margin: 0; }
+/* Every account card, subscription or API key, takes one equal column; auto-fill keeps a lone card at column width. */
+.pf-body .pf-accounts { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); align-items: stretch; margin-top: 14px; }
+.pf-accounts > .pf-panel { display: flex; flex-direction: column; }
+.pf-accounts-empty { margin-top: 12px; }
+.pf-grow { flex: 1 0 14px; }
+
+/* Add is the last box in the grid: a quiet dashed placeholder the size of a card, so it reads as "one more here". */
+.pf-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 148px;
+  box-sizing: border-box; padding: 16px; border: 1.5px dashed color-mix(in oklch, var(--muted) 32%, transparent); border-radius: var(--radius-card);
+  background: color-mix(in oklch, var(--panel) 38%, transparent); color: var(--muted); font: 500 13px/18px var(--font-sans); text-align: center; cursor: pointer; }
+.pf-add:hover, .pf-add.is-open { border-color: color-mix(in oklch, var(--muted) 58%, transparent); background: color-mix(in oklch, var(--panel) 70%, transparent); color: var(--foreground); }
+.pf-add:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.pf-add-plus { display: grid; place-items: center; width: 32px; height: 32px; margin-bottom: 4px; border-radius: 50%; background: color-mix(in oklch, var(--foreground) 7%, transparent); }
+.pf-add-plus svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.pf-add-hint { font-size: 11px; line-height: 16px; color: var(--muted); opacity: .8; }
+@media (forced-colors: active) { .pf-add { border-color: ButtonText; } }
+.dropdown-menu.pf-add-menu[popover] { --menu-width: 272px; }
+.pf-add-section { margin: 7px 9px 3px; font: var(--type-label); letter-spacing: var(--label-track); text-transform: uppercase; color: var(--muted); }
+.pf-add-section:first-child { margin-top: 3px; }
+.dropdown-menu .pf-add-option { gap: 10px; }
+.pf-add-option .pf-mark { width: 30px; height: 30px; border-radius: 8px; background-color: var(--surface); background-size: 24px auto; background-position: calc(50% + 2px) 50%; }
+.pf-add-text { display: flex; flex-direction: column; min-width: 0; text-align: left; }
+.dropdown-menu .pf-add-text small { margin: 0; padding: 0; color: var(--muted); font: 11px/15px var(--font-sans); }
+
+/* The key on an API key's portrait. */
+.pf-mark { position: relative; }
+.pf-mark-key { position: absolute; right: -5px; bottom: -5px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--panel); color: var(--foreground); box-shadow: 0 0 0 1px var(--card-border); }
+.pf-mark-key svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+.pf-key { display: flex; flex-direction: column; gap: 10px; min-width: 0; box-sizing: border-box; padding: 14px; }
+.pf-key-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.pf-key-head .pf-mark { width: 40px; height: 40px; border-radius: 10px; background-color: var(--surface); background-size: 33px auto; background-position: calc(50% + 3px) 50%; }
+.pf-key .pf-account-name h3 { font-size: 15px; line-height: 20px; font-weight: 600; }
+.pf-key .pf-email { margin-top: 2px; }
+.pf-plan.is-key { background: transparent; box-shadow: inset 0 0 0 1px var(--control-border); color: var(--nav-ink); font: 500 10.5px/18px var(--font-mono); letter-spacing: .04em; text-transform: uppercase; }
+.pf-key-mask { display: flex; align-items: center; gap: 8px; margin: 0; padding: 7px 10px; border-radius: 8px; corner-shape: squircle;
+  background: var(--surface); color: var(--muted); font: 12px/16px var(--font-mono); letter-spacing: .14em; white-space: nowrap; overflow: hidden; }
+.pf-key-mask svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.pf-key > .pf-quiet { margin: 0; }
+.pf-key-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.pf-key-links .pf-billing-link { padding-block: 0; }
+.pf-key > .hold-btn { margin-top: auto; width: 100%; }
+.pf-key .pf-input { flex: none; height: 32px; font-family: var(--font-mono); }
+.pf-text-btn { padding: 0; border: 0; background: none; color: var(--foreground); font: 12px/16px var(--font-sans); cursor: pointer;
+  text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+.pf-text-btn:hover { text-decoration-color: currentColor; }
+.pf-text-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 3px; }
+
+/* Remove: hold, and the fill runs left to right for as long as is left to hold. */
+.hold-btn { position: relative; flex: none; overflow: hidden; height: 28px; padding: 0 12px; border: 1px solid var(--control-border); border-radius: 8px; corner-shape: squircle;
+  background: transparent; color: var(--foreground); font: 500 12px/16px var(--font-sans); cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none; }
+.hold-btn:hover, .hold-btn.is-holding { border-color: color-mix(in oklch, var(--pill-negative) 70%, var(--control-border)); }
+.hold-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.hold-btn[aria-disabled="true"] { cursor: default; }
+.hold-fill { position: absolute; inset: 0; background: color-mix(in oklch, var(--pill-negative) 42%, transparent); transform: scaleX(0); transform-origin: left center; pointer-events: none; }
+.hold-btn.is-busy .hold-fill { transform: scaleX(1); }
+.hold-label { position: relative; font-variant-numeric: tabular-nums; }
+@media (forced-colors: active) {
+  .hold-fill { forced-color-adjust: none; background: Highlight; }
+  .hold-btn.is-holding .hold-label, .hold-btn.is-busy .hold-label { color: HighlightText; forced-color-adjust: none; }
+}
+.pf-remove-row { display: flex; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.pf-panel .pf-remove-row .pf-quiet { flex: 1; min-width: 0; margin: 0; font-size: 11px; line-height: 15px; }
+
+/* A card being added: the shape it will have, outlined while it waits. */
+.pf-draft, .pf-key.is-draft { outline: 1px solid color-mix(in oklch, var(--foreground) 24%, transparent); outline-offset: -1px; }
+.pf-draft-choice { display: grid; gap: 8px; min-width: 0; margin: 16px 0 0; padding: 0; border: 0; }
+.pf-draft-choice legend { margin-bottom: 6px; padding: 0; }
+.pf-draft-choice label { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; cursor: pointer; }
+.pf-draft-choice label.is-off { color: var(--muted); cursor: default; }
+.pf-draft-choice label small { color: var(--muted); font-size: 12px; }
+.pf-draft-choice .pf-input { flex: none; height: 32px; margin-left: 24px; }
+.pf-draft-choice input[type="radio"] { margin: 0; accent-color: var(--foreground); }
+.pf-draft-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.pf-key .pf-draft-actions { margin-top: auto; }
+.pf-draft-actions .t-btn.outline { height: 28px; padding: 0 12px; font-size: 12px; }
+.pf-draft-actions .t-btn.is-primary { border-color: var(--foreground); background: var(--foreground); color: var(--panel); }
+.pf-draft-actions .t-btn:disabled { opacity: .5; }
+.pf-command { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 8px 10px; border-radius: 8px; corner-shape: squircle; background: var(--surface); }
+.pf-panel .pf-command code { flex: 1; min-width: 0; padding: 0; background: none; box-shadow: none; overflow-wrap: anywhere; font: 11px/16px var(--font-mono); user-select: text; }
+/* The sidebar's foot: the app's version, and Update while there is one (the rail's panel says what it brings). */
+.pf-version { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-top: auto; padding: 0 6px 0 10px; }
+.pf-version-text { display: flex; flex-direction: column; min-width: 0; color: var(--muted); font: 400 11px/15px var(--font-sans); }
+.pf-version-num { font-family: var(--font-mono); color: var(--foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-version-state { margin-left: auto; color: var(--muted); font: 400 11px/16px var(--font-sans); white-space: nowrap; }
+dialog .t-btn.pf-update { flex: none; margin-left: auto; height: 26px; padding: 0 10px; font-size: 12px; }

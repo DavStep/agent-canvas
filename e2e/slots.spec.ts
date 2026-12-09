@@ -55,6 +55,7 @@ test('slots: a session changing state moves no card, and a new session lands wit
     // A new session in garden-sim: it takes a free slot; no card already there moves.
     await zone(page, 'garden-sim').getByRole('button', { name: 'New session in garden-sim' }).click();
     const dialog = page.getByRole('dialog');
+    await dialog.getByRole('radio', { name: 'Claude' }).click();
     await dialog.getByLabel('First message').fill('Check the slot model');
     await dialog.getByRole('button', { name: 'Start' }).click();
     await expect(dialog).toHaveCount(0);

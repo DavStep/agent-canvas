@@ -1,5 +1,5 @@
 import { composerDraft } from './composerDraft.ts';
-import { ProjectRouting } from './ProjectRouting.tsx';
+import { SwitchOrchestrator, WorkerPicker } from './ProjectRouting.tsx';
 import type { ProjectConversation } from '../../../shared/projectConversations.ts';
 import { BackendPicker, type BackendMenu } from '../agent/BackendPicker.tsx';
 import { AGENT_CONNECTIONS, providerOf } from '../../../shared/agentConnection.ts';
@@ -28,7 +28,7 @@ import { threadTitle } from '../agent/threadTitle.ts';
 import { closeMenu, CollapseIcon, MetaLine, PanelHeader } from './PanelHeader.tsx';
 import { useCallApi, useCallState } from '../voice/useCall.tsx';
 import { AGENT_PLACEHOLDER, CallLayer, MicButton } from '../voice/CallLayer.tsx';
-import { attentionOf, titleOf } from '../briefing.ts';
+import { attentionOf, orchestratorTitle, titleOf } from '../briefing.ts';
 import { usePreviewActivity, type ToolSelection } from '../preview/PreviewWorkspace.tsx';
 import { useBrowserPresence } from '../browser/store.ts';
 import { MediaSession } from './ChatMedia.tsx';
@@ -278,6 +278,10 @@ export function ChatScreen({
   const title = agent?.backends?.selected && !agent.backends.archived && !agent.request ? AGENT_CONNECTIONS[agent.backends.selected] : agent ? threadTitle(session?.name || agent.threads.find((t) => t.id === sessionId)?.name || state?.title || session?.lastPrompt) : state && state.title.trim() !== '' ? state.title : session ? titleOf(session) : 'Untitled session';
   const model = headerModel(state, session);
   const folder = session ? (session.folder === '' ? 'No folder' : session.folder) : state?.cwd ?? '';
+  // A project orchestrator is named for its project ("agent-canvas orchestrator"), whatever title it was started with.
+  const orchestratorOf = projectOrchestrator && !agent
+    ? orchestratorTitle(layout.zones.find(z => z.id === layout.assignments[sessionId])?.name || (project?.folder ?? folder).split('/').filter(Boolean).at(-1) || folder)
+    : null;
   const pending = state?.items.some((i) => i.kind === 'approval' && i.status === 'pending') ?? false;
   // The turn was cut off (a limit, an error, its process ending) and nothing has resumed it yet:
   // a card's chat and the canvas agent's alike.
@@ -301,12 +305,16 @@ export function ChatScreen({
 
   const full = mode === 'full' && !agent;
   const items = state?.items ?? NO_ITEMS;
-  const { suggestion, previewedWidgets } = useComposerSuggestion(items, turning, !!interruption, pending || session?.need === 'permission');
+  const { suggestion, previewedWidgets } = useComposerSuggestion(items, turning, !!interruption, pending || session?.need === 'permission', state?.nextPrompt);
   const resting = !turning && session?.state !== 'working' && session?.state !== 'unknown' && (!!interruption || !session?.stopped);
-  // Questions waiting on the owner take over the composer, one at a time (QuestionComposer.tsx).
+  // Questions waiting on the owner: a panel on top of the composer, one at a time (QuestionComposer.tsx).
+  // They arrive folded while the owner is typing a message, so the draft is never interrupted.
   const prose = blocks !== null && blocks.blocked === null && !interruption && !pending;
-  const questions = useQuestionFlow(sessionId, items, resting, prose);
-  const { flow, asking } = questions;
+  const questions = useQuestionFlow(sessionId, items, resting, prose, () => {
+    const { text, images, files } = (projectEditor ?? composerDraft(sessionId)).read().draft;
+    return text.trim() !== '' || images.length > 0 || files.length > 0;
+  });
+  const { flow, open: asking } = questions;
   const answerFlow = useCallback(async (answers: Record<string, string>) => {
     if (!flow) return;
     if (flow.request) await chat.answerQuestion(flow.request.id, answers);
@@ -352,6 +360,7 @@ export function ChatScreen({
   const wide = panelWidth !== null && panelWidth >= widest - 2;
   const widen = { label: wide ? 'Narrow the panel' : 'Widen the panel', pressed: wide, collapse: wide, run: () => onPanelResize(wide ? null : widest, true) };
 
+  const switcher = project && <SwitchOrchestrator key={sessionId} origin={sessionId} folder={project.folder} onOpen={onOpen} />;
   // Children keep their places in both layouts (the rail and the preview leave holes), so React
   // keeps the conversation and its composer when the layout changes.
   return (
@@ -363,10 +372,11 @@ export function ChatScreen({
             Canvas
           </button>
           <div className="cs-heading">{projectOrchestrator && <Creature provider="orchestrator" state={portraitState} size={24} />}<div className="cs-heading-col">
-            <h1 ref={heading} tabIndex={-1} title={title}>{title}</h1>
+            <h1 ref={heading} tabIndex={-1} title={orchestratorOf ?? title}>{orchestratorOf ?? title}</h1>
             <div className="cs-meta">{metaParts}</div>
           </div></div>
           <div className="cs-account">
+            {switcher}
             {session && <HeaderActions session={session} />}
             <Avatar accounts={accounts} onOpen={onProfile} />
             <button type="button" className="cs-icon" aria-label="Exit full screen" title="Exit full screen" onClick={() => onMode('panel')}>
@@ -378,8 +388,8 @@ export function ChatScreen({
         <PanelHeader
           key={sessionId}
           heading={heading}
-          title={title}
-          location={agent ? undefined : folder}
+          title={orchestratorOf ?? title}
+          location={agent || orchestratorOf ? undefined : folder}
           mark={projectOrchestrator ? <Creature provider="orchestrator" state={portraitState} size={24} /> : !agent && session ? <Creature {...creatureOf(session)} state={portraitState} size={24} /> : undefined}
           titleMenu={agent ? {
             label: agent.backends ? 'Choose canvas backend' : 'Threads',
@@ -393,7 +403,7 @@ export function ChatScreen({
               {session && <HeaderActions session={session} menu />}
             </>
           ) : undefined}
-          tools={toggle && <PreviewToggle open={dockOpen} available={hasPreview} driving={browserPresence === 'driving'} onToggle={toggle} />}
+          tools={<>{switcher}{toggle && <PreviewToggle open={dockOpen} available={hasPreview} driving={browserPresence === 'driving'} onToggle={toggle} />}</>}
           onNew={agent && !agent.backends ? { label: 'New thread', run: agent.onNewConversation, testId: 'agent-new' } : undefined}
           expand={agent ? widen : { label: 'Full screen', run: () => onMode('full') }}
           onMinimise={agent ? onBack : undefined}
@@ -409,8 +419,6 @@ export function ChatScreen({
       {/* Keyed by the chat: another chat in the same panel is a new conversation swapping in
           (motion.css), while panel ↔ full screen keeps this one, its thread and its draft. */}
       <section className="desk" key={`desk-${sessionId}`} aria-label="Chat">
-        {project && projectEditor && <ProjectRouting editor={projectEditor} key={sessionId} origin={sessionId} folder={project.folder}
-          disableWorker={!state || !!blocks?.blocked || !!blocks?.readOnly || turning || pending} onOpen={onOpen} />}
         {chat.error !== null ? (
           <p className="desk-note" role="alert">Could not open this chat: {chat.error}</p>
         ) : state === null || blocks === null ? (
@@ -497,10 +505,10 @@ export function ChatScreen({
             {blocks.warning !== null && <div className="cs-banner is-warning" role="status"><span>{blocks.warning}</span></div>}
             {plan && <ChatPlan plan={plan} onOpen={onOpen} />}
             {queued && queued.length > 0 && <QueuedMessages runs={queued} />}
-            {asking ? <QuestionComposer key={`${sessionId}:${asking.key}`} flow={asking} editor={questions.editor} onAnswer={answerFlow}
-              autoFocus={!focusHeading} onDismiss={questions.dismiss} /> : <Composer
+            <Composer
               key={sessionId}
-              resumeQuestions={questions.setAside ? { count: questions.setAside.questions.length, resume: questions.resume } : undefined}
+              attachment={asking && <QuestionComposer key={asking.key} flow={asking} editor={questions.editor} onAnswer={answerFlow}
+                autoFocus={!focusHeading} folded={questions.folded} onFold={questions.fold} onUnfold={questions.unfold} />}
               draftId={sessionId} editor={projectEditor}
               suggestion={suggestion}
               provider={provider}
@@ -516,7 +524,7 @@ export function ChatScreen({
               queueInCodex={queuesInCodex}
               blocked={blocks.blocked}
               offHint={blocks.readOnly && !alongside && !queuesInCodex ? readOnlyPlaceholder(host) : undefined}
-              autoFocus={!pending && !focusHeading && !interruption}
+              autoFocus={!pending && !focusHeading && !interruption && !(asking && !questions.folded)}
               fixedModel={projectModel && modelLabel(provider, projectModel, projectEffort)}
               onSend={chat.send}
               onStop={chat.interrupt}
@@ -530,7 +538,9 @@ export function ChatScreen({
               mic={agent && !projectOrchestrator ? <MicButton /> : undefined}
               placeholder={agent && !projectOrchestrator ? AGENT_PLACEHOLDER : undefined}
               waiting={session?.state === 'needs_you' && session.need !== 'reply'}
-            />}
+              worker={project && projectEditor ? <WorkerPicker editor={projectEditor} origin={sessionId}
+                disabled={!!blocks.blocked || !!blocks.readOnly || turning || pending} /> : undefined}
+            />
             </ChatArtifacts>
           </>
         )}

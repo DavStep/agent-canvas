@@ -2,7 +2,11 @@ import type { AgentConnection } from './agentConnection.ts';
 import type { Provider } from './chat.ts';
 
 /** The main thread in older sessions files has no profile key. */
-export interface ProjectConversation { id: string; folder: string; connection: AgentConnection; profile?: string }
+export interface ProjectConversation {
+  id: string; folder: string; connection: AgentConnection; profile?: string;
+  /** A named subscription profile's adapter (an ACP agent id): the conversation runs on that login. */
+  agent?: string;
+}
 export interface ProjectChoice {
   provider: Provider;
   connection?: AgentConnection;
@@ -13,6 +17,10 @@ export interface ProjectChoice {
   /** A saved conversation can still be opened to read its history when its connection is unavailable. */
   chat?: string;
   main?: boolean;
+  /** Runs on a named subscription profile through its adapter (an ACP agent id). */
+  agent?: string;
+  /** The login it runs on, as the owner knows it ("Claude · Work"). */
+  account?: string;
 }
 
 export type WorkerPick = Pick<ProjectChoice, 'provider' | 'model' | 'effort'>;

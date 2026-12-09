@@ -43,6 +43,9 @@ test('Account and an open new-session draft follow just the signed-out login', a
     await open();
     const field = draft.getByRole('textbox', { name: 'First message' });
     await field.fill('Keep this draft');
+    // It opens on the orchestrator; choose Claude.
+    await expect(draft.getByRole('radio', { name: 'Orchestrator' })).toBeChecked();
+    await draft.getByRole('radio', { name: 'Claude', exact: true }).click();
     await expect(draft.getByRole('radio', { name: 'Claude', exact: true })).toBeChecked();
     const previous = await f.accounts();
     await f.signOut('native', accountKey(previous.claude));
@@ -52,7 +55,7 @@ test('Account and an open new-session draft follow just the signed-out login', a
     expect(starts).toHaveLength(0);
     await notify();
     const options = draft.getByRole('radio');
-    await expect(options).toHaveText(['Codex', 'Studio login', 'Orchestrator']);
+    await expect(options).toHaveText(['Orchestrator', 'Codex', 'Studio login']);
     await expect(draft.getByRole('radio', { checked: true })).toHaveCount(0);
     await expect(field).toHaveValue('Keep this draft');
     await field.press('Enter');
@@ -74,26 +77,27 @@ test('Account and an open new-session draft follow just the signed-out login', a
     await page.reload();
     await expect(rings).toHaveCount(2);
     await open();
-    await expect(options).toHaveText(['Codex', 'Studio login', 'Orchestrator']);
+    await expect(options).toHaveText(['Orchestrator', 'Codex', 'Studio login']);
     offline = true; await notify();
     await expect(rail.locator('.usage-ring[aria-label*="Login unavailable"]')).toHaveCount(1);
     await expect(draft.getByRole('radio', { name: 'Studio login' })).toBeVisible();
     await writeFile(path.join(f.native, 'login.json'), saved);
     offline = false; await notify();
-    await expect(options).toHaveText(['Claude', 'Codex', 'Studio login', 'Orchestrator']);
-    await expect(draft.getByRole('radio', { checked: true })).toHaveCount(0);
+    await expect(options).toHaveText(['Orchestrator', 'Claude', 'Codex', 'Studio login']);
+    // This draft opened on the orchestrator, and a login coming back does not move it.
+    await expect(draft.getByRole('radio', { checked: true })).toHaveText('Orchestrator');
     noAuth = true; await notify();
     await expect(options).toHaveText(['Orchestrator']);
     await expect(rings).toHaveCount(0);
     await draft.getByRole('button', { name: 'Cancel' }).click();
     await rail.getByRole('button', { name: 'Profile and usage' }).click();
-    await expect(account.getByText('No connected profiles.')).toBeVisible();
-    await expect(account.getByText('Connect another account', { exact: true })).toBeVisible();
+    await expect(account.getByText(/Nothing connected yet/)).toBeVisible();
+    await expect(account.getByRole('button', { name: 'Add', exact: true })).toBeVisible();
     apiKey = true; await notify();
     await expect(account.locator('.pf-plan')).toHaveText('API key');
     await account.getByRole('button', { name: 'Close', exact: true }).click();
     await open();
-    await expect(options).toHaveText(['Codex', 'Orchestrator']);
+    await expect(options).toHaveText(['Orchestrator', 'Codex']);
     await expect(rings).toHaveCount(0);
   } finally { await f.close(); }
 });

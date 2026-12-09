@@ -1,6 +1,8 @@
 import { ZoneFocus, useZoneFocus } from './canvas/zoneFocus.ts';
 import { SessionLinksContext, useSessionLinks } from './chat/sessionLinks.tsx';
-import { connections, configured, usesAgentKey, type AgentConnection } from '../../shared/agentConnection.ts';
+import { AGENT_CONNECTIONS, connections, configured, providerOf, usesAgentKey, type AgentConnection } from '../../shared/agentConnection.ts';
+import { modelLabel } from '../../shared/modelLabel.ts';
+import type { OrchestratorBox } from './components/OrchestratorCard.tsx';
 import { useSettings, saveSettings } from './settings.ts';
 import type { BackendMenu } from './agent/BackendPicker.tsx';
 import { BackendMoons } from './agent/BackendMoons.tsx';
@@ -223,7 +225,6 @@ export function App() {
   const [glassZones, setGlassZones] = useState(readGlassZones);
   // Side panels the page portals out of .app (the activity log) take the glass setting from the root too (sidePanel.css).
   useEffect(() => { document.documentElement.toggleAttribute('data-glass-zones', glassZones); }, [glassZones]);
-  const [selectedAccount, setSelectedAccount] = useState<string>();
   const [profileOpen, setProfileOpen] = useState(false);
   // The zone whose project explorer is docked left of the canvas, if any.
   const [explorerId, setExplorerId] = useState<string | null>(null);
@@ -238,6 +239,16 @@ export function App() {
   const [permissionsOpen, setPermissionsOpen] = useState(false);
   const accounts = useAccounts(profileOpen || permissionsOpen);
   const appUpdate = useAppUpdate();
+  // Settings' Update opens the rail's update panel once the dialog has closed (a modal leaves it inert).
+  const updateAfterSettings = useRef(false);
+  const showUpdateAfterSettings = () => {
+    if (!updateAfterSettings.current) return;
+    updateAfterSettings.current = false;
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>('[data-testid="update-app"]')?.focus();
+      document.getElementById('update-panel')?.showPopover();
+    });
+  };
   // A session just started here: its chat opens before its card reaches the snapshot.
   const [startedId, setStartedId] = useState<string | null>(null);
   // Every open starts as the panel; Full screen lasts while the chat moves between sessions.
@@ -289,6 +300,21 @@ export function App() {
   // The canvas agent's panel: open through its own place in the hash, showing the agent's
   // conversation or (before the first message, or after "New conversation") its empty state.
   const preferences = useSettings();
+  // A project's other orchestrator conversations, by folder: the board hangs them under its
+  // orchestrator card, each with the login it runs on, so a second one on another subscription shows.
+  const orchestratorBoxes = useMemo(() => {
+    const byId = new Map(rawSessions?.map(s => [s.id, s]));
+    const names = new Map(preferences?.acpAgents.map(a => [a.id, a.name]));
+    const out: Record<string, OrchestratorBox[]> = {};
+    for (const c of projectConversations ?? []) {
+      if (!c.profile) continue;
+      const provider = providerOf(c.connection);
+      const [model, effort] = c.profile.split('|');
+      const account = c.agent ? `${provider === 'claude' ? 'Claude' : 'Codex'} · ${names.get(c.agent) ?? 'profile'}` : AGENT_CONNECTIONS[c.connection];
+      (out[c.folder] ??= []).push({ id: c.id, account, model: modelLabel(provider, model, effort), session: byId.get(c.id) });
+    }
+    return out;
+  }, [projectConversations, rawSessions, preferences?.acpAgents]);
   const globeChats = snapshot?.globeChats;
   const choices = connections.filter(c => preferences && !preferences.hiddenBackends?.includes(c)
     && configured(c, preferences.agentKeys ?? {}, accounts.accounts));
@@ -325,7 +351,7 @@ export function App() {
   // Images on the board (web/src/board): free, or kept in a zone, which then stays drawn.
   const board = useBoardItems({ layout, send, workspace, view, search: searchHits });
   // The owner's notes (web/src/notes), placed as images are; a zone holding one stays drawn too.
-  const openUsage = useCallback(() => { setSelectedAccount(undefined); setSettingsSection('account'); setProfileOpen(true); }, []);
+  const openUsage = useCallback(() => { setSettingsSection('account'); setProfileOpen(true); }, []);
   const notes = useBoardNotes({ onOpenUsage: openUsage, layout, send, workspace, view, search: searchHits, onHandoff: (id, destination) => stageNote(id, destination) });
   const newZoneAt = useNewZoneAt({ layout, send, workspace, view });
   const threads = snapshot?.openThreads;
@@ -914,7 +940,6 @@ export function App() {
           onFit={() => setRequest({ kind: 'fit' })}
           onNewSession={() => startIn(scope.current?.zone ?? null)}
           accounts={accounts.railAccounts}
-          onManageAccount={key => { setSelectedAccount(key); setSettingsSection(undefined); setProfileOpen(true); }}
           onProfile={() => setProfileOpen(true)}
           update={appUpdate}
           onUpdate={() => { updateApp('start').catch(() => {}); }}
@@ -972,6 +997,7 @@ export function App() {
                   return pin ? { col: pin.col, left: pin.left, resizedAt: pin.resizedAt, top: pin.top, width: pin.width, height: pin.height, node: <div ref={setBoardSlot} data-no-pan="" data-preview-session={pin.session} /> } : null;
                 }}
                 projectChats={snapshot.projectChats}
+                orchestratorBoxes={orchestratorBoxes}
                 runs={snapshot.runs}
                 plans={snapshot.plans}
                 appVersion={snapshot.appVersion}
@@ -1122,9 +1148,11 @@ export function App() {
         onStarted={(cardId) => { setNewSession(null); setStartedId(cardId); setMode('panel'); go(cardId); }}
       />
     )}
-    {profileOpen && <ProfilePage selectedAccount={selectedAccount} initialSection={settingsSection} onPermissions={() => setPermissionsOpen(true)} data={accounts} noteAppearance={noteAppearance}
+    {profileOpen && <ProfilePage initialSection={settingsSection} onPermissions={() => setPermissionsOpen(true)} data={accounts} noteAppearance={noteAppearance}
       glassZones={glassZones} onGlassZonesChange={(on) => { setGlassZones(on); saveGlassZones(on); }}
-      onNoteAppearanceChange={(value) => { setNoteAppearance(value); saveNoteAppearance(value); }} onClose={() => { setProfileOpen(false); setSelectedAccount(undefined); setSettingsSection(undefined); }}
+      onNoteAppearanceChange={(value) => { setNoteAppearance(value); saveNoteAppearance(value); }}
+      version={snapshot?.appVersion ?? appUpdate.notes?.installed} update={appUpdate}
+      onShowUpdate={() => { updateAfterSettings.current = true; }} onClose={() => { showUpdateAfterSettings(); setProfileOpen(false); setSettingsSection(undefined); }}
       canOpenChat={(id) => snapshot?.sessions.some((s) => s.id === id) ?? false}
       onOpenChat={(id) => { go(id); setRequest({ kind: 'card', id }); }} />}
     <PermissionsSheet accounts={accounts.accounts} open={permissionsOpen} setOpen={setPermissionsOpen}

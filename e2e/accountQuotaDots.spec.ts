@@ -39,11 +39,11 @@ test('popover and Account light the same leftmost dots across refresh and naviga
   };
   const notify = () => page.evaluate(() => window.dispatchEvent(new Event('fixture-accounts-changed')));
   for (const surface of [pop, card]) {
-    await ring.press('Enter');
-    if (surface === card) {
-      await pop.getByRole('button', { name: 'Manage this profile' }).click();
-      await expect(card).toBeFocused();
-      await expect(card.getByRole('button', { name: 'Sign out of this profile' })).toBeVisible();
+    if (surface === pop) await ring.press('Enter');
+    else {
+      await page.getByRole('button', { name: 'Profile and usage' }).click();
+      await expect(card).toBeVisible();
+      await expect(card.getByRole('button', { name: 'Hold to sign out' })).toBeVisible();
       await expect(card).toContainText('For optional Claude work under the 5 h limit');
       await expect(settings.getByRole('navigation').getByRole('button', { name: 'Usage', exact: true })).toHaveCount(0);
     }

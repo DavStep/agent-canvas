@@ -111,6 +111,8 @@ const bridge: CanvasBridge = {
   startAgent: (...args) => ipcRenderer.invoke(CHANNELS.startAgent, ...args),
   onOpenSession: (cb) => listen<string>(CHANNELS.onOpenSession, (id) => { if (typeof id === 'string') cb(id); }),
   signOutClaude: (profile, identity) => ipcRenderer.invoke(CHANNELS.signOutClaude, profile, identity),
+  signOutCodex: (profile, identity) => ipcRenderer.invoke(CHANNELS.signOutCodex, profile, identity),
+  connectSubscription: (provider, name) => ipcRenderer.invoke(CHANNELS.connectSubscription, provider, name),
   accounts: (request) => ipcRenderer.invoke(CHANNELS.accounts, request),
   onAccountsChanged: (cb) => listen(CHANNELS.onAccountsChanged, cb),
   options: (provider, agent) => ipcRenderer.invoke(CHANNELS.options, provider, agent),

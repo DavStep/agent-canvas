@@ -183,7 +183,9 @@ export type ClaudeSignal =
   | { kind: 'rateLimit'; info: SDKRateLimitInfo }
   | { kind: 'signedOut' }
   /** Claude Code changed the permission mode itself (an approved plan leaves plan mode). */
-  | { kind: 'mode'; mode: PermissionMode };
+  | { kind: 'mode'; mode: PermissionMode }
+  /** Claude Code's guess at the owner's next message, sent after a turn's result. */
+  | { kind: 'nextPrompt'; text: string };
 
 export interface MapContext { find(id: string): ChatItem | undefined; now: number; stream: StreamState }
 export interface Mapped { updates: ChatUpdate[]; stream: StreamState; signal: ClaudeSignal | null }
@@ -315,6 +317,10 @@ export function claudeUpdates(msg: SDKMessage, ctx: MapContext): Mapped {
       return done();
     case 'rate_limit_event':
       return done({ kind: 'rateLimit', info: msg.rate_limit_info });
+    case 'prompt_suggestion': {
+      const text = msg.suggestion.trim();
+      return done(text ? { kind: 'nextPrompt', text } : null);
+    }
   }
   return done();
 }

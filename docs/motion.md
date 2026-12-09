@@ -19,7 +19,7 @@ does not go in.
 | Exits for surfaces React unmounts (the dialogs) | `web/src/useClosing.ts` plus `.is-closing` in `motion.css` |
 | Side panels' shell (glass, corners, header) and their one slide | `web/src/sidePanel.css` (`.side-panel`, `.is-right`, `.side-head`, `.side-solid`) and "side panels" in `motion.css` |
 | Exits for side panels (the chat panel, the preview, the project explorer and its file), and "it just opened" | `web/src/useLingering.ts` (`Lingering`, `useLingering`, `useArriving`) plus `.is-closing` and `.is-*-opening` in `motion.css` |
-| How far open a side is: the chat panel's column, how far the preview beside the chat has come out | `--panel-open` and `--dock-open`, registered in `web/src/theme.css`, used in `app.css`, `chat.css` |
+| How far open a side is: the chat panel's column, how far the preview beside the chat has come out, how far the Sessions drawer has come out | `--panel-open`, `--dock-open` and `--sessions-shown`, registered in `web/src/theme.css`, used in `app.css`, `chat.css`, `boardShell.css` |
 | Docked chat | Right-edge CSS transitions in `web/src/motion.css` and the exit lifetime in `web/src/useLingering.ts` |
 | Widgets (the agent's generative widgets, and the stage cards drawn by the same kit) | arrival choreography in "widgets" in `motion.css`; when a widget may play (`useArrival`), counting figures and their flash (`useTween`), rows sliding to a new place (`useFlip`) in `web/src/widgets/kit/motion.ts`; charts moving to new data in `web/src/widgets/blocks/chart.tsx`. See `docs/widget-kit.md` |
 | Stagger order | `--i` set inline by `Zone.tsx` (zone index) and `Card.tsx` (card index in its zone); rows in the explorer take theirs once, when they arrive (`web/src/explorer/cascade.ts`) |
@@ -176,10 +176,12 @@ plate's ring in the needs-you amber (`MatrixGlyph state="working" tone="needs"`)
 you" micro-label, the tool named at the far end, a `HatchRule` at the zone header's height, a dashed
 amber edge all the way round, key plates, and the "Always allow" scope under a dotted rule, directly above
 the buttons. The explanation uses 12px body text and the exact command prefix uses monospace.
-Questions are asked in the composer, not in the thread (`chat/QuestionComposer.tsx`): the message box
-shows one question at a time and each one rises in (`rise` on `.cp-q`) where the last one stood, its
-picked option's mark settling (`settle`). In the thread every question reads alike whoever asked
-it, labelled "answer below" while it waits, still, with no ring. Reduced motion shows each question at once.
+Questions are asked in a panel attached to the top of the composer, not in the thread
+(`chat/QuestionComposer.tsx`). It is the approval card's call: it arrives as the card does (`rise`,
+`ask-ring`), with the amber ring circling beside "Waiting for you". It shows one question at a time,
+each rising in (`rise` on `.cp-q`) where the last one stood. A choice's toggle is a 3 × 3 dot plate
+that lights dot by dot when picked (`mx-on`). In the thread every question reads alike whoever asked
+it, labelled "answer below" while it waits. Reduced motion shows each question at once.
 
 ## Rules that keep it working
 
@@ -333,7 +335,9 @@ and its way in the `unfold` keyframes. Do not fold anything inside a zone this w
 
 ## Sessions sidebar
 
-Sessions slides over the left edge of the board in 320 ms and closes in 220 ms. A fixed viewport clips the session list and reveals a stationary pane of smoked glass underneath. The globe button travels beside the drawer on the same curve, with its travel capped to the available workspace. A second toggle reverses both from their current positions. The icon rail and canvas viewport keep their dimensions. Reduce Motion changes the visibility immediately.
+Sessions slides over the left edge of the board in 320 ms and closes in 220 ms. A fixed viewport clips the session list and reveals a stationary pane of smoked glass underneath. The globe button travels beside the drawer on the same curve, with its travel capped to the available workspace. A second toggle reverses both from their current positions. The icon rail and canvas viewport keep their dimensions.
+
+Nothing beside the drawer jumps. `--sessions-open` (`boardShell.css`) is where the drawer is going, 0 or 1 (BoardShell reads it for Auto); `--sessions-shown`, registered in `theme.css`, is how far it has got, eased on each child of `.board-shell` over the drawer's time and curve and inherited below them. The glass's edge and the navigation's width, the folded title tab's overhang and corner, the rail's divider, and everything placed beside the drawer are computed from `--sessions-shown`: the board's top bar (anchored to the navigation's right edge), the explorer, its file and a preview docked left (`--preview-sidebar-space`, and their `top` stepping down past the folded title tab), and the linked view. So they travel on the drawer's curve and turn round with it. Place anything new that sits beside the drawer from `--sessions-shown` or the `--board-navigation` anchor, never from `data-sessions-visible`, which flips at once. The activity log's drop below the folded title tab still switches at once; it is a light popover, so the toggle's own click closes it first. Reduce Motion changes all of it immediately.
 
 ## Docked chat
 
@@ -447,10 +451,13 @@ backends orbit only while their chat is working. Requests remain available in th
 Recent requests list. Every face and orbit shares the existing visibility and reduced-motion rules.
 
 The selected backend has its own small moon in its accent (orange for Claude, violet for Codex)
-in the gap between the ball and the rings, in the rings' tilt: once round every `--t-planet-moon`
-(16 s), in front of the ball's lower face on the near side and behind it on the far side, pure CSS
-(`offset-path`, requestGlobes.css and motion.css). Reduce Motion parks it on the near side; it
-pauses while the reader is stale.
+in the gap between the ball and the rings, in the rings' plane: once round every `--t-planet-moon`
+(16 s), in front of the ball's lower face on the near side and behind it on the far side. It is
+drawn on the planet's own LED grid (`moonAt` / `moonLevel` in `idleGlobe.ts`): square pixels in the
+same grey steps, lit from the same upper left, on the rings' canvas so it keeps full strength while
+the face fades. Its squares step from cell to cell as it travels; the grid never moves. It runs on
+the globe's frame clock, so it holds still whenever the globe does; Reduce Motion parks it on the
+near side.
 
 The moons follow the tilt of the rings on a 24-second orbit. Their targets hold when pointed at
 or focused. Picking a moon transfers two snapshots of the painted faces over 420 ms, keeping the

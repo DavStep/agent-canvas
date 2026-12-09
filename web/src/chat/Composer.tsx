@@ -103,14 +103,16 @@ export interface ComposerProps {
   /** Drawn before the send button in place of dictation: the canvas agent's call button
       (voice/CallLayer.tsx MicButton). */
   mic?: ReactNode;
+  /** A project orchestrator's "Worker" picker (ProjectRouting.tsx), after the permissions. */
+  worker?: ReactNode;
   /** The field's placeholder when it is not "Message <name>…" ("Ask the canvas agent…"). */
   placeholder?: string;
   /** The session is waiting for the owner (a question or a permission): the status line says so. */
   waiting?: boolean;
   /** The canvas agent's composer: the screen previews what is being typed (web/src/agui/predict.ts). */
   predictive?: boolean;
-  /** Questions the owner set aside to write a message: a chip brings them back. */
-  resumeQuestions?: { count: number; resume(): void };
+  /** Attached to the top of the box: the questions waiting on the owner (QuestionComposer.tsx). */
+  attachment?: ReactNode;
 }
 
 export type ComposerStatus = { word: string; tone: 'live' | 'needs' } | null;
@@ -145,6 +147,14 @@ export function Composer(p: ComposerProps) {
     ? allowedProfiles(pairs, shown?.modelPermissions?.[pairs])
     : null;
   const profile = profiles?.find(x => x.model === p.model && x.effort === p.effort);
+  // Claude Code's ACP adapter takes a model and thinking pick at once; Claude and Codex start the next
+  // turn with it, so a pick made while a turn runs says so until that turn ends.
+  const [profileWaits, setProfileWaits] = useState(false);
+  useEffect(() => { if (!p.running) setProfileWaits(false); }, [p.running]);
+  const pickProfile = (v: string) => {
+    if (p.running && provider !== 'acp') setProfileWaits(true);
+    run(p.onModel(v));
+  };
   const attach = useAttachmentInput(p.blocked !== null, images, files,
     update => editor.edit({ images: update(editor.read().draft.images) }),
     update => editor.edit({ files: update(editor.read().draft.files) }));
@@ -231,17 +241,14 @@ export function Composer(p: ComposerProps) {
           <ReplyChoice key={label} label={label} primary={i === 0} disabled={!ready} onPick={() => void send(undefined, instruction)} />)}</div>}
       </section>}
       {p.predictive && <PredictedSuggestions onPick={() => setText('')} />}
+      {p.attachment}
       <div className={`composer${p.blocked !== null ? ' is-blocked' : ''}${dictation.listening ? ' is-listening' : ''}`} onDragOver={attach.onDragOver} onDrop={attach.onDrop}>
         <ComposerGlow active={dictation.listening} />
-        {(status || p.resumeQuestions) && <div className="cp-top">
-          {status && (
-            <p className={`cp-status is-${status.tone}`} role="status" data-testid="composer-status">
-              <span className="cp-dot" aria-hidden="true" />{status.word}
-            </p>
-          )}
-          {p.resumeQuestions && <button type="button" className="cp-chip cp-resume" onClick={p.resumeQuestions.resume}>
-            {p.resumeQuestions.count === 1 ? 'Answer the question' : `Answer the ${p.resumeQuestions.count} questions`}</button>}
-        </div>}
+        {status && (
+          <p className={`cp-status is-${status.tone}`} role="status" data-testid="composer-status">
+            <span className="cp-dot" aria-hidden="true" />{status.word}
+          </p>
+        )}
         <ImageStrip images={images} label="Images to send" onRemove={attach.remove} />
         <FileStrip files={files} label="Files to send" onRemove={attach.removeFile} />
         <div className={ghost && choices.length ? 'cp-preview-field' : undefined}>
@@ -275,14 +282,16 @@ export function Composer(p: ComposerProps) {
           {attach.pickerInput}
           {p.fixedModel ? <span className="cp-chip">{p.fixedModel}</span> : profiles && profiles.length > 0 ? (
             <Picker label="Model and thinking" value={profile ? profileId(profile) : ''} options={profiles.map(x => ({ id: profileId(x), label: profileLabel(x) }))}
-              disabled={p.running || p.blocked !== null || !!p.queueInCodex} onChange={(v) => run(p.onModel(v))} />
+              note={profileWaits ? 'next turn' : undefined} title={profileWaits ? 'Model and thinking: the turn that is running keeps the model it started with.' : undefined}
+              disabled={p.blocked !== null || !!p.queueInCodex} onChange={pickProfile} />
           ) : p.models.length > 0 && p.model !== null && (
             <Picker label="Model" value={p.model} options={namedModels(p.provider, visibleModels(p.models, p.provider === 'acp' ? null : shown?.shownModels[p.provider], p.model))} disabled={p.blocked !== null || !!p.queueInCodex}
               onChange={(v) => run(p.onModel(v))} />
           )}
-          <PermissionsPicker provider={provider} modes={p.modes} mode={p.mode} level={p.safety} own={p.ownMode} next={p.modeNext}
+          <PermissionsPicker provider={provider} modes={p.modes} mode={p.mode} level={p.safety} own={p.ownMode} next={p.modeNext} claudeModes={provider === 'acp' && pairs === 'claude'}
             disabled={p.blocked !== null || !!p.queueInCodex} onMode={v => run(p.onMode(v))}
             onSafety={level => { if (p.onSafety) run(p.onSafety(level)); }} />
+          {p.worker}
           <span className="cp-end">
             {p.mic ?? dictation.button}
             {p.running && (

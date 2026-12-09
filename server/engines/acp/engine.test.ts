@@ -21,14 +21,14 @@ let usage: AcpUsage[];
 let turns: AcpTurnUsage[];
 let changes: number;
 
-async function make(env: Record<string, string> = {}, records?: AcpRecords, idleMs = 60_000): Promise<AcpEngine> {
+async function make(env: Record<string, string> = {}, records?: AcpRecords, idleMs = 60_000, unpromptedQuietMs?: number): Promise<AcpEngine> {
   usage = [];
   turns = [];
   changes = 0;
   engine = new AcpEngine({
     agents: () => [agent(env)], resolve: async (a) => a.command, env: { PATH: process.env.PATH ?? '' },
     records: records ?? await AcpRecords.load(null), onUsage: (u) => usage.push(u), onTurnUsage: (u) => turns.push(u), onChange: () => { changes++; },
-    shell: '/bin/sh', idleMs,
+    shell: '/bin/sh', idleMs, ...(unpromptedQuietMs ? { unpromptedQuietMs } : {}),
   });
   return engine;
 }
@@ -229,6 +229,67 @@ describe('AcpEngine with a stdio ACP agent', () => {
     expect(turns).toMatchObject([{ sessionId: id, agent: 'fake', cwd: dir, model: 'fake-fast', turn: items[0]!.id, input: 1000, output: 450, cacheRead: 50, cacheWrite: 0 }]);
     expect(e.views()[0]).toMatchObject({ state: 'idle', lastPrompt: 'Check the project', lastAnswer: ' Done. The command printed fake-ok.' });
     expect(changes).toBeGreaterThan(0);
+  });
+
+  it('the card says what the chat says of a finished turn: its outcome, and a Question it asks', async () => {
+    const e = await make();
+    const id = await start(e, 'reply: Outcome: Blocked\\n\\nNot finished: the e2e run is still going.\\n\\nSuggestion: add a TL;DR rule.');
+    await until(() => e.busy().length === 0 && e.views()[0]?.outcome !== undefined);
+    // The chat's closing divider reads Blocked from the same items (shared/turnOutcomes.ts); never Done here.
+    expect(e.views()[0]).toMatchObject({ state: 'idle', outcome: { kind: 'blocked', declared: true } });
+    expect(e.views()[0]!.lastAnswer).not.toMatch(/^Outcome:/);
+
+    await e.send(id, 'reply: Two ways to go.\\n\\nQuestion: Which one?\\n\\n- Small\\n- Large', []);
+    await until(() => e.busy().length === 0 && e.views()[0]?.need === 'question');
+    expect(e.views()[0]).toMatchObject({ state: 'needs_you', need: 'question', askedInAnswer: true, activity: 'Which one?' });
+    expect(e.views()[0]!.outcome).toMatchObject({ kind: 'answer' });
+
+    // A new turn: the last one's outcome and question are no longer the card's.
+    await e.send(id, 'wait', []);
+    await until(() => e.views()[0]?.state === 'working');
+    expect(e.views()[0]!.outcome).toBeUndefined();
+    expect(e.views()[0]!.askedInAnswer).toBeUndefined();
+    await e.interrupt(id);
+  });
+
+  it('work the agent starts on its own after its prompt returned shows as Working, and ends at its result', async () => {
+    const e = await make();
+    const go = path.join(dir, 'go');
+    const id = await start(e, `on its own when ${go}`);
+    const chat = await watch(e, id);
+    await until(() => e.busy().length === 0 && chat.state().turn === 'idle');
+    expect(e.views()[0]!.state).toBe('idle');
+
+    await fs.writeFile(go, '');
+    await until(() => e.views()[0]?.state === 'working');
+    expect(chat.state().turn).toBe('running');
+    expect(e.busy()).toEqual([{ sessionId: id, reason: 'turn' }]);
+    // The cost-bearing usage update of its result ends it; the card then says what the chat says.
+    await until(() => e.views()[0]?.state === 'idle');
+    expect(chat.state().turn).toBe('idle');
+    expect(e.views()[0]).toMatchObject({ outcome: { kind: 'blocked' }, lastAnswer: expect.stringContaining('Still waiting on the e2e run.') });
+    expect(e.busy()).toEqual([]);
+  });
+
+  it('work begun on its own that never reports its end counts as over after a quiet spell', async () => {
+    const e = await make({}, undefined, 60_000, 80);
+    const go = path.join(dir, 'go');
+    const id = await start(e, `on its own when ${go} quietly`);
+    const chat = await watch(e, id);
+    await until(() => e.busy().length === 0 && chat.state().turn === 'idle');
+    await fs.writeFile(go, '');
+    await until(() => e.views()[0]?.state === 'working');
+    await until(() => e.views()[0]?.state === 'idle');
+    expect(chat.state().turn).toBe('idle');
+    expect(e.views()[0]!.outcome).toMatchObject({ kind: 'blocked' });
+  });
+
+  it('the agent\'s guess at the next message reaches the composer', async () => {
+    const e = await make();
+    const id = await start(e, 'suggest: Run the e2e tests next');
+    const chat = await watch(e, id);
+    await until(() => chat.state().nextPrompt === 'Run the e2e tests next');
+    expect(e.views()[0]!.state).toBe('idle');
   });
 
   it('a denied permission fails the tool; Stop answers a waiting permission cancelled and ends the turn', async () => {

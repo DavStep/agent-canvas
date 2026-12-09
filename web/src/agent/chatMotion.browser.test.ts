@@ -283,7 +283,7 @@ it.skipIf(!testBrowserReady())('swaps a working backend into its existing chat, 
     const picker = page.getByRole('button', { name: /Choose canvas backend/ });
     await expect.poll(() => orb.getAttribute('data-provider')).toBe('claude');
     expect(await moons.count()).toBe(1);
-    expect(await orb.locator('.planet-moon').evaluate(el => getComputedStyle(el).getPropertyValue('--backend-accent').trim())).toBe('#f29b75');
+    expect(await orb.evaluate(el => getComputedStyle(el).getPropertyValue('--backend-accent').trim())).toBe('#f29b75');
     expect(await moons.first().locator('.request-caption .mx-codex').count()).toBe(1);
     await moons.first().focus();
     await page.keyboard.press('Enter');
@@ -300,7 +300,7 @@ it.skipIf(!testBrowserReady())('swaps a working backend into its existing chat, 
       expect(await portrait.getAttribute('data-provider')).toBe(await choice.getAttribute('data-provider'));
       expect(await portrait.locator('img').getAttribute('alt')).toBe('');
     }
-    expect(await orb.locator('.planet-moon').evaluate(el => getComputedStyle(el).getPropertyValue('--backend-accent').trim())).toBe('#c7a2ff');
+    expect(await orb.evaluate(el => getComputedStyle(el).getPropertyValue('--backend-accent').trim())).toBe('#c7a2ff');
     expect(await choices.locator('[aria-label=Selected]').count()).toBe(1);
     expect(await choices.filter({ hasText: 'Codex subscription' }).count()).toBe(0);
     await page.getByRole('menuitem', { name: 'Manage backends…' }).click();

@@ -1,7 +1,7 @@
 // The idle globe's arithmetic: its pixel grid stays on whole device pixels, the far side is never
 // drawn, the rim is dimmer than the middle, the land moves as it turns, and the frame cap.
 import { describe, expect, it } from 'vitest';
-import { cellLevel, cssSeconds, frameDue, globeCells, landAt, LEVELS, pointLevel, bandsFor, orbitAngle, RING_SPAN, RING_SPEED, ringCells, ringGrid, ringValue, sphereAt, turnRate, valueNoise } from './idleGlobe.ts';
+import { cellLevel, cssSeconds, MOON_ORBIT, MOON_PARK, MOON_RADIUS, moonAt, moonLevel, frameDue, globeCells, landAt, LEVELS, pointLevel, bandsFor, orbitAngle, RING_SPAN, RING_SPEED, ringCells, ringGrid, ringValue, sphereAt, turnRate, valueNoise } from './idleGlobe.ts';
 import { bodyPoint, frameTheta, project, RING_BANDS, RING_CLEARANCE, ringPoint, SMALL_RING_BANDS } from './sphere3d.ts';
 
 describe('globeCells', () => {
@@ -317,5 +317,35 @@ describe('the rings (ringCells, ringValue, pointLevel, ringGrid)', () => {
     // Every ring cell fits on the canvas, so none is cut off.
     const { all, g } = at(64 * 2, 2);
     for (const c of all) { expect(c.row).toBeGreaterThan(0); expect(c.col).toBeGreaterThan(0); expect(c.row).toBeLessThan(g.cells - 1); expect(c.col).toBeLessThan(g.cells - 1); }
+  });
+});
+
+describe('the moon', () => {
+  it('orbits in the gap between the ball and the rings, in front of the ball on the near half', () => {
+    for (let i = 0; i < 64; i++) {
+      const theta = (i / 64) * Math.PI * 2;
+      const m = moonAt(theta);
+      expect(m.near).toBe(Math.sin(theta) > 0);
+      expect(MOON_ORBIT + MOON_RADIUS).toBeLessThan(SMALL_RING_BANDS[0]!.inner);
+    }
+    const parked = moonAt(MOON_PARK);
+    expect(parked.near).toBe(true);
+    expect(Math.hypot(parked.sx, parked.sy)).toBeLessThan(1);
+  });
+
+  it('is lit from the upper left and hidden by the ball on the far half', () => {
+    const front = moonAt(Math.PI / 2);
+    const step = front.radius / 3;
+    const upperLeft = moonLevel(front.sx - step, front.sy + step, step / 2, front, 0)!;
+    const lowerRight = moonLevel(front.sx + step, front.sy - step, step / 2, front, 0)!;
+    expect(upperLeft.level).toBeGreaterThan(lowerRight.level);
+    const back = moonAt(-Math.PI / 2);
+    expect(Math.hypot(back.sx, back.sy)).toBeLessThan(1 - back.radius);
+    expect(moonLevel(back.sx, back.sy, step / 2, back, 0)).toBeNull();
+  });
+
+  it('draws nothing in a cell it barely touches', () => {
+    const m = moonAt(0);
+    expect(moonLevel(m.sx + m.radius * 1.2, m.sy, m.radius / 4, m, 0)).toBeNull();
   });
 });

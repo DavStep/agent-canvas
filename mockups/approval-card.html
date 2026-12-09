@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Approval card · Agent canvas</title>
+<link rel="stylesheet" href="../node_modules/@fontsource/inter/latin-400.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/inter/latin-500.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/inter/latin-600.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/geist-mono/latin-400.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/geist-mono/latin-500.css">
+<link rel="stylesheet" href="../web/src/theme.css">
+<link rel="stylesheet" href="../web/src/app.css">
+<link rel="stylesheet" href="../web/src/chat/chat.css">
+<link rel="stylesheet" href="../web/src/micro/micro.css">
+<link rel="stylesheet" href="../web/src/motion.css">
+<style>
+/* Paper palette from artstyle-full.html with a darker amber ink for small labels. */
+html.light {
+  --background:#e4e5e7; --panel:#f3f4f5; --surface:#eceef0; --sidebar:#e4e6e8;
+  --foreground:#17191b; --muted:#595d62; --nav-ink:#33383c; --control-border:#8a8d90;
+  --row-hover:#e1e3e6; --border:#d3d5d8; --card-border:#c7c9cd; --orb-warning:#885500;
+  --pill-warning:#f3d87b; --pill-warning-ink:#483300; --highlight:#735191;
+  --chip:#f8f8f9; --accent:#dddfe2; --chip-ink:#242628;
+  --backend-codex:#8057ad; --backend-claude:#a45132;
+}
+html.light body { color-scheme:light; }
+html, body { height:auto; min-height:100%; overflow:visible; background:var(--background); }
+nav { display:flex; align-items:center; justify-content:center; gap:6px; flex-wrap:wrap; padding:12px; background:var(--sidebar); }
+nav select, nav button { background:var(--panel); color:var(--foreground); border:1px solid var(--card-border); border-radius:7px; padding:5px 8px; font:var(--type-kv); }
+#sheet { background:var(--background); margin:auto; padding:24px 28px 28px; max-width:810px; }
+/* The comparison always shows the resting frame, including every lit dot. */
+#sheet *, #sheet *::before, #sheet *::after { animation:none !important; transition:none !important; }
+#sheet.matrix { max-width:1136px; }
+.page-title, .context, .provider, .option-title { display:flex; align-items:center; gap:8px; }
+.page-title { justify-content:space-between; padding-bottom:14px; margin-bottom:16px; border-bottom:1px solid var(--card-border); }
+.page-title h1 { font:var(--type-title-l); letter-spacing:var(--title-track); }
+.context { margin-top:5px; color:var(--muted); }
+.row { display:grid; grid-template-columns:124px minmax(0,1fr); gap:14px; align-items:start; }
+.row + .row { margin-top:16px; }
+.option-title { flex-direction:column; gap:5px; align-items:flex-start; padding-top:10px; }
+.option-title h2 { font:var(--type-title-m); }
+.option-title small { font:var(--type-kv); color:var(--muted); }
+.matrix-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
+.provider { font:var(--type-title-m); padding-bottom:8px; }
+.sample-name { margin:16px 0 8px; }
+.sample { min-width:0; }
+.sample .t-ask, .sample .t-question { margin-bottom:0; }
+.plan-message { padding:0 12px 10px; color:var(--ink-soft); }
+.light .t-q-rec { color:var(--needs-ink); }
+
+/* A: a continuous dotted perimeter with a hatched leader connecting the state and tool. */
+.a :is(.t-ask,.t-question.is-pending) { border:2px dotted var(--needs-edge); border-radius:10px; }
+.a .t-ask-head { padding:0 14px; gap:10px; min-height:38px; }
+.a .t-ask-head .dg { width:20px; height:20px; }
+.a .t-ask-head .hatch { flex:1; --hatch-height:5px; }
+.a .t-ask-body { padding:0 14px 14px; }
+.a .t-ask-body h3, .a .t-q-text { font:600 17px/23px var(--font-sans); letter-spacing:-.025em; }
+.a .t-ask-note { font-size:11px; color:var(--ink-soft); }
+.a .t-question.is-pending { padding-top:0; }
+.a .t-q-head { display:none; }
+.a .t-q-text { margin-top:0; }
+
+/* B: a still amber halo around a neutral surface. The large plate belongs to the decision. */
+.b :is(.t-ask,.t-question.is-pending) {
+  border:0; border-radius:14px; background:var(--panel); overflow:hidden;
+  box-shadow:0 0 18px 1px color-mix(in srgb,var(--needs-ink) 15%,transparent);
+}
+.b .t-ask-body { padding:16px; }
+.b .b-heading { display:grid; grid-template-columns:38px minmax(0,1fr); gap:12px; align-items:center; margin-bottom:10px; }
+.b .b-heading .dg {
+  box-sizing:content-box; width:26px; height:26px; padding:6px; border-radius:8px; color:var(--needs-ink);
+  background:color-mix(in srgb,var(--needs-ink) 9%,var(--panel));
+}
+.b .b-meta { color:var(--needs-ink); margin:0 0 2px; }
+.b .b-heading h3, .b .b-heading .t-q-text { margin:0; font:600 18px/23px var(--font-sans); letter-spacing:-.025em; }
+.b .t-ask-actions { padding-top:10px; border-top:1px dotted var(--ask-rule); }
+.b .key-plate { display:flex; align-items:center; gap:4px; border-radius:4px; padding:2px 6px; background:var(--sidebar); color:var(--muted); }
+.b .key-plate kbd { border:0; padding:0; min-width:0; color:var(--foreground); }
+.b .key-plate span { margin:0; }
+.b .t-question.is-pending { padding-top:16px; }
+.b .t-q { margin-inline:16px; }
+.b .t-q-options { margin-top:10px; }
+.b .t-ask-note { font-size:11px; }
+@media (prefers-contrast:more), (forced-colors:active) {
+  :is(.a,.b) :is(.t-ask,.t-question.is-pending) { border:2px solid currentColor; box-shadow:none; }
+  :is(.a,.b) :is(.t-ask-note,.t-ask-actions) { border-top-style:solid; }
+  .a .t-ask-head .hatch { background:none; height:1px; border-top:1px solid currentColor; }
+}
+@media (max-width:680px) {
+  #sheet { padding:16px; }
+  .row, .matrix-grid { grid-template-columns:minmax(0,1fr); }
+  .row { gap:6px; }
+  .option-title { flex-direction:row; align-items:baseline; }
+}
+</style>
+</head>
+<body>
+<nav aria-label="Preview controls">
+  <select id="view" aria-label="Preview sheet"><option value="compare">Compare directions</option><option value="main">Merged · all requests</option><option value="a">A · all requests</option><option value="b">B · all requests</option></select>
+  <select id="provider" aria-label="Provider"><option value="codex">Codex</option><option value="claude">Claude</option></select>
+  <select id="kind" aria-label="Request"><option value="command">Bash command</option><option value="question">Question</option><option value="plan">Plan approval</option></select>
+  <select id="theme" aria-label="Theme"><option value="dark">Nightdesk</option><option value="light">Paper light</option></select>
+</nav>
+<main id="sheet"></main>
+
+<!-- Static React renders from 7c1bf1a. The controls in these fixtures have no provider connection. -->
+<template id="claude-glyph">
+<svg class="mx mx-claude" width="15" height="15" viewBox="0 0 15 15" aria-hidden="true"><circle cx="1.5" cy="1.5" r="1.1" style="--d:0"></circle><circle cx="4.5" cy="1.5" r="1.1" class="on" style="--d:1;--k:0"></circle><circle cx="7.5" cy="1.5" r="1.1" class="on" style="--d:2;--k:1"></circle><circle cx="10.5" cy="1.5" r="1.1" class="on" style="--d:3;--k:2"></circle><circle cx="13.5" cy="1.5" r="1.1" style="--d:4"></circle><circle cx="1.5" cy="4.5" r="1.1" class="on" style="--d:1;--k:3"></circle><circle cx="4.5" cy="4.5" r="1.1" style="--d:2"></circle><circle cx="7.5" cy="4.5" r="1.1" class="on" style="--d:3;--k:4"></circle><circle cx="10.5" cy="4.5" r="1.1" style="--d:4"></circle><circle cx="13.5" cy="4.5" r="1.1" class="on" style="--d:5;--k:5"></circle><circle cx="1.5" cy="7.5" r="1.1" class="on" style="--d:2;--k:6"></circle><circle cx="4.5" cy="7.5" r="1.1" class="on" style="--d:3;--k:7"></circle><circle cx="7.5" cy="7.5" r="1.1" class="on" style="--d:4;--k:8"></circle><circle cx="10.5" cy="7.5" r="1.1" class="on" style="--d:5;--k:9"></circle><circle cx="13.5" cy="7.5" r="1.1" class="on" style="--d:6;--k:10"></circle><circle cx="1.5" cy="10.5" r="1.1" style="--d:3"></circle><circle cx="4.5" cy="10.5" r="1.1" class="on" style="--d:4;--k:11"></circle><circle cx="7.5" cy="10.5" r="1.1" class="on" style="--d:5;--k:12"></circle><circle cx="10.5" cy="10.5" r="1.1" class="on" style="--d:6;--k:13"></circle><circle cx="13.5" cy="10.5" r="1.1" style="--d:7"></circle><circle cx="1.5" cy="13.5" r="1.1" style="--d:4"></circle><circle cx="4.5" cy="13.5" r="1.1" class="on" style="--d:5;--k:14"></circle><circle cx="7.5" cy="13.5" r="1.1" style="--d:6"></circle><circle cx="10.5" cy="13.5" r="1.1" class="on" style="--d:7;--k:15"></circle><circle cx="13.5" cy="13.5" r="1.1" style="--d:8"></circle></svg>
+</template>
+<template id="claude-command">
+<div class="t-ask" role="group" aria-label="Permission request" tabindex="0"><div class="t-ask-head"><svg class="mx dg dg-alert" width="15" height="15" viewBox="0 0 15 15" aria-hidden="true"><circle cx="1.5" cy="1.5" r="1.1" style="--d:0"></circle><circle cx="4.5" cy="1.5" r="1.1" class="on" style="--d:1;--k:0"></circle><circle cx="7.5" cy="1.5" r="1.1" class="on" style="--d:2;--k:1"></circle><circle cx="10.5" cy="1.5" r="1.1" class="on" style="--d:3;--k:2"></circle><circle cx="13.5" cy="1.5" r="1.1" style="--d:4"></circle><circle cx="1.5" cy="4.5" r="1.1" style="--d:1"></circle><circle cx="4.5" cy="4.5" r="1.1" class="on" style="--d:2;--k:3"></circle><circle cx="7.5" cy="4.5" r="1.1" class="on" style="--d:3;--k:4"></circle><circle cx="10.5" cy="4.5" r="1.1" class="on" style="--d:4;--k:5"></circle><circle cx="13.5" cy="4.5" r="1.1" style="--d:5"></circle><circle cx="1.5" cy="7.5" r="1.1" style="--d:2"></circle><circle cx="4.5" cy="7.5" r="1.1" style="--d:3"></circle><circle cx="7.5" cy="7.5" r="1.1" class="on" style="--d:4;--k:6"></circle><circle cx="10.5" cy="7.5" r="1.1" style="--d:5"></circle><circle cx="13.5" cy="7.5" r="1.1" style="--d:6"></circle><circle cx="1.5" cy="10.5" r="1.1" style="--d:3"></circle><circle cx="4.5" cy="10.5" r="1.1" style="--d:4"></circle><circle cx="7.5" cy="10.5" r="1.1" style="--d:5"></circle><circle cx="10.5" cy="10.5" r="1.1" style="--d:6"></circle><circle cx="13.5" cy="10.5" r="1.1" style="--d:7"></circle><circle cx="1.5" cy="13.5" r="1.1" style="--d:4"></circle><circle cx="4.5" cy="13.5" r="1.1" style="--d:5"></circle><circle cx="7.5" cy="13.5" r="1.1" class="on" style="--d:6;--k:7"></circle><circle cx="10.5" cy="13.5" r="1.1" style="--d:7"></circle><circle cx="13.5" cy="13.5" r="1.1" style="--d:8"></circle></svg><span class="mlabel t-ask-state">Waiting for you</span><span class="t-ask-tool"><span class="mlabel">Bash</span></span></div><hr class="hatch" aria-hidden="true"/><div class="t-ask-body"><h3>Allow this command?</h3><p class="t-ask-detail">Allow the full test suite to run its localhost, browser, and subprocess fixtures, which the filesystem sandbox blocked?</p><pre class="t-ask-command"><code>npm test &gt; /private/tmp/ac-composer-full.log 2&gt;&amp;1</code></pre><div class="t-ask-actions"><button type="button" class="t-btn allow">Allow</button><button type="button" class="t-btn outline" title="Saved to this project&#x27;s local settings">Always allow</button><button type="button" class="t-btn ghost">Deny</button><span class="t-ask-keys mlabel" aria-hidden="true"><kbd>↵</kbd><span>allow</span><kbd>esc</kbd><span>deny</span></span></div><p class="t-ask-note">Always allow applies to this project&#x27;s local settings.</p></div></div>
+</template>
+<template id="claude-question">
+<form class="t-question is-pending" aria-label="Question"><fieldset class="t-q"><legend class="t-q-head">Verification</legend><p class="t-q-text">Which tests should I run?</p><div class="t-q-options" role="radiogroup"><button type="button" class="t-q-option" role="radio" aria-checked="false"><i class="mark" aria-hidden="true"></i><span class="b"><span class="l">Full suite<em class="t-q-rec">Recommended</em></span></span></button><button type="button" class="t-q-option" role="radio" aria-checked="false"><i class="mark" aria-hidden="true"></i><span class="b"><span class="l">Chat tests only</span></span></button><button type="button" class="t-q-option" role="radio" aria-checked="false"><i class="mark" aria-hidden="true"></i><span class="b"><span class="l">Other</span></span></button></div></fieldset><div class="t-ask-actions"><button type="button" class="t-btn t-q-primary"><span>Use Full suite</span><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8 3.2 3.2L13 4.5"></path></svg></button><button type="submit" class="t-btn outline" disabled="">Answer</button><button type="button" class="t-btn ghost">Skip</button></div></form>
+</template>
+<template id="claude-plan">
+<div class="t-ask" role="group" aria-label="Permission request" tabindex="0"><div class="t-ask-head"><svg class="mx dg dg-alert" width="15" height="15" viewBox="0 0 15 15" aria-hidden="true"><circle cx="1.5" cy="1.5" r="1.1" style="--d:0"></circle><circle cx="4.5" cy="1.5" r="1.1" class="on" style="--d:1;--k:0"></circle><circle cx="7.5" cy="1.5" r="1.1" class="on" style="--d:2;--k:1"></circle><circle cx="10.5" cy="1.5" r="1.1" class="on" style="--d:3;--k:2"></circle><circle cx="13.5" cy="1.5" r="1.1" style="--d:4"></circle><circle cx="1.5" cy="4.5" r="1.1" style="--d:1"></circle><circle cx="4.5" cy="4.5" r="1.1" class="on" style="--d:2;--k:3"></circle><circle cx="7.5" cy="4.5" r="1.1" class="on" style="--d:3;--k:4"></circle><circle cx="10.5" cy="4.5" r="1.1" class="on" style="--d:4;--k:5"></circle><circle cx="13.5" cy="4.5" r="1.1" style="--d:5"></circle><circle cx="1.5" cy="7.5" r="1.1" style="--d:2"></circle><circle cx="4.5" cy="7.5" r="1.1" style="--d:3"></circle><circle cx="7.5" cy="7.5" r="1.1" class="on" style="--d:4;--k:6"></circle><circle cx="10.5" cy="7.5" r="1.1" style="--d:5"></circle><circle cx="13.5" cy="7.5" r="1.1" style="--d:6"></circle><circle cx="1.5" cy="10.5" r="1.1" style="--d:3"></circle><circle cx="4.5" cy="10.5" r="1.1" style="--d:4"></circle><circle cx="7.5" cy="10.5" r="1.1" style="--d:5"></circle><circle cx="10.5" cy="10.5" r="1.1" style="--d:6"></circle><circle cx="13.5" cy="10.5" r="1.1" style="--d:7"></circle><circle cx="1.5" cy="13.5" r="1.1" style="--d:4"></circle><circle cx="4.5" cy="13.5" r="1.1" style="--d:5"></circle><circle cx="7.5" cy="13.5" r="1.1" class="on" style="--d:6;--k:7"></circle><circle cx="10.5" cy="13.5" r="1.1" style="--d:7"></circle><circle cx="13.5" cy="13.5" r="1.1" style="--d:8"></circle></svg><span class="mlabel t-ask-state">Waiting for you</span><span class="t-ask-tool"><span class="mlabel">Plan</span></span></div><hr class="hatch" aria-hidden="true"/><div class="t-ask-body"><h3>Approve this plan?</h3><div class="t-ask-detail t-plan"><div class="md"><ol><li>Reproduce the failure in the chat fixture.</li><li>Fix the layout and rerun the tests.</li></ol></div></div><div class="t-ask-actions"><button type="button" class="t-btn allow">Allow</button><button type="button" class="t-btn ghost">Deny</button><span class="t-ask-keys mlabel" aria-hidden="true"><kbd>↵</kbd><span>allow</span><kbd>esc</kbd><span>deny</span></span></div></div></div>
+</template>
+<template id="codex-glyph">
+<svg class="mx mx-codex" width="15" height="15" viewBox="0 0 15 15" aria-hidden="true"><circle cx="1.5" cy="1.5" r="1.1" class="on" style="--d:0;--k:0"></circle><circle cx="4.5" cy="1.5" r="1.1" style="--d:1"></circle><circle cx="7.5" cy="1.5" r="1.1" style="--d:2"></circle><circle cx="10.5" cy="1.5" r="1.1" style="--d:3"></circle><circle cx="13.5" cy="1.5" r="1.1" style="--d:4"></circle><circle cx="1.5" cy="4.5" r="1.1" style="--d:1"></circle><circle cx="4.5" cy="4.5" r="1.1" class="on" style="--d:2;--k:1"></circle><circle cx="7.5" cy="4.5" r="1.1" style="--d:3"></circle><circle cx="10.5" cy="4.5" r="1.1" style="--d:4"></circle><circle cx="13.5" cy="4.5" r="1.1" style="--d:5"></circle><circle cx="1.5" cy="7.5" r="1.1" style="--d:2"></circle><circle cx="4.5" cy="7.5" r="1.1" style="--d:3"></circle><circle cx="7.5" cy="7.5" r="1.1" class="on" style="--d:4;--k:2"></circle><circle cx="10.5" cy="7.5" r="1.1" style="--d:5"></circle><circle cx="13.5" cy="7.5" r="1.1" style="--d:6"></circle><circle cx="1.5" cy="10.5" r="1.1" style="--d:3"></circle><circle cx="4.5" cy="10.5" r="1.1" class="on" style="--d:4;--k:3"></circle><circle cx="7.5" cy="10.5" r="1.1" style="--d:5"></circle><circle cx="10.5" cy="10.5" r="1.1" style="--d:6"></circle><circle cx="13.5" cy="10.5" r="1.1" style="--d:7"></circle><circle cx="1.5" cy="13.5" r="1.1" class="on" style="--d:4;--k:4"></circle><circle cx="4.5" cy="13.5" r="1.1" style="--d:5"></circle><circle cx="7.5" cy="13.5" r="1.1" style="--d:6"></circle><circle cx="10.5" cy="13.5" r="1.1" class="on" style="--d:7;--k:5"></circle><circle cx="13.5" cy="13.5" r="1.1" class="on" style="--d:8;--k:6"></circle></svg>
+</template>
+<template id="codex-command">
+<div class="t-ask" role="group" aria-label="Permission request" tabindex="0"><div class="t-ask-head"><svg class="mx dg dg-alert" width="15" height="15" viewBox="0 0 15 15" aria-hidden="true"><circle cx="1.5" cy="1.5" r="1.1" style="--d:0"></circle><circle cx="4.5" cy="1.5" r="1.1" class="on" style="--d:1;--k:0"></circle><circle cx="7.5" cy="1.5" r="1.1" class="on" style="--d:2;--k:1"></circle><circle cx="10.5" cy="1.5" r="1.1" class="on" style="--d:3;--k:2"></circle><circle cx="13.5" cy="1.5" r="1.1" style="--d:4"></circle><circle cx="1.5" cy="4.5" r="1.1" style="--d:1"></circle><circle cx="4.5" cy="4.5" r="1.1" class="on" style="--d:2;--k:3"></circle><circle cx="7.5" cy="4.5" r="1.1" class="on" style="--d:3;--k:4"></circle><circle cx="10.5" cy="4.5" r="1.1" class="on" style="--d:4;--k:5"></circle><circle cx="13.5" cy="4.5" r="1.1" style="--d:5"></circle><circle cx="1.5" cy="7.5" r="1.1" style="--d:2"></circle><circle cx="4.5" cy="7.5" r="1.1" style="--d:3"></circle><circle cx="7.5" cy="7.5" r="1.1" class="on" style="--d:4;--k:6"></circle><circle cx="10.5" cy="7.5" r="1.1" style="--d:5"></circle><circle cx="13.5" cy="7.5" r="1.1" style="--d:6"></circle><circle cx="1.5" cy="10.5" r="1.1" style="--d:3"></circle><circle cx="4.5" cy="10.5" r="1.1" style="--d:4"></circle><circle cx="7.5" cy="10.5" r="1.1" style="--d:5"></circle><circle cx="10.5" cy="10.5" r="1.1" style="--d:6"></circle><circle cx="13.5" cy="10.5" r="1.1" style="--d:7"></circle><circle cx="1.5" cy="13.5" r="1.1" style="--d:4"></circle><circle cx="4.5" cy="13.5" r="1.1" style="--d:5"></circle><circle cx="7.5" cy="13.5" r="1.1" class="on" style="--d:6;--k:7"></circle><circle cx="10.5" cy="13.5" r="1.1" style="--d:7"></circle><circle cx="13.5" cy="13.5" r="1.1" style="--d:8"></circle></svg><span class="mlabel t-ask-state">Waiting for you</span><span class="t-ask-tool"><span class="mlabel">Bash</span></span></div><hr class="hatch" aria-hidden="true"/><div class="t-ask-body"><h3>Allow this command?</h3><p class="t-ask-detail">Allow the full test suite to run its localhost, browser, and subprocess fixtures, which the filesystem sandbox blocked?</p><pre class="t-ask-command"><code>npm test &gt; /private/tmp/ac-composer-full.log 2&gt;&amp;1</code></pre><div class="t-ask-actions"><button type="button" class="t-btn allow">Allow</button><button type="button" class="t-btn outline" title="Saved to your Codex rules, permanently (not just this session): commands starting with `/bin/zsh -lc npm test &gt; /private/tmp/ac-composer-full.log 2&gt;&amp;1`">Always allow</button><button type="button" class="t-btn ghost">Deny</button><span class="t-ask-keys mlabel" aria-hidden="true"><kbd>↵</kbd><span>allow</span><kbd>esc</kbd><span>deny</span></span></div><p class="t-ask-note">Always allow applies to your Codex rules, permanently (not just this session): commands starting with `/bin/zsh -lc npm test &gt; /private/tmp/ac-composer-full.log 2&gt;&amp;1`.</p></div></div>
+</template>
+<template id="codex-question">
+<form class="t-question is-pending" aria-label="Question"><fieldset class="t-q"><p class="t-q-text">Which tests should I run?</p><p class="t-ask-note">Codex can keep working while you decide.</p><div class="t-q-options" role="radiogroup"><button type="button" class="t-q-option" role="radio" aria-checked="false"><i class="mark" aria-hidden="true"></i><span class="b"><span class="l">Full suite<em class="t-q-rec">Recommended</em></span></span></button><button type="button" class="t-q-option" role="radio" aria-checked="false"><i class="mark" aria-hidden="true"></i><span class="b"><span class="l">Chat tests only</span></span></button><button type="button" class="t-q-option" role="radio" aria-checked="false"><i class="mark" aria-hidden="true"></i><span class="b"><span class="l">Other</span></span></button></div></fieldset><div class="t-ask-actions"><button type="button" class="t-btn t-q-primary"><span>Use Full suite</span><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8 3.2 3.2L13 4.5"></path></svg></button><button type="submit" class="t-btn outline" disabled="">Answer</button><button type="button" class="t-btn ghost">Skip</button></div></form>
+</template>
+<template id="codex-plan">
+<div class="plan-message"><div class="md"><ol><li>Reproduce the failure in the chat fixture.</li><li>Fix the layout and rerun the tests.</li></ol></div></div><form class="t-question is-pending" aria-label="Question"><fieldset class="t-q"><p class="t-q-text">Should I proceed with this plan?</p><p class="t-ask-note">Codex can keep working while you decide.</p><div class="t-q-options" role="radiogroup"><button type="button" class="t-q-option" role="radio" aria-checked="false"><i class="mark" aria-hidden="true"></i><span class="b"><span class="l">Proceed</span></span></button><button type="button" class="t-q-option" role="radio" aria-checked="false"><i class="mark" aria-hidden="true"></i><span class="b"><span class="l">Revise the plan</span></span></button><button type="button" class="t-q-option" role="radio" aria-checked="false"><i class="mark" aria-hidden="true"></i><span class="b"><span class="l">Other</span></span></button></div></fieldset><div class="t-ask-actions"><button type="submit" class="t-btn t-q-primary" disabled="">Answer</button><button type="button" class="t-btn ghost">Skip</button></div></form>
+</template>
+<script>
+const names = {main:'Merged', a:'A', b:'B', claude:'Claude', codex:'Codex', command:'Bash command', question:'Question', plan:'Plan approval'};
+const subtitles = {main:'7c1bf1a', a:'Dotted outline', b:'Amber halo'};
+const sheet = document.querySelector('#sheet');
+const controls = [...document.querySelectorAll('nav select')];
+function element(tag, cls, text) {
+  const node = document.createElement(tag);
+  node.className = cls;
+  if (text) node.textContent = text;
+  return node;
+}
+function clone(id) { return document.getElementById(id).content.cloneNode(true); }
+function headerForQuestion(form) {
+  const header = clone('claude-command').querySelector('.t-ask-head');
+  header.querySelector('.t-ask-tool .mlabel').textContent = form.querySelector('legend')?.textContent || 'Question';
+  form.prepend(header);
+  return header;
+}
+function sample(direction, provider, kind) {
+  const box = element('div','sample chat-screen ' + direction);
+  box.append(clone(provider + '-' + kind));
+  if (direction === 'main') return box;
+  const form = box.querySelector('form');
+  const header = form ? headerForQuestion(form) : box.querySelector('.t-ask-head');
+  const rule = box.querySelector('.hatch') || clone('claude-command').querySelector('.hatch');
+  if (direction === 'a') {
+    header.querySelector('.t-ask-state').after(rule);
+    return box;
+  }
+  const title = box.querySelector('.t-ask-body h3, .t-q-text');
+  const heading = element('div','b-heading');
+  const text = element('div','');
+  const meta = element('div','mlabel b-meta','Waiting for you · ' + header.querySelector('.t-ask-tool').textContent);
+  title.before(heading);
+  text.append(meta,title);
+  heading.append(header.querySelector('.dg'),text);
+  header.remove();
+  rule.remove();
+  box.querySelector('legend')?.remove();
+  const keys = box.querySelector('.t-ask-keys');
+  if (keys) for (const key of [...keys.querySelectorAll('kbd')]) {
+    const word = key.nextElementSibling;
+    const group = element('span','key-plate');
+    key.before(group);
+    group.append(key,word);
+  }
+  return box;
+}
+function draw() {
+  const {view,provider,kind,theme} = Object.fromEntries(controls.map(c=>[c.id,c.value]));
+  const matrix = view !== 'compare';
+  document.documentElement.classList.toggle('light',theme === 'light');
+  document.querySelector('#provider').hidden = document.querySelector('#kind').hidden = matrix;
+  sheet.className = matrix ? 'matrix' : '';
+  const pageHead = element('header','page-title');
+  const title = element('div','');
+  title.append(element('h1','',matrix ? names[view] + ' · ' + subtitles[view] : 'Approval card'));
+  const context = element('div','context');
+  if (matrix) context.textContent = 'Claude and Codex';
+  else context.append(clone(provider + '-glyph'),document.createTextNode(names[provider] + ' / ' + names[kind]));
+  title.append(context);
+  pageHead.append(title,element('span','mlabel',theme === 'light' ? 'Paper light' : 'Nightdesk'));
+  sheet.replaceChildren(pageHead);
+  if (matrix) {
+    const grid = element('div','matrix-grid');
+    for (const who of ['claude','codex']) {
+      const column = element('section','');
+      const heading = element('h2','provider');
+      heading.append(clone(who + '-glyph'),document.createTextNode(names[who]));
+      column.append(heading);
+      for (const request of ['command','question','plan']) {
+        const name = who === 'codex' && request === 'plan' ? 'Plan · follow-up question' : names[request];
+        column.append(element('h3','mlabel sample-name',name),sample(view,who,request));
+      }
+      grid.append(column);
+    }
+    sheet.append(grid);
+  } else for (const option of ['main','a','b']) {
+    const row = element('section','row');
+    const label = element('header','option-title');
+    label.append(element('h2','',names[option]),element('small','',subtitles[option]));
+    row.append(label,sample(option,provider,kind));
+    sheet.append(row);
+  }
+}
+const params = new URLSearchParams(location.search);
+for (const control of controls) {
+  if ([...control.options].some(opt=>opt.value === params.get(control.id))) control.value = params.get(control.id);
+  control.addEventListener('change',draw);
+}
+draw();
+</script>
+</body>
+</html>

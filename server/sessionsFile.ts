@@ -32,7 +32,7 @@ function isStarted(v: unknown): v is StartedSession {
 function isSessionsData(v: unknown): v is SessionsData {
   return isRecord(v) && v.version === 1 && Array.isArray(v.started) && v.started.every(isStarted) && isRecord(v.settings)
     && (v.globeChats === undefined || (isRecord(v.globeChats) && Object.entries(v.globeChats).every(([k, id]) => isAgentConnection(k) && typeof id === 'string')))
-    && (v.projects === undefined || (Array.isArray(v.projects) && v.projects.every(p => isRecord(p) && typeof p.id === 'string' && typeof p.folder === 'string' && (p.profile === undefined || typeof p.profile === 'string') && isAgentConnection(p.connection))))
+    && (v.projects === undefined || (Array.isArray(v.projects) && v.projects.every(p => isRecord(p) && typeof p.id === 'string' && typeof p.folder === 'string' && (p.profile === undefined || typeof p.profile === 'string') && (p.agent === undefined || typeof p.agent === 'string') && isAgentConnection(p.connection))))
     && Object.values(v.settings).every((s) => isRecord(s) && (s.chatKind === undefined || isChatKind(s.chatKind)) && isNullableString(s.model) && isNullableString(s.mode) && (s.effort === undefined || isNullableString(s.effort)) && (s.safety === undefined || isSafetyLevel(s.safety)));
 }
 
@@ -65,7 +65,7 @@ export class SessionsFile {
   role(id: string): ProjectChat | undefined { return this.data.projects?.find(p => p.id === id); }
 
   recordProject(project: ProjectChat): Promise<void> {
-    this.data = { ...this.data, projects: [...(this.data.projects ?? []).filter(p => p.folder !== project.folder || p.profile !== project.profile || (!!p.profile && p.connection !== project.connection)), project] };
+    this.data = { ...this.data, projects: [...(this.data.projects ?? []).filter(p => p.folder !== project.folder || p.profile !== project.profile || (!!p.profile && (p.connection !== project.connection || p.agent !== project.agent))), project] };
     return this.save();
   }
 

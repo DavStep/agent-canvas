@@ -743,6 +743,20 @@ describe('CodexEngine', () => {
     expect(item('user', (u) => u.text === 'Look at this')?.images).toEqual([image]);
   });
 
+  it('Codex\'s prediction of the next message reaches the composer, only for the turn that just finished', async () => {
+    const { fake, engine, open, current, until } = setup();
+    await open();
+    await engine.send(T, 'Hi', []);
+    fake.write({ method: 'turn/started', params: { threadId: T, turn: { id: 'turn-a1', status: 'inProgress', items: [] } } });
+    fake.write({ method: 'turn/completed', params: { threadId: T, turn: { id: 'turn-a1', status: 'completed', items: [] } } });
+    await until(() => current().turn === 'idle', 'turn idle');
+    fake.write({ method: 'thread/prediction/updated', params: { threadId: T, sourceTurnId: 'older-turn', result: { type: 'completed', text: 'Stale' } } });
+    fake.write({ method: 'thread/prediction/updated', params: { threadId: T, sourceTurnId: 'turn-a1', result: { type: 'completed', text: 'Run the tests too' } } });
+    await until(() => current().nextPrompt === 'Run the tests too', 'prediction');
+    fake.write({ method: 'thread/prediction/updated', params: { threadId: T, sourceTurnId: 'turn-a1', result: { type: 'failed' } } });
+    await until(() => current().nextPrompt === null, 'failed prediction clears it');
+  });
+
   it('turn/completed failed → error notice and turn idle', async () => {
     const { fake, engine, open, current, until } = setup();
     await open();
@@ -795,6 +809,18 @@ describe('CodexEngine', () => {
     await until(() => current().turn === 'idle', 'turn idle');
     await engine.send(T, 'Again', []);
     expect(fake.requests('turn/start')[1].model).toBe('demo-large');
+  });
+
+  it('a model and thinking pick made while a turn runs goes with the next turn/start', async () => {
+    const { fake, engine, open, current, until } = setup();
+    await open();
+    await engine.send(T, 'Hi', []);
+    await engine.setModelProfile(T, 'demo-large', 'high');
+    expect(current()).toMatchObject({ model: 'demo-large', effort: 'high' });
+    await fake.replay('turn-text.jsonl');
+    await until(() => current().turn === 'idle', 'turn idle');
+    await engine.send(T, 'Again', []);
+    expect(fake.requests('turn/start')[1]).toMatchObject({ model: 'demo-large', effort: 'high' });
   });
 
   it('presets map to approvalPolicy and sandbox exactly; the one matching the config sends none', async () => {

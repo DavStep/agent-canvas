@@ -6,7 +6,7 @@ import { loadFixture } from './boardFixture.ts';
 import { signOutFixture } from './claudeSignOutFixture.ts';
 
 test.use({ channel: process.platform === 'darwin' ? 'chrome' : undefined, viewport: { width: 1440, height: 900 } });
-for (const native of [false, true]) test(`ring manages and signs out only the ${native ? 'native' : 'named'} Claude login`, async ({ page }) => {
+for (const native of [false, true]) test(`Settings signs out only the ${native ? 'native' : 'named'} Claude login`, async ({ page }) => {
   const f = await signOutFixture();
   try {
     await page.exposeFunction('fixtureAccounts', f.accounts);
@@ -21,10 +21,12 @@ for (const native of [false, true]) test(`ring manages and signs out only the ${
     await clicked.click();
     if (!native && process.env.SIGNOUT_SHOTS) await page.locator('.quota-pop:popover-open').screenshot({
       animations: 'disabled', path: path.join(process.env.SIGNOUT_SHOTS, 'popover-after.png') });
-    await page.getByRole('button', { name: 'Manage this profile' }).click();
+    await expect(page.locator('.quota-pop:popover-open').getByRole('button')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Profile and usage' }).click();
     const settings = page.getByRole('dialog', { name: 'Settings' });
     const card = settings.getByRole('region', { name: native ? 'Claude' : /Claude · Studio login/, exact: native });
-    await expect(card).toBeFocused();
+    await expect(card).toBeVisible();
     const named = settings.getByRole('region', { name: /Claude · Studio login/ });
     const weekly = named.getByRole('meter', { name: /Weekly remaining/ });
     await expect(weekly).toHaveAttribute('aria-valuenow', '53');
@@ -36,20 +38,21 @@ for (const native of [false, true]) test(`ring manages and signs out only the ${
       if (process.env.SIGNOUT_SHOTS && !native) await settings.screenshot({ animations: 'disabled', path: path.join(process.env.SIGNOUT_SHOTS, name + '.png') });
     };
     await shot('account-after');
-    const start = card.getByRole('button', { name: 'Sign out of this profile' });
-    await start.click();
-    await expect(card.getByText(native ? 'Sign out of the default Claude login?' : 'Sign out of Studio login?')).toBeVisible();
-    await shot('target-confirmation');
-    await card.getByRole('button', { name: 'Cancel' }).click();
-    await start.click();
-    const confirm = card.getByRole('button', { name: 'Confirm sign out' });
+    const start = card.getByRole('button', { name: 'Hold to sign out' });
+    await expect(card).toContainText(native ? 'Signs Claude Code out on this Mac' : 'Signs this profile out');
+    // A short press drains and signs nothing out.
+    const hold = async (ms: number) => { await start.hover(); await page.mouse.down(); await page.waitForTimeout(ms); await page.mouse.up(); };
+    await hold(300);
+    await page.waitForTimeout(1200);
+    await expect(card).toBeVisible();
+    await expect(card.getByRole('alert')).toHaveCount(0);
     await writeFile(path.join(dir, 'fail'), 'synthetic failure');
-    await confirm.click();
+    await hold(1300);
     await expect(card.getByRole('alert')).toContainText('Claude could not complete sign-out');
     await expect(card).not.toContainText('private fixture diagnostic');
+    await shot('target-confirmation');
     await rm(path.join(dir, 'fail'));
-    await start.click();
-    await confirm.click();
+    await hold(1300);
     await expect(card).toHaveCount(0);
     await expect(settings.getByRole('status')).toContainText('Signed out of');
     await expect(card.getByRole('meter')).toHaveCount(0);

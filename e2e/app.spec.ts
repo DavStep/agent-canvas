@@ -190,6 +190,48 @@ test('the sidebar holds board status while the canvas keeps its full height', as
   } finally { await closeApp(app); }
 });
 
+test('opening a wide chat keeps the Sessions drawer and the board top bar; the chat yields its width', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const toggle = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
+    const overview = page.getByRole('group', { name: 'Board overview' });
+    const search = overview.getByRole('button', { name: 'Search' });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await page.getByRole('complementary', { name: 'Session sidebar' }).getByRole('button', { name: /Deploy changes/ }).click();
+    const chat = page.getByRole('complementary', { name: 'Chat panel' });
+    await expect(chat.locator('.thread')).toBeVisible();
+    // Widen the chat by 400px from its edge.
+    await chat.getByRole('separator', { name: 'Resize chat panel' }).focus();
+    for (let i = 0; i < 25; i++) await page.keyboard.press('ArrowLeft');
+    await settled(page);
+    const dragged = (await chat.boundingBox())!.width;
+    expect(dragged).toBeGreaterThan(700);
+    // The owner's setup: the window zoomed to 144%, so the page is 1000px wide.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(1.44));
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThan(1010);
+    await settled(page);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('#board-sessions')).toBeInViewport();
+    await expect(overview).toBeVisible();
+    await expect(search).toBeInViewport({ ratio: 1 });
+    // The canvas keeps room beside the drawer; the chat yields down to its minimum.
+    const drawerEdge = (await page.locator('.board-navigation').boundingBox())!;
+    const chatBox = (await chat.boundingBox())!;
+    expect(chatBox.width).toBeLessThan(400);
+    expect(chatBox.x - (drawerEdge.x + drawerEdge.width)).toBeGreaterThanOrEqual(300);
+    await page.screenshot({ path: 'e2e/shots/wide-chat-drawer-open.png' });
+    // Folding the drawer gives the chat its width back as far as the canvas allows; the top bar stays,
+    // with Search on its icon.
+    await toggle.click();
+    await expect.poll(async () => (await chat.boundingBox())!.width).toBeGreaterThan(chatBox.width + 150);
+    await expect(overview).toBeVisible();
+    await expect(overview.getByRole('button', { name: 'Show all zones' })).toBeInViewport({ ratio: 1 });
+    await expect(search).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: 'e2e/shots/wide-chat-drawer-folded.png' });
+  } finally { await closeApp(app); }
+});
+
 test('the sidebar meets the window top squarely and covers the Mac controls at each zoom', async () => {
   const app = await launch();
   try {
@@ -322,9 +364,11 @@ test('Sessions and the globe glide together over the same zone and reverse in pl
           const zone = document.querySelector('.zone')!;
           const pane = document.querySelector('.board-sessions')!;
           const globe = document.querySelector('.agent-btn')!;
+          const crumb = document.querySelector('.board-breadcrumb')!;
           function frame(now: number) {
             const r = zone.getBoundingClientRect();
-            points.push([r.x, r.y, r.width, r.height, pane.getBoundingClientRect().x, globe.getBoundingClientRect().x]);
+            points.push([r.x, r.y, r.width, r.height, pane.getBoundingClientRect().x, globe.getBoundingClientRect().x,
+              crumb.getBoundingClientRect().x]);
             if (now < end) requestAnimationFrame(frame);
             else resolve(points);
           }
@@ -336,6 +380,9 @@ test('Sessions and the globe glide together over the same zone and reverse in pl
       expect(new Set(frames.map(point => point.slice(0, 4).join(','))).size).toBe(1);
       expect(new Set(frames.map(point => point[4])).size).toBeGreaterThan(2);
       for (const point of frames) expect(Math.abs(point[5]! - point[4]! - offset)).toBeLessThan(1);
+      // The board's top bar beside the drawer travels with it instead of jumping to its new place.
+      expect(new Set(frames.map(point => Math.round(point[6]!))).size).toBeGreaterThan(2);
+      for (let i = 1; i < frames.length; i++) expect(Math.abs(frames[i]![6]! - frames[i - 1]![6]!)).toBeLessThan(drawer.width / 2);
       expect(await zone.boundingBox()).toEqual(initial);
       await expect(toggle).toHaveAttribute('aria-expanded', String(expanded));
       expect(await page.locator('#board-sessions').evaluate(el => el.hasAttribute('inert'))).toBe(!expanded);
@@ -1342,6 +1389,11 @@ test('new session: folders most recent first, provider defaults, Start once ther
       'sailcloth-io — /Users/demo/Documents/sailcloth-io', 'Choose folder…',
     ]);
     await expect(folder).toHaveAttribute('value', '/Users/demo/Documents/garden-sim');
+    // It opens on the orchestrator, the first choice; Claude is next.
+    await expect(dialog.getByRole('radio')).toHaveText(['Orchestrator', 'Claude', 'Codex']);
+    await expect(dialog.getByRole('radio', { name: 'Orchestrator' })).toHaveAttribute('aria-checked', 'true');
+    await expect(dialog.getByRole('button', { name: 'Send to orchestrator' })).toBeDisabled();
+    await dialog.getByRole('radio', { name: 'Claude' }).click();
     await expect(dialog.getByRole('radio', { name: 'Claude' })).toHaveAttribute('aria-checked', 'true');
     await expect(dialog.getByRole('combobox', { name: 'Model', exact: true })).toHaveAttribute('value', 'demo-large');
     await expect(dialog.getByRole('combobox', { name: 'Permissions', exact: true })).toHaveAttribute('value', 'auto');
@@ -1436,6 +1488,7 @@ test('new session: a refused start shows its reason and keeps the dialog; Cancel
 
     // A folder that is gone (the demo's stand-in): main refuses, the reason shows, the dialog stays.
     await page.keyboard.press('Meta+N');
+    await dialog.getByRole('radio', { name: 'Claude' }).click();
     await pickNext('/Users/demo/Documents/missing-folder');
     await pickDropdown(folder, 'Choose folder…');
     await expect(folder).toHaveAttribute('value', '/Users/demo/Documents/missing-folder');
@@ -1464,6 +1517,7 @@ test('new session: a refused start shows its reason and keeps the dialog; Cancel
 
     // Esc closes during a start too.
     await page.keyboard.press('Meta+N');
+    await dialog.getByRole('radio', { name: 'Claude' }).click();
     await pickDropdown(folder, 'Choose folder…');
     await dialog.getByLabel('First message').fill('Again');
     await start.click();
@@ -1662,10 +1716,13 @@ test('settings: switch canvas agent API connections and start conversations with
       const label = provider === 'codex' ? 'Codex API' : 'Claude API';
       const settings = profile.getByRole('region', { name: 'Canvas backends' });
       await settings.locator('.pf-setting').filter({ hasText: label }).getByRole('button', { name:'Set up' }).click();
-      const key = settings.getByLabel(label + ' key');
+      // Set up opens Account at a new key card; saving turns it into the key's own card.
+      await expect(profile.locator('.pf-body')).toHaveAttribute('data-section', 'account');
+      const key = profile.getByLabel(provider === 'codex' ? 'OpenAI API key' : 'Anthropic API key', { exact: true });
       await key.fill('demo-key');
       await key.press('Enter');
       await expect(key).toHaveCount(0);
+      await expect(profile.getByRole('region', { name: label + ' key' })).toBeVisible();
       await profile.getByRole('button', { name: 'Close' }).click();
       await page.getByTestId('agent-orb').click();
       await page.getByRole('button', { name: /Choose canvas backend/ }).click();
@@ -1776,6 +1833,7 @@ test('settings: a default model and thinking level open New session with them, a
 
     await page.locator('.navrail').getByRole('button', { name: /New session/ }).click();
     const dialog = page.getByRole('dialog', { name: 'New session' });
+    await dialog.getByRole('radio', { name: 'Claude' }).click();
     await expect(dialog.getByRole('combobox', { name: 'Model', exact: true })).toHaveAttribute('value', 'demo-small');
     await expect(dialog.getByRole('combobox', { name: 'Thinking', exact: true })).toHaveAttribute('value', 'high');
     await expectChoices(dialog.getByRole('combobox', { name: 'Thinking', exact: true }), ['Low', 'Medium', 'High']);
@@ -2350,6 +2408,7 @@ test('images: attached or pasted show as small previews that open large; a remov
     // New session: the attach button adds a small preview; pressing it opens the image large.
     await page.locator('.navrail').getByRole('button', { name: /New session/ }).click();
     const dialog = page.getByRole('dialog', { name: 'New session' });
+    await dialog.getByRole('radio', { name: 'Claude' }).click();
     await dialog.locator('input[type="file"]').setInputFiles({ name: 'screen.png', mimeType: 'image/png', buffer: png });
     const thumbs = dialog.getByRole('list', { name: 'Images to send' }).getByRole('button', { name: /View image/ });
     await expect(thumbs).toHaveCount(1);
@@ -2463,6 +2522,7 @@ test('files: any file attaches by path as a name chip, in New session and the ch
 
     await page.locator('.navrail').getByRole('button', { name: /New session/ }).click();
     const dialog = page.getByRole('dialog', { name: 'New session' });
+    await dialog.getByRole('radio', { name: 'Claude' }).click();
     await expect(dialog.getByRole('button', { name: 'Attach files' })).toBeVisible();
     await dialog.locator('input[type="file"]').setInputFiles([report, notes]);
     const chips = dialog.getByRole('list', { name: 'Files to send' }).locator('.file-chip');
@@ -3431,6 +3491,40 @@ test('project explorer: a zone\'s Files button opens its folder on the left, fol
     await closeApp(app);
     await rm(base, { recursive: true, force: true });
   }
+});
+
+test('project explorer: folding the Sessions drawer carries the explorer along instead of jumping', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const zone = page.locator('.zone[data-zone-id^="folder:"]').first();
+    await expect(zone).toBeVisible();
+    await zone.locator('.zone-label').hover();
+    await zone.getByRole('button', { name: /^Files in / }).click();
+    const explorer = page.locator('aside.explorer');
+    await expect(explorer).toBeVisible();
+    await settled(page);
+    const ex = (await explorer.boundingBox())!;
+    // It moves left, and down past the folded title tab, frame by frame; then back.
+    for (let pass = 0; pass < 2; pass++) {
+      const frames = await page.evaluate(() => new Promise<number[][]>(resolve => {
+        const panel = document.querySelector('aside.explorer')!;
+        const points: number[][] = [];
+        document.querySelector<HTMLButtonElement>('.sidebar-toggle')!.click();
+        const end = performance.now() + 450;
+        (function frame(now: number) {
+          const r = panel.getBoundingClientRect();
+          points.push([r.x, r.y]);
+          if (now < end) requestAnimationFrame(frame); else resolve(points);
+        })(performance.now());
+      }));
+      expect(new Set(frames.map(point => Math.round(point[0]!))).size).toBeGreaterThan(2);
+      expect(new Set(frames.map(point => Math.round(point[1]!))).size).toBeGreaterThan(2);
+      for (let i = 1; i < frames.length; i++) expect(Math.abs(frames[i]![0]! - frames[i - 1]![0]!)).toBeLessThan(113);
+    }
+    await settled(page);
+    expect(await explorer.boundingBox()).toEqual(ex);
+  } finally { await closeApp(app); }
 });
 
 test('project explorer: Git opens on a frame that stays put, comes back with the status it last showed, and the explorer arrives only once', async () => {

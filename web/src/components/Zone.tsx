@@ -108,6 +108,8 @@ export interface ZoneProps {
   archivedChats?: Record<string, string>;
   projectChatId?: string;
   sessionsById?: ReadonlyMap<string, SessionView>;
+  /** The project's other orchestrator conversations, hung under its orchestrator card. */
+  orchestratorBoxes?: import('./OrchestratorCard.tsx').OrchestratorBox[];
   unresolvedFolder?: string;
   registryKey?: string;
   hasProjectChat?: boolean;
@@ -212,7 +214,7 @@ const NO_BOARDS: BoardRun[] = [];
 const NO_ITEMS: readonly ZoneItem[] = [];
 
 export function Zone({
-  bare, scopeLeaving, scopeArrival, onFocusZone, conversations, sectionLinks, orderVersion, projectFolder, zone, measuredSize, onResize, previews, tile = null, boardItems = NO_ITEMS, sessions, sessionCount = sessions.length, linkedBoards = NO_BOARDS, onOpenBoard, archivedChats, projectChatId, sessionsById, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
+  bare, scopeLeaving, scopeArrival, onFocusZone, conversations, sectionLinks, orderVersion, projectFolder, zone, measuredSize, onResize, previews, tile = null, boardItems = NO_ITEMS, sessions, sessionCount = sessions.length, linkedBoards = NO_BOARDS, onOpenBoard, archivedChats, projectChatId, sessionsById, orchestratorBoxes, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
   dragCard = null, dropTarget = false, moving = false, lifted = false, index = 0, onRendered, search = null, slots, onTidy, waits, plans, infraTasks, ref, onFrameCard, onResizeStart,
 }: ZoneProps) {
   // Returning to an existing zone reveals one surface. Only genuinely new cards
@@ -252,14 +254,15 @@ export function Zone({
   // Card heights do not depend on which column a card lands in, so measuring after render and
   // stacking again settles in one pass.
   const measure = () => {
-    const cards = Object.fromEntries([...cardEls.els].map(([id, el]) => [id, el.offsetHeight]));
+    // An orchestrator's other conversations hang under it (OrchestratorCard): the next card goes below them.
+    const cards = Object.fromEntries([...cardEls.els].map(([id, el]) => [id, el.offsetHeight + (Number(el.dataset.hang) || 0)]));
     setCardH((prev) => (sameHeights(prev, cards) ? prev : cards));
   };
   // Fonts arriving or text changing reflows cards without a React render: the observer sees it.
   const cardEls = useElementMap(measure, true);
   // Cards coming and going: measure before the browser paints the estimates.
   const shown = sessions.map((s) => s.id).join(' ');
-  useLayoutEffect(measure, [shown]);
+  useLayoutEffect(measure, [shown, orchestratorBoxes?.length]);
   useLayoutEffect(() => { onRendered?.(); }, [cardH, onRendered]);
 
   const byId = useMemo(() => new Map(sessions.map((s) => [s.id, s])), [sessions]);
@@ -454,7 +457,7 @@ export function Zone({
         cardId={byId.has(target) ? target : id} destination={target} session={coordinator} registered={!!pinnedId} pinned={!!coordinator && pins.includes(coordinator.id)}
         selected={selectedId === target} hit={searchClass(search, target, search?.cards)}
         wait={waits?.get(target)} now={now} onOpen={(trigger, keyboard) => onSelect(target, trigger, keyboard)}
-        plan={pinnedId ? plans?.get(pinnedId) : undefined} onOpenStep={onSelect} />;
+        plan={pinnedId ? plans?.get(pinnedId) : undefined} onOpenStep={onSelect} others={orchestratorBoxes} />;
     }
     const s = byId.get(id);
     if (!s) return null;

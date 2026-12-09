@@ -53,7 +53,8 @@ export interface AppSettings {
 export interface SettingsPatch {
   agentConnection?: AgentConnection;
   hiddenBackends?: AgentConnection[];
-  agentKey?: { provider: Provider; key: string };
+  /** A key to keep in macOS Keychain, or null to delete the provider's key. */
+  agentKey?: { provider: Provider; key: string | null };
   openAtLogin?: boolean;
   defaults?: Partial<Record<Provider, SessionDefaults>>;
   shownModels?: Partial<Record<Provider, string[] | null>>;
@@ -92,7 +93,8 @@ export interface CanvasBridge {
   moveHere(sessionId: string): Promise<boolean>;
   projectChoices(origin: string, kind: 'worker' | 'coordinator'): Promise<import('./projectConversations.ts').ProjectChoice[]>;
   projectChat(cwd: string): Promise<string | null>;
-  projectTask(cwd: string, text: string, images: ImageRef[], profile?: string, noteId?: string, connection?: AgentConnection): Promise<string>;
+  /** `agent`: a named subscription profile's adapter, when the orchestrator runs on that login. */
+  projectTask(cwd: string, text: string, images: ImageRef[], profile?: string, noteId?: string, connection?: AgentConnection, agent?: string): Promise<string>;
   newSession(req: NewSessionRequest, after?: string): Promise<string>; // the new card's id, planned while waiting
   /** Whether the canvas agent can run, and what it is connected to. */
   agentInfo(): Promise<{ connection: AgentConnection; available: boolean; reason: string | null }>;
@@ -102,6 +104,11 @@ export interface CanvasBridge {
   onOpenSession(cb: (sessionId: string) => void): () => void;
   accounts(request?: AccountReadRequest): Promise<AccountsView>;
   signOutClaude(profile: string, identity: string): Promise<void>;
+  /** Signs a Codex login out through Codex itself, as signOutClaude does for Claude. */
+  signOutCodex(profile: string, identity: string): Promise<void>;
+  /** Opens the provider's own sign-in in Terminal: the default login, or (with a name) a new
+      profile whose folder and adapter main sets up. The command shown is for copying. */
+  connectSubscription(provider: Provider, name?: string): Promise<{ command: string; opened: boolean }>;
   /** Per-profile results for an interactive read, or an invalidation from a provider or wake. */
   onAccountsChanged(cb: (notice?: AccountNotice) => void): () => void;
   /** The provider's models and permission modes for a new session (for 'acp': the agent's, by id). */

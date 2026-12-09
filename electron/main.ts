@@ -18,7 +18,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createSource, type RunningSource } from '../server/main.ts';
 import { GlobeChats } from '../server/agent/globeChats.ts';
 import { AGENT_CONNECTIONS, connections, providerOf, usesAgentKey, subscriptionReady, isAgentConnection, agentDirectory, isAgentDirectory, type AgentConnection } from '../shared/agentConnection.ts';
-import { hasAgentKey, keyLookup, readAgentKey, saveAgentKey } from './agentKeys.ts';
+import { deleteAgentKey, hasAgentKey, keyLookup, readAgentKey, saveAgentKey } from './agentKeys.ts';
 import { agentExtras, agentFolder } from '../server/agent/agent.ts';
 import { findFolders } from '../server/agent/folders.ts';
 import { projectFolders } from '../server/agent/projectFolders.ts';
@@ -34,7 +34,9 @@ import type { ChatEngine, Engine, StartOptions, TaskUpdate } from '../server/eng
 import { AcpEngine } from '../server/engines/acp/engine.ts';
 import { AcpRecords } from '../server/engines/acp/records.ts';
 import { findProgram } from '../server/engines/acp/which.ts';
-import { ACP_PREFIX, ACP_PRESETS, acpCardId, isAcpCardId, isClaudeAdapter, showsInNewSession, type AcpAgentConfig, type AcpAgentView } from '../shared/acp.ts';
+import { ACP_PREFIX, ACP_PRESETS, acpCardId, adapterLogin, isAcpCardId, isClaudeAdapter, showsInNewSession, type AcpAgentConfig, type AcpAgentView } from '../shared/acp.ts';
+import { signedOut as loginSignedOut, type AccountsView, type ProviderAccount } from '../shared/account.ts';
+import { connectionBlock, type ProfileBackend } from '../server/agent/projectChoices.ts';
 import { SessionsFile } from '../server/sessionsFile.ts';
 import { SettingsFile } from '../server/settingsFile.ts';
 import { activeRules } from '../shared/communicationRules.ts';
@@ -47,6 +49,8 @@ import { levelOf, type SafetyActor, type SafetyLevel } from '../shared/safety.ts
 import { actorOfRun, SafetyDesk } from '../server/safety/desk.ts';
 import type { LookItem, SessionView, Snapshot } from '../shared/types.ts';
 import { claudeSignOut } from './claudeSignOut.ts';
+import { canvasToolsStdio } from '../server/agent/toolsMcp.ts';
+import { codexSignOut, connectSubscription, forgetAppProfile, profileName } from './subscriptions.ts';
 import { gatherAccounts, interactiveAccounts, verifyStartLogin, type AccountProfiles } from './accounts.ts';
 import { createProjectGit } from './projectGit.ts';
 import { ProjectRuns } from './projectRuns.ts';
@@ -674,6 +678,31 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   };
   const accountReader = interactiveAccounts(all, accountProfiles);
   const invalidateAccounts = () => { accountReader.clear(); accountsChanged(); };
+  /** Named subscription profiles that can run a project orchestrator through their adapter. A
+      signed-out or API-key login is no choice; one that could not be read stays, with its reason. */
+  const profileBackends = async (known?: Promise<AccountsView>): Promise<ProfileBackend[]> => {
+    if (!accountProfiles) return [];
+    const view = await (known ?? accountReader.read('due', () => {}));
+    const out: ProfileBackend[] = [];
+    for (const agent of settings.get().acpAgents) {
+      const login = adapterLogin(agent);
+      const route = view.adapterRoutes?.[agent.id];
+      if (!login?.directory || !route?.profileId) continue;
+      const account = view.profiles?.find(p => p.provider === route.provider && p.profileId === route.profileId);
+      if (!account || loginSignedOut(account) || (account.signedIn && account.subscription === false)) continue;
+      const program = await findProgram(agent.command, acpPath);
+      const reason = !program ? `Install ${agent.command} to run an orchestrator on this profile.`
+        : account.unavailable ? account.note ?? 'Could not verify this login. Refresh Account.' : undefined;
+      out.push({ agent: agent.id, provider: login.provider, account: `${login.provider === 'claude' ? 'Claude' : 'Codex'} · ${agent.name}`, ...(reason && { reason }) });
+    }
+    return out;
+  };
+  const profileStatus = async (agentId: string) => {
+    const backend = (await profileBackends()).find(b => b.agent === agentId);
+    if (!backend) throw new Error('This subscription profile is signed out or was removed. Choose another orchestrator.');
+    if (backend.reason) throw new Error(backend.reason);
+    return backend;
+  };
   const checkLogin = (req: NewSessionRequest) => verifyStartLogin(req, all, accountProfiles, invalidateAccounts);
   const chats = new ChatHub({
     route: chatRouter(id => cardOf(source.snapshot(), id)?.provider, all),
@@ -846,20 +875,21 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
 
   const demoKeys: Record<Provider, boolean> = { claude: false, codex: false };
   const hasKey = (p: Provider) => demo !== null ? Promise.resolve(demoKeys[p]) : hasAgentKey(p);
-  const agentStatus = async (connection: AgentConnection) => {
+  /** `known`: a login already read (the provider menus pass the shared account cache's, so they
+      agree with Account and the rail); otherwise it is read now. A login that could not be read
+      says so rather than claiming it is signed out. */
+  const agentStatus = async (connection: AgentConnection, known?: ProviderAccount) => {
     const provider = providerOf(connection);
     const banner = connection === 'claude-api' ? null : all[provider].banner;
     const missing = usesAgentKey(connection) && !await hasKey(provider);
-    const signedOut = !usesAgentKey(connection) && !subscriptionReady(await all[provider].account());
-    const reason = signedOut ? `Sign in to your ${AGENT_CONNECTIONS[connection]} to start a conversation.` : missing ? `Add your ${AGENT_CONNECTIONS[connection]} key in Profile to start a conversation.`
-      : banner && isBlockingBanner(banner) ? banner : null;
-    return { provider, reason } as const;
+    const account = usesAgentKey(connection) ? undefined : known ?? await all[provider].account();
+    return { provider, reason: connectionBlock(connection, { account, missingKey: missing, banner }) } as const;
   };
 
-  const workerReason = async (provider: Provider) => {
+  const workerReason = async (provider: Provider, known?: ProviderAccount) => {
     const engine = all[provider];
     if (engine.banner && isBlockingBanner(engine.banner)) return engine.banner;
-    const account = await engine.account();
+    const account = known ?? await engine.account();
     return account.signedIn ? null : account.note || `Sign in to ${provider} to start a worker.`;
   };
   const checkWorker = async (provider: Provider) => {
@@ -869,6 +899,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   const checkConversation = async (id: string) => {
     const role = sessions.role(id);
     if (!role?.profile) return;
+    if (role.agent) { await coordinatorModel((await profileStatus(role.agent)).provider, role.profile); return; }
     const { provider, reason } = await agentStatus(role.connection);
     if (reason) throw new Error(reason);
     await coordinatorModel(provider, role.profile);
@@ -1020,7 +1051,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   };
   const handoffs = new ProjectHandoffs();
   const backendChats = new GlobeChats(sessions);
-  const delegate = async (cwd: string, text: string, images: ImageRef[], attachments: Attachment[] = [], profile?: string, from?: BriefFrom, selectedConnection?: AgentConnection) => {
+  const delegate = async (cwd: string, text: string, images: ImageRef[], attachments: Attachment[] = [], profile?: string, from?: BriefFrom, selectedConnection?: AgentConnection, agentId?: string) => {
     const [folder] = await actions.folders(cwd);
     if (!folder) throw new Error('Choose a project folder.');
     if (folder === agentCwd || folder.startsWith(agentCwd + path.sep)) throw new Error('Choose a project folder.');
@@ -1036,14 +1067,26 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     const brief = from ? markBrief(composed, { from }) : composed;
     return handoffs.dispatch(folder, async () => {
       const primary = sessions.project(folder);
-      if (selectedConnection && (!primary || !profile || settings.get().hiddenBackends?.includes(selectedConnection))) throw new Error('Choose an enabled connection for this project.');
+      if (selectedConnection && (!primary || !profile || (!agentId && settings.get().hiddenBackends?.includes(selectedConnection)))) throw new Error('Choose an enabled connection for this project.');
       const existing = selectedConnection ? sessions.conversations().find(c => c.folder === folder && c.connection === selectedConnection &&
-        (c.profile ?? savedProfile(c.id)) === profile) : primary;
+        c.agent === agentId && (c.profile ?? savedProfile(c.id)) === profile) : primary;
       if (existing) {
         await sendToChat(existing.id, brief, shown);
         return existing.id;
       }
       const connection = selectedConnection ?? settings.get().agentConnection;
+      if (agentId) {
+        // A named subscription profile: the orchestrator runs through that profile's adapter.
+        const backend = await profileStatus(agentId);
+        if (`${backend.provider}-login` !== connection) throw new Error('Choose a subscription profile.');
+        const project = projectProfile({ folder, connection }, actions);
+        const { model, effort } = await coordinatorModel(backend.provider, profile);
+        const id = await start({ provider: 'acp', agent: agentId, cwd: folder, model, effort, mode: null, text: brief, images: shown },
+          { project, title: `${modelLabel(backend.provider, model, effort)} orchestrator · ${backend.account} · ${path.basename(folder) || folder}`, by: 'owner', checkLogin: true });
+        await sessions.recordProject({ folder, connection, id, profile, agent: agentId });
+        win?.webContents.send(CHANNELS.onSnapshot, snapshot());
+        return id;
+      }
       const { provider, reason } = await agentStatus(connection);
       if (reason) throw new Error(reason);
       const project = projectProfile({ folder, connection }, actions);
@@ -1225,6 +1268,18 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       } catch (err) { releaseAdapters(); throw err; }
     },
   }) : null;
+  const profilesRoot = path.join(dataPaths().dataHome, 'profiles');
+  /** A named profile the app made goes with its sign-out: its adapter leaves Settings → Agents. */
+  const forgetProfile = async (provider: Provider, profile: unknown) => {
+    if (typeof profile !== 'string') return;
+    const keep = await forgetAppProfile(provider, profile, settings.get().acpAgents, profilesRoot);
+    if (keep) await settings.update({ acpAgents: keep });
+  };
+  const signOutOfCodex = accountProfiles && all.codex instanceof CodexEngine ? codexSignOut({
+    agents: accountProfiles.agents,
+    native: all.codex,
+    profile: directory => new CodexEngine({ codexPath: null, resolveCodexPath: () => findCodex(), env: { ...childEnv(process.env, acpPath), CODEX_HOME: directory } }),
+  }) : null;
   const handlers: Partial<Record<(typeof BRIDGE_METHODS)[number], (...args: unknown[]) => unknown>> = {
     onSnapshot: snapshot,
     runOp: async value => {
@@ -1345,14 +1400,32 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     projectChoices: async (id, kind) => {
       const origin = sessions.role(validate.sessionId(id));
       if (!origin || (kind !== 'worker' && kind !== 'coordinator')) throw new Error('Choose a project orchestrator.');
-      return projectChoices(kind, { options: optionsFor, workerReason, connectionReason: async c => (await agentStatus(c)).reason,
+      // Every login is read once for the whole menu, through the cache Account and the rail use, so
+      // the menu agrees with them and opening it never starts a fresh CLI login read per row.
+      const view = accountReader.read('due', () => {});
+      const login = async (p: Provider) => (await view)[p];
+      return projectChoices(kind, { options: optionsFor, workerReason: async p => workerReason(p, await login(p)),
+        connectionReason: async c => (await agentStatus(c, usesAgentKey(c) ? undefined : await login(providerOf(c)))).reason,
+        // A login that could not be read stays, with its reason; a removed key or a signed-out login goes.
+        connected: async c => {
+          if (usesAgentKey(c)) return hasKey(providerOf(c));
+          const account = await login(providerOf(c));
+          return !!account.unavailable || subscriptionReady(account);
+        },
+        profiles: () => profileBackends(view),
+        account: async c => {
+          if (usesAgentKey(c)) return undefined;
+          const a = await login(providerOf(c));
+          return a.signedIn && a.email ? `${providerOf(c) === 'claude' ? 'Claude' : 'Codex'} · ${a.email}` : undefined;
+        },
         hidden: settings.get().hiddenBackends, saved: sessions.conversations().filter(c => c.folder === origin.folder), profile: savedProfile });
     },
-    projectTask: async (cwd, text, images, profile, sourceNote, connection) => {
+    projectTask: async (cwd, text, images, profile, sourceNote, connection, agent) => {
       if (connection !== undefined && !isAgentConnection(connection)) throw new Error('Choose a project connection.');
+      if (agent !== undefined && (typeof agent !== 'string' || connection === undefined || usesAgentKey(connection))) throw new Error('Choose a subscription profile.');
       const m = validate.agentMessage(text, images);
       const noteId = attachedId(sourceNote, m.text);
-      const id = await delegate(validate.filePath(cwd), m.text, m.images, [], profile === undefined ? undefined : validate.choice(profile), undefined, connection);
+      const id = await delegate(validate.filePath(cwd), m.text, m.images, [], profile === undefined ? undefined : validate.choice(profile), undefined, connection, agent);
       shareSource(id, noteId);
       return id;
     },
@@ -1416,7 +1489,22 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     },
     signOutClaude: async (profile, identity) => {
       if (!signOut) throw new Error('The Claude CLI is unavailable.');
-      try { await signOut(profile, identity); } finally { invalidateAccounts(); }
+      try { await signOut(profile, identity); await forgetProfile('claude', profile); } finally { invalidateAccounts(); }
+    },
+    signOutCodex: async (profile, identity) => {
+      if (!signOutOfCodex) throw new Error('Codex is unavailable.');
+      try { await signOutOfCodex(profile, identity); await forgetProfile('codex', profile); } finally { invalidateAccounts(); }
+    },
+    connectSubscription: async (provider, name) => {
+      const result = await connectSubscription({
+        agents: () => settings.get().acpAgents,
+        saveAgents: async acpAgents => { await settings.update({ acpAgents }); },
+        profilesRoot, scratch: path.join(app.getPath('temp'), 'agent-canvas-sign-in'), demo: demo !== null,
+        executable: async p => p === 'claude' ? claudeCli : findCodex(),
+        open: file => shell.openPath(file),
+      }, validate.provider(provider), profileName(name));
+      invalidateAccounts();
+      return result;
     },
     // The owner's saved defaults (Settings) chosen, where the provider still offers them.
     options: async (provider, agent) => {
@@ -1456,7 +1544,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const patch = validate.settings(s);
       if (patch.agentKey) {
         const { provider, key } = patch.agentKey;
-        if (demo !== null) demoKeys[provider] = true;
+        if (demo !== null) demoKeys[provider] = key !== null;
+        else if (key === null) await deleteAgentKey(provider);
         else await saveAgentKey(provider, key);
       }
       if (patch.openAtLogin !== undefined) {
@@ -1465,7 +1554,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       }
       await settings.update(patch);
       if (patch.acpAgents) invalidateAccounts();
-      if (patch.agentConnection || patch.hiddenBackends) win?.webContents.send(CHANNELS.onSnapshot, snapshot());
+      if (patch.agentConnection || patch.hiddenBackends || patch.agentKey) win?.webContents.send(CHANNELS.onSnapshot, snapshot());
       if (patch.animateDockIcon !== undefined) dockIcon?.setEnabled(patch.animateDockIcon);
     },
     // Finder selects the file; it is never opened. The demo has no real files to show.
@@ -1639,6 +1728,8 @@ async function createAcpEngine(env: Record<string, string>, recordsFile: string 
     onTaskUpdate: (id, u, state, interrupted) => taskChanged(acpCardId(id), u, state, interrupted),
     safetyOf: id => savedSafety(acpCardId(id)),
     sessionTools: browser.offer,
+    projectFor: id => projectFor(id),
+    projectTools: project => canvasToolsStdio(project.tools, canvasApi),
     keepImages: (images) => attachmentStore.keepImages(images),
     // Per-turn tokens, when the agent reports them, go into Settings' usage analytics.
     onTurnUsage: (u) => {

@@ -1,5 +1,6 @@
 // The three levels' icons (shared/safety.ts): a shield with a tick for Strict, a plain shield for
-// Auto, a bolt for Turbo. Each is always drawn beside the level's word, never alone as the only cue.
+// Auto, a bolt for Turbo. Each is drawn beside the level's word; only a composer too narrow for the word
+// shows the icon alone, with the word kept for screen readers and the level named in the chip's tooltip.
 import type { SafetyLevel } from '../../../shared/safety.ts';
 
 const SHIELD = 'M8 1.75 13 3.6v4.1c0 3-2.1 5.2-5 6.55-2.9-1.35-5-3.55-5-6.55V3.6z';
