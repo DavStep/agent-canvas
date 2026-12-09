@@ -53,3 +53,15 @@ it('offers each signed-in subscription profile as its own orchestrator backend, 
   const gone = await projectChoices('coordinator', { ...source, saved, hidden: ['codex-api', 'claude-api'], profiles: async () => [] });
   expect(gone.some(c => c.chat === 'acp:work' || c.agent)).toBe(false);
 });
+
+it('tells a login that could not be read apart from a signed-out one', async () => {
+  const { connectionBlock } = await import('./projectChoices.ts');
+  const base = { provider: 'claude' as const, email: null, plan: null, windows: [], note: null };
+  const none = { missingKey: false, banner: null };
+  expect(connectionBlock('claude-login', { ...none, account: { ...base, signedIn: false, unavailable: true, note: 'Claude did not answer within 10 s' } }))
+    .toBe('Could not verify your Claude subscription. Refresh Account and try again.');
+  expect(connectionBlock('claude-login', { ...none, account: { ...base, signedIn: false } })).toBe('Sign in to your Claude subscription to start a conversation.');
+  expect(connectionBlock('claude-login', { ...none, account: { ...base, signedIn: true, subscription: true, email: 'a@example.com' } })).toBeNull();
+  expect(connectionBlock('claude-api', { missingKey: true, banner: null })).toBe('Add your Claude API key in Profile to start a conversation.');
+  expect(connectionBlock('claude-api', { missingKey: false, banner: null })).toBeNull();
+});

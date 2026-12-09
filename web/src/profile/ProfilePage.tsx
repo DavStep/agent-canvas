@@ -1,7 +1,7 @@
 // Settings: a native modal <dialog>, mounted only while open, so the browser preview hides under it.
 // Account opens first and shows subscription windows for each connected profile.
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { accountKey, manageAccountKey, providerAccounts, signedOut, type AccountsView, type ProviderAccount } from '../../../shared/account.ts';
+import { accountKey, providerAccounts, signedOut, type AccountsView, type ProviderAccount } from '../../../shared/account.ts';
 import type { Provider } from '../../../shared/chat.ts';
 import { noteAppearances, type NoteAppearance } from '../notes/appearance.ts';
 import { profileBridge } from '../bridge.ts';
@@ -53,15 +53,11 @@ export function Avatar({ accounts, onOpen }: { accounts: AccountsView | null; on
   );
 }
 
-function Panel({ account, now, readAt, selected, signOut }: {
-  account: ProviderAccount; now: number; readAt: number | null; selected: boolean; signOut(): Promise<void>;
+function Panel({ account, now, readAt, signOut }: {
+  account: ProviderAccount; now: number; readAt: number | null; signOut(): Promise<void>;
 }) {
-  const panel = useRef<HTMLElement>(null);
   const [failure, setFailure] = useState('');
   const reach = useId();
-  useEffect(() => {
-    if (selected) { panel.current?.focus({ preventScroll: true }); panel.current?.scrollIntoView({ block: 'nearest' }); }
-  }, [selected]);
   const submit = async () => {
     setFailure('');
     try { await signOut(); }
@@ -77,7 +73,7 @@ function Panel({ account, now, readAt, selected, signOut }: {
   // The engines' signed-out notes usually say how already; otherwise the instructions follow.
   const saysHow = account.note !== null && account.note.replace(/`/g, '').includes(signIn.replace(/`/g, '').replace(/^Run /, ''));
   return (
-    <section ref={panel} data-selected-profile={selected || undefined} tabIndex={-1} className={`pf-panel is-${account.provider}${account.signedIn ? '' : ' is-out'}${api ? ' is-api' : ''}`} aria-label={account.profile ? [name, account.profile, account.email].filter(Boolean).join(' · ') : name}>
+    <section className={`pf-panel is-${account.provider}${account.signedIn ? '' : ' is-out'}${api ? ' is-api' : ''}`} aria-label={account.profile ? [name, account.profile, account.email].filter(Boolean).join(' · ') : name}>
       <header className="pf-panel-head pf-account-head">
         <i className={`pf-mark${api ? ' has-key' : ''}`} aria-hidden="true">{api && <span className="pf-mark-key"><svg className="i" viewBox="0 0 16 16"><circle cx="5.5" cy="10.5" r="3" /><path d="M7.7 8.3 13.5 2.5M11.5 4.5l2 2M10 6l1.5 1.5" /></svg></span>}</i>
         <div className="pf-account-id">
@@ -299,7 +295,6 @@ export interface ProfilePageProps {
   onOpenChat?(sessionId: string): void;
   /** The section shown first; Account when not given. */
   initialSection?: SectionId | 'usage';
-  selectedAccount?: string;
   /** The installed app's version, shown at the foot of the sidebar; absent when not known. */
   version?: string;
   /** The rail's update state: the foot offers Update while there is one. */
@@ -328,11 +323,10 @@ export function VersionFoot({ version, update, onShowUpdate }: Pick<ProfilePageP
 }
 
 export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppearanceChange, glassZones, onGlassZonesChange,
-  onClose: onClosed, canOpenChat, onOpenChat, initialSection = 'account', selectedAccount, version, update, onShowUpdate }: ProfilePageProps) {
+  onClose: onClosed, canOpenChat, onOpenChat, initialSection = 'account', version, update, onShowUpdate }: ProfilePageProps) {
   const { closing, close: onClose } = useClosing(onClosed);
   const dialog = useRef<HTMLDialogElement>(null);
   const [disconnected, setDisconnected] = useState<string>();
-  const [focusAccount, setFocusAccount] = useState(selectedAccount);
   const navRef = useRef<HTMLUListElement>(null);
   const [section, setSection] = useState<SectionId>(initialSection === 'usage' ? 'account' : initialSection);
   const { accounts, loading, error, readAt, refresh } = data;
@@ -359,7 +353,6 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
   const title = SECTIONS.find((s) => s.id === section)!.label;
 
   const navigateTo = (id: SectionId) => {
-    setFocusAccount(undefined);
     setDisconnected(undefined);
     setAdding(undefined);
     setSection(id);
@@ -421,11 +414,10 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
                 <h3 className="pf-section-title">{title}</h3>
                 {section === 'account' && (
                   <span className="pf-head-actions">
-                    <button type="button" className="t-btn outline pf-refresh" onClick={refresh} disabled={loading}>
-                      <svg className={`i${loading ? ' is-spinning' : ''}`} width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v2.9h-2.9" /></svg>
-                      {loading ? 'Refreshing…' : 'Refresh'}
+                    <button type="button" className="icon-btn pf-refresh" onClick={refresh} disabled={loading}
+                      aria-label={loading ? 'Refreshing…' : 'Refresh'} title={loading ? 'Refreshing…' : 'Refresh usage'}>
+                      <svg className={`i${loading ? ' is-spinning' : ''}`} width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v2.9h-2.9" /></svg>
                     </button>
-                    <AddMenu keys={keys} onPick={setAdding} buttonRef={addButton} />
                   </span>
                 )}
               </header>
@@ -439,7 +431,7 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
                     defaultSignedIn={!!accounts?.[adding.provider].signedIn} accounts={accounts ? providerAccounts(accounts, adding.provider) : []}
                     refresh={refresh} onCancel={() => settle()} onConnected={connected} />}
                   {visibleAccounts.map(a =>
-                      <Panel key={accountKey(a)} account={a} now={now} readAt={readAt} selected={focusAccount === manageAccountKey(a)}
+                      <Panel key={accountKey(a)} account={a} now={now} readAt={readAt}
                         signOut={async () => {
                           await data.signOut(a);
                           settle(`Signed out of ${a.profile ?? `the default ${a.provider === 'claude' ? 'Claude' : 'Codex'} login`}.`);
@@ -449,9 +441,10 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
                         onDone={() => settle(`${keys[p] ? 'Replaced' : 'Saved'} the ${p === 'claude' ? 'Anthropic' : 'OpenAI'} API key.`)} />
                     : keys[p] && <KeyCard key={'k' + p} provider={p} onReplace={() => setAdding({ kind: 'key', provider: p })}
                         onRemoved={() => settle(`Removed the ${p === 'claude' ? 'Anthropic' : 'OpenAI'} API key.`)} />)}
+                  <AddMenu keys={keys} onPick={setAdding} buttonRef={addButton} />
                 </div>
                 {!visibleAccounts.length && !keys.claude && !keys.codex && !adding && <p className="pf-quiet pf-accounts-empty">
-                  {accounts || settings ? 'Nothing connected yet. Use Add to sign in to a subscription or save an API key.' : loading ? 'Reading the accounts…' : 'No accounts read yet.'}</p>}
+                  {accounts || settings ? 'Nothing connected yet. Add a subscription or an API key to start.' : loading ? 'Reading the accounts…' : 'No accounts read yet.'}</p>}
                 <HatchRule className="pf-account-divider" />
                 <LocalActivity canOpen={canOpenChat} onOpenChat={onOpenChat && (id => { onClose(); onOpenChat(id); })} />
               </>)}

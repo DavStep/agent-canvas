@@ -51,10 +51,6 @@ export function accountKey(account: ProviderAccount): string {
     account.organizationId ?? account.organization ?? null]);
 }
 
-export function manageAccountKey(account: ProviderAccount) {
-  return account.unavailable ? JSON.stringify([account.provider, account.profileId ?? null, 'unavailable']) : accountKey(account);
-}
-
 export type AccountReadMode = 'due' | 'manual' | Provider;
 export interface AccountReadRequest { id: string; mode: AccountReadMode }
 export type AccountNotice = Provider | 'wake' | { id: string; account: ProviderAccount };

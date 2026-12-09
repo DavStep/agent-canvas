@@ -142,5 +142,6 @@ it('adds an API key and a named subscription profile from the Add menu', async (
 it('says how to start when nothing is connected', async () => {
   settings = { agentKeys: { claude: false, codex: false }, acpAgents: [], acpPresets: [] };
   await open({ claude: out, codex: { ...out, provider: 'codex' } });
-  expect(host.querySelector('.pf-accounts-empty')?.textContent).toContain('Use Add');
+  expect(host.querySelector('.pf-accounts-empty')?.textContent).toContain('Add a subscription or an API key');
+  expect(host.querySelector('.pf-accounts > button.pf-add')?.textContent).toContain('Add account');
 });

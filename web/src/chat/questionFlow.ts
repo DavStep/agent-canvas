@@ -35,6 +35,17 @@ export function suggestedOption(options: string[], suggestion: string | undefine
   return hits.length && (hits.length === 1 || plain(hits[0]!).length > plain(hits[1]!).length) ? hits[0]! : null;
 }
 
+/** A prose question that asks for a go-ahead ("Should I merge it?", "Want me to ship it?") and
+    lists no choices of its own gets Yes and No to pick; its field still takes any other answer.
+    Only the first sentence counts, and one that offers alternatives ("… or …") is left typed. */
+const YES_NO = /^(?:should|shall|do|does|did|can|could|would|will|is|are|was|were|has|have|may|want me to|ok(?:ay)? to)\b/i;
+export function yesNoOptions(question: string): string[] {
+  const end = question.indexOf('?');
+  if (end < 0) return [];
+  const first = question.slice(0, end).replace(/^[\s*_`>]+/, '');
+  return YES_NO.test(first) && !/\bor\b/i.test(first) ? ['Yes', 'No'] : [];
+}
+
 export interface QuestionFlow {
   /** Identifies this set of questions: its draft survives a reopen under this key. */
   key: string;
@@ -56,10 +67,11 @@ export function questionFlow(items: ChatItem[], resting: boolean, prose: boolean
   return {
     key: 'prose:' + JSON.stringify(open.map(c => [c.item, c.part])),
     questions: open.map(c => {
-      const suggested = suggestedOption(c.options, c.suggestion);
+      const options = c.options.length ? c.options : yesNoOptions(c.question);
+      const suggested = suggestedOption(options, c.suggestion);
       return {
         id: JSON.stringify([c.item, c.part]), header: '', text: c.question, multiSelect: false, allowOther: true,
-        options: c.options.map(label => ({ label, description: '' })), ...(c.suggestion ? { suggestion: c.suggestion } : {}),
+        options: options.map(label => ({ label, description: '' })), ...(c.suggestion ? { suggestion: c.suggestion } : {}),
         ...(suggested ? { suggested } : {}),
       };
     }),

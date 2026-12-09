@@ -1,5 +1,10 @@
 .app { --nav-width: 52px; --sessions-width: 226px;
   --panel-spare: calc(320px + var(--nav-width) + 24px); }
+/* The open Sessions drawer keeps its place when a chat opens: the chat yields its width instead,
+   down to its minimum, so the canvas keeps 320px beside the drawer. Folding the drawer gives the
+   chat its own width back. */
+.app:has(.board-shell > .board-navigation[data-sessions-visible="true"]) {
+  --panel-spare: calc(320px + var(--nav-width) + var(--sessions-width) + 24px); }
 .board-shell { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; display: flex; position: relative;
   container: board-shell / inline-size; background: var(--background); }
 .board-shell > .canvas-area { flex: 1; margin: 0 8px 8px calc(var(--nav-width) + 8px); }
@@ -139,8 +144,15 @@
 .board-sessions .rail-filter { background: var(--sel-fill); font-size: 14px; }
 .board-sessions .rail-group h2 { font: 500 10.5px/17px var(--font-mono); text-transform: uppercase; letter-spacing: .055em; }
 .board-sessions .rail-new { background: #232323; border-color: transparent; }
-@container board-shell (max-width: 630px) {
+/* Auto folds the drawer by the window, not by the room the chat leaves: opening a chat never folds it
+   (the chat narrows instead, see --panel-spare). With a chat open it folds only when the window cannot
+   hold the rail, the drawer, 240px of canvas and the chat at its 380px minimum (52 + 226 + 240 + 380
+   + 24 = 922px). Media queries cannot read custom properties, so the sums are written out. */
+@media (max-width: 630px) {
   .board-shell:not([data-sidebar="open"]) > * { --sessions-open: 0; }
+}
+@media (max-width: 921.98px) {
+  .app.has-panel .board-shell:not([data-sidebar="open"]) > * { --sessions-open: 0; }
 }
 @container board-shell (max-width: 1150px) {
   .board-shell[data-sidebar="auto"]:has(.explorer) > * { --sessions-open: 0; }
@@ -212,4 +224,5 @@ body:has(.focused-zone-actions) .run-preview-dock .run-viewport { flex-shrink: 1
 .board-search:hover { background: var(--row-hover); }
 .board-shell:has(.explorer, .ex-viewer, .pv-left) .board-overview { display: none; }
 @container board-shell (max-width: 780px) { .board-overview .board-total { display: none; } }
-@container board-shell (max-width: 470px) { .board-overview { display: none; } }
+/* In the narrowest board the top bar keeps its breadcrumb and Search, which drops to its icon. */
+@container board-shell (max-width: 470px) { .board-search :is(.board-search-label, kbd) { display: none; } }

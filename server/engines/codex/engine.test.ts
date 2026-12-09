@@ -811,6 +811,18 @@ describe('CodexEngine', () => {
     expect(fake.requests('turn/start')[1].model).toBe('demo-large');
   });
 
+  it('a model and thinking pick made while a turn runs goes with the next turn/start', async () => {
+    const { fake, engine, open, current, until } = setup();
+    await open();
+    await engine.send(T, 'Hi', []);
+    await engine.setModelProfile(T, 'demo-large', 'high');
+    expect(current()).toMatchObject({ model: 'demo-large', effort: 'high' });
+    await fake.replay('turn-text.jsonl');
+    await until(() => current().turn === 'idle', 'turn idle');
+    await engine.send(T, 'Again', []);
+    expect(fake.requests('turn/start')[1]).toMatchObject({ model: 'demo-large', effort: 'high' });
+  });
+
   it('presets map to approvalPolicy and sandbox exactly; the one matching the config sends none', async () => {
     // The fake's config.toml sets neither, which matches Auto.
     for (const [mode, preset] of [

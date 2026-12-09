@@ -367,6 +367,22 @@ describe('ClaudeEngine', () => {
     expect(sdk.last.options).toMatchObject({ model: 'opus', permissionMode: 'bypassPermissions', allowDangerouslySkipPermissions: true });
   });
 
+  it('a model and thinking pick made while a turn runs waits for the next turn', async () => {
+    const { sdk, engine, open, current, until } = await setup();
+    await open();
+    await engine.send(S, 'Say hello', []);
+    const first = sdk.last;
+    await engine.setModelProfile(S, 'claude-opus-5-5', 'high');
+    expect(first.closed).toBe(false); // the running turn keeps its process
+    expect(current()).toMatchObject({ model: 'claude-opus-5-5', effort: 'high' });
+    await first.replay('stream-text.json');
+    await until(() => current().turn === 'idle', 'turn idle');
+    await engine.send(S, 'Continue', []);
+    expect(sdk.queries).toHaveLength(2);
+    expect(first.closed).toBe(true);
+    expect(sdk.last.options).toMatchObject({ model: 'claude-opus-5-5', effort: 'high' });
+  });
+
   it('resumes the same chat with an exact profile that overrides retained subagent aliases', async () => {
     const { sdk, engine, open } = await setup();
     await open();

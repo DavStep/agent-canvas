@@ -160,6 +160,58 @@ describe('provider permissions', () => {
   });
 });
 
+describe("Claude Code's ACP adapter: one Permissions chip", () => {
+  const CLAUDE = [{ id: 'default', label: 'Manual' }, { id: 'acceptEdits', label: 'Accept edits' }, { id: 'plan', label: 'Plan' },
+    { id: 'auto', label: 'Auto' }, { id: 'bypassPermissions', label: 'Bypass permissions' }];
+  const picker = (over: Partial<Parameters<typeof PermissionsPicker>[0]> = {}) => createElement(PermissionsPicker, {
+    provider: 'acp', claudeModes: true, level: 'auto', mode: 'auto', modes: CLAUDE, disabled: false, onMode: vi.fn(), onSafety: vi.fn(), ...over,
+  });
+  const chip = () => document.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Permissions"]')!;
+
+  it('shows Auto once: Claude’s modes sit between Strict and Full access, with no Agent mode chip', async () => {
+    await mount(picker());
+    expect(document.querySelectorAll('[role="combobox"]')).toHaveLength(1);
+    expect(chip().querySelector('.dropdown-value')?.textContent).toBe('Auto');
+    expect(dropdownOptions(chip()).map(o => o.textContent)).toEqual(['Strict', 'Manual', 'Accept edits', 'Plan', 'Auto', 'Full access']);
+  });
+
+  it('a mode sets Claude’s mode and brings the level back to Auto; Strict keeps the mode', async () => {
+    const onMode = vi.fn(); const onSafety = vi.fn();
+    await mount(picker({ level: 'strict', mode: 'plan', onMode, onSafety }));
+    expect(chip().querySelector('.dropdown-value')?.textContent).toBe('Strict (Plan)');
+    await chooseOption(chip(), 'acceptEdits');
+    expect(onMode).toHaveBeenCalledWith('acceptEdits');
+    expect(onSafety).toHaveBeenCalledWith('auto');
+    onMode.mockClear(); onSafety.mockClear();
+    await chooseOption(chip(), 'strict');
+    expect(onSafety).toHaveBeenCalledWith('strict');
+    expect(onMode).not.toHaveBeenCalled();
+  });
+
+  it('Full access is Turbo and Claude’s Bypass, after the one-time confirmation; Strict leaves Bypass for Manual', async () => {
+    localStorage.clear();
+    const onMode = vi.fn(); const onSafety = vi.fn();
+    await mount(picker({ onMode, onSafety }));
+    await chooseOption(chip(), 'turbo');
+    await click(button('Allow full access'));
+    expect(onSafety).toHaveBeenCalledWith('turbo');
+    expect(onMode).toHaveBeenCalledWith('bypassPermissions');
+    act(() => root?.unmount());
+    onMode.mockClear(); onSafety.mockClear();
+    await mount(picker({ level: 'turbo', mode: 'bypassPermissions', onMode, onSafety }));
+    expect(chip().querySelector('.dropdown-value')?.textContent).toBe('Full access');
+    await chooseOption(chip(), 'strict');
+    expect(onMode).toHaveBeenCalledWith('default');
+    expect(onSafety).toHaveBeenCalledWith('strict');
+  });
+
+  it('other ACP agents keep Agent mode and Canvas safety apart', async () => {
+    await mount(picker({ claudeModes: false }));
+    expect(document.querySelector('[aria-label="Agent mode"]')).not.toBeNull();
+    expect(document.querySelector('[aria-label="Canvas safety"]')).not.toBeNull();
+  });
+});
+
 describe('a pick that waits for the next turn', () => {
   const CODEX = [{ id: 'read-only', label: 'Read only' }, { id: 'auto', label: 'Auto' }, { id: 'full-access', label: 'Full access' }];
   const picker = (over: Partial<Parameters<typeof PermissionsPicker>[0]> = {}) => createElement(PermissionsPicker, {

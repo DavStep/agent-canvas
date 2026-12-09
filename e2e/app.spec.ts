@@ -190,6 +190,48 @@ test('the sidebar holds board status while the canvas keeps its full height', as
   } finally { await closeApp(app); }
 });
 
+test('opening a wide chat keeps the Sessions drawer and the board top bar; the chat yields its width', async () => {
+  const app = await launch();
+  try {
+    const page = await app.firstWindow();
+    const toggle = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
+    const overview = page.getByRole('group', { name: 'Board overview' });
+    const search = overview.getByRole('button', { name: 'Search' });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await page.getByRole('complementary', { name: 'Session sidebar' }).getByRole('button', { name: /Deploy changes/ }).click();
+    const chat = page.getByRole('complementary', { name: 'Chat panel' });
+    await expect(chat.locator('.thread')).toBeVisible();
+    // Widen the chat by 400px from its edge.
+    await chat.getByRole('separator', { name: 'Resize chat panel' }).focus();
+    for (let i = 0; i < 25; i++) await page.keyboard.press('ArrowLeft');
+    await settled(page);
+    const dragged = (await chat.boundingBox())!.width;
+    expect(dragged).toBeGreaterThan(700);
+    // The owner's setup: the window zoomed to 144%, so the page is 1000px wide.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(1.44));
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThan(1010);
+    await settled(page);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('#board-sessions')).toBeInViewport();
+    await expect(overview).toBeVisible();
+    await expect(search).toBeInViewport({ ratio: 1 });
+    // The canvas keeps room beside the drawer; the chat yields down to its minimum.
+    const drawerEdge = (await page.locator('.board-navigation').boundingBox())!;
+    const chatBox = (await chat.boundingBox())!;
+    expect(chatBox.width).toBeLessThan(400);
+    expect(chatBox.x - (drawerEdge.x + drawerEdge.width)).toBeGreaterThanOrEqual(300);
+    await page.screenshot({ path: 'e2e/shots/wide-chat-drawer-open.png' });
+    // Folding the drawer gives the chat its width back as far as the canvas allows; the top bar stays,
+    // with Search on its icon.
+    await toggle.click();
+    await expect.poll(async () => (await chat.boundingBox())!.width).toBeGreaterThan(chatBox.width + 150);
+    await expect(overview).toBeVisible();
+    await expect(overview.getByRole('button', { name: 'Show all zones' })).toBeInViewport({ ratio: 1 });
+    await expect(search).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: 'e2e/shots/wide-chat-drawer-folded.png' });
+  } finally { await closeApp(app); }
+});
+
 test('the sidebar meets the window top squarely and covers the Mac controls at each zoom', async () => {
   const app = await launch();
   try {

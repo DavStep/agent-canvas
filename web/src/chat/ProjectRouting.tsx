@@ -19,6 +19,10 @@ const SwapIcon = () => (
 );
 const WORKER_TIP = 'Which model does the work for your next message. Auto lets the orchestrator choose.';
 
+/** What each menu last listed, so reopening it shows those rows at once while they are read again. */
+const lastChoices = new Map<string, ProjectChoice[]>();
+const LAST_CHOICES_KEPT = 16;
+
 /** The provider options of one kind, read each time the menu opens (each needs a status check). */
 function useChoices(open: boolean, origin: string, kind: Kind) {
   const [rows, setRows] = useState<ProjectChoice[]>([]);
@@ -26,9 +30,18 @@ function useChoices(open: boolean, origin: string, kind: Kind) {
   useEffect(() => {
     if (!open) return;
     let live = true;
-    setRows([]); setError('');
-    newSessionBridge.projectChoices(origin, kind).then(result => { if (live) setRows(result); },
-      err => { if (live) setError(String(err)); });
+    const key = `${kind}\n${origin}`;
+    setRows(lastChoices.get(key) ?? []); setError('');
+    newSessionBridge.projectChoices(origin, kind).then(result => {
+      lastChoices.delete(key);
+      lastChoices.set(key, result);
+      if (lastChoices.size > LAST_CHOICES_KEPT) lastChoices.delete(lastChoices.keys().next().value!);
+      if (live) setRows(result);
+    }, err => {
+      // Rows that could not be confirmed are not offered as if they were current.
+      lastChoices.delete(key);
+      if (live) { setRows([]); setError(String(err)); }
+    });
     return () => { live = false; };
   }, [open, origin, kind]);
   return { rows, error };

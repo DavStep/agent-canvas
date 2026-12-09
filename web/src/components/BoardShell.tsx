@@ -69,7 +69,6 @@ export interface BoardShellProps {
   /** For the avatar's initial. */
   accounts: AccountsView | null;
   onProfile(): void;
-  onManageAccount(key: string): void;
   /** A usage limit holding sessions now ("Limit · resets 16:00"); null once it has reset. */
   limit?: ActiveLimit | null;
   now?: number;
@@ -359,7 +358,7 @@ export function BoardShell(props: BoardShellProps) {
           <div className="nav-accounts">
             <UpdateButton update={props.update} onUpdate={props.onUpdate} onInstallNow={props.onInstallNow} onCancel={props.onCancel}
               sessions={props.updateSessions} onOpen={props.onJump} now={props.now} />
-            <SubscriptionRings accounts={props.accounts} readAt={props.accountsReadAt} now={props.now ?? Date.now()} refresh={props.refreshAccounts} manage={props.onManageAccount} />
+            <SubscriptionRings accounts={props.accounts} readAt={props.accountsReadAt} now={props.now ?? Date.now()} refresh={props.refreshAccounts} />
             <Avatar accounts={props.accounts} onOpen={props.onProfile} />
           </div>
         </nav>
@@ -404,8 +403,8 @@ export function BoardShell(props: BoardShellProps) {
           <BoardTotal state="needs" n={needs} label="needs you" />
           <BoardTotal state="working" n={working} label="working" />
         </>}
-        <button type="button" className="board-search" onClick={() => navigation.current?.querySelector<HTMLButtonElement>('button.jump')?.click()}>
-          <CardIcon name="search" /> Search <kbd>⌘K</kbd>
+        <button type="button" className="board-search" aria-label="Search" aria-keyshortcuts="Meta+K" onClick={() => navigation.current?.querySelector<HTMLButtonElement>('button.jump')?.click()}>
+          <CardIcon name="search" /> <span className="board-search-label">Search</span> <kbd>⌘K</kbd>
         </button>
       </div>
       <div className="board-view-tools" aria-label="Canvas view">
