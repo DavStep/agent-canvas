@@ -7,7 +7,7 @@ import { loadFixture } from './boardFixture.ts';
 
 test.use({ channel: process.platform === 'darwin' ? 'chrome' : undefined, viewport: { width: 1440, height: 900 } });
 
-test('Account: wide subscriptions, narrow API keys, Add for both and hold to remove', async ({ page }) => {
+test('Account: subscriptions and API keys share one width, Add for both and hold to remove', async ({ page }) => {
   const now = Date.now(), reset = now + 86400000;
   const claude: ProviderAccount = { provider: 'claude', signedIn: true, subscription: true, plan: 'team', email: 'owner@example.com', organization: 'Example Studio',
     windows: [{ label: '5 h', usedPercent: 29, resetsAt: reset }, { label: 'Weekly', usedPercent: 17, resetsAt: reset }], note: null };
@@ -46,7 +46,7 @@ test('Account: wide subscriptions, narrow API keys, Add for both and hold to rem
   await expect(dialog.getByRole('region', { name: 'Codex', exact: true })).toBeVisible();
   await expect(key).toContainText('API key');
   const width = async (l: Locator) => (await l.boundingBox())!.width;
-  expect(await width(key)).toBeLessThan(await width(dialog.getByRole('region', { name: 'Claude', exact: true })) * 0.8);
+  expect(Math.abs(await width(key) - await width(dialog.getByRole('region', { name: 'Claude', exact: true })))).toBeLessThan(1);
   await shot('1-account');
 
   // Add: one menu for subscriptions and keys.

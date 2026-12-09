@@ -358,9 +358,9 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .pf-head-actions { display: inline-flex; align-items: center; gap: 8px; }
 .pf-account-status { margin-top: 8px; }
 .pf-account-status:empty { margin: 0; }
-.pf-body .pf-accounts { display: flex; flex-wrap: wrap; align-items: stretch; gap: 12px; margin-top: 14px; }
-.pf-accounts > .pf-panel { display: flex; flex-direction: column; flex: 2 1 300px; }
-.pf-accounts > .pf-key, .pf-accounts > .pf-panel.is-api { flex: 1 1 184px; max-width: 248px; }
+/* Every account card, subscription or API key, takes one equal column; auto-fill keeps a lone card at column width. */
+.pf-body .pf-accounts { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); align-items: stretch; margin-top: 14px; }
+.pf-accounts > .pf-panel { display: flex; flex-direction: column; }
 .pf-accounts-empty { margin-top: 12px; }
 .pf-grow { flex: 1 0 14px; }
 
