@@ -238,6 +238,16 @@ export function App() {
   const [permissionsOpen, setPermissionsOpen] = useState(false);
   const accounts = useAccounts(profileOpen || permissionsOpen);
   const appUpdate = useAppUpdate();
+  // Settings' Update opens the rail's update panel once the dialog has closed (a modal leaves it inert).
+  const updateAfterSettings = useRef(false);
+  const showUpdateAfterSettings = () => {
+    if (!updateAfterSettings.current) return;
+    updateAfterSettings.current = false;
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>('[data-testid="update-app"]')?.focus();
+      document.getElementById('update-panel')?.showPopover();
+    });
+  };
   // A session just started here: its chat opens before its card reaches the snapshot.
   const [startedId, setStartedId] = useState<string | null>(null);
   // Every open starts as the panel; Full screen lasts while the chat moves between sessions.
@@ -1124,7 +1134,9 @@ export function App() {
     )}
     {profileOpen && <ProfilePage selectedAccount={selectedAccount} initialSection={settingsSection} onPermissions={() => setPermissionsOpen(true)} data={accounts} noteAppearance={noteAppearance}
       glassZones={glassZones} onGlassZonesChange={(on) => { setGlassZones(on); saveGlassZones(on); }}
-      onNoteAppearanceChange={(value) => { setNoteAppearance(value); saveNoteAppearance(value); }} onClose={() => { setProfileOpen(false); setSelectedAccount(undefined); setSettingsSection(undefined); }}
+      onNoteAppearanceChange={(value) => { setNoteAppearance(value); saveNoteAppearance(value); }}
+      version={snapshot?.appVersion ?? appUpdate.notes?.installed} update={appUpdate}
+      onShowUpdate={() => { updateAfterSettings.current = true; }} onClose={() => { showUpdateAfterSettings(); setProfileOpen(false); setSelectedAccount(undefined); setSettingsSection(undefined); }}
       canOpenChat={(id) => snapshot?.sessions.some((s) => s.id === id) ?? false}
       onOpenChat={(id) => { go(id); setRequest({ kind: 'card', id }); }} />}
     <PermissionsSheet accounts={accounts.accounts} open={permissionsOpen} setOpen={setPermissionsOpen}

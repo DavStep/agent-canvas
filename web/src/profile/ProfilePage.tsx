@@ -25,6 +25,7 @@ import { Group, Row, Switch } from './rows.tsx';
 import { HatchRule } from '../micro/HatchRule.tsx';
 import type { Accounts } from './useAccounts.ts';
 import { useClosing } from '../useClosing.ts';
+import type { AppUpdateState } from '../../../shared/appUpdate.ts';
 
 const NAME: Record<Provider, string> = { claude: 'Claude', codex: 'Codex' };
 /** How to sign in with the provider's own tool; the app never handles a login. */
@@ -302,10 +303,35 @@ export interface ProfilePageProps {
   /** The section shown first; Account when not given. */
   initialSection?: SectionId | 'usage';
   selectedAccount?: string;
+  /** The installed app's version, shown at the foot of the sidebar; absent when not known. */
+  version?: string;
+  /** The rail's update state: the foot offers Update while there is one. */
+  update?: AppUpdateState;
+  /** Closes Settings and opens the rail's update panel (what it brings, what holds it). */
+  onShowUpdate?(): void;
+}
+
+/** The foot of the sidebar: the app's version, and Update while main has one the app lacks. */
+export function VersionFoot({ version, update, onShowUpdate }: Pick<ProfilePageProps, 'version' | 'update' | 'onShowUpdate'>) {
+  const next = update?.notes?.next;
+  const running = update?.status === 'updating' && update.phase !== 'waiting';
+  const offer = !!onShowUpdate && !!update && update.status !== 'current' && !running;
+  if (!version && !offer && !running) return null;
+  const label = update?.status === 'updating' ? 'Install update' : next ? `Update to v${next.replace(/^v/i, '')}` : 'Update to the latest main';
+  return (
+    <footer className="pf-version" data-testid="settings-version">
+      <span className="pf-version-text">
+        <span>Agent canvas</span>
+        {version && <span className="pf-version-num">v{version.replace(/^v/i, '')}</span>}
+      </span>
+      {running ? <span className="pf-version-state" role="status">{update!.phase === 'installing' ? 'Installing…' : 'Updating…'}</span>
+        : offer && <button type="button" className="t-btn outline pf-update" title={label} aria-label={label} onClick={onShowUpdate}>Update</button>}
+    </footer>
+  );
 }
 
 export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppearanceChange, glassZones, onGlassZonesChange,
-  onClose: onClosed, canOpenChat, onOpenChat, initialSection = 'account', selectedAccount }: ProfilePageProps) {
+  onClose: onClosed, canOpenChat, onOpenChat, initialSection = 'account', selectedAccount, version, update, onShowUpdate }: ProfilePageProps) {
   const { closing, close: onClose } = useClosing(onClosed);
   const dialog = useRef<HTMLDialogElement>(null);
   const [disconnected, setDisconnected] = useState<string>();
@@ -369,6 +395,7 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
               </li>
             ))}
           </ul>
+          <VersionFoot version={version} update={update} onShowUpdate={onShowUpdate && (() => { onShowUpdate(); onClose(); })} />
         </nav>
         <div className="pf-main">
           <button type="button" className="icon-btn pf-close" aria-label="Close" onClick={onClose}>
