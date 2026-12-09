@@ -409,8 +409,8 @@ button.t-tool:hover { background: var(--row-hover); }
 .cp-q-option .b { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .cp-q-option .l { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-weight: 500; }
 .cp-q-option .d { color: var(--muted); font-size: 12px; line-height: 17px; }
-/* The session's pick: a quiet mono word at the row's end, as the data sheet's right-hand values. */
-.cp-q-rec { flex: none; margin-top: 1px; line-height: 16px; }
+/* The session's pick: one lowercase word in amber at the row's end. */
+.cp-q-rec { flex: none; margin-left: auto; padding-left: 12px; font: 400 13px/18px var(--font-sans); color: var(--needs-ink); }
 /* A choice's plate (ChoicePlate): faint dots at rest, lit in the text's ink when picked. */
 .mx.cp-q-plate { color: var(--foreground); }
 .mx.cp-q-plate circle:not(.on) { opacity: .22; }

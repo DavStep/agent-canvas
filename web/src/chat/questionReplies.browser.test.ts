@@ -136,7 +136,7 @@ test.skipIf(!testBrowserReady())('asks questions one at a time in the composer a
     await field.fill('Somewhere in between');
     expect(await page.getByRole('radio', { name: 'Other', exact: true }).getAttribute('aria-checked')).toBe('true');
     await snap('prose-other.png');
-    expect(await page.locator('.cp-q-option.is-on, .cp-q-option').filter({ hasText: 'Suggested' }).allTextContents()).toEqual(['LargeSuggested']);
+    expect(await page.locator('.cp-q-option.is-on, .cp-q-option').filter({ hasText: 'recommended' }).allTextContents()).toEqual(['Largerecommended']);
     await page.getByRole('radio', { name: 'Large' }).click();
     await page.locator('.cp-ask form[aria-label="Question 2 of 3"]').waitFor();
     expect(await page.locator('.cp-ask .cp-suggestion li').count()).toBe(2);

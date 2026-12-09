@@ -231,7 +231,7 @@ export function QuestionComposer({ flow, editor, onAnswer, folded, onFold, onUnf
                       <span className="l"><Markdown text={name} /></span>
                       {o.description && <span className="d"><Markdown text={o.description} /></span>}
                     </span></OptionMediaLabel.Provider>
-                    {suggested && <span className="mlabel cp-q-rec">Suggested</span>}
+                    {suggested && <span className="cp-q-rec">recommended</span>}
                   </button>
                   {request && <InspectOption request={request} question={q.id} label={o.label} />}
                 </div>;
@@ -260,7 +260,7 @@ export function QuestionComposer({ flow, editor, onAnswer, folded, onFold, onUnf
             {ghost && <button type="button" className="t-btn outline" onClick={useSuggestion}>Use suggestion</button>}
             {total > 1 && untouched && recommendations.every(r => r !== null) && <button type="button" className="t-btn outline" disabled={busy}
               onClick={() => void deliver(Object.fromEntries(flow.questions.map((x, i) => [x.id, recommendations[i]!])))}>
-              <DotGlyph name="check" />Use all suggestions</button>}
+              <DotGlyph name="check" />Use all recommended</button>}
             <button type="button" className="t-btn ghost" disabled={busy} onClick={() => commit(SKIPPED)}>Skip</button>
           </div>
           {error && <p className="t-ask-error" role="alert">Not sent · {error}</p>}
