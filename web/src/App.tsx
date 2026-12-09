@@ -13,7 +13,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { AgentRequest } from '../../shared/agentRequests.ts';
 import type { AgentThread, Layout, LayoutOp, SessionView, ZoneLayout } from '../../shared/types.ts';
 import { isPlanId, runOfPlan } from '../../shared/runs.ts';
-import { adoptStartedPlans, chatPins, useConversations } from './canvas/conversations.ts';
+import { adoptStartedPlans, chatPins, recordOpened, useConversations } from './canvas/conversations.ts';
 import { cardWaits, linesOf, plannedCards, queuedFor } from './links/links.ts';
 import { approvalTask, chatPlan } from './plans/boardPlans.ts';
 import { PlannedChat } from './links/PlannedChat.tsx';
@@ -501,6 +501,7 @@ export function App() {
 
   /** Shows a chat (or the canvas with null). */
   const show = useCallback((id: string | null) => {
+    if (id !== null) recordOpened(id);
     setSelectedId(id);
   }, []);
   const go = useCallback((id: string | null) => {

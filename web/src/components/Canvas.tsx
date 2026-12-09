@@ -185,13 +185,9 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
   const focus = scope?.current ?? null;
   const groups = useMemo(() => focus ? [focus] : allGroups, [allGroups, focus]);
   const scopeId = focus?.zone.id ?? null;
-  const [orderVersion, setOrderVersion] = useState(0);
+  // Tidy on a grouped zone sorts it afresh. Otherwise a chat moves only when its pin or state
+  // changes (conversationSections), not when the window regains focus.
   const [zoneOrderVersions, setZoneOrderVersions] = useState<Record<string, number>>({});
-  useEffect(() => {
-    const refresh = () => setOrderVersion(n => n + 1);
-    window.addEventListener('focus', refresh);
-    return () => window.removeEventListener('focus', refresh);
-  }, []);
   const sectionLinks = useMemo(() => linesOf(runs?.filter(r => !r.board)), [runs]);
   const sectioned = (id: string) => !!conversations && !conversations.manualZones.includes(id);
   const tidy = (id: string) => {
@@ -667,7 +663,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
               onFocusZone={scope && !focus ? () => scope.choose(zone.id) : undefined}
               conversations={sectioned(zone.id) ? conversations : undefined}
               sectionLinks={sectionLinks}
-              orderVersion={orderVersion + (zoneOrderVersions[zone.id] ?? 0)}
+              orderVersion={zoneOrderVersions[zone.id] ?? 0}
               ref={zoneEls.refFor(zone.id)}
               projectFolder={projectFolder ?? undefined}
               zone={zone}

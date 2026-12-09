@@ -3,7 +3,7 @@ import { ZoneActionsHost } from '../canvas/zoneFocus.ts';
 import { HatchRule } from '../micro/HatchRule.tsx';
 import { ProjectRun } from '../projectRun/ProjectRun.tsx';
 import { zonePlace } from '../../../shared/boardItems.ts';
-import { conversationSections, familySections, priorityChat } from '../canvas/conversationSections.ts';
+import { conversationSections, familySections, priorityChat, stateTier, type ShownOrder } from '../canvas/conversationSections.ts';
 import { INFRA_WIDTH } from '../board/zoneGeometry.ts';
 import { useWorkflowSteps } from '../workflows/store.ts';
 import type { BoardInfraTask } from '../canvas/boardInfraTasks.ts';
@@ -266,7 +266,6 @@ export function Zone({
   useLayoutEffect(() => { onRendered?.(); }, [cardH, onRendered]);
 
   const byId = useMemo(() => new Map(sessions.map((s) => [s.id, s])), [sessions]);
-  const order = useMemo(() => new Map(sessions.map((s, i) => [s.id, i])), [sessions]);
   // A linked checkout can share its coordinator with a differently named zone. Resolve once
   // per folder/registry change, rather than spawning Git on every live session update.
   const [alias, setAlias] = useState<{ folder: string; key?: string; id: string } | null>(null);
@@ -354,8 +353,9 @@ export function Zone({
     ? { ...zonePlace(zone.id, over.x, over.y), width: over.width, height: over.height }
     : held ? null : resting;
   const hand = useItemLive(zone.id);
-  // Re-rank on return, a deliberate refresh, or a membership/link/pin change. Live status
-  // and card sizes still update, without moving a conversation while the owner reads it.
+  // Re-rank on a status, membership, link or pin change, or Tidy. Only a chat whose pin or
+  // state changed (or a new one) moves; the rest keep their places. Live status and card
+  // sizes still update, without moving a conversation while the owner reads it.
   const membership = useMemo(() => JSON.stringify(items.map(it => it.id).sort()), [items]);
   const localEdges = useMemo(() => {
     const itemIds = new Set(items.map(it => it.id));
@@ -373,12 +373,21 @@ export function Zone({
     }));
     return { id: it.id, session: it.id === pinSlot ? coordinator : byId.get(it.id), priority, compact: it.compact };
   }), [items, !!conversations, linkedBoards, byId, sessionsById, pinSlot, coordinator]);
-  // Re-rank incoming requests and provider messages while the board is in view.
-  // Activity text and elapsed-time ticks by themselves do not change order.
+  // Re-rank on what can change a chat's place (stateTier) while the board is in view. Prompts,
+  // activity text, status file touches and elapsed-time ticks by themselves do not.
   const liveRanks = useMemo(() => selectedId === null && sectionChats ? JSON.stringify(sectionChats.map(chat =>
-    [chat.id, chat.compact, priorityChat(chat), chat.session?.state, chat.session?.lastPromptAt, chat.session?.stateSince])) : '', [selectedId, sectionChats]);
-  const sections = useMemo(() => conversations && sectionChats && conversationSections(sectionChats, localEdges, conversations, pinSlot),
+    [chat.id, chat.compact, priorityChat(chat), stateTier(chat)])) : '', [selectedId, sectionChats]);
+  // The order this zone showed last. Tidy (a new orderVersion) sorts the whole zone afresh.
+  const lastOrder = useRef<{ version?: number; shown?: ShownOrder }>({});
+  const sections = useMemo(() => {
+    if (!conversations || !sectionChats) return undefined;
+    if (lastOrder.current.version !== orderVersion) lastOrder.current = { version: orderVersion };
+    return conversationSections(sectionChats, localEdges, conversations, pinSlot, lastOrder.current);
+  },
     [liveRanks, pinSlot, membership, topology, conversations?.pins, conversations?.messages, !!conversations, orderVersion, selectedId === null, pinnedId]);
+  // A card's number follows the board's reading order when the zone is grouped.
+  const order = useMemo(() => new Map((sections ? sections.flatMap(s => s.families.flat()).filter(id => byId.has(id)) : sessions.map(s => s.id))
+    .map((id, i) => [id, i])), [sections, sessions, byId]);
   const itemTiles = useMemo(() => itemTilesFor(boardItems, hand, zone.id).map(tile => {
     // A note grows in the DOM as the owner types, before its debounced size reaches the layout.
     if (tile.id.startsWith('note:') && hand?.id !== tile.id) tile.height = cardH[tile.id] ?? tile.height;
