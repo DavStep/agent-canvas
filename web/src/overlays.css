@@ -438,3 +438,9 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .pf-draft-actions .t-btn:disabled { opacity: .5; }
 .pf-command { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 8px 10px; border-radius: 8px; corner-shape: squircle; background: var(--surface); }
 .pf-panel .pf-command code { flex: 1; min-width: 0; padding: 0; background: none; box-shadow: none; overflow-wrap: anywhere; font: 11px/16px var(--font-mono); user-select: text; }
+/* The sidebar's foot: the app's version, and Update while there is one (the rail's panel says what it brings). */
+.pf-version { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-top: auto; padding: 0 6px 0 10px; }
+.pf-version-text { display: flex; flex-direction: column; min-width: 0; color: var(--muted); font: 400 11px/15px var(--font-sans); }
+.pf-version-num { font-family: var(--font-mono); color: var(--foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-version-state { margin-left: auto; color: var(--muted); font: 400 11px/16px var(--font-sans); white-space: nowrap; }
+dialog .t-btn.pf-update { flex: none; margin-left: auto; height: 26px; padding: 0 10px; font-size: 12px; }

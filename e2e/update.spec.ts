@@ -132,3 +132,30 @@ test('update popover on hold: the sessions still working on the app, their files
     await expect(page.locator('.chat-screen, .chat-panel').first()).toContainText(name);
   } finally { await closeApp(app); }
 });
+
+test('settings sidebar: the version at its foot, and Update opens the rail panel', async () => {
+  const app = await launch('1');
+  try {
+    const page = await app.firstWindow();
+    await expect(page.getByTestId('update-app')).toHaveAccessibleName('Update available');
+    await page.locator('.navrail').getByRole('button', { name: 'Profile and usage' }).click();
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    const foot = settings.getByTestId('settings-version');
+    await expect(foot.locator('.pf-version-num')).toHaveText('v0.2.11');
+    const nav = (await settings.locator('.pf-nav').boundingBox())!;
+    const box = (await foot.boundingBox())!;
+    expect(box.y + box.height).toBeGreaterThan(nav.y + nav.height - 40);
+    await settled(page);
+    await settings.screenshot({ path: 'e2e/shots/settings-version-update.png' });
+    const button = foot.getByRole('button', { name: 'Update to v0.2.13' });
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(settings).toHaveCount(0);
+    const panel = page.getByTestId('update-panel');
+    await expect(panel).toBeVisible();
+    await expect(page.getByTestId('update-app')).toBeFocused();
+    await shot(page, panel, 'settings-version-panel');
+  } finally {
+    await closeApp(app);
+  }
+});
