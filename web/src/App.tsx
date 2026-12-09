@@ -225,7 +225,6 @@ export function App() {
   const [glassZones, setGlassZones] = useState(readGlassZones);
   // Side panels the page portals out of .app (the activity log) take the glass setting from the root too (sidePanel.css).
   useEffect(() => { document.documentElement.toggleAttribute('data-glass-zones', glassZones); }, [glassZones]);
-  const [selectedAccount, setSelectedAccount] = useState<string>();
   const [profileOpen, setProfileOpen] = useState(false);
   // The zone whose project explorer is docked left of the canvas, if any.
   const [explorerId, setExplorerId] = useState<string | null>(null);
@@ -352,7 +351,7 @@ export function App() {
   // Images on the board (web/src/board): free, or kept in a zone, which then stays drawn.
   const board = useBoardItems({ layout, send, workspace, view, search: searchHits });
   // The owner's notes (web/src/notes), placed as images are; a zone holding one stays drawn too.
-  const openUsage = useCallback(() => { setSelectedAccount(undefined); setSettingsSection('account'); setProfileOpen(true); }, []);
+  const openUsage = useCallback(() => { setSettingsSection('account'); setProfileOpen(true); }, []);
   const notes = useBoardNotes({ onOpenUsage: openUsage, layout, send, workspace, view, search: searchHits, onHandoff: (id, destination) => stageNote(id, destination) });
   const newZoneAt = useNewZoneAt({ layout, send, workspace, view });
   const threads = snapshot?.openThreads;
@@ -941,7 +940,6 @@ export function App() {
           onFit={() => setRequest({ kind: 'fit' })}
           onNewSession={() => startIn(scope.current?.zone ?? null)}
           accounts={accounts.railAccounts}
-          onManageAccount={key => { setSelectedAccount(key); setSettingsSection(undefined); setProfileOpen(true); }}
           onProfile={() => setProfileOpen(true)}
           update={appUpdate}
           onUpdate={() => { updateApp('start').catch(() => {}); }}
@@ -1150,11 +1148,11 @@ export function App() {
         onStarted={(cardId) => { setNewSession(null); setStartedId(cardId); setMode('panel'); go(cardId); }}
       />
     )}
-    {profileOpen && <ProfilePage selectedAccount={selectedAccount} initialSection={settingsSection} onPermissions={() => setPermissionsOpen(true)} data={accounts} noteAppearance={noteAppearance}
+    {profileOpen && <ProfilePage initialSection={settingsSection} onPermissions={() => setPermissionsOpen(true)} data={accounts} noteAppearance={noteAppearance}
       glassZones={glassZones} onGlassZonesChange={(on) => { setGlassZones(on); saveGlassZones(on); }}
       onNoteAppearanceChange={(value) => { setNoteAppearance(value); saveNoteAppearance(value); }}
       version={snapshot?.appVersion ?? appUpdate.notes?.installed} update={appUpdate}
-      onShowUpdate={() => { updateAfterSettings.current = true; }} onClose={() => { showUpdateAfterSettings(); setProfileOpen(false); setSelectedAccount(undefined); setSettingsSection(undefined); }}
+      onShowUpdate={() => { updateAfterSettings.current = true; }} onClose={() => { showUpdateAfterSettings(); setProfileOpen(false); setSettingsSection(undefined); }}
       canOpenChat={(id) => snapshot?.sessions.some((s) => s.id === id) ?? false}
       onOpenChat={(id) => { go(id); setRequest({ kind: 'card', id }); }} />}
     <PermissionsSheet accounts={accounts.accounts} open={permissionsOpen} setOpen={setPermissionsOpen}
