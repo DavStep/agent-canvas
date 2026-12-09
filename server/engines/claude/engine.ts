@@ -529,10 +529,10 @@ export class ClaudeEngine implements Engine {
     const chat = this.chat(sessionId);
     if (!isEffort(effort)) throw new Error(`Unknown Claude thinking level: ${effort}`);
     if (chat.chosenModel === model && chat.chosenEffort === effort) return;
-    if (chat.session?.turn || chat.session?.asks.length) throw new Error('Wait for this turn to finish before changing models.');
     chat.chosenModel = model;
     chat.chosenEffort = effort;
     // Start the next turn with both explicit CLI flags instead of switching just the model live.
+    // A pick made while a turn runs waits for it: send() restarts only an idle process.
     chat.restart = true;
     this.apply(chat, { op: 'meta', patch: { model, effort } });
   }

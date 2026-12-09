@@ -147,6 +147,14 @@ export function Composer(p: ComposerProps) {
     ? allowedProfiles(pairs, shown?.modelPermissions?.[pairs])
     : null;
   const profile = profiles?.find(x => x.model === p.model && x.effort === p.effort);
+  // Claude Code's ACP adapter takes a model and thinking pick at once; Claude and Codex start the next
+  // turn with it, so a pick made while a turn runs says so until that turn ends.
+  const [profileWaits, setProfileWaits] = useState(false);
+  useEffect(() => { if (!p.running) setProfileWaits(false); }, [p.running]);
+  const pickProfile = (v: string) => {
+    if (p.running && provider !== 'acp') setProfileWaits(true);
+    run(p.onModel(v));
+  };
   const attach = useAttachmentInput(p.blocked !== null, images, files,
     update => editor.edit({ images: update(editor.read().draft.images) }),
     update => editor.edit({ files: update(editor.read().draft.files) }));
@@ -274,7 +282,8 @@ export function Composer(p: ComposerProps) {
           {attach.pickerInput}
           {p.fixedModel ? <span className="cp-chip">{p.fixedModel}</span> : profiles && profiles.length > 0 ? (
             <Picker label="Model and thinking" value={profile ? profileId(profile) : ''} options={profiles.map(x => ({ id: profileId(x), label: profileLabel(x) }))}
-              disabled={p.running || p.blocked !== null || !!p.queueInCodex} onChange={(v) => run(p.onModel(v))} />
+              note={profileWaits ? 'next turn' : undefined} title={profileWaits ? 'Model and thinking: the turn that is running keeps the model it started with.' : undefined}
+              disabled={p.blocked !== null || !!p.queueInCodex} onChange={pickProfile} />
           ) : p.models.length > 0 && p.model !== null && (
             <Picker label="Model" value={p.model} options={namedModels(p.provider, visibleModels(p.models, p.provider === 'acp' ? null : shown?.shownModels[p.provider], p.model))} disabled={p.blocked !== null || !!p.queueInCodex}
               onChange={(v) => run(p.onModel(v))} />

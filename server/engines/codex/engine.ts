@@ -671,7 +671,7 @@ export class CodexEngine implements Engine {
   async setModelProfile(sessionId: string, model: string, effort: string): Promise<void> {
     const run = this.run(sessionId);
     if (run.state.model === model && run.effort === effort) return;
-    if (run.turnId) throw new Error('Wait for this turn to finish before changing models.');
+    // A pick made while a turn runs goes out with the next turn/start; the running turn keeps its own.
     run.modelChosen = true;
     run.effort = effort;
     this.apply(run, { op: 'meta', patch: { model, effort } });
