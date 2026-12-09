@@ -201,8 +201,6 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .pf-panel.is-codex .pf-mark, .pf-mark.is-codex { background-image: url('./creature/sebastian-violet.png'); }
 .pf-mark.is-claude { background-image: url('./creature/claude-dot.png'); }
 .pf-panel.is-out .pf-mark { filter: grayscale(1); }
-.pf-panel[data-selected-profile] { outline: 1px solid var(--muted); outline-offset: -1px; }
-.pf-panel[data-selected-profile]:focus-visible { outline: 2px solid var(--ring); }
 .pf-account-head { gap: 12px; }
 .pf-account-head .pf-mark {
   width: 54px; height: 54px; border-radius: 12px; background-color: var(--surface); background-size: 46px auto;
