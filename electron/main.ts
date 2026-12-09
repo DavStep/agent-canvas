@@ -35,8 +35,8 @@ import { AcpEngine } from '../server/engines/acp/engine.ts';
 import { AcpRecords } from '../server/engines/acp/records.ts';
 import { findProgram } from '../server/engines/acp/which.ts';
 import { ACP_PREFIX, ACP_PRESETS, acpCardId, adapterLogin, isAcpCardId, isClaudeAdapter, showsInNewSession, type AcpAgentConfig, type AcpAgentView } from '../shared/acp.ts';
-import { signedOut as loginSignedOut } from '../shared/account.ts';
-import type { ProfileBackend } from '../server/agent/projectChoices.ts';
+import { signedOut as loginSignedOut, type AccountsView, type ProviderAccount } from '../shared/account.ts';
+import { connectionBlock, type ProfileBackend } from '../server/agent/projectChoices.ts';
 import { SessionsFile } from '../server/sessionsFile.ts';
 import { SettingsFile } from '../server/settingsFile.ts';
 import { activeRules } from '../shared/communicationRules.ts';
@@ -680,9 +680,9 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   const invalidateAccounts = () => { accountReader.clear(); accountsChanged(); };
   /** Named subscription profiles that can run a project orchestrator through their adapter. A
       signed-out or API-key login is no choice; one that could not be read stays, with its reason. */
-  const profileBackends = async (): Promise<ProfileBackend[]> => {
+  const profileBackends = async (known?: Promise<AccountsView>): Promise<ProfileBackend[]> => {
     if (!accountProfiles) return [];
-    const view = await accountReader.read('due', () => {});
+    const view = await (known ?? accountReader.read('due', () => {}));
     const out: ProfileBackend[] = [];
     for (const agent of settings.get().acpAgents) {
       const login = adapterLogin(agent);
@@ -875,20 +875,21 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
 
   const demoKeys: Record<Provider, boolean> = { claude: false, codex: false };
   const hasKey = (p: Provider) => demo !== null ? Promise.resolve(demoKeys[p]) : hasAgentKey(p);
-  const agentStatus = async (connection: AgentConnection) => {
+  /** `known`: a login already read (the provider menus pass the shared account cache's, so they
+      agree with Account and the rail); otherwise it is read now. A login that could not be read
+      says so rather than claiming it is signed out. */
+  const agentStatus = async (connection: AgentConnection, known?: ProviderAccount) => {
     const provider = providerOf(connection);
     const banner = connection === 'claude-api' ? null : all[provider].banner;
     const missing = usesAgentKey(connection) && !await hasKey(provider);
-    const signedOut = !usesAgentKey(connection) && !subscriptionReady(await all[provider].account());
-    const reason = signedOut ? `Sign in to your ${AGENT_CONNECTIONS[connection]} to start a conversation.` : missing ? `Add your ${AGENT_CONNECTIONS[connection]} key in Profile to start a conversation.`
-      : banner && isBlockingBanner(banner) ? banner : null;
-    return { provider, reason } as const;
+    const account = usesAgentKey(connection) ? undefined : known ?? await all[provider].account();
+    return { provider, reason: connectionBlock(connection, { account, missingKey: missing, banner }) } as const;
   };
 
-  const workerReason = async (provider: Provider) => {
+  const workerReason = async (provider: Provider, known?: ProviderAccount) => {
     const engine = all[provider];
     if (engine.banner && isBlockingBanner(engine.banner)) return engine.banner;
-    const account = await engine.account();
+    const account = known ?? await engine.account();
     return account.signedIn ? null : account.note || `Sign in to ${provider} to start a worker.`;
   };
   const checkWorker = async (provider: Provider) => {
@@ -1399,17 +1400,22 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     projectChoices: async (id, kind) => {
       const origin = sessions.role(validate.sessionId(id));
       if (!origin || (kind !== 'worker' && kind !== 'coordinator')) throw new Error('Choose a project orchestrator.');
-      return projectChoices(kind, { options: optionsFor, workerReason, connectionReason: async c => (await agentStatus(c)).reason,
+      // Every login is read once for the whole menu, through the cache Account and the rail use, so
+      // the menu agrees with them and opening it never starts a fresh CLI login read per row.
+      const view = accountReader.read('due', () => {});
+      const login = async (p: Provider) => (await view)[p];
+      return projectChoices(kind, { options: optionsFor, workerReason: async p => workerReason(p, await login(p)),
+        connectionReason: async c => (await agentStatus(c, usesAgentKey(c) ? undefined : await login(providerOf(c)))).reason,
         // A login that could not be read stays, with its reason; a removed key or a signed-out login goes.
         connected: async c => {
           if (usesAgentKey(c)) return hasKey(providerOf(c));
-          const account = await all[providerOf(c)].account();
+          const account = await login(providerOf(c));
           return !!account.unavailable || subscriptionReady(account);
         },
-        profiles: profileBackends,
+        profiles: () => profileBackends(view),
         account: async c => {
           if (usesAgentKey(c)) return undefined;
-          const a = await all[providerOf(c)].account();
+          const a = await login(providerOf(c));
           return a.signedIn && a.email ? `${providerOf(c) === 'claude' ? 'Claude' : 'Codex'} · ${a.email}` : undefined;
         },
         hidden: settings.get().hiddenBackends, saved: sessions.conversations().filter(c => c.folder === origin.folder), profile: savedProfile });
