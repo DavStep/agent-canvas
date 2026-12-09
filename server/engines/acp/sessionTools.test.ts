@@ -152,12 +152,51 @@ describe('ACP session tools: who is offered them, and for how long', () => {
     expect((await sent()).map((l) => l.params.mcpServers)).toEqual([[], []]);
   });
 
-  it('a project orchestrator is never offered them', async () => {
-    const project = { connection: 'claude-login', prompt: 'Coordinate this project.', tools: [] } as unknown as ProjectProfile;
+  it('a project orchestrator gets its own tools and instructions, never the work tools', async () => {
+    const bound: string[] = [];
+    const project = { connection: 'claude-login', prompt: 'Coordinate this project.', tools: [], bind: (id: string) => bound.push(id) } as unknown as ProjectProfile;
     const { sessionTools, refs } = offer();
-    const e = await make({ sessionTools });
-    await start(e, 'write a.txt', { project });
-    expect((await sent())[0]?.params.mcpServers).toEqual([]);
+    let released = 0;
+    const own = { name: 'canvas', command: '/usr/bin/nc', args: ['-U', '/tmp/x.sock'], env: {}, release: () => { released++; } };
+    const e = await make({ sessionTools, projectTools: () => own });
+    const id = await start(e, 'hello', { project });
+    const first = (await sent())[0] as { params: { mcpServers: unknown; systemPrompt?: unknown } };
+    expect(first.params.mcpServers).toEqual([{ name: 'canvas', command: '/usr/bin/nc', args: ['-U', '/tmp/x.sock'], env: [] }]);
+    expect(first.params.systemPrompt).toEqual({ mode: 'append', content: [{ type: 'text', text: 'Coordinate this project.' }] });
+    expect(refs).toEqual([]);
+    expect(bound).toEqual([`acp:${id}`]);
+    // It reads, but a command it asks to run is refused without asking the owner: it hands that on.
+    const chat = await watch(e, id);
+    await until(() => chat.state().turn === 'idle' && chat.state().items.some(i => i.kind === 'assistant' && i.text.includes('Not allowed')));
+    expect(approvals(chat.state())).toEqual([expect.objectContaining({ status: 'denied' })]);
+    expect(e.busy()).toEqual([]);
+    await e.stop();
+    expect(released).toBe(1);
+  });
+
+  it('a project orchestrator cannot write files or start terminals through the app', async () => {
+    const project = { connection: 'codex-login', prompt: 'Coordinate.', tools: [] } as unknown as ProjectProfile;
+    const e = await make({ projectTools: () => ({ name: 'canvas', command: '/usr/bin/nc', args: [], env: {}, release() {} }) });
+    const id = await start(e, 'write a.txt', { project });
+    const chat = await watch(e, id);
+    await until(() => chat.state().turn === 'idle');
+    await expect(fs.stat(path.join(dir, 'a.txt'))).rejects.toThrow();
+  });
+
+  it('a reopened orchestrator is offered its own tools again, found by its card id', async () => {
+    const project = { connection: 'claude-login', prompt: 'Coordinate.', tools: [] } as unknown as ProjectProfile;
+    const records = await AcpRecords.load(null);
+    const first = await make({ records, projectTools: () => ({ name: 'canvas', command: '/usr/bin/nc', args: ['a'], env: {}, release() {} }) });
+    const id = await start(first, 'hello', { project });
+    await first.stop();
+    const asked: string[] = [];
+    const { sessionTools, refs } = offer();
+    const again = await make({ records, sessionTools, projectFor: card => { asked.push(card); return project; },
+      projectTools: () => ({ name: 'canvas', command: '/usr/bin/nc', args: ['b'], env: {}, release() {} }) });
+    await watch(again, id);
+    const loads = (await sent()).filter(m => m.method === 'session/load');
+    expect(loads.at(-1)?.params.mcpServers).toEqual([{ name: 'canvas', command: '/usr/bin/nc', args: ['b'], env: [] }]);
+    expect(asked).toContain(`acp:${id}`);
     expect(refs).toEqual([]);
   });
 });

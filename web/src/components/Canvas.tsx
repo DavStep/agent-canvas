@@ -78,6 +78,8 @@ export interface CanvasProps {
   /** The open board preview, for the zone it belongs to. */
   boardTile?(zone: ZoneLayout): BoardTile | null;
   projectChats?: Record<string, string>;
+  /** Each project's other orchestrator conversations, by folder (OrchestratorCard). */
+  orchestratorBoxes?: Record<string, import('./OrchestratorCard.tsx').OrchestratorBox[]>;
   view: PanZoom;
   request: ViewRequest | null;
   onRequestDone(): void;
@@ -177,7 +179,7 @@ export function checkMissing(request: ViewRequest, generatedAt: number, missing:
   return missing.generatedAt === generatedAt ? { drop: false, missing } : { drop: true, missing: null };
 }
 
-export function Canvas({ conversations, groups: allGroups, sessions, layout, selectedId, now, onSelect, onArchive, onLayoutOp, onNewSession, onNewLinkedSession, onExplore, exploringId = null, boardPreviews, boardTile, projectChats, view, request, onRequestDone, generatedAt, onTidied, search, zoneItems, freeItems, dropZone = null, cardSlots, onTidyZone, onPlaceCard, onFrameCard, runs, plans, appVersion }: CanvasProps) {
+export function Canvas({ conversations, groups: allGroups, sessions, layout, selectedId, now, onSelect, onArchive, onLayoutOp, onNewSession, onNewLinkedSession, onExplore, exploringId = null, boardPreviews, boardTile, projectChats, orchestratorBoxes, view, request, onRequestDone, generatedAt, onTidied, search, zoneItems, freeItems, dropZone = null, cardSlots, onTidyZone, onPlaceCard, onFrameCard, runs, plans, appVersion }: CanvasProps) {
   const scope = useContext(ZoneFocus);
   const packing = useContext(ZonePacking);
   const focus = scope?.current ?? null;
@@ -694,6 +696,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
               archivedChats={layout.archivedChats}
               projectChatId={projectChatId}
               sessionsById={sessionsById}
+              orchestratorBoxes={projectFolder ? orchestratorBoxes?.[projectFolder] : undefined}
               unresolvedFolder={registryKey && !projectChatId ? projectFolder ?? undefined : undefined}
               registryKey={registryKey}
               hasProjectChat={!!projectFolder}

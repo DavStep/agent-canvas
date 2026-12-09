@@ -93,6 +93,39 @@ is not installed is refused with a reason, and nothing starts. `canvas_overview`
 ACP agents and whether each is installed, so the agent can discover them. Project orchestrators (which `start_task` hands work to) get the same choice in
 `worker_options` and `create_chat`, so a request like "have Gemini do it" reaches a Gemini card.
 
+## Orchestrators on a named subscription profile
+
+Every signed-in subscription is an orchestrator option. The default Claude and Codex logins run on
+the native engines. A named profile (an adapter with `CLAUDE_CONFIG_DIR` or `CODEX_HOME`, which
+Settings → Account adds for you) runs its orchestrator through that adapter (`AcpEngine` with
+`StartOptions.project`). The ACP orchestrator gets what the native one does:
+
+- **Its instructions.** `orchestratorParams` (server/engines/acp/engine.ts) puts the
+  orchestrator prompt and rules in `_meta.systemPrompt.append` for claude-agent-acp, with
+  `_meta.claudeCode.options` `{ tools: [], strictMcpConfig: true }` (no built-in tools, only the
+  app's server). Other adapters (codex-acp) get ACP's `systemPrompt` `{ mode: 'append' }`, which
+  becomes Codex's developer instructions.
+- **Its tools, never the work tools.** `projectTools` serves the project's `CanvasTool`s on a
+  per-conversation Unix socket that the adapter reaches with `/usr/bin/nc -U`
+  (server/agent/toolsMcp.ts, the browser's pattern). On reopen `projectFor(acp:<id>)` finds the
+  role again, so a reloaded orchestrator is still one.
+- **No hands of its own.** It has no safety level, as on the native engines. Its permission asks
+  are answered without the owner: the app's tools and reads are allowed. `edit`, `delete`,
+  `move`, `execute` and `fetch` are refused, and so are the client's `fs/write_text_file` and
+  `terminal/create`, so the orchestrator hands that work to a worker. It starts in the adapter's
+  `read-only` or `default` mode.
+- **Its model.** It uses Claude pairs through `setModelProfile`. On codex-acp it uses the model
+  when the adapter offers it, then the thinking level. Otherwise it keeps the adapter's default,
+  and the chat says so.
+
+`projectChoices` lists a profile only while its login reads signed in to a subscription. A login
+that could not be read stays listed with its reason, and so does an adapter that is not
+installed. Saved conversations are matched by connection, model pair and adapter, and
+`sessions.json` records the adapter as `agent` on the conversation. On the board, a project's
+other orchestrator conversations hang under its orchestrator card as small boxes. Each box names
+the login it runs on and its state (`OrchestratorCard.tsx`). The zone leaves room for them through
+`data-hang`.
+
 ## What is missing (in ACP or here)
 
 - **No account or plan limits.** ACP has no account or rate-limit call, so the Profile page keeps
