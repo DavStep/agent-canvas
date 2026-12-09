@@ -396,7 +396,7 @@ button.t-tool:hover { background: var(--row-hover); }
 .cp-q-text { float: left; width: 100%; padding: 0; margin-bottom: 10px; font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.01em; }
 .cp-q-text + * { clear: both; }
 /* Options: the Run picker's rows (projectRun.css), each led by a dot plate that lights when picked.
-   Picked is a lighter neutral squircle, hover a softer one; the key that picks it sits at the end. */
+   Picked is a lighter neutral squircle, hover a softer one. */
 .cp-q-options { display: grid; gap: 2px; margin: 0 -6px 2px; max-height: 40vh; overflow: auto; }
 .cp-q-row { display: flex; align-items: center; gap: 4px; min-width: 0; border-radius: 10px; corner-shape: squircle; }
 .cp-q-option { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 0; padding: 7px 9px; border: 0; border-radius: 10px; corner-shape: squircle;
@@ -410,7 +410,6 @@ button.t-tool:hover { background: var(--row-hover); }
 .cp-q-option .l { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-weight: 500; }
 .cp-q-option .d { color: var(--muted); font-size: 12px; line-height: 17px; }
 .cp-q-rec { color: var(--ink-soft); }
-.cp-q-key { flex: none; margin-top: 1px; padding: 0 5px; border: 1px solid var(--control-border); border-radius: 4px; line-height: 16px; }
 /* A choice's plate (ChoicePlate): faint dots at rest, lit in the text's ink when picked. */
 .mx.cp-q-plate { color: var(--foreground); }
 .mx.cp-q-plate circle:not(.on) { opacity: .22; }

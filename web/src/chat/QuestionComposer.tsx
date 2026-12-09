@@ -213,7 +213,7 @@ export function QuestionComposer({ flow, editor, onAnswer, folded, onFold, onUnf
           <fieldset className="cp-q" disabled={busy} key={q.id}>
             <legend className="cp-q-text"><Markdown text={q.text} /></legend>
             {q.options.length > 0 && <div className="cp-q-options" role={q.multiSelect ? 'group' : 'radiogroup'} aria-label="Options" onKeyDown={onOptionsKey}>
-              {q.options.map((o, i) => {
+              {q.options.map(o => {
                 const on = picked.includes(o.label);
                 const { name, recommended } = optionLabel(o.label);
                 return <div className="cp-q-row" key={o.label}>
@@ -224,7 +224,6 @@ export function QuestionComposer({ flow, editor, onAnswer, folded, onFold, onUnf
                       <span className="l"><Markdown text={name} />{recommended && <span className="mlabel cp-q-rec">Recommended</span>}</span>
                       {o.description && <span className="d"><Markdown text={o.description} /></span>}
                     </span></OptionMediaLabel.Provider>
-                    {i < 9 && <kbd className="mindex cp-q-key" aria-hidden="true">{i + 1}</kbd>}
                   </button>
                   {request && <InspectOption request={request} question={q.id} label={o.label} />}
                 </div>;
