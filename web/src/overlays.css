@@ -190,6 +190,8 @@ dialog .icon-btn.pf-close { position: absolute; top: 14px; right: 14px; z-index:
 .pf-who .pf-quiet { font-family: var(--font-mono); font-size: 11px; }
 .pf-refresh .i.is-spinning { animation: pf-spin 900ms linear infinite; }
 @keyframes pf-spin { to { transform: rotate(360deg); } }
+/* Refresh sits beside Close at the same height (.pf-close: top 14px, right 14px, 32px) and, like it, stays put while the pane scrolls. */
+.pf-section-head .pf-refresh { position: absolute; top: 14px; right: 50px; z-index: 1; }
 .pf-error { margin-top: 12px; font-size: 12px; line-height: 16px; color: var(--pill-negative); }
 .pf-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; margin-top: 18px; }
 .pf-panel { min-width: 0; padding: 14px 16px 16px; }
