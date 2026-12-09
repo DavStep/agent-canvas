@@ -103,8 +103,6 @@ button.wk-row:hover { background: var(--row-hover); }
 .wk-btn.is-primary:hover { background: var(--ink-soft); }
 .wk-btn.is-danger { color: var(--interrupt-ink); border-color: var(--interrupt-edge); }
 .wk-btn:disabled { opacity: .5; cursor: default; }
-.wk-answer-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.wk-answer-form input { flex: 1 1 140px; min-width: 0; padding: 6px 8px; font: inherit; color: var(--foreground); background: var(--panel); border: 1px solid var(--control-border); border-radius: var(--radius-control); }
 .wk-answer-option { height: auto; min-height: 30px; max-width: 100%; padding-block: 5px; overflow-wrap: anywhere; text-align: start; }
 .wk-link { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--foreground); font: 500 12px/16px var(--font-sans); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--control-border); cursor: pointer; border-radius: 4px; }
 .wk-link:hover { text-decoration-color: currentColor; }

@@ -174,11 +174,10 @@ plate's ring in the needs-you amber (`MatrixGlyph state="working" tone="needs"`)
 you" micro-label, the tool named at the far end, a `HatchRule` at the zone header's height, a dashed
 amber edge all the way round, key plates, and the "Always allow" scope under a dotted rule, directly above
 the buttons. The explanation uses 12px body text and the exact command prefix uses monospace.
-A pending question (`.t-question.is-pending`) takes the same edge and dotted rule. The card arrives once (`rise`, `ask-ring`); its ring then circles as a working plate's does (`mx-walk`,
-a step every `--t-step`) for as long as the request waits, the owner's pick: the session is held
-until they answer. It is the working plate with one more class, so Quiet and reduced motion stop it
-as they stop every working plate (the still frame is the whole ring, lit). With more contrast or
-forced colours the edge and the rules are solid.
+Questions are asked in the composer, not in the thread (`chat/QuestionComposer.tsx`): the message box
+shows one question at a time and each one rises in (`rise` on `.cp-q`) where the last one stood, its
+picked option's mark settling (`settle`). The thread keeps one quiet line while they wait
+(`.t-question.is-pending`, a still amber dot) and no ring. Reduced motion shows each question at once.
 
 ## Rules that keep it working
 

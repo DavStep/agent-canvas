@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import { AssistantItem } from './AssistantItem.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -9,49 +9,44 @@ const host = document.createElement('div');
 let root: ReturnType<typeof createRoot>;
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
-function mount(text: string, onReply?: (value: string) => Promise<void>, streaming = false) {
+function mount(text: string, props: { asks?: boolean; answered?: Map<number, string>; open?: Set<number> } = {}, streaming = false) {
   document.body.append(host);
   root = createRoot(host);
   const item = { id: 'answer', kind: 'assistant' as const, at: 0, text, streaming };
-  act(() => root.render(createElement(AssistantItem, { item, onReply })));
+  act(() => root.render(createElement(AssistantItem, { item, ...props })));
 }
-const buttons = () => [...host.querySelectorAll('button')];
+const labels = () => [...host.querySelectorAll('.t-pq-label')].map(l => l.textContent);
 
-it('sends an explicit option to the current chat once and keeps code examples inert', async () => {
-  const send = vi.fn().mockResolvedValue(undefined);
-  mount('Details.\n\n~~~text\n\nSuggestion: example only\n~~~\n\n**Question:** Where?\n\n- Stage\n- Chat', send);
-  expect(buttons().map(b => b.textContent)).toEqual(['Stage', 'Chat', 'Send reply']);
-  const pick = buttons()[1]!;
-  await act(async () => { pick.click(); pick.click(); });
-  expect(send.mock.calls).toEqual([['Where?\n\nChat']]);
-  expect(buttons()).toHaveLength(0);
+it('labels questions as prose, with nothing to answer in the thread, and keeps code examples inert', () => {
+  mount('Details.\n\n~~~text\n\nSuggestion: example only\n~~~\n\n**Question:** Where?\n\n- Stage\n- Chat', { asks: true });
+  expect(host.querySelectorAll('button, input, textarea')).toHaveLength(0);
+  expect(labels()).toEqual(['Question']);
+  expect(host.querySelector('.t-pq-options')?.textContent).toBe('StageChat');
+  expect(host.textContent).toContain('Suggestion: example only');
 });
 
-it('keeps a typed reply after a failed send and accepts a retry', async () => {
-  const send = vi.fn().mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce(undefined);
-  mount('Question: Which color?', send);
-  const input = host.querySelector('input')!;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Blue');
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  await act(async () => buttons()[0]!.click());
-  expect(host.querySelector('[role=alert]')?.textContent).toBe('Offline');
-  expect(input.value).toBe('Blue');
-  await act(async () => buttons()[0]!.click());
-  expect(send).toHaveBeenLastCalledWith('Which color?\n\nBlue');
+it('an open question points at the composer and leaves its options and suggestion to it', () => {
+  mount('Question: Which color?\n\n- Red\n- Blue\n\nSuggestion: Blue\n\nQuestion: Which size?', { asks: true, open: new Set([0, 2]) });
+  expect(labels()).toEqual(['Question 1 of 2 · answer below', 'Question 2 of 2 · answer below']);
+  expect(host.querySelector('.t-pq-options')).toBeNull();
+  expect(host.textContent).not.toContain('Blue');
 });
 
-it('renders the formatted suggestion without a duplicate send action', async () => {
-  const send = vi.fn().mockResolvedValue(undefined);
-  mount('Suggestion: **Review** the result.', send);
+it('an answered question shows its answer under it, a skip reading Skipped', () => {
+  mount('Question: Which color?\n\nSuggestion: Blue\n\nQuestion: Which size?', { asks: true, answered: new Map([[0, 'Red'], [2, '[No preference]']]) });
+  expect([...host.querySelectorAll('.t-pq-answer')].map(a => a.textContent)).toEqual(['Red', 'Skipped']);
+  expect(labels()).toContain('Suggested');
+});
+
+it('a suggestion that answers no question stays labelled, without a box', () => {
+  mount('Done.\n\nSuggestion: **Review** the result.', { asks: true });
   expect(host.querySelector('strong')?.textContent).toBe('Review');
-  expect(send).not.toHaveBeenCalled();
-  expect(buttons()).toHaveLength(0);
+  expect(labels()).toEqual(['Suggestion']);
+  expect(host.querySelector('article')).toBeNull();
 });
 
-it.each([false, true])('keeps non-actionable or streaming history as Markdown (%s)', streaming => {
-  mount('Question: Where?\n\nSuggestion: Show details.', streaming ? vi.fn() : undefined, streaming);
-  expect(buttons()).toHaveLength(0);
+it.each([false, true])('keeps history outside a reply, or streaming, as Markdown (%s)', streaming => {
+  mount('Question: Where?\n\nSuggestion: Show details.', { asks: streaming }, streaming);
+  expect(labels()).toHaveLength(0);
   expect(host.textContent).toContain('Question: Where?');
 });

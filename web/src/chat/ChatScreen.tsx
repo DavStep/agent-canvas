@@ -36,6 +36,8 @@ import { Avatar } from '../profile/ProfilePage.tsx';
 import { resumeCommand } from '../resume.ts';
 import { useComposerSuggestion } from './composerSuggestion.ts';
 import { Composer } from './Composer.tsx';
+import { QuestionComposer, useQuestionFlow } from './QuestionComposer.tsx';
+import { proseReply } from './questionFlow.ts';
 import { alongsideText, hostMeta, moveHereTip, readOnlyPlaceholder, readOnlyText, showLabel, terminalNote } from './host.ts';
 import { PanelEdge } from './PanelEdge.tsx';
 import { maxPanelWidth } from './panelWidth.ts';
@@ -300,6 +302,16 @@ export function ChatScreen({
   const full = mode === 'full' && !agent;
   const items = state?.items ?? NO_ITEMS;
   const { suggestion, previewedWidgets } = useComposerSuggestion(items, turning, !!interruption, pending || session?.need === 'permission');
+  const resting = !turning && session?.state !== 'working' && session?.state !== 'unknown' && (!!interruption || !session?.stopped);
+  // Questions waiting on the owner take over the composer, one at a time (QuestionComposer.tsx).
+  const prose = blocks !== null && blocks.blocked === null && !interruption && !pending;
+  const questions = useQuestionFlow(sessionId, items, resting, prose);
+  const { flow, asking } = questions;
+  const answerFlow = useCallback(async (answers: Record<string, string>) => {
+    if (!flow) return;
+    if (flow.request) await chat.answerQuestion(flow.request.id, answers);
+    else await reply(proseReply(flow, answers));
+  }, [flow, chat.answerQuestion, reply]);
   const { calls, localUrl } = usePreviewActivity(sessionId, items);
   const active = session?.state === 'working' || turning;
   const portraitState = session?.state === 'needs_you' ? (session.need === 'reply' ? 'done' : 'needs_you') : active ? 'working' : 'idle';
@@ -419,13 +431,13 @@ export function ChatScreen({
               items={state.items}
               hasOlder={state.hasOlder}
               now={now}
-              resting={!turning && session?.state !== 'working' && session?.state !== 'unknown' && (!!interruption || !session?.stopped)}
+              resting={resting}
               pickedTool={follow ? null : selectedTool}
               onSelectTool={pick}
               onLoadOlder={chat.loadOlder}
               onAnswerApproval={chat.answerApproval}
-              onAnswerQuestion={chat.answerQuestion} previewedWidgets={previewedWidgets}
-              onReply={blocks.blocked === null && !interruption && !pending ? reply : undefined}
+              previewedWidgets={previewedWidgets}
+              asking={!!asking && !asking.request}
               emptyNote={emptyNote}
               interruption={interruption}
               look={session?.look?.length ? { pending: attentionOf(session) === 'look', items: session.look } : null}
@@ -463,7 +475,7 @@ export function ChatScreen({
                 <WorkerRecovery key={`${sessionId}:${interruption?.at ?? session.takeover?.at}`} session={session} links={sessionLinks}
                   unavailable={banners.codex?.blocking ? banners.codex.text : undefined} />}
               </>}
-            /></SessionLinksContext.Provider></ChatArtifacts>
+            /></SessionLinksContext.Provider>
             {alongside && (
               <div className="cs-banner is-alongside" role="status"><span>{alongsideText(host)}</span></div>
             )}
@@ -484,8 +496,10 @@ export function ChatScreen({
             {blocks.warning !== null && <div className="cs-banner is-warning" role="status"><span>{blocks.warning}</span></div>}
             {plan && <ChatPlan plan={plan} onOpen={onOpen} />}
             {queued && queued.length > 0 && <QueuedMessages runs={queued} />}
-            <Composer
+            {asking ? <QuestionComposer key={`${sessionId}:${asking.key}`} flow={asking} editor={questions.editor} onAnswer={answerFlow}
+              autoFocus={!focusHeading} onDismiss={questions.dismiss} /> : <Composer
               key={sessionId}
+              resumeQuestions={questions.setAside ? { count: questions.setAside.questions.length, resume: questions.resume } : undefined}
               draftId={sessionId} editor={projectEditor}
               suggestion={suggestion}
               provider={provider}
@@ -515,7 +529,8 @@ export function ChatScreen({
               mic={agent && !projectOrchestrator ? <MicButton /> : undefined}
               placeholder={agent && !projectOrchestrator ? AGENT_PLACEHOLDER : undefined}
               waiting={session?.state === 'needs_you' && session.need !== 'reply'}
-            />
+            />}
+            </ChatArtifacts>
           </>
         )}
         {agent && !projectOrchestrator && <CallLayer onClose={onBack} />}

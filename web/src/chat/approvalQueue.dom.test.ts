@@ -29,7 +29,7 @@ function mount() {
     act(() => root.render(createElement(Thread, {
       sessionId: 'fixture', provider: 'codex', creatureState: 'working', items, now: 100, resting: false,
       pickedTool: null, hasOlder: false, onSelectTool: vi.fn(), onLoadOlder: vi.fn(),
-      onAnswerApproval: answer, onAnswerQuestion: vi.fn(),
+      onAnswerApproval: answer,
     })));
   }
   function card(command: number, count?: string) {

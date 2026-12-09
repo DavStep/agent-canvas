@@ -1,0 +1,220 @@
+// The composer while the session waits on questions (questionFlow.ts): the message box asks one
+// question at a time. Its options are rows to pick, and the field takes an answer in the owner's
+// own words, with the session's suggested answer as a preview that Tab accepts. Picking an option
+// moves on; Back and Skip go between questions; nothing is sent until the last one, then every
+// answer goes back together. A secret question is typed into a masked field React never holds:
+// its value is read once on sending, then cleared.
+import { useMemo, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { InspectOption, OptionImages } from '../artifacts/InlineEvidence.tsx';
+import { OptionMediaLabel } from './ChatMedia.tsx';
+import { Markdown } from './Markdown.tsx';
+import { optionLabel, recommendedOf } from './QuestionCard.tsx';
+import { questionFlow, SKIPPED, type FlowQuestion, type QuestionFlow } from './questionFlow.ts';
+import { questionKey, useQuestionDraft, type QuestionDraftEditor } from './questionDraft.ts';
+import type { ChatItem } from '../../../shared/chat.ts';
+
+/** The flow's own draft field: the step on screen, sent, set aside. */
+export const FLOW = '#';
+
+type Field = ReturnType<QuestionDraftEditor['field']>;
+
+/** The questions a chat is waiting on, and whether the composer asks them now: not once they are
+    sent, nor while the owner has set them aside to write a message. `prose`: the chat can send a
+    message, so Question paragraphs can be answered. */
+export function useQuestionFlow(sessionId: string, items: ChatItem[], resting: boolean, prose: boolean) {
+  const flow = useMemo(() => questionFlow(items, resting, prose), [items, resting, prose]);
+  const editor = useQuestionDraft(flow ? questionKey(sessionId, flow.key) : undefined);
+  const meta = editor.field(FLOW);
+  const aside = (dismissed: boolean) => editor.edit(FLOW, { ...editor.field(FLOW), dismissed });
+  return {
+    flow, editor,
+    asking: flow && !meta.dismissed && !meta.sent ? flow : null,
+    setAside: flow && meta.dismissed && !meta.sent ? flow : null,
+    dismiss: () => aside(true),
+    resume: () => aside(false),
+  };
+}
+
+/** A question's answer as it stands: the picked options and any words typed. */
+export function answerOf(q: FlowQuestion, field: Field): string {
+  const text = (field.text ?? '').trim();
+  const picked = field.picked ?? [];
+  return q.multiSelect ? [...picked, text].filter(Boolean).join(', ') : text || picked[0] || '';
+}
+
+function enterKey(e: KeyboardEvent): boolean {
+  return e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229;
+}
+
+export interface QuestionComposerProps {
+  flow: QuestionFlow;
+  editor: QuestionDraftEditor;
+  onAnswer(answers: Record<string, string>): Promise<void>;
+  /** Set the questions aside and write an ordinary message. */
+  onDismiss(): void;
+  autoFocus?: boolean;
+}
+
+export function QuestionComposer({ flow, editor, onAnswer, onDismiss, autoFocus }: QuestionComposerProps) {
+  const total = flow.questions.length;
+  const meta = editor.field(FLOW);
+  const step = Math.min(Math.max(meta.step ?? 0, 0), total - 1);
+  const q = flow.questions[step]!;
+  const field = editor.field(q.id);
+  const last = step === total - 1;
+  const busy = editor.busy.has(FLOW);
+  const request = flow.request?.id;
+  const secrets = useRef(new Map<string, HTMLInputElement>());
+  const [filled, setFilled] = useState<Record<string, boolean>>({});
+  const box = useRef<HTMLFormElement>(null);
+  const next = useRef<HTMLButtonElement>(null);
+  const value = q.isSecret ? (filled[q.id] ? 'filled' : '') : answerOf(q, field);
+  const typed = !q.isSecret && (q.allowOther || q.options.length === 0);
+  const ghost = typed && q.suggestion && !field.text ? q.suggestion : null;
+  const recommendations = flow.questions.map(recommendedOf);
+  const untouched = flow.questions.every(x => { const f = editor.field(x.id); return !f.confirmed && !f.picked?.length && !f.text; });
+  // Questions up to the first one not yet answered can be revisited from the dots.
+  const reached = flow.questions.findIndex(x => editor.field(x.id).confirmed === undefined && !(x.isSecret && filled[x.id]));
+
+  // A new question takes the focus: its field, else its first option.
+  const shownOnce = useRef(false);
+  useEffect(() => {
+    if (!shownOnce.current) { shownOnce.current = true; if (!autoFocus) return; }
+    const target = box.current?.querySelector<HTMLElement>('.cp-field, .cp-q-secret:not([hidden]), .cp-q-option');
+    target?.focus({ preventScroll: true });
+  }, [step]);
+
+  const go = (to: number) => editor.edit(FLOW, { ...editor.field(FLOW), step: to });
+
+  const deliver = (answers: Record<string, string>) => editor.deliver(FLOW, async () => {
+    await onAnswer(answers);
+    for (const input of secrets.current.values()) input.value = '';
+    editor.edit(FLOW, { ...editor.field(FLOW), sent: true });
+  });
+
+  /** Keep this question's answer and move on; the last one sends them all. */
+  const commit = (answer: string) => {
+    if (busy || !answer) return;
+    if (q.isSecret) {
+      const input = secrets.current.get(q.id);
+      if (answer === SKIPPED && input) { input.value = ''; setFilled(f => ({ ...f, [q.id]: false })); }
+      editor.edit(q.id, answer === SKIPPED ? { confirmed: SKIPPED } : {});
+    } else editor.edit(q.id, { ...editor.field(q.id), confirmed: answer });
+    if (!last) { go(step + 1); return; }
+    void deliver(Object.fromEntries(flow.questions.map(x => {
+      const confirmed = editor.field(x.id).confirmed;
+      if (x.isSecret) return [x.id, confirmed === SKIPPED ? SKIPPED : secrets.current.get(x.id)?.value || SKIPPED];
+      return [x.id, confirmed ?? SKIPPED];
+    })));
+  };
+
+  const pick = (label: string) => {
+    if (busy) return;
+    if (q.multiSelect) {
+      const picked = field.picked ?? [];
+      editor.edit(q.id, { ...field, picked: picked.includes(label) ? picked.filter(p => p !== label) : [...picked, label] });
+      return;
+    }
+    editor.edit(q.id, { ...field, picked: [label], text: '' });
+    if (!last) commit(label);
+    else requestAnimationFrame(() => next.current?.focus({ preventScroll: true }));
+  };
+
+  const useSuggestion = () => {
+    if (!ghost) return;
+    editor.edit(q.id, { ...field, text: ghost, picked: q.multiSelect ? field.picked : [] });
+    requestAnimationFrame(() => box.current?.querySelector<HTMLTextAreaElement>('.cp-field')?.focus());
+  };
+
+  const onFieldKey = (e: KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>) => {
+    if (ghost && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && (e.key === 'Tab' || e.key === 'ArrowRight')) {
+      e.preventDefault(); useSuggestion(); return;
+    }
+    if (e.key === 'Escape') { e.currentTarget.blur(); return; }
+    if (enterKey(e)) { e.preventDefault(); commit(q.isSecret ? (secrets.current.get(q.id)?.value ? 'filled' : '') : value); }
+  };
+
+  // Up and Down move between the options, as in a menu.
+  const onOptionsKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const rows = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('.cp-q-option')];
+    const at = rows.indexOf(document.activeElement as HTMLButtonElement);
+    if (at < 0) return;
+    e.preventDefault();
+    rows[(at + (e.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length]?.focus();
+  };
+
+  const role = q.multiSelect ? 'checkbox' : 'radio';
+  const picked = field.picked ?? [];
+  const error = editor.errors.get(FLOW);
+  return (
+    <div className="composer-wrap">
+      <form ref={box} className="composer is-question" aria-label={total === 1 ? 'Question' : `Question ${step + 1} of ${total}`} aria-busy={busy || undefined}
+        onSubmit={e => { e.preventDefault(); commit(q.isSecret ? (secrets.current.get(q.id)?.value ? 'filled' : '') : value); }}>
+        <div className="cp-q-head">
+          <p className="cp-status is-needs" data-testid="composer-status"><span className="cp-dot" aria-hidden="true" />
+            {total === 1 ? 'Question' : `Question ${step + 1} of ${total}`}{q.header && q.header !== q.text && <span className="cp-q-header"> · {q.header}</span>}
+          </p>
+          {total > 1 && <ol className="cp-q-steps" aria-label="Questions">{flow.questions.map((x, i) => {
+            const confirmed = editor.field(x.id).confirmed;
+            const state = i === step ? 'current' : confirmed === SKIPPED ? 'skipped' : confirmed !== undefined || (x.isSecret && filled[x.id]) ? 'answered' : 'open';
+            const reachable = !busy && i !== step && (reached < 0 || i <= reached);
+            return <li key={x.id}><button type="button" className={`cp-q-step is-${state}`} disabled={!reachable} aria-current={i === step ? 'step' : undefined}
+              aria-label={`Question ${i + 1}, ${state}`} onClick={() => go(i)} /></li>;
+          })}</ol>}
+          <button type="button" className="cp-q-dismiss" disabled={busy} onClick={onDismiss}>Write a message</button>
+        </div>
+        <fieldset className="cp-q" disabled={busy} key={q.id}>
+          <legend className="cp-q-text"><Markdown text={q.text} /></legend>
+          {q.options.length > 0 && <div className="cp-q-options" role={q.multiSelect ? 'group' : 'radiogroup'} aria-label="Options" onKeyDown={onOptionsKey}>
+            {q.options.map(o => {
+              const on = picked.includes(o.label);
+              const { name, recommended } = optionLabel(o.label);
+              return <div className="cp-q-row" key={o.label}>
+                <button type="button" className={`cp-q-option${on ? ' is-on' : ''}`} role={role} aria-checked={on} onClick={() => pick(o.label)}>
+                  <i className={q.multiSelect ? 'mark box' : 'mark'} aria-hidden="true" />
+                  <OptionMediaLabel.Provider value><span className="b">
+                    {request && <OptionImages request={request} question={q.id} label={o.label} />}
+                    <span className="l"><Markdown text={name} />{recommended && <em className="cp-q-rec">Recommended</em>}</span>
+                    {o.description && <span className="d"><Markdown text={o.description} /></span>}
+                  </span></OptionMediaLabel.Provider>
+                </button>
+                {request && <InspectOption request={request} question={q.id} label={o.label} />}
+              </div>;
+            })}
+          </div>}
+          {typed && <div className={ghost ? 'cp-preview-field' : undefined}>
+            {ghost && <div className="cp-suggestion" aria-hidden="true" inert><Markdown text={ghost} /></div>}
+            <textarea className="cp-field" rows={1} value={field.text ?? ''} aria-label={`Answer to ${q.header || q.text}`}
+              aria-description={ghost ? `Suggested answer: ${ghost} — Tab accepts.` : undefined}
+              placeholder={ghost ? '' : q.options.length ? 'Or type your own answer…' : 'Type your answer…'}
+              onChange={e => editor.edit(q.id, { ...field, text: e.target.value, picked: q.multiSelect ? field.picked : [] })}
+              onKeyDown={onFieldKey} />
+          </div>}
+        </fieldset>
+        {/* Every secret stays mounted (masked, hidden unless on screen) until the answers are sent. */}
+        {flow.questions.filter(x => x.isSecret).map(x => <input key={x.id} type="password" className="cp-q-secret" hidden={x.id !== q.id}
+          autoComplete="off" spellCheck={false} aria-label={x.header || x.text} disabled={busy}
+          ref={el => { if (el) secrets.current.set(x.id, el); else secrets.current.delete(x.id); }}
+          onInput={e => { const full = !!e.currentTarget.value; setFilled(f => ({ ...f, [x.id]: full })); }} onKeyDown={onFieldKey} />)}
+        {error && <div className="cp-error" role="alert">Not sent · {error}</div>}
+        <div className="cp-bar">
+          {step > 0 && <button type="button" className="cp-chip" disabled={busy} onClick={() => go(step - 1)}>Back</button>}
+          <button type="button" className="cp-chip" disabled={busy} onClick={() => commit(SKIPPED)}>Skip</button>
+          {ghost && <button type="button" className="cp-chip" onClick={useSuggestion}>Use suggestion</button>}
+          {total > 1 && untouched && recommendations.every(r => r !== null) && <button type="button" className="cp-chip" disabled={busy}
+            onClick={() => void deliver(Object.fromEntries(flow.questions.map((x, i) => [x.id, recommendations[i]!])))}>Use all recommendations</button>}
+          <span className="cp-end">
+            {flow.request?.replyAsMessage && <span className="cp-q-note">Codex keeps working while you decide</span>}
+            <button ref={next} type="submit" className={`cp-round send${value && !busy ? ' is-ready' : ''}`} disabled={!value || busy}
+              aria-label={last ? (total === 1 ? 'Send answer' : 'Send answers') : 'Next question'}>
+              {last
+                ? <svg className="i" width="16" height="16" viewBox="0 0 16 16" style={{ strokeWidth: 2 }} aria-hidden="true"><path d="M8 13V3.5M4 7.5l4-4 4 4" /></svg>
+                : <svg className="i" width="16" height="16" viewBox="0 0 16 16" style={{ strokeWidth: 2 }} aria-hidden="true"><path d="M3 8h9.5M8.5 4l4 4-4 4" /></svg>}
+            </button>
+          </span>
+        </div>
+      </form>
+    </div>
+  );
+}

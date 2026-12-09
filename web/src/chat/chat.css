@@ -355,65 +355,83 @@ button.t-tool:hover { background: var(--row-hover); }
 .t-asked.is-allowed .t-asked-status, .t-asked.is-allowedAlways .t-asked-status { color: var(--live); }
 .t-asked.is-denied .t-asked-status { color: var(--pill-negative); }
 
-/* Questions */
-.t-question { margin-bottom: 16px; }
-/* A question waiting is the same call for the owner: the approval's dashed amber edge and dotted rule. */
-.t-question.is-pending { padding-top: 14px; border: 1px dashed var(--needs-edge); border-radius: var(--radius-card); background: var(--panel); overflow-wrap: anywhere; }
-.t-q { margin: 0 14px 12px; padding: 0; border: 0; min-width: 0; }
-.t-q[hidden] { display: none; }
-/* Several questions: which one this is, and the way to the others. */
-.t-question form + form { padding-top: 12px; }
-.t-question .t-q-choices { padding-inline-start: 1.2em; color: var(--muted); }
-.t-question .t-q-answer, .t-question > .t-ask-note { padding-inline: 14px; }
-.t-question .md > :first-child, .wk-answer-option .md > :first-child, .cp-suggestion .md > :first-child { margin-top: 0; }
-.t-question .md > :last-child, .wk-answer-option .md > :last-child, .cp-suggestion .md > :last-child { margin-bottom: 0; }
-.t-q-options .t-q-input { width: calc(100% - 20px); margin: 2px 10px 10px; }
-.t-q-tally { margin-bottom: 4px; font: 400 11px/16px var(--font-mono); color: var(--muted); }
+/* Questions in the thread: a record. They are asked in the composer (below), so a waiting one is
+   one quiet line, and an answered one each question over its answer. */
+.t-question { margin-bottom: 12px; overflow-wrap: anywhere; }
+.t-question.is-pending { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--card-border); border-radius: 10px; font-size: 12px; line-height: 16px; }
+.t-q-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--needs-ink); }
+.t-q-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-soft); }
+.t-q-where { margin-left: auto; flex: none; font: 400 11px/16px var(--font-mono); color: var(--muted); }
+.t-question:not(.is-pending) { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--card-border); border-radius: 10px; }
+.t-q-tally { font: 400 11px/16px var(--font-mono); color: var(--muted); }
+.t-q-done { display: grid; gap: 2px; font-size: 12px; line-height: 17px; }
+.t-q-asked { color: var(--muted); }
+.t-q-answer { color: var(--foreground); overflow-wrap: anywhere; }
 .t-q-answer.is-none { color: var(--muted); }
-.t-q-head { font: 400 11px/16px var(--font-mono); color: var(--muted); }
-.t-q-text { margin-top: 7px; font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.01em; }
-.t-q-options { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 12px; border: 1px solid var(--card-border); border-radius: 10px; background: var(--surface); }
-.t-q-option { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 10px; border-radius: var(--radius-control); font-size: 13px; line-height: 18px; text-align: left; }
-.t-q-option + .t-q-option { position: relative; }
-.t-q-option + .t-q-option::before { content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: var(--border); }
-.t-q-option:focus-visible { outline-offset: -2px; }
-.t-q-option:hover { background: var(--row-hover); }
-.t-q-option .mark { flex: none; width: 14px; height: 14px; margin-top: 2px; border: 1.5px solid var(--muted); border-radius: 50%; }
-.t-q-option .mark.box { border-radius: 4px; }
-.t-q-option .b { display: grid; gap: 3px; min-width: 0; }
-.t-q-option .l { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-weight: 600; }
-.t-q-option .d { color: var(--muted); font-size: 12px; line-height: 17px; }
-.t-q-rec { color: var(--pill-warning); font: 500 11px/16px var(--font-sans); }
-.t-q-option.is-on { background: var(--sel-fill); }
-.t-q-option.is-on .mark { border-color: var(--highlight); background: var(--highlight); box-shadow: inset 0 0 0 2.5px var(--sel-fill); }
-.t-q-option.is-on .mark.box { box-shadow: none; }
-.t-q-option.is-on .mark.box::after { content: "✓"; display: block; text-align: center; color: var(--sidebar); font: 700 11px/12px var(--font-sans); }
-.t-question .t-ask-actions { display: grid; grid-template-columns: minmax(0, max-content) minmax(max-content, 1fr); margin-top: 0; padding: 10px; gap: 4px; border-top: 1px dotted var(--ask-rule); border-radius: 0 0 var(--radius-card) var(--radius-card); background: var(--surface); }
-.t-question .t-ask-actions:has(.t-btn:nth-of-type(3)) { grid-template-columns: minmax(0, max-content) max-content minmax(max-content, 1fr); }
-.t-question .t-btn { gap: 5px; max-width: 100%; min-height: 32px; height: auto; padding: 6px 7px; font-size: 12px; line-height: 16px; white-space: normal; }
-.t-question .t-btn svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.t-q-primary { border: 1px solid var(--control-border); background: linear-gradient(var(--chip), var(--accent)); box-shadow: inset 0 1px color-mix(in srgb, var(--foreground) 9%, transparent), 0 2px 3px #0003; color: var(--chip-ink); font-weight: 600; }
-.t-q-primary:hover:not(:disabled) { border-color: var(--muted); background: linear-gradient(color-mix(in srgb, var(--chip) 94%, var(--foreground)), var(--accent)); }
-.t-question .t-btn.ghost { margin-left: auto; color: var(--muted); }
-.t-question .t-ask-error { grid-column: 1 / -1; }
-.t-q-input { display: block; width: 100%; height: 32px; margin-top: 8px; padding: 0 10px; border: 1px solid var(--control-border); border-radius: var(--radius-control); background: var(--surface); color: var(--foreground); font: 400 13px/18px var(--font-sans); }
-.t-q-input[hidden] { display: none; }
-.t-q-input::placeholder { color: var(--muted); }
-/* More contrast, or the system's own colours: a dash can be lost, so the edge and the rules go solid. */
-@media (prefers-contrast: more) {
-  .t-ask, .t-question.is-pending { border: 1px solid var(--needs-ink); }
-  .t-question .t-ask-actions { border-top-style: solid; border-top-color: var(--muted); }
-}
+.t-question .md > :first-child, .t-pq .md > :first-child, .wk-answer-option .md > :first-child, .cp-suggestion .md > :first-child, .cp-q .md > :first-child { margin-top: 0; }
+.t-question .md > :last-child, .t-pq .md > :last-child, .wk-answer-option .md > :last-child, .cp-suggestion .md > :last-child, .cp-q .md > :last-child { margin-bottom: 0; }
+/* An answer's Question and Suggestion paragraphs: labelled prose, no box. */
+.t-pq { margin: 12px 0; }
+.t-pq-label { display: block; margin-bottom: 2px; font: 400 11px/16px var(--font-mono); color: var(--muted); }
+.t-pq-where { color: var(--needs-ink); }
+.t-pq-options { margin: 4px 0 0; padding-inline-start: 1.2em; color: var(--muted); }
+.t-pq-answer { margin-top: 6px; padding: 6px 10px; border-radius: 10px; corner-shape: squircle; background: var(--row-hover); color: var(--foreground); }
+.t-pq-answer.is-none { color: var(--muted); }
+.t-pq.is-suggested { margin-top: -6px; color: var(--ink-soft); }
+
+/* The composer asking: one question at a time in the message box (QuestionComposer.tsx). */
+.composer.is-question:has(.cp-field:focus, .cp-q-secret:focus) { border-color: var(--voice-focus); }
+.cp-q-head { display: flex; align-items: center; gap: 10px; margin: -2px 0 8px; }
+.cp-q-head .cp-status { margin: 0; min-width: 0; }
+.cp-q-header { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-q-steps { display: flex; align-items: center; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.cp-q-step { display: grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: transparent; }
+.cp-q-step:disabled { opacity: 1; cursor: default; }
+.cp-q-step::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: color-mix(in oklch, var(--muted) 45%, transparent); }
+.cp-q-step.is-answered::after { background: var(--ink-soft); }
+.cp-q-step.is-skipped::after { box-shadow: inset 0 0 0 1.5px var(--muted); background: transparent; }
+.cp-q-step.is-current::after { width: 8px; height: 8px; background: var(--needs-ink); }
+.cp-q-step:enabled:hover { background: var(--row-hover); }
+.cp-q-step:focus-visible { outline: 2px solid var(--ring); outline-offset: 0; }
+.cp-q-dismiss { margin-left: auto; flex: none; padding: 2px 6px; border-radius: 6px; font: 400 12px/18px var(--font-sans); color: var(--muted); }
+.cp-q-dismiss:hover:not(:disabled) { background: var(--row-hover); color: var(--foreground); }
+.cp-q-dismiss:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.cp-q { min-width: 0; margin: 0; padding: 0; border: 0; }
+.cp-q-text { float: left; width: 100%; padding: 0; margin-bottom: 10px; font-size: 15px; line-height: 21px; font-weight: 600; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.cp-q-text + * { clear: both; }
+/* Options: the Run picker's rows. A lighter squircle when picked, softer on hover. */
+.cp-q-options { display: grid; gap: 2px; margin: 0 0 10px -6px; max-height: 40vh; overflow: auto; }
+.cp-q-row { display: flex; align-items: center; min-width: 0; }
+.cp-q-option { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 0; padding: 8px 10px; border: 0; border-radius: 10px; corner-shape: squircle; background: transparent;
+  color: var(--foreground); font-size: 13px; line-height: 18px; text-align: left; }
+.cp-q-option:hover:not(:disabled) { background: var(--row-hover); }
+.cp-q-option.is-on { background: var(--sel-fill); }
+.cp-q-option:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.cp-q-option .mark { flex: none; width: 14px; height: 14px; margin-top: 2px; border: 1.5px solid var(--muted); border-radius: 50%; }
+.cp-q-option .mark.box { border-radius: 4px; }
+.cp-q-option.is-on .mark { border-color: var(--highlight); background: var(--highlight); box-shadow: inset 0 0 0 2.5px var(--sel-fill); }
+.cp-q-option.is-on .mark.box { box-shadow: none; }
+.cp-q-option.is-on .mark.box::after { content: "✓"; display: block; text-align: center; color: var(--sidebar); font: 700 11px/12px var(--font-sans); }
+.cp-q-option .b { display: grid; gap: 2px; min-width: 0; }
+.cp-q-option .l { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-weight: 500; }
+.cp-q-option .d { color: var(--muted); font-size: 12px; line-height: 17px; }
+.cp-q-rec { color: var(--pill-warning); font: 500 11px/16px var(--font-sans); }
+.cp-q-secret { display: block; width: 100%; height: 32px; margin-bottom: 2px; padding: 0 10px; border: 1px solid var(--voice-line); border-radius: var(--radius-control); background: transparent; color: var(--foreground); font: 400 13px/18px var(--font-mono); }
+.cp-q-secret:focus-visible { outline: none; border-color: var(--voice-focus); }
+.cp-q-secret[hidden] { display: none; }
+.cp-q-note { font-size: 11px; line-height: 16px; color: var(--muted); }
+.composer.is-question .cp-field { min-height: 22px; }
+.cp-top { display: flex; align-items: center; gap: 8px; margin: -2px 0 8px; }
+.cp-top .cp-status { margin: 0; }
+.cp-resume { margin-left: auto; height: 26px; color: var(--foreground); }
+.cp-resume:hover { border-color: var(--voice-focus); }
 @media (forced-colors: active) {
-  .t-ask, .t-question.is-pending { border: 2px solid CanvasText; }
-  .t-ask .t-btn.allow { border: 1px solid ButtonText; }
-  .t-question .t-ask-actions { border-top: 1px solid GrayText; }
+  .cp-q-option.is-on { outline: 2px solid Highlight; outline-offset: -2px; }
+  .cp-q-step.is-current::after { background: Highlight; }
 }
-.t-question:not(.is-pending) { padding: 8px 12px; border: 1px solid var(--card-border); border-radius: 10px; }
-.t-q-done { display: flex; gap: 12px; font-size: 12px; line-height: 16px; }
-.t-q-done + .t-q-done { margin-top: 4px; }
-.t-q-done .t-q-head { min-width: 0; overflow-wrap: anywhere; }
-.t-q-answer { color: var(--ink-soft); overflow-wrap: anywhere; }
+@media (prefers-contrast: more) {
+  .cp-q-option.is-on { outline: 1px solid var(--foreground); outline-offset: -1px; }
+}
 
 /* Notices */
 .t-notice { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; padding: 6px 10px; border-radius: var(--radius-control); font-size: 12px; line-height: 16px; color: var(--muted); }

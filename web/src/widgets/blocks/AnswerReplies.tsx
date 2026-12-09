@@ -1,48 +1,37 @@
-// These controls reply to the chat that owns the answer. A pick is an ordinary owner message.
-import { useQuestionDraft } from '../../chat/questionDraft.ts';
+// An answer's Question and Suggestion paragraphs as the thread shows them. They are answered in
+// the composer (chat/QuestionComposer.tsx), so here they read as labelled prose: an open question
+// shows only its words; an answered one its answer. A Suggestion right after a question is that
+// question's suggested answer: the composer offers it, and the thread shows it once the question
+// is settled. Any other Suggestion stays in the answer, labelled.
 import type { AnswerPart } from '../../../../shared/outcome.ts';
 import { Markdown } from '../../chat/Markdown.tsx';
-import { Shell } from '../kit/Shell.tsx';
+import { pairedTo } from '../../chat/replyParts.ts';
+import { SKIPPED } from '../../chat/questionFlow.ts';
 
 export function ReplyChoice({ label, disabled, primary, onPick }: { label: string; disabled: boolean; primary?: boolean; onPick(): void }) {
   return <button type="button" className={`wk-btn wk-answer-option${primary ? ' is-primary' : ''}`} disabled={disabled} onClick={onPick}>{label}</button>;
 }
 
-export function AnswerReplies({ parts, source, answered, onReply }: {
-  parts: AnswerPart[]; source?: string; answered?: Set<number>; onReply(text: string): Promise<void>;
-}) {
-  const editor = useQuestionDraft(source);
-  const occurrences = new Map<string, number>();
+export function AnswerReplies({ parts, answered, open }: { parts: AnswerPart[]; answered?: Map<number, string>; open?: Set<number> }) {
+  const pairs = pairedTo(parts);
+  const asked = parts.filter(p => p.kind === 'question').length;
+  let n = 0;
   return <>{parts.map((part, i) => {
     if (part.kind === 'markdown') return <Markdown key={i} text={part.text} />;
-    if (part.kind === 'suggestion') return <Shell key={i} place="chat" title="Suggestion"><Markdown text={part.text} /></Shell>;
-    const ordinal = occurrences.get(part.text) ?? 0;
-    occurrences.set(part.text, ordinal + 1);
-    const id = JSON.stringify([part.text, ordinal]);
-    const field = editor.field(id);
-    const draft = field.text ?? '';
-    const busy = editor.busy.has(id);
-    const done = field.sent || (answered?.has(i) && !editor.errors.has(id));
-    const send = (value: string) => {
-      if (done || !value.trim()) return;
-      editor.edit(id, { text: value });
-      void editor.deliver(id, async () => {
-        await onReply(part.text + '\n\n' + value.trim());
-        editor.edit(id, { sent: true });
-      });
-    };
-    return <Shell key={id} place="chat" title="Question">
+    if (part.kind === 'suggestion') {
+      const to = pairs[i]!;
+      if (to >= 0) return open?.has(to) || (answered?.has(to) && answered.get(to) === part.text) ? null
+        : <div key={i} className="t-pq is-suggested"><span className="t-pq-label">Suggested</span><Markdown text={part.text} /></div>;
+      return <div key={i} className="t-pq is-suggestion" role="note" aria-label="Suggestion"><span className="t-pq-label">Suggestion</span><Markdown text={part.text} /></div>;
+    }
+    n++;
+    const answer = answered?.get(i);
+    const waiting = open?.has(i);
+    return <div key={i} className={`t-pq${waiting ? ' is-open' : ''}`} role="note" aria-label="Question">
+      <span className="t-pq-label">{asked > 1 ? `Question ${n} of ${asked}` : 'Question'}{waiting && <span className="t-pq-where"> · answer below</span>}</span>
       <Markdown text={part.text} />
-      {done ? part.options.length > 0 && <ul>{part.options.map((option, n) => <li key={n}><Markdown text={option} /></li>)}</ul> : <>
-        {part.options.length > 0 && <div className="wk-buttons">{part.options.map((option, n) =>
-          <button key={n} type="button" className="wk-btn wk-answer-option" disabled={busy} onClick={() => send(option)}><Markdown text={option} /></button>)}</div>}
-        <form className="wk-answer-form" onSubmit={e => { e.preventDefault(); send(draft); }}>
-          <input aria-label={'Reply to ' + part.text} placeholder="Your reply" disabled={busy} value={draft}
-            onChange={e => editor.edit(id, { text: e.target.value })} />
-          <button type="submit" className="wk-btn" disabled={busy || !draft.trim()}>Send reply</button>
-        </form>
-        {editor.errors.has(id) && <p role="alert">{editor.errors.get(id)}</p>}
-      </>}
-    </Shell>;
+      {!waiting && answer === undefined && part.options.length > 0 && <ul className="t-pq-options">{part.options.map((option, k) => <li key={k}><Markdown text={option} /></li>)}</ul>}
+      {answer !== undefined && <div className={`t-pq-answer${answer === SKIPPED ? ' is-none' : ''}`}><Markdown text={answer === SKIPPED ? 'Skipped' : answer} /></div>}
+    </div>;
   })}</>;
 }

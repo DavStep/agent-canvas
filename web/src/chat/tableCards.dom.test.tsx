@@ -19,7 +19,7 @@ const source = [
   '**Partial.** | Handoffs | One worker passes a result to another worker with `a|b` or x\\|y.',
 ].join('\n');
 function answer(text: string, streaming = false) {
-  act(() => root.render(<AssistantItem item={{ kind: 'assistant', id: 'reply', text, streaming, at: 0 }} onReply={async () => {}} />));
+  act(() => root.render(<AssistantItem item={{ kind: 'assistant', id: 'reply', text, streaming, at: 0 }} asks />));
 }
 function click(label: string) {
   const control = [...host.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') || b.textContent) === label);

@@ -109,6 +109,8 @@ export interface ComposerProps {
   waiting?: boolean;
   /** The canvas agent's composer: the screen previews what is being typed (web/src/agui/predict.ts). */
   predictive?: boolean;
+  /** Questions the owner set aside to write a message: a chip brings them back. */
+  resumeQuestions?: { count: number; resume(): void };
 }
 
 export type ComposerStatus = { word: string; tone: 'live' | 'needs' } | null;
@@ -231,11 +233,15 @@ export function Composer(p: ComposerProps) {
       {p.predictive && <PredictedSuggestions onPick={() => setText('')} />}
       <div className={`composer${p.blocked !== null ? ' is-blocked' : ''}${dictation.listening ? ' is-listening' : ''}`} onDragOver={attach.onDragOver} onDrop={attach.onDrop}>
         <ComposerGlow active={dictation.listening} />
-        {status && (
-          <p className={`cp-status is-${status.tone}`} role="status" data-testid="composer-status">
-            <span className="cp-dot" aria-hidden="true" />{status.word}
-          </p>
-        )}
+        {(status || p.resumeQuestions) && <div className="cp-top">
+          {status && (
+            <p className={`cp-status is-${status.tone}`} role="status" data-testid="composer-status">
+              <span className="cp-dot" aria-hidden="true" />{status.word}
+            </p>
+          )}
+          {p.resumeQuestions && <button type="button" className="cp-chip cp-resume" onClick={p.resumeQuestions.resume}>
+            {p.resumeQuestions.count === 1 ? 'Answer the question' : `Answer the ${p.resumeQuestions.count} questions`}</button>}
+        </div>}
         <ImageStrip images={images} label="Images to send" onRemove={attach.remove} />
         <FileStrip files={files} label="Files to send" onRemove={attach.removeFile} />
         <div className={ghost && choices.length ? 'cp-preview-field' : undefined}>

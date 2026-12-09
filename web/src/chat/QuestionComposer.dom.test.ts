@@ -1,0 +1,146 @@
+// @vitest-environment jsdom
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Question } from '../../../shared/chat.ts';
+import { QuestionComposer } from './QuestionComposer.tsx';
+import { SKIPPED, type FlowQuestion, type QuestionFlow } from './questionFlow.ts';
+import { questionKey, useQuestionDraft } from './questionDraft.ts';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const db: Question = { id: 'db', header: 'Storage', text: 'Where?', multiSelect: false, allowOther: true,
+  options: [{ label: 'Postgres (Recommended)', description: '' }, { label: 'SQLite', description: '' }] };
+const scope: Question = { id: 'scope', header: 'Scope', text: 'Which zones?', multiSelect: true, allowOther: true,
+  options: [{ label: 'All (Recommended)', description: '' }, { label: 'Open', description: '' }] };
+const name: FlowQuestion = { id: 'name', header: '', text: 'What name?', multiSelect: false, allowOther: true, options: [], suggestion: 'Atlas' };
+
+let host: HTMLElement | null = null;
+let root: ReturnType<typeof createRoot> | null = null;
+let n = 0;
+afterEach(() => { act(() => root?.unmount()); host?.remove(); host = null; root = null; sessionStorage.clear(); });
+
+function mount(questions: FlowQuestion[], onAnswer: (a: Record<string, string>) => Promise<void> = async () => {}) {
+  const sent: Record<string, string>[] = [];
+  const onDismiss = vi.fn();
+  const flow: QuestionFlow = { key: 'flow-' + n++, questions };
+  function Harness() {
+    const editor = useQuestionDraft(questionKey('fixture', flow.key));
+    return createElement(QuestionComposer, { flow, editor, onDismiss, onAnswer: async a => { await onAnswer(a); sent.push(a); } });
+  }
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+  act(() => root!.render(createElement(Harness)));
+  const el = host;
+  const button = (label: string) => [...el.querySelectorAll<HTMLButtonElement>('button')]
+    .find(b => (b.getAttribute('aria-label') ?? b.textContent ?? '').trim().startsWith(label))!;
+  const click = async (label: string) => { await act(async () => { button(label).click(); }); };
+  const field = () => el.querySelector<HTMLTextAreaElement>('textarea');
+  const type = async (text: string) => {
+    const input = field()!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, text);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
+  const key = async (target: HTMLElement, k: string) => { await act(async () => { target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); }); };
+  const heading = () => el.querySelector('.cp-status')?.textContent;
+  return { el, sent, button, click, field, type, key, heading, onDismiss };
+}
+
+describe('QuestionComposer', () => {
+  it('asks one question at a time: a pick moves on, and nothing is sent before the last', async () => {
+    const c = mount([db, scope, name]);
+    expect(c.heading()).toBe('Question 1 of 3 · Storage');
+    expect(c.el.textContent).not.toContain('Which zones?');
+    await c.click('SQLite');
+    expect(c.sent).toEqual([]);
+    expect(c.heading()).toBe('Question 2 of 3 · Scope');
+    await c.click('Open');
+    await c.click('Next question');
+    expect(c.sent).toEqual([]);
+    await c.type('Nova');
+    await c.click('Send answers');
+    expect(c.sent).toEqual([{ db: 'SQLite', scope: 'Open', name: 'Nova' }]);
+  });
+
+  it('on the last question a pick waits for Send', async () => {
+    const c = mount([db]);
+    expect(c.heading()).toBe('Question · Storage');
+    await c.click('SQLite');
+    expect(c.sent).toEqual([]);
+    await c.click('Send answer');
+    expect(c.sent).toEqual([{ db: 'SQLite' }]);
+  });
+
+  it('Skip answers that the question was passed over', async () => {
+    const c = mount([db, name]);
+    await c.click('Skip');
+    await c.click('Skip');
+    expect(c.sent).toEqual([{ db: SKIPPED, name: SKIPPED }]);
+  });
+
+  it('Back keeps the earlier answer, and a new pick replaces it', async () => {
+    const c = mount([db, scope]);
+    await c.click('Skip');
+    await c.click('Back');
+    expect(c.heading()).toBe('Question 1 of 2 · Storage');
+    await c.click('SQLite');
+    await c.click('All');
+    await c.type('Pinned');
+    await c.click('Send answers');
+    expect(c.sent).toEqual([{ db: 'SQLite', scope: 'All (Recommended), Pinned' }]);
+  });
+
+  it('typing replaces a single pick; Enter moves on', async () => {
+    const c = mount([db, name]);
+    await c.type('Redis');
+    expect(c.button('Postgres').getAttribute('aria-checked')).toBe('false');
+    await c.key(c.field()!, 'Enter');
+    expect(c.heading()).toBe('Question 2 of 2');
+  });
+
+  it("shows the session's suggested answer in the field; Tab takes it", async () => {
+    const c = mount([name]);
+    expect(c.el.querySelector('.cp-suggestion')?.textContent).toBe('Atlas');
+    expect(c.button('Send answer').disabled).toBe(true);
+    await c.key(c.field()!, 'Tab');
+    expect(c.field()!.value).toBe('Atlas');
+    await c.click('Send answer');
+    expect(c.sent).toEqual([{ name: 'Atlas' }]);
+  });
+
+  it('answers every recommendation in one press while untouched', async () => {
+    const c = mount([db, scope]);
+    await c.click('Use all recommendations');
+    expect(c.sent).toEqual([{ db: 'Postgres (Recommended)', scope: 'All (Recommended)' }]);
+    expect(mount([db, name]).el.textContent).not.toContain('Use all recommendations');
+  });
+
+  it('can be set aside to write a message', async () => {
+    const c = mount([db]);
+    await c.click('Write a message');
+    expect(c.onDismiss).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a password only in its field, retries a failed send, and sends once', async () => {
+    let fail = true;
+    const token: FlowQuestion = { id: 'token', header: 'Token', text: 'Paste the token', options: [], multiSelect: false, allowOther: true, isSecret: true };
+    const c = mount([token, name], async () => { if (fail) { fail = false; throw new Error('Offline'); } });
+    const secret = c.el.querySelector<HTMLInputElement>('input[type=password]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(secret, 'fixture password');
+      secret.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await c.click('Next question');
+    expect(secret.hidden).toBe(true);
+    expect(JSON.stringify(sessionStorage)).not.toContain('fixture password');
+    await c.type('Nova');
+    await c.click('Send answers');
+    expect(c.el.querySelector('[role=alert]')?.textContent).toBe('Not sent · Offline');
+    await act(async () => { const send = c.button('Send answers'); send.click(); send.click(); });
+    expect(c.sent).toEqual([{ token: 'fixture password', name: 'Nova' }]);
+    expect(secret.value).toBe('');
+    expect(JSON.stringify(sessionStorage)).not.toContain('fixture password');
+  });
+});

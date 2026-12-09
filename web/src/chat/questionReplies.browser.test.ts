@@ -11,11 +11,14 @@ import { TEST_BROWSER_DIR, testBrowserReady } from '../../../server/browser/test
 import { codexItem } from '../../../server/engines/codex/map.ts';
 import type { ChatItem } from '../../../shared/chat.ts';
 
+// The same wiring as ChatScreen: the questions take over the composer until answered or set aside.
 const fixture = `
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Thread } from './web/src/chat/Thread.tsx';
 import { Composer } from './web/src/chat/Composer.tsx';
+import { QuestionComposer, useQuestionFlow } from './web/src/chat/QuestionComposer.tsx';
+import { proseReply } from './web/src/chat/questionFlow.ts';
 import { useComposerSuggestion } from './web/src/chat/composerSuggestion.ts';
 import { applyUpdate } from './server/engines/chatLog.ts';
 function Fixture() {
@@ -23,20 +26,23 @@ function Fixture() {
   window.update = u => set(s => applyUpdate(s, u));
   const { suggestion } = useComposerSuggestion(state.items, false, false, false);
   const reply = text => window.deliver('message', text);
+  const q = useQuestionFlow(state.sessionId, state.items, true, true);
+  const answer = answers => q.flow.request ? window.deliver(q.flow.request.id, answers) : reply(proseReply(q.flow, answers));
   return <main className="chat-screen"><Thread sessionId={state.sessionId} items={state.items} provider="codex" now={100} resting
-    onReply={reply} onAnswerQuestion={window.deliver} pickedTool={null} creatureState="idle" />
-    <Composer draftId={state.sessionId} provider="codex" blocked={null} models={[]} modes={[]} mode="" model={null}
-      onSend={reply} suggestion={suggestion} /></main>;
+    asking={!!q.asking && !q.asking.request} onAnswerApproval={async () => {}} pickedTool={null} creatureState="idle" />
+    {q.asking ? <QuestionComposer key={q.asking.key} flow={q.asking} editor={q.editor} onAnswer={answer} onDismiss={q.dismiss} />
+    : <Composer draftId={state.sessionId} provider="codex" blocked={null} models={[]} modes={[]} mode="" model={null}
+      onSend={reply} suggestion={suggestion} resumeQuestions={q.setAside ? { count: q.setAside.questions.length, resume: q.resume } : undefined} />}</main>;
 }
 createRoot(document.querySelector('#root')).render(<Fixture />);
 `;
 const root = path.resolve(import.meta.dirname, '../../..');
 const shots = process.env.CHAT_QUESTION_SHOTS;
-test.skipIf(!testBrowserReady())('routes each owner answer and previews formatted suggestions through the actual thread and composer', async () => {
+test.skipIf(!testBrowserReady())('asks questions one at a time in the composer and sends every answer together', async () => {
   const executable = await new BrowserInstaller({ dir: TEST_BROWSER_DIR, canDownload: false }).installed('chromium');
   const browser = await chromium.launch(chromiumLaunchOptions(executable!));
   try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 820 } });
+    const page = await browser.newPage({ viewport: { width: 520, height: 820 } });
     page.setDefaultTimeout(4000);
     const bundle = await build({ stdin: { contents: fixture, resolveDir: root, loader: 'tsx' },
       bundle: true, write: false, jsx: 'automatic', format: 'esm', define: { 'process.env.NODE_ENV': '"production"' },
@@ -50,7 +56,7 @@ test.skipIf(!testBrowserReady())('routes each owner answer and previews formatte
     let reject = true;
     const update = (u: unknown) => page.evaluate(value => (window as any).update(value), u);
     const render = (sessionId: string, items: ChatItem[]) => update({ op: 'reset', state: { sessionId, items } });
-    await page.exposeFunction('deliver', async (id: string, value: string | Record<string,string>) => {
+    await page.exposeFunction('deliver', async (id: string, value: string | Record<string, string>) => {
       if (reject) { reject = false; throw new Error('Temporarily offline'); }
       calls.push([id, value]);
       const reply: ChatItem = { kind: 'user', at: calls.length + 10, id: 'reply-' + calls.length, images: [],
@@ -66,70 +72,76 @@ test.skipIf(!testBrowserReady())('routes each owner answer and previews formatte
       for (const file of ['theme.css', 'app.css', 'chat/chat.css', 'widgets/widgets.css']) {
         await page.addStyleTag({ path: path.join(root, 'web/src', file) });
       }
-      await page.addStyleTag({ content: 'body{background:var(--panel);color:var(--foreground)}main{display:flex;height:100vh;flex-direction:column}.thread{min-height:0;flex:1}.thread-col{padding:12px}.composer-wrap{flex:none}' });
+      await page.addStyleTag({ content: 'body{background:var(--panel);color:var(--foreground)}main{display:flex;height:100vh;flex-direction:column}.thread{min-height:0;flex:1}.thread-col{padding:12px}.composer-wrap{flex:none;padding:0 12px 12px}' });
       await page.evaluate(items => { (window as any).initial = { sessionId: 'fixture', items }; }, history);
       await page.addScriptTag({ type: 'module', content: bundle.outputFiles[0]!.text });
     };
+    const snap = async (name: string) => {
+      if (!shots) return;
+      await fs.mkdir(shots, { recursive: true });
+      await page.screenshot({ path: path.join(shots, name) });
+    };
+    const status = page.locator('.composer.is-question .cp-status');
+    const field = page.locator('.composer.is-question textarea');
     await open();
-    const forms = page.locator('.t-question form[aria-label]');
-    await forms.nth(0).getByRole('textbox').fill('Compact');
-    await forms.nth(1).getByRole('textbox').fill('**Markdown**');
-    const answer = (i: number) => forms.nth(i).getByRole('button', { name: 'Answer', exact: true });
-    await answer(1).click();
-    await page.getByRole('alert').filter({ hasText: 'Temporarily offline' }).waitFor();
-    expect(await forms.count()).toBe(3);
-    expect(await forms.nth(1).getByRole('textbox').inputValue()).toBe('**Markdown**');
-    await answer(1).evaluate(el => { (el as HTMLButtonElement).click(); (el as HTMLButtonElement).click(); });
-    await page.locator('.t-you-text strong').waitFor();
-    expect(await forms.count()).toBe(2);
-    if (shots) { await fs.mkdir(shots, { recursive: true }); await page.screenshot({ path: path.join(shots, 'middle-answered.png') }); }
-    await render('fixture', [ask]); // older snapshot temporarily omits the accepted user message
-    expect(await forms.count()).toBe(2);
+
+    // Codex's three open questions: one at a time, nothing sent until the last.
+    await status.filter({ hasText: 'Question 1 of 3' }).waitFor();
+    expect(await page.locator('.t-question.is-pending').textContent()).toContain('3 questions');
+    await field.fill('Compact');
+    await field.press('Enter');
+    await status.filter({ hasText: 'Question 2 of 3' }).waitFor();
+    await field.fill('**Markdown**');
+    await field.press('Enter');
+    await status.filter({ hasText: 'Question 3 of 3' }).waitFor();
+    expect(calls).toEqual([]);
+    await snap('codex-question-3-of-3.png');
+
+    // A reopen keeps the step and every answer typed so far.
     await render('other', []);
     await open();
-    expect(await forms.count()).toBe(2);
-    expect(await forms.first().getByRole('textbox').inputValue()).toBe('Compact');
-    await forms.last().getByRole('textbox').fill('Dark');
-    await answer(1).click();
-    await answer(0).click();
+    await status.filter({ hasText: 'Question 3 of 3' }).waitFor();
+    await page.getByRole('button', { name: 'Back' }).click();
+    expect(await field.inputValue()).toBe('**Markdown**');
+    await field.press('Enter');
+    await field.fill('Dark');
+    await page.getByRole('button', { name: 'Send answers' }).click();
+    await page.getByRole('alert').filter({ hasText: 'Temporarily offline' }).waitFor();
+    expect(await field.inputValue()).toBe('Dark');
+    await page.getByRole('button', { name: 'Send answers' }).evaluate(el => { (el as HTMLButtonElement).click(); (el as HTMLButtonElement).click(); });
     await page.locator('.t-question.is-answered').waitFor();
-    expect(calls).toEqual([[ask.id, { [ids[1]!]: '**Markdown**' }], [ask.id, { [ids[2]!]: 'Dark' }], [ask.id, { [ids[0]!]: 'Compact' }]]);
+    expect(calls).toEqual([[ask.id, { [ids[0]!]: 'Compact', [ids[1]!]: '**Markdown**', [ids[2]!]: 'Dark' }]]);
+    expect(await page.locator('.composer.is-question').count()).toBe(0);
 
+    // Question paragraphs: options to pick, each question's own suggestion in the field.
     const suggestion = '**Review** the release.\n\n- Open the `diff`\n- Check the tests';
     history.push({ kind: 'assistant', id: 'next', at: 20, streaming: false, final: true,
-      text: 'Question: Which size?\n\nQuestion: Which style?\n\nQuestion: Which shape?\n\nSuggestion: ' + suggestion + '\n\nSuggestion: Open the changelog.' });
+      text: 'Suggestion: Open the changelog.\n\nQuestion: Which size?\n\n- Small\n- Large\n\nQuestion: Which style?\n\nSuggestion: ' + suggestion + '\n\nQuestion: Which shape?' });
     await render('fixture', history);
-    const inputs = page.locator('.wk-answer-form input');
-    await inputs.first().fill('Small');
-    await inputs.nth(1).fill('**Quiet**');
-    await inputs.nth(1).press('Enter');
-    await page.locator('.t-you-text strong').filter({ hasText: 'Quiet' }).waitFor();
-    expect(await inputs.count()).toBe(2);
-    await open();
-    expect(await inputs.count()).toBe(2);
-    expect(await inputs.first().inputValue()).toBe('Small');
-    history.push({ kind: 'assistant', id: 'another-ask', at: 21, final: true, streaming: false, text: 'Question: Which version?' });
-    await render('fixture', history);
-    expect(await inputs.count()).toBe(3);
-    expect(await page.getByRole('button', { name: 'Send suggestion' }).count()).toBe(0);
-    expect(await page.locator('.cp-suggestion li').count()).toBe(2);
-    expect(await page.locator('article[aria-label="Suggestion"] li code').textContent()).toBe('diff');
-    if (shots) await page.locator('main').screenshot({ path: path.join(shots, 'suggestion-preview.png') });
-    await page.getByRole('button', { name: 'Next suggestion' }).click();
-    expect(await page.locator('.cp-suggestion').textContent()).toBe('Open the changelog.');
-    await page.getByRole('button', { name: 'Next suggestion' }).click();
-    await page.getByRole('button', { name: 'Use suggestion' }).click();
-    expect(await page.locator('textarea').inputValue()).toBe(suggestion);
-    expect(calls).toHaveLength(4);
-    await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await page.locator('.t-you-text li code').waitFor();
-    await page.getByRole('textbox', { name: 'Reply to Which shape?' }).fill('Round');
-    await page.getByRole('textbox', { name: 'Reply to Which shape?' }).press('Enter');
-    await page.getByRole('textbox', { name: 'Reply to Which version?' }).fill('Two');
-    await page.getByRole('textbox', { name: 'Reply to Which version?' }).press('Enter');
-    await inputs.first().press('Enter');
-    await page.waitForFunction(() => !document.querySelector('.wk-answer-form'));
-    expect(calls.slice(3)).toEqual([['message', 'Which style?\n\n**Quiet**'], ['message', suggestion],
-      ['message', 'Which shape?\n\nRound'], ['message', 'Which version?\n\nTwo'], ['message', 'Which size?\n\nSmall']]);
+    await status.filter({ hasText: 'Question 1 of 3' }).waitFor();
+    expect(await page.locator('.t-pq-label').allTextContents()).toEqual(['Suggestion',
+      'Question 1 of 3 · answer below', 'Question 2 of 3 · answer below', 'Question 3 of 3 · answer below']);
+    await snap('prose-options.png');
+    await page.getByRole('radio', { name: 'Large' }).click();
+    await status.filter({ hasText: 'Question 2 of 3' }).waitFor();
+    expect(await page.locator('.composer .cp-suggestion li').count()).toBe(2);
+    await snap('prose-suggestion.png');
+    await field.press('Tab');
+    expect(await field.inputValue()).toBe(suggestion);
+    await field.press('Enter');
+    await field.fill('Round');
+
+    // Set aside to write a message, then back where it was.
+    await page.getByRole('button', { name: 'Write a message' }).click();
+    expect(await page.locator('.composer .cp-suggestion').textContent()).toBe('Open the changelog.');
+    await page.getByRole('button', { name: 'Answer the 3 questions' }).click();
+    await status.filter({ hasText: 'Question 3 of 3' }).waitFor();
+    expect(await field.inputValue()).toBe('Round');
+    await page.getByRole('button', { name: 'Send answers' }).click();
+    await page.waitForFunction(() => !document.querySelector('.composer.is-question'));
+    expect(calls.slice(1)).toEqual([['message', 'Which size?\n\nLarge\n\nWhich style?\n\n' + suggestion + '\n\nWhich shape?\n\nRound']]);
+    expect(await page.locator('.t-pq-answer').count()).toBe(3);
+    expect(await page.locator('.t-pq-answer').first().textContent()).toBe('Large');
+    await snap('prose-answered.png');
   } finally { await browser.close(); }
-});
+}, 30_000);

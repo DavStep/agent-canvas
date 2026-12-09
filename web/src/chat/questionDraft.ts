@@ -8,6 +8,9 @@ interface Field {
   otherOn?: boolean;
   confirmed?: string;
   sent?: boolean;
+  /** The flow's own field ('#'): the question on screen, and whether the owner set them aside. */
+  step?: number;
+  dismissed?: boolean;
 }
 type Fields = Record<string, Field>;
 const empty: Field = {};
@@ -64,6 +67,8 @@ class QuestionDraft {
     finally { this.busy.delete(id); this.notify(); this.release(); }
   }
 }
+
+export type QuestionDraftEditor = QuestionDraft;
 
 export function useQuestionDraft(key?: string, settled = false) {
   const draft = useMemo(() => (key && open.get(key)) || new QuestionDraft(key), [key]);

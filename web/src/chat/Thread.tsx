@@ -35,8 +35,7 @@ import { handoffsOf, type Handoff } from '../../../shared/delegation.ts';
 import { HandoffChips } from './HandoffChips.tsx';
 import { finalAnswer, foldedTurns, processOpen, setProcessOpen, type FoldedTurn } from './cleanTurns.ts';
 import { turnOutcomes } from './outcomes.ts';
-import { questionKey, hasQuestionDraft } from './questionDraft.ts';
-import { partsOf, threadReplies } from './replyParts.ts';
+import { threadReplies } from './replyParts.ts';
 import { openQuestion } from '../../../shared/outcome.ts';
 import { Chevron } from './items/ToolRow.tsx';
 import { useSettings } from '../settings.ts';
@@ -305,8 +304,8 @@ export interface ThreadProps {
   onLoadOlder(): Promise<void>;
   onAnswerApproval(id: string, answer: ApprovalAnswer): Promise<void>;
   previewedWidgets?: ReadonlySet<string>;
-  onReply?(text: string): Promise<void>;
-  onAnswerQuestion(id: string, answers: Record<string, string>): Promise<void>;
+  /** The open Question paragraphs of the latest answer are being asked in the composer. */
+  asking?: boolean;
   /** What an empty thread says instead of "No messages yet." */
   emptyNote?: ReactNode;
   /** How the session's last turn was cut off, if it was: the divider says so instead of Done. */
@@ -446,11 +445,11 @@ export function Thread(p: ThreadProps) {
     setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
     latest.current.onSelectTool(id);
   }, []);
-  const answers = useRef(new Map<string, { approval(a: ApprovalAnswer): Promise<void>; question(a: Record<string, string>): Promise<void> }>());
+  const answers = useRef(new Map<string, { approval(a: ApprovalAnswer): Promise<void> }>());
   const answersFor = (id: string) => {
     let h = answers.current.get(id);
     if (!h) {
-      h = { approval: (a) => latest.current.onAnswerApproval(id, a), question: (a) => latest.current.onAnswerQuestion(id, a) };
+      h = { approval: (a) => latest.current.onAnswerApproval(id, a) };
       answers.current.set(id, h);
     }
     return h;
@@ -468,6 +467,11 @@ export function Thread(p: ThreadProps) {
   // Each finished turn's outcome, drawn above its final answer whether or not its process folds.
   const outcomes = turnOutcomes(p.items, p.resting && !p.interruption);
   const replies = useMemo(() => threadReplies(p.items, p.resting), [p.items, p.resting]);
+  const asked = useMemo(() => {
+    const open = new Map<string, Set<number>>();
+    if (p.asking) for (const c of replies.open) open.set(c.item, (open.get(c.item) ?? new Set()).add(c.part));
+    return open;
+  }, [replies, p.asking]);
   const toggleProcess = (turn: FoldedTurn, open: boolean) => {
     if (!open) follow.current = false;
     const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -568,15 +572,12 @@ export function Thread(p: ThreadProps) {
       case 'item':
         switch (b.item.kind) {
           case 'user': return <UserItem key={b.key} item={b.item} replyText={replies.replies.get(b.item.id)} />;
-          case 'assistant': {
-            const source = questionKey(p.sessionId, b.item.id);
-            return <AssistantItem key={source} item={b.item} outcome={outcomes.get(b.item.id)} source={source}
-              answered={replies.answered.get(b.item.id)}
-              onReply={replies.sources.has(b.item.id) || (!b.item.streaming && partsOf(b.item).some(p => p.kind === 'question') && hasQuestionDraft(source)) ? p.onReply : undefined} />;
-          }
+          case 'assistant':
+            return <AssistantItem key={b.key} item={b.item} outcome={outcomes.get(b.item.id)} asks={replies.sources.has(b.item.id)}
+              answered={replies.answered.get(b.item.id)} open={asked.get(b.item.id)} />;
           case 'reasoning': return <ReasoningItem key={b.key} item={b.item} />;
           case 'notice': return <NoticeItem key={b.key} item={b.item} />;
-          case 'question': return <QuestionCard key={JSON.stringify([p.sessionId, b.key])} sessionId={p.sessionId} item={b.item} onAnswer={answersFor(b.item.id).question} />;
+          case 'question': return <QuestionCard key={b.key} item={b.item} />;
         }
     }
   };

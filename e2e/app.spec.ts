@@ -2142,12 +2142,15 @@ test('a saved async Codex question stays interactive in the docked chat after th
           text: Object.values(answers).join('\n'), questionAnswers: answers, images: [] } });
       });
     }, question);
+    // Asked in the composer; the thread keeps one line pointing at it.
     const form = page.getByRole('form', { name: 'Question' });
     await expect(form.getByText(title)).toHaveCount(1);
-    const submit = form.getByRole('button', { name: 'Answer', exact: true });
+    await expect(page.locator('.t-question.is-pending')).toContainText('Answer below');
+    const submit = form.getByRole('button', { name: 'Send answer', exact: true });
     await expect(submit).toBeDisabled();
     await form.getByRole('radio', { name: options[1] }).click();
-    await form.screenshot({ path: 'e2e/shots/codex-async-question.png', scale: 'css' });
+    await expect(submit).toBeFocused();
+    await page.screenshot({ path: 'e2e/shots/codex-async-question.png', scale: 'css' });
     await submit.press('Enter');
     await expect(page.getByRole('group', { name: 'Question', exact: true })).toContainText(options[1]!);
     await expect(form).toHaveCount(0);
