@@ -39,20 +39,6 @@
 .cs-menu.request-menu { max-height: min(420px, calc(100dvh - 200px)); }
 .agent-btn[data-provider="claude"] { --backend-accent: var(--backend-claude); }
 .agent-btn[data-provider="codex"] { --backend-accent: var(--backend-codex); }
-/* The selected backend's moon: a small body in its accent, in the rings' plane but inside the
-   gap between the ball and the rings (radius 36px of the 72px button; ball ~29px, rings from ~42px).
-   The orbit is tilted like the rings (ROLL 0.44 rad, TILT 0.42 rad: 36 × sin 0.42 ≈ 14.7px), so the
-   moon crosses in front of the ball's lower face and hides behind it on the far side (motion.css). */
-.agent-btn:has(> .planet-moon-orbit) :is(.agent-orb, .agent-badge) { z-index: 2; }
-.planet-moon-orbit { position: absolute; left: 50%; top: 50%; width: 0; height: 0; z-index: 3;
-  rotate: -25.2deg; pointer-events: none; }
-.planet-moon { position: absolute; left: 0; top: 0; width: 7px; height: 7px; border-radius: 50%;
-  offset-path: path('M 36 0 A 36 14.7 0 1 1 -36 0 A 36 14.7 0 1 1 36 0'); offset-anchor: 50% 50%;
-  offset-rotate: 25.2deg; offset-distance: 12%;
-  background: radial-gradient(circle at 32% 30%, color-mix(in oklch, var(--backend-accent) 55%, white), var(--backend-accent) 55%,
-    color-mix(in oklch, var(--backend-accent) 60%, black));
-  box-shadow: 0 0 6px color-mix(in oklch, var(--backend-accent) 55%, transparent); }
-@media (forced-colors: active) { .planet-moon { background: CanvasText; box-shadow: none; } }
 .request-caption strong:has(.mx) { display: flex; align-items: center; gap: 6px; }
 .backend-dot { width: 24px; height: 24px; }
 .cs-title-btn .backend-dot { width: 20px; height: 20px; }

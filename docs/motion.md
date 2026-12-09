@@ -447,10 +447,13 @@ backends orbit only while their chat is working. Requests remain available in th
 Recent requests list. Every face and orbit shares the existing visibility and reduced-motion rules.
 
 The selected backend has its own small moon in its accent (orange for Claude, violet for Codex)
-in the gap between the ball and the rings, in the rings' tilt: once round every `--t-planet-moon`
-(16 s), in front of the ball's lower face on the near side and behind it on the far side, pure CSS
-(`offset-path`, requestGlobes.css and motion.css). Reduce Motion parks it on the near side; it
-pauses while the reader is stale.
+in the gap between the ball and the rings, in the rings' plane: once round every `--t-planet-moon`
+(16 s), in front of the ball's lower face on the near side and behind it on the far side. It is
+drawn on the planet's own LED grid (`moonAt` / `moonLevel` in `idleGlobe.ts`): square pixels in the
+same grey steps, lit from the same upper left, on the rings' canvas so it keeps full strength while
+the face fades. Its squares step from cell to cell as it travels; the grid never moves. It runs on
+the globe's frame clock, so it holds still whenever the globe does; Reduce Motion parks it on the
+near side.
 
 The moons follow the tilt of the rings on a 24-second orbit. Their targets hold when pointed at
 or focused. Picking a moon transfers two snapshots of the painted faces over 420 ms, keeping the
