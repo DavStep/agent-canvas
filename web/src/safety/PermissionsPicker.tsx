@@ -59,7 +59,7 @@ export function PermissionsPicker({ provider, modes, mode, level, own, next, inh
       display={agentValue}
       menuHint={agentHint} title={agentHint} onChange={v => { if (v) onMode(v); else inheritAgentMode?.(); }}
       disabled={disabled || !agentModes} push={push} />}
-    <Picker label={safetyLabel} category={compact ? undefined : safetyLabel} icon={compact ? <SafetyIcon level={level} /> : undefined} menuHint={acp ? tip : undefined} title={waits?.title ?? tip} note={waits?.note} value={value} options={options} disabled={disabled} push={push && (compact || !agentModes)}
+    <Picker label={safetyLabel} category={compact ? undefined : safetyLabel} icon={compact ? <SafetyIcon level={level} /> : undefined} title={waits?.title ?? tip} note={waits?.note} value={value} options={options} disabled={disabled} push={push && (compact || !agentModes)}
       onChange={id => { void pick(id); }} />
     {gate.dialog}
   </>;
