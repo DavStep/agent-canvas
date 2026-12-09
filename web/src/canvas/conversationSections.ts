@@ -17,11 +17,21 @@ export function stateTier({ priority, session }: SectionChat): number {
   return !session || session.state === 'idle' ? 2 : 3;
 }
 
+/** The order a zone last showed: each chat's id, in order, with its place key (pin and state tier). */
+export type ShownOrder = ReadonlyMap<string, string>;
+
 /** The board's order, top row to bottom row: pinned chats first, then by state (stateTier),
  * then the chat the owner last opened or wrote to. A pin outranks state, so a pinned idle chat
  * comes before an unpinned finished one. Each local dependency family stays together where its
- * first member falls, and its ready sources precede their consumers. */
-export function conversationSections(chats: SectionChat[], edges: readonly { from: string; to: string }[], prefs: Conversations, orchestrator?: string | null): ConversationSection[] {
+ * first member falls, and its ready sources precede their consumers.
+ *
+ * With `memory.shown` (the order the zone showed last), a chat moves only when its pin or state
+ * tier changes, or it is new: it is then put where the full order would put it among the others,
+ * which keep their places. Opening a chat, a new prompt or a status file touch alone moves
+ * nothing. Without it (first draw, Tidy) the whole zone is sorted afresh. `memory.shown` is
+ * replaced with the order returned. */
+export function conversationSections(chats: SectionChat[], edges: readonly { from: string; to: string }[], prefs: Conversations,
+  orchestrator?: string | null, memory?: { shown?: ShownOrder }): ConversationSection[] {
   const pins = new Set(prefs.pins);
   const facts = chats.map(chat => {
     const { id, session } = chat;
@@ -29,12 +39,25 @@ export function conversationSections(chats: SectionChat[], edges: readonly { fro
     const opened = Math.max(prefs.opened?.[ownerId] ?? 0, prefs.messages[ownerId] ?? 0, session?.lastPromptAt ?? 0);
     const pinned = pins.has(ownerId);
     const tier = stateTier(chat);
-    return { id, pinned, tier, opened, compact: chat.compact, activity: session?.stateSince ?? 0 };
+    return { id, pinned, tier, place: `${Number(pinned)}:${tier}`, opened, compact: chat.compact, activity: session?.stateSince ?? 0 };
   });
-  facts.sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.tier - b.tier || b.opened - a.opened
-    || b.activity - a.activity || a.id.localeCompare(b.id));
+  type Fact = typeof facts[number];
+  const before = (a: Fact, b: Fact) => Number(b.pinned) - Number(a.pinned) || a.tier - b.tier || b.opened - a.opened
+    || b.activity - a.activity || a.id.localeCompare(b.id);
+  let ordered: Fact[];
+  const shown = memory?.shown;
+  if (shown) {
+    const byId = new Map(facts.map(f => [f.id, f]));
+    ordered = [...shown].flatMap(([id, place]) => { const f = byId.get(id); return f && f.place === place ? [f] : []; });
+    const kept = new Set(ordered.map(f => f.id));
+    for (const f of facts.filter(f => !kept.has(f.id)).sort(before)) {
+      const at = ordered.findIndex(o => before(f, o) < 0);
+      ordered.splice(at < 0 ? ordered.length : at, 0, f);
+    }
+  } else ordered = facts.sort(before);
+  if (memory) memory.shown = new Map(ordered.map(f => [f.id, f.place]));
   // Idle chats nobody pinned are the "Recent conversations" below the rest.
-  return familySections(facts.map(f => ({ id: f.id, priority: f.pinned || f.tier < 2, compact: f.compact })), edges, orchestrator);
+  return familySections(ordered.map(f => ({ id: f.id, priority: f.pinned || f.tier < 2, compact: f.compact })), edges, orchestrator);
 }
 
 /** Input order breaks ties between independent chats, whether supplied by recency or by Tidy's slots. */

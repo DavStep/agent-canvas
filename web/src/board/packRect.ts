@@ -34,9 +34,10 @@ export interface ReadingRow { top: number; left: number; bottom: number }
     goes back into a gap above or before the one placed last. Moves `row` past the place. */
 export function readingSlot(occupied: Iterable<Box>, width: number, height: number, available: number, row: ReadingRow) {
   const obstacles = [...occupied];
-  const fits = (left: number, top: number) => obstacles.every(o =>
+  const clear = (o: Box, left: number, top: number) =>
     left >= o.left + o.width + COLUMN_GAP || o.left >= left + width + COLUMN_GAP
-    || top >= o.top + o.height + CARD_GAP || o.top >= top + height + CARD_GAP);
+    || top >= o.top + o.height + CARD_GAP || o.top >= top + height + CARD_GAP;
+  const fits = (left: number, top: number) => obstacles.every(o => clear(o, left, top));
   for (;;) {
     const edges = new Set([row.left]);
     for (const o of obstacles) {
@@ -53,9 +54,11 @@ export function readingSlot(occupied: Iterable<Box>, width: number, height: numb
       return at;
     }
     // Nothing fits along this row: start the next one below its tallest card or, while the
-    // row is still empty, below the obstacle at x = 0 that frees space soonest.
-    const next = row.left > 0 ? row.bottom + CARD_GAP
+    // row is still empty, below the obstacle at x = 0 that frees space soonest. Each row starts
+    // at the zone's left edge, so it also goes below whatever stands there (the orchestrator).
+    let next = row.left > 0 ? row.bottom + CARD_GAP
       : Math.min(...obstacles.map(o => o.top + o.height + CARD_GAP).filter(y => y > row.top));
+    for (let o; (o = obstacles.find(o => !clear(o, 0, next)));) next = o.top + o.height + CARD_GAP;
     Object.assign(row, { top: next, left: 0, bottom: next });
   }
 }

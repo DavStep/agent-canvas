@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { session } from '../testSession.ts';
-import { conversationSections } from './conversationSections.ts';
+import { conversationSections, type ShownOrder } from './conversationSections.ts';
+import type { Conversations } from './conversations.ts';
 import { zoneGeometry, PREVIEW_ID } from '../board/zoneGeometry.ts';
 
 const prefs = { pins: ['pin'], messages: { old: 110, new: 160 }, manualZones: [] };
@@ -34,6 +35,31 @@ describe('conversation sections', () => {
         ['question'], ['stopped'], ['answered'], ['blocked-old'], ['working']] },
       { name: 'Recent conversations', families: [['idle']] },
     ]);
+  });
+
+  it('moves a chat only when its pin or state changes, not when it is opened or prompted', () => {
+    const hour = 3_600_000;
+    const chats = (states: Record<string, Partial<Parameters<typeof session>[0]>>) =>
+      Object.entries(states).map(([id, props]) => ({ id, session: session({ id, ...props }) }));
+    const working = { state: 'working' as const };
+    const memory: { shown?: ShownOrder } = {};
+    const prefs0: Conversations = { pins: [], messages: {}, manualZones: [], opened: { a: 3 * hour, b: 2 * hour, c: hour, d: 0 } };
+    const flat = (list: ReturnType<typeof chats>, prefs = prefs0) =>
+      conversationSections(list, [], prefs, null, memory).flatMap(s => s.families.flat());
+    expect(flat(chats({ a: working, b: working, c: working, d: {} }))).toEqual(['a', 'b', 'c', 'd']);
+    // Opening c, a newer prompt to b and a status file touch on c change nothing.
+    const later = { ...prefs0, opened: { ...prefs0.opened, c: 9 * hour } };
+    expect(flat(chats({ a: working, b: { ...working, lastPromptAt: 8 * hour }, c: { ...working, stateSince: 9 * hour }, d: {} }), later))
+      .toEqual(['a', 'b', 'c', 'd']);
+    // b finishes: it goes before the working chats. c finishes too and, opened last, leads.
+    expect(flat(chats({ a: working, b: { state: 'needs_you', need: 'reply' }, c: working, d: {} }), later)).toEqual(['b', 'a', 'c', 'd']);
+    expect(flat(chats({ a: working, b: { state: 'needs_you', need: 'reply' }, c: { state: 'needs_you', need: 'reply' }, d: {} }), later))
+      .toEqual(['c', 'b', 'a', 'd']);
+    // Pinning d lifts it to the top; a new chat takes its place by state and opened time.
+    expect(flat(chats({ a: working, b: { state: 'needs_you', need: 'reply' }, c: { state: 'needs_you', need: 'reply' }, d: {}, e: working }),
+      { ...later, pins: ['d'], opened: { ...later.opened, e: 10 * hour } })).toEqual(['d', 'c', 'b', 'e', 'a']);
+    // Without memory (Tidy) the whole zone sorts afresh.
+    expect(conversationSections(chats({ a: working, b: working, c: working }), [], later).flatMap(s => s.families.flat())).toEqual(['c', 'a', 'b']);
   });
 
   it('keeps the orchestrator first when priorities or recent messages change', () => {
