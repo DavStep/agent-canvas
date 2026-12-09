@@ -288,7 +288,7 @@ export function Composer(p: ComposerProps) {
             <Picker label="Model" value={p.model} options={namedModels(p.provider, visibleModels(p.models, p.provider === 'acp' ? null : shown?.shownModels[p.provider], p.model))} disabled={p.blocked !== null || !!p.queueInCodex}
               onChange={(v) => run(p.onModel(v))} />
           )}
-          <PermissionsPicker provider={provider} modes={p.modes} mode={p.mode} level={p.safety} own={p.ownMode} next={p.modeNext}
+          <PermissionsPicker provider={provider} modes={p.modes} mode={p.mode} level={p.safety} own={p.ownMode} next={p.modeNext} claudeModes={provider === 'acp' && pairs === 'claude'}
             disabled={p.blocked !== null || !!p.queueInCodex} onMode={v => run(p.onMode(v))}
             onSafety={level => { if (p.onSafety) run(p.onSafety(level)); }} />
           {p.worker}
