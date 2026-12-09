@@ -1231,6 +1231,12 @@ test('preview: Live work shows the picked edit in full; the Browser tab opens th
     await follow.click();
     await expect(follow).toHaveAttribute('aria-pressed', 'true');
     await expect(selected).toContainText('npm test');
+    // While the turn runs its calls fold behind one live line (Clean answers); it opens to them.
+    const liveLine = thread.locator('.t-live-toggle');
+    await expect(liveLine).toHaveAttribute('aria-expanded', 'false');
+    await liveLine.scrollIntoViewIfNeeded();
+    await page.locator('.chat-screen .thread').screenshot({ path: 'e2e/shots/live-line.png' });
+    await liveLine.click();
     await thread.getByRole('button', { name: 'Read src/purchases/products.ts' }).click();
     await expect(follow).toHaveAttribute('aria-pressed', 'false');
     await expect(pane.locator('.pv-output')).toContainText("export const PRODUCT_IDS");

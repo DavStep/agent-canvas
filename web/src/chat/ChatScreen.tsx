@@ -440,6 +440,7 @@ export function ChatScreen({
               hasOlder={state.hasOlder}
               now={now}
               resting={resting}
+              working={turning || session?.state === 'working'}
               pickedTool={follow ? null : selectedTool}
               onSelectTool={pick}
               onLoadOlder={chat.loadOlder}
