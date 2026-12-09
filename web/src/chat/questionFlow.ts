@@ -14,6 +14,25 @@ export const SKIPPED = '[No preference]';
 export interface FlowQuestion extends Question {
   /** The answer the session suggests: a prose Suggestion right after the question. */
   suggestion?: string;
+  /** The option that suggestion names, when it names exactly one: marked Suggested, not typed. */
+  suggested?: string;
+}
+
+const plain = (text: string) => text.toLowerCase().replace(/[*_`~"'“”‘’]/g, '').replace(/\s+/g, ' ').replace(/[\s.!:;,]+$/, '').trim();
+const LEAD = /^(?:i(?:d| would)? (?:go with|pick|choose|suggest|recommend)|go with|use|pick|choose|take|option)\s+/;
+
+/** The one option a prose Suggestion names: the option itself, or the option leading it ("Large,
+    because…", "Go with Large"). Null when it names none, or no single one. */
+export function suggestedOption(options: string[], suggestion: string | undefined): string | null {
+  if (!suggestion || !options.length) return null;
+  const said = plain(suggestion);
+  const bare = said.replace(LEAD, '');
+  const exact = options.filter(o => [said, bare].includes(plain(o)));
+  if (exact.length) return exact.length === 1 ? exact[0]! : null;
+  // Else the longest option the suggestion starts with ("Large and tall" over "Large").
+  const leads = (text: string, option: string) => option !== '' && text.startsWith(option) && /^[\s,.:;—–(-]/.test(text.slice(option.length));
+  const hits = options.filter(o => leads(said, plain(o)) || leads(bare, plain(o))).sort((a, b) => plain(b).length - plain(a).length);
+  return hits.length && (hits.length === 1 || plain(hits[0]!).length > plain(hits[1]!).length) ? hits[0]! : null;
 }
 
 export interface QuestionFlow {
@@ -36,10 +55,14 @@ export function questionFlow(items: ChatItem[], resting: boolean, prose: boolean
   if (!open.length) return null;
   return {
     key: 'prose:' + JSON.stringify(open.map(c => [c.item, c.part])),
-    questions: open.map(c => ({
-      id: JSON.stringify([c.item, c.part]), header: '', text: c.question, multiSelect: false, allowOther: true,
-      options: c.options.map(label => ({ label, description: '' })), ...(c.suggestion ? { suggestion: c.suggestion } : {}),
-    })),
+    questions: open.map(c => {
+      const suggested = suggestedOption(c.options, c.suggestion);
+      return {
+        id: JSON.stringify([c.item, c.part]), header: '', text: c.question, multiSelect: false, allowOther: true,
+        options: c.options.map(label => ({ label, description: '' })), ...(c.suggestion ? { suggestion: c.suggestion } : {}),
+        ...(suggested ? { suggested } : {}),
+      };
+    }),
   };
 }
 

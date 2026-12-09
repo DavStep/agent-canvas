@@ -45,6 +45,11 @@ export function useQuestionFlow(sessionId: string, items: ChatItem[], resting: b
 
 /** A question's answer as it stands: the picked options and, with Other switched on (or no options
     to pick), the words typed. */
+/** The option the session suggests: marked "(Recommended)" in its label, or named by a Suggestion. */
+export function suggestedOf(q: FlowQuestion): string | null {
+  return recommendedOf(q) ?? (q.suggested && !q.isSecret ? q.suggested : null);
+}
+
 export function answerOf(q: FlowQuestion, field: Field): string {
   const text = q.options.length === 0 || field.otherOn ? (field.text ?? '').trim() : '';
   const picked = field.picked ?? [];
@@ -81,8 +86,9 @@ export function QuestionComposer({ flow, editor, onAnswer, folded, onFold, onUnf
   const next = useRef<HTMLButtonElement>(null);
   const value = q.isSecret ? (filled[q.id] ? 'filled' : '') : answerOf(q, field);
   const typed = !q.isSecret && (q.allowOther || q.options.length === 0);
-  const ghost = typed && q.suggestion && !field.text ? q.suggestion : null;
-  const recommendations = flow.questions.map(recommendedOf);
+  // A suggestion that names an option marks that option instead of filling Other's field.
+  const ghost = typed && q.suggestion && !q.suggested && !field.text ? q.suggestion : null;
+  const recommendations = flow.questions.map(suggestedOf);
   const untouched = flow.questions.every(x => { const f = editor.field(x.id); return !f.confirmed && !f.picked?.length && !f.text; });
 
   // A new question takes the focus: its field, else its first option.
@@ -216,12 +222,13 @@ export function QuestionComposer({ flow, editor, onAnswer, folded, onFold, onUnf
               {q.options.map(o => {
                 const on = picked.includes(o.label);
                 const { name, recommended } = optionLabel(o.label);
+                const suggested = recommended || o.label === q.suggested;
                 return <div className="cp-q-row" key={o.label}>
                   <button type="button" className={`cp-q-option${on ? ' is-on' : ''}`} role={role} aria-checked={on} onClick={() => pick(o.label)}>
                     <ChoicePlate on={on} />
                     <OptionMediaLabel.Provider value><span className="b">
                       {request && <OptionImages request={request} question={q.id} label={o.label} />}
-                      <span className="l"><Markdown text={name} />{recommended && <span className="mlabel cp-q-rec">Recommended</span>}</span>
+                      <span className="l"><Markdown text={name} />{suggested && <span className="mlabel cp-q-rec"><DotGlyph name="check" />Suggested</span>}</span>
                       {o.description && <span className="d"><Markdown text={o.description} /></span>}
                     </span></OptionMediaLabel.Provider>
                   </button>
@@ -252,7 +259,7 @@ export function QuestionComposer({ flow, editor, onAnswer, folded, onFold, onUnf
             {ghost && <button type="button" className="t-btn outline" onClick={useSuggestion}>Use suggestion</button>}
             {total > 1 && untouched && recommendations.every(r => r !== null) && <button type="button" className="t-btn outline" disabled={busy}
               onClick={() => void deliver(Object.fromEntries(flow.questions.map((x, i) => [x.id, recommendations[i]!])))}>
-              <DotGlyph name="check" />Use all recommendations</button>}
+              <DotGlyph name="check" />Use all suggestions</button>}
             <button type="button" className="t-btn ghost" disabled={busy} onClick={() => commit(SKIPPED)}>Skip</button>
           </div>
           {error && <p className="t-ask-error" role="alert">Not sent · {error}</p>}

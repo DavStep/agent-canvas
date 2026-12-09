@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatItem } from '../../../shared/chat.ts';
-import { proseReply, questionFlow, SKIPPED } from './questionFlow.ts';
+import { proseReply, questionFlow, SKIPPED, suggestedOption } from './questionFlow.ts';
 import { splitReply, threadReplies } from './replyParts.ts';
 
 const answer = (id: string, text: string): ChatItem => ({ kind: 'assistant', id, at: 1, text, streaming: false, final: true });
@@ -44,5 +44,18 @@ describe('questionFlow', () => {
     expect(flow.request).toBe(request);
     expect(flow.questions.map(q => q.id)).toEqual(['two']);
     expect(flow.key).toBe('q');
+  });
+
+  it('finds the one option a Suggestion names', () => {
+    const options = ['Small', 'Large', 'Large and tall'];
+    expect(suggestedOption(['Small', 'Large'], 'Large')).toBe('Large');
+    expect(suggestedOption(['Small', 'Large'], '**Large**, because it fits the grid.')).toBe('Large');
+    expect(suggestedOption(['Small', 'Large'], "I'd go with small.")).toBe('Small');
+    expect(suggestedOption(options, 'Large and tall')).toBe('Large and tall');
+    expect(suggestedOption(['Small', 'Large'], 'Go with Large instead of Small')).toBe('Large');
+    expect(suggestedOption(['Small', 'Large'], 'Keep it as it is')).toBeNull();
+    expect(suggestedOption(['Small', 'Smaller'], 'Small')).toBe('Small');
+    expect(suggestedOption(options, 'Large and tall, for the wide view')).toBe('Large and tall');
+    expect(suggestedOption(['Small'], undefined)).toBeNull();
   });
 });

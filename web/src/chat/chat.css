@@ -409,7 +409,8 @@ button.t-tool:hover { background: var(--row-hover); }
 .cp-q-option .b { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .cp-q-option .l { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-weight: 500; }
 .cp-q-option .d { color: var(--muted); font-size: 12px; line-height: 17px; }
-.cp-q-rec { color: var(--ink-soft); }
+.cp-q-rec { display: inline-flex; align-items: center; gap: 5px; align-self: center; padding: 1px 6px 1px 4px; border: 1px solid var(--control-border); border-radius: 5px; color: var(--foreground); }
+.cp-q-option .cp-q-rec .mx { margin: 0; color: var(--foreground); }
 /* A choice's plate (ChoicePlate): faint dots at rest, lit in the text's ink when picked. */
 .mx.cp-q-plate { color: var(--foreground); }
 .mx.cp-q-plate circle:not(.on) { opacity: .22; }

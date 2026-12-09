@@ -119,7 +119,7 @@ test.skipIf(!testBrowserReady())('asks questions one at a time in the composer a
     // Question paragraphs: options to pick, each question's own suggestion in the field.
     const suggestion = '**Review** the release.\n\n- Open the `diff`\n- Check the tests';
     history.push({ kind: 'assistant', id: 'next', at: 20, streaming: false, final: true,
-      text: 'Suggestion: Open the changelog.\n\nQuestion: Which size?\n\n- Small\n- Large\n\nQuestion: Which style?\n\nSuggestion: ' + suggestion + '\n\nQuestion: Which shape?' });
+      text: 'Suggestion: Open the changelog.\n\nQuestion: Which size?\n\n- Small\n- Large\n\nSuggestion: Go with Large.\n\nQuestion: Which style?\n\nSuggestion: ' + suggestion + '\n\nQuestion: Which shape?' });
     // They arrive while the owner is typing a message: a notice on the composer, the draft untouched.
     await message.fill('Half a thought');
     await render('fixture', history);
@@ -136,6 +136,7 @@ test.skipIf(!testBrowserReady())('asks questions one at a time in the composer a
     await field.fill('Somewhere in between');
     expect(await page.getByRole('radio', { name: 'Other', exact: true }).getAttribute('aria-checked')).toBe('true');
     await snap('prose-other.png');
+    expect(await page.locator('.cp-q-option.is-on, .cp-q-option').filter({ hasText: 'Suggested' }).allTextContents()).toEqual(['LargeSuggested']);
     await page.getByRole('radio', { name: 'Large' }).click();
     await page.locator('.cp-ask form[aria-label="Question 2 of 3"]').waitFor();
     expect(await page.locator('.cp-ask .cp-suggestion li').count()).toBe(2);

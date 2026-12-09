@@ -139,6 +139,16 @@ describe('QuestionComposer', () => {
     expect(c.el.querySelector('.cp-q-option.is-on .mx .on')).not.toBeNull();
   });
 
+  it('marks the option the session suggests, whether its label says so or a Suggestion names it', () => {
+    expect(mount([db]).button('Postgres').textContent).toContain('Suggested');
+    const size: FlowQuestion = { id: 'size', header: '', text: 'Which size?', multiSelect: false, allowOther: true, suggestion: 'Go with Large.', suggested: 'Large',
+      options: [{ label: 'Small', description: '' }, { label: 'Large', description: '' }] };
+    const c = mount([size]);
+    expect(c.button('Large').textContent).toContain('Suggested');
+    expect(c.button('Small').textContent).not.toContain('Suggested');
+    expect(c.el.querySelector('.cp-suggestion')).toBeNull();
+  });
+
   it("shows the session's suggested answer in the field; Tab takes it", async () => {
     const c = mount([name]);
     expect(c.el.querySelector('.cp-suggestion')?.textContent).toBe('Atlas');
@@ -151,9 +161,9 @@ describe('QuestionComposer', () => {
 
   it('answers every recommendation in one press while untouched', async () => {
     const c = mount([db, scope]);
-    await c.click('Use all recommendations');
+    await c.click('Use all suggestions');
     expect(c.sent).toEqual([{ db: 'Postgres (Recommended)', scope: 'All (Recommended)' }]);
-    expect(mount([db, name]).el.textContent).not.toContain('Use all recommendations');
+    expect(mount([db, name]).el.textContent).not.toContain('Use all suggestions');
   });
 
   it('folds to a one-line notice and opens again where it was', async () => {
