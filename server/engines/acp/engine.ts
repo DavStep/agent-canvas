@@ -28,7 +28,9 @@ import type { AcpRecord, AcpRecords } from './records.ts';
 import { locate, readText, writeText } from './scope.ts';
 import { promptBlocks } from './prompt.ts';
 import { Terminals } from './terminals.ts';
-import { answerBody } from '../../../shared/outcome.ts';
+import { answerBody, openQuestion } from '../../../shared/outcome.ts';
+import { lastTurnOutcome } from '../../../shared/turnOutcomes.ts';
+import { finalAnswer } from '../../../shared/finalAnswer.ts';
 
 /** The id of the agent's thinking option, a select of category thought_level, or null. */
 function effortConfigOf(options: acp.SessionConfigOption[] | null | undefined): string | null {
@@ -52,6 +54,11 @@ async function keepInTemp(images: ImageRef[]): Promise<{ name: string; path: str
 export const QUITTING = 'Agent canvas is quitting';
 /** An agent process with nothing running and no chat open is stopped after this long. */
 const IDLE_MS = 10 * 60_000;
+/** Work the agent began with no prompt open (see Run.unprompted) counts as over after this long
+    with nothing from it and no tool call still running, when the agent never says it ended. */
+const UNPROMPTED_QUIET_MS = 20_000;
+/** Updates that only a model at work sends: what starts work no prompt asked for. */
+const WORK_STARTS = new Set(['agent_message_chunk', 'agent_thought_chunk', 'tool_call']);
 const TEXT_MAX = 2000;
 
 /** Per-turn token use, when the agent reports it (usage_update): for usage analytics. */
@@ -83,6 +90,8 @@ export interface AcpEngineOptions {
   spawn?: SpawnLike;
   now?: () => number;
   idleMs?: number;
+  /** How long unprompted work may go quiet before it counts as over (tests shorten it). */
+  unpromptedQuietMs?: number;
   handshakeMs?: number;
   shell?: string;
   version?: string;
@@ -156,6 +165,12 @@ interface Run {
   /** The real path of the session's folder: what fs and terminal requests may touch freely. */
   root: string | null;
   turn: boolean;
+  /** The agent works with no prompt open: it began a turn on its own after the last prompt
+      returned (Claude Code does when a background task it started finishes). ACP v1 has no
+      message for that, so it starts with the agent's first output and ends at the cost-bearing
+      usage update Claude Code's adapter sends at the turn's result, else after a quiet spell. */
+  unprompted: boolean;
+  quiet: NodeJS.Timeout | null;
   queue: Queued[];
   pending: Map<string, Pending>;
   /** Paths outside the folder the owner allowed for this session ("Always allow"). */
@@ -178,6 +193,16 @@ interface Run {
   tools?: StdioServer | null;
   /** Set when this conversation is a project orchestrator on a named profile. */
   project?: ProjectProfile;
+}
+
+/** A prompt's turn runs, or work the agent began on its own. */
+const isWorking = (r: Pick<Run, 'turn' | 'unprompted'>): boolean => r.turn || r.unprompted;
+
+/** The first suggestion of a prompt_suggestions_update as text; null for an empty list. */
+function suggestionText(update: unknown): string | null {
+  const first = (update as { suggestions?: { prompt?: { type?: string; text?: unknown }[] }[] }).suggestions?.[0];
+  const text = (first?.prompt ?? []).flatMap(b => (b.type === 'text' && typeof b.text === 'string' ? [b.text] : [])).join('\n').trim();
+  return text || null;
 }
 
 const badgeOf = (r: AcpRecord, agent: AcpAgentConfig | undefined): AcpBadge =>
@@ -238,15 +263,20 @@ export class AcpEngine implements ChatEngine {
     return this.opts.records.all().map((r): SessionView => {
       const run = this.runs.get(r.id);
       const waiting = run ? [...run.pending.values()].length > 0 : false;
-      const working = run?.turn === true;
+      const working = run ? isWorking(run) : false;
       const items = run?.state.items ?? [];
       const lastTool = working ? items.findLast(i => i.kind === 'tool') : undefined;
       const activeModel = r.activeModel ?? reported(r.model);
+      // A finished answer's Question waits on the owner until they reply, as a Claude or Codex card's does (server/state.ts).
+      const asked = !waiting && !working ? r.openQuestion ?? null : null;
       return {
         id: acpCardId(r.id), provider: 'acp', acp: badgeOf(r, agents.get(r.agent)), hostId: null,
         name: run?.state.title || r.title, cwd: r.cwd, folder: folderOf(r.cwd),
-        state: waiting ? 'needs_you' : working ? 'working' : 'idle', need: waiting ? 'permission' : null,
-        activity: waiting ? 'Wants permission' : working ? (lastTool?.kind === 'tool' && lastTool.status === 'running' ? lastTool.action?.target || lastTool.target : 'Thinking') : null,
+        state: waiting || asked !== null ? 'needs_you' : working ? 'working' : 'idle', need: waiting ? 'permission' : asked !== null ? 'question' : null,
+        activity: waiting ? 'Wants permission' : asked ?? (working ? (lastTool?.kind === 'tool' && lastTool.status === 'running' ? lastTool.action?.target || lastTool.target : 'Thinking') : null),
+        ...(asked !== null ? { askedInAnswer: true as const } : {}),
+        // Only a finished turn's: while one runs, the last outcome is the previous turn's.
+        ...(!working && r.outcome ? { outcome: r.outcome } : {}),
         ...(working && run ? { recentSteps: recentSteps(run.state.items) } : {}),
         rawStatus: waiting ? 'waiting' : working ? 'busy' : 'idle',
         stateSince: run?.stateSince ?? r.updatedAt, startedAt: r.startedAt, branch: null, model: activeModel, effort: r.effort ?? null,
@@ -505,13 +535,14 @@ export class AcpEngine implements ChatEngine {
 
   busy(): BusySession[] {
     return [...this.runs.values()].flatMap((r): BusySession[] =>
-      r.pending.size > 0 ? [{ sessionId: r.record.id, reason: 'approval' }] : r.turn ? [{ sessionId: r.record.id, reason: 'turn' }] : []);
+      r.pending.size > 0 ? [{ sessionId: r.record.id, reason: 'approval' }] : isWorking(r) ? [{ sessionId: r.record.id, reason: 'turn' }] : []);
   }
 
   /** Quit: nothing new starts; every agent process and terminal is stopped. */
   async stop(): Promise<void> {
     this.stopping = true;
     for (const t of this.idleTimers.values()) clearTimeout(t);
+    for (const r of this.runs.values()) this.stopQuiet(r);
     this.idleTimers.clear();
     for (const run of this.runs.values()) {
       for (const [itemId, p] of run.pending) if (p.kind === 'ask') this.expire(run, itemId, p);
@@ -596,7 +627,7 @@ export class AcpEngine implements ChatEngine {
   private track(record: AcpRecord, conn: AcpConnection | null): Run {
     const agent = this.opts.agents().find((a) => a.id === record.agent);
     const run: Run = {
-      record, conn, emit: null, mapper: new UpdateMapper(`acp-${record.id.slice(0, 8)}`, this.now), root: null, turn: false, queue: [],
+      record, conn, emit: null, mapper: new UpdateMapper(`acp-${record.id.slice(0, 8)}`, this.now), root: null, turn: false, unprompted: false, quiet: null, queue: [],
       pending: new Map(), allowedOutside: new Set(), modeReports: 0, modelConfigId: null, terminalRows: new Map(), stateSince: record.updatedAt, attaching: null,
       state: {
         sessionId: record.id, provider: 'acp', acp: badgeOf(record, agent), owner: conn ? 'here' : 'nobody', title: record.title, cwd: record.cwd,
@@ -755,10 +786,14 @@ export class AcpEngine implements ChatEngine {
     run.project?.beginMessage?.(msg.text, false);
     this.apply(run, { op: 'upsert', item: { kind: 'user', id: msg.itemId, at: this.now(), text: msg.text, images: msg.images } });
     this.apply(run, { op: 'meta', patch: { turn: 'running', plan: [] } });
+    // A prompt sent while the agent works on its own joins that work: the prompt's turn owns it now.
+    this.stopQuiet(run);
+    run.unprompted = false;
     run.turn = true;
     this.cancelIdle(run.record.agent);
     const at = this.now();
-    const saving = this.opts.records.patch(run.record.id, { activePrompt: msg.itemId, interruption: undefined, manualStop: false, lastPromptAt: at, lastPrompt: structuredClone(promptLine(text).slice(0, TEXT_MAX)), updatedAt: at });
+    const saving = this.opts.records.patch(run.record.id, { activePrompt: msg.itemId, interruption: undefined, manualStop: false, lastPromptAt: at, lastPrompt: structuredClone(promptLine(text).slice(0, TEXT_MAX)), updatedAt: at,
+      outcome: undefined, openQuestion: undefined });
     run.record = this.opts.records.get(run.record.id) ?? run.record;
     this.changed(run);
     try {
@@ -828,12 +863,7 @@ export class AcpEngine implements ChatEngine {
     }
     run.turn = false;
     this.apply(run, { op: 'meta', patch: { turn: 'idle' } });
-    const answer = run.state.items.findLast(i => i.kind === 'assistant');
-    void this.opts.records.patch(run.record.id, {
-      activePrompt: undefined, manualStop: undefined, interruption: this.interruptions.get(run.record.id),
-      updatedAt: this.now(), title: run.state.title || run.record.title,
-      ...(answer?.kind === 'assistant' ? { lastAnswer: structuredClone(answerBody(answer.text).slice(0, TEXT_MAX)) } : {}),
-    });
+    this.recordFinished(run, !cutOff, { activePrompt: undefined, manualStop: undefined, interruption: this.interruptions.get(run.record.id) });
     this.changed(run);
     void this.refreshModel(run.record);
     const next = cutOff ? undefined : run.queue.shift();
@@ -843,6 +873,61 @@ export class AcpEngine implements ChatEngine {
       this.holdQueue(run);
       this.scheduleIdle(run.record.agent);
     }
+  }
+
+  /** A finished turn's card facts: its answer, and (unless it was cut off) what it amounts to and
+      the Question it asks, by the rule the chat's badge and divider use. */
+  private recordFinished(run: Run, finished: boolean, extra: Partial<AcpRecord> = {}): void {
+    const answer = run.state.items.findLast(i => i.kind === 'assistant');
+    const outcome = finished ? lastTurnOutcome(run.state.items) : undefined;
+    const turnItems = run.state.items.slice(run.state.items.findLastIndex(i => i.kind === 'user') + 1);
+    const asked = finished ? openQuestion(finalAnswer(turnItems).map(i => i.text).join('\n\n')) : null;
+    void this.opts.records.patch(run.record.id, {
+      ...extra, updatedAt: this.now(), title: run.state.title || run.record.title,
+      ...(answer?.kind === 'assistant' ? { lastAnswer: structuredClone(answerBody(answer.text).slice(0, TEXT_MAX)) } : {}),
+      outcome: outcome ? structuredClone(outcome) : undefined, openQuestion: asked ?? undefined,
+    });
+  }
+
+  /** The agent began work with no prompt open (Run.unprompted): the card and the chat say Working. */
+  private beginUnprompted(run: Run): void {
+    run.unprompted = true;
+    this.apply(run, { op: 'meta', patch: { turn: 'running' } });
+    this.cancelIdle(run.record.agent);
+    // The last turn's outcome and question are no longer what the session is at.
+    void this.opts.records.patch(run.record.id, { outcome: undefined, openQuestion: undefined, updatedAt: this.now() });
+    this.changed(run);
+  }
+
+  /** Work begun with no prompt is over: the card says what it came to, as after a prompt's turn. */
+  private endUnprompted(run: Run): void {
+    this.stopQuiet(run);
+    if (!run.unprompted) return;
+    run.unprompted = false;
+    for (const u of run.mapper.close(run.state.items)) this.apply(run, u);
+    this.apply(run, { op: 'meta', patch: { turn: 'idle' } });
+    this.recordFinished(run, true);
+    this.changed(run);
+    if (!run.emit) this.scheduleIdle(run.record.agent);
+  }
+
+  /** Restarts the quiet spell after which unprompted work counts as over. A tool call still
+      running (a long command, say) keeps it going. */
+  private armQuiet(run: Run): void {
+    this.stopQuiet(run);
+    run.quiet = setTimeout(() => {
+      run.quiet = null;
+      if (!run.unprompted || run.turn) return;
+      const running = run.state.items.some(i => i.kind === 'tool' && (i.status === 'running' || i.status === 'waiting'));
+      if (running || run.pending.size > 0) this.armQuiet(run);
+      else this.endUnprompted(run);
+    }, this.opts.unpromptedQuietMs ?? UNPROMPTED_QUIET_MS);
+    run.quiet.unref?.();
+  }
+
+  private stopQuiet(run: Run): void {
+    if (run.quiet) clearTimeout(run.quiet);
+    run.quiet = null;
   }
 
   /** The messages still queued are not sent: they stay in the chat as written, and a notice
@@ -921,12 +1006,12 @@ export class AcpEngine implements ChatEngine {
   }
 
   private agentBusy(agentId: string): boolean {
-    return [...this.runs.values()].some((r) => r.record.agent === agentId && (r.turn || r.pending.size > 0));
+    return [...this.runs.values()].some((r) => r.record.agent === agentId && (isWorking(r) || r.pending.size > 0));
   }
 
   private scheduleIdle(agentId: string): void {
     this.cancelIdle(agentId);
-    const inUse = [...this.runs.values()].some((r) => r.record.agent === agentId && (r.turn || r.pending.size > 0 || r.emit !== null));
+    const inUse = [...this.runs.values()].some((r) => r.record.agent === agentId && (isWorking(r) || r.pending.size > 0 || r.emit !== null));
     if (inUse || this.stopping) return;
     const timer = setTimeout(() => {
       this.idleTimers.delete(agentId);
@@ -958,6 +1043,8 @@ export class AcpEngine implements ChatEngine {
       for (const item of run.state.items) if (item.kind === 'tool' && (item.status === 'running' || item.status === 'waiting')) this.apply(run, { op: 'upsert', item: { ...item, status: 'failed' } });
       run.conn = null;
       run.turn = false;
+      run.unprompted = false;
+      this.stopQuiet(run);
       // The process that ran the session's tools server is gone: the next attach offers afresh.
       this.releaseTools(run);
       if (busy && !this.opts.records.get(run.record.id)?.manualStop) {
@@ -1037,6 +1124,26 @@ export class AcpEngine implements ChatEngine {
 
   private onUpdate(run: Run, update: acp.SessionUpdate): void {
     if (childConfig(update) && ['config_option_update', 'usage_update', 'current_mode_update'].includes(update.sessionUpdate)) return;
+    const kind = (update as { sessionUpdate: string }).sessionUpdate;
+    if (kind === 'prompt_suggestions_update') {
+      // The agent's guess at the owner's next message (unstable ACP; Claude Code's adapter sends
+      // it to a client that advertises session.promptSuggestions). Only between turns.
+      if (!isWorking(run)) this.apply(run, { op: 'meta', patch: { nextPrompt: suggestionText(update) } });
+      return;
+    }
+    // Live output with no prompt open: the agent began a turn on its own. A replay (load) is not.
+    if (!run.turn && run.attaching === null && run.conn && !run.conn.closed) {
+      if (!run.unprompted && WORK_STARTS.has(kind)) this.beginUnprompted(run);
+      if (run.unprompted) {
+        // Claude Code's adapter reports a turn's result with the usage that carries its cost.
+        if (kind === 'usage_update' && (update as { cost?: unknown }).cost != null) {
+          this.onUsageUpdate(run, update as Extract<acp.SessionUpdate, { sessionUpdate: 'usage_update' }>);
+          this.endUnprompted(run);
+          return;
+        }
+        this.armQuiet(run);
+      }
+    }
     if (update.sessionUpdate === 'config_option_update') {
       const mode = update.configOptions.find(o => o.category === 'mode' && o.type === 'select');
       if (mode) run.modeConfigId = mode.id;
@@ -1051,16 +1158,24 @@ export class AcpEngine implements ChatEngine {
       void this.refreshModel(run.record);
     }
     if (update.sessionUpdate === 'usage_update') {
-      const model = reported(update._meta?.['_claude/model']);
-      const r = this.opts.records.get(run.record.id)!;
-      if (model && (!run.turn || (r.lastPromptAt ?? 0) >= (r.modelSince ?? 0))) {
-        void this.opts.records.patch(r.id, { activeModel: model, modelReportedAt: this.now(),
-          effort: r.activeModel === model ? r.effort : r.configEffort });
-        this.changed();
-      }
-      this.opts.onUsage?.({ sessionId: run.record.id, agent: run.record.agent, used: update.used, size: update.size, cost: update.cost ?? null, at: this.now() });
+      this.onUsageUpdate(run, update);
       return;
     }
+    this.mapUpdate(run, update);
+  }
+
+  private onUsageUpdate(run: Run, update: Extract<acp.SessionUpdate, { sessionUpdate: 'usage_update' }>): void {
+    const model = reported(update._meta?.['_claude/model']);
+    const r = this.opts.records.get(run.record.id)!;
+    if (model && (!run.turn || (r.lastPromptAt ?? 0) >= (r.modelSince ?? 0))) {
+      void this.opts.records.patch(r.id, { activeModel: model, modelReportedAt: this.now(),
+        effort: r.activeModel === model ? r.effort : r.configEffort });
+      this.changed();
+    }
+    this.opts.onUsage?.({ sessionId: run.record.id, agent: run.record.agent, used: update.used, size: update.size, cost: update.cost ?? null, at: this.now() });
+  }
+
+  private mapUpdate(run: Run, update: acp.SessionUpdate): void {
     const { updates, patch: mapped, terminals } = run.mapper.apply(update, run.state.items, run.record.cwd);
     for (const u of updates) this.apply(run, u);
     // A Claude adapter's chat keeps the pair Agent canvas applied; the adapter's selector names it

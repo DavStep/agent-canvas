@@ -13,8 +13,8 @@ import { isWidgetTool } from '../agui/Widget.tsx';
 
 type Tool = Extract<ChatItem, { kind: 'tool' }>;
 
-/** The owner pressed Stop in Claude Code: a user line that is part of the turn it ended. */
-export const MANUAL_STOP = /^\[Request interrupted by user/;
+import { MANUAL_STOP } from '../../../shared/turnOutcomes.ts';
+export { MANUAL_STOP };
 
 /** What a finished turn folds. */
 export interface FoldedTurn {

@@ -6,7 +6,7 @@ import type { SessionView } from '../../../shared/types.ts';
 import { session } from '../testSession.ts';
 import { StateLine } from '../components/Card.tsx';
 import { AssistantItem } from './items/AssistantItem.tsx';
-import { turnOutcomes } from './outcomes.ts';
+import { turnOutcomes } from '../../../shared/turnOutcomes.ts';
 
 let n = 0;
 const user = (text: string): ChatItem => ({ kind: 'user', id: `u${++n}`, at: n, text, images: [] } as ChatItem);

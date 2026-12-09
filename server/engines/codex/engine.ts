@@ -40,6 +40,7 @@ import type { QueuedSubmission } from './protocol/v2/QueuedSubmission.ts';
 import type { Thread } from './protocol/v2/Thread.ts';
 import type { ThreadAttachmentListResponse } from './protocol/v2/ThreadAttachmentListResponse.ts';
 import type { TurnPlanUpdatedNotification } from './protocol/v2/TurnPlanUpdatedNotification.ts';
+import type { ThreadPredictionUpdatedNotification } from './protocol/v2/ThreadPredictionUpdatedNotification.ts';
 import type { ThreadLoadedListResponse } from './protocol/v2/ThreadLoadedListResponse.ts';
 import type { ThreadReadResponse } from './protocol/v2/ThreadReadResponse.ts';
 import type { ThreadResumeResponse } from './protocol/v2/ThreadResumeResponse.ts';
@@ -1581,6 +1582,15 @@ export class CodexEngine implements Engine {
       case 'thread/name/updated':
         if (typeof params.threadName === 'string') this.apply(run, { op: 'meta', patch: { title: params.threadName } });
         return;
+      case 'thread/prediction/updated': {
+        // Codex's guess at the owner's next message after a turn: the composer offers it. Only the
+        // latest finished turn's, and only while no other turn has started since.
+        const { sourceTurnId, result } = params as ThreadPredictionUpdatedNotification;
+        if (sourceTurnId !== run.lastTurnId || run.state.turn !== 'idle') return;
+        const text = result.type === 'completed' ? result.text?.trim() ?? '' : '';
+        this.apply(run, { op: 'meta', patch: { nextPrompt: text || null } });
+        return;
+      }
       case 'thread/closed':
         if (run.state.turn === 'running' && !this.stopping && !(run.turnId !== null && run.turnId === run.manualStopId)) {
           this.interrupted(run, { kind: 'killed', reason: 'Codex closed the thread mid-turn', at: this.now(), resetsAt: null });

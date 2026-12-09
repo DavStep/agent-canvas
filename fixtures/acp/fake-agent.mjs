@@ -4,6 +4,7 @@
 //   "wait"            streams a little, then waits until session/cancel (stop reason cancelled)
 //   "read <abs path>" asks the client to read that file (fs/read_text_file) and says what it got
 //   "write <name>"    writes <cwd>/<name> through the client (fs/write_text_file)
+//   "reply: <text>"   answers with that text, "\\n" read as a line break
 //   "sh <command>"    runs that command line in a client terminal without asking permission, and
 //                     says its exit code and output, or why the client would not run it
 //   "limit when <abs path>" / "fail when <abs path>"
@@ -29,6 +30,7 @@ const request = (method, params) => new Promise((resolve, reject) => {
 const notify = (method, params) => out({ method, params });
 const update = (sessionId, u) => notify('session/update', { sessionId, update: u });
 
+let clientCaps = null;
 const sessions = new Map(); // id → { cwd, history: [{role, text}], cancel: null | () => void, mode, model }
 let n = 0;
 
@@ -67,6 +69,38 @@ async function prompt(sessionId, blocks) {
     const child = { claudeCode: { parentToolUseId: 'child' } };
     update(sessionId, { ...usage, _meta: { ...child, '_claude/model': 'child-model' } });
     update(sessionId, { sessionUpdate: 'config_option_update', configOptions: config('fake-fast'), _meta: child });
+    return 'end_turn';
+  }
+  // "on its own when <abs path> [quietly]": answers, then, once that file exists, starts a turn with
+  // no prompt (as Claude Code does when a background task finishes): it writes, runs a tool, and
+  // ends with the cost-bearing usage update of a result, or, "quietly", with nothing at all.
+  const own = /^on its own when (\/\S+)( quietly)?$/m.exec(text);
+  if (own) {
+    say('Started a background task.');
+    void (async () => {
+      while (!existsSync(own[1])) await new Promise((r) => setTimeout(r, 10));
+      update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'The background task finished. ' } });
+      update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'bg-1', title: 'Read README.md', kind: 'read', status: 'in_progress' });
+      update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'bg-1', status: 'completed' });
+      update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Outcome: Blocked\n\nStill waiting on the e2e run.' } });
+      await new Promise((r) => setTimeout(r, 150));
+      if (!own[2]) update(sessionId, { sessionUpdate: 'usage_update', used: 1300, size: 200000, cost: { amount: 0.5, currency: 'USD' } });
+    })();
+    return 'end_turn';
+  }
+  // "suggest: <text>": answers, then sends <text> as its guess at the next prompt to a client that
+  // advertised session.promptSuggestions.
+  const guess = /^suggest: (.+)$/m.exec(text);
+  if (guess) {
+    say('Answered.');
+    if (clientCaps?.session?.promptSuggestions != null) {
+      setTimeout(() => update(sessionId, { sessionUpdate: 'prompt_suggestions_update', suggestions: [{ prompt: [{ type: 'text', text: guess[1] }] }] }), 20);
+    }
+    return 'end_turn';
+  }
+  const reply = /^reply: ([\s\S]+)$/m.exec(text);
+  if (reply) {
+    say(reply[1].replaceAll('\\n', '\n'));
     return 'end_turn';
   }
   const sh = /^sh (.+)$/m.exec(text);
@@ -151,7 +185,7 @@ const logParams = (method, params) => {
 };
 
 const handlers = {
-  initialize: () => ({
+  initialize: (params) => (clientCaps = params?.clientCapabilities ?? null, {
     protocolVersion: 1,
     agentCapabilities: { loadSession: process.env.FAKE_ACP_NO_LOAD !== '1', promptCapabilities: { image: false } },
     agentInfo: { name: 'fake-agent', version: '1.0.0' }, authMethods: [],

@@ -34,7 +34,7 @@ import { replyLabels } from '../briefing.ts';
 import { handoffsOf, type Handoff } from '../../../shared/delegation.ts';
 import { HandoffChips } from './HandoffChips.tsx';
 import { finalAnswer, foldedTurns, processOpen, setProcessOpen, type FoldedTurn } from './cleanTurns.ts';
-import { turnOutcomes } from './outcomes.ts';
+import { turnOutcomes } from '../../../shared/turnOutcomes.ts';
 import { threadReplies } from './replyParts.ts';
 import { openQuestion } from '../../../shared/outcome.ts';
 import { Chevron } from './items/ToolRow.tsx';
