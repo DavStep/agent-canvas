@@ -76,9 +76,14 @@ dialog .t-btn.outline { border: 1px solid var(--control-border); }
 @media (forced-colors: active) {
   .ns-composer .cp-field:focus-visible { outline: 2px solid Highlight; outline-offset: 3px; }
 }
-.ns-composer .cp-bar { flex-wrap: wrap; margin: 16px 0 0; }
-.ns-composer .cp-bar .picker { max-width: min(15em, 55%); }
-.ns-composer .cp-bar .picker:has(.picker-category) { flex: none; max-width: 100%; }
+/* One row: attach, then model, thinking and permissions, then the microphone and Start on the right.
+   The chips shrink (their values ellipsize) rather than wrap; the attach button, mic and Start never shrink. */
+.ns-composer .cp-bar { flex-wrap: nowrap; margin: 16px 0 0; }
+.ns-composer .cp-bar > .icon-btn { flex: none; }
+.ns-composer .cp-bar .picker { flex: 0 1 auto; max-width: 12em; }
+.ns-composer .cp-bar .picker.is-disabled { opacity: .55; }
+.ns-think-icon, .ns-composer .cp-bar .picker .sf-icon { flex: none; }
+.ns-think-icon { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
 .ns-draft .ns-start { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 13px; border-radius: 999px; }
 .ns-start svg { flex: none; opacity: .7; }
 .ns-foot { display: flex; align-items: center; gap: 8px; margin-top: 14px; }

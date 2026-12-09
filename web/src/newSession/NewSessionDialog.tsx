@@ -226,17 +226,19 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
           <div className="cp-bar">
             <AttachButton disabled={starting || attach.full} onClick={attach.pick} />
             {attach.pickerInput}
-            {!orchestrate && current && models.length > 0 && (
-              <Picker label="Model" category="Model" value={form.model ?? ''} options={inheritModel ? [{ id: '', label: 'Provider default' }, ...models] : models}
+            {/* Always the same three chips for every agent, on the row with attach, the microphone and Start: model, thinking, permissions. */}
+            {!orchestrate && (current && models.length > 0
+              ? <Picker label="Model" value={form.model ?? ''} options={inheritModel ? [{ id: '', label: 'Provider default' }, ...models] : models}
                 disabled={starting} onChange={model => setForm(f => model ? chooseModel(f, current, model) : { ...f, model: null, effort: null })} />
-            )}
-            {!orchestrate && thinking.length > 0 && (
-              <Picker label="Thinking" category="Thinking" value={form.effort ?? AUTO_EFFORT} options={thinking} disabled={starting}
+              : <Picker label="Model" value="" options={[]} display={current ? 'Provider default' : 'Model'} disabled onChange={() => {}} />)}
+            {!orchestrate && (thinking.length > 0
+              ? <Picker label="Thinking" icon={<ThinkingIcon />} value={form.effort ?? AUTO_EFFORT} options={thinking} disabled={starting}
                 onChange={(effort) => setForm((f) => ({ ...f, effort: effort === AUTO_EFFORT ? null : effort }))} />
-            )}
-            {!orchestrate && usable && <PermissionsPicker provider={form.provider} modes={current?.modes ?? []} mode={form.mode}
+              : <Picker label="Thinking" icon={<ThinkingIcon />} value="" options={[]} display="Default" disabled
+                title={current ? 'This model has no thinking levels to choose' : 'Thinking'} onChange={() => {}} />)}
+            {!orchestrate && <PermissionsPicker compact provider={form.provider} modes={current?.modes ?? []} mode={form.mode}
               inheritAgentMode={form.provider === 'acp' ? () => setForm(f => ({ ...f, mode: null })) : undefined}
-              level={form.safety} own={current?.mode} disabled={starting}
+              level={form.safety} own={current?.mode} disabled={starting || !usable}
               onSafety={level => setForm(f => chooseSafety(f, current, level))}
               onMode={mode => setForm(f => chooseMode(f, current, mode))} />}
             <div className="cp-end">
@@ -251,5 +253,14 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
         </div>
       </div>
     </dialog>
+  );
+}
+
+/** A small bulb beside the thinking level, so "Auto" here never reads as the permissions chip's "Auto". */
+function ThinkingIcon() {
+  return (
+    <svg className="ns-think-icon" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M8 1.75a4.25 4.25 0 0 0-2.45 7.72c.55.4.95.95.95 1.6v.43h3v-.43c0-.65.4-1.2.95-1.6A4.25 4.25 0 0 0 8 1.75zM6.25 13.75h3.5" />
+    </svg>
   );
 }

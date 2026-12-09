@@ -2,6 +2,7 @@ import type { ModeOption, SessionProvider } from '../../../shared/chat.ts';
 import { isTurboMode, safetyTruth, type SafetyLevel } from '../../../shared/safety.ts';
 import { Picker } from '../chat/Picker.tsx';
 import { useTurboGate } from './turbo.tsx';
+import { SafetyIcon } from './SafetyIcon.tsx';
 
 interface Props {
   provider: SessionProvider;
@@ -14,11 +15,13 @@ interface Props {
   inheritAgentMode?(): void;
   disabled: boolean;
   push?: boolean;
+  /** One chip, its level's icon in place of the word "Permissions", and no separate ACP agent-mode chip (New session's foot). */
+  compact?: boolean;
   onMode(mode: string): void;
   onSafety(level: SafetyLevel): void;
 }
 
-export function PermissionsPicker({ provider, modes, mode, level, own, next, inheritAgentMode, disabled, push, onMode, onSafety }: Props) {
+export function PermissionsPicker({ provider, modes, mode, level, own, next, inheritAgentMode, disabled, push, compact, onMode, onSafety }: Props) {
   const gate = useTurboGate();
   // The menu never claims a mode the turn is not running under: a pick that waits says so.
   const waits = next ? { note: 'next turn', title: nextTurnTip(provider, next.allowing) } : null;
@@ -52,11 +55,11 @@ export function PermissionsPicker({ provider, modes, mode, level, own, next, inh
     ? 'Commands can access files across this Mac and use the network.'
     : safetyTruth(provider, level, { mode, own }).summary;
   return <>
-    {acp && (agentModes || inheritAgentMode) && <Picker label="Agent mode" category="Agent mode" value={mode ?? ''} options={agentOptions}
+    {acp && !compact && (agentModes || inheritAgentMode) && <Picker label="Agent mode" category="Agent mode" value={mode ?? ''} options={agentOptions}
       display={agentValue}
       menuHint={agentHint} title={agentHint} onChange={v => { if (v) onMode(v); else inheritAgentMode?.(); }}
       disabled={disabled || !agentModes} push={push} />}
-    <Picker label={safetyLabel} category={safetyLabel} menuHint={acp ? tip : undefined} title={waits?.title ?? tip} note={waits?.note} value={value} options={options} disabled={disabled} push={push && !agentModes}
+    <Picker label={safetyLabel} category={compact ? undefined : safetyLabel} icon={compact ? <SafetyIcon level={level} /> : undefined} menuHint={acp ? tip : undefined} title={waits?.title ?? tip} note={waits?.note} value={value} options={options} disabled={disabled} push={push && (compact || !agentModes)}
       onChange={id => { void pick(id); }} />
     {gate.dialog}
   </>;
