@@ -102,7 +102,7 @@ export function AddMenu({ keys, onPick, buttonRef }: {
   </>;
 }
 
-/** A saved API key: narrower than a subscription, with a key on its portrait and masked dots. */
+/** A saved API key: as wide as a subscription card, with a key on its portrait and masked dots. */
 export function KeyCard({ provider, onRemoved, onReplace }: { provider: Provider; onRemoved(): void; onReplace(): void }) {
   const [error, setError] = useState('');
   const hint = useId();
