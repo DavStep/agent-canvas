@@ -370,8 +370,27 @@ button.t-tool:hover { background: var(--row-hover); }
 .t-pq-answer.is-none { color: var(--muted); }
 .t-pq.is-suggested { margin-top: -6px; color: var(--ink-soft); }
 
-/* The composer asking: one question at a time in the message box (QuestionComposer.tsx). */
-.composer.is-question:has(.cp-field:focus, .cp-q-secret:focus) { border-color: var(--voice-focus); }
+/* Questions waiting: a panel attached to the top of the composer, its own box with its own field
+   (QuestionComposer.tsx). A little narrower than the composer and a shade apart, it sits on the
+   composer's top edge like a tab, so the question and the message never read as one field. */
+.cp-ask { position: relative; width: calc(100% - 24px); max-width: 656px; margin: 0 auto; padding: 12px 12px 10px 14px;
+  border: 1px solid var(--voice-line); border-bottom: 0; border-radius: 12px 12px 0 0;
+  background: color-mix(in oklch, var(--foreground) 3%, var(--background)); overflow-wrap: anywhere; }
+.cp-ask:has(.cp-field:focus, .cp-q-secret:focus) { border-color: var(--voice-focus); }
+.cp-ask .cp-field { min-height: 22px; }
+.cp-ask .cp-dot { background: var(--needs-ink); }
+.cp-ask .cp-bar { margin-top: 8px; }
+.cp-ask.is-folded { padding: 0; }
+.cp-ask-notice { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 5px 8px 5px 14px; border: 0; border-radius: inherit;
+  background: transparent; color: var(--foreground); font: 400 12px/18px var(--font-sans); text-align: left; }
+.cp-ask-notice:hover { background: var(--row-hover); }
+.cp-ask-notice:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.cp-ask-count { flex: none; font-weight: 500; }
+.cp-ask-first { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.cp-ask-open { flex: none; height: 26px; }
+.cp-ask-go { color: var(--muted); font-weight: 500; }
+.cp-ask-go.is-ready { border-color: transparent; background: var(--foreground); color: var(--sidebar); }
+.cp-ask-go.is-ready:hover { background: var(--nav-ink); }
 .cp-q-head { display: flex; align-items: center; gap: 10px; margin: -2px 0 8px; }
 .cp-q-head .cp-status { margin: 0; min-width: 0; }
 .cp-q-header { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -384,9 +403,10 @@ button.t-tool:hover { background: var(--row-hover); }
 .cp-q-step.is-current::after { width: 8px; height: 8px; background: var(--needs-ink); }
 .cp-q-step:enabled:hover { background: var(--row-hover); }
 .cp-q-step:focus-visible { outline: 2px solid var(--ring); outline-offset: 0; }
-.cp-q-dismiss { margin-left: auto; flex: none; padding: 2px 6px; border-radius: 6px; font: 400 12px/18px var(--font-sans); color: var(--muted); }
-.cp-q-dismiss:hover:not(:disabled) { background: var(--row-hover); color: var(--foreground); }
-.cp-q-dismiss:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.cp-q-fold { display: grid; place-items: center; flex: none; width: 26px; height: 26px; margin-left: auto; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
+.cp-q-fold svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.cp-q-fold:hover:not(:disabled) { background: var(--row-hover); color: var(--foreground); }
+.cp-q-fold:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .cp-q { min-width: 0; margin: 0; padding: 0; border: 0; }
 .cp-q-text { float: left; width: 100%; padding: 0; margin-bottom: 10px; font-size: 15px; line-height: 21px; font-weight: 600; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .cp-q-text + * { clear: both; }
@@ -410,12 +430,8 @@ button.t-tool:hover { background: var(--row-hover); }
 .cp-q-secret { display: block; width: 100%; height: 32px; margin-bottom: 2px; padding: 0 10px; border: 1px solid var(--voice-line); border-radius: var(--radius-control); background: transparent; color: var(--foreground); font: 400 13px/18px var(--font-mono); }
 .cp-q-secret:focus-visible { outline: none; border-color: var(--voice-focus); }
 .cp-q-secret[hidden] { display: none; }
-.composer.is-question .cp-field { min-height: 22px; }
-.cp-top { display: flex; align-items: center; gap: 8px; margin: -2px 0 8px; }
-.cp-top .cp-status { margin: 0; }
-.cp-resume { margin-left: auto; height: 26px; color: var(--foreground); }
-.cp-resume:hover { border-color: var(--voice-focus); }
 @media (forced-colors: active) {
+  .cp-ask { border: 1px solid CanvasText; border-bottom: 0; }
   .cp-q-option.is-on { outline: 2px solid Highlight; outline-offset: -2px; }
   .cp-q-step.is-current::after { background: Highlight; }
 }

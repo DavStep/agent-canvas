@@ -174,7 +174,8 @@ plate's ring in the needs-you amber (`MatrixGlyph state="working" tone="needs"`)
 you" micro-label, the tool named at the far end, a `HatchRule` at the zone header's height, a dashed
 amber edge all the way round, key plates, and the "Always allow" scope under a dotted rule, directly above
 the buttons. The explanation uses 12px body text and the exact command prefix uses monospace.
-Questions are asked in the composer, not in the thread (`chat/QuestionComposer.tsx`): the message box
+Questions are asked in a panel attached to the top of the composer, not in the thread
+(`chat/QuestionComposer.tsx`). The panel rises onto the composer's edge as it arrives or unfolds; it
 shows one question at a time and each one rises in (`rise` on `.cp-q`) where the last one stood, its
 picked option's mark settling (`settle`). In the thread every question reads alike whoever asked
 it, labelled "answer below" while it waits, still, with no ring. Reduced motion shows each question at once.

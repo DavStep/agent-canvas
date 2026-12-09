@@ -109,8 +109,8 @@ export interface ComposerProps {
   waiting?: boolean;
   /** The canvas agent's composer: the screen previews what is being typed (web/src/agui/predict.ts). */
   predictive?: boolean;
-  /** Questions the owner set aside to write a message: a chip brings them back. */
-  resumeQuestions?: { count: number; resume(): void };
+  /** Attached to the top of the box: the questions waiting on the owner (QuestionComposer.tsx). */
+  attachment?: ReactNode;
 }
 
 export type ComposerStatus = { word: string; tone: 'live' | 'needs' } | null;
@@ -231,17 +231,14 @@ export function Composer(p: ComposerProps) {
           <ReplyChoice key={label} label={label} primary={i === 0} disabled={!ready} onPick={() => void send(undefined, instruction)} />)}</div>}
       </section>}
       {p.predictive && <PredictedSuggestions onPick={() => setText('')} />}
+      {p.attachment}
       <div className={`composer${p.blocked !== null ? ' is-blocked' : ''}${dictation.listening ? ' is-listening' : ''}`} onDragOver={attach.onDragOver} onDrop={attach.onDrop}>
         <ComposerGlow active={dictation.listening} />
-        {(status || p.resumeQuestions) && <div className="cp-top">
-          {status && (
-            <p className={`cp-status is-${status.tone}`} role="status" data-testid="composer-status">
-              <span className="cp-dot" aria-hidden="true" />{status.word}
-            </p>
-          )}
-          {p.resumeQuestions && <button type="button" className="cp-chip cp-resume" onClick={p.resumeQuestions.resume}>
-            {p.resumeQuestions.count === 1 ? 'Answer the question' : `Answer the ${p.resumeQuestions.count} questions`}</button>}
-        </div>}
+        {status && (
+          <p className={`cp-status is-${status.tone}`} role="status" data-testid="composer-status">
+            <span className="cp-dot" aria-hidden="true" />{status.word}
+          </p>
+        )}
         <ImageStrip images={images} label="Images to send" onRemove={attach.remove} />
         <FileStrip files={files} label="Files to send" onRemove={attach.removeFile} />
         <div className={ghost && choices.length ? 'cp-preview-field' : undefined}>

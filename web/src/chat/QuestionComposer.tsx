@@ -1,5 +1,7 @@
-// The composer while the session waits on questions (questionFlow.ts): the message box asks one
-// question at a time. Its options are rows to pick, and the field takes an answer in the owner's
+// The questions a session waits on (questionFlow.ts), attached to the top of the composer as their
+// own panel with their own answer field, so the message box and its draft stay as they were. A
+// question that arrives while the owner is typing stays folded to a one-line notice until pressed.
+// The panel asks one question at a time. Its options are rows to pick, and the field takes an answer in the owner's
 // own words, with the session's suggested answer as a preview that Tab accepts. Picking an option
 // moves on; Back and Skip go between questions; nothing is sent until the last one, then every
 // answer goes back together. A secret question is typed into a masked field React never holds:
@@ -18,20 +20,23 @@ export const FLOW = '#';
 
 type Field = ReturnType<QuestionDraftEditor['field']>;
 
-/** The questions a chat is waiting on, and whether the composer asks them now: not once they are
-    sent, nor while the owner has set them aside to write a message. `prose`: the chat can send a
+/** The questions a chat is waiting on (null once sent), and whether their panel is folded. They
+    arrive folded when the owner was typing a message (`typing`, read once as they arrive), and
+    open otherwise; the owner's own fold or unfold then holds. `prose`: the chat can send a
     message, so Question paragraphs can be answered. */
-export function useQuestionFlow(sessionId: string, items: ChatItem[], resting: boolean, prose: boolean) {
+export function useQuestionFlow(sessionId: string, items: ChatItem[], resting: boolean, prose: boolean, typing?: () => boolean) {
   const flow = useMemo(() => questionFlow(items, resting, prose), [items, resting, prose]);
   const editor = useQuestionDraft(flow ? questionKey(sessionId, flow.key) : undefined);
+  const arrived = useRef<{ key: string; typing: boolean } | null>(null);
+  if (flow && arrived.current?.key !== flow.key) arrived.current = { key: flow.key, typing: typing?.() ?? false };
   const meta = editor.field(FLOW);
-  const aside = (dismissed: boolean) => editor.edit(FLOW, { ...editor.field(FLOW), dismissed });
+  const fold = (dismissed: boolean) => editor.edit(FLOW, { ...editor.field(FLOW), dismissed });
   return {
     flow, editor,
-    asking: flow && !meta.dismissed && !meta.sent ? flow : null,
-    setAside: flow && meta.dismissed && !meta.sent ? flow : null,
-    dismiss: () => aside(true),
-    resume: () => aside(false),
+    open: flow && !meta.sent ? flow : null,
+    folded: !!flow && (meta.dismissed ?? arrived.current?.typing ?? false),
+    fold: () => fold(true),
+    unfold: () => fold(false),
   };
 }
 
@@ -50,12 +55,14 @@ export interface QuestionComposerProps {
   flow: QuestionFlow;
   editor: QuestionDraftEditor;
   onAnswer(answers: Record<string, string>): Promise<void>;
-  /** Set the questions aside and write an ordinary message. */
-  onDismiss(): void;
+  /** Folded to a one-line notice; the answers so far, and a typed secret, stay as they are. */
+  folded: boolean;
+  onFold(): void;
+  onUnfold(): void;
   autoFocus?: boolean;
 }
 
-export function QuestionComposer({ flow, editor, onAnswer, onDismiss, autoFocus }: QuestionComposerProps) {
+export function QuestionComposer({ flow, editor, onAnswer, folded, onFold, onUnfold, autoFocus }: QuestionComposerProps) {
   const total = flow.questions.length;
   const meta = editor.field(FLOW);
   const step = Math.min(Math.max(meta.step ?? 0, 0), total - 1);
@@ -77,12 +84,14 @@ export function QuestionComposer({ flow, editor, onAnswer, onDismiss, autoFocus 
   const reached = flow.questions.findIndex(x => editor.field(x.id).confirmed === undefined && !(x.isSecret && filled[x.id]));
 
   // A new question takes the focus: its field, else its first option.
+  // Unfolding by a press also takes the focus there.
   const shownOnce = useRef(false);
   useEffect(() => {
-    if (!shownOnce.current) { shownOnce.current = true; if (!autoFocus) return; }
+    if (!shownOnce.current) { shownOnce.current = true; if (!autoFocus || folded) return; }
+    if (folded) return;
     const target = box.current?.querySelector<HTMLElement>('.cp-field, .cp-q-secret:not([hidden]), .cp-q-option');
     target?.focus({ preventScroll: true });
-  }, [step]);
+  }, [step, folded]);
 
   const go = (to: number) => editor.edit(FLOW, { ...editor.field(FLOW), step: to });
 
@@ -147,9 +156,16 @@ export function QuestionComposer({ flow, editor, onAnswer, onDismiss, autoFocus 
   const role = q.multiSelect ? 'checkbox' : 'radio';
   const picked = field.picked ?? [];
   const error = editor.errors.get(FLOW);
+  const count = total === 1 ? 'A question is waiting' : `${total} questions waiting`;
   return (
-    <div className="composer-wrap">
-      <form ref={box} className="composer is-question" aria-label={total === 1 ? 'Question' : `Question ${step + 1} of ${total}`} aria-busy={busy || undefined}
+    <section className={`cp-ask${folded ? ' is-folded' : ''}`} aria-label={folded ? count : 'Questions'}>
+      {folded && <button type="button" className="cp-ask-notice" onClick={onUnfold} aria-label={`${count}: ${flow.questions[0]!.text}. Answer`}>
+        <span className="cp-dot" aria-hidden="true" /><span className="cp-ask-count">{count}</span>
+        <span className="cp-ask-first">{flow.questions[0]!.header || flow.questions[0]!.text}</span>
+        <span className="cp-chip cp-ask-open" aria-hidden="true">Answer</span>
+      </button>}
+      {/* Folded, the form stays mounted (hidden), so a typed secret is never lost. */}
+      <form ref={box} hidden={folded} aria-label={total === 1 ? 'Question' : `Question ${step + 1} of ${total}`} aria-busy={busy || undefined}
         onSubmit={e => { e.preventDefault(); commit(q.isSecret ? (secrets.current.get(q.id)?.value ? 'filled' : '') : value); }}>
         <div className="cp-q-head">
           <p className="cp-status is-needs" data-testid="composer-status"><span className="cp-dot" aria-hidden="true" />
@@ -162,7 +178,9 @@ export function QuestionComposer({ flow, editor, onAnswer, onDismiss, autoFocus 
             return <li key={x.id}><button type="button" className={`cp-q-step is-${state}`} disabled={!reachable} aria-current={i === step ? 'step' : undefined}
               aria-label={`Question ${i + 1}, ${state}`} onClick={() => go(i)} /></li>;
           })}</ol>}
-          <button type="button" className="cp-q-dismiss" disabled={busy} onClick={onDismiss}>Write a message</button>
+          <button type="button" className="cp-q-fold" disabled={busy} aria-label="Hide questions" title="Hide questions" onClick={onFold}>
+            <svg className="i" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 5.5 7 9l3.5-3.5" /></svg>
+          </button>
         </div>
         <fieldset className="cp-q" disabled={busy} key={q.id}>
           <legend className="cp-q-text"><Markdown text={q.text} /></legend>
@@ -205,15 +223,12 @@ export function QuestionComposer({ flow, editor, onAnswer, onDismiss, autoFocus 
           {total > 1 && untouched && recommendations.every(r => r !== null) && <button type="button" className="cp-chip" disabled={busy}
             onClick={() => void deliver(Object.fromEntries(flow.questions.map((x, i) => [x.id, recommendations[i]!])))}>Use all recommendations</button>}
           <span className="cp-end">
-            <button ref={next} type="submit" className={`cp-round send${value && !busy ? ' is-ready' : ''}`} disabled={!value || busy}
-              aria-label={last ? (total === 1 ? 'Send answer' : 'Send answers') : 'Next question'}>
-              {last
-                ? <svg className="i" width="16" height="16" viewBox="0 0 16 16" style={{ strokeWidth: 2 }} aria-hidden="true"><path d="M8 13V3.5M4 7.5l4-4 4 4" /></svg>
-                : <svg className="i" width="16" height="16" viewBox="0 0 16 16" style={{ strokeWidth: 2 }} aria-hidden="true"><path d="M3 8h9.5M8.5 4l4 4-4 4" /></svg>}
+            <button ref={next} type="submit" className={`cp-chip cp-ask-go${value && !busy ? ' is-ready' : ''}`} disabled={!value || busy}>
+              {last ? (total === 1 ? 'Send answer' : 'Send answers') : 'Next'}
             </button>
           </span>
         </div>
       </form>
-    </div>
+    </section>
   );
 }

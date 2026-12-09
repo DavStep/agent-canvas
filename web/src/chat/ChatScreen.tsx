@@ -303,10 +303,14 @@ export function ChatScreen({
   const items = state?.items ?? NO_ITEMS;
   const { suggestion, previewedWidgets } = useComposerSuggestion(items, turning, !!interruption, pending || session?.need === 'permission');
   const resting = !turning && session?.state !== 'working' && session?.state !== 'unknown' && (!!interruption || !session?.stopped);
-  // Questions waiting on the owner take over the composer, one at a time (QuestionComposer.tsx).
+  // Questions waiting on the owner: a panel on top of the composer, one at a time (QuestionComposer.tsx).
+  // They arrive folded while the owner is typing a message, so the draft is never interrupted.
   const prose = blocks !== null && blocks.blocked === null && !interruption && !pending;
-  const questions = useQuestionFlow(sessionId, items, resting, prose);
-  const { flow, asking } = questions;
+  const questions = useQuestionFlow(sessionId, items, resting, prose, () => {
+    const { text, images, files } = (projectEditor ?? composerDraft(sessionId)).read().draft;
+    return text.trim() !== '' || images.length > 0 || files.length > 0;
+  });
+  const { flow, open: asking } = questions;
   const answerFlow = useCallback(async (answers: Record<string, string>) => {
     if (!flow) return;
     if (flow.request) await chat.answerQuestion(flow.request.id, answers);
@@ -496,10 +500,10 @@ export function ChatScreen({
             {blocks.warning !== null && <div className="cs-banner is-warning" role="status"><span>{blocks.warning}</span></div>}
             {plan && <ChatPlan plan={plan} onOpen={onOpen} />}
             {queued && queued.length > 0 && <QueuedMessages runs={queued} />}
-            {asking ? <QuestionComposer key={`${sessionId}:${asking.key}`} flow={asking} editor={questions.editor} onAnswer={answerFlow}
-              autoFocus={!focusHeading} onDismiss={questions.dismiss} /> : <Composer
+            <Composer
               key={sessionId}
-              resumeQuestions={questions.setAside ? { count: questions.setAside.questions.length, resume: questions.resume } : undefined}
+              attachment={asking && <QuestionComposer key={asking.key} flow={asking} editor={questions.editor} onAnswer={answerFlow}
+                autoFocus={!focusHeading} folded={questions.folded} onFold={questions.fold} onUnfold={questions.unfold} />}
               draftId={sessionId} editor={projectEditor}
               suggestion={suggestion}
               provider={provider}
@@ -515,7 +519,7 @@ export function ChatScreen({
               queueInCodex={queuesInCodex}
               blocked={blocks.blocked}
               offHint={blocks.readOnly && !alongside && !queuesInCodex ? readOnlyPlaceholder(host) : undefined}
-              autoFocus={!pending && !focusHeading && !interruption}
+              autoFocus={!pending && !focusHeading && !interruption && !(asking && !questions.folded)}
               fixedModel={projectModel && modelLabel(provider, projectModel, projectEffort)}
               onSend={chat.send}
               onStop={chat.interrupt}
@@ -529,7 +533,7 @@ export function ChatScreen({
               mic={agent && !projectOrchestrator ? <MicButton /> : undefined}
               placeholder={agent && !projectOrchestrator ? AGENT_PLACEHOLDER : undefined}
               waiting={session?.state === 'needs_you' && session.need !== 'reply'}
-            />}
+            />
             </ChatArtifacts>
           </>
         )}

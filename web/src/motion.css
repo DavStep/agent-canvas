@@ -449,6 +449,9 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .cp-error, .pf-error, .pv-refusal, .t-ask-error, .cs-interrupt-error, .lk-error { animation: nudge 360ms var(--ease-out); }
   /* The composer asks one question at a time (QuestionComposer.tsx): each one rises in where the last one stood. */
   .cp-q { animation: rise var(--t-slow) var(--ease-snap); }
+  /* The questions' panel rises onto the composer's top edge as it arrives, and as it unfolds. */
+  .cp-ask, .cp-ask > form:not([hidden]) { animation: rise var(--t-slow) var(--ease-snap); }
+  .cp-ask-notice { transition: background-color var(--t-fast) var(--ease-out); }
   .pv-call { animation: step-in var(--t-slow) var(--ease-snap) backwards; }
   .pv-detail { animation: fade-in var(--t-slow) var(--ease-out); }
   .desk-note, .t-empty { animation: fade-in 400ms var(--ease-out) 150ms backwards; }

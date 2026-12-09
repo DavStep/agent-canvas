@@ -11,7 +11,7 @@ import { TEST_BROWSER_DIR, testBrowserReady } from '../../../server/browser/test
 import { codexItem } from '../../../server/engines/codex/map.ts';
 import type { ChatItem } from '../../../shared/chat.ts';
 
-// The same wiring as ChatScreen: the questions take over the composer until answered or set aside.
+// The same wiring as ChatScreen: the questions are a panel attached to the top of the composer.
 const fixture = `
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -20,19 +20,20 @@ import { Composer } from './web/src/chat/Composer.tsx';
 import { QuestionComposer, useQuestionFlow } from './web/src/chat/QuestionComposer.tsx';
 import { proseReply } from './web/src/chat/questionFlow.ts';
 import { useComposerSuggestion } from './web/src/chat/composerSuggestion.ts';
+import { composerDraft } from './web/src/chat/composerDraft.ts';
 import { applyUpdate } from './server/engines/chatLog.ts';
 function Fixture() {
   const [state, set] = useState(window.initial);
   window.update = u => set(s => applyUpdate(s, u));
   const { suggestion } = useComposerSuggestion(state.items, false, false, false);
   const reply = text => window.deliver('message', text);
-  const q = useQuestionFlow(state.sessionId, state.items, true, true);
+  const q = useQuestionFlow(state.sessionId, state.items, true, true, () => composerDraft(state.sessionId).read().draft.text.trim() !== '');
   const answer = answers => q.flow.request ? window.deliver(q.flow.request.id, answers) : reply(proseReply(q.flow, answers));
   return <main className="chat-screen"><Thread sessionId={state.sessionId} items={state.items} provider="codex" now={100} resting
-    asking={!!q.asking && !q.asking.request} onAnswerApproval={async () => {}} pickedTool={null} creatureState="idle" />
-    {q.asking ? <QuestionComposer key={q.asking.key} flow={q.asking} editor={q.editor} onAnswer={answer} onDismiss={q.dismiss} />
-    : <Composer draftId={state.sessionId} provider="codex" blocked={null} models={[]} modes={[]} mode="" model={null}
-      onSend={reply} suggestion={suggestion} resumeQuestions={q.setAside ? { count: q.setAside.questions.length, resume: q.resume } : undefined} />}</main>;
+    asking={!!q.open && !q.open.request} onAnswerApproval={async () => {}} pickedTool={null} creatureState="idle" />
+    <Composer draftId={state.sessionId} provider="codex" blocked={null} models={[]} modes={[]} mode="" model={null} onSend={reply} suggestion={suggestion}
+      attachment={q.open && <QuestionComposer key={q.open.key} flow={q.open} editor={q.editor} onAnswer={answer}
+        folded={q.folded} onFold={q.fold} onUnfold={q.unfold} />} /></main>;
 }
 createRoot(document.querySelector('#root')).render(<Fixture />);
 `;
@@ -81,8 +82,9 @@ test.skipIf(!testBrowserReady())('asks questions one at a time in the composer a
       await fs.mkdir(shots, { recursive: true });
       await page.screenshot({ path: path.join(shots, name) });
     };
-    const status = page.locator('.composer.is-question .cp-status');
-    const field = page.locator('.composer.is-question textarea');
+    const status = page.locator('.cp-ask .cp-status');
+    const field = page.locator('.cp-ask textarea');
+    const message = page.getByRole('textbox', { name: 'Message Codex' });
     await open();
 
     // Codex's three open questions: one at a time, nothing sent until the last.
@@ -113,34 +115,42 @@ test.skipIf(!testBrowserReady())('asks questions one at a time in the composer a
     await page.getByRole('button', { name: 'Send answers' }).evaluate(el => { (el as HTMLButtonElement).click(); (el as HTMLButtonElement).click(); });
     await page.locator('.t-question.is-answered').waitFor();
     expect(calls).toEqual([[ask.id, { [ids[0]!]: 'Compact', [ids[1]!]: '**Markdown**', [ids[2]!]: 'Dark' }]]);
-    expect(await page.locator('.composer.is-question').count()).toBe(0);
+    expect(await page.locator('.cp-ask').count()).toBe(0);
 
     // Question paragraphs: options to pick, each question's own suggestion in the field.
     const suggestion = '**Review** the release.\n\n- Open the `diff`\n- Check the tests';
     history.push({ kind: 'assistant', id: 'next', at: 20, streaming: false, final: true,
       text: 'Suggestion: Open the changelog.\n\nQuestion: Which size?\n\n- Small\n- Large\n\nQuestion: Which style?\n\nSuggestion: ' + suggestion + '\n\nQuestion: Which shape?' });
+    // They arrive while the owner is typing a message: a notice on the composer, the draft untouched.
+    await message.fill('Half a thought');
     await render('fixture', history);
+    await page.locator('.cp-ask-notice').filter({ hasText: '3 questions waiting' }).waitFor();
+    expect(await field.isVisible()).toBe(false);
+    await snap('prose-folded-while-typing.png');
+    await page.locator('.cp-ask-notice').click();
     await status.filter({ hasText: 'Question 1 of 3' }).waitFor();
+    expect(await message.inputValue()).toBe('Half a thought');
     expect(await page.locator('.t-reply .t-pq-label').allTextContents()).toEqual(['Suggestion',
       'Question 1 of 3 · answer below', 'Question 2 of 3 · answer below', 'Question 3 of 3 · answer below']);
     await snap('prose-options.png');
     await page.getByRole('radio', { name: 'Large' }).click();
     await status.filter({ hasText: 'Question 2 of 3' }).waitFor();
-    expect(await page.locator('.composer .cp-suggestion li').count()).toBe(2);
+    expect(await page.locator('.cp-ask .cp-suggestion li').count()).toBe(2);
     await snap('prose-suggestion.png');
     await field.press('Tab');
     expect(await field.inputValue()).toBe(suggestion);
     await field.press('Enter');
     await field.fill('Round');
 
-    // Set aside to write a message, then back where it was.
-    await page.getByRole('button', { name: 'Write a message' }).click();
-    expect(await page.locator('.composer .cp-suggestion').textContent()).toBe('Open the changelog.');
-    await page.getByRole('button', { name: 'Answer the 3 questions' }).click();
+    // Folded and opened again, it is where it was.
+    await page.getByRole('button', { name: 'Hide questions' }).click();
+    await page.locator('.cp-ask-notice').click();
     await status.filter({ hasText: 'Question 3 of 3' }).waitFor();
     expect(await field.inputValue()).toBe('Round');
     await page.getByRole('button', { name: 'Send answers' }).click();
-    await page.waitForFunction(() => !document.querySelector('.composer.is-question'));
+    await page.waitForFunction(() => !document.querySelector('.cp-ask'));
+    // The owner's own message was never touched.
+    expect(await message.inputValue()).toBe('Half a thought');
     expect(calls.slice(1)).toEqual([['message', 'Which size?\n\nLarge\n\nWhich style?\n\n' + suggestion + '\n\nWhich shape?\n\nRound']]);
     expect(await page.locator('.t-reply .t-pq-answer').count()).toBe(3);
     expect(await page.locator('.t-reply .t-pq-answer').first().textContent()).toBe('Large');
