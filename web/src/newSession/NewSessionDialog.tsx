@@ -161,7 +161,6 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
 
   const folder = choices.find((c) => c.path === form.cwd) ?? null;
   const ready = (orchestrate || current !== null) && canStart(form, starting, attach.images, attach.files);
-  const note = error ?? attach.error ?? (orchestrate ? null : optionsError[choice]) ?? null;
 
   // The agents, in order: the orchestrator first (unless queued), then each provider and ACP agent.
   const rows = [
@@ -188,10 +187,10 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
     pick(to.id);
     e.currentTarget.querySelector<HTMLButtonElement>(`[data-agent="${CSS.escape(to.id)}"]`)?.focus();
   };
-  const account = !orchestrate && usable ? accountFor(choice) : undefined;
-  const context = orchestrate ? 'Plans the work and hands each step to an agent in this project.'
-    : !usable ? (starters.some(p => !p.missing) ? 'Choose a connected profile to start this session.' : 'Connect a profile in Settings → Account to start a session.')
-    : [account?.plan, account?.organization].filter(Boolean).join(' · ') || (form.provider === 'acp' ? 'An ACP agent on this Mac.' : 'Signed in on this Mac.');
+  // Only a reason the agent cannot start is said here; the plan and organisation stay in the agent row's tooltip.
+  const blocked = orchestrate || usable ? null
+    : starters.some(p => !p.missing) ? 'Choose a connected profile to start this session.' : 'Connect a profile in Settings → Account to start a session.';
+  const note = error ?? attach.error ?? (orchestrate ? null : optionsError[choice]) ?? blocked;
 
   return (
     <dialog
@@ -231,6 +230,7 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
 
         <div className="ns-main">
           <header className="ns-bar">
+            <h3 className="ns-intro-title">{shown?.name ?? 'Choose an agent'}</h3>
             <Dropdown className="ns-folder" label="Folder" title={form.cwd ?? 'Choose a folder'} value={form.cwd ?? ''}
               display={folder?.label ?? form.cwd ?? 'Choose a folder'} onChange={chooseFolder}
               icon={<span style={{ '--zone-hue': zoneHue({ color: folder?.color, hueIndex: folder?.hueIndex ?? 6 }) } as CSSProperties}><ZoneMark icon={folder?.icon} /></span>}
@@ -239,10 +239,6 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
               <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
             </button>
           </header>
-          <div className="ns-intro">
-            <h3 className="ns-intro-title">{shown?.name ?? 'Choose an agent'}</h3>
-            <p className="ns-intro-text" role={!orchestrate && !usable ? 'status' : undefined}>{context}</p>
-          </div>
 
           <div className={`composer ns-composer${dictation.listening ? ' is-listening' : ''}`} onDragOver={attach.onDragOver} onDrop={attach.onDrop}>
             <ComposerGlow active={dictation.listening} />
@@ -260,7 +256,7 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
               onKeyDown={onKeyDown}
               onPaste={attach.onPaste}
             />
-            {note !== null && <p className="cp-error" role="alert">{note}</p>}
+            {note !== null && <p className="cp-error" role={note === blocked ? 'status' : 'alert'}>{note}</p>}
             <div className="cp-bar">
               <AttachButton disabled={starting || attach.full} onClick={attach.pick} />
               {attach.pickerInput}

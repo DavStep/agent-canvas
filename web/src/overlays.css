@@ -63,10 +63,10 @@ dialog .t-btn.outline { border: 1px solid var(--control-border); }
   border-radius: var(--radius-control); color: var(--ink-soft); font-size: 12px; line-height: 16px; }
 .ns-folder:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
 .ns-draft .ns-composer { margin: 0 20px 18px; padding: 16px; }
-/* The New session sheet: Settings' two panes. The agents down a smoked-glass sidebar, and beside them the folder,
-   the chosen agent's name and context, and a composer that fills the rest. One size whichever agent is chosen. */
+/* The New session sheet: Settings' two panes. The agents down a smoked-glass sidebar, and beside them the chosen
+   agent's name with the folder on one row, and a composer that fills the rest. One size whichever agent is chosen. */
 .ns-sheet { --sel-fill: color-mix(in oklch, var(--highlight) 12%, var(--sidebar));
-  display: grid; grid-template-columns: 232px minmax(0, 1fr); width: min(880px, calc(100vw - 48px)); height: min(468px, calc(100vh - 48px));
+  display: grid; grid-template-columns: 232px minmax(0, 1fr); width: min(880px, calc(100vw - 48px)); height: min(440px, calc(100vh - 48px));
   padding: 0; overflow: hidden; background: transparent; }
 .ns-nav { display: flex; flex-direction: column; gap: 18px; min-height: 0; padding: 18px 10px; background: var(--sidebar); overflow-y: auto; }
 @media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
@@ -90,12 +90,11 @@ dialog .t-btn.outline { border: 1px solid var(--control-border); }
 .ns-agent.is-on .cr.is-quiet :is(.cr-gaze, .cr-still) { filter: none; opacity: 1; }
 .ns-agent.is-on .cr[data-variant="agent"] :is(.cr-gaze, .cr-still) { filter: hue-rotate(150deg) saturate(.8); }
 .ns-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 14px 18px 18px 24px; background: var(--background); overflow-y: auto; }
-.ns-bar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-height: 30px; }
-.ns-bar .ns-folder { max-width: 60%; }
+.ns-bar { display: flex; align-items: center; gap: 6px; min-height: 30px; margin-bottom: 14px; }
+.ns-bar .ns-intro-title { flex: 1 1 auto; min-width: 0; margin-right: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ns-bar .ns-folder { flex: 0 1 auto; max-width: 50%; }
 .ns-bar .icon-btn { flex: none; margin-right: -4px; }
-.ns-intro { margin: 2px 0 16px; padding-right: 6px; }
 .ns-intro-title { font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -0.02em; }
-.ns-intro-text { margin-top: 3px; font-size: 13px; line-height: 18px; color: var(--muted); }
 .ns-sheet .ns-composer { flex: 1 0 auto; display: flex; flex-direction: column; max-width: none; width: 100%; min-height: 172px; margin: 0; padding: 16px; }
 .ns-sheet .ns-composer .cp-field { flex: 1; max-height: none; }
 @media (forced-colors: active) {
