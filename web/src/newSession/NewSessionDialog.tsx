@@ -27,6 +27,7 @@ import { namedModels } from '../../../shared/modelLabel.ts';
 /** `missing`: why it cannot be chosen (an ACP agent not installed), else null. */
 const PROVIDERS: { id: ProviderChoice; name: string; missing: string | null }[] = [{ id: 'claude', name: 'Claude', missing: null }, { id: 'codex', name: 'Codex', missing: null }];
 const CHOOSE = '\u0000choose';
+const ORCHESTRATOR = '\u0000orchestrator';
 
 export interface NewSessionDialogProps {
   accounts?: AccountsView | null;
@@ -162,6 +163,36 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
   const ready = (orchestrate || current !== null) && canStart(form, starting, attach.images, attach.files);
   const note = error ?? attach.error ?? (orchestrate ? null : optionsError[choice]) ?? null;
 
+  // The agents, in order: the orchestrator first (unless queued), then each provider and ACP agent.
+  const rows = [
+    ...(after ? [] : [{ id: ORCHESTRATOR, name: 'Orchestrator', missing: null as string | null, portrait: { provider: 'orchestrator' as const } }]),
+    ...starters.map(p => {
+      const { provider, agent } = fromChoice(p.id);
+      return { ...p, id: p.id as string, portrait: creatureOf({ provider, acp: agents.find(a => a.id === agent) }) };
+    }),
+  ];
+  const on = orchestrate ? ORCHESTRATOR : usable ? choice : null;
+  const shown = rows.find(r => r.id === on) ?? null;
+  const pick = (id: string) => {
+    if (id === ORCHESTRATOR) { setError(null); setOrchestrate(true); } else chooseProvider(id as ProviderChoice);
+  };
+  // A radio group is one tab stop: the chosen agent (or the first that can be chosen), and the arrows move and choose.
+  const tabStop = shown?.id ?? rows.find(r => r.missing === null)?.id;
+  const onAgentKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const open = rows.filter(r => r.missing === null);
+    const at = open.findIndex(r => r.id === (on ?? tabStop));
+    const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
+    const to = step ? open[(at + step + open.length) % open.length] : e.key === 'Home' ? open[0] : e.key === 'End' ? open.at(-1) : undefined;
+    if (!to) return;
+    e.preventDefault();
+    pick(to.id);
+    e.currentTarget.querySelector<HTMLButtonElement>(`[data-agent="${CSS.escape(to.id)}"]`)?.focus();
+  };
+  const account = !orchestrate && usable ? accountFor(choice) : undefined;
+  const context = orchestrate ? 'Plans the work and hands each step to an agent in this project.'
+    : !usable ? (starters.some(p => !p.missing) ? 'Choose a connected profile to start this session.' : 'Connect a profile in Settings → Account to start a session.')
+    : [account?.plan, account?.organization].filter(Boolean).join(' · ') || (form.provider === 'acp' ? 'An ACP agent on this Mac.' : 'Signed in on this Mac.');
+
   return (
     <dialog
       ref={dialog}
@@ -172,83 +203,90 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
       // A press on the backdrop (the dialog element itself, outside its panel) closes too.
       onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}
     >
-      <div className="ns-panel ns-draft">
-        <header className="ns-head">
-          <h2 id="ns-title">New session</h2>
-          <Dropdown className="ns-folder" label="Folder" title={form.cwd ?? 'Choose a folder'} value={form.cwd ?? ''}
-            display={folder?.label ?? form.cwd ?? 'Choose a folder'} onChange={chooseFolder}
-            icon={<span style={{ '--zone-hue': zoneHue({ color: folder?.color, hueIndex: folder?.hueIndex ?? 6 }) } as CSSProperties}><ZoneMark icon={folder?.icon} /></span>}
-            options={choices.map(c => ({ id: c.path ?? CHOOSE, label: c.path === null ? c.label : `${c.label} — ${c.path}` }))} />
-          <button type="button" className="icon-btn" aria-label="Cancel" title="Cancel (Esc)" onClick={close}>
-            <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
-          </button>
-        </header>
+      <div className="ns-panel ns-sheet">
+        <nav className="ns-nav" aria-label="Agents">
+          <div className="ns-me">
+            <span className="ns-me-mark" aria-hidden="true"><Creature {...(shown?.portrait ?? { provider: 'orchestrator' })} state="idle" size={40} /></span>
+            <div className="ns-who">
+              <h2 id="ns-title">New session</h2>
+              <p className="pf-quiet">{after ? <>The first message will run after “{after.name}” finishes.</> : 'Pick an agent, then say what to do.'}</p>
+            </div>
+          </div>
+          <div className="ns-agents" role="radiogroup" aria-label="Start with" onKeyDown={onAgentKey}>
+            {rows.map(r => {
+              const isOn = r.id === on;
+              const title = r.missing ?? (r.id === ORCHESTRATOR ? undefined
+                : [accountFor(r.id as ProviderChoice)?.plan, accountFor(r.id as ProviderChoice)?.organization].filter(Boolean).join(' · ') || undefined);
+              return (
+                <button key={r.id} type="button" role="radio" aria-checked={isOn} data-agent={r.id} disabled={r.missing !== null} title={title}
+                  tabIndex={r.id === tabStop ? 0 : -1} className={`ns-agent${isOn ? ' is-on' : ''}${r.missing ? ' is-missing' : ''}`} onClick={() => pick(r.id)}>
+                  <span className="ns-agent-mark" aria-hidden="true"><Creature {...r.portrait} state="idle" size={24} /></span>
+                  <span className="ns-agent-name">{r.name}</span>
+                  {r.missing !== null && <span className="ns-seg-note">Not installed</span>}
+                </button>
+              );
+            })}
+          </div>
+        </nav>
 
-        {after && <p className="lk-note">The first message will run after “{after.name}” finishes.</p>}
-        <div className="ns-agents" role="radiogroup" aria-label="Start with">
-          {!after && <button type="button" role="radio" aria-checked={orchestrate} className={`ns-seg-btn${orchestrate ? ' is-on' : ''}`}
-            onClick={() => { setError(null); setOrchestrate(true); }}>
-            <span aria-hidden="true"><Creature provider="orchestrator" state="idle" size={20} /></span>Orchestrator
-          </button>}
-          {starters.map((p) => {
-            const on = !orchestrate && usable && choice === p.id;
-            const { missing } = p;
-            const { provider, agent } = fromChoice(p.id);
-            const acp = agents.find(a => a.id === agent);
-            const portrait = creatureOf({ provider, acp });
-            return (
-              <button key={p.id} type="button" role="radio" aria-checked={on} disabled={missing !== null} title={missing ?? ([accountFor(p.id)?.plan, accountFor(p.id)?.organization].filter(Boolean).join(' · ') || undefined)}
-                className={`ns-seg-btn${on ? ' is-on' : ''}${missing ? ' is-missing' : ''}`} onClick={() => chooseProvider(p.id)}>
-                <span aria-hidden="true"><Creature {...portrait} state="idle" size={20} /></span>{p.name}{missing !== null && <span className="ns-seg-note">Not installed</span>}
-              </button>
-            );
-          })}
-        </div>
+        <div className="ns-main">
+          <header className="ns-bar">
+            <Dropdown className="ns-folder" label="Folder" title={form.cwd ?? 'Choose a folder'} value={form.cwd ?? ''}
+              display={folder?.label ?? form.cwd ?? 'Choose a folder'} onChange={chooseFolder}
+              icon={<span style={{ '--zone-hue': zoneHue({ color: folder?.color, hueIndex: folder?.hueIndex ?? 6 }) } as CSSProperties}><ZoneMark icon={folder?.icon} /></span>}
+              options={choices.map(c => ({ id: c.path ?? CHOOSE, label: c.path === null ? c.label : `${c.label} — ${c.path}` }))} />
+            <button type="button" className="icon-btn" aria-label="Cancel" title="Cancel (Esc)" onClick={close}>
+              <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
+            </button>
+          </header>
+          <div className="ns-intro">
+            <h3 className="ns-intro-title">{shown?.name ?? 'Choose an agent'}</h3>
+            <p className="ns-intro-text" role={!orchestrate && !usable ? 'status' : undefined}>{context}</p>
+          </div>
 
-        {!orchestrate && !usable && <p className="lk-note" role="status">{starters.some(p => !p.missing)
-          ? 'Choose a connected profile to start this session.' : 'Connect a profile in Settings → Account to start a session.'}</p>}
-        <div className={`composer ns-composer${dictation.listening ? ' is-listening' : ''}`} onDragOver={attach.onDragOver} onDrop={attach.onDrop}>
-          <ComposerGlow active={dictation.listening} />
-          {dictation.listening && <p className="cp-status is-live" role="status"><span className="cp-dot" />Listening</p>}
-          <ImageStrip images={attach.images} label="Images to send" onRemove={attach.remove} />
-          <FileStrip files={attach.files} label="Files to send" onRemove={attach.removeFile} />
-          <textarea
-            ref={field}
-            className="cp-field"
-            rows={4}
-            value={form.text}
-            placeholder={orchestrate ? 'What should the project orchestrator coordinate?' : `What should ${name} do?`}
-            aria-label="First message"
-            onChange={e => dictation.edit(e.target.value)}
-            onKeyDown={onKeyDown}
-            onPaste={attach.onPaste}
-          />
-          {note !== null && <p className="cp-error" role="alert">{note}</p>}
-          <div className="cp-bar">
-            <AttachButton disabled={starting || attach.full} onClick={attach.pick} />
-            {attach.pickerInput}
-            {/* Always the same three chips for every agent, on the row with attach, the microphone and Start: model, thinking, permissions. */}
-            {!orchestrate && (current && models.length > 0
-              ? <Picker label="Model" value={form.model ?? ''} options={inheritModel ? [{ id: '', label: 'Provider default' }, ...models] : models}
-                disabled={starting} onChange={model => setForm(f => model ? chooseModel(f, current, model) : { ...f, model: null, effort: null })} />
-              : <Picker label="Model" value="" options={[]} display={current ? 'Provider default' : 'Model'} disabled onChange={() => {}} />)}
-            {!orchestrate && (thinking.length > 0
-              ? <Picker label="Thinking" icon={<ThinkingIcon />} value={form.effort ?? AUTO_EFFORT} options={thinking} disabled={starting}
-                onChange={(effort) => setForm((f) => ({ ...f, effort: effort === AUTO_EFFORT ? null : effort }))} />
-              : <Picker label="Thinking" icon={<ThinkingIcon />} value="" options={[]} display="Default" disabled
-                title={current ? 'This model has no thinking levels to choose' : 'Thinking'} onChange={() => {}} />)}
-            {!orchestrate && <PermissionsPicker compact provider={form.provider} modes={current?.modes ?? []} mode={form.mode}
-              inheritAgentMode={form.provider === 'acp' ? () => setForm(f => ({ ...f, mode: null })) : undefined}
-              level={form.safety} own={current?.mode} disabled={starting || !usable}
-              onSafety={level => setForm(f => chooseSafety(f, current, level))}
-              onMode={mode => setForm(f => chooseMode(f, current, mode))} />}
-            <div className="cp-end">
-              {dictation.button}
-              <button type="button" className={`t-btn ns-start${ready ? ' is-ready' : ''}`} disabled={!ready} onClick={start}
-                title="Enter to submit · Shift+Enter for a new line">
-                {after ? (starting ? 'Queuing…' : 'Queue session') : orchestrate ? (starting ? 'Sending…' : 'Send to orchestrator') : (starting ? 'Starting…' : 'Start')}
-                <svg className="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 4v5H3m4-4L3 9l4 4" /></svg>
-              </button>
+          <div className={`composer ns-composer${dictation.listening ? ' is-listening' : ''}`} onDragOver={attach.onDragOver} onDrop={attach.onDrop}>
+            <ComposerGlow active={dictation.listening} />
+            {dictation.listening && <p className="cp-status is-live" role="status"><span className="cp-dot" />Listening</p>}
+            <ImageStrip images={attach.images} label="Images to send" onRemove={attach.remove} />
+            <FileStrip files={attach.files} label="Files to send" onRemove={attach.removeFile} />
+            <textarea
+              ref={field}
+              className="cp-field"
+              rows={4}
+              value={form.text}
+              placeholder={orchestrate ? 'What should the project orchestrator coordinate?' : `What should ${name} do?`}
+              aria-label="First message"
+              onChange={e => dictation.edit(e.target.value)}
+              onKeyDown={onKeyDown}
+              onPaste={attach.onPaste}
+            />
+            {note !== null && <p className="cp-error" role="alert">{note}</p>}
+            <div className="cp-bar">
+              <AttachButton disabled={starting || attach.full} onClick={attach.pick} />
+              {attach.pickerInput}
+              {/* Always the same three chips for every agent, on the row with attach, the microphone and Start: model, thinking, permissions. */}
+              {!orchestrate && (current && models.length > 0
+                ? <Picker label="Model" value={form.model ?? ''} options={inheritModel ? [{ id: '', label: 'Provider default' }, ...models] : models}
+                  disabled={starting} onChange={model => setForm(f => model ? chooseModel(f, current, model) : { ...f, model: null, effort: null })} />
+                : <Picker label="Model" value="" options={[]} display={current ? 'Provider default' : 'Model'} disabled onChange={() => {}} />)}
+              {!orchestrate && (thinking.length > 0
+                ? <Picker label="Thinking" icon={<ThinkingIcon />} value={form.effort ?? AUTO_EFFORT} options={thinking} disabled={starting}
+                  onChange={(effort) => setForm((f) => ({ ...f, effort: effort === AUTO_EFFORT ? null : effort }))} />
+                : <Picker label="Thinking" icon={<ThinkingIcon />} value="" options={[]} display="Default" disabled
+                  title={current ? 'This model has no thinking levels to choose' : 'Thinking'} onChange={() => {}} />)}
+              {!orchestrate && <PermissionsPicker compact provider={form.provider} modes={current?.modes ?? []} mode={form.mode}
+                inheritAgentMode={form.provider === 'acp' ? () => setForm(f => ({ ...f, mode: null })) : undefined}
+                level={form.safety} own={current?.mode} disabled={starting || !usable}
+                onSafety={level => setForm(f => chooseSafety(f, current, level))}
+                onMode={mode => setForm(f => chooseMode(f, current, mode))} />}
+              <div className="cp-end">
+                {dictation.button}
+                <button type="button" className={`t-btn ns-start${ready ? ' is-ready' : ''}`} disabled={!ready} onClick={start}
+                  title="Enter to submit · Shift+Enter for a new line">
+                  {after ? (starting ? 'Queuing…' : 'Queue session') : orchestrate ? (starting ? 'Sending…' : 'Send to orchestrator') : (starting ? 'Starting…' : 'Start')}
+                  <svg className="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 4v5H3m4-4L3 9l4 4" /></svg>
+                </button>
+              </div>
             </div>
           </div>
         </div>

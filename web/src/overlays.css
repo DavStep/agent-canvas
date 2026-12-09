@@ -51,14 +51,6 @@ dialog .t-btn.outline { border: 1px solid var(--control-border); }
 .ns-draft > .ns-head h2 { margin-right: auto; font-size: 18px; line-height: 26px; letter-spacing: -.025em; }
 .ns-draft > .ns-head .icon-btn { flex: none; margin: 0 -5px 0 0; }
 .ns-draft > .lk-note { margin-inline: 20px; }
-.ns-agents { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 14px 20px 13px; }
-.ns-agents .ns-seg-btn { height: 32px; gap: 7px; padding: 0 10px; border-radius: 8px; }
-.ns-agents .ns-seg-btn > [aria-hidden] { display: inline-flex; }
-.ns-agents .ns-seg-btn:hover:not(:disabled) { background: var(--row-hover); }
-.ns-agents .ns-seg-btn.is-on { background: var(--sel-fill, var(--shell-selection)); }
-.ns-agents .is-on .cr.is-quiet :is(.cr-gaze, .cr-still) { filter: none; opacity: 1; }
-.ns-agents .is-on .cr[data-variant="agent"] :is(.cr-gaze, .cr-still) { filter: hue-rotate(150deg) saturate(.8); }
-.ns-agents .ns-seg-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .ns-seg { flex: none; display: inline-flex; padding: 2px; border: 1px solid var(--card-border); border-radius: var(--radius-control); }
 .ns-seg-btn { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--muted);
   font-size: 12px; line-height: 16px; font-weight: 500; }
@@ -72,6 +64,44 @@ dialog .t-btn.outline { border: 1px solid var(--control-border); }
   border-radius: var(--radius-control); color: var(--ink-soft); font-size: 12px; line-height: 16px; }
 .ns-folder:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
 .ns-draft .ns-composer { margin: 0 20px 18px; padding: 16px; }
+/* The New session sheet: Settings' two panes. The agents down a smoked-glass sidebar, and beside them the folder,
+   the chosen agent's name and context, and a composer that fills the rest. One size whichever agent is chosen. */
+.ns-sheet { --sel-fill: color-mix(in oklch, var(--highlight) 12%, var(--sidebar));
+  display: grid; grid-template-columns: 232px minmax(0, 1fr); width: min(880px, calc(100vw - 48px)); height: min(468px, calc(100vh - 48px));
+  padding: 0; overflow: hidden; background: transparent; }
+.ns-nav { display: flex; flex-direction: column; gap: 18px; min-height: 0; padding: 18px 10px; background: var(--sidebar); overflow-y: auto; }
+@media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
+  .ns-nav { background: var(--board-pane); backdrop-filter: var(--board-blur); }
+}
+.ns-me { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0 6px; }
+.ns-me-mark { flex: none; display: inline-flex; margin: -1px 0 0 -4px; }
+.ns-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ns-who h2 { font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.ns-who .pf-quiet { font-size: 12px; line-height: 16px; color: var(--muted); overflow-wrap: anywhere; }
+.ns-agents { display: grid; gap: 2px; }
+.ns-agent { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; height: 36px; padding: 0 10px 0 8px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--muted); font: 500 13px/18px var(--font-sans); text-align: left; }
+.ns-agent-mark { flex: none; display: inline-flex; }
+.ns-agent-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ns-agent .ns-seg-note { margin-left: auto; flex: none; }
+.ns-agent:hover:not(:disabled) { background: var(--row-hover); color: var(--foreground); }
+.ns-agent.is-on { background: var(--sel-fill); color: var(--foreground); }
+.ns-agent:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.ns-agent.is-missing { cursor: not-allowed; }
+.ns-agent.is-on .cr.is-quiet :is(.cr-gaze, .cr-still) { filter: none; opacity: 1; }
+.ns-agent.is-on .cr[data-variant="agent"] :is(.cr-gaze, .cr-still) { filter: hue-rotate(150deg) saturate(.8); }
+.ns-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 14px 18px 18px 24px; background: var(--background); overflow-y: auto; }
+.ns-bar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-height: 30px; }
+.ns-bar .ns-folder { max-width: 60%; }
+.ns-bar .icon-btn { flex: none; margin-right: -4px; }
+.ns-intro { margin: 2px 0 16px; padding-right: 6px; }
+.ns-intro-title { font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -0.02em; }
+.ns-intro-text { margin-top: 3px; font-size: 13px; line-height: 18px; color: var(--muted); }
+.ns-sheet .ns-composer { flex: 1 0 auto; display: flex; flex-direction: column; max-width: none; width: 100%; min-height: 172px; margin: 0; padding: 16px; }
+.ns-sheet .ns-composer .cp-field { flex: 1; max-height: none; }
+@media (forced-colors: active) {
+  .ns-agent.is-on { outline: 1px solid Highlight; outline-offset: -1px; }
+}
 .ns-composer .cp-field { min-height: 88px; overflow-x: hidden; padding: 0; font: 400 15px/22px var(--font-sans); }
 @media (forced-colors: active) {
   .ns-composer .cp-field:focus-visible { outline: 2px solid Highlight; outline-offset: 3px; }
@@ -84,7 +114,7 @@ dialog .t-btn.outline { border: 1px solid var(--control-border); }
 .ns-composer .cp-bar .picker.is-disabled { opacity: .55; }
 .ns-think-icon, .ns-composer .cp-bar .picker .sf-icon { flex: none; }
 .ns-think-icon { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
-.ns-draft .ns-start { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 13px; border-radius: 999px; }
+:is(.ns-draft, .ns-sheet) .ns-start { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 13px; border-radius: 999px; }
 .ns-start svg { flex: none; opacity: .7; }
 .ns-foot { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
 .ns-foot .hint { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; font-size: 11px; line-height: 16px; color: var(--muted); }
