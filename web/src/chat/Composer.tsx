@@ -103,6 +103,8 @@ export interface ComposerProps {
   /** Drawn before the send button in place of dictation: the canvas agent's call button
       (voice/CallLayer.tsx MicButton). */
   mic?: ReactNode;
+  /** A project orchestrator's "Worker" picker (ProjectRouting.tsx), after the permissions. */
+  worker?: ReactNode;
   /** The field's placeholder when it is not "Message <name>…" ("Ask the canvas agent…"). */
   placeholder?: string;
   /** The session is waiting for the owner (a question or a permission): the status line says so. */
@@ -280,6 +282,7 @@ export function Composer(p: ComposerProps) {
           <PermissionsPicker provider={provider} modes={p.modes} mode={p.mode} level={p.safety} own={p.ownMode} next={p.modeNext}
             disabled={p.blocked !== null || !!p.queueInCodex} onMode={v => run(p.onMode(v))}
             onSafety={level => { if (p.onSafety) run(p.onSafety(level)); }} />
+          {p.worker}
           <span className="cp-end">
             {p.mic ?? dictation.button}
             {p.running && (

@@ -9,7 +9,8 @@ import { allowedProfiles, chooseProfile, profileId } from '../../../shared/model
 import { useSettings } from '../settings.ts';
 import type { ImageRef } from '../../../shared/chat.ts';
 import { maxPanelWidth } from '../chat/panelWidth.ts';
-import { MetaLine, PanelHeader } from '../chat/PanelHeader.tsx';
+import { PanelHeader } from '../chat/PanelHeader.tsx';
+import { orchestratorTitle } from '../briefing.ts';
 import { Composer } from '../chat/Composer.tsx';
 import { PanelEdge } from '../chat/PanelEdge.tsx';
 import { AGENT_LEAD, AGENT_PROMPTS, agentBlocked, agentMeta, type AgentInfo } from './agent.ts';
@@ -65,14 +66,13 @@ export function AgentStart({ info, project, onStart, backends, threads, requests
   return (
     <div data-note-target={closing ? undefined : project ? `@project:${project.id}` : '@agent'} className={`chat-screen is-panel side-panel is-right is-agent${closing ? ' is-closing' : ''}`} style={project ? { '--zone-hue': zoneHue(project) } as CSSProperties : undefined} aria-label="Chat panel" role="complementary" inert={closing} aria-hidden={closing || undefined}>
       <PanelHeader
-        title={project ? 'Project orchestrator' : backends ? (backends.selected ? AGENT_CONNECTIONS[backends.selected] : 'Choose a backend') : NEW_THREAD}
+        title={project ? orchestratorTitle(project.name) : backends ? (backends.selected ? AGENT_CONNECTIONS[backends.selected] : 'Choose a backend') : NEW_THREAD}
         mark={project ? <Creature provider="orchestrator" state="idle" size={24} /> : undefined}
         titleMenu={project ? undefined : {
           label: backends ? 'Choose canvas backend' : 'Threads',
           mark: backends?.selected && <ProviderDot provider={provider} />,
           content: backends ? <BackendPicker menu={backends} requests={requests} onRequest={onRequest} /> : <AgentThreads onRequest={onRequest} requests={requests} threads={threads ?? []} current={null} connection={agentMeta(info)} now={now ?? Date.now()} onPick={(id) => onPickThread?.(id)} />,
         }}
-        more={project ? <p className="cs-menu-foot cs-meta"><MetaLine parts={[project.name]} /></p> : undefined}
         onNew={project || backends ? undefined : {
           label: 'New thread', testId: 'agent-new',
           // This is a new thread already: the message field is where it starts.

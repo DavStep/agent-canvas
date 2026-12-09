@@ -911,7 +911,6 @@ dialog.preview-full-view { position: fixed; inset: 0; width: 100%; height: 100%;
   .ask-facts, .ask-choices { border-top-style: solid; }
 }
 
-.project-routing { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 10px; border-bottom: 1px solid var(--border); }
 .project-draft .ns-panel { display: grid; gap: 10px; padding-bottom: 14px; }
 .project-draft .composer { margin-inline: 20px; }
 

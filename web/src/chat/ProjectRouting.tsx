@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import type { ProjectChoice } from '../../../shared/projectConversations.ts';
 import { AGENT_CONNECTIONS } from '../../../shared/agentConnection.ts';
 import { profileId } from '../../../shared/modelPolicy.ts';
@@ -13,17 +13,16 @@ type Kind = 'worker' | 'coordinator';
 /** The login a choice runs on: a named profile's account, or the connection. */
 const backendName = (c: ProjectChoice) => c.account ?? (c.connection ? AGENT_CONNECTIONS[c.connection] : c.provider === 'claude' ? 'Claude' : 'Codex');
 const noop = async () => {};
-function ChoiceMenu({ origin, kind, selected, disabled, pick }: {
-  origin: string; kind: Kind; selected?: ProjectChoice; disabled?: boolean;
-  pick(c: ProjectChoice | undefined, trigger: HTMLButtonElement): void;
-}) {
-  const id = useId();
-  const trigger = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
+
+const SwapIcon = () => (
+  <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h10M10 3l2.5 2.5L10 8M13.5 10.5h-10M6 8l-2.5 2.5L6 13" /></svg>
+);
+const WORKER_TIP = 'Which model does the work for your next message. Auto lets the orchestrator choose.';
+
+/** The provider options of one kind, read each time the menu opens (each needs a status check). */
+function useChoices(open: boolean, origin: string, kind: Kind) {
   const [rows, setRows] = useState<ProjectChoice[]>([]);
   const [error, setError] = useState('');
-  const worker = kind === 'worker';
-  const label = worker ? 'Assign worker' : 'Switch orchestrator';
   useEffect(() => {
     if (!open) return;
     let live = true;
@@ -32,6 +31,11 @@ function ChoiceMenu({ origin, kind, selected, disabled, pick }: {
       err => { if (live) setError(String(err)); });
     return () => { live = false; };
   }, [open, origin, kind]);
+  return { rows, error };
+}
+
+/** Keyboard opening lands on the checked row once the rows arrive. */
+function useFocusChecked(trigger: RefObject<HTMLButtonElement | null>, open: boolean, rows: ProjectChoice[]) {
   useEffect(() => {
     const button = trigger.current;
     if (!open || !rows.length || !button || document.activeElement !== button) return;
@@ -39,19 +43,45 @@ function ChoiceMenu({ origin, kind, selected, disabled, pick }: {
     const selected = menu?.querySelector<HTMLButtonElement>('button[aria-checked="true"]:enabled');
     (selected ?? menu?.querySelector<HTMLButtonElement>('button:enabled'))?.focus();
   }, [open, rows]);
+}
+
+function ChoiceRows({ rows, error, checked, pick }: {
+  rows: ProjectChoice[]; error: string; checked(c: ProjectChoice): boolean; pick(c: ProjectChoice, row: HTMLButtonElement): void;
+}) {
   return <>
-    <button ref={trigger} className="cs-act" type="button" aria-haspopup="menu" aria-expanded={open} popoverTarget={id}
-      disabled={disabled} onKeyDown={openMenuOnArrow}>{selected ? `Worker · ${selected.label}` : label} ▾</button>
-    <MenuSurface id={id} label={label} className="cs-menu" anchorRef={trigger} filter={false}
+    {!rows.length && <p className="cs-menu-foot" role="status">{error || 'Checking provider options…'}</p>}
+    {rows.map((c, i) => <button key={c.chat ?? i} className="dropdown-option" role="menuitemradio" aria-checked={checked(c)}
+      disabled={!!c.reason && !c.chat} title={c.reason} onClick={e => { closeMenu(e.currentTarget); pick(c, e.currentTarget); }}>
+      <ProviderDot provider={c.provider} /><span>{c.label}<br/><small>{c.chat && c.main ? 'Main · ' : c.chat ? 'Saved · ' : ''}{backendName(c)}{c.reason && ` · ${c.reason}`}</small></span>
+    </button>)}
+  </>;
+}
+
+/** The composer's "Worker" picker: the model the orchestrator gives the next message to. */
+export function WorkerPicker({ editor, origin, disabled }: { editor: ReturnType<typeof composerDraft>; origin: string; disabled: boolean }) {
+  const { draft: { worker: selected }, pending } = useSyncExternalStore(editor.subscribe, editor.read);
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const { rows, error } = useChoices(open, origin, 'worker');
+  useFocusChecked(trigger, open, rows);
+  const off = disabled || pending;
+  return <>
+    <button ref={trigger} className={`dropdown-trigger picker${off ? ' is-disabled' : ''}`} type="button" aria-haspopup="menu" aria-expanded={open}
+      popoverTarget={id} disabled={off} title={WORKER_TIP} aria-label={`Worker: ${selected?.label ?? 'Auto'}`} onKeyDown={openMenuOnArrow}>
+      <span className="picker-category">Worker</span><span className="dropdown-value">{selected?.label ?? 'Auto'}</span>
+      <svg className="dropdown-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3"/></svg>
+    </button>
+    <MenuSurface id={id} label="Worker for the next message" className="cs-menu" anchorRef={trigger} filter={false}
       onToggle={e => setOpen(e.newState === 'open')}>
       {() => <>
-        {!rows.length && <p className="cs-menu-foot" role="status">{error || 'Checking provider options…'}</p>}
-        {worker && selected && <button className="cs-menu-item" role="menuitem" onClick={e => { closeMenu(e.currentTarget); pick(undefined, trigger.current!); }}>Let orchestrator choose</button>}
-        {rows.map((c, i) => <button key={c.chat ?? i} className="dropdown-option" role="menuitemradio"
-          aria-checked={worker ? !!selected && selected.provider === c.provider && profileId(selected) === profileId(c) : c.chat === origin}
-          disabled={!!c.reason && !c.chat} title={c.reason} onClick={e => { closeMenu(e.currentTarget); pick(c, trigger.current!); }}>
-          <ProviderDot provider={c.provider} /><span>{c.label}<br/><small>{c.chat && c.main ? 'Main · ' : c.chat ? 'Saved · ' : ''}{backendName(c)}{c.reason && ` · ${c.reason}`}</small></span>
-        </button>)}
+        <p className="cs-menu-foot cs-meta">{WORKER_TIP}</p>
+        <button className="dropdown-option" role="menuitemradio" aria-checked={!selected}
+          onClick={e => { closeMenu(e.currentTarget); editor.edit({ worker: undefined }); }}>
+          <span>Auto<br/><small>The orchestrator chooses</small></span>
+        </button>
+        <ChoiceRows rows={rows} error={error} checked={c => !!selected && selected.provider === c.provider && profileId(selected) === profileId(c)}
+          pick={worker => editor.edit({ worker })} />
       </>}
     </MenuSurface>
   </>;
@@ -79,23 +109,29 @@ function ConversationDraft({ choice, folder, close, opened }: { choice: ProjectC
   </dialog>, document.body);
 }
 
-export function ProjectRouting({ origin, editor, folder, disableWorker, onOpen }: {
-  editor: ReturnType<typeof composerDraft>; origin: string; folder: string; disableWorker: boolean;
-  onOpen(id: string, trigger: HTMLButtonElement, keyboard: boolean): void;
+/** The header's ⇄ button: open another orchestrator conversation for this project, or start one. */
+export function SwitchOrchestrator({ origin, folder, onOpen }: {
+  origin: string; folder: string; onOpen(id: string, trigger: HTMLButtonElement, keyboard: boolean): void;
 }) {
-  const { draft: { worker }, pending } = useSyncExternalStore(editor.subscribe, editor.read);
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const { rows, error } = useChoices(open, origin, 'coordinator');
+  useFocusChecked(trigger, open, rows);
   const [draft, setDraft] = useState<ProjectChoice>();
-  const opener = useRef<HTMLButtonElement | null>(null);
-  return <div className="project-routing">
-    <ChoiceMenu origin={origin} kind="worker" selected={worker} disabled={disableWorker || pending} pick={worker => editor.edit({ worker })} />
-    <ChoiceMenu origin={origin} kind="coordinator" pick={(c, trigger) => {
-      if (!c) return;
-      if (c.chat) onOpen(c.chat, trigger, false);
-      else { opener.current = trigger; setDraft(c); }
-    }} />
-    {draft && <ConversationDraft folder={folder} choice={draft} close={() => setDraft(undefined)} opened={id => {
+  return <>
+    <button ref={trigger} className="cs-icon" type="button" aria-haspopup="menu" aria-expanded={open} popoverTarget={id}
+      aria-label="Switch orchestrator" title="Switch orchestrator" onKeyDown={openMenuOnArrow}><SwapIcon /></button>
+    <MenuSurface id={id} label="Switch orchestrator" className="cs-menu" anchorRef={trigger} filter={false}
+      onToggle={e => setOpen(e.newState === 'open')}>
+      {() => <ChoiceRows rows={rows} error={error} checked={c => c.chat === origin} pick={c => {
+        if (c.chat) onOpen(c.chat, trigger.current!, false);
+        else setDraft(c);
+      }} />}
+    </MenuSurface>
+    {draft && <ConversationDraft folder={folder} choice={draft} close={() => setDraft(undefined)} opened={chat => {
       setDraft(undefined);
-      if (opener.current?.isConnected) onOpen(id, opener.current, false);
+      if (trigger.current?.isConnected) onOpen(chat, trigger.current, false);
     }} />}
-  </div>;
+  </>;
 }
