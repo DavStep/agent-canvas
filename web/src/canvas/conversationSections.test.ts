@@ -5,14 +5,34 @@ import { zoneGeometry, PREVIEW_ID } from '../board/zoneGeometry.ts';
 
 const prefs = { pins: ['pin'], messages: { old: 110, new: 160 }, manualZones: [] };
 describe('conversation sections', () => {
-  it('keeps a whole dependency family with the decision, followed by a pin, then conversations in message order', () => {
+  it('puts a pin first, then keeps a whole dependency family with the decision, then conversations in message order', () => {
     const make = (id: string, props = {}) => ({ id, session: session({ id, ...props }) });
     const chats = [make('old', { stateSince: 880 }), make('new'), make('pin'), make('consumer'),
       make('gate', { state: 'needs_you', need: 'permission' }), make('source'), make('legacy', { stateSince: 999 }),
       make('external', { lastPromptAt: 140, stateSince: 1000 }), make('synced', { lastPromptAt: 150 })];
     expect(conversationSections(chats, [{ from: 'gate', to: 'consumer' }, { from: 'source', to: 'consumer' }], { ...prefs, messages: { ...prefs.messages, synced: 1 } })).toEqual([
-      { name: 'Priority', families: [['gate', 'source', 'consumer'], ['pin']] },
+      { name: 'Priority', families: [['pin'], ['gate', 'source', 'consumer']] },
       { name: 'Recent conversations', families: [['new'], ['synced'], ['external'], ['old'], ['legacy']] },
+    ]);
+  });
+
+  it('orders pinned, then finished or waiting, then working, then idle, each by when it was last opened', () => {
+    const hour = 3_600_000, now = 10 * hour;
+    const chats = [
+      session({ id: 'pinned-idle-now' }), session({ id: 'pinned-done-3h', state: 'needs_you', need: 'reply' }),
+      session({ id: 'pinned-working', state: 'working' }),
+      session({ id: 'idle' }), session({ id: 'stopped', stopped: true }), session({ id: 'working', state: 'working' }),
+      session({ id: 'question', state: 'needs_you', need: 'question' }), session({ id: 'answered', state: 'needs_you', need: 'reply' }),
+      session({ id: 'blocked-old', state: 'needs_you', need: 'permission' }),
+    ].map(s => ({ id: s.id, session: s }));
+    const opened = { 'pinned-idle-now': now, 'pinned-done-3h': now - 3 * hour, 'pinned-working': now - 5 * hour,
+      idle: now, stopped: now - 2 * hour, question: now - hour, answered: now - 4 * hour, working: now };
+    const flat = conversationSections(chats, [], { pins: ['pinned-idle-now', 'pinned-done-3h', 'pinned-working'],
+      messages: { 'blocked-old': 1 }, opened, manualZones: [] });
+    expect(flat).toEqual([
+      { name: 'Priority', families: [['pinned-done-3h'], ['pinned-working'], ['pinned-idle-now'],
+        ['question'], ['stopped'], ['answered'], ['blocked-old'], ['working']] },
+      { name: 'Recent conversations', families: [['idle']] },
     ]);
   });
 

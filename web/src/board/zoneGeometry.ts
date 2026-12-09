@@ -4,7 +4,7 @@ import { CARD_GAP, stackCards, type StackItem } from '../canvas/stackCards.ts';
 import { flowZone, type ItemTile } from './flowItems.ts';
 import type { TileBox } from '../canvas/zoneFlow.ts';
 
-import { packRect } from './packRect.ts';
+import { packRect, readingSlot, type ReadingRow } from './packRect.ts';
 import type { ConversationSection } from '../canvas/conversationSections.ts';
 
 export interface Box { left: number; top: number; width: number; height: number }
@@ -109,8 +109,10 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
   const capacity = Math.max(width, Number.isFinite(available) ? available : naturalColumns * COLUMN_STEP - COLUMN_GAP,
     ...automatic.map(tile => tile.width), ...cards.map(card => widthOf(card.id)));
   type Group = { id: string; box: Box }[];
+  // Cards fill rows in their order; loose notes and previews still take the first free gap.
+  let reading: ReadingRow | null = null;
   function pack(group: Group, span: number, tall: number, start: number) {
-    const at = packRect(boxes.values(), span, tall, capacity, start);
+    const at = reading ? readingSlot(boxes.values(), span, tall, capacity, reading) : packRect(boxes.values(), span, tall, capacity, start);
     for (const { id, box } of group) put(id, { ...box, left: at.left + box.left, top: at.top + box.top });
     return at.top + tall;
   }
@@ -177,11 +179,13 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
           bottom = Math.max(bottom, box.top + box.height);
         }
       }
+      reading = { top, left: 0, bottom: top };
       for (const family of section.families) bottom = Math.max(bottom, packFamily(family, top));
       top = bottom + 16;
     }
     for (const header of headers) boxes.delete('\0section:' + header.name);
   } else if (packedFamilies) {
+    reading = { top: 0, left: 0, bottom: 0 };
     for (const family of packedFamilies) packFamily(family, 0);
   } else {
     // Existing manual slots retain their column and order. Generated diagrams have

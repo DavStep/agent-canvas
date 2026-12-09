@@ -25,3 +25,37 @@ export function packRect(occupied: Iterable<Box>, width: number, height: number,
   }
   return best;
 }
+
+/** The row being filled: its top, the first free x along it, and its tallest card's bottom. */
+export interface ReadingRow { top: number; left: number; bottom: number }
+
+/** The next place in reading order: further along the current row, else the start of the row
+    below its tallest card, so the board reads left to right, top row to bottom row. A card never
+    goes back into a gap above or before the one placed last. Moves `row` past the place. */
+export function readingSlot(occupied: Iterable<Box>, width: number, height: number, available: number, row: ReadingRow) {
+  const obstacles = [...occupied];
+  const fits = (left: number, top: number) => obstacles.every(o =>
+    left >= o.left + o.width + COLUMN_GAP || o.left >= left + width + COLUMN_GAP
+    || top >= o.top + o.height + CARD_GAP || o.top >= top + height + CARD_GAP);
+  for (;;) {
+    const edges = new Set([row.left]);
+    for (const o of obstacles) {
+      const edge = o.left + o.width + COLUMN_GAP;
+      if (edge > row.left) edges.add(edge);
+    }
+    // The row's first place may overflow a zone narrower than the card; later ones may not.
+    const lefts = [...edges].filter(x => x === 0 || x + width <= available).sort((a, b) => a - b);
+    const left = lefts.find(x => fits(x, row.top));
+    if (left !== undefined) {
+      const at = { left, top: row.top };
+      row.left = left + width + COLUMN_GAP;
+      row.bottom = Math.max(row.bottom, row.top + height);
+      return at;
+    }
+    // Nothing fits along this row: start the next one below its tallest card or, while the
+    // row is still empty, below the obstacle at x = 0 that frees space soonest.
+    const next = row.left > 0 ? row.bottom + CARD_GAP
+      : Math.min(...obstacles.map(o => o.top + o.height + CARD_GAP).filter(y => y > row.top));
+    Object.assign(row, { top: next, left: 0, bottom: next });
+  }
+}

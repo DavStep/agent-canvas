@@ -7,12 +7,16 @@ import { useSyncExternalStore } from 'react';
 
 export interface Conversations {
   messages: Record<string, number>;
+  /** When the owner last opened each chat (epoch ms): the board's order within a state. */
+  opened?: Record<string, number>;
   kinds?: Record<string, ChatKind>;
   pins: string[];
   manualZones: string[];
 }
 const key = 'agent-canvas.conversation-order';
-const empty: Conversations = { messages: {}, pins: [], manualZones: [] };
+const empty: Conversations = { messages: {}, opened: {}, pins: [], manualZones: [] };
+const times = (v: unknown): Record<string, number> =>
+  Object.fromEntries(Object.entries(v ?? {}).filter(([, time]) => typeof time === 'number' && time > 0));
 let cached: Conversations | undefined;
 const listeners = new Set<() => void>();
 
@@ -41,7 +45,8 @@ function read(): Conversations {
     const ids = (v: unknown): string[] => Array.isArray(v) ? v.filter(x => typeof x === 'string') : [];
     cached = {
       kinds: Object.fromEntries(Object.entries(value.kinds ?? {}).filter(([, kind]) => isChatKind(kind))),
-      messages: Object.fromEntries(Object.entries(value.messages ?? {}).filter(([, time]) => typeof time === 'number' && time > 0)),
+      messages: times(value.messages),
+      opened: times(value.opened),
       // Older installs recorded only opt-ins under groupedZones. All of those zones
       // now get sections by default. Keep explicit manual choices from either format.
       pins: ids(value.pins), manualZones: ids(value.manualZones),
@@ -56,11 +61,18 @@ function save(value: Conversations) {
 }
 const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 export const useConversations = () => useSyncExternalStore(subscribe, read, () => empty);
+const latest = (record: Record<string, number>, id: string, at: number) =>
+  Object.fromEntries(Object.entries({ ...record, [id]: at }).sort((a, b) => b[1] - a[1]).slice(0, 2000));
 export function recordMessage(id: string, at: number) {
   const state = read();
   if ((state.messages[id] ?? 0) >= at) return;
-  const entries = Object.entries({ ...state.messages, [id]: at }).sort((a, b) => b[1] - a[1]);
-  save({ ...state, messages: Object.fromEntries(entries.slice(0, 2000)) });
+  save({ ...state, messages: latest(state.messages, id, at) });
+}
+/** The owner opened a chat. The board takes the new order when it is next in view. */
+export function recordOpened(id: string, at = Date.now()) {
+  const state = read();
+  if ((state.opened?.[id] ?? 0) >= at) return;
+  save({ ...state, opened: latest(state.opened ?? {}, id, at) });
 }
 export function setCardKind(id: string, kind?: ChatKind) {
   const state = read();
@@ -81,12 +93,14 @@ export function adoptStartedPlans(runs: readonly RunView[] | undefined) {
     if (run.target.kind !== 'new' || !run.startedId) continue;
     const state = read();
     const plan = planId(run.id);
-    if (!Object.hasOwn(state.messages, plan) && !state.pins.includes(plan) && !state.kinds?.[plan]) continue;
+    if (!Object.hasOwn(state.messages, plan) && !Object.hasOwn(state.opened ?? {}, plan) && !state.pins.includes(plan) && !state.kinds?.[plan]) continue;
     const { [plan]: at, ...messages } = state.messages;
     if (at) messages[run.startedId] = Math.max(at, messages[run.startedId] ?? 0);
+    const { [plan]: openedAt, ...opened } = state.opened ?? {};
+    if (openedAt) opened[run.startedId] = Math.max(openedAt, opened[run.startedId] ?? 0);
     const pins = [...new Set(state.pins.map(id => id === plan ? run.startedId! : id))];
     const { [plan]: kind, ...kinds } = state.kinds ?? {};
     if (kind) kinds[run.startedId] ??= kind;
-    save({ ...state, messages, pins, kinds });
+    save({ ...state, messages, opened, pins, kinds });
   }
 }

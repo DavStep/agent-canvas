@@ -9,19 +9,32 @@ export function priorityChat({priority, session}: SectionChat): boolean {
   return !!priority || !!session && needsOwner(session) && !isAnswered(session);
 }
 
-/** Each local dependency family stays together. Its first ready sources precede their consumers.
- * A decision, working chat or pin promotes the family once. Unlinked chats simply follow message order. */
+/** Where a chat's state puts it within its pin group: finished or waiting on the owner (done,
+ * answered, blocked, a question, stopped), then working, then idle, then unknown. */
+export function stateTier({ priority, session }: SectionChat): number {
+  if (priority || session?.state === 'needs_you' || (session?.state === 'idle' && session.stopped)) return 0;
+  if (session?.state === 'working') return 1;
+  return !session || session.state === 'idle' ? 2 : 3;
+}
+
+/** The board's order, top row to bottom row: pinned chats first, then by state (stateTier),
+ * then the chat the owner last opened or wrote to. A pin outranks state, so a pinned idle chat
+ * comes before an unpinned finished one. Each local dependency family stays together where its
+ * first member falls, and its ready sources precede their consumers. */
 export function conversationSections(chats: SectionChat[], edges: readonly { from: string; to: string }[], prefs: Conversations, orchestrator?: string | null): ConversationSection[] {
   const pins = new Set(prefs.pins);
   const facts = chats.map(chat => {
     const { id, session } = chat;
     const ownerId = session?.id ?? id;
-    const message = Math.max(prefs.messages[ownerId] ?? 0, session?.lastPromptAt ?? 0);
-    const rank = priorityChat(chat) ? 0 : session?.state === 'working' ? 1 : pins.has(ownerId) ? 2 : 3;
-    return { id, rank, message, compact: chat.compact, activity: session?.stateSince ?? 0 };
+    const opened = Math.max(prefs.opened?.[ownerId] ?? 0, prefs.messages[ownerId] ?? 0, session?.lastPromptAt ?? 0);
+    const pinned = pins.has(ownerId);
+    const tier = stateTier(chat);
+    return { id, pinned, tier, opened, compact: chat.compact, activity: session?.stateSince ?? 0 };
   });
-  facts.sort((a, b) => a.rank - b.rank || b.message - a.message || b.activity - a.activity || a.id.localeCompare(b.id));
-  return familySections(facts.map(f => ({ id: f.id, priority: f.rank < 3, compact: f.compact })), edges, orchestrator);
+  facts.sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.tier - b.tier || b.opened - a.opened
+    || b.activity - a.activity || a.id.localeCompare(b.id));
+  // Idle chats nobody pinned are the "Recent conversations" below the rest.
+  return familySections(facts.map(f => ({ id: f.id, priority: f.pinned || f.tier < 2, compact: f.compact })), edges, orchestrator);
 }
 
 /** Input order breaks ties between independent chats, whether supplied by recency or by Tidy's slots. */

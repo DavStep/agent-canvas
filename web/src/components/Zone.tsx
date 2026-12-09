@@ -266,7 +266,6 @@ export function Zone({
   useLayoutEffect(() => { onRendered?.(); }, [cardH, onRendered]);
 
   const byId = useMemo(() => new Map(sessions.map((s) => [s.id, s])), [sessions]);
-  const order = useMemo(() => new Map(sessions.map((s, i) => [s.id, i])), [sessions]);
   // A linked checkout can share its coordinator with a differently named zone. Resolve once
   // per folder/registry change, rather than spawning Git on every live session update.
   const [alias, setAlias] = useState<{ folder: string; key?: string; id: string } | null>(null);
@@ -379,6 +378,9 @@ export function Zone({
     [chat.id, chat.compact, priorityChat(chat), chat.session?.state, chat.session?.lastPromptAt, chat.session?.stateSince])) : '', [selectedId, sectionChats]);
   const sections = useMemo(() => conversations && sectionChats && conversationSections(sectionChats, localEdges, conversations, pinSlot),
     [liveRanks, pinSlot, membership, topology, conversations?.pins, conversations?.messages, !!conversations, orderVersion, selectedId === null, pinnedId]);
+  // A card's number follows the board's reading order when the zone is grouped.
+  const order = useMemo(() => new Map((sections ? sections.flatMap(s => s.families.flat()).filter(id => byId.has(id)) : sessions.map(s => s.id))
+    .map((id, i) => [id, i])), [sections, sessions, byId]);
   const itemTiles = useMemo(() => itemTilesFor(boardItems, hand, zone.id).map(tile => {
     // A note grows in the DOM as the owner types, before its debounced size reaches the layout.
     if (tile.id.startsWith('note:') && hand?.id !== tile.id) tile.height = cardH[tile.id] ?? tile.height;
