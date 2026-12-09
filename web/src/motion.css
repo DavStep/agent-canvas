@@ -959,9 +959,8 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 .hold-fill { transition: transform var(--t-base) var(--ease-out); }
 .hold-btn.is-holding .hold-fill { transform: scaleX(1); transition: transform var(--hold-ms, 1100ms) linear; }
 @media (prefers-reduced-motion: no-preference) {
-  .pf-add { transition: box-shadow var(--t-fast) var(--ease-out), translate var(--t-base) var(--ease-spring), scale var(--t-base) var(--ease-spring); }
-  .pf-add:hover { translate: 0 -1px; }
-  .pf-add:active { scale: .96; translate: 0; }
+  .pf-add { transition: border-color var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), scale var(--t-base) var(--ease-spring); }
+  .pf-add:active { scale: .985; }
   .pf-add-plus svg { transition: rotate var(--t-slow) var(--ease-spring); }
   .pf-add:hover .pf-add-plus svg { rotate: 90deg; }
   .pf-add.is-open .pf-add-plus svg { rotate: 135deg; }

@@ -72,7 +72,7 @@ function Mark({ provider, apiKey }: { provider: Provider; apiKey?: boolean }) {
   return <span className={`pf-mark is-${provider}${apiKey ? ' has-key' : ''}`} aria-hidden="true">{apiKey && <span className="pf-mark-key">{KEY_GLYPH}</span>}</span>;
 }
 
-/** The Add button and its menu: a subscription login or an API key, for either provider. */
+/** The Add tile and its menu: the last box in the account grid, for a subscription login or an API key. */
 export function AddMenu({ keys, onPick, buttonRef }: {
   keys: Partial<Record<Provider, boolean>>; onPick(kind: AddKind): void; buttonRef?: RefObject<HTMLButtonElement | null>;
 }) {
@@ -89,9 +89,11 @@ export function AddMenu({ keys, onPick, buttonRef }: {
   );
   return <>
     <button ref={trigger} type="button" className={`pf-add${open ? ' is-open' : ''}`} popoverTarget={id} aria-haspopup="menu" aria-expanded={open} onKeyDown={openMenuOnArrow}>
-      <span className="pf-add-plus">{PLUS}</span>Add
+      <span className="pf-add-plus" aria-hidden="true">{PLUS}</span>
+      <span className="pf-add-label">Add account</span>
+      <small className="pf-add-hint">Subscription or API key</small>
     </button>
-    <MenuSurface id={id} anchorRef={trigger} label="Add an account or API key" className="is-end pf-add-menu" filter={false} onToggle={e => setOpen(e.newState === 'open')}>
+    <MenuSurface id={id} anchorRef={trigger} label="Add an account or API key" className="pf-add-menu" filter={false} onToggle={e => setOpen(e.newState === 'open')}>
       <p className="pf-add-section" aria-hidden="true">Subscription</p>
       {row({ kind: 'subscription', provider: 'claude' }, 'Claude subscription', 'Sign in with Claude')}
       {row({ kind: 'subscription', provider: 'codex' }, 'Codex subscription', 'Sign in with ChatGPT')}

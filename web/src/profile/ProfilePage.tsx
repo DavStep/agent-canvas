@@ -421,11 +421,10 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
                 <h3 className="pf-section-title">{title}</h3>
                 {section === 'account' && (
                   <span className="pf-head-actions">
-                    <button type="button" className="t-btn outline pf-refresh" onClick={refresh} disabled={loading}>
-                      <svg className={`i${loading ? ' is-spinning' : ''}`} width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v2.9h-2.9" /></svg>
-                      {loading ? 'Refreshing…' : 'Refresh'}
+                    <button type="button" className="icon-btn pf-refresh" onClick={refresh} disabled={loading}
+                      aria-label={loading ? 'Refreshing…' : 'Refresh'} title={loading ? 'Refreshing…' : 'Refresh usage'}>
+                      <svg className={`i${loading ? ' is-spinning' : ''}`} width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v2.9h-2.9" /></svg>
                     </button>
-                    <AddMenu keys={keys} onPick={setAdding} buttonRef={addButton} />
                   </span>
                 )}
               </header>
@@ -449,9 +448,10 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
                         onDone={() => settle(`${keys[p] ? 'Replaced' : 'Saved'} the ${p === 'claude' ? 'Anthropic' : 'OpenAI'} API key.`)} />
                     : keys[p] && <KeyCard key={'k' + p} provider={p} onReplace={() => setAdding({ kind: 'key', provider: p })}
                         onRemoved={() => settle(`Removed the ${p === 'claude' ? 'Anthropic' : 'OpenAI'} API key.`)} />)}
+                  <AddMenu keys={keys} onPick={setAdding} buttonRef={addButton} />
                 </div>
                 {!visibleAccounts.length && !keys.claude && !keys.codex && !adding && <p className="pf-quiet pf-accounts-empty">
-                  {accounts || settings ? 'Nothing connected yet. Use Add to sign in to a subscription or save an API key.' : loading ? 'Reading the accounts…' : 'No accounts read yet.'}</p>}
+                  {accounts || settings ? 'Nothing connected yet. Add a subscription or an API key to start.' : loading ? 'Reading the accounts…' : 'No accounts read yet.'}</p>}
                 <HatchRule className="pf-account-divider" />
                 <LocalActivity canOpen={canOpenChat} onOpenChat={onOpenChat && (id => { onClose(); onOpenChat(id); })} />
               </>)}
