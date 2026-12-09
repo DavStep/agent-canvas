@@ -171,7 +171,7 @@ describe('a pick that waits for the next turn', () => {
     await mount(picker({ next: { allowing: true } }));
     expect(permissions().querySelector('.dropdown-value')?.textContent).toBe('Full access');
     expect(note()?.textContent).toBe('next turn');
-    expect(document.querySelector('.picker')?.getAttribute('title')).toBe('Codex takes this up with the next turn. Until this turn ends, Agent canvas allows what it asks for.');
+    expect(document.querySelector('.picker')?.getAttribute('title')).toBe('Permissions: Full access. Codex takes this up with the next turn. Until this turn ends, Agent canvas allows what it asks for.');
     // The menu keeps its name for assistive technology, and says the same there.
     expect(permissions().getAttribute('aria-description')).toMatch(/^next turn\. Codex takes this up with the next turn/);
   });
@@ -179,7 +179,7 @@ describe('a pick that waits for the next turn', () => {
   it('a lower pick that waits says the turn keeps what it started with', async () => {
     await mount(picker({ level: 'auto', mode: 'auto', next: { allowing: false } }));
     expect(note()?.textContent).toBe('next turn');
-    expect(document.querySelector('.picker')?.getAttribute('title')).toBe('Codex takes this up with the next turn. The turn that is running keeps the permissions it started with.');
+    expect(document.querySelector('.picker')?.getAttribute('title')).toBe('Permissions: Auto. Codex takes this up with the next turn. The turn that is running keeps the permissions it started with.');
   });
 
   it('shows no note once the provider runs under the pick', async () => {
