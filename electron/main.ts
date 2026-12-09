@@ -18,7 +18,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createSource, type RunningSource } from '../server/main.ts';
 import { GlobeChats } from '../server/agent/globeChats.ts';
 import { AGENT_CONNECTIONS, connections, providerOf, usesAgentKey, subscriptionReady, isAgentConnection, agentDirectory, isAgentDirectory, type AgentConnection } from '../shared/agentConnection.ts';
-import { hasAgentKey, keyLookup, readAgentKey, saveAgentKey } from './agentKeys.ts';
+import { deleteAgentKey, hasAgentKey, keyLookup, readAgentKey, saveAgentKey } from './agentKeys.ts';
 import { agentExtras, agentFolder } from '../server/agent/agent.ts';
 import { findFolders } from '../server/agent/folders.ts';
 import { projectFolders } from '../server/agent/projectFolders.ts';
@@ -47,6 +47,7 @@ import { levelOf, type SafetyActor, type SafetyLevel } from '../shared/safety.ts
 import { actorOfRun, SafetyDesk } from '../server/safety/desk.ts';
 import type { LookItem, SessionView, Snapshot } from '../shared/types.ts';
 import { claudeSignOut } from './claudeSignOut.ts';
+import { codexSignOut, connectSubscription, forgetAppProfile, profileName } from './subscriptions.ts';
 import { gatherAccounts, interactiveAccounts, verifyStartLogin, type AccountProfiles } from './accounts.ts';
 import { createProjectGit } from './projectGit.ts';
 import { ProjectRuns } from './projectRuns.ts';
@@ -1225,6 +1226,18 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       } catch (err) { releaseAdapters(); throw err; }
     },
   }) : null;
+  const profilesRoot = path.join(dataPaths().dataHome, 'profiles');
+  /** A named profile the app made goes with its sign-out: its adapter leaves Settings → Agents. */
+  const forgetProfile = async (provider: Provider, profile: unknown) => {
+    if (typeof profile !== 'string') return;
+    const keep = await forgetAppProfile(provider, profile, settings.get().acpAgents, profilesRoot);
+    if (keep) await settings.update({ acpAgents: keep });
+  };
+  const signOutOfCodex = accountProfiles && all.codex instanceof CodexEngine ? codexSignOut({
+    agents: accountProfiles.agents,
+    native: all.codex,
+    profile: directory => new CodexEngine({ codexPath: null, resolveCodexPath: () => findCodex(), env: { ...childEnv(process.env, acpPath), CODEX_HOME: directory } }),
+  }) : null;
   const handlers: Partial<Record<(typeof BRIDGE_METHODS)[number], (...args: unknown[]) => unknown>> = {
     onSnapshot: snapshot,
     runOp: async value => {
@@ -1346,6 +1359,12 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const origin = sessions.role(validate.sessionId(id));
       if (!origin || (kind !== 'worker' && kind !== 'coordinator')) throw new Error('Choose a project orchestrator.');
       return projectChoices(kind, { options: optionsFor, workerReason, connectionReason: async c => (await agentStatus(c)).reason,
+        // A login that could not be read stays, with its reason; a removed key or a signed-out login goes.
+        connected: async c => {
+          if (usesAgentKey(c)) return hasKey(providerOf(c));
+          const account = await all[providerOf(c)].account();
+          return !!account.unavailable || subscriptionReady(account);
+        },
         hidden: settings.get().hiddenBackends, saved: sessions.conversations().filter(c => c.folder === origin.folder), profile: savedProfile });
     },
     projectTask: async (cwd, text, images, profile, sourceNote, connection) => {
@@ -1416,7 +1435,22 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     },
     signOutClaude: async (profile, identity) => {
       if (!signOut) throw new Error('The Claude CLI is unavailable.');
-      try { await signOut(profile, identity); } finally { invalidateAccounts(); }
+      try { await signOut(profile, identity); await forgetProfile('claude', profile); } finally { invalidateAccounts(); }
+    },
+    signOutCodex: async (profile, identity) => {
+      if (!signOutOfCodex) throw new Error('Codex is unavailable.');
+      try { await signOutOfCodex(profile, identity); await forgetProfile('codex', profile); } finally { invalidateAccounts(); }
+    },
+    connectSubscription: async (provider, name) => {
+      const result = await connectSubscription({
+        agents: () => settings.get().acpAgents,
+        saveAgents: async acpAgents => { await settings.update({ acpAgents }); },
+        profilesRoot, scratch: path.join(app.getPath('temp'), 'agent-canvas-sign-in'), demo: demo !== null,
+        executable: async p => p === 'claude' ? claudeCli : findCodex(),
+        open: file => shell.openPath(file),
+      }, validate.provider(provider), profileName(name));
+      invalidateAccounts();
+      return result;
     },
     // The owner's saved defaults (Settings) chosen, where the provider still offers them.
     options: async (provider, agent) => {
@@ -1456,7 +1490,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const patch = validate.settings(s);
       if (patch.agentKey) {
         const { provider, key } = patch.agentKey;
-        if (demo !== null) demoKeys[provider] = true;
+        if (demo !== null) demoKeys[provider] = key !== null;
+        else if (key === null) await deleteAgentKey(provider);
         else await saveAgentKey(provider, key);
       }
       if (patch.openAtLogin !== undefined) {
@@ -1465,7 +1500,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       }
       await settings.update(patch);
       if (patch.acpAgents) invalidateAccounts();
-      if (patch.agentConnection || patch.hiddenBackends) win?.webContents.send(CHANNELS.onSnapshot, snapshot());
+      if (patch.agentConnection || patch.hiddenBackends || patch.agentKey) win?.webContents.send(CHANNELS.onSnapshot, snapshot());
       if (patch.animateDockIcon !== undefined) dockIcon?.setEnabled(patch.animateDockIcon);
     },
     // Finder selects the file; it is never opened. The demo has no real files to show.

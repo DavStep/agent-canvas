@@ -91,8 +91,8 @@ test('Account and an open new-session draft follow just the signed-out login', a
     await expect(rings).toHaveCount(0);
     await draft.getByRole('button', { name: 'Cancel' }).click();
     await rail.getByRole('button', { name: 'Profile and usage' }).click();
-    await expect(account.getByText('No connected profiles.')).toBeVisible();
-    await expect(account.getByText('Connect another account', { exact: true })).toBeVisible();
+    await expect(account.getByText(/Nothing connected yet/)).toBeVisible();
+    await expect(account.getByRole('button', { name: 'Add', exact: true })).toBeVisible();
     apiKey = true; await notify();
     await expect(account.locator('.pf-plan')).toHaveText('API key');
     await account.getByRole('button', { name: 'Close', exact: true }).click();

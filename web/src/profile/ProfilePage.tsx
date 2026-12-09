@@ -1,6 +1,6 @@
 // Settings: a native modal <dialog>, mounted only while open, so the browser preview hides under it.
 // Account opens first and shows subscription windows for each connected profile.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { accountKey, manageAccountKey, providerAccounts, signedOut, type AccountsView, type ProviderAccount } from '../../../shared/account.ts';
 import type { Provider } from '../../../shared/chat.ts';
 import { noteAppearances, type NoteAppearance } from '../notes/appearance.ts';
@@ -25,6 +25,8 @@ import { Group, Row, Switch } from './rows.tsx';
 import { HatchRule } from '../micro/HatchRule.tsx';
 import type { Accounts } from './useAccounts.ts';
 import { useClosing } from '../useClosing.ts';
+import { useSettings } from '../settings.ts';
+import { AddMenu, HoldButton, KeyCard, KeyDraft, signOutReach, SubscriptionDraft, type AddKind } from './AccountCards.tsx';
 
 const NAME: Record<Provider, string> = { claude: 'Claude', codex: 'Codex' };
 /** How to sign in with the provider's own tool; the app never handles a login. */
@@ -54,30 +56,29 @@ function Panel({ account, now, readAt, selected, signOut }: {
   account: ProviderAccount; now: number; readAt: number | null; selected: boolean; signOut(): Promise<void>;
 }) {
   const panel = useRef<HTMLElement>(null);
-  const [confirm, setConfirm] = useState(false);
-  const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState('');
+  const reach = useId();
   useEffect(() => {
     if (selected) { panel.current?.focus({ preventScroll: true }); panel.current?.scrollIntoView({ block: 'nearest' }); }
   }, [selected]);
   const submit = async () => {
-    setPending(true);
     setFailure('');
     try { await signOut(); }
     catch (err) { setFailure(errorText(err)); }
-    finally { setPending(false); setConfirm(false); }
   };
   const plan = planLabel(account.plan === 'unknown' ? null : account.plan);
   const quota = subscriptionUsage(account, readAt, now);
   const identity = account.email ?? account.profile;
   const name = NAME[account.provider];
+  // Signed in with an API key through the CLI: drawn as a key card is, narrow and with the key.
+  const api = account.signedIn && account.subscription === false;
   const signIn = SIGN_IN[account.provider];
   // The engines' signed-out notes usually say how already; otherwise the instructions follow.
   const saysHow = account.note !== null && account.note.replace(/`/g, '').includes(signIn.replace(/`/g, '').replace(/^Run /, ''));
   return (
-    <section ref={panel} data-selected-profile={selected || undefined} tabIndex={-1} className={`pf-panel is-${account.provider}${account.signedIn ? '' : ' is-out'}`} aria-label={account.profile ? [name, account.profile, account.email].filter(Boolean).join(' · ') : name}>
+    <section ref={panel} data-selected-profile={selected || undefined} tabIndex={-1} className={`pf-panel is-${account.provider}${account.signedIn ? '' : ' is-out'}${api ? ' is-api' : ''}`} aria-label={account.profile ? [name, account.profile, account.email].filter(Boolean).join(' · ') : name}>
       <header className="pf-panel-head pf-account-head">
-        <i className="pf-mark" aria-hidden="true" />
+        <i className={`pf-mark${api ? ' has-key' : ''}`} aria-hidden="true">{api && <span className="pf-mark-key"><svg className="i" viewBox="0 0 16 16"><circle cx="5.5" cy="10.5" r="3" /><path d="M7.7 8.3 13.5 2.5M11.5 4.5l2 2M10 6l1.5 1.5" /></svg></span>}</i>
         <div className="pf-account-id">
           <div className="pf-account-name">
             <h3>{name}</h3>
@@ -109,16 +110,12 @@ function Panel({ account, now, readAt, selected, signOut }: {
           <span className="pf-window-text">{account.availableResets ?? 'Not reported'}</span>
         </div>}
         {account.note !== null && <p className="pf-quiet">{withCode(account.note)}</p>}
-        {account.provider === 'claude' && account.subscription && <>
-          {confirm ? <div className="pf-signout-confirm">
-            <strong>Sign out of {account.profile ?? 'the default Claude login'}?</strong>
-            <p>{[account.email, account.organization, plan].filter(Boolean).join(' · ')}</p>
-            <p>Claude Code and every adapter using this login will need to sign in again.</p>
-            <button type="button" className="t-btn outline" onClick={() => setConfirm(false)} disabled={pending}>Cancel</button>
-            <button type="button" className="t-btn outline" disabled={pending} onClick={submit}>{pending ? 'Signing out…' : 'Confirm sign out'}</button>
-          </div> : <button type="button" className="pf-account-action" onClick={() => { setFailure(''); setConfirm(true); }}>Sign out of this profile</button>}
-          {failure && <p role="alert" className="pf-error">{failure}</p>}
-        </>}
+        {account.subscription && <span className="pf-grow" aria-hidden="true" />}
+        {account.subscription && <div className="pf-remove-row">
+          <p className="pf-quiet" id={reach}>{signOutReach(account)}</p>
+          <HoldButton label="Hold to sign out" busyLabel="Signing out…" describedBy={reach} onHold={submit} />
+        </div>}
+        {failure && <p role="alert" className="pf-error">{failure}</p>}
       </>) : (<>
         {account.note !== null && <p className="pf-note">{withCode(account.note)}</p>}
         {!saysHow && !account.profile && !account.unavailable && <p className="pf-how">{withCode(`${signIn} in a terminal.`)}</p>}
@@ -313,6 +310,17 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
   const navRef = useRef<HTMLUListElement>(null);
   const [section, setSection] = useState<SectionId>(initialSection === 'usage' ? 'account' : initialSection);
   const { accounts, loading, error, readAt, refresh } = data;
+  const settings = useSettings();
+  const keys: Partial<Record<Provider, boolean>> = settings?.agentKeys ?? {};
+  const [adding, setAdding] = useState<AddKind>();
+  const addButton = useRef<HTMLButtonElement>(null);
+  /** A card left (or a draft closed): focus goes back to Add, so the keyboard keeps its place. */
+  const settle = useCallback((status?: string) => {
+    setAdding(undefined);
+    setDisconnected(status);
+    requestAnimationFrame(() => addButton.current?.focus());
+  }, []);
+  const connected = useCallback((label: string) => settle(`Connected ${label}.`), [settle]);
   useLayoutEffect(() => {
     const el = dialog.current;
     if (el && !el.open) el.showModal();
@@ -327,8 +335,10 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
   const navigateTo = (id: SectionId) => {
     setFocusAccount(undefined);
     setDisconnected(undefined);
+    setAdding(undefined);
     setSection(id);
   };
+  const add = (kind: AddKind) => { navigateTo('account'); setAdding(kind); };
 
   /** Up and Down (and Home, End) move through the sections and show each, as a sidebar does. */
   const onNavKey = (e: KeyboardEvent<HTMLUListElement>) => {
@@ -383,46 +393,44 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
               <header className="pf-section-head">
                 <h3 className="pf-section-title">{title}</h3>
                 {section === 'account' && (
-                  <button type="button" className="t-btn outline pf-refresh" onClick={refresh} disabled={loading}>
-                    <svg className={`i${loading ? ' is-spinning' : ''}`} width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v2.9h-2.9" /></svg>
-                    {loading ? 'Refreshing…' : 'Refresh'}
-                  </button>
+                  <span className="pf-head-actions">
+                    <button type="button" className="t-btn outline pf-refresh" onClick={refresh} disabled={loading}>
+                      <svg className={`i${loading ? ' is-spinning' : ''}`} width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v2.9h-2.9" /></svg>
+                      {loading ? 'Refreshing…' : 'Refresh'}
+                    </button>
+                    <AddMenu keys={keys} onPick={setAdding} buttonRef={addButton} />
+                  </span>
                 )}
               </header>
               {section === 'account' && (<>
                 <p className="pf-quiet">Limits are shared across chats on each subscription. Each window resets independently.
                   {readAt !== null && ` Checked ${quotaTime(readAt)} local.`}</p>
                 {error !== null && <p className="pf-error" role="alert">Could not read the accounts: {error}</p>}
-                {disconnected && <p role="status" className="pf-quiet">Signed out of {disconnected}.</p>}
-                <div className="pf-panels">
-                  {visibleAccounts.length ? visibleAccounts.map(a =>
+                <p role="status" className="pf-quiet pf-account-status">{disconnected}</p>
+                <div className="pf-panels pf-accounts">
+                  {adding?.kind === 'subscription' && <SubscriptionDraft key={'s' + adding.provider} provider={adding.provider}
+                    defaultSignedIn={!!accounts?.[adding.provider].signedIn} accounts={accounts ? providerAccounts(accounts, adding.provider) : []}
+                    refresh={refresh} onCancel={() => settle()} onConnected={connected} />}
+                  {visibleAccounts.map(a =>
                       <Panel key={accountKey(a)} account={a} now={now} readAt={readAt} selected={focusAccount === manageAccountKey(a)}
                         signOut={async () => {
-                          await data.signOutClaude(a);
-                          setDisconnected(a.profile ?? 'the default Claude login');
-                        }} />) : <p className="pf-quiet">{accounts ? 'No connected profiles.' : loading ? 'Reading the accounts…' : 'No accounts read yet.'}</p>}
+                          await data.signOut(a);
+                          settle(`Signed out of ${a.profile ?? `the default ${a.provider === 'claude' ? 'Claude' : 'Codex'} login`}.`);
+                        }} />)}
+                  {(['claude', 'codex'] as const).map(p => adding?.kind === 'key' && adding.provider === p
+                    ? <KeyDraft key={'k' + p} provider={p} replacing={!!keys[p]} onCancel={() => settle()}
+                        onDone={() => settle(`${keys[p] ? 'Replaced' : 'Saved'} the ${p === 'claude' ? 'Anthropic' : 'OpenAI'} API key.`)} />
+                    : keys[p] && <KeyCard key={'k' + p} provider={p} onReplace={() => setAdding({ kind: 'key', provider: p })}
+                        onRemoved={() => settle(`Removed the ${p === 'claude' ? 'Anthropic' : 'OpenAI'} API key.`)} />)}
                 </div>
-                <details className="pf-connect-profile">
-                  <summary>Connect another account</summary>
-                  <p>For a default login, run <code>claude auth login</code> or <code>codex login</code> in Terminal, then refresh Account.</p>
-                  <p>For another profile, sign in from Terminal with the profile directory set for that command. In <button type="button" className="pf-agents-link" onClick={() => navigateTo('agents')}>Settings → Agents</button>, add a custom ACP agent with the matching command and environment. Then return here and refresh.</p>
-                  <p><strong>Claude</strong> · Use <code>claude-agent-acp</code> and set <code>CLAUDE_CONFIG_DIR</code> to the same absolute directory path for both <code>claude auth login</code> and the adapter.</p>
-                  <p><strong>Codex</strong> · Use <code>codex-acp</code> and set <code>CODEX_HOME</code> to the same absolute directory path for both <code>codex login</code> and the adapter.</p>
-                </details>
+                {!visibleAccounts.length && !keys.claude && !keys.codex && !adding && <p className="pf-quiet pf-accounts-empty">
+                  {accounts || settings ? 'Nothing connected yet. Use Add to sign in to a subscription or save an API key.' : loading ? 'Reading the accounts…' : 'No accounts read yet.'}</p>}
                 <HatchRule className="pf-account-divider" />
-                <Group title="API balances" hint="To see your remaining credit, select the organization that pays for your API usage on each billing page.">
-                  <Row name="Anthropic API" hint="Balance unavailable in Agent canvas">
-                    <a className="pf-billing-link" href="https://platform.claude.com/settings/billing" target="_blank" rel="noreferrer">Claude billing</a>
-                  </Row>
-                  <Row name="OpenAI API" hint="Balance unavailable in Agent canvas">
-                    <a className="pf-billing-link" href="https://platform.openai.com/settings/organization/billing/credit-grants" target="_blank" rel="noreferrer">OpenAI credit grants</a>
-                  </Row>
-                </Group>
                 <LocalActivity canOpen={canOpenChat} onOpenChat={onOpenChat && (id => { onClose(); onOpenChat(id); })} />
               </>)}
               {section === 'agents' && (<>
                 <ChatSettings />
-                <AgentSettings accounts={accounts} />
+                <AgentSettings accounts={accounts} onAdd={add} />
                 <AcpSettings />
               </>)}
               {section === 'models' && <ModelSettings />}

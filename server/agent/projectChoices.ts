@@ -10,17 +10,23 @@ interface ChoiceSource {
   workerReason(provider: Provider): Promise<string | null>;
   connectionReason(connection: AgentConnection): Promise<string | null>;
   hidden?: readonly AgentConnection[];
+  /** Whether the connection's key or subscription is there now. One that was removed is no choice at all. */
+  connected?(connection: AgentConnection): Promise<boolean>;
   saved: readonly ProjectConversation[];
   profile(id: string): string | undefined;
 }
 
-/** Read models once per provider. One failed connection must not hide another or strand saved history. */
+/** Read models once per provider. One failed connection must not hide another or strand saved history.
+ * A removed connection (its key deleted, its login signed out) offers nothing, its saved chats included,
+ * until it is connected again. */
 export async function projectChoices(kind: 'worker' | 'coordinator', source: ChoiceSource): Promise<ProjectChoice[]> {
   const groups = await Promise.all((['codex', 'claude'] as const).map(async provider => {
     let options: ProviderOptions | undefined;
     let error: string | undefined;
     try { options = await source.options(provider); } catch (err) { error = String(err); }
-    const backends = kind === 'worker' ? [undefined] : connections.filter(c => providerOf(c) === provider && !source.hidden?.includes(c));
+    const shown = kind === 'worker' ? [] : connections.filter(c => providerOf(c) === provider && !source.hidden?.includes(c));
+    const live = await Promise.all(shown.map(c => source.connected ? source.connected(c).catch(() => true) : true));
+    const backends = kind === 'worker' ? [undefined] : shown.filter((_, i) => live[i]);
     return (await Promise.all(backends.map(async connection => {
       let reason = error;
       try { reason ??= (await (connection ? source.connectionReason(connection) : source.workerReason(provider))) ?? undefined; }
@@ -36,7 +42,9 @@ export async function projectChoices(kind: 'worker' | 'coordinator', source: Cho
     }))).flat();
   }));
   const choices = groups.flat();
+  const offered = new Set(choices.map(c => c.connection));
   if (kind === 'coordinator') for (const chat of source.saved) {
+    if (!offered.has(chat.connection)) continue;
     const profile = chat.profile ?? source.profile(chat.id);
     const choice = choices.find(c => c.connection === chat.connection && profileId(c) === profile && !c.chat);
     if (choice) { choice.chat = chat.id; choice.main = !chat.profile; }

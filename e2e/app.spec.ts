@@ -1663,10 +1663,13 @@ test('settings: switch canvas agent API connections and start conversations with
       const label = provider === 'codex' ? 'Codex API' : 'Claude API';
       const settings = profile.getByRole('region', { name: 'Canvas backends' });
       await settings.locator('.pf-setting').filter({ hasText: label }).getByRole('button', { name:'Set up' }).click();
-      const key = settings.getByLabel(label + ' key');
+      // Set up opens Account at a new key card; saving turns it into the key's own card.
+      await expect(profile.locator('.pf-body')).toHaveAttribute('data-section', 'account');
+      const key = profile.getByLabel(provider === 'codex' ? 'OpenAI API key' : 'Anthropic API key', { exact: true });
       await key.fill('demo-key');
       await key.press('Enter');
       await expect(key).toHaveCount(0);
+      await expect(profile.getByRole('region', { name: label + ' key' })).toBeVisible();
       await profile.getByRole('button', { name: 'Close' }).click();
       await page.getByTestId('agent-orb').click();
       await page.getByRole('button', { name: /Choose canvas backend/ }).click();

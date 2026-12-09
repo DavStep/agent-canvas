@@ -37,6 +37,13 @@ export async function saveAgentKey(provider: Provider, key: string): Promise<voi
   await security(['-i'], `add-generic-password -U -s "${SERVICE}" -a ${provider} -X ${Buffer.from(key).toString('hex')}\n`);
 }
 
+/** Removes the provider's key; a key that is already gone is fine. */
+export async function deleteAgentKey(provider: Provider): Promise<void> {
+  try { await security(['delete-generic-password', '-s', SERVICE, '-a', provider]); } catch (err) {
+    if ((err as { code?: number }).code !== 44) throw err;
+  }
+}
+
 /** The voice call's OpenAI key (Settings → Voice), kept apart from the agents' keys. */
 const VOICE_ACCOUNT = 'openai-voice';
 

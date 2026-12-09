@@ -27,7 +27,8 @@ export async function loadFixture(page: Page, snapshot: ReturnType<typeof demoSn
     if (saved) s.layout = JSON.parse(saved);
     Object.defineProperty(window, 'canvas', { value: {
       ...(settings && {
-        getSettings: async () => settings,
+        getSettings: async () => (window as unknown as { fixtureGetSettings?(): Promise<unknown> }).fixtureGetSettings?.() ?? settings,
+        setSettings: async (patch: unknown) => { await (window as unknown as { fixtureSetSettings?(p: unknown): Promise<void> }).fixtureSetSettings?.(patch); },
         options: async () => ({ models: [], modes: [], mode: '', model: null, effort: null }),
         newSession: (...args: unknown[]) => (window as unknown as { fixtureStart(...args: unknown[]): Promise<string> }).fixtureStart(...args),
       }),
@@ -68,6 +69,10 @@ export async function loadFixture(page: Page, snapshot: ReturnType<typeof demoSn
       }, onOpenSession: () => () => {}, projectChat: async () => null,
       signOutClaude: (profile: string, identity: string) =>
         (window as unknown as { fixtureSignOutClaude(p: string, k: string): Promise<void> }).fixtureSignOutClaude(profile, identity),
+      signOutCodex: (profile: string, identity: string) =>
+        (window as unknown as { fixtureSignOutCodex(p: string, k: string): Promise<void> }).fixtureSignOutCodex(profile, identity),
+      connectSubscription: (provider: string, name?: string) =>
+        (window as unknown as { fixtureConnect(p: string, n?: string): Promise<{ command: string; opened: boolean }> }).fixtureConnect(provider, name),
       accounts: async (request?: AccountReadRequest) => {
         const read = (window as unknown as { fixtureAccounts?: (request?: AccountReadRequest) => Promise<AccountsView> }).fixtureAccounts;
         if (read) return read(request);

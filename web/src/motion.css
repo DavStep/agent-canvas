@@ -968,3 +968,20 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .dropdown-menu[popover]:popover-open { opacity: 1; transition-duration: var(--t-base); animation: menu-in var(--t-base) var(--ease-snap); }
   .dropdown-menu[popover]:not(:popover-open) { pointer-events: none; }
 }
+
+/* ---------- Settings → Account: Add, the hold to remove, a card being added ----------
+   The hold's fill is information (how long is left to hold), so it runs with Reduce Motion too:
+   linear over --hold-ms (HOLD_MS in AccountCards.tsx) while held, and it drains quickly on release. */
+.hold-fill { transition: transform var(--t-base) var(--ease-out); }
+.hold-btn.is-holding .hold-fill { transform: scaleX(1); transition: transform var(--hold-ms, 1100ms) linear; }
+@media (prefers-reduced-motion: no-preference) {
+  .pf-add { transition: box-shadow var(--t-fast) var(--ease-out), translate var(--t-base) var(--ease-spring), scale var(--t-base) var(--ease-spring); }
+  .pf-add:hover { translate: 0 -1px; }
+  .pf-add:active { scale: .96; translate: 0; }
+  .pf-add-plus svg { transition: rotate var(--t-slow) var(--ease-spring); }
+  .pf-add:hover .pf-add-plus svg { rotate: 90deg; }
+  .pf-add.is-open .pf-add-plus svg { rotate: 135deg; }
+  .hold-btn { transition: border-color var(--t-fast) var(--ease-out), scale var(--t-base) var(--ease-spring); }
+  .hold-btn.is-holding { scale: .98; }
+  .pf-draft, .pf-key.is-draft { animation: card-in var(--t-enter) var(--ease-spring) both; }
+}
