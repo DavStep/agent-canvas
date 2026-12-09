@@ -1,9 +1,24 @@
-import { connections, providerOf, type AgentConnection } from '../../shared/agentConnection.ts';
+import { AGENT_CONNECTIONS, connections, providerOf, subscriptionReady, type AgentConnection } from '../../shared/agentConnection.ts';
+import type { ProviderAccount } from '../../shared/account.ts';
+import { isBlockingBanner } from '../../shared/banners.ts';
 import type { ProviderOptions } from '../../shared/bridge.ts';
 import type { Provider } from '../../shared/chat.ts';
 import { modelLabel } from '../../shared/modelLabel.ts';
 import type { ProjectChoice, ProjectConversation } from '../../shared/projectConversations.ts';
 import { profileId } from '../../shared/modelPolicy.ts';
+
+/** Why a built-in connection cannot start a conversation now, or null. `account` is its subscription
+    login as read (absent for an API key). A login that could not be read is not called signed out:
+    the menus would otherwise tell the owner to sign in while Account shows them signed in. */
+export function connectionBlock(connection: AgentConnection, { account, missingKey, banner }: {
+  account?: ProviderAccount; missingKey: boolean; banner: string | null;
+}): string | null {
+  const name = AGENT_CONNECTIONS[connection];
+  if (account?.unavailable) return `Could not verify your ${name}. Refresh Account and try again.`;
+  if (account && !subscriptionReady(account)) return `Sign in to your ${name} to start a conversation.`;
+  if (missingKey) return `Add your ${name} key in Profile to start a conversation.`;
+  return banner && isBlockingBanner(banner) ? banner : null;
+}
 
 /** A named profile's adapter as an orchestrator backend. `reason`: shown, but not startable now. */
 export interface ProfileBackend { agent: string; provider: Provider; account: string; reason?: string }
