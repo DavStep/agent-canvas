@@ -50,6 +50,7 @@ describe('communication rules', () => {
     expect(ANSWER_FORMAT).toMatch(/^Outcome: </m);
     expect(ANSWER_FORMAT).toContain('"Question:"');
     expect(ANSWER_FORMAT).toContain('"Suggestion:"');
+    expect(ANSWER_FORMAT).toContain('list them as a bullet list right under the question');
     expect(DEFAULT_COMMUNICATION_RULES).toMatch(/Outcome line/);
   });
 

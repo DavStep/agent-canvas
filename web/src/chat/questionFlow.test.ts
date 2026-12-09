@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatItem } from '../../../shared/chat.ts';
-import { proseReply, questionFlow, SKIPPED, suggestedOption } from './questionFlow.ts';
+import { proseReply, questionFlow, SKIPPED, suggestedOption, yesNoOptions } from './questionFlow.ts';
 import { splitReply, threadReplies } from './replyParts.ts';
 
 const answer = (id: string, text: string): ChatItem => ({ kind: 'assistant', id, at: 1, text, streaming: false, final: true });
@@ -57,5 +57,22 @@ describe('questionFlow', () => {
     expect(suggestedOption(['Small', 'Smaller'], 'Small')).toBe('Small');
     expect(suggestedOption(options, 'Large and tall, for the wide view')).toBe('Large and tall');
     expect(suggestedOption(['Small'], undefined)).toBeNull();
+  });
+
+  it('offers Yes and No for a go-ahead question that lists no choices', () => {
+    for (const q of ['Should I commit it and merge it to main?', 'Want me to ship it?', '**Shall** we keep it?',
+      'Do you want tests for it? It adds a minute.', 'OK to delete the old branch?'])
+      expect(yesNoOptions(q), q).toEqual(['Yes', 'No']);
+    for (const q of ['Which size?', 'Should I build it on the stage or in the chat?', 'Merge it', 'What should it be called?',
+      'Shoulder or knee?'])
+      expect(yesNoOptions(q), q).toEqual([]);
+  });
+
+  it('asks a go-ahead question with Yes and No, keeps listed choices, and marks the one a Suggestion names', () => {
+    const go = answer('g', 'Done.\n\nQuestion: Should I merge it to main?\n\nSuggestion: Yes, it is verified.\n\nQuestion: Which size?');
+    const flow = questionFlow([go], true, true)!;
+    expect(flow.questions.map(q => [q.options.map(o => o.label), q.suggested])).toEqual([[['Yes', 'No'], 'Yes'], [[], undefined]]);
+    const listed = questionFlow([answer('l', 'Question: Should I use red or blue?\n\n- Red\n- Blue')], true, true)!;
+    expect(listed.questions[0]!.options.map(o => o.label)).toEqual(['Red', 'Blue']);
   });
 });

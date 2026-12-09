@@ -56,7 +56,7 @@ Start your final answer of each turn with one line, then the answer:
 Outcome: <Changed · verified | Changed · unverified | Planned only | Answer only | Blocked>[ · <branch NAME (not merged) | merged to main | released vX.Y.Z | installed vX.Y.Z>]
 - Changed: you edited files in this turn. Verified only when a check you ran after your last change passed (tests, typecheck, build, a screenshot of the running app); otherwise unverified.
 - Planned only: a plan, design or proposal, nothing changed. Answer only: information, nothing changed. Blocked: you could not proceed.
-- Put each question for the owner in its own paragraph starting "Question:", and each suggestion or recommendation in its own paragraph starting "Suggestion:". Never bury them in body text.
+- Put each question for the owner in its own paragraph starting "Question:", and each suggestion or recommendation in its own paragraph starting "Suggestion:". Never bury them in body text. When the owner picks from fixed choices, list them as a bullet list right under the question.
 - Skip the line on a voice call and in a reply that is only a question back.`;
 
 /** The block an agent receives: a fixed heading that bounds the rules, then the owner's text, then
