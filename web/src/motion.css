@@ -914,24 +914,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   }
 }
 
-/* The selected backend's moon circles the corner planet once every --t-planet-moon, in the rings'
-   tilt (requestGlobes.css). The first half of its path is the near side (over the ball, a touch
-   larger), the second the far side (behind the ball, smaller); the orbit's layer swaps at the
-   ends, where the moon is clear of the ball. Reduced motion parks it on the near side; it holds
-   still while the reader is stale or the window hidden. */
-@media (prefers-reduced-motion: no-preference) {
-  .planet-moon-orbit { animation: planet-moon-depth var(--t-planet-moon) step-end infinite; }
-  .planet-moon { animation: planet-moon-orbit var(--t-planet-moon) linear infinite; }
-  @keyframes planet-moon-depth { 0% { z-index: 3; } 50% { z-index: 1; } }
-  @keyframes planet-moon-orbit {
-    0% { offset-distance: 0%; scale: 1; }
-    25% { scale: 1.18; }
-    75% { scale: .8; }
-    100% { offset-distance: 100%; scale: 1; }
-  }
-}
-.app.is-stale :is(.planet-moon-orbit, .planet-moon) { animation-play-state: paused; }
-
 /* ---------- board plans (plans/PlanChecklist.tsx, docs/plans.md) ----------
    A step in progress: its glyph's core breathes (opacity only), for as long as the step's chat
    works; quiet off screen and while the reader is stale. A step whose status changed after it was

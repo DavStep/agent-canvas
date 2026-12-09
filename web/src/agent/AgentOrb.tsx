@@ -67,7 +67,6 @@ export function AgentButton({ orb, open, onToggle, call, backend }: AgentButtonP
       onClick={(e) => onToggle(e.detail === 0)}
     >
       <AgentOrb key={backend} kind={orb.kind} size={BUTTON_GLOBE} globe={call?.globe ?? undefined} listen={Boolean(call)} />
-      {backend && <span className="planet-moon-orbit" aria-hidden="true"><span className="planet-moon" /></span>}
       {orb.badge && (
         <span className="agent-badge" aria-hidden="true">
           <CardIcon name={BADGE_ICONS[orb.badge]} />

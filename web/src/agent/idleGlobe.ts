@@ -12,7 +12,7 @@
 // still frame. Its ink is `--orb-ink` and its pace `--t-globe-turn` / `--t-globe-working`
 // (theme.css); at work it turns faster and its brightness breathes. See docs/motion.md.
 
-import { atmosphere, AIR, bandAt, bodyPoint, dotShape, project, RING_BANDS, RING_REACH, ringAt, ringShadow, shade, SMALL_RING_BANDS, TILT as SPHERE_TILT, type RingBand, type RingSight, type Vec3 } from './sphere3d.ts';
+import { atmosphere, AIR, bandAt, bodyPoint, dotShape, LIGHT, project, RING_BANDS, RING_REACH, ringAt, ringPoint, ringShadow, shade, SMALL_RING_BANDS, TILT as SPHERE_TILT, type RingBand, type RingSight, type Vec3 } from './sphere3d.ts';
 
 const TAU = Math.PI * 2;
 
@@ -257,6 +257,53 @@ export function cellLevel(col: number, row: number, cells: number, angle: number
   return pointLevel(x, y, angle, gain, BAYER[(row & 3) * 4 + (col & 3)]!, null, cells >= 20);
 }
 
+/** The selected backend's moon (the corner planet's only): a small ball in the gap between the
+    ball's rim and the rings, in the rings' plane, drawn on the same LED grid as the planet. Its
+    orbit, its radius and where it parks with reduced motion, in radii of the ball (radians). */
+export const MOON_ORBIT = 1.25;
+export const MOON_RADIUS = 0.16;
+export const MOON_PARK = 1.2;
+/** How much larger the moon shows at the front of its orbit than at the sides (smaller behind). */
+const MOON_DEPTH = 0.15;
+
+export interface MoonPlace { sx: number; sy: number; radius: number; near: boolean }
+/** Where the moon is once `theta` round its orbit (growing the way the rings' particles go: right,
+    then across the front of the ball, left, behind): its centre on the screen (the rim at 1, y up),
+    its radius there, and whether it is on the near half, in front of the ball. */
+export function moonAt(theta: number): MoonPlace {
+  const p = ringPoint(theta, MOON_ORBIT);
+  return { sx: p.sx, sy: p.sy, radius: MOON_RADIUS * (1 + MOON_DEPTH * Math.sin(theta)), near: p.near };
+}
+
+/**
+ * The moon's pixel in the cell centred at (x, y), `half` wide each way (all on the screen, the rim
+ * at 1, y up): lit from the planet's light, its night side kept faintly, the square shrunk by how
+ * much of the cell the moon covers (sampled 4 × 4) so the small disc reads round, and on the far
+ * half only what the ball leaves uncovered. Null when nothing shows. `dither`: as the ball's.
+ */
+export function moonLevel(x: number, y: number, half: number, moon: MoonPlace, dither: number): { level: number; size: number } | null {
+  let hits = 0;
+  for (let j = 0; j < RING_SAMPLES; j++) {
+    for (let i = 0; i < RING_SAMPLES; i++) {
+      const px = x + ((i + 0.5) / RING_SAMPLES - 0.5) * 2 * half;
+      const py = y - ((j + 0.5) / RING_SAMPLES - 0.5) * 2 * half;
+      if (Math.hypot(px - moon.sx, py - moon.sy) >= moon.radius) continue;
+      if (!moon.near && px * px + py * py < 1) continue;
+      hits++;
+    }
+  }
+  const cover = hits / (RING_SAMPLES * RING_SAMPLES);
+  if (cover < 0.2) return null;
+  const u = (x - moon.sx) / moon.radius, v = (y - moon.sy) / moon.radius;
+  const d = Math.min(0.97, Math.hypot(u, v));
+  const k = d > 0 ? d / Math.hypot(u, v) : 0;
+  const n = [u * k, v * k, Math.sqrt(1 - d * d)];
+  const lit = Math.max(0, n[0]! * LIGHT[0] + n[1]! * LIGHT[1] + n[2]! * LIGHT[2]);
+  const value = 0.3 + 0.85 * lit;
+  const level = Math.max(1, Math.min(LEVELS, Math.round(value * LEVELS + dither)));
+  return { level, size: Math.min(1, 0.45 + 0.6 * cover) };
+}
+
 /** The canvas with the ring is this many times the planet's box across (and as tall, kept square),
     centred on it: the ring reaches out past the ball on both sides. */
 export const RING_SPAN = Math.ceil(Math.max(RING_REACH.x, RING_REACH.y) * RADIUS * 1.04 * 20) / 10;
@@ -345,6 +392,9 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
   const blinks: Blink[] = [];
   let accent = '', blinkTime = 0, lastBeat = -1;
   let blinkStep = .72, blinkDuration = 1.8;
+  /** How far round its orbit the moon is (radians), and how fast it goes. It starts, and with
+      reduced motion stays, on the near half, over the ball's lower face. */
+  let moonTurn = MOON_PARK, moonRate = turnRate(16);
   let surface: { disc: Path2D; light: CanvasGradient } | null = null;
 
   const pose = { angle, gain: 1, ringTurn };
@@ -355,6 +405,7 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     accent = rings ? css.getPropertyValue('--backend-accent').trim() : '';
     blinkStep = cssSeconds(css.getPropertyValue('--t-globe-blink-step'), .72);
     blinkDuration = cssSeconds(css.getPropertyValue('--t-globe-blink'), 1.8);
+    moonRate = turnRate(cssSeconds(css.getPropertyValue('--t-planet-moon'), 16));
     ink = css.color || ink;
     ringInk = css.textDecorationColor || ink;
     idleRate = turnRate(cssSeconds(css.getPropertyValue('--t-globe-turn'), 20));
@@ -448,6 +499,31 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
         }
       }
     };
+    // The moon's cells this frame (the accent is the selected backend's, so only the corner planet
+    // has one). On the near half it covers the ball's squares and sits behind the rings' near half;
+    // on the far half the ball has already hidden what it covers, and it sits in front of the rings.
+    const moon = accent ? moonAt(moonTurn) : null;
+    const moonCells = new Map<number, { level: number; size: number }>();
+    if (moon) {
+      const scale = half * RADIUS;
+      const span = Math.ceil((moon.radius * scale) / pitch) + 1;
+      const mc = Math.floor((device / 2 + moon.sx * scale - offset) / pitch);
+      const mr = Math.floor((device / 2 - moon.sy * scale - offset) / pitch);
+      for (let row = Math.max(0, mr - span); row <= Math.min(cells - 1, mr + span); row++) {
+        for (let col = Math.max(0, mc - span); col <= Math.min(cells - 1, mc + span); col++) {
+          const x = (offset + (col + 0.5) * pitch - device / 2) / scale;
+          const y = (device / 2 - (offset + (row + 0.5) * pitch)) / scale;
+          const lit = moonLevel(x, y, pitch / 2 / scale, moon, BAYER[(row & 3) * 4 + (col & 3)]!);
+          if (lit) moonCells.set(row * cells + col, lit);
+        }
+      }
+    }
+    const ringOver = (key: number) => {
+      if (!moon || !moonCells.has(key)) return true;
+      const front = moon.near && ringMap?.map.get(key)?.near === true;
+      if (front) moonCells.delete(key);
+      return front;
+    };
     const ringOf = (key: number, row: number, col: number) => {
       const cell = ringMap?.map.get(key);
       if (!cell) return null;
@@ -460,7 +536,11 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
         const cx = offset + (col + 0.5) * pitch - device / 2;
         const dither = crisp ? 0 : BAYER[(row & 3) * 4 + (col & 3)]!;
         const x = cx / half, y = cy / half;
-        const { level, size, ring: isRing } = pointLevel(x, y, pose.angle, pose.gain, dither, ringOf(row * cells + col, row, col), planetCells >= 20, bands);
+        const key = row * cells + col;
+        // The ball's square under the moon's near half is the moon's.
+        if (moon?.near && moonCells.has(key) && !ringMap?.map.get(key)?.near) continue;
+        const { level, size, ring: isRing } = pointLevel(x, y, pose.angle, pose.gain, dither, ringOf(key, row, col), planetCells >= 20, bands);
+        if (isRing && !ringOver(key)) continue;
         if (surface && isRing && x * x + y * y < RADIUS * RADIUS) {
           // A translucent near-ring dot overlays the face on its sibling
           // canvas. It must not punch a moving hole in the face beneath it.
@@ -476,6 +556,7 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     if (ringMap) {
       for (const { row, col, cell, seed } of ringMap.list) {
         if (row >= lo && row <= hi && col >= lo && col <= hi) continue;
+        if (!ringOver(row * cells + col)) continue;
         const value = ringValue(cell, pose.ringTurn, seed, ringGain, !crisp);
         const level = Math.min(LEVELS, Math.round((crisp ? crispRing(cell, value) : value) * LEVELS + (crisp ? 0 : BAYER[(row & 3) * 4 + (col & 3)]! * 0.5)));
         if (level > 0) put(row, col, level, crisp ? 1 : RING_DOT, true);
@@ -500,6 +581,17 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     const ringTarget = ringContext ?? ctx;
     ringTarget.fillStyle = ringInk;
     ringPaths.forEach((path, level) => { ringTarget.globalAlpha = level / LEVELS; ringTarget.fill(path); });
+    if (moonCells.size) {
+      // The moon in the backend's accent, one path per grey step, like the ball.
+      const moonPaths: Path2D[] = [];
+      for (const [key, { level, size }] of moonCells) {
+        const side = Math.max(1, Math.round(dot * size));
+        const inset = Math.floor((pitch - side) / 2);
+        (moonPaths[level] ??= new Path2D()).rect(offset + (key % cells) * pitch + inset, offset + Math.floor(key / cells) * pitch + inset, side, side);
+      }
+      ringTarget.fillStyle = accent;
+      moonPaths.forEach((path, level) => { ringTarget.globalAlpha = level / LEVELS; ringTarget.fill(path); });
+    }
     ringTarget.globalAlpha = 1;
     ctx.globalAlpha = 1;
   };
@@ -516,7 +608,7 @@ export function mountIdleGlobe(canvas: HTMLCanvasElement, { kind: firstKind = 'i
     const spin = dt * (idleRate + (workRate - idleRate) * energy);
     angle = (angle + spin) % TAU;
     ringTurn += spin;
-    if (accent) blinkTime += dt;
+    if (accent) { blinkTime += dt; moonTurn = (moonTurn + dt * moonRate) % TAU; }
     breath = (breath + dt / BREATH_SECONDS) % 1;
     shown += (level - shown) * Math.min(1, dt / 0.25);
     draw();
