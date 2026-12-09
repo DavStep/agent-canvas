@@ -402,7 +402,8 @@ button.t-tool:hover { background: var(--row-hover); }
 .cp-q-option { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 0; padding: 7px 9px; border: 0; border-radius: 10px; corner-shape: squircle;
   background: transparent; color: var(--foreground); font-size: 13px; line-height: 18px; text-align: left; }
 .cp-q-option:hover:not(:disabled), .cp-q-other:hover { background: var(--row-hover); }
-.cp-q-option.is-on, .cp-q-other.is-on { background: var(--sel-fill); }
+/* Neutral, not the chat's highlight-tinted --sel-fill: colour here is only the amber call. */
+.cp-q-option.is-on, .cp-q-other.is-on { background: color-mix(in oklch, var(--foreground) 9%, transparent); }
 .cp-q-option:focus-visible, .cp-q-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .cp-q-option .mx, .cp-q-toggle .mx { margin-top: 1.5px; }
 .cp-q-option .b { display: grid; gap: 2px; flex: 1; min-width: 0; }
@@ -432,7 +433,6 @@ button.t-tool:hover { background: var(--row-hover); }
 .cp-ask .t-btn { height: 34px; padding: 0 12px; }
 .cp-ask .t-btn.outline { gap: 6px; background: var(--surface); }
 .cp-ask .t-btn.ghost { margin-inline-start: auto; }
-.cp-ask .t-ask-keys { flex-basis: 100%; justify-content: flex-end; }
 @media (prefers-contrast: more) {
   .cp-ask { border-style: solid; border-color: var(--needs-ink); }
   .cp-q-option.is-on, .cp-q-other.is-on { outline: 1px solid var(--foreground); outline-offset: -1px; }

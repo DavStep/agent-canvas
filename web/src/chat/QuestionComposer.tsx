@@ -204,7 +204,7 @@ export function QuestionComposer({ flow, editor, onAnswer, folded, onFold, onUnf
           <span className="mindex cp-ask-index" aria-label={total === 1 ? 'Question' : `Question ${step + 1} of ${total}`}>
             Q / {String(step + 1).padStart(2, '0')}{total > 1 && ` · ${String(total).padStart(2, '0')}`}
           </span>
-          <button type="button" className="cp-q-fold" disabled={busy} aria-label="Hide questions" title="Hide questions (Esc)" onClick={onFold}>
+          <button type="button" className="cp-q-fold" disabled={busy} aria-label="Hide questions" title="Hide questions" onClick={onFold}>
             <svg className="i" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 5.5 7 9l3.5-3.5" /></svg>
           </button>
         </div>
@@ -255,10 +255,6 @@ export function QuestionComposer({ flow, editor, onAnswer, folded, onFold, onUnf
               onClick={() => void deliver(Object.fromEntries(flow.questions.map((x, i) => [x.id, recommendations[i]!])))}>
               <DotGlyph name="check" />Use all recommendations</button>}
             <button type="button" className="t-btn ghost" disabled={busy} onClick={() => commit(SKIPPED)}>Skip</button>
-            <span className="t-ask-keys mlabel" aria-hidden="true">
-              {q.options.length > 1 && <><kbd>1–{Math.min(q.options.length, 9)}</kbd><span>pick</span></>}
-              <kbd>↵</kbd><span>{last ? 'send' : 'next'}</span><kbd>esc</kbd><span>hide</span>
-            </span>
           </div>
           {error && <p className="t-ask-error" role="alert">Not sent · {error}</p>}
         </div>
