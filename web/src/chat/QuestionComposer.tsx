@@ -40,9 +40,10 @@ export function useQuestionFlow(sessionId: string, items: ChatItem[], resting: b
   };
 }
 
-/** A question's answer as it stands: the picked options and any words typed. */
+/** A question's answer as it stands: the picked options and, with Other switched on (or no options
+    to pick), the words typed. */
 export function answerOf(q: FlowQuestion, field: Field): string {
-  const text = (field.text ?? '').trim();
+  const text = q.options.length === 0 || field.otherOn ? (field.text ?? '').trim() : '';
   const picked = field.picked ?? [];
   return q.multiSelect ? [...picked, text].filter(Boolean).join(', ') : text || picked[0] || '';
 }
@@ -124,14 +125,23 @@ export function QuestionComposer({ flow, editor, onAnswer, folded, onFold, onUnf
       editor.edit(q.id, { ...field, picked: picked.includes(label) ? picked.filter(p => p !== label) : [...picked, label] });
       return;
     }
-    editor.edit(q.id, { ...field, picked: [label], text: '' });
+    editor.edit(q.id, { ...field, picked: [label], otherOn: false });
     if (!last) commit(label);
     else requestAnimationFrame(() => next.current?.focus({ preventScroll: true }));
   };
 
+  /** Other's words: typing switches Other on (and, for one answer, the picked option off). */
+  const write = (text: string) => editor.edit(q.id, { ...field, text, otherOn: true, picked: q.multiSelect ? field.picked : [] });
+  const toggleOther = () => {
+    if (busy) return;
+    const on = !field.otherOn;
+    editor.edit(q.id, { ...field, otherOn: on, picked: q.multiSelect || !on ? field.picked : [] });
+    if (on) requestAnimationFrame(() => box.current?.querySelector<HTMLTextAreaElement>('.cp-field')?.focus());
+  };
+
   const useSuggestion = () => {
     if (!ghost) return;
-    editor.edit(q.id, { ...field, text: ghost, picked: q.multiSelect ? field.picked : [] });
+    write(ghost);
     requestAnimationFrame(() => box.current?.querySelector<HTMLTextAreaElement>('.cp-field')?.focus());
   };
 
@@ -146,7 +156,7 @@ export function QuestionComposer({ flow, editor, onAnswer, folded, onFold, onUnf
   // Up and Down move between the options, as in a menu.
   const onOptionsKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    const rows = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('.cp-q-option')];
+    const rows = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('.cp-q-option, .cp-q-toggle')];
     const at = rows.indexOf(document.activeElement as HTMLButtonElement);
     if (at < 0) return;
     e.preventDefault();
@@ -154,6 +164,14 @@ export function QuestionComposer({ flow, editor, onAnswer, folded, onFold, onUnf
   };
 
   const role = q.multiSelect ? 'checkbox' : 'radio';
+  // The words of an answer: Other's field, or the whole answer when there are no options.
+  const own = typed && <div className={`cp-q-write${ghost ? ' cp-preview-field' : ''}`}>
+    {ghost && <div className="cp-suggestion" aria-hidden="true" inert><Markdown text={ghost} /></div>}
+    <textarea className="cp-field" rows={1} value={field.text ?? ''} aria-label={q.options.length ? 'Other answer' : `Answer to ${q.header || q.text}`}
+      aria-description={ghost ? `Suggested answer: ${ghost} — Tab accepts.` : undefined}
+      placeholder={ghost ? '' : q.options.length ? 'Other answer…' : 'Type your answer…'}
+      onChange={e => write(e.target.value)} onKeyDown={onFieldKey} />
+  </div>;
   const picked = field.picked ?? [];
   const error = editor.errors.get(FLOW);
   const count = total === 1 ? 'A question is waiting' : `${total} questions waiting`;
@@ -200,15 +218,16 @@ export function QuestionComposer({ flow, editor, onAnswer, folded, onFold, onUnf
                 {request && <InspectOption request={request} question={q.id} label={o.label} />}
               </div>;
             })}
+            {typed && <div className={`cp-q-row cp-q-tile cp-q-other${field.otherOn ? ' is-on' : ''}`} onClick={e => {
+              if (!(e.target as Element).closest('button')) e.currentTarget.querySelector('textarea')?.focus();
+            }}>
+              <button type="button" className="cp-q-toggle" role={role} aria-checked={!!field.otherOn} aria-label="Other" onClick={toggleOther}>
+                <i className={q.multiSelect ? 'mark box' : 'mark'} aria-hidden="true" />
+              </button>
+              {own}
+            </div>}
           </div>}
-          {typed && <div className={ghost ? 'cp-preview-field' : undefined}>
-            {ghost && <div className="cp-suggestion" aria-hidden="true" inert><Markdown text={ghost} /></div>}
-            <textarea className="cp-field" rows={1} value={field.text ?? ''} aria-label={`Answer to ${q.header || q.text}`}
-              aria-description={ghost ? `Suggested answer: ${ghost} — Tab accepts.` : undefined}
-              placeholder={ghost ? '' : q.options.length ? 'Or type your own answer…' : 'Type your answer…'}
-              onChange={e => editor.edit(q.id, { ...field, text: e.target.value, picked: q.multiSelect ? field.picked : [] })}
-              onKeyDown={onFieldKey} />
-          </div>}
+          {typed && !q.options.length && <div className="cp-q-tile cp-q-open" onClick={e => e.currentTarget.querySelector('textarea')?.focus()}>{own}</div>}
         </fieldset>
         {/* Every secret stays mounted (masked, hidden unless on screen) until the answers are sent. */}
         {flow.questions.filter(x => x.isSecret).map(x => <input key={x.id} type="password" className="cp-q-secret" hidden={x.id !== q.id}

@@ -444,7 +444,8 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   /* A request to approve arrives like a needs-you card: it settles, and rings once. */
   .thread-col > .t-ask { animation: rise var(--t-enter) var(--ease-spring) backwards, ask-ring 1s var(--ease-out) 200ms; }
   .t-asked-status { animation: pop var(--t-enter) var(--ease-spring); }
-  .cp-q-option.is-on .mark { animation: settle var(--t-slow) var(--ease-spring); }
+  :is(.cp-q-option.is-on, .cp-q-toggle[aria-checked="true"]) .mark { animation: settle var(--t-slow) var(--ease-spring); }
+  .cp-q-tile { transition: background-color var(--t-fast) var(--ease-out), box-shadow var(--t-base) var(--ease-out); }
   .cs-banner { animation: rise var(--t-slow) var(--ease-snap); }
   .cp-error, .pf-error, .pv-refusal, .t-ask-error, .cs-interrupt-error, .lk-error { animation: nudge 360ms var(--ease-out); }
   /* The composer asks one question at a time (QuestionComposer.tsx): each one rises in where the last one stood. */

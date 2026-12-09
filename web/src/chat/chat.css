@@ -373,13 +373,26 @@ button.t-tool:hover { background: var(--row-hover); }
 /* Questions waiting: a panel attached to the top of the composer, its own box with its own field
    (QuestionComposer.tsx). A little narrower than the composer and a shade apart, it sits on the
    composer's top edge like a tab, so the question and the message never read as one field. */
-.cp-ask { position: relative; width: calc(100% - 24px); max-width: 656px; margin: 0 auto; padding: 12px 12px 10px 14px;
-  border: 1px solid var(--voice-line); border-bottom: 0; border-radius: 12px 12px 0 0;
-  background: color-mix(in oklch, var(--foreground) 3%, var(--background)); overflow-wrap: anywhere; }
-.cp-ask:has(.cp-field:focus, .cp-q-secret:focus) { border-color: var(--voice-focus); }
-.cp-ask .cp-field { min-height: 22px; }
+.cp-ask { position: relative; isolation: isolate; width: calc(100% - 24px); max-width: 656px; margin: 0 auto; padding: 12px 12px 10px 14px;
+  border: 1px solid var(--voice-line); border-bottom: 0; border-radius: 14px 14px 0 0; corner-shape: squircle;
+  background: color-mix(in oklch, var(--foreground) 4%, var(--background)); overflow-wrap: anywhere;
+  --ask-tile: color-mix(in oklch, var(--foreground) 6%, transparent);
+  --ask-tile-hover: color-mix(in oklch, var(--foreground) 9%, transparent);
+  --ask-tile-on: color-mix(in oklch, var(--foreground) 14%, transparent); }
+/* Liquid glass where transparency is welcome: smoke over a blur, a lit top edge and the glass rim
+   (theme.css) all round. Reduce Transparency and forced colors keep the solid panel above. */
+@media (forced-colors: none) and (prefers-reduced-transparency: no-preference) {
+  .cp-ask { border-color: transparent;
+    background: linear-gradient(180deg, rgb(255 255 255 / 6%), transparent 38%), var(--glass-smoke);
+    backdrop-filter: var(--glass-backdrop);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 9%), 0 -8px 24px -12px rgb(0 0 0 / 45%); }
+  .cp-ask::before { content: ""; position: absolute; inset: -1px -1px 0; z-index: -1; padding: 1px 1px 0; border-radius: inherit; background: var(--glass-rim);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; }
+}
 .cp-ask .cp-dot { background: var(--needs-ink); }
 .cp-ask .cp-bar { margin-top: 8px; }
+.cp-ask .cp-chip { border-color: color-mix(in oklch, var(--foreground) 16%, transparent); }
+.cp-ask .cp-chip:hover:not(:disabled) { background: var(--ask-tile-hover); }
 .cp-ask.is-folded { padding: 0; }
 .cp-ask-notice { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 5px 8px 5px 14px; border: 0; border-radius: inherit;
   background: transparent; color: var(--foreground); font: 400 12px/18px var(--font-sans); text-align: left; }
@@ -411,18 +424,31 @@ button.t-tool:hover { background: var(--row-hover); }
 .cp-q-text { float: left; width: 100%; padding: 0; margin-bottom: 10px; font-size: 15px; line-height: 21px; font-weight: 600; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .cp-q-text + * { clear: both; }
 /* Options: the Run picker's rows. A lighter squircle when picked, softer on hover. */
-.cp-q-options { display: grid; gap: 2px; margin: 0 0 10px -6px; max-height: 40vh; overflow: auto; }
-.cp-q-row { display: flex; align-items: center; min-width: 0; }
-.cp-q-option { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 0; padding: 8px 10px; border: 0; border-radius: 10px; corner-shape: squircle; background: transparent;
+.cp-q-options { display: grid; gap: 6px; margin: 0 0 10px; max-height: 40vh; overflow: auto; }
+.cp-q-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+/* Each option, Other and an open answer's field: a filled squircle tile of its own. Picked is a
+   lighter fill and a lit mark; hover a softer one. */
+.cp-q-option, .cp-q-tile { border-radius: 11px; corner-shape: squircle; background: var(--ask-tile); }
+.cp-q-option { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 0; padding: 10px 12px; border: 0;
   color: var(--foreground); font-size: 13px; line-height: 18px; text-align: left; }
-.cp-q-option:hover:not(:disabled) { background: var(--row-hover); }
-.cp-q-option.is-on { background: var(--sel-fill); }
-.cp-q-option:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.cp-q-option .mark { flex: none; width: 14px; height: 14px; margin-top: 2px; border: 1.5px solid var(--muted); border-radius: 50%; }
-.cp-q-option .mark.box { border-radius: 4px; }
-.cp-q-option.is-on .mark { border-color: var(--highlight); background: var(--highlight); box-shadow: inset 0 0 0 2.5px var(--sel-fill); }
-.cp-q-option.is-on .mark.box { box-shadow: none; }
-.cp-q-option.is-on .mark.box::after { content: "✓"; display: block; text-align: center; color: var(--sidebar); font: 700 11px/12px var(--font-sans); }
+.cp-q-option:hover:not(:disabled), .cp-q-tile:hover { background: var(--ask-tile-hover); }
+.cp-q-option.is-on, .cp-q-other.is-on { background: var(--ask-tile-on); }
+.cp-q-option:focus-visible, .cp-q-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.cp-q-tile:has(.cp-field:focus) { background: var(--ask-tile-hover); box-shadow: 0 0 0 1px var(--voice-focus); }
+.cp-q-other.is-on:has(.cp-field:focus) { background: var(--ask-tile-on); }
+.cp-q-tile { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 0; padding: 10px 12px; cursor: text; }
+.cp-q-open { margin-bottom: 10px; }
+.cp-q-toggle { display: grid; place-items: center; flex: none; margin: 2px 0 0; padding: 0; border: 0; border-radius: 4px; background: transparent; cursor: pointer; }
+.cp-q-write { flex: 1; min-width: 0; }
+.cp-q-write .cp-field, .cp-q-write .cp-suggestion { min-height: 18px; font: 400 13px/18px var(--font-sans); }
+.cp-q-open .cp-q-write .cp-field, .cp-q-open .cp-q-write .cp-suggestion { min-height: 36px; font-size: 14px; line-height: 20px; }
+.cp-q-write .cp-field::placeholder { color: var(--muted); }
+:is(.cp-q-option, .cp-q-toggle) .mark { flex: none; width: 14px; height: 14px; margin-top: 2px; border: 1.5px solid var(--muted); border-radius: 50%; }
+.cp-q-toggle .mark { margin-top: 0; }
+:is(.cp-q-option, .cp-q-toggle) .mark.box { border-radius: 4px; }
+:is(.cp-q-option.is-on, .cp-q-toggle[aria-checked="true"]) .mark { border-color: var(--highlight); background: var(--highlight); box-shadow: inset 0 0 0 2.5px var(--ask-solid, var(--sidebar)); }
+:is(.cp-q-option.is-on, .cp-q-toggle[aria-checked="true"]) .mark.box { box-shadow: none; }
+:is(.cp-q-option.is-on, .cp-q-toggle[aria-checked="true"]) .mark.box::after { content: "✓"; display: block; text-align: center; color: var(--sidebar); font: 700 11px/12px var(--font-sans); }
 .cp-q-option .b { display: grid; gap: 2px; min-width: 0; }
 .cp-q-option .l { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-weight: 500; }
 .cp-q-option .d { color: var(--muted); font-size: 12px; line-height: 17px; }
@@ -432,11 +458,13 @@ button.t-tool:hover { background: var(--row-hover); }
 .cp-q-secret[hidden] { display: none; }
 @media (forced-colors: active) {
   .cp-ask { border: 1px solid CanvasText; border-bottom: 0; }
-  .cp-q-option.is-on { outline: 2px solid Highlight; outline-offset: -2px; }
+  .cp-q-option, .cp-q-tile { border: 1px solid CanvasText; }
+  .cp-q-option.is-on, .cp-q-other.is-on { outline: 2px solid Highlight; outline-offset: -2px; }
   .cp-q-step.is-current::after { background: Highlight; }
 }
 @media (prefers-contrast: more) {
-  .cp-q-option.is-on { outline: 1px solid var(--foreground); outline-offset: -1px; }
+  .cp-q-option, .cp-q-tile { box-shadow: 0 0 0 1px var(--voice-focus); }
+  .cp-q-option.is-on, .cp-q-other.is-on { outline: 1px solid var(--foreground); outline-offset: -1px; }
 }
 
 /* Notices */

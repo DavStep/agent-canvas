@@ -102,6 +102,29 @@ describe('QuestionComposer', () => {
     expect(c.heading()).toBe('Question 2 of 2');
   });
 
+  it('Other is a toggle of its own: typing switches it on, a pick switches it off, and off its words are not sent', async () => {
+    const c = mount([scope]);
+    const other = () => c.el.querySelector<HTMLButtonElement>('.cp-q-toggle')!;
+    expect(other().getAttribute('aria-checked')).toBe('false');
+    await c.type('Pinned');
+    expect(other().getAttribute('aria-checked')).toBe('true');
+    await c.click('Open');
+    await act(async () => { other().click(); });
+    expect(other().getAttribute('aria-checked')).toBe('false');
+    expect(c.field()!.value).toBe('Pinned');
+    await c.click('Send answer');
+    expect(c.sent).toEqual([{ scope: 'Open' }]);
+  });
+
+  it('for one answer, a pick switches Other off and typing switches the pick off', async () => {
+    const c = mount([db]);
+    await c.type('Redis');
+    await c.click('SQLite');
+    expect(c.el.querySelector('.cp-q-toggle')!.getAttribute('aria-checked')).toBe('false');
+    await c.click('Send answer');
+    expect(c.sent).toEqual([{ db: 'SQLite' }]);
+  });
+
   it("shows the session's suggested answer in the field; Tab takes it", async () => {
     const c = mount([name]);
     expect(c.el.querySelector('.cp-suggestion')?.textContent).toBe('Atlas');

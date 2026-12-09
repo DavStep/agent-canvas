@@ -133,6 +133,10 @@ test.skipIf(!testBrowserReady())('asks questions one at a time in the composer a
     expect(await page.locator('.t-reply .t-pq-label').allTextContents()).toEqual(['Suggestion',
       'Question 1 of 3 · answer below', 'Question 2 of 3 · answer below', 'Question 3 of 3 · answer below']);
     await snap('prose-options.png');
+    // Typing an answer of one's own switches Other on; a pick switches it off again.
+    await field.fill('Somewhere in between');
+    expect(await page.getByRole('radio', { name: 'Other', exact: true }).getAttribute('aria-checked')).toBe('true');
+    await snap('prose-other.png');
     await page.getByRole('radio', { name: 'Large' }).click();
     await status.filter({ hasText: 'Question 2 of 3' }).waitFor();
     expect(await page.locator('.cp-ask .cp-suggestion li').count()).toBe(2);
