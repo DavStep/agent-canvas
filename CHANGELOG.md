@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.3.13] - 2026-12-10
+
+### Added
+
+- Project orchestrators run on any signed-in subscription, including named profiles. Switch orchestrator lists each one with the login it runs on, and a project's other orchestrator conversations hang under its orchestrator card as small boxes with their login and state.
+- Settings → Account has one Add menu for a Claude or Codex subscription or an Anthropic or OpenAI API key. API keys show as their own narrower cards; removing an account or key is a press and hold. Codex logins can be signed out.
+- Settings shows the app's version at the foot of its sidebar, with Update when one is available.
+- The questions panel marks the option an agent recommends.
+
+### Changed
+
+- New session is a two-pane sheet like Settings: agents down a glass sidebar, and beside them the folder, the agent's details and the composer. It opens on the Orchestrator, listed first.
+- Questions from an agent sit in their own panel above the composer instead of taking over the message box, so a draft is never touched. Questions that arrive while you type fold to a one-line notice. Options are rows with a dot toggle and a neutral fill; Other switches on when you type in it.
+- A session's own question requests read in the thread the same way as questions at the end of an answer.
+- The project orchestrator chat is named for its project. Switch orchestrator is an icon in the header, and the worker choice is a "Worker · Auto" picker in the composer.
+- The composer's chips stay on one line, with icons for Agent mode and Canvas safety; in a narrow chat they become round icon buttons.
+- The composer suggests a likely next message from the provider instead of copying an answer's Suggestion.
+- The corner planet's moon is drawn on the globe's LED grid.
+- The ACP permissions menu lists only Strict, Auto and Full access; the summary moved to the chip's tooltip.
+
+### Fixed
+
+- An ACP card no longer says Done while its chat says Blocked, and work an ACP agent begins without a prompt shows as Working.
+- Everything beside the Sessions drawer glides with it instead of jumping.
+
 ## [0.3.12] - 2026-12-09
 
 ### Added
