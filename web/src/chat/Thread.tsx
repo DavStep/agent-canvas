@@ -472,6 +472,15 @@ export function Thread(p: ThreadProps) {
     if (p.asking) for (const c of replies.open) open.set(c.item, (open.get(c.item) ?? new Set()).add(c.part));
     return open;
   }, [replies, p.asking]);
+  // File changes are part of the work, not the answer: once the thread rests they sit at the foot of
+  // the last turn's Process and show only while it is open. A request for the diff opens it.
+  const filesHost = clean && p.resting ? turns.at(-1)?.key ?? null : null;
+  useEffect(() => {
+    if (evidence?.request?.tab !== 'diff' || filesHost === null || processOpen(p.sessionId, filesHost)) return;
+    setProcessOpen(p.sessionId, filesHost, true);
+    setMoving(null);
+    setOpenTick((n) => n + 1);
+  }, [evidence?.request, filesHost, p.sessionId]);
   const toggleProcess = (turn: FoldedTurn, open: boolean) => {
     if (!open) follow.current = false;
     const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -583,6 +592,7 @@ export function Thread(p: ThreadProps) {
   };
 
   const rows = groupProcess(history, inProcess);
+  const filesRow = filesHost === null ? -1 : rows.findLastIndex((g) => g.turn === filesHost);
   const after = new Map<number, string>();
   if (evidence?.layout) {
     const { turns, groups } = evidence.layout;
@@ -606,6 +616,7 @@ export function Thread(p: ThreadProps) {
         {blocks.length === 0 ? <div className="t-empty">{p.emptyNote ?? 'No messages yet.'}</div> : rows.map((g, i) => <HiddenMedia.Provider key={g.blocks[0]!.key} value={evidence?.layout?.inline.get(g.blocks[0]!.key)}>{g.turn === null ? [draw(g.blocks[0]!), aside(g.blocks[0]!)] : (
           <div key={`body-${g.blocks[0]!.key}`} className={`t-process-body${moving?.key === g.turn ? (moving.closing ? ' is-closing' : ' is-opening') : ''}`}>
             {g.blocks.map(block => draw(block))}
+            {i === filesRow && <FileChanges />}
           </div>
         )}{after.has(i) && <InlineEvidence turn={after.get(i)!} />}</HiddenMedia.Provider>)}
         {pending.length > 0 && <PendingApprovals requests={pending} context={p.approvalOrigin} onAnswer={answersFor(pending[0]!.item.id).approval} />}
@@ -641,7 +652,7 @@ export function Thread(p: ThreadProps) {
             <b>{ending.label}</b>
           </div>
         ))}
-        <FileChanges />
+        {filesHost === null && <FileChanges />}
         {p.footer}
       </div>
     </div>
