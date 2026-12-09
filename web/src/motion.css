@@ -809,15 +809,17 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 
 
 /* The glass stays anchored to the board. Reveal it under the list as the list
-   and globe travel together. Native transitions pick up a reversal in place. */
+   and globe travel together. Native transitions pick up a reversal in place.
+   --sessions-shown eases on each child of the shell, so the glass's edge, the drawer's width and
+   everything placed from them (the top bar, the left side panels, the linked view) travel on the
+   drawer's curve; nothing beside it jumps. Reduced motion: it switches at once. */
 @media (prefers-reduced-motion: no-preference) {
-  .board-navigation, .board-navigation + .canvas-area { --drawer-time: var(--t-panel); }
-  .board-navigation[data-sessions-visible="false"],
-  .board-navigation[data-sessions-visible="false"] + .canvas-area { --drawer-time: var(--t-chat-exit); }
+  .board-shell > * { --drawer-time: var(--t-panel); }
+  .board-shell:has(> .board-navigation[data-sessions-visible="false"]) > * { --drawer-time: var(--t-chat-exit); }
+  .board-shell > * { transition: --sessions-shown var(--drawer-time) var(--ease-drawer); }
 
   .sessions-viewport { transition: visibility 0s; }
   .board-navigation[data-sessions-visible="false"] .sessions-viewport { transition-delay: var(--drawer-time); }
-  .board-navigation::before { transition: clip-path var(--drawer-time) var(--ease-drawer); }
   .board-sessions, .agent-travel { transition: translate var(--drawer-time) var(--ease-drawer); }
   .board-navigation[data-sessions-visible="false"] .board-sessions { translate: -100% 0; }
 }
