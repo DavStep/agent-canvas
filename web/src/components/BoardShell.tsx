@@ -404,8 +404,8 @@ export function BoardShell(props: BoardShellProps) {
           <BoardTotal state="needs" n={needs} label="needs you" />
           <BoardTotal state="working" n={working} label="working" />
         </>}
-        <button type="button" className="board-search" onClick={() => navigation.current?.querySelector<HTMLButtonElement>('button.jump')?.click()}>
-          <CardIcon name="search" /> Search <kbd>⌘K</kbd>
+        <button type="button" className="board-search" aria-label="Search" aria-keyshortcuts="Meta+K" onClick={() => navigation.current?.querySelector<HTMLButtonElement>('button.jump')?.click()}>
+          <CardIcon name="search" /> <span className="board-search-label">Search</span> <kbd>⌘K</kbd>
         </button>
       </div>
       <div className="board-view-tools" aria-label="Canvas view">
