@@ -228,9 +228,10 @@ export function QuestionComposer({ flow, editor, onAnswer, folded, onFold, onUnf
                     <ChoicePlate on={on} />
                     <OptionMediaLabel.Provider value><span className="b">
                       {request && <OptionImages request={request} question={q.id} label={o.label} />}
-                      <span className="l"><Markdown text={name} />{suggested && <span className="mlabel cp-q-rec"><DotGlyph name="check" />Suggested</span>}</span>
+                      <span className="l"><Markdown text={name} /></span>
                       {o.description && <span className="d"><Markdown text={o.description} /></span>}
                     </span></OptionMediaLabel.Provider>
+                    {suggested && <span className="mlabel cp-q-rec">Suggested</span>}
                   </button>
                   {request && <InspectOption request={request} question={q.id} label={o.label} />}
                 </div>;
