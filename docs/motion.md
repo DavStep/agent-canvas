@@ -176,8 +176,8 @@ amber edge all the way round, key plates, and the "Always allow" scope under a d
 the buttons. The explanation uses 12px body text and the exact command prefix uses monospace.
 Questions are asked in the composer, not in the thread (`chat/QuestionComposer.tsx`): the message box
 shows one question at a time and each one rises in (`rise` on `.cp-q`) where the last one stood, its
-picked option's mark settling (`settle`). The thread keeps one quiet line while they wait
-(`.t-question.is-pending`, a still amber dot) and no ring. Reduced motion shows each question at once.
+picked option's mark settling (`settle`). In the thread every question reads alike whoever asked
+it, labelled "answer below" while it waits, still, with no ring. Reduced motion shows each question at once.
 
 ## Rules that keep it working
 

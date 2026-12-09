@@ -355,21 +355,12 @@ button.t-tool:hover { background: var(--row-hover); }
 .t-asked.is-allowed .t-asked-status, .t-asked.is-allowedAlways .t-asked-status { color: var(--live); }
 .t-asked.is-denied .t-asked-status { color: var(--pill-negative); }
 
-/* Questions in the thread: a record. They are asked in the composer (below), so a waiting one is
-   one quiet line, and an answered one each question over its answer. */
+/* Questions in the thread: a record, the same blocks whoever asked (.t-pq below). They are asked
+   in the composer, so a waiting one points there. */
 .t-question { margin-bottom: 12px; overflow-wrap: anywhere; }
-.t-question.is-pending { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--card-border); border-radius: 10px; font-size: 12px; line-height: 16px; }
-.t-q-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--needs-ink); }
-.t-q-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-soft); }
-.t-q-where { margin-left: auto; flex: none; font: 400 11px/16px var(--font-mono); color: var(--muted); }
-.t-question:not(.is-pending) { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--card-border); border-radius: 10px; }
-.t-q-tally { font: 400 11px/16px var(--font-mono); color: var(--muted); }
-.t-q-done { display: grid; gap: 2px; font-size: 12px; line-height: 17px; }
-.t-q-asked { color: var(--muted); }
-.t-q-answer { color: var(--foreground); overflow-wrap: anywhere; }
-.t-q-answer.is-none { color: var(--muted); }
-.t-question .md > :first-child, .t-pq .md > :first-child, .wk-answer-option .md > :first-child, .cp-suggestion .md > :first-child, .cp-q .md > :first-child { margin-top: 0; }
-.t-question .md > :last-child, .t-pq .md > :last-child, .wk-answer-option .md > :last-child, .cp-suggestion .md > :last-child, .cp-q .md > :last-child { margin-bottom: 0; }
+.t-question > .t-pq:first-child { margin-top: 0; }
+.t-pq .md > :first-child, .wk-answer-option .md > :first-child, .cp-suggestion .md > :first-child, .cp-q .md > :first-child { margin-top: 0; }
+.t-pq .md > :last-child, .wk-answer-option .md > :last-child, .cp-suggestion .md > :last-child, .cp-q .md > :last-child { margin-bottom: 0; }
 /* An answer's Question and Suggestion paragraphs: labelled prose, no box. */
 .t-pq { margin: 12px 0; }
 .t-pq-label { display: block; margin-bottom: 2px; font: 400 11px/16px var(--font-mono); color: var(--muted); }
@@ -419,7 +410,6 @@ button.t-tool:hover { background: var(--row-hover); }
 .cp-q-secret { display: block; width: 100%; height: 32px; margin-bottom: 2px; padding: 0 10px; border: 1px solid var(--voice-line); border-radius: var(--radius-control); background: transparent; color: var(--foreground); font: 400 13px/18px var(--font-mono); }
 .cp-q-secret:focus-visible { outline: none; border-color: var(--voice-focus); }
 .cp-q-secret[hidden] { display: none; }
-.cp-q-note { font-size: 11px; line-height: 16px; color: var(--muted); }
 .composer.is-question .cp-field { min-height: 22px; }
 .cp-top { display: flex; align-items: center; gap: 8px; margin: -2px 0 8px; }
 .cp-top .cp-status { margin: 0; }

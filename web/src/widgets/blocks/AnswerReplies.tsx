@@ -12,6 +12,20 @@ export function ReplyChoice({ label, disabled, primary, onPick }: { label: strin
   return <button type="button" className={`wk-btn wk-answer-option${primary ? ' is-primary' : ''}`} disabled={disabled} onClick={onPick}>{label}</button>;
 }
 
+/** One asked question as the thread shows it, whoever asked it: the session's own request
+    (QuestionCard.tsx) or a Question paragraph. Waiting, it points at the composer; settled, its
+    answer sits under it (or, never answered, its options). */
+export function AskedQuestion({ label, text, options, waiting, answer, none }: {
+  label: string; text: string; options: string[]; waiting: boolean; answer?: string; none?: boolean;
+}) {
+  return <div className={`t-pq${waiting ? ' is-open' : ''}`} role="note" aria-label="Question">
+    <span className="t-pq-label">{label}{waiting && <span className="t-pq-where"> · answer below</span>}</span>
+    <Markdown text={text} />
+    {!waiting && answer === undefined && options.length > 0 && <ul className="t-pq-options">{options.map((option, k) => <li key={k}><Markdown text={option} /></li>)}</ul>}
+    {answer !== undefined && <div className={`t-pq-answer${none ? ' is-none' : ''}`}><Markdown text={answer} /></div>}
+  </div>;
+}
+
 export function AnswerReplies({ parts, answered, open }: { parts: AnswerPart[]; answered?: Map<number, string>; open?: Set<number> }) {
   const pairs = pairedTo(parts);
   const asked = parts.filter(p => p.kind === 'question').length;
@@ -26,12 +40,7 @@ export function AnswerReplies({ parts, answered, open }: { parts: AnswerPart[]; 
     }
     n++;
     const answer = answered?.get(i);
-    const waiting = open?.has(i);
-    return <div key={i} className={`t-pq${waiting ? ' is-open' : ''}`} role="note" aria-label="Question">
-      <span className="t-pq-label">{asked > 1 ? `Question ${n} of ${asked}` : 'Question'}{waiting && <span className="t-pq-where"> · answer below</span>}</span>
-      <Markdown text={part.text} />
-      {!waiting && answer === undefined && part.options.length > 0 && <ul className="t-pq-options">{part.options.map((option, k) => <li key={k}><Markdown text={option} /></li>)}</ul>}
-      {answer !== undefined && <div className={`t-pq-answer${answer === SKIPPED ? ' is-none' : ''}`}><Markdown text={answer === SKIPPED ? 'Skipped' : answer} /></div>}
-    </div>;
+    return <AskedQuestion key={i} label={asked > 1 ? `Question ${n} of ${asked}` : 'Question'} text={part.text} options={part.options}
+      waiting={open?.has(i) ?? false} answer={answer === undefined ? undefined : answer === SKIPPED ? 'Skipped' : answer} none={answer === SKIPPED} />;
   })}</>;
 }

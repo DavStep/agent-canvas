@@ -13,14 +13,15 @@ const item = (patch: Partial<QuestionItem> = {}): QuestionItem => ({
 const render = (q: QuestionItem) => renderToStaticMarkup(createElement(QuestionCard, { item: q }));
 
 describe('QuestionCard, the thread record', () => {
-  it('while waiting is one quiet line pointing at the composer, with nothing to answer in it', () => {
+  it('while waiting reads like an answer\'s Question paragraphs, pointing at the composer, with nothing to answer in it', () => {
     const out = render(item());
-    expect(out).toContain('2 questions');
-    expect(out).toContain('Answer below');
+    expect(out).toContain('Question 1 of 2 · Env');
+    expect(out).toContain('Which environment?');
+    expect(out.match(/answer below/g)).toHaveLength(2);
     expect(out).not.toContain('<input');
     expect(out).not.toContain('<button');
-    expect(out).not.toContain('Which environment?');
-    expect(render(item({ questions: [plain] }))).toContain('>Env<');
+    expect(out).not.toContain('staging');
+    expect(render(item({ questions: [plain] }))).toContain('>Question · Env<');
   });
 
   it('never shows a secret answer, even if one comes back', () => {
@@ -42,10 +43,9 @@ describe('QuestionCard, the thread record', () => {
 
   it('sums up an answered request, a skipped question reading Skipped', () => {
     const out = render(item({ questions: [plain, { ...plain, id: 'region', header: 'Region' }], status: 'answered', answers: { env: 'staging', region: SKIPPED } }));
-    expect(out).toContain('1/2 answered');
     expect(out).toContain('Skipped');
     expect(out).not.toContain(SKIPPED);
-    expect(render(item({ questions: [plain], status: 'answered', answers: { env: 'staging' } }))).not.toContain('answered<');
+    expect(out).not.toContain('answer below');
   });
 
   it('shows an expired question without a way to answer', () => {

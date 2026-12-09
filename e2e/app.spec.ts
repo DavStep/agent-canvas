@@ -2145,7 +2145,7 @@ test('a saved async Codex question stays interactive in the docked chat after th
     // Asked in the composer; the thread keeps one line pointing at it.
     const form = page.getByRole('form', { name: 'Question' });
     await expect(form.getByText(title)).toHaveCount(1);
-    await expect(page.locator('.t-question.is-pending')).toContainText('Answer below');
+    await expect(page.locator('.t-question.is-pending')).toContainText('answer below');
     const submit = form.getByRole('button', { name: 'Send answer', exact: true });
     await expect(submit).toBeDisabled();
     await form.getByRole('radio', { name: options[1] }).click();

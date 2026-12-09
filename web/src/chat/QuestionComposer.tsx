@@ -205,7 +205,6 @@ export function QuestionComposer({ flow, editor, onAnswer, onDismiss, autoFocus 
           {total > 1 && untouched && recommendations.every(r => r !== null) && <button type="button" className="cp-chip" disabled={busy}
             onClick={() => void deliver(Object.fromEntries(flow.questions.map((x, i) => [x.id, recommendations[i]!])))}>Use all recommendations</button>}
           <span className="cp-end">
-            {flow.request?.replyAsMessage && <span className="cp-q-note">Codex keeps working while you decide</span>}
             <button ref={next} type="submit" className={`cp-round send${value && !busy ? ' is-ready' : ''}`} disabled={!value || busy}
               aria-label={last ? (total === 1 ? 'Send answer' : 'Send answers') : 'Next question'}>
               {last

@@ -87,7 +87,9 @@ test.skipIf(!testBrowserReady())('asks questions one at a time in the composer a
 
     // Codex's three open questions: one at a time, nothing sent until the last.
     await status.filter({ hasText: 'Question 1 of 3' }).waitFor();
-    expect(await page.locator('.t-question.is-pending').textContent()).toContain('3 questions');
+    // The thread reads the same whoever asked: labelled questions pointing at the composer.
+    expect(await page.locator('.t-question.is-pending .t-pq-label').allTextContents()).toEqual(
+      ['Question 1 of 3 · answer below', 'Question 2 of 3 · answer below', 'Question 3 of 3 · answer below']);
     await field.fill('Compact');
     await field.press('Enter');
     await status.filter({ hasText: 'Question 2 of 3' }).waitFor();
@@ -119,7 +121,7 @@ test.skipIf(!testBrowserReady())('asks questions one at a time in the composer a
       text: 'Suggestion: Open the changelog.\n\nQuestion: Which size?\n\n- Small\n- Large\n\nQuestion: Which style?\n\nSuggestion: ' + suggestion + '\n\nQuestion: Which shape?' });
     await render('fixture', history);
     await status.filter({ hasText: 'Question 1 of 3' }).waitFor();
-    expect(await page.locator('.t-pq-label').allTextContents()).toEqual(['Suggestion',
+    expect(await page.locator('.t-reply .t-pq-label').allTextContents()).toEqual(['Suggestion',
       'Question 1 of 3 · answer below', 'Question 2 of 3 · answer below', 'Question 3 of 3 · answer below']);
     await snap('prose-options.png');
     await page.getByRole('radio', { name: 'Large' }).click();
@@ -140,8 +142,10 @@ test.skipIf(!testBrowserReady())('asks questions one at a time in the composer a
     await page.getByRole('button', { name: 'Send answers' }).click();
     await page.waitForFunction(() => !document.querySelector('.composer.is-question'));
     expect(calls.slice(1)).toEqual([['message', 'Which size?\n\nLarge\n\nWhich style?\n\n' + suggestion + '\n\nWhich shape?\n\nRound']]);
-    expect(await page.locator('.t-pq-answer').count()).toBe(3);
-    expect(await page.locator('.t-pq-answer').first().textContent()).toBe('Large');
+    expect(await page.locator('.t-reply .t-pq-answer').count()).toBe(3);
+    expect(await page.locator('.t-reply .t-pq-answer').first().textContent()).toBe('Large');
+    // The Codex request's record reads the same way.
+    expect(await page.locator('.t-question .t-pq-answer').allTextContents()).toEqual(['Compact', 'Markdown', 'Dark']);
     await snap('prose-answered.png');
   } finally { await browser.close(); }
 }, 30_000);
