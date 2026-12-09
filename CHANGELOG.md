@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.12] - 2026-12-09
+
+### Added
+
+- Project mind boards are design sheets: frames hold screenshots, regions cut from them and components drawn from their description, styled by the frame's tokens. Paste and drop add media, parts move and resize, and Undo takes back the latest change, yours or an agent's. Agents read and edit boards over MCP, and their edits show as they save.
+- Each project's mind boards sit on its zone among its sessions, edited in place at the canvas's zoom. Expand opens the full editor; Hide takes a board off the canvas, and Files → Boards shows or hides each one.
+
+### Changed
+
+- New session shows the same three controls for every agent: model, thinking level and permissions, on one row with attach, the microphone and Start. They no longer wrap onto a second row. A control with nothing to choose stays in place, greyed out. ACP agents start in their own default mode; the separate Agent mode control is gone from New session.
+- Questions from an agent, whether asked directly or at the end of an answer, now appear in the composer one at a time, with their options, a field for your own answer, and Back, Skip and Next. A suggested answer shows with its question. Nothing is sent until the last question, and the answers go back together in one message. The chat keeps a read-only record of what was asked and answered.
+
 ## [0.3.11] - 2026-12-07
 
 ### Fixed
