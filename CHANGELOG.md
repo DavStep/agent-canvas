@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.3.14] - 2026-12-10
+
+### Changed
+
+- The board orders each project's chats pinned first, then finished or waiting on you (done, answered, blocked, a question, stopped), then working, then idle, each by when you last opened it. A chat moves only when it is pinned or unpinned or its state changes; opening a chat or returning to the window no longer reshuffles the board, and Tidy sorts a zone afresh.
+- Chats fill the board row by row: the first row runs right from the orchestrator, and the next starts at the left edge under it.
+- With Clean answers, a running turn folds behind one live line with the step it is on, and opens to every step so far.
+- A finished chat ends on its answer; the files-changed list sits at the foot of the last turn's Process.
+- In chats with Claude Code's ACP adapter, Claude's permission modes and Canvas safety are one Permissions chip.
+- The model and thinking chip can change while a turn runs; it applies to the next turn where the provider cannot switch mid-turn.
+- Go-ahead questions in the questions panel offer Yes and No.
+- New session puts the agent's name on the folder row, and the dialog is shorter.
+- In Settings → Account, Add is a dashed tile in the grid, Refresh is an icon button aligned with Close, usage rows stack their label over the meter, and API key cards match subscription cards' width.
+- The quota popover shows usage only; accounts are managed in Settings.
+
+### Fixed
+
+- Opening a wide chat keeps the Sessions drawer and the board's top bar.
+- The orchestrator and Worker menus no longer hang on "Checking provider options…" and agree with Account.
+
 ## [0.3.13] - 2026-12-10
 
 ### Added
