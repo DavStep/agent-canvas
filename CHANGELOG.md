@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.16] - 2026-12-10
+
+### Changed
+
+- New session asks for a project, not a folder: the list shows project names, and Other folder… picks anything else. Started from inside a project, it starts there with no picker.
+
+### Fixed
+
+- A project whose recent sessions ran in removed copies starts in the project's own folder instead of asking for one.
+
 ## [0.3.15] - 2026-12-10
 
 ### Fixed
