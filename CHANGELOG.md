@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.15] - 2026-12-10
+
+### Fixed
+
+- Scrolling up in a chat while it streams stays where you put it instead of snapping back to the newest message.
+- New session no longer offers a folder that has been removed, such as a temporary checkout a session ran in; it starts in the project's folder that is still there.
+
 ## [0.3.14] - 2026-12-10
 
 ### Changed
