@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const SRC = __dirname;
-const COMPONENTS = ['components/Zone.tsx', 'components/ZoneMenu.tsx'];
+const COMPONENTS = ['components/Zone.tsx', 'components/ZoneMenu.tsx', 'components/FoldDeck.tsx'];
 /** Every stylesheet under web/src (components import theirs from several folders). */
 const STYLESHEETS = (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => f.endsWith('.css'));
 

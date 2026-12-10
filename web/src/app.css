@@ -447,15 +447,25 @@
 .zone-tidy-action { border: 0; background: transparent; font-size: 12px; color: var(--muted); cursor: pointer; border-radius: 4px; }
 .zone-tidy-action:hover { color: var(--foreground); }
 .zone-tidy-action:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
-/* Idle sessions untouched for a while, folded at the zone's end: a quiet row that opens to their cards. */
-.zone-earlier { margin-top: 12px; }
-.zone-earlier-toggle { display: flex; align-items: center; gap: 6px; height: 24px; margin-left: -4px; padding: 0 8px 0 4px; border: 0; border-radius: 6px;
-  background: transparent; color: var(--muted); font: 500 12px/16px var(--font-sans); cursor: pointer; }
-.zone-earlier-toggle svg.i { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.zone-earlier-toggle .n { font-weight: 400; font-variant-numeric: tabular-nums; }
-.zone-earlier-toggle:hover { background: var(--row-hover); color: var(--foreground); }
-.zone-earlier-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+/* Idle sessions untouched for a while, and finished tasks, folded at the zone's end as a deck
+   (FoldDeck.tsx): a card-sized face with the count, the folded cards' edges stacked under it.
+   Zones and cards are both smoked glass, so the face is a foreground tint over it, not an opaque panel. */
+.zone-earlier { margin-top: 12px; --fold-fill: color-mix(in srgb, var(--foreground) 7%, transparent); --fold-fill-hover: color-mix(in srgb, var(--foreground) 11%, transparent); }
+.zone-earlier-toggle { display: flex; align-items: center; gap: 12px; width: 232px; height: 52px; margin: 0; padding: 0 14px; border: 0; border-radius: var(--radius-card);
+  background: var(--fold-fill); box-shadow: var(--board-shadow); color: var(--foreground); font: 500 13px/18px var(--font-sans); text-align: left; cursor: pointer; }
+.zone-earlier-toggle.has-stack:not([aria-expanded="true"]) { margin-bottom: 14px;
+  box-shadow: 0 7px 0 -3px color-mix(in srgb, var(--foreground) 12%, transparent), 0 14px 0 -7px color-mix(in srgb, var(--foreground) 8%, transparent), var(--board-shadow); }
+.zone-earlier-toggle svg.i { flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
+.zone-earlier-toggle:hover { background: var(--fold-fill-hover); }
+.zone-earlier-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.zone-earlier.is-open .zone-earlier-toggle { height: 32px; background: transparent; box-shadow: none; }
+.zone-earlier.is-open .zone-earlier-toggle:hover { background: var(--fold-fill); }
 .zone-earlier.is-open .zone-earlier-toggle svg.i { rotate: 90deg; }
+.zone-earlier.is-open .fold-span { display: none; }
+.fold-deck-n { min-width: 22px; font: 500 16px/20px var(--font-mono); font-variant-numeric: tabular-nums; }
+.fold-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fold-span { color: var(--muted); font: var(--type-kv); }
+@media (forced-colors: active) { .zone-earlier-toggle { border: 1px solid CanvasText; } }
 .zone-finished-tasks { display: flex; flex-wrap: wrap; gap: var(--space-2); padding-top: var(--space-2); }
 .zone-earlier-cards { padding-top: 8px; }
 

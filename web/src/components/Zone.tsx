@@ -40,6 +40,7 @@ import { PANEL_EXIT_MS } from '../useLingering.ts';
 import type { CardWait } from '../links/links.ts';
 import type { SearchHits } from './JumpBox.tsx';
 import type { CardFrame, ZoneSlots } from '../../../shared/cardSlots.ts';
+import { FoldDeck } from './FoldDeck.tsx';
 
 /** A zone's or card's class while a search is typed: ` is-hit` (` is-hit-active` too for the one
     the arrows are on), or nothing when it does not match or no search is on. */
@@ -290,7 +291,8 @@ export function Zone({
   const chips = useMemo(() => new Set(sessions.filter(s => s.id !== pinnedId && showsInfraChip(s, kinds?.[s.id], waits?.get(s.id), workflowSteps.get(s.id)?.step)).map(s => s.id)),
     [sessions, pinnedId, kinds, waits, workflowSteps]);
   const finished = sessions.filter(s => s.id !== pinnedId && infraTasks?.get(s.id)?.folded).map(s => s.id);
-  const finishedShown = finishedOpen || (search !== dismissedFinishedSearch && finished.some(id => search?.cards?.has(id)));
+  // A single finished task shows as its chip: folding one row away saves nothing.
+  const finishedShown = finishedOpen || finished.length === 1 || (search !== dismissedFinishedSearch && finished.some(id => search?.cards?.has(id)));
   const items = useMemo(() => {
     const height = (s: SessionView) => cardH[s.id] ?? (chips.has(s.id) ? 44 : estimateCard(s));
     const list: { id: string; cardH: number; compact?: boolean; col?: number }[] = [];
@@ -612,14 +614,10 @@ export function Zone({
       {folded.length > 0 && (
         <div className={`zone-earlier${foldShown ? ' is-open' : ''}`}>
           {flow.height > 0 && <HatchRule className="section-rule" />}
-          <button type="button" className="zone-earlier-toggle" aria-expanded={foldShown}
-            data-folded-ids={foldShown ? undefined : JSON.stringify(folded)}
+          <FoldDeck noun="older" spanWord="idle" sessions={folded.map(id => byId.get(id)!)} open={foldShown} now={now}
+            data={{ 'data-folded-ids': foldShown ? undefined : JSON.stringify(folded) }}
             title={foldShown ? 'Fold idle sessions away' : 'Show idle sessions untouched for a while'}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => toggleOlder(!foldShown)}>
-            <svg className="i" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3l3 3-3 3" /></svg>
-            <span className="n">{folded.length}</span> older
-          </button>
+            onToggle={() => toggleOlder(!foldShown)} />
           {drawFold && (
             <div className="cards zone-earlier-cards" ref={foldCards} inert={!foldShown}>
               {Array.from({ length: Math.max(1, Math.min(folded.length, limit ?? items.reduce((n, it) => Math.max(n, (it.col ?? 0) + 1), 0))) }).map((_, col, all) => (
@@ -645,15 +643,12 @@ export function Zone({
         </div>
       )}
       {finished.length > 0 && <div className={`zone-earlier${finishedShown ? ' is-open' : ''}`}>
-        <button type="button" className="zone-earlier-toggle" aria-expanded={finishedShown}
-          data-finished-ids={finishedShown ? undefined : JSON.stringify(finished)}
-          onPointerDown={e => e.stopPropagation()} onClick={() => {
+        {finished.length > 1 && <FoldDeck noun="finished tasks" spanWord="finished" sessions={finished.map(id => byId.get(id)!)} open={finishedShown} now={now}
+          data={{ 'data-finished-ids': finishedShown ? undefined : JSON.stringify(finished) }}
+          onToggle={() => {
             setFinishedOpen(!finishedShown);
             setDismissedFinishedSearch(finishedShown ? search : null);
-          }}>
-          <svg className="i" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3l3 3-3 3" /></svg>
-          {finished.length} finished {finished.length === 1 ? 'task' : 'tasks'}
-        </button>
+          }} />}
         {finishedShown && <div className="zone-finished-tasks">{finished.map(id =>
           <Card key={id} session={byId.get(id)!} infraResult={infraTasks?.get(id)?.result}
             now={now} selected={id === selectedId} onSelect={onSelect} searchClass={searchClass(search, id, search?.cards)} />

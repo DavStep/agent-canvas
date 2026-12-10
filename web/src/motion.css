@@ -650,7 +650,10 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
   .zone-tidy, .zone-earlier-toggle, .zone-tidy-action {
     transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), scale var(--t-base) var(--ease-spring);
   }
-  :is(.zone-tidy, .zone-earlier-toggle):active { scale: 0.94; transition-duration: 60ms; }
+  /* The folded deck is card-sized: it presses like a card, and its stacked edges settle as it opens. */
+  .zone-earlier-toggle { transition-property: background-color, color, scale, box-shadow; }
+  .zone-tidy:active { scale: 0.94; transition-duration: 60ms; }
+  .zone-earlier-toggle:active { scale: 0.985; transition-duration: 60ms; }
   .zone {
     --fold-duration: var(--t-panel-exit);
     --earlier-trim: calc((1 - var(--earlier-open)) * var(--earlier-height, 0px));
