@@ -22,7 +22,7 @@ type Method = keyof CanvasBridge;
 
 export const BRIDGE_METHODS = [
   'onSnapshot', 'layoutOp', 'markSeen', 'dismissInterruption', 'previewTakeover', 'confirmTakeover', 'retryTakeover', 'openChat', 'onChat', 'closeChat', 'loadOlder', 'send', 'interrupt',
-  'answerApproval', 'answerQuestion', 'setModel', 'setMode', 'setSafety', 'moveHere', 'newSession', 'projectChoices', 'projectTask', 'projectChat', 'agentInfo', 'startAgent', 'onOpenSession', 'accounts', 'signOutClaude', 'signOutCodex', 'connectSubscription', 'onAccountsChanged',
+  'answerApproval', 'answerQuestion', 'setModel', 'setMode', 'setSafety', 'moveHere', 'newSession', 'projectChoices', 'projectTask', 'projectChat', 'existingFolders', 'agentInfo', 'startAgent', 'onOpenSession', 'accounts', 'signOutClaude', 'signOutCodex', 'connectSubscription', 'onAccountsChanged',
   'options', 'pickFolder', 'preview', 'onPreview', 'onPreviewZoom', 'openExternal', 'canOpenInEditor', 'getSettings', 'setSettings', 'showHost', 'revealFile', 'listFiles', 'previewFile', 'gitStatus', 'gitDiff', 'gitAction',
   'importBoardImage', 'boardChatImage', 'usage', 'runOp',
   'importNoteImage', 'noteChatImage', 'clipboardHasImage', 'importClipboardImage', 'threadOp', 'permissions', 'askPermission',
@@ -67,6 +67,7 @@ export const CHANNELS: Record<Method, string> = {
   moveHere: 'canvas:moveHere',
   newSession: 'canvas:newSession',
   projectChat: 'canvas:projectChat',
+  existingFolders: 'canvas:existingFolders',
   projectChoices: 'canvas:projectChoices',
   projectTask: 'canvas:projectTask',
   agentInfo: 'canvas:agentInfo',
@@ -339,6 +340,12 @@ export const validate = {
     const entries = Object.entries(record(value, 'answers'));
     if (entries.length > MAX_ANSWERS || !entries.every(([k, a]) => isString(k) && isText(a))) throw new TypeError('answers must map questions to strings');
     return Object.fromEntries(entries) as Record<string, string>;
+  },
+
+  /** Folders to look up for the New session dialog: absolute paths, a bounded list. */
+  folderPaths(value: unknown): string[] {
+    if (!Array.isArray(value) || value.length > 500) throw new TypeError('paths must be a list of at most 500');
+    return value.map((p) => validate.filePath(p));
   },
 
   newSession(value: unknown): NewSessionRequest {

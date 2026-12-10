@@ -66,7 +66,7 @@ export async function loadFixture(page: Page, snapshot: ReturnType<typeof demoSn
         s.layout = await (window as unknown as { fixtureLayoutOp(op: LayoutOp): Promise<Layout> }).fixtureLayoutOp(op);
         localStorage.setItem('fixture-layout', JSON.stringify(s.layout));
         publish?.({ ...s, generatedAt: ++s.generatedAt });
-      }, onOpenSession: () => () => {}, projectChat: async () => null,
+      }, onOpenSession: () => () => {}, projectChat: async () => null, existingFolders: async (paths: string[]) => paths,
       signOutClaude: (profile: string, identity: string) =>
         (window as unknown as { fixtureSignOutClaude(p: string, k: string): Promise<void> }).fixtureSignOutClaude(profile, identity),
       signOutCodex: (profile: string, identity: string) =>

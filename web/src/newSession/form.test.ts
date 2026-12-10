@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProviderOptions } from '../../../shared/bridge.ts';
 import type { Layout, SessionView } from '../../../shared/types.ts';
-import { canStart, choiceOf, CHOOSE_FOLDER, chooseModel, folderChoices, initialForm, startRequest, switchProvider, withOptions, zoneFolder } from './form.ts';
+import { candidateFolders, canStart, choiceOf, CHOOSE_FOLDER, chooseModel, folderChoices, liveFolder, initialForm, startRequest, switchProvider, withOptions, zoneFolder } from './form.ts';
 
 const NOW = 1_795_000_000_000;
 const MIN = 60_000;
@@ -142,6 +142,32 @@ describe('zoneFolder', () => {
   it('a folder zone made for a folder starts there until a session has run in it', () => {
     expect(zoneFolder({ ...zone('unseen', 4), path: '/Users/me/unseen' }, SESSIONS)).toBe('/Users/me/unseen');
     expect(zoneFolder({ ...LAYOUT.zones.find((z) => z.id === 'folder:gamma')!, path: '/elsewhere/gamma' }, SESSIONS)).toBe('/work/gamma');
+  });
+});
+
+describe('folders gone from disk', () => {
+  // The latest alpha session ran in a temporary checkout that has since been removed.
+  const TMP = '/private/tmp/agent-canvas-codex-x/alpha';
+  const sessions = [...SESSIONS, session('a-2', TMP, 'alpha', 1 * MIN)];
+  const gone = new Set([TMP]);
+
+  it('offers the same zone\'s folder that is still there instead', () => {
+    expect(folderChoices(sessions, LAYOUT)[0]!.path).toBe(TMP);
+    const paths = folderChoices(sessions, LAYOUT, [TMP], gone).map((c) => c.path);
+    expect(paths).not.toContain(TMP);
+    expect(paths[0]).toBe('/work/alpha');
+    expect(zoneFolder(LAYOUT.zones[0]!, sessions, gone)).toBe('/work/alpha');
+    expect(liveFolder(TMP, sessions, LAYOUT, gone)).toBe('/work/alpha');
+  });
+
+  it('finds no replacement when every folder of the zone is gone', () => {
+    const only = [session('a-2', TMP, 'alpha', 1 * MIN)];
+    expect(liveFolder(TMP, only, LAYOUT, gone)).toBeNull();
+    expect(folderChoices(only, LAYOUT, [], gone).map((c) => c.path)).toEqual([null]);
+  });
+
+  it('looks up every folder it might offer', () => {
+    expect(candidateFolders(sessions, LAYOUT, [null, '/picked'])).toEqual(expect.arrayContaining([TMP, '/work/alpha', '/picked']));
   });
 });
 

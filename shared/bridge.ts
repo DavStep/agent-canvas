@@ -93,6 +93,8 @@ export interface CanvasBridge {
   moveHere(sessionId: string): Promise<boolean>;
   projectChoices(origin: string, kind: 'worker' | 'coordinator'): Promise<import('./projectConversations.ts').ProjectChoice[]>;
   projectChat(cwd: string): Promise<string | null>;
+  /** Which of these absolute paths are folders on disk now: the New session dialog skips the rest. */
+  existingFolders(paths: string[]): Promise<string[]>;
   /** `agent`: a named subscription profile's adapter, when the orchestrator runs on that login. */
   projectTask(cwd: string, text: string, images: ImageRef[], profile?: string, noteId?: string, connection?: AgentConnection, agent?: string): Promise<string>;
   newSession(req: NewSessionRequest, after?: string): Promise<string>; // the new card's id, planned while waiting

@@ -1397,6 +1397,12 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const [folder] = await actions.folders(path);
       return folder ? sessions.project(folder)?.id ?? null : null;
     },
+    existingFolders: async value => {
+      const paths = validate.folderPaths(value);
+      const kind = demo !== null ? demoFolderKind : folderKind;
+      const kinds = await Promise.all(paths.map(p => kind(p)));
+      return paths.filter((_, i) => kinds[i] === 'dir');
+    },
     projectChoices: async (id, kind) => {
       const origin = sessions.role(validate.sessionId(id));
       if (!origin || (kind !== 'worker' && kind !== 'coordinator')) throw new Error('Choose a project orchestrator.');

@@ -105,6 +105,7 @@ const bridge: CanvasBridge = {
   moveHere: (sessionId) => ipcRenderer.invoke(CHANNELS.moveHere, sessionId),
   projectChoices: (...args) => ipcRenderer.invoke(CHANNELS.projectChoices, ...args),
   projectChat: cwd => ipcRenderer.invoke(CHANNELS.projectChat, cwd),
+  existingFolders: paths => ipcRenderer.invoke(CHANNELS.existingFolders, paths),
   projectTask: (...args) => ipcRenderer.invoke(CHANNELS.projectTask, ...args),
   newSession: (req, after) => ipcRenderer.invoke(CHANNELS.newSession, req, after),
   agentInfo: () => ipcRenderer.invoke(CHANNELS.agentInfo),

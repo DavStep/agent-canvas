@@ -19,7 +19,7 @@ import { AttachButton, FileStrip, ImageStrip, useAttachments } from '../chat/ima
 import { zoneHue, ZoneMark } from '../components/ZoneMark.tsx';
 import { useClosing } from '../useClosing.ts';
 import { errorText } from '../preview/BrowserTab.tsx';
-import { canStart, choiceOf, chooseModel, chooseMode, chooseSafety, folderChoices, fromChoice, initialForm, startRequest, switchProvider, withOptions, type NewSessionForm, type ProviderChoice } from './form.ts';
+import { candidateFolders, canStart, choiceOf, chooseModel, chooseMode, chooseSafety, folderChoices, liveFolder, fromChoice, initialForm, startRequest, switchProvider, withOptions, type NewSessionForm, type ProviderChoice } from './form.ts';
 import { Picker } from '../chat/Picker.tsx';
 import { PermissionsPicker } from '../safety/PermissionsPicker.tsx';
 import { namedModels } from '../../../shared/modelLabel.ts';
@@ -45,7 +45,9 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const [picked, setPicked] = useState<string[]>(() => (cwd !== null ? [cwd] : []));
-  const choices = folderChoices(sessions, layout, picked);
+  // Folders known to be gone from disk (a removed temporary checkout, a deleted project): never offered.
+  const [missingFolders, setMissingFolders] = useState<ReadonlySet<string>>(() => new Set());
+  const choices = folderChoices(sessions, layout, picked, missingFolders);
   const [form, setForm] = useState<NewSessionForm>(() => initialForm('claude', cwd ?? choices.find((c) => c.kind === 'folder')?.path ?? null));
   const [options, setOptions] = useState<{ choice: ProviderChoice; binding?: string | null; value: ProviderOptions } | null>(null);
   const [optionsError, setOptionsError] = useState<Partial<Record<ProviderChoice, string>>>({});
@@ -62,6 +64,29 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
   const [pin, setPin] = useState<string | null>(accounts?.claude.loginBinding ?? null);
   const [invalid, setInvalid] = useState(false);
   const settings = useSettings();
+
+  // Look the offered folders up on disk once, and move off one that no longer exists to the same
+  // zone's folder that does, so Start never meets a missing folder. A zone with none left asks for
+  // a folder rather than quietly starting in another project.
+  useEffect(() => {
+    const paths = candidateFolders(sessions, layout, [cwd]);
+    if (!paths.length) return;
+    let live = true;
+    newSessionBridge.existingFolders(paths).then((found) => {
+      if (!live) return;
+      const there = new Set(found);
+      const missing = new Set(paths.filter((p) => !there.has(p)));
+      if (!missing.size) return;
+      setMissingFolders(missing);
+      const next = folderChoices(sessions, layout, [], missing);
+      const fallback = next.find((c) => c.kind === 'folder')?.path ?? null;
+      setPicked((ps) => ps.flatMap((p) => { const l = liveFolder(p, sessions, layout, missing); return l ? [l] : []; }));
+      setForm((f) => f.cwd !== null && missing.has(f.cwd) ? { ...f, cwd: liveFolder(f.cwd, sessions, layout, missing) ?? (cwd === null ? fallback : null) } : f);
+    }).catch(() => {});
+    return () => { live = false; };
+    // Once per opening: the dialog is mounted only while open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // The ACP agents in Settings join Claude and Codex; one whose command is not on this Mac is
   // listed, but cannot be chosen, and says why.

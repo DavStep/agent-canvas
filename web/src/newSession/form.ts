@@ -26,44 +26,87 @@ export function rootOf(path: string): string {
   return wt === -1 ? cwd : cwd.slice(0, wt);
 }
 
-/** Each folder's path, from the session there used most recently, and when that was. */
-function latestPaths(sessions: SessionView[]): Map<string, { path: string; at: number }> {
-  const latest = new Map<string, { path: string; at: number }>();
+const NONE: ReadonlySet<string> = new Set();
+
+/** Each folder's paths, from where its sessions ran, the most recently used first. */
+function folderPaths(sessions: SessionView[]): Map<string, { path: string; at: number }[]> {
+  const byFolder = new Map<string, Map<string, number>>();
   for (const s of sessions) {
     if (s.folder === '' || s.cwd === '') continue;
     const at = Math.max(s.stateSince, s.startedAt);
-    const known = latest.get(s.folder);
-    if (!known || at > known.at) latest.set(s.folder, { path: rootOf(s.cwd), at });
+    const paths = byFolder.get(s.folder) ?? new Map<string, number>();
+    const path = rootOf(s.cwd);
+    paths.set(path, Math.max(paths.get(path) ?? 0, at));
+    byFolder.set(s.folder, paths);
+  }
+  return new Map([...byFolder].map(([folder, paths]) =>
+    [folder, [...paths].map(([path, at]) => ({ path, at })).sort((a, b) => b.at - a.at)]));
+}
+
+/** Each folder's path, from the session there used most recently whose folder is still on disk
+    (`gone`: paths known to be missing, such as a removed temporary checkout), and when the folder
+    was last used at all. */
+function latestPaths(sessions: SessionView[], gone: ReadonlySet<string> = NONE): Map<string, { path: string; at: number }> {
+  const latest = new Map<string, { path: string; at: number }>();
+  for (const [folder, paths] of folderPaths(sessions)) {
+    const live = paths.find((p) => !gone.has(p.path));
+    if (live) latest.set(folder, { path: live.path, at: paths[0]!.at });
   }
   return latest;
 }
 
 /** The folder a zone's "+" starts a session in: where its latest session ran, else the folder the
-    zone was made for; or null (a custom zone, "No folder", or neither known). */
-export function zoneFolder(zone: ZoneLayout, sessions: SessionView[]): string | null {
+    zone was made for; or null (a custom zone, "No folder", or neither known). Paths in `gone` are
+    skipped. */
+export function zoneFolder(zone: ZoneLayout, sessions: SessionView[], gone: ReadonlySet<string> = NONE): string | null {
   if (zone.kind !== 'folder' || !zone.folder) return null;
-  return latestPaths(sessions).get(zone.folder)?.path ?? zone.path ?? null;
+  const used = latestPaths(sessions, gone).get(zone.folder)?.path;
+  if (used) return used;
+  return zone.path && !gone.has(zone.path) ? zone.path : null;
+}
+
+/** Every folder the dialog might offer, to look up on disk once it opens. */
+export function candidateFolders(sessions: SessionView[], layout: Layout, extra: (string | null)[] = []): string[] {
+  const paths = new Set<string>();
+  for (const list of folderPaths(sessions).values()) for (const p of list) paths.add(p.path);
+  for (const z of layout.zones) if (z.kind === 'folder' && z.path) paths.add(z.path);
+  for (const p of extra) if (p) paths.add(p);
+  return [...paths].filter((p) => p.startsWith('/'));
+}
+
+/** A folder that is gone, as the same zone's folder that is still there; null when the zone has none. */
+export function liveFolder(path: string, sessions: SessionView[], layout: Layout, gone: ReadonlySet<string>): string | null {
+  if (!gone.has(path)) return path;
+  const folder = sessions.find((s) => s.cwd !== '' && rootOf(s.cwd) === path)?.folder
+    ?? layout.zones.find((z) => z.path === path)?.folder;
+  const zone = folder ? layout.zones.find((z) => z.kind === 'folder' && z.folder === folder) : undefined;
+  return zone ? zoneFolder(zone, sessions, gone) : null;
 }
 
 /**
  * The zones' folders, most recently used first, then "Choose folder…". A folder zone stands for
- * the folder its sessions ran in (the latest one's); the "No folder" zone offers none. Folders the
- * owner picked in this dialog (`picked`, newest first) come before them all.
+ * the folder its sessions ran in (the latest one's still on disk, else the folder the zone was
+ * made for); the "No folder" zone offers none. Folders the owner picked in this dialog (`picked`,
+ * newest first) come before them all. Paths in `gone` are never offered.
  */
-export function folderChoices(sessions: SessionView[], layout: Layout, picked: string[] = []): FolderChoice[] {
-  const latest = latestPaths(sessions);
+export function folderChoices(sessions: SessionView[], layout: Layout, picked: string[] = [], gone: ReadonlySet<string> = NONE): FolderChoice[] {
+  const latest = latestPaths(sessions, gone);
+  const lastUsed = latestPaths(sessions);
   const zones = layout.zones
     .flatMap((z) => {
-      const used = z.kind === 'folder' && z.folder ? latest.get(z.folder) : undefined;
+      if (z.kind !== 'folder' || !z.folder) return [];
+      const used = latest.get(z.folder)
+        ?? (lastUsed.has(z.folder) && z.path && !gone.has(z.path) ? { path: z.path, at: lastUsed.get(z.folder)!.at } : undefined);
       return used ? [{ label: z.name, path: used.path, hueIndex: z.hueIndex, color: z.color, icon: z.icon, at: used.at }] : [];
     })
     .sort((a, b) => b.at - a.at);
   const byPath = new Map(zones.map((z) => [z.path, z]));
-  const first: FolderChoice[] = [...new Set(picked)].map((path) => {
+  const live = [...new Set(picked.filter((p) => !gone.has(p)))];
+  const first: FolderChoice[] = live.map((path) => {
     const zone = byPath.get(path);
     return { kind: 'folder', label: zone?.label ?? lastSegment(path), path, hueIndex: zone?.hueIndex ?? null, color: zone?.color, icon: zone?.icon };
   });
-  const rest: FolderChoice[] = zones.filter((z) => !picked.includes(z.path))
+  const rest: FolderChoice[] = zones.filter((z) => !live.includes(z.path))
     .map(({ label, path, hueIndex, color, icon }) => ({ kind: 'folder', label, path, hueIndex, color, icon }));
   return [...first, ...rest, { kind: 'choose', label: CHOOSE_FOLDER, path: null, hueIndex: null }];
 }
