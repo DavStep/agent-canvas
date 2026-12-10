@@ -35,6 +35,9 @@ interface ChoiceSource {
   /** The login a built-in connection runs on, as the owner knows it ("Claude · name@example.com"). */
   account?(connection: AgentConnection): Promise<string | undefined>;
   saved: readonly ProjectConversation[];
+  /** The conversation the menu was opened from. It stays listed (checked) even when its login is
+      gone, so the menu never hides which orchestrator is open or marks another one as current. */
+  current?: string;
   profile(id: string): string | undefined;
 }
 
@@ -74,7 +77,8 @@ export async function projectChoices(kind: 'worker' | 'coordinator', source: Cho
   const backend = (c: { connection?: AgentConnection; agent?: string }) => `${c.connection}|${c.agent ?? ''}`;
   const offered = new Set(choices.map(backend));
   if (kind === 'coordinator') for (const chat of source.saved) {
-    if (!offered.has(backend(chat))) continue;
+    const gone = !offered.has(backend(chat));
+    if (gone && chat.id !== source.current) continue;
     const profile = chat.profile ?? source.profile(chat.id);
     const choice = choices.find(c => backend(c) === backend(chat) && profileId(c) === profile && !c.chat);
     if (choice) { choice.chat = chat.id; choice.main = !chat.profile; }
@@ -83,7 +87,8 @@ export async function projectChoices(kind: 'worker' | 'coordinator', source: Cho
       const [model, effort] = profile?.split('|') ?? [];
       const account = choices.find(c => backend(c) === backend(chat))?.account;
       choices.push({ provider, connection: chat.connection, ...(chat.agent && { agent: chat.agent }), ...(account && { account }),
-        model: model ?? '', effort: effort ?? '', label: model ? modelLabel(provider, model, effort) : 'Saved conversation', chat: chat.id, main: !chat.profile });
+        model: model ?? '', effort: effort ?? '', label: model ? modelLabel(provider, model, effort) : 'Saved conversation', chat: chat.id, main: !chat.profile,
+        ...(gone && { reason: chat.agent ? 'This profile is signed out or was removed.' : `Your ${AGENT_CONNECTIONS[chat.connection]} is signed out or was removed.` }) });
     }
   }
   const order = (c: ProjectChoice) => c.main ? 0 : c.chat ? 1 : c.reason ? 3 : 2;

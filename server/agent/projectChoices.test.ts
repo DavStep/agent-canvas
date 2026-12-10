@@ -30,6 +30,10 @@ it('drops a removed connection and its saved conversations, and offers it again 
   const without = await projectChoices('coordinator', { ...source, hidden: ['codex-api', 'claude-api'], connected });
   expect(without.some(c => c.connection === 'claude-login')).toBe(false);
   expect(without.map(c => c.chat).filter(Boolean)).toEqual(['primary']);
+  // The conversation the menu is opened from stays, checked, and says why it cannot go on.
+  const open = await projectChoices('coordinator', { ...source, hidden: ['codex-api', 'claude-api'], connected, current: 'second' });
+  expect(open.filter(c => c.chat).map(c => c.chat)).toEqual(['primary', 'second']);
+  expect(open.find(c => c.chat === 'second')).toMatchObject({ connection: 'claude-login', model: 'claude-opus-5-5', reason: expect.stringContaining('signed out') });
   removed = false;
   const back = await projectChoices('coordinator', { ...source, hidden: ['codex-api', 'claude-api'], connected });
   expect(back.filter(c => c.chat).map(c => c.chat)).toEqual(['primary', 'second']);

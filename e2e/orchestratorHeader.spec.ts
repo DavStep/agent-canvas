@@ -23,7 +23,7 @@ test('the orchestrator panel names its project and keeps its controls where they
     { provider: 'claude', connection: 'claude-login', model: 'opus', effort: 'high', label: 'Opus · High' },
     { provider: 'codex', connection: 'codex-login', model: 'gpt', effort: 'medium', label: 'GPT · Medium' },
   ];
-  const coordinators: ProjectChoice[] = [{ ...workers[0]!, chat: 'orch', main: true }, workers[1]!];
+  const coordinators: ProjectChoice[] = [{ ...workers[0]!, chat: 'orch', main: true }, { ...workers[1]!, account: 'Codex · Home' }];
   await page.addInitScript(({ s, cwd, workers, coordinators }) => {
     Object.defineProperty(window, 'canvas', { value: {
       onSnapshot: (cb: (v: typeof s) => void) => { queueMicrotask(() => cb(s)); return () => {}; },
@@ -31,6 +31,7 @@ test('the orchestrator panel names its project and keeps its controls where they
       accounts: async () => { throw Error('Offline fixture'); }, onAccountsChanged: () => () => {},
       onPreview: () => () => {}, onPreviewZoom: () => () => {}, permissions: async () => ({ notifications: 'on' }),
       projectChoices: async (_origin: string, kind: string) => kind === 'worker' ? workers : coordinators,
+      projectTask: async (...args: unknown[]) => { (window as unknown as { started: unknown[] }).started = args; return 'orch-2'; },
       openChat: async (sessionId: string) => ({ sessionId, title: s.sessions[0]!.name, cwd, provider: 'claude', owner: 'here', turn: 'idle',
         hasOlder: false, model: null, models: [], modes: [], mode: '', items: [
           { kind: 'user', id: 'u1', text: 'Tidy the orchestrator header', images: [], at: Date.now() - 60_000 },
@@ -54,8 +55,30 @@ test('the orchestrator panel names its project and keeps its controls where they
   const switchMenu = page.getByRole('menu', { name: 'Switch orchestrator' });
   await expect(switchMenu.getByRole('menuitemradio', { name: /Opus/ })).toHaveAttribute('aria-checked', 'true');
   if (shots) await page.screenshot({ path: path.join(shots, 'switch-menu.png') });
-  await page.keyboard.press('Escape');
 
+  // An orchestrator with no conversation yet opens in the chat, empty; the first message starts it.
+  await switchMenu.getByRole('menuitemradio', { name: /GPT/ }).click();
+  await expect(panel.locator('.t-empty')).toContainText('New conversation with GPT · Medium on Codex · Home');
+  await expect(panel.locator('.cs-heading h1')).toHaveText(`${zone.name} orchestrator`);
+  await expect(panel.getByRole('button', { name: /^Worker:/ })).toHaveCount(0);
+  if (shots) await panel.screenshot({ path: path.join(shots, 'switch-draft.png') });
+  await panel.locator('.cs-window').getByRole('button', { name: 'Switch orchestrator' }).click();
+  await expect(switchMenu.getByRole('menuitemradio', { name: /GPT/ })).toHaveAttribute('aria-checked', 'true');
+  // Picking the open conversation goes back to it.
+  await switchMenu.getByRole('menuitemradio', { name: /Opus/ }).click();
+  await expect(panel.locator('.t-empty')).toHaveCount(0);
+  await expect(panel.getByText('On it.')).toBeVisible();
+
+  await panel.locator('.cs-window').getByRole('button', { name: 'Switch orchestrator' }).click();
+  await switchMenu.getByRole('menuitemradio', { name: /GPT/ }).click();
+  await panel.getByRole('textbox').fill('Plan the release');
+  await panel.getByRole('textbox').press('Enter');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { started?: unknown[] }).started))
+    .toEqual([cwd, 'Plan the release', [], 'gpt|medium', undefined, 'codex-login', undefined]);
+  await expect(panel.locator('.t-empty')).toHaveCount(0);
+
+  await page.getByRole('button', { name: /Project orchestrator in/ }).click();
+  await expect(panel.getByText('On it.')).toBeVisible();
   await worker.click();
   const workerMenu = page.getByRole('menu', { name: 'Worker for the next message' });
   await expect(workerMenu).toContainText('Which model does the work for your next message');

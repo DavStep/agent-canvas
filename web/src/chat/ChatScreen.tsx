@@ -1,6 +1,6 @@
 import { composerDraft } from './composerDraft.ts';
-import { SwitchOrchestrator, WorkerPicker } from './ProjectRouting.tsx';
-import type { ProjectConversation } from '../../../shared/projectConversations.ts';
+import { backendName, DraftConversation, SwitchOrchestrator, WorkerPicker } from './ProjectRouting.tsx';
+import type { ProjectChoice, ProjectConversation } from '../../../shared/projectConversations.ts';
 import { BackendPicker, type BackendMenu } from '../agent/BackendPicker.tsx';
 import { AGENT_CONNECTIONS, providerOf } from '../../../shared/agentConnection.ts';
 import { creatureOf } from '../creature/generate.ts';
@@ -232,6 +232,11 @@ export function ChatScreen({
   const projectEditor = useMemo(() => project ? composerDraft(sessionId) : undefined, [sessionId, !!project]);
   const chat = useChat(sessionId);
   const { state, send } = chat;
+  // ⇄ picked an orchestrator with no conversation yet: the chat shows it, empty, until its first
+  // message starts it and opens the new conversation here. Opening another chat leaves it.
+  const [drafting, setDrafting] = useState<{ from: string; choice: ProjectChoice }>();
+  const draft = project && drafting?.from === sessionId ? drafting.choice : undefined;
+  const switchButton = useRef<HTMLButtonElement>(null);
   const sessionLinks = useSessionLinks(sessions, onOpen);
   // Independent prose controls can be pressed in the same tick. A provider that
   // is starting its turn must accept the first message before it receives the next.
@@ -322,7 +327,7 @@ export function ChatScreen({
   }, [flow, chat.answerQuestion, reply]);
   const { calls, localUrl } = usePreviewActivity(sessionId, items);
   const active = session?.state === 'working' || turning;
-  const portraitState = session?.state === 'needs_you' ? (session.need === 'reply' ? 'done' : 'needs_you') : active ? 'working' : 'idle';
+  const portraitState = draft ? 'idle' : session?.state === 'needs_you' ? (session.need === 'reply' ? 'done' : 'needs_you') : active ? 'working' : 'idle';
   const otherPreview = !!preview?.pinned && preview.pinned !== sessionId;
   // Collapsed until the owner opens it with the header's toggle (or ⇧⌘P).
   const dockOpen = !agent && !otherPreview && (preview?.pinned === sessionId || preview?.chosen === true);
@@ -345,7 +350,7 @@ export function ChatScreen({
     return () => window.removeEventListener('keydown', onKey);
   }, [closing, toggle === null]);
   const connection = agent?.backends?.selected ?? (state?.provider === 'codex' ? 'codex-api' : state?.apiKeyAuth ? 'claude-api' : 'claude-login');
-  const metaParts = agent ? <MetaLine parts={agentMeta(agent.info, connection)} /> : (
+  const metaParts = agent ? <MetaLine parts={agentMeta(agent.info, connection)} /> : draft ? <MetaLine parts={[folder, draft.label, backendName(draft), 'New conversation']} /> : (
     <>
       <MetaLine parts={[folder, providerName, model, owner === 'elsewhere' ? hostMeta(host) : OWNER_WORD[owner]].filter((m): m is string => m !== null && m !== '')} />
       {session?.ownerNote && <span className="quiet"><span className="sep">·</span>{session.ownerNote}</span>}
@@ -360,11 +365,17 @@ export function ChatScreen({
   const wide = panelWidth !== null && panelWidth >= widest - 2;
   const widen = { label: wide ? 'Narrow the panel' : 'Widen the panel', pressed: wide, collapse: wide, run: () => onPanelResize(wide ? null : widest, true) };
 
-  const switcher = project && <SwitchOrchestrator key={sessionId} origin={sessionId} folder={project.folder} onOpen={onOpen} />;
+  const switcher = project && <SwitchOrchestrator key={sessionId} origin={sessionId} drafting={draft} triggerRef={switchButton} onOpen={onOpen}
+    onDraft={choice => setDrafting(choice && { from: sessionId, choice })} />;
+  const opened = (id: string) => {
+    setDrafting(undefined);
+    const trigger = switchButton.current;
+    if (trigger?.isConnected) onOpen(id, trigger, false);
+  };
   // Children keep their places in both layouts (the rail and the preview leave holes), so React
   // keeps the conversation and its composer when the layout changes.
   return (
-    <MediaSession.Provider value={sessionId}><div data-note-target={!closing && !agent?.backends?.archived && (agent || projectOrchestrator) ? sessionId : undefined} className={`chat-screen ${full ? 'is-full' : 'is-panel side-panel is-right'}${agent ? ' is-agent' : ''}${closing ? ' is-closing' : ''}`} style={full ? columns : undefined} aria-label={full ? undefined : 'Chat panel'} role={full ? undefined : 'complementary'} inert={closing} aria-hidden={closing || undefined}>
+    <MediaSession.Provider value={sessionId}><div data-note-target={!closing && !draft && !agent?.backends?.archived && (agent || projectOrchestrator) ? sessionId : undefined} className={`chat-screen ${full ? 'is-full' : 'is-panel side-panel is-right'}${agent ? ' is-agent' : ''}${closing ? ' is-closing' : ''}`} style={full ? columns : undefined} aria-label={full ? undefined : 'Chat panel'} role={full ? undefined : 'complementary'} inert={closing} aria-hidden={closing || undefined}>
       {full ? (
         <header className="cs-bar">
           <button type="button" className="cs-back" aria-label="Back to canvas" onClick={onBack}>
@@ -377,7 +388,7 @@ export function ChatScreen({
           </div></div>
           <div className="cs-account">
             {switcher}
-            {session && <HeaderActions session={session} />}
+            {session && !draft && <HeaderActions session={session} />}
             <Avatar accounts={accounts} onOpen={onProfile} />
             <button type="button" className="cs-icon" aria-label="Exit full screen" title="Exit full screen" onClick={() => onMode('panel')}>
               <CollapseIcon />
@@ -400,10 +411,10 @@ export function ChatScreen({
           more={!agent ? (
             <>
               <p className="cs-menu-foot cs-meta">{metaParts}</p>
-              {session && <HeaderActions session={session} menu />}
+              {session && !draft && <HeaderActions session={session} menu />}
             </>
           ) : undefined}
-          tools={<>{switcher}{toggle && <PreviewToggle open={dockOpen} available={hasPreview} driving={browserPresence === 'driving'} onToggle={toggle} />}</>}
+          tools={<>{switcher}{toggle && !draft && <PreviewToggle open={dockOpen} available={hasPreview} driving={browserPresence === 'driving'} onToggle={toggle} />}</>}
           onNew={agent && !agent.backends ? { label: 'New thread', run: agent.onNewConversation, testId: 'agent-new' } : undefined}
           expand={agent ? widen : { label: 'Full screen', run: () => onMode('full') }}
           onMinimise={agent ? onBack : undefined}
@@ -418,8 +429,10 @@ export function ChatScreen({
 
       {/* Keyed by the chat: another chat in the same panel is a new conversation swapping in
           (motion.css), while panel ↔ full screen keeps this one, its thread and its draft. */}
-      <section className="desk" key={`desk-${sessionId}`} aria-label="Chat">
-        {chat.error !== null ? (
+      <section className="desk" key={draft ? `desk-draft-${JSON.stringify([draft.connection, draft.agent, draft.model, draft.effort])}` : `desk-${sessionId}`} aria-label="Chat">
+        {draft && project ? (
+          <DraftConversation choice={draft} folder={project.folder} opened={opened} />
+        ) : chat.error !== null ? (
           <p className="desk-note" role="alert">Could not open this chat: {chat.error}</p>
         ) : state === null || blocks === null ? (
           <p className="desk-note">Opening…</p>

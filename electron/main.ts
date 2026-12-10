@@ -1424,7 +1424,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
           const a = await login(providerOf(c));
           return a.signedIn && a.email ? `${providerOf(c) === 'claude' ? 'Claude' : 'Codex'} · ${a.email}` : undefined;
         },
-        hidden: settings.get().hiddenBackends, saved: sessions.conversations().filter(c => c.folder === origin.folder), profile: savedProfile });
+        hidden: settings.get().hiddenBackends, saved: sessions.conversations().filter(c => c.folder === origin.folder), current: origin.id, profile: savedProfile });
     },
     projectTask: async (cwd, text, images, profile, sourceNote, connection, agent) => {
       if (connection !== undefined && !isAgentConnection(connection)) throw new Error('Choose a project connection.');

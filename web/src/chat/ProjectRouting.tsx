@@ -1,4 +1,3 @@
-import { createPortal } from 'react-dom';
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import type { ProjectChoice } from '../../../shared/projectConversations.ts';
 import { AGENT_CONNECTIONS } from '../../../shared/agentConnection.ts';
@@ -11,7 +10,7 @@ import { Composer } from './Composer.tsx';
 
 type Kind = 'worker' | 'coordinator';
 /** The login a choice runs on: a named profile's account, or the connection. */
-const backendName = (c: ProjectChoice) => c.account ?? (c.connection ? AGENT_CONNECTIONS[c.connection] : c.provider === 'claude' ? 'Claude' : 'Codex');
+export const backendName = (c: ProjectChoice) => c.account ?? (c.connection ? AGENT_CONNECTIONS[c.connection] : c.provider === 'claude' ? 'Claude' : 'Codex');
 const noop = async () => {};
 
 const SwapIcon = () => (
@@ -100,51 +99,54 @@ export function WorkerPicker({ editor, origin, disabled }: { editor: ReturnType<
   </>;
 }
 
-function ConversationDraft({ choice, folder, close, opened }: { choice: ProjectChoice; folder: string; close(): void; opened(id: string): void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    dialog.current?.showModal();
-    dialog.current?.querySelector('textarea')?.focus();
-  }, []);
+/** A choice with no conversation yet, open in the chat in place of the current one: an empty thread
+    whose first message starts that orchestrator's conversation. */
+export function DraftConversation({ choice, folder, opened }: { choice: ProjectChoice; folder: string; opened(id: string): void }) {
   const profile = profileId(choice);
-  return createPortal(<dialog ref={dialog} className="ns project-draft" aria-label="New project conversation" onCancel={close}>
-    <div className="ns-panel ns-draft">
-      <header className="ns-head"><h2>{choice.label} orchestrator</h2><button type="button" className="cs-act" onClick={close}>Close</button></header>
-      <p className="lk-note" title={folder}>{backendName(choice)} · New conversation in {folder.split('/').filter(Boolean).at(-1) ?? folder}</p>
-      <Composer draftId={JSON.stringify(['project', folder, choice.connection, profile, choice.agent ?? null])} suggestion="What would you like to work on?" provider={choice.provider}
-        name={choice.label} models={[]} model={choice.model} effort={choice.effort} fixedModel={choice.label} modes={[]} mode="" running={false}
-        blocked={null} autoFocus onSend={async (text, images, noteId) => {
-          const id = await newSessionBridge.projectTask(folder, text, images, profile, noteId, choice.connection, choice.agent);
-          if (dialog.current?.open) opened(id);
-          return id;
-        }} onStop={noop} onModel={noop} onMode={noop} />
+  const live = useRef(true);
+  useEffect(() => () => { live.current = false; }, []);
+  return <>
+    <div className="thread" aria-label="Conversation" role="log">
+      <div className="thread-col">
+        <div className="t-empty"><p>New conversation with {choice.label} on {backendName(choice)}. Your first message starts it.</p></div>
+      </div>
     </div>
-  </dialog>, document.body);
+    <Composer draftId={JSON.stringify(['project', folder, choice.connection, profile, choice.agent ?? null])} suggestion="What would you like to work on?" provider={choice.provider}
+      name={`the ${choice.label} orchestrator`} models={[]} model={choice.model} effort={choice.effort} fixedModel={choice.label} modes={[]} mode="" running={false}
+      blocked={null} autoFocus onSend={async (text, images, noteId) => {
+        const id = await newSessionBridge.projectTask(folder, text, images, profile, noteId, choice.connection, choice.agent);
+        if (live.current) opened(id);
+        return id;
+      }} onStop={noop} onModel={noop} onMode={noop} />
+  </>;
 }
 
-/** The header's ⇄ button: open another orchestrator conversation for this project, or start one. */
-export function SwitchOrchestrator({ origin, folder, onOpen }: {
-  origin: string; folder: string; onOpen(id: string, trigger: HTMLButtonElement, keyboard: boolean): void;
+/** Whether two choices run the same orchestrator: the same login, adapter, model and thinking. */
+const sameBackend = (a: ProjectChoice, b: ProjectChoice) =>
+  a.connection === b.connection && (a.agent ?? '') === (b.agent ?? '') && profileId(a) === profileId(b);
+
+/** The header's ⇄ button: open another orchestrator conversation for this project, or an empty one
+    (`drafting`) that the first message starts. */
+export function SwitchOrchestrator({ origin, drafting, triggerRef, onOpen, onDraft }: {
+  origin: string; drafting?: ProjectChoice; triggerRef?: RefObject<HTMLButtonElement | null>;
+  onOpen(id: string, trigger: HTMLButtonElement, keyboard: boolean): void; onDraft(choice: ProjectChoice | undefined): void;
 }) {
   const id = useId();
-  const trigger = useRef<HTMLButtonElement>(null);
+  const own = useRef<HTMLButtonElement>(null);
+  const trigger = triggerRef ?? own;
   const [open, setOpen] = useState(false);
   const { rows, error } = useChoices(open, origin, 'coordinator');
   useFocusChecked(trigger, open, rows);
-  const [draft, setDraft] = useState<ProjectChoice>();
   return <>
     <button ref={trigger} className="cs-icon" type="button" aria-haspopup="menu" aria-expanded={open} popoverTarget={id}
       aria-label="Switch orchestrator" title="Switch orchestrator" onKeyDown={openMenuOnArrow}><SwapIcon /></button>
     <MenuSurface id={id} label="Switch orchestrator" className="cs-menu" anchorRef={trigger} filter={false}
       onToggle={e => setOpen(e.newState === 'open')}>
-      {() => <ChoiceRows rows={rows} error={error} checked={c => c.chat === origin} pick={c => {
-        if (c.chat) onOpen(c.chat, trigger.current!, false);
-        else setDraft(c);
+      {() => <ChoiceRows rows={rows} error={error} checked={c => drafting ? !c.chat && sameBackend(c, drafting) : c.chat === origin} pick={c => {
+        if (c.chat === origin) onDraft(undefined);
+        else if (c.chat) onOpen(c.chat, trigger.current!, false);
+        else onDraft(c);
       }} />}
     </MenuSurface>
-    {draft && <ConversationDraft folder={folder} choice={draft} close={() => setDraft(undefined)} opened={chat => {
-      setDraft(undefined);
-      if (trigger.current?.isConnected) onOpen(chat, trigger.current, false);
-    }} />}
   </>;
 }
