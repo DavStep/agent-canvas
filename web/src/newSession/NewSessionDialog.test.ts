@@ -35,7 +35,7 @@ beforeAll(async () => {
   newSession = vi.fn<CanvasBridge['newSession']>();
   // The page reads window.canvas when bridge.ts loads, so the stand-in comes first.
   (window as { canvas?: Partial<CanvasBridge> }).canvas = {
-    options: async () => OPTIONS, pickFolder: async () => null, newSession, projectTask,
+    options: async () => OPTIONS, pickFolder: async () => null, newSession, projectTask, existingFolders: async (paths) => paths,
     getSettings: async () => SETTINGS as unknown as Awaited<ReturnType<CanvasBridge['getSettings']>>,
   };
   ({ NewSessionDialog } = await import('./NewSessionDialog.tsx'));

@@ -25,7 +25,7 @@ beforeAll(async () => {
   (HTMLElement.prototype as { hidePopover?: () => void }).hidePopover ??= function hidePopover() {};
   newSession = vi.fn<CanvasBridge['newSession']>();
   (window as { canvas?: Partial<CanvasBridge> }).canvas = {
-    options: async () => OPTIONS, pickFolder: async () => null, newSession,
+    options: async () => OPTIONS, pickFolder: async () => null, newSession, existingFolders: async (paths) => paths,
     getSettings: async () => ({ agentConnection: 'claude-login', defaults: {}, shownModels: { claude: null, codex: null }, acpPresets: [], acpAgents: [] }) as unknown as Awaited<ReturnType<CanvasBridge['getSettings']>>,
   };
   ({ NewSessionDialog } = await import('../newSession/NewSessionDialog.tsx'));

@@ -56,6 +56,7 @@ beforeAll(async () => {
     onSnapshot: (cb) => { publishSnapshot = cb; queueMicrotask(() => cb(SNAPSHOT)); return () => {}; },
     layoutOp: async () => {}, markSeen: async () => {},
     newSession, options: async () => ({ models: [], model: null, effort: null, modes: [], mode: '' }),
+    existingFolders: async (paths) => paths,
     openChat, closeChat, onChat: () => () => {},
     permissions: async () => ({ notifications: 'on' }),
     accounts: () => Promise.reject(new Error('not signed in')),
