@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.17] - 2026-12-10
+
+### Fixed
+
+- Opening a chat beside a focused project no longer lifts the canvas agent's globe in the corner.
+
 ## [0.3.16] - 2026-12-10
 
 ### Changed
