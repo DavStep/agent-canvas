@@ -36,6 +36,10 @@ Every installed build gets a new patch version and a higher `releaseBuild`. For 
 
 Feature work lands on main before installing; never install from side worktrees. Build and install only from `main` in the main checkout (`npm run update-app`, or `npm run install-app`). Work on another branch or worktree is merged into main first, so the next update cannot drop it. Both scripts refuse otherwise, and also while a local branch has commits main lacks that are newer than main; they name what would be left out (`scripts/install-source.ts`). Override with `--allow-unmerged` only when leaving that work out is intended, and say so. A branch that should never count goes in `git config --add agent-canvas.install-ignore-branch <branch>`.
 
+## Worktrees
+
+Put a worktree inside the main checkout, never beside it: `git worktree add .claude/worktrees/<name> -b <branch>` (gitignored; the canvas files a session there under this project). Not `../agent-canvas-<name>`, not `/tmp`. Once its branch is merged into main, remove it: `npm run work -- <branch> done` removes a clean, merged worktree and its branch (run it from the main checkout, or `git worktree remove` it there yourself), and `npm run update-app` tidies every `done` one. A worktree with uncommitted files is never removed.
+
 ## Work ledger
 
 `WORK.txt` in the main checkout (gitignored, shared by every worktree) records what agents leave on branches, so an update never ships while work is half done or off main. One line per branch: `<branch> | pending | <what was done; what is left>`, or `<branch> | done | <what it holds>`.

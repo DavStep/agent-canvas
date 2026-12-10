@@ -22,6 +22,8 @@ output/
 *.p8
 *.mobileprovision
 .claude/settings*.json
+# Agents' worktrees (AGENTS.md "Worktrees"): one per branch, removed once merged.
+/.claude/worktrees/
 # App data that may land in a checkout stays out; the project's knowledge base (docs/knowledge.md) is committed.
 .agent-canvas/*
 !.agent-canvas/knowledge/

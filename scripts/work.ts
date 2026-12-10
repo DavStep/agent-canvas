@@ -1,9 +1,11 @@
 // `npm run work`: keeps WORK.txt in the main checkout (scripts/workLedger.ts), from any worktree.
 //   npm run work                                   lists it, with what the update would say
 //   npm run work -- <branch> pending "<note>"      work on <branch> is not finished (or not on main yet)
-//   npm run work -- <branch> done "<note>"         finished; the update checks it is on main
+//   npm run work -- <branch> done "<note>"         finished; the update checks it is on main, and
+//                                                  its worktree and branch go once they are (tidy)
 //   npm run work -- remove <branch>                drops the entry
-//   npm run work -- prune                          drops done entries whose branch is all on main
+//   npm run work -- prune                          drops done entries whose branch is all on main,
+//                                                  with their worktrees and branches (tidy)
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,6 +22,37 @@ const write = (text: string): void => fs.writeFileSync(file, text);
 /** Commits on `branch` that main lacks; 0 when the branch is gone (its work is wherever it went). */
 function ahead(branch: string): number {
   try { return Number(git('rev-list', '--count', `main..refs/heads/${branch}`)); } catch { return 0; }
+}
+
+interface Worktree { path: string; branch: string | null; locked: boolean }
+
+/** The repository's worktrees, the main checkout first. */
+function worktrees(): Worktree[] {
+  return git('worktree', 'list', '--porcelain').split(/\n\n+/).filter(Boolean).map((block) => ({
+    path: /^worktree (.+)$/m.exec(block)?.[1] ?? '',
+    branch: /^branch refs\/heads\/(.+)$/m.exec(block)?.[1] ?? null,
+    locked: /^locked\b/m.test(block),
+  }));
+}
+
+/**
+ * Removes the worktrees of finished branches, then the branches: only ones marked done, all on
+ * main, not locked, and not the folder this runs in. `git worktree remove` refuses a worktree with
+ * uncommitted or untracked files and `git branch -d` an unmerged branch, so nothing unsaved goes.
+ * A pending branch is never touched: a fresh worktree with no commits yet is also "all on main".
+ */
+function tidy(done: ReadonlySet<string>): void {
+  const real = (p: string): string => { try { return fs.realpathSync(p); } catch { return p; } };
+  const here = real(path.resolve(import.meta.dirname, '..'));
+  const firstLine = (e: unknown): string => String((e as { stderr?: string }).stderr ?? e).trim().split('\n')[0] ?? '';
+  for (const wt of worktrees().slice(1)) {
+    if (wt.branch === null || !done.has(wt.branch) || wt.locked || ahead(wt.branch) > 0) continue;
+    if (real(wt.path) === here) { console.log(`Finished worktree ${wt.path}: remove it from the main checkout (git worktree remove ${wt.path}).`); continue; }
+    try { git('worktree', 'remove', wt.path); console.log(`Removed worktree ${wt.path} (${wt.branch} is on main).`); }
+    catch (e) { console.log(`Kept worktree ${wt.path}: ${firstLine(e)}`); continue; }
+    try { git('branch', '-d', wt.branch); } catch (e) { console.log(`Kept branch ${wt.branch}: ${firstLine(e)}`); }
+  }
+  try { git('worktree', 'prune'); } catch { /* a stale entry stays listed; nothing else depends on it */ }
 }
 
 const [cmd, ...rest] = process.argv.slice(2);
@@ -39,6 +72,7 @@ if (cmd === undefined) {
   if (!branch) throw new Error('usage: npm run work -- remove <branch>');
   write(without(read(), (e) => e.branch === branch));
 } else if (cmd === 'prune') {
+  tidy(new Set(parseLedger(read()).entries.filter(e => e.status === 'done').map(e => e.branch)));
   const before = parseLedger(read()).entries.length;
   write(without(read(), (e) => e.status === 'done' && ahead(e.branch) === 0));
   const gone = before - parseLedger(read()).entries.length;
@@ -48,4 +82,5 @@ if (cmd === undefined) {
   if (status !== 'pending' && status !== 'done') throw new Error('usage: npm run work -- <branch> pending|done "<what was done; what is left>"');
   write(upsert(read(), { branch: cmd, status: status as WorkStatus, note: note.join(' ').trim() || '(no note)' }));
   console.log(`WORK.txt: ${cmd} | ${status}`);
+  if (status === 'done') tidy(new Set([cmd]));
 }
