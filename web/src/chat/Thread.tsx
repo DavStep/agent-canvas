@@ -50,6 +50,21 @@ export function followsNewest(el: { scrollTop: number; scrollHeight: number; cli
   return el.scrollHeight - el.clientHeight - el.scrollTop <= FOLLOW_SLACK;
 }
 
+/** Whether to keep following after a scroll event. Following stops the moment the owner moves
+ *  up, however little, so a growing thread never pulls them back down; it resumes at the very
+ *  bottom, or when they come back down to within the slack of it. */
+export function followAfterScroll(
+  following: boolean,
+  el: { scrollTop: number; scrollHeight: number; clientHeight: number },
+  lastTop: number,
+): boolean {
+  const gap = el.scrollHeight - el.clientHeight - el.scrollTop;
+  if (gap <= 1) return true;
+  if (el.scrollTop < lastTop - 1) return false;
+  if (el.scrollTop > lastTop + 1 && gap <= FOLLOW_SLACK) return true;
+  return following;
+}
+
 type ActivityBlock = Extract<ThreadBlock, { type: 'tools' | 'item' }>;
 
 export type ThreadBlock =
@@ -369,6 +384,7 @@ export function Thread(p: ThreadProps) {
   const column = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const fromBottom = useRef(0);
+  const lastTop = useRef(0);
   const firstId = useRef<string | null>(null);
   const loading = useRef(false);
   const [open, setOpen] = useState<Set<string>>(() => new Set());
@@ -389,10 +405,28 @@ export function Thread(p: ThreadProps) {
   const onScroll = () => {
     const el = scroller.current;
     if (!el) return;
-    follow.current = followsNewest(el);
+    follow.current = followAfterScroll(follow.current, el, lastTop.current);
+    lastTop.current = el.scrollTop;
     fromBottom.current = el.scrollHeight - el.scrollTop;
     if (el.scrollTop < OLDER_AT) loadOlder();
   };
+
+  // Stop following as soon as the owner reaches to scroll up, before the scroll event lands,
+  // so streaming growth in between cannot snap them back to the bottom.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const scrollable = () => el.scrollTop > 0 && el.scrollHeight > el.clientHeight + 1;
+    const onWheel = (e: WheelEvent) => {
+      if (e.deltaY < 0 && Math.abs(e.deltaY) >= Math.abs(e.deltaX) && scrollable()) follow.current = false;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === 'Home') && scrollable()) follow.current = false;
+    };
+    el.addEventListener('wheel', onWheel, { passive: true });
+    el.addEventListener('keydown', onKey);
+    return () => { el.removeEventListener('wheel', onWheel); el.removeEventListener('keydown', onKey); };
+  }, []);
 
   // After each change: stay on the newest item while following; keep the view still when an
   // older page arrives above it.
@@ -404,6 +438,7 @@ export function Thread(p: ThreadProps) {
     firstId.current = first;
     if (follow.current) el.scrollTop = el.scrollHeight;
     else if (prepended) el.scrollTop = el.scrollHeight - fromBottom.current;
+    lastTop.current = el.scrollTop;
     fromBottom.current = el.scrollHeight - el.scrollTop;
   }, [p.items]);
 
@@ -445,7 +480,8 @@ export function Thread(p: ThreadProps) {
     if (!el || !col || typeof ResizeObserver === 'undefined') return;
     const watch = new ResizeObserver(() => {
       if (follow.current) el.scrollTop = el.scrollHeight;
-      follow.current = followsNewest(el);
+      else if (el.scrollHeight <= el.clientHeight + 1) follow.current = true;
+      lastTop.current = el.scrollTop;
       fromBottom.current = el.scrollHeight - el.scrollTop;
     });
     watch.observe(col);

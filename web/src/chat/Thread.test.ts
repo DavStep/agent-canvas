@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatItem } from '../../../shared/chat.ts';
-import { finishedTurn, FOLLOW_SLACK, followsNewest, threadBlocks, tookLabel } from './Thread.tsx';
+import { finishedTurn, FOLLOW_SLACK, followAfterScroll, followsNewest, threadBlocks, tookLabel } from './Thread.tsx';
 
 describe('followsNewest', () => {
   const at = (fromBottom: number) => followsNewest({ scrollTop: 1000 - 400 - fromBottom, scrollHeight: 1000, clientHeight: 400 });
@@ -18,6 +18,30 @@ describe('followsNewest', () => {
 
   it('follows when everything fits', () => {
     expect(followsNewest({ scrollTop: 0, scrollHeight: 300, clientHeight: 400 })).toBe(true);
+  });
+});
+
+describe('followAfterScroll', () => {
+  // 1000 px of thread in a 400 px view: the bottom is at scrollTop 600.
+  const el = (scrollTop: number) => ({ scrollTop, scrollHeight: 1000, clientHeight: 400 });
+
+  it('stops following on any move up, even inside the slack', () => {
+    expect(followAfterScroll(true, el(590), 600)).toBe(false);
+    expect(followAfterScroll(true, el(560), 600)).toBe(false);
+  });
+
+  it('does not start following again while the owner stays put above the bottom', () => {
+    expect(followAfterScroll(false, el(560), 560)).toBe(false);
+  });
+
+  it('follows again at the bottom, or on the way down within the slack', () => {
+    expect(followAfterScroll(false, el(600), 400)).toBe(true);
+    expect(followAfterScroll(false, el(540), 500)).toBe(true);
+    expect(followAfterScroll(false, el(400), 300)).toBe(false);
+  });
+
+  it('keeps following when growth or a clamp leaves the owner at the bottom', () => {
+    expect(followAfterScroll(true, el(600), 650)).toBe(true);
   });
 });
 
