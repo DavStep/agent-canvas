@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProviderOptions } from '../../../shared/bridge.ts';
 import type { Layout, SessionView } from '../../../shared/types.ts';
-import { candidateFolders, canStart, choiceOf, CHOOSE_FOLDER, chooseModel, folderChoices, liveFolder, initialForm, startRequest, switchProvider, withOptions, zoneFolder } from './form.ts';
+import { candidateFolders, canStart, choiceOf, CHOOSE_FOLDER, chooseModel, folderChoices, liveFolder, projectFolder, initialForm, startRequest, switchProvider, withOptions, zoneFolder } from './form.ts';
 
 const NOW = 1_795_000_000_000;
 const MIN = 60_000;
@@ -34,17 +34,17 @@ const SESSIONS = [
 ];
 
 describe('folderChoices', () => {
-  it('folders offered = zone folders, most recent first, plus "Choose folder…"', () => {
+  it('projects offered = folder zones, most recent first, plus "Other folder…"', () => {
     const choices = folderChoices(SESSIONS, LAYOUT);
     expect(choices.map((c) => c.label)).toEqual(['gamma', 'beta', 'alpha', CHOOSE_FOLDER]);
-    expect(CHOOSE_FOLDER).toBe('Choose folder…');
+    expect(CHOOSE_FOLDER).toBe('Other folder…');
     // Each folder starts sessions in its own root, never in a worktree; the "No folder" zone offers none.
     expect(choices.slice(0, 3).map((c) => c.path)).toEqual(['/work/gamma', '/work/beta', '/work/alpha']);
     expect(choices.slice(0, 3).map((c) => c.hueIndex)).toEqual([2, 1, 0]);
     expect(choices.at(-1)).toEqual({ kind: 'choose', label: CHOOSE_FOLDER, path: null, hueIndex: null });
   });
 
-  it('a folder picked with "Choose folder…" comes first, once', () => {
+  it('a folder picked with "Other folder…" comes first, once', () => {
     const choices = folderChoices(SESSIONS, LAYOUT, ['/elsewhere/delta', '/work/alpha']);
     expect(choices.map((c) => c.path)).toEqual(['/elsewhere/delta', '/work/alpha', '/work/gamma', '/work/beta', null]);
     expect(choices[0]).toMatchObject({ kind: 'folder', label: 'delta', hueIndex: null });
@@ -153,17 +153,30 @@ describe('folders gone from disk', () => {
 
   it('offers the same zone\'s folder that is still there instead', () => {
     expect(folderChoices(sessions, LAYOUT)[0]!.path).toBe(TMP);
-    const paths = folderChoices(sessions, LAYOUT, [TMP], gone).map((c) => c.path);
+    const paths = folderChoices(sessions, LAYOUT, [TMP], { gone }).map((c) => c.path);
     expect(paths).not.toContain(TMP);
     expect(paths[0]).toBe('/work/alpha');
     expect(zoneFolder(LAYOUT.zones[0]!, sessions, gone)).toBe('/work/alpha');
-    expect(liveFolder(TMP, sessions, LAYOUT, gone)).toBe('/work/alpha');
+    expect(liveFolder(TMP, sessions, LAYOUT, { gone })).toBe('/work/alpha');
   });
 
   it('finds no replacement when every folder of the zone is gone', () => {
     const only = [session('a-2', TMP, 'alpha', 1 * MIN)];
-    expect(liveFolder(TMP, only, LAYOUT, gone)).toBeNull();
-    expect(folderChoices(only, LAYOUT, [], gone).map((c) => c.path)).toEqual([null]);
+    expect(liveFolder(TMP, only, LAYOUT, { gone })).toBeNull();
+    expect(folderChoices(only, LAYOUT, [], { gone }).map((c) => c.path)).toEqual([null]);
+  });
+
+  it("finds the project's own folder, where its orchestrator works, when every session ran in a removed copy", () => {
+    const only = [session('a-2', TMP, 'alpha', 1 * MIN)];
+    const src = { gone, projectFolders: ['/Users/me/alpha', '/Users/me/beta'] };
+    expect(projectFolder(LAYOUT.zones[0]!, only, src)).toBe('/Users/me/alpha');
+    expect(liveFolder(TMP, only, LAYOUT, src)).toBe('/Users/me/alpha');
+    expect(folderChoices(only, LAYOUT, [], src).map((c) => [c.label, c.path]))
+      .toEqual([['alpha', '/Users/me/alpha'], ['beta', '/Users/me/beta'], [CHOOSE_FOLDER, null]]);
+  });
+
+  it("prefers the project's own folder to a copy a session ran in", () => {
+    expect(projectFolder(LAYOUT.zones[0]!, sessions, { projectFolders: ['/Users/me/alpha'] })).toBe('/Users/me/alpha');
   });
 
   it('looks up every folder it might offer', () => {

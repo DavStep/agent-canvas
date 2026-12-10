@@ -220,7 +220,7 @@ export function App() {
   // Zone ids present when the owner asked for a new zone; the first custom zone not among them is it.
   const [zonesBeforeCreate, setZonesBeforeCreate] = useState<Set<string> | null>(null);
   // The New session dialog (with the folder it opened on) and the profile page, each mounted only while open.
-  const [newSession, setNewSession] = useState<{ cwd: string | null; after?: { id: string; name: string } } | null>(null);
+  const [newSession, setNewSession] = useState<{ cwd: string | null; project?: ZoneLayout | null; after?: { id: string; name: string } } | null>(null);
   const [noteAppearance, setNoteAppearance] = useState(readNoteAppearance);
   const [glassZones, setGlassZones] = useState(readGlassZones);
   // Side panels the page portals out of .app (the activity log) take the glass setting from the root too (sidePanel.css).
@@ -282,6 +282,8 @@ export function App() {
   const [archiveError, setArchiveError] = useState('');
   const planned = useMemo(() => plannedCards(snapshot?.runs), [snapshot?.runs]);
   const projectConversations = snapshot?.projectConversations;
+  // Where each project's orchestrator works: the project's own folder, for New session.
+  const newSessionProjectFolders = useMemo(() => Object.keys(snapshot?.projectChats ?? {}), [snapshot?.projectChats]);
   const boardSessions = useMemo(() => {
     const secondary = new Set(projectConversations?.filter(c => c.profile).map(c => c.id));
     const cards = secondary.size ? sessions?.filter(s => !secondary.has(s.id)) : sessions;
@@ -674,7 +676,7 @@ export function App() {
       if (e.defaultPrevented || modalOpen || (e.target instanceof Element && e.target.closest('dialog'))) return;
       if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'n') {
         e.preventDefault();
-        setNewSession({ cwd: scope.current && sessions ? zoneFolder(scope.current.zone, sessions) : null });
+        setNewSession({ cwd: scope.current && sessions ? zoneFolder(scope.current.zone, sessions) : null, project: scope.current?.zone ?? null });
         return;
       }
       if (isAgentShortcut(e)) {
@@ -768,7 +770,7 @@ export function App() {
   const explorerZone = explorerId !== null ? zones.find((z) => z.id === explorerId) : undefined;
   const explorerRoot = explorerZone && sessions ? zoneFolder(explorerZone, sessions) : null;
   const toggleExplorer = (zone: ZoneLayout) => setExplorerId((id) => (id === zone.id ? null : zone.id));
-  const startIn = useCallback((zone: ZoneLayout | null) => setNewSession({ cwd: zone && sessions ? zoneFolder(zone, sessions) : null }), [sessions]);
+  const startIn = useCallback((zone: ZoneLayout | null) => setNewSession({ cwd: zone && sessions ? zoneFolder(zone, sessions) : null, project: zone }), [sessions]);
   const openBoardChat = useCallback((id: string, trigger: HTMLElement, keyboard: boolean) => {
     setMode('panel');
     selectFromCanvas(id, trigger, keyboard);
@@ -1144,6 +1146,8 @@ export function App() {
         sessions={sessions}
         layout={layout}
         cwd={newSession.cwd}
+        project={newSession.project?.kind === 'folder' ? newSession.project : null}
+        projectFolders={newSessionProjectFolders}
         after={newSession.after}
         onClose={() => setNewSession(null)}
         onStarted={(cardId) => { setNewSession(null); setStartedId(cardId); setMode('panel'); go(cardId); }}

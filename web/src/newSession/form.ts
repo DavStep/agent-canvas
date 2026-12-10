@@ -8,7 +8,7 @@ import type { Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import { DEFAULT_SAFETY, levelForMode, modeAllowed, modeFor, type SafetyLevel } from '../../../shared/safety.ts';
 import { outsideAgentCanvas } from '../../../shared/projectRoot.ts';
 
-export const CHOOSE_FOLDER = 'Choose folder…';
+export const CHOOSE_FOLDER = 'Other folder…';
 /** As the reader's folderOf: a worktree belongs to the repository it was made from. */
 const WORKTREES = '/.claude/worktrees/';
 
@@ -28,6 +28,9 @@ export function rootOf(path: string): string {
 
 const NONE: ReadonlySet<string> = new Set();
 
+/** The zone key of a folder, as the reader's folderOf: its root's last segment. */
+const keyOf = (path: string): string => lastSegment(rootOf(path));
+
 /** Each folder's paths, from where its sessions ran, the most recently used first. */
 function folderPaths(sessions: SessionView[]): Map<string, { path: string; at: number }[]> {
   const byFolder = new Map<string, Map<string, number>>();
@@ -43,16 +46,11 @@ function folderPaths(sessions: SessionView[]): Map<string, { path: string; at: n
     [folder, [...paths].map(([path, at]) => ({ path, at })).sort((a, b) => b.at - a.at)]));
 }
 
-/** Each folder's path, from the session there used most recently whose folder is still on disk
-    (`gone`: paths known to be missing, such as a removed temporary checkout), and when the folder
-    was last used at all. */
-function latestPaths(sessions: SessionView[], gone: ReadonlySet<string> = NONE): Map<string, { path: string; at: number }> {
-  const latest = new Map<string, { path: string; at: number }>();
-  for (const [folder, paths] of folderPaths(sessions)) {
-    const live = paths.find((p) => !gone.has(p.path));
-    if (live) latest.set(folder, { path: live.path, at: paths[0]!.at });
-  }
-  return latest;
+/** What else the dialog knows about folders: where projects' orchestrators work, and which
+    paths are gone from disk (a removed temporary checkout, a deleted project). */
+export interface FolderSources {
+  projectFolders?: readonly string[];
+  gone?: ReadonlySet<string>;
 }
 
 /** The folder a zone's "+" starts a session in: where its latest session ran, else the folder the
@@ -60,13 +58,22 @@ function latestPaths(sessions: SessionView[], gone: ReadonlySet<string> = NONE):
     skipped. */
 export function zoneFolder(zone: ZoneLayout, sessions: SessionView[], gone: ReadonlySet<string> = NONE): string | null {
   if (zone.kind !== 'folder' || !zone.folder) return null;
-  const used = latestPaths(sessions, gone).get(zone.folder)?.path;
+  const used = folderPaths(sessions).get(zone.folder)?.find((p) => !gone.has(p.path))?.path;
   if (used) return used;
   return zone.path && !gone.has(zone.path) ? zone.path : null;
 }
 
+/** A project's folder for a new session: the project's own (where its orchestrator works), else
+    as zoneFolder; never one in `gone`. */
+export function projectFolder(zone: ZoneLayout, sessions: SessionView[], src: FolderSources = {}): string | null {
+  if (zone.kind !== 'folder' || !zone.folder) return null;
+  const gone = src.gone ?? NONE;
+  const own = (src.projectFolders ?? []).find((p) => p.startsWith('/') && keyOf(p) === zone.folder && !gone.has(p));
+  return own ?? zoneFolder(zone, sessions, gone);
+}
+
 /** Every folder the dialog might offer, to look up on disk once it opens. */
-export function candidateFolders(sessions: SessionView[], layout: Layout, extra: (string | null)[] = []): string[] {
+export function candidateFolders(sessions: SessionView[], layout: Layout, extra: readonly (string | null)[] = []): string[] {
   const paths = new Set<string>();
   for (const list of folderPaths(sessions).values()) for (const p of list) paths.add(p.path);
   for (const z of layout.zones) if (z.kind === 'folder' && z.path) paths.add(z.path);
@@ -74,30 +81,37 @@ export function candidateFolders(sessions: SessionView[], layout: Layout, extra:
   return [...paths].filter((p) => p.startsWith('/'));
 }
 
-/** A folder that is gone, as the same zone's folder that is still there; null when the zone has none. */
-export function liveFolder(path: string, sessions: SessionView[], layout: Layout, gone: ReadonlySet<string>): string | null {
-  if (!gone.has(path)) return path;
-  const folder = sessions.find((s) => s.cwd !== '' && rootOf(s.cwd) === path)?.folder
-    ?? layout.zones.find((z) => z.path === path)?.folder;
-  const zone = folder ? layout.zones.find((z) => z.kind === 'folder' && z.folder === folder) : undefined;
-  return zone ? zoneFolder(zone, sessions, gone) : null;
+/** The project zone a folder belongs to, if any. */
+export function zoneOfFolder(path: string, layout: Layout): ZoneLayout | null {
+  const key = keyOf(path);
+  return layout.zones.find((z) => z.kind === 'folder' && z.folder === key) ?? null;
+}
+
+/** A folder that is gone, as its project's folder that is still there; null when there is none. */
+export function liveFolder(path: string, sessions: SessionView[], layout: Layout, src: FolderSources): string | null {
+  if (!src.gone?.has(path)) return path;
+  const zone = zoneOfFolder(path, layout);
+  return zone ? projectFolder(zone, sessions, src) : null;
 }
 
 /**
- * The zones' folders, most recently used first, then "Choose folder…". A folder zone stands for
- * the folder its sessions ran in (the latest one's still on disk, else the folder the zone was
- * made for); the "No folder" zone offers none. Folders the owner picked in this dialog (`picked`,
- * newest first) come before them all. Paths in `gone` are never offered.
+ * The projects, most recently used first, then "Other folder…". A project is a folder zone, and
+ * stands for its own folder (projectFolder); the "No folder" zone offers none, nor does a project
+ * whose folders are all gone. Folders the owner picked in this dialog (`picked`, newest first) come
+ * before them all.
  */
-export function folderChoices(sessions: SessionView[], layout: Layout, picked: string[] = [], gone: ReadonlySet<string> = NONE): FolderChoice[] {
-  const latest = latestPaths(sessions, gone);
-  const lastUsed = latestPaths(sessions);
+export function folderChoices(sessions: SessionView[], layout: Layout, picked: string[] = [], src: FolderSources = {}): FolderChoice[] {
+  const gone = src.gone ?? NONE;
+  const used = folderPaths(sessions);
   const zones = layout.zones
     .flatMap((z) => {
       if (z.kind !== 'folder' || !z.folder) return [];
-      const used = latest.get(z.folder)
-        ?? (lastUsed.has(z.folder) && z.path && !gone.has(z.path) ? { path: z.path, at: lastUsed.get(z.folder)!.at } : undefined);
-      return used ? [{ label: z.name, path: used.path, hueIndex: z.hueIndex, color: z.color, icon: z.icon, at: used.at }] : [];
+      const at = used.get(z.folder)?.[0]?.at;
+      // A project the owner removed stays out until a session runs there again.
+      if (z.hiddenAt !== undefined && (at ?? 0) < z.hiddenAt) return [];
+      const known = at !== undefined || z.path !== undefined || (src.projectFolders ?? []).some((p) => keyOf(p) === z.folder);
+      const path = known ? projectFolder(z, sessions, src) : null;
+      return path ? [{ label: z.name, path, hueIndex: z.hueIndex, color: z.color, icon: z.icon, at: at ?? 0 }] : [];
     })
     .sort((a, b) => b.at - a.at);
   const byPath = new Map(zones.map((z) => [z.path, z]));

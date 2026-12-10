@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } f
 import { routedAccount, signedOut, type AccountsView } from '../../../shared/account.ts';
 import { showsInOwnerPicker, showsInNewSession } from '../../../shared/acp.ts';
 import type { ProviderOptions } from '../../../shared/bridge.ts';
-import type { Layout, SessionView } from '../../../shared/types.ts';
+import type { Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import { newSessionBridge } from '../bridge.ts';
 import { AUTO_EFFORT, effortChoices, visibleModels } from '../../../shared/settings.ts';
 import { composerKey } from '../chat/Composer.tsx';
@@ -19,7 +19,7 @@ import { AttachButton, FileStrip, ImageStrip, useAttachments } from '../chat/ima
 import { zoneHue, ZoneMark } from '../components/ZoneMark.tsx';
 import { useClosing } from '../useClosing.ts';
 import { errorText } from '../preview/BrowserTab.tsx';
-import { candidateFolders, canStart, choiceOf, chooseModel, chooseMode, chooseSafety, folderChoices, liveFolder, fromChoice, initialForm, startRequest, switchProvider, withOptions, type NewSessionForm, type ProviderChoice } from './form.ts';
+import { candidateFolders, canStart, choiceOf, chooseModel, chooseMode, chooseSafety, folderChoices, liveFolder, projectFolder, zoneOfFolder, fromChoice, initialForm, startRequest, switchProvider, withOptions, type NewSessionForm, type ProviderChoice } from './form.ts';
 import { Picker } from '../chat/Picker.tsx';
 import { PermissionsPicker } from '../safety/PermissionsPicker.tsx';
 import { namedModels } from '../../../shared/modelLabel.ts';
@@ -33,21 +33,27 @@ export interface NewSessionDialogProps {
   accounts?: AccountsView | null;
   sessions: SessionView[];
   layout: Layout;
-  /** The folder to start in (a zone's "+"), or null for the most recent one. */
+  /** The folder to start in, or null for the most recent project. */
   cwd: string | null;
+  /** The project the dialog was opened from (a zone's "+", or ⌘N inside it): the session starts in
+      its folder, and the project picker stays hidden while that folder is there. */
+  project?: ZoneLayout | null;
+  /** Where projects' orchestrators work: a project's own folder. */
+  projectFolders?: readonly string[];
   after?: { id: string; name: string };
   onClose(): void;
   /** The new card's id: the page opens its chat. */
   onStarted(cardId: string): void;
 }
 
-export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after, onClose, onStarted }: NewSessionDialogProps) {
+export function NewSessionDialog({ accounts = null, sessions, layout, cwd: given, project = null, projectFolders = [], after, onClose, onStarted }: NewSessionDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  const [picked, setPicked] = useState<string[]>(() => (cwd !== null ? [cwd] : []));
+  const cwd = (project ? projectFolder(project, sessions, { projectFolders }) : null) ?? given;
+  const [picked, setPicked] = useState<string[]>(() => (cwd !== null && !project ? [cwd] : []));
   // Folders known to be gone from disk (a removed temporary checkout, a deleted project): never offered.
   const [missingFolders, setMissingFolders] = useState<ReadonlySet<string>>(() => new Set());
-  const choices = folderChoices(sessions, layout, picked, missingFolders);
+  const choices = folderChoices(sessions, layout, picked, { projectFolders, gone: missingFolders });
   const [form, setForm] = useState<NewSessionForm>(() => initialForm('claude', cwd ?? choices.find((c) => c.kind === 'folder')?.path ?? null));
   const [options, setOptions] = useState<{ choice: ProviderChoice; binding?: string | null; value: ProviderOptions } | null>(null);
   const [optionsError, setOptionsError] = useState<Partial<Record<ProviderChoice, string>>>({});
@@ -69,7 +75,7 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
   // zone's folder that does, so Start never meets a missing folder. A zone with none left asks for
   // a folder rather than quietly starting in another project.
   useEffect(() => {
-    const paths = candidateFolders(sessions, layout, [cwd]);
+    const paths = candidateFolders(sessions, layout, [cwd, ...projectFolders]);
     if (!paths.length) return;
     let live = true;
     newSessionBridge.existingFolders(paths).then((found) => {
@@ -78,10 +84,11 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
       const missing = new Set(paths.filter((p) => !there.has(p)));
       if (!missing.size) return;
       setMissingFolders(missing);
-      const next = folderChoices(sessions, layout, [], missing);
-      const fallback = next.find((c) => c.kind === 'folder')?.path ?? null;
-      setPicked((ps) => ps.flatMap((p) => { const l = liveFolder(p, sessions, layout, missing); return l ? [l] : []; }));
-      setForm((f) => f.cwd !== null && missing.has(f.cwd) ? { ...f, cwd: liveFolder(f.cwd, sessions, layout, missing) ?? (cwd === null ? fallback : null) } : f);
+      const src = { projectFolders, gone: missing };
+      const fallback = folderChoices(sessions, layout, [], src).find((c) => c.kind === 'folder')?.path ?? null;
+      setPicked((ps) => ps.flatMap((p) => { const l = liveFolder(p, sessions, layout, src); return l ? [l] : []; }));
+      setForm((f) => f.cwd !== null && missing.has(f.cwd)
+        ? { ...f, cwd: liveFolder(f.cwd, sessions, layout, src) ?? (cwd === null ? fallback : null) } : f);
     }).catch(() => {});
     return () => { live = false; };
     // Once per opening: the dialog is mounted only while open.
@@ -185,6 +192,8 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
   };
 
   const folder = choices.find((c) => c.path === form.cwd) ?? null;
+  // Opened inside a project whose folder is there: the session starts in it, with nothing to pick.
+  const inProject = project !== null && form.cwd !== null && zoneOfFolder(form.cwd, layout)?.id === project.id;
   const ready = (orchestrate || current !== null) && canStart(form, starting, attach.images, attach.files);
 
   // The agents, in order: the orchestrator first (unless queued), then each provider and ACP agent.
@@ -256,10 +265,10 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd, after
         <div className="ns-main">
           <header className="ns-bar">
             <h3 className="ns-intro-title">{shown?.name ?? 'Choose an agent'}</h3>
-            <Dropdown className="ns-folder" label="Folder" title={form.cwd ?? 'Choose a folder'} value={form.cwd ?? ''}
-              display={folder?.label ?? form.cwd ?? 'Choose a folder'} onChange={chooseFolder}
+            {!inProject && <Dropdown className="ns-folder" label="Project" title={form.cwd ?? 'Choose a project'} value={form.cwd ?? ''}
+              display={folder?.label ?? form.cwd ?? 'Choose a project'} onChange={chooseFolder} filter="Filter projects…"
               icon={<span style={{ '--zone-hue': zoneHue({ color: folder?.color, hueIndex: folder?.hueIndex ?? 6 }) } as CSSProperties}><ZoneMark icon={folder?.icon} /></span>}
-              options={choices.map(c => ({ id: c.path ?? CHOOSE, label: c.path === null ? c.label : `${c.label} — ${c.path}` }))} />
+              options={choices.map(c => ({ id: c.path ?? CHOOSE, label: c.label }))} />}
             <button type="button" className="icon-btn" aria-label="Cancel" title="Cancel (Esc)" onClick={close}>
               <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
             </button>
