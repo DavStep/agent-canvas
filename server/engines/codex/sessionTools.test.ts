@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { NewSessionRequest } from '../../../shared/bridge.ts';
 import type { ChatItem, ChatState, ChatUpdate } from '../../../shared/chat.ts';
 import type { CodexCanvasAgent } from '../../agent/codex.ts';
-import type { OwnerAsk, SessionRef, SessionToolsOffer } from '../../browser/offer.ts';
+import { combineOffers, type OwnerAsk, type SessionRef, type SessionToolsOffer } from '../../browser/offer.ts';
 import { CODEX_STRICT_PROFILE } from '../../safety/providers.ts';
 import { applyUpdate } from '../chatLog.ts';
 import { CodexEngine, type CodexEngineOptions } from './engine.ts';
@@ -25,10 +25,19 @@ function offer() {
     stdio: (ref) => {
       const n = refs.push(ref);
       idsWhenAsked.push(ref.id());
-      return { name: SERVER, command: '/fake/node', args: ['browser-mcp.js', `--offer=${n}`], env: { CANVAS_BROWSER_TOKEN: `token-${n}` }, release: () => { released.push(n); } };
+      return [{ name: SERVER, command: '/fake/node', args: ['browser-mcp.js', `--offer=${n}`], env: { CANVAS_BROWSER_TOKEN: `token-${n}` }, release: () => { released.push(n); } }];
     },
   };
   return { sessionTools, refs, idsWhenAsked, released };
+}
+
+/** A second app server (as the design board's), recording its releases by name. */
+const DESIGN = 'canvas_design';
+function designOffer(released: string[]): SessionToolsOffer {
+  return {
+    claude: () => [],
+    stdio: () => [{ name: DESIGN, command: '/usr/bin/nc', args: ['-U', '/tmp/design.sock'], env: {}, release: () => { released.push(DESIGN); } }],
+  };
 }
 const config = (n: number) => ({ command: '/fake/node', args: ['browser-mcp.js', `--offer=${n}`], env: { CANVAS_BROWSER_TOKEN: `token-${n}` }, startup_timeout_sec: 20, tool_timeout_sec: 300 });
 
@@ -111,8 +120,23 @@ describe('Codex session tools: who is offered them', () => {
     } finally { await engine.stop(); }
   });
 
+  it('combined offers each go in the config under their own name, and each is released', async () => {
+    const { sessionTools, released } = offer();
+    const designReleased: string[] = [];
+    const { fake, engine } = setup({ sessionTools: combineOffers(sessionTools, designOffer(designReleased)) });
+    try {
+      await engine.start(request());
+      expect(fake.requests('thread/start')[0].config).toEqual({
+        [KEY]: config(1),
+        [`mcp_servers.${DESIGN}`]: { command: '/usr/bin/nc', args: ['-U', '/tmp/design.sock'], env: {}, startup_timeout_sec: 20, tool_timeout_sec: 300 },
+      });
+    } finally { await engine.stop(); }
+    expect(released).toEqual([1]);
+    expect(designReleased).toEqual([DESIGN]);
+  });
+
   it('an offer of nothing changes nothing', async () => {
-    const { fake, engine, open } = setup({ sessionTools: { claude: () => null, stdio: () => null } });
+    const { fake, engine, open } = setup({ sessionTools: { claude: () => [], stdio: () => [] } });
     try {
       await engine.start(request());
       expect(fake.requests('thread/start')).toEqual([{ cwd: '/work/demo', model: 'demo-mini' }]);
@@ -219,6 +243,21 @@ describe('Codex session tools: what Codex asks on a server’s behalf', () => {
       await until(() => fake.replyTo(903), 'the replies');
       expect(fake.replyTo(901)?.result).toEqual({ action: 'accept', content: {}, _meta: null });
       expect(fake.replyTo(902)?.result).toEqual({ action: 'decline', content: null, _meta: null });
+      expect(fake.replyTo(903)?.result).toEqual({ action: 'decline', content: null, _meta: null });
+    } finally { await engine.stop(); }
+  });
+
+  it('accepts for each of the servers a thread was offered', async () => {
+    const { sessionTools } = offer();
+    const { fake, engine, until } = setup({ sessionTools: combineOffers(sessionTools, designOffer([])) });
+    try {
+      const id = await engine.start(request());
+      fake.write(elicitation(901, id, SERVER));
+      fake.write(elicitation(902, id, DESIGN));
+      fake.write(elicitation(903, id, 'tickets'));
+      await until(() => fake.replyTo(903), 'the replies');
+      expect(fake.replyTo(901)?.result).toEqual({ action: 'accept', content: {}, _meta: null });
+      expect(fake.replyTo(902)?.result).toEqual({ action: 'accept', content: {}, _meta: null });
       expect(fake.replyTo(903)?.result).toEqual({ action: 'decline', content: null, _meta: null });
     } finally { await engine.stop(); }
   });

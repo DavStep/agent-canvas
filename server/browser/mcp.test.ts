@@ -4,9 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { Duplex, PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { BROWSER_SERVER, browserToolId } from '../../shared/browser.ts';
 import type { BrowserDesk, SessionKey } from './desk.ts';
-import { BrowserMcpHub, cardIdOf, NC, serveMcp } from './mcp.ts';
+import { BrowserMcpHub, cardIdOf, McpSocketHub, mcpToolList, NC, serveMcp } from './mcp.ts';
 import { BROWSER_TOOLS, type ToolResult } from './tools.ts';
 
 type Call = { key: SessionKey; name: string; args: Record<string, unknown> };
@@ -114,6 +115,54 @@ describe('serveMcp', () => {
     // Still answering after the bad line.
     expect((await c.request('ping')).result).toEqual({});
   });
+
+  it('answers with a tool\'s images as image items after its text', async () => {
+    const c = overStreams(async () => ({ isError: false, text: 'the board', images: [{ data: 'iVBORw0KGgo=', mimeType: 'image/png' }] }));
+    expect((await c.request('tools/call', { name: 'design_screenshot' })).result).toEqual({
+      content: [{ type: 'text', text: 'the board' }, { type: 'image', data: 'iVBORw0KGgo=', mimeType: 'image/png' }],
+      isError: false,
+    });
+  });
+});
+
+describe('mcpToolList', () => {
+  it('lists tool definitions with their JSON schemas and hints', () => {
+    const listed = mcpToolList([
+      { name: 'look', description: 'Looks.', shape: { at: z.string() }, readOnly: true },
+      { name: 'fetch', description: 'Fetches.', shape: {}, readOnly: false, openWorld: true },
+    ]) as { name: string; inputSchema: any; annotations: unknown }[];
+    expect(listed.map((t) => t.name)).toEqual(['look', 'fetch']);
+    expect(listed[0]!.inputSchema).toMatchObject({ type: 'object', required: ['at'] });
+    expect(listed[0]!.annotations).toEqual({ readOnlyHint: true, openWorldHint: false });
+    expect(listed[1]!.annotations).toEqual({ readOnlyHint: false, openWorldHint: true });
+  });
+});
+
+describe('McpSocketHub', () => {
+  it('serves another server\'s info and calls on a socket of its own, for the session that holds it', async () => {
+    const hub = new McpSocketHub('4.5.6');
+    const seen: [string | null, string][] = [];
+    const info = { name: 'canvas_design', title: 'Design', tools: () => mcpToolList([{ name: 'look', description: 'Looks.', shape: {}, readOnly: true }]) };
+    const s = hub.stdio({ provider: 'acp', id: () => 'rec-1', cwd: '/work' }, info, async (ref, name) => { seen.push([ref.id(), name]); return { isError: false, text: 'seen' }; });
+    expect(s.name).toBe('canvas_design');
+    expect(s.command).toBe(NC);
+    const child = spawn(s.command, s.args, { stdio: ['pipe', 'pipe', 'ignore'] });
+    try {
+      await new Promise((r) => setTimeout(r, 50));
+      child.stdout.setEncoding('utf8');
+      const c = client((line) => { child.stdin.write(line); }, (cb) => child.stdout.on('data', cb));
+      const init = await c.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
+      expect(init.result.serverInfo).toEqual({ name: 'canvas_design', title: 'Design', version: '4.5.6' });
+      expect(init.result).not.toHaveProperty('instructions');
+      expect((await c.request('tools/list')).result.tools.map((t: { name: string }) => t.name)).toEqual(['look']);
+      expect((await c.request('tools/call', { name: 'look' })).result).toEqual({ content: [{ type: 'text', text: 'seen' }], isError: false });
+      expect(seen).toEqual([['rec-1', 'look']]);
+    } finally {
+      child.kill('SIGKILL');
+      s.release();
+      hub.close();
+    }
+  });
 });
 
 describe('BrowserMcpHub', () => {
@@ -124,7 +173,9 @@ describe('BrowserMcpHub', () => {
     const calls: Call[] = [];
     hub = new BrowserMcpHub(fakeDesk(calls));
     let id: string | null = null;
-    const offer = hub.offer().claude({ provider: 'claude', id: () => id, cwd: '/work/project' })!;
+    const offered = hub.offer().claude({ provider: 'claude', id: () => id, cwd: '/work/project' });
+    expect(offered).toHaveLength(1);
+    const offer = offered[0]!;
     expect(offer.name).toBe(BROWSER_SERVER);
     expect(offer.tools.map((t) => t.name)).toEqual(BROWSER_TOOLS.map((t) => t.name));
     expect(offer.allowed).not.toContain(browserToolId('browser_evaluate'));

@@ -67,15 +67,19 @@ export const realSdk: SdkLike = {
   },
 };
 
+/** An image a tool answers with, after its text: base64 data and its type ('image/png'). */
+export interface McpImage { data: string; mimeType: string }
+
 /** One tool of an in-process MCP server, as the rest of the app describes it: a zod shape for
-    its arguments, and a handler that answers with text (an error is text too, marked). */
+    its arguments, and a handler that answers with text (an error is text too, marked) and,
+    for a tool that shows something, images. */
 export interface McpToolSpec {
   name: string;
   description: string;
   shape: Record<string, unknown>;
   /** True for a tool that only reads. */
   readOnly?: boolean;
-  handler(args: Record<string, unknown>): Promise<{ text: string; isError: boolean }>;
+  handler(args: Record<string, unknown>): Promise<{ text: string; isError: boolean; images?: McpImage[] }>;
 }
 
 /** Builds in-process MCP servers (tests inject a fake, so they need no SDK). */
@@ -90,8 +94,9 @@ export const realMcp: McpLike = {
     // Few tools, used all the time: always in the prompt, never behind tool search.
     alwaysLoad: true,
     tools: tools.map((t) => tool(t.name, t.description, t.shape as Parameters<typeof tool>[2], async (args) => {
-      const { text, isError } = await t.handler(args as Record<string, unknown>);
-      return { content: [{ type: 'text' as const, text }], ...(isError ? { isError: true } : {}) };
+      const { text, isError, images = [] } = await t.handler(args as Record<string, unknown>);
+      const content = [{ type: 'text' as const, text }, ...images.map((i) => ({ type: 'image' as const, data: i.data, mimeType: i.mimeType }))];
+      return { content, ...(isError ? { isError: true } : {}) };
     }, { annotations: { readOnlyHint: t.readOnly === true } })),
   }),
 };

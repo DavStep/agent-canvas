@@ -8,7 +8,8 @@ import type { BrowserTarget } from '../../shared/browser.ts';
 import type { CheckItem } from '../../shared/artifacts.ts';
 import type { ElementTarget } from './driver.ts';
 
-export interface ToolResult { text: string; isError: boolean }
+/** A tool's answer: its text and, for a tool that shows something, images after it (base64 data). */
+export interface ToolResult { text: string; isError: boolean; images?: { data: string; mimeType: string }[] }
 
 /** What a tool does to its session's browser. Every method answers with the tool's text. */
 export interface SessionOps {

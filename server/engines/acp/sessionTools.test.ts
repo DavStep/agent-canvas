@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AcpAgentConfig } from '../../../shared/acp.ts';
 import type { ChatItem, ChatState, ChatUpdate } from '../../../shared/chat.ts';
 import type { ProjectProfile } from '../../agent/project.ts';
-import type { OwnerAsk, SessionRef, SessionToolsOffer } from '../../browser/offer.ts';
+import { combineOffers, type OwnerAsk, type SessionRef, type SessionToolsOffer } from '../../browser/offer.ts';
 import { applyUpdate } from '../chatLog.ts';
 import { AcpEngine, type AcpEngineOptions } from './engine.ts';
 import { AcpRecords } from './records.ts';
@@ -37,7 +37,7 @@ function offer() {
     stdio: (ref) => {
       const n = refs.push(ref);
       idsWhenAsked.push(ref.id());
-      return { name: SERVER, command: '/fake/node', args: ['browser-mcp.js', `--offer=${n}`], env: { CANVAS_BROWSER_TOKEN: `token-${n}`, CANVAS_BROWSER_PORT: '4100' }, release: () => { released.push(n); } };
+      return [{ name: SERVER, command: '/fake/node', args: ['browser-mcp.js', `--offer=${n}`], env: { CANVAS_BROWSER_TOKEN: `token-${n}`, CANVAS_BROWSER_PORT: '4100' }, release: () => { released.push(n); } }];
     },
   };
   return { sessionTools, refs, idsWhenAsked, released };
@@ -144,8 +144,23 @@ describe('ACP session tools: who is offered them, and for how long', () => {
     expect(released).toEqual([1]);
   });
 
+  it('combined offers send one server each, and each is released', async () => {
+    const { sessionTools, released } = offer();
+    let designReleased = 0;
+    const design: SessionToolsOffer = {
+      claude: () => [],
+      stdio: () => [{ name: 'canvas_design', command: '/usr/bin/nc', args: ['-U', '/tmp/design.sock'], env: {}, release: () => { designReleased++; } }],
+    };
+    const e = await make({ sessionTools: combineOffers(sessionTools, design) });
+    await start(e, 'write a.txt');
+    expect((await sent())[0]?.params.mcpServers).toEqual([server(1), { name: 'canvas_design', command: '/usr/bin/nc', args: ['-U', '/tmp/design.sock'], env: [] }]);
+    await e.stop();
+    expect(released).toEqual([1]);
+    expect(designReleased).toBe(1);
+  });
+
   it('an offer of nothing, and no offer at all, send no servers', async () => {
-    const none = await make({ sessionTools: { claude: () => null, stdio: () => null } });
+    const none = await make({ sessionTools: { claude: () => [], stdio: () => [] } });
     await start(none, 'write a.txt');
     const plain = await make();
     await start(plain, 'write b.txt');

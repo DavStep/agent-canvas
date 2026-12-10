@@ -2,7 +2,7 @@
 // description, parts cut from a screenshot, style tokens and their presets, and the deterministic
 // arrangement of a component sheet. Pure functions over the saved board, shared by the editor,
 // the main process (electron/mindBoards.ts) and the project agent's tools.
-import type { Crop, MindBoard, MindNode, Preset, StylePatch, StyleTokens, UiType } from './mindBoards.ts';
+import { MAX_NODES_V2, type Crop, type MindBoard, type MindNode, type Preset, type StylePatch, type StyleTokens, type TextStyle, type UiType, type Variables } from './mindBoards.ts';
 
 export const PRESET_TOKENS: Record<Preset, StyleTokens> = {
   graphite: { name: 'Graphite', canvas: '#16181d', surface: '#23262d', text: '#eef0f3', muted: '#9aa1ad', accent: '#7aa7ff', onAccent: '#0b1220', border: '#363b46', radius: 10, font: 'sans', density: 'regular', shadow: 'soft' },
@@ -36,6 +36,11 @@ export const isDesign = (n: MindNode) => !!(n.kind || n.ui || n.crop || n.parent
 export const isFrame = (n: MindNode) => n.kind === 'frame';
 /** Whether a board uses anything an older copy of the app cannot read (it then saves as version 2). */
 export const usesDesign = (b: Pick<MindBoard, 'nodes'>) => b.nodes.some(n => isDesign(n) || n.w !== undefined || n.h !== undefined || n.media || n.style || n.from);
+const V3_KEYS = ['box', 'shape', 'font', 'layout', 'sizing', 'order', 'hidden', 'component', 'instanceOf', 'overrides', 'code', 'mode'] as const;
+/** Whether a board uses version 3's layers (it then saves as version 3, which copies before it leave out). */
+export const usesLayers = (b: Pick<MindBoard, 'nodes' | 'variables'>) => !!b.variables || b.nodes.length > MAX_NODES_V2
+  || b.nodes.some(n => (n.kind !== undefined && n.kind !== 'frame') || (n.w ?? 8) < 8 || (n.h ?? 8) < 8 || (isFrame(n) && n.parent !== undefined) || V3_KEYS.some(k => n[k] !== undefined));
+export const versionOf = (b: Pick<MindBoard, 'nodes' | 'variables'>): 1 | 2 | 3 => usesLayers(b) ? 3 : usesDesign(b) ? 2 : 1;
 
 /** The pixel ratio (width over height) an image node keeps, when it is known. */
 export function aspect(n: Pick<MindNode, 'media' | 'crop'>, natural?: { w: number; h: number }): number | null {
@@ -45,10 +50,37 @@ export function aspect(n: Pick<MindNode, 'media' | 'crop'>, natural?: { w: numbe
   return (m.w * c.w) / (m.h * c.h);
 }
 
+const FAMILY_WIDTH: Record<NonNullable<TextStyle['family']>, number> = { sans: 0.58, serif: 0.54, mono: 0.62, rounded: 0.59 };
+/** A text layer's size, estimated from its characters: the main process has no fonts to measure with.
+    The editor draws the text in this box, so a design reads the same everywhere it is shown. */
+export function textSize(n: Pick<MindNode, 'text' | 'font' | 'w' | 'sizing'>): { w: number; h: number } {
+  // Auto width never wraps (it is drawn white-space: pre), so an estimate a little short only overhangs.
+  const f = n.font ?? {};
+  const size = f.size ?? 16, line = Math.ceil(size * (f.lineHeight ?? 1.4));
+  const char = size * FAMILY_WIDTH[f.family ?? 'sans'] * (f.weight && f.weight >= 600 ? 1.08 : 1) + (f.letterSpacing ?? 0);
+  const lines = (n.text || ' ').split('\n');
+  const fixed = n.w !== undefined && (n.sizing?.w ?? 'hug') !== 'hug';
+  if (!fixed) return { w: Math.max(8, Math.ceil(Math.max(...lines.map(l => l.length)) * char) + 2), h: Math.max(8, lines.length * line) };
+  const perLine = Math.max(1, Math.floor(n.w! / char));
+  const count = lines.reduce((sum, l) => sum + Math.max(1, Math.ceil(l.length / perLine)), 0);
+  return { w: n.w!, h: Math.max(8, count * line) };
+}
+const SHAPE_SIZE = { rect: [120, 80], ellipse: [80, 80], line: [160, 8], vector: [64, 64] } as const;
+
 /** A node's drawn size. Images keep their ratio from their width. */
 export function sizeOf(n: MindNode, natural?: { w: number; h: number }): { w: number; h: number } {
   if (!isDesign(n)) return { w: n.w ?? NOTE_WIDTH, h: n.h ?? noteHeight(n) };
   if (isFrame(n)) return { w: n.w ?? FRAME_SIZE.w, h: n.h ?? FRAME_SIZE.h };
+  if (n.kind === 'text') {
+    const t = textSize(n);
+    return { w: t.w, h: n.h !== undefined && n.sizing?.h === 'fixed' ? n.h : n.h ?? t.h };
+  }
+  if (n.kind === 'shape') {
+    const [w, h] = SHAPE_SIZE[n.shape?.type ?? 'rect'];
+    const vb = n.shape?.viewBox;
+    if (vb && n.w !== undefined && n.h === undefined) return { w: n.w, h: Math.max(8, Math.round(n.w * vb[3] / vb[2])) };
+    return { w: n.w ?? w, h: n.h ?? h };
+  }
   if (n.ui) {
     const [w, h] = UI_SIZE[n.ui.type];
     // A list is as tall as its rows, at the roomiest density.
@@ -64,11 +96,34 @@ export function sizeOf(n: MindNode, natural?: { w: number; h: number }): { w: nu
   return { w: n.w ?? 240, h: n.h ?? 72 };
 }
 
-/** Where a node sits on the board: a frame's child is placed from the frame's corner. */
+/** How deep frames may nest. */
+export const MAX_DEPTH = 8;
+/** Where a node sits on the board: a frame's child is placed from the frame's corner, through every frame it is in. */
 export function absolute(n: MindNode, byId: Map<string, MindNode>): { x: number; y: number } {
-  const p = n.parent ? byId.get(n.parent) : undefined;
-  return p ? { x: p.x + n.x, y: p.y + n.y } : { x: n.x, y: n.y };
+  let x = n.x, y = n.y, p = n.parent ? byId.get(n.parent) : undefined;
+  for (let i = 0; p && i < MAX_DEPTH + 2; i++) { x += p.x; y += p.y; p = p.parent ? byId.get(p.parent) : undefined; }
+  return { x, y };
 }
+/** The frames a node is in, nearest first. */
+export function ancestorsOf(n: MindNode, byId: Map<string, MindNode>): MindNode[] {
+  const out: MindNode[] = [];
+  for (let p = n.parent ? byId.get(n.parent) : undefined; p && out.length <= MAX_DEPTH + 1; p = p.parent ? byId.get(p.parent) : undefined) out.push(p);
+  return out;
+}
+/** Everything in a frame, at any depth, parents before their children. */
+export function descendantsOf(nodes: Iterable<MindNode>, frame: string): MindNode[] {
+  const kids = new Map<string, MindNode[]>();
+  for (const n of nodes) if (n.parent) { const list = kids.get(n.parent) ?? []; list.push(n); kids.set(n.parent, list); }
+  const out: MindNode[] = [];
+  const walk = (id: string, depth: number) => {
+    if (depth > MAX_DEPTH + 1) return;
+    for (const c of order(kids.get(id) ?? [])) { out.push(c); walk(c.id, depth + 1); }
+  };
+  walk(frame, 0);
+  return out;
+}
+/** Reading order (by row, then left to right), after an auto-layout frame's own order. */
+const order = (list: MindNode[]) => [...list].sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.y - b.y || a.x - b.x || (a.id < b.id ? -1 : 1));
 
 /** The board's drawn area: its top-level nodes and a margin. */
 export function extentOf(nodes: MindNode[], size: (n: MindNode) => { w: number; h: number } = n => sizeOf(n)): { w: number; h: number } {
@@ -77,9 +132,9 @@ export function extentOf(nodes: MindNode[], size: (n: MindNode) => { w: number; 
   return { w: Math.max(360, ...top.map(n => n.x + size(n).w + 36)), h: Math.max(200, ...top.map(n => n.y + size(n).h + 36)) };
 }
 
-/** The frame's children in reading order: by row, then left to right. */
+/** The frame's children in reading order: an auto-layout frame's order, else by row, then left to right. */
 export function childrenOf(board: Pick<MindBoard, 'nodes'>, frame: string): MindNode[] {
-  return board.nodes.filter(n => n.parent === frame).sort((a, b) => a.y - b.y || a.x - b.x || (a.id < b.id ? -1 : 1));
+  return order(board.nodes.filter(n => n.parent === frame));
 }
 
 /** A labelled grid of a frame's children, and the frame's size around it. Same input, same layout. */
@@ -153,21 +208,34 @@ export function describeChange(before: MindNode[], after: MindNode[], edges: num
   return parts.join(', ') || 'Edit the board';
 }
 
-/** The board as lines an agent can read: frames with their parts, sizes and positions. */
+/** What a layer is, in a word or two. */
+export function kindOf(n: MindNode): string {
+  if (isFrame(n)) return n.component ? 'component' : n.instanceOf ? 'instance' : 'frame';
+  if (n.kind === 'shape') return n.shape?.type ?? 'rect';
+  if (n.kind === 'text') return 'text';
+  if (n.ui) return n.ui.type;
+  if (n.crop) return 'region';
+  if (n.asset) return isDesign(n) ? /\.(mp4|m4v|mov|ogv|webm)$/.test(n.asset) ? 'video' : 'image' : 'media';
+  return 'text';
+}
+
+/** The board as lines an agent can read: frames with their parts, sizes and positions, at any depth. */
 export function outline(board: MindBoard): string[] {
   const byId = new Map(board.nodes.map(n => [n.id, n]));
   const line = (n: MindNode, indent: string) => {
     const { w, h } = sizeOf(n), at = absolute(n, byId);
-    const what = isFrame(n) ? `frame${n.style?.name ? ` (${n.style.name} style)` : ''}${n.from ? ` variant of ${n.from}` : ''}`
-      : n.ui ? `${n.ui.type}${n.ui.ref ? ` from ${n.ui.ref}` : ''}`
-      : n.crop ? `image region of asset ${n.asset} (pixels, no layers)`
-      : n.asset ? `media ${n.asset}` : 'text';
-    return `${indent}${n.id}: ${what} “${(n.text || n.ui?.label || '').split('\n')[0]!.slice(0, 80)}” at ${at.x},${at.y} size ${w}×${h}`;
+    const extra = [
+      n.style?.name && `${n.style.name} style`, n.from && `copy of ${n.from}`, n.instanceOf && `instance of ${n.instanceOf}`,
+      n.layout && `auto layout ${n.layout.mode}`, n.ui?.ref && `from ${n.ui.ref}`, n.code && `code ${n.code.name}`,
+      n.crop && `region of asset ${n.asset} (pixels, no layers)`, n.asset && !n.crop && `asset ${n.asset}`, n.hidden && 'hidden',
+    ].filter(Boolean).join(', ');
+    return `${indent}${n.id}: ${kindOf(n)}${extra ? ` (${extra})` : ''} “${(n.text || n.ui?.label || '').split('\n')[0]!.slice(0, 80)}” at ${at.x},${at.y} size ${w}×${h}`;
   };
   const lines: string[] = [];
-  for (const n of board.nodes.filter(n => !n.parent)) {
-    lines.push(line(n, ''));
-    if (isFrame(n)) for (const c of childrenOf(board, n.id)) lines.push(line(c, '  '));
-  }
+  const walk = (n: MindNode, depth: number) => {
+    lines.push(line(n, '  '.repeat(depth)));
+    if (isFrame(n) && depth <= MAX_DEPTH) for (const c of childrenOf(board, n.id)) walk(c, depth + 1);
+  };
+  for (const n of board.nodes.filter(n => !n.parent || !byId.has(n.parent))) walk(n, 0);
   return lines;
 }

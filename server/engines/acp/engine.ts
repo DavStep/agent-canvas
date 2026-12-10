@@ -104,8 +104,8 @@ export interface AcpEngineOptions {
   home?: string;
   /** The owner's communication rules in force now, or null: read at each session/new, load and resume. */
   rules?: () => string | null;
-  /** The app's own tools for a work session (the browser desk, server/browser/offer.ts): a stdio
-      MCP server the agent starts for the session. Asked at session/new, load and resume. */
+  /** The app's own tools for a work session (the browser desk and others, server/browser/offer.ts):
+      stdio MCP servers the agent starts for the session. Asked at session/new, load and resume. */
   sessionTools?: SessionToolsOffer;
   /** A project orchestrator's role, by card id: an orchestrator that runs on a named profile
       through its adapter (electron/main.ts projectFor). Asked at start and on every reopen. */
@@ -127,9 +127,12 @@ export function orchestratorParams(agent: AcpAgentConfig | undefined, project: P
   return { systemPrompt: { mode: 'append', content: [{ type: 'text', text }] } };
 }
 
-/** A session's offered stdio server as session/new, load and resume take it (ACP's McpServerStdio). */
-const mcpServersOf = (tools: StdioServer | null): acp.McpServer[] =>
-  (tools ? [{ name: tools.name, command: tools.command, args: tools.args, env: Object.entries(tools.env).map(([name, value]) => ({ name, value })) }] : []);
+/** A session's offered stdio servers as session/new, load and resume take them (ACP's McpServerStdio). */
+const mcpServersOf = (tools: readonly StdioServer[] | null): acp.McpServer[] =>
+  (tools ?? []).map((t) => ({ name: t.name, command: t.command, args: t.args, env: Object.entries(t.env).map(([name, value]) => ({ name, value })) }));
+
+/** What a session holds of an offer: null for none, so the next attach asks again. */
+const held = (tools: StdioServer[] | undefined): StdioServer[] | null => (tools && tools.length > 0 ? tools : null);
 
 /** ACP has no standard field for added instructions in the protocol version this app speaks, so the
     rules go in `_meta.systemPrompt.append`, which Claude Code's ACP adapter (claude-agent-acp)
@@ -189,8 +192,8 @@ interface Run {
   stateSince: number;
   /** Set while it attaches (load/resume), so two callers share one attach. */
   attaching: Promise<void> | null;
-  /** The app's own tools offered to this session's agent process (opts.sessionTools), if any. */
-  tools?: StdioServer | null;
+  /** The app's own tools servers offered to this session's agent process (opts.sessionTools), if any. */
+  tools?: StdioServer[] | null;
   /** Set when this conversation is a project orchestrator on a named profile. */
   project?: ProjectProfile;
 }
@@ -568,7 +571,7 @@ export class AcpEngine implements ChatEngine {
     // A coordinator (a project orchestrator) gets its own tools and instructions, never the work tools.
     const project = options.project;
     if (project && !this.opts.projectTools) throw new Error('Project orchestrators cannot run on this agent.');
-    const tools = project ? this.opts.projectTools!(project) : this.opts.sessionTools?.stdio({ provider: 'acp', id: () => recordId, cwd: req.cwd }) ?? null;
+    const tools = project ? [this.opts.projectTools!(project)] : held(this.opts.sessionTools?.stdio({ provider: 'acp', id: () => recordId, cwd: req.cwd }));
     try {
       const rules = this.opts.rules?.() ?? null;
       const res = await conn.request('session/new', { cwd: req.cwd, mcpServers: mcpServersOf(tools),
@@ -589,7 +592,7 @@ export class AcpEngine implements ChatEngine {
       this.setUp(run, res.modes, res.configOptions);
       return run;
     } catch (err) {
-      if (recordId === null) tools?.release();
+      if (recordId === null) for (const t of tools ?? []) t.release();
       this.scheduleIdle(agent.id);
       throw err;
     } finally {
@@ -610,9 +613,9 @@ export class AcpEngine implements ChatEngine {
     }
   }
 
-  /** The session's tools offer ends with the process that ran its server, or with the run. */
+  /** The session's tools offer ends with the process that ran its servers, or with the run. */
   private releaseTools(run: Run): void {
-    run.tools?.release();
+    for (const t of run.tools ?? []) t.release();
     run.tools = null;
   }
 
@@ -741,8 +744,8 @@ export class AcpEngine implements ChatEngine {
       return run.project ? orchestratorParams(agent, run.project, rules) : acpRulesMeta(rules);
     };
     // One offer per run: a session that still has its own is not offered a second.
-    run.tools ??= run.project ? this.opts.projectTools?.(run.project) ?? null
-      : this.opts.sessionTools?.stdio({ provider: 'acp', id: () => run.record.id, cwd: run.record.cwd }) ?? null;
+    run.tools ??= run.project ? (this.opts.projectTools ? [this.opts.projectTools(run.project)] : null)
+      : held(this.opts.sessionTools?.stdio({ provider: 'acp', id: () => run.record.id, cwd: run.record.cwd }));
     const mcpServers = mcpServersOf(run.tools);
     try {
       if (conn.canLoad) {

@@ -174,6 +174,9 @@ const bridge: CanvasBridge = {
   setMindBoardTile: (...args) => ipcRenderer.invoke(CHANNELS.setMindBoardTile, ...args),
   importMindBoardMedia: (...args) => ipcRenderer.invoke(CHANNELS.importMindBoardMedia, ...args),
   onMindBoard: (cb) => listen(CHANNELS.onMindBoard, cb),
+  mindBoardComments: (...args) => ipcRenderer.invoke(CHANNELS.mindBoardComments, ...args),
+  commentMindBoard: (...args) => ipcRenderer.invoke(CHANNELS.commentMindBoard, ...args),
+  selectMindBoard: (...args) => ipcRenderer.send(CHANNELS.selectMindBoard, ...args),
   workflows: (req) => ipcRenderer.invoke(CHANNELS.workflows, req),
 };
 

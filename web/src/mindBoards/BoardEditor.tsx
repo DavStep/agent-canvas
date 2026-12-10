@@ -1,11 +1,13 @@
 // A mind board's editor. On the canvas it is a tile in its project's zone (`tile`): it moves and
 // zooms with the board, and frames, parts and notes are edited where they are. Expanded, it is a
 // dialog with its own zoom, the full-size image view and cutting parts from a screenshot.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { mediaKind } from '../../../shared/chatMedia.ts';
-import { edgeKey, mediaUrl, PRESETS, TILE_HEAD, TILE_MIN_H, TILE_MIN_W, type BoardView, type IncomingMedia, type MindNode, type MindPatch, type Placement, type Preset } from '../../../shared/mindBoards.ts';
+import { edgeKey, mediaUrl, PRESETS, TILE_HEAD, TILE_MIN_H, TILE_MIN_W, type BoardComment, type BoardView, type IncomingMedia, type MindNode, type MindPatch, type Placement, type Preset } from '../../../shared/mindBoards.ts';
 import type { Region } from '../../../shared/artifacts.ts';
-import { absolute, aspect, besideFrame, extentOf, isDesign, isFrame, LABEL, partsFrameId, PRESET_TOKENS, sizeOf } from '../../../shared/designBoard.ts';
+import { absolute, ancestorsOf, aspect, besideFrame, descendantsOf, extentOf, isDesign, isFrame, kindOf, LABEL, partsFrameId, PRESET_TOKENS, sizeOf } from '../../../shared/designBoard.ts';
+import { instanceAround, modeOf, resolvePaint } from '../../../shared/designLayers.ts';
+import { isLayer, Layer, layerContext, layered, type LayerContext } from './Layers.tsx';
 import { trackDrag } from '../canvas/drag.ts';
 import { RegionMark, ZoomImage } from '../artifacts/ZoomImage.tsx';
 import { errorText } from '../preview/BrowserTab.tsx';
@@ -13,7 +15,7 @@ import { ComponentView, CropView, styleVars } from './DesignParts.tsx';
 
 const bounded = (value: number) => Math.max(0, Math.min(100_000, Math.round(value)));
 const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
-type Draft = { kind: 'name' | 'text' | 'new' | 'frame' | 'part'; value: string; region?: Region };
+type Draft = { kind: 'name' | 'text' | 'new' | 'frame' | 'part' | 'comment'; value: string; region?: Region; replyTo?: string };
 type Mode = 'link' | 'delete' | 'style' | null;
 /** A node being moved (its x/y in its frame) or resized, before the save. */
 type Live = { id: string; x?: number; y?: number; w?: number; h?: number };
@@ -21,7 +23,7 @@ const labelOf = (n: MindNode) => (n.text || n.ui?.label || 'Untitled').split('\n
 /** A short random id part; getRandomValues works outside secure contexts too. */
 const short = () => [...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, '0')).join('');
 const MEDIA = /^(image|video)\//;
-const DRAFT_LABEL = { name: 'Board name', frame: 'Frame name', part: 'Name this part', text: 'Text', new: 'Node text' };
+const DRAFT_LABEL = { name: 'Board name', frame: 'Frame name', part: 'Name this part', text: 'Text', new: 'Node text', comment: 'Comment' };
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest('textarea, input');
 
 /** The tile's place on the canvas: its size, and what it asks of the zone around it. */
@@ -38,6 +40,7 @@ export interface TileProps {
 const icon = (d: ReactNode) => <svg className="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">{d}</svg>;
 const ICONS = {
   frame: icon(<path d="M5 2.5v11M11 2.5v11M2.5 5h11M2.5 11h11" />),
+  shape: icon(<rect x="3" y="4" width="10" height="8" rx="1.5" />),
   text: icon(<path d="M3.5 4V3h9v1M8 3v10M6 13h4" />),
   media: icon(<><rect x="2.5" y="3" width="11" height="10" rx="1.5" /><path d="m3 11.5 3.5-3.5 2.5 2.5 1.5-1.5 2.5 2.5" /><circle cx="10.5" cy="6" r="1" /></>),
   undo: icon(<path d="M5.5 4 2.5 7l3 3M3 7h6.5a3.5 3.5 0 0 1 0 7H8" />),
@@ -62,6 +65,9 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [tileSize, setTileSize] = useState<{ width: number; height: number } | null>(null);
+  const [comments, setComments] = useState<BoardComment[]>([]);
+  /** The comment thread open beside its pin. */
+  const [thread, setThread] = useState<string | null>(null);
   const shell = useRef<HTMLElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const plane = useRef<HTMLDivElement>(null);
@@ -72,6 +78,8 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
   const at = (n: MindNode) => absolute(n, byId);
   const top = nodes.filter(n => !n.parent || !byId.has(n.parent));
   const childrenOf = (frame: string) => nodes.filter(n => n.parent === frame);
+  /** A kept copy in an instance: selectable, changed through its instance, never moved. */
+  const isCopy = (n: MindNode) => !!instanceAround(n, byId);
   const extent = extentOf(nodes, size);
   const box = tileSize ?? (tile && { width: tile.width, height: tile.height });
   function fit() {
@@ -95,6 +103,17 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
       if (selected && !next.nodes.some(n => n.id === selected)) { select(null); setMode(null); }
     }, () => {});
   }), [board.id, root, selected]);
+
+  // The design tools' "the owner's selection" (docs/design-mcp.md).
+  useEffect(() => { window.canvas?.selectMindBoard?.(root, board.id, selected ? [selected] : []); }, [root, board.id, selected]);
+  const loadComments = () => { void window.canvas?.mindBoardComments?.(root, board.id).then(setComments, () => {}); };
+  useEffect(loadComments, [root, board.id]);
+  useEffect(() => window.canvas?.onMindBoard?.(change => { if (change.id === board.id) loadComments(); }), [root, board.id]);
+  async function comment(patch: Parameters<NonNullable<typeof window.canvas>['commentMindBoard']>[2]) {
+    setBusy(true); setError('');
+    try { setComments(await window.canvas!.commentMindBoard(root, board.id, patch)); setDraft(null); }
+    catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+  }
 
   function reveal(id: string) {
     if (tile) return;
@@ -124,9 +143,16 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
     const r = plane.current!.getBoundingClientRect(), k = scale();
     return { x: (clientX - r.left) / k, y: (clientY - r.top) / k };
   }
-  /** The frame a point is in, other than `except`. */
+  /** The innermost frame a point is in, other than `except` and what is inside it; never a kept copy in an instance. */
   function frameAt(p: { x: number; y: number }, except?: string) {
-    return [...top].reverse().find(f => isFrame(f) && f.id !== except && p.x >= f.x && p.y >= f.y && p.x <= f.x + size(f).w && p.y <= f.y + size(f).h);
+    const skip = new Set(except ? [except, ...descendantsOf(nodes, except).map(n => n.id)] : []);
+    let best: MindNode | undefined, depth = -1;
+    for (const f of nodes) {
+      if (!isFrame(f) || skip.has(f.id) || isCopy(f)) continue;
+      const a = at(f), s = size(f), d = ancestorsOf(f, byId).length;
+      if (p.x >= a.x && p.y >= a.y && p.x <= a.x + s.w && p.y <= a.y + s.h && d > depth) { best = f; depth = d; }
+    }
+    return best;
   }
   /** Where new things go: inside the selected frame, else the middle of what is in view. */
   function placeInView(): Placement {
@@ -151,35 +177,38 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
   function move(n: MindNode, e: PointerEvent<HTMLElement>) {
     if (e.button || busy || draft || mode === 'link') return;
     e.stopPropagation();
+    if (isCopy(n)) { select(n.id); return; }
     select(n.id); if (mode) setMode(null);
     // Keys (arrows, ⌘Z, Escape) then go to the board, as after a click on a card. Cancelling the
     // press stops the browser moving focus back to the page on the mousedown that follows.
     e.preventDefault();
-    (e.currentTarget.closest('[data-mind-node]')?.querySelector<HTMLElement>(':scope > button') ?? null)?.focus({ preventScroll: true });
+    const holder = e.currentTarget.closest<HTMLElement>('[data-mind-node]');
+    (holder?.classList.contains('ly') ? holder : holder?.querySelector<HTMLElement>(':scope > button') ?? null)?.focus({ preventScroll: true });
     const k = scale();
     const position = (dx: number, dy: number) => ({ id: n.id, x: bounded(n.x + dx / k), y: bounded(n.y + dy / k) });
     const centre = (p: { x: number; y: number }) => {
-      const base = n.parent ? byId.get(n.parent) : undefined;
+      const base = n.parent && byId.get(n.parent) ? at(byId.get(n.parent)!) : { x: 0, y: 0 };
       const s = size(n);
-      return { x: (base?.x ?? 0) + p.x + s.w / 2, y: (base?.y ?? 0) + p.y + s.h / 2 };
+      return { x: base.x + p.x + s.w / 2, y: base.y + p.y + s.h / 2 };
     };
     trackDrag(e.nativeEvent, e.currentTarget, {
       frameMoves: true,
       onMove: (dx, dy) => {
         const p = position(dx, dy);
         setLive(p);
-        if (!isFrame(n) && isDesign(n)) setTarget(frameAt(centre(p), n.id)?.id ?? null);
+        if ((!isFrame(n) || n.parent) && isDesign(n)) setTarget(frameAt(centre(p), n.id)?.id ?? null);
       },
       onDrop: (dx, dy) => {
         const p = position(dx, dy);
         setLive(p);
-        if (isFrame(n) || !isDesign(n)) { void save({ nodes: [p] }, n.id); return; }
+        if ((isFrame(n) && !n.parent) || !isDesign(n)) { void save({ nodes: [p] }, n.id); return; }
         // A part let go over another frame, or outside every frame, moves there.
         const c = centre(p), s = size(n);
         const frame = frameAt(c, n.id);
         const into = frame?.id ?? null;
         if (into === (n.parent ?? null)) { void save({ nodes: [p] }, n.id); return; }
-        const x = bounded(c.x - s.w / 2 - (frame?.x ?? 0)), y = bounded(c.y - s.h / 2 - (frame?.y ?? 0));
+        const origin = frame ? at(frame) : { x: 0, y: 0 };
+        const x = bounded(c.x - s.w / 2 - origin.x), y = bounded(c.y - s.h / 2 - origin.y);
         void save({ nodes: [{ id: n.id, x, y, parent: into }] }, n.id);
       },
       onCancel: () => { setLive(null); setTarget(null); },
@@ -241,6 +270,7 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
     if (draft) setDraft(null);
     else if (cutting) setCutting(false);
     else if (inspect) setInspect(null);
+    else if (thread) setThread(null);
     else if (mode) setMode(null);
     else if (selected) select(null);
     else if (onClose) onClose();
@@ -251,6 +281,7 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
     if (busy || !draft?.value.trim()) return;
     const value = draft.value.trim();
     if (draft.kind === 'name') void save({ name: value });
+    else if (draft.kind === 'comment') void comment({ add: [{ text: value, ...(draft.replyTo ? { replyTo: draft.replyTo } : selected ? { node: selected } : {}) }] });
     else if (draft.kind === 'frame') {
       const id = 'frame-' + short();
       const p = placeInView();
@@ -271,6 +302,17 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
       const id = draft.kind === 'new' ? 'text-' + short() : selected!;
       void save({ nodes: [{ id, text: value, ...(draft.kind === 'new' && placeInView()) }] }, id);
     }
+  }
+  function addShape() {
+    const id = 'rect-' + short();
+    const p = placeInView();
+    void save({ nodes: [{ id, kind: 'shape', shape: { type: 'rect', fill: '#d9d9d9', radius: 8 }, w: 120, h: 80, ...p }] }, id);
+  }
+  function addInstance(component: MindNode) {
+    let id = `${component.id.slice(0, 50)}-i-${short()}`;
+    while (byId.has(id)) id = `${component.id.slice(0, 50)}-i-${short()}`;
+    const place = component.parent ? { parent: component.parent, x: component.x + 24, y: component.y + 24 } : besideFrame(board, component);
+    void save({ nodes: [{ id, kind: 'frame', instanceOf: component.id, text: `${labelOf(component)}`, ...place }] }, id);
   }
   function variant(frame: MindNode, preset: Preset) {
     let id = `${preset}-${short()}`;
@@ -368,20 +410,76 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
       {selected === n.id && !busy && <span className="mb-resize" aria-hidden="true" title="Resize" onPointerDown={e => resize(n, e)} />}
     </div>;
   }
+  /** Layers (Layers.tsx) with what selects, moves and edits them. */
+  const layerCtx: LayerContext = {
+    ...layerContext(root, board, nodes), natural, onImage: learn,
+    props: n => ({
+      'data-mind-node': n.id, 'data-no-pan': '', tabIndex: draft ? -1 : 0, role: 'button',
+      'aria-pressed': selected === n.id,
+      'aria-label': `${labelOf(n)}, ${kindOf(n)}${isCopy(n) ? ', in an instance' : ''}`,
+      title: isCopy(n) ? 'Part of an instance: edit its text or hide it; the component sets the rest' : undefined,
+      className: (selected === n.id ? 'is-selected' : '') + (isCopy(n) ? ' is-instance-copy' : '') + (target === n.id ? ' is-target' : ''),
+      onPointerDown: e => { if ((e.target as HTMLElement).closest('[data-mind-node]') === e.currentTarget) move(n, e); },
+      onClick: e => { if ((e.target as HTMLElement).closest('[data-mind-node]') === e.currentTarget) { e.stopPropagation(); choose(n); } },
+      onKeyDown: e => { if (e.target === e.currentTarget) keys(n, e); },
+      onDoubleClick: e => { if ((e.target as HTMLElement).closest('[data-mind-node]') === e.currentTarget && (n.kind === 'text' || isFrame(n))) { e.stopPropagation(); editText(n); } },
+    }),
+  };
+  /** A layered frame's own paint, from its box and the board's variables. */
+  function framePaint(f: MindNode): CSSProperties {
+    const mode = modeOf(f, byId, board.variables), paint = (v?: string) => resolvePaint(v, board.variables, mode);
+    const b = f.box, st: CSSProperties = {};
+    if (b?.fill && paint(b.fill)) st.background = paint(b.fill);
+    if (b?.stroke && paint(b.stroke)) st.boxShadow = `inset 0 0 0 ${b.strokeWidth ?? 1}px ${paint(b.stroke)}`;
+    if (b?.radius !== undefined) st.borderRadius = b.radius;
+    if (b?.opacity !== undefined) st.opacity = b.opacity;
+    return st;
+  }
+  /** Where a comment thread's pin sits: at its layer's top right corner, or at its place. */
+  function pinAt(c: BoardComment): { x: number; y: number } | null {
+    const n = c.node ? byId.get(c.node) : undefined;
+    if (n) { const a = at(n); return { x: a.x + size(n).w - 10, y: Math.max(0, a.y - 10) }; }
+    return c.x !== undefined && c.y !== undefined ? { x: c.x, y: c.y } : null;
+  }
+  function pins() {
+    const open = comments.filter(c => !c.replyTo && !c.resolved);
+    return open.map(c => {
+      const p = pinAt(c);
+      if (!p) return null;
+      const replies = comments.filter(r => r.replyTo === c.id);
+      const showing = thread === c.id;
+      // Near the board's right or bottom edge the thread opens the other way, so it stays in view.
+      const flip = (p.x + 260 > extent.w ? ' is-left' : '') + (p.y + 160 > extent.h ? ' is-up' : '');
+      return <div key={c.id} className={'mb-pin-wrap' + flip} data-no-pan="" style={{ left: p.x, top: p.y }}>
+        <button className={'mb-pin' + (showing ? ' is-open' : '')} aria-expanded={showing} aria-label={`Comment thread, ${replies.length + 1} ${replies.length ? 'comments' : 'comment'}`}
+          onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); setThread(showing ? null : c.id); }}>
+          {icon(<path d="M3 3.5h10v7H7l-3 2.5v-2.5H3z" />)}<span>{replies.length + 1}</span></button>
+        {showing && <div className="mb-thread" role="dialog" aria-label="Comment thread" onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
+          {[c, ...replies].map(m => <p key={m.id}><b>{m.by === 'agent' ? 'Agent' : 'You'}</b> {m.text}</p>)}
+          <div className="mb-thread-actions">
+            <button disabled={busy || !!draft} onClick={() => setDraft({ kind: 'comment', value: '', replyTo: c.id })}>Reply</button>
+            <button disabled={busy} onClick={() => { setThread(null); void comment({ resolve: [c.id] }); }}>Resolve</button>
+          </div>
+        </div>}
+      </div>;
+    });
+  }
   function frameView(f: MindNode) {
     const s = size(f);
     const kids = childrenOf(f.id);
     const source = f.from ? byId.get(f.from) : undefined;
-    const about = [f.style?.name && `${f.style.name} style`, f.from && `variant of ${source ? labelOf(source) : f.from}`].filter(Boolean).join(' · ');
-    return <section key={f.id} data-mind-node={f.id} data-no-pan="" className={'mb-frame' + (selected === f.id ? ' is-selected' : '') + (target === f.id ? ' is-target' : '')}
-      style={{ left: f.x, top: f.y, width: s.w, height: s.h, ...styleVars(f.style) }} aria-label={'Frame ' + labelOf(f)}>
+    const about = [f.component && 'component', f.instanceOf && `instance of ${labelOf(byId.get(f.instanceOf) ?? f)}`, f.layout && `auto layout`,
+      f.style?.name && `${f.style.name} style`, f.from && !f.instanceOf && `variant of ${source ? labelOf(source) : f.from}`].filter(Boolean).join(' · ');
+    const paint = layered(f) ? framePaint(f) : {};
+    return <section key={f.id} data-mind-node={f.id} data-no-pan="" className={'mb-frame' + (layered(f) ? ' is-layered' : '') + (selected === f.id ? ' is-selected' : '') + (target === f.id ? ' is-target' : '')}
+      style={{ left: f.x, top: f.y, width: s.w, height: s.h, ...styleVars(f.style), ...paint }} aria-label={'Frame ' + labelOf(f)}>
       <button className="mb-frame-label" disabled={!!draft} aria-pressed={selected === f.id} aria-label={`Frame ${labelOf(f)}, ${kids.length} parts`}
         onPointerDown={e => move(f, e)} onClick={() => choose(f)} onKeyDown={e => keys(f, e)} onDoubleClick={() => editText(f)}>
         {labelOf(f)}{about && <small>{about}</small>}
       </button>
       <div className="mb-frame-body" onPointerDown={e => { if (e.target === e.currentTarget) move(f, e); }} onClick={e => { if (e.target === e.currentTarget) choose(f); }}>
         {kids.length === 0 && <span className="mb-frame-empty">Drop components or screenshots here</span>}
-        {kids.map(c => part(c, f))}
+        {layered(f) ? kids.filter(c => !c.hidden).map(c => <Layer key={c.id} n={c} ctx={layerCtx} />) : kids.map(c => isLayer(c, byId) ? <Layer key={c.id} n={c} ctx={layerCtx} /> : part(c, f))}
       </div>
       {selected === f.id && !busy && <span className="mb-resize" aria-hidden="true" title="Resize" onPointerDown={e => resize(f, e)} />}
     </section>;
@@ -399,6 +497,7 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
   const tools = <>
     {tool(tile ? 'New frame' : '＋ Frame', ICONS.frame, () => { setDraft({ kind: 'frame', value: '' }); setMode(null); }, busy || !!draft)}
     {tool(tile ? 'New text' : '＋ Text', ICONS.text, () => { setDraft({ kind: 'new', value: '' }); setMode(null); }, busy || !!draft)}
+    {tool(tile ? 'New shape' : '＋ Shape', ICONS.shape, addShape, busy || !!draft, 'Add a rectangle (an agent can make it any shape)')}
     {tool('Add media…', ICONS.media, () => void run(() => window.canvas!.pickMindBoardMedia(root, board.id, placeInView())), busy || !!draft, 'Add images or videos (or paste, or drop them here)')}
     {tool('Undo', ICONS.undo, undo, busy || !!draft || !board.undo, undoTitle, board.undo ? `Undo ${board.undo.summary}` : 'Undo')}
   </>;
@@ -410,15 +509,25 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
     </label><button disabled={busy || !draft.value.trim()}>Save</button><button type="button" disabled={busy} onClick={() => setDraft(null)}>Cancel</button>
   </form> : inspect ? <span>{cutting ? 'Drag over the image to cut out a part. A part is a region of pixels with your name for it.' : `${cuts.length} ${cuts.length === 1 ? 'part' : 'parts'} cut from this image`}</span> : <>
     {mode === 'link' ? <><span>Select another node to connect or disconnect.</span><button disabled={busy} onClick={() => setMode(null)}>Cancel</button></>
-    : mode === 'delete' && selectedNode ? <><span>{isFrame(selectedNode) ? `Remove “${labelOf(selectedNode)}” and its ${childrenOf(selectedNode.id).length} parts?` : `Remove “${labelOf(selectedNode)}” and its connections?`}</span>
+    : mode === 'delete' && selectedNode ? <><span>{isCopy(selectedNode) ? `Hide “${labelOf(selectedNode)}” in this instance?` : isFrame(selectedNode) ? `Remove “${labelOf(selectedNode)}” and its ${childrenOf(selectedNode.id).length} parts?` : `Remove “${labelOf(selectedNode)}” and its connections?`}</span>
       <button disabled={busy} onClick={() => void save({ removeNodes: [selectedNode.id] })}>Remove</button><button onClick={() => setMode(null)}>Cancel</button></>
     : mode === 'style' && frameSelected ? <><span>New style beside “{labelOf(frameSelected)}”:</span>
       {PRESETS.map(p => <button key={p} className="mb-swatch" disabled={busy} onClick={() => variant(frameSelected, p)}
         style={{ ['--sw-a' as string]: PRESET_TOKENS[p].canvas, ['--sw-b' as string]: PRESET_TOKENS[p].accent }}><i aria-hidden="true" />{PRESET_TOKENS[p].name}</button>)}
       <button disabled={busy} onClick={() => setMode(null)}>Cancel</button></>
     : selectedNode ? <><button disabled={busy} onClick={() => setDraft({ kind: 'text', value: selectedNode.text })}>{frameSelected ? 'Rename frame' : 'Edit text'}</button>
-      {frameSelected && <><button disabled={busy || childrenOf(frameSelected.id).length === 0} onClick={() => void save({ arrange: [{ frame: frameSelected.id }] }, frameSelected.id)}>Arrange</button>
-        <button disabled={busy || childrenOf(frameSelected.id).length === 0} onClick={() => setMode('style')}>New style…</button></>}
+      {frameSelected && !isCopy(frameSelected) && <>
+        {!frameSelected.layout && <button disabled={busy || childrenOf(frameSelected.id).length === 0} onClick={() => void save({ arrange: [{ frame: frameSelected.id }] }, frameSelected.id)}>Arrange</button>}
+        {!frameSelected.instanceOf && <button aria-pressed={!!frameSelected.layout} disabled={busy} title="Lay out what is in it in a row or a column, as auto layout does"
+          onClick={() => void save({ nodes: [{ id: frameSelected.id, layout: frameSelected.layout ? null : { mode: 'column', gap: 12, padding: 16 } }] }, frameSelected.id)}>Auto layout</button>}
+        {frameSelected.layout && !frameSelected.instanceOf && <button disabled={busy} onClick={() => void save({ nodes: [{ id: frameSelected.id, layout: { mode: frameSelected.layout!.mode === 'row' ? 'column' : 'row' } }] }, frameSelected.id)}>
+          {frameSelected.layout.mode === 'row' ? 'Column' : 'Row'}</button>}
+        {!frameSelected.instanceOf && <button aria-pressed={!!frameSelected.component} disabled={busy} title="A component's instances follow it"
+          onClick={() => void save({ nodes: [{ id: frameSelected.id, component: frameSelected.component ? null : {} }] }, frameSelected.id)}>Component</button>}
+        {frameSelected.component && <button disabled={busy} onClick={() => addInstance(frameSelected)}>Add instance</button>}
+        {frameSelected.instanceOf && <button disabled={busy} title="Keep its layers as its own; it no longer follows the component" onClick={() => void save({ nodes: [{ id: frameSelected.id, instanceOf: null }] }, frameSelected.id)}>Detach</button>}
+        {!frameSelected.parent && <button disabled={busy || childrenOf(frameSelected.id).length === 0} onClick={() => setMode('style')}>New style…</button>}</>}
+      <button disabled={busy} onClick={() => setDraft({ kind: 'comment', value: '' })}>Comment</button>
       {!frameSelected && <button disabled={busy || nodes.length < 2} onClick={() => setMode('link')}>Connections</button>}
       <button disabled={busy} onClick={() => setMode('delete')}>Delete</button></>
     : <span>{nodes.length} {nodes.length === 1 ? 'node' : 'nodes'} · {board.connections.length} {board.connections.length === 1 ? 'connection' : 'connections'}</span>}
@@ -466,7 +575,8 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
             })}
           </svg>
           {top.filter(isFrame).map(frameView)}
-          {top.filter(n => !isFrame(n)).map(n => isDesign(n) ? part(n) : note(n))}
+          {top.filter(n => !isFrame(n)).map(n => n.kind ? <Layer key={n.id} n={n} ctx={layerCtx} /> : isDesign(n) ? part(n) : note(n))}
+          {pins()}
         </div>
       </div>
     </div>}

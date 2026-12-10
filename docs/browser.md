@@ -71,6 +71,11 @@ the session's identity, so nothing is bundled to run as a server and no token is
 The MCP conversation (JSON-RPC, a message per line) is answered in the app (`server/browser/mcp.ts`).
 The app's own coordinators (the canvas agent, project orchestrators) are not offered the tools.
 
+The engines take a list of app servers, not just this one: `combineOffers` (`server/browser/offer.ts`)
+joins the offers, today `canvas_browser` and `canvas_design`, and each session gets every server on
+its own (an in-process server each for Claude, a config key each for Codex, an `mcpServers` entry
+each for ACP). Another server reuses the socket plumbing through `McpSocketHub` and `mcpToolList`.
+
 `node --import tsx scripts/probe-browser-tools.ts` runs one real Codex turn and one real Claude
 turn that open a fixture page through the tools.
 

@@ -48,7 +48,7 @@ Drawing, layout, saving, opening an agent-authored board, and media playback run
 
 A board can also hold a small design workspace: screenshots, the components of a screen laid out as a labelled sheet, and restyled alternatives beside the original. It is a local editor, not a Figma integration, and nothing in it calls a provider.
 
-- **Frames.** **＋ Frame** adds a named frame. A node in a frame has `parent` set and its `x`/`y` measured from the frame's corner, so moving the frame moves what is in it. Drag a part onto another frame (or off every frame) to move it there. Removing a frame removes its parts.
+- **Frames.** **＋ Frame** adds a named frame. A node in a frame has `parent` set and its `x`/`y` measured from the frame's corner, so moving the frame moves what is in it. Frames nest (version 3, docs/design-mcp.md). Drag a part onto another frame (or off every frame) to move it there. Removing a frame removes everything in it.
 - **Screenshots.** Paste (⌘V) or drop images and videos onto the board; with a frame selected, or when dropped on a frame, they go into it. **Add media…** does the same through the file chooser. Images keep their ratio when resized, and double-clicking one opens it at full size.
 - **Parts cut from a screenshot.** In the full-size view, **Cut a part** and drag over the image. The named region goes into a "Parts of …" frame beside the screenshot, which is arranged after each cut. A region is pixels: it is labelled “region”, and a style variant copies it unchanged.
 - **Components.** A node with `ui` is drawn locally from its description: `button`, `input`, `toggle`, `checkbox`, `chip`, `badge`, `card`, `list`, `tabs`, `heading`, `text`, `progress`, `avatar` or `toolbar`, with `label`, `detail`, `items`, `tone`, `state`, `value`, and `ref` naming the project file and element it comes from. Components come from the project's source or from a person's selection, never inferred from a flat screenshot.
@@ -76,3 +76,10 @@ An agent's saved changes appear in an open board as they land, with a one-line n
 ```
 
 then `{"id":"boards-panel","variants":[{"from":"components","id":"paper","style":{"preset":"paper"}}]}` and `{"id":"boards-panel","removeNodes":["paper-cancel"],"arrange":[{"frame":"paper","columns":2}]}`. Repeating any of these is safe: an existing variant keeps its copies and the edits made to them, and only its name and style follow the request. `web/src/mindBoards/designBoard.browser.test.ts` runs this sequence through the registered MCP server against the open editor.
+
+## Layers and the design MCP server
+
+Boards also hold layers in the manner of a design tool (shapes, styled text, nested frames, auto
+layout, components and instances, variables with modes, Code Connect, comments), and every work
+session reaches them through the `canvas_design` MCP server with Figma's tool names. See
+[design-mcp.md](design-mcp.md).
