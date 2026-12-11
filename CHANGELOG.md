@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.3] - 2026-12-11
+
+### Added
+
+- Select several layers on a board: hold Shift and drag across empty space to draw a box around them, or Shift-click to add or remove one. Dragging or the arrow keys move them all together, Delete removes them all after asking, and Escape clears the selection.
+
+### Changed
+
+- A zone's first row of chats runs to the right of its orchestrator, and the next row starts at the left edge right under it, as before 0.4.1. Beside a tall board preview or diagram, the next row still starts beside it, so that space fills.
+
 ## [0.4.2] - 2026-12-11
 
 ### Changed
