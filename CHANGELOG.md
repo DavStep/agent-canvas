@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.2] - 2026-12-11
+
+### Changed
+
+- A board's tile on the canvas takes any width and height: drag its right edge, bottom edge or corner. Its height no longer follows the board.
+- The board pans and zooms inside its tile: pinch over it (or hold ⌘ and scroll) to zoom about the pointer, then scroll or drag empty space to move around. While the whole board is in view, scrolling and dragging still move the canvas. A zoom control (−, zoom level, ＋, Fit) shows at the tile's bottom left on hover. Pinch zoom works in the expanded editor too.
+- Clicking or dragging on a board takes a whole screen, not the image inside it. Double-click goes one frame deeper, ⌘-click takes the layer under the pointer, and Escape steps back out to the frame around it. The pointer outlines what a click would take.
+
+### Fixed
+
+- Dragging a board's background no longer moves the frame everything sits on; it moves the view.
+
 ## [0.4.1] - 2026-12-11
 
 ### Changed
