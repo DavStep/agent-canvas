@@ -135,6 +135,20 @@ describe('card slots: Tidy, undo, auto-tidy and drag', () => {
     expect(arrangeZone(before, [...cards, session({ id: 'late' })], ctx()).columns).toEqual([['a', 'z', 'late'], ['c', 'b'], ['d']]);
   });
 
+  it('Tidy puts pinned chats first, then blocked, questions, done, working, idle, each by last interaction', () => {
+    const cards = [
+      session({ id: 'idle-new', stateSince: NOW - 1 }), session({ id: 'idle-opened', stateSince: NOW - 9 }),
+      session({ id: 'working', state: 'working', stateSince: NOW - 1 }),
+      session({ id: 'done', state: 'needs_you', need: 'reply', stateSince: NOW - 1 }),
+      session({ id: 'question', state: 'needs_you', need: 'question', stateSince: NOW - 2 }),
+      session({ id: 'blocked', state: 'needs_you', need: 'permission', stateSince: NOW - 3 }),
+      session({ id: 'pinned', stateSince: NOW - 9 }),
+    ];
+    const after = tidyZone({ columns: [], earlier: [] }, cards, { now: NOW, foldAfterMs: null, pins: ['pinned'], seen: { opened: { 'idle-opened': NOW } } });
+    // Three columns, read row by row.
+    expect(after.columns).toEqual([['pinned', 'done', 'idle-new'], ['blocked', 'working'], ['question', 'idle-opened']]);
+  });
+
   it('auto-tidy applies only while away, and only when the owner turned it on', () => {
     const cards = [session({ id: 'a', stateSince: NOW - 9 }), session({ id: 'b', stateSince: NOW })];
     const saved: ZoneSlots = { columns: [['a'], ['b']], earlier: [] };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CARD_GAP, stackCards } from './stackCards.ts';
+import { CARD_GAP, readSlots, stackCards } from './stackCards.ts';
 
 /** Where each card's top sits inside the zone's cards area: its column and its y. */
 function positions(columns: string[][], heights: Record<string, number>) {
@@ -44,5 +44,14 @@ describe('stackCards', () => {
     const many = Array.from({ length: 40 }, (_, i) => ({ id: `s${i}`, cardH: 82 }));
     expect(stackCards(many)).toHaveLength(5);
     expect(stackCards([])).toEqual([]);
+  });
+});
+
+describe('readSlots', () => {
+  it('reads saved slots row by row, with the orchestrator first and the first card still on the first row', () => {
+    const at = (id: string, col: number) => ({ id, cardH: 82, col });
+    // Tidy saved a..e by priority as columns [a, d] [b, e] [c]; the orchestrator is drawn in column 0.
+    const items = [at('orch', 0), at('a', 0), at('d', 0), at('b', 1), at('e', 1), at('c', 2)];
+    expect(readSlots(items, id => id === 'orch')).toEqual(['orch', 'a', 'b', 'c', 'd', 'e']);
   });
 });

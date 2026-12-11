@@ -8,11 +8,12 @@
 // - Only while the owner is away (the window unfocused or hidden for a while) are holes and empty
 //   columns cleared, idle cards untouched for long folded into "Earlier", and, when the owner
 //   asked for it, the zone tidied. On app start idle cards are folded too, nothing else.
-// - Tidy (on demand, with undo) re-orders a zone by recent activity; a drag puts a card in a slot.
+// - Tidy (on demand, with undo) re-orders a zone in the board's priority (order.ts), read left to
+//   right, row by row; a drag puts a card in a slot.
 // Layouts saved before slots existed keep the order they showed: it is frozen as the slots.
 import type { SessionView } from '../../../shared/types.ts';
 import { COLUMN_W, cleanZoneSlots, sameSlots, type ZoneSlots } from '../../../shared/cardSlots.ts';
-import { sortCards } from '../order.ts';
+import { sortCards, type Interactions } from '../order.ts';
 import { stackCards } from './stackCards.ts';
 
 export type { ZoneSlots };
@@ -68,6 +69,10 @@ export interface ArrangeContext {
   autoTidy?: boolean;
   /** Cards never folded now (the open chat's). */
   keep?: ReadonlySet<string>;
+  /** Pinned chats, which Tidy puts first. */
+  pins?: readonly string[];
+  /** When the owner last opened or wrote to each chat, Tidy's order within a state. */
+  seen?: Interactions;
   /** The height a card is first drawn at, for a layout from before slots. */
   heightOf(s: SessionView): number;
 }
@@ -114,12 +119,13 @@ export function arrangeZone(saved: ZoneSlots | undefined, cards: SessionView[], 
 const keepSame = (saved: ZoneSlots | undefined, next: ZoneSlots): ZoneSlots =>
   saved !== undefined && sameSlots(saved, next) ? saved : next;
 
-/** Tidy: the zone's cards by recent activity, read left to right, row by row; idle cards
+/** Tidy: the zone's cards in the board's priority (pinned, blocked, questions, answered, done,
+    working, idle, then the one last interacted with), read left to right, row by row; idle cards
     untouched for long folded (when folding is on). Holes go. */
-export function tidyZone(slots: ZoneSlots, cards: SessionView[], ctx: Pick<ArrangeContext, 'now' | 'foldAfterMs' | 'keep'>): ZoneSlots {
+export function tidyZone(slots: ZoneSlots, cards: SessionView[], ctx: Pick<ArrangeContext, 'now' | 'foldAfterMs' | 'keep' | 'pins' | 'seen'>): ZoneSlots {
   const aged = (s: SessionView): boolean => !ctx.keep?.has(s.id) && isAged(s, ctx.now, ctx.foldAfterMs);
   const present = new Set(cards.map((s) => s.id));
-  const shown = cards.filter((s) => !aged(s)).sort(recentFirst);
+  const shown = sortCards(cards.filter((s) => !aged(s)), ctx.pins, ctx.seen);
   const cols = columnsWanted(shown.length);
   const columns: string[][] = Array.from({ length: cols }, () => []);
   shown.forEach((s, i) => columns[i % cols]!.push(s.id));

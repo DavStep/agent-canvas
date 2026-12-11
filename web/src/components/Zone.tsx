@@ -19,7 +19,7 @@ import type { SessionView, ZoneLayout } from '../../../shared/types.ts';
 import { MIN_ZONE_HEIGHT, ZONE_CONTENT_TOP, zoneColumns, zoneSize, type ZoneSize } from '../../../shared/zoneSize.ts';
 import { DRAG_THRESHOLD, trackDrag } from '../canvas/drag.ts';
 import { useSlotSettings } from '../canvas/slotSettings.ts';
-import { stackCards } from '../canvas/stackCards.ts';
+import { readSlots } from '../canvas/stackCards.ts';
 import { wrapSlots } from '../canvas/cardSlots.ts';
 import { COLUMN_GAP, COLUMN_STEP, type TileBox } from '../canvas/zoneFlow.ts';
 import { useTileLive } from '../preview/boardTile.ts';
@@ -387,9 +387,6 @@ export function Zone({
     return conversationSections(sectionChats, localEdges, conversations, pinSlot, lastOrder.current);
   },
     [liveRanks, pinSlot, membership, topology, conversations?.pins, conversations?.messages, !!conversations, orderVersion, selectedId === null, pinnedId]);
-  // A card's number follows the board's reading order when the zone is grouped.
-  const order = useMemo(() => new Map((sections ? sections.flatMap(s => s.families.flat()).filter(id => byId.has(id)) : sessions.map(s => s.id))
-    .map((id, i) => [id, i])), [sections, sessions, byId]);
   const itemTiles = useMemo(() => itemTilesFor(boardItems, hand, zone.id).map(tile => {
     // A note grows in the DOM as the owner types, before its debounced size reaches the layout.
     if (tile.id.startsWith('note:') && hand?.id !== tile.id) tile.height = cardH[tile.id] ?? tile.height;
@@ -406,12 +403,7 @@ export function Zone({
   // the section dependency sort to keep a family together without adding section headings.
   const packedFamilies = useMemo(() => {
     if (sections || !slots?.packed) return undefined;
-    const columns = stackCards(items);
-    const ids: string[] = [];
-    const rows = Math.max(0, ...columns.map(col => col.length));
-    for (let row = 0; row < rows; row++) for (const col of columns) {
-      if (col[row] !== undefined) ids.push(col[row]!);
-    }
+    const ids = readSlots(items, id => id === pinSlot || id.startsWith('linked:'));
     if (!localEdges.length) return ids.map(id => [id]);
     return familySections(ids.map(id => ({ id, compact: chips.has(id) })), localEdges, pinSlot).flatMap(s => s.families);
   }, [slots?.packed, sections, items, localEdges, pinSlot, chips]);
@@ -420,6 +412,9 @@ export function Zone({
   const movingCard = hand?.over !== undefined && hand.rest && items.some(card => card.id === hand.id) ? hand : null;
   const flow = useMemo(() => zoneGeometry(items, room, itemTiles, frames, available, sections, { heldId: movingCard?.id, orchestrator: pinSlot, packedFamilies }),
     [items, movingCard?.id, roomKey, itemTiles, frames, available, sections, pinSlot, packedFamilies]);
+  // A card's number is its place on the board, read like text: by row, then along it.
+  const order = useMemo(() => new Map([...flow.boxes].filter(([id]) => byId.has(id))
+    .sort(([, a], [, b]) => a.top - b.top || a.left - b.left).map(([id], i) => [id, i])), [flow.boxes, byId]);
   const restingPreview = useRef(flow.boxes.get(PREVIEW_ID));
   if (!held) restingPreview.current = flow.boxes.get(PREVIEW_ID);
   const rest = held ? restingPreview.current : flow.boxes.get(PREVIEW_ID);
