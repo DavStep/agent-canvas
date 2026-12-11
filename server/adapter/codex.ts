@@ -304,7 +304,8 @@ function historyReader(db: DatabaseSync): (id: string) => History | null {
   `);
   const turnSteps = db.prepare(`
     SELECT item_type AS type, json_extract(item_json, '$.status') AS status, json_extract(item_json, '$.exitCode') AS exitCode,
-           substr(json_extract(item_json, '$.command'), 1, 2000) AS command, json_extract(item_json, '$.tool') AS tool
+           substr(json_extract(item_json, '$.command'), 1, 2000) AS command, json_extract(item_json, '$.tool') AS tool,
+           (SELECT group_concat(json_extract(c.value, '$.path'), char(10)) FROM json_each(item_json, '$.changes') AS c) AS files
     FROM thread_items WHERE thread_id = ?1 AND item_type IN ('commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall')
       AND rollout_ordinal > coalesce((SELECT max(rollout_ordinal) FROM thread_items WHERE thread_id = ?1 AND item_type = 'userMessage'), -1)
     ORDER BY rollout_ordinal ASC LIMIT ${OUTCOME_STEPS}
@@ -319,7 +320,7 @@ function historyReader(db: DatabaseSync): (id: string) => History | null {
   const outcomeOf = (id: string, answered: string): Outcome | null => {
     const steps = turnSteps.all(id).map((row): TurnStep => {
       const done = row.status === 'completed' ? true : row.status === 'failed' || row.status === 'declined' ? false : null;
-      if (row.type === 'fileChange') return { kind: 'edit', text: 'fileChange', ok: done };
+      if (row.type === 'fileChange') return { kind: 'edit', text: typeof row.files === 'string' && row.files !== '' ? row.files : 'fileChange', ok: done };
       if (row.type === 'commandExecution') {
         return { kind: 'command', text: unwrapShell(typeof row.command === 'string' ? row.command : ''), ok: typeof row.exitCode === 'number' ? row.exitCode === 0 : done };
       }

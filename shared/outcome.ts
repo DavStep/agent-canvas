@@ -34,7 +34,8 @@ export interface Outcome {
 }
 
 /** One step of a turn, as the readers see it: a file edit, a shell command (its text), or another
-    tool (its name). `ok`: it succeeded, failed, or its result is unknown (null). */
+    tool (its name). `ok`: it succeeded, failed, or its result is unknown (null). An edit's text is
+    the file it changed (one per line when several), or the tool's name when that is unknown. */
 export interface TurnStep { kind: 'edit' | 'command' | 'tool'; text: string; ok: boolean | null }
 
 export const OUTCOME_LABELS: Record<OutcomeKind, string> = {
@@ -98,25 +99,75 @@ export function declaredOutcome(answer: string): { kind: OutcomeKind; where?: Ou
 export const answerBody = (answer: string): string => declaredOutcome(answer)?.body ?? answer;
 
 /** Commands that write files. */
-const WRITES = /\bsed\s+(?:-[a-zA-Z]*\s+)*-i\b|\bperl\s+-[a-zA-Z]*i|\bapply_patch\b|\btee\s+(?!-a\s+\/dev)|\bcat\s*>{1,2}\s*[^\s&|]|\bgit\s+(?:apply|am|cherry-pick|revert|rm|mv)\b|\bnpm\s+version\b/;
-/** Commands that land work: they change things without changing what a check saw. */
-const LANDS = /\bgit\s+(?:commit|merge|push|rebase|tag)\b|\bgh\s+(?:pr|release)\s+(?:create|merge)\b/;
+const WRITES = /\bsed\s+(?:-[a-zA-Z]*\s+)*-i\b|\bperl\s+-[a-zA-Z]*i|\bapply_patch\b|\btee\s+(?!-a\s+\/dev)|\bcat\s*>{1,2}\s*[^\s&|]|\bgit\s+(?:apply|am|cherry-pick|revert|rm|mv)\b/;
+/** Commands that land work: they change things without changing what a check saw. Reading git
+    (`git merge-base`, `git tag --sort`, `git tag -l`) lands nothing; `npm version` only bumps the
+    release number after the checks. */
+const LANDS = /\bgit\s+(?:commit|merge(?![-\w])|push|rebase|tag\s+(?:-[asfmu]\b|(?![-|;&>)])\S))|\bgh\s+(?:pr|release)\s+(?:create|merge)\b|\bnpm\s+version\b/;
 /** Commands that check work. */
 const CHECKS = /\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:test|typecheck|lint|check|build|e2e|test:[\w:-]+)\b|\bnpx\s+(?:vitest|tsc|jest|playwright|eslint)\b|\bvitest\b|\btsc\b|\bpytest\b|\bcargo\s+(?:test|check|clippy|build)\b|\bgo\s+(?:test|vet|build)\b|\bplaywright\s+test\b|\bmake\s+(?:test|check)\b|\bswift\s+test\b|\bxcodebuild\b[^\n]*\btest\b/;
 /** Tools whose success is evidence: the app checked and screenshotted. */
 const EVIDENCE = /(?:^|__)(?:app_verify|browser_screenshot|browser_walkthrough)$/;
 
+/** Files a turn writes as a record of the work rather than as the work: notes, docs, a changelog,
+    the work ledger, a knowledge entry or a memory, a walkthrough manifest, and anything in a
+    verification scratch folder, the session's artifacts or the agent's own settings. Writing one
+    after the checks (as the project asks before finishing) does not undo them. */
+const NOTE = /(?:\.(?:md|mdx|markdown|txt)|(?:^|\/)walkthrough\.json)$|^(?:\/private)?\/tmp\/verify-|\/\.agent-canvas\/artifacts\/|\/\.claude\//i;
+export const isNoteFile = (file: string): boolean => NOTE.test(file.trim().replace(/['"`]/g, ''));
+
+/** A command without the bodies of its here-documents: what they say is text, not commands. */
+const withoutHeredocs = (cmd: string): string =>
+  cmd.replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?(?:\n[ \t]*\2[ \t]*(?=\n|$)|$)/g, (m) => m.slice(0, m.indexOf('\n')));
+
+/** The files a writing command writes, when they can be told: the targets of its redirects and
+    `tee`, and the files a `sed -i` or `perl -i` edits. Null when it writes some
+    other way (a patch, git) or a target is not plain. */
+function writtenFiles(cmd: string): string[] | null {
+  const files: string[] = [];
+  for (const part of withoutHeredocs(cmd).split(/\n|&&|\|\||;/)) {
+    if (!WRITES.test(part)) continue;
+    if (/\bapply_patch\b|\bgit\s/.test(part)) return null;
+    const sed = /\b(?:sed\s+(?:-[a-zA-Z]*\s+)*-i\b|perl\s+-[a-zA-Z]*i)/.test(part);
+    if (sed) {
+      // Every plain word after the command: its files, and an unquoted script (never a note, so
+      // a command with one counts as code).
+      const words = part.replace(/[|>].*$/, '').replace(/'[^']*'|"[^"]*"/g, ' ').trim().split(/\s+/);
+      const args = words.slice(words.findIndex((w) => /^(?:sed|perl)$/.test(w)) + 1).filter((w) => w !== '' && !w.startsWith('-'));
+      if (args.length === 0) return null;
+      files.push(...args);
+      continue;
+    }
+    const targets = [...part.matchAll(/(?:\d?>{1,2}|\btee(?:\s+-a)?)\s*([^\s&|;<>()]+)/g)].map((m) => m[1]!).filter((f) => !/^\/dev\//.test(f) && !/^&/.test(f));
+    if (targets.length === 0) return null;
+    files.push(...targets);
+  }
+  return files.length ? files : null;
+}
+
+/** A step that writes only notes (isNoteFile): it counts as a change, but not as one a check must follow. */
+function writesOnlyNotes(s: TurnStep): boolean {
+  if (s.kind === 'edit') {
+    const files = s.text.split('\n').filter((f) => f.trim() !== '');
+    return files.length > 0 && files.every(isNoteFile);
+  }
+  const files = writtenFiles(s.text);
+  return files !== null && files.every(isNoteFile);
+}
+
 /** What a turn's steps show: whether it changed files, whether a check passed after the last
-    change, and where its work went. */
+    change, and where its work went. Writing notes after the checks (a knowledge entry, a memory,
+    the walkthrough, the changelog) leaves them standing. */
 export function turnFacts(steps: readonly TurnStep[]): { changed: boolean; checked: boolean; where?: OutcomeWhere } {
   let lastEdit = -1;
-  let landed = false;
+  let changed = false;
   steps.forEach((s, i) => {
     if (s.ok === false) return;
-    if (s.kind === 'edit' || (s.kind === 'command' && WRITES.test(s.text))) lastEdit = i;
-    else if (s.kind === 'command' && LANDS.test(s.text)) landed = true;
+    if (s.kind === 'edit' || (s.kind === 'command' && WRITES.test(s.text))) {
+      changed = true;
+      if (!writesOnlyNotes(s)) lastEdit = i;
+    } else if (s.kind === 'command' && LANDS.test(s.text)) changed = true;
   });
-  const changed = lastEdit >= 0 || landed;
   const checked = changed && steps.some((s, i) => i > lastEdit && s.ok === true
     && ((s.kind === 'command' && CHECKS.test(s.text)) || (s.kind === 'tool' && EVIDENCE.test(s.text))));
   let where: OutcomeWhere | undefined;

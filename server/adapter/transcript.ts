@@ -133,7 +133,10 @@ function isPrompt(r: Rec): boolean {
 export function turnStep(block: Block, result: { failed: boolean } | undefined): TurnStep {
   const name = str(block.name) ?? 'Tool';
   const ok = result === undefined ? null : !result.failed;
-  if (name === 'Edit' || name === 'Write' || name === 'MultiEdit' || name === 'NotebookEdit') return { kind: 'edit', text: name, ok };
+  if (name === 'Edit' || name === 'Write' || name === 'MultiEdit' || name === 'NotebookEdit') {
+    const input = cutInput(block.input);
+    return { kind: 'edit', text: str(input.file_path) ?? str(input.notebook_path) ?? name, ok };
+  }
   if (name === 'Bash') return { kind: 'command', text: (str(cutInput(block.input).command) ?? '').slice(0, 2000), ok };
   return { kind: 'tool', text: name, ok };
 }

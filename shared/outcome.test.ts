@@ -44,6 +44,41 @@ describe('turn facts', () => {
     expect(turnFacts([{ kind: 'edit', text: 'a.ts', ok: false }]).changed).toBe(false);
   });
 
+  it('notes written after the checks leave them standing; code written after them does not', () => {
+    const ok = (text: string): TurnStep => ({ kind: 'edit', text, ok: true });
+    // The project asks for a knowledge entry before finishing: it comes after the tests.
+    expect(turnFacts([edit(), run('npm test'), ok('/p/.agent-canvas/knowledge/a-lesson.md')]).checked).toBe(true);
+    expect(turnFacts([edit(), run('npm test'), ok('/Users/x/.claude/projects/p/memory/note.md')]).checked).toBe(true);
+    expect(turnFacts([edit(), tool('mcp__canvas_browser__app_verify'), ok('/Users/x/.agent-canvas/artifacts/s/walkthrough.json')]).checked).toBe(true);
+    expect(turnFacts([edit(), run('npm test'), run("cat > .agent-canvas/knowledge/x.md <<'EOF'\n---\ntitle: sed -i is fine\n---\nEOF")]).checked).toBe(true);
+    expect(turnFacts([edit(), run('npm test'), run("cat >> docs/releases.md <<'EOF'\nAlso check cards.\nEOF")]).checked).toBe(true);
+    expect(turnFacts([edit(), run('npm test'), run("sed -i '' 's/a/b/' CHANGELOG.md")]).checked).toBe(true);
+    expect(turnFacts([edit(), run('npm test'), run('npm version 0.3.18 --no-git-tag-version'), run('git commit -qam "Release 0.3.18"')]).checked).toBe(true);
+    expect(turnFacts([edit(), run('npm test'), run("cat > /tmp/verify-dock/verify.sh <<'EOF'\necho hi\nEOF")]).checked).toBe(true);
+    // Code after the checks, or a write whose file cannot be told, still undoes them.
+    expect(turnFacts([edit(), run('npm test'), ok('/p/web/src/a.ts')]).checked).toBe(false);
+    expect(turnFacts([edit(), run('npm test'), ok('/tmp/ac-clone/web/src/a.ts')]).checked).toBe(false);
+    expect(turnFacts([edit(), run('npm test'), ok('/p/notes.md\n/p/web/src/a.ts')]).checked).toBe(false);
+    expect(turnFacts([edit(), run('npm test'), run("cat > x.ts <<'EOF'\nconst a = 1;\nEOF")]).checked).toBe(false);
+    expect(turnFacts([edit(), run('npm test'), run("sed -i '' 's/a/b/' a.md web/src/a.ts")]).checked).toBe(false);
+    expect(turnFacts([edit(), run('npm test'), run("sed -i '' 's/a/b/' web/src/a.ts a.md")]).checked).toBe(false);
+    expect(turnFacts([edit(), run('npm test'), run('sed -i s/a/b/ a.md')]).checked).toBe(false);
+    expect(turnFacts([edit(), run('npm test'), run('git apply x.patch')]).checked).toBe(false);
+    // Notes alone are a change; with no check, unchecked; with one anywhere, checked.
+    expect(turnFacts([ok('/p/docs/a.md')])).toEqual({ changed: true, checked: false });
+    expect(turnFacts([run('npm test'), ok('/p/docs/a.md')])).toEqual({ changed: true, checked: true });
+  });
+
+  it('reading git lands nothing', () => {
+    expect(turnFacts([run('git tag --sort=-v:refname | head -3')]).changed).toBe(false);
+    expect(turnFacts([run('git tag -l "v0.*"')]).changed).toBe(false);
+    expect(turnFacts([run('git tag | tail -1')]).changed).toBe(false);
+    expect(turnFacts([run('git merge-base --is-ancestor a main && echo on main')]).changed).toBe(false);
+    expect(turnFacts([run('git tag v0.3.18')]).changed).toBe(true);
+    expect(turnFacts([run('git tag -a v0.3.18 -m x')]).changed).toBe(true);
+    expect(turnFacts([run('git merge --ff-only feat/x')]).changed).toBe(true);
+  });
+
   it('where the work went: the furthest place a command took it', () => {
     expect(turnFacts([edit(), run('git switch -c fix/zones')]).where).toEqual({ at: 'branch', branch: 'fix/zones' });
     expect(turnFacts([edit(), run('git switch -c fix/zones'), run('git push origin 3c78cb9:refs/heads/main')]).where).toEqual({ at: 'main' });
