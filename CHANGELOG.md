@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.4.0] - 2026-12-11
+
+### Added
+
+- Every session gets a design server, canvas_design, beside its browser tools, with Figma's tool names. An agent can read a design board as React and Tailwind code with its images and colour variables (get_design_context), as an outline (get_metadata), as a PNG the app draws (get_screenshot), and by its variables, linked code components and comments. It can search every board in the project, draw and edit screens in steps you can undo, turn a Mermaid flowchart into a board, and gather design-system rules. With nothing named, the tools read whatever you last clicked on a board. Under Strict, an agent's edit asks you first.
+- Design boards hold shapes and vectors, styled text, frames inside frames with auto layout (rows or columns, gap, padding, alignment, hug, fill or fixed size), components with instances that keep their own changes, colour variables with modes such as Light and Dark, and comments pinned to layers. The editor adds Shape, Auto layout, Row/Column, Component, Add instance, Detach and Comment. Boards that use these open only in this version or later.
+- A zone's older sessions and finished tasks fold into a card deck showing how many there are and how long they have sat; a single finished task shows as its own chip.
+
+### Changed
+
+- Picking an orchestrator with no conversation yet switches the chat in place to a draft that starts it on your first message.
+
+### Fixed
+
+- The orchestrator switch menu always keeps the open chat checked, even when its sign-in is gone.
+- A turn that only writes notes (knowledge, a walkthrough, a changelog) after its checks stays verified instead of turning Unchecked.
+
 ## [0.3.17] - 2026-12-10
 
 ### Fixed
