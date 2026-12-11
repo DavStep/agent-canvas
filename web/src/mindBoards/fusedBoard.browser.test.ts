@@ -1,7 +1,7 @@
 // The mind board fused into the project board, in plain headless Chromium: the real Zone with
 // session cards and the board's tile (useMindBoardTiles), on a zoomed canvas, against the real
 // board store and the project tools on the real in-process MCP server. An agent's edits appear in
-// the tile; the owner edits in place, restyles, resizes, expands and hides it. Set
+// the tile; the owner edits in place, restyles, resizes it freely, zooms and pans inside it, expands and hides it. Set
 // DESIGN_BOARD_EVIDENCE to a folder to keep the screenshots and a recording.
 import { build, type Plugin } from 'esbuild';
 import { chromium } from 'playwright-core';
@@ -210,18 +210,53 @@ it.skipIf(!testBrowserReady())('shows the project’s mind board as a tile among
     await page.locator('.zone').evaluate(el => el.scrollIntoView());
     await shot('fused-3-owner-candy.png');
 
-    // The tile's corner widens it on the canvas; its height follows the board, and the width is kept.
-    const wide = Math.round((await tile.boundingBox())!.width / CANVAS_ZOOM);
+    // The tile's corner resizes it on the canvas on both axes, in any ratio, and the size is kept.
+    const start = (await tile.boundingBox())!;
+    const wide = Math.round(start.width / CANVAS_ZOOM), high = Math.round(start.height / CANVAS_ZOOM);
     const corner = (await tile.locator('.mb-tile-resize').boundingBox())!;
     await tile.hover();
     await page.mouse.move(corner.x + 8, corner.y + 8);
     await page.mouse.down();
     await page.mouse.move(corner.x + 8 - 170, corner.y + 8 + 85, { steps: 5 });
     await page.mouse.up();
-    await expect.poll(async () => (await boards.list(root))[0]!.tile?.width).toBe(wide - 200);
+    await expect.poll(async () => (await boards.list(root))[0]!.tile).toMatchObject({ width: wide - 200, height: high + 100 });
     await expect.poll(async () => Math.round((await tile.boundingBox())!.width)).toBe(Math.round((wide - 200) * CANVAS_ZOOM));
+    await expect.poll(async () => Math.round((await tile.boundingBox())!.height)).toBe(Math.round((high + 100) * CANVAS_ZOOM));
+    // The bottom edge makes it shorter alone; the width stays.
+    const edge = (await tile.locator('.mb-tile-edge.is-y').boundingBox())!;
+    await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2 - 85, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(async () => (await boards.list(root))[0]!.tile).toMatchObject({ width: wide - 200, height: high });
     await beat();
     await shot('fused-4-resized.png');
+
+    // A pinch over the board zooms the board inside the tile, not the canvas; the board then runs
+    // past the tile, and the wheel and a drag on its empty space move around inside it.
+    const view = tile.locator('.mb-viewport');
+    const placed = (await tile.boundingBox())!;
+    const zoomLabel = () => tile.locator('.mb-tile-zoom').getByRole('button', { name: /^Zoom \d+%/ }).textContent();
+    const fitLabel = await zoomLabel();
+    const middle = (await view.boundingBox())!;
+    await page.mouse.move(middle.x + middle.width / 2, middle.y + middle.height / 2);
+    await page.keyboard.down('Control');
+    for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -40);
+    await page.keyboard.up('Control');
+    await expect.poll(zoomLabel).not.toBe(fitLabel);
+    expect(parseInt((await zoomLabel())!)).toBeGreaterThan(parseInt(fitLabel!));
+    await expect.poll(() => view.evaluate(el => el.scrollHeight > el.clientHeight && el.hasAttribute('data-no-pan'))).toBe(true);
+    const scrolled = await view.evaluate(el => [el.scrollLeft, el.scrollTop]);
+    await page.mouse.wheel(0, 120);
+    await expect.poll(() => view.evaluate(el => el.scrollTop)).toBeGreaterThan(scrolled[1]!);
+    // The canvas stayed where it was.
+    expect((await tile.boundingBox())!).toEqual(placed);
+    await beat();
+    await shot('fused-4b-zoomed-in-tile.png');
+    // Fit shows the whole board again.
+    await tile.locator('.mb-tile-zoom').getByRole('button', { name: 'Fit' }).click();
+    await expect.poll(zoomLabel).toBe(fitLabel);
+    await expect.poll(() => view.evaluate(el => el.hasAttribute('data-no-pan'))).toBe(false);
 
     // Expand opens the full editor on the same board; Close comes back to the canvas.
     await tile.getByRole('button', { name: 'Expand' }).click();

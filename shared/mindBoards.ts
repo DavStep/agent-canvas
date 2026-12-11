@@ -224,6 +224,9 @@ export const TILE_MIN_W = 320;
 export const TILE_MIN_H = 200;
 /** A tile shows its board at native size up to this width; wider boards are scaled to it. */
 export const TILE_MAX_AUTO = 1200;
+/** A new tile is as tall as its fitted board, up to this; the owner sizes it from there. */
+export const TILE_MAX_AUTO_H = 900;
+export const TILE_MAX = 4000;
 /** The tile's title row. */
 export const TILE_HEAD = 41;
 export const boardSchema = z.strictObject({
@@ -233,10 +236,12 @@ export const boardSchema = z.strictObject({
 export type MindBoard = z.infer<typeof boardSchema>;
 export type MindNode = z.infer<typeof node>;
 export type MindEdge = z.infer<typeof edge>;
-/** How a board sits on its project's zone on the canvas: shown or not, and the tile's width (canvas px); its height follows the board. */
+/** How a board sits on its project's zone on the canvas: shown or not, and the size the owner gave
+    its tile (canvas px). Without one, the tile fits its board. */
 export const tileSchema = z.strictObject({
   shown: z.boolean().optional(),
-  width: z.number().int().min(TILE_MIN_W).max(4000).optional(),
+  width: z.number().int().min(TILE_MIN_W).max(TILE_MAX).optional(),
+  height: z.number().int().min(TILE_MIN_H).max(TILE_MAX).optional(),
 });
 export type BoardTile = z.infer<typeof tileSchema>;
 export type BoardSummary = Pick<MindBoard, 'id' | 'name'> & { tile?: BoardTile };

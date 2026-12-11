@@ -4,19 +4,21 @@
 // its boards; an open tile also reads its own board again, so edits show while it is mounted.
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { TILE_HEAD, TILE_MAX_AUTO, TILE_MIN_H, TILE_MIN_W, type BoardSummary, type BoardView } from '../../../shared/mindBoards.ts';
+import { TILE_HEAD, TILE_MAX_AUTO, TILE_MAX_AUTO_H, TILE_MIN_H, TILE_MIN_W, type BoardSummary, type BoardTile, type BoardView } from '../../../shared/mindBoards.ts';
 import { extentOf } from '../../../shared/designBoard.ts';
 import type { ZoneItem } from '../board/ZoneItems.tsx';
 import { BoardEditor } from './BoardEditor.tsx';
 import './mindBoards.css';
 
-/** A tile's size on the canvas: the board at native size up to a width (the owner's, else
-    TILE_MAX_AUTO, else the zone's), scaled to it beyond that, and as tall as that makes it. */
-export function tileSize(board: BoardView, width?: number, available?: number): { width: number; height: number } {
+/** A tile's size on the canvas: the owner's width and height when they set them. Otherwise the
+    board at native size up to TILE_MAX_AUTO (or the zone's width), scaled to it beyond that, and
+    as tall as that makes it, up to TILE_MAX_AUTO_H. The board pans and zooms inside it. */
+export function tileSize(board: BoardView, saved?: BoardTile, available?: number): { width: number; height: number } {
   const ext = extentOf(board.nodes);
-  const w = Math.max(TILE_MIN_W, width ?? Math.min(ext.w + 2, TILE_MAX_AUTO, available ?? Infinity));
+  const w = Math.max(TILE_MIN_W, saved?.width ?? Math.min(ext.w + 2, TILE_MAX_AUTO, available ?? Infinity));
   const k = Math.min(1, (w - 2) / ext.w);
-  return { width: Math.round(w), height: Math.max(TILE_MIN_H, Math.round(TILE_HEAD + ext.h * k + 2)) };
+  const h = saved?.height ?? Math.min(TILE_MAX_AUTO_H, TILE_HEAD + ext.h * k + 2);
+  return { width: Math.round(w), height: Math.max(TILE_MIN_H, Math.round(h)) };
 }
 const shown = (b: BoardSummary) => b.tile?.shown !== false;
 
@@ -64,14 +66,14 @@ export function useMindBoardTiles(roots: ReadonlyMap<string, string>): {
     const project = root ? projects.get(root) : undefined;
     if (!root || !project) return [];
     return project.boards.filter(b => project.views.has(b.id)).map(b => {
-      const { width, height } = tileSize(project.views.get(b.id)!, b.tile?.width, available);
+      const { width, height } = tileSize(project.views.get(b.id)!, b.tile, available);
       const tile = {
         width, height,
         onExpand: (inspect?: string) => {
           void window.canvas!.readMindBoard(root, b.id).then(board => setExpanded({ root, board, inspect }), () => {});
         },
         onHide: () => { void window.canvas!.setMindBoardTile(root, b.id, { shown: false }); },
-        onResize: (w: number) => { void window.canvas!.setMindBoardTile(root, b.id, { width: w }); },
+        onResize: (width: number, height: number) => { void window.canvas!.setMindBoardTile(root, b.id, { width, height }); },
       };
       return { id: `mind-board:${b.id}`, automatic: true, col: 0, top: 0, width, height,
         node: <BoardEditor key={`${root}\n${b.id}`} initial={project.views.get(b.id)!} root={root} tile={tile} /> };
