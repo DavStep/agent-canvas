@@ -16,7 +16,10 @@ type Tool = Extract<ChatItem, { kind: 'tool' }>;
 /** A tool row as shared/outcome.ts reads it. */
 export function toolStep(t: Tool): TurnStep {
   const ok = t.status === 'done' ? (t.exitCode === null || t.exitCode === 0) : t.status === 'failed' || t.status === 'denied' ? false : null;
-  if (t.tool === 'edit' || t.diffs.length > 0) return { kind: 'edit', text: t.target || t.name, ok };
+  if (t.tool === 'edit' || t.diffs.length > 0) {
+    const files = t.diffs.map((d) => d.path).filter((p) => p !== '');
+    return { kind: 'edit', text: files.length > 0 ? files.join('\n') : t.target || t.name, ok };
+  }
   if (t.tool === 'command') return { kind: 'command', text: t.target, ok };
   return { kind: 'tool', text: t.name, ok };
 }
