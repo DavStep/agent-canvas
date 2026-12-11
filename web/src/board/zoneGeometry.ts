@@ -156,6 +156,8 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
     return bottom;
   }
 
+  // Rows start below the orchestrator (and its threads) rather than beside it.
+  const anchorBoxes = () => anchor ? [anchor.id, ...(notes.get(anchor.id) ?? []).map(t => t.id)].flatMap(id => boxes.get(id) ?? []) : [];
   if (sections || packedFamilies) packTiles();
   if (sections) {
     let top = 0;
@@ -179,13 +181,13 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
           bottom = Math.max(bottom, box.top + box.height);
         }
       }
-      reading = { top, left: 0, bottom: top };
+      reading = { top, left: 0, bottom: top, under: anchorBoxes() };
       for (const family of section.families) bottom = Math.max(bottom, packFamily(family, top));
       top = bottom + 16;
     }
     for (const header of headers) boxes.delete('\0section:' + header.name);
   } else if (packedFamilies) {
-    reading = { top: 0, left: 0, bottom: 0 };
+    reading = { top: 0, left: 0, bottom: 0, under: anchorBoxes() };
     for (const family of packedFamilies) packFamily(family, 0);
   } else {
     // Existing manual slots retain their column and order. Generated diagrams have

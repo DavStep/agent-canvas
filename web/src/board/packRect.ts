@@ -26,8 +26,9 @@ export function packRect(occupied: Iterable<Box>, width: number, height: number,
   return best;
 }
 
-/** The row being filled: its top, the first free x along it, and its tallest card's bottom. */
-export interface ReadingRow { top: number; left: number; bottom: number }
+/** The row being filled: its top, the first free x along it, and its tallest card's bottom.
+    `under`: boxes a new row starts below rather than beside (the orchestrator). */
+export interface ReadingRow { top: number; left: number; bottom: number; under?: readonly Box[] }
 
 /** The next place in reading order: further along the current row, else the start of the row
     below its tallest card, so the board reads left to right, top row to bottom row. A card never
@@ -54,11 +55,13 @@ export function readingSlot(occupied: Iterable<Box>, width: number, height: numb
       return at;
     }
     // Nothing fits along this row: start the next one below its tallest card or, while the
-    // row is still empty, below the obstacle at x = 0 that frees space soonest. Beside a tall
-    // box at the left edge (the orchestrator, a preview) the row starts at the first free x,
-    // so the space right of it fills.
-    const next = row.left > 0 ? row.bottom + CARD_GAP
+    // row is still empty, below the obstacle at x = 0 that frees space soonest. A row goes
+    // below the orchestrator at the left edge; beside anything else there (a preview, a
+    // diagram) it starts at the first free x, so the space right of a tall tile fills.
+    let next = row.left > 0 ? row.bottom + CARD_GAP
       : Math.min(...obstacles.map(o => o.top + o.height + CARD_GAP).filter(y => y > row.top));
+    const under = row.under ?? [];
+    for (let o; (o = under.find(o => !clear(o, 0, next)));) next = o.top + o.height + CARD_GAP;
     Object.assign(row, { top: next, left: 0, bottom: next });
   }
 }

@@ -27,16 +27,17 @@ describe('reading order', () => {
     expect(at('c').top).toBeGreaterThan(260);
   });
 
-  it('starts the second row beside a tall orchestrator', () => {
+  it('starts the second row under a tall orchestrator, at the left edge', () => {
     const cards = [{ id: 'project', cardH: 600 }, { id: 'a', cardH: 200 }, { id: 'b', cardH: 200 }, { id: 'c', cardH: 200 }, { id: 'd', cardH: 200 }];
     const flow = zoneGeometry(cards, null, [], {}, 3 * COLUMN_STEP,
       [{ name: 'Priority', families: [['project'], ['a'], ['b'], ['c'], ['d']] }], { orchestrator: 'project' });
     const at = (id: string) => flow.boxes.get(id)!;
     // The first row runs right from the orchestrator.
     expect([at('a'), at('b')].map(box => [box.left, box.top])).toEqual([[COLUMN_STEP, 0], [2 * COLUMN_STEP, 0]]);
-    // The second row fills the space beside the orchestrator rather than going below it.
-    expect(at('c')).toMatchObject({ left: COLUMN_STEP, top: 200 + 12 });
-    expect(at('d')).toMatchObject({ left: 2 * COLUMN_STEP, top: at('c').top });
+    // The second row starts right under the orchestrator, not beside it.
+    expect(at('c').left).toBe(0);
+    expect(at('c').top).toBeGreaterThan(600);
+    expect(at('d')).toMatchObject({ left: COLUMN_STEP, top: at('c').top });
   });
 
   it('fills the space beside a tall preview under the orchestrator', () => {
