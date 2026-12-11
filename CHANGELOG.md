@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.1] - 2026-12-11
+
+### Changed
+
+- A zone's next row of chats starts beside a tall card at its left edge (the orchestrator, a board preview, a diagram) instead of below it, so the space beside it fills.
+
 ## [0.4.0] - 2026-12-11
 
 ### Added
