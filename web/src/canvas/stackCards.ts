@@ -36,3 +36,14 @@ export function stackCards(items: StackItem[]): string[][] {
   }
   return columns;
 }
+
+/** Cards with saved slots in reading order: row by row across the columns. Leading items (the
+    orchestrator, linked boards) are not in the saved slots and come first: drawn into column 0
+    they would push that column down a row, and the zone's first card into the second row. */
+export function readSlots(items: StackItem[], leads: (id: string) => boolean): string[] {
+  const ids = items.filter(item => leads(item.id)).map(item => item.id);
+  const columns = stackCards(items.filter(item => !leads(item.id)));
+  const rows = Math.max(0, ...columns.map(col => col.length));
+  for (let row = 0; row < rows; row++) for (const col of columns) if (col[row] !== undefined) ids.push(col[row]!);
+  return ids;
+}

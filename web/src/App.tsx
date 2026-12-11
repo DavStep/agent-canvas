@@ -402,7 +402,7 @@ export function App() {
     if (selectedId !== null) ids.add(selectedId);
     return ids;
   }, [threads, selectedId, conversations.pins, snapshot?.runs]);
-  const cardSlots = useCardSlots({ links, groups, layout, send, now, keep, messages: conversations.messages });
+  const cardSlots = useCardSlots({ links, groups, layout, send, now, keep, messages: conversations.messages, pins: conversations.pins, opened: conversations.opened });
   // The zone whose cards the last Tidy re-ordered, while it can still be undone.
   const [cardTidy, setCardTidy] = useState<CardTidy | null>(null);
   useEffect(() => {

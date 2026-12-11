@@ -54,6 +54,9 @@ export interface CardSlotsArgs {
   /** Cards the board needs to show, including open threads’ source chats. */
   keep: ReadonlySet<string>;
   messages: Readonly<Record<string, number>>;
+  /** Pinned chats and when the owner last opened each: Tidy's priority (web/src/order.ts). */
+  pins?: readonly string[];
+  opened?: Readonly<Record<string, number>>;
 }
 
 export interface CardSlots {
@@ -68,7 +71,7 @@ export interface CardSlots {
   frame(zoneId: string, id: string, frame: CardFrame): void;
 }
 
-export function useCardSlots({ links, groups, layout, send, now, keep, messages }: CardSlotsArgs): CardSlots {
+export function useCardSlots({ links, groups, layout, send, now, keep, messages, pins, opened }: CardSlotsArgs): CardSlots {
   const settings = useSlotSettings();
   const away = useAway();
   // Zones arranged since the app started: their first arrangement may fold idle cards.
@@ -107,7 +110,7 @@ export function useCardSlots({ links, groups, layout, send, now, keep, messages 
       if (mine === undefined && cards.length === 0) continue;
       const base = arrangeZone(mine, cards, {
         now, foldAfterMs, away, startup: !started.current.has(zone.id),
-        autoTidy: settings.autoTidy, keep: unfolded, heightOf: estimateCard,
+        autoTidy: settings.autoTidy, keep: unfolded, heightOf: estimateCard, pins, seen: { opened, messages },
       });
       const edges = localLinks.get(zone.id) ?? [];
       const known = previousLinks.current.get(zone.id);
@@ -116,7 +119,7 @@ export function useCardSlots({ links, groups, layout, send, now, keep, messages 
       out.set(zone.id, groupNewLinks ? groupLinkedSlots(base, edges, regroup ? undefined : known) : base);
     }
     return out;
-  }, [groups, saved, now, foldAfterMs, away, settings.autoTidy, unfolded, localLinks]);
+  }, [groups, saved, now, foldAfterMs, away, settings.autoTidy, unfolded, localLinks, pins, opened, messages]);
 
   useEffect(() => {
     for (const [zoneId, slots] of arranged) {
@@ -131,8 +134,8 @@ export function useCardSlots({ links, groups, layout, send, now, keep, messages 
   }, [arranged]);
 
   const cardsOf = useMemo(() => new Map(groups.map((g) => [g.zone.id, g.cards])), [groups]);
-  const latest = useRef({ arranged, cardsOf, now, foldAfterMs, keep: unfolded, localLinks, layout });
-  latest.current = { arranged, cardsOf, now, foldAfterMs, keep: unfolded, localLinks, layout };
+  const latest = useRef({ arranged, cardsOf, now, foldAfterMs, keep: unfolded, localLinks, layout, pins, seen: { opened, messages } });
+  latest.current = { arranged, cardsOf, now, foldAfterMs, keep: unfolded, localLinks, layout, pins, seen: { opened, messages } };
 
   const shown = useCallback((zoneId: string) => {
     const slots = arranged.get(zoneId);
@@ -143,10 +146,10 @@ export function useCardSlots({ links, groups, layout, send, now, keep, messages 
   }, [arranged, cardsOf, unfolded, now, groupAfterMs]);
 
   const tidy = useCallback((zoneId: string): CardTidy | null => {
-    const { arranged: all, cardsOf: cards, now: at, foldAfterMs: fold, keep: open } = latest.current;
+    const { arranged: all, cardsOf: cards, now: at, foldAfterMs: fold, keep: open, pins: pinned, seen } = latest.current;
     const before = all.get(zoneId);
     if (!before) return null;
-    const sorted = tidyZone(before, cards.get(zoneId) ?? [], { now: at, foldAfterMs: fold, keep: open });
+    const sorted = tidyZone(before, cards.get(zoneId) ?? [], { now: at, foldAfterMs: fold, keep: open, pins: pinned, seen });
     const after = groupLinkedSlots(sorted, latest.current.localLinks.get(zoneId) ?? []);
     if (sameSlots(before, after)) return null;
     send({ type: 'setSlots', zoneId, slots: after }).catch(() => {});

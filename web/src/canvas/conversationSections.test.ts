@@ -17,13 +17,13 @@ describe('conversation sections', () => {
     ]);
   });
 
-  it('orders pinned, then finished or waiting, then working, then idle, each by when it was last opened', () => {
+  it('orders pinned, then blocked, questions, answered, done, working, idle, each by when it was last opened', () => {
     const hour = 3_600_000, now = 10 * hour;
     const chats = [
       session({ id: 'pinned-idle-now' }), session({ id: 'pinned-done-3h', state: 'needs_you', need: 'reply' }),
       session({ id: 'pinned-working', state: 'working' }),
       session({ id: 'idle' }), session({ id: 'stopped', stopped: true }), session({ id: 'working', state: 'working' }),
-      session({ id: 'question', state: 'needs_you', need: 'question' }), session({ id: 'answered', state: 'needs_you', need: 'reply' }),
+      session({ id: 'question', state: 'needs_you', need: 'question' }), session({ id: 'answered', state: 'needs_you', need: 'reply', lastPrompt: 'Why does the build fail?' }),
       session({ id: 'blocked-old', state: 'needs_you', need: 'permission' }),
     ].map(s => ({ id: s.id, session: s }));
     const opened = { 'pinned-idle-now': now, 'pinned-done-3h': now - 3 * hour, 'pinned-working': now - 5 * hour,
@@ -32,7 +32,7 @@ describe('conversation sections', () => {
       messages: { 'blocked-old': 1 }, opened, manualZones: [] });
     expect(flat).toEqual([
       { name: 'Priority', families: [['pinned-done-3h'], ['pinned-working'], ['pinned-idle-now'],
-        ['question'], ['stopped'], ['answered'], ['blocked-old'], ['working']] },
+        ['blocked-old'], ['question'], ['answered'], ['stopped'], ['working']] },
       { name: 'Recent conversations', families: [['idle']] },
     ]);
   });

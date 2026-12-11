@@ -1,5 +1,6 @@
 import type { SessionView } from '../../../shared/types.ts';
 import { needsOwner, isAnswered } from '../briefing.ts';
+import { boardTier, lastInteracted, TIER } from '../order.ts';
 import type { Conversations } from './conversations.ts';
 
 export interface SectionChat { id: string; session?: SessionView; priority?: boolean; compact?: boolean }
@@ -9,26 +10,25 @@ export function priorityChat({priority, session}: SectionChat): boolean {
   return !!priority || !!session && needsOwner(session) && !isAnswered(session);
 }
 
-/** Where a chat's state puts it within its pin group: finished or waiting on the owner (done,
- * answered, blocked, a question, stopped), then working, then idle, then unknown. */
+/** Where a chat's state puts it within its pin group (web/src/order.ts): blocked, a question,
+ * answered, done, working, idle, unknown. A linked board waiting on the owner counts as blocked. */
 export function stateTier({ priority, session }: SectionChat): number {
-  if (priority || session?.state === 'needs_you' || (session?.state === 'idle' && session.stopped)) return 0;
-  if (session?.state === 'working') return 1;
-  return !session || session.state === 'idle' ? 2 : 3;
+  return priority ? TIER.blocked : boardTier(session);
 }
 
 /** The order a zone last showed: each chat's id, in order, with its place key (pin and state tier). */
 export type ShownOrder = ReadonlyMap<string, string>;
 
-/** The board's order, top row to bottom row: pinned chats first, then by state (stateTier),
- * then the chat the owner last opened or wrote to. A pin outranks state, so a pinned idle chat
- * comes before an unpinned finished one. Each local dependency family stays together where its
- * first member falls, and its ready sources precede their consumers.
+/** The board's order, read left to right, top row to bottom row: pinned chats first, then by
+ * state (stateTier: blocked, questions, answered, done, working, idle), then the chat the owner
+ * last opened or wrote to. A pin outranks state, so a pinned idle chat comes before an unpinned
+ * blocked one. Each local dependency family stays together where its first member falls, and its
+ * ready sources precede their consumers.
  *
  * With `memory.shown` (the order the zone showed last), a chat moves only when its pin or state
  * tier changes, or it is new: it is then put where the full order would put it among the others,
  * which keep their places. Opening a chat, a new prompt or a status file touch alone moves
- * nothing. Without it (first draw, Tidy) the whole zone is sorted afresh. `memory.shown` is
+ * nothing. Without it (first draw, Refresh) the whole zone is sorted afresh. `memory.shown` is
  * replaced with the order returned. */
 export function conversationSections(chats: SectionChat[], edges: readonly { from: string; to: string }[], prefs: Conversations,
   orchestrator?: string | null, memory?: { shown?: ShownOrder }): ConversationSection[] {
@@ -36,7 +36,7 @@ export function conversationSections(chats: SectionChat[], edges: readonly { fro
   const facts = chats.map(chat => {
     const { id, session } = chat;
     const ownerId = session?.id ?? id;
-    const opened = Math.max(prefs.opened?.[ownerId] ?? 0, prefs.messages[ownerId] ?? 0, session?.lastPromptAt ?? 0);
+    const opened = lastInteracted({ id: ownerId, lastPromptAt: session?.lastPromptAt }, prefs);
     const pinned = pins.has(ownerId);
     const tier = stateTier(chat);
     return { id, pinned, tier, place: `${Number(pinned)}:${tier}`, opened, compact: chat.compact, activity: session?.stateSince ?? 0 };
@@ -57,7 +57,7 @@ export function conversationSections(chats: SectionChat[], edges: readonly { fro
   } else ordered = facts.sort(before);
   if (memory) memory.shown = new Map(ordered.map(f => [f.id, f.place]));
   // Idle chats nobody pinned are the "Recent conversations" below the rest.
-  return familySections(ordered.map(f => ({ id: f.id, priority: f.pinned || f.tier < 2, compact: f.compact })), edges, orchestrator);
+  return familySections(ordered.map(f => ({ id: f.id, priority: f.pinned || f.tier < TIER.idle, compact: f.compact })), edges, orchestrator);
 }
 
 /** Input order breaks ties between independent chats, whether supplied by recency or by Tidy's slots. */
