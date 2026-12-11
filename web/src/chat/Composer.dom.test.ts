@@ -81,29 +81,53 @@ it('takes a model and thinking pick while a turn runs, and says when it waits fo
   const props: ComposerProps = { draftId: 'model-mid-turn', suggestion: null, autoFocus: false, provider: 'claude', blocked: null, running: true,
     models: [], model: 'claude-opus-5-5', effort: 'medium', modes: [], mode: '', onSend: vi.fn(), onStop: vi.fn(), onMode: vi.fn(), onModel };
   const draw = async (p: ComposerProps) => { await act(async () => root.render(createElement(Composer, p))); };
-  const chip = () => host.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Model and thinking"]')!;
-  const note = () => chip().querySelector('[data-testid="picker-note"]')?.textContent ?? null;
-  // Opens the chip's menu (jsdom has no popover) and picks Opus High.
-  const pickHigh = async () => {
-    const menu = document.getElementById(chip().getAttribute('popovertarget')!)!;
+  const chip = (name: string) => host.querySelector<HTMLButtonElement>(`[role="combobox"][aria-label="${name}"]`)!;
+  const note = (name: string) => chip(name).querySelector('[data-testid="picker-note"]')?.textContent ?? null;
+  // Opens a chip's menu (jsdom has no popover) and picks an option.
+  const open = async (name: string) => {
+    const menu = document.getElementById(chip(name).getAttribute('popovertarget')!)!;
     await act(async () => { menu.dispatchEvent(Object.assign(new Event('toggle'), { newState: 'open' })); });
-    await act(async () => { host.querySelector<HTMLButtonElement>('[role="option"][value="claude-opus-5-5|high"]')!.click(); });
+    return menu;
+  };
+  const pick = async (name: string, value: string) => {
+    const menu = await open(name);
+    await act(async () => { menu.querySelector<HTMLButtonElement>(`[role="option"][value="${value}"]`)!.click(); });
+  };
+  const options = async (name: string) => {
+    const menu = await open(name);
+    const labels = [...menu.querySelectorAll('[role="option"]')].map(o => o.textContent);
+    await act(async () => { menu.dispatchEvent(Object.assign(new Event('toggle'), { newState: 'closed' })); });
+    return labels;
   };
   try {
     await act(async () => { await readSettings(true); });
     await draw(props);
-    expect(chip().disabled).toBe(false);
-    expect(note()).toBeNull();
-    await pickHigh();
+    // The same chips as New session: the model, then its thinking levels.
+    expect(chip('Model').textContent).toContain('Opus 5.5');
+    expect(chip('Thinking').textContent).toContain('Medium');
+    expect(await options('Model')).toEqual(['Opus 5.5', 'Fable 5.2']);
+    expect(await options('Thinking')).toEqual(['High', 'Medium']);
+    expect(chip('Thinking').disabled).toBe(false);
+    expect(note('Thinking')).toBeNull();
+    await pick('Thinking', 'high');
     expect(onModel).toHaveBeenCalledWith('claude-opus-5-5|high');
     await draw({ ...props, effort: 'high' });
-    expect(note()).toBe('next turn');
+    expect(note('Thinking')).toBe('next turn');
+    expect(note('Model')).toBeNull();
     await draw({ ...props, effort: 'high', running: false });
-    expect(note()).toBeNull();
+    expect(note('Thinking')).toBeNull();
+    // Another model keeps the thinking level it allows.
+    await pick('Model', 'claude-fable-5-2');
+    expect(onModel).toHaveBeenLastCalledWith('claude-fable-5-2|high');
     // Claude Code's ACP adapter applies the pick at once.
     await draw({ ...props, provider: 'acp', acpAgent: 'claude-acp', running: true });
-    await pickHigh();
-    expect(onModel).toHaveBeenCalledTimes(2);
-    expect(note()).toBeNull();
+    await pick('Thinking', 'high');
+    expect(onModel).toHaveBeenCalledTimes(3);
+    expect(note('Thinking')).toBeNull();
+    // An orchestrator's chat shows its model and thinking, and they cannot change here.
+    await draw({ ...props, fixedModel: { model: 'claude-fable-5-2', effort: 'high' } });
+    expect(chip('Model').textContent).toContain('Fable 5.2');
+    expect(chip('Thinking').textContent).toContain('High');
+    expect(chip('Model').disabled && chip('Thinking').disabled).toBe(true);
   } finally { settings.mockRestore(); act(() => root.unmount()); host.remove(); }
 });

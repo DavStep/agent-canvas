@@ -538,7 +538,7 @@ export function ChatScreen({
               blocked={blocks.blocked}
               offHint={blocks.readOnly && !alongside && !queuesInCodex ? readOnlyPlaceholder(host) : undefined}
               autoFocus={!pending && !focusHeading && !interruption && !(asking && !questions.folded)}
-              fixedModel={projectModel && modelLabel(provider, projectModel, projectEffort)}
+              fixedModel={projectModel ? { model: projectModel, effort: projectEffort } : undefined}
               onSend={chat.send}
               onStop={chat.interrupt}
               onModel={chat.setModel}

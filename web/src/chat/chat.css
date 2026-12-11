@@ -610,6 +610,7 @@ dialog.img-viewer::backdrop { background: oklch(0 0 0 / 78%); }
 .cp-bar .picker { flex: 0 1 auto; min-width: 5.5em; max-width: 14em; }
 .cp-bar .picker:has(> .sf-icon, > .cp-mode-icon) { flex: none; min-width: 0; max-width: 11em; }
 .cp-bar .picker > :is(.sf-icon, .cp-mode-icon) { flex: none; }
+.think-icon { flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
 .cp-mode-icon { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
 @container cp-bar (max-width: 390px) {
   .cp-bar .picker:has(> .sf-icon, > .cp-mode-icon) { justify-content: center; width: 30px; padding: 0; }
