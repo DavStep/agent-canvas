@@ -198,36 +198,37 @@ it.skipIf(!testBrowserReady())('draws a session\'s layers, sends the owner\'s se
     // ⌘-click takes the layer under the pointer itself.
     await node('battle-img').click({ modifiers: ['Meta'], position: { x: 50, y: 50 } });
     await expect.poll(() => selection?.nodes).toEqual(['battle-img']);
-    // A drag on the background frame's empty space moves the view, not the frame.
+    // Space and a drag on the background frame's empty space moves the view, not the frame.
     const viewport = page.locator('.mb-viewport');
     const v = (await viewport.boundingBox())!;
     const scroll0 = await viewport.evaluate(el => [el.scrollLeft, el.scrollTop]);
     expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.className, [v.x + v.width - 40, v.y + v.height - 40])).toBe('mb-frame-body');
     await page.mouse.move(v.x + v.width - 40, v.y + v.height - 40);
+    await page.keyboard.down('Space');
     await page.mouse.down();
     await page.mouse.move(v.x + v.width - 240, v.y + v.height - 190, { steps: 5 });
     await page.mouse.up();
+    await page.keyboard.up('Space');
     await expect.poll(() => viewport.evaluate(el => el.scrollLeft)).toBe(scroll0[0]! + 200);
     expect(await viewport.evaluate(el => el.scrollTop)).toBe(scroll0[1]! + 150);
     expect(await read('bg')).toMatchObject({ x: 0, y: 20 });
     await page.screenshot({ path: path.join(shots, '4-picks-the-screen.png') });
     expect(errors).toEqual([]);
 
-    // Shift and a drag on the background draws a box; the screens it touches are selected.
+    // A plain drag on the background draws a box, as in a design tool; the screens it touches are selected.
     await viewport.evaluate(el => el.scrollTo(0, 0));
     const onBoard = async (x: number, y: number) => {
       const r = (await page.locator('.mb-plane').boundingBox())!;
       return { x: r.x + x, y: r.y + y };
     };
     const from = await onBoard(20, 60), to = await onBoard(700, 300);
-    await page.keyboard.down('Shift');
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
     await page.mouse.move(to.x, to.y, { steps: 6 });
     await expect.poll(() => page.locator('.mb-marquee').count()).toBe(1);
     await page.screenshot({ path: path.join(shots, '5-box-select.png') });
     await page.mouse.up();
-    await page.keyboard.up('Shift');
+    expect(await read('bg')).toMatchObject({ x: 0, y: 20 });
     await expect.poll(() => selection?.nodes).toEqual(['shop', 'battle']);
     expect(await page.locator('.mb-marquee').count()).toBe(0);
     await page.getByText('2 layers selected').waitFor();
@@ -248,6 +249,20 @@ it.skipIf(!testBrowserReady())('draws a session\'s layers, sends the owner\'s se
     await node('battle-img').click({ modifiers: ['Shift'], position: { x: 40, y: 40 } });
     await expect.poll(() => selection?.nodes).toEqual(['shop', 'battle']);
     await page.screenshot({ path: path.join(shots, '6-two-selected.png') });
+    // A box takes what it touches; with Shift it adds to what is selected.
+    const box = async (a: [number, number], b: [number, number], shift = false) => {
+      const [p, q] = [await onBoard(...a), await onBoard(...b)];
+      if (shift) await page.keyboard.down('Shift');
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.down();
+      await page.mouse.move(q.x, q.y, { steps: 5 });
+      await page.mouse.up();
+      if (shift) await page.keyboard.up('Shift');
+    };
+    await box([20, 60], [200, 200]);
+    await expect.poll(() => selection?.nodes).toEqual(['shop']);
+    await box([600, 60], [450, 200], true);
+    await expect.poll(() => selection?.nodes).toEqual(['shop', 'battle']);
     // Delete removes both after asking; ⌘Z brings them back.
     await page.keyboard.press('Delete');
     await page.getByRole('button', { name: 'Remove', exact: true }).click();

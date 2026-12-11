@@ -64,6 +64,18 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
   const multi = others.length > 0 && !!selected;
   /** Several layers being moved together, before the save. */
   const [shift, setShift] = useState<{ ids: Set<string>; dx: number; dy: number } | null>(null);
+  /** Space held: a drag anywhere on the board pans it, as in a design tool. */
+  const spaceHeld = useRef(false);
+  useEffect(() => {
+    const set = (on: boolean) => { spaceHeld.current = on; shell.current?.classList.toggle('is-space', on); };
+    const down = (e: globalThis.KeyboardEvent) => { if (e.code === 'Space' && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e.target)) set(true); };
+    const up = (e: globalThis.KeyboardEvent) => { if (e.code === 'Space') set(false); };
+    const blur = () => set(false);
+    window.addEventListener('keydown', down, true);
+    window.addEventListener('keyup', up, true);
+    window.addEventListener('blur', blur);
+    return () => { window.removeEventListener('keydown', down, true); window.removeEventListener('keyup', up, true); window.removeEventListener('blur', blur); };
+  }, []);
   /** The box being dragged out to select layers, in board units. */
   const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [mode, setMode] = useState<Mode>(null);
@@ -301,7 +313,7 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
     } else { select(n.id); if (mode !== 'link' || selected === n.id) setMode(null); }
   }
   function move(n: MindNode, e: PointerEvent<HTMLElement>) {
-    if (e.button || busy || draft || mode === 'link') return;
+    if (e.button || spaceHeld.current || busy || draft || mode === 'link') return;
     e.stopPropagation();
     if (multi && isSel(n.id)) {
       // A selected layer among several moves them all.
@@ -397,9 +409,13 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
       void save({ nodes: [{ id: n.id, w: Math.max(24, s.w + dx), h: ratio ? null : Math.max(16, s.h + dy) }] }, n.id);
     } else void save({ nodes: [{ id: n.id, x: bounded(n.x + dx), y: bounded(n.y + dy) }] }, n.id);
   }
+  /** Space and a drag, or the middle button, pans the board from anywhere on it, as in a design
+      tool; a plain drag on empty space draws a selection box instead (boxSelect). */
   function pan(e: PointerEvent<HTMLElement>, inFrame = false) {
-    // On the canvas, a press on a tile whose whole board is in view pans the canvas instead.
-    if ((tile && !overflows) || e.button || (!inFrame && (e.target as HTMLElement).closest('[data-mind-node], [data-no-pan]:not(.mb-viewport)'))) return;
+    // On the canvas, a tile whose whole board is in view leaves it to the canvas.
+    if ((tile && !overflows) || !(spaceHeld.current || e.button === 1)) return;
+    if (!spaceHeld.current && (e.target as HTMLElement).closest('.mb-pin-wrap, .mb-resize')) return;
+    e.preventDefault();
     if (inFrame) e.stopPropagation();
     const el = viewport.current!;
     const x = el.scrollLeft, y = el.scrollTop, k = local(el);
@@ -468,18 +484,22 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
     const incoming: IncomingMedia[] = await Promise.all(media.map(async f => ({ name: f.name || 'Pasted image', data: new Uint8Array(await f.arrayBuffer()) })));
     await run(() => window.canvas!.importMindBoardMedia(root, board.id, incoming, place));
   }
-  /** Shift and a drag on empty space draws a box; the layers it touches are selected. Inside a
-      frame's empty space it takes that frame's layers, else the board's top-level ones. Taken
-      natively, so the canvas never starts a pan from it. */
+  /** A drag on empty space draws a box; the layers it touches are selected (with Shift, added).
+      Inside a frame's empty space it takes that frame's layers, else the board's top-level ones.
+      Taken natively, so the canvas never starts a pan from it. */
   const boxSelect = useRef((_: globalThis.PointerEvent) => {});
   boxSelect.current = e => {
-    if (!e.shiftKey || e.button || busy || draft || inspect || mode === 'link' || !(e.target instanceof Element)) return;
+    if (e.button || spaceHeld.current || busy || draft || inspect || mode === 'link' || !(e.target instanceof Element)) return;
     const t = e.target;
     const body = t.closest('.mb-frame-body');
     const empty = body ? t === body : !!viewport.current?.contains(t) && !t.closest('[data-mind-node], [data-no-pan]:not(.mb-viewport), .mb-pin-wrap');
     if (!empty) return;
     e.preventDefault(); e.stopPropagation();
+    // Shift keeps what is selected and adds what the box touches.
+    const base = e.shiftKey ? selection : [];
     const within = body?.closest('[data-mind-node]')?.getAttribute('data-mind-node') ?? null;
+    // An empty frame moves from anywhere on it.
+    if (within && !nodes.some(n => n.parent === within)) return;
     const pool = nodes.filter(n => !n.hidden && (within ? n.parent === within : !n.parent || !byId.has(n.parent)));
     const start = boardPoint(e.clientX, e.clientY), k = scale();
     const boxAt = (dx: number, dy: number) => {
@@ -488,7 +508,8 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
     };
     const take = (b: { x: number; y: number; w: number; h: number }) => {
       setMarquee(b);
-      const hits = pool.filter(n => { const a = at(n), z = size(n); return a.x < b.x + b.w && a.x + z.w > b.x && a.y < b.y + b.h && a.y + z.h > b.y; }).map(n => n.id);
+      const touched = pool.filter(n => { const a = at(n), z = size(n); return a.x < b.x + b.w && a.x + z.w > b.x && a.y < b.y + b.h && a.y + z.h > b.y; }).map(n => n.id);
+      const hits = [...base.filter(id => !touched.includes(id)), ...touched];
       setPrimary(hits.at(-1) ?? null); setOthers(hits.slice(0, -1)); setMode(null);
     };
     trackDrag(e, viewport.current!, {
@@ -663,7 +684,7 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
         {labelOf(f)}{about && <small>{about}</small>}
       </button>
       <div className="mb-frame-body" onPointerOver={e => { if (e.target === e.currentTarget) hover(f.id); }}
-        onPointerDown={e => { if (e.target === e.currentTarget) { if (kids.length) pan(e, true); else move(f, e); } }} onClick={e => { if (e.target === e.currentTarget && !e.shiftKey) choose(f); }}>
+        onPointerDown={e => { if (e.target === e.currentTarget) { if (spaceHeld.current || e.button === 1) pan(e, true); else move(f, e); } }} onClick={e => { if (e.target === e.currentTarget && !e.shiftKey) choose(f); }}>
         {kids.length === 0 && <span className="mb-frame-empty">Drop components or screenshots here</span>}
         {layered(f) ? kids.filter(c => !c.hidden).map(c => <Layer key={c.id} n={c} ctx={layerCtx} />) : kids.map(c => isLayer(c, byId) ? <Layer key={c.id} n={c} ctx={layerCtx} /> : part(c, f))}
       </div>
@@ -725,7 +746,7 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
       <button disabled={busy} onClick={() => setDraft({ kind: 'comment', value: '' })}>Comment</button>
       {!frameSelected && <button disabled={busy || nodes.length < 2} onClick={() => setMode('link')}>Connections</button>}
       <button disabled={busy} onClick={() => setMode('delete')}>Delete</button></>
-    : <span>{nodes.length} {nodes.length === 1 ? 'node' : 'nodes'} · {board.connections.length} {board.connections.length === 1 ? 'connection' : 'connections'} · Shift-drag to select several</span>}
+    : <span>{nodes.length} {nodes.length === 1 ? 'node' : 'nodes'} · {board.connections.length} {board.connections.length === 1 ? 'connection' : 'connections'} · Drag to select · Space-drag to pan</span>}
     {!tile && <><span className="mb-spacer" />{zoomControls}</>}
   </>;
 
@@ -782,6 +803,7 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
   </>;
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (!tile) e.stopPropagation();
+    if (!tile && e.code === 'Space' && !isTyping(e.target)) { e.preventDefault(); return; }
     if (e.key === 'Escape') { if (back()) { e.preventDefault(); e.stopPropagation(); } return; }
     // Delete asks before it removes, as the Delete button does; the canvas never sees the key.
     if ((e.key === 'Backspace' || e.key === 'Delete') && selectedNode && !isTyping(e.target) && !draft && !busy) {
