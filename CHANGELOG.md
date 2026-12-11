@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.5] - 2026-12-11
+
+### Added
+
+- Switch subscription: every orchestrator, the canvas agent included, can move to another login (Claude, Codex or a named profile) and keep its conversation. The chat's backend menu reads "Continue on" with each login's usage left; a project orchestrator has the same section at the top of its ⇄ menu. Between two logins of the same provider the transcript itself is carried over; otherwise the new login gets a brief of the recent exchange and open plan steps. A usage-limit notice offers the switch, and nothing switches by itself.
+- A chat's composer shows separate Model, Thinking and permissions chips, as New session does. Thinking lists only the levels the model allows, and a model switch keeps the level when it can. An orchestrator's fixed model shows as locked chips.
+
+### Changed
+
+- Board cards are sorted by priority and read left to right, row by row: pinned, blocked, questions, answered, done, working, idle, then the chat you last used. A card's number is its position on the board. A manual zone no longer pushes its first card to the second row.
+
 ## [0.4.4] - 2026-12-11
 
 ### Changed
