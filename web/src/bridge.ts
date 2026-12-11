@@ -119,6 +119,8 @@ export const newSessionBridge = {
 /** The canvas agent's own calls; once it has a session, its chat goes through chatBridge. */
 export const agentBridge = {
   info: (): ReturnType<CanvasBridge['agentInfo']> => (canvas ? canvas.agentInfo() : missing()),
+  backends: (): ReturnType<CanvasBridge['orchestratorBackends']> => (canvas ? canvas.orchestratorBackends() : missing()),
+  switchTo: (...args: Parameters<CanvasBridge['switchOrchestrator']>): Promise<string> => (canvas ? canvas.switchOrchestrator(...args) : missing()),
   start: (...args: Parameters<CanvasBridge['startAgent']>): Promise<string> => (canvas ? canvas.startAgent(...args) : missing()),
   /** The agent's open_session asks for a card; outside the app nothing asks. */
   onOpenSession: (cb: (id: string) => void): (() => void) => (canvas ? canvas.onOpenSession(cb) : () => {}),

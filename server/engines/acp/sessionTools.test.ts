@@ -216,6 +216,32 @@ describe('ACP session tools: who is offered them, and for how long', () => {
   });
 });
 
+describe('ACP adopt: an orchestrator moved to this login from another', () => {
+  it('loads the copied conversation as one card with the orchestrator\'s tools, and waits while it is still open', async () => {
+    const bound: string[] = [];
+    const project = { connection: 'codex-login', prompt: 'Coordinate.', tools: [], bind: (card: string) => bound.push(card) } as unknown as ProjectProfile;
+    const records = await AcpRecords.load(null);
+    const tools = () => ({ name: 'canvas', command: '/usr/bin/nc', args: ['moved'], env: {}, release() {} });
+    const e = await make({ records, projectTools: tools });
+    const req = { agent: 'fake', sessionId: 'thread-1', cwd: dir, title: 'Project orchestrator', model: null, effort: null };
+    const id = await e.adopt(req, project);
+    const calls = await sent();
+    expect(calls.some(m => m.method === 'session/new')).toBe(false);
+    expect(calls.find(m => m.method === 'session/load')).toMatchObject({ params: { sessionId: 'thread-1', cwd: dir, mcpServers: [{ name: 'canvas', command: '/usr/bin/nc', args: ['moved'], env: [] }] } });
+    expect(bound).toEqual([`acp:${id}`]);
+    const chat = await watch(e, id);
+    expect(chat.state().items.map(i => i.kind)).toEqual(['user', 'assistant']);
+    // Loading it again in the same process could answer from the copy it holds: refused for now.
+    expect(e.holds('fake', 'thread-1')).toBe(true);
+    await expect(e.adopt(req, project)).rejects.toThrow(/still has the conversation open/);
+    await e.stop();
+    // Once that process is gone, coming back uses the same card.
+    const again = await make({ records, projectTools: tools });
+    expect(await again.adopt(req, project)).toBe(id);
+    expect(records.all().filter(r => r.sessionId === 'thread-1')).toHaveLength(1);
+  });
+});
+
 describe('ACP askOwner: an app tool asks the owner on an approval card', () => {
   it('shows the card as given, counts as waiting on the owner, and answers allow and deny through answerApproval', async () => {
     const e = await make();

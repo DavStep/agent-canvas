@@ -17,9 +17,12 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createSource, type RunningSource } from '../server/main.ts';
 import { GlobeChats } from '../server/agent/globeChats.ts';
-import { AGENT_CONNECTIONS, connections, providerOf, usesAgentKey, subscriptionReady, isAgentConnection, agentDirectory, isAgentDirectory, type AgentConnection } from '../shared/agentConnection.ts';
+import { continuePrompt, isInterrupted } from '../shared/interruption.ts';
+import { AGENT_CONNECTIONS, connections, providerOf, usesAgentKey, subscriptionReady, isAgentConnection, agentDirectory, isAgentDirectory, backendKey, parseBackendKey, profileDirectory, sameBackend, type AgentConnection, type OrchestratorBackend } from '../shared/agentConnection.ts';
+import { copyClaudeSession, copyCodexThread } from '../server/agent/transplant.ts';
+import { switchBrief } from '../server/agent/switchBrief.ts';
 import { deleteAgentKey, hasAgentKey, keyLookup, readAgentKey, saveAgentKey } from './agentKeys.ts';
-import { agentExtras, agentFolder } from '../server/agent/agent.ts';
+import { agentExtras, agentFolder, canvasAgentProfile } from '../server/agent/agent.ts';
 import { findFolders } from '../server/agent/folders.ts';
 import { projectFolders } from '../server/agent/projectFolders.ts';
 import { requestedWorker } from '../shared/projectConversations.ts';
@@ -31,12 +34,12 @@ import { DEMO_AGENT_CWD, demoEngine, demoFolderKind, type DemoTurnPhase, type De
 import { ClaudeEngine } from '../server/engines/claude/engine.ts';
 import { CodexEngine } from '../server/engines/codex/engine.ts';
 import type { ChatEngine, Engine, StartOptions, TaskUpdate } from '../server/engines/engine.ts';
-import { AcpEngine } from '../server/engines/acp/engine.ts';
+import { AcpEngine, ConversationLive } from '../server/engines/acp/engine.ts';
 import { AcpRecords } from '../server/engines/acp/records.ts';
 import { findProgram } from '../server/engines/acp/which.ts';
 import { ACP_PREFIX, ACP_PRESETS, acpCardId, adapterLogin, isAcpCardId, isClaudeAdapter, showsInNewSession, type AcpAgentConfig, type AcpAgentView } from '../shared/acp.ts';
 import { signedOut as loginSignedOut, type AccountsView, type ProviderAccount } from '../shared/account.ts';
-import { connectionBlock, type ProfileBackend } from '../server/agent/projectChoices.ts';
+import { backendChoices, connectionBlock, type ProfileBackend } from '../server/agent/projectChoices.ts';
 import { SessionsFile } from '../server/sessionsFile.ts';
 import { SettingsFile } from '../server/settingsFile.ts';
 import { activeRules } from '../shared/communicationRules.ts';
@@ -782,8 +785,21 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     if (!selected) throw new Error('This model and thinking level is no longer enabled for the selected connection.');
     return selected;
   };
+  /** The canvas agent's backend now: its connection, or a named profile on that provider's login. */
+  const canvasBackend = (): OrchestratorBackend => {
+    const { agentConnection: connection, agentProfile: agent } = settings.get();
+    return agent && !usesAgentKey(connection) ? { connection, agent } : { connection };
+  };
+  /** One of the canvas agent's conversations, on any backend, also one it moved on from. */
+  const canvasChat = (cardId: string) => Object.values(sessions.globeChats()).includes(cardId)
+    || sessions.switches().some(s => s.slot === 'canvas' && (s.from === cardId || s.to === cardId));
+  /** The canvas agent on a named profile runs through the adapter as a coordinator: its own
+      instructions and tools, never the work tools (docs/acp.md). */
+  const canvasProfile = (connection: AgentConnection) => canvasAgentProfile({
+    voiceGate: (tool, args) => voice.voiceGate(tool, args), toolRan: (name, args, r) => agui.hub.toolRan(name, args, !r.isError, r.text),
+  }, connection);
   /** The app's own coordinators (the canvas agent, a project orchestrator) have no safety level. */
-  const isCoordinator = (cardId: string) => connections.some(c => sessions.globeChat(c) === cardId) || agentIds.has(cardId) || !!sessions.role(cardId) || source.snapshot().agent?.id === cardId;
+  const isCoordinator = (cardId: string) => canvasChat(cardId) || agentIds.has(cardId) || !!sessions.role(cardId) || source.snapshot().agent?.id === cardId;
   recordNoteDispatch = (id, noteId, at) => {
     if (!isCoordinator(id) || !source.snapshot().layout.notes?.some(n => n.id === noteId && n.sharedWith?.includes(id))) return;
     const role = sessions.role(id);
@@ -1060,7 +1076,11 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   };
   projectFor = id => {
     const role = sessions.role(id);
-    return role && projectProfile(role, actions);
+    if (role) return projectProfile(role, actions);
+    // Only over ACP: the native engines know the canvas agent by its folder (agentExtras, codexAgentOptions).
+    if (!id.startsWith('acp:') || !canvasChat(id)) return undefined;
+    const key = Object.entries(sessions.globeChats()).find(([, chat]) => chat === id)?.[0];
+    return canvasProfile(parseBackendKey(key)?.connection ?? 'claude-login');
   };
   const savedProfile = (id: string) => {
     const { model, effort } = sessions.settings(id);
@@ -1091,7 +1111,10 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
         await sendToChat(existing.id, brief, shown);
         return existing.id;
       }
-      const connection = selectedConnection ?? settings.get().agentConnection;
+      // A project's first orchestrator runs where the canvas agent does, a named profile included.
+      const fallback = canvasBackend();
+      const connection = selectedConnection ?? fallback.connection;
+      agentId ??= selectedConnection ? undefined : fallback.agent;
       if (agentId) {
         // A named subscription profile: the orchestrator runs through that profile's adapter.
         const backend = await profileStatus(agentId);
@@ -1116,6 +1139,178 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       return id;
     }).then(id => { void known.attach(id); return id; });
   };
+  /** A new canvas agent conversation on a backend: the native engine in the connection's agent
+      folder, or a named profile's adapter (ACP) in that profile's agent folder. */
+  const startCanvasChat = async (backend: OrchestratorBackend, m: { text: string; images: ImageRef[] }, profile?: string): Promise<string> => {
+    const at = Date.now();
+    if (backend.agent) {
+      const { provider } = await profileStatus(backend.agent);
+      const cwd = profileDirectory(agentCwd, backend.agent);
+      if (demo === null) await fs.mkdir(cwd, { recursive: true, mode: 0o700 });
+      const { model, effort } = await coordinatorModel(provider, profile);
+      const id = await start({ provider: 'acp', agent: backend.agent, cwd, model, effort, mode: null, ...m },
+        { project: canvasProfile(backend.connection), title: 'Canvas agent', by: 'owner', checkLogin: true });
+      agentIds.add(id);
+      return id;
+    }
+    const { provider, reason } = await agentStatus(backend.connection);
+    if (reason) throw new Error(reason);
+    const cwd = agentDirectory(agentCwd, backend.connection);
+    if (demo === null) await fs.mkdir(cwd, { recursive: true, mode: 0o700 });
+    const { model, effort } = await coordinatorModel(provider, profile);
+    const engineId = await all[provider].start({
+      provider, cwd, model, effort, mode: provider === 'claude' ? 'bypassPermissions' : 'full-access', ...m,
+    });
+    const id = provider === 'codex' ? CODEX_PREFIX + engineId : engineId;
+    agentIds.add(id);
+    sessions.setSettings(id, { model, effort }).catch(logSaveError);
+    running?.started?.({ id, provider, cwd, text: m.text, at });
+    return id;
+  };
+
+  /** A project's orchestrator conversation on a backend, its first message given. */
+  const startProjectChat = async (folder: string, backend: OrchestratorBackend, text: string): Promise<string> => {
+    const project = projectProfile({ folder, connection: backend.connection }, actions);
+    if (backend.agent) {
+      const profile = await profileStatus(backend.agent);
+      const { model, effort } = await coordinatorModel(profile.provider);
+      return start({ provider: 'acp', agent: backend.agent, cwd: folder, model, effort, mode: null, text, images: [] },
+        { project, title: `Project orchestrator · ${profile.account} · ${path.basename(folder) || folder}`, by: 'owner', checkLogin: true });
+    }
+    const { provider, reason } = await agentStatus(backend.connection);
+    if (reason) throw new Error(reason);
+    const { model, effort } = await coordinatorModel(provider);
+    return start({ provider, cwd: folder, model, effort, mode: provider === 'codex' ? 'full-access' : 'bypassPermissions', text, images: [] },
+      { project, title: `Project orchestrator · ${path.basename(folder) || folder}` });
+  };
+
+  /** Where a backend's login keeps its conversations: its provider and home folder. Null for an
+      adapter with settings of its own, whose folder the app does not know. */
+  const loginHome = (b: OrchestratorBackend): { provider: Provider; home: string } | null => {
+    const { claudeHome, codexHome } = dataPaths();
+    if (!b.agent) return providerOf(b.connection) === 'claude' ? { provider: 'claude', home: claudeHome } : { provider: 'codex', home: codexHome };
+    const agent = settings.get().acpAgents.find(a => a.id === b.agent);
+    const login = agent ? adapterLogin(agent) : null;
+    return login?.directory ? { provider: login.provider, home: login.directory } : null;
+  };
+
+  /** Moves the conversation itself to a login of the same provider: its transcript is copied into
+      that login's home and the conversation goes on there with its whole history. Null when that
+      cannot be done (another provider, the same home, the conversation still loaded there, or a
+      copy there that went on by itself): the switch then carries a handoff brief. */
+  const carryTranscript = async (fromId: string, from: OrchestratorBackend, to: OrchestratorBackend,
+    cwds: { from: string; to: string }, project: ProjectProfile, title: string): Promise<string | null> => {
+    if (demo !== null) return null;
+    const a = loginHome(from), b = loginHome(to);
+    if (!a || !b || a.provider !== b.provider) return null;
+    const real = (p: string) => fs.realpath(p).catch(() => p);
+    if (await real(a.home) === await real(b.home)) return null;
+    const id = fromId.startsWith('acp:') ? all.acp.sessionOf(fromId.slice('acp:'.length)) : fromId.startsWith(CODEX_PREFIX) ? fromId.slice(CODEX_PREFIX.length) : fromId;
+    if (!id) return null;
+    const native = all[b.provider];
+    if (to.agent ? all.acp.holds(to.agent, id) : native.owned().has(id) || native.releasing().has(id)) return null;
+    const copied = await (b.provider === 'claude' ? copyClaudeSession : copyCodexThread)({ fromHome: a.home, toHome: b.home, id, fromCwd: cwds.from, toCwd: cwds.to });
+    if (!copied.copied) return null;
+    const { model, effort } = await coordinatorModel(b.provider);
+    if (to.agent) {
+      try { return acpCardId(await all.acp.adopt({ agent: to.agent, sessionId: id, cwd: cwds.to, title, model, effort }, project)); }
+      catch (err) { if (err instanceof ConversationLive) return null; throw err; }
+    }
+    const cardId = b.provider === 'codex' ? CODEX_PREFIX + id : id;
+    const at = Date.now();
+    running?.started?.({ id: cardId, provider: b.provider, cwd: cwds.to, title, text: '', at });
+    await sessions.recordStarted({ id: cardId, provider: b.provider, cwd: cwds.to, startedAt: at }).catch(logSaveError);
+    await sessions.setSettings(cardId, { model, effort }).catch(logSaveError);
+    return cardId;
+  };
+
+  /** What the owner calls a backend in the chat ("Codex subscription", "Claude · Work"). */
+  const backendName = async (b: OrchestratorBackend) => b.agent
+    ? (await profileBackends().catch(() => [])).find(p => p.agent === b.agent)?.account ?? settings.get().acpAgents.find(a => a.id === b.agent)?.name ?? b.agent
+    : AGENT_CONNECTIONS[b.connection];
+
+  /** Switch subscription: an orchestrator (the canvas agent, or a project's) goes on on another
+      login. Its transcript moves when the provider allows (carryTranscript); otherwise a handoff
+      brief starts it there. The conversation it left stays readable. It never runs a turn the
+      owner did not ask for, except the brief's one-line acknowledgement or, after a limit, the
+      cut-off turn going on. */
+  const switchOrchestrator = async (fromId: string, targetKey: string, resume: boolean): Promise<string> => {
+    const to = parseBackendKey(targetKey);
+    if (!to) throw new Error('Choose a subscription.');
+    const role = sessions.role(fromId);
+    if (role && (role.profile || role.continuedIn)) throw new Error('Open the project\'s orchestrator to move it to another subscription.');
+    const canvasKey = role ? undefined : Object.entries(sessions.globeChats()).find(([, id]) => id === fromId)?.[0];
+    const from: OrchestratorBackend | null = role ? { connection: role.connection, ...(role.agent && { agent: role.agent }) } : parseBackendKey(canvasKey);
+    if (!from) throw new Error('Only an orchestrator can move to another subscription.');
+    if (sameBackend(from, to)) return fromId;
+    if (!to.agent && settings.get().hiddenBackends?.includes(to.connection)) throw new Error('Choose an enabled connection.');
+    if (to.agent) await profileStatus(to.agent);
+    else { const { reason } = await agentStatus(to.connection); if (reason) throw new Error(reason); }
+    const move = async () => {
+      if (runsTurn(fromId)) throw new Error('Wait for the current turn to finish, or stop it, then switch.');
+      const state = await chats.open(fromId);
+      const snapshotState = { items: state.items, plan: state.plan, hasOlder: state.hasOlder, cwd: state.cwd };
+      chats.close(fromId);
+      const view = source.agentView?.(fromId) ?? cardOf(source.snapshot(), fromId);
+      const cut = view && isInterrupted(view) ? view.interruption : undefined;
+      const carryOn = resume && !!cut;
+      const [fromName, toName] = await Promise.all([backendName(from), backendName(to)]);
+      const folderOf = (b: OrchestratorBackend) => role ? role.folder : b.agent ? profileDirectory(agentCwd, b.agent) : agentDirectory(agentCwd, b.connection);
+      const cwds = { from: snapshotState.cwd || folderOf(from), to: folderOf(to) };
+      if (!role && demo === null) await fs.mkdir(cwds.to, { recursive: true, mode: 0o700 });
+      const project = role ? projectProfile({ folder: role.folder, connection: to.connection }, actions) : canvasProfile(to.connection);
+      const title = role ? `Project orchestrator · ${path.basename(role.folder) || role.folder}` : 'Canvas agent';
+      const record = async (toId: string, carried: 'transcript' | 'brief') => {
+        if (role) await sessions.moveProject(fromId, { id: toId, connection: to.connection, ...(to.agent && { agent: to.agent }) });
+        else {
+          agentIds.add(toId);
+          await sessions.dropGlobeChat(canvasKey!);
+          await sessions.recordGlobeChat(backendKey(to), toId);
+          await settings.update({ agentConnection: to.connection, agentProfile: to.agent ?? null });
+        }
+        await sessions.recordSwitch({ slot: role ? role.folder : 'canvas', from: fromId, to: toId, at: Date.now(), fromName, toName, carried });
+      };
+      const moved = await carryTranscript(fromId, from, to, cwds, project, title);
+      if (moved) {
+        await record(moved, 'transcript');
+        if (carryOn) await sendToChat(moved, continuePrompt(cut!), []);
+        return moved;
+      }
+      const text = switchBrief({ state: snapshotState, fromName, toName, resume: carryOn });
+      const started = role ? await startProjectChat(role.folder, to, text) : await startCanvasChat(to, { text, images: [] });
+      await record(started, 'brief');
+      return started;
+    };
+    const id = await (role ? handoffs.dispatch(role.folder, move) : backendChats.exclusive([canvasKey!, backendKey(to)], move));
+    win?.webContents.send(CHANNELS.onSnapshot, snapshot());
+    return id;
+  };
+
+  /** What both switch menus and the project menu read of the logins: read once per menu, through
+      the cache Account and the rail use. */
+  const backendSource = () => {
+    const view = accountReader.read('due', () => {});
+    const login = async (p: Provider) => (await view)[p];
+    return {
+      view,
+      connectionReason: async (c: AgentConnection) => (await agentStatus(c, usesAgentKey(c) ? undefined : await login(providerOf(c)))).reason,
+      // A login that could not be read stays, with its reason; a removed key or a signed-out login goes.
+      connected: async (c: AgentConnection) => {
+        if (usesAgentKey(c)) return hasKey(providerOf(c));
+        const account = await login(providerOf(c));
+        return !!account.unavailable || subscriptionReady(account);
+      },
+      profiles: () => profileBackends(view),
+      account: async (c: AgentConnection) => {
+        if (usesAgentKey(c)) return undefined;
+        const a = await login(providerOf(c));
+        return a.signedIn && a.email ? `${providerOf(c) === 'claude' ? 'Claude' : 'Codex'} · ${a.email}` : undefined;
+      },
+      hidden: settings.get().hiddenBackends,
+      login,
+    };
+  };
+
   delegateTask = async (req, from: BriefFrom | null = 'agent') => {
     if (policyOn && (req.provider === 'claude' || req.provider === 'codex') && (req.model !== null || req.effort != null)) {
       await resolved(req.provider, req.model, req.effort ?? null);
@@ -1229,22 +1424,27 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       return 'done';
     }, id => store.run(id));
     const globeChats: NonNullable<Snapshot['globeChats']> = {};
-    for (const c of connections) {
-      const saved = sessions.globeChat(c);
-      const latest = s.agentThreads?.find(t => t.connection === c);
-      const id = backendChats.current(c, s.agentThreads);
+    // The built-in connections, then the named profiles the agent has a conversation on.
+    const keys = [...connections, ...Object.keys(sessions.globeChats()).filter(k => parseBackendKey(k)?.agent)];
+    for (const key of keys) {
+      const backend = parseBackendKey(key)!;
+      const saved = sessions.globeChat(key);
+      const latest = s.agentThreads?.find(t => t.connection === key);
+      const id = backendChats.current(key, s.agentThreads);
       if (!id) continue;
       // Adopt the newest pre-picker thread once. Its transcript stays at its original provider ID.
-      if (!saved) void sessions.recordGlobeChat(c, id).catch(logSaveError);
-      const provider = providerOf(c), engine = all[provider];
+      if (!saved) void sessions.recordGlobeChat(key, id).catch(logSaveError);
+      const provider = providerOf(backend.connection);
+      const engine: ChatEngine = backend.agent ? all.acp : all[provider];
       if (!busyByEngine.has(engine)) busyByEngine.set(engine, new Map(engine.busy().map(b => [b.sessionId, b.reason])));
-      const busy = busyByEngine.get(engine)?.get(provider === 'codex' ? id.slice(CODEX_PREFIX.length) : id);
+      const engineId = backend.agent ? id.slice('acp:'.length) : provider === 'codex' ? id.slice(CODEX_PREFIX.length) : id;
+      const busy = busyByEngine.get(engine)?.get(engineId);
       const view = source.agentView?.(id);
-      globeChats[c] = { id, state: busy === 'turn' ? 'working' : view?.state ?? (id === latest?.id ? latest?.state : undefined), need: view?.need };
+      globeChats[key] = { id, state: busy === 'turn' ? 'working' : view?.state ?? (id === latest?.id ? latest?.state : undefined), need: view?.need };
     }
-    const selected = globeChats[settings.get().agentConnection];
+    const selected = globeChats[backendKey(canvasBackend())];
     const agent = selected ? source.agentView?.(selected.id) ?? (s.agent?.id === selected.id ? s.agent : null) : null;
-    return { ...s, agent, globeChats, agentRequests, operationRequests: operations?.views(), scriptWorkflows: operations?.workflows.views(), workerAssignments: results?.assignments().map(a => a.working ? { ...a, activity: operations?.step(a.worker, a.id) } : a), sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), projectConversations: sessions.conversations(), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [], plans: boardPlans(), ...(appVersion ? { appVersion } : {}) };
+    return { ...s, agent, globeChats, agentRequests, operationRequests: operations?.views(), scriptWorkflows: operations?.workflows.views(), workerAssignments: results?.assignments().map(a => a.working ? { ...a, activity: operations?.step(a.worker, a.id) } : a), sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), projectConversations: sessions.conversations(), orchestratorSwitches: sessions.switches().slice(0, 50), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [], plans: boardPlans(), ...(appVersion ? { appVersion } : {}) };
   };
   readSnapshot = snapshot;
   // The project explorer reads only the folders the canvas shows. The demo's folders are
@@ -1426,23 +1626,9 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       if (!origin || (kind !== 'worker' && kind !== 'coordinator')) throw new Error('Choose a project orchestrator.');
       // Every login is read once for the whole menu, through the cache Account and the rail use, so
       // the menu agrees with them and opening it never starts a fresh CLI login read per row.
-      const view = accountReader.read('due', () => {});
-      const login = async (p: Provider) => (await view)[p];
-      return projectChoices(kind, { options: optionsFor, workerReason: async p => workerReason(p, await login(p)),
-        connectionReason: async c => (await agentStatus(c, usesAgentKey(c) ? undefined : await login(providerOf(c)))).reason,
-        // A login that could not be read stays, with its reason; a removed key or a signed-out login goes.
-        connected: async c => {
-          if (usesAgentKey(c)) return hasKey(providerOf(c));
-          const account = await login(providerOf(c));
-          return !!account.unavailable || subscriptionReady(account);
-        },
-        profiles: () => profileBackends(view),
-        account: async c => {
-          if (usesAgentKey(c)) return undefined;
-          const a = await login(providerOf(c));
-          return a.signedIn && a.email ? `${providerOf(c) === 'claude' ? 'Claude' : 'Codex'} · ${a.email}` : undefined;
-        },
-        hidden: settings.get().hiddenBackends, saved: sessions.conversations().filter(c => c.folder === origin.folder), current: origin.id, profile: savedProfile });
+      const { view: _view, login, ...backends } = backendSource();
+      return projectChoices(kind, { options: optionsFor, workerReason: async p => workerReason(p, await login(p)), ...backends,
+        saved: sessions.conversations().filter(c => c.folder === origin.folder), current: origin.id, profile: savedProfile });
     },
     projectTask: async (cwd, text, images, profile, sourceNote, connection, agent) => {
       if (connection !== undefined && !isAgentConnection(connection)) throw new Error('Choose a project connection.');
@@ -1471,32 +1657,33 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     },
     agentInfo: async (...args) => {
       validate.noArgs(args);
-      const connection = settings.get().agentConnection;
-      const { reason } = await agentStatus(connection);
-      return { connection, available: reason === null, reason };
+      const backend = canvasBackend();
+      const reason = backend.agent
+        ? await profileStatus(backend.agent).then(() => null, (err: unknown) => (err instanceof Error ? err.message : String(err)))
+        : (await agentStatus(backend.connection)).reason;
+      return { connection: backend.connection, ...(backend.agent && { agent: backend.agent }), available: reason === null, reason };
+    },
+    orchestratorBackends: async (...args) => {
+      validate.noArgs(args);
+      const { view: _view, login: _login, ...backends } = backendSource();
+      return backendChoices(backends);
+    },
+    switchOrchestrator: async (id, backend, resume) => {
+      if (typeof backend !== 'string' || typeof resume !== 'boolean') throw new Error('Choose a subscription.');
+      return switchOrchestrator(validate.sessionId(id), backend, resume);
     },
     startAgent: async (text, images, profile, requested, sourceNote) => {
       const message = validate.agentMessage(text, images);
       const noteId = attachedId(sourceNote, message.text);
       const m = await ownerAttachments(message, noteId);
-      const connection = requested ?? settings.get().agentConnection;
-      if (!isAgentConnection(connection) || settings.get().hiddenBackends?.includes(connection)) throw new Error('Choose an enabled canvas backend.');
-      const { provider, reason } = await agentStatus(connection);
-      if (reason) throw new Error(reason);
+      const backend = requested === undefined ? canvasBackend() : parseBackendKey(requested);
+      if (!backend || (!backend.agent && settings.get().hiddenBackends?.includes(backend.connection))) throw new Error('Choose an enabled canvas backend.');
+      if (backend.agent) await profileStatus(backend.agent);
+      else { const { reason } = await agentStatus(backend.connection); if (reason) throw new Error(reason); }
+      const choice = profile === undefined ? undefined : validate.choice(profile);
       const at = Date.now();
-      const id = await backendChats.send(connection, () => source.snapshot().agentThreads ?? [], async () => {
-        const cwd = agentDirectory(agentCwd, connection);
-        if (demo === null) await fs.mkdir(cwd, { recursive: true, mode: 0o700 });
-        const { model, effort } = await coordinatorModel(provider, profile === undefined ? undefined : validate.choice(profile));
-        const engineId = await all[provider].start({
-          provider, cwd, model, effort, mode: provider === 'claude' ? 'bypassPermissions' : 'full-access', ...m,
-        });
-        const id = provider === 'codex' ? CODEX_PREFIX + engineId : engineId;
-        agentIds.add(id);
-        sessions.setSettings(id, { model, effort }).catch(logSaveError);
-        running?.started?.({ id, provider, cwd, text: m.text, at });
-        return id;
-      }, id => control.send(id, m.text, m.images));
+      const id = await backendChats.send(backendKey(backend), () => source.snapshot().agentThreads ?? [],
+        () => startCanvasChat(backend, m, choice), id => control.send(id, m.text, m.images));
       shareSource(id, noteId);
       requests.add(id, m.text, at);
       win?.webContents.send(CHANNELS.onSnapshot, snapshot());
@@ -1578,7 +1765,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       }
       await settings.update(patch);
       if (patch.acpAgents) invalidateAccounts();
-      if (patch.agentConnection || patch.hiddenBackends || patch.agentKey) win?.webContents.send(CHANNELS.onSnapshot, snapshot());
+      if (patch.agentConnection || patch.agentProfile !== undefined || patch.hiddenBackends || patch.agentKey) win?.webContents.send(CHANNELS.onSnapshot, snapshot());
       if (patch.animateDockIcon !== undefined) dockIcon?.setEnabled(patch.animateDockIcon);
     },
     // Finder selects the file; it is never opened. The demo has no real files to show.

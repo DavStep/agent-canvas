@@ -6,6 +6,17 @@ export interface ProjectConversation {
   id: string; folder: string; connection: AgentConnection; profile?: string;
   /** A named subscription profile's adapter (an ACP agent id): the conversation runs on that login. */
   agent?: string;
+  /** The orchestrator moved to another subscription and goes on in this conversation (Switch
+      subscription). This one stays readable, and is no longer the project's orchestrator. */
+  continuedIn?: string;
+}
+
+/** An orchestrator moved from one subscription to another (the canvas agent: slot 'canvas'; a
+    project's: its folder). `carried`: 'transcript' when the conversation went on with its whole
+    history, 'brief' when a handoff brief started it on the other login. */
+export interface OrchestratorSwitch {
+  slot: string; from: string; to: string; at: number;
+  fromName: string; toName: string; carried: 'transcript' | 'brief';
 }
 export interface ProjectChoice {
   provider: Provider;

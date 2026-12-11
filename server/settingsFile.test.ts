@@ -108,4 +108,18 @@ describe('settings.json', () => {
     expect((await SettingsFile.load(file)).get()).toEqual(EMPTY_SETTINGS);
     expect((await fs.readdir(dir)).some((f) => f.startsWith('settings.json.bad-'))).toBe(true);
   });
+
+  it('keeps the canvas agent on a named profile until a connection is picked by itself', async () => {
+    const file = path.join(dir, 'settings.json');
+    const settings = await SettingsFile.load(file);
+    await settings.update({ agentConnection: 'claude-login', agentProfile: 'claude-work' });
+    expect((await SettingsFile.load(file)).get()).toMatchObject({ agentConnection: 'claude-login', agentProfile: 'claude-work' });
+    await settings.update({ limitReset: 'continue' });
+    expect(settings.get().agentProfile).toBe('claude-work');
+    await settings.update({ agentConnection: 'codex-login' });
+    expect(settings.get().agentProfile).toBeUndefined();
+    await settings.update({ agentConnection: 'claude-login', agentProfile: 'claude-work' });
+    await settings.update({ agentProfile: null });
+    expect((await SettingsFile.load(file)).get().agentProfile).toBeUndefined();
+  });
 });

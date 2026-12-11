@@ -1,7 +1,7 @@
 import { isZoneSize } from '../shared/zoneSize.ts';
 import { catalogProfiles, profileId } from '../shared/modelPolicy.ts';
 import { acpAgentList, isAcpAgentId } from '../shared/acp.ts';
-import { isAgentConnection } from '../shared/agentConnection.ts';
+import { isAgentConnection, parseBackendKey } from '../shared/agentConnection.ts';
 import { cleanRulesText, DEFAULT_COMMUNICATION_RULES } from '../shared/communicationRules.ts';
 // Channel names and argument checks shared by the main process and the preload. The preload is
 // bundled from this file, so runtime imports must also be sandbox-safe.
@@ -22,7 +22,7 @@ type Method = keyof CanvasBridge;
 
 export const BRIDGE_METHODS = [
   'onSnapshot', 'layoutOp', 'markSeen', 'dismissInterruption', 'previewTakeover', 'confirmTakeover', 'retryTakeover', 'openChat', 'onChat', 'closeChat', 'loadOlder', 'send', 'interrupt',
-  'answerApproval', 'answerQuestion', 'setModel', 'setMode', 'setSafety', 'moveHere', 'newSession', 'projectChoices', 'projectTask', 'projectChat', 'existingFolders', 'agentInfo', 'startAgent', 'onOpenSession', 'accounts', 'signOutClaude', 'signOutCodex', 'connectSubscription', 'onAccountsChanged',
+  'answerApproval', 'answerQuestion', 'setModel', 'setMode', 'setSafety', 'moveHere', 'newSession', 'projectChoices', 'projectTask', 'projectChat', 'existingFolders', 'agentInfo', 'orchestratorBackends', 'switchOrchestrator', 'startAgent', 'onOpenSession', 'accounts', 'signOutClaude', 'signOutCodex', 'connectSubscription', 'onAccountsChanged',
   'options', 'pickFolder', 'preview', 'onPreview', 'onPreviewZoom', 'openExternal', 'canOpenInEditor', 'getSettings', 'setSettings', 'showHost', 'revealFile', 'listFiles', 'previewFile', 'gitStatus', 'gitDiff', 'gitAction',
   'importBoardImage', 'boardChatImage', 'usage', 'runOp',
   'importNoteImage', 'noteChatImage', 'clipboardHasImage', 'importClipboardImage', 'threadOp', 'permissions', 'askPermission',
@@ -71,6 +71,8 @@ export const CHANNELS: Record<Method, string> = {
   projectChoices: 'canvas:projectChoices',
   projectTask: 'canvas:projectTask',
   agentInfo: 'canvas:agentInfo',
+  orchestratorBackends: 'canvas:orchestratorBackends',
+  switchOrchestrator: 'canvas:switchOrchestrator',
   startAgent: 'canvas:startAgent',
   onOpenSession: 'canvas:openSession',
   accounts: 'canvas:accounts',
@@ -436,6 +438,10 @@ export const validate = {
     if (v.agentConnection !== undefined) {
       if (!isAgentConnection(v.agentConnection)) throw new TypeError('Unknown canvas agent connection');
       out.agentConnection = v.agentConnection;
+    }
+    if (v.agentProfile !== undefined) {
+      if (v.agentProfile !== null && (typeof v.agentProfile !== 'string' || parseBackendKey(`claude-login|${v.agentProfile}`) === null)) throw new TypeError('Unknown canvas agent profile');
+      out.agentProfile = v.agentProfile;
     }
     if (v.hiddenBackends !== undefined) {
       if (!Array.isArray(v.hiddenBackends) || !v.hiddenBackends.every(isAgentConnection)) throw new TypeError('Unknown globe backend');

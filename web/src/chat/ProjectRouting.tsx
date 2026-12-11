@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import type { ProjectChoice } from '../../../shared/projectConversations.ts';
-import { AGENT_CONNECTIONS } from '../../../shared/agentConnection.ts';
+import { AGENT_CONNECTIONS, type BackendChoice, type BackendKey } from '../../../shared/agentConnection.ts';
+import type { AccountsView } from '../../../shared/account.ts';
+import { BackendRows, useBackendChoices } from '../agent/SwitchBackends.tsx';
 import { profileId } from '../../../shared/modelPolicy.ts';
 import { newSessionBridge } from '../bridge.ts';
 import { closeMenu, MenuSurface, openMenuOnArrow } from '../components/Dropdown.tsx';
@@ -125,11 +127,26 @@ export function DraftConversation({ choice, folder, opened }: { choice: ProjectC
 const sameBackend = (a: ProjectChoice, b: ProjectChoice) =>
   a.connection === b.connection && (a.agent ?? '') === (b.agent ?? '') && profileId(a) === profileId(b);
 
-/** The header's ⇄ button: open another orchestrator conversation for this project, or an empty one
-    (`drafting`) that the first message starts. */
-export function SwitchOrchestrator({ origin, drafting, triggerRef, onOpen, onDraft }: {
+/** Switch subscription, first in the ⇄ menu: the project's orchestrator goes on, conversation and
+    all, on another login. */
+export interface SubscriptionSwitch { current: BackendKey; accounts?: AccountsView | null; now: number; pick(c: BackendChoice): void }
+
+function SubscriptionSection({ move }: { move: SubscriptionSwitch }) {
+  const root = useRef<HTMLDivElement>(null);
+  const { rows, error } = useBackendChoices(root);
+  return <div ref={root} className="backend-picker">
+    <p className="cs-menu-label">Continue on</p>
+    <BackendRows rows={rows} current={move.current} accounts={move.accounts} now={move.now} error={error} onPick={c => move.pick(c)} />
+    <p className="cs-menu-label">Other orchestrator conversations</p>
+  </div>;
+}
+
+/** The header's ⇄ button: move the orchestrator to another subscription (`move`), open another
+    orchestrator conversation for this project, or an empty one (`drafting`) that the first message starts. */
+export function SwitchOrchestrator({ origin, drafting, triggerRef, onOpen, onDraft, move }: {
   origin: string; drafting?: ProjectChoice; triggerRef?: RefObject<HTMLButtonElement | null>;
   onOpen(id: string, trigger: HTMLButtonElement, keyboard: boolean): void; onDraft(choice: ProjectChoice | undefined): void;
+  move?: SubscriptionSwitch;
 }) {
   const id = useId();
   const own = useRef<HTMLButtonElement>(null);
@@ -142,11 +159,12 @@ export function SwitchOrchestrator({ origin, drafting, triggerRef, onOpen, onDra
       aria-label="Switch orchestrator" title="Switch orchestrator" onKeyDown={openMenuOnArrow}><SwapIcon /></button>
     <MenuSurface id={id} label="Switch orchestrator" className="cs-menu" anchorRef={trigger} filter={false}
       onToggle={e => setOpen(e.newState === 'open')}>
-      {() => <ChoiceRows rows={rows} error={error} checked={c => drafting ? !c.chat && sameBackend(c, drafting) : c.chat === origin} pick={c => {
-        if (c.chat === origin) onDraft(undefined);
-        else if (c.chat) onOpen(c.chat, trigger.current!, false);
-        else onDraft(c);
-      }} />}
+      {() => <>{move && !drafting && <SubscriptionSection move={move} />}
+        <ChoiceRows rows={rows} error={error} checked={c => drafting ? !c.chat && sameBackend(c, drafting) : c.chat === origin} pick={c => {
+          if (c.chat === origin) onDraft(undefined);
+          else if (c.chat) onOpen(c.chat, trigger.current!, false);
+          else onDraft(c);
+        }} /></>}
     </MenuSurface>
   </>;
 }

@@ -51,6 +51,48 @@ describe('SessionsFile', () => {
     expect(restored.project('/another/a')).toBeUndefined();
   });
 
+  it('moves a project orchestrator to another subscription and keeps the conversation it left', async () => {
+    const file = path.join(await dataHome(), 'sessions.json');
+    const sessions = await SessionsFile.load(file);
+    await sessions.recordProject({ folder: '/work/a', connection: 'codex-login', id: 'codex:t1' });
+    await sessions.recordProject({ folder: '/work/a', connection: 'claude-login', id: 'alt', profile: 'claude-opus-5-5|high' });
+    await sessions.moveProject('codex:t1', { id: 'acp:r1', connection: 'claude-login', agent: 'claude-work' });
+    await sessions.recordSwitch({ slot: '/work/a', from: 'codex:t1', to: 'acp:r1', at: 5, fromName: 'Codex subscription', toName: 'Claude · Work', carried: 'brief' });
+    const restored = await SessionsFile.load(file);
+    expect(restored.project('/work/a')).toEqual({ id: 'acp:r1', folder: '/work/a', connection: 'claude-login', agent: 'claude-work' });
+    expect(restored.projectChats()).toEqual({ '/work/a': 'acp:r1' });
+    // The conversation it left is still an orchestrator's (its tools come back when reopened).
+    expect(restored.role('codex:t1')).toEqual({ folder: '/work/a', connection: 'codex-login', id: 'codex:t1', continuedIn: 'acp:r1' });
+    expect(restored.switches()).toEqual([expect.objectContaining({ from: 'codex:t1', to: 'acp:r1', carried: 'brief' })]);
+    // Only the main conversation moves; another model's one keeps its own way.
+    await expect(restored.moveProject('alt', { id: 'x', connection: 'codex-login' })).rejects.toThrow(/orchestrator/);
+    // Moving back to the conversation it left makes that one the orchestrator again.
+    await restored.moveProject('acp:r1', { id: 'codex:t1', connection: 'codex-login' });
+    expect(restored.project('/work/a')).toEqual({ id: 'codex:t1', folder: '/work/a', connection: 'codex-login' });
+    expect(restored.role('acp:r1')).toMatchObject({ continuedIn: 'codex:t1' });
+    expect(restored.conversations().filter(c => c.id === 'codex:t1')).toHaveLength(1);
+  });
+
+  it('keeps the canvas agent\'s conversation per backend, named profiles included, and forgets one it left', async () => {
+    const file = path.join(await dataHome(), 'sessions.json');
+    const sessions = await SessionsFile.load(file);
+    await sessions.recordGlobeChat('codex-login', 'codex:t1');
+    await sessions.recordGlobeChat('claude-login|claude-work', 'acp:r1');
+    await sessions.dropGlobeChat('codex-login');
+    const restored = await SessionsFile.load(file);
+    expect(restored.globeChats()).toEqual({ 'claude-login|claude-work': 'acp:r1' });
+    expect(restored.globeChat('claude-login|claude-work')).toBe('acp:r1');
+  });
+
+  it('refuses a file naming an unknown backend rather than reading it wrong', async () => {
+    const home = await dataHome();
+    await fs.mkdir(home, { recursive: true });
+    const file = path.join(home, 'sessions.json');
+    await fs.writeFile(file, JSON.stringify({ version: 1, started: [], settings: {}, globeChats: { 'claude-api|work': 'x' } }));
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    expect((await SessionsFile.load(file)).globeChats()).toEqual({});
+  });
+
   it('torn file → empty, not a crash', async () => {
     const home = await dataHome();
     await fs.mkdir(home, { recursive: true });

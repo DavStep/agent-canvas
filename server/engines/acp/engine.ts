@@ -224,6 +224,11 @@ export function interruptionKind(reason: acp.StopReason | null, error?: string):
   return 'error';
 }
 
+/** The agent's process may still hold the conversation in memory (Switch subscription waits). */
+export class ConversationLive extends Error {
+  constructor() { super('This login still has the conversation open. Try again in a few minutes.'); }
+}
+
 export class AcpEngine implements ChatEngine {
   readonly provider = 'acp' as const;
   readonly banner = null;
@@ -517,6 +522,66 @@ export class AcpEngine implements ChatEngine {
     }
     this.remember(run);
     await this.startTurn(run, { itemId: `user-${++this.seq}`, text: req.text, images: req.images });
+    return record.id;
+  }
+
+  /** The agent's own session id for a card's record, if this engine knows it. */
+  sessionOf(id: string): string | undefined { return this.opts.records.get(id)?.sessionId; }
+
+  /** Whether the agent's process may still hold this conversation in memory. */
+  holds(agent: string, sessionId: string): boolean {
+    return [...this.runs.values()].some(r => r.record.agent === agent && r.record.sessionId === sessionId && !!r.conn && !r.conn.closed);
+  }
+
+  /** An orchestrator moved here from another login (Switch subscription). Its conversation was
+      copied into this agent's login, so it is loaded (session/load replays it) rather than created.
+      One card per conversation: a record this agent already has for it is used again. Throws
+      `ConversationLive` while this agent's process may still hold it in memory, since loading it
+      again there could answer from the older copy. */
+  async adopt(req: { agent: string; sessionId: string; cwd: string; title: string; model: string | null; effort: string | null }, project: ProjectProfile): Promise<string> {
+    this.refuseIfStopping();
+    const agent = this.opts.agents().find((a) => a.id === req.agent);
+    if (!agent) throw new Error(`No ACP agent "${req.agent}" in Settings`);
+    const same = (r: AcpRecord) => r.agent === agent.id && r.sessionId === req.sessionId;
+    if (this.holds(agent.id, req.sessionId)) throw new ConversationLive();
+    const known = this.opts.records.all().find(same);
+    const at = this.now();
+    let record: AcpRecord;
+    if (known) {
+      const old = this.runs.get(known.id);
+      if (old) { this.releaseTools(old); this.runs.delete(known.id); }
+      await this.opts.records.patch(known.id, { cwd: req.cwd, updatedAt: at });
+      record = this.opts.records.get(known.id) ?? { ...known, cwd: req.cwd, updatedAt: at };
+    } else {
+      record = {
+        id: randomUUID(), agent: agent.id, agentName: agent.name, icon: agent.icon, sessionId: req.sessionId, cwd: req.cwd,
+        title: req.title.slice(0, 120), startedAt: at, updatedAt: at, lastPrompt: null, lastAnswer: null, model: null, mode: null,
+      };
+      await this.opts.records.put(record);
+      this.pruneUnlisted();
+    }
+    const run = this.track(record, null);
+    run.project = project;
+    project.bind?.(acpCardId(record.id));
+    await this.attach(run);
+    if (!run.conn) {
+      const why = run.state.banner ?? `${agent.name} could not reopen this conversation.`;
+      this.runs.delete(record.id);
+      if (!known) await this.opts.records.remove(record.id);
+      this.changed();
+      throw new Error(why);
+    }
+    try {
+      if (req.model && req.effort && isClaudeAdapter(agent)) await this.setModelProfile(record.id, req.model, req.effort);
+      else await this.orchestratorModel(run, req.model, req.effort);
+      const mode = ['read-only', 'default'].find(m => run.state.modes.some(o => o.id === m));
+      if (mode && mode !== run.state.mode) await this.setMode(record.id, mode);
+    } catch (err) {
+      // The conversation is here and readable; the model it asked for is not, and the chat says so.
+      this.notice(run, 'warn', `${agent.name} kept its own model: ${errText(err)}`);
+    }
+    this.remember(run);
+    this.changed();
     return record.id;
   }
 

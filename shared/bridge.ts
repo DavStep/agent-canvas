@@ -26,6 +26,9 @@ export interface ProviderOptions { models: ModelOption[]; model: string | null; 
 export interface SessionDefaults { model: string | null; effort: string | null }
 export interface AppSettings {
   agentConnection: AgentConnection;
+  /** The canvas agent runs on this named subscription profile (an ACP agent id) through its
+      adapter; agentConnection is then that provider's login. Absent: on the connection itself. */
+  agentProfile?: string;
   hiddenBackends?: AgentConnection[];
   agentKeys: Record<Provider, boolean>;
   openAtLogin: boolean;
@@ -52,6 +55,8 @@ export interface AppSettings {
 /** What setSettings changes: only the parts given. */
 export interface SettingsPatch {
   agentConnection?: AgentConnection;
+  /** null: back to the connection itself. */
+  agentProfile?: string | null;
   hiddenBackends?: AgentConnection[];
   /** A key to keep in macOS Keychain, or null to delete the provider's key. */
   agentKey?: { provider: Provider; key: string | null };
@@ -99,9 +104,15 @@ export interface CanvasBridge {
   projectTask(cwd: string, text: string, images: ImageRef[], profile?: string, noteId?: string, connection?: AgentConnection, agent?: string): Promise<string>;
   newSession(req: NewSessionRequest, after?: string): Promise<string>; // the new card's id, planned while waiting
   /** Whether the canvas agent can run, and what it is connected to. */
-  agentInfo(): Promise<{ connection: AgentConnection; available: boolean; reason: string | null }>;
+  agentInfo(): Promise<{ connection: AgentConnection; agent?: string; available: boolean; reason: string | null }>;
+  /** Every login an orchestrator can move its conversation to (the canvas agent's and each project's). */
+  orchestratorBackends(): Promise<import('./agentConnection.ts').BackendChoice[]>;
+  /** Moves an orchestrator's conversation to another login (a BackendKey) and answers the card id it
+      goes on in. `resume`: its last turn was cut off by a limit, and the new login continues it. */
+  switchOrchestrator(id: string, backend: string, resume: boolean): Promise<string>;
   /** The first message of a new conversation with the canvas agent: starts its session and returns the card id (later messages use send()). */
-  startAgent(text: string, images: ImageRef[], profile?: string, connection?: AgentConnection, noteId?: string): Promise<string>;
+  /** `backend`: a BackendKey (a connection, or `<connection>|<profile>`); the selected one when absent. */
+  startAgent(text: string, images: ImageRef[], profile?: string, backend?: string, noteId?: string): Promise<string>;
   /** The canvas agent's open_session: open this card as a click on it does, and travel to it. */
   onOpenSession(cb: (sessionId: string) => void): () => void;
   accounts(request?: AccountReadRequest): Promise<AccountsView>;

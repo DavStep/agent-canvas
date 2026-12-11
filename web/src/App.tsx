@@ -1,9 +1,9 @@
 import { ZoneFocus, useZoneFocus } from './canvas/zoneFocus.ts';
 import { SessionLinksContext, useSessionLinks } from './chat/sessionLinks.tsx';
-import { AGENT_CONNECTIONS, connections, configured, providerOf, usesAgentKey, type AgentConnection } from '../../shared/agentConnection.ts';
+import { AGENT_CONNECTIONS, backendKey, connections, configured, parseBackendKey, providerOf, usesAgentKey, type BackendChoice, type BackendKey } from '../../shared/agentConnection.ts';
 import { modelLabel } from '../../shared/modelLabel.ts';
 import type { OrchestratorBox } from './components/OrchestratorCard.tsx';
-import { useSettings, saveSettings } from './settings.ts';
+import { useSettings, saveSettings, readSettings } from './settings.ts';
 import type { BackendMenu } from './agent/BackendPicker.tsx';
 import { BackendMoons } from './agent/BackendMoons.tsx';
 // The page: Sessions sidebar and canvas; opening a card opens its chat in a panel docked right
@@ -321,12 +321,22 @@ export function App() {
   const choices = connections.filter(c => preferences && !preferences.hiddenBackends?.includes(c)
     && configured(c, preferences.agentKeys ?? {}, accounts.accounts));
   const selectionVersion = useRef(0);
-  const [pendingBackend, setPendingBackend] = useState<AgentConnection>();
-  const preferred = pendingBackend ?? preferences?.agentConnection;
-  const checkingLogin = preferred && !usesAgentKey(preferred) && !preferences?.hiddenBackends?.includes(preferred)
+  const [pendingBackend, setPendingBackend] = useState<BackendKey>();
+  // The canvas agent's backend: a connection, or a named subscription profile on its login, which
+  // main checks itself (agentInfo, startAgent) since the page reads no profile's login.
+  const preferred = pendingBackend ?? (preferences ? backendKey({ connection: preferences.agentConnection, agent: preferences.agentProfile }) : undefined);
+  const preferredBackend = parseBackendKey(preferred);
+  const onProfile = !!preferredBackend?.agent && !!preferences?.acpAgents.some(a => a.id === preferredBackend.agent);
+  const checkingLogin = preferredBackend && !onProfile && !usesAgentKey(preferredBackend.connection) && !preferences?.hiddenBackends?.includes(preferredBackend.connection)
     && !accounts.accounts && accounts.readAt === null && !accounts.error;
-  const backend = checkingLogin ? undefined : preferred && choices.includes(preferred) ? preferred : choices[0];
-  const canonical = backend && globeChats?.[backend];
+  const backend: BackendKey | undefined = checkingLogin ? undefined : onProfile ? preferred
+    : preferred && (choices as string[]).includes(preferred) ? preferred : choices[0];
+  const backendLabel = (key: BackendKey) => {
+    const b = parseBackendKey(key);
+    if (!b) return key;
+    return b.agent ? preferences?.acpAgents.find(a => a.id === b.agent)?.name ?? 'Subscription profile' : AGENT_CONNECTIONS[b.connection];
+  };
+  const canonical = backend ? globeChats?.[backend] : undefined;
   const agent = !globeChats || snapshot?.agent?.id === canonical?.id ? snapshot?.agent ?? null : null;
   const [settingsSection, setSettingsSection] = useState<'agents' | 'account'>();
   const [selectionError, setSelectionError] = useState('');
@@ -335,14 +345,14 @@ export function App() {
   const [pickedRequest, setPickedRequest] = useState<AgentRequest>();
   const [agentPanel, setAgentPanel] = useState(AGENT_PANEL);
   const [archiveId, setArchiveId] = useState<string>();
-  const [justStarted, setJustStarted] = useState<Partial<Record<AgentConnection, string>>>({});
+  const [justStarted, setJustStarted] = useState<Partial<Record<BackendKey, string>>>({});
   const canonicalId = canonical?.id ?? (backend && justStarted[backend]) ?? null;
   const selectedThread = globeChats ? archiveId ?? canonicalId : agentChatId(agentPanel, agent);
   const agentId = agentOpen ? selectedThread : null;
   useEffect(() => { if (!agentOpen) { setAgentPanel(afterClose); setArchiveId(undefined); } }, [agentOpen]);
   const startAgent = useCallback(async (text: string, images: ImageRef[], profile?: string, noteId?: string) => {
     if (globeChats && !backend) throw new Error('Choose a configured backend in Settings.');
-    const options: [connection?: AgentConnection, source?: string] = [];
+    const options: [backend?: BackendKey, source?: string] = [];
     if (globeChats && backend) options[0] = backend;
     if (noteId) options[1] = noteId;
     const id = await agentBridge.start(text, images, profile, ...options);
@@ -429,7 +439,7 @@ export function App() {
   const draftCwd = draftZone ? draftZone.path ?? zoneFolder(draftZone, sessions ?? []) : null;
   const projectDraftOpen = !!draftCwd;
   const legacyInfo = useAgentInfo(projectDraftOpen || (agentOpen && !globeChats));
-  const agentInfo = globeChats && !projectDraftOpen ? { connection: backend ?? 'claude-login' as const, available: !!backend,
+  const agentInfo = globeChats && !projectDraftOpen ? { connection: parseBackendKey(backend)?.connection ?? 'claude-login' as const, available: !!backend,
     reason: backend ? null : checkingLogin ? 'Checking subscription sign-in…' : 'Set up and enable a backend in Settings.' } : legacyInfo;
   // Removed folder zones that are off the canvas now (the search box finds only what is on it).
   const removedZones = layout?.zones.filter((z) => z.kind === 'folder' && z.hiddenAt !== undefined && !zones.some((s) => s.id === z.id)) ?? [];
@@ -630,7 +640,7 @@ export function App() {
     if (trigger && activeRequest === task.id) { closeChat(); return; }
     if (trigger) setOpener({ id: AGENT_ID, trigger, keyboard: trigger.matches(':focus-visible'), requestHistory: true });
     if (globeChats) {
-      const owner = choices.find(c => globeChats[c]?.id === task.thread);
+      const owner = Object.keys(globeChats).find(c => globeChats[c]?.id === task.thread);
       if (owner) pickBackend(owner);
       else setArchiveId(task.thread);
     }
@@ -640,22 +650,40 @@ export function App() {
     go(AGENT_ID);
   };
   useEffect(() => { if (pickedRequest && agentId !== pickedRequest.thread) setPickedRequest(undefined); }, [agentId, pickedRequest]);
-  const pickBackend = (c: AgentConnection) => {
+  /** Shows the agent's conversation on another backend (a moon, a request), moving nothing. */
+  const pickBackend = (key: BackendKey) => {
+    const b = parseBackendKey(key);
+    if (!b) return;
     setArchiveId(undefined);
     setPickedRequest(undefined);
     setAgentPanel(AGENT_PANEL);
     setSelectionError('');
     const pick = ++selectionVersion.current;
-    setPendingBackend(c);
-    void saveSettings({ agentConnection: c }).catch(e => {
+    setPendingBackend(key);
+    void saveSettings({ agentConnection: b.connection, agentProfile: b.agent ?? null }).catch(e => {
       if (pick === selectionVersion.current) setSelectionError(String(e));
     }).finally(() => { if (pick === selectionVersion.current) setPendingBackend(undefined); });
     setMode('panel');
     go(AGENT_ID);
   };
-  const backendMenu: BackendMenu | undefined = globeChats && { choices, selected: backend, chats: globeChats,
-    pick: pickBackend, settings: openBackendSettings,
-    history: snapshot?.agentThreads?.filter(t => !Object.values(globeChats).some(chat => chat.id === t.id)),
+  /** Switch subscription: the agent's conversation moves to that login (main carries it over and
+      selects the backend); with no conversation yet, the agent simply starts there. */
+  const switchBackend = (c: BackendChoice, resume = false) => {
+    const from = canonicalId;
+    if (!from || archiveId) { pickBackend(c.key); return; }
+    setSelectionError('');
+    const pick = ++selectionVersion.current;
+    setMode('panel');
+    go(AGENT_ID);
+    // The panel stays on the conversation until main has moved it, then follows the new selection.
+    void agentBridge.switchTo(from, c.key, resume)
+      .then(() => readSettings(true))
+      .catch(e => { if (pick === selectionVersion.current) setSelectionError(e instanceof Error ? e.message : String(e)); });
+  };
+  const backendMenu: BackendMenu | undefined = globeChats && { selected: backend, chats: globeChats, conversation: canonicalId ?? undefined,
+    selectedName: backend ? backendLabel(backend) : undefined, label: backendLabel, accounts: accounts.accounts, now,
+    pick: switchBackend, settings: openBackendSettings,
+    history: snapshot?.agentThreads?.filter(t => !Object.values(globeChats).some(chat => chat?.id === t.id)),
     archived: archiveId, readHistory: id => { setPickedRequest(undefined); setArchiveId(id); } };
   /** The orb, or ⌘J: opens the agent's panel (focus goes back to the orb when it closes), or closes it. */
   const toggleAgent = useCallback((keyboard: boolean) => {
@@ -1026,7 +1054,7 @@ export function App() {
               /></RunBoard.Provider>
             )}
             <div className="agent-travel">
-              <CallAgentButton backend={globeChats ? backend : undefined} orb={orbState(agent ?? (canonical?.state ? { state: canonical.state, need: canonical.need ?? null } : null), connected)} open={cornerOpen} onToggle={toggleAgent} />
+              <CallAgentButton backend={globeChats ? parseBackendKey(backend)?.connection : undefined} orb={orbState(agent ?? (canonical?.state ? { state: canonical.state, need: canonical.need ?? null } : null), connected)} open={cornerOpen} onToggle={toggleAgent} />
               <>{backendMenu ? <BackendMoons menu={backendMenu} open={c => { const trigger = document.querySelector<HTMLButtonElement>('.agent-btn');
                 if (trigger) setOpener({ id: AGENT_ID, trigger, keyboard: true });
                 pickBackend(c); trigger?.focus({ preventScroll: true }); }} /> : <RequestGlobes activeId={activeRequest} requests={snapshot?.agentRequests} onPick={openRequest} />}</>
@@ -1090,6 +1118,7 @@ export function App() {
           fill={openThreads.fill?.sessionId === agentId ? openThreads.fill : null}
           plan={chatPlan(snapshot, agentId)}
           approvalTask={approvalTask(snapshot, agentId)}
+          switches={snapshot.orchestratorSwitches}
           agent={{ backends: backendMenu, session: agent, info: agentInfo, request: pickedRequest, onRequest: openRequest, requests: snapshot.agentRequests, threads: snapshot.agentThreads ?? NO_THREADS, onPickThread: (id) => setAgentPanel(afterStart(id)), onNewConversation: () => setAgentPanel(newConversation()) }}
           mode="panel"
           onMode={setMode}
@@ -1115,6 +1144,7 @@ export function App() {
           queued={queuedFor(snapshot.runs, chatId)}
           plan={chatPlan(snapshot, chatId)}
           approvalTask={approvalTask(snapshot, chatId)}
+          switches={snapshot.orchestratorSwitches}
           projectIds={projectIds}
           preview={{
             slot: setPreviewSlot, pinned, chosen: previewOpen.has(chatId),

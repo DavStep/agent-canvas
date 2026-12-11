@@ -6,7 +6,7 @@ import { briefDigest, type BriefMark } from '../../../../shared/brief.ts';
 import { Markdown } from '../Markdown.tsx';
 import { Chevron } from './ToolRow.tsx';
 
-const SENDER: Record<BriefMark['from'], string> = { orchestrator: 'Project orchestrator', agent: 'Canvas agent' };
+const SENDER: Record<BriefMark['from'], string> = { orchestrator: 'Project orchestrator', agent: 'Canvas agent', switch: 'Previous subscription' };
 
 // Which briefs the owner opened, by message id, kept across relaunches (the newest few hundred).
 const OPEN_KEY = 'agent-canvas.chat.openBrief';

@@ -1,6 +1,6 @@
 import { ProviderGlyph } from '../micro/MatrixGlyph.tsx';
 import { useLayoutEffect, useRef } from 'react';
-import { AGENT_CONNECTIONS, connections, providerOf, type AgentConnection } from '../../../shared/agentConnection.ts';
+import { parseBackendKey, providerOf, type BackendKey } from '../../../shared/agentConnection.ts';
 import type { BackendMenu } from './BackendPicker.tsx';
 import { BoardGlobe } from './BoardGlobe.tsx';
 import { mountRequestOrbit } from './requestOrbit.ts';
@@ -35,14 +35,16 @@ function swapFaces(button: HTMLButtonElement, staysInOrbit: boolean) {
   }
 }
 
-export function BackendMoons({ menu, open }: { menu: BackendMenu; open(c: AgentConnection): void }) {
+const providerOfKey = (key: BackendKey) => providerOf(parseBackendKey(key)?.connection ?? 'claude-login');
+
+export function BackendMoons({ menu, open }: { menu: BackendMenu; open(c: BackendKey): void }) {
   const host = useRef<HTMLDivElement>(null);
   const orbit = useRef<ReturnType<typeof mountRequestOrbit>>(null);
-  const working = connections.filter(c => menu.choices.includes(c) && c !== menu.selected && menu.chats[c]?.state === 'working');
+  const working = Object.keys(menu.chats).filter(c => c !== menu.selected && menu.chats[c]?.state === 'working');
   const occupied = working.length > 0;
   // Preserve surviving moons' berths when another backend takes the planet.
-  const departing = useRef<AgentConnection | undefined>(undefined);
-  const slots = useRef(new Map<AgentConnection, number>());
+  const departing = useRef<BackendKey | undefined>(undefined);
+  const slots = useRef(new Map<BackendKey, number>());
   const signature = working.join(',');
   useLayoutEffect(() => {
     if (!host.current) return;
@@ -62,7 +64,7 @@ export function BackendMoons({ menu, open }: { menu: BackendMenu; open(c: AgentC
   }, [signature]);
   if (!occupied) return null;
   return <div className="request-orbit" ref={host}>{working.map(c => <button key={c} className="request-moon" type="button"
-    data-backend={c} data-provider={providerOf(c)} data-handoff={departing.current === c || undefined} aria-label={AGENT_CONNECTIONS[c]+', Working'} onClick={e => {
+    data-backend={c} data-provider={providerOfKey(c)} data-handoff={departing.current === c || undefined} aria-label={menu.label(c)+', Working'} onClick={e => {
       const previous = menu.selected;
       const berth = slots.current.get(c);
       departing.current = previous && menu.chats[previous]?.state === 'working' ? previous : undefined;
@@ -70,6 +72,6 @@ export function BackendMoons({ menu, open }: { menu: BackendMenu; open(c: AgentC
       swapFaces(e.currentTarget, !!departing.current);
       open(c);
     }}><span className="request-planet"><BoardGlobe fixedDetail /></span>
-    <span className="request-caption" aria-hidden="true"><strong><ProviderGlyph provider={providerOf(c)} />{AGENT_CONNECTIONS[c]}</strong><small>Working</small></span>
+    <span className="request-caption" aria-hidden="true"><strong><ProviderGlyph provider={providerOfKey(c)} />{menu.label(c)}</strong><small>Working</small></span>
   </button>)}</div>;
 }
