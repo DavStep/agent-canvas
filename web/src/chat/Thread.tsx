@@ -388,6 +388,8 @@ export function Thread(p: ThreadProps) {
   const firstId = useRef<string | null>(null);
   const loading = useRef(false);
   const [open, setOpen] = useState<Set<string>>(() => new Set());
+  // Bumped when a turn's Process opens or closes, so what waits for its contents looks again.
+  const [openTick, setOpenTick] = useState(0);
 
   // Track expansion by a member id so appending or prepending calls preserves the disclosure.
   const [expandedTools, setExpandedTools] = useState<Set<string>>(() => new Set());
@@ -453,7 +455,7 @@ export function Thread(p: ThreadProps) {
     target.focus({ preventScroll: true });
     target.scrollIntoView({ block: 'center' });
     takeRequest(req);
-  }, [evidence?.request, evidence?.layout]);
+  }, [evidence?.request, evidence?.layout, openTick]);
 
   const revealed = useRef<AgentRequest>(undefined);
   useLayoutEffect(() => {
@@ -506,9 +508,9 @@ export function Thread(p: ThreadProps) {
   };
 
   const providerName = p.acp?.name ?? (p.provider === 'codex' ? 'Codex' : 'Claude');
+  const identity = p.projectOrchestrator ? { provider: 'orchestrator' as const } : creatureOf({ provider: p.provider, acp: p.acp });
   // Clean answers (Settings → Agents, on unless turned off): finished turns fold their process.
   const clean = (useSettings()?.cleanAnswers ?? true) && p.cleanAnswers !== false;
-  const [, setOpenTick] = useState(0);
   // The turn whose process is opening (it unfolds) or closing (it folds away, then unmounts).
   const [moving, setMoving] = useState<{ key: string; closing: boolean } | null>(null);
   const finished = clean ? foldedTurns(p.items, p.resting) : [];
@@ -527,15 +529,22 @@ export function Thread(p: ThreadProps) {
     if (p.asking) for (const c of replies.open) open.set(c.item, (open.get(c.item) ?? new Set()).add(c.part));
     return open;
   }, [replies, p.asking]);
-  // File changes are part of the work, not the answer: once the thread rests they sit at the foot of
-  // the last turn's Process and show only while it is open. A request for the diff opens it.
+  // File changes, checks and screenshots are part of the work, not the answer: with clean answers
+  // they sit at the foot of their turn's Process and show only while it is open, so a turn reads as
+  // one toggle and its answer. A request for the diff or the walkthrough opens the Process that holds it.
+  const folded = new Set(turns.map((t) => t.key));
   const filesHost = clean && p.resting ? finished.at(-1)?.key ?? null : null;
+  // Evidence not tied to a loaded turn ("Saved session evidence") folds into the latest turn's.
+  const sessionHost = clean && evidence?.layout?.groups.has(null) ? turns.at(-1)?.key ?? null : null;
+  const walkHost = clean ? turns.findLast((t) => evidence?.layout?.groups.has(t.key))?.key ?? sessionHost : null;
   useEffect(() => {
-    if (evidence?.request?.tab !== 'diff' || filesHost === null || processOpen(p.sessionId, filesHost)) return;
-    setProcessOpen(p.sessionId, filesHost, true);
+    const tab = evidence?.request?.tab;
+    const host = tab === 'diff' ? filesHost : tab === 'walkthrough' ? walkHost : null;
+    if (host === null || processOpen(p.sessionId, host)) return;
+    setProcessOpen(p.sessionId, host, true);
     setMoving(null);
     setOpenTick((n) => n + 1);
-  }, [evidence?.request, filesHost, p.sessionId]);
+  }, [evidence?.request, filesHost, walkHost, p.sessionId]);
   const toggleProcess = (turn: FoldedTurn, open: boolean) => {
     if (!open) follow.current = false;
     const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -576,7 +585,8 @@ export function Thread(p: ThreadProps) {
     switch (b.type) {
       case 'process': {
         const open = b.open && !(moving?.key === b.turn.key && moving.closing);
-        if (b.turn.live) return <LiveLine key={b.key} turn={b.turn} step={b.turn.live} open={open} onToggle={() => toggleProcess(b.turn, open)} />;
+        if (b.turn.live) return <LiveLine key={b.key} turn={b.turn} step={b.turn.live} open={open} onToggle={() => toggleProcess(b.turn, open)}
+          agent={<Creature {...identity} state={b.turn.live.working ? 'working' : p.creatureState} size={20} />} />;
         return <div key={b.key} className="t-process" data-turn={b.turn.key}>
           <button type="button" className="t-activity t-process-toggle" aria-expanded={open} onClick={() => toggleProcess(b.turn, open)}>
             <Chevron open={open} />
@@ -604,7 +614,8 @@ export function Thread(p: ThreadProps) {
       case 'who':
         return (
           <div key={b.key} className="t-who">
-            <Creature {...(p.projectOrchestrator ? { provider: 'orchestrator' as const } : creatureOf({ provider: p.provider, acp: p.acp }))} state={p.creatureState} size={20} />
+            {/* While a live line shows the agent at work, the header portrait holds still. */}
+            <Creature {...identity} state={live ? 'done' : p.creatureState} size={20} />
             <b>{p.projectOrchestrator ? 'Project orchestrator' : providerName}</b><span>{clock(b.at)}</span>
           </div>
         );
@@ -662,16 +673,26 @@ export function Thread(p: ThreadProps) {
         }
       }
     });
-    for (const [key, index] of last) after.set(index, key);
+    for (const [key, index] of last) if (!folded.has(key)) after.set(index, key);
   }
+  // A folded turn's evidence: at the foot of its open Process.
+  const evidenceIn = new Map<number, string>();
+  if (evidence?.layout) for (const key of folded) {
+    if (!evidence.layout.groups.has(key)) continue;
+    const index = rows.findLastIndex((g) => g.turn === key);
+    if (index >= 0) evidenceIn.set(index, key);
+  }
+  const sessionRow = sessionHost === null ? -1 : rows.findLastIndex((g) => g.turn === sessionHost);
   return (
     <div ref={scroller} className="thread" onScroll={onScroll} aria-label="Conversation" role="log">
       <div ref={column} className="thread-col">
         {p.hasOlder && <button type="button" className="t-older" onClick={loadOlder}>Earlier messages</button>}
-        <InlineEvidence turn={null} />
+        {sessionHost === null && <InlineEvidence turn={null} />}
         {blocks.length === 0 ? <div className="t-empty">{p.emptyNote ?? 'No messages yet.'}</div> : rows.map((g, i) => <HiddenMedia.Provider key={g.blocks[0]!.key} value={evidence?.layout?.inline.get(g.blocks[0]!.key)}>{g.turn === null ? [draw(g.blocks[0]!), aside(g.blocks[0]!)] : (
           <div key={`body-${g.blocks[0]!.key}`} className={`t-process-body${moving?.key === g.turn ? (moving.closing ? ' is-closing' : ' is-opening') : ''}`}>
             {g.blocks.map(block => draw(block))}
+            {i === sessionRow && <InlineEvidence turn={null} />}
+            {evidenceIn.has(i) && <InlineEvidence turn={evidenceIn.get(i)!} />}
             {i === filesRow && <FileChanges />}
           </div>
         )}{after.has(i) && <InlineEvidence turn={after.get(i)!} />}</HiddenMedia.Provider>)}
@@ -708,7 +729,9 @@ export function Thread(p: ThreadProps) {
             <b>{ending.label}</b>
           </div>
         ))}
-        {filesHost === null && <FileChanges />}
+        {/* Without a finished Process to hold them, the file changes close the thread; while a turn
+            runs with clean answers, only once asked for. */}
+        {filesHost === null && (!live || evidence?.filesOpen || evidence?.request?.tab === 'diff') && <FileChanges />}
         {p.footer}
       </div>
     </div>

@@ -272,11 +272,10 @@ button.t-handoff:hover { background: color-mix(in oklch, var(--status-handoff) 2
 .t-process-toggle .chev { margin-left: -2px; }
 .t-process-summary { margin: 2px 0 0; font-size: 14px; line-height: 22px; color: var(--foreground); }
 .t-process-body { margin-bottom: 4px; }
-/* A running turn's process: one live line (LiveLine.tsx). Typing dots while it works, the step it is
-   on, and how many steps so far, quiet at the end. The step is one line, cut with an ellipsis. */
+/* A running turn's process: one live line (LiveLine.tsx). The agent's portrait typing while it works
+   (Creature, motion.css), the step it is on, and how many steps so far, quiet at the end. The step is one line, cut with an ellipsis. */
 .t-live-toggle { flex-wrap: nowrap; }
-.t-typing { flex: none; display: inline-flex; align-items: center; gap: 3px; height: 16px; padding: 0 2px; }
-.t-typing i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: 0.6; }
+.t-live-agent { flex: none; display: inline-flex; align-items: center; height: 20px; margin-block: -2px; }
 .t-live-now { position: relative; flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--ink-soft); }
 .t-live-step { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .t-live-step.is-leaving { position: absolute; inset: 0; visibility: hidden; }

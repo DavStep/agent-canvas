@@ -436,12 +436,9 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
      (Thread.tsx waits --t-exit, PROCESS_EXIT_MS). Reduced motion: it simply appears and goes. */
   .t-process-body.is-opening { animation: reveal var(--t-slow) var(--ease-snap) backwards; }
   .t-process-body.is-closing { animation: process-fold var(--t-exit) var(--ease-in) forwards; }
-  /* A running turn's live line (LiveLine.tsx): its typing dots rise and fall one after another while
-     it works; a new step rolls up into the line as the last one rolls away above it (--t-exit,
-     LIVE_EXIT_MS). Reduced motion: the dots hold still and the words change in place. */
-  .t-typing i { animation: typing 1.2s ease-in-out infinite; }
-  .t-typing i:nth-child(2) { animation-delay: 160ms; }
-  .t-typing i:nth-child(3) { animation-delay: 320ms; }
+  /* A running turn's live line (LiveLine.tsx): the agent's portrait types while it works (the .cr
+     loop above); a new step rolls up into the line as the last one rolls away above it (--t-exit,
+     LIVE_EXIT_MS). Reduced motion: the portrait holds still and the words change in place. */
   .t-live-step { animation: roll-up var(--t-slow) var(--ease-snap), fade-in var(--t-slow) var(--ease-out); }
   .t-live-step.is-leaving { visibility: visible; animation: roll-away var(--t-exit) var(--ease-in) forwards; }
   /* A running call's dot breathes until its result arrives; the row itself stays still. */
@@ -562,7 +559,6 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 @keyframes roll-up { from { translate: 0 100%; } }
 @keyframes roll-down { from { translate: 0 -100%; } }
 @keyframes roll-away { to { translate: 0 -100%; opacity: 0; } }
-@keyframes typing { 0%, 60%, 100% { opacity: 0.3; scale: 0.75; } 30% { opacity: 1; scale: 1; } }
 @keyframes rewind { 45% { rotate: -32deg; } }
 /* One-shot, on one element: the only place a shadow is animated. Loops never repaint. */
 @keyframes ask-ring { from { box-shadow: 0 0 0 0 color-mix(in oklch, var(--orb-warning) 50%, transparent); } to { box-shadow: 0 0 0 12px transparent; } }
@@ -618,7 +614,7 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
 /* ================================ 3. Quiet ================================ */
 /* Unreachable reader: nothing may look live (see app.css). */
 .app.is-stale .card::before, .app.is-stale .card::after,
-.app.is-stale .up-hold-title i, .app.is-stale .t-typing i { animation: none; }
+.app.is-stale .up-hold-title i { animation: none; }
 /* The idle globe's canvas stops turning by itself while .app is .is-stale (idleGlobe.ts watches it),
    and so do the board's globes (boardGlobes.ts). */
 [data-offscreen] .cr .cr-still, .app.is-stale .cr .cr-still { content: normal; visibility: visible; will-change: auto; }

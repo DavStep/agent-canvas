@@ -198,6 +198,9 @@ test('browser agent: a session drives a local page, the owner watches and stops 
     // The Walkthrough: the demo session's own two pictures, and the screenshot and recording the
     // tools saved, with no file copied by the agent.
     const chat = page.getByRole('log', { name: 'Conversation' });
+    // With clean answers the evidence sits in the turn's Process, under its one toggle.
+    const process = chat.locator('.t-process-toggle, .t-live-toggle').last();
+    if (await process.getAttribute('aria-expanded') !== 'true') await process.click();
     await expect(chat.getByTestId('artifact-gallery').locator('li')).toHaveCount(4, { timeout: 15_000 });
     // Declaring the walkthrough adds the check and the captions to the session's own, replacing nothing.
     const wrote = await tools.call('browser_walkthrough', { checks: [{ label: 'Greeting in the browser', status: 'pass', detail: 'Hi Ada (dev build, e2e)' }] });
