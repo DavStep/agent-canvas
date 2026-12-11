@@ -126,6 +126,43 @@ other orchestrator conversations hang under its orchestrator card as small boxes
 the login it runs on and its state (`OrchestratorCard.tsx`). The zone leaves room for them through
 `data-hang`.
 
+## Switch subscription
+
+Every orchestrator (the canvas agent and each project's) can move its conversation to another login
+when one runs out: the canvas agent's title menu ("Continue on"), the first section of a project
+orchestrator's ⇄ menu, and **Switch subscription** on a usage-limit notice in either chat. All three
+list the same backends (`backendChoices`, server/agent/projectChoices.ts): the enabled, connected
+built-in connections and the named subscription profiles, each with what its subscription has left and,
+when it cannot take the conversation now, why. A switch never runs on its own; the owner picks.
+
+How the conversation travels (`switchOrchestrator`, electron/main.ts):
+
+- **Same provider, another login folder** (the default Claude login and a Claude profile, two Codex
+  logins): the transcript is copied into the other login's home (server/agent/transplant.ts) and the
+  conversation goes on there with its whole history. A Claude session goes to
+  `<home>/projects/<slug of its folder>/<id>.jsonl`, a Codex rollout to the same dated path under
+  `<home>/sessions/`. The recorded folder is rewritten when the conversation continues in another one
+  (the canvas agent has a folder per login). Codex reasoning items are dropped, since their encrypted
+  content belongs to the account that wrote them. A native login adopts it by id; a profile's adapter
+  gets a record for the existing session and loads it (`AcpEngine.adopt`), one card per conversation.
+- **It cannot travel that way** (another provider, the same login folder such as a login and its API
+  key, a copy there that went on without it, or a process that still holds it): a handoff brief starts
+  the conversation on the other login (server/agent/switchBrief.ts). It carries the recent exchange
+  verbatim where it fits and the open plan steps, shows compact as "Brief from the previous
+  subscription", and asks for a one-line acknowledgement only.
+- **After a usage limit**, the switch from the notice also continues the cut-off turn there.
+
+The conversation it left stays readable and still an orchestrator when reopened. A project's is marked
+`continuedIn` in sessions.json (no longer listed as a choice or hung under the card); the canvas
+agent's moves to "Earlier conversations". Its chat says where the orchestrator went on. `switches` in
+sessions.json keeps the newest 200 moves.
+
+The canvas agent on a named profile runs through the adapter like a project orchestrator does: its
+own instructions and its canvas tools on the per-conversation socket, in the folder
+`<agent folder>/profiles/<adapter id>`, with the orchestrator's limits (no edits, commands or
+fetches of its own). A project whose first orchestrator starts while the canvas agent is on a profile
+starts on that profile too.
+
 ## What is missing (in ACP or here)
 
 - **No account or plan limits.** ACP has no account or rate-limit call, so the Profile page keeps
@@ -150,8 +187,9 @@ the login it runs on and its state (`OrchestratorCard.tsx`). The zone leaves roo
   started. After that it offers the models and modes that session reported.
 - **History without `session/load`** is not kept by the app. Such a past session shows a notice
   instead of its transcript.
-- **MCP servers** are not passed to ACP sessions (`mcpServers: []`), so the canvas agent's own
-  canvas tools stay with the Claude/Codex canvas agent.
+- **MCP servers** from the owner's own config are not passed to ACP sessions. The app passes its
+  own: the work tools to a work session, and an orchestrator's tools (a project's, or the canvas
+  agent's on a named profile) on its socket.
 
 ## Risks
 

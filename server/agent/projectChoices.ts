@@ -1,4 +1,4 @@
-import { AGENT_CONNECTIONS, connections, providerOf, subscriptionReady, type AgentConnection } from '../../shared/agentConnection.ts';
+import { AGENT_CONNECTIONS, backendKey, connections, providerOf, subscriptionReady, type AgentConnection, type BackendChoice } from '../../shared/agentConnection.ts';
 import type { ProviderAccount } from '../../shared/account.ts';
 import { isBlockingBanner } from '../../shared/banners.ts';
 import type { ProviderOptions } from '../../shared/bridge.ts';
@@ -77,6 +77,8 @@ export async function projectChoices(kind: 'worker' | 'coordinator', source: Cho
   const backend = (c: { connection?: AgentConnection; agent?: string }) => `${c.connection}|${c.agent ?? ''}`;
   const offered = new Set(choices.map(backend));
   if (kind === 'coordinator') for (const chat of source.saved) {
+    // A conversation the orchestrator moved on from (Switch subscription) is history, not a choice.
+    if (chat.continuedIn && chat.id !== source.current) continue;
     const gone = !offered.has(backend(chat));
     if (gone && chat.id !== source.current) continue;
     const profile = chat.profile ?? source.profile(chat.id);
@@ -93,4 +95,29 @@ export async function projectChoices(kind: 'worker' | 'coordinator', source: Cho
   }
   const order = (c: ProjectChoice) => c.main ? 0 : c.chat ? 1 : c.reason ? 3 : 2;
   return choices.sort((a, b) => order(a) - order(b));
+}
+
+type BackendSource = Pick<ChoiceSource, 'connectionReason' | 'hidden' | 'connected' | 'profiles' | 'account'>;
+
+/** Every login an orchestrator can move its conversation to (Switch subscription), the same for the
+    canvas agent and each project's: the connections that are enabled and connected (a login that
+    could not be read stays, with its reason), then the named subscription profiles. One failed
+    check never hides another backend. */
+export async function backendChoices(source: BackendSource): Promise<BackendChoice[]> {
+  const shown = connections.filter(c => !source.hidden?.includes(c));
+  const live = await Promise.all(shown.map(c => source.connected ? source.connected(c).catch(() => true) : true));
+  const builtIn = await Promise.all(shown.filter((_, i) => live[i]).map(async (connection): Promise<BackendChoice> => {
+    const [reason, account] = await Promise.all([
+      source.connectionReason(connection).catch((err: unknown) => String(err)),
+      source.account?.(connection).catch(() => undefined),
+    ]);
+    return { key: connection, connection, provider: providerOf(connection), name: AGENT_CONNECTIONS[connection],
+      ...(account && { account }), ...(reason && { reason }) };
+  }));
+  const profiles = await source.profiles?.().catch(() => []) ?? [];
+  const named = profiles.map((p): BackendChoice => {
+    const backend = { connection: `${p.provider}-login` as const, agent: p.agent };
+    return { key: backendKey(backend), ...backend, provider: p.provider, name: p.account, ...(p.reason && { reason: p.reason }) };
+  });
+  return [...builtIn, ...named];
 }

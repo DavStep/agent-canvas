@@ -109,6 +109,8 @@ const bridge: CanvasBridge = {
   projectTask: (...args) => ipcRenderer.invoke(CHANNELS.projectTask, ...args),
   newSession: (req, after) => ipcRenderer.invoke(CHANNELS.newSession, req, after),
   agentInfo: () => ipcRenderer.invoke(CHANNELS.agentInfo),
+  orchestratorBackends: () => ipcRenderer.invoke(CHANNELS.orchestratorBackends),
+  switchOrchestrator: (id, backend, resume) => ipcRenderer.invoke(CHANNELS.switchOrchestrator, id, backend, resume),
   startAgent: (...args) => ipcRenderer.invoke(CHANNELS.startAgent, ...args),
   onOpenSession: (cb) => listen<string>(CHANNELS.onOpenSession, (id) => { if (typeof id === 'string') cb(id); }),
   signOutClaude: (profile, identity) => ipcRenderer.invoke(CHANNELS.signOutClaude, profile, identity),

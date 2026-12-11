@@ -45,3 +45,8 @@
 .backend-choice small { color: var(--muted); }
 .backend-picker .backend-choice { min-height: 36px; gap: 10px; border-radius: 10px; corner-shape: squircle; }
 .backend-transfer { position: absolute; left: 4px; bottom: 4px; width: 64px; height: 64px; pointer-events: none; z-index: 5; border-radius: 50%; }
+/* Switch subscription (SwitchBackends.tsx): the login's address, what is left of it, or why not. */
+.backend-choice .name small { display: block; font-size: 11px; line-height: 15px; overflow: hidden; text-overflow: ellipsis; }
+.backend-picker .backend-choice[aria-checked="true"] { background: color-mix(in oklch, var(--foreground) 9%, var(--panel)); }
+.backend-picker .backend-choice:disabled { opacity: 0.55; cursor: default; }
+.backend-picker .backend-choice:disabled:hover { background: none; }

@@ -3,7 +3,7 @@
 // is moved aside and the defaults start empty. Without a file (demo mode) it lives in memory only.
 // "Open at login" is not kept here: macOS keeps the login item itself.
 import { acpAgentProblem, type AcpAgentConfig } from '../shared/acp.ts';
-import { isAgentConnection } from '../shared/agentConnection.ts';
+import { isAgentConnection, parseBackendKey } from '../shared/agentConnection.ts';
 import type { AppSettings, SessionDefaults, SettingsPatch } from '../shared/bridge.ts';
 import type { Provider } from '../shared/chat.ts';
 import { DEFAULT_RULES_SETTING, MAX_COMMUNICATION_RULES } from '../shared/communicationRules.ts';
@@ -30,6 +30,7 @@ function isSettingsData(v: unknown): v is SettingsData {
   return isRecord(v) && v.version === 1 && isRecord(v.defaults) && isRecord(v.shownModels)
     && (v.hiddenBackends === undefined || (Array.isArray(v.hiddenBackends) && v.hiddenBackends.every(isAgentConnection)))
     && (v.agentConnection === undefined || isAgentConnection(v.agentConnection))
+    && (v.agentProfile === undefined || (typeof v.agentProfile === 'string' && parseBackendKey(`claude-login|${v.agentProfile}`) !== null))
     && (v.modelPermissions === undefined || (isRecord(v.modelPermissions)
       && Object.entries(v.modelPermissions).every(([p, ids]) => (p === 'claude' || p === 'codex')
         && Array.isArray(ids) && ids.length > 0 && ids.every(id => typeof id === 'string'))))
@@ -56,19 +57,22 @@ export class SettingsFile {
   }
 
   get(): StoredSettings {
-    return { ...(this.data.hiddenBackends && { hiddenBackends: this.data.hiddenBackends }), agentConnection: this.data.agentConnection ?? 'claude-login', defaults: this.data.defaults, shownModels: this.data.shownModels, modelPermissions: this.data.modelPermissions, acpAgents: this.data.acpAgents ?? [], limitReset: this.data.limitReset ?? 'ask', animateDockIcon: this.data.animateDockIcon ?? true,
+    return { ...(this.data.hiddenBackends && { hiddenBackends: this.data.hiddenBackends }), agentConnection: this.data.agentConnection ?? 'claude-login', ...(this.data.agentProfile && { agentProfile: this.data.agentProfile }), defaults: this.data.defaults, shownModels: this.data.shownModels, modelPermissions: this.data.modelPermissions, acpAgents: this.data.acpAgents ?? [], limitReset: this.data.limitReset ?? 'ask', animateDockIcon: this.data.animateDockIcon ?? true,
       composerSuggestions: this.data.composerSuggestions ?? true, cleanAnswers: this.data.cleanAnswers ?? true, communicationRules: this.data.communicationRules ?? DEFAULT_RULES_SETTING };
   }
 
   /** Only the providers the patch names change; openAtLogin is not this file's. */
   update(patch: SettingsPatch): Promise<void> {
-    if (!patch.hiddenBackends && !patch.defaults && !patch.shownModels && !patch.agentConnection && !patch.acpAgents && !patch.modelPermissions && !patch.limitReset && patch.animateDockIcon === undefined
+    if (!patch.hiddenBackends && !patch.defaults && !patch.shownModels && !patch.agentConnection && patch.agentProfile === undefined && !patch.acpAgents && !patch.modelPermissions && !patch.limitReset && patch.animateDockIcon === undefined
       && patch.composerSuggestions === undefined && patch.cleanAnswers === undefined && patch.communicationRules === undefined) return Promise.resolve();
     this.chain = this.chain.catch(() => {}).then(async () => {
+      const profile = patch.agentProfile !== undefined ? patch.agentProfile : patch.agentConnection ? null : this.data.agentProfile ?? null;
       const next: SettingsData = {
         version: 1,
         ...((patch.hiddenBackends ?? this.data.hiddenBackends) && { hiddenBackends: patch.hiddenBackends ?? this.data.hiddenBackends }),
         agentConnection: patch.agentConnection ?? this.get().agentConnection,
+        // A connection picked by itself leaves the profile; a profile comes with its connection.
+        ...(profile ? { agentProfile: profile } : {}),
         defaults: { ...this.data.defaults, ...patch.defaults },
         shownModels: { ...this.data.shownModels, ...patch.shownModels },
         ...(patch.modelPermissions || this.data.modelPermissions ? {

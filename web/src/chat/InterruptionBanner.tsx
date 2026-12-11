@@ -1,7 +1,7 @@
 // The end of an interrupted session's thread: what cut its turn off (a usage limit, an error, its
 // process ending), with Continue and Abort. Enter on the banner itself continues and Esc aborts,
 // as on a permission card; while a usage limit has not reset, Continue waits with a countdown.
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { SessionInterruption } from '../../../shared/types.ts';
 import { countdown, interruptionHeadline, limitPending, limitReady, resetClock } from '../../../shared/interruption.ts';
 import { useLiveNow } from './useLiveNow.ts';
@@ -22,9 +22,11 @@ export interface InterruptionBannerProps {
   blocked: string | null;
   onContinue(): Promise<void>;
   onAbort?(): Promise<void> | void;
+  /** Another way on, before Continue (an orchestrator's Switch subscription after a usage limit). */
+  alternative?: ReactNode;
 }
 
-export function InterruptionBanner({ interruption: i, now: appNow, blocked, onContinue, onAbort }: InterruptionBannerProps) {
+export function InterruptionBanner({ interruption: i, now: appNow, blocked, onContinue, onAbort, alternative }: InterruptionBannerProps) {
   // Counts down by the second while a limit holds, and turns to "Limit reset" on time.
   const now = useLiveNow(appNow, i && limitPending(i, appNow) ? i.resetsAt : null);
   const ready = i && limitReady(i, now);
@@ -72,6 +74,7 @@ export function InterruptionBanner({ interruption: i, now: appNow, blocked, onCo
       </span>
       <span className="cs-interrupt-actions">
         {onAbort && <button type="button" className="t-btn ghost" disabled={busy} onClick={abort} title="Dismiss: the session becomes a normal idle one">Abort</button>}
+        {alternative}
         <button type="button" className="t-btn continue" disabled={!canContinue} onClick={continueTurn} title={continueTip}>
           {waiting ? `Continue in ${countdown(i.resetsAt!, now)}` : 'Continue'}
         </button>

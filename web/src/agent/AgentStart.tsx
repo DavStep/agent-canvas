@@ -1,5 +1,5 @@
 import { BackendPicker, type BackendMenu } from '../agent/BackendPicker.tsx';
-import { AGENT_CONNECTIONS, providerOf } from '../../../shared/agentConnection.ts';
+import { AGENT_CONNECTIONS, parseBackendKey, providerOf } from '../../../shared/agentConnection.ts';
 import { Creature, ProviderDot } from '../creature/Creature.tsx';
 // The canvas agent's panel before a conversation exists (or after "New conversation"): the same
 // docked panel a chat uses, holding one line on what the agent does, example prompts that fill
@@ -51,7 +51,7 @@ export interface AgentStartProps {
 export function AgentStart({ info, project, onStart, backends, threads, requests, onRequest, onPickThread, now, onLogIn, onClose, panelWidth, onPanelResize, closing }: AgentStartProps) {
   const [fill, setFill] = useState<{ text: string } | null>(null);
   const settings = useSettings();
-  const connection = backends?.selected ?? settings?.agentConnection ?? info?.connection;
+  const connection = parseBackendKey(backends?.selected)?.connection ?? settings?.agentConnection ?? info?.connection;
   const provider = connection ? providerOf(connection) : 'claude';
   const [pick, setPick] = useState<string | null>(null);
   const profiles = settings?.availableModelProfiles?.[provider]
@@ -66,7 +66,7 @@ export function AgentStart({ info, project, onStart, backends, threads, requests
   return (
     <div data-note-target={closing ? undefined : project ? `@project:${project.id}` : '@agent'} className={`chat-screen is-panel side-panel is-right is-agent${closing ? ' is-closing' : ''}`} style={project ? { '--zone-hue': zoneHue(project) } as CSSProperties : undefined} aria-label="Chat panel" role="complementary" inert={closing} aria-hidden={closing || undefined}>
       <PanelHeader
-        title={project ? orchestratorTitle(project.name) : backends ? (backends.selected ? AGENT_CONNECTIONS[backends.selected] : 'Choose a backend') : NEW_THREAD}
+        title={project ? orchestratorTitle(project.name) : backends ? (backends.selected ? backends.selectedName ?? backends.label(backends.selected) : 'Choose a backend') : NEW_THREAD}
         mark={project ? <Creature provider="orchestrator" state="idle" size={24} /> : undefined}
         titleMenu={project ? undefined : {
           label: backends ? 'Choose canvas backend' : 'Threads',

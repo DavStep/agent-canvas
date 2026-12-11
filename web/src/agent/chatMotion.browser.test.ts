@@ -49,6 +49,10 @@ async function withDock(check: (page: Page) => Promise<void>, backendFixture = f
           return () => window.removeEventListener('finish-request', complete);
         },
         agentInfo: async () => ({ connection: 'claude-login', available: true, reason: null }),
+        // Main lists the logins: here the connected ones Settings has not hidden.
+        orchestratorBackends: async () => (['claude-login', 'claude-api', 'codex-api'] as const).filter(c => !prefs.hiddenBackends?.includes(c))
+          .map(c => ({ key: c, connection: c, provider: c.startsWith('codex') ? 'codex' as const : 'claude' as const,
+            name: ({ 'claude-login': 'Claude subscription', 'claude-api': 'Claude API', 'codex-api': 'Codex API' })[c] })),
         permissions: async () => ({ notifications: 'on' }),
         accounts: async () => { throw new Error('Fixture offline'); },
         openChat: async id => ({ sessionId: id, provider: 'claude', owner: 'here', title: 'Request history', cwd: '/project',

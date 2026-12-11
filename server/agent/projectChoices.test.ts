@@ -69,3 +69,32 @@ it('tells a login that could not be read apart from a signed-out one', async () 
   expect(connectionBlock('claude-api', { missingKey: true, banner: null })).toBe('Add your Claude API key in Profile to start a conversation.');
   expect(connectionBlock('claude-api', { missingKey: false, banner: null })).toBeNull();
 });
+
+it('lists every login an orchestrator can move to: connected built-ins and named profiles, each with its reason', async () => {
+  const { backendChoices } = await import('./projectChoices.ts');
+  const rows = await backendChoices({
+    hidden: ['claude-api'],
+    connected: async c => c !== 'codex-api',
+    connectionReason: async c => c === 'codex-login' ? 'Sign in to your Codex subscription to start a conversation.' : null,
+    account: async c => c === 'claude-login' ? 'Claude · me@example.com' : undefined,
+    profiles: async () => [{ agent: 'claude-work', provider: 'claude', account: 'Claude · Work' },
+      { agent: 'codex-el', provider: 'codex', account: 'Codex · El', reason: 'Install codex-acp to run an orchestrator on this profile.' }],
+  });
+  expect(rows.map(r => [r.key, r.name, r.reason ?? null])).toEqual([
+    ['claude-login', 'Claude subscription', null],
+    ['codex-login', 'Codex subscription', 'Sign in to your Codex subscription to start a conversation.'],
+    ['claude-login|claude-work', 'Claude · Work', null],
+    ['codex-login|codex-el', 'Codex · El', 'Install codex-acp to run an orchestrator on this profile.'],
+  ]);
+  expect(rows[0]).toMatchObject({ provider: 'claude', account: 'Claude · me@example.com' });
+  expect(rows[2]).toMatchObject({ connection: 'claude-login', agent: 'claude-work', provider: 'claude' });
+});
+
+it('leaves out a conversation the orchestrator moved on from, unless the menu is opened from it', async () => {
+  const saved = [{ id: 'old', folder: '/project', connection: 'codex-login' as const, continuedIn: 'new' },
+    { id: 'new', folder: '/project', connection: 'claude-login' as const }];
+  const rows = await projectChoices('coordinator', { ...source, saved, hidden: ['codex-api', 'claude-api'] });
+  expect(rows.filter(c => c.chat).map(c => c.chat)).toEqual(['new']);
+  const fromOld = await projectChoices('coordinator', { ...source, saved, hidden: ['codex-api', 'claude-api'], current: 'old' });
+  expect(fromOld.filter(c => c.chat).map(c => c.chat).sort()).toEqual(['new', 'old']);
+});

@@ -1,10 +1,10 @@
 // Claude's canvas agent sessions share the canvas MCP server and the agent instructions.
-import { agentDirectory } from '../../shared/agentConnection.ts';
+import { agentDirectory, type AgentConnection } from '../../shared/agentConnection.ts';
 import path from 'node:path';
 import { realMcp, type McpLike, type Options } from '../engines/claude/sdk.ts';
 import type { ProjectProfile } from './project.ts';
 import { agentPrompt } from './prompt.ts';
-import { CANVAS_TOOLS, toolId, SERVER_NAME, type CanvasApi } from './tools.ts';
+import { CANVAS_TOOLS, toolId, SERVER_NAME, type CanvasApi, type CanvasTool } from './tools.ts';
 import { STAGE_TOOLS } from '../voice/stageTools.ts';
 import { gatedTools, type VoiceGate } from '../voice/voiceTools.ts';
 import { UI_TOOLS, withToolEvents } from '../agui/uiTools.ts';
@@ -24,6 +24,18 @@ export interface AgentOptions {
   toolRan?: (name: string, args: Record<string, unknown>, r: ToolResult) => void;
 }
 
+/** The canvas agent's tools: the canvas, the voice call's stage and the AG-UI tools. On a voice
+    call, the tools that change things wait for the owner's spoken yes. */
+export function canvasAgentTools(opts: Pick<AgentOptions, 'voiceGate' | 'toolRan'>): CanvasTool[] {
+  return gatedTools(withToolEvents([...CANVAS_TOOLS, ...STAGE_TOOLS, ...UI_TOOLS], opts.toolRan), opts.voiceGate);
+}
+
+/** The canvas agent as a coordinator, for a named subscription profile's adapter (ACP): its
+    instructions and tools, served the way a project orchestrator's are (docs/acp.md). */
+export function canvasAgentProfile(opts: Pick<AgentOptions, 'voiceGate' | 'toolRan'>, connection: AgentConnection): ProjectProfile {
+  return { tools: canvasAgentTools(opts), prompt: agentPrompt(), connection };
+}
+
 /** The Claude engine's extras for the login and API agent folders. A new MCP server is built for
     each process, as one server instance serves one connection. */
 export function agentExtras(opts: AgentOptions): (cwd: string, project?: ProjectProfile) => Partial<Options> | null {
@@ -32,7 +44,7 @@ export function agentExtras(opts: AgentOptions): (cwd: string, project?: Project
     if (!project && cwd !== opts.cwd && cwd !== agentDirectory(opts.cwd, 'claude-api')) return null;
     // The canvas agent also has the voice call's stage; on a call its tools that change things
     // wait for the owner's spoken yes. Project orchestrators have neither.
-    const tools = project?.tools ?? gatedTools(withToolEvents([...CANVAS_TOOLS, ...STAGE_TOOLS, ...UI_TOOLS], opts.toolRan), opts.voiceGate);
+    const tools = project?.tools ?? canvasAgentTools(opts);
     const canvas = mcp.server(SERVER_NAME, tools.map((t) => ({
       name: t.name, description: t.description, shape: t.shape, readOnly: t.readOnly, handler: (args) => t.handler(opts.api, args),
     })));

@@ -1,8 +1,9 @@
 import { composerDraft } from './composerDraft.ts';
 import { backendName, DraftConversation, SwitchOrchestrator, WorkerPicker } from './ProjectRouting.tsx';
-import type { ProjectChoice, ProjectConversation } from '../../../shared/projectConversations.ts';
+import type { OrchestratorSwitch, ProjectChoice, ProjectConversation } from '../../../shared/projectConversations.ts';
 import { BackendPicker, type BackendMenu } from '../agent/BackendPicker.tsx';
-import { AGENT_CONNECTIONS, providerOf } from '../../../shared/agentConnection.ts';
+import { AGENT_CONNECTIONS, backendKey, parseBackendKey, providerOf, type BackendChoice } from '../../../shared/agentConnection.ts';
+import { SwitchSubscriptionButton } from '../agent/SwitchBackends.tsx';
 import { creatureOf } from '../creature/generate.ts';
 import { Creature, ProviderDot } from '../creature/Creature.tsx';
 // One open chat, in either of two layouts. As a panel docked right of the canvas: a compact
@@ -18,7 +19,7 @@ import type { ChatItem, ChatState, Provider } from '../../../shared/chat.ts';
 import type { AgentRequest } from '../../../shared/agentRequests.ts';
 import type { AgentThread, Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import type { CardWait } from '../links/links.ts';
-import { dismissInterruption, markSeen, openExternal, showHost } from '../bridge.ts';
+import { agentBridge, dismissInterruption, markSeen, openExternal, showHost } from '../bridge.ts';
 import { continuePrompt, isInterrupted } from '../../../shared/interruption.ts';
 import { WorkerRecovery } from './WorkerRecovery.tsx';
 import { InterruptionBanner } from './InterruptionBanner.tsx';
@@ -218,10 +219,12 @@ export interface ChatScreenProps {
   /** The plan this chat posted (web/src/plans), live: above the composer. */
   plan?: PlanView;
   approvalTask?: {id:string; title:string};
+  /** The orchestrators' moves between subscriptions, newest first. */
+  switches?: readonly OrchestratorSwitch[];
 }
 
 export function ChatScreen({
-  sessionId, agent, projectIds, project, pins, waits, preview, focusHeading, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued, plan, approvalTask,
+  sessionId, agent, projectIds, project, pins, waits, preview, focusHeading, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued, plan, approvalTask, switches,
 }: ChatScreenProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -280,7 +283,7 @@ export function ChatScreen({
   const alongside = blocks !== null && blocks.readOnly && blocks.blocked === null && provider === 'claude';
   const queuesInCodex = provider === 'codex' && blocks?.readOnly === true;
   const owner = state?.owner ?? session?.owner ?? 'nobody';
-  const title = agent?.backends?.selected && !agent.backends.archived && !agent.request ? AGENT_CONNECTIONS[agent.backends.selected] : agent ? threadTitle(session?.name || agent.threads.find((t) => t.id === sessionId)?.name || state?.title || session?.lastPrompt) : state && state.title.trim() !== '' ? state.title : session ? titleOf(session) : 'Untitled session';
+  const title = agent?.backends?.selected && !agent.backends.archived && !agent.request ? agent.backends.selectedName ?? agent.backends.label(agent.backends.selected) : agent ? threadTitle(session?.name || agent.threads.find((t) => t.id === sessionId)?.name || state?.title || session?.lastPrompt) : state && state.title.trim() !== '' ? state.title : session ? titleOf(session) : 'Untitled session';
   const model = headerModel(state, session);
   const folder = session ? (session.folder === '' ? 'No folder' : session.folder) : state?.cwd ?? '';
   // A project orchestrator is named for its project ("agent-canvas orchestrator"), whatever title it was started with.
@@ -349,7 +352,7 @@ export function ChatScreen({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [closing, toggle === null]);
-  const connection = agent?.backends?.selected ?? (state?.provider === 'codex' ? 'codex-api' : state?.apiKeyAuth ? 'claude-api' : 'claude-login');
+  const connection = parseBackendKey(agent?.backends?.selected)?.connection ?? (state?.provider === 'codex' ? 'codex-api' : state?.apiKeyAuth ? 'claude-api' : 'claude-login');
   const metaParts = agent ? <MetaLine parts={agentMeta(agent.info, connection)} /> : draft ? <MetaLine parts={[folder, draft.label, backendName(draft), 'New conversation']} /> : (
     <>
       <MetaLine parts={[folder, providerName, model, owner === 'elsewhere' ? hostMeta(host) : OWNER_WORD[owner]].filter((m): m is string => m !== null && m !== '')} />
@@ -365,8 +368,28 @@ export function ChatScreen({
   const wide = panelWidth !== null && panelWidth >= widest - 2;
   const widen = { label: wide ? 'Narrow the panel' : 'Widen the panel', pressed: wide, collapse: wide, run: () => onPanelResize(wide ? null : widest, true) };
 
+  // Switch subscription: a project's orchestrator (not another model's conversation, not one it
+  // moved on from) goes on on another login; the canvas agent through its backend menu.
+  const [switchError, setSwitchError] = useState<{ id: string; text: string } | null>(null);
+  const movable = !!project && !project.profile && !project.continuedIn;
+  const moveProject = async (c: BackendChoice, resume: boolean) => {
+    setSwitchError(null);
+    try {
+      const id = await agentBridge.switchTo(sessionId, c.key, resume);
+      const trigger = switchButton.current;
+      if (trigger?.isConnected && id !== sessionId) onOpen(id, trigger, false);
+    } catch (err) { setSwitchError({ id: sessionId, text: err instanceof Error ? err.message : String(err) }); }
+  };
+  const moveTo = agent?.backends?.conversation === sessionId && !agent.backends.archived
+    ? (c: BackendChoice, resume: boolean) => agent.backends!.pick(c, resume)
+    : movable ? (c: BackendChoice, resume: boolean) => void moveProject(c, resume) : undefined;
+  // A conversation the orchestrator moved on from says so, and where it went.
+  const current = agent?.backends?.conversation;
+  const wentOn = (project?.continuedIn || (agent && current && current !== sessionId)) ? switches?.find(w => w.from === sessionId) : undefined;
+  const movingFrom = agent?.backends?.selected ?? (project && backendKey({ connection: project.connection, agent: project.agent }));
   const switcher = project && <SwitchOrchestrator key={sessionId} origin={sessionId} drafting={draft} triggerRef={switchButton} onOpen={onOpen}
-    onDraft={choice => setDrafting(choice && { from: sessionId, choice })} />;
+    onDraft={choice => setDrafting(choice && { from: sessionId, choice })}
+    move={movable && movingFrom ? { current: movingFrom, accounts, now, pick: c => void moveProject(c, false) } : undefined} />;
   const opened = (id: string) => {
     setDrafting(undefined);
     const trigger = switchButton.current;
@@ -404,7 +427,7 @@ export function ChatScreen({
           mark={projectOrchestrator ? <Creature provider="orchestrator" state={portraitState} size={24} /> : !agent && session ? <Creature {...creatureOf(session)} state={portraitState} size={24} /> : undefined}
           titleMenu={agent ? {
             label: agent.backends ? 'Choose canvas backend' : 'Threads',
-            mark: agent.backends?.selected && <ProviderDot provider={providerOf(agent.backends.selected)} />,
+            mark: agent.backends?.selected && <ProviderDot provider={providerOf(parseBackendKey(agent.backends.selected)?.connection ?? 'claude-login')} />,
             content: agent.backends ? <BackendPicker menu={agent.backends} requests={agent.requests} onRequest={agent.onRequest} /> : <AgentThreads onRequest={agent.onRequest} requests={agent.requests} threads={agent.threads} current={sessionId} connection={agentMeta(agent.info, connection)} now={now}
               onPick={agent.onPickThread} onNew={agent.onNewConversation} />,
           } : undefined}
@@ -479,6 +502,9 @@ export function ChatScreen({
                     await dismissInterruption(sessionId);
                     setAborted(sessionId);
                   }}
+                  alternative={interruption.kind === 'limit' && moveTo && owner !== 'elsewhere'
+                    ? <SwitchSubscriptionButton className="t-btn outline" current={movingFrom} accounts={accounts} now={now} onPick={c => moveTo(c, true)} />
+                    : undefined}
                 />
               ) : aborted === sessionId ? (
                 <div className="cs-banner is-dismissed" role="status">
@@ -492,6 +518,10 @@ export function ChatScreen({
                 <InterruptionBanner now={now} blocked={blocks.blocked}
                   onContinue={() => chat.send('Continue where you left off.', [])} />
               ) : null}
+              {wentOn && <div className="cs-banner is-dismissed" role="status"><span>{project ? 'This orchestrator' : 'The canvas agent'} went on with {wentOn.toName} from here.</span>
+                {project?.continuedIn && <button type="button" className="t-btn outline" onClick={e => onOpen(project.continuedIn!, e.currentTarget, false)}>Open</button>}</div>}
+              {switchError?.id === sessionId && <div className="cs-banner is-dismissed" role="alert"><span>{switchError.text}</span>
+                <button type="button" className="t-btn outline" onClick={() => setSwitchError(null)}>Dismiss</button></div>}
               {session && (session.takeover || (interruption && session.canTakeover && !agent && !projectOrchestrator &&
                 owner !== 'elsewhere' && !state.items.some(i => (i.kind === 'approval' || i.kind === 'question') && i.status === 'pending'))) &&
                 <WorkerRecovery key={`${sessionId}:${interruption?.at ?? session.takeover?.at}`} session={session} links={sessionLinks}

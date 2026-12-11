@@ -171,7 +171,8 @@ export interface Snapshot {
   scriptWorkflows?: import('./scriptWorkflow.ts').ScriptWorkflow[];
   operationRequests?: import('./operations.ts').RequestActivity[];
   workerAssignments?: WorkerAssignment[];
-  globeChats?: Partial<Record<import('./agentConnection.ts').AgentConnection, { id: string; state?: SessionView['state']; need?: SessionView['need'] }>>;
+  /** The canvas agent's conversation per backend (agentConnection.ts BackendKey: a connection, or a named profile on its login). */
+  globeChats?: Partial<Record<import('./agentConnection.ts').BackendKey, { id: string; state?: SessionView['state']; need?: SessionView['need'] }>>;
   agentRequests?: AgentRequest[];
   activityLog?: ActivityEntry[];
   generatedAt: number; demo: boolean; sessions: SessionView[]; layout: Layout;
@@ -185,6 +186,8 @@ export interface Snapshot {
   /** Project folder to persistent orchestrator chat, including chats outside the recent session list. */
   projectChats?: Record<string, string>;
   projectConversations?: readonly import('./projectConversations.ts').ProjectConversation[];
+  /** The newest orchestrator moves between subscriptions (Switch subscription). */
+  orchestratorSwitches?: import('./projectConversations.ts').OrchestratorSwitch[];
   /** Queued runs and the links they wait on ("B runs after A", shared/runs.ts); absent: none. */
   runs?: RunView[];
   /** A project folder's (folder key's) most sessions working at once, where the owner set one. */

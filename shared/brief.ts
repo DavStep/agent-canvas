@@ -11,7 +11,8 @@
 // The summary is the brief's first paragraph when it starts with "Summary:" (what the agents are
 // told to write, and what a `summary` tool argument becomes), else its first paragraph.
 
-export type BriefFrom = 'orchestrator' | 'agent';
+/** 'switch': an orchestrator's own conversation, carried to another subscription (Switch subscription). */
+export type BriefFrom = 'orchestrator' | 'agent' | 'switch';
 export interface BriefMark { from: BriefFrom; title?: string }
 
 const OPEN = '<!-- agent-canvas:brief ';
@@ -35,7 +36,7 @@ export function readBrief(text: string): { mark: BriefMark | null; body: string 
   if (!m) return { mark: null, body };
   try {
     const v = JSON.parse(m[1]!) as { from?: unknown; title?: unknown };
-    if (v.from !== 'orchestrator' && v.from !== 'agent') return { mark: null, body };
+    if (v.from !== 'orchestrator' && v.from !== 'agent' && v.from !== 'switch') return { mark: null, body };
     return { mark: { from: v.from, ...(typeof v.title === 'string' && v.title.trim() ? { title: v.title.slice(0, TITLE_MAX) } : {}) }, body };
   } catch {
     return { mark: null, body };
