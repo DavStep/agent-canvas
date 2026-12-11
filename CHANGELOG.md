@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.4] - 2026-12-11
+
+### Changed
+
+- Boards follow Figma: a plain drag on empty space draws the selection box (hold Shift to add to what is selected), and Space with a drag, or the middle mouse button, pans the board from anywhere on it. The trackpad and wheel still scroll it. On the canvas, Space-drag over a tile whose board runs past it moves that board; otherwise it pans the canvas.
+
 ## [0.4.3] - 2026-12-11
 
 ### Added

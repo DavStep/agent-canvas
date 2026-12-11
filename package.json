@@ -1,7 +1,7 @@
 {
   "name": "agent-canvas",
-  "version": "0.4.3",
-  "releaseBuild": 50,
+  "version": "0.4.4",
+  "releaseBuild": 51,
   "private": true,
   "description": "A Mac app showing Claude Code sessions and Codex chats on one canvas",
   "main": "dist-electron/main.js",
