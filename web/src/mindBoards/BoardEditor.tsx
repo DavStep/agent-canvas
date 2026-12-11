@@ -3,7 +3,7 @@
 // dialog with its own zoom, the full-size image view and cutting parts from a screenshot.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { mediaKind } from '../../../shared/chatMedia.ts';
-import { edgeKey, mediaUrl, PRESETS, TILE_HEAD, TILE_MIN_H, TILE_MIN_W, type BoardComment, type BoardView, type IncomingMedia, type MindNode, type MindPatch, type Placement, type Preset } from '../../../shared/mindBoards.ts';
+import { edgeKey, mediaUrl, PRESETS, TILE_MAX, TILE_MIN_H, TILE_MIN_W, type BoardComment, type BoardView, type IncomingMedia, type MindNode, type MindPatch, type Placement, type Preset } from '../../../shared/mindBoards.ts';
 import type { Region } from '../../../shared/artifacts.ts';
 import { absolute, ancestorsOf, aspect, besideFrame, descendantsOf, extentOf, isDesign, isFrame, kindOf, LABEL, partsFrameId, PRESET_TOKENS, sizeOf } from '../../../shared/designBoard.ts';
 import { instanceAround, modeOf, resolvePaint } from '../../../shared/designLayers.ts';
@@ -33,9 +33,11 @@ export interface TileProps {
   /** Open the expanded editor, at an image's full-size view when one is named. */
   onExpand(inspect?: string): void;
   onHide(): void;
-  /** The owner's width for the tile; its height follows the board. */
-  onResize(width: number): void;
+  /** The owner's size for the tile, in canvas px; the board pans and zooms inside it. */
+  onResize(width: number, height: number): void;
 }
+const MIN_ZOOM = 0.05, MAX_ZOOM = 4;
+const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
 
 const icon = (d: ReactNode) => <svg className="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">{d}</svg>;
 const ICONS = {
@@ -82,18 +84,71 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
   const isCopy = (n: MindNode) => !!instanceAround(n, byId);
   const extent = extentOf(nodes, size);
   const box = tileSize ?? (tile && { width: tile.width, height: tile.height });
+  /** Whether the view still shows the whole board: it then follows the tile's size and the board's. */
+  const fitted = useRef(true);
+  /** Where to scroll once a zoom has laid out: the board point to keep under a viewport point. */
+  const anchor = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
+  /** The zoom asked for last, ahead of the render that shows it (wheel events come faster). */
+  const zoomNow = useRef(zoom);
+  /** Whether the board runs past the tile's view, so a drag or a scroll there moves the board, not the canvas. */
+  const [overflows, setOverflows] = useState(false);
   function fit() {
     const el = viewport.current;
     if (!el || el.clientWidth < 4 || el.clientHeight < 4) return;
-    setZoom(Math.min(1, (el.clientWidth - 4) / extent.w, (el.clientHeight - 4) / extent.h));
-    if (!tile) el.scrollTo(0, 0);
+    fitted.current = true; anchor.current = null;
+    zoomNow.current = Math.min(1, (el.clientWidth - 4) / extent.w, (el.clientHeight - 4) / extent.h);
+    setZoom(zoomNow.current);
+    el.scrollTo(0, 0);
   }
+  /** The viewport's own CSS pixels per screen pixel (on the canvas the canvas's zoom is between). */
+  const local = (el: HTMLElement) => el.offsetWidth / (el.getBoundingClientRect().width || el.offsetWidth || 1);
+  /** Zoom keeping the board point under a viewport point (its middle by default) where it is. */
+  function zoomTo(next: number, at?: { clientX: number; clientY: number }) {
+    const el = viewport.current;
+    const z = clampZoom(next), z0 = zoomNow.current, a = anchor.current;
+    fitted.current = false;
+    if (el) {
+      const r = el.getBoundingClientRect(), k = local(el);
+      const cx = at ? (at.clientX - r.left) * k : el.clientWidth / 2, cy = at ? (at.clientY - r.top) * k : el.clientHeight / 2;
+      // Where the view is, or will be once a zoom still waiting for its render has laid out.
+      const left = a ? a.x * z0 - a.cx : el.scrollLeft, top = a ? a.y * z0 - a.cy : el.scrollTop;
+      anchor.current = { x: (left + cx) / z0, y: (top + cy) / z0, cx, cy };
+    }
+    zoomNow.current = z;
+    setZoom(z);
+  }
+  useLayoutEffect(() => {
+    const el = viewport.current, a = anchor.current;
+    anchor.current = null;
+    if (el && a) el.scrollTo(a.x * zoom - a.cx, a.y * zoom - a.cy);
+  }, [zoom]);
   useLayoutEffect(() => {
     if (!tile && !(shell.current as HTMLDialogElement | null)?.open) (shell.current as HTMLDialogElement | null)?.showModal();
     fit();
   }, []);
-  // On the canvas the whole board always fits its tile; the canvas's own zoom does the rest.
-  useLayoutEffect(() => { if (tile) fit(); }, [tile && box?.width, tile && box?.height, extent.w, extent.h]);
+  // On the canvas a fitted board keeps fitting as the tile or the board changes size; once the
+  // owner zooms, the view stays where they put it.
+  useLayoutEffect(() => { if (tile && fitted.current) fit(); }, [tile && box?.width, tile && box?.height, extent.w, extent.h]);
+  useLayoutEffect(() => {
+    const el = viewport.current;
+    if (el) setOverflows(el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
+  });
+  // A pinch (or ⌘/Ctrl and the wheel) over the board zooms the board, not the canvas or the page.
+  // A plain wheel scrolls the view natively; on the canvas, only while the board runs past it.
+  const wheel = useRef((_: WheelEvent) => {});
+  wheel.current = e => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault(); e.stopPropagation();
+    const d = Math.max(-25, Math.min(25, e.deltaMode === WheelEvent.DOM_DELTA_LINE ? e.deltaY * 16 : e.deltaY));
+    zoomTo(zoomNow.current * Math.exp(-d * 0.01), e);
+  };
+  useEffect(() => {
+    const el = viewport.current;
+    if (!el) return;
+    const on = (e: WheelEvent) => wheel.current(e);
+    el.addEventListener('wheel', on, { passive: false });
+    return () => el.removeEventListener('wheel', on);
+  }, [!!inspect]);
   // Any saved change to this board shows here: an agent's, or the owner's in the other view of it.
   useEffect(() => window.canvas?.onMindBoard?.(change => {
     if (change.id !== board.id) return;
@@ -159,12 +214,42 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
     const frame = selectedNode && (isFrame(selectedNode) ? selectedNode : selectedNode.parent ? byId.get(selectedNode.parent) : undefined);
     if (frame) return { parent: frame.id, x: 32, y: 32 + LABEL };
     // On the canvas the board grows downward, under what is there.
-    if (tile) return nodes.length ? { x: 32, y: bounded(extent.h - 12) } : { x: 32, y: 36 };
+    if (tile && fitted.current) return nodes.length ? { x: 32, y: bounded(extent.h - 12) } : { x: 32, y: 36 };
     const r = viewport.current!.getBoundingClientRect(), k = scale();
     const p = boardPoint(r.left + r.width / 2 - 120 * k, r.top + r.height / 2 - 80 * k);
     return { x: bounded(p.x), y: bounded(p.y) };
   }
   const openImage = (n: MindNode) => { select(n.id); if (tile) tile.onExpand(n.id); else setInspect(n); };
+
+  /** What a press on layer `n` takes, as a design tool picks: the outermost layer inside its
+      top-level frame (a whole screen, not the image in it). Once the owner has gone into a frame
+      (double-click, or something in it is selected), the layer at that depth; ⌘-click takes `n`. */
+  function pick(n: MindNode, deep = false): MindNode {
+    if (deep) return n;
+    const chain = [...ancestorsOf(n, byId)].reverse().concat(n);
+    if (chain.length < 2) return n;
+    const current = selected ? byId.get(selected) : undefined;
+    // Inside the selection's frame: the layer in the chain that is the selection's sibling.
+    const level = current?.parent ? chain.findIndex(c => c.parent === current.parent) : -1;
+    return chain[level > 0 ? level : 1]!;
+  }
+  /** The layer a press would take, outlined while the pointer is over it. */
+  const hovered = useRef<Element | null>(null);
+  function hover(id: string | null) {
+    const el = id ? shell.current?.querySelector(`[data-mind-node="${CSS.escape(id)}"]`) ?? null : null;
+    if (el === hovered.current) return;
+    hovered.current?.classList.remove('is-pick-hover');
+    el?.classList.add('is-pick-hover');
+    hovered.current = el;
+  }
+  /** A double-click goes one frame deeper toward the layer under the pointer, then edits its text. */
+  function drill(n: MindNode) {
+    const chain = [...ancestorsOf(n, byId)].reverse().concat(n);
+    const i = chain.findIndex(c => c.id === selected);
+    const next = i >= 0 && i < chain.length - 1 ? chain[i + 1]! : pick(n);
+    if (next.id === selected && (next.kind === 'text' || isFrame(next))) editText(next);
+    else { select(next.id); setMode(null); }
+  }
 
   function choose(n: MindNode) {
     if (busy || draft) return;
@@ -182,7 +267,7 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
     // Keys (arrows, ⌘Z, Escape) then go to the board, as after a click on a card. Cancelling the
     // press stops the browser moving focus back to the page on the mousedown that follows.
     e.preventDefault();
-    const holder = e.currentTarget.closest<HTMLElement>('[data-mind-node]');
+    const holder = shell.current?.querySelector<HTMLElement>(`[data-mind-node="${CSS.escape(n.id)}"]`) ?? null;
     (holder?.classList.contains('ly') ? holder : holder?.querySelector<HTMLElement>(':scope > button') ?? null)?.focus({ preventScroll: true });
     const k = scale();
     const position = (dx: number, dy: number) => ({ id: n.id, x: bounded(n.x + dx / k), y: bounded(n.y + dy / k) });
@@ -228,20 +313,20 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
       onCancel: () => setLive(null),
     });
   }
-  /** The tile's right edge: its width on the canvas, in canvas pixels. The board scales with it,
-      so the height follows. */
-  function resizeTile(e: PointerEvent<HTMLElement>) {
+  /** The tile's right edge, bottom edge or corner: its size on the canvas, in canvas pixels. A
+      fitted board keeps fitting it; a zoomed one stays put and shows more or less of itself. */
+  function resizeTile(e: PointerEvent<HTMLElement>, axes: 'x' | 'y' | 'xy') {
     if (e.button || !tile) return;
-    e.stopPropagation();
+    e.stopPropagation(); e.preventDefault();
     const el = shell.current!;
     const k = el.getBoundingClientRect().width / el.offsetWidth || 1;
-    const next = (dx: number) => {
-      const width = Math.max(TILE_MIN_W, Math.round(tile.width + dx / k));
-      return { width, height: Math.max(TILE_MIN_H, Math.round(TILE_HEAD + 2 + extent.h * Math.min(1, (width - 2) / extent.w))) };
-    };
+    const next = (dx: number, dy: number) => ({
+      width: axes === 'y' ? tile.width : Math.max(TILE_MIN_W, Math.min(TILE_MAX, Math.round(tile.width + dx / k))),
+      height: axes === 'x' ? tile.height : Math.max(TILE_MIN_H, Math.min(TILE_MAX, Math.round(tile.height + dy / k))),
+    });
     trackDrag(e.nativeEvent, e.currentTarget, {
-      frameMoves: true, onMove: dx => setTileSize(next(dx)),
-      onDrop: dx => { const s = next(dx); setTileSize(s); tile.onResize(s.width); },
+      frameMoves: true, onMove: (dx, dy) => setTileSize(next(dx, dy)),
+      onDrop: (dx, dy) => { const s = next(dx, dy); setTileSize(s); tile.onResize(s.width, s.height); },
       onCancel: () => setTileSize(null),
     });
   }
@@ -257,12 +342,13 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
       void save({ nodes: [{ id: n.id, w: Math.max(24, s.w + dx), h: ratio ? null : Math.max(16, s.h + dy) }] }, n.id);
     } else void save({ nodes: [{ id: n.id, x: bounded(n.x + dx), y: bounded(n.y + dy) }] }, n.id);
   }
-  function pan(e: PointerEvent<HTMLElement>) {
-    // On the canvas, a press on the tile's empty space pans the canvas instead.
-    if (tile || e.button || (e.target as HTMLElement).closest('[data-mind-node]')) return;
+  function pan(e: PointerEvent<HTMLElement>, inFrame = false) {
+    // On the canvas, a press on a tile whose whole board is in view pans the canvas instead.
+    if ((tile && !overflows) || e.button || (!inFrame && (e.target as HTMLElement).closest('[data-mind-node], [data-no-pan]:not(.mb-viewport)'))) return;
+    if (inFrame) e.stopPropagation();
     const el = viewport.current!;
-    const x = el.scrollLeft, y = el.scrollTop;
-    trackDrag(e.nativeEvent, e.currentTarget, { frameMoves: true, onMove: (dx, dy) => el.scrollTo(x - dx, y - dy), onDrop: () => {} });
+    const x = el.scrollLeft, y = el.scrollTop, k = local(el);
+    trackDrag(e.nativeEvent, e.currentTarget, { frameMoves: true, onMove: (dx, dy) => el.scrollTo(x - dx * k, y - dy * k), onDrop: () => {} });
   }
   /** Escape steps back one level; false when there is nothing left to step back from on the canvas. */
   function back(): boolean {
@@ -272,6 +358,7 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
     else if (inspect) setInspect(null);
     else if (thread) setThread(null);
     else if (mode) setMode(null);
+    else if (selectedNode?.parent && byId.has(selectedNode.parent)) select(selectedNode.parent);
     else if (selected) select(null);
     else if (onClose) onClose();
     else return false;
@@ -419,10 +506,11 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
       'aria-label': `${labelOf(n)}, ${kindOf(n)}${isCopy(n) ? ', in an instance' : ''}`,
       title: isCopy(n) ? 'Part of an instance: edit its text or hide it; the component sets the rest' : undefined,
       className: (selected === n.id ? 'is-selected' : '') + (isCopy(n) ? ' is-instance-copy' : '') + (target === n.id ? ' is-target' : ''),
-      onPointerDown: e => { if ((e.target as HTMLElement).closest('[data-mind-node]') === e.currentTarget) move(n, e); },
-      onClick: e => { if ((e.target as HTMLElement).closest('[data-mind-node]') === e.currentTarget) { e.stopPropagation(); choose(n); } },
+      onPointerDown: e => { if ((e.target as HTMLElement).closest('[data-mind-node]') === e.currentTarget) move(pick(n, e.metaKey || e.ctrlKey), e); },
+      onPointerOver: e => { if ((e.target as HTMLElement).closest('[data-mind-node]') === e.currentTarget) hover(pick(n, e.metaKey || e.ctrlKey).id); },
+      onClick: e => { if ((e.target as HTMLElement).closest('[data-mind-node]') === e.currentTarget) { e.stopPropagation(); choose(pick(n, e.metaKey || e.ctrlKey)); } },
       onKeyDown: e => { if (e.target === e.currentTarget) keys(n, e); },
-      onDoubleClick: e => { if ((e.target as HTMLElement).closest('[data-mind-node]') === e.currentTarget && (n.kind === 'text' || isFrame(n))) { e.stopPropagation(); editText(n); } },
+      onDoubleClick: e => { if ((e.target as HTMLElement).closest('[data-mind-node]') === e.currentTarget && mode !== 'link' && !busy) { e.stopPropagation(); drill(n); } },
     }),
   };
   /** A layered frame's own paint, from its box and the board's variables. */
@@ -471,13 +559,14 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
     const about = [f.component && 'component', f.instanceOf && `instance of ${labelOf(byId.get(f.instanceOf) ?? f)}`, f.layout && `auto layout`,
       f.style?.name && `${f.style.name} style`, f.from && !f.instanceOf && `variant of ${source ? labelOf(source) : f.from}`].filter(Boolean).join(' · ');
     const paint = layered(f) ? framePaint(f) : {};
-    return <section key={f.id} data-mind-node={f.id} data-no-pan="" className={'mb-frame' + (layered(f) ? ' is-layered' : '') + (selected === f.id ? ' is-selected' : '') + (target === f.id ? ' is-target' : '')}
+    return <section key={f.id} data-mind-node={f.id} data-no-pan={tile && !overflows && kids.length ? undefined : ''} className={'mb-frame' + (layered(f) ? ' is-layered' : '') + (selected === f.id ? ' is-selected' : '') + (target === f.id ? ' is-target' : '')}
       style={{ left: f.x, top: f.y, width: s.w, height: s.h, ...styleVars(f.style), ...paint }} aria-label={'Frame ' + labelOf(f)}>
       <button className="mb-frame-label" disabled={!!draft} aria-pressed={selected === f.id} aria-label={`Frame ${labelOf(f)}, ${kids.length} parts`}
         onPointerDown={e => move(f, e)} onClick={() => choose(f)} onKeyDown={e => keys(f, e)} onDoubleClick={() => editText(f)}>
         {labelOf(f)}{about && <small>{about}</small>}
       </button>
-      <div className="mb-frame-body" onPointerDown={e => { if (e.target === e.currentTarget) move(f, e); }} onClick={e => { if (e.target === e.currentTarget) choose(f); }}>
+      <div className="mb-frame-body" onPointerOver={e => { if (e.target === e.currentTarget) hover(f.id); }}
+        onPointerDown={e => { if (e.target === e.currentTarget) { if (kids.length) pan(e, true); else move(f, e); } }} onClick={e => { if (e.target === e.currentTarget) choose(f); }}>
         {kids.length === 0 && <span className="mb-frame-empty">Drop components or screenshots here</span>}
         {layered(f) ? kids.filter(c => !c.hidden).map(c => <Layer key={c.id} n={c} ctx={layerCtx} />) : kids.map(c => isLayer(c, byId) ? <Layer key={c.id} n={c} ctx={layerCtx} /> : part(c, f))}
       </div>
@@ -502,6 +591,11 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
     {tool('Undo', ICONS.undo, undo, busy || !!draft || !board.undo, undoTitle, board.undo ? `Undo ${board.undo.summary}` : 'Undo')}
   </>;
   const contextual = draft || mode || selectedNode;
+  const zoomControls = <div className="mb-zoom" data-no-pan="" role="group" aria-label="Board zoom">
+    <button aria-label="Zoom out" title="Zoom out (pinch, or ⌘ and scroll)" onClick={() => zoomTo(zoomNow.current / 1.25)}>−</button>
+    <button title="Actual size" aria-label={`Zoom ${Math.round(zoom * 100)}%, show at actual size`} onClick={() => zoomTo(1)}>{Math.round(zoom * 100)}%</button>
+    <button aria-label="Zoom in" title="Zoom in (pinch, or ⌘ and scroll)" onClick={() => zoomTo(zoomNow.current * 1.25)}>＋</button>
+    <button title="Show the whole board" onClick={fit}>Fit</button></div>;
   const footer = draft ? <form className="mb-draft" data-no-pan="" onSubmit={e => { e.preventDefault(); finishDraft(); }}>
     <label>{DRAFT_LABEL[draft.kind]}
       <textarea key={draft.kind} autoFocus rows={!tile && (draft.kind === 'new' || draft.kind === 'text') ? 3 : 1} value={draft.value} maxLength={draft.kind === 'name' ? 100 : 4000}
@@ -531,11 +625,7 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
       {!frameSelected && <button disabled={busy || nodes.length < 2} onClick={() => setMode('link')}>Connections</button>}
       <button disabled={busy} onClick={() => setMode('delete')}>Delete</button></>
     : <span>{nodes.length} {nodes.length === 1 ? 'node' : 'nodes'} · {board.connections.length} {board.connections.length === 1 ? 'connection' : 'connections'}</span>}
-    {!tile && <><span className="mb-spacer" />
-      <div className="mb-zoom"><button aria-label="Zoom out" onClick={() => setZoom(v => Math.max(.05, v / 1.25))}>−</button>
-        <button title="Actual size" onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button>
-        <button aria-label="Zoom in" onClick={() => setZoom(v => Math.min(2, v * 1.25))}>＋</button>
-        <button onClick={fit}>Fit</button></div></>}
+    {!tile && <><span className="mb-spacer" />{zoomControls}</>}
   </>;
 
   const content = <>
@@ -561,7 +651,7 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
       <ZoomImage src={mediaUrl(root, board.id, inspect.asset)} media={{ name: inspect.text, width: inspect.media?.w, height: inspect.media?.h }}
         marks={cuts.map((c, i) => <RegionMark key={c.id} region={c.crop!} n={i + 1} />)} marking={cutting && !draft}
         onRegion={r => setDraft({ kind: 'part', value: '', region: r })} onFail={() => setError('This image could not be opened.')} />
-    </div> : <div className="mb-viewport" ref={viewport} onPointerDown={pan}
+    </div> : <div className="mb-viewport" ref={viewport} onPointerDown={e => pan(e)} onPointerLeave={() => hover(null)} data-no-pan={tile && !overflows ? undefined : ''}
       onClick={e => { if (!(e.target as HTMLElement).closest('[data-mind-node]') && !busy) { select(null); setMode(null); } }}>
       {nodes.length === 0 && <div className="mb-empty">{tile ? 'Add a frame or text, or paste a screenshot here.' : 'Add a frame, text or media, or paste a screenshot.'}</div>}
       <div style={{ width: extent.w * zoom, height: extent.h * zoom, position: 'relative' }}>
@@ -581,7 +671,12 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
       </div>
     </div>}
     {!tile && <footer className="mb-foot" data-no-pan="">{footer}</footer>}
-    {tile && <span className="mb-tile-resize" data-no-pan="" aria-hidden="true" title="Drag to widen or narrow the board" onPointerDown={resizeTile} />}
+    {tile && <>
+      {nodes.length > 0 && !inspect && <div className="mb-tile-zoom">{zoomControls}</div>}
+      <span className="mb-tile-edge is-x" data-no-pan="" aria-hidden="true" title="Drag to resize" onPointerDown={e => resizeTile(e, 'x')} />
+      <span className="mb-tile-edge is-y" data-no-pan="" aria-hidden="true" title="Drag to resize" onPointerDown={e => resizeTile(e, 'y')} />
+      <span className="mb-tile-resize" data-no-pan="" aria-hidden="true" title="Drag to resize" onPointerDown={e => resizeTile(e, 'xy')} />
+    </>}
   </>;
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (!tile) e.stopPropagation();
