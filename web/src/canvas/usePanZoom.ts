@@ -394,6 +394,9 @@ export function usePanZoom(ref: RefObject<HTMLElement | null>): PanZoom {
       endBoardWheel(el);
       flushPan();
       if (!spaceHeld || e.button !== 0 || (e.target instanceof Element && e.target.closest('.linked-view'))) return;
+      // A mind board tile whose board runs past it pans that board with Space (BoardEditor).
+      const board = e.target instanceof Element ? e.target.closest<HTMLElement>('.mb-tile .mb-viewport') : null;
+      if (board && (board.scrollHeight > board.clientHeight + 1 || board.scrollWidth > board.clientWidth + 1)) return;
       e.preventDefault();
       e.stopPropagation();
       pannedWhileHeld = true;
