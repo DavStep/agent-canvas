@@ -54,11 +54,11 @@ export function readingSlot(occupied: Iterable<Box>, width: number, height: numb
       return at;
     }
     // Nothing fits along this row: start the next one below its tallest card or, while the
-    // row is still empty, below the obstacle at x = 0 that frees space soonest. Each row starts
-    // at the zone's left edge, so it also goes below whatever stands there (the orchestrator).
-    let next = row.left > 0 ? row.bottom + CARD_GAP
+    // row is still empty, below the obstacle at x = 0 that frees space soonest. Beside a tall
+    // box at the left edge (the orchestrator, a preview) the row starts at the first free x,
+    // so the space right of it fills.
+    const next = row.left > 0 ? row.bottom + CARD_GAP
       : Math.min(...obstacles.map(o => o.top + o.height + CARD_GAP).filter(y => y > row.top));
-    for (let o; (o = obstacles.find(o => !clear(o, 0, next)));) next = o.top + o.height + CARD_GAP;
     Object.assign(row, { top: next, left: 0, bottom: next });
   }
 }
