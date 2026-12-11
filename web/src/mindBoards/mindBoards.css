@@ -181,6 +181,9 @@
 .ly-media > img, .ly-media > video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ly-ui { display: flex; }
 :is(.mb-editor, .mb-tile) .ly[data-mind-node] { cursor: grab; touch-action: none; }
+/* Shift-drag's selection box (BoardEditor's boxSelect). */
+.mb-marquee { position: absolute; z-index: 6; pointer-events: none; border: 1px solid var(--ring); background: color-mix(in srgb, var(--ring) 12%, transparent); }
+@media (forced-colors: active) { .mb-marquee { border-color: Highlight; background: transparent; } }
 /* What a press would take (BoardEditor's pick: the whole screen, not the image in it). */
 :is(.mb-editor, .mb-tile) .ly[data-mind-node].is-pick-hover { outline: 1px solid color-mix(in srgb, var(--foreground) 35%, transparent); outline-offset: 1px; }
 :is(.mb-editor, .mb-tile) .ly.is-selected { outline: 2px solid var(--muted); outline-offset: 1px; z-index: 2; }

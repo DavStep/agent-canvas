@@ -54,7 +54,18 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
   initial: BoardView; root: string; onClose?(): void; tile?: TileProps; inspectFirst?: string;
 }) {
   const [board, setBoard] = useState(initial);
-  const [selected, select] = useState<string | null>(null);
+  /** The selection's main layer (what its actions and a double-click act on), and the others with it. */
+  const [selected, setPrimary] = useState<string | null>(null);
+  const [others, setOthers] = useState<string[]>([]);
+  const select = (id: string | null) => { setPrimary(id); setOthers([]); };
+  /** Everything selected, the main layer last. */
+  const selection = selected ? [...others, selected] : [];
+  const isSel = (id: string) => id === selected || others.includes(id);
+  const multi = others.length > 0 && !!selected;
+  /** Several layers being moved together, before the save. */
+  const [shift, setShift] = useState<{ ids: Set<string>; dx: number; dy: number } | null>(null);
+  /** The box being dragged out to select layers, in board units. */
+  const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [mode, setMode] = useState<Mode>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -73,7 +84,8 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
   const shell = useRef<HTMLElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const plane = useRef<HTMLDivElement>(null);
-  const nodes = board.nodes.map(n => n.id === live?.id ? { ...n, ...live } : n);
+  const nodes = board.nodes.map(n => n.id === live?.id ? { ...n, ...live }
+    : shift?.ids.has(n.id) ? { ...n, x: bounded(n.x + shift.dx), y: bounded(n.y + shift.dy) } : n);
   const byId = new Map(nodes.map(n => [n.id, n]));
   const selectedNode = selected ? byId.get(selected) : undefined;
   const size = (n: MindNode) => sizeOf(n, n.asset ? natural[n.asset] : undefined);
@@ -156,11 +168,12 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
       setBoard(next);
       if (change.by === 'agent' && next.undo) setNotice(`Agent: ${next.undo.summary}`);
       if (selected && !next.nodes.some(n => n.id === selected)) { select(null); setMode(null); }
+      else setOthers(v => v.filter(id => next.nodes.some(n => n.id === id)));
     }, () => {});
   }), [board.id, root, selected]);
 
   // The design tools' "the owner's selection" (docs/design-mcp.md).
-  useEffect(() => { window.canvas?.selectMindBoard?.(root, board.id, selected ? [selected] : []); }, [root, board.id, selected]);
+  useEffect(() => { window.canvas?.selectMindBoard?.(root, board.id, selection); }, [root, board.id, selection.join('\n')]);
   const loadComments = () => { void window.canvas?.mindBoardComments?.(root, board.id).then(setComments, () => {}); };
   useEffect(loadComments, [root, board.id]);
   useEffect(() => window.canvas?.onMindBoard?.(change => { if (change.id === board.id) loadComments(); }), [root, board.id]);
@@ -183,7 +196,16 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
       const next = focus ?? updated.nodes.find(n => !before.has(n.id))?.id;
       if (next && updated.nodes.some(n => n.id === next)) { select(next); reveal(next); }
       else if (selected && !updated.nodes.some(n => n.id === selected)) select(null);
-    } catch (e) { setError(errorText(e)); } finally { setBusy(false); setLive(null); setTarget(null); }
+      else setOthers(v => v.filter(id => updated.nodes.some(n => n.id === id)));
+    } catch (e) { setError(errorText(e)); } finally {
+      setBusy(false); setLive(null); setShift(null); setTarget(null);
+      // A control that went away with the change (Remove, Save) leaves focus on the board, so ⌘Z and the arrows still reach it.
+      // The browser drops focus from a removed control only as it next paints, so look after that.
+      requestAnimationFrame(() => setTimeout(() => {
+        const f = document.activeElement;
+        if (!f || f === document.body || !f.isConnected || !shell.current?.contains(f)) viewport.current?.focus({ preventScroll: true });
+      }));
+    }
   }
   const save = (patch: Omit<MindPatch, 'id'>, focus?: string) => run(() => window.canvas!.updateMindBoard(root, { id: board.id, ...patch }), focus);
   const undo = () => { if (board.undo && !busy) void run(() => window.canvas!.undoMindBoard(root, board.id)); };
@@ -251,6 +273,25 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
     else { select(next.id); setMode(null); }
   }
 
+  /** Shift-click: adds a layer to the selection, or takes it out. */
+  function toggle(id: string) {
+    if (busy || draft) return;
+    const now = isSel(id) ? selection.filter(x => x !== id) : [...selection, id];
+    setPrimary(now.at(-1) ?? null); setOthers(now.slice(0, -1)); setMode(null);
+  }
+  /** The selected layers that move: never a kept copy in an instance, nor one inside another selected layer. */
+  function movable(): string[] {
+    const ids = new Set(selection);
+    return selection.filter(id => {
+      const n = byId.get(id);
+      return n && !isCopy(n) && !ancestorsOf(n, byId).some(a => ids.has(a.id));
+    });
+  }
+  const moveAll = (ids: string[], dx: number, dy: number) => save({ nodes: ids.map(id => {
+    const n = byId.get(id)!;
+    return { id, x: bounded(n.x + dx), y: bounded(n.y + dy) };
+  }) });
+
   function choose(n: MindNode) {
     if (busy || draft) return;
     if (mode === 'link' && selected && selected !== n.id) {
@@ -262,6 +303,19 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
   function move(n: MindNode, e: PointerEvent<HTMLElement>) {
     if (e.button || busy || draft || mode === 'link') return;
     e.stopPropagation();
+    if (multi && isSel(n.id)) {
+      // A selected layer among several moves them all.
+      e.preventDefault();
+      const ids = movable(), k = scale();
+      if (!ids.length) return;
+      trackDrag(e.nativeEvent, e.currentTarget, {
+        frameMoves: true,
+        onMove: (dx, dy) => setShift({ ids: new Set(ids), dx: dx / k, dy: dy / k }),
+        onDrop: (dx, dy) => { setShift({ ids: new Set(ids), dx: dx / k, dy: dy / k }); void moveAll(ids, dx / k, dy / k); },
+        onCancel: () => setShift(null),
+      });
+      return;
+    }
     if (isCopy(n)) { select(n.id); return; }
     select(n.id); if (mode) setMode(null);
     // Keys (arrows, ⌘Z, Escape) then go to the board, as after a click on a card. Cancelling the
@@ -337,6 +391,7 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
     const step = e.shiftKey ? 32 : 8;
     const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
     const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+    if (multi && isSel(n.id) && !e.altKey) { void moveAll(movable(), dx, dy); return; }
     if (e.altKey && isDesign(n)) {
       const s = size(n), ratio = n.asset ? aspect(n, natural[n.asset]) : null;
       void save({ nodes: [{ id: n.id, w: Math.max(24, s.w + dx), h: ratio ? null : Math.max(16, s.h + dy) }] }, n.id);
@@ -358,6 +413,7 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
     else if (inspect) setInspect(null);
     else if (thread) setThread(null);
     else if (mode) setMode(null);
+    else if (multi) select(null);
     else if (selectedNode?.parent && byId.has(selectedNode.parent)) select(selectedNode.parent);
     else if (selected) select(null);
     else if (onClose) onClose();
@@ -412,6 +468,42 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
     const incoming: IncomingMedia[] = await Promise.all(media.map(async f => ({ name: f.name || 'Pasted image', data: new Uint8Array(await f.arrayBuffer()) })));
     await run(() => window.canvas!.importMindBoardMedia(root, board.id, incoming, place));
   }
+  /** Shift and a drag on empty space draws a box; the layers it touches are selected. Inside a
+      frame's empty space it takes that frame's layers, else the board's top-level ones. Taken
+      natively, so the canvas never starts a pan from it. */
+  const boxSelect = useRef((_: globalThis.PointerEvent) => {});
+  boxSelect.current = e => {
+    if (!e.shiftKey || e.button || busy || draft || inspect || mode === 'link' || !(e.target instanceof Element)) return;
+    const t = e.target;
+    const body = t.closest('.mb-frame-body');
+    const empty = body ? t === body : !!viewport.current?.contains(t) && !t.closest('[data-mind-node], [data-no-pan]:not(.mb-viewport), .mb-pin-wrap');
+    if (!empty) return;
+    e.preventDefault(); e.stopPropagation();
+    const within = body?.closest('[data-mind-node]')?.getAttribute('data-mind-node') ?? null;
+    const pool = nodes.filter(n => !n.hidden && (within ? n.parent === within : !n.parent || !byId.has(n.parent)));
+    const start = boardPoint(e.clientX, e.clientY), k = scale();
+    const boxAt = (dx: number, dy: number) => {
+      const x2 = start.x + dx / k, y2 = start.y + dy / k;
+      return { x: Math.min(start.x, x2), y: Math.min(start.y, y2), w: Math.abs(x2 - start.x), h: Math.abs(y2 - start.y) };
+    };
+    const take = (b: { x: number; y: number; w: number; h: number }) => {
+      setMarquee(b);
+      const hits = pool.filter(n => { const a = at(n), z = size(n); return a.x < b.x + b.w && a.x + z.w > b.x && a.y < b.y + b.h && a.y + z.h > b.y; }).map(n => n.id);
+      setPrimary(hits.at(-1) ?? null); setOthers(hits.slice(0, -1)); setMode(null);
+    };
+    trackDrag(e, viewport.current!, {
+      onMove: (dx, dy) => take(boxAt(dx, dy)),
+      onDrop: (dx, dy) => { take(boxAt(dx, dy)); setMarquee(null); },
+      onCancel: () => setMarquee(null),
+    });
+  };
+  useEffect(() => {
+    const el = shell.current;
+    if (!el) return;
+    const down = (e: globalThis.PointerEvent) => boxSelect.current(e);
+    el.addEventListener('pointerdown', down);
+    return () => el.removeEventListener('pointerdown', down);
+  }, []);
   // Pastes and drops are taken natively, before the canvas's own image import sees them.
   const arrivals = useRef({ paste: (_: ClipboardEvent) => {}, drop: (_: DragEvent) => {} });
   arrivals.current = {
@@ -457,9 +549,9 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
     const video = n.asset && mediaKind(n.asset) === 'video';
     const s = size(n);
     const linked = selected && board.connections.some(e => edgeKey(e) === edgeKey({ from: selected, to: n.id }));
-    return <article key={n.id} data-mind-node={n.id} data-no-pan="" className={'mb-node' + (selected === n.id ? ' is-selected' : '')}
+    return <article key={n.id} data-mind-node={n.id} data-no-pan="" className={'mb-node' + (isSel(n.id) ? ' is-selected' : '')}
       style={{ left: n.x, top: n.y, width: s.w, height: s.h }}>
-      <button className="mb-handle" disabled={!!draft} aria-pressed={selected === n.id} aria-label={'Select ' + (n.text || n.id)}
+      <button className="mb-handle" disabled={!!draft} aria-pressed={isSel(n.id)} aria-label={'Select ' + (n.text || n.id)}
         title="Drag or use the arrow keys to move · Select for actions" onPointerDown={e => move(n, e)} onClick={() => choose(n)} onKeyDown={e => keys(n, e)}>
         <span aria-hidden="true">⠿</span>{url ? video ? 'Video' : 'Image' : 'Text'}
         {mode === 'link' && selected !== n.id && <b>{linked ? 'Disconnect' : 'Connect'}</b>}
@@ -478,15 +570,15 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
     const video = n.asset && mediaKind(n.asset) === 'video';
     const linked = selected && board.connections.some(e => edgeKey(e) === edgeKey({ from: selected, to: n.id }));
     const kind = n.ui ? n.ui.type : n.crop ? 'region' : url ? video ? 'video' : 'image' : 'text';
-    return <div key={n.id} data-mind-node={n.id} data-no-pan="" className={`mb-part is-${kind}` + (selected === n.id ? ' is-selected' : '')}
+    return <div key={n.id} data-mind-node={n.id} data-no-pan="" className={`mb-part is-${kind}` + (isSel(n.id) ? ' is-selected' : '')}
       style={{ left: n.x, top: n.y, width: s.w, height: s.h, ...styleVars(n.style) }}>
-      <button className="mb-part-label" disabled={!!draft} aria-pressed={selected === n.id}
+      <button className="mb-part-label" disabled={!!draft} aria-pressed={isSel(n.id)}
         aria-label={`${labelOf(n)}, ${n.crop ? 'image region' : kind}${frame ? ' in ' + labelOf(frame) : ''}`}
         title={n.ui?.ref ? `From ${n.ui.ref}` : n.crop ? 'A region of an image: pixels, not layers' : 'Drag to move · arrow keys move, Alt+arrows resize'}
-        onPointerDown={e => move(n, e)} onClick={() => choose(n)} onKeyDown={e => keys(n, e)} onDoubleClick={() => editText(n)}>
+        onPointerDown={e => { if (!e.shiftKey) move(n, e); }} onClick={e => e.shiftKey ? toggle(n.id) : choose(n)} onKeyDown={e => keys(n, e)} onDoubleClick={() => editText(n)}>
         {labelOf(n)}{n.crop && <small> · region</small>}{mode === 'link' && selected !== n.id && <b>{linked ? ' · Disconnect' : ' · Connect'}</b>}
       </button>
-      <div className="mb-part-body" onPointerDown={e => move(n, e)} onClick={() => choose(n)}
+      <div className="mb-part-body" onPointerDown={e => { if (!e.shiftKey) move(n, e); }} onClick={e => e.shiftKey ? toggle(n.id) : choose(n)}
         onDoubleClick={() => { if (url && !video && mode !== 'link') openImage(n); }}>
         {n.ui ? <ComponentView ui={n.ui} />
           : n.crop && url ? <CropView src={url} crop={n.crop} alt={labelOf(n)} />
@@ -494,7 +586,7 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
             : <img src={url} alt={labelOf(n)} loading="lazy" draggable={false} onLoad={e => learn(n, e.currentTarget)} />
           : <span className="dc dc-text">{n.text}</span>}
       </div>
-      {selected === n.id && !busy && <span className="mb-resize" aria-hidden="true" title="Resize" onPointerDown={e => resize(n, e)} />}
+      {selected === n.id && !multi && !busy && <span className="mb-resize" aria-hidden="true" title="Resize" onPointerDown={e => resize(n, e)} />}
     </div>;
   }
   /** Layers (Layers.tsx) with what selects, moves and edits them. */
@@ -502,13 +594,18 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
     ...layerContext(root, board, nodes), natural, onImage: learn,
     props: n => ({
       'data-mind-node': n.id, 'data-no-pan': '', tabIndex: draft ? -1 : 0, role: 'button',
-      'aria-pressed': selected === n.id,
+      'aria-pressed': isSel(n.id),
       'aria-label': `${labelOf(n)}, ${kindOf(n)}${isCopy(n) ? ', in an instance' : ''}`,
       title: isCopy(n) ? 'Part of an instance: edit its text or hide it; the component sets the rest' : undefined,
-      className: (selected === n.id ? 'is-selected' : '') + (isCopy(n) ? ' is-instance-copy' : '') + (target === n.id ? ' is-target' : ''),
-      onPointerDown: e => { if ((e.target as HTMLElement).closest('[data-mind-node]') === e.currentTarget) move(pick(n, e.metaKey || e.ctrlKey), e); },
+      className: (isSel(n.id) ? 'is-selected' : '') + (isCopy(n) ? ' is-instance-copy' : '') + (target === n.id ? ' is-target' : ''),
+      onPointerDown: e => { if (!e.shiftKey && (e.target as HTMLElement).closest('[data-mind-node]') === e.currentTarget) move(pick(n, e.metaKey || e.ctrlKey), e); },
       onPointerOver: e => { if ((e.target as HTMLElement).closest('[data-mind-node]') === e.currentTarget) hover(pick(n, e.metaKey || e.ctrlKey).id); },
-      onClick: e => { if ((e.target as HTMLElement).closest('[data-mind-node]') === e.currentTarget) { e.stopPropagation(); choose(pick(n, e.metaKey || e.ctrlKey)); } },
+      onClick: e => {
+        if ((e.target as HTMLElement).closest('[data-mind-node]') !== e.currentTarget) return;
+        e.stopPropagation();
+        const p = pick(n, e.metaKey || e.ctrlKey);
+        if (e.shiftKey && mode !== 'link') toggle(p.id); else choose(p);
+      },
       onKeyDown: e => { if (e.target === e.currentTarget) keys(n, e); },
       onDoubleClick: e => { if ((e.target as HTMLElement).closest('[data-mind-node]') === e.currentTarget && mode !== 'link' && !busy) { e.stopPropagation(); drill(n); } },
     }),
@@ -559,18 +656,18 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
     const about = [f.component && 'component', f.instanceOf && `instance of ${labelOf(byId.get(f.instanceOf) ?? f)}`, f.layout && `auto layout`,
       f.style?.name && `${f.style.name} style`, f.from && !f.instanceOf && `variant of ${source ? labelOf(source) : f.from}`].filter(Boolean).join(' · ');
     const paint = layered(f) ? framePaint(f) : {};
-    return <section key={f.id} data-mind-node={f.id} data-no-pan={tile && !overflows && kids.length ? undefined : ''} className={'mb-frame' + (layered(f) ? ' is-layered' : '') + (selected === f.id ? ' is-selected' : '') + (target === f.id ? ' is-target' : '')}
+    return <section key={f.id} data-mind-node={f.id} data-no-pan={tile && !overflows && kids.length ? undefined : ''} className={'mb-frame' + (layered(f) ? ' is-layered' : '') + (isSel(f.id) ? ' is-selected' : '') + (target === f.id ? ' is-target' : '')}
       style={{ left: f.x, top: f.y, width: s.w, height: s.h, ...styleVars(f.style), ...paint }} aria-label={'Frame ' + labelOf(f)}>
-      <button className="mb-frame-label" disabled={!!draft} aria-pressed={selected === f.id} aria-label={`Frame ${labelOf(f)}, ${kids.length} parts`}
-        onPointerDown={e => move(f, e)} onClick={() => choose(f)} onKeyDown={e => keys(f, e)} onDoubleClick={() => editText(f)}>
+      <button className="mb-frame-label" disabled={!!draft} aria-pressed={isSel(f.id)} aria-label={`Frame ${labelOf(f)}, ${kids.length} parts`}
+        onPointerDown={e => { if (!e.shiftKey) move(f, e); }} onClick={e => e.shiftKey ? toggle(f.id) : choose(f)} onKeyDown={e => keys(f, e)} onDoubleClick={() => editText(f)}>
         {labelOf(f)}{about && <small>{about}</small>}
       </button>
       <div className="mb-frame-body" onPointerOver={e => { if (e.target === e.currentTarget) hover(f.id); }}
-        onPointerDown={e => { if (e.target === e.currentTarget) { if (kids.length) pan(e, true); else move(f, e); } }} onClick={e => { if (e.target === e.currentTarget) choose(f); }}>
+        onPointerDown={e => { if (e.target === e.currentTarget) { if (kids.length) pan(e, true); else move(f, e); } }} onClick={e => { if (e.target === e.currentTarget && !e.shiftKey) choose(f); }}>
         {kids.length === 0 && <span className="mb-frame-empty">Drop components or screenshots here</span>}
         {layered(f) ? kids.filter(c => !c.hidden).map(c => <Layer key={c.id} n={c} ctx={layerCtx} />) : kids.map(c => isLayer(c, byId) ? <Layer key={c.id} n={c} ctx={layerCtx} /> : part(c, f))}
       </div>
-      {selected === f.id && !busy && <span className="mb-resize" aria-hidden="true" title="Resize" onPointerDown={e => resize(f, e)} />}
+      {selected === f.id && !multi && !busy && <span className="mb-resize" aria-hidden="true" title="Resize" onPointerDown={e => resize(f, e)} />}
     </section>;
   }
 
@@ -603,6 +700,10 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
     </label><button disabled={busy || !draft.value.trim()}>Save</button><button type="button" disabled={busy} onClick={() => setDraft(null)}>Cancel</button>
   </form> : inspect ? <span>{cutting ? 'Drag over the image to cut out a part. A part is a region of pixels with your name for it.' : `${cuts.length} ${cuts.length === 1 ? 'part' : 'parts'} cut from this image`}</span> : <>
     {mode === 'link' ? <><span>Select another node to connect or disconnect.</span><button disabled={busy} onClick={() => setMode(null)}>Cancel</button></>
+    : mode === 'delete' && multi ? <><span>Remove {selection.length} layers and what is in them?</span>
+      <button disabled={busy} onClick={() => void save({ removeNodes: selection })}>Remove</button><button onClick={() => setMode(null)}>Cancel</button></>
+    : multi ? <><span>{selection.length} layers selected</span>
+      <button disabled={busy} onClick={() => setMode('delete')}>Delete</button></>
     : mode === 'delete' && selectedNode ? <><span>{isCopy(selectedNode) ? `Hide “${labelOf(selectedNode)}” in this instance?` : isFrame(selectedNode) ? `Remove “${labelOf(selectedNode)}” and its ${childrenOf(selectedNode.id).length} parts?` : `Remove “${labelOf(selectedNode)}” and its connections?`}</span>
       <button disabled={busy} onClick={() => void save({ removeNodes: [selectedNode.id] })}>Remove</button><button onClick={() => setMode(null)}>Cancel</button></>
     : mode === 'style' && frameSelected ? <><span>New style beside “{labelOf(frameSelected)}”:</span>
@@ -624,7 +725,7 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
       <button disabled={busy} onClick={() => setDraft({ kind: 'comment', value: '' })}>Comment</button>
       {!frameSelected && <button disabled={busy || nodes.length < 2} onClick={() => setMode('link')}>Connections</button>}
       <button disabled={busy} onClick={() => setMode('delete')}>Delete</button></>
-    : <span>{nodes.length} {nodes.length === 1 ? 'node' : 'nodes'} · {board.connections.length} {board.connections.length === 1 ? 'connection' : 'connections'}</span>}
+    : <span>{nodes.length} {nodes.length === 1 ? 'node' : 'nodes'} · {board.connections.length} {board.connections.length === 1 ? 'connection' : 'connections'} · Shift-drag to select several</span>}
     {!tile && <><span className="mb-spacer" />{zoomControls}</>}
   </>;
 
@@ -651,8 +752,8 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
       <ZoomImage src={mediaUrl(root, board.id, inspect.asset)} media={{ name: inspect.text, width: inspect.media?.w, height: inspect.media?.h }}
         marks={cuts.map((c, i) => <RegionMark key={c.id} region={c.crop!} n={i + 1} />)} marking={cutting && !draft}
         onRegion={r => setDraft({ kind: 'part', value: '', region: r })} onFail={() => setError('This image could not be opened.')} />
-    </div> : <div className="mb-viewport" ref={viewport} onPointerDown={e => pan(e)} onPointerLeave={() => hover(null)} data-no-pan={tile && !overflows ? undefined : ''}
-      onClick={e => { if (!(e.target as HTMLElement).closest('[data-mind-node]') && !busy) { select(null); setMode(null); } }}>
+    </div> : <div className="mb-viewport" ref={viewport} tabIndex={-1} onPointerDown={e => pan(e)} onPointerLeave={() => hover(null)} data-no-pan={tile && !overflows ? undefined : ''}
+      onClick={e => { if (!e.shiftKey && !(e.target as HTMLElement).closest('[data-mind-node]') && !busy) { select(null); setMode(null); } }}>
       {nodes.length === 0 && <div className="mb-empty">{tile ? 'Add a frame or text, or paste a screenshot here.' : 'Add a frame, text or media, or paste a screenshot.'}</div>}
       <div style={{ width: extent.w * zoom, height: extent.h * zoom, position: 'relative' }}>
         <div className="mb-plane" ref={plane} style={{ width: extent.w, height: extent.h, transform: `scale(${zoom})` }}>
@@ -667,6 +768,7 @@ export function BoardEditor({ initial, root, onClose, tile, inspectFirst }: {
           {top.filter(isFrame).map(frameView)}
           {top.filter(n => !isFrame(n)).map(n => n.kind ? <Layer key={n.id} n={n} ctx={layerCtx} /> : isDesign(n) ? part(n) : note(n))}
           {pins()}
+          {marquee && <div className="mb-marquee" aria-hidden="true" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
         </div>
       </div>
     </div>}
