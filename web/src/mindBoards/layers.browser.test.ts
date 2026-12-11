@@ -44,7 +44,7 @@ window.canvas = {
 };
 const el = document.getElementById('root');
 if (location.search.includes('render')) installDesignRender(el);
-else { const app = createRoot(el); window.openBoard = board => app.render(<BoardEditor initial={board} root="/project" onClose={() => {}} />); }
+else { const app = createRoot(el); window.openBoard = board => app.render(<BoardEditor key={board.id} initial={board} root="/project" onClose={() => {}} />); }
 `;
 
 async function openPage(page: Page, script: string, html: string, query = '') {
@@ -156,6 +156,61 @@ it.skipIf(!testBrowserReady())('draws a session\'s layers, sends the owner\'s se
     await pin.click();
     await page.getByText('Should the hint be shorter?').waitFor();
     await page.screenshot({ path: path.join(shots, '2-comment-thread.png') });
+    expect(errors).toEqual([]);
+
+    // A board laid out as owners lay them out: one background frame holding every screen, each
+    // screen a title over a frame its screenshot fills.
+    const screen = (id: string, x: number) => [
+      { id, parent: 'bg', kind: 'frame', text: id, x, y: 80, w: 200, h: 340, sizing: { w: 'fixed', h: 'fixed' } },
+      { id: `${id}-t`, parent: id, kind: 'text', text: `${id} title`, x: 0, y: 0, font: { size: 16, color: '#f2f3f5' } },
+      { id: `${id}-ph`, parent: id, kind: 'frame', text: 'Holder', x: 0, y: 40, w: 200, h: 300, sizing: { w: 'fixed', h: 'fixed' }, box: { fill: '#26282e' } },
+      { id: `${id}-img`, parent: `${id}-ph`, text: 'Shot', source: { projectFile: 'art/logo.png' }, x: 0, y: 0, w: 200, h: 200 },
+    ];
+    await tool('use_design', { id: 'manual', name: 'Manual', nodes: [
+      { id: 'bg', kind: 'frame', text: 'Board', x: 0, y: 20, w: 1600, h: 1200, sizing: { w: 'fixed', h: 'fixed' }, box: { fill: '#17181c' } },
+      ...screen('shop', 60), ...screen('battle', 320),
+    ] });
+    await page.evaluate(b => (window as unknown as { openBoard(b: unknown): void }).openBoard(b), await boards.read(root, 'manual'));
+    const node = (id: string) => page.locator(`[data-mind-node="${id}"]`);
+    const read = async (id: string) => (await boards.read(root, 'manual')).nodes.find(n => n.id === id)!;
+    await node('shop-img').waitFor();
+    await page.getByRole('button', { name: /^Zoom \d+%, show at actual size$/ }).click();
+    await page.locator('.mb-viewport').evaluate(el => el.scrollTo(0, 0));
+    // Dragging the screenshot moves its whole screen, not the image inside its holder.
+    const shop0 = await read('shop'), img0 = await read('shop-img');
+    const shot = (await node('shop-img').boundingBox())!;
+    await page.mouse.move(shot.x + 60, shot.y + 60);
+    await expect.poll(() => node('shop').evaluate(el => el.classList.contains('is-pick-hover'))).toBe(true);
+    await page.mouse.down();
+    await page.mouse.move(shot.x + 90, shot.y + 80, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(async () => (await read('shop')).x).toBe(shop0.x + 30);
+    expect((await read('shop')).y).toBe(shop0.y + 20);
+    expect(await read('shop-img')).toMatchObject({ x: img0.x, y: img0.y });
+    await expect.poll(() => selection?.nodes).toEqual(['shop']);
+    // Double-clicks go in a frame at a time; Escape steps back out.
+    await node('shop-img').dblclick({ position: { x: 50, y: 50 } });
+    await expect.poll(() => selection?.nodes).toEqual(['shop-ph']);
+    await node('shop-img').dblclick({ position: { x: 50, y: 50 } });
+    await expect.poll(() => selection?.nodes).toEqual(['shop-img']);
+    await page.keyboard.press('Escape');
+    await expect.poll(() => selection?.nodes).toEqual(['shop-ph']);
+    // ⌘-click takes the layer under the pointer itself.
+    await node('battle-img').click({ modifiers: ['Meta'], position: { x: 50, y: 50 } });
+    await expect.poll(() => selection?.nodes).toEqual(['battle-img']);
+    // A drag on the background frame's empty space moves the view, not the frame.
+    const viewport = page.locator('.mb-viewport');
+    const v = (await viewport.boundingBox())!;
+    const scroll0 = await viewport.evaluate(el => [el.scrollLeft, el.scrollTop]);
+    expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.className, [v.x + v.width - 40, v.y + v.height - 40])).toBe('mb-frame-body');
+    await page.mouse.move(v.x + v.width - 40, v.y + v.height - 40);
+    await page.mouse.down();
+    await page.mouse.move(v.x + v.width - 240, v.y + v.height - 190, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(() => viewport.evaluate(el => el.scrollLeft)).toBe(scroll0[0]! + 200);
+    expect(await viewport.evaluate(el => el.scrollTop)).toBe(scroll0[1]! + 150);
+    expect(await read('bg')).toMatchObject({ x: 0, y: 20 });
+    await page.screenshot({ path: path.join(shots, '4-picks-the-screen.png') });
     expect(errors).toEqual([]);
 
     // The screenshot page draws the screen frame alone at 2×.
