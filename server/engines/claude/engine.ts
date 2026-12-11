@@ -918,18 +918,16 @@ export class ClaudeEngine implements Engine {
     return session;
   }
 
-  /** A work session's query options with the app's own tools (sessionTools): their in-process MCP
-      server beside any the extras bring, and their allowed tool ids after the extras' own. The
-      app's coordinators (the canvas agent, a project orchestrator) get none. */
+  /** A work session's query options with the app's own tools (sessionTools): an in-process MCP
+      server for each offered one beside any the extras bring, and their allowed tool ids after the
+      extras' own. The app's coordinators (the canvas agent, a project orchestrator) get none. */
   private withSessionTools(chat: Chat, cwd: string, extras: Partial<Options> | null): Partial<Options> | null {
     if (!this.sessionTools || this.coordinator(cwd, chat.project)) return extras;
     const offered = this.sessionTools.claude({ provider: 'claude', id: () => (chat.id !== '' ? chat.id : null), cwd });
-    if (!offered) return extras;
-    return {
-      ...extras,
-      mcpServers: { ...extras?.mcpServers, [offered.name]: this.mcp.server(offered.name, offered.tools) },
-      allowedTools: [...(extras?.allowedTools ?? []), ...offered.allowed],
-    };
+    if (offered.length === 0) return extras;
+    const mcpServers = { ...extras?.mcpServers };
+    for (const o of offered) mcpServers[o.name] = this.mcp.server(o.name, o.tools);
+    return { ...extras, mcpServers, allowedTools: [...(extras?.allowedTools ?? []), ...offered.flatMap((o) => o.allowed)] };
   }
 
   private async loadModels(session: ClaudeSession): Promise<void> {

@@ -1,8 +1,9 @@
-// What the browser desk hands each chat engine, so the sessions the app starts get the browser
-// tools (docs/browser.md). The engines know nothing else of the browser: Claude takes in-process
-// tools, Codex and ACP agents a stdio MCP server's command. The desk itself (desk.ts) decides what
-// a call may do; an engine only carries the offer to its provider and shows the owner an approval
-// card when the desk asks for one (ChatEngine.askOwner).
+// What the app's own MCP servers hand each chat engine, so the sessions the app starts get their
+// tools (docs/browser.md): today the browser desk's `canvas_browser` and the design board's
+// `canvas_design`, joined by combineOffers. The engines know nothing else of them: Claude takes
+// in-process tools, Codex and ACP agents a stdio MCP server's command per server. Each server
+// decides itself what a call may do (the browser's desk.ts); an engine only carries the offer to
+// its provider and shows the owner an approval card when a server asks for one (ChatEngine.askOwner).
 import type { McpToolSpec } from '../engines/claude/sdk.ts';
 
 /** The session a tool call belongs to, as its engine knows it. */
@@ -25,12 +26,27 @@ export interface StdioServer {
   release(): void;
 }
 
+/** One in-process MCP server for a Claude work session. */
+export interface ClaudeServer {
+  name: string;
+  tools: McpToolSpec[];
+  /** The ids of the tools that run without Claude Code asking (the server gates those itself). */
+  allowed: string[];
+}
+
 export interface SessionToolsOffer {
-  /** In-process tools for a Claude work session: the server's name, its tools, and the ids of the
-      ones that run without Claude Code asking (the desk gates those itself). Null: none. */
-  claude(ref: SessionRef): { name: string; tools: McpToolSpec[]; allowed: string[] } | null;
-  /** The MCP server for a Codex thread or an ACP session. Null: none. */
-  stdio(ref: SessionRef): StdioServer | null;
+  /** In-process servers for a Claude work session; empty for none. */
+  claude(ref: SessionRef): ClaudeServer[];
+  /** The stdio MCP servers for a Codex thread or an ACP session; empty for none. */
+  stdio(ref: SessionRef): StdioServer[];
+}
+
+/** Several offers as one: each session gets every server, in the order given. */
+export function combineOffers(...offers: SessionToolsOffer[]): SessionToolsOffer {
+  return {
+    claude: (ref) => offers.flatMap((o) => o.claude(ref)),
+    stdio: (ref) => offers.flatMap((o) => o.stdio(ref)),
+  };
 }
 
 /** What the desk asks the owner on an approval card in the session's chat. */

@@ -42,11 +42,16 @@ if (window.canvas) document.documentElement.classList.add('desktop');
 const stopWindowMotion = installWindowMotion();
 if (import.meta.hot) import.meta.hot.dispose(stopWindowMotion);
 
-const root = createRoot(document.getElementById('root')!);
+const search = new URLSearchParams(window.location.search);
+// The hidden page the main process draws design boards on for screenshots (electron/design.ts).
+const designRender = search.has('design-render');
+const root = designRender ? null : createRoot(document.getElementById('root')!);
 
+if (designRender) {
+  void import('./mindBoards/DesignRender.tsx').then(({ installDesignRender }) => installDesignRender(document.getElementById('root')!));
 // The creature contact sheet is a dev tool; the production build leaves it out.
-if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('sheet')) {
-  void import('./creature/Sheet.tsx').then(({ Sheet }) => root.render(<StrictMode><Sheet /></StrictMode>));
+} else if (import.meta.env.DEV && search.has('sheet')) {
+  void import('./creature/Sheet.tsx').then(({ Sheet }) => root!.render(<StrictMode><Sheet /></StrictMode>));
 } else {
-  root.render(<StrictMode><App /></StrictMode>);
+  root!.render(<StrictMode><App /></StrictMode>);
 }

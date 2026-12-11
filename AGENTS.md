@@ -83,6 +83,10 @@ Verification screenshots, recordings and a session's walkthrough go in app data,
 - Say in the caption or the summary when evidence comes from a dev or e2e build; never present it as the installed app.
 - The code is in `shared/artifacts.ts`, `server/artifacts/`, `electron/artifacts.ts` and `web/src/artifacts/`. Main and the page keep only counts for sessions whose chat is not open; a plan, a diff, thumbnails and comment threads are read when a chat's viewer opens and let go when it closes (`docs/memory-performance.md`).
 
+## Design boards over MCP
+
+Work sessions get `canvas_design` beside `canvas_browser`: the project's design boards with Figma's MCP tool names (`get_design_context` gives React + Tailwind as a reference, `get_screenshot`, `get_metadata`, `use_design` to edit). Read [docs/design-mcp.md](docs/design-mcp.md) before changing board layers, layout or the tools. Layout runs in the main process on every save, so the editor, screenshots and generated code read the same stored positions.
+
 ## Board plans
 
 An orchestrator or the canvas agent posts a plan with `set_plan` before multi-step work; it shows as a checklist on the orchestrator's card and in the chat. A linked step's status is derived from its chat (`shared/plans.ts`), never set by the agent. Read [docs/plans.md](docs/plans.md) before changing how steps read their chats, or the card's plan.

@@ -83,8 +83,8 @@ it('registers the board tools on the MCP server and builds, restyles, edits and 
   expect(changes).toEqual(['agent:library-sheet', 'agent:library-sheet']);
 
   const read = await call('read_mind_board', { id: 'library-sheet' });
-  expect(read.outline).toContain('  tabs: tabs from web/src/explorer/Explorer.tsx “Explorer tabs” at 72,692 size 340×40');
-  expect(read.outline.find(l => l.startsWith('  icon-region'))).toContain('image region of asset');
+  expect(read.outline).toContain('  tabs: tabs (from web/src/explorer/Explorer.tsx) “Explorer tabs” at 72,692 size 340×40');
+  expect(read.outline.find(l => l.startsWith('  icon-region'))).toContain('region of asset');
   expect(await fs.readFile(read.files[shot.asset!]!)).toEqual(await fs.readFile(path.resolve('build/icon.png')));
 
   // An owner move during the agent's work survives the variant and a retry of it.
@@ -122,7 +122,9 @@ it('refuses an invalid design batch whole and leaves the saved board as it was',
   const saved = await boards.read(root, 'b');
   for (const bad of [
     { nodes: [{ id: 'x', parent: 't' }] },
-    { nodes: [{ id: 'f2', kind: 'frame', parent: 'f' }] },
+    { nodes: [{ id: 'f', parent: 'f' }] },
+    { nodes: [{ id: 'sh', kind: 'shape' }] },
+    { nodes: [{ id: 'i', kind: 'frame', instanceOf: 'f' }] },
     { nodes: [{ id: 'c', crop: { x: 0, y: 0, w: 0.5, h: 0.5 } }] },
     { nodes: [{ id: 'c', crop: { x: 0.8, y: 0, w: 0.5, h: 0.5 }, source: { projectFile: 'shots/screen.png' } }] },
     { variants: [{ from: 't', id: 'v', style: { preset: 'candy' } }] },

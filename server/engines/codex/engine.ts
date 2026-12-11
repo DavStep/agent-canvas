@@ -185,8 +185,8 @@ export interface CodexEngineOptions {
   home?: string;
   /** The owner's communication rules in force now, or null: read at each thread start and resume. */
   rules?: () => string | null;
-  /** The app's own tools for a work thread (the browser desk, server/browser/offer.ts): a stdio
-      MCP server Codex starts for the thread. Asked at thread/start and thread/resume. */
+  /** The app's own tools for a work thread (the browser desk and others, server/browser/offer.ts):
+      stdio MCP servers Codex starts for the thread. Asked at thread/start and thread/resume. */
   sessionTools?: SessionToolsOffer;
 }
 
@@ -312,8 +312,8 @@ export class CodexEngine implements Engine {
   private readonly safetyOf: (threadId: string) => SafetyLevel | null | undefined;
   private readonly home: string;
   private readonly sessionTools?: SessionToolsOffer;
-  /** The tools server each work thread was offered, by thread id, until the server lets the thread go. */
-  private readonly tools = new Map<string, StdioServer>();
+  /** The tools servers each work thread was offered, by thread id, until the server lets the thread go. */
+  private readonly tools = new Map<string, StdioServer[]>();
   /** Threads with a thread/resume in flight: a thread/closed from before it does not end their offer. */
   private readonly resuming = new Set<string>();
   /** The preset matching the owner's own Codex config, as last read. */
@@ -785,23 +785,24 @@ export class CodexEngine implements Engine {
     return !!project || (!!this.agent && (cwd === this.agent.cwd || cwd === this.agent.loginCwd));
   }
 
-  /** thread/start or thread/resume params with the thread's tools server added to their `config`
-      (a per-thread `mcp_servers.<name>`: Codex starts that stdio server for the thread). */
-  private withTools<T extends object>(params: T, tools: StdioServer | null): T {
-    if (!tools) return params;
-    const server = { command: tools.command, args: tools.args, env: tools.env, startup_timeout_sec: 20, tool_timeout_sec: 300 };
-    return { ...params, config: { ...(params as { config?: Record<string, unknown> }).config, [`mcp_servers.${tools.name}`]: server } };
+  /** thread/start or thread/resume params with the thread's tools servers added to their `config`
+      (a per-thread `mcp_servers.<name>` each: Codex starts those stdio servers for the thread). */
+  private withTools<T extends object>(params: T, tools: readonly StdioServer[]): T {
+    if (tools.length === 0) return params;
+    const config: Record<string, unknown> = { ...(params as { config?: Record<string, unknown> }).config };
+    for (const t of tools) config[`mcp_servers.${t.name}`] = { command: t.command, args: t.args, env: t.env, startup_timeout_sec: 20, tool_timeout_sec: 300 };
+    return { ...params, config };
   }
 
-  /** thread/resume for a chat. A work thread goes with its tools server: the offer it already has
-      (a thread the server still holds keeps the server it started), else a new one, which is
+  /** thread/resume for a chat. A work thread goes with its tools servers: the offer it already has
+      (a thread the server still holds keeps the servers it started), else a new one, which is
       released again when the resume fails. The app's own coordinators get none. */
   private async resume<T extends { threadId: string }>(run: ThreadRun, rpc: RpcClient, params: T): Promise<ThreadResumeResponse> {
     const had = this.tools.has(run.id);
-    let tools = this.tools.get(run.id) ?? null;
-    if (!tools && this.sessionTools && !this.coordinator(run.state.cwd, run.project)) {
+    let tools = this.tools.get(run.id) ?? [];
+    if (!had && this.sessionTools && !this.coordinator(run.state.cwd, run.project)) {
       tools = this.sessionTools.stdio({ provider: 'codex', id: () => run.id, cwd: run.state.cwd });
-      if (tools) this.tools.set(run.id, tools);
+      if (tools.length > 0) this.tools.set(run.id, tools);
     }
     this.resuming.add(run.id);
     try {
@@ -818,9 +819,9 @@ export class CodexEngine implements Engine {
     }
   }
 
-  /** The server no longer holds the thread (or is gone): its tools server has ended with it. */
+  /** The server no longer holds the thread (or is gone): its tools servers have ended with it. */
   private releaseTools(threadId: string): void {
-    this.tools.get(threadId)?.release();
+    for (const t of this.tools.get(threadId) ?? []) t.release();
     this.tools.delete(threadId);
   }
 
@@ -905,21 +906,22 @@ export class CodexEngine implements Engine {
     const preset = strict ?? (mode === own && safety !== 'turbo' && !options.takeover ? {} : { approvalPolicy: PRESETS[mode].approvalPolicy, sandbox: PRESETS[mode].sandbox });
     // The thread's id is not known before thread/start answers: the offer asks for it when it is used.
     let threadId: string | null = null;
-    const tools = this.coordinator(req.cwd, options.project) ? null : this.sessionTools?.stdio({ provider: 'codex', id: () => threadId, cwd: req.cwd }) ?? null;
+    const tools = this.coordinator(req.cwd, options.project) ? [] : this.sessionTools?.stdio({ provider: 'codex', id: () => threadId, cwd: req.cwd }) ?? [];
+    const release = (): void => { for (const t of tools) t.release(); };
     const offered = this.withTools({ cwd: req.cwd, model, ...preset, ...codexAgentOptions(this.agent, req.cwd, true, options.project) }, tools);
     const scoped = options.project ? this.withDisabledServers(offered, config.mcpServers) : offered;
     if (options.takeover) {
-      try { await options.takeover.allocating(true); } catch (err) { tools?.release(); throw err; }
+      try { await options.takeover.allocating(true); } catch (err) { release(); throw err; }
     }
     const started = await rpc.request<ThreadStartResponse>('thread/start', withRulesParams(scoped, this.rules(), config.developerInstructions))
       .catch(async (err: unknown) => {
-        tools?.release();
+        release();
         if (err instanceof RpcError) await options.takeover?.allocating(false);
         throw err;
       });
     const run = this.track(started.thread, rpc, { owner: 'here', cwd: started.cwd, models, model, mode: mode === own && !strict ? modeOf(started.sandbox) : mode, safety });
     threadId = run.id;
-    if (tools) this.tools.set(run.id, tools);
+    if (tools.length > 0) this.tools.set(run.id, tools);
     run.strictReady = strict !== null;
     // A level the owner picked binds every later turn too, also after a resume.
     if (safety !== undefined && safety !== 'auto') run.modePicked = true;
@@ -1459,11 +1461,11 @@ export class CodexEngine implements Engine {
       return { success: !result.isError, contentItems: [{ type: 'inputText', text: result.text }] };
     });
     // The canvas agent has no MCP server that asks the owner through Codex: decline any that does.
-    // The server a work thread was offered (sessionTools) gates its own tools and asks the owner
-    // itself (askOwner), so what Codex asks on its behalf is accepted.
+    // The servers a work thread was offered (sessionTools) gate their own tools and ask the owner
+    // themselves (askOwner), so what Codex asks on their behalf is accepted.
     rpc.onRequest('mcpServer/elicitation/request', async (params: { threadId?: unknown; serverName?: unknown }) => {
       const tools = typeof params?.threadId === 'string' ? this.tools.get(params.threadId) : undefined;
-      return tools !== undefined && params.serverName === tools.name ? { action: 'accept', content: {}, _meta: null } : { action: 'decline', content: null, _meta: null };
+      return tools?.some((t) => t.name === params.serverName) ? { action: 'accept', content: {}, _meta: null } : { action: 'decline', content: null, _meta: null };
     });
     rpc.onRequest('item/commandExecution/requestApproval', (params: CommandApproval, id) => this.allowsMeanwhile(params.threadId, rpc) && offersAccept(params) ? { decision: 'accept' } : this.waitForOwner(rpc, id, params.threadId, 'approval', (run, itemId) => {
       const decisions = decisionsFor(params);

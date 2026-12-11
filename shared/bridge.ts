@@ -188,6 +188,11 @@ export interface CanvasBridge {
   importMindBoardMedia(root: string, id: string, files: import('./mindBoards.ts').IncomingMedia[], at?: import('./mindBoards.ts').Placement): Promise<import('./mindBoards.ts').BoardView>;
   /** Any board saved, by the owner or an agent; an open editor for it reads it again. */
   onMindBoard(cb: (change: import('./mindBoards.ts').BoardChange) => void): () => void;
+  /** A board's comment threads, and a change to them (add, reply, resolve, reopen, remove). */
+  mindBoardComments(root: string, id: string): Promise<import('./mindBoards.ts').BoardComment[]>;
+  commentMindBoard(root: string, id: string, patch: import('./mindBoards.ts').CommentPatch): Promise<import('./mindBoards.ts').BoardComment[]>;
+  /** What the owner has selected on a board, for the design tools' "the selection" (docs/design-mcp.md). */
+  selectMindBoard(root: string, id: string, nodes: string[]): void;
   /** Settings → Workflows and the board's step actions; a refusal rejects with its reason. */
   workflows(req: import('./workflows.ts').WorkflowRequest): Promise<import('./workflows.ts').WorkflowReply>;
   /** Account → Local activity history: the tokens the canvas agent and orchestrators used against the work, for a period. */

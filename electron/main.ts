@@ -117,6 +117,8 @@ import { createAguiMain } from './agui.ts';
 import { UI_TOOLS } from '../server/agui/uiTools.ts';
 import { createArtifactsMain } from './artifacts.ts';
 import { createBrowserMain } from './browser.ts';
+import { createDesignMain } from './design.ts';
+import { combineOffers } from '../server/browser/offer.ts';
 import { artifactsRoot } from '../server/artifacts/store.ts';
 import { createKnowledgeMain, type KnowledgeMain } from './knowledge.ts';
 import { createWorkflowsMain, type WorkflowsMain } from './workflows.ts';
@@ -631,6 +633,21 @@ const browser = createBrowserMain({
   ask: (cardId, ask) => browserAsk(cardId, ask),
 });
 process.on('exit', () => { void browser.stop(); });
+
+/** The design boards' MCP server (`canvas_design`, docs/design-mcp.md), offered to every work
+    session beside the browser's. Its edits ask the owner under Strict, as the browser does. */
+let designRoots: () => string[] = () => [];
+const design = createDesignMain({
+  boards: () => mindBoards,
+  roots: () => designRoots(),
+  pageUrl: (query) => DEV_URL === null ? `${APP_ORIGIN}/index.html${query}` : `${DEV_URL}${query}`,
+  trusted: (e) => trusted(e),
+  safety: (cardId) => browserSafety(cardId),
+  ask: (cardId, ask) => browserAsk(cardId, ask),
+  version: app.getVersion(),
+});
+process.on('exit', () => { design.stop(); });
+const sessionTools = combineOffers(browser.offer, design.offer);
 
 /** The local neural voices (electron/voice/neural/): downloaded on first use into
     ~/Library/Application Support/Agent canvas/voices (the demo's own throwaway folder in a demo
@@ -1248,6 +1265,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     },
   });
   actions.mindBoards = boards;
+  designRoots = () => [...canvasRoots(source.snapshot()), ...Object.keys(sessions.projectChats())];
   actions.boardArtifacts = sources.list;
   const runsOnBoard = projectRuns = new ProjectRuns(projectOptions, new Terminals({ env: () => childEnv(process.env, acpPath) }),
     (root, state) => { if (win && !win.isDestroyed()) win.webContents.send(CHANNELS.onProjectRun + ':' + root, state); });
@@ -1599,6 +1617,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     pickMindBoardMedia: (root, id, at) => boards.pick(root as string, id as string, placement(at)),
     undoMindBoard: (root, id) => boards.undo(root as string, id as string, 'owner'),
     setMindBoardTile: (root, id, tile) => boards.setTile(root as string, id as string, tile),
+    mindBoardComments: (root, id) => boards.comments(root as string, id as string),
+    commentMindBoard: (root, id, patch) => boards.comment(root as string, id as string, patch, 'owner'),
     importMindBoardMedia: (root, id, files, at) => boards.importMedia(root as string, id as string, files as import('../shared/mindBoards.ts').IncomingMedia[], placement(at)),
     listFiles: (root, dir) => projectFiles.list(root, dir),
     previewFile: (root, file) => projectFiles.preview(root, file),
@@ -1692,7 +1712,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   for (const method of BRIDGE_METHODS) {
     // onChat (chatChannel), onPreview and onAccountsChanged are pushed, and closeChat is a one-way
     // message (below).
-    if (method === 'onProjectRun' || method === 'onMindBoard' || method === 'onRunPreview' || method === 'onRunGuest' || method === 'onChat' || method === 'onPreview' || method === 'onAccountsChanged' || method === 'closeChat') continue;
+    if (method === 'onProjectRun' || method === 'onMindBoard' || method === 'selectMindBoard' || method === 'onRunPreview' || method === 'onRunGuest' || method === 'onChat' || method === 'onPreview' || method === 'onAccountsChanged' || method === 'closeChat') continue;
     const fn = handlers[method] ?? (() => { throw new Error('not yet'); });
     ipcMain.handle(CHANNELS[method], (e, ...args: unknown[]) => {
       if (!trusted(e)) throw new Error('refused');
@@ -1733,7 +1753,7 @@ async function createAcpEngine(env: Record<string, string>, recordsFile: string 
     onChange: () => running?.engineChanged?.(),
     onTaskUpdate: (id, u, state, interrupted) => taskChanged(acpCardId(id), u, state, interrupted),
     safetyOf: id => savedSafety(acpCardId(id)),
-    sessionTools: browser.offer,
+    sessionTools,
     projectFor: id => projectFor(id),
     projectTools: project => canvasToolsStdio(project.tools, canvasApi),
     keepImages: (images) => attachmentStore.keepImages(images),
@@ -1808,7 +1828,7 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
       projectFor: id => projectFor(id),
       agentKey: { cwd: agentDirectory(agentCwd, 'claude-api'), read: () => readAgentKey('claude') },
       extras: agentExtras({ cwd: agentCwd, api: canvasApi, voiceGate: (tool, args) => voice.voiceGate(tool, args), toolRan: (name, args, r) => agui.hub.toolRan(name, args, !r.isError, r.text) }),
-      sessionTools: browser.offer,
+      sessionTools,
       rules: communicationRules,
     }),
     codex: new CodexEngine({
@@ -1819,7 +1839,7 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
       onAccountChanged: () => { accountsChanged('codex'); void running?.refreshCodexLimit?.(); },
       elsewhere: (id) => running?.owner(CODEX_PREFIX + id) === 'elsewhere',
       safetyOf: id => savedSafety(CODEX_PREFIX + id),
-      sessionTools: browser.offer,
+      sessionTools,
       rules: communicationRules,
     }),
   };
@@ -1980,6 +2000,13 @@ async function start(): Promise<void> {
   artifacts.attach(chats);
   artifacts.register();
   browser.register();
+  design.register();
+  // Test-only: the demo sessions named get the design boards' MCP server (e2e/design.spec.ts).
+  if (demo !== null && process.env.AGENT_CANVAS_DEMO_DESIGN) {
+    const ids = process.env.AGENT_CANVAS_DEMO_DESIGN.split(',').map(s => s.trim()).filter(Boolean);
+    const known = readSnapshot?.().sessions ?? [];
+    await design.offerDemo(ids.flatMap(id => { const s = known.find(k => k.id === id); return s?.cwd ? [{ id, cwd: s.cwd }] : []; }), path.join(app.getPath('userData'), 'design-mcp.json'));
+  }
   // Test-only: the demo sessions named get the browser tools' MCP server (e2e/browser.spec.ts).
   if (demo !== null && process.env.AGENT_CANVAS_DEMO_BROWSER) {
     await browser.offerDemo(process.env.AGENT_CANVAS_DEMO_BROWSER.split(',').map(s => s.trim()).filter(Boolean), path.join(app.getPath('userData'), 'browser-mcp.json'));

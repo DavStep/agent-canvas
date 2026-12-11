@@ -1,4 +1,5 @@
-// The browser tools as an MCP server, and how each provider reaches it (offer.ts):
+// The browser tools as an MCP server, and how each provider reaches it (offer.ts). The socket
+// plumbing (McpSocketHub, serveMcp, mcpToolList) serves the app's other servers too:
 // - Claude takes the tools in-process (the Agent SDK's own MCP server), as the canvas agent does.
 // - Codex and ACP agents start a stdio MCP server. Theirs is `/usr/bin/nc -U <socket>`: a pipe
 //   to a Unix socket this app listens on, one per session, in a folder only the owner can read.
@@ -15,7 +16,7 @@ import { z } from 'zod';
 import { acpCardId } from '../../shared/acp.ts';
 import { BROWSER_SERVER, browserToolId } from '../../shared/browser.ts';
 import type { BrowserDesk, SessionKey } from './desk.ts';
-import type { SessionRef, SessionToolsOffer, StdioServer } from './offer.ts';
+import type { ClaudeServer, SessionRef, SessionToolsOffer, StdioServer } from './offer.ts';
 import { BROWSER_TOOLS, SERVER_INSTRUCTIONS, type ToolResult } from './tools.ts';
 
 const PROTOCOL = '2025-06-18';
@@ -34,15 +35,23 @@ const keyOf = (ref: SessionRef): SessionKey | null => {
 
 const NOT_READY: ToolResult = { isError: true, text: 'This session is still starting: call the tool again in a moment.' };
 
-/** tools/list, once: the schemas never change while the app runs. */
-let listed: unknown[] | null = null;
-function toolList(): unknown[] {
-  listed ??= BROWSER_TOOLS.map((t) => ({
+/** A tool as an MCP server lists it. `openWorld`: it reaches beyond the app (a web page). */
+export interface ListedTool { name: string; description: string; shape: z.ZodRawShape; readOnly: boolean; openWorld?: boolean }
+
+/** The tools/list entries for some tool definitions: their JSON schemas and hints. */
+export function mcpToolList(tools: readonly ListedTool[]): unknown[] {
+  return tools.map((t) => ({
     name: t.name,
     description: t.description,
     inputSchema: z.toJSONSchema(z.object(t.shape)),
-    annotations: { readOnlyHint: t.readOnly, openWorldHint: t.name === 'browser_open' },
+    annotations: { readOnlyHint: t.readOnly, openWorldHint: t.openWorld === true },
   }));
+}
+
+/** tools/list, once: the schemas never change while the app runs. */
+let listed: unknown[] | null = null;
+function toolList(): unknown[] {
+  listed ??= mcpToolList(BROWSER_TOOLS.map((t) => ({ ...t, openWorld: t.name === 'browser_open' })));
   return listed;
 }
 
@@ -82,7 +91,8 @@ export function serveMcp(stream: Duplex, call: (name: string, args: Record<strin
         if (typeof name !== 'string') { refuse(m.id, -32602, 'tools/call needs a tool name'); return; }
         const r = await call(name, args && typeof args === 'object' && !Array.isArray(args) ? args as Record<string, unknown> : {})
           .catch((err: unknown): ToolResult => ({ isError: true, text: err instanceof Error ? err.message : String(err) }));
-        answer(m.id, { content: [{ type: 'text', text: r.text }], isError: r.isError });
+        const images = (r.images ?? []).map((i) => ({ type: 'image', data: i.data, mimeType: i.mimeType }));
+        answer(m.id, { content: [{ type: 'text', text: r.text }, ...images], isError: r.isError });
         return;
       }
       default: refuse(m.id, -32601, `Method not found: ${m.method}`);
@@ -105,12 +115,13 @@ export function serveMcp(stream: Duplex, call: (name: string, args: Record<strin
   stream.on('error', () => { stream.destroy(); });
 }
 
-/** The sockets Codex threads and ACP sessions reach the desk through. */
-export class BrowserMcpHub {
+/** Unix sockets that Codex threads and ACP sessions reach one of the app's MCP servers through:
+    one per session, in a folder only the owner can read, gone when the session lets go. */
+export class McpSocketHub {
   private dir: string | null = null;
   private readonly servers = new Set<net.Server>();
 
-  constructor(private readonly desk: BrowserDesk, private readonly version = '1') {}
+  constructor(private readonly version = '1') {}
 
   /** A folder for the sockets: under the temp folder (a socket path must be short), owner-only. */
   private folder(): string {
@@ -118,33 +129,21 @@ export class BrowserMcpHub {
     return this.dir;
   }
 
-  /** In-process tools for a Claude session. */
-  claude(ref: SessionRef): ReturnType<SessionToolsOffer['claude']> {
-    return {
-      name: BROWSER_SERVER,
-      tools: BROWSER_TOOLS.map((t) => ({
-        name: t.name, description: t.description, shape: t.shape, readOnly: t.readOnly,
-        handler: (args) => { const key = keyOf(ref); return key ? this.desk.call(key, t.name, args) : Promise.resolve(NOT_READY); },
-      })),
-      allowed: BROWSER_TOOLS.filter((t) => t.preAllowed).map((t) => browserToolId(t.name)),
-    };
-  }
-
-  /** A socket for one Codex thread or ACP session, and the command that pipes to it. */
-  stdio(ref: SessionRef): StdioServer {
+  /** A socket for one session, serving `info`'s tools through `call`, and the command that pipes to it. */
+  stdio(ref: SessionRef, info: McpServerInfo, call: (ref: SessionRef, name: string, args: Record<string, unknown>) => Promise<ToolResult>): StdioServer {
     const file = path.join(this.folder(), `${randomBytes(8).toString('hex')}.sock`);
     const sockets = new Set<net.Socket>();
     const server = net.createServer((socket) => {
       sockets.add(socket);
       socket.on('close', () => sockets.delete(socket));
-      serveMcp(socket, (name, args) => { const key = keyOf(ref); return key ? this.desk.call(key, name, args) : Promise.resolve(NOT_READY); }, this.version);
+      serveMcp(socket, (name, args) => call(ref, name, args), this.version, info);
     });
     server.on('error', () => {});
     server.listen(file);
     this.servers.add(server);
     let released = false;
     return {
-      name: BROWSER_SERVER, command: NC, args: ['-U', file], env: {},
+      name: info.name, command: NC, args: ['-U', file], env: {},
       release: () => {
         if (released) return;
         released = true;
@@ -156,15 +155,51 @@ export class BrowserMcpHub {
     };
   }
 
-  /** What the engines are given. */
-  offer(): SessionToolsOffer {
-    return { claude: (ref) => this.claude(ref), stdio: (ref) => this.stdio(ref) };
-  }
-
   close(): void {
     for (const server of this.servers) server.close();
     this.servers.clear();
     if (this.dir) rmSync(this.dir, { recursive: true, force: true });
     this.dir = null;
+  }
+}
+
+/** The browser's server: in-process for Claude, through the socket hub for Codex and ACP. */
+export class BrowserMcpHub {
+  private readonly sockets: McpSocketHub;
+
+  constructor(private readonly desk: BrowserDesk, version = '1') {
+    this.sockets = new McpSocketHub(version);
+  }
+
+  /** A tool call for the session, once it has an id. */
+  private call(ref: SessionRef, name: string, args: Record<string, unknown>): Promise<ToolResult> {
+    const key = keyOf(ref);
+    return key ? this.desk.call(key, name, args) : Promise.resolve(NOT_READY);
+  }
+
+  /** In-process tools for a Claude session. */
+  claude(ref: SessionRef): ClaudeServer {
+    return {
+      name: BROWSER_SERVER,
+      tools: BROWSER_TOOLS.map((t) => ({
+        name: t.name, description: t.description, shape: t.shape, readOnly: t.readOnly,
+        handler: (args) => this.call(ref, t.name, args),
+      })),
+      allowed: BROWSER_TOOLS.filter((t) => t.preAllowed).map((t) => browserToolId(t.name)),
+    };
+  }
+
+  /** A socket for one Codex thread or ACP session, and the command that pipes to it. */
+  stdio(ref: SessionRef): StdioServer {
+    return this.sockets.stdio(ref, BROWSER_INFO, (r, name, args) => this.call(r, name, args));
+  }
+
+  /** What the engines are given. */
+  offer(): SessionToolsOffer {
+    return { claude: (ref) => [this.claude(ref)], stdio: (ref) => [this.stdio(ref)] };
+  }
+
+  close(): void {
+    this.sockets.close();
   }
 }

@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { NewSessionRequest } from '../../../shared/bridge.ts';
 import type { ChatItem, ChatState, ChatUpdate } from '../../../shared/chat.ts';
 import type { ProjectProfile } from '../../agent/project.ts';
-import type { OwnerAsk, SessionRef, SessionToolsOffer } from '../../browser/offer.ts';
+import { combineOffers, type OwnerAsk, type SessionRef, type SessionToolsOffer } from '../../browser/offer.ts';
 import { claudeStrictSandbox } from '../../safety/providers.ts';
 import { applyUpdate } from '../chatLog.ts';
 import { ClaudeEngine, type ClaudeEngineOptions } from './engine.ts';
@@ -32,7 +32,7 @@ function offer() {
     claude: (ref) => {
       refs.push(ref);
       idsWhenAsked.push(ref.id());
-      return { name: SERVER, allowed: ALLOWED, tools: [{ name: 'open', description: 'Opens a page', shape: {}, handler: async () => ({ text: 'ok', isError: false }) }] };
+      return [{ name: SERVER, allowed: ALLOWED, tools: [{ name: 'open', description: 'Opens a page', shape: {}, handler: async () => ({ text: 'ok', isError: false }) }] }];
     },
     stdio: () => { throw new Error('Claude takes in-process tools'); },
   };
@@ -116,8 +116,21 @@ describe('Claude session tools: who is offered them', () => {
     await engine.stop();
   });
 
+  it('combined offers reach the session as one server each, with every server’s allowed tool ids', async () => {
+    const { sessionTools: browser } = offer();
+    const design: SessionToolsOffer = {
+      claude: () => [{ name: 'canvas_design', allowed: ['mcp__canvas_design__show'], tools: [{ name: 'show', description: 'Shows the board', shape: {}, handler: async () => ({ text: 'ok', isError: false }) }] }],
+      stdio: () => [],
+    };
+    const { sdk, engine } = await setup({ sessionTools: combineOffers(browser, design) });
+    await engine.start(request());
+    expect(sdk.last.options.mcpServers).toEqual({ [SERVER]: BUILT, canvas_design: { type: 'sdk', name: 'canvas_design', built: ['show'] } });
+    expect(sdk.last.options.allowedTools).toEqual([...ALLOWED, 'mcp__canvas_design__show']);
+    await engine.stop();
+  });
+
   it('an offer of nothing changes nothing', async () => {
-    const sessionTools: SessionToolsOffer = { claude: () => null, stdio: () => null };
+    const sessionTools: SessionToolsOffer = { claude: () => [], stdio: () => [] };
     const { sdk, engine } = await setup({ sessionTools });
     await engine.start(request());
     expect(sdk.last.options.mcpServers).toBeUndefined();

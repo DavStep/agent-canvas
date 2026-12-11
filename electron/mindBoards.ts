@@ -6,10 +6,11 @@ import { pathToFileURL } from 'node:url';
 import { mediaTypes } from '../shared/chatMedia.ts';
 import { relativeSteps } from '../shared/files.ts';
 import {
-  assetId, boardId, boardSchema, edgeKey, MAX_NODES, node as nodeSchema, patchSchema, uiSpec,
-  type Author, type BoardChange, type BoardTile, type BoardView, tileSchema, type IncomingMedia, type MediaSource, type MindBoard, type MindBoardsApi, type MindEdge, type MindNode, type MindPatch, type Placement,
+  assetId, boardId, boardSchema, commentPatch, commentsFile, edgeKey, layoutSpec, MAX_NODES, node as nodeSchema, patchSchema, shapeSpec, uiSpec, variablesSpec,
+  type Author, type BoardChange, type BoardComment, type Variables, type BoardTile, type BoardView, tileSchema, type IncomingMedia, type MediaSource, type MindBoard, type MindBoardsApi, type MindEdge, type MindNode, type MindPatch, type Placement,
 } from '../shared/mindBoards.ts';
-import { applyStyle, arrange, besideFrame, childrenOf, copyId, describeChange, isFrame, sizeOf, usesDesign } from '../shared/designBoard.ts';
+import { ancestorsOf, applyStyle, arrange, besideFrame, childrenOf, copyId, descendantsOf, describeChange, isFrame, MAX_DEPTH, sizeOf, versionOf } from '../shared/designBoard.ts';
+import { instanceAround, layoutAll, overrideOf, reorderMoved, syncInstances } from '../shared/designLayers.ts';
 import { RecentCache } from '../shared/recentCache.ts';
 import { projectFolders } from '../server/agent/projectFolders.ts';
 import { saveJsonAtomic } from '../server/persist.ts';
@@ -35,12 +36,19 @@ const dataFile = (dir: string, id: string) => path.join(dir, id + '.json');
 const historyFile = (dir: string, id: string) => path.join(dir, id + '.history.json');
 /** The board's tile on the canvas, apart from the board so it has no history and older copies ignore it. */
 const tileFile = (dir: string, id: string) => path.join(dir, id + '.tile.json');
+/** Comments, beside the board: they are not edits, so Undo never takes one back. */
+const commentFile = (dir: string, id: string) => path.join(dir, id + '.comments.json');
+async function readComments(dir: string, id: string): Promise<BoardComment[]> {
+  try { return commentsFile.parse(JSON.parse(await fs.readFile(commentFile(dir, id), 'utf8'))).comments; } catch { return []; }
+}
 async function readTile(dir: string, id: string): Promise<BoardTile | undefined> {
   try { return tileSchema.parse(JSON.parse(await fs.readFile(tileFile(dir, id), 'utf8'))); } catch { return undefined; }
 }
 
 /** One saved change: the nodes and connections it touched, before and after. */
-interface Entry { summary: string; by: Author; before: Record<string, MindNode | null>; after: Record<string, MindNode | null>; edges: { before: MindEdge[]; after: MindEdge[] } }
+interface Entry { summary: string; by: Author; before: Record<string, MindNode | null>; after: Record<string, MindNode | null>; edges: { before: MindEdge[]; after: MindEdge[] };
+  /** The board's variables before and after, when the change touched them. */
+  vars?: { before: Variables | null; after: Variables | null } }
 
 async function readBoard(dir: string, id: string) {
   return boardSchema.parse(JSON.parse(await fs.readFile(dataFile(dir, id), 'utf8')));
@@ -101,6 +109,8 @@ export function createMindBoards(opts: Options): MindBoardsApi & {
   serve(request: Request): Promise<Response>;
   /** A retained copy's file, for the agent's read of a board. */
   assetFile(root: string, id: string, asset: string): Promise<string>;
+  comments(root: string, id: string): Promise<BoardComment[]>;
+  comment(root: string, id: string, patch: unknown, by?: Author): Promise<BoardComment[]>;
   /** Shows or hides a board on its project's zone, or sizes its tile; the rest of the tile stays. */
   setTile(root: string, id: string, tile: unknown): Promise<BoardTile>;
 } {
@@ -122,7 +132,7 @@ export function createMindBoards(opts: Options): MindBoardsApi & {
 
   /** Saves the board and its history, then removes copies that neither names any more. */
   async function commit(dir: string, before: MindBoard, after: MindBoard, history: Entry[], candidates: Set<string>) {
-    const board = boardSchema.parse({ ...after, version: usesDesign(after) ? 2 : 1 });
+    const board = boardSchema.parse({ ...after, version: versionOf(after) });
     const kept = history.slice(-HISTORY);
     await saveJsonAtomic(dataFile(dir, board.id), board);
     await saveJsonAtomic(historyFile(dir, board.id), kept);
@@ -143,7 +153,12 @@ export function createMindBoards(opts: Options): MindBoardsApi & {
     e.edges.before = [...oldEdges].filter(([k]) => !newEdges.has(k)).map(([, c]) => c);
     e.edges.after = [...newEdges].filter(([k]) => !oldEdges.has(k)).map(([, c]) => c);
     const touched = Object.keys(e.after);
-    if (!touched.length && !e.edges.before.length && !e.edges.after.length) return before.name === after.name ? null : { ...e, summary: 'Rename the board' };
+    const varsChanged = !same(before.variables ?? null, after.variables ?? null);
+    if (varsChanged) e.vars = { before: before.variables ?? null, after: after.variables ?? null };
+    if (!touched.length && !e.edges.before.length && !e.edges.after.length) {
+      if (varsChanged) return { ...e, summary: 'Change the variables' };
+      return before.name === after.name ? null : { ...e, summary: 'Rename the board' };
+    }
     e.summary = describeChange(touched.flatMap(id => e.before[id] ?? []), touched.flatMap(id => e.after[id] ?? []), e.edges.before.length + e.edges.after.length);
     return e;
   }
@@ -175,6 +190,7 @@ export function createMindBoards(opts: Options): MindBoardsApi & {
     const nodes = new Map(before.nodes.map(n => [n.id, n]));
     const edges = new Map(before.connections.map(e => [edgeKey(e), e]));
     const newAssets = new Set<string>();
+    let variables = before.variables;
     let committed = false;
     const drop = (id: string) => {
       nodes.delete(id);
@@ -183,12 +199,24 @@ export function createMindBoards(opts: Options): MindBoardsApi & {
     const all = () => ({ nodes: [...nodes.values()] });
     try {
       for (const id of patch.removeNodes ?? []) {
-        // A frame takes what is in it along.
-        if (nodes.get(id)?.kind === 'frame') for (const c of [...nodes.values()]) if (c.parent === id) drop(c.id);
+        // A kept copy in an instance is hidden there instead: the component still has it.
+        const copy = nodes.get(id), owner = copy && instanceAround(copy, nodes);
+        if (copy && owner) { nodes.set(owner.id, { ...owner, overrides: { ...owner.overrides, [copy.from!]: { ...owner.overrides?.[copy.from!], hidden: true } } }); continue; }
+        // A frame takes what is in it along, at every depth.
+        if (nodes.get(id)?.kind === 'frame') for (const c of descendantsOf(nodes.values(), id)) drop(c.id);
         drop(id);
       }
+      const moved = new Set<string>();
       for (const p of patch.nodes ?? []) {
         const old = nodes.get(p.id);
+        // A kept copy in an instance changes through the instance's overrides; the copy is made again below.
+        const owner = old && instanceAround(old, nodes);
+        if (old && owner) {
+          const { id: _id, x: _x, y: _y, w: _w, h: _h, ...rest } = p;
+          const change = overrideOf({ ...rest, ...(rest.ui && { ui: { ...old.ui!, ...rest.ui } }) } as Partial<MindNode>);
+          if (change) nodes.set(owner.id, { ...owner, overrides: { ...owner.overrides, [old.from!]: { ...owner.overrides?.[old.from!], ...change } } });
+          continue;
+        }
         const index = nodes.size;
         const node: MindNode = { ...old, id: p.id, text: p.text ?? old?.text ?? '',
           x: p.x ?? old?.x ?? at.x ?? 32 + (index % 3) * 296, y: p.y ?? old?.y ?? at.y ?? 36 + Math.floor(index / 3) * 256 };
@@ -199,16 +227,47 @@ export function createMindBoards(opts: Options): MindBoardsApi & {
           if (kept.media) node.media = kept.media; else delete node.media;
           newAssets.add(node.asset);
         } else if (p.source === null) { delete node.asset; delete node.media; delete node.crop; }
-        for (const key of ['w', 'h', 'kind', 'crop', 'parent'] as const) {
+        for (const key of ['w', 'h', 'kind', 'crop', 'parent', 'sizing', 'order', 'hidden', 'component', 'code', 'mode', 'box', 'font'] as const) {
           if (p[key] === null) delete node[key];
-          else if (p[key] !== undefined) (node as Record<string, unknown>)[key] = p[key];
+          else if (p[key] !== undefined) (node as Record<string, unknown>)[key] = key === 'box' || key === 'font' ? { ...node[key], ...p[key] } : p[key];
         }
+        if (p.hidden === false) delete node.hidden;
+        // A width or height that is set is fixed, unless the same change says otherwise.
+        for (const axis of ['w', 'h'] as const) {
+          const now = node.sizing?.[axis] ?? (node.layout || node.kind === 'text' ? 'hug' : 'fixed');
+          if (typeof p[axis] === 'number' && !p.sizing?.[axis] && now !== 'fixed') node.sizing = { ...node.sizing, [axis]: 'fixed' };
+        }
+        if (p.shape === null) delete node.shape;
+        else if (p.shape) node.shape = shapeSpec.parse({ ...node.shape, ...p.shape });
+        if (p.layout === null) delete node.layout;
+        else if (p.layout) node.layout = layoutSpec.parse({ ...node.layout, ...p.layout });
+        if (p.instanceOf === null) {
+          // Detached: the copies stay as its own layers.
+          delete node.instanceOf; delete node.overrides;
+          for (const d of descendantsOf(nodes.values(), p.id)) { const { from: _f, ...rest } = d; nodes.set(d.id, rest); }
+        } else if (p.instanceOf !== undefined) {
+          if (old?.instanceOf && old.instanceOf !== p.instanceOf) for (const d of descendantsOf(nodes.values(), p.id)) nodes.delete(d.id);
+          if (old?.instanceOf !== p.instanceOf) delete node.overrides;
+          node.instanceOf = p.instanceOf;
+          node.kind = 'frame';
+        }
+        if (old && (p.x !== undefined || p.y !== undefined)) moved.add(p.id);
         if (!old && p.parent === undefined && at.parent && !p.kind) node.parent = at.parent;
         if (p.ui === null) delete node.ui;
         else if (p.ui) node.ui = uiSpec.parse({ ...node.ui, ...p.ui });
         if (p.style === null) delete node.style;
         else if (p.style) node.style = applyStyle(node.style, p.style);
         nodes.set(p.id, nodeSchema.parse(node));
+      }
+      for (const id of moved) reorderMoved(nodes, id);
+      if (patch.variables) {
+        const v = patch.variables;
+        const was = before.variables;
+        const modes = v.modes ?? was?.modes ?? ['Default'];
+        const vars = { ...was?.vars, ...v.set };
+        for (const name of v.remove ?? []) delete vars[name];
+        // Removing the last variable removes the set, unless the same change names modes.
+        variables = Object.keys(vars).length || v.modes ? variablesSpec.parse({ modes, vars }) : undefined;
       }
       for (const v of patch.variants ?? []) {
         const from = nodes.get(v.from);
@@ -223,9 +282,10 @@ export function createMindBoards(opts: Options): MindBoardsApi & {
         const place = besideFrame(all(), from);
         const size = sizeOf(from);
         const style = applyStyle(from.style, v.style);
-        const frame: MindNode = { ...from, id: v.id, from: from.id, x: v.x ?? place.x, y: v.y ?? place.y, w: size.w, h: size.h,
+        const { component: _component, ...source } = from;
+        const frame: MindNode = { ...source, id: v.id, from: from.id, x: v.x ?? place.x, y: v.y ?? place.y, w: size.w, h: size.h,
           text: v.name ?? `${style.name ?? 'Variant'} · ${from.text || from.id}`, style };
-        const copies = childrenOf(all(), from.id).map(c => ({ ...c, id: copyId(v.id, c.id), parent: v.id, from: c.id }));
+        const copies = descendantsOf(nodes.values(), from.id).map(c => ({ ...c, id: copyId(v.id, c.id), parent: c.parent === from.id ? v.id : copyId(v.id, c.parent!), from: c.id }));
         for (const c of copies) if (nodes.has(c.id)) throw new Error(`${c.id} is already on this board; choose another variant id.`);
         nodes.set(v.id, frame);
         for (const c of copies) nodes.set(c.id, c);
@@ -238,12 +298,19 @@ export function createMindBoards(opts: Options): MindBoardsApi & {
         for (const c of children) nodes.set(c.id, { ...c, ...laid.places.get(c.id)! });
         nodes.set(a.frame, { ...frame, w: laid.w, h: laid.h });
       }
+      syncInstances(nodes);
+      layoutAll(nodes);
       for (const n of nodes.values()) {
         if (n.parent) {
           const p = nodes.get(n.parent);
           if (!p || !isFrame(p)) throw new Error(`${n.id}: its parent ${n.parent} is not a frame on this board.`);
-          if (isFrame(n)) throw new Error(`${n.id}: a frame sits on the board, not in another frame.`);
+          const chain = ancestorsOf(n, nodes);
+          if (chain.some(a => a.id === n.id) || chain.length > MAX_DEPTH) throw new Error(`${n.id}: frames nest at most ${MAX_DEPTH} deep, and never inside themselves.`);
         }
+        if (n.kind === 'shape' && !n.shape) throw new Error(`${n.id}: a shape needs shape:{type}.`);
+        if (n.kind && n.kind !== 'frame' && (n.ui || n.asset || n.layout)) throw new Error(`${n.id}: a ${n.kind} layer has no media, ui or layout.`);
+        if ((n.layout || n.component) && !isFrame(n)) throw new Error(`${n.id}: only a frame has auto layout or is a component.`);
+        if (n.instanceOf && n.component) throw new Error(`${n.id}: an instance is not itself a component.`);
         if (n.crop && !/\.(png|jpg|gif|webp|avif)$/.test(n.asset ?? '')) throw new Error(`${n.id}: a crop needs an image.`);
         if (n.ui && n.asset) throw new Error(`${n.id}: a component is drawn from its description; give it no media.`);
         if (isFrame(n) && (n.ui || n.asset)) throw new Error(`${n.id}: a frame holds components; it has no media or ui of its own.`);
@@ -254,7 +321,8 @@ export function createMindBoards(opts: Options): MindBoardsApi & {
         if (e.from === e.to || !nodes.has(e.from) || !nodes.has(e.to)) throw new Error('Connect two different nodes on this board.');
         edges.set(edgeKey(e), e);
       }
-      const after = boardSchema.parse({ ...before, name: patch.name ?? before.name, nodes: [...nodes.values()], connections: [...edges.values()] });
+      const { variables: _was, ...plain } = before;
+      const after = boardSchema.parse({ ...plain, ...(variables && { variables }), name: patch.name ?? before.name, nodes: [...nodes.values()], connections: [...edges.values()] });
       const entry = entryOf(before, after, by);
       if (!entry && !created) { committed = true; return view(before, history); }
       const { board, kept } = await commit(dir, before, after, entry ? [...history, entry] : history, newAssets);
@@ -287,7 +355,9 @@ export function createMindBoards(opts: Options): MindBoardsApi & {
     const edges = new Map(before.connections.map(c => [edgeKey(c), c]));
     for (const c of last.edges.after) edges.delete(edgeKey(c));
     for (const c of last.edges.before) if (nodes.has(c.from) && nodes.has(c.to)) edges.set(edgeKey(c), c);
-    const after: MindBoard = { ...before, nodes: order.filter(n => nodes.has(n)).map(n => nodes.get(n)!), connections: [...edges.values()] };
+    const { variables: _vars, ...rest } = before;
+    const vars = last.vars && same(before.variables ?? null, last.vars.after) ? last.vars.before : before.variables ?? null;
+    const after: MindBoard = { ...rest, ...(vars && { variables: vars }), nodes: order.filter(n => nodes.has(n)).map(n => nodes.get(n)!), connections: [...edges.values()] };
     const { board, kept } = await commit(dir, before, after, history, new Set(Object.values(last.after).flatMap(n => n?.asset ? [n.asset] : [])));
     opts.onChange?.({ id, by, root });
     return view(board, kept);
@@ -347,6 +417,7 @@ export function createMindBoards(opts: Options): MindBoardsApi & {
         await fs.rm(file, { force: true });
         await fs.rm(historyFile(dir, id), { force: true });
         await fs.rm(tileFile(dir, id), { force: true });
+        await fs.rm(commentFile(dir, id), { force: true });
         await fs.rm(path.join(dir, id), { recursive: true, force: true });
       });
       opts.onChange?.({ id, by: 'owner', root: real });
@@ -388,6 +459,44 @@ export function createMindBoards(opts: Options): MindBoardsApi & {
         opts.onChange?.({ id, by: 'owner', root: real });
         return tile;
       });
+    },
+    async comments(root, value) {
+      const id = boardId.parse(value);
+      const dir = await folder(await projectRoot(root, opts));
+      await readBoard(dir, id);
+      return readComments(dir, id);
+    },
+    async comment(root, value, change, by = 'owner') {
+      const id = boardId.parse(value);
+      const patch = commentPatch.parse(change);
+      const real = await projectRoot(root, opts);
+      const dir = await folder(real);
+      const list = await serialize(commentFile(dir, id), async () => {
+        const board = await readBoard(dir, id);
+        let list = await readComments(dir, id);
+        const known = new Set(board.nodes.map(n => n.id));
+        for (const c of patch.add ?? []) {
+          if (c.node && !known.has(c.node)) throw new Error(`No layer has the id ${c.node}.`);
+          if (c.replyTo && !list.some(o => o.id === c.replyTo && !o.replyTo)) throw new Error(`No comment thread has the id ${c.replyTo}.`);
+          list.push({ id: 'c-' + randomUUID().replace(/-/g, '').slice(0, 12), text: c.text, by, at: new Date().toISOString(),
+            ...(c.node && { node: c.node }), ...(c.x !== undefined && { x: c.x }), ...(c.y !== undefined && { y: c.y }), ...(c.replyTo && { replyTo: c.replyTo }) });
+        }
+        const flag = (ids: string[] | undefined, resolved: boolean) => {
+          for (const cid of ids ?? []) {
+            const c = list.find(o => o.id === cid && !o.replyTo);
+            if (!c) throw new Error(`No comment thread has the id ${cid}.`);
+            if (resolved) c.resolved = true; else delete c.resolved;
+          }
+        };
+        flag(patch.resolve, true);
+        flag(patch.reopen, false);
+        const gone = new Set(patch.remove ?? []);
+        list = list.filter(c => !gone.has(c.id) && !(c.replyTo && gone.has(c.replyTo)));
+        await saveJsonAtomic(commentFile(dir, id), commentsFile.parse({ comments: list }));
+        return list;
+      });
+      opts.onChange?.({ id, by, root: real });
+      return list;
     },
     async assetFile(root, value, asset) {
       const id = boardId.parse(value);

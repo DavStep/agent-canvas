@@ -5,8 +5,8 @@
 .mb-library input { width: 100%; }
 .mb-library input, .mb-draft textarea { color: var(--foreground); font: inherit; background: var(--background); border: 1px solid var(--control-border); border-radius: var(--radius-control); padding: 8px; }
 .mb-library button, .mb-editor button { font: 500 12px/1.4 var(--font-sans); cursor: pointer; color: var(--foreground); }
-.mb-library button, .mb-head button, .mb-foot button { background: var(--shell-selection); border: 0; border-radius: var(--radius-control); padding: 6px 11px; }
-.mb-library button:hover, .mb-head button:hover, .mb-foot button:hover { background: var(--chip); }
+.mb-library button, .mb-head button, .mb-foot button, .mb-thread-actions button { background: var(--shell-selection); border: 0; border-radius: var(--radius-control); padding: 6px 11px; }
+.mb-library button:hover, .mb-head button:hover, .mb-foot button:hover, .mb-thread-actions button:hover { background: var(--chip); }
 .mb-library .mb-entry { display: block; text-align: start; width: 100%; margin-top: 5px; padding: 8px; background: transparent; overflow-wrap: anywhere; }
 .mb-entry-row { display: flex; align-items: center; gap: 2px; }
 .mb-entry-row .mb-trash { flex: none; padding: 6px; display: grid; place-items: center; color: var(--muted); background: transparent; }
@@ -156,3 +156,38 @@
 .mb-tile :focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 @media (forced-colors: active) { .mb-tile { border-color: CanvasText; }  }
 .mb-entry small { color: var(--muted); font-weight: 400; }
+
+/* Layers (Layers.tsx): a design board's frames, shapes and text drawn bare, as a design tool draws
+   them. Text and shapes size themselves from the board; a layer's selection is an outline. */
+.ly { box-sizing: border-box; }
+.ly-frame { overflow: visible; }
+.ly-text { margin: 0; }
+.ly-shape > svg { display: block; overflow: visible; }
+.ly-media > img, .ly-media > video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ly-ui { display: flex; }
+:is(.mb-editor, .mb-tile) .ly[data-mind-node] { cursor: grab; touch-action: none; }
+:is(.mb-editor, .mb-tile) .ly[data-mind-node]:hover { outline: 1px solid color-mix(in srgb, var(--foreground) 35%, transparent); outline-offset: 1px; }
+:is(.mb-editor, .mb-tile) .ly.is-selected { outline: 2px solid var(--muted); outline-offset: 1px; z-index: 2; }
+:is(.mb-editor, .mb-tile) .ly[data-mind-node]:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.ly.is-instance-copy { cursor: default; }
+html.design-render, html.design-render body, html.design-render #root { background: transparent !important; margin: 0; overflow: hidden; }
+@media (forced-colors: active) { :is(.mb-editor, .mb-tile) .ly.is-selected { outline-color: Highlight; } }
+:is(.mb-editor, .mb-tile) .ly.is-target { outline: 2px solid var(--ring); outline-offset: 1px; }
+
+/* Comment pins: a neutral chip with a speech mark and the thread's count; its thread opens beside it. */
+.mb-pin-wrap { position: absolute; z-index: 5; }
+.mb-pin { display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 7px 0 5px; border-radius: 11px 11px 11px 3px;
+  border: 1px solid var(--card-border); background: var(--background); color: var(--foreground); font: 500 11px/1 var(--font-mono); box-shadow: var(--lift-shadow); cursor: pointer; }
+.mb-pin:hover, .mb-pin.is-open { background: var(--row-hover); }
+.mb-pin .i { fill: none; stroke: currentColor; stroke-width: 1.4; }
+.mb-thread { position: absolute; top: 28px; left: 0; width: 260px; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px;
+  border: 1px solid var(--card-border); border-radius: var(--radius-card, 10px); background: var(--background); box-shadow: var(--lift-shadow); font: 13px/1.4 var(--font-sans); color: var(--foreground); }
+.mb-thread p { margin: 0; overflow-wrap: anywhere; }
+.mb-thread b { font-weight: 600; margin-right: 4px; }
+.mb-thread-actions { display: flex; gap: 6px; justify-content: flex-end; }
+@media (forced-colors: active) { .mb-pin, .mb-thread { border-color: CanvasText; } }
+.mb-pin-wrap.is-left .mb-thread { left: auto; right: 0; }
+.mb-pin-wrap.is-up .mb-thread { top: auto; bottom: 28px; }
+/* A narrow frame (a component, a button) still shows its whole name and what it is. */
+:is(.mb-editor, .mb-tile) .mb-frame-label { max-width: max(100%, 280px); }
+.mb-thread-actions button { font: 500 12px/1.4 var(--font-sans); color: var(--foreground); cursor: pointer; }
