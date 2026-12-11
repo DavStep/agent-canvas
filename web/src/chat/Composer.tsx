@@ -18,14 +18,14 @@ import type { SafetyLevel } from '../../../shared/safety.ts';
 import { useAgui } from '../agui/useAgui.tsx';
 import { PredictedSuggestions, usePrediction } from '../agui/Predictive.tsx';
 import { assignmentMessage } from '../../../shared/projectConversations.ts';
-import { allowedProfiles, profileId, profileLabel } from '../../../shared/modelPolicy.ts';
+import { allowedProfiles } from '../../../shared/modelPolicy.ts';
 import { isClaudeAdapter } from '../../../shared/acp.ts';
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
-import type { ImageRef, ModelOption, ModeOption, SessionProvider } from '../../../shared/chat.ts';
+import { effortLabel, type ImageRef, type ModelOption, type ModeOption, type SessionProvider } from '../../../shared/chat.ts';
 import { withFiles, type FileRef } from '../../../shared/attachments.ts';
 import { errorText } from '../preview/BrowserTab.tsx';
 import { visibleModels } from '../../../shared/settings.ts';
-import { namedModels } from '../../../shared/modelLabel.ts';
+import { modelName, namedModels } from '../../../shared/modelLabel.ts';
 import { useSettings } from '../settings.ts';
 import { AttachButton, FileStrip, ImageStrip, useAttachmentInput } from './images.tsx';
 import { ComposerGlow } from './ComposerGlow.tsx';
@@ -55,11 +55,12 @@ export function canSend(text: string, images: ImageRef[], blocked: string | null
   return blocked === null && (text.trim() !== '' || images.length > 0 || files.length > 0);
 }
 
-/** The thinking menu's mark: a small spark beside the level. */
+/** The thinking chip's mark: a small bulb, so its "Auto" never reads as the permissions chip's "Auto".
+    The same in every composer (a chat, New session) and in Settings → Models. */
 export function ThinkingIcon() {
   return (
-    <svg className="i" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-      <path d="M6 1.5v2M6 8.5v2M1.5 6h2M8.5 6h2M3 3l1.2 1.2M7.8 7.8 9 9M9 3 7.8 4.2M4.2 7.8 3 9" />
+    <svg className="think-icon" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M8 1.75a4.25 4.25 0 0 0-2.45 7.72c.55.4.95.95.95 1.6v.43h3v-.43c0-.65.4-1.2.95-1.6A4.25 4.25 0 0 0 8 1.75zM6.25 13.75h3.5" />
     </svg>
   );
 }
@@ -96,7 +97,9 @@ export interface ComposerProps {
   autoFocus: boolean;
   onSend(text: string, images: ImageRef[], noteId?: string): Promise<string | void>;
   onStop(): Promise<void>;
-  fixedModel?: string;
+  /** The model and thinking this chat is bound to (a project orchestrator's): both chips show it and
+      cannot be changed here. */
+  fixedModel?: { model: string; effort?: string | null };
   editor?: ReturnType<typeof composerDraft>;
   onModel(model: string): Promise<void>;
   onMode(mode: string): Promise<void>;
@@ -114,6 +117,8 @@ export interface ComposerProps {
   /** Attached to the top of the box: the questions waiting on the owner (QuestionComposer.tsx). */
   attachment?: ReactNode;
 }
+
+const FIXED_TITLE = 'Use Switch orchestrator to choose another model.';
 
 export type ComposerStatus = { word: string; tone: 'live' | 'needs' } | null;
 
@@ -146,15 +151,27 @@ export function Composer(p: ComposerProps) {
   const profiles = pairs && available
     ? allowedProfiles(pairs, shown?.modelPermissions?.[pairs])
     : null;
-  const profile = profiles?.find(x => x.model === p.model && x.effort === p.effort);
+  // The allowed pairs drawn as the New session dialog draws them: a Model chip, then a Thinking chip
+  // with the levels allowed for that model.
+  const pairModels = profiles ? [...new Map(profiles.map(x => [x.model, { id: x.model, label: x.label }])).values()] : [];
+  const pairModel = pairModels.some(m => m.id === p.model) ? p.model! : null;
+  const pairEfforts = profiles && pairModel ? profiles.filter(x => x.model === pairModel).map(x => ({ id: x.effort, label: effortLabel(x.effort) })) : [];
   // Claude Code's ACP adapter takes a model and thinking pick at once; Claude and Codex start the next
-  // turn with it, so a pick made while a turn runs says so until that turn ends.
-  const [profileWaits, setProfileWaits] = useState(false);
-  useEffect(() => { if (!p.running) setProfileWaits(false); }, [p.running]);
-  const pickProfile = (v: string) => {
-    if (p.running && provider !== 'acp') setProfileWaits(true);
-    run(p.onModel(v));
+  // turn with it, so the chip picked while a turn runs says so until that turn ends.
+  const [profileWaits, setProfileWaits] = useState<'model' | 'effort' | null>(null);
+  useEffect(() => { if (!p.running) setProfileWaits(null); }, [p.running]);
+  const pickProfile = (which: 'model' | 'effort', model: string, effort: string) => {
+    if (p.running && provider !== 'acp') setProfileWaits(which);
+    run(p.onModel(`${model}|${effort}`));
   };
+  const pickPairModel = (model: string) => {
+    const efforts = profiles!.filter(x => x.model === model).map(x => x.effort);
+    // The thinking level stays when the new model allows it.
+    pickProfile('model', model, p.effort && efforts.includes(p.effort) ? p.effort : efforts[0]!);
+  };
+  const waitNote = (which: 'model' | 'effort') => profileWaits === which
+    ? { note: 'next turn', title: `${which === 'model' ? 'Model' : 'Thinking'}: the turn that is running keeps the one it started with.` } : {};
+  const modelOff = p.blocked !== null || !!p.queueInCodex;
   const attach = useAttachmentInput(p.blocked !== null, images, files,
     update => editor.edit({ images: update(editor.read().draft.images) }),
     update => editor.edit({ files: update(editor.read().draft.files) }));
@@ -280,14 +297,21 @@ export function Composer(p: ComposerProps) {
         <div className="cp-bar">
           <AttachButton disabled={p.blocked !== null || attach.full} onClick={attach.pick} />
           {attach.pickerInput}
-          {p.fixedModel ? <span className="cp-chip">{p.fixedModel}</span> : profiles && profiles.length > 0 ? (
-            <Picker label="Model and thinking" value={profile ? profileId(profile) : ''} options={profiles.map(x => ({ id: profileId(x), label: profileLabel(x) }))}
-              note={profileWaits ? 'next turn' : undefined} title={profileWaits ? 'Model and thinking: the turn that is running keeps the model it started with.' : undefined}
-              disabled={p.blocked !== null || !!p.queueInCodex} onChange={pickProfile} />
-          ) : p.models.length > 0 && p.model !== null && (
-            <Picker label="Model" value={p.model} options={namedModels(p.provider, visibleModels(p.models, p.provider === 'acp' ? null : shown?.shownModels[p.provider], p.model))} disabled={p.blocked !== null || !!p.queueInCodex}
+          {/* Always the same three chips as New session: model, thinking, permissions. */}
+          {p.fixedModel ? <>
+            <Picker label="Model" value="" options={[]} display={modelName(provider, p.fixedModel.model)} disabled title={FIXED_TITLE} onChange={() => {}} />
+            <Picker label="Thinking" icon={<ThinkingIcon />} value="" options={[]} display={p.fixedModel.effort ? effortLabel(p.fixedModel.effort) : 'Default'} disabled title={FIXED_TITLE} onChange={() => {}} />
+          </> : profiles && profiles.length > 0 ? <>
+            <Picker label="Model" value={pairModel ?? ''} options={pairModels} display={pairModel ? undefined : p.model ? modelName(provider, p.model) : 'Model'}
+              {...waitNote('model')} disabled={modelOff} onChange={pickPairModel} />
+            <Picker label="Thinking" icon={<ThinkingIcon />} value={p.effort ?? ''} options={pairEfforts} display={pairEfforts.some(x => x.id === p.effort) ? undefined : p.effort ? effortLabel(p.effort) : 'Default'}
+              {...waitNote('effort')} disabled={modelOff || pairModel === null} onChange={effort => pickProfile('effort', pairModel!, effort)} />
+          </> : p.models.length > 0 && p.model !== null && <>
+            <Picker label="Model" value={p.model} options={namedModels(p.provider, visibleModels(p.models, p.provider === 'acp' ? null : shown?.shownModels[p.provider], p.model))} disabled={modelOff}
               onChange={(v) => run(p.onModel(v))} />
-          )}
+            <Picker label="Thinking" icon={<ThinkingIcon />} value="" options={[]} display={p.effort ? effortLabel(p.effort) : 'Default'} disabled
+              title="This agent has no thinking levels to choose" onChange={() => {}} />
+          </>}
           <PermissionsPicker provider={provider} modes={p.modes} mode={p.mode} level={p.safety} own={p.ownMode} next={p.modeNext} claudeModes={provider === 'acp' && pairs === 'claude'}
             disabled={p.blocked !== null || !!p.queueInCodex} onMode={v => run(p.onMode(v))}
             onSafety={level => { if (p.onSafety) run(p.onSafety(level)); }} />

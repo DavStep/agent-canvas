@@ -1686,20 +1686,21 @@ test('the new canvas agent thread keeps the Codex model picked before its first 
     await page.evaluate(() => window.canvas!.setSettings({ agentConnection: 'codex-api', agentKey: { provider: 'codex', key: 'demo-key' } }));
     await page.reload();
     await page.getByTestId('agent-orb').click();
-    const model = page.getByRole('combobox', { name: 'Model and thinking' });
-    await expect(model).toHaveAttribute('value', 'gpt-6.2-astra|high');
-    await pickDropdown(model, { label: 'Sol 6.2 High' });
-    await expect(model).toHaveAttribute('value', 'gpt-6.2-sol|high');
+    const model = page.getByRole('combobox', { name: 'Model', exact: true });
+    await expect(model).toHaveAttribute('value', 'gpt-6.2-astra');
+    await expect(page.getByRole('combobox', { name: 'Thinking' })).toHaveAttribute('value', 'high');
+    await pickDropdown(model, { label: 'Sol 6.2' });
+    await expect(model).toHaveAttribute('value', 'gpt-6.2-sol');
     await test.info().attach('Draft with Sol selected', { body: await page.locator('.chat-screen .cp-bar').screenshot(), contentType: 'image/png' });
     const field = page.getByRole('textbox', { name: 'Message the canvas agent' });
     await field.fill('Report on my canvas');
     await field.press('Enter');
     await expect(page.locator('.thread')).toContainText('Report on my canvas');
-    await expect(model).toHaveAttribute('value', 'gpt-6.2-sol|high');
+    await expect(model).toHaveAttribute('value', 'gpt-6.2-sol');
     await page.keyboard.press('Meta+j');
     await expect(model).toHaveCount(0);
     await page.getByTestId('agent-orb').click();
-    await expect(model).toHaveAttribute('value', 'gpt-6.2-sol|high');
+    await expect(model).toHaveAttribute('value', 'gpt-6.2-sol');
     await expect(page.getByRole('button', { name: 'Codex API: Choose canvas backend' })).toBeVisible();
   } finally { await closeApp(app); }
 });

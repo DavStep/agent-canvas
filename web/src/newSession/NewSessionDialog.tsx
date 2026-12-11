@@ -9,7 +9,7 @@ import type { ProviderOptions } from '../../../shared/bridge.ts';
 import type { Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import { newSessionBridge } from '../bridge.ts';
 import { AUTO_EFFORT, effortChoices, visibleModels } from '../../../shared/settings.ts';
-import { composerKey } from '../chat/Composer.tsx';
+import { composerKey, ThinkingIcon } from '../chat/Composer.tsx';
 import { useComposerDictation } from '../chat/useComposerDictation.tsx';
 import { ComposerGlow } from '../chat/ComposerGlow.tsx';
 import { Creature } from '../creature/Creature.tsx';
@@ -322,14 +322,5 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd: given
         </div>
       </div>
     </dialog>
-  );
-}
-
-/** A small bulb beside the thinking level, so "Auto" here never reads as the permissions chip's "Auto". */
-function ThinkingIcon() {
-  return (
-    <svg className="ns-think-icon" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M8 1.75a4.25 4.25 0 0 0-2.45 7.72c.55.4.95.95.95 1.6v.43h3v-.43c0-.65.4-1.2.95-1.6A4.25 4.25 0 0 0 8 1.75zM6.25 13.75h3.5" />
-    </svg>
   );
 }

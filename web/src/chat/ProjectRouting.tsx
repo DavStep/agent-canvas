@@ -112,7 +112,7 @@ export function DraftConversation({ choice, folder, opened }: { choice: ProjectC
       </div>
     </div>
     <Composer draftId={JSON.stringify(['project', folder, choice.connection, profile, choice.agent ?? null])} suggestion="What would you like to work on?" provider={choice.provider}
-      name={`the ${choice.label} orchestrator`} models={[]} model={choice.model} effort={choice.effort} fixedModel={choice.label} modes={[]} mode="" running={false}
+      name={`the ${choice.label} orchestrator`} models={[]} model={choice.model} effort={choice.effort} fixedModel={{ model: choice.model, effort: choice.effort }} modes={[]} mode="" running={false}
       blocked={null} autoFocus onSend={async (text, images, noteId) => {
         const id = await newSessionBridge.projectTask(folder, text, images, profile, noteId, choice.connection, choice.agent);
         if (live.current) opened(id);
