@@ -191,6 +191,13 @@ export function evaluate({ runs, takeovers = [], sessions, maxRunning, orchestra
       continue;
     }
 
+    // A legacy self-link can never settle. Silently dropping it could launch stale work.
+    if ((run.mode === 'all' || edges.length === 1) && run.after.includes(planId(run.id))) {
+      phases.set(run.id, 'dependency');
+      views.push({ ...base, node: pendingNode, status: 'blocked', reason: 'Blocked: this run waits for itself' });
+      continue;
+    }
+
     const done = edges.filter((e) => e.state === 'done');
     const cut = edges.filter((e) => e.state === 'interrupted');
     const open = edges.filter((e) => e.state !== 'done');

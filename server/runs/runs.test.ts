@@ -114,6 +114,29 @@ describe('RunStore', () => {
     expect(() => store.apply({ type: 'link', from: ['a'], to: 'a', prompt: 'x' }, 'owner')).toThrow(/itself/);
   });
 
+  it('rejects a continuation waiting on its own run alias, including a brief amendment', async () => {
+    const store = await RunStore.load(null);
+    const target = { kind: 'session' as const, id: 'installer' };
+    const run = store.queue({ target, after: ['release'], prompt: 'Install', by: 'orchestrator' });
+    const self = planId(run.id);
+    expect(() => store.apply({ type: 'link', from: [self], to: target.id }, 'owner')).toThrow(/itself/);
+    expect(() => store.queue({ target, after: [self], amend: 'append', prompt: 'Verify', by: 'orchestrator' })).toThrow(/itself/);
+    expect(store.run(run.id)).toMatchObject({ after: ['release'], prompt: 'Install' });
+  });
+
+  it('reports a persisted self-wait as blocked without removing it or launching an old installer', async () => {
+    const file = await tempFile();
+    const run: QueuedRun = { id: 'run-old', target: { kind: 'session', id: 'installer' }, after: ['release', 'plan:run-old'],
+      prompt: 'Install', mode: 'all', handOff: true, by: 'orchestrator', createdAt: 1, state: 'waiting' };
+    await fs.writeFile(file, JSON.stringify({ version: 1, runs: [run], maxRunning: {} }));
+    const store = await RunStore.load(file);
+    const sessions = [card({ id: 'installer' }), card({ id: 'release', stateSince: T0 })];
+    const check = (runs: readonly QueuedRun[]) => evaluate({ runs, sessions, maxRunning: {}, now: T0 });
+    expect(check(store.runs())).toMatchObject({ views: [{ status: 'blocked', reason: expect.stringContaining('itself') }], ready: [] });
+    expect(store.runs()).toEqual([run]);
+    expect(check([{ ...run, mode: 'any' }]).ready).toEqual([run.id]);
+  });
+
   it('prevents cycles, direct and through others, among runs not sent yet', async () => {
     const store = await RunStore.load(null);
     store.apply({ type: 'link', from: ['a'], to: 'b', prompt: 'b' }, 'owner');
