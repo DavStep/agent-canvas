@@ -1,6 +1,6 @@
 import { composerDraft } from './composerDraft.ts';
 import { backendName, DraftConversation, SwitchOrchestrator, WorkerPicker } from './ProjectRouting.tsx';
-import type { OrchestratorSwitch, ProjectChoice, ProjectConversation } from '../../../shared/projectConversations.ts';
+import { primaryOrchestrator, type OrchestratorSwitch, type ProjectChoice, type ProjectConversation } from '../../../shared/projectConversations.ts';
 import { BackendPicker, type BackendMenu } from '../agent/BackendPicker.tsx';
 import { AGENT_CONNECTIONS, backendKey, parseBackendKey, providerOf, type BackendChoice } from '../../../shared/agentConnection.ts';
 import { SwitchSubscriptionButton } from '../agent/SwitchBackends.tsx';
@@ -371,7 +371,7 @@ export function ChatScreen({
   // Switch subscription: a project's orchestrator (not another model's conversation, not one it
   // moved on from) goes on on another login; the canvas agent through its backend menu.
   const [switchError, setSwitchError] = useState<{ id: string; text: string } | null>(null);
-  const movable = !!project && !project.profile && !project.continuedIn;
+  const movable = !!project && primaryOrchestrator(project);
   const moveProject = async (c: BackendChoice, resume: boolean) => {
     setSwitchError(null);
     try {

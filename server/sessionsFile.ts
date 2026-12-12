@@ -4,6 +4,8 @@
 import { isChatKind, type ChatKind } from '../shared/chatKind.ts';
 import { type BackendKey, isAgentConnection, parseBackendKey } from '../shared/agentConnection.ts';
 import type { Provider } from '../shared/chat.ts';
+import { historicalOrchestrator, primaryOrchestrator, type ProjectConversation as ProjectChat } from '../shared/projectConversations.ts';
+import { projectFolders } from './agent/projectFolders.ts';
 import { loadJson, saveJsonAtomic } from './persist.ts';
 import { isSafetyLevel, type SafetyLevel } from '../shared/safety.ts';
 
@@ -14,7 +16,6 @@ export interface ChatSettings {
   /** The safety level picked for the chat (shared/safety.ts); absent: none was, and the mode says. */
   safety?: SafetyLevel;
 }
-type ProjectChat = import('../shared/projectConversations.ts').ProjectConversation;
 type Switch = import('../shared/projectConversations.ts').OrchestratorSwitch;
 /** globeChats: the canvas agent's conversation per backend (shared/agentConnection.ts backendKey).
     switches: the newest orchestrator moves between subscriptions. */
@@ -38,26 +39,62 @@ function isSwitch(v: unknown): v is Switch {
     && typeof v.fromName === 'string' && typeof v.toName === 'string' && (v.carried === 'transcript' || v.carried === 'brief');
 }
 
+function isProjectChat(p: unknown): p is ProjectChat {
+  return isRecord(p) && typeof p.id === 'string' && typeof p.folder === 'string' && isAgentConnection(p.connection)
+    && (p.profile === undefined || typeof p.profile === 'string')
+    && (p.agent === undefined || typeof p.agent === 'string')
+    && (p.registeredFolder === undefined || typeof p.registeredFolder === 'string')
+    && (p.superseded === undefined || p.superseded === true)
+    && (p.continuedIn === undefined || typeof p.continuedIn === 'string');
+}
+
 function isSessionsData(v: unknown): v is SessionsData {
   return isRecord(v) && v.version === 1 && Array.isArray(v.started) && v.started.every(isStarted) && isRecord(v.settings)
     && (v.globeChats === undefined || (isRecord(v.globeChats) && Object.entries(v.globeChats).every(([k, id]) => parseBackendKey(k) !== null && typeof id === 'string')))
-    && (v.projects === undefined || (Array.isArray(v.projects) && v.projects.every(p => isRecord(p) && typeof p.id === 'string' && typeof p.folder === 'string' && (p.profile === undefined || typeof p.profile === 'string') && (p.agent === undefined || typeof p.agent === 'string') && (p.continuedIn === undefined || typeof p.continuedIn === 'string') && isAgentConnection(p.connection))))
+    && (v.projects === undefined || (Array.isArray(v.projects) && v.projects.every(isProjectChat)))
     && (v.switches === undefined || (Array.isArray(v.switches) && v.switches.every(isSwitch)))
     && Object.values(v.settings).every((s) => isRecord(s) && (s.chatKind === undefined || isChatKind(s.chatKind)) && isNullableString(s.model) && isNullableString(s.mode) && (s.effort === undefined || isNullableString(s.effort)) && (s.safety === undefined || isSafetyLevel(s.safety)));
 }
 
-/** A project's orchestrator conversation (not another model's alternative, not one it moved on from). */
-const isMain = (p: ProjectChat) => !p.profile && p.continuedIn === undefined;
-
 export class SessionsFile {
   /** Saves run one after another, each writing the latest data. */
   private chain: Promise<void> = Promise.resolve();
+  private readonly projectAliases = new Map<string, string>();
 
   private constructor(private readonly file: string | null, private data: SessionsData) {}
 
   static async load(file: string | null): Promise<SessionsFile> {
     const empty: SessionsData = { version: 1, started: [], settings: {} };
-    return new SessionsFile(file, file === null ? empty : await loadJson(file, empty, isSessionsData));
+    const sessions = new SessionsFile(file, file === null ? empty : await loadJson(file, empty, isSessionsData));
+    await sessions.reconcileProjectFolders();
+    return sessions;
+  }
+
+  /** Older registries can name the same project through a symlink or a linked worktree.
+      Registration appends, so the last primary for that checkout owns its card and handoffs.
+      Keep independent older conversations as history without inventing a subscription switch. */
+  private async reconcileProjectFolders(): Promise<void> {
+    const projects = this.data.projects;
+    if (!projects?.length) return;
+    const folders = new Set(projects.flatMap(p => p.registeredFolder ? [p.folder, p.registeredFolder] : [p.folder]));
+    const roots = new Map<string, string>();
+    await Promise.all([...folders].map(async folder => {
+      const [root] = await projectFolders(folder).catch(() => []);
+      if (root && root !== folder) roots.set(folder, root);
+    }));
+    const normalized = projects.map(p => {
+      const folder = roots.get(p.folder) ?? p.folder;
+      const registered = p.registeredFolder ?? p.folder;
+      if (roots.get(registered) === folder) this.projectAliases.set(registered, folder);
+      return folder === p.folder ? p : { ...p, folder, registeredFolder: registered };
+    });
+    const primary = new Map(normalized.filter(primaryOrchestrator).map(p => [p.folder, p.id]));
+    const repaired = normalized.map(p =>
+      primaryOrchestrator(p) && primary.get(p.folder) !== p.id ? { ...p, superseded: true as const } : p);
+    if (repaired.every((p, i) => p === projects[i])) return;
+    this.data = { ...this.data, projects: repaired };
+    // A read-only volume can still open its chats. The next successful save includes the repair.
+    await this.save().catch(err => process.stderr.write(`agent-canvas: could not save reconciled project folders: ${err}\n`));
   }
 
   globeChat(backend: BackendKey) { return this.data.globeChats?.[backend]; }
@@ -81,15 +118,18 @@ export class SessionsFile {
 
   /** The project's orchestrator by folder: its main conversation. */
   projectChats(): Record<string, string> {
-    return Object.fromEntries(this.conversations().filter(isMain).map(p => [p.folder, p.id]));
+    return Object.fromEntries(this.conversations().filter(primaryOrchestrator).map(p => [p.folder, p.id]));
   }
 
-  project(folder: string): ProjectChat | undefined { return this.data.projects?.find(p => p.folder === folder && isMain(p)); }
+  project(folder: string): ProjectChat | undefined {
+    const root = this.projectAliases.get(folder) ?? folder;
+    return this.data.projects?.find(p => p.folder === root && primaryOrchestrator(p));
+  }
 
   role(id: string): ProjectChat | undefined { return this.data.projects?.find(p => p.id === id); }
 
   recordProject(project: ProjectChat): Promise<void> {
-    this.data = { ...this.data, projects: [...(this.data.projects ?? []).filter(p => p.id !== project.id && (p.continuedIn !== undefined || p.folder !== project.folder || p.profile !== project.profile || (!!p.profile && (p.connection !== project.connection || p.agent !== project.agent)))), project] };
+    this.data = { ...this.data, projects: [...(this.data.projects ?? []).filter(p => p.id !== project.id && (historicalOrchestrator(p) || p.folder !== project.folder || p.profile !== project.profile || (!!p.profile && (p.connection !== project.connection || p.agent !== project.agent)))), project] };
     return this.save();
   }
 
@@ -98,7 +138,7 @@ export class SessionsFile {
   moveProject(from: string, to: { id: string; connection: ProjectChat['connection']; agent?: string }): Promise<void> {
     const projects = this.data.projects ?? [];
     const left = projects.find(p => p.id === from);
-    if (!left || !isMain(left)) return Promise.reject(new Error('Only a project\'s orchestrator can move to another subscription.'));
+    if (!left || !primaryOrchestrator(left)) return Promise.reject(new Error('Only a project\'s orchestrator can move to another subscription.'));
     const next: ProjectChat = { id: to.id, folder: left.folder, connection: to.connection, ...(to.agent && { agent: to.agent }) };
     const kept = projects.filter(p => p.id !== from && p.id !== to.id);
     this.data = { ...this.data, projects: [...kept, { ...left, continuedIn: to.id }, next] };

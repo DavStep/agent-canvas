@@ -125,6 +125,28 @@ it('opens a project mind board from its zone and keeps Escape inside the editor'
 });
 
 describe('the chat panel', () => {
+  it('pins and opens the registered orchestrator even when its predecessor still has an unfinished plan', async () => {
+    await render();
+    const folder = '/work/alpha';
+    const plans = ['one', 'two'].map(owner => ({
+      owner, title: `Plan by ${owner}`, createdAt: 1, updatedAt: 1,
+      steps: [{ id: '1', title: 'Missing worker', chat: 'absent' }],
+    }));
+    const show = (owner: string, listed = plans) => act(async () => publishSnapshot({
+      ...SNAPSHOT, projectChats: { [folder]: owner }, plans: listed,
+    }));
+    const title = () => q('.orchestrator-card .orch-plan-title')?.textContent;
+    await show('one');
+    expect(title()).toBe('Plan by one');
+    await show('two');
+    expect(title()).toBe('Plan by two');
+    expect(q('.orchestrator-card .orch-plan-count')?.textContent).toBe('0 of 1');
+    await click(q('.orchestrator-open'));
+    expect(openChat.mock.calls.at(-1)?.[0]).toBe('two');
+    await show('two', [plans[0]!]);
+    expect(title()).toBeUndefined();
+  });
+
   it('updates a card title without measuring other card positions, then measures a moved zone', async () => {
     await render();
     const neighbor = card('Second chat');

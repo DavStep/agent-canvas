@@ -25,7 +25,7 @@ import { deleteAgentKey, hasAgentKey, keyLookup, readAgentKey, saveAgentKey } fr
 import { agentExtras, agentFolder, canvasAgentProfile } from '../server/agent/agent.ts';
 import { findFolders } from '../server/agent/folders.ts';
 import { projectFolders } from '../server/agent/projectFolders.ts';
-import { requestedWorker } from '../shared/projectConversations.ts';
+import { historicalOrchestrator, primaryOrchestrator, requestedWorker } from '../shared/projectConversations.ts';
 import { projectChoices } from '../server/agent/projectChoices.ts';
 import { ProjectHandoffs, projectProfile, type ProjectActions, type ProjectProfile } from '../server/agent/project.ts';
 import { AttachmentStore, workerMessage, orchestratorMessage, attachmentInstructions, type Attachment } from '../server/agent/taskAttachments.ts';
@@ -1107,7 +1107,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     return handoffs.dispatch(folder, async () => {
       const primary = sessions.project(folder);
       if (selectedConnection && (!primary || !profile || (!agentId && settings.get().hiddenBackends?.includes(selectedConnection)))) throw new Error('Choose an enabled connection for this project.');
-      const existing = selectedConnection ? sessions.conversations().find(c => c.folder === folder && c.connection === selectedConnection &&
+      const existing = selectedConnection ? sessions.conversations().find(c => !historicalOrchestrator(c) && c.folder === folder && c.connection === selectedConnection &&
         c.agent === agentId && (c.profile ?? savedProfile(c.id)) === profile) : primary;
       if (existing) {
         await sendToChat(existing.id, brief, shown);
@@ -1240,7 +1240,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     const to = parseBackendKey(targetKey);
     if (!to) throw new Error('Choose a subscription.');
     const role = sessions.role(fromId);
-    if (role && (role.profile || role.continuedIn)) throw new Error('Open the project\'s orchestrator to move it to another subscription.');
+    if (role && !primaryOrchestrator(role)) throw new Error('Open the project\'s orchestrator to move it to another subscription.');
     const canvasKey = role ? undefined : Object.entries(sessions.globeChats()).find(([, id]) => id === fromId)?.[0];
     const from: OrchestratorBackend | null = role ? { connection: role.connection, ...(role.agent && { agent: role.agent }) } : parseBackendKey(canvasKey);
     if (!from) throw new Error('Only an orchestrator can move to another subscription.');

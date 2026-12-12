@@ -145,6 +145,12 @@ and never to mark a linked step done.
 | Motion: an active step's core breathes; a changed glyph pops once | "board plans" in `web/src/motion.css` |
 | Headless check and screenshots of invented data | `web/src/plans/preview.tsx`, `plans.browser.test.ts` (`PLAN_SHOTS=<folder>` saves shots) |
 
+The project card opens the primary chat in the project registry and looks up the plan by that chat ID.
+The chat footer looks up its own ID. On startup, the registry resolves saved checkout paths using the
+same Git worktree and symlink lookup as project handoffs. If two paths now identify the same checkout,
+the most recently registered primary keeps the card. Earlier conversations retain their own plans
+and links. Opening a historical conversation therefore still shows the plan it posted.
+
 ## Cost at rest
 
 Statuses are derived on the page from the snapshot it already receives, so there is no polling and

@@ -51,6 +51,52 @@ describe('SessionsFile', () => {
     expect(restored.project('/another/a')).toBeUndefined();
   });
 
+  it('reconciles primaries across checkout aliases and retains independent history after switching and reloading', async () => {
+    const home = await dataHome();
+    const checkoutHome = path.dirname(home);
+    const real = path.join(checkoutHome, 'app');
+    const alias = path.join(checkoutHome, 'previous-checkout');
+    const other = path.join(checkoutHome, 'unrelated', 'app');
+    const missing = path.join(checkoutHome, 'missing', 'app');
+    await fs.mkdir(real, { recursive: true });
+    await fs.mkdir(other, { recursive: true });
+    await fs.symlink(real, alias);
+    const root = await fs.realpath(real);
+    const unrelated = await fs.realpath(other);
+    const file = path.join(home, 'sessions.json');
+    const sessions = await SessionsFile.load(file);
+    const old = { folder: root, connection: 'claude-login', id: 'claude' } as const;
+    const current = { folder: alias, connection: 'codex-login', id: 'codex:current' } as const;
+    const alternate = { ...old, folder: alias, id: 'acp:alternate', profile: 'model|high' };
+    await sessions.recordProject(old);
+    await sessions.recordProject(current);
+    await sessions.recordProject(alternate);
+    await sessions.recordProject({ ...old, folder: unrelated, id: 'elsewhere' });
+    await sessions.recordProject({ ...old, folder: missing, id: 'offline' });
+    await sessions.recordStarted({ id: current.id, cwd: alias, provider: 'codex', startedAt: 1 });
+
+    const repaired = await SessionsFile.load(file);
+    expect(repaired.project(root)).toEqual({ ...current, folder: root, registeredFolder: alias });
+    expect(repaired.projectChats()).toEqual({ [root]: current.id, [unrelated]: 'elsewhere', [missing]: 'offline' });
+    expect(repaired.role(old.id)).toEqual({ ...old, superseded: true });
+    expect(repaired.role(alternate.id)).toEqual({ ...alternate, folder: root, registeredFolder: alias });
+    expect(repaired.startedIn(current.id)).toBe(alias);
+    expect(repaired.switches()).toEqual([]);
+    await expect(repaired.moveProject(old.id, current)).rejects.toThrow(/orchestrator/);
+
+    expect(repaired.project(alias)).toEqual(repaired.project(root));
+    expect((await SessionsFile.load(file)).project(alias)?.id).toBe(current.id);
+    await fs.unlink(alias);
+    await fs.symlink(other, alias);
+    await repaired.moveProject(current.id, { id: 'next', connection: 'claude-login' });
+    const reboot = await SessionsFile.load(file);
+    expect(reboot.project(root)?.id).toBe('next');
+    expect(reboot.project(alias)).toBeUndefined();
+    expect(reboot.role(current.id)).toMatchObject({ folder: root, continuedIn: 'next' });
+    expect(reboot.role(old.id)).toEqual(repaired.role(old.id));
+    expect(reboot.conversations()).toHaveLength(6);
+  });
+
   it('moves a project orchestrator to another subscription and keeps the conversation it left', async () => {
     const file = path.join(await dataHome(), 'sessions.json');
     const sessions = await SessionsFile.load(file);

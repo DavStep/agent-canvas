@@ -9,6 +9,18 @@ export interface ProjectConversation {
   /** The orchestrator moved to another subscription and goes on in this conversation (Switch
       subscription). This one stays readable, and is no longer the project's orchestrator. */
   continuedIn?: string;
+  /** A later primary was registered for another path to the same checkout. */
+  superseded?: true;
+  /** The original registry key when an existing checkout alias was reconciled. */
+  registeredFolder?: string;
+}
+
+export function historicalOrchestrator(chat: ProjectConversation): boolean {
+  return chat.continuedIn !== undefined || chat.superseded === true;
+}
+
+export function primaryOrchestrator(chat: ProjectConversation): boolean {
+  return !chat.profile && !historicalOrchestrator(chat);
 }
 
 /** An orchestrator moved from one subscription to another (the canvas agent: slot 'canvas'; a

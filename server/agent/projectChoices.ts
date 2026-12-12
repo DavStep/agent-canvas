@@ -4,7 +4,7 @@ import { isBlockingBanner } from '../../shared/banners.ts';
 import type { ProviderOptions } from '../../shared/bridge.ts';
 import type { Provider } from '../../shared/chat.ts';
 import { modelLabel } from '../../shared/modelLabel.ts';
-import type { ProjectChoice, ProjectConversation } from '../../shared/projectConversations.ts';
+import { historicalOrchestrator, primaryOrchestrator, type ProjectChoice, type ProjectConversation } from '../../shared/projectConversations.ts';
 import { profileId } from '../../shared/modelPolicy.ts';
 
 /** Why a built-in connection cannot start a conversation now, or null. `account` is its subscription
@@ -78,18 +78,18 @@ export async function projectChoices(kind: 'worker' | 'coordinator', source: Cho
   const offered = new Set(choices.map(backend));
   if (kind === 'coordinator') for (const chat of source.saved) {
     // A conversation the orchestrator moved on from (Switch subscription) is history, not a choice.
-    if (chat.continuedIn && chat.id !== source.current) continue;
+    if (historicalOrchestrator(chat) && chat.id !== source.current) continue;
     const gone = !offered.has(backend(chat));
     if (gone && chat.id !== source.current) continue;
     const profile = chat.profile ?? source.profile(chat.id);
     const choice = choices.find(c => backend(c) === backend(chat) && profileId(c) === profile && !c.chat);
-    if (choice) { choice.chat = chat.id; choice.main = !chat.profile; }
+    if (choice) { choice.chat = chat.id; choice.main = primaryOrchestrator(chat); }
     else {
       const provider = providerOf(chat.connection);
       const [model, effort] = profile?.split('|') ?? [];
       const account = choices.find(c => backend(c) === backend(chat))?.account;
       choices.push({ provider, connection: chat.connection, ...(chat.agent && { agent: chat.agent }), ...(account && { account }),
-        model: model ?? '', effort: effort ?? '', label: model ? modelLabel(provider, model, effort) : 'Saved conversation', chat: chat.id, main: !chat.profile,
+        model: model ?? '', effort: effort ?? '', label: model ? modelLabel(provider, model, effort) : 'Saved conversation', chat: chat.id, main: primaryOrchestrator(chat),
         ...(gone && { reason: chat.agent ? 'This profile is signed out or was removed.' : `Your ${AGENT_CONNECTIONS[chat.connection]} is signed out or was removed.` }) });
     }
   }
