@@ -132,6 +132,8 @@ describe('CodexReader', () => {
         INSERT INTO thread_history_projection_state VALUES ('run', 1, 40)`);
       const reader = new CodexReader(home);
       expect((await reader.read(NOW))[0]?.state).toBe('working');
+      history.exec("UPDATE thread_turns SET status = 'interrupted'");
+      expect((await reader.read(NOW + 1))[0]).toMatchObject({ state: 'idle', stopped: true });
       history.exec(`UPDATE thread_turns SET status = 'completed';
         UPDATE thread_history_projection_state SET next_rollout_byte_offset = 80`);
       expect((await reader.read(NOW + 1))[0]?.state).toBe('idle');

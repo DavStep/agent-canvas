@@ -4,7 +4,7 @@
 // (claude-agent-acp or codex-acp) pointing at it, which is how the rest of the app finds profiles.
 import { chmod, mkdir, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { accountKey, type ProviderAccount } from '../shared/account.ts';
+import { accountKey, signedOut, type ProviderAccount } from '../shared/account.ts';
 import { adapterLogin, type AcpAgentConfig } from '../shared/acp.ts';
 import type { Provider } from '../shared/chat.ts';
 import { homeProfileId } from './accounts.ts';
@@ -23,7 +23,7 @@ export function profileName(value: unknown): string | undefined {
 }
 
 /** A folder and adapter id for a name, unique among the configured adapters. */
-export function profileSlot(provider: Provider, name: string, agents: readonly AcpAgentConfig[], root: string) {
+export function profileSlot(provider: Provider, name: string, agents: readonly Pick<AcpAgentConfig, 'id'>[], root: string) {
   const base = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'profile';
   const taken = new Set(agents.map(a => a.id));
   let id = `${provider}-${base}`;
@@ -45,6 +45,8 @@ export interface ConnectDeps {
   saveAgents(agents: AcpAgentConfig[]): Promise<void>;
   /** Where the app keeps the folders of profiles it adds. */
   profilesRoot: string;
+  nativeCodexHome?: string;
+  readProfile?(provider: Provider, directory: string): Promise<ProviderAccount>;
   executable(provider: Provider): Promise<string | null>;
   /** Opens a file with its default app (Terminal for .command). */
   open(file: string): Promise<string>;
@@ -54,19 +56,41 @@ export interface ConnectDeps {
 }
 
 /** Sets up a new profile (when named), then opens Terminal at the provider's sign-in. */
-export async function connectSubscription(deps: ConnectDeps, provider: Provider, name?: string) {
+export async function connectSubscription(deps: ConnectDeps, provider: Provider, name?: string, existing?: string) {
   const program = deps.demo ? (provider === 'claude' ? 'claude' : 'codex') : await deps.executable(provider);
   if (!program) throw new Error(`${NAME[provider]} is not installed on this Mac.`);
   let directory: string | undefined;
+  let profileId: string | undefined;
+  if (existing !== undefined) {
+    if (name) throw new Error('Choose an existing profile or name a new one.');
+    const login = await profileHome(provider, existing, deps.agents());
+    if (login.native) throw new Error('Choose a named profile.');
+    if (!deps.readProfile || !signedOut(await deps.readProfile(provider, login.directory))) {
+      throw new Error('This profile is no longer confirmed signed out. Refresh Account and choose the login again.');
+    }
+    directory = login.directory;
+    profileId = existing;
+  }
   if (name) {
-    const slot = profileSlot(provider, name, deps.agents(), deps.profilesRoot);
+    const occupied: { id: string }[] = [...deps.agents()];
+    let slot = profileSlot(provider, name, occupied, deps.profilesRoot);
+    if (!deps.demo) {
+      await mkdir(deps.profilesRoot, { recursive: true, mode: 0o700 });
+      // Removed adapters can still have credentials or history at their old location.
+      for (;;) {
+        try { await mkdir(slot.directory, { mode: 0o700 }); break; }
+        catch (err) { if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err; }
+        occupied.push(slot);
+        slot = profileSlot(provider, name, occupied, deps.profilesRoot);
+      }
+    }
     directory = slot.directory;
-    if (!deps.demo) await mkdir(directory, { recursive: true, mode: 0o700 });
+    profileId = homeProfileId(provider, deps.demo ? directory : await realpath(directory));
     const agent: AcpAgentConfig = { id: slot.id, name, command: ADAPTER[provider], args: [], env: { [HOME_VAR[provider]]: directory }, icon: provider };
     await deps.saveAgents([...deps.agents(), agent]);
   }
-  const command = signInCommand(provider, program, directory);
-  if (deps.demo) return { command, opened: false };
+  const command = signInCommand(provider, program, directory ?? (provider === 'codex' ? deps.nativeCodexHome : undefined));
+  if (deps.demo) return { command, profileId, opened: false };
   await mkdir(deps.scratch, { recursive: true, mode: 0o700 });
   const file = path.join(deps.scratch, `sign-in-${provider}-${Date.now().toString(36)}.command`);
   // The script removes itself. Terminal keeps the window, so the provider's messages stay readable.
@@ -80,7 +104,7 @@ export async function connectSubscription(deps: ConnectDeps, provider: Provider,
   ].join('\n'), { mode: 0o700 });
   await chmod(file, 0o700);
   const failed = await deps.open(file);
-  return { command, opened: !failed };
+  return { command, profileId, opened: !failed };
 }
 
 /** The folder of a configured profile (its adapter's home), or the native login. */

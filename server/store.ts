@@ -381,6 +381,7 @@ export class Store implements Source {
       this.codexSessions = await this.codex.read(now);
       this.codexError = null;
       for (const session of this.codexSessions) {
+        this.engines.codex?.reconcileTurn?.(session);
         const status = session.state === 'working' ? 'busy' : session.state === 'needs_you' ? 'waiting'
           : session.rawStatus === 'completed' ? 'idle' : 'unknown';
         this.replies.observe(session.id, status, now);

@@ -4,6 +4,7 @@
 import { act, createElement, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { AccountsView } from '../../../shared/account.ts';
 import type { CanvasBridge, ProviderOptions } from '../../../shared/bridge.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -48,12 +49,12 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-async function render(onStarted = vi.fn(), onClose = vi.fn(), after?: { id: string; name: string }) {
+async function render(onStarted = vi.fn(), onClose = vi.fn(), after?: { id: string; name: string }, accounts?: AccountsView) {
   const host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
   await act(async () => {
     root!.render(createElement(StrictMode, null, createElement(NewSessionDialog, {
-      sessions: [], layout: { version: 1, zones: [], assignments: {} }, cwd: '/work/alpha', onClose, onStarted, after,
+      sessions: [], layout: { version: 1, zones: [], assignments: {} }, cwd: '/work/alpha', onClose, onStarted, after, accounts,
     })));
   });
   return { onStarted, onClose };
@@ -121,6 +122,26 @@ describe('NewSessionDialog under StrictMode', () => {
     await act(async () => { await Promise.resolve(); });
     const tabs = [...document.querySelectorAll('[aria-label="Start with"] [role="radio"]')].map((b) => b.textContent);
     expect(tabs).toEqual(['Orchestrator', 'Claude', 'Codex', 'Gemini CLI', 'Codex (ACP)']);
+  });
+
+  it('shows the native identity, suppresses signed-out routes and aliases, and starts the chosen named login', async () => {
+    const named = (id: string, home: string) => acpAgent(id, 'Work Codex', 'codex-acp', { env: { CODEX_HOME: home } });
+    const extra = [named('work', '/profiles/work'), named('alias', '/profiles/work'), named('other', '/profiles/other'), named('old', '/profiles/old')];
+    SETTINGS.acpAgents.push(...extra);
+    const login = { provider: 'codex' as const, signedIn: true, subscription: true, plan: 'pro', email: 'owner@example.com', windows: [], note: null, loginBinding: 'a'.repeat(64) };
+    const accounts: AccountsView = { claude: { ...login, provider: 'claude', signedIn: false }, codex: login,
+      adapterRoutes: Object.fromEntries([['work', 'one'], ['alias', 'one'], ['other', 'two'], ['old', 'three']].map(([id, profileId]) => [id, { provider: 'codex', profileId }])),
+      profiles: [{ ...login, profileId: 'one', email: 'work@example.com', loginBinding: 'b'.repeat(64) }, { ...login, profileId: 'two', email: 'studio@example.com' }, { ...login, signedIn: false, profileId: 'three' }] };
+    try {
+      await render(vi.fn(), vi.fn(), undefined, accounts);
+      expect(document.querySelector('[data-agent="codex"]')?.textContent).toContain('This Mac · owner@example.com');
+      expect(document.querySelectorAll('[data-agent="claude"], [data-agent="acp:alias"], [data-agent="acp:old"]')).toHaveLength(0);
+      expect(document.querySelector('[data-agent="acp:other"]')?.textContent).toContain('studio@example.com');
+      await act(async () => document.querySelector<HTMLButtonElement>('[data-agent="acp:work"]')!.click());
+      await act(async () => type('Run this on the work login'));
+      await act(async () => button('Start').click());
+      expect(newSession).toHaveBeenLastCalledWith(expect.objectContaining({ provider: 'acp', agent: 'work', loginBinding: 'b'.repeat(64) }), undefined);
+    } finally { SETTINGS.acpAgents.splice(-extra.length); }
   });
 
   it('Cancel closes while a start is pending, and its late answer opens nothing', async () => {

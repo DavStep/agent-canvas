@@ -42,7 +42,7 @@ it('sets up a named profile with its adapter and opens a self-removing script in
   }, 'codex', 'Work');
   const home = path.join(dir, 'profiles', 'codex-work');
   expect(agents).toEqual([{ id: 'codex-work', name: 'Work', command: 'codex-acp', args: [], env: { CODEX_HOME: home }, icon: 'codex' }]);
-  expect(result).toEqual({ command: `CODEX_HOME='${home}' '/bin/codex' login`, opened: true });
+  expect(result).toEqual({ profileId: homeProfileId('codex', home), command: `CODEX_HOME='${home}' '/bin/codex' login`, opened: true });
   const script = await readFile((open.mock.calls[0] as unknown as [string])[0], 'utf8');
   expect(script).toContain(result.command);
   expect(script.split('\n')[1]).toMatch(/^rm -f -- '/);
@@ -75,4 +75,21 @@ it('forgets only the adapters the app made for a signed-out profile', async () =
   expect((await forgetAppProfile('claude', homeProfileId('claude', mine), agents, root))?.map(a => a.id)).toEqual(['own']);
   expect(await forgetAppProfile('claude', homeProfileId('claude', theirs), agents, root)).toBeNull();
   expect(await forgetAppProfile('claude', 'native', agents, root)).toBeNull();
+});
+
+it('reconnects by persistent home id and never recycles an old profile directory', async () => {
+  const profilesRoot = path.join(dir, 'profiles');
+  const old = path.join(profilesRoot, 'codex-work');
+  await mkdir(old, { recursive: true });
+  let agents: AcpAgentConfig[] = [];
+  let stillSignedOut = true;
+  const deps = { readProfile: async () => codexAccount('example@example.com', !stillSignedOut), agents: () => agents, saveAgents: async (next: AcpAgentConfig[]) => { agents = next; },
+    profilesRoot, scratch: path.join(dir, 'tmp'), executable: async () => '/bin/codex', open: async () => '', demo: false };
+  const created = await connectSubscription(deps, 'codex', 'Work');
+  expect(agents[0]?.id).toBe('codex-work-2');
+  expect(created.profileId).toBe(homeProfileId('codex', old + '-2'));
+  expect((await connectSubscription(deps, 'codex', undefined, created.profileId)).command).toBe(created.command);
+  stillSignedOut = false;
+  await expect(connectSubscription(deps, 'codex', undefined, created.profileId)).rejects.toThrow('no longer confirmed signed out');
+  expect(agents).toHaveLength(1);
 });

@@ -11,6 +11,7 @@ import { QuotaDots } from './QuotaDots.tsx';
 import { errorText } from '../preview/BrowserTab.tsx';
 import { Picker } from '../chat/Composer.tsx';
 import { avatarInitial, leftPercent, planLabel, resetLabel, usageLine } from './format.ts';
+import { RuntimeSettings } from './RuntimeSettings.tsx';
 import { AcpSettings } from './AcpSettings.tsx';
 import { ChatSettings } from './ChatSettings.tsx';
 import { AgentSettings } from './AgentSettings.tsx';
@@ -83,7 +84,7 @@ function Panel({ account, now, readAt, signOut }: {
           </div>
           {account.signedIn && <p className="pf-email">{account.email ?? 'Email not reported'}</p>}
           {account.organization && <p className="pf-account-context">{account.provider === 'codex' ? 'Workspace' : 'Organization'} · {account.organization}</p>}
-          {account.profile && <p className="pf-account-context">Profile · {account.profile}</p>}
+          <p className="pf-account-context">{account.profile ? `Profile · ${account.profile}` : 'This Mac’s login'}</p>
         </div>
       </header>
       {account.signedIn ? (<>
@@ -449,9 +450,10 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
                 <LocalActivity canOpen={canOpenChat} onOpenChat={onOpenChat && (id => { onClose(); onOpenChat(id); })} />
               </>)}
               {section === 'agents' && (<>
+                <RuntimeSettings accounts={accounts} />
                 <ChatSettings />
                 <AgentSettings accounts={accounts} onAdd={add} />
-                <AcpSettings />
+                <AcpSettings accounts={accounts} />
               </>)}
               {section === 'models' && <ModelSettings />}
               {section === 'routines' && <RoutinesSettings canOpenChat={canOpenChat} onOpenChat={onOpenChat && ((id) => { onClose(); onOpenChat(id); })} />}

@@ -54,3 +54,10 @@ export function accountKey(account: ProviderAccount): string {
 export type AccountReadMode = 'due' | 'manual' | Provider;
 export interface AccountReadRequest { id: string; mode: AccountReadMode }
 export type AccountNotice = Provider | 'wake' | { id: string; account: ProviderAccount };
+
+export function loginLabel(account?: ProviderAccount) {
+  if (!account) return 'Login not checked';
+  if (account.unavailable) return 'Login unavailable';
+  if (!account.signedIn) return 'Signed out';
+  return account.email ?? account.plan ?? 'Signed in';
+}

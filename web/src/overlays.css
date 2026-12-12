@@ -82,6 +82,9 @@ dialog .t-btn.outline { border: 1px solid var(--control-border); }
   background: transparent; color: var(--muted); font: 500 13px/18px var(--font-sans); text-align: left; }
 .ns-agent-mark { flex: none; display: inline-flex; }
 .ns-agent-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ns-agent:has(.ns-agent-name small) { height: 44px; }
+.ns-agent-name small { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 11px; }
+.runtime-result { display: block; margin-top: 4px; color: var(--ink-soft); }
 .ns-agent .ns-seg-note { margin-left: auto; flex: none; }
 .ns-agent:hover:not(:disabled) { background: var(--row-hover); color: var(--foreground); }
 .ns-agent.is-on { background: var(--sel-fill); color: var(--foreground); }

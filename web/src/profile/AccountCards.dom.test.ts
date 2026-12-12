@@ -15,11 +15,13 @@ let host: HTMLElement;
 let root: Root;
 let settings: Record<string, unknown>;
 const bridge = {
+  nativeRuntimes: vi.fn(async () => [{ provider: 'codex', scope: 'canvas', path: '/fixture/codex', version: '1.2.3', manager: 'Homebrew', action: 'update' }]),
+  updateRuntime: vi.fn(async () => 'Installed version 1.2.4.'),
   getSettings: vi.fn(async () => settings),
   setSettings: vi.fn(async (patch: { agentKey?: { provider: 'claude' | 'codex'; key: string | null } }) => {
     if (patch.agentKey) settings = { ...settings, agentKeys: { ...settings.agentKeys as object, [patch.agentKey.provider]: patch.agentKey.key !== null } };
   }),
-  connectSubscription: vi.fn(async (provider: string, name?: string) => ({ command: `${provider} login${name ? ' ' + name : ''}`, opened: true })),
+  connectSubscription: vi.fn(async (provider: string, name?: string) => ({ command: `${provider} login${name ? ' ' + name : ''}`, opened: true, profileId: name ? 'home:' + 'a'.repeat(64) : undefined })),
 };
 
 beforeEach(() => {
@@ -134,6 +136,8 @@ it('adds an API key and a named subscription profile from the Add menu', async (
   await act(async () => button(sub, 'Sign in in Terminal').click());
   expect(bridge.connectSubscription).toHaveBeenCalledWith('claude', 'Work');
   expect(sub.textContent).toContain('claude login Work');
+  await rerender({ claude, codex, profiles: [{ ...claude, profile: 'Work', profileId: 'home:' + 'b'.repeat(64) }] });
+  expect(host.querySelector('section.pf-draft')).toBe(sub);
   await rerender({ claude, codex, profiles: [{ ...claude, email: 'work@example.com', profile: 'Work', profileId: 'home:' + 'a'.repeat(64) }] });
   expect(host.querySelector('section.pf-draft')).toBeNull();
   expect(host.querySelector('[role="status"]')?.textContent).toBe('Connected Claude · Work.');
@@ -144,4 +148,18 @@ it('says how to start when nothing is connected', async () => {
   await open({ claude: out, codex: { ...out, provider: 'codex' } });
   expect(host.querySelector('.pf-accounts-empty')?.textContent).toContain('Add a subscription or an API key');
   expect(host.querySelector('.pf-accounts > button.pf-add')?.textContent).toContain('Add account');
+});
+
+it('opens Agents from Settings and updates the displayed runtime', async () => {
+  await open({ claude, codex });
+  await act(async () => button(host, 'Agents').click());
+  const group = host.querySelector('section[aria-label="Native runtimes"]')!;
+  expect(group.textContent).toContain('1.2.3');
+  expect(group.textContent).toContain('This Mac’s login · other@example.com');
+  await act(async () => button(group, 'Update').click());
+  expect(bridge.updateRuntime).toHaveBeenCalledWith('codex', 'canvas', '/fixture/codex', 'Homebrew');
+  expect(group.querySelector('[role="status"]')?.textContent).toBe('Installed version 1.2.4.');
+  bridge.updateRuntime.mockRejectedValueOnce(new Error('An update is already in progress.'));
+  await act(async () => button(group, 'Update').click());
+  expect(group.querySelector('[role="status"]')?.textContent).toContain('already in progress');
 });

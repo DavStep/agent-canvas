@@ -14,7 +14,7 @@ import type { NewSessionRequest, ProviderOptions } from '../../../shared/bridge.
 import type {
   ApprovalAnswer, ChatItem, ChatState, ChatUpdate, ImageRef, ModelOption, ModeOption, Owner, Question,
 } from '../../../shared/chat.ts';
-import type { SessionInterruption } from '../../../shared/types.ts';
+import type { SessionInterruption, SessionView } from '../../../shared/types.ts';
 import { codexFailure } from '../../interruptions.ts';
 import { applyEngineUpdate, applyUpdate, capChatItem } from '../chatLog.ts';
 import type { ProjectProfile } from '../../agent/project.ts';
@@ -130,6 +130,7 @@ interface ThreadRun {
   /** The last updatedAt and status a read-only chat's poll saw. */
   lastUpdatedAt: number | null;
   lastStatus: string | null;
+  checkingTerminal?: string;
   /** The shown mode is binding: sent as a preset with the next turn/start, and kept over the
       thread's own sandbox on a resume. Set by a pick here (or main's restore of a saved one). */
   modeChanged: boolean;
@@ -415,7 +416,8 @@ export class CodexEngine implements Engine {
       await this.restoreQueuedAnswers(run, rpc, page);
       if (this.threads.get(run.id) !== run) throw new Error('This Codex chat closed while opening');
       run.emit = emit;
-      if (run.state.owner === 'elsewhere') this.startPoll(run, rpc);
+      // History may already show a live turn before discovery identifies its writer.
+      if (run.state.owner === 'elsewhere' || run.state.turn === 'running') this.startPoll(run, rpc);
       return run.state;
     } catch (err) {
       if (this.threads.get(run.id) === run && !run.rpc) this.forget(run);
@@ -541,6 +543,8 @@ export class CodexEngine implements Engine {
       if (turn.id !== run.lastTurnId && turn.status === 'inProgress' && (!run.turnId || run.turnId === turn.id)) {
         run.turnId = turn.id;
         this.turnLedger?.started(run.id, turn.id, rpc.pid, this.now());
+      } else if (turn.status !== 'inProgress' && turn.id !== run.lastTurnId) {
+        this.turnEnded(run, turn);
       }
     } catch (err) {
       run.sentPreset = null;
@@ -1038,7 +1042,7 @@ export class CodexEngine implements Engine {
       const pending = [...run.pending.values()];
       if (pending.some((p) => p.kind === 'approval')) return [{ sessionId: run.id, reason: 'approval' }];
       if (pending.length > 0) return [{ sessionId: run.id, reason: 'question' }];
-      return run.turnId ? [{ sessionId: run.id, reason: 'turn' }] : [];
+      return run.turnId || run.starting ? [{ sessionId: run.id, reason: 'turn' }] : [];
     });
   }
 
@@ -1423,7 +1427,7 @@ export class CodexEngine implements Engine {
     } catch {
       return; // try again next time
     }
-    if (!run.poll || run.state.owner !== 'elsewhere') return;
+    if (!run.poll || run.rpc || !run.emit) return;
     const hidden = new Set(run.older.map((i) => i.id));
     const changed = codexItems(turns).filter(item => !hidden.has(item.id)).map(capChatItem).filter(item => {
       const fingerprint = historyFingerprint(item);
@@ -1432,10 +1436,11 @@ export class CodexEngine implements Engine {
       return true;
     });
     await this.syncBrowserCapture(run, rpc);
-    if (!run.poll || run.state.owner !== 'elsewhere') return;
+    if (!run.poll || run.rpc || !run.emit) return;
     for (const item of await inlineImages(changed)) this.apply(run, { op: 'upsert', item });
     const turn = turns.at(-1)?.status === 'inProgress' ? 'running' : 'idle';
     if (turn !== run.state.turn) this.apply(run, { op: 'meta', patch: { turn } });
+    if (turn === 'idle' && run.state.owner === 'nobody') this.stopPoll(run);
   }
 
   // ── Notifications and server requests ───────────────────────────────────────────────────
@@ -1575,6 +1580,9 @@ export class CodexEngine implements Engine {
           this.apply(run, { op: 'meta', patch: { modeNext: { allowing: run.state.mode === 'full-access' && run.state.safety !== 'strict' } } });
         }
         return;
+      case 'thread/status/changed':
+        if (params.status?.type === 'idle' && run.turnId) this.checkTerminal(run, rpc, run.turnId);
+        return;
       case 'turn/completed':
         this.turnEnded(run, params.turn as Turn);
         return;
@@ -1622,9 +1630,30 @@ export class CodexEngine implements Engine {
     }
   }
 
+  /** A file poll can see a completion even when the live notification never arrived. */
+  reconcileTurn(view: Pick<SessionView, 'rawStatus' | 'hostId' | 'providerTurnId'>): void {
+    if (view.rawStatus !== 'completed' && view.rawStatus !== 'interrupted' && view.rawStatus !== 'failed') return;
+    const run = view.hostId && this.threads.get(view.hostId);
+    if (run && run.rpc && run.turnId && run.turnId === view.providerTurnId) this.checkTerminal(run, run.rpc, run.turnId);
+  }
+
+  private checkTerminal(run: ThreadRun, rpc: RpcClient, id: string): void {
+    // Keep processing incoming turns and approvals during the lookup. A delayed
+    // idle signal never expires a newer turn or a question that is still open.
+    if (run.checkingTerminal === id) return;
+    run.checkingTerminal = id;
+    void rpc.request<ThreadTurnsListResponse>('thread/turns/list', {
+      threadId: run.id, limit: 1, sortDirection: 'desc', itemsView: 'notLoaded',
+    }).then(page => this.enqueue(() => {
+      const latest = page.data[0];
+      if (this.threads.get(run.id) === run && run.rpc === rpc && run.turnId === id &&
+        latest?.id === id && latest.status !== 'inProgress') this.turnEnded(run, latest);
+    }), () => {}).finally(() => { if (run.checkingTerminal === id) delete run.checkingTerminal; });
+  }
+
   private turnEnded(run: ThreadRun, turn: Turn): void {
     if (turn.status === 'completed') this.turnLedger?.completed(run.id, turn.id);
-    if (run.turnId && run.turnId !== turn.id) return;
+    if (run.lastTurnId === turn.id || (run.turnId && run.turnId !== turn.id)) return;
     run.lastTurnId = turn.id;
 
     for (const [itemId, p] of run.pending) this.expire(run, itemId, p);

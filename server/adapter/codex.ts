@@ -507,6 +507,8 @@ export class CodexReader {
       const columns = historyDb?.prepare('PRAGMA table_info(thread_history_projection_state)').all().map(row => row.name);
       const progress = ['thread_id', 'next_rollout_ordinal', 'next_rollout_byte_offset'].every(c => columns?.includes(c))
         ? historyDb!.prepare('SELECT next_rollout_ordinal AS ordinal, next_rollout_byte_offset AS offset FROM thread_history_projection_state WHERE thread_id = ?') : null;
+      // Codex can finish a turn in place before advancing its projection cursor.
+      const currentStatus = historyDb?.prepare('SELECT status FROM thread_turns WHERE thread_id = ? ORDER BY rollout_ordinal DESC LIMIT 1');
       const readHistory = historyDb === null ? () => null : historyReader(historyDb);
       const retained = new Set(threads.map(t => t.id));
       for (const id of this.histories.keys()) if (!retained.has(id)) this.histories.delete(id);
@@ -515,7 +517,8 @@ export class CodexReader {
         if (!mark) { this.histories.delete(id); return readHistory(id); }
         const ordinal = Number(mark.ordinal), offset = Number(mark.offset);
         const cached = this.histories.get(id);
-        if (cached && cached.ordinal === ordinal && cached.offset === offset && now >= cached.at && now - cached.at < 30_000) return cached.value;
+        if (cached && cached.ordinal === ordinal && cached.offset === offset && now >= cached.at && now - cached.at < 30_000 &&
+          (cached.value?.status !== 'inProgress' || currentStatus?.get(id)?.status === 'inProgress')) return cached.value;
         const value = readHistory(id);
         this.histories.set(id, { ordinal, offset, at: now, value });
         return value;

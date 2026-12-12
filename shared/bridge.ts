@@ -115,13 +115,15 @@ export interface CanvasBridge {
   startAgent(text: string, images: ImageRef[], profile?: string, backend?: string, noteId?: string): Promise<string>;
   /** The canvas agent's open_session: open this card as a click on it does, and travel to it. */
   onOpenSession(cb: (sessionId: string) => void): () => void;
+  nativeRuntimes(): Promise<import('./runtimes.ts').RuntimeView[]>;
+  updateRuntime(provider: Provider, scope: import('./runtimes.ts').RuntimeScope, expectedPath: string, expectedManager: string): Promise<string>;
   accounts(request?: AccountReadRequest): Promise<AccountsView>;
   signOutClaude(profile: string, identity: string): Promise<void>;
   /** Signs a Codex login out through Codex itself, as signOutClaude does for Claude. */
   signOutCodex(profile: string, identity: string): Promise<void>;
   /** Opens the provider's own sign-in in Terminal: the default login, or (with a name) a new
       profile whose folder and adapter main sets up. The command shown is for copying. */
-  connectSubscription(provider: Provider, name?: string): Promise<{ command: string; opened: boolean }>;
+  connectSubscription(provider: Provider, name?: string, existing?: string): Promise<{ command: string; opened: boolean; profileId?: string }>;
   /** Per-profile results for an interactive read, or an invalidation from a provider or wake. */
   onAccountsChanged(cb: (notice?: AccountNotice) => void): () => void;
   /** The provider's models and permission modes for a new session (for 'acp': the agent's, by id). */

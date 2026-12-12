@@ -237,7 +237,7 @@ export function App() {
     setExplorerId(null);
   }, [explorerId]);
   const [permissionsOpen, setPermissionsOpen] = useState(false);
-  const accounts = useAccounts(profileOpen || permissionsOpen);
+  const accounts = useAccounts(profileOpen || permissionsOpen || newSession !== null);
   const appUpdate = useAppUpdate();
   // Settings' Update opens the rail's update panel once the dialog has closed (a modal leaves it inert).
   const updateAfterSettings = useRef(false);
@@ -1172,7 +1172,7 @@ export function App() {
     </div>
     {newSession !== null && sessions && layout && (
       <NewSessionDialog
-        accounts={accounts.railAccounts}
+        accounts={accounts.accounts}
         sessions={sessions}
         layout={layout}
         cwd={newSession.cwd}
