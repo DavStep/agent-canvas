@@ -1,5 +1,4 @@
 import { markSubmission } from '../shared/operations.ts';
-import { legacyAssignmentDetails } from '../server/adapter/codex.ts';
 import { OperationActivity } from '../server/agent/operationActivity.ts';
 // The app: one window showing the canvas, the Dock badge, open-at-login, the chat engines, and the
 // IPC handlers behind window.canvas. `electron dist-electron/main.js [--demo | --demo=large]`.
@@ -91,7 +90,7 @@ import { busyElsewhere, isBlockingBanner } from '../shared/banners.ts';
 import { RunStore } from '../server/runs/store.ts';
 import { followStartedRuns, PlanStore } from '../server/plans/store.ts';
 import type { BoardPlan } from '../shared/plans.ts';
-import { restoreLegacyPlanQueues } from '../server/plans/legacyQueue.ts';
+import { restorePlanResults } from '../server/plans/legacyQueue.ts';
 import { ChatNotes } from '../server/chatNotes.ts';
 import type { ChatControlDeps } from '../server/agent/chatControl.ts';
 import { ThreadStore } from '../server/threads/store.ts';
@@ -2400,10 +2399,11 @@ async function start(): Promise<void> {
     w.on('focus', () => { void signIn.focus(); void running?.refreshCodexLimit?.(); });
     signIn.start();
   }
-  if (demo === null && results) void legacyAssignmentDetails(codexHome, results.assignments(),
-    new Set(plans?.all().flatMap(p => p.steps.map(s => s.assignmentId ?? s.queue?.id ?? ''))), id => artifacts.store.dirOf(id))
-    .then(names => results?.restoreDetails(names)).catch(error => console.warn('Legacy assignment details unavailable', error));
-  if (demo === null && results) void restoreLegacyPlanQueues(plans, results.assignments(), codexHome).catch(error => console.warn('Plan queue history unavailable', error));
+  if (demo === null && results) {
+    void restorePlanResults(plans, results, codexHome, id => artifacts.store.dirOf(id))
+      .then(linked => chatNotes.restoreResults(linked, (id, note) => chats.note(id, note)))
+      .catch(error => console.warn('Legacy assignment details unavailable', error));
+  }
   running.start();
   scheduler?.start();
   schedules?.start();
