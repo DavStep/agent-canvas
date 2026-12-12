@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.7] - 2026-12-12
+
+### Fixed
+
+- Project cards show the current orchestrator’s plan when a checkout has been registered under multiple paths. Earlier conversations keep their own plans and linked chats.
+
 ## [0.4.6] - 2026-12-12
 
 ### Changed
