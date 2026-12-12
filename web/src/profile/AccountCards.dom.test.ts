@@ -11,11 +11,15 @@ const claude: ProviderAccount = { ...out, signedIn: true, subscription: true, pl
   windows: [{ label: 'Weekly', usedPercent: 25, resetsAt: null }] };
 const codex: ProviderAccount = { ...claude, provider: 'codex', plan: 'pro', email: 'other@example.com', availableResets: 0, note: 'Codex usage credits: 27.50' };
 
+const runtime: import('../../../shared/runtimes.ts').RuntimeView = {
+  provider: 'codex', scope: 'canvas', path: '/fixture/codex', version: '1.2.3', manager: 'Homebrew',
+  availability: { state: 'available', target: '1.2.4' }, action: 'update',
+};
 let host: HTMLElement;
 let root: Root;
 let settings: Record<string, unknown>;
 const bridge = {
-  nativeRuntimes: vi.fn(async () => [{ provider: 'codex', scope: 'canvas', path: '/fixture/codex', version: '1.2.3', manager: 'Homebrew', action: 'update' }]),
+  nativeRuntimes: vi.fn(async () => [runtime]),
   updateRuntime: vi.fn(async () => 'Installed version 1.2.4.'),
   getSettings: vi.fn(async () => settings),
   setSettings: vi.fn(async (patch: { agentKey?: { provider: 'claude' | 'codex'; key: string | null } }) => {
@@ -150,16 +154,34 @@ it('says how to start when nothing is connected', async () => {
   expect(host.querySelector('.pf-accounts > button.pf-add')?.textContent).toContain('Add account');
 });
 
-it('opens Agents from Settings and updates the displayed runtime', async () => {
+it('checks on opening Settings and updates the displayed runtime from Agents', async () => {
   await open({ claude, codex });
+  expect(bridge.nativeRuntimes).toHaveBeenCalledTimes(1);
   await act(async () => button(host, 'Agents').click());
   const group = host.querySelector('section[aria-label="Native runtimes"]')!;
   expect(group.textContent).toContain('1.2.3');
+  expect(group.textContent).toContain('Update available · 1.2.4');
+  expect(bridge.updateRuntime).not.toHaveBeenCalled();
   expect(group.textContent).toContain('This Mac’s login · other@example.com');
-  await act(async () => button(group, 'Update').click());
-  expect(bridge.updateRuntime).toHaveBeenCalledWith('codex', 'canvas', '/fixture/codex', 'Homebrew');
-  expect(group.querySelector('[role="status"]')?.textContent).toBe('Installed version 1.2.4.');
   bridge.updateRuntime.mockRejectedValueOnce(new Error('An update is already in progress.'));
   await act(async () => button(group, 'Update').click());
   expect(group.querySelector('[role="status"]')?.textContent).toContain('already in progress');
+});
+
+it('retries a failed release check and removes Update once the installed release is verified', async () => {
+  bridge.nativeRuntimes.mockResolvedValueOnce([{ ...runtime, availability: { state: 'unknown', reason: 'Catalog unavailable' }, action: null }]);
+  await open({ claude, codex });
+  await act(async () => button(host, 'Agents').click());
+  const group = host.querySelector('section[aria-label="Native runtimes"]')!;
+  expect(group.textContent).toContain('Catalog unavailable');
+  expect(button(group, 'Update')).toBeUndefined();
+  await act(async () => button(group, 'Retry').click());
+  expect(group.textContent).toContain('Update available · 1.2.4');
+  expect(bridge.updateRuntime).not.toHaveBeenCalled();
+  bridge.nativeRuntimes.mockResolvedValueOnce([{ ...runtime, version: '1.2.4', availability: { state: 'current' }, action: null }]);
+  await act(async () => button(group, 'Update').click());
+  expect(bridge.updateRuntime).toHaveBeenCalledWith('codex', 'canvas', '/fixture/codex', 'Homebrew', '1.2.4');
+  expect(group.textContent).toContain('No update available');
+  expect(button(group, 'Update')).toBeUndefined();
+  expect(group.querySelector('[role="status"]')?.textContent).toBe('Installed version 1.2.4.');
 });

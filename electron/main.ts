@@ -109,7 +109,7 @@ import { ProcessReports } from '../server/agent/processReports.ts';
 import { UsageStore } from '../server/usage/store.ts';
 import { demoUsageSummary } from '../server/usage/demo.ts';
 import type { UsagePeriod, UsageSummary } from '../shared/usage.ts';
-import { appRoots, parseRun, sourceStamp, uncommittedInputs, updateNotes, UpdateWatch, type UpdateLaunch, type UpdateRun } from './appUpdate.ts';
+import { appRoots, checkoutRelease, parseRun, sourceStamp, uncommittedInputs, updateNotes, UpdateWatch, type UpdateLaunch, type UpdateRun } from './appUpdate.ts';
 import { inRoots, type UpdateNotes } from '../shared/appUpdate.ts';
 import { CANVAS_TOOLS } from '../server/agent/tools.ts';
 import { createDirector } from '../server/voice/director.ts';
@@ -1500,8 +1500,12 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     native: all.codex,
     profile: directory => new CodexEngine({ codexPath: null, resolveCodexPath: () => findCodex(), env: { ...childEnv(process.env, acpPath), CODEX_HOME: directory } }),
   }) : null;
+  const runtimeEnv = childEnv(process.env, acpPath);
+  for (const key of ['CLAUDE_CONFIG_DIR', 'DISABLE_UPDATES', 'DISABLE_AUTOUPDATER', 'NPM_CONFIG_TAG', 'npm_config_tag', 'NPM_CONFIG_USERCONFIG', 'npm_config_userconfig']) {
+    if (process.env[key]) runtimeEnv[key] = process.env[key]!;
+  }
   const runtimes = nativeRuntimes({
-    env: childEnv(process.env, acpPath),
+    env: runtimeEnv,
     executable: async (provider, scope) => {
       if (scope === 'terminal') {
         const selected = provider === 'codex' ? (await shellLookup).codex : null;
@@ -1519,11 +1523,17 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
           (s.need === 'terminal' || s.need === 'permission' || (s.need === 'question' && !s.askedInAnswer)))));
     },
     openChatGPT: appPath => shell.openPath(appPath),
-    canvasUpdates: async () => {
+    canvasRelease: async () => {
+      if (!app.isPackaged || !buildInfo?.stamp || !updateScript || !existsSync(updateScript)) throw new Error('This build has no Agent canvas updater.');
+      if (appUpdate.state.status === 'updating') throw new Error('An Agent canvas update is in progress.');
+      return checkoutRelease(buildInfo.root, { version: app.getVersion(), releaseBuild: buildInfo.releaseBuild });
+    },
+    canvasUpdates: async target => {
       if (!app.isPackaged || !buildInfo?.stamp || !updateScript || !existsSync(updateScript)) throw new Error('This build has no Agent canvas updater.');
       await appUpdate.check();
-      if (appUpdate.state.status === 'current') return 'No Agent canvas update is available in this checkout.';
+      if (appUpdate.state.status === 'current') throw new Error('The Agent canvas updater did not offer the checked release. Check again.');
       if (appUpdate.state.status === 'updating') return 'An Agent canvas update is in progress.';
+      if (appUpdate.state.notes?.next !== target) throw new Error('The Agent canvas release changed. Review the refreshed version.');
       appUpdate.update();
       return 'Agent canvas update started. Follow its progress in the update panel.';
     },
@@ -1729,9 +1739,9 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       return accountReader.read(r.mode, account => accountsChanged({ id, account }));
     },
     nativeRuntimes: () => demo === null ? runtimes.list() : [],
-    updateRuntime: (provider, scope, expected, manager) => {
-      if (demo !== null || (scope !== 'canvas' && scope !== 'terminal') || typeof expected !== 'string' || typeof manager !== 'string') throw new Error('Invalid runtime update.');
-      return runtimes.update(validate.provider(provider), scope, expected, manager);
+    updateRuntime: (provider, scope, expected, manager, target) => {
+      if (demo !== null || (scope !== 'canvas' && scope !== 'terminal') || typeof expected !== 'string' || typeof manager !== 'string' || (target !== null && typeof target !== 'string')) throw new Error('Invalid runtime update.');
+      return runtimes.update(validate.provider(provider), scope, expected, manager, target);
     },
     signOutClaude: async (profile, identity) => {
       if (!signOut) throw new Error('The Claude CLI is unavailable.');

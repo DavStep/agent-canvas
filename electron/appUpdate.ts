@@ -16,7 +16,7 @@ import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { changeKind, changeText, NO_UPDATE, releaseOf, type AppUpdateState, type UpdateBusy, type UpdateNotes, type UpdatePhase, type UpdateRelease } from '../shared/appUpdate.ts';
 
-import { newerRelease, type AppRelease } from '../shared/releaseVersion.ts';
+import { newerRelease, validRelease, type AppRelease } from '../shared/releaseVersion.ts';
 
 const exec = promisify(execFile);
 
@@ -67,6 +67,14 @@ export async function uncommittedInputs(root: string): Promise<string[]> {
 const gitIn = (root: string) => async (args: string[]): Promise<string> =>
   (await exec('/usr/bin/git', args, { cwd: root, timeout: 30_000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' } })).stdout;
 
+// Read only the release the installed app can update to. Unlike UpdateWatch.check(),
+// this never starts a queued installation. A failed read is distinct from a current build.
+export async function checkoutRelease(root: string, installed: AppRelease, ref = 'main'): Promise<string | null> {
+  const candidate: AppRelease = JSON.parse(await gitIn(root)(['show', ref + ':package.json']));
+  if (!validRelease(candidate) || !validRelease(installed)) throw new Error('Could not verify the Agent canvas release.');
+  return newerRelease(candidate, installed) ? candidate.version : null;
+}
+
 /** The most changes the changelog lists; the rest are counted. */
 const MAX_CHANGES = 200;
 
@@ -82,8 +90,7 @@ export async function updateNotes(root: string, installed: string, built: string
   try { await git(['rev-parse', '--verify', '--quiet', 'main^{commit}']); } catch { main = 'HEAD'; }
   let next: string | null = null;
   try {
-    const candidate: AppRelease = JSON.parse(await git(['show', `${main}:package.json`]));
-    if (newerRelease(candidate, { version: installed, releaseBuild })) next = candidate.version;
+    next = await checkoutRelease(root, { version: installed, releaseBuild }, main);
   } catch { /* no package.json on main */ }
   let base: string | null = null;
   for (const ref of [built, `v${installed}`]) {

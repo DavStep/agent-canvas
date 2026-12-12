@@ -11,7 +11,7 @@ import { QuotaDots } from './QuotaDots.tsx';
 import { errorText } from '../preview/BrowserTab.tsx';
 import { Picker } from '../chat/Composer.tsx';
 import { avatarInitial, leftPercent, planLabel, resetLabel, usageLine } from './format.ts';
-import { RuntimeSettings } from './RuntimeSettings.tsx';
+import { RuntimeSettings, useRuntimeSettings } from './RuntimeSettings.tsx';
 import { AcpSettings } from './AcpSettings.tsx';
 import { ChatSettings } from './ChatSettings.tsx';
 import { AgentSettings } from './AgentSettings.tsx';
@@ -326,6 +326,7 @@ export function VersionFoot({ version, update, onShowUpdate }: Pick<ProfilePageP
 export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppearanceChange, glassZones, onGlassZonesChange,
   onClose: onClosed, canOpenChat, onOpenChat, initialSection = 'account', version, update, onShowUpdate }: ProfilePageProps) {
   const { closing, close: onClose } = useClosing(onClosed);
+  const runtime = useRuntimeSettings();
   const dialog = useRef<HTMLDialogElement>(null);
   const [disconnected, setDisconnected] = useState<string>();
   const navRef = useRef<HTMLUListElement>(null);
@@ -450,7 +451,7 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
                 <LocalActivity canOpen={canOpenChat} onOpenChat={onOpenChat && (id => { onClose(); onOpenChat(id); })} />
               </>)}
               {section === 'agents' && (<>
-                <RuntimeSettings accounts={accounts} />
+                <RuntimeSettings accounts={accounts} runtime={runtime} />
                 <ChatSettings />
                 <AgentSettings accounts={accounts} onAdd={add} />
                 <AcpSettings accounts={accounts} />

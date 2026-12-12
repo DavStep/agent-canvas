@@ -116,7 +116,7 @@ export interface CanvasBridge {
   /** The canvas agent's open_session: open this card as a click on it does, and travel to it. */
   onOpenSession(cb: (sessionId: string) => void): () => void;
   nativeRuntimes(): Promise<import('./runtimes.ts').RuntimeView[]>;
-  updateRuntime(provider: Provider, scope: import('./runtimes.ts').RuntimeScope, expectedPath: string, expectedManager: string): Promise<string>;
+  updateRuntime(provider: Provider, scope: import('./runtimes.ts').RuntimeScope, expectedPath: string, expectedManager: string, target: string | null): Promise<string>;
   accounts(request?: AccountReadRequest): Promise<AccountsView>;
   signOutClaude(profile: string, identity: string): Promise<void>;
   /** Signs a Codex login out through Codex itself, as signOutClaude does for Claude. */
