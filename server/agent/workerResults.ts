@@ -58,12 +58,16 @@ export class WorkerResults {
   // A newly created worker may finish before start() returns its authoritative card id.
   private early = new Map<string, Set<string>>();
   private sending = new Map<string, Promise<string>>();
+  // The first refresh can finish after the scheduler has already started new deliveries.
+  private readonly startup: Set<Delivery>;
   constructor(private file: string | null, private rows: Delivery[], private readonly deps: {
     artifactDir?(worker: string): string;
     changed?(): void;
     read(worker: string, keys: readonly string[]): Promise<{ state: ChatState; interrupted: boolean; stopped?: boolean; uncertain?: boolean }>;
     post(origin: string, worker: string, key: string, outcome: WorkerOutcome, excerpt?: string): Promise<void>;
-  }) {}
+  }) {
+    this.startup = new Set(rows.filter(row => row.worker && !row.delivered));
+  }
   static async open(file: string | null, deps: WorkerResults['deps']) {
     const data = file ? await loadJson<File>(file, { deliveries: [] }, (v): v is File => !!v && Array.isArray((v as File).deliveries)) : { deliveries: [] };
     return new WorkerResults(file, data.deliveries.filter(r => r && typeof r.key === 'string' && typeof r.origin === 'string' && Number.isFinite(r.at) && Date.now() - r.at < 35 * 86400000).slice(-MAX), deps);
@@ -99,6 +103,7 @@ export class WorkerResults {
       this.rows.push(row);
       await this.save();
     }
+    this.startup.delete(row);
     // Keep the sender mark first so the brief still renders compactly.
     let id: string;
     try { id = await send(markSubmission(text, key)); }
@@ -134,9 +139,18 @@ export class WorkerResults {
     for (const row of this.rows) {
       const detail = names.get(row.key);
       if (!detail) continue;
-      if (detail.evidence && (!row.evidence || (detail.evidence.walkthroughPassed && !row.evidence.walkthroughPassed))) {
-        row.evidence = detail.evidence;
-        changed = true;
+      // Codex indexes completion to the second. A reused key cannot claim an earlier turn.
+      const evidence = detail.evidence;
+      if (evidence && evidence.completedAt >= Math.floor(row.at / 1000) * 1000
+          && (row.outcome === 'finished' || row.outcome === 'unknown')) {
+        if (!row.evidence || (evidence.walkthroughPassed && !row.evidence.walkthroughPassed)) {
+          row.evidence = evidence;
+          changed = true;
+        }
+        if (row.outcome === 'unknown') {
+          row.outcome = row.evidence.outcome.kind === 'blocked' ? 'blocked' : 'finished';
+          changed = true;
+        }
       }
       if (!row.title) { row.title = detail.title; changed = true; }
       if (!row.reason && row.outcome === 'blocked' && detail.reason) { row.reason = detail.reason; changed = true; }
@@ -184,32 +198,28 @@ export class WorkerResults {
     this.observe(worker, state, interrupted);
   }
   async recover() {
-    for (const worker of new Set(this.rows.filter(r => !r.delivered).map(r => r.worker))) {
+    const workers = new Set([...this.startup].map(row => row.worker));
+    for (const worker of workers) {
       if (!worker) continue;
       try {
-        for (const row of this.rows) {
-          if (row.worker === worker && !row.delivered && row.outcome && row.outcome !== 'permission') this.post(row, worker, row.outcome, row.excerpt);
+        const pending = [...this.startup].filter(row => row.worker === worker && !row.delivered && !this.posting.has(row.key));
+        const keys: string[] = [];
+        for (const row of pending) {
+          if (row.outcome && row.outcome !== 'permission') this.post(row, worker, row.outcome, row.excerpt);
+          else keys.push(row.key);
         }
-        const keys = this.rows.filter(r => r.worker === worker && !r.delivered && !this.posting.has(r.key)).map(r => r.key);
         if (!keys.length) continue;
         const { state, interrupted, stopped, uncertain } = await this.deps.read(worker, keys);
         if (uncertain && !interrupted) continue;
-        this.trackTurn(worker, state);
-        this.observe(worker, state, interrupted, stopped);
-        if (state.turn === 'idle') {
-          for (const key of keys) {
-            const row = this.rows.find(r => r.key === key);
-            if (row && !row.delivered && !this.posting.has(key) && !row.outcome) {
-              row.outcome = 'unknown';
-              this.post(row, worker, 'unknown');
-            }
-          }
-        }
+        if (!this.working.has(worker)) this.trackTurn(worker, state);
+        // An idle history can still end at the preceding turn. Leave missing submissions
+        // observable for their own terminal event. Never settle a concurrent send here.
+        this.observe(worker, state, interrupted, stopped, pending.filter(row => this.startup.has(row)));
       } catch (err) { console.error(err); }
     }
   }
-  private observe(worker: string, state: ChatState, interrupted: boolean, stopped = false) {
-    for (const row of this.rows) {
+  private observe(worker: string, state: ChatState, interrupted: boolean, stopped = false, rows = this.rows) {
+    for (const row of rows) {
       if (row.worker !== worker || row.delivered || this.posting.has(row.key)) continue;
       const result = row.outcome && row.outcome !== 'permission' ? { outcome: row.outcome, excerpt: row.excerpt } : workerResult(state, row.key, interrupted, stopped);
       if (!result || result.outcome === 'permission') {
@@ -232,6 +242,7 @@ export class WorkerResults {
     };
     const write = record().then(() => this.deps.post(row.origin, worker, row.key, outcome, excerpt)).then(async () => {
       row.delivered = true;
+      this.startup.delete(row);
       delete row.excerpt;
       await this.save();
     }).catch(console.error).finally(() => { this.posting.delete(row.key); });

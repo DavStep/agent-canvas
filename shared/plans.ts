@@ -305,6 +305,12 @@ export function stepStatus(step: PlanStep, ctx: PlanContext, depth = 0, owner?: 
   const key = step.assignmentId ?? step.queue?.id;
   const chat = ctx.resolve?.(step.chat) ?? step.chat;
   const receipt = key && ctx.workerAssignments?.find(a => a.id === key && a.worker === chat && (!owner || a.origin === owner));
+  // A continuation already names a real chat while it waits behind unrelated work.
+  // Follow its own run up to dispatch, even if the chat just finished another turn.
+  if (!receipt && step.queue && !isPlanId(chat)) {
+    const run = ctx.runs?.find(r => r.id === key && r.target.kind === 'session' && r.target.id === chat);
+    if (run && run.status !== 'started') return { ...base, ...chatStatus(ctx, 'plan:' + run.id, 0, depth), chat };
+  }
   if (receipt) {
     const session = ctx.sessions.find(s => s.id === chat);
     const open = { ...(session && { chat, chatKind: boardChatKind(session) }), ...(receipt.superseded && { superseded: true as const }) };
@@ -320,7 +326,15 @@ export function stepStatus(step: PlanStep, ctx: PlanContext, depth = 0, owner?: 
       return { ...base, ...open, ...satisfied(required, evidence.outcome, { ...open, status: 'done', word: report?.word ?? 'Done',
         detail: evidence.walkthroughPassed ? 'Walkthrough checks passed' : outcomeText(evidence.outcome), settledAt: evidence.completedAt }, evidence.walkthroughPassed || report?.checkPassed, ctx.appVersion) };
     }
-    if (!evidence && (receipt.superseded || receipt.outcome === 'unknown')) return { ...base, ...open, status: 'pending', word: 'Unconfirmed', detail: 'No completed turn recorded for this assignment' };
+    // The worker card can still show its preceding answer while the marked turn starts.
+    const idle = !session || (session.state === 'idle' && !session.stopped && !session.interruption) || session.need === 'reply';
+    if (!evidence && idle && !receipt.superseded) {
+      if (receipt.outcome === 'permission') return { ...base, ...open, status: 'needs_you', word: 'Needs approval' };
+      if (receipt.outcome === 'pending' && receipt.working) return { ...base, ...open, status: 'active', word: STATUS_WORD.active };
+    }
+    if (!evidence && (receipt.superseded || receipt.outcome === 'unknown' || (receipt.outcome === 'pending' && idle))) {
+      return { ...base, ...open, status: 'pending', word: 'Unconfirmed', detail: 'No completed turn recorded for this assignment' };
+    }
   }
   return { ...base, ...chatStatus(ctx, step.chat, step.linkedAt ?? 0, depth, needs) };
 }

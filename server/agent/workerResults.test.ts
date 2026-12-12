@@ -117,3 +117,45 @@ it('keeps an in-turn question reply in its assignment, and classifies an unackno
   expect(workerResult(state([first]), 'first', false, true)).toEqual({ outcome: 'stopped' });
   expect(workerResult(state([first]), 'first', true, true)).toEqual({ outcome: 'interrupted' });
 });
+
+it('keeps a queued continuation dispatched during startup out of recovery of the previous idle turn', async () => {
+  const stale = state([user('Previous job'), answer('Outcome: Changed · verified · merged to main')]);
+  const read = vi.fn(async () => ({ state: stale, interrupted: false }));
+  const post = vi.fn(async () => {});
+  const results = await WorkerResults.open(null, { read, post });
+  let prompt!: ChatItem;
+  await results.deliver('origin', 'worker', 'Next job', async text => {
+    prompt = user(text);
+    await results.recover(); // first refresh resolves while turn/start is in flight
+    await results.flush();
+    return 'worker';
+  }, 'run-next', undefined, { after: ['release'], mode: 'all' });
+  await results.recover(); // even a delayed first refresh must ignore a new send
+  await results.flush();
+  expect(read).not.toHaveBeenCalled();
+  expect(post).not.toHaveBeenCalled();
+  expect(results.assignments()[0]).toMatchObject({ id: 'run-next', outcome: 'pending' });
+  const terminal = state([...stale.items, prompt, answer('Outcome: Changed · unverified · merged to main')]);
+  results.update('worker', { op: 'meta', patch: { turn: 'idle' } }, terminal, false);
+  await results.flush();
+  expect(post).toHaveBeenCalledExactlyOnceWith('origin', 'worker', 'run-next', 'finished', 'Outcome: Changed · unverified · merged to main');
+  expect(results.assignments()[0]?.evidence?.outcome.kind).toBe('unverified');
+});
+
+it('leaves an outstanding delivery observable when the first idle history has no marked turn yet', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'delayed-result-'));
+  try {
+    const file = path.join(dir, 'deliveries.json');
+    const deps = { read: async () => ({ state: state([user('Other'), answer('Old answer')]), interrupted: false }), post: vi.fn(async () => {}) };
+    const before = await WorkerResults.open(file, deps);
+    await before.deliver('origin', 'worker', 'Work', async () => 'worker', 'first');
+    const after = await WorkerResults.open(file, deps);
+    await after.recover();
+    await after.flush();
+    expect(deps.post).not.toHaveBeenCalled();
+    after.update('worker', { op: 'meta', patch: { turn: 'idle' } }, state([user(tag), answer('Actual result')]), false);
+    await after.flush();
+    expect(deps.post).toHaveBeenCalledExactlyOnceWith('origin', 'worker', 'first', 'finished', 'Actual result');
+    expect((await WorkerResults.open(file, deps)).outcome('first')).toBe('finished');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});

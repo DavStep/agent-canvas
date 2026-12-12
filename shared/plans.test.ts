@@ -229,3 +229,21 @@ it('keeps two assignments on one worker independent across cancellation, follow-
   expect(planView(plan, next)).toMatchObject({ done: 2, total: 3 });
   expect(planView(plan, { ...next, appVersion: '1.1.0' }).done).toBe(1);
 });
+
+it('uses the continuation queue and its marked result even when the destination already shows a fresh merge', () => {
+  const step = { id: '2', title: 'Merge to main', chat: 'worker', linkedAt: 10, queue: { id: 'run-next', after: ['release'], mode: 'all' as const } };
+  const sessions = [session({ id: 'worker', state: 'idle', stateSince: 200, lastPromptAt: 100,
+    outcome: { kind: 'verified', declared: true, where: { at: 'main' } } })];
+  const queued = run({ id: step.queue.id, target: { kind: 'session', id: 'worker' }, node: 'worker' });
+  const receipt = { id: step.queue.id, origin: 'owner', worker: 'worker', at: 300, outcome: 'pending' as const };
+  const read = (extra: Partial<PlanContext>) => stepStatus(step, { sessions, ...extra }, 0, 'owner');
+  expect(read({ runs: [queued] })).toMatchObject({ status: 'pending', word: 'Waiting', chat: 'worker' });
+  expect(read({ runs: [{ ...queued, status: 'blocked' }] }).status).toBe('blocked');
+  expect(read({ workerAssignments: [receipt] }).status).toBe('pending');
+  expect(read({ workerAssignments: [{ ...receipt, working: true }] }).status).toBe('active');
+  expect(read({ workerAssignments: [{ ...receipt, outcome: 'permission' }] }).status).toBe('needs_you');
+  expect(read({ workerAssignments: [{ ...receipt, outcome: 'unknown' }] }).word).toBe('Unconfirmed');
+  expect(read({ workerAssignments: [{ ...receipt, outcome: 'finished', evidence: {
+    completedAt: 400, outcome: { kind: 'verified', declared: true, where: { at: 'main' } },
+  } }] })).toMatchObject({ status: 'done', settledAt: 400 });
+});

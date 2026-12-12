@@ -1,6 +1,8 @@
 // Small system notes the app adds to a chat, kept apart from the provider's transcript so they
 // outlast the engine's copy of the chat and an app relaunch: "Stopped by the project orchestrator:
 // …". The chat hub (electron/chats.ts) merges a chat's notes into it by time. chatNotes.json.
+import type { WorkerAssignment } from '../shared/types.ts';
+import { outcomeText } from '../shared/outcome.ts';
 import type { ChatItem, ChatState } from '../shared/chat.ts';
 import { loadJson, saveJsonAtomic } from './persist.ts';
 
@@ -48,6 +50,22 @@ export class ChatNotes {
     this.notes.set(chatId, list);
     while (this.notes.size > CHATS) this.notes.delete(this.notes.keys().next().value!);
     return { note, saved: this.save() };
+  }
+
+  /** Correct only an existing premature receipt. Never replay a notification or revive
+      an expired one. The same id updates a chat that was already open during startup. */
+  async restoreResults(assignments: readonly WorkerAssignment[], push: (id: string, note: Notice) => void) {
+    let changed = false;
+    for (const a of assignments) {
+      if (!a.evidence || (a.outcome !== 'finished' && a.outcome !== 'blocked')) continue;
+      const note = this.of(a.origin).find(n => n.id === 'worker-result-' + a.id && n.worker === a.worker);
+      if (note?.text !== 'Worker result · unknown') continue;
+      note.text = 'Worker result · ' + a.outcome + '\n' + outcomeText(a.evidence.outcome);
+      note.level = a.outcome === 'finished' ? 'info' : 'warn';
+      push(a.origin, note);
+      changed = true;
+    }
+    if (changed) await this.save();
   }
 
   of(chatId: string): readonly Notice[] { return this.notes.get(chatId) ?? []; }

@@ -3,7 +3,8 @@
 // when the durable delivery and the step's destination and link time agree.
 import type { BoardPlan, PlanStep } from '../../shared/plans.ts';
 import type { WorkerAssignment } from '../../shared/types.ts';
-import { codexRolloutPath } from '../adapter/codex.ts';
+import type { WorkerResults } from '../agent/workerResults.ts';
+import { codexRolloutPath, legacyAssignmentDetails } from '../adapter/codex.ts';
 import { readWindow } from '../adapter/transcript.ts';
 import type { PlanStore } from './store.ts';
 
@@ -46,4 +47,18 @@ export async function restoreLegacyPlanQueues(store: PlanStore, deliveries: Work
     const recovered = recoverQueueLinks(plan, legacy, tail);
     if (recovered !== plan && store.get(plan.owner) === plan) store.put(recovered);
   }
+}
+
+/** Recover links before selecting marked turns so one launch repairs both. The result
+    store publishes the corrected snapshot without dispatching or reopening a chat. */
+export async function restorePlanResults(store: PlanStore, results: WorkerResults, home: string, artifactDir: (id: string) => string) {
+  const assignments = results.assignments();
+  await restoreLegacyPlanQueues(store, assignments, home).catch(error => console.warn('Plan queue history unavailable', error));
+  const linked = new Set<string>();
+  for (const a of assignments) {
+    const plan = store.get(a.origin);
+    if (plan?.steps.some(s => s.chat === a.worker && (s.assignmentId ?? s.queue?.id) === a.id)) linked.add(a.id);
+  }
+  await results.restoreDetails(await legacyAssignmentDetails(home, assignments, linked, artifactDir));
+  return results.assignments().filter(a => linked.has(a.id));
 }
