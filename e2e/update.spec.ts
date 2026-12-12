@@ -101,33 +101,23 @@ test('update popover on hold: the sessions still working on the app, their files
     const hold = panel.getByTestId('update-hold');
     await expect(hold).toBeVisible();
     await expect(panel.getByTestId('update-changelog')).toBeVisible();
-    await expect(hold.locator('.up-hold-title')).toHaveText(/^Waiting for \d sessions still working on the app$/);
-    const rows = hold.getByTestId('update-sessions').locator('.up-row');
-    await expect(rows.first()).toContainText(/working · \d+m/);
-    await expect(hold).toContainText('editing ReconnectDialog.tsx');
-    await expect(hold.locator('.up-files summary')).toHaveText('6 uncommitted files');
-    await expect(hold.getByTestId('update-held')).toBeHidden();
-    await expect(panel.getByTestId('update-queue')).toHaveText('Update when they finish');
-    await expect(panel.getByTestId('update-anyway')).toHaveText('Install anyway');
-    await shot(page, panel, 'update-popover-held');
-    await hold.locator('.up-files summary').click();
-    await expect(hold.getByTestId('update-held')).toBeVisible();
     await expect(hold.getByTestId('update-held').locator('li')).toHaveCount(6);
+    const editor = hold.getByRole('button', { name: /^Edit reported by/ }).first();
+    await expect(editor).toBeVisible();
+    await expect(hold).toContainText('web/src/ReconnectDialog.tsx');
+    await expect(hold).toContainText('No active editor identified');
     await shot(page, panel, 'update-popover-held-files');
-
-    // Queued: the control says so; the popover offers Cancel.
     await panel.getByTestId('update-queue').click();
-    await expect(update).toHaveAccessibleName('Update queued');
     await expect(update).toHaveAttribute('data-tone', 'queued');
-    await update.click();
-    await expect(panel.locator('.up-queued')).toHaveText('Starts by itself once they finish.');
+    await expect(panel.getByRole('button', { name: 'Assign review' })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Check again' })).toBeVisible();
     await panel.getByTestId('update-unqueue').click();
     await expect(update).toHaveAccessibleName('Update on hold');
 
     // A session row opens that chat.
     await expect(panel).toBeVisible();
-    const name = (await rows.first().locator('strong').textContent())!;
-    await rows.first().click();
+    const name = (await editor.textContent())!.replace('Edit reported by ', '');
+    await editor.click();
     await expect(panel).toBeHidden();
     await expect(page.locator('.chat-screen, .chat-panel').first()).toContainText(name);
   } finally { await closeApp(app); }

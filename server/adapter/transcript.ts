@@ -143,7 +143,8 @@ export function turnStep(block: Block, result: { failed: boolean } | undefined):
 
 function finishedStep(block: Block, failed: boolean, durationMs: number): RunStep {
   const input = cutInput(block.input);
-  const file = path.basename(str(input.file_path) ?? str(input.notebook_path) ?? '');
+  const editPath = str(input.file_path) ?? str(input.notebook_path);
+  const file = path.basename(editPath ?? '');
   const name = str(block.name) ?? 'Tool';
   let kind: RunStep['kind'] = 'tool';
   let target = '';
@@ -156,6 +157,7 @@ function finishedStep(block: Block, failed: boolean, durationMs: number): RunSte
   return {
     kind, label: (target ? `${name} ${target}` : name).replace(/\s+/g, ' ').slice(0, 160),
     status: failed ? 'failed' : 'done',
+    ...(kind === 'edit' && editPath ? { path: editPath } : {}),
     ...(Number.isFinite(durationMs) && durationMs >= 0 ? { durationMs } : {}),
   };
 }

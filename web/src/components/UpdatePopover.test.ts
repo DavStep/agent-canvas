@@ -3,7 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { SessionView } from '../../../shared/types.ts';
 import type { AppUpdateState, UpdateNotes } from '../../../shared/appUpdate.ts';
-import { appSessions, attribute, UpdateButton, updateTitle } from './UpdatePopover.tsx';
+import { appSessions, UpdateButton, updateTitle } from './UpdatePopover.tsx';
+
+import { fileEditors } from '../../../shared/updateReview.ts';
 
 const NOW = 1_800_000_000_000;
 const session = (over: Partial<SessionView>): SessionView => ({
@@ -42,38 +44,23 @@ describe('UpdateButton', () => {
     expect(html({ status: 'available', failed: false })).toContain('New work is on main that this app does not have yet.');
   });
 
-  it('on hold names the sessions still working on the app, with the files behind a disclosure', () => {
-    const sessions = [
-      session({ id: 'x', name: 'Reconnect dialog', activity: 'Editing ReconnectDialog.tsx' }),
-      session({ id: 'y', name: 'Schema graph', provider: 'codex', cwd: '/work/app-topbar/server' }),
-      session({ id: 'z', name: 'Elsewhere', cwd: '/work/other' }),
-      session({ id: 'w', name: 'Idle one', state: 'idle' }),
-    ];
-    const out = html({ status: 'available', failed: false, notes, roots: ROOTS, held: ['web/src/ReconnectDialog.tsx', 'shared/a.ts'] }, sessions);
-    expect(out).toContain('data-tone="held"');
-    expect(out).toContain('Waiting for 2 sessions still working on the app');
-    expect(out).toMatch(/Reconnect dialog.*editing ReconnectDialog.tsx.*working · 3m/);
-    expect(out).toContain('Schema graph');
-    expect(out).not.toContain('Elsewhere');
-    expect(out).not.toContain('Idle one');
-    expect(out).toMatch(/<details class="up-files"><summary>2 uncommitted files<\/summary>/);
-    expect(out).toMatch(/data-testid="update-queue"[^>]*>Update when they finish</);
-    expect(out).toMatch(/data-testid="update-anyway"[^>]*>Install anyway</);
-    // The changelog comes first, the note under it.
-    expect(out.indexOf('update-changelog')).toBeLessThan(out.indexOf('update-hold'));
+  it('shows the exact file and its editor, including a mix of owned and orphaned inputs', () => {
+    const editor = session({ name: 'Reconnect dialog', recentSteps: [{ kind: 'edit', path: 'web/src/Dialog.tsx', label: 'Edit Dialog.tsx', status: 'done' }] });
+    const held = ['web/src/Dialog.tsx', 'shared/other.ts'];
+    const out = html({ status: 'available', failed: false, notes, roots: ROOTS, held }, [editor]);
+    expect(out).toContain('web/src/Dialog.tsx');
+    expect(out).toContain('Edit reported by Reconnect dialog');
+    expect(out).toContain('shared/other.ts');
+    expect(out).toContain('No active editor identified');
+    expect(out).toContain('Assign review');
+    expect(html({ status: 'available', failed: false, notes, roots: ROOTS, held: held.slice(0, 1) }, [editor])).not.toContain('Assign review');
   });
 
-  it('on hold with nobody working says so plainly', () => {
-    const out = html({ status: 'available', failed: false, roots: ROOTS, held: ['shared/a.ts'] });
-    expect(out).toContain('A file the app is built from has uncommitted changes, and no session is working on them.');
-    expect(out).toMatch(/>Update once committed</);
-  });
-
-  it('queued: the pill says so, and the popover offers Cancel', () => {
-    const out = html({ status: 'available', failed: false, roots: ROOTS, held: ['shared/a.ts'], queued: true }, [session({})]);
+  it('keeps an orphan actionable after queuing, even while an unrelated session works', () => {
+    const out = html({ status: 'available', failed: false, notes, roots: ROOTS, held: ['shared/a.ts'], queued: true }, [session({})]);
     expect(out).toContain('data-tone="queued"');
-    expect(out).toContain('Starts by itself once they finish.');
-    expect(out).toMatch(/data-testid="update-unqueue"[^>]*>Cancel</);
+    for (const text of ['shared/a.ts', 'No active editor identified', 'Assign review', 'Cancel queue', 'Check again']) expect(out).toContain(text);
+    expect(out).not.toContain('Install anyway');
   });
 
   it('cannot be pressed while it builds; once built it names the busy sessions, with Install now and Cancel', () => {
@@ -105,9 +92,13 @@ describe('helpers', () => {
     expect(appSessions([a], [])).toEqual([]);
   });
 
-  it('attribute matches files a session names in its edits or activity', () => {
-    const s = session({ id: 'x', recentSteps: [{ kind: 'edit', label: 'web/src/App.tsx', status: 'done' }] });
-    expect([...attribute(['web/src/App.tsx', 'shared/b.ts'], [s])]).toEqual([['x', ['App.tsx']]]);
+  it('never attributes an edit to an idle chat, another checkout, a failed edit, or a basename mention', () => {
+    const path = 'web/src/App.tsx';
+    const edit = { kind: 'edit', path, label: 'Edit App.tsx', status: 'done' } as const;
+    const s = session({ recentSteps: [edit] });
+    expect(fileEditors([path], [s], ROOTS[0]!).get(path)).toEqual([s]);
+    expect(fileEditors([path], [{ ...s, state: 'idle' }, { ...s, cwd: ROOTS[1]! }, { ...s, recentSteps: [{ ...edit, status: 'failed' }] },
+      { ...s, recentSteps: [], activity: 'Read App.tsx' }], ROOTS[0]!).size).toBe(0);
   });
 
   it('updateTitle', () => {

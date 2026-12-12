@@ -40,6 +40,7 @@ export interface LinkedBoard {
 
 /** A run as it is stored (runs.json). `state` is what happened to it; RunView says why it waits. */
 export interface QueuedRun {
+  updateReview?: { installed: string; files: string[] };
   operation?: import('./operations.ts').OperationRef;
   returnTo?: string;
   /** Digest of a planned worker assignment, before knowledge enrichment. */
@@ -86,6 +87,8 @@ export type EdgeState = 'working' | 'pending' | 'done' | 'interrupted';
 
 /** What the canvas and the tools are told about a run. */
 export interface RunView {
+  /** The installed build whose update this worker is reviewing. */
+  updateReview?: QueuedRun['updateReview'];
   operation?: import('./operations.ts').OperationRef;
   returnTo?: string;
   board?: LinkedBoard;

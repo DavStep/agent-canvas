@@ -275,7 +275,7 @@ describe('CodexReader', () => {
       item(4, 'commandExecution', { status: 'failed', command: "/bin/zsh -lc 'npm test'", durationMs: 3200 }),
     ]);
     expect((await new CodexReader(home).read(NOW))[0]?.recentSteps).toEqual([
-      { kind: 'edit', label: 'Edit view.ts', status: 'done' },
+      { kind: 'edit', label: 'Edit view.ts', path: 'src/view.ts', status: 'done' },
       { kind: 'command', label: 'npm test', status: 'failed', durationMs: 3200 },
     ]);
   });

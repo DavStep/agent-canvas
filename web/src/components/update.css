@@ -67,21 +67,16 @@ button.up-row:hover { background: var(--row-hover); }
 .up-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .up-text { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
 .up-text strong { overflow: hidden; font-size: 12px; font-weight: 550; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
-.up-edits { overflow: hidden; color: var(--muted); font-size: 11px; line-height: 14px; text-overflow: ellipsis; white-space: nowrap; }
 .up-state { color: var(--muted); font: 400 11px/14px var(--font-mono); white-space: nowrap; }
 
-.up-files { padding: 2px 8px 6px; }
-.up-files summary { display: inline-flex; align-items: center; gap: 4px; padding: 2px 0; color: var(--muted); font-size: 11px; line-height: 16px; cursor: pointer; list-style: none; border-radius: 4px; }
-.up-files summary::-webkit-details-marker { display: none; }
-.up-files summary::before { content: '▸'; display: inline-block; width: 8px; font-size: 9px; line-height: 16px; }
-.up-files[open] summary::before { rotate: 90deg; }
-.up-files summary:hover { color: var(--foreground); }
-.up-files summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.up-files ul { margin: 4px 0 0; display: grid; gap: 1px; }
-.up-files code { display: block; overflow: hidden; color: var(--ink-soft); font: 400 11px/16px var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
-
+.up-inputs li { display: grid; justify-items: start; gap: 2px; padding: 4px 8px; }
+.up-inputs code { font: 400 11px/16px var(--font-mono); overflow-wrap: anywhere; }
+.up-inputs li > span, .up-review { color: var(--muted); font-size: 12px; }
+.up-help { margin: 4px 8px; font-size: 12px; line-height: 17px; color: var(--ink-soft); }
+.up-editor { font: inherit; font-size: 12px; background: transparent; border: 0; color: var(--foreground); padding: 0; text-decoration: underline; }
+.up-review { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; padding: 4px 8px; }
 .up-note { flex: none; margin: 0; padding: 10px 14px; border-top: 1px solid var(--border); color: var(--interrupt-ink); font-size: 12px; line-height: 18px; }
 
-.up-pop .update-actions { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--border); }
+.up-pop .update-actions { flex: none; flex-wrap: wrap; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--border); }
 .up-pop .update-actions .t-btn { height: 30px; padding: 0 14px; font-size: 12px; }
 .up-queued { margin-right: auto; color: var(--muted); font-size: 12px; line-height: 16px; }

@@ -195,7 +195,7 @@ describe('a running update (update-app.sh state file)', () => {
     const w = new UpdateWatch({ built: 'a', stamp: async () => 'b', launch: vi.fn(() => ({ onExit() {} })), publish: () => {}, uncommitted: async () => ['web/src/App.tsx'] });
     await w.check();
     expect(w.state).toEqual({ status: 'available', failed: false, held: ['web/src/App.tsx'] });
-    expect(() => w.update()).toThrow(/Commit/);
+    expect(() => w.update()).toThrow(/uncommitted/);
   });
 
   it('reads only well-formed state', () => {
@@ -278,19 +278,39 @@ describe('updateNotes (the popover\'s changelog)', () => {
   });
 });
 
-describe('Install anyway', () => {
-  it('starts while on hold only when asked to, building the uncommitted changes', async () => {
-    const launch = vi.fn((_opts?: { dirty?: boolean }) => ({ onExit() {} }));
-    const w = new UpdateWatch({ built: 'a', stamp: async () => 'b', launch, publish: () => {}, uncommitted: async () => ['x.ts'] });
-    await w.check();
-    expect(() => w.update()).toThrow();
-    w.update(true);
-    expect(launch).toHaveBeenCalledWith({ dirty: true });
-    expect(w.state.status).toBe('updating');
-  });
+it('keeps the queue on hold if Git cannot read the build inputs and retries safely', async () => {
+  const launch = vi.fn(() => ({ onExit() {} }));
+  const uncommitted = vi.fn(async (): Promise<string[]> => { throw new Error('Checkout unavailable'); });
+  const w = new UpdateWatch({ built: 'a', stamp: async () => 'b', launch, publish: () => {}, uncommitted });
+  await w.check();
+  w.queue();
+  await w.check();
+  expect(w.state).toMatchObject({ queued: true, checkError: 'Checkout unavailable' });
+  expect(() => w.update()).toThrow('Checkout unavailable');
+  expect(launch).not.toHaveBeenCalled();
+  uncommitted.mockResolvedValue([]);
+  await w.check();
+  expect(launch).toHaveBeenCalledTimes(1);
+  w.stop();
 });
 
 describe('a queued update ("Update when they finish")', () => {
+  it('follows an existing installer when a queued hold clears between status polls', async () => {
+    let held = ['src/app.ts'];
+    const launch = vi.fn(() => ({ onExit() {} }));
+    const watch = new UpdateWatch({ built: 'old', stamp: async () => 'new', uncommitted: async () => held, launch, publish() {},
+      run: async () => ({ phase: 'building', pid: 42, at: 1 }), alive: () => true });
+    await watch.check();
+    watch.queue();
+    await watch.check();
+    held = [];
+    await watch.check();
+    expect(watch.state).toMatchObject({ status: 'updating', phase: 'building' });
+    expect(watch.state.queued).toBeUndefined();
+    expect(launch).not.toHaveBeenCalled();
+    watch.stop();
+  });
+
   it('starts by itself once nothing is uncommitted and no session works on the app', async () => {
     let held = ['web/src/App.tsx'];
     let working = 1;

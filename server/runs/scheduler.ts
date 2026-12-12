@@ -31,6 +31,8 @@ export interface SchedulerDeps {
   compose?(run: QueuedRun, sessions: readonly SessionView[]): string | null;
   now?(): number;
   tickMs?: number;
+  /** Keep the current build’s update review reachable after its worker finishes. */
+  retain?(run: QueuedRun): boolean;
   onStarted?(run: QueuedRun, at: number, wait: WaitSample): void;
 }
 
@@ -115,7 +117,7 @@ export class RunScheduler {
       }
     }
     this.publish(views);
-    if (result.retire.length > 0) store.retire(result.retire);
+    if (result.retire.length > 0) store.retire(result.retire.filter(id => !this.deps.retain?.(store.run(id)!)));
     for (const id of ready) {
       const run = store.run(id);
       if (!run || run.state !== 'waiting') continue;

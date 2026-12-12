@@ -75,6 +75,7 @@ export interface BoardShellProps {
   /** Whether the checkout this app is built from has changed (shared/appUpdate.ts). */
   update?: AppUpdateState;
   updateSessions?: readonly SessionView[];
+  updateRuns?: readonly import('../../../shared/runs.ts').RunView[];
   /** "Update ready": rebuilds, quits (busy sessions finish first), installs and reopens. */
   onUpdate?(): void;
   /** While the update waits for busy sessions: install at once, interrupting them. */
@@ -357,7 +358,7 @@ export function BoardShell(props: BoardShellProps) {
           </MenuSurface>
           <div className="nav-accounts">
             <UpdateButton update={props.update} onUpdate={props.onUpdate} onInstallNow={props.onInstallNow} onCancel={props.onCancel}
-              sessions={props.updateSessions} onOpen={props.onJump} now={props.now} />
+              sessions={props.updateSessions} runs={props.updateRuns} onOpen={props.onJump} now={props.now} />
             <SubscriptionRings accounts={props.accounts} readAt={props.accountsReadAt} now={props.now ?? Date.now()} refresh={props.refreshAccounts} />
             <Avatar accounts={props.accounts} onOpen={props.onProfile} />
           </div>

@@ -3,12 +3,14 @@
 // update: the sessions still working on the app (its checkout or a worktree), the files they have
 // not committed yet, or the busy sessions an update that is built waits for. The actions follow:
 // Update now; Update when they finish (queued); Install now and Cancel while it waits.
-import { useId, type CSSProperties, type MouseEvent } from 'react';
+import { useId, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import type { SessionView } from '../../../shared/types.ts';
 import { inRoots, type AppUpdateState, type UpdateBusy, type UpdateNotes, type UpdateRelease } from '../../../shared/appUpdate.ts';
+import { fileEditors } from '../../../shared/updateReview.ts';
+import type { RunView } from '../../../shared/runs.ts';
 import { ago } from '../ago.ts';
 import { titleOf } from '../briefing.ts';
-import { updateApp } from '../bridge.ts';
+import { runOp, updateApp } from '../bridge.ts';
 import { Creature } from '../creature/Creature.tsx';
 import { creatureOf } from '../creature/generate.ts';
 import { CardIcon } from './CardIcon.tsx';
@@ -48,7 +50,6 @@ const UPDATE_LOG = '~/Library/Logs/agent-canvas-update.log';
 const BUSY_WORDS: Record<UpdateBusy['reason'], string> = { turn: 'working', approval: 'waiting for approval', question: 'asking you a question' };
 const hidePanel = (e: MouseEvent<HTMLElement>) => e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover();
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const baseName = (file: string) => file.slice(file.lastIndexOf('/') + 1);
 
 /** The rail control's state, also exposed by its accessible name and tooltip. */
 export type UpdateTone = 'ready' | 'held' | 'queued' | 'waiting' | 'failed' | 'building';
@@ -57,18 +58,6 @@ export type UpdateTone = 'ready' | 'held' | 'queued' | 'waiting' | 'failed' | 'b
 export function appSessions(sessions: readonly SessionView[], roots: readonly string[]): SessionView[] {
   if (roots.length === 0) return [];
   return sessions.filter(s => s.state === 'working' && inRoots(s.cwd, roots)).sort((a, b) => a.stateSince - b.stateSince);
-}
-
-/** Which uncommitted files each working session is editing, where its latest steps or activity
-    name them (by file name); files no session names stay unattributed. */
-export function attribute(held: readonly string[], working: readonly SessionView[]): Map<string, string[]> {
-  const out = new Map<string, string[]>();
-  for (const file of held) {
-    const name = baseName(file);
-    const who = working.find(s => (s.recentSteps ?? []).some(t => t.kind === 'edit' && t.label.includes(name)) || (s.activity ?? '').includes(name));
-    if (who) out.set(who.id, [...(out.get(who.id) ?? []), name]);
-  }
-  return out;
 }
 
 /** The popover's title: the next version when main has one, else main's unreleased work. */
@@ -102,8 +91,8 @@ function Changelog({ notes }: { notes?: UpdateNotes }) {
   );
 }
 
-function SessionRow({ s, files, state, now, onOpen }: {
-  s: SessionView; files?: string[]; state: string; now: number; onOpen?(id: string, trigger: HTMLElement, keyboard: boolean): void;
+function SessionRow({ s, state, now, onOpen }: {
+  s: SessionView; state: string; now: number; onOpen?(id: string, trigger: HTMLElement, keyboard: boolean): void;
 }) {
   return (
     <li>
@@ -111,7 +100,6 @@ function SessionRow({ s, files, state, now, onOpen }: {
         <span className="up-who"><Creature {...creatureOf(s)} state={s.state} size={20} /></span>
         <span className="up-text">
           <strong>{titleOf(s)}</strong>
-          {files && files.length > 0 && <span className="up-edits">editing {files.join(', ')}</span>}
         </span>
         <span className="up-state">{state} · {ago(s.stateSince, now)}</span>
       </button>
@@ -119,25 +107,29 @@ function SessionRow({ s, files, state, now, onOpen }: {
   );
 }
 
-function HeldFiles({ held }: { held: string[] }) {
-  return (
-    <details className="up-files">
-      <summary>{plural(held.length, 'uncommitted file')}</summary>
-      <ul data-testid="update-held">{held.map(f => <li key={f}><code>{f}</code></li>)}</ul>
-    </details>
-  );
-}
-
 /** Shown only while there is something to update: main has work the app lacks, or an update
     runs. It never waits silently: the popover says what holds it and offers the ways on. */
-export function UpdateButton({ update, onUpdate, onInstallNow, onCancel, sessions = [], onOpen, now = Date.now() }: {
+export function UpdateButton({ update, onUpdate, onInstallNow, onCancel, sessions = [], runs = [], onOpen, now = Date.now() }: {
   update?: AppUpdateState; onUpdate?(): void; onInstallNow?(): void; onCancel?(): void;
   /** The board's sessions, for those working on the app. */
   sessions?: readonly SessionView[];
+  runs?: readonly RunView[];
   /** Opens a session's chat (and travels to its card). */
   onOpen?(id: string, trigger: HTMLElement, keyboard: boolean): void;
   now?: number;
 }) {
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState(false);
+  const lock = useRef(false);
+  const perform = async (action: () => Promise<unknown> | void) => {
+    if (lock.current) return;
+    lock.current = true;
+    setPending(true);
+    setError('');
+    try { await action(); }
+    catch (err) { setError(err instanceof Error ? err.message : String(err)); }
+    finally { lock.current = false; setPending(false); }
+  };
   if (!update || update.status === 'current' || !onUpdate) return null;
   if (update.status === 'updating' && update.phase !== 'waiting') {
     const installing = update.phase === 'installing';
@@ -154,7 +146,15 @@ export function UpdateButton({ update, onUpdate, onInstallNow, onCancel, session
   const roots = update.roots ?? [];
   const held = update.status === 'available' ? update.held ?? [] : [];
   const working = appSessions(sessions, roots);
-  const edits = attribute(held, working);
+  const editors = fileEditors(held, sessions, roots[0] ?? '');
+  const needsReview = held.some(file => !editors.has(file));
+  const review = runs.find(r => r.updateReview && r.updateReview.installed === update.notes?.installed && r.target.kind === 'new' && r.target.cwd === roots[0]);
+  const worker = review?.startedId ? sessions.find(s => s.id === review.startedId) : undefined;
+  const reviewState = !review ? null : review.status !== 'started' ? review.reason
+    : worker?.stopped || worker?.need === 'interrupted' ? 'Review stopped. Open the chat to decide how to continue.'
+    : worker?.state === 'working' ? 'Review worker is working.'
+    : worker?.state === 'needs_you' ? 'Review needs your attention.'
+    : worker?.state === 'idle' ? 'Review finished. Check the remaining files with the worker.' : 'Review worker started.';
   const { title, from } = updateTitle(update.notes);
   const waiting = update.status === 'updating';
   const busy = waiting ? update.busy ?? [] : [];
@@ -166,15 +166,11 @@ export function UpdateButton({ update, onUpdate, onInstallNow, onCancel, session
     : held.length > 0 ? 'Update on hold'
     : update.failed ? 'Retry update' : 'Update available';
   const detail = waiting ? 'The new version is built. It installs once the busy sessions finish.'
-    : queued ? 'The update starts by itself once the sessions working on the app finish.'
-    : held.length > 0 ? 'Waiting for work in progress on the app.'
+    : held.length > 0 ? 'Uncommitted build inputs need review.'
+    : queued ? 'Waiting for active work in the checkout to finish.'
     : update.note ?? (update.failed ? `The last update did not finish (${UPDATE_LOG}).` : null);
 
   const byTitle = (t: string) => sessions.find(s => titleOf(s) === t) ?? null;
-  const start = (e: MouseEvent<HTMLElement>) => { hidePanel(e); onUpdate(); };
-  const queue = (e: MouseEvent<HTMLElement>, on: boolean) => { if (on) hidePanel(e); updateApp(on ? 'queue' : 'unqueue').catch(() => {}); };
-  const anyway = (e: MouseEvent<HTMLElement>) => { hidePanel(e); updateApp('install-anyway').catch(() => {}); };
-
   return (
     <>
       <button type="button" className="update-app" data-tone={tone} data-testid="update-app"
@@ -209,41 +205,48 @@ export function UpdateButton({ update, onUpdate, onInstallNow, onCancel, session
 
         {held.length > 0 && (
           <div className="up-hold" data-testid="update-hold">
-            {working.length > 0 ? <>
-              <p className="up-hold-title"><i aria-hidden="true" />Waiting for {plural(working.length, 'session')} still working on the app</p>
-              <ul data-testid="update-sessions">
-                {working.map(s => <SessionRow key={s.id} s={s} files={edits.get(s.id)} state="working" now={now} onOpen={onOpen} />)}
-              </ul>
-            </> : (
-              <p className="up-hold-title is-plain"><i aria-hidden="true" />
-                {held.length === 1 ? 'A file the app is built from has' : `${held.length} files the app is built from have`} uncommitted
-                changes, and no session is working on them. The update builds once they are committed.
-              </p>
-            )}
-            <HeldFiles held={held} />
+            <p className="up-hold-title">{plural(held.length, 'uncommitted build input')}</p>
+            <ul className="up-inputs" data-testid="update-held">
+              {held.map(file => <li key={file}>
+                <code>{file}</code>
+                {editors.has(file) ? editors.get(file)!.map(s => <button type="button" key={s.id} className="up-editor"
+                  onClick={e => { onOpen?.(s.id, e.currentTarget, e.detail === 0); hidePanel(e); }}>Edit reported by {titleOf(s)}</button>)
+                  : <span>{review?.updateReview?.files.includes(file) ? 'Included in review' : 'No active editor identified'}</span>}
+              </li>)}
+            </ul>
+            {review ? <div className="up-review" role="status">
+              {reviewState}
+              {review.node && <button type="button" className="up-editor" onClick={e => {
+                onOpen?.(review.node!, e.currentTarget, e.detail === 0); hidePanel(e);
+              }}>Open review</button>}
+            </div> : needsReview && <p className="up-help">A Strict worker reviews these files and asks for your approval before changing them.</p>}
           </div>
         )}
 
-        {!waiting && held.length === 0 && (update.note || update.failed) && (
-          <p className="up-note" role="status">{update.note ?? `The last update did not finish. See ${UPDATE_LOG}.`}</p>
-        )}
-
+        {queued && !held.length && working.length > 0 && <div className="up-hold">
+          <p className="up-hold-title">Waiting for active app sessions</p>
+          <ul>{working.map(s => <SessionRow key={s.id} s={s} state="working" now={now} onOpen={onOpen} />)}</ul>
+        </div>}
+        {queued && <p className="up-note up-queued">Queued. The updater checks for a clean checkout and for active app sessions to finish.</p>}
+        {!waiting && (update.note || update.failed) && <p className="up-note" role="status">{update.note ?? `The last update did not finish. See ${UPDATE_LOG}.`}</p>}
+        {update.checkError && <p className="up-note" role="alert">{update.checkError}</p>}
+        {error && <p className="up-note" role="alert">{error}</p>}
         <footer className="update-actions">
           {waiting ? <>
             <button type="button" className="t-btn" data-testid="update-cancel" onClick={e => { hidePanel(e); onCancel?.(); }}>Cancel</button>
             <button type="button" className="t-btn is-primary" data-testid="update-install-now" onClick={e => { hidePanel(e); onInstallNow?.(); }}
               title={busy.length > 0 ? 'Quits now: the busy sessions are interrupted and pick up where they were after the restart' : undefined}>Install now</button>
-          </> : queued ? <>
-            <span className="up-queued" role="status">Starts by itself once {working.length > 0 ? 'they finish' : 'they are committed'}.</span>
-            <button type="button" className="t-btn" data-testid="update-unqueue" onClick={e => queue(e, false)}>Cancel</button>
-          </> : held.length > 0 ? <>
-            <button type="button" className="t-btn" data-testid="update-anyway" onClick={anyway}
-              title={`Builds the ${plural(held.length, 'uncommitted file')} as they are now, then installs once busy sessions finish`}>Install anyway</button>
-            <button type="button" className="t-btn is-primary" data-testid="update-queue" onClick={e => queue(e, true)}>
-              {working.length > 0 ? 'Update when they finish' : 'Update once committed'}
-            </button>
+          </> : held.length > 0 || queued || update.checkError ? <>
+            {queued && <button type="button" className="t-btn" data-testid="update-unqueue" disabled={pending} onClick={() => void perform(() => updateApp('unqueue'))}>Cancel queue</button>}
+            <button type="button" className="t-btn" disabled={pending} onClick={() => void perform(() => updateApp('check'))}>Check again</button>
+            {!queued && !update.checkError && <button type="button" className="t-btn" data-testid="update-queue" disabled={pending}
+              onClick={() => void perform(() => updateApp('queue'))}>Queue update</button>}
+            {needsReview && !review && !update.checkError && <button type="button" className="t-btn is-primary" disabled={pending}
+              onClick={() => void perform(() => updateApp('review'))}>Assign review</button>}
+            {review?.failure?.canRetry && <button type="button" className="t-btn is-primary" disabled={pending}
+              onClick={() => void perform(() => runOp({ type: 'retryRun', id: review.id, attempt: review.failure!.attempt }))}>Retry review</button>}
           </> : (
-            <button type="button" className="t-btn is-primary" data-testid="update-now" onClick={start}>
+            <button type="button" className="t-btn is-primary" data-testid="update-now" disabled={pending} onClick={() => void perform(onUpdate)}>
               {update.failed ? 'Try again' : 'Update now'}
             </button>
           )}
