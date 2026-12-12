@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.10] - 2026-12-13
+
+### Changed
+
+- When uncommitted files hold up an update, the update dialog links to the session editing each file. For files without an active editor, you can assign a review, follow its progress or retry a failed start.
+
+### Fixed
+
+- Queued plan steps recover the result of their assigned turn after a restart. The project card and chat show the same verified outcome even when the worker later takes another task.
+- The queue rejects a task that would wait for itself and marks existing circular self-dependencies as blocked.
+
 ## [0.4.9] - 2026-12-12
 
 ### Changed
