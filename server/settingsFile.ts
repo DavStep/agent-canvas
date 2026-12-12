@@ -10,7 +10,7 @@ import { DEFAULT_RULES_SETTING, MAX_COMMUNICATION_RULES } from '../shared/commun
 import { loadJson, saveJsonAtomic } from './persist.ts';
 
 /** What the file keeps: ACP agents as configured (main adds what was found on this Mac). */
-export type StoredSettings = Omit<AppSettings, 'openAtLogin' | 'agentKeys' | 'acpAgents' | 'acpPresets' | 'availableModelProfiles'> & { acpAgents: AcpAgentConfig[] };
+export type StoredSettings = Omit<AppSettings, 'openAtLogin' | 'agentKeys' | 'acpAgents' | 'acpPresets' | 'modelCatalog' | 'modelCatalogErrors'> & { acpAgents: AcpAgentConfig[] };
 type SettingsData = Omit<StoredSettings, 'agentConnection' | 'acpAgents'> & {
   version: 1; agentConnection?: StoredSettings['agentConnection']; acpAgents?: AcpAgentConfig[];
 };

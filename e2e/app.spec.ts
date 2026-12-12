@@ -3997,6 +3997,14 @@ test('model policy: only allowed pairs, owner changes affect the launch picker',
     await expect(codex.getByRole('combobox')).toHaveAttribute('value', 'gpt-6.2-astra|high');
     await expectChoices(claude.getByRole('combobox'), ['Opus 5.5 High', 'Opus 5.5 Medium', 'Fable 5.2 Medium', 'Fable 5.2 High']);
     await expectChoices(codex.getByRole('combobox'), ['Astra 6.2 High', 'Sol 6.2 High']);
+    await codex.getByRole('button', { name: 'Add model' }).click();
+    await pickDropdown(codex.getByRole('combobox', { name: 'Codex model to add' }), 'demo-discovered');
+    await pickDropdown(codex.getByRole('combobox', { name: 'Thinking level to add' }), 'high');
+    await codex.getByRole('button', { name: 'Add', exact: true }).click();
+    await expectChoices(codex.getByRole('combobox'), ['Astra 6.2 High', 'Sol 6.2 High', 'Demo Discovered High']);
+    const launch = await page.evaluate(() => window.canvas!.options('codex'));
+    expect(launch.models.find(m => m.id === 'demo-discovered')?.efforts).toEqual(['high']);
+    expect(launch.model).toBe('gpt-6.2-astra');
     await expect(claude.getByRole('button', { name: /Fable 5.5/ })).toHaveCount(0);
     await claude.getByRole('button', { name: 'Remove Opus 5.5 Medium', exact: true }).click();
     await expectChoices(claude.getByRole('combobox'), ['Opus 5.5 High', 'Fable 5.2 Medium', 'Fable 5.2 High']);

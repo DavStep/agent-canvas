@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { INITIAL_CATALOG } from '../../../shared/modelPolicy.ts';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
@@ -74,7 +75,7 @@ it('takes a model and thinking pick while a turn runs, and says when it waits fo
   const root = createRoot(host);
   const settings = vi.spyOn(profileBridge, 'getSettings').mockResolvedValue({
     ...EMPTY_SETTINGS, agentKeys: { claude: false, codex: false }, acpPresets: [], openAtLogin: false, composerSuggestions: false,
-    availableModelProfiles: { claude: [] },
+    modelCatalog: INITIAL_CATALOG,
     acpAgents: [{ id: 'claude-acp', name: 'Claude Code (ACP)', command: 'claude-agent-acp', args: [], env: {}, icon: 'claude', path: null, install: '' }],
   });
   const onModel = vi.fn<ComposerProps['onModel']>().mockResolvedValue(undefined);

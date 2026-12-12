@@ -973,9 +973,14 @@ describe('CodexEngine', () => {
       modes: [{ id: 'read-only', label: 'Read only' }, { id: 'auto', label: 'Auto' }, { id: 'full-access', label: 'Full access' }],
       mode: 'auto',
     });
-    // Listed once: a second call reuses the list.
+    // Routine reads reuse the list. Opening Models discovers additions in the same app-server.
     await engine.options();
     expect(fake.requests('model/list')).toHaveLength(1);
+    fake.models.push({ ...fake.models[0]!, id: 'future-model', displayName: 'Future' });
+    const [fresh, concurrent] = await Promise.all([engine.options(undefined, true), engine.options(undefined, true)]);
+    expect(fresh.models.map(m => m.id)).toContain('future-model');
+    expect(concurrent.models).toEqual(fresh.models);
+    expect(fake.requests('model/list')).toHaveLength(2);
     expect(fake.requests('thread/start')).toEqual([]);
   });
 

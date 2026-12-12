@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addAllowed, allowedIds, allowedProfiles, catalogProfiles, chooseProfile, profileId, removeAllowed, restrictOptions } from './modelPolicy.ts';
+import { INITIAL_CATALOG, allowedProfiles, discoveredCatalog, chooseProfile, profileId, removeAllowed, restrictOptions } from './modelPolicy.ts';
 
 describe('Canvas model and thinking policy', () => {
   it('defaults to exact versions, never provider aliases', () => {
@@ -22,13 +22,19 @@ describe('Canvas model and thinking policy', () => {
     expect(options).toMatchObject({ model: 'claude-opus-5-5', effort: 'medium', models: [{ efforts: ['medium'] }, { efforts: ['medium'] }] });
     expect(() => chooseProfile('claude', profiles, undefined, { model: 'claude-opus-5-5', effort: 'high' })).toThrow('not enabled');
   });
-  it('adds a catalog pair once, at the end, and nothing the catalog lacks', () => {
-    const list = allowedIds('claude');
-    expect(addAllowed('claude', list, 'claude-fable-5-2|max')).toEqual([...list, 'claude-fable-5-2|max']);
-    expect(addAllowed('claude', list, 'claude-opus-5-5|high')).toBeNull();
-    expect(addAllowed('claude', list, 'claude-haiku-5-5|max')).toBeNull();
-    expect(addAllowed('codex', ['gpt-6.2-astra|high'], 'gpt-6.2-sol|medium')).toEqual(['gpt-6.2-astra|high', 'gpt-6.2-sol|medium']);
-    expect(catalogProfiles('claude').map(p => p.model)).toEqual(expect.arrayContaining(['claude-sonnet-5-5', 'claude-haiku-5-5']));
+  it('discovers new Codex models and levels without granting them to an existing allowed list', () => {
+    const catalog = discoveredCatalog('codex', [
+      { id: 'gpt-6.2-astra', label: 'GPT-6.2-Astra', isDefault: true, efforts: ['high'] },
+      { id: 'future', label: 'Future', isDefault: false, efforts: ['new-level'] },
+      { id: 'no-levels', label: 'Bare', isDefault: false },
+    ]);
+    expect(catalog.map(m => m.model)).toEqual(['gpt-6.2-astra', 'future']);
+    expect(allowedProfiles('codex', undefined, catalog).map(profileId)).toEqual(['gpt-6.2-astra|high']);
+    const saved = ['future|new-level'];
+    const profiles = allowedProfiles('codex', saved, catalog);
+    expect(chooseProfile('codex', profiles, undefined)).toEqual({ model: 'future', label: 'Future', effort: 'new-level' });
+    expect(allowedProfiles('codex', saved, [])).toEqual([]);
+    expect(allowedProfiles('codex', saved).map(profileId)).toEqual(saved);
   });
   it('removes a pair, moves the default to the next one, and keeps the last', () => {
     const list = ['a|high', 'b|high', 'c|high'];
@@ -38,8 +44,8 @@ describe('Canvas model and thinking policy', () => {
     expect(removeAllowed(['a|high'], 'a|high', 'a|high')).toBeNull();
   });
   it('drops saved pairs the catalog no longer offers, and repeats', () => {
-    expect(allowedIds('claude', ['claude-opus-5-5|high', 'claude-opus-5|high', 'claude-opus-5-5|high'])).toEqual(['claude-opus-5-5|high']);
-    expect(allowedIds('claude', ['gone|high'])).toEqual(allowedIds('claude'));
+    expect(allowedProfiles('claude', ['claude-opus-5-5|high', 'claude-opus-5|high', 'claude-opus-5-5|high'], INITIAL_CATALOG.claude).map(profileId)).toEqual(['claude-opus-5-5|high']);
+    expect(allowedProfiles('claude', ['gone|high'], INITIAL_CATALOG.claude)).toEqual([]);
   });
   it('menus offer exactly the list: an added pair is in the options and can start', () => {
     const profiles = allowedProfiles('claude', ['claude-opus-5-5|high', 'claude-sonnet-5-5|low']);

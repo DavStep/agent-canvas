@@ -54,10 +54,10 @@ export function AgentStart({ info, project, onStart, backends, threads, requests
   const connection = parseBackendKey(backends?.selected)?.connection ?? settings?.agentConnection ?? info?.connection;
   const provider = connection ? providerOf(connection) : 'claude';
   const [pick, setPick] = useState<string | null>(null);
-  const profiles = settings?.availableModelProfiles?.[provider]
-    ? allowedProfiles(provider, settings.modelPermissions?.[provider]) : null;
-  const selected = profiles && (profiles.find(p => profileId(p) === pick)
-    ?? chooseProfile(provider, profiles, settings?.defaults[provider]));
+  const profiles = settings?.modelCatalog?.[provider]
+    ? allowedProfiles(provider, settings.modelPermissions?.[provider], settings.modelCatalog[provider]) : null;
+  const selected = profiles?.length ? (profiles.find(p => profileId(p) === pick)
+    ?? chooseProfile(provider, profiles, settings?.defaults[provider])) : null;
   const blocked = agentBlocked(info);
   const callApi = useCallApi();
   const call = useCallState();

@@ -46,7 +46,7 @@ import { SettingsFile } from '../server/settingsFile.ts';
 import { activeRules } from '../shared/communicationRules.ts';
 import { applyDefaults } from '../shared/settings.ts';
 import { modelLabel } from '../shared/modelLabel.ts';
-import { allowedProfiles, catalogProfiles, chooseProfile, profileId, restrictOptions } from '../shared/modelPolicy.ts';
+import { allowedProfiles, discoveredCatalog, savedCatalog, type CatalogModel, chooseProfile, profileId, restrictOptions } from '../shared/modelPolicy.ts';
 import type { AppSettings, NewSessionRequest } from '../shared/bridge.ts';
 import type { ChatUpdate, ImageRef, Provider, SessionProvider } from '../shared/chat.ts';
 import { levelOf, type SafetyActor, type SafetyLevel } from '../shared/safety.ts';
@@ -750,11 +750,36 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     artifactList: async session => (await artifacts.store.get(session)).media,
   });
   const policyOn = demo === null || process.env.AGENT_CANVAS_DEMO_MODEL_POLICY === '1';
-  const profiles = async (provider: Provider) =>
-    allowedProfiles(provider, settings.get().modelPermissions?.[provider]);
+  const catalogs: Partial<Record<Provider, CatalogModel[]>> = {};
+  const catalogErrors: Partial<Record<Provider, string>> = {};
+  const catalog = (provider: Provider) => catalogs[provider] ?? savedCatalog(provider, settings.get().modelPermissions?.[provider]);
+  const profiles = (provider: Provider) => allowedProfiles(provider, settings.get().modelPermissions?.[provider], catalog(provider));
+  const modelReads = { claude: 0, codex: 0 };
+  const appliedRead = { claude: 0, codex: 0 };
+  const providerOptions = async (provider: Provider, refresh = false) => {
+    const revision = ++modelReads[provider];
+    try {
+      const raw = await all[provider].options(undefined, refresh);
+      if (policyOn && revision > appliedRead[provider]) {
+        appliedRead[provider] = revision;
+        catalogs[provider] = discoveredCatalog(provider, raw.models);
+        delete catalogErrors[provider];
+      }
+      return raw;
+    } catch (err) {
+      if (revision >= appliedRead[provider]) {
+        catalogErrors[provider] = `Couldn’t read ${provider === 'codex' ? 'Codex' : 'Claude'} models. Reopen Models to retry.`;
+      }
+      throw err;
+    }
+  };
+  const liveProfiles = async (provider: Provider) => {
+    if (!catalogs[provider]) await providerOptions(provider);
+    return profiles(provider);
+  };
   const optionsFor = async (provider: Provider) => {
-    const raw = await all[provider].options();
-    return policyOn ? restrictOptions(provider, raw, await profiles(provider), settings.get().defaults[provider])
+    const raw = await providerOptions(provider);
+    return policyOn ? restrictOptions(provider, raw, profiles(provider), settings.get().defaults[provider])
       : applyDefaults(raw, settings.get().defaults[provider]);
   };
   /** Claude Code's ACP adapter (a named Claude login) offers what Claude does: the allowed model
@@ -762,7 +787,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   const claudeAgent = (agentId: string | null | undefined) => isClaudeAdapter(settings.get().acpAgents.find(a => a.id === agentId));
   const acpOptions = async (agentId?: string) => {
     const raw = await all.acp.options(agentId);
-    return policyOn && claudeAgent(agentId) ? restrictOptions('claude', raw, await profiles('claude'), settings.get().defaults.claude) : raw;
+    return policyOn && claudeAgent(agentId) ? restrictOptions('claude', raw, await liveProfiles('claude'), settings.get().defaults.claude) : raw;
   };
   /** Which provider's allowed pairs a chat's engine takes, or null when it takes a model only. */
   const pairsOf = (engine: ChatEngine, engineId: string): Provider | null => {
@@ -771,7 +796,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     return isClaudeAdapter(all.acp.agentFor(engineId)) ? 'claude' : null;
   };
   const resolved = async (provider: Provider, model: string | null, effort: string | null) =>
-    chooseProfile(provider, await profiles(provider), settings.get().defaults[provider], { model, effort });
+    chooseProfile(provider, await liveProfiles(provider), settings.get().defaults[provider], { model, effort });
 
   const coordinatorModel = async (provider: Provider, profile?: string) => {
     if (!policyOn) {
@@ -781,7 +806,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       if (!model || !effort || !models.find(m => m.id === model)?.efforts?.includes(effort)) throw new Error('The selected model and thinking level are unavailable.');
       return { model, effort };
     }
-    const available = await profiles(provider);
+    const available = await liveProfiles(provider);
     if (profile === undefined) return chooseProfile(provider, available, settings.get().defaults[provider]);
     const selected = available.find(p => profileId(p) === profile);
     if (!selected) throw new Error('This model and thinking level is no longer enabled for the selected connection.');
@@ -884,10 +909,10 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     const pairs = pairsOf(engine, engineId);
     if (pairs && engine.setModelProfile) {
       if (state.turn !== 'running' && (state.owner !== 'elsewhere' || pairs === 'claude')) {
-        const available = await profiles(pairs);
+        const available = sending ? await liveProfiles(pairs) : profiles(pairs);
         const locked = sessions.role(cardId)?.profile;
         // A disabled saved conversation remains readable. Sending rechecks availability.
-        const selected = locked ? available.find(p => profileId(p) === locked) : available.find(p => p.model === (saved.model ?? state.model) && p.effort === (saved.effort ?? state.effort))
+        const selected = !available.length && !sending ? undefined : locked ? available.find(p => profileId(p) === locked) : available.find(p => p.model === (saved.model ?? state.model) && p.effort === (saved.effort ?? state.effort))
           ?? chooseProfile(pairs, available, settings.get().defaults[pairs]);
         // Old ACP sessions without a pinned pair keep the profile reported by session/load.
         const restorePair = engine.provider !== 'acp' || (saved.model === selected?.model && saved.effort === selected?.effort &&
@@ -1791,15 +1816,18 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     openExternal: async (url) => { await shell.openExternal(validate.openExternal(url)); },
     // "Open in editor" shows only when some app takes vscode:// links.
     canOpenInEditor: () => app.getApplicationNameForProtocol('vscode://') !== '',
-    getSettings: async (): Promise<AppSettings> => {
+    getSettings: async (refreshModels?: unknown): Promise<AppSettings> => {
+      if (policyOn && refreshModels === true) {
+        await Promise.allSettled((['claude', 'codex'] as const).map(provider => providerOptions(provider, true)));
+      }
       const [claude, codex] = await Promise.all([hasKey('claude'), hasKey('codex')]);
       const [acpAgents, acpPresets] = await Promise.all([acpViews(settings.get().acpAgents), acpViews(ACP_PRESETS)]);
-      const availableModelProfiles = policyOn ? { claude: catalogProfiles("claude").map(profileId), codex: catalogProfiles("codex").map(profileId) } : undefined;
-      return { ...settings.get(), availableModelProfiles, acpAgents, acpPresets, agentKeys: { claude, codex }, openAtLogin: demo !== null ? demoOpenAtLogin : app.getLoginItemSettings().openAtLogin };
+      const modelCatalog = policyOn ? { claude: catalog('claude'), codex: catalog('codex') } : undefined;
+      return { ...settings.get(), modelCatalog, modelCatalogErrors: { ...catalogErrors }, acpAgents, acpPresets, agentKeys: { claude, codex }, openAtLogin: demo !== null ? demoOpenAtLogin : app.getLoginItemSettings().openAtLogin };
     },
     // macOS keeps the login item itself; the rest goes to settings.json. The demo keeps it all in memory.
     setSettings: async (s) => {
-      const patch = validate.settings(s);
+      const patch = validate.settings(s, catalog, settings.get().modelPermissions);
       if (patch.agentKey) {
         const { provider, key } = patch.agentKey;
         if (demo !== null) demoKeys[provider] = key !== null;

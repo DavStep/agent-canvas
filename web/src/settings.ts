@@ -16,12 +16,12 @@ function publish(s: AppSettings): AppSettings {
 }
 
 /** The settings, read from main (once, unless `fresh`). */
-export function readSettings(fresh = false): Promise<AppSettings> {
+export function readSettings(fresh = false, refreshModels = false): Promise<AppSettings> {
   if (!fresh && current) return Promise.resolve(current);
   if (!fresh && reading) return reading;
   // A page with no settings call (a test's stand-in) just has none.
   const request = ++generation;
-  const r = Promise.resolve().then(() => profileBridge.getSettings()).then(s => request === generation ? publish(s) : current ?? s);
+  const r = Promise.resolve().then(() => profileBridge.getSettings(refreshModels)).then(s => request === generation ? publish(s) : current ?? s);
   reading = r;
   r.finally(() => { if (reading === r) reading = null; }).catch(() => {});
   return r;

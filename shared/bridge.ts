@@ -36,7 +36,8 @@ export interface AppSettings {
   /** The models each provider's model menus list (ids); null: all of them. */
   shownModels: Record<Provider, string[] | null>;
   modelPermissions?: import("./modelPolicy.ts").ModelPermissions;
-  availableModelProfiles?: Partial<Record<Provider, string[]>>;
+  modelCatalog?: Partial<Record<Provider, readonly import('./modelPolicy.ts').CatalogModel[]>>;
+  modelCatalogErrors?: Partial<Record<Provider, string>>;
   /** The ACP agents configured, with what was found on this Mac (docs/acp.md). */
   acpAgents: AcpAgentView[];
   /** The known ACP agents Settings offers to add, likewise checked. */
@@ -138,7 +139,7 @@ export interface CanvasBridge {
   openExternal(url: string): Promise<void>;                 // http(s), claude://, codex://, vscode://file/<absolute path>
   /** Whether a VS Code is registered for vscode:// links ("Open in editor"). */
   canOpenInEditor(): Promise<boolean>;
-  getSettings(): Promise<AppSettings>;
+  getSettings(refreshModels?: boolean): Promise<AppSettings>;
   /** "Show in Terminal" (iTerm, VS Code…): brings the app a session owned elsewhere runs in to
       the front. Main finds the session's process and the app from the card id alone. */
   showHost(sessionId: string): Promise<void>;

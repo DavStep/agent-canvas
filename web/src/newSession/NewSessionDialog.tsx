@@ -121,7 +121,7 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd: given
   const current = usable && options?.choice === choice && options.binding === binding ? options.value : null;
   const inheritModel = form.provider === 'acp' && current?.model === null;
   const models = current ? namedModels(form.provider, visibleModels(current.models,
-    form.provider === 'acp' || settings?.availableModelProfiles ? null : settings?.shownModels[form.provider], form.model)) : [];
+    form.provider === 'acp' || settings?.modelCatalog ? null : settings?.shownModels[form.provider], form.model)) : [];
   const thinking = effortChoices(current?.models.find((m) => m.id === form.model));
   useEffect(() => {
     if (changed) setInvalid(true);

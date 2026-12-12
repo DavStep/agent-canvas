@@ -58,7 +58,7 @@ export interface ChatEngine {
   start(req: NewSessionRequest, options?: StartOptions): Promise<string>;
   /** The models and modes a new session may start with, and the defaults; never starts a session.
       `agent`: the ACP agent's id (the ACP engine runs many agents; the others ignore it). */
-  options(agent?: string): Promise<ProviderOptions>;
+  options(agent?: string, refreshModels?: boolean): Promise<ProviderOptions>;
   /** Another program opened a session this engine may be running or showing: stop this app's own
       process (never the other program's), mark the chat elsewhere with a warning, and refuse
       sends until moveHere() succeeds. A session with no chat open here is ignored. */

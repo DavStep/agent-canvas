@@ -1,6 +1,6 @@
 import type { ProviderOptions, SessionDefaults } from './bridge.ts';
-import type { Provider } from './chat.ts';
-import { modelLabel } from './modelLabel.ts';
+import type { ModelOption, Provider } from './chat.ts';
+import { modelLabel, modelName } from './modelLabel.ts';
 
 /** The pairs allowed until the owner edits the list in Settings → Models (and the migration's
     starting point: a saved list keeps only what was ticked). */
@@ -17,21 +17,15 @@ export const MODEL_PROFILES = {
   ],
 } as const;
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-const CODEX_EFFORTS = ['low', 'medium', 'high', 'xhigh'];
-/** Every exact model Settings → Models can add, per provider, with the thinking levels it takes. */
-export const MODEL_CATALOG: Record<Provider, readonly CatalogModel[]> = {
+/** Claude Code can report only aliases before a session starts. Keep exact-version choices then. */
+export const INITIAL_CATALOG: Record<Provider, readonly CatalogModel[]> = {
   claude: [
     { model: 'claude-opus-5-5', label: 'Opus 5.5', efforts: CLAUDE_EFFORTS },
     { model: 'claude-fable-5-2', label: 'Fable 5.2', efforts: CLAUDE_EFFORTS },
     { model: 'claude-sonnet-5-5', label: 'Sonnet 5.5', efforts: CLAUDE_EFFORTS },
     { model: 'claude-haiku-5-5', label: 'Haiku 5.5', efforts: ['low', 'medium', 'high'] },
   ],
-  codex: [
-    { model: 'gpt-6.2-astra', label: 'Astra 6.2', efforts: CODEX_EFFORTS },
-    { model: 'gpt-6.2-sol', label: 'Sol 6.2', efforts: CODEX_EFFORTS },
-    { model: 'gpt-6.1-terra', label: 'Terra 6.1', efforts: CODEX_EFFORTS },
-    { model: 'gpt-6-luna', label: 'Luna 6', efforts: CODEX_EFFORTS },
-  ],
+  codex: MODEL_PROFILES.codex.map(p => ({ ...p, efforts: [p.effort] })),
 };
 export interface CatalogModel { model: string; label: string; efforts: readonly string[] }
 export type Profile = { model: string; effort: string; label: string };
@@ -44,27 +38,44 @@ export const profileLabel = ({ model, label, effort }: Profile): string =>
 export function knownProfiles(provider: Provider): Profile[] {
   return [...MODEL_PROFILES[provider]];
 }
-/** Every pair the catalog offers for `provider`, model by model. */
-export function catalogProfiles(provider: Provider): Profile[] {
-  return MODEL_CATALOG[provider].flatMap(m => m.efforts.map(effort => ({ model: m.model, effort, label: m.label })));
+/** Use provider IDs and supported levels verbatim. Claude aliases cannot pin a session to a version. */
+export function discoveredCatalog(provider: Provider, models: readonly ModelOption[]): CatalogModel[] {
+  const catalog = new Map<string, CatalogModel>();
+  if (provider === 'claude') {
+    for (const m of INITIAL_CATALOG.claude) catalog.set(m.model, m);
+  }
+  for (const m of models) {
+    if (!m.id || m.id.includes('|') || (provider === 'claude' && !/^claude-.*\d/.test(m.id))) continue;
+    const efforts = [...new Set(m.efforts?.filter(e => e && !e.includes('|')))];
+    catalog.set(m.id, { model: m.id, label: modelName(provider, m.id, { models: [m] }), efforts });
+  }
+  return [...catalog.values()].filter(m => m.efforts.length > 0);
 }
-/** The pair an id names, when the catalog offers it. */
-export function profileFromId(provider: Provider, id: string): Profile | undefined {
-  return catalogProfiles(provider).find(p => profileId(p) === id);
+
+/** On startup, ordinary settings reads can display saved pairs before the owner opens Models. */
+export function savedCatalog(provider: Provider, ids?: readonly string[]): CatalogModel[] {
+  const models = new Map(INITIAL_CATALOG[provider].map(m => [m.model, m]));
+  for (const id of ids ?? []) {
+    const [model, effort, extra] = id.split('|');
+    if (!model || !effort || extra !== undefined) continue;
+    const entry = models.get(model) ?? { model, label: modelName(provider, model), efforts: [] };
+    if (!entry.efforts.includes(effort)) models.set(model, { ...entry, efforts: [...entry.efforts, effort] });
+  }
+  return [...models.values()];
 }
-/** The allowed list as ids, in the owner's order: a saved list keeps the pairs still offered (no
-    repeats); none saved, or none of it left, is the starting set. */
-export function allowedIds(provider: Provider, allowed?: readonly string[]): string[] {
-  const kept = [...new Set(allowed ?? [])].filter(id => profileFromId(provider, id) !== undefined);
-  return kept.length > 0 ? kept : knownProfiles(provider).map(profileId);
+
+export function catalogProfiles(catalog: readonly CatalogModel[]): Profile[] {
+  return catalog.flatMap(m => m.efforts.map(effort => ({ model: m.model, effort, label: m.label })));
 }
-export function allowedProfiles(provider: Provider, allowed?: readonly string[]): Profile[] {
-  return allowedIds(provider, allowed).map(id => profileFromId(provider, id)!);
-}
-/** The list with `id` added at its end; null when the catalog does not offer it or it is there already. */
-export function addAllowed(provider: Provider, list: readonly string[], id: string): string[] | null {
-  if (profileFromId(provider, id) === undefined || list.includes(id)) return null;
-  return [...list, id];
+
+/** Saved pairs keep their order. Only a provider without a saved list gets starter choices. */
+export function allowedProfiles(provider: Provider, allowed?: readonly string[], catalog: readonly CatalogModel[] = savedCatalog(provider, allowed)): Profile[] {
+  const offered = catalogProfiles(catalog);
+  const byId = new Map(offered.map(p => [profileId(p), p]));
+  const ids = allowed ?? knownProfiles(provider).map(profileId);
+  const kept = [...new Set(ids)].flatMap(id => byId.get(id) ?? []);
+  if (allowed || kept.length || !offered.length) return kept;
+  return [offered.find(p => p.model === offered[0]!.model && p.effort === 'high') ?? offered[0]!];
 }
 /** The list without `id`, and the default to switch to when `id` was it (the pair after it, else
     the one before). null when `id` is the last pair left: one always stays. */

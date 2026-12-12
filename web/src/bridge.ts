@@ -135,7 +135,7 @@ export const profileBridge = {
   connectSubscription: (...args: Parameters<CanvasBridge['connectSubscription']>) => canvas ? canvas.connectSubscription(...args) : missing(),
   accounts: (request?: AccountReadRequest): Promise<AccountsView> => (canvas ? canvas.accounts(request) : missing()),
   onChanged: (cb: Parameters<CanvasBridge['onAccountsChanged']>[0]): (() => void) => (canvas ? canvas.onAccountsChanged(cb) : () => {}),
-  getSettings: (): Promise<AppSettings> => (canvas ? canvas.getSettings() : missing()),
+  getSettings: (refreshModels = false): Promise<AppSettings> => (canvas ? canvas.getSettings(refreshModels) : missing()),
   setSettings: (s: SettingsPatch): Promise<void> => (canvas ? canvas.setSettings(s) : missing()),
   usage: (period: UsagePeriod): Promise<UsageSummary> => (canvas ? canvas.usage(period) : missing()),
 };

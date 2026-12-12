@@ -1,5 +1,5 @@
 import { isZoneSize } from '../shared/zoneSize.ts';
-import { catalogProfiles, profileId } from '../shared/modelPolicy.ts';
+import { catalogProfiles, profileId, INITIAL_CATALOG, type CatalogModel, type ModelPermissions } from '../shared/modelPolicy.ts';
 import { acpAgentList, isAcpAgentId } from '../shared/acp.ts';
 import { isAgentConnection, parseBackendKey } from '../shared/agentConnection.ts';
 import { cleanRulesText, DEFAULT_COMMUNICATION_RULES } from '../shared/communicationRules.ts';
@@ -434,7 +434,7 @@ export const validate = {
   },
 
   /** Only the parts given change; each provider's part is checked whole. */
-  settings(value: unknown): SettingsPatch {
+  settings(value: unknown, catalog: (provider: Provider) => readonly CatalogModel[] = p => INITIAL_CATALOG[p], saved?: ModelPermissions): SettingsPatch {
     const v = record(value, 'settings');
     const out: SettingsPatch = {};
     if (v.agentConnection !== undefined) {
@@ -500,8 +500,8 @@ export const validate = {
       out.modelPermissions = {};
       for (const [provider, ids] of Object.entries(choices)) {
         if (provider !== 'claude' && provider !== 'codex') throw new TypeError('Unknown model provider');
-        const known = catalogProfiles(provider).map(profileId);
-        if (!Array.isArray(ids) || !ids.length || !ids.every(id => typeof id === 'string' && known.includes(id))) {
+        const known = new Set([...catalogProfiles(catalog(provider)).map(profileId), ...(saved?.[provider] ?? [])]);
+        if (!Array.isArray(ids) || !ids.length || ids.length > MAX_IDS || !ids.every(id => isName(id) && known.has(id))) {
           throw new TypeError('Enable at least one supported model and thinking level');
         }
         out.modelPermissions[provider] = [...new Set(ids as string[])];

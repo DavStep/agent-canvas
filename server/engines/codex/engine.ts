@@ -324,6 +324,7 @@ export class CodexEngine implements Engine {
   private loaded = new Set<string>();
   /** Threads let go here that the server still holds until it unloads them. */
   private released = new Set<string>();
+  private readonly modelReads = new WeakMap<RpcClient, Promise<ModelOption[]>>();
   private readonly models = new WeakMap<RpcClient, ModelOption[]>();
   private missing: boolean;
   private notStarted = false;
@@ -964,9 +965,9 @@ export class CodexEngine implements Engine {
 
   /** model/list's models (listed once) and the three presets, with the owner's Codex config's
       model (when listed) and matching preset chosen. */
-  async options(): Promise<ProviderOptions> {
+  async options(_agent?: string, refreshModels = false): Promise<ProviderOptions> {
     const rpc = await this.ensure();
-    const models = await this.loadModels(rpc);
+    const models = await this.loadModels(rpc, refreshModels);
     const config = await this.ownConfig(rpc, null);
     const model = this.pickModel(config.model, models);
     const efforts = models.find((m) => m.id === model)?.efforts ?? [];
@@ -1172,9 +1173,18 @@ export class CodexEngine implements Engine {
     return rpc;
   }
 
-  private async loadModels(rpc: RpcClient): Promise<ModelOption[]> {
+  private async loadModels(rpc: RpcClient, refresh = false): Promise<ModelOption[]> {
+    const pending = this.modelReads.get(rpc);
+    if (pending) return pending;
     const cached = this.models.get(rpc);
-    if (cached) return cached;
+    if (cached && !refresh) return cached;
+    const read = this.listModels(rpc);
+    this.modelReads.set(rpc, read);
+    try { return await read; }
+    finally { this.modelReads.delete(rpc); }
+  }
+
+  private async listModels(rpc: RpcClient): Promise<ModelOption[]> {
     const out: ModelOption[] = [];
     let cursor: string | null = null;
     do {

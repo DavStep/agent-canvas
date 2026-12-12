@@ -147,10 +147,10 @@ export function Composer(p: ComposerProps) {
   const shown = useSettings();
   const provider = p.provider;
   const pairs = provider !== 'acp' ? provider : isClaudeAdapter(shown?.acpAgents.find(a => a.id === p.acpAgent)) ? 'claude' : null;
-  const available = pairs ? shown?.availableModelProfiles?.[pairs] : undefined;
-  const profiles = pairs && available
-    ? allowedProfiles(pairs, shown?.modelPermissions?.[pairs])
-    : null;
+  const available = pairs ? shown?.modelCatalog?.[pairs] : undefined;
+  const allowed = pairs ? shown?.modelPermissions?.[pairs] : undefined;
+  const profiles = useMemo(() => pairs && available ? allowedProfiles(pairs, allowed, available) : null,
+    [pairs, allowed, available]);
   // The allowed pairs drawn as the New session dialog draws them: a Model chip, then a Thinking chip
   // with the levels allowed for that model.
   const pairModels = profiles ? [...new Map(profiles.map(x => [x.model, { id: x.model, label: x.label }])).values()] : [];
@@ -301,9 +301,9 @@ export function Composer(p: ComposerProps) {
           {p.fixedModel ? <>
             <Picker label="Model" value="" options={[]} display={modelName(provider, p.fixedModel.model)} disabled title={FIXED_TITLE} onChange={() => {}} />
             <Picker label="Thinking" icon={<ThinkingIcon />} value="" options={[]} display={p.fixedModel.effort ? effortLabel(p.fixedModel.effort) : 'Default'} disabled title={FIXED_TITLE} onChange={() => {}} />
-          </> : profiles && profiles.length > 0 ? <>
+          </> : profiles ? <>
             <Picker label="Model" value={pairModel ?? ''} options={pairModels} display={pairModel ? undefined : p.model ? modelName(provider, p.model) : 'Model'}
-              {...waitNote('model')} disabled={modelOff} onChange={pickPairModel} />
+              {...waitNote('model')} disabled={modelOff || pairModels.length === 0} onChange={pickPairModel} />
             <Picker label="Thinking" icon={<ThinkingIcon />} value={p.effort ?? ''} options={pairEfforts} display={pairEfforts.some(x => x.id === p.effort) ? undefined : p.effort ? effortLabel(p.effort) : 'Default'}
               {...waitNote('effort')} disabled={modelOff || pairModel === null} onChange={effort => pickProfile('effort', pairModel!, effort)} />
           </> : p.models.length > 0 && p.model !== null && <>

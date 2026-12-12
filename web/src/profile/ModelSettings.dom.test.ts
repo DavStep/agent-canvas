@@ -3,18 +3,22 @@ import { chooseOption, dropdownOptions } from '../components/dropdownTestUtils.t
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
-import { catalogProfiles, profileId } from '../../../shared/modelPolicy.ts';
+import { INITIAL_CATALOG } from '../../../shared/modelPolicy.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const availableModelProfiles = { claude: catalogProfiles('claude').map(profileId), codex: catalogProfiles('codex').map(profileId) };
+const modelCatalog = { claude: INITIAL_CATALOG.claude, codex: [
+  { model: 'gpt-6.2-astra', label: 'Astra 6.2', efforts: ['low', 'medium', 'high', 'xhigh'] },
+  { model: 'gpt-6.2-sol', label: 'Sol 6.2', efforts: ['low', 'medium', 'high', 'xhigh'] },
+  { model: 'future-model', label: 'Future Model', efforts: ['high', 'new-level'] },
+] };
 let current: Record<string, unknown>;
 let host: HTMLElement;
 let root: Root;
 
 /** Settings → Models drawn against a fake bridge whose saves land in `current`. */
 async function open(initial: Record<string, unknown>) {
-  current = { availableModelProfiles, ...initial };
+  current = { modelCatalog, ...initial };
   const setSettings = vi.fn(async (patch: Record<string, unknown>) => {
     const merge = (k: string) => ({ ...(current[k] as object | undefined), ...(patch[k] as object | undefined) });
     current = { ...current, ...patch, defaults: merge('defaults'), modelPermissions: merge('modelPermissions') };
@@ -42,6 +46,20 @@ const choose = async (panel: HTMLElement, label: string, value: string) => {
   const select = panel.querySelector<HTMLButtonElement>(`[role="combobox"][aria-label="${label}"]`)!;
   await chooseOption(select, value);
 };
+
+it('offers a newly discovered model at its reported levels and keeps the saved default when adding it', async () => {
+  const { codex } = await open({
+    defaults: { claude: { model: null, effort: null }, codex: { model: 'gpt-6.2-astra', effort: 'high' } },
+    modelPermissions: { codex: ['gpt-6.2-astra|high'] },
+  });
+  await act(async () => button(codex, 'Add model').click());
+  await choose(codex, 'Codex model to add', 'future-model');
+  const levels = button(codex, 'Thinking level to add');
+  expect(dropdownOptions(levels).map(o => o.value)).toEqual(['high', 'new-level']);
+  await act(async () => button(codex, 'Add').click());
+  expect(defaultOptions(codex)).toEqual(['Astra 6.2 High', 'Future Model High']);
+  expect(button(codex, 'Codex default model and thinking').value).toBe('gpt-6.2-astra|high');
+});
 
 it('lists the allowed pairs as rows (migrated: unticked ones are gone) and the default offers exactly them', async () => {
   const { claude, codex } = await open({

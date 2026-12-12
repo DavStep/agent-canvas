@@ -4,13 +4,13 @@
 import { useEffect, useState } from 'react';
 import type { AppSettings, ProviderOptions, SessionDefaults } from '../../../shared/bridge.ts';
 import { effortLabel, type ModelOption, type Provider } from '../../../shared/chat.ts';
-import { addAllowed, allowedIds, MODEL_CATALOG, profileFromId, profileId, profileLabel, removeAllowed, type Profile } from '../../../shared/modelPolicy.ts';
+import { allowedProfiles, catalogProfiles, type CatalogModel, profileId, profileLabel, removeAllowed, type Profile } from '../../../shared/modelPolicy.ts';
 import { modelName, namedModels } from '../../../shared/modelLabel.ts';
 import { AUTO_EFFORT, effortChoices, effortFor } from '../../../shared/settings.ts';
 import { newSessionBridge } from '../bridge.ts';
 import { Picker, ThinkingIcon } from '../chat/Composer.tsx';
 import { errorText } from '../preview/BrowserTab.tsx';
-import { saveSettings, useSettings } from '../settings.ts';
+import { readSettings, saveSettings, useSettings } from '../settings.ts';
 import { useClosing } from '../useClosing.ts';
 
 const NAME: Record<Provider, string> = { claude: 'Claude', codex: 'Codex' };
@@ -109,13 +109,17 @@ function ProviderDefaults({ provider, settings, onError }: { provider: Provider;
 /** Settings → Models, one provider: the allowed model and thinking pairs as rows the owner adds to
     and removes from, and the default chosen among them. Saved at once; the menus and the
     orchestrators read the same list. */
-function AllowedModels({ provider, settings, onError }: { provider: Provider; settings: AppSettings; onError(e: string | null): void }) {
+function AllowedModels({ provider, settings, loading, onError }: { loading: boolean; provider: Provider; settings: AppSettings; onError(e: string | null): void }) {
   const [saving, setSaving] = useState(false);
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState<string | null>(null);
-  const offered = settings.availableModelProfiles?.[provider] ?? [];
-  const list = allowedIds(provider, settings.modelPermissions?.[provider]).filter(id => offered.includes(id));
-  const rows = list.map(id => profileFromId(provider, id)!);
+  const catalog = settings.modelCatalog?.[provider] ?? [];
+  const offered = catalogProfiles(catalog);
+  const saved = settings.modelPermissions?.[provider];
+  const rows = allowedProfiles(provider, saved, catalog);
+  const list = rows.map(profileId);
+  const stored = saved ?? list;
+  const discoveryError = settings.modelCatalogErrors?.[provider];
   const defaults = settings.defaults[provider];
   const picked = rows.find(p => p.model === defaults.model && p.effort === defaults.effort) ?? rows[0];
   const save = async (patch: Parameters<typeof saveSettings>[0]): Promise<boolean> => {
@@ -129,40 +133,41 @@ function AllowedModels({ provider, settings, onError }: { provider: Provider; se
   const remove = (id: string) => {
     const next = removeAllowed(list, id, picked ? profileId(picked) : null);
     if (!next) { onError(`Keep at least one ${NAME[provider]} pair.`); return; }
-    const fallback = next.nextDefault !== null ? profileFromId(provider, next.nextDefault) : undefined;
-    void save({ modelPermissions: { [provider]: next.list },
+    const fallback = next.nextDefault !== null ? rows.find(p => profileId(p) === next.nextDefault) : undefined;
+    void save({ modelPermissions: { [provider]: stored.filter(item => item !== id) },
       ...(fallback ? { defaults: { [provider]: { model: fallback.model, effort: fallback.effort } } } : {}) });
   };
   const add = async (id: string) => {
-    const next = addAllowed(provider, list, id);
-    if (!next) { onError('That model and thinking level is already in the list.'); return; }
-    if (await save({ modelPermissions: { [provider]: next } })) { setAdded(id); setAdding(false); }
+    if (stored.includes(id) || !offered.some(p => profileId(p) === id)) return;
+    if (await save({ modelPermissions: { [provider]: [...stored, id] } })) { setAdded(id); setAdding(false); }
   };
-  const full = offered.every(id => list.includes(id));
+  const full = offered.every(p => list.includes(profileId(p)));
   return (
     <section className={`pf-panel ms-panel is-${provider}`} aria-label={`${NAME[provider]} model settings`}>
       <header className="pf-panel-head"><i className="pf-mark" aria-hidden="true" /><h3>{NAME[provider]}</h3></header>
       {picked && <div className="ms-row">
         <span className="ms-label">Default</span>
-        <Picker label={`${NAME[provider]} default model and thinking`} value={profileId(picked)} disabled={saving} push
+        <Picker label={`${NAME[provider]} default model and thinking`} value={profileId(picked)} disabled={saving || loading} push
           options={rows.map(p => ({ id: profileId(p), label: profileLabel(p) }))}
-          onChange={id => { const p = profileFromId(provider, id); if (p) void setDefault(p); }} />
+          onChange={id => { const p = rows.find(p => profileId(p) === id); if (p) void setDefault(p); }} />
       </div>}
       <div className="ms-models" role="group" aria-label={`${NAME[provider]} can use`}>
         <span className="ms-label ms-legend">Allowed pairs <small>{rows.length}</small></span>
-        {offered.length === 0 && <p className="pf-quiet">No model and thinking pairs are available for {NAME[provider]}.</p>}
+        {loading && <p className="pf-quiet">Reading models…</p>}
+        {!loading && discoveryError && <p className="pf-error" role="alert">{discoveryError}</p>}
+        {!loading && !discoveryError && offered.length === 0 && <p className="pf-quiet">No model and thinking pairs are available for {NAME[provider]}.</p>}
         <ul className="ms-pairs">
           {rows.map(p => {
             const id = profileId(p);
             return <PairRow key={id} label={profileLabel(p)} fresh={id === added} last={rows.length === 1}
-              disabled={saving} onRemove={() => remove(id)} />;
+              disabled={saving || loading} onRemove={() => remove(id)} />;
           })}
         </ul>
-        {adding
-          ? <AddPair provider={provider} list={list} offered={offered} disabled={saving} onAdd={id => void add(id)} onCancel={() => setAdding(false)} />
+        {!loading && !discoveryError && (adding
+          ? <AddPair provider={provider} list={list} catalog={catalog} disabled={saving} onAdd={id => void add(id)} onCancel={() => setAdding(false)} />
           : !full && <button type="button" className="ms-add" disabled={saving} onClick={() => { onError(null); setAdding(true); }}>
               <PlusIcon />Add model
-            </button>}
+            </button>)}
       </div>
     </section>
   );
@@ -191,12 +196,12 @@ function PairRow({ label, fresh, last, disabled, onRemove }: { label: string; fr
 
 /** The inline picker under the list: a model, then only the thinking levels it takes that are not
     in the list yet. */
-function AddPair({ provider, list, offered, disabled, onAdd, onCancel }: {
-  provider: Provider; list: string[]; offered: string[]; disabled: boolean; onAdd(id: string): void; onCancel(): void;
+function AddPair({ provider, list, catalog, disabled, onAdd, onCancel }: {
+  provider: Provider; list: string[]; catalog: readonly CatalogModel[]; disabled: boolean; onAdd(id: string): void; onCancel(): void;
 }) {
-  const free = (model: string) => (MODEL_CATALOG[provider].find(m => m.model === model)?.efforts ?? [])
-    .filter(e => { const id = profileId({ model, effort: e }); return offered.includes(id) && !list.includes(id); });
-  const models = MODEL_CATALOG[provider].filter(m => free(m.model).length > 0);
+  const free = (model: string) => (catalog.find(m => m.model === model)?.efforts ?? [])
+    .filter(e => { const id = profileId({ model, effort: e }); return !list.includes(id); });
+  const models = catalog.filter(m => free(m.model).length > 0);
   const [model, setModel] = useState(models[0]?.model ?? '');
   const efforts = free(model);
   const [effort, setEffort] = useState(efforts.includes('high') ? 'high' : efforts[0] ?? '');
@@ -221,7 +226,16 @@ function AddPair({ provider, list, offered, disabled, onAdd, onCancel }: {
 export function ModelSettings() {
   const settings = useSettings();
   const [error, setError] = useState<string | null>(null);
-  const policy = Boolean(settings?.availableModelProfiles);
+  const policy = Boolean(settings?.modelCatalog);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    if (!policy) return;
+    let active = true;
+    setLoading(true);
+    readSettings(true, true).catch(err => { if (active) setError(errorText(err)); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [policy]);
   return (
     <section className="pf-group ms" aria-labelledby="ms-title">
       <h4 className="pf-group-title" id="ms-title">{policy ? 'Model and thinking pairs' : 'New sessions'}</h4>
@@ -230,8 +244,8 @@ export function ModelSettings() {
       </p>
       {settings !== null && (
         <div className="pf-panels ms-panels">
-          {(['claude', 'codex'] as const).map(provider => settings.availableModelProfiles
-            ? <AllowedModels key={provider} provider={provider} settings={settings} onError={setError} />
+          {(['claude', 'codex'] as const).map(provider => settings.modelCatalog
+            ? <AllowedModels loading={loading} key={provider} provider={provider} settings={settings} onError={setError} />
             : <ProviderDefaults key={provider} provider={provider} settings={settings} onError={setError} />)}
         </div>
       )}

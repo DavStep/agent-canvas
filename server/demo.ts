@@ -755,7 +755,10 @@ export function demoEngine(provider: Provider, opts: {
       return id;
     },
     async options() {
-      return { models: DEMO_MODELS, model: DEMO_MODELS[0]!.id, effort: 'medium', modes: DEMO_MODES[provider], mode: 'auto' };
+      const models = provider === 'codex' && process.env.AGENT_CANVAS_DEMO_MODEL_POLICY === '1'
+        ? ['gpt-6.2-astra', 'gpt-6.2-sol', 'demo-discovered'].map((id, i) => ({ id, label: id, isDefault: i === 0, efforts: ['low', 'medium', 'high'] }))
+        : DEMO_MODELS;
+      return { models, model: models[0]!.id, effort: 'medium', modes: DEMO_MODES[provider], mode: 'auto' };
     },
     lost(sessionId) {
       const chat = chats.get(sessionId);
