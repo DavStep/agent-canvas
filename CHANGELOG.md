@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.6] - 2026-12-12
+
+### Changed
+
+- Settings shows the sign-in state for each provider profile. New session labels the native login “This Mac”.
+- Settings lists the Canvas and terminal copies of Codex CLI and Claude Code with their installed versions and update routes.
+- A running chat shows the agent and its current activity on one line. When the turn finishes, checks, screenshots and file changes appear under Process.
+
+### Fixed
+
+- A Codex chat opened during a running turn follows it through completion or interruption. A late update from an earlier turn leaves the current turn’s status intact.
+
 ## [0.4.5] - 2026-12-11
 
 ### Added
