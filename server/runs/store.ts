@@ -285,6 +285,8 @@ export class RunStore {
       if (isPlanId(op.to)) throw new RunError(`No planned session is ${op.to}.`);
       return this.queue({ target: { kind: 'session', id: op.to }, after: from, mode: op.mode, prompt: op.prompt ?? '', handOff: op.handOff, by });
     }
+    // A continuation's node is its session id. Its own plan alias is a self-link too.
+    if (from.includes(planId(existing.id))) throw new RunError('A run cannot wait for itself.');
     if (existing.state === 'starting') throw new RunError('That run is being sent.');
     if (this.transfers.some(t => t.run === existing.id)) throw new RunError('The owner approved this replacement brief.');
     const node = targetNode(existing) ?? op.to;
