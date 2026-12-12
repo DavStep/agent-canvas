@@ -88,6 +88,9 @@ export class FakeAppServer {
   /** What config/read answers: the owner's config.toml. */
   config: { sandbox_mode: string | null; approval_policy: string | null; model?: string | null; model_reasoning_effort?: string | null; developer_instructions?: string | null } = { sandbox_mode: null, approval_policy: null, model: null };
 
+  private turnsStarted = 0;
+  private replayTurnId = TURN_ID;
+
   readonly handlers: Record<string, Handler> = {
     'config/read': () => ({ config: this.config, origins: {}, layers: null }),
     initialize: () => ({ userAgent: `agent-canvas/${this.version}`, codexHome: '/fake/.codex', platformFamily: 'unix', platformOs: 'macos' }),
@@ -124,7 +127,10 @@ export class FakeAppServer {
     'thread/unsubscribe': () => ({ status: 'unsubscribed' }),
     'thread/queue/list': () => ({ data: [], nextCursor: null }),
     'thread/queue/add': (p) => ({ queuedSubmission: { id: 'submission', clientUserMessageId: p.clientUserMessageId, input: p.input } }),
-    'turn/start': () => ({ turn: { id: TURN_ID, items: [], itemsView: 'notLoaded', status: 'inProgress', error: null, startedAt: null, completedAt: null, durationMs: null } }),
+    'turn/start': () => {
+      this.replayTurnId = `turn-a${++this.turnsStarted}`;
+      return { turn: { id: this.replayTurnId, items: [], itemsView: 'notLoaded', status: 'inProgress', error: null, startedAt: null, completedAt: null, durationMs: null } };
+    },
     'turn/steer': (p) => ({ turnId: p.expectedTurnId }),
     'turn/interrupt': () => ({}),
     'account/read': () => this.account,
@@ -178,7 +184,9 @@ export class FakeAppServer {
     const lines = fs.readFileSync(path.join(FIXTURES, name), 'utf8').split('\n').filter((l) => l.trim() !== '');
     for (const line of lines) {
       const clientId = [...this.sent].reverse().find((m) => m.method === 'turn/start' || m.method === 'turn/steer')?.params?.clientUserMessageId ?? null;
-      const msg = transform(JSON.parse(line.replaceAll('"__CLIENT_ID__"', JSON.stringify(clientId))) as Msg);
+      const frame = line.replaceAll(JSON.stringify(TURN_ID), JSON.stringify(this.replayTurnId))
+        .replaceAll('"__CLIENT_ID__"', JSON.stringify(clientId));
+      const msg = transform(JSON.parse(frame) as Msg);
       if (msg.id !== undefined && msg.method !== undefined) {
         const replied = new Promise<Msg>((resolve) => this.replies.set(String(msg.id), resolve));
         this.write(msg);
