@@ -51,16 +51,15 @@ export async function sourceStamp(root: string): Promise<string | null> {
   return null;
 }
 
-/** Build inputs with uncommitted changes (tracked or untracked, tests left out), or [] when clean
-    or when `root` is not a git checkout. */
+/** Build inputs with uncommitted changes (tracked or untracked, tests left out). A failed read rejects. */
 export async function uncommittedInputs(root: string): Promise<string[]> {
   try {
-    const { stdout } = await exec('/usr/bin/git', ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...BUILD_INPUTS, ...NOT_INPUTS], {
+    const { stdout } = await exec('/usr/bin/git', ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--', ...BUILD_INPUTS, ...NOT_INPUTS], {
       cwd: root, timeout: 30_000, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' },
     });
     return stdout.split('\0').filter((e) => e.length > 3).map((e) => e.slice(3));
   } catch {
-    return [];
+    throw new Error('Git could not check the build inputs. Check access to the checkout and try again.');
   }
 }
 
@@ -177,8 +176,8 @@ export interface UpdateWatchDeps {
   built: string | null;
   /** The checkout's stamp now; null when it cannot be read. */
   stamp(): Promise<string | null>;
-  /** Starts scripts/update-app.sh; `dirty`: builds uncommitted build inputs as they are (--allow-dirty). */
-  launch(opts?: { dirty?: boolean }): UpdateLaunch;
+  /** Starts the standard guarded update script. */
+  launch(): UpdateLaunch;
   publish(s: AppUpdateState): void;
   /** Build inputs with uncommitted changes (an update would wait for them). */
   uncommitted?(): Promise<string[]>;
@@ -257,9 +256,17 @@ export class UpdateWatch {
     if (this.deps.built === null) return Promise.resolve();
     this.checking ??= (async () => {
       try {
+        let checkError: string | undefined;
         const [now, held, roots] = await Promise.all([
-          this.deps.stamp(), this.deps.uncommitted?.() ?? Promise.resolve([]), this.deps.roots?.() ?? Promise.resolve([]),
+          this.deps.stamp(), this.deps.uncommitted?.().catch((err: unknown) => {
+            checkError = err instanceof Error ? err.message : 'Could not check the build inputs.';
+            return this.current.held ?? [];
+          }) ?? Promise.resolve([]), this.deps.roots?.() ?? Promise.resolve([]),
         ]);
+        if (now === null && this.current.status === 'available') {
+          this.set({ ...this.current, checkError: checkError ?? 'Could not read the release checkout. Check its location and try again.' });
+          return;
+        }
         this.roots = roots;
         const changed = now !== null && now !== this.deps.built;
         if (changed && now !== this.notesAt) {
@@ -271,14 +278,15 @@ export class UpdateWatch {
         if (status === 'current') this.unqueue();
         const failed = status === 'available' && this.current.failed;
         this.set({
-          status, failed,
+          status, failed, ...(status === 'available' && checkError && { checkError }),
           ...(status === 'available' && held.length > 0 ? { held } : {}),
           ...(status === 'available' && this.current.note ? { note: this.current.note } : {}),
         });
         // Queued, and nothing holds it any more: the update starts by itself.
-        if (this.queued && status === 'available' && held.length === 0 && (this.deps.working?.(roots) ?? 0) === 0) {
-          this.unqueue();
-          this.update();
+        if (this.queued && status === 'available' && !checkError && held.length === 0 && (this.deps.working?.(roots) ?? 0) === 0) {
+          // Another guarded installer may already be building or waiting between polls.
+          if (this.deps.run) await this.follow();
+          if (this.queued && this.state.status === 'available') this.update();
         }
       } finally {
         this.checking = null;
@@ -293,6 +301,7 @@ export class UpdateWatch {
     const r = await this.deps.run?.() ?? null;
     const alive = this.deps.alive ?? processAlive;
     if (r !== null && ACTIVE.includes(r.phase) && alive(r.pid)) {
+      this.unqueue();
       this.run = r;
       if (r.phase !== 'waiting') {
         this.set({ status: 'updating', failed: false, phase: r.phase as UpdatePhase });
@@ -323,18 +332,16 @@ export class UpdateWatch {
     }
   }
 
-  /** The button: builds, waits for busy sessions, installs and reopens. Refused unless an update is
-      available and nothing uncommitted would be built, or `anyway` (Install anyway: the
-      uncommitted changes are built as they are). */
-  update(anyway = false): void {
+  /** Build from the guarded main checkout, then wait for busy sessions before installing. */
+  update(): void {
     if (this.current.status !== 'available') throw new Error('No update is available');
-    const dirty = (this.current.held?.length ?? 0) > 0;
-    if (dirty && !anyway) throw new Error('Commit the changes in the checkout first');
+    if (this.current.checkError) throw new Error(this.current.checkError);
+    if (this.current.held?.length) throw new Error('Resolve the uncommitted build inputs first');
     this.unqueue();
     this.set({ status: 'updating', failed: false, phase: 'building' });
     let launched: UpdateLaunch;
     try {
-      launched = this.deps.launch(dirty ? { dirty: true } : undefined);
+      launched = this.deps.launch();
     } catch (err) {
       this.set({ status: 'available', failed: true });
       throw err;

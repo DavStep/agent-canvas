@@ -36,6 +36,8 @@ import { CodexEngine } from '../server/engines/codex/engine.ts';
 import type { ChatEngine, Engine, StartOptions, TaskUpdate } from '../server/engines/engine.ts';
 import { AcpEngine, ConversationLive } from '../server/engines/acp/engine.ts';
 import { AcpRecords } from '../server/engines/acp/records.ts';
+import { assignUpdateReview, reviewPrompt } from './updateReview.ts';
+import { reviewFiles } from '../shared/updateReview.ts';
 import { nativeRuntimes } from './runtimes.ts';
 import { findProgram } from '../server/engines/acp/which.ts';
 import { ACP_PREFIX, ACP_PRESETS, acpCardId, adapterLogin, isAcpCardId, isClaudeAdapter, showsInNewSession, type AcpAgentConfig, type AcpAgentView } from '../shared/acp.ts';
@@ -102,7 +104,7 @@ import { WorkerTakeovers } from './workerTakeover.ts';
 import { LimitResets, resetNotice } from '../server/limitResets.ts';
 import type { RunsApi } from '../server/runs/api.ts';
 import type { PlansApi } from '../server/plans/tools.ts';
-import { isPlanId, planId, runOfPlan } from '../shared/runs.ts';
+import { isPlanId, planId, runOfPlan, type RunTarget } from '../shared/runs.ts';
 import { checkUpstreams } from '../server/agent/linkTools.ts';
 import { submissionKey, WorkerResults } from '../server/agent/workerResults.ts';
 import { ProcessReports } from '../server/agent/processReports.ts';
@@ -440,13 +442,13 @@ const updateScript = buildInfo ? path.join(buildInfo.root, 'scripts', 'update-ap
 /** The log update-app.sh writes when run by hand, so both runs read in one place. */
 const UPDATE_LOG = path.join(os.homedir(), 'Library', 'Logs', 'agent-canvas-update.log');
 /** Runs update-app.sh in its own session, so it outlives this app when it quits it. */
-function launchUpdate(opts?: { dirty?: boolean }): UpdateLaunch {
+function launchUpdate(): UpdateLaunch {
   const log = openSync(UPDATE_LOG, 'a');
   try {
     const child = spawn('/bin/zsh', [updateScript!], {
       cwd: buildInfo!.root, detached: true, stdio: ['ignore', log, log],
       // npm and node come from the login shell's PATH (a Dock launch has launchd's).
-      env: { ...childEnv(process.env, acpPath), AC_UPDATE_DETACHED: '1', ...(opts?.dirty ? { AC_ALLOW_DIRTY: '1' } : {}) },
+      env: { ...childEnv(process.env, acpPath), AC_UPDATE_DETACHED: '1' },
     });
     child.unref();
     return {
@@ -725,7 +727,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     if (backend.reason) throw new Error(backend.reason);
     return backend;
   };
-  const checkLogin = (req: NewSessionRequest) => verifyStartLogin(req, all, accountProfiles, invalidateAccounts);
+  const checkLogin = (req: Pick<NewSessionRequest, 'provider' | 'agent' | 'loginBinding'>) => verifyStartLogin(req, all, accountProfiles, invalidateAccounts);
   const chats = new ChatHub({
     route: chatRouter(id => cardOf(source.snapshot(), id)?.provider, all),
     stream: cardId => {
@@ -1355,6 +1357,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
 
   scheduler = new RunScheduler({
     store,
+    retain: run => run.updateReview?.installed === (demoUpdate ? DEMO_NOTES.installed : app.getVersion()),
     onStarted: (run, at, wait) => {
       if (run.after.length) reports?.linked(at - run.createdAt, wait);
     },
@@ -1369,6 +1372,15 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
         return delegateTask!({ ...t, text, attachments: run.attachments }, run.by === 'owner' ? null : run.by);
       }
       if (t.kind === 'new') {
+        if (run.updateReview) {
+          await appUpdate.check();
+          const state = appUpdate.state;
+          const unowned = reviewFiles(state, source.snapshot().sessions);
+          const remaining = run.updateReview.files.filter(file => unowned.includes(file));
+          if (!state.notes?.next || run.updateReview.installed !== state.notes.installed || state.roots?.[0] !== t.cwd ||
+              !remaining.length) throw new Error(state.checkError ?? 'The assigned files no longer need review.');
+          text = reviewPrompt(state.notes.next, remaining);
+        }
         const transfer = store.takeovers().find(op => op.run === run.id);
         if (transfer) return takeover.launch(transfer, run, text, start);
         if (run.by === 'orchestrator' && t.provider !== 'acp') await checkWorker(t.provider);
@@ -1555,15 +1567,30 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     },
     permissions: () => permissionsNow(),
     onAppUpdate: () => appUpdate.state,
-    updateApp: (...args) => {
+    updateApp: async (...args) => {
       const action = args[0] ?? 'start';
-      if (args.length > 1 || !['start', 'install-anyway', 'install-now', 'cancel', 'queue', 'unqueue'].includes(action as string)) throw new Error('Not an update action');
-      if (action === 'install-anyway') appUpdate.update(true);
-      else if (action === 'install-now') appUpdate.installNow();
+      if (args.length > 1 || !['review', 'check', 'start', 'install-now', 'cancel', 'queue', 'unqueue'].includes(action as string)) throw new Error('Not an update action');
+      if (action === 'check') return appUpdate.check();
+      if (action === 'review') return assignUpdateReview(store, () => appUpdate.check(), () => appUpdate.state,
+        () => source.snapshot().sessions, async cwd => {
+          const backend = canvasBackend();
+          const provider = backend.agent ? 'acp' : providerOf(backend.connection);
+          const worker: Extract<RunTarget, { kind: 'new' }> = { kind: 'new', cwd, provider, model: null, effort: null, mode: null, safety: 'strict',
+            title: 'Review app update files', ...(backend.agent && { agent: backend.agent }) };
+          await checkStart(cwd, all[provider], demo !== null ? demoFolderKind : folderKind);
+          const loginBinding = await checkLogin(worker);
+          return { ...worker, ...(loginBinding && { loginBinding }) };
+        });
+      if (action === 'install-now') appUpdate.installNow();
       else if (action === 'cancel') appUpdate.cancel();
       else if (action === 'queue') appUpdate.queue();
       else if (action === 'unqueue') appUpdate.unqueue();
-      else appUpdate.update();
+      else {
+        if (appUpdate.state.status === 'current') throw new Error('No update is available');
+        await appUpdate.follow();
+        await appUpdate.check();
+        if (appUpdate.state.status !== 'updating') appUpdate.update();
+      }
     },
     askPermission: async (value) => {
       const kind = validate.permissionKind(value);

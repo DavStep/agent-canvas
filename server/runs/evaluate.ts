@@ -153,6 +153,7 @@ export function evaluate({ runs, takeovers = [], sessions, maxRunning, orchestra
     const folder = folderFor(run);
     const edges = run.after.map((from) => ({ from, state: edgeState(run, from) }));
     const base = {
+      ...(run.updateReview && { updateReview: run.updateReview }),
       id: run.id, ...(run.operation && { operation: run.operation }), ...(run.returnTo && { returnTo: run.returnTo }), ...(run.board ? { board: run.board } : {}), target: run.target, folder, edges, mode: run.mode, prompt: run.prompt.slice(0, VIEW_PROMPT), handOff: run.handOff,
       by: run.by, createdAt: run.createdAt,
       ...(run.attachments?.length ? { attachmentNames: run.attachments.map(a => a.name) } : {}),

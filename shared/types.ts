@@ -39,6 +39,7 @@ export interface RunStep {
   label: string;
   status: 'done' | 'failed' | 'running';
   durationMs?: number;
+  path?: string; // Exact target of a reported edit, when the provider supplies one.
 }
 export interface SessionView {
   canTakeover?: true;

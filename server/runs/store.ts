@@ -59,6 +59,8 @@ export function isRun(v: unknown): v is QueuedRun {
     && (v.startedAt === undefined || typeof v.startedAt === 'number') && (v.startedId === undefined || isStr(v.startedId))
     && (v.failureAttempt === undefined || (typeof v.failureAttempt === 'number' && Number.isSafeInteger(v.failureAttempt) && v.failureAttempt >= 0))
     && (v.operation === undefined || isOperation(v.operation))
+    && (v.updateReview === undefined || (v.target.kind === 'new' && isRecord(v.updateReview) && isStr(v.updateReview.installed) &&
+      Array.isArray(v.updateReview.files) && v.updateReview.files.length > 0 && v.updateReview.files.every(isStr)))
     && (v.requestKey === undefined || isStr(v.requestKey))
     && (v.error === undefined || isStr(v.error))
     && (v.message === undefined || (v.message === true && v.target.kind === 'session' && v.after.length === 0))
@@ -75,7 +77,7 @@ export function afterRelaunch(runs: unknown[], maxRunning: Record<string, unknow
   const kept: QueuedRun[] = [];
   for (const r of runs) {
     if (!isRun(r)) { log('runs.json: dropped a damaged run'); continue; }
-    if (!r.board && r.state === 'started' && now - (r.startedAt ?? r.createdAt) > KEEP_STARTED_MS) continue;
+    if (!r.board && !r.updateReview && r.state === 'started' && now - (r.startedAt ?? r.createdAt) > KEEP_STARTED_MS) continue;
     kept.push(r.state === 'starting' ? { ...r, state: 'failed', error: CLOSED_WHILE_STARTING, failureAttempt: (r.failureAttempt ?? 0) + 1 } : r);
   }
   const limits: Record<string, number> = {};
@@ -95,6 +97,7 @@ export interface RunDraft {
   message?: boolean;
   amend?: 'append' | 'replace';
   requestKey?: string;
+  updateReview?: QueuedRun['updateReview'];
   /** A workflow step (QueuedRun.workflow), and the hold it starts with. */
   workflow?: import('../../shared/runs.ts').RunWorkflowTag;
   hold?: import('../../shared/runs.ts').RunHold;
@@ -256,6 +259,7 @@ export class RunStore {
       id: transfer ? `run-${randomUUID()}` : newRunId(), ...(draft.operation && { operation: draft.operation }), ...(draft.returnTo && { returnTo: draft.returnTo }), ...(draft.requestKey && { requestKey: draft.requestKey }), target: draft.target, after, mode: draft.mode ?? 'all', prompt, handOff: draft.handOff ?? false,
       ...(draft.attachments && draft.attachments.length > 0 ? { attachments: draft.attachments } : {}),
       by: draft.by, createdAt: this.now(), state: 'waiting', ...(draft.message ? { message: true as const } : {}),
+      ...(draft.updateReview && { updateReview: draft.updateReview }),
       ...(draft.workflow ? { workflow: { run: draft.workflow.run, step: draft.workflow.step } } : {}),
       ...(draft.hold ? { hold: { status: draft.hold.status, reason: draft.hold.reason.slice(0, 300) } } : {}),
     };

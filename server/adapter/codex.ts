@@ -384,7 +384,7 @@ function historyReader(db: DatabaseSync): (id: string) => History | null {
         const kind = row.type === 'fileChange' ? 'edit' : row.type === 'commandExecution' ? 'command' : 'tool';
         const label = kind === 'edit' ? `Edit ${path.basename(text(row.file) ?? '')}`
           : kind === 'command' ? unwrapShell(text(row.command) ?? 'Shell command') : text(row.tool) ?? 'Tool call';
-        return [{ kind, label: label.trim().replace(/\s+/g, ' ').slice(0, 160), status,
+        return [{ kind, ...(kind === 'edit' && text(row.file) ? { path: text(row.file)! } : {}), label: label.trim().replace(/\s+/g, ' ').slice(0, 160), status,
           ...(typeof row.durationMs === 'number' && row.durationMs >= 0 ? { durationMs: row.durationMs } : {}) }];
       }),
       ...(typeof last?.at === 'number' && last.at > 0 ? { lastPromptAt: last.at } : {}),

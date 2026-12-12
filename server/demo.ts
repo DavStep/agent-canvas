@@ -54,7 +54,7 @@ interface DemoCard {
 const CARDS: DemoCard[] = [
   { id: 'demo-reconnect', name: 'Reconnection dialog and animation issues', folder: 'garden-sim',
     state: 'working', activity: 'Editing ReconnectDialog.tsx', branch: 'fix/reconnect', since: 6 * MIN, owner: 'here',
-    recentSteps: [{ kind: 'read', label: 'Read ReconnectDialog.tsx', status: 'done', durationMs: 1400 }] },
+    recentSteps: [{ kind: 'edit', label: 'Edit ReconnectDialog.tsx', path: 'web/src/ReconnectDialog.tsx', status: 'done', durationMs: 1400 }] },
   { id: 'demo-hostly', name: 'Enable account deletion approvals on Hostly', folder: 'garden-sim',
     state: 'needs_you', need: 'permission', activity: 'Wants to run: ssh hostly systemctl restart api',
     branch: 'main', since: 2 * MIN, owner: 'here' },

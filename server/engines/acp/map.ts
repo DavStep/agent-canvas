@@ -234,6 +234,7 @@ export function recentSteps(items: ChatItem[]): RunStep[] {
   const tools = items.slice(lastUser + 1).filter((i): i is Tool => i.kind === 'tool').slice(-2);
   const kind = (t: ToolKind): RunStep['kind'] => (t === 'read' || t === 'search' || t === 'edit' || t === 'command' ? t : 'tool');
   return tools.map((t) => ({
+    ...(t.tool === 'edit' && t.diffs[0]?.path && { path: t.diffs[0].path }),
     kind: kind(t.tool), label: t.action?.target || t.target || t.name,
     status: t.status === 'done' ? 'done' : t.status === 'failed' || t.status === 'denied' ? 'failed' : 'running',
   }));

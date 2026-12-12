@@ -25,6 +25,7 @@ export interface AppUpdateState {
   phase?: UpdatePhase;
   busy?: UpdateBusy[];
   held?: string[];
+  checkError?: string;
   note?: string;
   /** What the update brings (main's commits the app lacks), for the popover's changelog. */
   notes?: UpdateNotes;

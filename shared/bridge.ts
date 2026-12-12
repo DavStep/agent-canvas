@@ -245,7 +245,5 @@ export interface PreviewState { device?: 'phone' | 'desktop'; url: string | null
 export type PreviewZoom =
   | { kind: 'wheel'; x: number; y: number; dx: number; dy: number; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }
   | { kind: 'key'; key: 'in' | 'out' | 'reset'; x: number; y: number };
-/** The Update popover's actions: start now, start while on hold, building the uncommitted changes
-    as they are (install-anyway), quit at once while it waits (install-now), stop a waiting update
-    (cancel), or start by itself once nothing holds it (queue, unqueue). */
-export type UpdateAction = 'start' | 'install-anyway' | 'install-now' | 'cancel' | 'queue' | 'unqueue';
+/** Owner actions in the app update popover. */
+export type UpdateAction = 'review' | 'check' | 'start' | 'install-now' | 'cancel' | 'queue' | 'unqueue';

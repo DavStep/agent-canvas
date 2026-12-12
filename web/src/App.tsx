@@ -954,6 +954,7 @@ export function App() {
             send({ type: 'createZone', name }).catch(() => setZonesBeforeCreate(null));
           }}
           updateSessions={rawSessions}
+          updateRuns={snapshot?.runs}
           archivedChats={archivedChats}
           onRestoreChat={id => {
             send({ type: 'archiveChat', id, title: null }).catch(() => setArchiveError('Could not restore the chat.'));
@@ -973,7 +974,7 @@ export function App() {
           accounts={accounts.railAccounts}
           onProfile={() => setProfileOpen(true)}
           update={appUpdate}
-          onUpdate={() => { updateApp('start').catch(() => {}); }}
+          onUpdate={() => updateApp('start')}
           onInstallNow={() => { updateApp('install-now').catch(() => {}); }}
           onCancel={() => { updateApp('cancel').catch(() => {}); }}
           limit={activeLimit(agent ? [...(sessions ?? []), agent] : sessions ?? [], Math.max(now, Date.now()))}
