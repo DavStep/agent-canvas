@@ -1043,6 +1043,50 @@ describe('CodexEngine', () => {
     }
   });
 
+  it.each(['completed', 'interrupted'])('refreshes an unclaimed running chat through %s, then stops polling', async status => {
+    const { fake, engine, open, current, until } = setup(f => { f.thread.turns.at(-1).status = 'inProgress'; }, 10);
+    try {
+      expect(await open()).toMatchObject({ owner: 'nobody', turn: 'running' });
+      fake.thread.turns.at(-1).status = status;
+      await until(() => current().turn === 'idle');
+      const reads = fake.requests('thread/read').length;
+      await new Promise(resolve => setTimeout(resolve, 40));
+      expect(fake.requests('thread/read')).toHaveLength(reads);
+      expect(fake.requests('thread/resume')).toHaveLength(0);
+    } finally { await engine.stop(); }
+  });
+
+  it('verifies the same turn before accepting an idle notification without a completion', async () => {
+    const { fake, engine, open, current, until } = setup();
+    try {
+      await open();
+      await engine.send(T, 'Check', []);
+      const status = () => fake.write({ method: 'thread/status/changed', params: { threadId: T, status: { type: 'idle' } } });
+      status();
+      await until(() => fake.requests('thread/turns/list').some(p => p.itemsView === 'notLoaded'));
+      expect(current().turn).toBe('running');
+      fake.thread.turns.push({ id: 'turn-a1', status: 'interrupted', items: [] });
+      engine.reconcileTurn({ hostId: T, providerTurnId: 'older', rawStatus: 'completed' });
+      expect(current().turn).toBe('running');
+      engine.reconcileTurn({ hostId: T, providerTurnId: 'turn-a1', rawStatus: 'interrupted' });
+      await until(() => current().turn === 'idle');
+      expect(engine.busy()).toEqual([]);
+      expect(engine.interruptions.get(T)?.kind).toBe('killed');
+    } finally { await engine.stop(); }
+  });
+
+  it('settles an already completed turn/start reply without a separate completion notification', async () => {
+    const { engine, open, current } = setup(f => {
+      f.handlers['turn/start'] = () => ({ turn: { id: 'fast', status: 'completed', items: [] } });
+    });
+    try {
+      await open();
+      await engine.send(T, 'Check', []);
+      expect(current().turn).toBe('idle');
+      expect(engine.busy()).toEqual([]);
+    } finally { await engine.stop(); }
+  });
+
   it('an elsewhere chat re-reads history, and moveHere() resumes once it is free', async () => {
     const { fake, engine, open, current, item, until } = setup((f) => f.lockedElsewhere.add(T), 10);
     await open();

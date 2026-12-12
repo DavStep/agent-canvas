@@ -128,6 +128,8 @@ export const agentBridge = {
 
 /** The profile page's calls. */
 export const profileBridge = {
+  nativeRuntimes: () => canvas?.nativeRuntimes ? canvas.nativeRuntimes() : missing(),
+  updateRuntime: (...args: Parameters<CanvasBridge['updateRuntime']>) => canvas?.updateRuntime ? canvas.updateRuntime(...args) : missing(),
   signOutClaude: (profile: string, identity: string): Promise<void> => canvas ? canvas.signOutClaude(profile, identity) : missing(),
   signOutCodex: (profile: string, identity: string): Promise<void> => canvas ? canvas.signOutCodex(profile, identity) : missing(),
   connectSubscription: (...args: Parameters<CanvasBridge['connectSubscription']>) => canvas ? canvas.connectSubscription(...args) : missing(),

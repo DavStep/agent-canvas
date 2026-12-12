@@ -36,6 +36,7 @@ import { CodexEngine } from '../server/engines/codex/engine.ts';
 import type { ChatEngine, Engine, StartOptions, TaskUpdate } from '../server/engines/engine.ts';
 import { AcpEngine, ConversationLive } from '../server/engines/acp/engine.ts';
 import { AcpRecords } from '../server/engines/acp/records.ts';
+import { nativeRuntimes } from './runtimes.ts';
 import { findProgram } from '../server/engines/acp/which.ts';
 import { ACP_PREFIX, ACP_PRESETS, acpCardId, adapterLogin, isAcpCardId, isClaudeAdapter, showsInNewSession, type AcpAgentConfig, type AcpAgentView } from '../shared/acp.ts';
 import { signedOut as loginSignedOut, type AccountsView, type ProviderAccount } from '../shared/account.ts';
@@ -686,6 +687,7 @@ const voice = createVoiceMain({
 
 function registerIpc(source: RunningSource['source'], all: Engines, sessions: SessionsFile, settings: SettingsFile, store: RunStore, notes: ChatNotes): ChatHub {
   const accountProfiles: AccountProfiles | undefined = demo !== null ? undefined : {
+    nativeHomes: { codex: dataPaths().codexHome, claude: path.join(os.homedir(), '.claude') },
     agents: () => settings.get().acpAgents,
     read: async (provider, directory) => {
       const env = childEnv(process.env, acpPath);
@@ -1498,6 +1500,34 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     native: all.codex,
     profile: directory => new CodexEngine({ codexPath: null, resolveCodexPath: () => findCodex(), env: { ...childEnv(process.env, acpPath), CODEX_HOME: directory } }),
   }) : null;
+  const runtimes = nativeRuntimes({
+    env: childEnv(process.env, acpPath),
+    executable: async (provider, scope) => {
+      if (scope === 'terminal') {
+        const selected = provider === 'codex' ? (await shellLookup).codex : null;
+        return findProgram(selected && path.isAbsolute(selected) ? selected : provider, acpPath);
+      }
+      if (provider === 'claude') return claudeCli ?? bundledExecutable();
+      return findCodex({ loginShell: async () => (await shellLookup).codex, exists: existsSync });
+    },
+    busy: provider => {
+      const adapter = provider === 'codex' ? 'codex-acp' : 'claude-agent-acp';
+      if (all[provider].busy().length || all.acp.busy().some(b =>
+        path.basename(all.acp.agentFor(b.sessionId)?.command ?? '') === adapter)) return true;
+      return source.snapshot().sessions.some(s => s.provider === provider &&
+        (s.state === 'working' || (s.state === 'needs_you' && !(provider === 'codex' && s.rawStatus === 'completed') &&
+          (s.need === 'terminal' || s.need === 'permission' || (s.need === 'question' && !s.askedInAnswer)))));
+    },
+    openChatGPT: appPath => shell.openPath(appPath),
+    canvasUpdates: async () => {
+      if (!app.isPackaged || !buildInfo?.stamp || !updateScript || !existsSync(updateScript)) throw new Error('This build has no Agent canvas updater.');
+      await appUpdate.check();
+      if (appUpdate.state.status === 'current') return 'No Agent canvas update is available in this checkout.';
+      if (appUpdate.state.status === 'updating') return 'An Agent canvas update is in progress.';
+      appUpdate.update();
+      return 'Agent canvas update started. Follow its progress in the update panel.';
+    },
+  });
   const handlers: Partial<Record<(typeof BRIDGE_METHODS)[number], (...args: unknown[]) => unknown>> = {
     onSnapshot: snapshot,
     runOp: async value => {
@@ -1698,6 +1728,11 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const id = r.id;
       return accountReader.read(r.mode, account => accountsChanged({ id, account }));
     },
+    nativeRuntimes: () => demo === null ? runtimes.list() : [],
+    updateRuntime: (provider, scope, expected, manager) => {
+      if (demo !== null || (scope !== 'canvas' && scope !== 'terminal') || typeof expected !== 'string' || typeof manager !== 'string') throw new Error('Invalid runtime update.');
+      return runtimes.update(validate.provider(provider), scope, expected, manager);
+    },
     signOutClaude: async (profile, identity) => {
       if (!signOut) throw new Error('The Claude CLI is unavailable.');
       try { await signOut(profile, identity); await forgetProfile('claude', profile); } finally { invalidateAccounts(); }
@@ -1706,14 +1741,16 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       if (!signOutOfCodex) throw new Error('Codex is unavailable.');
       try { await signOutOfCodex(profile, identity); await forgetProfile('codex', profile); } finally { invalidateAccounts(); }
     },
-    connectSubscription: async (provider, name) => {
+    connectSubscription: async (provider, name, existing) => {
+      if (existing !== undefined && typeof existing !== 'string') throw new Error('Invalid profile.');
       const result = await connectSubscription({
         agents: () => settings.get().acpAgents,
         saveAgents: async acpAgents => { await settings.update({ acpAgents }); },
-        profilesRoot, scratch: path.join(app.getPath('temp'), 'agent-canvas-sign-in'), demo: demo !== null,
+        profilesRoot, nativeCodexHome: process.env.CODEX_HOME, readProfile: accountProfiles?.read,
+        scratch: path.join(app.getPath('temp'), 'agent-canvas-sign-in'), demo: demo !== null,
         executable: async p => p === 'claude' ? claudeCli : findCodex(),
         open: file => shell.openPath(file),
-      }, validate.provider(provider), profileName(name));
+      }, validate.provider(provider), profileName(name), existing);
       invalidateAccounts();
       return result;
     },
@@ -1995,7 +2032,7 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
   const resolveCodexPath = () => findCodex({ loginShell: async () => facts.codex, exists: existsSync });
   // Children get the login shell's PATH (a Dock launch has launchd's), asked once with codex.
   // Sessions started here learn where to save evidence (AGENTS.md "Artifacts").
-  const env: Record<string, string> = { ...childEnv(process.env, facts.path), AGENT_CANVAS_ARTIFACTS: ARTIFACTS_ROOT };
+  const env: Record<string, string> = { ...childEnv(process.env, facts.path), ...(process.env.CODEX_HOME && { CODEX_HOME: dataPaths().codexHome }), AGENT_CANVAS_ARTIFACTS: ARTIFACTS_ROOT };
   acpPath = env.PATH ?? acpPath;
   const acp = await createAcpEngine(env, path.join(dataPaths().dataHome, 'acp-sessions.json'));
   return {

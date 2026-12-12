@@ -2,7 +2,7 @@
 // press-and-hold Remove whose fill shows how long is left to hold.
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import type { Provider } from '../../../shared/chat.ts';
-import type { ProviderAccount } from '../../../shared/account.ts';
+import { signedOut, type ProviderAccount } from '../../../shared/account.ts';
 import { closeMenu, MenuSurface, openMenuOnArrow } from '../components/Dropdown.tsx';
 import { errorText } from '../preview/BrowserTab.tsx';
 import { profileBridge } from '../bridge.ts';
@@ -177,11 +177,11 @@ export function SubscriptionDraft({ provider, defaultSignedIn, accounts, refresh
   provider: Provider; defaultSignedIn: boolean; accounts: ProviderAccount[];
   refresh(): void; onCancel(): void; onConnected(label: string): void;
 }) {
-  const [target, setTarget] = useState<'default' | 'profile'>(defaultSignedIn ? 'profile' : 'default');
+  const [target, setTarget] = useState<string>(defaultSignedIn ? 'profile' : 'default');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [waiting, setWaiting] = useState<{ command: string; opened: boolean; name?: string } | null>(null);
+  const [waiting, setWaiting] = useState<{ command: string; opened: boolean; name?: string; profileId?: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const first = useRef<HTMLInputElement>(null);
   const groupName = useId();
@@ -197,7 +197,7 @@ export function SubscriptionDraft({ provider, defaultSignedIn, accounts, refresh
   }, [waiting, refresh]);
   useEffect(() => {
     if (!waiting) return;
-    const found = accounts.find(a => a.provider === provider && a.signedIn && (waiting.name ? a.profile === waiting.name : !a.profileId));
+    const found = accounts.find(a => a.provider === provider && a.signedIn && a.profileId === waiting.profileId);
     if (found) onConnected(waiting.name ? `${PROVIDER[provider]} · ${waiting.name}` : PROVIDER[provider]);
   }, [accounts, waiting, provider, onConnected]);
 
@@ -206,7 +206,11 @@ export function SubscriptionDraft({ provider, defaultSignedIn, accounts, refresh
     if (target === 'profile' && !profile) { setError('Name the profile, for example Work.'); return; }
     setBusy(true); setError('');
     try {
-      setWaiting({ ...await profileBridge.connectSubscription(provider, profile), name: profile });
+      const existing = accounts.find(a => a.profileId === target && signedOut(a));
+      if (target !== 'profile' && target !== 'default' && !existing) throw new Error('This profile changed. Select the login again.');
+      const result = existing ? await profileBridge.connectSubscription(provider, undefined, existing.profileId)
+        : await profileBridge.connectSubscription(provider, profile);
+      setWaiting({ ...result, name: existing?.profile ?? profile });
       // A named profile came with its adapter: Settings → Agents and New session list it now.
       if (profile) void readSettings(true).catch(() => {});
     }
@@ -246,6 +250,10 @@ export function SubscriptionDraft({ provider, defaultSignedIn, accounts, refresh
             <input type="radio" name={groupName} checked={target === 'profile'} onChange={() => setTarget('profile')} />
             <span>Another profile</span>
           </label>
+          {accounts.filter(a => a.profileId && signedOut(a)).map(a => <label key={a.profileId}>
+            <input type="radio" name={groupName} checked={target === a.profileId} onChange={() => setTarget(a.profileId!)} />
+            <span>{a.profile} · Signed out</span>
+          </label>)}
           {target === 'profile' && <input ref={first} className="pf-input" aria-label="Profile name" placeholder="Profile name, for example Work" maxLength={40}
             value={name} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void begin(); } }} />}
         </fieldset>

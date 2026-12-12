@@ -3,7 +3,7 @@ import { Dropdown } from '../components/Dropdown.tsx';
 // and the first message, with any images or files pasted, dropped or attached. Start sends it; the card appears in the folder's zone and its chat opens.
 // A native modal <dialog>, mounted only while open, so the browser preview hides under it.
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { routedAccount, signedOut, type AccountsView } from '../../../shared/account.ts';
+import { loginLabel, routedAccount, signedOut, type AccountsView } from '../../../shared/account.ts';
 import { showsInOwnerPicker, showsInNewSession } from '../../../shared/acp.ts';
 import type { ProviderOptions } from '../../../shared/bridge.ts';
 import type { Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
@@ -97,7 +97,18 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd: given
 
   // The ACP agents in Settings join Claude and Codex; one whose command is not on this Mac is
   // listed, but cannot be chosen, and says why.
-  const agents = settings?.acpAgents.filter(a => showsInNewSession(a) || (showsInOwnerPicker(a) && accounts?.adapterRoutes?.[a.id]?.profileId)) ?? [];
+  const seenProfiles = new Set<string>();
+  const agents = (settings?.acpAgents ?? []).filter(a => {
+    const route = accounts?.adapterRoutes?.[a.id];
+    if (!showsInNewSession(a) && !(showsInOwnerPicker(a) && route?.profileId)) return false;
+    // A verified named home and the same executable identify an alias. Keep every
+    // persisted id addressable by saved sessions and the Settings editor.
+    if (!a.path || !route?.profileId) return true;
+    const key = JSON.stringify([route.provider, route.profileId, a.path]);
+    if (seenProfiles.has(key)) return false;
+    seenProfiles.add(key);
+    return true;
+  });
   const accountFor = (key: ProviderChoice) => key === 'claude' || key === 'codex' ? accounts?.[key]
     : routedAccount(accounts, accounts?.adapterRoutes?.[key.slice(4)]);
   const starters = [...PROVIDERS, ...agents.map((a) => ({ id: `acp:${a.id}`, name: a.name, missing: a.path === null ? `${a.name} is not installed: \`${a.command}\` was not found` : null }))]
@@ -248,13 +259,17 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd: given
           <div className="ns-agents" role="radiogroup" aria-label="Start with" onKeyDown={onAgentKey}>
             {rows.map(r => {
               const isOn = r.id === on;
+              const account = r.id === ORCHESTRATOR ? undefined : accountFor(r.id as ProviderChoice);
+              const detail = !accounts || r.id === ORCHESTRATOR ? '' :
+                r.id === 'codex' || r.id === 'claude' ? 'This Mac · ' + loginLabel(account) :
+                  account ? loginLabel(account) : '';
               const title = r.missing ?? (r.id === ORCHESTRATOR ? undefined
-                : [accountFor(r.id as ProviderChoice)?.plan, accountFor(r.id as ProviderChoice)?.organization].filter(Boolean).join(' · ') || undefined);
+                : [detail, account?.plan, account?.organization].filter(Boolean).join(' · ') || undefined);
               return (
-                <button key={r.id} type="button" role="radio" aria-checked={isOn} data-agent={r.id} disabled={r.missing !== null} title={title}
+                <button key={r.id} type="button" role="radio" aria-label={r.name} aria-description={detail || undefined} aria-checked={isOn} data-agent={r.id} disabled={r.missing !== null} title={title}
                   tabIndex={r.id === tabStop ? 0 : -1} className={`ns-agent${isOn ? ' is-on' : ''}${r.missing ? ' is-missing' : ''}`} onClick={() => pick(r.id)}>
                   <span className="ns-agent-mark" aria-hidden="true"><Creature {...r.portrait} state="idle" size={24} /></span>
-                  <span className="ns-agent-name">{r.name}</span>
+                  <span className="ns-agent-name">{r.name}{detail && <small>{detail}</small>}</span>
                   {r.missing !== null && <span className="ns-seg-note">Not installed</span>}
                 </button>
               );

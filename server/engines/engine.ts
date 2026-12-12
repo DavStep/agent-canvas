@@ -81,6 +81,7 @@ export interface ChatEngine {
 /** A built-in provider's engine (Claude, Codex): a chat engine with an account. */
 export interface Engine extends ChatEngine {
   readonly turnLedger?: CodexTurnLedger;
+  reconcileTurn?(view: SessionView): void;
   readonly provider: Provider;
   /** Start of the latest account read that confirmed ordinary Codex usage is available. */
   readonly usageAllowedAt?: number | null;

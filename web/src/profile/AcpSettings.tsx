@@ -2,6 +2,7 @@
 // a program on this Mac that Agent canvas starts; adding one installs nothing. Presets fill in
 // Gemini CLI and the Claude Code and Codex adapters; a custom agent takes any command. Whether
 // each command is on this Mac is read with the settings and shown beside it.
+import { loginLabel, routedAccount, type AccountsView } from '../../../shared/account.ts';
 import { useState } from 'react';
 import {
   ACP_ICONS, ACP_PRESETS, acpAgentConfig, acpAgentProblem, agentIdFor, argsLine, parseArgs, parseEnvLines, showsInOwnerPicker,
@@ -18,7 +19,7 @@ interface Draft { name: string; command: string; args: string; env: string; icon
 const EMPTY: Draft = { name: '', command: '', args: '', env: '', icon: 'agent' };
 
 function Status({ agent }: { agent: AcpAgentView }) {
-  if (agent.path !== null) return <span className="acp-status is-found" title={agent.path}><i aria-hidden="true" />Installed</span>;
+  if (agent.path !== null) return <span className="acp-status is-found" title={agent.path}><i aria-hidden="true" />Adapter installed</span>;
   return (
     <span className="acp-status is-missing">
       <i aria-hidden="true" />Not installed{agent.install ? <> · <code>{agent.install}</code></> : ` · \`${agent.command}\` is not on this Mac's PATH`}
@@ -26,7 +27,7 @@ function Status({ agent }: { agent: AcpAgentView }) {
   );
 }
 
-export function AcpSettings() {
+export function AcpSettings({ accounts }: { accounts: AccountsView | null }) {
   const settings = useSettings();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
@@ -70,6 +71,10 @@ export function AcpSettings() {
             <span className="acp-name pf-setting-name">{a.name}</span>
             <code className="acp-cmd" title={commandLine(a)}>{commandLine(a)}</code>
             <Status agent={a} />
+            {accounts?.adapterRoutes?.[a.id] && <span className="pf-quiet">
+              {accounts.adapterRoutes[a.id]?.profileId ? 'Profile' : 'This Mac’s login'} · {loginLabel(routedAccount(accounts, accounts.adapterRoutes[a.id]))}
+            </span>}
+            {agents.some(other => other.id !== a.id && other.name === a.name) && <code className="acp-cmd">ID · {a.id}</code>}
           </div>
           <span className="pf-controls">
             <label className="acp-visibility">
