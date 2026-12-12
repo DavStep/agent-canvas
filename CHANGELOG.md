@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.8] - 2026-12-12
+
+### Changed
+
+- Settings checks each native runtime’s release channel and shows whether an update is available before offering to install it.
+
+### Fixed
+
+- A stopped worker stays quiet on the board and can be continued from its chat. Plan steps retain the result of their assigned turn when another request uses the same worker.
+
 ## [0.4.7] - 2026-12-12
 
 ### Fixed
