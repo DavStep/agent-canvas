@@ -9,6 +9,7 @@ export type InfraTaskResult = Pick<StepView, 'status' | 'word'>;
 
 export function infraTaskResult(s: SessionView, linked?: InfraTaskResult, jobTitle?: string, appVersion?: string): InfraTaskResult | undefined {
   if (s.interruption || (s.state !== 'idle' && !(s.state === 'needs_you' && s.need === 'reply'))) return;
+  if (s.state === 'idle' && !s.need && s.stopped) return { status: 'pending', word: 'Stopped' };
   const result = infraResult(s);
   if (result && result.status !== 'done') return result;
   if (linked && linked.status !== 'done' && linked.status !== 'skipped') return linked;

@@ -208,3 +208,24 @@ describe('compareVersions', () => {
     expect(compareVersions('dev', 'v0.1.10')).toBeNull();
   });
 });
+
+it('keeps two assignments on one worker independent across cancellation, follow-up and relaunch', () => {
+  const plan: BoardPlan = { owner: 'o', title: 'Ship', createdAt: 1, updatedAt: 2, steps: [
+    { id: '1', title: 'Install the app', chat: 'w', queue: { id: 'run-a', after: [], mode: 'all' } },
+    { id: '2', title: 'Verify recovery', chat: 'w', assignmentId: 'b' },
+    { id: '3', title: 'Prepare another release', chat: 'w', assignmentId: 'c' },
+  ] };
+  const base = { origin: 'o', worker: 'w', at: 1, superseded: true as const };
+  const evidence = { completedAt: 9, outcome: { kind: 'unverified' as const, declared: true, where: { at: 'released' as const, version: 'v1.2.1' } } };
+  const c: PlanContext = { sessions: [session({ id: 'w', stopped: true })], appVersion: '1.3.0', workerAssignments: [
+    { ...base, id: 'run-a', outcome: 'finished', evidence },
+    { ...base, id: 'b', outcome: 'finished', evidence },
+    { ...base, id: 'c', outcome: 'stopped' },
+  ] };
+  expect(planView(plan, c).steps.map(s => s.word)).toEqual(['Installed v1.2.1', 'Needs check', 'Stopped']);
+  const next = structuredClone(c);
+  next.workerAssignments![1]!.evidence!.walkthroughPassed = true;
+  next.sessions = [session({ id: 'w', lastAnswer: 'Tests passed.', stateSince: 100 })];
+  expect(planView(plan, next)).toMatchObject({ done: 2, total: 3 });
+  expect(planView(plan, { ...next, appVersion: '1.1.0' }).done).toBe(1);
+});

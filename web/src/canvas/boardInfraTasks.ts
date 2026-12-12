@@ -12,7 +12,7 @@ export function boardInfraTasks(sessions: SessionView[], plans: ReadonlyMap<stri
   workflow: ReadonlyMap<string, { step: WorkflowStepView }>, hideFinished: boolean, conversations?: Conversations, appVersion?: string) {
   const linked = new Map<string, StepView>();
   for (const plan of plans.values()) for (const step of plan.steps) {
-    if (step.chat && step.status !== 'skipped' && (!linked.has(step.chat) || step.status !== 'done')) linked.set(step.chat, step);
+    if (step.chat && !step.superseded && step.status !== 'skipped' && (!linked.has(step.chat) || step.status !== 'done')) linked.set(step.chat, step);
   }
   const tasks = new Map<string, BoardInfraTask>();
   for (const s of sessions) {

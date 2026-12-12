@@ -959,7 +959,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     ? { ...p, steps: p.steps.map(st => (st.chat?.startsWith('plan:') ? { ...st, chat: store.resolvePlan(st.chat) } : st)) } : p);
   const plansApi: PlansApi | undefined = plans ? {
     get: owner => plans!.get(owner), put: plan => plans!.put(plans!.get(plan.owner)?.createdAt === plan.createdAt ? plan : { ...plan, operation: operations?.request(plan.owner) }), remove: owner => plans!.remove(owner), now: () => Date.now(),
-    context: () => ({ sessions: withEffort(source.snapshot().sessions), runs: runs.views(), plans: boardPlans(), resolve: id => store.resolvePlan(id), ...(appVersion ? { appVersion } : {}) }),
+    context: () => ({ sessions: withEffort(source.snapshot().sessions), runs: runs.views(), plans: boardPlans(), workerAssignments: results?.assignments(), resolve: id => store.resolvePlan(id), ...(appVersion ? { appVersion } : {}) }),
   } : undefined;
   canvasApi.plans = plansApi;
   // A step linked to a queued chat follows the chat it started as, across restarts.
@@ -2197,6 +2197,7 @@ async function start(): Promise<void> {
   const chats = registerIpc(source, all, sessions, settings, store, chatNotes);
   operations = await OperationActivity.open(demo === null ? path.join(dataHome, 'operations.json') : null, queueSnapshotPush);
   results = await WorkerResults.open(demo === null ? path.join(dataHome, 'worker-results.json') : null, {
+    artifactDir: id => artifacts.store.dirOf(id),
     changed: queueSnapshotPush,
     read: async (id, keys) => {
       let state = await chats.open(id);
@@ -2213,13 +2214,13 @@ async function start(): Promise<void> {
           if (state.items.length <= before) break;
         }
         const view = cardOf(source.snapshot(), id);
-        return { state, interrupted: !!(engine.interruptions?.has(engineId) || view?.need === 'interrupted' || (view?.state === 'idle' && view.rawStatus === 'interrupted')),
+        return { state, interrupted: !!(engine.interruptions?.has(engineId) || view?.need === 'interrupted'), stopped: view?.stopped,
           uncertain: demo === null && (!view || view.state === 'unknown') };
       } finally { chats.close(id); }
     },
     post: async (origin, worker, key, outcome, excerpt) => {
       const text = `Worker result · ${outcome}${excerpt ? '\n' + excerpt : ''}`;
-      const { note, saved } = chatNotes.add(origin, text, outcome === 'finished' ? 'info' : 'warn', { key, worker });
+      const { note, saved } = chatNotes.add(origin, text, outcome === 'finished' || outcome === 'stopped' ? 'info' : 'warn', { key, worker });
       await saved;
       chats.note(origin, note);
     },
@@ -2344,7 +2345,8 @@ async function start(): Promise<void> {
     w.on('focus', () => { void signIn.focus(); void running?.refreshCodexLimit?.(); });
     signIn.start();
   }
-  if (demo === null && results) void legacyAssignmentDetails(codexHome, results.assignments())
+  if (demo === null && results) void legacyAssignmentDetails(codexHome, results.assignments(),
+    new Set(plans?.all().flatMap(p => p.steps.map(s => s.assignmentId ?? s.queue?.id ?? ''))), id => artifacts.store.dirOf(id))
     .then(names => results?.restoreDetails(names)).catch(error => console.warn('Legacy assignment details unavailable', error));
   if (demo === null && results) void restoreLegacyPlanQueues(plans, results.assignments(), codexHome).catch(error => console.warn('Plan queue history unavailable', error));
   running.start();

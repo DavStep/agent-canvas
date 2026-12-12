@@ -108,3 +108,12 @@ it('projects the marked assignment, its saved dependencies and owner hold across
     expect(JSON.stringify(results.assignments())).not.toContain('Private fixture');
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+it('keeps an in-turn question reply in its assignment, and classifies an unacknowledged stop on recovery', () => {
+  const first = user(tag);
+  const reply = { ...user('Yes'), questionAnswers: { q: 'Yes' } };
+  const result = workerResult(state([first, answer('Can I proceed?'), reply, answer('Outcome: Changed · unverified · released v1.2.3')]), 'first');
+  expect(result).toMatchObject({ outcome: 'finished', evidence: { outcome: { where: { at: 'released', version: 'v1.2.3' } } } });
+  expect(workerResult(state([first]), 'first', false, true)).toEqual({ outcome: 'stopped' });
+  expect(workerResult(state([first]), 'first', true, true)).toEqual({ outcome: 'interrupted' });
+});

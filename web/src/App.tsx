@@ -1031,6 +1031,7 @@ export function App() {
                 orchestratorBoxes={orchestratorBoxes}
                 runs={snapshot.runs}
                 plans={snapshot.plans}
+                workerAssignments={snapshot.workerAssignments}
                 appVersion={snapshot.appVersion}
                 view={view}
                 request={request}

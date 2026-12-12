@@ -1,3 +1,5 @@
+import { assignmentEvidence, walkthroughPassed } from '../agent/assignmentEvidence.ts';
+import type { AssignmentEvidence, WorkerAssignment } from '../../shared/types.ts';
 import { declaredOutcome } from '../../shared/outcome.ts';
 import { submissionKey, operationTitle } from '../../shared/operations.ts';
 // Reads local Codex thread metadata and turn history through read-only SQLite connections.
@@ -111,13 +113,30 @@ export async function codexRolloutPath(home: string, id: string): Promise<string
   } finally { db.close(); }
 }
 
+const OUTCOME_FIELDS = `SELECT item_type AS type, json_extract(item_json, '$.status') AS status, json_extract(item_json, '$.exitCode') AS exitCode,
+           substr(json_extract(item_json, '$.command'), 1, 2000) AS command, json_extract(item_json, '$.tool') AS tool,
+           (SELECT group_concat(json_extract(c.value, '$.path'), char(10)) FROM json_each(item_json, '$.changes') AS c) AS files
+    FROM thread_items`;
+
+function outcomeStep(row: Record<string, unknown>): TurnStep {
+  const done = row.status === 'completed' ? true : row.status === 'failed' || row.status === 'declined' ? false : null;
+  if (row.type === 'fileChange') return { kind: 'edit', text: typeof row.files === 'string' && row.files !== '' ? row.files : 'fileChange', ok: done };
+  if (row.type === 'commandExecution') {
+    return { kind: 'command', text: unwrapShell(typeof row.command === 'string' ? row.command : ''), ok: typeof row.exitCode === 'number' ? row.exitCode === 0 : done };
+  }
+  return { kind: 'tool', text: typeof row.tool === 'string' ? row.tool : 'tool', ok: done };
+}
+
 /** Only short marked prompts for known receipts, once at startup. Images and tool output
     stay in the provider database. A missing index or older schema leaves the receipt intact. */
-export async function legacyAssignmentDetails(home: string, assignments: readonly import('../../shared/types.ts').WorkerAssignment[]) {
-  const names = new Map<string, { title: string; reason?: string }>();
+export async function legacyAssignmentDetails(home: string, assignments: readonly WorkerAssignment[],
+  linked: ReadonlySet<string> = new Set(), artifactDir?: (worker: string) => string) {
+  const names = new Map<string, { title: string; reason?: string; evidence?: AssignmentEvidence }>();
   const blocked = new Set(assignments.filter(a => a.outcome === 'blocked' && !a.reason).map(a => a.id));
+  const recover = new Set(assignments.filter(a => linked.has(a.id) && ['finished', 'unknown'].includes(a.outcome)
+    && (!a.evidence || a.evidence.outcome.kind === 'unverified' && !a.evidence.walkthroughPassed)).map(a => a.id));
   const wanted = new Map<string, Set<string>>();
-  for (const a of assignments) if ((!a.title || blocked.has(a.id)) && a.worker.startsWith('codex:')) {
+  for (const a of assignments) if ((!a.title || blocked.has(a.id) || recover.has(a.id)) && a.worker.startsWith('codex:')) {
     const thread = a.worker.slice(6);
     const keys = wanted.get(thread) ?? new Set(); keys.add(a.id); wanted.set(thread, keys);
   }
@@ -136,6 +155,16 @@ export async function legacyAssignmentDetails(home: string, assignments: readonl
           WHERE thread_id = ?1 AND item_type = 'userMessage' AND rollout_ordinal > ?3), 9223372036854775807)
         AND item_type = 'agentMessage' AND json_extract(item_json, '$.phase') = 'final_answer'
       ORDER BY rollout_ordinal DESC LIMIT 1`);
+    const hasTurns = recover.size && db.prepare('PRAGMA table_info(thread_turns)').all().some(c => c.name === 'final_agent_item_id');
+    const final = hasTurns ? db.prepare(`SELECT t.started_at, t.completed_at, i.item_id, i.rollout_ordinal,
+        substr(json_extract(i.item_json, '$.text'), 1, 8192) AS answer
+      FROM thread_turns t JOIN thread_items i ON i.thread_id=t.thread_id AND i.turn_id=t.turn_id AND i.item_id=t.final_agent_item_id
+      WHERE t.thread_id=?1 AND t.turn_id=?2 AND t.status='completed' AND i.item_type='agentMessage' AND i.rollout_ordinal>?3
+        AND NOT EXISTS (SELECT 1 FROM thread_items u WHERE u.thread_id=t.thread_id AND u.turn_id=t.turn_id
+          AND u.rollout_ordinal>?3 AND u.rollout_ordinal<i.rollout_ordinal AND u.item_type='userMessage'
+          AND coalesce(json_extract(u.item_json,'$.content[0].text'),'') NOT GLOB '<send_user_message_question_reply>*</send_user_message_question_reply>')`) : null;
+    const steps = final && db.prepare(`${OUTCOME_FIELDS} WHERE thread_id=? AND turn_id=? AND rollout_ordinal BETWEEN ? AND ?
+      AND item_type IN ('commandExecution','fileChange','mcpToolCall','dynamicToolCall') ORDER BY rollout_ordinal DESC LIMIT ${OUTCOME_STEPS}`);
     for (const [thread, keys] of wanted) {
       for (const row of query.all(thread)) {
         if (typeof row.prompt !== 'string') continue;
@@ -143,7 +172,16 @@ export async function legacyAssignmentDetails(home: string, assignments: readonl
         if (!key || !keys.has(key)) continue;
         const text = blocked.has(key) ? answer.get({ 1: thread, 2: row.turn_id!, 3: row.rollout_ordinal! })?.text : undefined;
         const outcome = typeof text === 'string' ? declaredOutcome(text) : null;
-        names.set(key, { title: operationTitle(row.prompt), ...(outcome?.kind === 'blocked' && { reason: outcome.body.trim().slice(0, 240) }) });
+        const params = { 1: thread, 2: row.turn_id!, 3: row.rollout_ordinal! };
+        const item = recover.has(key) && final ? final.get(params) : null;
+        let evidence: AssignmentEvidence | undefined;
+        if (item && steps && typeof item.answer === 'string' && typeof item.completed_at === 'number') {
+          const history = steps.all(thread, row.turn_id!, row.rollout_ordinal!, item.rollout_ordinal!).reverse().map(outcomeStep);
+          evidence = assignmentEvidence(item.answer, history, item.completed_at * 1000);
+          if (evidence && await walkthroughPassed(artifactDir?.('codex:' + thread), String(item.item_id), item.answer,
+            Number(item.started_at) * 1000, evidence.completedAt, evidence)) evidence.walkthroughPassed = true;
+        }
+        names.set(key, { title: operationTitle(row.prompt), ...(evidence && { evidence }), ...(outcome?.kind === 'blocked' && { reason: outcome.body.trim().slice(0, 240) }) });
       }
       await new Promise<void>(resolve => setImmediate(resolve));
     }
@@ -303,10 +341,7 @@ function historyReader(db: DatabaseSync): (id: string) => History | null {
     ORDER BY rollout_ordinal DESC LIMIT 1
   `);
   const turnSteps = db.prepare(`
-    SELECT item_type AS type, json_extract(item_json, '$.status') AS status, json_extract(item_json, '$.exitCode') AS exitCode,
-           substr(json_extract(item_json, '$.command'), 1, 2000) AS command, json_extract(item_json, '$.tool') AS tool,
-           (SELECT group_concat(json_extract(c.value, '$.path'), char(10)) FROM json_each(item_json, '$.changes') AS c) AS files
-    FROM thread_items WHERE thread_id = ?1 AND item_type IN ('commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall')
+    ${OUTCOME_FIELDS} WHERE thread_id = ?1 AND item_type IN ('commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall')
       AND rollout_ordinal > coalesce((SELECT max(rollout_ordinal) FROM thread_items WHERE thread_id = ?1 AND item_type = 'userMessage'), -1)
     ORDER BY rollout_ordinal ASC LIMIT ${OUTCOME_STEPS}
   `);
@@ -318,14 +353,7 @@ function historyReader(db: DatabaseSync): (id: string) => History | null {
     return { ...(outcome ? { outcome } : {}), ...(asked ? { openQuestion: asked } : {}) };
   };
   const outcomeOf = (id: string, answered: string): Outcome | null => {
-    const steps = turnSteps.all(id).map((row): TurnStep => {
-      const done = row.status === 'completed' ? true : row.status === 'failed' || row.status === 'declined' ? false : null;
-      if (row.type === 'fileChange') return { kind: 'edit', text: typeof row.files === 'string' && row.files !== '' ? row.files : 'fileChange', ok: done };
-      if (row.type === 'commandExecution') {
-        return { kind: 'command', text: unwrapShell(typeof row.command === 'string' ? row.command : ''), ok: typeof row.exitCode === 'number' ? row.exitCode === 0 : done };
-      }
-      return { kind: 'tool', text: typeof row.tool === 'string' ? row.tool : 'tool', ok: done };
-    });
+    const steps = turnSteps.all(id).map(outcomeStep);
     return turnOutcome(answered, steps);
   };
   return (id) => {

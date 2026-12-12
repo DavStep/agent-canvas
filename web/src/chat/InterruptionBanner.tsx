@@ -62,23 +62,23 @@ export function InterruptionBanner({ interruption: i, now: appNow, blocked, onCo
     else abort();
   };
 
-  const continueTip = waiting ? `The limit resets at ${resetClock(i.resetsAt!, now)}` : blocked ?? 'Resume the session and finish the interrupted turn';
+  const continueTip = waiting ? `The limit resets at ${resetClock(i.resetsAt!, now)}` : blocked ?? (i ? 'Resume the session and finish the interrupted turn' : 'Resume this chat');
   return (
-    <div ref={box} className={`cs-banner ${i ? 'is-interrupted' : 'is-dismissed'}${ready ? ' is-reset' : ''}`} role="group" aria-label={i ? 'Interrupted turn' : 'Stopped turn'} tabIndex={0} onKeyDown={onKeyDown}
+    <div ref={box} className={`cs-banner ${i ? 'is-interrupted' : 'is-dismissed'}${ready ? ' is-reset' : ''}`} role="group" aria-label={i ? 'Interrupted turn' : 'Stopped turn'} tabIndex={i ? 0 : undefined} onKeyDown={i ? onKeyDown : undefined}
       data-kind={i?.kind ?? 'stopped'}>
       {i && (ready ? <i className="ready-dot" aria-hidden="true" /> : <i className="alert-dot" aria-hidden="true">!</i>)}
       <span className="cs-interrupt-text">
         <b>{i ? interruptionHeadline(i, now) : 'Stopped'}</b>
-        <span className="note" title={i?.reason}>{i?.reason ?? 'Codex recorded an interrupted turn.'}</span>
+        {i && <span className="note" title={i.reason}>{i.reason}</span>}
         {error !== null && <span className="cs-interrupt-error" role="alert">{error}</span>}
       </span>
       <span className="cs-interrupt-actions">
         {onAbort && <button type="button" className="t-btn ghost" disabled={busy} onClick={abort} title="Dismiss: the session becomes a normal idle one">Abort</button>}
         {alternative}
-        <button type="button" className="t-btn continue" disabled={!canContinue} onClick={continueTurn} title={continueTip}>
+        <button type="button" className={i ? "t-btn continue" : "t-btn outline"} disabled={!canContinue} onClick={continueTurn} title={continueTip}>
           {waiting ? `Continue in ${countdown(i.resetsAt!, now)}` : 'Continue'}
         </button>
-        <span className="t-ask-keys" aria-hidden="true"><kbd>↵</kbd><span>continue</span>{onAbort && <><kbd>esc</kbd><span>abort</span></>}</span>
+        {i && <span className="t-ask-keys" aria-hidden="true"><kbd>↵</kbd><span>continue</span>{onAbort && <><kbd>esc</kbd><span>abort</span></>}</span>}
       </span>
     </div>
   );

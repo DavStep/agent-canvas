@@ -107,6 +107,7 @@ export interface CanvasProps {
   /** Each agent's plan (shared/plans.ts): a checklist on its orchestrator's card. */
   plans?: BoardPlan[];
   /** The version of the app this Mac runs (an installed build): install steps read against it. */
+  workerAssignments?: import('../../../shared/types.ts').WorkerAssignment[];
   appVersion?: string;
 }
 
@@ -179,7 +180,7 @@ export function checkMissing(request: ViewRequest, generatedAt: number, missing:
   return missing.generatedAt === generatedAt ? { drop: false, missing } : { drop: true, missing: null };
 }
 
-export function Canvas({ conversations, groups: allGroups, sessions, layout, selectedId, now, onSelect, onArchive, onLayoutOp, onNewSession, onNewLinkedSession, onExplore, exploringId = null, boardPreviews, boardTile, projectChats, orchestratorBoxes, view, request, onRequestDone, generatedAt, onTidied, search, zoneItems, freeItems, dropZone = null, cardSlots, onTidyZone, onPlaceCard, onFrameCard, runs, plans, appVersion }: CanvasProps) {
+export function Canvas({ conversations, groups: allGroups, sessions, layout, selectedId, now, onSelect, onArchive, onLayoutOp, onNewSession, onNewLinkedSession, onExplore, exploringId = null, boardPreviews, boardTile, projectChats, orchestratorBoxes, view, request, onRequestDone, generatedAt, onTidied, search, zoneItems, freeItems, dropZone = null, cardSlots, onTidyZone, onPlaceCard, onFrameCard, runs, plans, workerAssignments, appVersion }: CanvasProps) {
   const scope = useContext(ZoneFocus);
   const packing = useContext(ZonePacking);
   const focus = scope?.current ?? null;
@@ -208,7 +209,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
   };
   const waits = useMemo(() => cardWaits(runs), [runs]);
   const planClock = Math.floor(now / PLAN_CLOCK_MS);
-  const planCards = useMemo(() => boardPlanViews({ sessions, runs, plans, ...(appVersion ? { appVersion } : {}) }, planClock * PLAN_CLOCK_MS), [sessions, runs, plans, appVersion, planClock]);
+  const planCards = useMemo(() => boardPlanViews({ sessions, runs, plans, workerAssignments, ...(appVersion ? { appVersion } : {}) }, planClock * PLAN_CLOCK_MS), [sessions, runs, plans, workerAssignments, appVersion, planClock]);
   const { hideFinishedInfra } = useSlotSettings();
   const workflowSteps = useWorkflowSteps();
   const infraTasks = useMemo(() => boardInfraTasks(sessions, planCards, waits, workflowSteps, hideFinishedInfra, conversations, appVersion),

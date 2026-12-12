@@ -50,7 +50,8 @@ no home, and no status read from the workers themselves.
   | turn finished after the link, outcome short of the step's stage | To do: how far it got, "Released v0.1.9 · install pending" |
   | turn finished after the link, outcome does not show what the step needs | Needs you: Needs check |
 
-- "After the link" means the chat's state changed at or after `linkedAt`, and its latest prompt (when known) is no more than 2 s older than it. A turn that ended before the work was handed over is never read as the step done.
+- Steps handed to workers carry an assignment or queue ID. Once its marked submission finishes, the result receipt keeps the outcome and check result for that step. A later prompt or Stop in the same chat leaves that evidence intact. A stopped assignment without completion evidence stays open. On startup, older Codex links can recover evidence from the provider's completed turn and matching walkthrough.
+- For links without a recorded assignment, "after the link" means the chat's state changed at or after `linkedAt`, and its latest prompt (when known) is no more than 2 s older than it. A turn that ended before the work was handed over is never read as the step done.
 - Only a step no chat carries takes a status from the agent (to do, in progress, done). Skipped also holds for a linked step that was dropped.
 - A plan's own status is the most urgent of its steps: needs you, failed, blocked; then done when every step is done or skipped; in progress once any has started.
 

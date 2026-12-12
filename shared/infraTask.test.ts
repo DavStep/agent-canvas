@@ -35,3 +35,12 @@ describe('finished infrastructure tasks', () => {
     expect(canFoldInfra({ ...verify, lastPromptAt: 201 }, ok)).toBe(false);
   });
 });
+
+it('shows a quiet stop ahead of old linked warnings but leaves active owner requests intact', () => {
+  const stopped = { ...ship, stopped: true as const };
+  const result = infraTaskResult(stopped, { status: 'needs_you', word: 'Needs check' });
+  expect(result).toEqual({ status: 'pending', word: 'Stopped' });
+  expect(canFoldInfra(stopped, result)).toBe(false);
+  expect(infraTaskResult({ ...stopped, state: 'needs_you', need: 'permission' })).toBeUndefined();
+  expect(infraTaskResult({ ...stopped, interruption: { kind: 'killed', reason: 'lost', at: 220, resetsAt: null } })).toBeUndefined();
+});

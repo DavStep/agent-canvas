@@ -153,7 +153,15 @@ export function agentThreads(views: readonly SessionView[], max = 30): AgentThre
 }
 
 export type AssignmentQueue = Pick<import('./runs.ts').QueuedRun, 'after' | 'mode'>;
+export interface AssignmentEvidence {
+  completedAt: number;
+  outcome: import('./outcome.ts').Outcome;
+  report?: NonNullable<ReturnType<typeof import('./chatKind.ts').infraResult>>;
+  walkthroughPassed?: true;
+}
 export interface WorkerAssignment {
+  evidence?: AssignmentEvidence;
+  superseded?: true;
   operation?: import('./operations.ts').OperationRef;
   activity?: string;
   reason?: string;

@@ -14,19 +14,19 @@ const killed: SessionInterruption = { kind: 'killed', reason: 'Its process ended
 let host: HTMLElement | null = null;
 afterEach(() => { host?.remove(); host = null; });
 
-function mount(interruption: SessionInterruption, now = NOW, blocked: string | null = null) {
+function mount(interruption: SessionInterruption | undefined, now = NOW, blocked: string | null = null) {
   const calls: string[] = [];
   host = document.body.appendChild(document.createElement('div'));
   const root = createRoot(host);
   const render = (at: number, next = interruption) => act(() => root.render(createElement(InterruptionBanner, {
     interruption: next, now: at, blocked,
     onContinue: async () => { calls.push('continue'); },
-    onAbort: async () => { calls.push('abort'); },
+    onAbort: next ? async () => { calls.push('abort'); } : undefined,
   })));
   render(now);
   const el = host;
   const button = (name: string) => [...el.querySelectorAll('button')].find((b) => (b.textContent ?? '').startsWith(name))!;
-  const banner = el.querySelector<HTMLElement>('.cs-banner.is-interrupted')!;
+  const banner = el.querySelector<HTMLElement>('.cs-banner')!;
   const key = async (target: HTMLElement, k: string) => {
     await act(async () => { target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); });
   };
@@ -34,6 +34,17 @@ function mount(interruption: SessionInterruption, now = NOW, blocked: string | n
 }
 
 describe('InterruptionBanner', () => {
+  it('leaves a stopped turn quiet until Continue is explicitly activated', async () => {
+    const { banner, calls, key, button } = mount(undefined);
+    expect(banner.textContent).toBe('StoppedContinue');
+    expect(banner.tabIndex).toBe(-1);
+    expect(banner.querySelector('.alert-dot, .t-ask-keys')).toBeNull();
+    await key(banner, 'Enter');
+    expect(calls).toEqual([]);
+    await act(async () => { button('Continue').click(); });
+    expect(calls).toEqual(['continue']);
+  });
+
   it('says what happened, in the banner', () => {
     const { banner } = mount(killed);
     expect(banner.textContent).toContain('Interrupted');

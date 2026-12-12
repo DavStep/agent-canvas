@@ -58,6 +58,8 @@ export const STATUS_WORD: Record<StepStatus, string> = {
 };
 
 export interface StepView {
+  /** A later submission in the same worker owns its current card. */
+  superseded?: true;
   chatKind?: ChatKind;
   id: string;
   title: string;
@@ -87,6 +89,7 @@ export interface PlanView {
 }
 
 export interface PlanContext {
+  workerAssignments?: readonly import('./types.ts').WorkerAssignment[];
   sessions: readonly SessionView[];
   runs?: readonly RunView[];
   plans?: readonly BoardPlan[];
@@ -241,6 +244,7 @@ function chatStatus(ctx: PlanContext, id: string, since: number, depth: number, 
   if (s.state === 'needs_you' && s.need !== 'reply') {
     return { ...open, status: 'needs_you', word: s.need === 'permission' ? 'Needs approval' : s.need === 'question' ? 'Has a question' : STATUS_WORD.needs_you };
   }
+  if (s.stopped && s.state === 'idle' && !s.need) return { ...open, status: 'pending', word: 'Stopped' };
   const finished = (s.state === 'idle' || s.state === 'needs_you') && s.stateSince >= since && fresh;
   if (!finished) return { ...open, status: 'pending', word: s.state === 'unknown' ? STATUS_WORD.pending : 'Not started' };
   if (s.outcome?.kind === 'blocked') return { ...open, status: 'blocked', word: 'Blocked', detail: outcomeText(s.outcome) };
@@ -290,19 +294,40 @@ function withStage(needs: StepNeeds, stage: Stage | undefined): StepNeeds {
 }
 
 /** One step as the owner sees it now. */
-export function stepStatus(step: PlanStep, ctx: PlanContext, depth = 0): StepView {
+export function stepStatus(step: PlanStep, ctx: PlanContext, depth = 0, owner?: string): StepView {
   const base = { id: step.id, title: step.title };
   if (step.set === 'skipped') return { ...base, status: 'skipped', word: STATUS_WORD.skipped, ...(step.chat && !isPlanId(step.chat) ? { chat: step.chat } : {}) };
   if (!step.chat) {
     const status: StepStatus = step.set ?? 'pending';
     return { ...base, status, word: STATUS_WORD[status] };
   }
-  return { ...base, ...chatStatus(ctx, step.chat, step.linkedAt ?? 0, depth, stepNeeds(step.title)) };
+  const needs = stepNeeds(step.title);
+  const key = step.assignmentId ?? step.queue?.id;
+  const chat = ctx.resolve?.(step.chat) ?? step.chat;
+  const receipt = key && ctx.workerAssignments?.find(a => a.id === key && a.worker === chat && (!owner || a.origin === owner));
+  if (receipt) {
+    const session = ctx.sessions.find(s => s.id === chat);
+    const open = { ...(session && { chat, chatKind: boardChatKind(session) }), ...(receipt.superseded && { superseded: true as const }) };
+    const evidence = receipt.evidence;
+    if (receipt.outcome === 'stopped') return { ...base, ...open, status: 'pending', word: 'Stopped' };
+    if (receipt.outcome === 'interrupted') return { ...base, ...open, status: 'failed', word: 'Interrupted' };
+    if (receipt.outcome === 'blocked') return { ...base, ...open, status: 'blocked', word: 'Blocked', detail: receipt.reason };
+    const delegated = session?.handoffs?.length || ctx.plans?.some(p => p.owner === chat && p.createdAt >= (step.linkedAt ?? 0) - NESTED_GRACE_MS);
+    if (evidence && (receipt.superseded || !delegated)) {
+      const report = evidence.report;
+      if (report && report.status !== 'done') return { ...base, ...open, ...report };
+      const required = open.chatKind === 'infra' ? withStage(needs, stepNeeds(receipt.title ?? '').stage) : needs;
+      return { ...base, ...open, ...satisfied(required, evidence.outcome, { ...open, status: 'done', word: report?.word ?? 'Done',
+        detail: evidence.walkthroughPassed ? 'Walkthrough checks passed' : outcomeText(evidence.outcome), settledAt: evidence.completedAt }, evidence.walkthroughPassed || report?.checkPassed, ctx.appVersion) };
+    }
+    if (!evidence && (receipt.superseded || receipt.outcome === 'unknown')) return { ...base, ...open, status: 'pending', word: 'Unconfirmed', detail: 'No completed turn recorded for this assignment' };
+  }
+  return { ...base, ...chatStatus(ctx, step.chat, step.linkedAt ?? 0, depth, needs) };
 }
 
 /** A plan with every step's status read from its chat, and what it adds up to. */
 export function planView(plan: BoardPlan, ctx: PlanContext, depth = 0): PlanView {
-  const steps = plan.steps.map((st) => stepStatus(st, ctx, depth));
+  const steps = plan.steps.map((st) => stepStatus(st, ctx, depth, plan.owner));
   const statuses = steps.map((s) => s.status);
   const status = rollup(statuses);
   // Settled: every step done or skipped. A step the agent settled itself counts from the plan's last change.
