@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.9] - 2026-12-12
+
+### Changed
+
+- Opening Settings → Models refreshes the Codex model list and each model’s supported thinking levels. Newly available models can be added to the allowed list while keeping the current default.
+
 ## [0.4.8] - 2026-12-12
 
 ### Changed
