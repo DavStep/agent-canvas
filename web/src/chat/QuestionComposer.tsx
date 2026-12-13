@@ -8,7 +8,7 @@
 // its value is read once on sending, then cleared.
 import { useMemo, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { OptionPreviews } from '../artifacts/InlineEvidence.tsx';
-import { OptionMediaLabel } from './ChatMedia.tsx';
+import { MediaLabel } from './ChatMedia.tsx';
 import { Markdown } from './Markdown.tsx';
 import { MatrixGlyph, Plate } from '../micro/MatrixGlyph.tsx';
 import { DotGlyph } from '../micro/DotGlyph.tsx';
@@ -232,10 +232,10 @@ export function QuestionComposer({ flow, editor, onAnswer, folded, onFold, onUnf
                 return <div className="cp-q-row" key={o.label}>
                   <button type="button" className={`cp-q-option${on ? ' is-on' : ''}`} role={role} aria-checked={on} onClick={() => pick(o.label)}>
                     <ChoicePlate on={on} />
-                    <OptionMediaLabel.Provider value><span className="b">
+                    <MediaLabel.Provider value="option"><span className="b">
                       <span className="l"><Markdown text={name} /></span>
                       {o.description && <span className="d"><Markdown text={o.description} /></span>}
-                    </span></OptionMediaLabel.Provider>
+                    </span></MediaLabel.Provider>
                     {suggested && <span className="cp-q-rec">recommended</span>}
                   </button>
                   {request && !folded && !q.isSecret && <OptionPreviews request={request} question={q.id} label={o.label} description={o.description} />}

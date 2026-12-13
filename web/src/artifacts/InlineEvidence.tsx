@@ -1,11 +1,12 @@
 import { createContext, useContext, useEffect, useRef } from 'react';
-import type { ArtifactCounts, SessionArtifacts } from '../../../shared/artifacts.ts';
+import type { ArtifactCounts, CheckItem, SessionArtifacts } from '../../../shared/artifacts.ts';
 import { mediaLink, mediaLinkPattern } from '../../../shared/chatMedia.ts';
 import { HiddenMedia, MediaPreview } from '../chat/ChatMedia.tsx';
 import { Markdown } from '../chat/Markdown.tsx';
 import { DiffTab } from './DiffTab.tsx';
 import { MediaGallery, WalkthroughTab } from './WalkthroughTab.tsx';
 import { takeRequest, type OpenRequest } from './store.ts';
+import type { TableMedia } from './tableMedia.ts';
 import { optionKey, type turnEvidence } from './turnEvidence.ts';
 
 export const EvidenceContext = createContext<{
@@ -77,4 +78,13 @@ export function OptionPreviews({ request, question, label, description }: {
     {images && ctx?.data && <MediaGallery media={images} checks={ctx.data.walkthrough?.checks ?? []} option />}
     {raw.map((media, i) => <MediaPreview key={i} media={media} />)}
   </div>;
+}
+
+/** The same saved original is shown in the card or in its corresponding table cell. */
+export function tablePreview(tables: TableMedia, checks: CheckItem[]) {
+  return (source: string, row: number, column?: number) => {
+    const media = tables.get(source)?.get(row)?.filter(e => column === undefined || e.column === column).map(e => e.media);
+    if (!media?.length) return null;
+    return <div className="md-row-preview"><MediaGallery media={media} checks={checks} option /></div>;
+  };
 }

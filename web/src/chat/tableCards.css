@@ -19,3 +19,9 @@
   .md-row-card dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .md-row-card dl > :only-child { grid-column: 1 / -1; }
 }
+
+.md-row-preview .af-gallery { grid-template-columns: 1fr; padding: 0; }
+.md-row-card .md-row-preview { margin: 0 0 16px; }
+.md-row-card .af-thumb { aspect-ratio: auto; height: clamp(160px, 30vh, 320px); }
+.md-table .md-row-preview { width: 120px; margin-top: 6px; }
+.md-row-preview button:focus-visible .af-thumb { outline: 2px solid var(--ring); outline-offset: -2px; }

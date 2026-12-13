@@ -7,7 +7,7 @@
 // A known session's id becomes a chip that opens its chat (sessionLinks.tsx).
 import { createContext, memo, useContext, type ReactNode } from 'react';
 import { mediaLink, mediaLinkPattern, type ChatMedia } from '../../../shared/chatMedia.ts';
-import { HiddenMedia } from './ChatMedia.tsx';
+import { HiddenMedia, MediaLabel, TablePreview } from './ChatMedia.tsx';
 import { Inlines, Link } from './MarkdownInlines.tsx';
 import { AdaptiveTable } from './AdaptiveTable.tsx';
 
@@ -359,6 +359,7 @@ const alignClass = (a: Align) => (a ? `is-${a}` : undefined);
 
 /** A reply's table. Wide ones scroll sideways inside their frame, reachable from the keyboard. */
 function Table({ table }: { table: Extract<Block, { type: 'table' }> }) {
+  const preview = useContext(TablePreview);
   return (
     <div className="md-table" role="region" aria-label="Table" tabIndex={0}>
       <table>
@@ -368,7 +369,9 @@ function Table({ table }: { table: Extract<Block, { type: 'table' }> }) {
         {table.rows.length > 0 && (
           <tbody>
             {table.rows.map((row, j) => (
-              <tr key={j}>{row.map((cell, k) => <td key={k} className={alignClass(table.align[k] ?? null)}><Inlines nodes={cell} /></td>)}</tr>
+              <tr key={j}>{row.map((cell, k) => <td key={k} className={alignClass(table.align[k] ?? null)}>
+                <Inlines nodes={cell} />{preview?.(table.source, j, k)}
+              </td>)}</tr>
             ))}
           </tbody>
         )}
@@ -406,7 +409,7 @@ function Blocks({ blocks }: { blocks: Block[] }): ReactNode {
             return <pre key={i} className="md-code" data-lang={b.lang || undefined}><code>{b.text}</code></pre>;
           case 'pre': return <pre key={i} className="md-code"><code>{b.text}</code></pre>;
           case 'table': return cards
-            ? <AdaptiveTable key={i} table={b}><Table table={b} /></AdaptiveTable>
+            ? <MediaLabel.Provider key={i} value="table"><AdaptiveTable table={b}><Table table={b} /></AdaptiveTable></MediaLabel.Provider>
             : <Table key={i} table={b} />;
           case 'rule': return <hr key={i} />;
           case 'details':

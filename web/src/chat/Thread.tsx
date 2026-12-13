@@ -20,9 +20,9 @@ import { UserItem } from './items/UserItem.tsx';
 import { QuestionCard } from './QuestionCard.tsx';
 import type { LookItem, SessionInterruption } from '../../../shared/types.ts';
 import { LookList } from './LookList.tsx';
-import { EvidenceContext, FileChanges, InlineEvidence, ItemPreviews } from '../artifacts/InlineEvidence.tsx';
+import { EvidenceContext, FileChanges, InlineEvidence, ItemPreviews, tablePreview } from '../artifacts/InlineEvidence.tsx';
 import { takeRequest } from '../artifacts/store.ts';
-import { HiddenMedia } from './ChatMedia.tsx';
+import { HiddenMedia, TablePreview } from './ChatMedia.tsx';
 import { LookOpen } from '../artifacts/LookOpen.tsx';
 import { countdown, interruptionLabel, limitLine, limitReady, resetClock } from '../../../shared/interruption.ts';
 import { useLiveNow } from './useLiveNow.ts';
@@ -663,8 +663,11 @@ export function Thread(p: ThreadProps) {
   const drawWithPreviews = (block: ThreadBlock) => {
     const id = block.type === 'item' ? block.item.id : block.type === 'tools' && block.items.length === 1 ? block.items[0]!.id : null;
     if (!id) return draw(block);
+    const tables = evidence?.layout?.tables.get(id);
     return <HiddenMedia.Provider key={block.key} value={evidence?.layout?.inline.get(id)}>
-      {draw(block)}
+      <TablePreview.Provider value={tables && tablePreview(tables, evidence?.data?.walkthrough?.checks ?? [])}>
+        {draw(block)}
+      </TablePreview.Provider>
       {evidence?.layout?.previews.has(id) && <ItemPreviews item={id} active={p.activeQuestion} />}
     </HiddenMedia.Provider>;
   };

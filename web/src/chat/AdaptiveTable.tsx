@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Block, Inline } from './Markdown.tsx';
+import { TablePreview } from './ChatMedia.tsx';
 import { Inlines } from './MarkdownInlines.tsx';
 import { MATRIX_CELLS, Plate, type MatrixState } from '../micro/MatrixGlyph.tsx';
 import { HatchRule } from '../micro/HatchRule.tsx';
@@ -64,11 +65,13 @@ function Field({ cell, label, statusColumn }: { cell: Inline[]; label: Inline[];
 }
 
 function RowCards({ table, initialPage, onPageChange }: { table: Table; initialPage: number; onPageChange(index: number): void }) {
+  const preview = useContext(TablePreview);
   const title = titleColumn(table);
   const names = table.rows.map((row, i) => textOf(row[title]!).trim() || 'Row ' + (i + 1));
   const pages = table.rows.map((row, i) => <article className="md-row-card" key={i}>
     <div className="mlabel"><Inlines nodes={table.head[title]!} /></div>
     <h3>{row[title]!.length ? <Inlines nodes={row[title]!} /> : names[i]}</h3>
+    {preview?.(table.source, i)}
     <HatchRule />
     <dl>{row.map((cell, col) => col === title ? null : <Field key={col} cell={cell} label={table.head[col]!}
       statusColumn={(col === 0 && title !== 0) || /^(?:status|state)$/i.test(textOf(table.head[col]!).trim())} />)}</dl>

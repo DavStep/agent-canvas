@@ -2,6 +2,7 @@
 // an unmatched piece remains session-scoped, including while earlier history is paged out.
 import type { ChatItem } from '../../../shared/chat.ts';
 import type { MediaArtifact, SessionArtifacts, Walkthrough } from '../../../shared/artifacts.ts';
+import { tableMediaTargets, type TableMedia } from './tableMedia.ts';
 import { partsOf, proseQuestionId } from '../chat/replyParts.ts';
 import { finalAnswer } from '../../../shared/finalAnswer.ts';
 import { mediaLink, mediaLinkPattern } from '../../../shared/chatMedia.ts';
@@ -106,13 +107,16 @@ export function turnEvidence(data: SessionArtifacts, items: readonly ChatItem[],
       }
       return { id: q.request, question: q.question, label: o.label, links, key: optionKey(q.request, q.question, o.label) };
     }));
+  const owner = (m: MediaArtifact) => where(m) ?? (!m.itemId && m.listed && w?.source === 'manifest' ? docTurn : null);
+  const targets = tableMediaTargets(items, visible, turns, data.media, owner, src => paths.get(keyFor(src)));
+  const tables = new Map<string, TableMedia>();
   const placements = new Map<string, string | null>();
   const byId = new Map(data.media.map(m => [m.id, m]));
   for (const id of new Set(w?.media ?? byId.keys())) {
     const m = byId.get(id);
     if (!m) continue;
-    let key = where(m);
-    if (!m.itemId && key === null && m.listed && w?.source === 'manifest') key = docTurn;
+    let key = owner(m);
+    const cell = targets.get(id);
     const host = key ? hosts.get(key)?.get(id) : undefined;
     const candidates = choices.filter(choice => {
       if (m.option) return choice.key === optionKey(m.option.requestId, m.option.questionId, m.option.label);
@@ -127,6 +131,12 @@ export function turnEvidence(data: SessionArtifacts, items: readonly ChatItem[],
       const tagged = { ...m, caption: label, option: { requestId: option.id, questionId: option.question, label: option.label } };
       options.set(option.key, [...options.get(option.key) ?? [], tagged]);
       previews.set(option.id, [...previews.get(option.id) ?? [], tagged]);
+    } else if (cell) {
+      if (!tables.has(cell.item)) tables.set(cell.item, new Map());
+      const answer = tables.get(cell.item)!;
+      if (!answer.has(cell.table)) answer.set(cell.table, new Map());
+      const rows = answer.get(cell.table)!;
+      rows.set(cell.row, [...rows.get(cell.row) ?? [], { column: cell.column, media: m }]);
     } else if (host) {
       // The Process disclosure can be closed. Give a displayed link or tool result
       // one visible home, retaining the kept original and its comment threads.
@@ -168,5 +178,5 @@ export function turnEvidence(data: SessionArtifacts, items: readonly ChatItem[],
       if (link && paths.has(keyFor(link.src))) summaryMedia.add(link.src);
     }
   }
-  return { groups, previews, previous, turns, inline, options, paths, keyFor, summaryMedia };
+  return { groups, previews, tables, previous, turns, inline, options, paths, keyFor, summaryMedia };
 }
