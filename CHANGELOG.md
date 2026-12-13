@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.12] - 2026-12-13
+
+### Changed
+
+- Claude and Codex now offer the same three Permissions choices in New session and chat, including named logins. The choices are Strict, Auto and Full access.
+- Codex model and thinking menus use the combinations available to the selected login.
+
+### Fixed
+
+- Choosing Auto in Codex now applies workspace limits even when the provider defaults to full access. Sessions keep confirmed permission changes through startup and resume.
+- Comparison tables and cards show saved recordings and images beside the matching rows.
+
 ## [0.4.11] - 2026-12-13
 
 ### Fixed
