@@ -94,6 +94,10 @@ describe('known Codex item types never show as unsupported', () => {
 
   it('retains displayable media from Codex and connector tools', () => {
     const src = 'data:image/png;base64,AAAA';
+    const output = { type: 'functionCallOutput', id: 'image-output', name: 'exec', namespace: null, output: [{ type: 'input_image', image_url: src }] };
+    expect(one(output)).toMatchObject({ media: [{ kind: 'image', src }] });
+    expect(itemUpdates('item/completed', { item: output, completedAtMs: 1000 }, () => undefined, 1000))
+      .toEqual([{ op: 'upsert', item: one(output) }]);
     expect(one({ type: 'dynamicToolCall', arguments: {}, contentItems: [{ type: 'inputImage', imageUrl: src }] })).toMatchObject({ media: [{ kind: 'image', src }] });
     expect(one({ type: 'mcpToolCall', arguments: {}, result: { content: [{ type: 'image', mimeType: 'image/png', data: 'AAAA' }] } })).toMatchObject({ media: [{ kind: 'image', src }] });
     expect(one({ type: 'imageGeneration', result: 'AAAA', status: 'completed' })).toMatchObject({ media: [{ kind: 'image', src }] });

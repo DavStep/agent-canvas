@@ -1,13 +1,12 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { artifactMediaUrl, type ArtifactCounts, type SessionArtifacts } from '../../../shared/artifacts.ts';
-import { HiddenMedia } from '../chat/ChatMedia.tsx';
+import { createContext, useContext, useEffect, useRef } from 'react';
+import type { ArtifactCounts, SessionArtifacts } from '../../../shared/artifacts.ts';
+import { mediaLink, mediaLinkPattern } from '../../../shared/chatMedia.ts';
+import { HiddenMedia, MediaPreview } from '../chat/ChatMedia.tsx';
 import { Markdown } from '../chat/Markdown.tsx';
 import { DiffTab } from './DiffTab.tsx';
-import { WalkthroughTab } from './WalkthroughTab.tsx';
+import { MediaGallery, WalkthroughTab } from './WalkthroughTab.tsx';
 import { takeRequest, type OpenRequest } from './store.ts';
 import { optionKey, type turnEvidence } from './turnEvidence.ts';
-import { mediaMenu } from './mediaMenu.ts';
-import { WalkthroughViewer, type MediaThread } from './WalkthroughViewer.tsx';
 
 export const EvidenceContext = createContext<{
   data: SessionArtifacts | null; layout: ReturnType<typeof turnEvidence> | null;
@@ -53,23 +52,29 @@ export function FileChanges() {
   </details>;
 }
 
-/** The radio/checkbox that owns this preview handles selection and submission. */
-export function OptionImages({ request, question, label }: { request: string; question: string; label: string }) {
+/** One original, one thumbnail. The active question owns its previews while the panel
+    is open. Other steps, folded questions and past replies keep theirs in the thread. */
+export function ItemPreviews({ item, active }: { item: string; active?: { request: string; question: string } }) {
   const ctx = useContext(EvidenceContext);
-  const [error, setError] = useState('');
-  const images = ctx?.layout?.options.get(optionKey(request, question, label));
-  if (!ctx?.data || !images) return null;
-  return <span className="af-option-images">{images.map(m =>
-    <img key={m.id} onContextMenu={e => mediaMenu(e, ctx.data!.sessionId, m, setError)} src={artifactMediaUrl(ctx.data!.sessionId, m, 'thumb')} alt={m.caption === label ? '' : m.caption ?? ''} loading="lazy" />)}{error && <span role="alert">{error}</span>}</span>;
+  const media = ctx?.layout?.previews.get(item)?.filter(m =>
+    !m.option || active?.request !== item || active.question !== m.option.questionId);
+  if (!media?.length || !ctx?.data) return null;
+  return <div className="inline-evidence af-item-previews" tabIndex={-1} data-evidence-turn={ctx.layout?.turns.get(item)}>
+    <MediaGallery media={media} checks={ctx.data.walkthrough?.checks ?? []} />
+  </div>;
 }
 
-export function InspectOption({ request, question, label }: { request: string; question: string; label: string }) {
+/** A separate button beside the radio. Never nest the viewer in the answer form. */
+export function OptionPreviews({ request, question, label, description }: {
+  request: string; question: string; label: string; description: string;
+}) {
   const ctx = useContext(EvidenceContext);
-  const [viewer, setViewer] = useState<{ index: number; opener: HTMLButtonElement } | null>(null);
-  const media = ctx?.layout?.options.get(optionKey(request, question, label));
-  if (!media?.length || !ctx?.data) return null;
-  return <><button type="button" className="af-option-inspect" onClick={e => setViewer({ index: 0, opener: e.currentTarget })}>Inspect {label}</button>
-    {viewer && media[viewer.index] && <WalkthroughViewer media={media} index={viewer.index} opener={viewer.opener}
-      checks={ctx.data.walkthrough?.checks ?? []} threads={ctx.data.comments.filter((t): t is MediaThread => t.anchor.kind === 'media')}
-      select={id => setViewer({ ...viewer, index: media.findIndex(m => m.id === id) })} dismiss={() => setViewer(null)} />}</>;
+  const images = ctx?.layout?.options.get(optionKey(request, question, label));
+  const links = [...(label + '\n' + description).matchAll(mediaLinkPattern)].flatMap(m => mediaLink(m[2]!, m[1]!) ?? []);
+  const raw = links.filter(link => !ctx?.layout?.inline.get(request)?.has(link.src));
+  if (!images?.length && !raw.length) return null;
+  return <div className="af-option-inspect">
+    {images && ctx?.data && <MediaGallery media={images} checks={ctx.data.walkthrough?.checks ?? []} option />}
+    {raw.map((media, i) => <MediaPreview key={i} media={media} />)}
+  </div>;
 }

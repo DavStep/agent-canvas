@@ -202,15 +202,19 @@ dialog.af-viewer { box-sizing: border-box; position: fixed; inset: 0; margin: au
 .inline-evidence .af-gallery { grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); }
 .inline-evidence .af-thumb { aspect-ratio: 16/10; max-height: 320px; }
 .inline-evidence .af-caption { display: block; }
-.inline-checks summary, .inline-changes summary, .af-option-inspect {
+.af-item-previews .af-gallery { grid-template-columns: repeat(auto-fit, minmax(min(128px, 100%), 1fr)); }
+.inline-checks summary, .inline-changes summary {
   width: fit-content; cursor: pointer; color: var(--ink-soft); font: 500 12px/18px var(--font-sans); padding: 3px 0;
 }
 .inline-changes, .inline-checks ul { border-top: 1px solid var(--border); }
 .inline-checks ul { margin: 2px 0; padding: 4px 0; list-style: none; overflow-wrap: anywhere; }
 .inline-checks li { padding-block: 1px; }
-.inline-evidence:focus-visible, .inline-changes summary:focus-visible, .inline-checks summary:focus-visible, .af-option-inspect:focus-visible { outline: 2px solid var(--ring); }
-.af-option-images { display: grid; gap: 4px; }
-.af-option-images img { width: 100%; max-height: 210px; object-fit: contain; }
-.af-option-inspect { margin-inline-start: 24px; text-decoration: underline; }
+.inline-evidence:focus-visible, .inline-changes summary:focus-visible, .inline-checks summary:focus-visible { outline: 2px solid var(--ring); }
+.af-option-inspect { flex: none; width: min(28%, 100px); }
+.af-option-inspect .af-gallery { grid-template-columns: 1fr; gap: 4px; }
+.af-option-inspect .af-thumb, .af-option-inspect .chat-image img { height: 76px; aspect-ratio: auto; }
+.af-option-inspect button { cursor: zoom-in; }
+.af-option-inspect button:focus-visible .af-thumb { outline: 2px solid var(--ring); outline-offset: -2px; }
+.cp-q-row:has(.af-option-inspect) .cp-q-option { align-self: stretch; align-items: center; }
 
 .inline-evidence { margin: 4px 0 12px; }

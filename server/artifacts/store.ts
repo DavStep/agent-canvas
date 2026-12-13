@@ -607,7 +607,14 @@ export class ArtifactStore {
     const id = hash(bytes);
     const existing = rec.index.media.find(x => x.id === id);
     if (existing) {
-      if (!existing.itemId && itemId) { existing.itemId = itemId; existing.sourceSlot = sourceSlot; this.touch(rec); }
+      // Older captures kept the tool ID without the slot. Backfill only for the
+      // same item and identical bytes, never from another use of this image.
+      const missingSlot = existing.itemId === itemId && existing.sourceSlot === undefined && sourceSlot !== undefined;
+      if (itemId && (!existing.itemId || missingSlot)) {
+        existing.itemId = itemId;
+        existing.sourceSlot = sourceSlot;
+        this.touch(rec);
+      }
       return;
     }
     const ext = m[1]!.split('/')[1]!.replace('jpeg', 'jpg');

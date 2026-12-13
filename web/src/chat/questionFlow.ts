@@ -3,7 +3,7 @@
 // requestUserInput), and Question paragraphs in a final answer. Nothing is sent until the last
 // question is answered or skipped; then every answer goes back together.
 import type { ChatItem, Question } from '../../../shared/chat.ts';
-import { joinReply, threadReplies } from './replyParts.ts';
+import { joinReply, proseQuestionId, threadReplies } from './replyParts.ts';
 
 export type QuestionItem = Extract<ChatItem, { kind: 'question' }>;
 
@@ -12,6 +12,8 @@ export type QuestionItem = Extract<ChatItem, { kind: 'question' }>;
 export const SKIPPED = '[No preference]';
 
 export interface FlowQuestion extends Question {
+  /** For a prose question, the assistant item that supplied it. */
+  itemId?: string;
   /** The answer the session suggests: a prose Suggestion right after the question. */
   suggestion?: string;
   /** The option that suggestion names, when it names exactly one: marked Suggested, not typed. */
@@ -70,7 +72,7 @@ export function questionFlow(items: ChatItem[], resting: boolean, prose: boolean
       const options = c.options.length ? c.options : yesNoOptions(c.question);
       const suggested = suggestedOption(options, c.suggestion);
       return {
-        id: JSON.stringify([c.item, c.part]), header: '', text: c.question, multiSelect: false, allowOther: true,
+        id: proseQuestionId(c.item, c.part), itemId: c.item, header: '', text: c.question, multiSelect: false, allowOther: true,
         options: options.map(label => ({ label, description: '' })), ...(c.suggestion ? { suggestion: c.suggestion } : {}),
         ...(suggested ? { suggested } : {}),
       };

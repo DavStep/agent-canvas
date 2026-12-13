@@ -6,7 +6,9 @@ import { artifactsBridge } from './store.ts';
 const clean = (err: unknown): string => (err as Error).message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '');
 
 export function useArtifactRecord(sessionId: string, sessionName: string, rev: number | undefined, includeFiles: boolean) {
-  const [data, setData] = useState<SessionArtifacts | null>(null);
+  const [record, setData] = useState<SessionArtifacts | null>(null);
+  // A newly selected chat may reuse item and question IDs while its read is pending.
+  const data = record?.sessionId === sessionId ? record : null;
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
 

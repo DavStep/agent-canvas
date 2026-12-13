@@ -482,7 +482,7 @@ export function ChatScreen({
               onLoadOlder={chat.loadOlder}
               onAnswerApproval={chat.answerApproval}
               previewedWidgets={previewedWidgets}
-              asking={!!asking && !asking.request}
+              asking={!!asking && !asking.request} activeQuestion={questions.active}
               emptyNote={emptyNote}
               interruption={interruption}
               look={session?.look?.length ? { pending: attentionOf(session) === 'look', items: session.look } : null}

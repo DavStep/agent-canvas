@@ -19,6 +19,10 @@ export function pairedTo(parts: AnswerPart[]): number[] {
   return parts.map((part, i) => part.kind === 'suggestion' && i > 0 && parts[i - 1]!.kind === 'question' ? i - 1 : -1);
 }
 
+// Also the persisted draft ID. A prose question belongs to the assistant item and its
+// position among *all* answer parts, including suggestions and ordinary Markdown.
+export const proseQuestionId = (item: string, part: number) => JSON.stringify([item, part]);
+
 export interface OpenChoice { item: string; part: number; question: string; options: string[]; suggestion?: string }
 
 /** A reply to one or more questions: each question's text, a blank line, its answer, read back

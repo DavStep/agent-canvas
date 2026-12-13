@@ -12,7 +12,9 @@ export function MediaPreview({ media }: { media: ChatMedia }) {
   const [failed, setFailed] = useState<string | null>(null);
   const { src, kind } = media;
   const optionLabel = useContext(OptionMediaLabel);
-  if (useContext(HiddenMedia)?.has(src)) return optionLabel ? (media.label || src.split('/').pop() || kind) : null;
+  const hidden = useContext(HiddenMedia)?.has(src);
+  if (optionLabel) return media.label || (src.startsWith('data:') ? kind : src.split('/').pop()) || kind;
+  if (hidden) return null;
   const remote = /^https:\/\//i.test(src);
   const direct = remote || new RegExp(`^data:${kind}/[\\w.+-]+;base64,`, 'i').test(src);
   const url = direct ? src : `canvas-media://item/?${new URLSearchParams({ session, src })}`;

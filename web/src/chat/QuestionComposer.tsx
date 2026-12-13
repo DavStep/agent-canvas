@@ -7,7 +7,7 @@
 // answer goes back together. A secret question is typed into a masked field React never holds:
 // its value is read once on sending, then cleared.
 import { useMemo, useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { InspectOption, OptionImages } from '../artifacts/InlineEvidence.tsx';
+import { OptionPreviews } from '../artifacts/InlineEvidence.tsx';
 import { OptionMediaLabel } from './ChatMedia.tsx';
 import { Markdown } from './Markdown.tsx';
 import { MatrixGlyph, Plate } from '../micro/MatrixGlyph.tsx';
@@ -34,10 +34,13 @@ export function useQuestionFlow(sessionId: string, items: ChatItem[], resting: b
   if (flow && arrived.current?.key !== flow.key) arrived.current = { key: flow.key, typing: typing?.() ?? false };
   const meta = editor.field(FLOW);
   const fold = (dismissed: boolean) => editor.edit(FLOW, { ...editor.field(FLOW), dismissed });
+  const folded = !!flow && (meta.dismissed ?? arrived.current?.typing ?? false);
+  const current = flow && !folded && !meta.sent ? flow.questions[stepOf(flow, editor)] : null;
+  const request = flow?.request?.id ?? current?.itemId;
   return {
-    flow, editor,
+    flow, editor, folded,
+    active: request && current ? { request, question: current.id } : undefined,
     open: flow && !meta.sent ? flow : null,
-    folded: !!flow && (meta.dismissed ?? arrived.current?.typing ?? false),
     fold: () => fold(true),
     unfold: () => fold(false),
   };
@@ -71,15 +74,18 @@ export interface QuestionComposerProps {
   autoFocus?: boolean;
 }
 
+function stepOf(flow: QuestionFlow, editor: QuestionDraftEditor) {
+  return Math.min(Math.max(editor.field(FLOW).step ?? 0, 0), flow.questions.length - 1);
+}
+
 export function QuestionComposer({ flow, editor, onAnswer, folded, onFold, onUnfold, autoFocus }: QuestionComposerProps) {
   const total = flow.questions.length;
-  const meta = editor.field(FLOW);
-  const step = Math.min(Math.max(meta.step ?? 0, 0), total - 1);
+  const step = stepOf(flow, editor);
   const q = flow.questions[step]!;
   const field = editor.field(q.id);
   const last = step === total - 1;
   const busy = editor.busy.has(FLOW);
-  const request = flow.request?.id;
+  const request = flow.request?.id ?? q.itemId;
   const secrets = useRef(new Map<string, HTMLInputElement>());
   const [filled, setFilled] = useState<Record<string, boolean>>({});
   const box = useRef<HTMLFormElement>(null);
@@ -227,13 +233,12 @@ export function QuestionComposer({ flow, editor, onAnswer, folded, onFold, onUnf
                   <button type="button" className={`cp-q-option${on ? ' is-on' : ''}`} role={role} aria-checked={on} onClick={() => pick(o.label)}>
                     <ChoicePlate on={on} />
                     <OptionMediaLabel.Provider value><span className="b">
-                      {request && <OptionImages request={request} question={q.id} label={o.label} />}
                       <span className="l"><Markdown text={name} /></span>
                       {o.description && <span className="d"><Markdown text={o.description} /></span>}
                     </span></OptionMediaLabel.Provider>
                     {suggested && <span className="cp-q-rec">recommended</span>}
                   </button>
-                  {request && <InspectOption request={request} question={q.id} label={o.label} />}
+                  {request && !folded && !q.isSecret && <OptionPreviews request={request} question={q.id} label={o.label} description={o.description} />}
                 </div>;
               })}
               {typed && <div className={`cp-q-row cp-q-other${field.otherOn ? ' is-on' : ''}`} onClick={e => {

@@ -125,7 +125,7 @@ export interface ToolRowProps {
 export const ToolRow = memo(function ToolRow({ item, open, selected, onToggle }: ToolRowProps) {
   const label = toolRowLabel(item);
   const media = item.media ?? [];
-  const hasBody = media.length > 0 || item.diffs.length > 0 || (item.output !== null && item.output !== '');
+  const hasBody = item.diffs.length > 0 || (item.output !== null && item.output !== '');
   return (
     <>
       <button
@@ -144,7 +144,7 @@ export const ToolRow = memo(function ToolRow({ item, open, selected, onToggle }:
         <span className="target">{label.target}</span>
         <ToolMeta label={label} status={item.status} running />
       </button>
-      {(open || item.name === 'image_generation') && media.map((m, i) => <MediaPreview key={i} media={m} />)}
+      {media.map((m, i) => <MediaPreview key={i} media={m} />)}
       {open && hasBody && (
         item.diffs.length > 0
           ? item.diffs.map((d) => <DiffView key={d.path} diff={d} showPath={item.diffs.length > 1} />)

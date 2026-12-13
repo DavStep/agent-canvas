@@ -7,6 +7,7 @@
 // A known session's id becomes a chip that opens its chat (sessionLinks.tsx).
 import { createContext, memo, useContext, type ReactNode } from 'react';
 import { mediaLink, mediaLinkPattern, type ChatMedia } from '../../../shared/chatMedia.ts';
+import { HiddenMedia } from './ChatMedia.tsx';
 import { Inlines, Link } from './MarkdownInlines.tsx';
 import { AdaptiveTable } from './AdaptiveTable.tsx';
 
@@ -382,13 +383,18 @@ const headingTag = (level: number) => (level <= 1 ? 'h3' : 'h4');
 /** Blocks as elements; a list item's own blocks draw inside it. */
 function Blocks({ blocks }: { blocks: Block[] }): ReactNode {
   const cards = useContext(AnswerTables);
+  const hidden = useContext(HiddenMedia);
   return blocks.map((b, i) => {
     switch (b.type) {
           case 'heading': {
             const H = headingTag(b.level);
             return <H key={i}><Inlines nodes={b.children} /></H>;
           }
-          case 'para': return <p key={i}><Inlines nodes={b.children} /></p>;
+          case 'para':
+            // A row of links moved to the gallery should not leave its separators behind.
+            if (hidden?.size && b.children.some(n => n.type === 'media') && b.children.every(n =>
+              n.type === 'media' ? hidden.has(n.media.src) : n.type === 'text' && /^[\s·|•]*$/.test(n.text))) return null;
+            return <p key={i}><Inlines nodes={b.children} /></p>;
           case 'list': {
             const L = b.ordered ? 'ol' : 'ul';
             return <L key={i} start={b.start}>{b.items.map((item, j) => (

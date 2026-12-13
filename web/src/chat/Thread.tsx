@@ -1,7 +1,7 @@
 // The conversation: the day, the owner's messages, the session's replies with their tool rows
 // grouped, approvals and questions in place. It follows the newest item until the owner
 // scrolls up, and loads older pages near the top.
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { requestMessage, type AgentRequest } from '../../../shared/agentRequests.ts';
 import type { AcpBadge } from '../../../shared/acp.ts';
 import type { ApprovalAnswer, ChatItem, SessionProvider } from '../../../shared/chat.ts';
@@ -20,7 +20,7 @@ import { UserItem } from './items/UserItem.tsx';
 import { QuestionCard } from './QuestionCard.tsx';
 import type { LookItem, SessionInterruption } from '../../../shared/types.ts';
 import { LookList } from './LookList.tsx';
-import { EvidenceContext, FileChanges, InlineEvidence } from '../artifacts/InlineEvidence.tsx';
+import { EvidenceContext, FileChanges, InlineEvidence, ItemPreviews } from '../artifacts/InlineEvidence.tsx';
 import { takeRequest } from '../artifacts/store.ts';
 import { HiddenMedia } from './ChatMedia.tsx';
 import { LookOpen } from '../artifacts/LookOpen.tsx';
@@ -152,7 +152,7 @@ export function threadBlocks(items: ChatItem[], now: number, fold?: ThreadFold):
       if (held.has(item.id)) continue;
       if (isWidgetTool(item) && item.status !== 'failed' && item.status !== 'denied') { out.push({ type: 'widget', key: item.id, item }); continue; }
       const last = out[out.length - 1];
-      if (last?.type === 'tools' && item.name !== 'image_generation' && last.items[0]?.name !== 'image_generation') last.items.push(item);
+      if (last?.type === 'tools' && !item.media?.length && !last.items[0]?.media?.length && item.name !== 'image_generation' && last.items[0]?.name !== 'image_generation') last.items.push(item);
       else out.push({ type: 'tools', key: `tools-${item.id}`, items: [item] });
     } else if (item.kind === 'approval') {
       const tool = item.status === 'pending' && item.toolItemId !== null ? tools.get(item.toolItemId) ?? null : null;
@@ -333,6 +333,7 @@ export interface ThreadProps {
   previewedWidgets?: ReadonlySet<string>;
   /** The open Question paragraphs of the latest answer are being asked in the composer. */
   asking?: boolean;
+  activeQuestion?: { request: string; question: string };
   /** What an empty thread says instead of "No messages yet." */
   emptyNote?: ReactNode;
   /** How the session's last turn was cut off, if it was: the divider says so instead of Done. */
@@ -448,8 +449,8 @@ export function Thread(p: ThreadProps) {
   useEffect(() => {
     const req = evidence?.request;
     if (req?.tab !== 'walkthrough' || !evidence?.layout) return;
-    const targets = column.current?.querySelectorAll<HTMLElement>('[data-evidence-turn], .af-option-inspect');
-    const target = targets?.[targets.length - 1];
+    const targets = column.current?.querySelectorAll<HTMLElement>('[data-evidence-turn]');
+    const target = targets?.[targets.length - 1] ?? scroller.current?.closest('.desk')?.querySelector<HTMLElement>('.af-option-inspect button');
     if (!target) return;
     follow.current = false;
     target.focus({ preventScroll: true });
@@ -529,9 +530,8 @@ export function Thread(p: ThreadProps) {
     if (p.asking) for (const c of replies.open) open.set(c.item, (open.get(c.item) ?? new Set()).add(c.part));
     return open;
   }, [replies, p.asking]);
-  // File changes, checks and screenshots are part of the work, not the answer: with clean answers
-  // they sit at the foot of their turn's Process and show only while it is open, so a turn reads as
-  // one toggle and its answer. A request for the diff or the walkthrough opens the Process that holds it.
+  // File changes, checks and supporting evidence live in Process. Explicit media
+  // links, tool previews and visual choices stay with the visible item that owns them.
   const folded = new Set(turns.map((t) => t.key));
   const filesHost = clean && p.resting ? finished.at(-1)?.key ?? null : null;
   // Evidence not tied to a loaded turn ("Saved session evidence") folds into the latest turn's.
@@ -658,6 +658,16 @@ export function Thread(p: ThreadProps) {
     }
   };
 
+  // A media tool has its own block even when its output is collapsed. Resolve by
+  // the transcript ID, never by the synthetic key of a tool group or Process.
+  const drawWithPreviews = (block: ThreadBlock) => {
+    const id = block.type === 'item' ? block.item.id : block.type === 'tools' && block.items.length === 1 ? block.items[0]!.id : null;
+    if (!id) return draw(block);
+    return <HiddenMedia.Provider key={block.key} value={evidence?.layout?.inline.get(id)}>
+      {draw(block)}
+      {evidence?.layout?.previews.has(id) && <ItemPreviews item={id} active={p.activeQuestion} />}
+    </HiddenMedia.Provider>;
+  };
   const rows = groupProcess(history, inProcess);
   const filesRow = filesHost === null ? -1 : rows.findLastIndex((g) => g.turn === filesHost);
   const after = new Map<number, string>();
@@ -688,14 +698,15 @@ export function Thread(p: ThreadProps) {
       <div ref={column} className="thread-col">
         {p.hasOlder && <button type="button" className="t-older" onClick={loadOlder}>Earlier messages</button>}
         {sessionHost === null && <InlineEvidence turn={null} />}
-        {blocks.length === 0 ? <div className="t-empty">{p.emptyNote ?? 'No messages yet.'}</div> : rows.map((g, i) => <HiddenMedia.Provider key={g.blocks[0]!.key} value={evidence?.layout?.inline.get(g.blocks[0]!.key)}>{g.turn === null ? [draw(g.blocks[0]!), aside(g.blocks[0]!)] : (
+        {blocks.length === 0 ? <div className="t-empty">{p.emptyNote ?? 'No messages yet.'}</div> : rows.map((g, i) => <Fragment key={g.blocks[0]!.key}>
+          {g.turn === null ? <>{drawWithPreviews(g.blocks[0]!)}{aside(g.blocks[0]!)}</> : (
           <div key={`body-${g.blocks[0]!.key}`} className={`t-process-body${moving?.key === g.turn ? (moving.closing ? ' is-closing' : ' is-opening') : ''}`}>
-            {g.blocks.map(block => draw(block))}
+            {g.blocks.map(drawWithPreviews)}
             {i === sessionRow && <InlineEvidence turn={null} />}
             {evidenceIn.has(i) && <InlineEvidence turn={evidenceIn.get(i)!} />}
             {i === filesRow && <FileChanges />}
           </div>
-        )}{after.has(i) && <InlineEvidence turn={after.get(i)!} />}</HiddenMedia.Provider>)}
+        )}{after.has(i) && <InlineEvidence turn={after.get(i)!} />}</Fragment>)}
         {pending.length > 0 && <PendingApprovals requests={pending} context={p.approvalOrigin} onAnswer={answersFor(pending[0]!.item.id).approval} />}
         {ending && (ending.kind === 'done' ? <>
           {/* The same state as the card: "To look at" (purple) while what the turn made waits to

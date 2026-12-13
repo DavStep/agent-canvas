@@ -153,7 +153,7 @@ describe('evidence', () => {
     await s.ingestChat('s1', chat([shot]));
     const got = await s.get('s1');
     expect(got.media).toHaveLength(1);
-    expect(got.media[0]).toMatchObject({ kind: 'image', name: 'Screenshot 1.png', from: 'saved' });
+    expect(got.media[0]).toMatchObject({ kind: 'image', name: 'Screenshot 1.png', from: 'saved', itemId: shot.id, sourceSlot: 0 });
   });
 
   test("what a session saves in its own folder shows with no mention at all, and its walkthrough.json is its walkthrough", async () => {

@@ -212,7 +212,7 @@ export function captureChat(state: Pick<ChatState, 'items' | 'plan'>): Captured 
     t.diffs.forEach((d, n) => {
       if (d.path !== '' && (d.unified !== '' || d.added + d.removed > 0)) edits.push({ id: `${t.id}:${n}`, at: t.at, path: d.path, unified: d.unified, added: d.added, removed: d.removed });
     });
-    for (const m of t.media ?? []) media.push({ itemId: t.id, src: m.src, kind: m.kind, ...(m.label ? { label: m.label } : {}), at: t.at });
+    for (const [sourceSlot, m] of (t.media ?? []).entries()) media.push({ itemId: t.id, sourceSlot, src: m.src, kind: m.kind, ...(m.label ? { label: m.label } : {}), at: t.at });
     if (t.tool === 'command') commandPaths(t.target).forEach(p => note(p, t.id));
     // A file a tool read or wrote that is an image or a video (a screenshot it took, then looked at).
     else if ((t.tool === 'read' || t.tool === 'edit') && mediaKind(t.target) !== null) note(t.target, t.id);
