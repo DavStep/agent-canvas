@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.11] - 2026-12-13
+
+### Fixed
+
+- Image previews now appear alongside choices in chat, including questions written in Markdown. Open a preview at full size without selecting an answer.
+- Linked images and recordings stay visible with Process collapsed. Earlier visual choices keep their previews when you reopen a conversation or move on to a later message.
+
 ## [0.4.10] - 2026-12-13
 
 ### Changed
