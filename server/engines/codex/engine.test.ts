@@ -823,12 +823,12 @@ describe('CodexEngine', () => {
     expect(fake.requests('turn/start')[1]).toMatchObject({ model: 'demo-large', effort: 'high' });
   });
 
-  it('presets map to approvalPolicy and sandbox exactly; the one matching the config sends none', async () => {
+  it('explicit presets bind approvalPolicy and sandbox even when the config matches', async () => {
     // The fake's config.toml sets neither, which matches Auto.
     for (const [mode, preset] of [
       ['read-only', { approvalPolicy: 'on-request', sandbox: 'read-only' }],
       [null, {}],
-      ['auto', {}],
+      ['auto', { approvalPolicy: 'on-request', sandbox: 'workspace-write' }],
       ['full-access', { approvalPolicy: 'never', sandbox: 'danger-full-access' }],
     ] as const) {
       const { fake, engine } = setup();

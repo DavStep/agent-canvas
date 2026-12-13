@@ -1401,12 +1401,11 @@ test('new session: folders most recent first, provider defaults, Start once ther
     await expect(start).toBeDisabled();
 
     // Another provider: its own defaults.
-    await pickDropdown(dialog.getByRole('combobox', { name: 'Permissions', exact: true }), 'plan');
     await pickDropdown(dialog.getByRole('combobox', { name: 'Model', exact: true }), 'demo-small');
     await dialog.getByRole('radio', { name: 'Codex' }).click();
     await expect(dialog.getByRole('combobox', { name: 'Model', exact: true })).toHaveAttribute('value', 'demo-large');
     await expect(dialog.getByRole('combobox', { name: 'Permissions', exact: true })).toHaveAttribute('value', 'auto');
-    await expectChoices(dialog.getByRole('combobox', { name: 'Permissions', exact: true }), ['Strict', 'Read only', 'Auto', 'Full access']);
+    await expectChoices(dialog.getByRole('combobox', { name: 'Permissions', exact: true }), ['Strict', 'Auto', 'Full access']);
     await dialog.getByRole('radio', { name: 'Claude' }).click();
     await expect(dialog.getByRole('combobox', { name: 'Permissions', exact: true })).toHaveAttribute('value', 'auto');
 

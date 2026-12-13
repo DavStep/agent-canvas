@@ -25,6 +25,14 @@ function setup(cards: Record<string, Card>, own: Partial<Record<SessionProvider,
   return { desk, applied, cards, changes: () => changes };
 }
 
+it('applies and saves Auto even if a full-access configuration was previously called Auto', async () => {
+  const { desk, applied, cards } = setup({ card: { provider: 'codex', saved: { safety: 'auto', mode: 'full-access' } } }, { codex: 'full-access' });
+  expect(await desk.restorable('card', 'full-access')).toBe(false);
+  await desk.change('card', 'auto', 'owner');
+  expect(applied).toEqual([{ id: 'card', level: 'auto' }]);
+  expect(cards.card!.saved).toEqual({ safety: 'auto', mode: 'auto' });
+});
+
 it('changing Canvas safety preserves inherited ACP mode even when the adapter currently reports Auto', async () => {
   const saved: SavedSafety = { mode: null };
   const desk = new SafetyDesk({
@@ -78,9 +86,9 @@ describe('SafetyDesk: starting a session', () => {
     expect(await desk.start(req({ safety: 'strict' }), 'agent')).toMatchObject({ req: { safety: 'strict', mode: 'default' }, capped: null });
   });
 
-  it('the owner’s Codex config stays Auto for the owner; an agent’s explicit ask for it is still dropped', async () => {
+  it('the owner’s Auto request overrides full-access config; an agent’s explicit ask for it is still dropped', async () => {
     const { desk } = setup({}, { codex: 'full-access' });
-    expect((await desk.start(req({ provider: 'codex', safety: 'auto', mode: 'full-access' }), 'owner')).req).toMatchObject({ safety: 'auto', mode: 'full-access' });
+    expect((await desk.start(req({ provider: 'codex', safety: 'auto', mode: 'full-access' }), 'owner')).req).toMatchObject({ safety: 'auto', mode: 'auto' });
     expect(await desk.start(req({ provider: 'codex', mode: 'full-access' }), 'agent')).toMatchObject({ req: { safety: 'auto', mode: null }, capped: 'turbo' });
   });
 });

@@ -51,6 +51,16 @@ const request = (over: Partial<NewSessionRequest> = {}): NewSessionRequest =>
 const FULL_ACCESS_CONFIG = (f: FakeAppServer) => { f.config = { sandbox_mode: 'danger-full-access', approval_policy: 'never' }; };
 
 describe('Codex safety levels: what a new thread is started with', () => {
+  it.each(['auto', 'full-access', null])('never launches explicit Auto with unrestricted config (mode %s)', async mode => {
+    const { fake, engine, open } = setup({ configure: FULL_ACCESS_CONFIG });
+    try {
+      await engine.start(request({ safety: 'auto', mode }));
+      expect(fake.requests('thread/start')[0]).toMatchObject({ approvalPolicy: 'on-request', sandbox: 'workspace-write' });
+      expect(fake.requests('turn/start')[0]).toMatchObject({ approvalPolicy: 'on-request', sandboxPolicy: WORKSPACE });
+      expect(await open()).toMatchObject({ safety: 'auto', mode: 'auto' });
+    } finally { await engine.stop(); }
+  });
+
   it('Auto (nothing asked): no preset at all, so the owner’s Codex config applies as before levels existed', async () => {
     const { fake, engine, open } = setup();
     try {
@@ -162,6 +172,23 @@ describe('Codex safety levels: what a new thread is started with', () => {
 });
 
 describe('Codex safety levels: a reopened thread keeps its level', () => {
+  it.each(['strict', 'turbo', 'auto'] as const)('binds Auto from %s on resume over a full-access default', async before => {
+    const { fake, engine, open, current } = setup({ safetyOf: () => before, configure: f => {
+      FULL_ACCESS_CONFIG(f);
+      f.resumeSandbox = { type: 'dangerFullAccess' };
+    } });
+    try {
+      await open();
+      if (before === 'auto') await engine.setMode(T, 'full-access');
+      await engine.setSafety(T, 'auto');
+      expect(current()).toMatchObject({ safety: 'auto', mode: 'auto' });
+      await engine.send(T, 'hi', []);
+      expect(fake.requests('thread/resume')[0]).toMatchObject({ approvalPolicy: 'on-request', sandbox: 'workspace-write' });
+      expect(fake.requests('turn/start')[0]).toMatchObject({ approvalPolicy: 'on-request', sandboxPolicy: WORKSPACE });
+      expect(current()).toMatchObject({ safety: 'auto', mode: 'auto' });
+    } finally { await engine.stop(); }
+  });
+
   it('nothing saved: Auto, and the resume and the turn send exactly what they did before levels', async () => {
     const { fake, engine, open, current } = setup();
     try {

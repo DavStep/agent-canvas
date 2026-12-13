@@ -526,6 +526,8 @@ export class CodexEngine implements Engine {
     const preset = run.modeChanged && isMode(run.state.mode) ? PRESETS[run.state.mode] : null;
     // Set before the request: Codex reports the settings it applied as soon as it has them.
     run.sentPreset = preset && run.state.safety !== 'strict' && !run.project ? run.state.mode as ModeId : null;
+    // Snapshot before the RPC. A pick while turn/start is in flight belongs to the next turn.
+    run.turnUnder = { mode: run.state.mode, safety: run.state.safety };
     run.starting = true;
     try {
       const { turn } = await rpc.request<TurnStartResponse>('turn/start', {
@@ -537,13 +539,13 @@ export class CodexEngine implements Engine {
         ...(run.project ? { environments: [], sandboxPolicy: PRESETS['read-only'].sandboxPolicy } : {}),
       });
       showReply();
-      run.modeChanged = false;
-      // This turn carries the pick (or the thread already had it): nothing waits for the next one.
-      run.turnUnder = { mode: run.state.mode, safety: run.state.safety };
-      if (run.state.modeNext) this.apply(run, { op: 'meta', patch: { modeNext: null } });
+      const under = run.turnUnder;
+      run.modeChanged = !!under && (under.mode !== run.state.mode || under.safety !== run.state.safety);
+      if (!run.modeChanged && run.state.modeNext) this.apply(run, { op: 'meta', patch: { modeNext: null } });
       if (turn.id !== run.lastTurnId && turn.status === 'inProgress' && (!run.turnId || run.turnId === turn.id)) {
         run.turnId = turn.id;
         this.turnLedger?.started(run.id, turn.id, rpc.pid, this.now());
+        if (run.modeChanged && !run.state.modeNext) this.pickedMidTurn(run);
       } else if (turn.status !== 'inProgress' && turn.id !== run.lastTurnId) {
         this.turnEnded(run, turn);
       }
@@ -700,8 +702,8 @@ export class CodexEngine implements Engine {
   /** Moves the thread to a level, and to a preset that fits it; both go out with the next turn. */
   async setSafety(sessionId: string, level: SafetyLevel): Promise<void> {
     const run = this.run(sessionId);
-    if (run.state.safety === level) return;
-    const mode = (modeFor('codex', level, run.state.mode, run.state.ownMode) ?? 'auto') as ModeId;
+    const mode = (modeFor('codex', level, run.state.mode) ?? 'auto') as ModeId;
+    if (run.state.safety === level && run.state.mode === mode && run.modePicked) return;
     run.modePicked = true;
     run.modeChanged = true;
     this.apply(run, { op: 'meta', patch: { safety: level, mode } });
@@ -726,7 +728,7 @@ export class CodexEngine implements Engine {
       if (run.state.modeNext) this.apply(run, { op: 'meta', patch: { modeNext: null } });
       return false;
     }
-    const allowing = run.state.mode === 'full-access' && run.state.safety !== 'strict';
+    const allowing = run.state.mode === 'full-access' && run.state.safety === 'turbo';
     const was = run.state.modeNext;
     this.apply(run, { op: 'meta', patch: { modeNext: { allowing } } });
     const picked = permissionsLabel(run.state.mode, run.state.safety);
@@ -780,9 +782,12 @@ export class CodexEngine implements Engine {
       : { approvalPolicy: 'untrusted', sandboxPolicy: PRESETS[readOnly ? 'read-only' : 'auto'].sandboxPolicy };
   }
 
-  /** What a Strict thread is started or resumed with (null: the thread is not Strict). */
-  private strictThread(run: Pick<ThreadRun, 'state'>): ReturnType<typeof codexStrictStart> | null {
-    return run.state.safety === 'strict' ? codexStrictStart(this.home, run.state.mode === 'read-only') : null;
+  /** Bind the owner's pick on reconnect too. A resumed thread may still have its old sandbox. */
+  private resumePermissions(run: ThreadRun) {
+    if (run.state.safety === 'strict') return codexStrictStart(this.home, run.state.mode === 'read-only');
+    if (!run.modePicked || !isMode(run.state.mode) || run.state.safety === undefined) return {};
+    const { approvalPolicy, sandbox } = PRESETS[run.state.mode];
+    return { approvalPolicy, sandbox };
   }
 
   /** The app's own coordinators (the canvas agent, a project orchestrator) have no level. */
@@ -838,7 +843,7 @@ export class CodexEngine implements Engine {
     const models = await this.loadModels(rpc);
     let resumed: ThreadResumeResponse;
     try {
-      resumed = await this.resume(run, rpc, { threadId: sessionId, excludeTurns: true, ...codexAgentOptions(this.agent, run.state.cwd, false, run.project), ...(this.strictThread(run) ?? {}) });
+      resumed = await this.resume(run, rpc, { threadId: sessionId, excludeTurns: true, ...codexAgentOptions(this.agent, run.state.cwd, false, run.project), ...this.resumePermissions(run) });
     } catch (err) {
       if (isWriterError(err)) return false;
       throw err;
@@ -902,13 +907,14 @@ export class CodexEngine implements Engine {
     const config = await this.ownConfig(rpc, req.cwd, !!options.project);
     const own = config.mode;
     const model = req.model ?? this.pickModel(config.model, models);
-    // Auto is the owner's Codex config as written; a level picked for this chat binds over it.
+    // A legacy unqualified start may inherit config. Canvas sends a safety level.
     const safety = this.coordinator(req.cwd, options.project) ? undefined : req.safety ?? levelOfMode('codex', req.mode, own);
-    const mode = (safety === undefined ? req.mode ?? own : modeFor('codex', safety, req.mode ?? (safety === 'auto' ? own : null), own) ?? own) as ModeId;
+    const mode = (safety === undefined ? req.mode ?? own
+      : modeFor('codex', safety, req.mode ?? own, req.safety === undefined ? own : null) ?? own) as ModeId;
     const strict = safety === 'strict' ? codexStrictStart(this.home, mode === 'read-only') : null;
-    // The owner's own Codex settings apply unless another preset was picked for this chat; Turbo
-    // always sends its own, so it never depends on what the config's approval policy is.
-    const preset = strict ?? (mode === own && safety !== 'turbo' && !options.takeover ? {} : { approvalPolicy: PRESETS[mode].approvalPolicy, sandbox: PRESETS[mode].sandbox });
+    // Always send explicit presets, including Auto when the configured sandbox matches.
+    const inherit = mode === own && !req.mode && !req.safety && !options.takeover;
+    const preset = strict ?? (inherit ? {} : { approvalPolicy: PRESETS[mode].approvalPolicy, sandbox: PRESETS[mode].sandbox });
     // The thread's id is not known before thread/start answers: the offer asks for it when it is used.
     let threadId: string | null = null;
     const tools = this.coordinator(req.cwd, options.project) ? [] : this.sessionTools?.stdio({ provider: 'codex', id: () => threadId, cwd: req.cwd }) ?? [];
@@ -924,12 +930,13 @@ export class CodexEngine implements Engine {
         if (err instanceof RpcError) await options.takeover?.allocating(false);
         throw err;
       });
-    const run = this.track(started.thread, rpc, { owner: 'here', cwd: started.cwd, models, model, mode: mode === own && !strict ? modeOf(started.sandbox) : mode, safety });
+    const run = this.track(started.thread, rpc, { owner: 'here', cwd: started.cwd, models, model, mode: inherit ? modeOf(started.sandbox) : mode, safety });
     threadId = run.id;
     if (tools.length > 0) this.tools.set(run.id, tools);
     run.strictReady = strict !== null;
     // A level the owner picked binds every later turn too, also after a resume.
-    if (safety !== undefined && safety !== 'auto') run.modePicked = true;
+    if (safety !== undefined && !inherit) run.modePicked = true;
+    if (safety === 'auto' && run.modePicked) run.modeChanged = true;
     run.project = options.project;
     run.project?.bind?.('codex:' + threadId);
     try {
@@ -1260,7 +1267,7 @@ export class CodexEngine implements Engine {
     const models = await this.loadModels(rpc);
     let resumed: ThreadResumeResponse;
     try {
-      resumed = await this.resume(run, rpc, { threadId: run.id, excludeTurns: true, ...codexAgentOptions(this.agent, run.state.cwd, false, run.project), ...(this.strictThread(run) ?? {}) });
+      resumed = await this.resume(run, rpc, { threadId: run.id, excludeTurns: true, ...codexAgentOptions(this.agent, run.state.cwd, false, run.project), ...this.resumePermissions(run) });
     } catch (err) {
       if (!isWriterError(err)) throw err;
       this.apply(run, { op: 'meta', patch: { owner: 'elsewhere', turn: 'idle', banner: this.banner } });
@@ -1275,6 +1282,7 @@ export class CodexEngine implements Engine {
       model: run.modelChosen ? run.state.model : this.pickModel(resumed.model, models),
     };
     run.strictReady = run.state.safety === 'strict';
+    if (run.modePicked) run.modeChanged = true;
     if (!run.modeChanged && run.state.safety !== 'strict' && resumed?.sandbox) patch.mode = modeOf(resumed.sandbox);
     this.apply(run, { op: 'meta', patch });
     return true;
@@ -1587,7 +1595,7 @@ export class CodexEngine implements Engine {
         // A turn something else started (another program, Codex's own queue) carries no pick
         // made here: a pick still waiting goes on waiting for the next turn this app starts.
         if (!run.starting && run.modeChanged && !run.state.modeNext) {
-          this.apply(run, { op: 'meta', patch: { modeNext: { allowing: run.state.mode === 'full-access' && run.state.safety !== 'strict' } } });
+          this.apply(run, { op: 'meta', patch: { modeNext: { allowing: run.state.mode === 'full-access' && run.state.safety === 'turbo' } } });
         }
         return;
       case 'thread/status/changed':

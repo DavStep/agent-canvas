@@ -5,7 +5,7 @@ import type { NewSessionRequest, ProviderOptions } from '../../../shared/bridge.
 import { effortFor } from '../../../shared/settings.ts';
 import type { ImageRef, SessionProvider } from '../../../shared/chat.ts';
 import type { Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
-import { DEFAULT_SAFETY, levelForMode, modeAllowed, modeFor, type SafetyLevel } from '../../../shared/safety.ts';
+import { DEFAULT_SAFETY, levelForMode, modeFor, type SafetyLevel } from '../../../shared/safety.ts';
 import { outsideAgentCanvas } from '../../../shared/projectRoot.ts';
 
 export const CHOOSE_FOLDER = 'Other folder…';
@@ -157,30 +157,31 @@ export function fromChoice(choice: ProviderChoice): { provider: SessionProvider;
 /** An agent may offer no permission modes at all: then there is no mode to pick. */
 const modeOf = (options: ProviderOptions | null): string | null => (options?.mode ? options.mode : null);
 
-/** The mode a level runs in for this provider: Auto goes back to the provider's own default,
-    the other levels keep the current mode when it fits and take their own otherwise. */
+/** Auto is a safe preset even if the CLI defaults to unrestricted access. ACP resolves
+    its actual presets from session/new, after model selection. */
 function modeAt(provider: SessionProvider, level: SafetyLevel, current: string | null, options: ProviderOptions | null): string | null {
-  const own = modeOf(options);
-  if (provider === 'acp') return current;
-  if (level === 'auto') return own !== null && modeAllowed(provider, 'auto', own, own) ? own : modeFor(provider, 'auto', current, own);
-  return modeFor(provider, level, current, own);
+  if (provider === 'acp') return null;
+  const restricted = current === 'plan' || current === 'read-only';
+  const base = level === 'auto' && !restricted ? modeOf(options) ?? 'auto' : current;
+  return modeFor(provider, level, base);
 }
 
-// ACP only reports the active mode of an existing session. Inherit session/new until the owner picks.
+// ACP options may describe an unrelated session. Resolve modes at launch.
 function draftMode(provider: SessionProvider, safety: SafetyLevel, options: ProviderOptions | null) {
   return provider === 'acp' || !options ? null : modeAt(provider, safety, modeOf(options), options);
 }
 
 /** Another provider: its own default model, and its mode for the level already picked (or none
-    until its options arrive). The level stays: it is the owner's choice for this session. */
+    until its options arrive). Full access is a choice for one login only. */
 export function switchProvider(form: NewSessionForm, choice: ProviderChoice, options: ProviderOptions | null): NewSessionForm {
   const next = fromChoice(choice);
-  return { ...form, ...next, model: options?.model ?? null, effort: options?.effort ?? null, mode: draftMode(next.provider, form.safety, options) };
+  const safety = form.safety === 'turbo' && choiceOf(form) !== choice ? 'auto' : form.safety;
+  return { ...form, ...next, safety, model: options?.model ?? null, effort: options?.effort ?? null, mode: draftMode(next.provider, safety, options) };
 }
 
 /** Another level: the mode moves to one that fits it, so the two never contradict each other. */
 export function chooseSafety(form: NewSessionForm, options: ProviderOptions | null, safety: SafetyLevel): NewSessionForm {
-  return { ...form, safety, mode: options ? modeAt(form.provider, safety, form.mode, options) : form.mode };
+  return { ...form, safety, mode: modeAt(form.provider, safety, form.mode, options) };
 }
 
 /** Another mode: the level follows one that does not fit it (Bypass and Full access are Turbo,
@@ -216,8 +217,9 @@ export function startRequest(form: NewSessionForm, options: ProviderOptions | nu
   const own = options?.models.find((m) => m.id === form.model)?.isDefault === true;
   const model = form.provider !== 'acp' && own ? null : form.model;
   if (form.provider === 'acp' && !form.agent) throw new Error('Choose an agent first');
+  const mode = form.mode ?? (form.provider === 'codex' ? modeAt('codex', form.safety, null, options) : null);
   return {
-    provider: form.provider, cwd: form.cwd, model, effort: form.effort, mode: form.mode, text: withFiles(form.provider, form.text, files), images,
+    provider: form.provider, cwd: form.cwd, model, effort: form.effort, mode, text: withFiles(form.provider, form.text, files), images,
     ...(form.provider === 'acp' ? { agent: form.agent! } : {}),
     // Auto goes unsaid, as before levels: the request is then exactly what it always was.
     ...(form.safety !== DEFAULT_SAFETY ? { safety: form.safety } : {}),

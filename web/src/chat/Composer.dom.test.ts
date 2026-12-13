@@ -164,3 +164,52 @@ it('uses only the selected Codex login in chat, including after a Settings refre
     expect(dropdownOptions(chip('Thinking')).map(o => o.textContent)).toEqual(['High']);
   } finally { options.mockRestore(); settings.mockRestore(); act(() => root.unmount()); host.remove(); }
 });
+
+it.each(['claude', 'codex', 'rock', 'el'] as const)('keeps %s chat on confirmed permissions through pending, failed and successful picks', async id => {
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const settings = vi.spyOn(profileBridge, 'getSettings').mockResolvedValue({
+    ...EMPTY_SETTINGS, agentKeys: { claude: false, codex: false }, acpPresets: [], openAtLogin: false,
+    acpAgents: [
+      { id: 'rock', name: 'Claude Rockbite', command: 'claude-agent-acp', args: [], env: {}, icon: 'claude', path: null, install: '' },
+      { id: 'el', name: 'El Codex', command: 'codex-acp', args: [], env: { CODEX_HOME: '/fixture' }, icon: 'codex', path: null, install: '' },
+    ],
+  });
+  const claude = id === 'claude' || id === 'rock';
+  const provider = id === 'rock' || id === 'el' ? 'acp' : id;
+  const strict = claude ? 'default' : id === 'el' ? 'read-only' : 'auto';
+  const full = claude ? 'bypassPermissions' : id === 'el' ? 'agent-full-access' : 'full-access';
+  const auto = id === 'el' ? 'workspace-write' : 'auto';
+  const onSafety = vi.fn<NonNullable<ComposerProps['onSafety']>>();
+  const props: ComposerProps = { provider, draftId: id, acpAgent: id, suggestion: null, autoFocus: false, blocked: null,
+    running: false, models: [], profiles: null, model: null, modes: [strict, full, auto].map(id => ({ id, label: id })),
+    mode: strict, safety: 'strict', onSend: vi.fn(), onStop: vi.fn(), onMode: vi.fn(), onModel: vi.fn(), onSafety };
+  const chip = () => host.querySelector<HTMLButtonElement>('[aria-label="Permissions"]')!;
+  const draw = (safety: ComposerProps['safety'], mode: string) => root.render(createElement(Composer, { ...props, safety, mode }));
+  try {
+    await act(async () => { await readSettings(true); draw('strict', strict); });
+    expect(host.querySelector('[aria-label="Agent mode"]')).toBeNull();
+    expect(dropdownOptions(chip()).map(o => o.textContent)).toEqual(['Strict', 'Auto', 'Full access']);
+    let reject!: (reason: Error) => void;
+    onSafety.mockReturnValueOnce(new Promise<void>((_, fail) => { reject = fail; })).mockImplementation(async level => draw(level, auto));
+    await chooseOption(chip(), 'auto');
+    expect(chip().value).toBe('strict');
+    expect(chip().disabled).toBe(true);
+    await act(async () => reject(new Error('Mode refused')));
+    expect(chip().value).toBe('strict');
+    expect(chip().disabled).toBe(false);
+    expect(host.textContent).toContain('Mode refused');
+    await chooseOption(chip(), 'auto');
+    expect(chip().value).toBe('auto');
+    await act(async () => draw('turbo', full));
+    expect(chip().textContent).toContain('Full access');
+    await chooseOption(chip(), 'auto');
+    expect(chip().textContent).toContain('Auto');
+    expect(onSafety.mock.calls).toEqual([['auto'], ['auto'], ['auto']]);
+    expect(props.onMode).not.toHaveBeenCalled();
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    settings.mockRestore();
+  }
+});

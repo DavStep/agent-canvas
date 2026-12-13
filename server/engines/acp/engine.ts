@@ -12,6 +12,7 @@ import { acpCardId, adapterPairs, CLAUDE_ADAPTER_HIDDEN_MODES, isClaudeAdapter, 
 import { promptLine } from '../../../shared/attachments.ts';
 import type { NewSessionRequest, ProviderOptions } from '../../../shared/bridge.ts';
 import type { ApprovalAnswer, ChatItem, ChatState, ChatUpdate, ImageRef, ModelOption, ModeOption } from '../../../shared/chat.ts';
+import { permissionMode } from './permissions.ts';
 import type { SafetyLevel } from '../../../shared/safety.ts';
 import type { SessionInterruption, SessionView } from '../../../shared/types.ts';
 import { isSecretPath } from '../../safety/profile.ts';
@@ -184,6 +185,10 @@ interface Run {
   /** Paths outside the folder the owner allowed for this session ("Always allow"). */
   allowedOutside: Set<string>;
   modeReports: number;
+  permissionModes: string[];
+  changingMode?: Promise<void>;
+  /** Codex snapshots the sandbox on turn/start even when the adapter accepts a new mode live. */
+  turnMode?: string;
   modeConfigId?: string;
   modelConfigId: string | null;
   /** The agent's thinking option (a select of category thought_level), when it offers one. */
@@ -471,8 +476,15 @@ export class AcpEngine implements ChatEngine {
 
   async setMode(id: string, mode: string): Promise<void> {
     const run = this.runFor(id);
-    if (!run.conn || run.state.modes.length === 0) throw new Error(`${this.nameOf(run)} offers no modes here`);
-    if (!run.state.modes.some((m) => m.id === mode)) throw new Error(`Unknown mode: ${mode}`);
+    if (adapterPairs(run.conn?.agent) && ['bypassPermissions', 'agent-full-access', 'full-access'].includes(mode)) {
+      throw new Error(`Unknown mode: ${mode}. Use Full access in Permissions.`);
+    }
+    return this.applyMode(run, mode);
+  }
+
+  private async applyMode(run: Run, mode: string): Promise<void> {
+    if (!run.conn || run.permissionModes.length === 0) throw new Error(`${this.nameOf(run)} offers no modes here`);
+    if (!run.permissionModes.includes(mode)) throw new Error(`Unknown mode: ${mode}`);
     const reports = run.modeReports;
     if (run.modeConfigId) {
       const { configOptions } = await run.conn.request('session/set_config_option', {
@@ -492,15 +504,42 @@ export class AcpEngine implements ChatEngine {
     this.remember(run);
   }
 
-  /** The level is the app's own to enforce for an ACP agent: what it asks of the app (permission
-      requests, files, terminals) follows it at once, in the middle of a turn too. A request that
-      is already waiting when the level is raised stays the owner's to answer; everything after
-      it follows the new level. The agent's own modes stay as they are. */
+  /** Generic agents keep their workflow mode. Named logins negotiate a matching
+      permission preset before Canvas changes its own approval behaviour. */
   async setSafety(id: string, level: SafetyLevel): Promise<void> {
     const run = this.runFor(id);
-    if (run.state.safety === level) return;
-    this.apply(run, { op: 'meta', patch: { safety: level } });
+    if (run.changingMode) throw new Error('A permission change is already pending.');
+    if (adapterPairs(this.agentOf(run))) {
+      run.changingMode = this.changePermissions(run, level);
+      try { await run.changingMode; } finally { run.changingMode = undefined; }
+    }
+    const waits = run.turn && run.turnMode !== undefined && run.turnMode !== run.state.mode;
+    this.apply(run, { op: 'meta', patch: { safety: level,
+      ...(waits ? { modeNext: { allowing: level === 'turbo' } } : run.state.modeNext ? { modeNext: null } : {}),
+    } });
     if (level === 'strict') run.allowedOutside.clear();
+  }
+
+  private async changePermissions(run: Run, level: SafetyLevel): Promise<void> {
+    if (!run.conn || run.conn.closed) await this.attach(run);
+    const previous = run.state.mode;
+    try {
+      await this.matchPermissions(run, level, previous, run.state.safety === 'strict');
+    } catch (err) {
+      // Some adapters acknowledge with a different mode. Restore the last confirmed
+      // one. If that also fails, checkActiveMode blocks a prompt under the mismatch.
+      if (previous !== run.state.mode) await this.applyMode(run, previous);
+      throw err;
+    }
+  }
+
+  private async matchPermissions(run: Run, level: SafetyLevel, current: string, leavingStrict = false, explicit = false): Promise<void> {
+    const provider = adapterPairs(run.conn?.agent);
+    if (!provider) throw new Error('The login is unavailable.');
+    const mode = permissionMode(provider, level, run.permissionModes, current, leavingStrict);
+    if (explicit && mode !== current) throw new Error(`Unknown mode: ${current} at this safety level.`);
+    if (explicit || mode !== run.state.mode) await this.applyMode(run, mode);
+    else if (this.opts.records.get(run.record.id)?.mode !== mode) await this.opts.records.patch(run.record.id, { mode });
   }
 
   async moveHere(): Promise<boolean> { return true; }
@@ -530,6 +569,8 @@ export class AcpEngine implements ChatEngine {
         // An orchestrator reads and delegates: the adapter's read-only or asking mode, where it has one.
         const mode = ['read-only', 'default'].find(m => run.state.modes.some(o => o.id === m));
         if (mode && mode !== run.state.mode) await this.setMode(record.id, mode);
+      } else if (adapterPairs(agent)) {
+        await this.matchPermissions(run, req.safety ?? 'auto', req.mode ?? run.state.mode, false, !!req.mode);
       } else if (req.mode) await this.setMode(record.id, req.mode);
       if (isCodexLogin(agent) && req.model && req.effort && (run.state.model !== req.model || run.state.effort !== req.effort)) {
         throw new Error(`${agent.name} changed the selected model or thinking level during setup.`);
@@ -737,7 +778,7 @@ export class AcpEngine implements ChatEngine {
     const agent = this.opts.agents().find((a) => a.id === record.agent);
     const run: Run = {
       record, conn, emit: null, mapper: new UpdateMapper(`acp-${record.id.slice(0, 8)}`, this.now), root: null, turn: false, unprompted: false, quiet: null, queue: [],
-      pending: new Map(), allowedOutside: new Set(), modeReports: 0, modelConfigId: null, terminalRows: new Map(), stateSince: record.updatedAt, attaching: null,
+      pending: new Map(), allowedOutside: new Set(), modeReports: 0, permissionModes: [], modelConfigId: null, terminalRows: new Map(), stateSince: record.updatedAt, attaching: null,
       state: {
         sessionId: record.id, provider: 'acp', acp: badgeOf(record, agent), owner: conn ? 'here' : 'nobody', title: record.title, cwd: record.cwd,
         items: [], hasOlder: false, turn: 'idle', plan: [], model: record.model, models: [], mode: record.mode ?? '', modes: [],
@@ -872,7 +913,12 @@ export class AcpEngine implements ChatEngine {
       // A reopened session may come back in the agent's default mode: the one picked for this
       // conversation (kept in its record) is put back, so a resume never drops it.
       const picked = this.opts.records.get(run.record.id)?.mode;
-      if (picked && picked !== run.state.mode) await this.setMode(run.record.id, picked);
+      if (!run.project && adapterPairs(conn.agent)) {
+        // Never turn a legacy Canvas-only Turbo into provider bypass on open.
+        const level = run.state.safety ?? 'auto';
+        const restore = level === 'turbo' && !['bypassPermissions', 'agent-full-access', 'full-access'].includes(picked ?? '') ? 'auto' : level;
+        await this.matchPermissions(run, restore, picked ?? run.state.mode);
+      } else if (picked && picked !== run.state.mode) await this.setMode(run.record.id, picked);
       this.remember(run);
     } catch (err) {
       run.conn = null;
@@ -883,13 +929,17 @@ export class AcpEngine implements ChatEngine {
   }
 
   private checkActiveMode(run: Run): void {
-    if (isClaudeAdapter(run.conn?.agent) && CLAUDE_ADAPTER_HIDDEN_MODES.includes(run.state.mode)) {
-      throw new Error('Choose an available Claude permission mode before sending.');
+    const provider = adapterPairs(run.conn?.agent);
+    if (!provider || run.project) return;
+    const mode = run.state.mode;
+    const level = run.state.safety ?? 'auto';
+    if (mode !== this.opts.records.get(run.record.id)?.mode ||
+        (level !== 'turbo' && permissionMode(provider, level, run.permissionModes, mode) !== mode)) {
+      throw new Error('The adapter changed its permission mode. Choose Permissions again before sending.');
     }
   }
 
   private async startTurn(run: Run, msg: Queued): Promise<void> {
-    this.checkActiveMode(run);
     const conn = run.conn!;
     const name = this.nameOf(run);
     const { prompt, text } = await this.promptOf(conn, msg.text, msg.images);
@@ -914,6 +964,8 @@ export class AcpEngine implements ChatEngine {
     this.changed(run);
     try {
       await saving;
+      if (run.changingMode) await run.changingMode;
+      this.checkActiveMode(run);
     } catch (err) {
       run.turn = false;
       this.apply(run, { op: 'meta', patch: { turn: 'idle' } });
@@ -922,6 +974,7 @@ export class AcpEngine implements ChatEngine {
       throw err;
     }
     if (run.conn !== conn || conn.closed || !run.turn) return;
+    run.turnMode = isCodexLogin(conn.agent) ? run.state.mode : undefined;
     conn.request('session/prompt', { sessionId: run.record.sessionId, prompt }).then(
       (res) => {
         if (run.conn !== conn || !run.turn || run.record.activePrompt !== msg.itemId) return;
@@ -1442,6 +1495,10 @@ export class AcpEngine implements ChatEngine {
   }
 
   private apply(run: Run, u: ChatUpdate): void {
+    if (u.op === 'meta' && u.patch.turn === 'idle' && run.state.modeNext) {
+      u = { ...u, patch: { ...u.patch, modeNext: null } };
+    }
+    if (u.op === 'meta' && u.patch.modes) run.permissionModes = u.patch.modes.map(m => m.id);
     if (u.op === 'meta' && u.patch.modes && isClaudeAdapter(run.conn?.agent ?? this.agentOf(run))) {
       u = { ...u, patch: { ...u.patch, modes: u.patch.modes.filter((m) => !CLAUDE_ADAPTER_HIDDEN_MODES.includes(m.id)) } };
     }

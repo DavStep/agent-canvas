@@ -890,9 +890,13 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     // saved pick is applied even when it reads the same, so it binds; with none saved, the thread
     // keeps its own sandbox (Full access stays Full access).
     // A mode saved before a level was picked never loosens that level when the chat reopens.
+    // Named ACP logins restore the acknowledged preset from their own record in
+    // attach(). A sessions.json mode can predate a later safety pick.
+    if (engine.provider === 'acp' && adapterPairs(all.acp.agentFor(engineId))) return;
     const currentMode = chats.state(cardId)?.mode;
-    if (saved.mode !== null && (saved.mode !== currentMode || engine.provider === 'codex') && await desk.restorable(cardId, saved.mode)) {
-      await engine.setMode(engineId, saved.mode).catch(error => { if (engine.provider === 'acp' && sending) throw error; });
+    const mode = engine.provider === 'codex' && saved.safety === 'auto' && saved.mode === 'full-access' ? 'auto' : saved.mode;
+    if (mode !== null && (mode !== currentMode || engine.provider === 'codex') && await desk.restorable(cardId, mode)) {
+      await engine.setMode(engineId, mode).catch(error => { if (engine.provider === 'acp' && sending) throw error; });
     }
   };
 
@@ -1658,9 +1662,10 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     },
     setMode: async (id, mode) => {
       const t = target(id);
+      if (t.engine.provider !== 'acp' || adapterPairs(all.acp.agentFor(t.engineId))) throw new Error('Use Permissions to change access.');
       const m = validate.choice(mode);
       await t.engine.setMode(t.engineId, m, 'permissions');
-      // The level follows a mode that does not fit it (Bypass is Turbo); both are the owner's pick.
+      // Generic ACP workflow modes are independent of the Canvas safety level.
       const safety = isCoordinator(t.cardId) ? undefined : chats.state(t.cardId)?.safety;
       sessions.setSettings(t.cardId, { mode: m, ...(safety ? { safety } : {}) }).catch(logSaveError);
       if (safety) win?.webContents.send(CHANNELS.onSnapshot, snapshot());

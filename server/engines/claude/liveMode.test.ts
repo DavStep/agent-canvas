@@ -202,6 +202,7 @@ describe('Claude: other changes reach a running turn at once', () => {
     await expect(engine.setMode(S, 'acceptEdits', 'permissions')).rejects.toThrow('This mode is disabled by policy');
     expect(current()).toMatchObject({ mode: 'auto', safety: 'auto' });
     await expect(engine.setSafety(S, 'strict')).rejects.toThrow('This mode is disabled by policy');
+    await expect(engine.setSafety(S, 'turbo')).rejects.toThrow('This mode is disabled by policy');
     expect(current()).toMatchObject({ mode: 'auto', safety: 'auto' });
   });
 });

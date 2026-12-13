@@ -61,16 +61,16 @@ describe('New session: a level moves the mode, a mode moves the level', () => {
     expect(chooseMode(base, codex('auto'), 'full-access')).toMatchObject({ safety: 'turbo', mode: 'full-access' });
   });
 
-  it('Codex with a full-access config: Auto is that config (no level sent), Strict binds over it, and back to Auto is the config again', () => {
+  it('Codex with a full-access config: Auto always binds the sandboxed preset', () => {
     const own = codex('full-access');
     const base = switchProvider(claude(), 'codex', own);
-    expect(base).toMatchObject({ safety: 'auto', mode: 'full-access' });
+    expect(base).toMatchObject({ safety: 'auto', mode: 'auto' });
     expect(startRequest(base, own)).not.toHaveProperty('safety');
     // Picking the config's own mode again is not Turbo.
     expect(chooseMode(base, own, 'full-access')).toMatchObject({ safety: 'auto', mode: 'full-access' });
     const strict = chooseSafety(base, own, 'strict');
     expect(strict).toMatchObject({ safety: 'strict', mode: 'auto' });
-    expect(chooseSafety(strict, own, 'auto')).toMatchObject({ safety: 'auto', mode: 'full-access' });
+    expect(chooseSafety(strict, own, 'auto')).toMatchObject({ safety: 'auto', mode: 'auto' });
   });
 
   it('an ACP agent keeps its own mode at every level: the level is Agent canvas’s to enforce', () => {
@@ -82,11 +82,11 @@ describe('New session: a level moves the mode, a mode moves the level', () => {
     expect(startRequest({ ...chooseSafety(base, ACP, 'strict'), text: 'Go' }, ACP)).toMatchObject({ provider: 'acp', agent: 'gemini', safety: 'strict' });
   });
 
-  it('the level stays when the provider changes, with that provider’s mode for it', () => {
+  it('only Strict and Auto carry across provider changes', () => {
     const strict = chooseSafety(claude(), CLAUDE, 'strict');
     expect(switchProvider(strict, 'codex', codex('full-access'))).toMatchObject({ provider: 'codex', safety: 'strict', mode: 'auto' });
     const turbo = chooseSafety(claude(), CLAUDE, 'turbo');
-    expect(switchProvider(turbo, 'codex', codex('auto'))).toMatchObject({ safety: 'turbo', mode: 'full-access' });
+    expect(switchProvider(turbo, 'codex', codex('auto'))).toMatchObject({ safety: 'auto', mode: 'auto' });
     // Options still on their way: the mode is filled for the level once they arrive.
     const waiting = switchProvider(strict, 'codex', null);
     expect(waiting).toMatchObject({ safety: 'strict', mode: null });

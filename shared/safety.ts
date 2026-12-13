@@ -1,7 +1,5 @@
 // A session's safety level: Strict (review each action, commands sandboxed, no network), Auto
-// (the provider's own default: what every session ran in before levels existed) or Turbo (no
-// prompts, for trusted repos). The permissions picker presents each provider preset once,
-// with Strict as an additional choice.
+// or Turbo (no prompts, for trusted repos). The permissions picker always presents these three levels.
 // Pure, shared by the main process and the page: no `node:` imports.
 import type { SessionProvider } from './chat.ts';
 
@@ -95,8 +93,12 @@ export interface StartAnswer {
 /** The level and mode a new session really starts with. The owner gets what they picked; anyone
     else gets at most Auto, and a mode that belongs to Turbo is replaced by the provider's default. */
 export function resolveStart(ask: StartAsk, by: SafetyActor, own?: string | null): StartAnswer {
-  const asked = ask.safety ?? levelOfMode(ask.provider, ask.mode, own);
-  if (by === 'owner') return { safety: asked, mode: modeFor(ask.provider, asked, ask.mode, own), capped: null };
+  // Only an explicit owner level can grant Full access on a new launch. Legacy
+  // sessions are still interpreted by levelOf when they reopen.
+  const asked = ask.safety ?? (by === 'owner' ? DEFAULT_SAFETY : levelOfMode(ask.provider, ask.mode, own));
+  // A saved legacy mode can describe the CLI config. A new Auto request must never
+  // reapply unrestricted config, even if a stale client sent that mode explicitly.
+  if (by === 'owner') return { safety: asked, mode: modeFor(ask.provider, asked, ask.mode), capped: null };
   const safety = capForAgent(asked);
   // An agent may not lean on the owner's provider config either way: its explicit request for a
   // Turbo mode is dropped (the provider's default applies), whatever that mode's standing.

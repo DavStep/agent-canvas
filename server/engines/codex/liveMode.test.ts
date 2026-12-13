@@ -53,6 +53,23 @@ function setup(level: SafetyLevel = 'auto') {
 }
 
 describe('Codex: the owner raises a running chat to Full access', () => {
+  it('keeps a downgrade requested while turn/start is in flight for the next turn', async () => {
+    const { fake, engine, current, running, finish } = setup('turbo');
+    try {
+      const start = fake.handlers['turn/start']!;
+      fake.handlers['turn/start'] = (p, f) => {
+        fake.handlers['turn/start'] = start;
+        void engine.setSafety(T, 'auto');
+        return start(p, f);
+      };
+      await running('full-access');
+      expect(current()).toMatchObject({ safety: 'auto', mode: 'auto', modeNext: { allowing: false } });
+      await finish();
+      await engine.send(T, 'next', []);
+      expect(fake.requests('turn/start')[1]).toMatchObject({ approvalPolicy: 'on-request', sandboxPolicy: WORKSPACE });
+    } finally { await engine.stop(); }
+  });
+
   it('reproduces the report: started in Auto, switched to Full access mid-turn, the next command no longer waits for the owner', async () => {
     const { fake, engine, current, until, running, notices, prompts, finish } = setup();
     try {

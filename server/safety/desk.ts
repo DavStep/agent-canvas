@@ -70,7 +70,9 @@ export class SafetyDesk {
     if (!mayChange(from, level, by)) {
       throw new SafetyRefused(`${RAISE_REFUSED} This session stays at ${SAFETY_LABEL[from]}; ${SAFETY_LABEL[level]} was not applied.`);
     }
-    if (from === level && this.deps.saved(cardId).safety === level) return level;
+    // A legacy Codex chat can have Auto saved while running with full filesystem access.
+    // An explicit owner pick must still bind the sandboxed preset.
+    if (from === level && this.deps.saved(cardId).safety === level && by !== 'owner') return level;
     const after = await this.deps.apply(cardId, level);
     await this.deps.save(cardId, { safety: after.safety ?? level, ...(after.mode && this.deps.provider(cardId) !== 'acp' ? { mode: after.mode } : {}) });
     this.deps.changed?.();
@@ -84,6 +86,6 @@ export class SafetyDesk {
     const provider = this.deps.provider(cardId);
     const saved = this.deps.saved(cardId);
     if (provider === null || saved.safety === undefined) return true;
-    return modeAllowed(provider, saved.safety, mode, await this.deps.own(provider).catch(() => null));
+    return modeAllowed(provider, saved.safety, mode);
   }
 }

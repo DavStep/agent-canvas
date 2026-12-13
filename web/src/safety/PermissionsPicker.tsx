@@ -1,5 +1,5 @@
 import type { ModeOption, SessionProvider } from '../../../shared/chat.ts';
-import { isTurboMode, safetyTruth, type SafetyLevel } from '../../../shared/safety.ts';
+import { isSafetyLevel, isTurboMode, safetyTruth, type SafetyLevel } from '../../../shared/safety.ts';
 import { Picker } from '../chat/Picker.tsx';
 import { useTurboGate } from './turbo.tsx';
 import { SafetyIcon } from './SafetyIcon.tsx';
@@ -17,92 +17,54 @@ interface Props {
   push?: boolean;
   /** One chip: no separate ACP agent-mode chip (New session's foot). */
   compact?: boolean;
-  /** Claude Code's ACP adapter: its modes are permission modes, so they share one chip with the level. */
-  claudeModes?: boolean;
+  /** Named logins have permission presets, not independent workflow modes. */
+  adapter?: 'claude' | 'codex' | null;
   onMode(mode: string): void;
   onSafety(level: SafetyLevel): void;
 }
 
-export function PermissionsPicker({ provider, modes, mode, level, own, next, inheritAgentMode, disabled, push, compact, claudeModes, onMode, onSafety }: Props) {
-  const gate = useTurboGate();
-  // The menu never claims a mode the turn is not running under: a pick that waits says so.
-  const waits = next ? { note: 'next turn', title: nextTurnTip(provider, next.allowing) } : null;
-  if (!level) return modes.length > 0 && <Picker label="Permissions" value={mode ?? ''} options={modes}
-    disabled={disabled} push={push} onChange={onMode} note={waits?.note} title={waits?.title} />;
+const options = [
+  { id: 'strict', label: 'Strict' },
+  { id: 'auto', label: 'Auto' },
+  { id: 'turbo', label: 'Full access' },
+];
 
-  // ACP agents define their own workflow modes independently of the permissions Canvas enforces.
-  const acp = provider === 'acp';
-  const agentModes = acp && modes.length > 0;
-  const hasPresets = provider !== 'acp' && modes.length > 0;
-  // Claude's Manual, Accept edits, Plan and Auto sit with Strict and Full access in one Permissions chip.
-  const merged = acp && !!claudeModes && !compact && modes.length > 0;
-  const strictMode = mode === 'plan' || mode === 'read-only' ? modes.find(m => m.id === mode)?.label : null;
-  const strict = { id: 'strict', label: strictMode && (hasPresets || merged) ? `Strict (${strictMode})` : 'Strict' };
-  const options = hasPresets
-    ? [strict, ...modes.map(m => isTurboMode(provider, m.id) ? { ...m, label: 'Full access' } : m)]
-    : [strict, { id: 'auto', label: 'Auto' }, { id: 'turbo', label: 'Full access' }];
-  const value = hasPresets && level !== 'strict' ? mode ?? '' : level;
+export function PermissionsPicker({ provider, modes, mode, level, own, next, inheritAgentMode, disabled, push, compact, adapter, onMode, onSafety }: Props) {
+  const gate = useTurboGate();
+  if (!level) return null; // Coordinators have no owner-selectable safety level.
+  const workflow = provider === 'acp' && !adapter;
+  const separate = workflow && !compact && (modes.length > 0 || inheritAgentMode);
+  const selected = modes.find(m => m.id === mode);
   const agentOptions = inheritAgentMode ? [{ id: '', label: 'Provider default' }, ...modes] : modes;
-  const modeLabel = modes.find(m => m.id === mode)?.label;
-  const agentValue = modeLabel ?? (inheritAgentMode && !mode && agentModes ? 'Provider default' : inheritAgentMode ? 'At start' : 'Not reported');
-  const safetyLabel = acp ? 'Canvas safety' : 'Permissions';
-  const agentHint = modes.find(m => m.id === mode)?.description ?? (inheritAgentMode && !mode ? 'Use the mode the agent reports when this session starts.' : undefined);
-  const levelLabel = options.find(o => o.id === value)?.label ?? level;
-  const pick = async (id: string) => {
-    if (id === 'strict') return onSafety('strict');
-    if (id === 'turbo' || isTurboMode(provider, id)) {
-      if (level === 'turbo' || await gate.confirm()) onSafety('turbo');
-    } else if (hasPresets) onMode(id);
-    else onSafety('auto');
-  };
-  // A resumed Codex thread may inherit full filesystem access with its own approval policy.
-  const tip = provider === 'codex' && level === 'auto' && mode === 'full-access'
-    ? 'Commands can access files across this Mac and use the network.'
+  const agentValue = selected?.label ?? (inheritAgentMode ? mode ? 'At start' : 'Provider default' : 'Not reported');
+  const label = workflow ? 'Canvas safety' : 'Permissions';
+  // A legacy thread may have full filesystem access even though Canvas still asks for approval.
+  const inherited = level !== 'turbo' && (isTurboMode(provider, mode)
+    || (adapter === 'claude' && mode === 'bypassPermissions') || (adapter === 'codex' && (mode === 'agent-full-access' || mode === 'full-access')));
+  const value = inherited ? 'turbo' : level;
+  const name = options.find(o => o.id === value)!.label;
+  const detail = !workflow && (mode === 'plan' || mode === 'read-only') ? selected?.label : undefined;
+  const display = detail && value !== 'turbo' ? `${name} (${detail})` : name;
+  const tip = inherited ? 'The provider has full access. Select Auto to restore the safer preset.'
     : safetyTruth(provider, level, { mode, own }).summary;
-  if (merged) {
-    const rows = modes.filter(m => m.id !== BYPASS);
-    const mergedOptions = [strict, ...rows, { id: 'turbo', label: 'Full access' }];
-    const mergedValue = level === 'strict' || level === 'turbo' ? level : mode ?? '';
-    const mergedLabel = level === 'strict' ? strict.label : level === 'turbo' ? 'Full access' : modeLabel ?? 'Auto';
-    const bypass = modes.some(m => m.id === BYPASS);
-    const pickMerged = async (id: string) => {
-      if (id === 'strict') {
-        // Bypass never asks, so Strict would govern nothing Claude does itself: it goes back to Manual.
-        if (mode === BYPASS && modes.some(m => m.id === 'default')) onMode('default');
-        return onSafety('strict');
-      }
-      if (id === 'turbo') {
-        if (level !== 'turbo' && !await gate.confirm()) return;
-        onSafety('turbo');
-        if (bypass && mode !== BYPASS) onMode(BYPASS);
-        return;
-      }
-      onMode(id);
-      if (level !== 'auto') onSafety('auto');
-    };
-    const hint = level === 'auto' ? agentHint : undefined;
-    return <>
-      <Picker label="Permissions" icon={<SafetyIcon level={level} />} display={mergedLabel}
-        title={`Permissions: ${mergedLabel}. ${waits?.title ?? [hint, tip].filter(Boolean).join(' ')}`} note={waits?.note}
-        description={waits ? `${waits.note}. ${waits.title}` : undefined} value={mergedValue} options={mergedOptions} disabled={disabled} push={push}
-        onChange={id => { void pickMerged(id); }} />
-      {gate.dialog}
-    </>;
-  }
-  // Each chip shows an icon in place of its name; the name, the value and what it means are in the tooltip.
+  const hint = adapter && selected ? `${selected.label}. ${tip}` : tip;
+  const waits = next && nextTurnTip(provider, next.allowing);
+  const pick = async (id: string) => {
+    if (!isSafetyLevel(id)) return;
+    if (id === 'turbo' && (level === 'turbo' || !await gate.confirm())) return;
+    onSafety(id);
+  };
   return <>
-    {acp && !compact && (agentModes || inheritAgentMode) && <Picker label="Agent mode" icon={<AgentModeIcon />} value={mode ?? ''} options={agentOptions}
-      display={agentValue}
-      menuHint={agentHint} title={`Agent mode: ${agentValue}${agentHint ? `. ${agentHint}` : ''}`} onChange={v => { if (v) onMode(v); else inheritAgentMode?.(); }}
-      disabled={disabled || !agentModes} push={push} />}
-    <Picker label={safetyLabel} icon={<SafetyIcon level={level} />} title={`${safetyLabel}: ${levelLabel}. ${waits?.title ?? tip}`} note={waits?.note} description={waits ? `${waits.note}. ${waits.title}` : undefined} value={value} options={options} disabled={disabled} push={push && (compact || !agentModes)}
-      onChange={id => { void pick(id); }} />
+    {separate && <Picker label="Agent mode" icon={<AgentModeIcon />} value={mode ?? ''} options={agentOptions}
+      display={agentValue} menuHint={selected?.description} title={`Agent mode: ${agentValue}`}
+      onChange={v => { if (v) onMode(v); else inheritAgentMode?.(); }} disabled={disabled || !modes.length} push={push} />}
+    <Picker label={label} icon={<SafetyIcon level={value} />} display={display}
+      title={`${label}: ${display}. ${waits || hint}`} note={waits ? 'next turn' : undefined}
+      description={waits ? `next turn. ${waits}` : undefined} value={value} options={options}
+      disabled={disabled} push={push && !separate} onChange={id => { void pick(id); }} />
     {gate.dialog}
   </>;
 }
-
-/** Claude Code's prompt-free mode: Full access in the merged chip, not a row of its own. */
-const BYPASS = 'bypassPermissions';
 
 /** The ACP agent-mode chip's mark: two sliders, so it never reads as the safety shield beside it. */
 function AgentModeIcon() {

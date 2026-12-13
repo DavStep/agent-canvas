@@ -174,13 +174,14 @@ export function Composer(p: ComposerProps) {
   };
   const waitNote = (which: 'model' | 'effort') => profileWaits === which
     ? { note: 'next turn', title: `${which === 'model' ? 'Model' : 'Thinking'}: the turn that is running keeps the one it started with.` } : {};
-  const modelOff = p.blocked !== null || !!p.queueInCodex;
+  const [changingSafety, setChangingSafety] = useState(false);
+  const modelOff = changingSafety || p.blocked !== null || !!p.queueInCodex;
   const attach = useAttachmentInput(p.blocked !== null, images, files,
     update => editor.edit({ images: update(editor.read().draft.images) }),
     update => editor.edit({ files: update(editor.read().draft.files) }));
   const { error, setError } = attach;
   const field = useRef<HTMLTextAreaElement>(null);
-  const ready = (note ? p.blocked === null : !draft.noteId && canSend(text, images, p.blocked, files)) && !sending && !attach.reading;
+  const ready = (note ? p.blocked === null : !draft.noteId && canSend(text, images, p.blocked, files)) && !sending && !changingSafety && !attach.reading;
   const name = draft.worker ? draft.worker.label + ' worker' : p.name ?? (p.provider === 'codex' ? 'Codex' : 'Claude');
 
   const dictation = useComposerDictation({ field, onText: setText, onError: setError, disabled: p.blocked !== null, enabled: p.mic === undefined });
@@ -210,7 +211,7 @@ export function Composer(p: ComposerProps) {
   }, [fill]);
 
   const send = async (retry?: FailedSend, instruction?: string) => {
-    if (p.blocked !== null || attach.reading || editor.read().pending) return;
+    if (changingSafety || p.blocked !== null || attach.reading || editor.read().pending) return;
     if (instruction) editor.edit({ text: [editor.read().draft.text.trimEnd(), instruction].filter(Boolean).join('\n\n') });
     const sent = editor.begin(retry);
     if (!sent) return;
@@ -315,9 +316,14 @@ export function Composer(p: ComposerProps) {
             <Picker label="Thinking" icon={<ThinkingIcon />} value="" options={[]} display={p.effort ? effortLabel(p.effort) : 'Default'} disabled
               title="This agent has no thinking levels to choose" onChange={() => {}} />
           </>}
-          <PermissionsPicker provider={provider} modes={p.modes} mode={p.mode} level={p.safety} own={p.ownMode} next={p.modeNext} claudeModes={provider === 'acp' && pairs === 'claude'}
-            disabled={p.blocked !== null || !!p.queueInCodex} onMode={v => run(p.onMode(v))}
-            onSafety={level => { if (p.onSafety) run(p.onSafety(level)); }} />
+          <PermissionsPicker key={p.draftId} provider={provider} modes={p.modes} mode={p.mode} level={p.safety} own={p.ownMode} next={p.modeNext} adapter={provider === 'acp' ? pairs : null}
+            disabled={modelOff || !p.onSafety || (provider === 'acp' && !shown)} onMode={v => run(p.onMode(v))}
+            onSafety={level => {
+              if (!p.onSafety) return;
+              setChangingSafety(true);
+              setError(null);
+              run(p.onSafety(level).finally(() => setChangingSafety(false)));
+            }} />
           {p.worker}
           <span className="cp-end">
             {p.mic ?? dictation.button}

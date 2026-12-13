@@ -108,12 +108,12 @@ describe('who may have what', () => {
     expect(resolveStart({ provider: 'codex', safety: 'strict', mode: null }, 'owner')).toEqual({ safety: 'strict', mode: 'auto', capped: null });
   });
 
-  it('with no level picked, the owner’s request is read as before levels', () => {
+  it('a mode alone never grants Full access on a new launch', () => {
     expect(resolveStart({ provider: 'claude', mode: null }, 'owner')).toEqual({ safety: 'auto', mode: null, capped: null });
     expect(resolveStart({ provider: 'claude', mode: 'acceptEdits' }, 'owner')).toEqual({ safety: 'auto', mode: 'acceptEdits', capped: null });
-    expect(resolveStart({ provider: 'claude', mode: 'bypassPermissions' }, 'owner')).toEqual({ safety: 'turbo', mode: 'bypassPermissions', capped: null });
-    // The owner's Codex config as written stays Auto.
-    expect(resolveStart({ provider: 'codex', safety: 'auto', mode: 'full-access' }, 'owner', 'full-access')).toEqual({ safety: 'auto', mode: 'full-access', capped: null });
+    expect(resolveStart({ provider: 'claude', mode: 'bypassPermissions' }, 'owner')).toEqual({ safety: 'auto', mode: 'auto', capped: null });
+    // An explicit Auto request overrides a full-access config.
+    expect(resolveStart({ provider: 'codex', safety: 'auto', mode: 'full-access' }, 'owner', 'full-access')).toEqual({ safety: 'auto', mode: 'auto', capped: null });
   });
 
   it('an agent gets at most Auto: a Turbo level is taken down and said so', () => {

@@ -4,7 +4,7 @@ import { Dropdown } from '../components/Dropdown.tsx';
 // A native modal <dialog>, mounted only while open, so the browser preview hides under it.
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { loginLabel, routedAccount, signedOut, type AccountsView } from '../../../shared/account.ts';
-import { showsInOwnerPicker, showsInNewSession } from '../../../shared/acp.ts';
+import { adapterPairs, showsInOwnerPicker, showsInNewSession } from '../../../shared/acp.ts';
 import type { ProviderOptions } from '../../../shared/bridge.ts';
 import type { Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import { newSessionBridge } from '../bridge.ts';
@@ -124,7 +124,10 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd: given
     form.provider === 'acp' || settings?.modelCatalog ? null : settings?.shownModels[form.provider], form.model)) : [];
   const thinking = effortChoices(current?.models.find((m) => m.id === form.model));
   useEffect(() => {
-    if (changed) setInvalid(true);
+    if (changed) {
+      setInvalid(true);
+      setForm(f => f.safety === 'turbo' ? chooseSafety(f, null, 'auto') : f);
+    }
     else if (!invalid && !pin && binding) setPin(binding);
   }, [changed, invalid, pin, binding]);
 
@@ -224,7 +227,11 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd: given
   const on = orchestrate ? ORCHESTRATOR : usable ? choice : null;
   const shown = rows.find(r => r.id === on) ?? null;
   const pick = (id: string) => {
-    if (id === ORCHESTRATOR) { setError(null); setOrchestrate(true); } else chooseProvider(id as ProviderChoice);
+    if (id === ORCHESTRATOR) {
+      setError(null);
+      setOrchestrate(true);
+      setForm(f => f.safety === 'turbo' ? chooseSafety(f, current, 'auto') : f);
+    } else chooseProvider(id as ProviderChoice);
   };
   // A radio group is one tab stop: the chosen agent (or the first that can be chosen), and the arrows move and choose.
   const tabStop = shown?.id ?? rows.find(r => r.missing === null)?.id;
@@ -325,7 +332,7 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd: given
                   onChange={(effort) => setForm((f) => ({ ...f, effort: effort === AUTO_EFFORT ? null : effort }))} />
                 : <Picker label="Thinking" icon={<ThinkingIcon />} value="" options={[]} display="Default" disabled
                   title={current ? 'This model has no thinking levels to choose' : 'Thinking'} onChange={() => {}} />)}
-              {!orchestrate && <PermissionsPicker compact provider={form.provider} modes={current?.modes ?? []} mode={form.mode}
+              {!orchestrate && <PermissionsPicker key={choice + binding} compact adapter={adapterPairs(agents.find(a => a.id === form.agent))} provider={form.provider} modes={current?.modes ?? []} mode={form.mode}
                 inheritAgentMode={form.provider === 'acp' ? () => setForm(f => ({ ...f, mode: null })) : undefined}
                 level={form.safety} own={current?.mode} disabled={starting || !usable}
                 onSafety={level => setForm(f => chooseSafety(f, current, level))}

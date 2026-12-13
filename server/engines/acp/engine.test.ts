@@ -157,6 +157,59 @@ describe('AcpEngine with a stdio ACP agent', () => {
     }
   });
 
+  it.each(['claude', 'codex'] as const)('binds %s login permissions before the prompt, through changes and reload', async provider => {
+    const codex = provider === 'codex';
+    const full = codex ? 'agent-full-access' : 'bypassPermissions';
+    const strict = codex ? 'read-only' : 'default';
+    const auto = codex ? 'workspace-write' : 'auto';
+    const config: AcpAgentConfig = { id: 'profile', name: 'Work', command: codex ? 'codex-acp' : 'claude-agent-acp',
+      args: [], env: { [codex ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR']: dir }, icon: provider, showInNewSession: true };
+    const log = path.join(dir, 'transport.jsonl');
+    const file = path.join(dir, 'sessions.json');
+    const open = async () => new AcpEngine({
+      agents: () => [config], resolve: async () => STUB, records: await AcpRecords.load(file),
+      safetyOf: () => 'auto',
+      env: { PATH: process.env.PATH!, [codex ? 'FAKE_ACP_CODEX' : 'FAKE_ACP_CLAUDE']: '1',
+        FAKE_ACP_MODE_CONFIG: '1', FAKE_ACP_MODE: full, FAKE_ACP_PARAMS_LOG: log },
+      spawn: (file, args, options) => spawn(process.execPath, [file, ...args], options),
+      codex: { resolve: async () => '/fixture/codex', read: async () => { throw new Error('unexpected discovery'); } },
+    });
+    const req = { provider: 'acp' as const, agent: config.id, cwd: dir, model: null, effort: null, mode: null, images: [], text: 'reply: OK' };
+    const prompted = async (mode: string) => {
+      await until(() => !engine.busy().length);
+      const lines = (await fs.readFile(log, 'utf8')).trim().split('\n').map(l => JSON.parse(l));
+      expect(lines.filter(l => l.method === 'session/prompt').at(-1)?.params).toEqual({ mode });
+    };
+    engine = await open();
+    const id = await engine.start({ ...req, safety: 'strict' });
+    await prompted(strict);
+    const chat = await watch(engine, id);
+    expect(chat.state()).toMatchObject({ mode: strict, safety: 'strict' });
+    for (const [level, mode] of [['auto', auto], ['turbo', full], ['auto', auto]] as const) {
+      await engine.setSafety(id, level);
+      expect(chat.state()).toMatchObject({ mode, safety: level });
+      await engine.send(id, 'reply: OK', []);
+      await prompted(mode);
+    }
+    await engine.stop();
+    engine = await open();
+    const resumed = await watch(engine, id);
+    expect(resumed.state()).toMatchObject({ mode: auto, safety: 'auto' });
+    await engine.send(id, 'reply: OK', []);
+    await prompted(auto);
+    await engine.setSafety(id, 'turbo');
+    await engine.send(id, 'wait', []);
+    await until(() => resumed.state().turn === 'running');
+    await engine.setSafety(id, 'auto');
+    expect(resumed.state().modeNext ?? null).toEqual(codex ? { allowing: false } : null);
+    await engine.interrupt(id);
+    await until(() => resumed.state().turn === 'idle');
+    expect(resumed.state().modeNext ?? null).toBeNull();
+    await expect(engine.start({ ...req, mode: full, safety: 'auto' })).rejects.toThrow(/Unknown mode/);
+    await engine.start({ ...req, safety: 'auto' });
+    await prompted(auto);
+  });
+
   it('inherits the new login session mode, confirms explicit selections before prompting and restores the pinned selection', async () => {
     const command = path.join(dir, 'claude-agent-acp');
     await fs.symlink(process.execPath, command);
@@ -199,6 +252,10 @@ describe('AcpEngine with a stdio ACP agent', () => {
     await expect(engine.start({ ...req, mode: 'bypassPermissions' })).rejects.toThrow(/Unknown mode/);
     expect((await calls()).map(c => c[0])).not.toContain('session/prompt');
     expect(engine.views()).toHaveLength(2);
+    const strict = await watch(engine, first);
+    await engine.setSafety(first, 'turbo');
+    await expect(engine.setSafety(first, 'auto')).rejects.toThrow(/applied acceptEdits/);
+    expect(strict.state()).toMatchObject({ safety: 'turbo', mode: 'bypassPermissions' });
   });
 
   it('backfills a legacy Claude ACP card only from its parent transcript and respects a later model switch', async () => {

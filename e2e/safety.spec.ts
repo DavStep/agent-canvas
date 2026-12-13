@@ -40,8 +40,8 @@ test('safety: one permissions picker in New session and chat, Full access explai
     await expect(dialog.getByTestId('safety-picker')).toHaveCount(0);
     await expect(permissions).toHaveAttribute('value', 'auto');
     await dialog.getByRole('radio', { name: 'Codex' }).click();
-    await expectChoices(permissions, ['Strict', 'Read only', 'Auto', 'Full access']);
-    await pickDropdown(permissions, 'full-access');
+    await expectChoices(permissions, ['Strict', 'Auto', 'Full access']);
+    await pickDropdown(permissions, 'turbo');
     const explanation = page.getByRole('dialog', { name: 'Allow full access?' });
     await expect(explanation.getByRole('button', { name: 'Cancel' })).toBeFocused();
     await page.keyboard.press('Escape');
@@ -62,19 +62,19 @@ test('safety: one permissions picker in New session and chat, Full access explai
     await expect(screen.getByTestId('chat-safety')).toHaveCount(0);
     const badge = page.locator('[data-safety-badge]');
     await expect(badge).toHaveText('Strict');
-    await pickDropdown(menu, 'read-only');
-    await expect(menu).toHaveAttribute('value', 'read-only');
+    await pickDropdown(menu, 'auto');
+    await expect(menu).toHaveAttribute('value', 'auto');
     await expect(badge).toHaveCount(0);
-    await pickDropdown(menu, 'full-access');
+    await pickDropdown(menu, 'turbo');
     await explanation.getByRole('button', { name: 'Allow full access' }).click();
     await expect(badge).toHaveText('Full access');
-    await expect(menu).toHaveAttribute('value', 'full-access');
+    await expect(menu).toHaveAttribute('value', 'turbo');
     if (process.env.AGENT_CANVAS_E2E_SHOTS) {
       await screen.locator('.composer').screenshot({ path: `${process.env.AGENT_CANVAS_E2E_SHOTS}/permissions-chat.png` });
     }
     await pickDropdown(menu, 'auto');
     await expect(badge).toHaveCount(0);
-    await pickDropdown(menu, 'full-access');
+    await pickDropdown(menu, 'turbo');
     await expect(explanation).toHaveCount(0);
     await expect(badge).toHaveText('Full access');
 

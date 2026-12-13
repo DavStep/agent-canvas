@@ -538,6 +538,10 @@ export class ClaudeEngine implements Engine {
   }
 
   async setMode(sessionId: string, mode: string, source?: 'permissions'): Promise<void> {
+    return this.applyMode(sessionId, mode, source);
+  }
+
+  private async applyMode(sessionId: string, mode: string, source?: 'permissions', requested?: SafetyLevel): Promise<void> {
     const chat = this.chat(sessionId);
     if (!isMode(mode)) throw new Error(`Unknown Claude permission mode: ${mode}`);
     const session = chat.session?.live ? chat.session : null;
@@ -550,20 +554,21 @@ export class ClaudeEngine implements Engine {
         // Bypass needs a process started for it (Claude Code refuses the switch otherwise: "the
         // session was not launched with --dangerously-skip-permissions"); others failing is a
         // real error, and the menu stays where it was.
-        if (mode !== 'bypassPermissions' || session.allowsBypass) throw err;
+        if (mode !== 'bypassPermissions' || session.allowsBypass ||
+            !/cannot set permission mode to bypassPermissions|not launched with .*dangerously-skip-permissions/i.test(String(err))) throw err;
+        await session.setPermissionMode('default');
         chat.restart = true; // the next message starts a process that has Bypass
         waits = !!session.turn || session.asks.length > 0;
         // Until then every call that needs a yes comes to the app, which gives it (allowsMeanwhile):
         // Ask mode routes them all here, where Auto's classifier or Plan would refuse some itself.
         session.appAllows = true;
-        await session.setPermissionMode('default').catch(() => {});
       }
       if (mode !== 'bypassPermissions') session.appAllows = false;
       session.touch();
     }
     // The level follows a mode that does not fit it (Bypass is Turbo; Auto leaves Strict).
     const level = chat.state.safety;
-    const next = level === undefined ? undefined : levelForMode('claude', source === 'permissions' ? 'auto' : level, mode);
+    const next = requested ?? (level === undefined ? undefined : levelForMode('claude', source === 'permissions' ? 'auto' : level, mode));
     const was = chat.state.modeNext;
     this.apply(chat, { op: 'meta', patch: {
       mode, ...(next !== undefined && next !== level ? { safety: next } : {}),
@@ -593,17 +598,13 @@ export class ClaudeEngine implements Engine {
   async setSafety(sessionId: string, level: SafetyLevel): Promise<void> {
     const chat = this.chat(sessionId);
     const before = chat.state.safety;
-    if (before === level) return;
-    this.apply(chat, { op: 'meta', patch: { safety: level } });
     // Ask was Strict's own mode: leaving Strict for Auto gives Auto's own mode back, not Ask.
     const leavesAsk = before === 'strict' && level === 'auto' && chat.state.mode === 'default';
     const mode = leavesAsk ? FALLBACK_MODE : modeFor('claude', level, chat.state.mode) ?? FALLBACK_MODE;
-    try {
-      if (mode !== chat.state.mode) await this.setMode(sessionId, mode);
-    } catch (err) {
-      this.apply(chat, { op: 'meta', patch: { safety: before } });
-      throw err;
-    }
+    if (before === level && mode === chat.state.mode) return;
+    // Publish the pair only after Claude accepts it. A rejection leaves both fields intact.
+    if (mode !== chat.state.mode) return this.applyMode(sessionId, mode, undefined, level);
+    this.apply(chat, { op: 'meta', patch: { safety: level } });
     this.sandboxChanged(chat, before, level);
   }
 

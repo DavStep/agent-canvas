@@ -41,7 +41,7 @@ const modes = (current) => ({ currentModeId: current, availableModes: [{ id: 'as
   ...(claude ? [{ id: 'bypassPermissions', name: 'Bypass permissions' }] : [])] });
 const permissionConfig = process.env.FAKE_ACP_MODE_CONFIG === '1';
 const initialMode = permissionConfig ? (process.env.FAKE_ACP_MODE ?? 'auto') : 'ask';
-const permissionOptions = [
+const permissionOptions = codex ? ['read-only', 'workspace-write', 'agent', 'agent-full-access'].map(value => ({ value, name: value })) : [
   { value: 'default', name: 'Manual', description: 'Always ask before making changes' },
   { value: 'acceptEdits', name: 'Accept edits', description: 'Automatically accept all file edits' },
   { value: 'plan', name: 'Plan', description: 'Create a plan before making changes' },
