@@ -5,7 +5,8 @@ import { Creature, ProviderDot } from '../creature/Creature.tsx';
 // docked panel a chat uses, holding one line on what the agent does, example prompts that fill
 // the message field, and the chat's own composer, whose send starts the agent's session.
 import { useState, type CSSProperties } from 'react';
-import { allowedProfiles, chooseProfile, profileId } from '../../../shared/modelPolicy.ts';
+import { useModelPairs } from '../chat/useModelPairs.ts';
+import { chooseProfile, profileId } from '../../../shared/modelPolicy.ts';
 import { useSettings } from '../settings.ts';
 import type { ImageRef } from '../../../shared/chat.ts';
 import { maxPanelWidth } from '../chat/panelWidth.ts';
@@ -51,11 +52,11 @@ export interface AgentStartProps {
 export function AgentStart({ info, project, onStart, backends, threads, requests, onRequest, onPickThread, now, onLogIn, onClose, panelWidth, onPanelResize, closing }: AgentStartProps) {
   const [fill, setFill] = useState<{ text: string } | null>(null);
   const settings = useSettings();
-  const connection = parseBackendKey(backends?.selected)?.connection ?? settings?.agentConnection ?? info?.connection;
+  const backend = parseBackendKey(backends?.selected);
+  const connection = backend?.connection ?? settings?.agentConnection ?? info?.connection;
   const provider = connection ? providerOf(connection) : 'claude';
   const [pick, setPick] = useState<string | null>(null);
-  const profiles = settings?.modelCatalog?.[provider]
-    ? allowedProfiles(provider, settings.modelPermissions?.[provider], settings.modelCatalog[provider]) : null;
+  const profiles = useModelPairs(provider, backend ? backend.agent : settings?.agentProfile ?? info?.agent, settings);
   const selected = profiles?.length ? (profiles.find(p => profileId(p) === pick)
     ?? chooseProfile(provider, profiles, settings?.defaults[provider])) : null;
   const blocked = agentBlocked(info);
@@ -107,6 +108,7 @@ export function AgentStart({ info, project, onStart, backends, threads, requests
           provider={provider}
           name={project ? 'the project orchestrator' : 'the canvas agent'}
           predictive={!project}
+          profiles={profiles}
           models={[]}
           model={selected?.model ?? null}
           effort={selected?.effort}

@@ -56,7 +56,7 @@ Settings → **ACP agents** lists the agents with what was found on this Mac:
 - **Presets.** One click adds a preset; nothing is installed for you.
   - Gemini CLI: `gemini --acp`. Older releases used `--experimental-acp`; edit the args if yours does.
   - Claude Code (ACP): `claude-agent-acp`, from `npm i -g @agentclientprotocol/claude-agent-acp`.
-  - Codex (ACP): `codex-acp`, from `npm i -g @zed-industries/codex-acp`.
+  - Codex (ACP): `codex-acp`, from `npm i -g @agentclientprotocol/codex-acp`.
 - **Show in New session.** Every agent's row has this toggle (`showInNewSession` in
   `settings.json`). When it has never been set, it is **off for the Claude Code and Codex
   adapters** and on for every other agent. The native engines come first (see the recommendation
@@ -114,9 +114,8 @@ Settings → Account adds for you) runs its orchestrator through that adapter (`
   `move`, `execute` and `fetch` are refused, and so are the client's `fs/write_text_file` and
   `terminal/create`, so the orchestrator hands that work to a worker. It starts in the adapter's
   `read-only` or `default` mode.
-- **Its model.** It uses Claude pairs through `setModelProfile`. On codex-acp it uses the model
-  when the adapter offers it, then the thinking level. Otherwise it keeps the adapter's default,
-  and the chat says so.
+- **Its model.** Plain Claude and Codex logins use `setModelProfile`. The adapter receives the model
+  first, then its thinking level. A new Codex session must confirm both before the first prompt.
 
 `projectChoices` lists a profile only while its login reads signed in to a subscription. A login
 that could not be read stays listed with its reason, and so does an adapter that is not
@@ -176,15 +175,18 @@ starts on that profile too.
   later list an agent's past sessions.
 - **No steering, no questions.** A message during a turn waits for the turn to end.
   ACP's (unstable) elicitation is not advertised, so agents fall back to plain messages.
-- **Thinking levels** are not mapped. Only `configOptions` of category `model` become the Model
-  picker, and other config options are not shown.
+- **Thinking levels** use the adapter's `thought_level` selector on Claude Code and plain Codex
+  logins. Other adapters expose only the model selector.
 - **Images** go as image blocks only when the agent advertises `promptCapabilities.image`.
   Otherwise they are saved as files (the attachments folder) and sent as `resource_link`s with a
   note (`prompt.ts`). Files (`@"path"` mentions, also those an orchestrator passes on from
   `start_task`'s attachments) always go as `resource_link`s.
-- **Models and modes before the first session** are not known: an agent says what it offers only
-  in `session/new`. The New session dialog shows the agent's own defaults until one session has
-  started. After that it offers the models and modes that session reported.
+- **Models before the first session.** For a plain `codex-acp` login Canvas selects the CLI as it
+  does for native Codex, reads `model/list` under that login's `CODEX_HOME` and passes the CLI
+  as `CODEX_PATH` at launch. The owner's Codex allowed pairs and default apply within each
+  login's live catalog. Claude Code uses the Claude policy. Other agents (including custom
+  commands, arguments or environments for Codex) report their own models in `session/new`.
+  Agent modes always come from the adapter.
 - **History without `session/load`** is not kept by the app. Such a past session shows a notice
   instead of its transcript.
 - **MCP servers** from the owner's own config are not passed to ACP sessions. The app passes its

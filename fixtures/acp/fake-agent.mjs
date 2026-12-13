@@ -35,6 +35,7 @@ const sessions = new Map(); // id → { cwd, history: [{role, text}], cancel: nu
 let n = 0;
 
 // FAKE_ACP_CLAUDE=1 acts like claude-agent-acp: alias model values, an effort option, a Bypass mode.
+const codex = process.env.FAKE_ACP_CODEX === '1';
 const claude = process.env.FAKE_ACP_CLAUDE === '1';
 const modes = (current) => ({ currentModeId: current, availableModes: [{ id: 'ask', name: 'Ask first' }, { id: 'auto', name: 'Auto' },
   ...(claude ? [{ id: 'bypassPermissions', name: 'Bypass permissions' }] : [])] });
@@ -47,16 +48,17 @@ const permissionOptions = [
   { value: 'auto', name: 'Auto', description: 'Claude handles permission decisions' },
   { value: 'bypassPermissions', name: 'Bypass permissions' },
 ];
-const initialModel = process.env.FAKE_ACP_DEFAULT ? 'default' : claude ? 'opus' : 'fake-fast';
+const initialModel = codex ? 'gpt-6.2-sol' : process.env.FAKE_ACP_DEFAULT ? 'default' : claude ? 'opus' : 'fake-fast';
 const CLAUDE_ALIASES = { 'claude-opus-5-5': 'opus', 'claude-fable-5-2': 'fable' };
 const config = (model, effort = 'default', mode = initialMode) => [...(permissionConfig ? [{
   id: 'permission_mode', category: 'mode', name: 'Mode', type: 'select', currentValue: mode, options: permissionOptions,
 }] : []), {
   id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: model,
-  options: claude ? [{ value: 'opus', name: 'Opus' }, { value: 'fable', name: 'Fable' }]
+  options: codex ? [{ value: 'gpt-6.3-astra', name: 'GPT-6.3-Astra' }, { value: initialModel, name: 'GPT-6.2-Sol' }]
+    : claude ? [{ value: 'opus', name: 'Opus' }, { value: 'fable', name: 'Fable' }]
     : [...(process.env.FAKE_ACP_DEFAULT ? [{ value: 'default', name: 'Default (recommended)' }] : []), { value: 'fake-fast', name: 'Fake Fast' }, { value: 'fake-smart', name: 'Fake Smart' }],
-}, ...(claude ? [{ id: 'effort', name: 'Effort', category: 'thought_level', type: 'select', currentValue: effort,
-  options: ['default', 'low', 'medium', 'high'].map((value) => ({ value, name: value })) }] : [])];
+}, ...(claude || codex ? [{ id: codex ? 'reasoning_effort' : 'effort', name: 'Effort', category: 'thought_level', type: 'select', currentValue: effort,
+  options: ['default', 'low', 'medium', 'high', ...(codex ? ['persistent'] : [])].map((value) => ({ value, name: value })) }] : [])];
 
 async function prompt(sessionId, blocks) {
   const s = sessions.get(sessionId);
@@ -220,7 +222,10 @@ const handlers = {
   },
   'session/set_config_option': ({ sessionId, configId, value }) => {
     const s = sessions.get(sessionId);
-    if (configId === 'effort') {
+    if (codex && configId === 'reasoning_effort') {
+      s.effort = process.env.FAKE_ACP_REJECT === 'effort' ? 'low' : value;
+      if (process.env.FAKE_ACP_REJECT === 'model') s.model = initialModel;
+    } else if (configId === 'effort') {
       if (!['default', 'low', 'medium', 'high'].includes(value)) throw new Error(`Invalid value for config option effort: ${value}`);
       s.effort = value;
     } else if (configId === 'permission_mode') {
@@ -230,6 +235,10 @@ const handlers = {
     return { configOptions: config(s.model, s.effort, s.mode) };
   },
   'session/prompt': async ({ sessionId, prompt: blocks }) => {
+    if (codex) {
+      const { model, effort } = sessions.get(sessionId);
+      logParams('session/prompt', { model, effort, home: process.env.CODEX_HOME, cli: process.env.CODEX_PATH });
+    }
     if (permissionConfig) logParams('session/prompt', { mode: sessions.get(sessionId).mode });
     return { stopReason: await prompt(sessionId, blocks),
       usage: { totalTokens: 1500, inputTokens: 1000, outputTokens: 400, thoughtTokens: 50, cachedReadTokens: 50 } };

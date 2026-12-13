@@ -49,7 +49,7 @@ export interface ProjectActions {
   isOrchestrator(id: string): boolean;
   /** `agent`: an ACP agent's id, when provider is 'acp'. */
   options(provider: SessionProvider, agent?: string): Promise<ProviderOptions>;
-  validateWorkerProfile?(req: Pick<NewSessionRequest, "provider" | "model" | "effort">): Promise<void>;
+  validateWorkerProfile?(req: Pick<NewSessionRequest, "provider" | "agent" | "model" | "effort">): Promise<void>;
   create(req: NewSessionRequest, title: string, chatKind?: import('../../shared/chatKind.ts').ChatKind): Promise<string>;
   send(id: string, text: string, images: ImageRef[], chatKind?: import('../../shared/chatKind.ts').ChatKind): Promise<void>;
   rename(id: string, title: string): Promise<void>;
@@ -229,7 +229,7 @@ ${ARTIFACTS_BRIEF}`,
             const cwd = args.folder ?? role.folder;
             if (args.folder && !await inProject(cwd, await actions.folders(role.folder))) throw new Error('Choose a checkout belonging to this project.');
             const p = workerProvider(args.provider);
-            await actions.validateWorkerProfile?.({ provider: p.provider, model: args.model ?? null, effort: args.effort ?? null });
+            await actions.validateWorkerProfile?.({ ...p, model: args.model ?? null, effort: args.effort ?? null });
             // A worker never starts in Turbo at an agent's word: at most Auto, and the answer says so.
             const asked = agentStart(p.provider, args.safety, args.mode ?? null);
             const brief = await withKnowledge(actions.knowledge, role.folder, withSummary(args.prompt, args.summary), 'worker');

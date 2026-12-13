@@ -1,5 +1,6 @@
 // The ACP engine against a real process speaking ACP over stdio: fixtures/acp/fake-agent.mjs.
 import fs from 'node:fs/promises';
+import { spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -107,6 +108,53 @@ describe('AcpEngine with a stdio ACP agent', () => {
     expect(chat.state()).toMatchObject({ model: 'claude-fable-5-2', effort: 'medium' });
     await expect(engine.setModelProfile(id, 'claude-fable-5-2', 'max')).rejects.toThrow(/effort/);
     await expect(engine.setMode(id, 'bypassPermissions')).rejects.toThrow(/Unknown mode/);
+  });
+
+  it('runs codex-acp with the catalog CLI and named home, confirming both values before each prompt', async () => {
+    const agent = { id: 'work', name: 'Work', command: 'codex-acp', args: [], env: { CODEX_HOME: dir }, icon: 'codex' as const };
+    const log = path.join(dir, 'transport.jsonl');
+    const cli = '/fixture/current/codex';
+    const model = 'gpt-6.3-astra';
+    const req = { provider: 'acp' as const, agent: agent.id, cwd: dir, model, effort: 'persistent', mode: null, images: [], text: 'reply: OK' };
+    const open = async (reject = '') => new AcpEngine({
+      agents: () => [agent], resolve: async () => STUB, records: await AcpRecords.load(path.join(dir, 'records.json')),
+      env: { CODEX_HOME: '/native', PATH: process.env.PATH!, FAKE_ACP_CODEX: '1', FAKE_ACP_PARAMS_LOG: log, FAKE_ACP_REJECT: reject },
+      spawn: (file, args, options) => spawn(process.execPath, [file, ...args], options),
+      codex: { resolve: async () => cli, read: async (path, env) => {
+        expect([path, env.CODEX_HOME]).toEqual([cli, dir]);
+        return { models: [{ id: model, label: model, isDefault: true, efforts: ['high', 'persistent'] }], model, effort: 'high', modes: [], mode: '' };
+      } },
+    });
+    const calls = async () => (await fs.readFile(log, 'utf8')).trim().split('\n').map(l => JSON.parse(l)).map(c => [c.method, c.params]);
+    engine = await open();
+    expect((await engine.options(agent.id)).models[0]?.efforts).toEqual(['high', 'persistent']);
+    await expect(engine.start(req)).rejects.toThrow(/hidden/);
+    const id = await engine.start(req, { ownerProfile: true });
+    await until(() => !engine.busy().length);
+    expect((await calls()).slice(-3)).toEqual([
+      ['session/set_config_option', { configId: 'model', value: model }],
+      ['session/set_config_option', { configId: 'reasoning_effort', value: req.effort }],
+      ['session/prompt', { home: dir, cli, model, effort: req.effort }],
+    ]);
+    const chat = await watch(engine, id);
+    expect(chat.state()).toMatchObject({ model, effort: req.effort });
+    await engine.setModelProfile(id, model, 'high');
+    await engine.send(id, req.text, []);
+    await until(() => !engine.busy().length);
+    expect((await calls()).at(-1)).toEqual(['session/prompt', { home: dir, cli, model, effort: 'high' }]);
+    await engine.stop();
+    engine = await open();
+    expect((await engine.options(agent.id)).model).toBe(model);
+    await watch(engine, id);
+    await engine.setModelProfile(id, model, 'high');
+    expect(engine.views()[0]).toMatchObject({ model, effort: 'high' });
+    for (const reject of ['model', 'effort']) {
+      await engine.stop();
+      engine = await open(reject);
+      await fs.writeFile(log, '');
+      await expect(engine.start(req, { ownerProfile: true })).rejects.toThrow(/did not confirm/);
+      expect((await calls()).map(c => c[0])).not.toContain('session/prompt');
+    }
   });
 
   it('inherits the new login session mode, confirms explicit selections before prompting and restores the pinned selection', async () => {

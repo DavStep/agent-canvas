@@ -8,7 +8,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type * as acp from '@agentclientprotocol/sdk';
-import { acpCardId, CLAUDE_ADAPTER_HIDDEN_MODES, isClaudeAdapter, showsInNewSession, showsInOwnerPicker, type AcpAgentConfig, type AcpBadge } from '../../../shared/acp.ts';
+import { acpCardId, adapterPairs, CLAUDE_ADAPTER_HIDDEN_MODES, isClaudeAdapter, isCodexLogin, showsInNewSession, showsInOwnerPicker, type AcpAgentConfig, type AcpBadge } from '../../../shared/acp.ts';
 import { promptLine } from '../../../shared/attachments.ts';
 import type { NewSessionRequest, ProviderOptions } from '../../../shared/bridge.ts';
 import type { ApprovalAnswer, ChatItem, ChatState, ChatUpdate, ImageRef, ModelOption, ModeOption } from '../../../shared/chat.ts';
@@ -78,6 +78,11 @@ export interface AcpEngineOptions {
   resolve(agent: AcpAgentConfig): Promise<string | null>;
   /** The environment agent processes and terminals start from (childEnv). */
   env: Record<string, string>;
+  /** Plain codex-acp logins use the native resolver for both model/list and CODEX_PATH. */
+  codex?: {
+    resolve(): Promise<string | null>;
+    read(path: string, env: Record<string, string>): Promise<ProviderOptions>;
+  };
   records: AcpRecords;
   onTaskUpdate?(sessionId: string, update: ChatUpdate, state?: ChatState, interrupted?: boolean): void;
   /** The cards changed (a turn began or ended, a permission waits): the source republishes. */
@@ -239,6 +244,8 @@ export class AcpEngine implements ChatEngine {
   private readonly bySession = new Map<string, string>();
   private readonly conns = new Map<string, Promise<AcpConnection>>();
   private readonly idleTimers = new Map<string, NodeJS.Timeout>();
+  /** Share concurrent reads only. A new visit can follow a login or runtime change. */
+  private readonly codexReads = new Map<AcpAgentConfig, Promise<ProviderOptions>>();
   /** The modes and models each agent offered last, for New session's pickers. */
   private readonly offered = new Map<string, { agent: AcpAgentConfig; modes: ModeOption[]; models: ModelOption[] }>();
   /** Updates for a session not registered yet (sent before session/new answered). */
@@ -325,8 +332,13 @@ export class AcpEngine implements ChatEngine {
     this.refuseIfStopping();
     const run = this.runFor(id);
     if (!run.conn || run.conn.closed) {
+      // A process can exit after main restored the pick. session/load may reset both selectors.
+      const { model, effort } = run.state;
       await this.attach(run);
       if (!run.conn || run.conn.closed) throw new Error(run.state.banner ?? `${this.nameOf(run)} is not running`);
+      if (isCodexLogin(run.conn.agent) && model && effort && (run.state.model !== model || run.state.effort !== effort)) {
+        await this.setModelProfile(id, model, effort);
+      }
     }
     if (run.state.owner !== 'here') throw new Error(run.state.banner ?? `${this.nameOf(run)} cannot continue this conversation`);
     const itemId = `user-${++this.seq}`;
@@ -415,26 +427,34 @@ export class AcpEngine implements ChatEngine {
     this.remember(run);
   }
 
-  /** A model and thinking pair from the owner's allowed list (Settings › Models), for Claude Code's
-      adapter: the model first, since the thinking levels on offer follow it, then the level. */
+  /** Set the model first, since the thinking levels on offer follow it. */
   async setModelProfile(id: string, model: string, effort: string): Promise<void> {
     const run = this.runFor(id);
-    if (!isClaudeAdapter(this.agentOf(run))) throw new Error(`${this.nameOf(run)} takes a model only`);
+    const provider = adapterPairs(run.conn?.agent ?? this.agentOf(run));
+    if (provider === 'codex' && (!run.conn || run.conn.closed)) await this.attach(run);
+    if (!provider) throw new Error(`${this.nameOf(run)} takes a model only`);
+    if (provider === 'codex' && !run.state.models.some(m => m.id === model)) {
+      throw new Error(`${this.nameOf(run)} does not offer ${model} in this session. Refresh the connection.`);
+    }
     await this.setModel(id, model);
     if (!run.conn || !run.effortConfigId) throw new Error(`${this.nameOf(run)} offers no thinking level for this model`);
     const res = await run.conn.request('session/set_config_option', { sessionId: run.record.sessionId, configId: run.effortConfigId, value: effort });
     this.reportModes(run, res.configOptions);
     this.configModel(run, res.configOptions);
+    if (provider === 'codex' && modelsOf(res.configOptions)?.model !== model) {
+      throw new Error(`${this.nameOf(run)} did not confirm the requested model ${model}.`);
+    }
     const confirmed = res.configOptions.find(o => o.category === 'thought_level' && o.type === 'select');
     if (confirmed?.type !== 'select' || confirmed.currentValue !== effort) {
       throw new Error(`${this.nameOf(run)} did not confirm the requested thinking level ${effort}.`);
     }
-    run.profile = { model, effort };
+    // Claude returns aliases such as opus. Codex reports exact ids and can update them live.
+    if (provider === 'claude') run.profile = { model, effort };
     this.apply(run, { op: 'meta', patch: { model, effort } });
     this.changed();
   }
 
-  /** An orchestrator's model on an adapter that takes no pairs (codex-acp): the model when the
+  /** An orchestrator's model on an adapter that takes no pairs: the model when the
       adapter offers it, then its thinking level when it has one. Otherwise its own default stays,
       and the chat says so. */
   private async orchestratorModel(run: Run, model: string | null, effort: string | null): Promise<void> {
@@ -459,6 +479,7 @@ export class AcpEngine implements ChatEngine {
         sessionId: run.record.sessionId, configId: run.modeConfigId, value: mode,
       });
       this.reportModes(run, configOptions);
+      if (isCodexLogin(run.conn.agent)) this.configModel(run, configOptions);
       if (run.modeReports === reports) throw new Error(`${this.nameOf(run)} did not report the selected mode.`);
     } else {
       await run.conn.request('session/set_mode', { sessionId: run.record.sessionId, modeId: mode });
@@ -501,7 +522,7 @@ export class AcpEngine implements ChatEngine {
     const run = await this.newRun(conn, agent, req, options);
     const record = run.record;
     try {
-      if (req.model && req.effort && isClaudeAdapter(agent)) await this.setModelProfile(record.id, req.model, req.effort);
+      if (req.model && req.effort && adapterPairs(agent)) await this.setModelProfile(record.id, req.model, req.effort);
       else if (options.project) await this.orchestratorModel(run, req.model, req.effort);
       else if (req.model && req.model !== run.state.model) await this.setModel(record.id, req.model);
       // A model switch can change its available modes. Validate the final mode before prompting.
@@ -510,6 +531,9 @@ export class AcpEngine implements ChatEngine {
         const mode = ['read-only', 'default'].find(m => run.state.modes.some(o => o.id === m));
         if (mode && mode !== run.state.mode) await this.setMode(record.id, mode);
       } else if (req.mode) await this.setMode(record.id, req.mode);
+      if (isCodexLogin(agent) && req.model && req.effort && (run.state.model !== req.model || run.state.effort !== req.effort)) {
+        throw new Error(`${agent.name} changed the selected model or thinking level during setup.`);
+      }
       this.checkActiveMode(run);
     } catch (error) {
       this.bySession.delete(record.sessionId);
@@ -572,7 +596,7 @@ export class AcpEngine implements ChatEngine {
       throw new Error(why);
     }
     try {
-      if (req.model && req.effort && isClaudeAdapter(agent)) await this.setModelProfile(record.id, req.model, req.effort);
+      if (req.model && req.effort && adapterPairs(agent)) await this.setModelProfile(record.id, req.model, req.effort);
       else await this.orchestratorModel(run, req.model, req.effort);
       const mode = ['read-only', 'default'].find(m => run.state.modes.some(o => o.id === m));
       if (mode && mode !== run.state.mode) await this.setMode(record.id, mode);
@@ -589,6 +613,23 @@ export class AcpEngine implements ChatEngine {
     const config = this.opts.agents().find(a => a.id === agentId);
     const cached = config && this.offered.get(config.id);
     const o = config && cached && sameLaunch(cached.agent, config) ? cached : undefined;
+    if (config && isCodexLogin(config) && this.opts.codex) {
+      let pending = this.codexReads.get(config);
+      if (!pending) {
+        const codex = this.opts.codex;
+        pending = this.codexPath().then(path => codex.read(path, { ...this.opts.env, ...config.env }));
+        this.codexReads.set(config, pending);
+      }
+      try {
+        const { models, model, effort } = await pending;
+        const current = this.opts.agents().find(a => a.id === config.id);
+        if (!current || !sameLaunch(current, config)) throw new Error('The Codex login changed. Choose the profile again.');
+        // Native permission presets are unrelated to ACP modes.
+        return { models, model, effort, modes: o?.modes ?? [], mode: '' };
+      } finally {
+        if (this.codexReads.get(config) === pending) this.codexReads.delete(config);
+      }
+    }
     // These are capabilities from this connection. session/new resolves its own current values.
     return { models: o?.models.map(m => ({ ...m, isDefault: false })) ?? [], model: null, effort: null, modes: o?.modes ?? [], mode: '' };
   }
@@ -740,6 +781,9 @@ export class AcpEngine implements ChatEngine {
     const r = this.opts.records.get(run.record.id)!;
     const config = sessionConfig(options, !!run.conn && path.basename(run.conn.agent.command) === 'claude-agent-acp');
     if (!config) return;
+    if (isCodexLogin(run.conn?.agent)) {
+      this.apply(run, { op: 'meta', patch: { model: config.selector, effort: config.effort } });
+    }
     const switched = (r.model !== null && r.model !== config.selector) ||
       (r.model === null && !!r.activeModel && !!config.active && config.active !== r.activeModel) ||
       (r.configModel !== undefined && r.configModel !== config.active);
@@ -849,6 +893,10 @@ export class AcpEngine implements ChatEngine {
     const conn = run.conn!;
     const name = this.nameOf(run);
     const { prompt, text } = await this.promptOf(conn, msg.text, msg.images);
+    const current = this.agentOf(run);
+    if (isCodexLogin(conn.agent) && (!current || !sameLaunch(conn.agent, current))) {
+      throw new Error('The Codex login changed. Reopen the session before sending.');
+    }
     if (this.signingOut?.(conn.agent) || conn.closed) throw new Error('This agent connection has closed. Try again after refreshing Account.');
     this.interruptions.delete(run.record.id);
     run.project?.beginMessage?.(msg.text, false);
@@ -1038,6 +1086,12 @@ export class AcpEngine implements ChatEngine {
     } catch (err) { release(); throw err; }
   }
 
+  private async codexPath(): Promise<string> {
+    const path = await this.opts.codex?.resolve();
+    if (!path) throw new Error('Codex not found. Install Codex to use this profile.');
+    return path;
+  }
+
   private connect(agent: AcpAgentConfig, cwd: string): Promise<AcpConnection> {
     this.refuseIfStopping();
     if (this.signingOut?.(agent)) throw new Error('This Claude profile is signing out.');
@@ -1059,8 +1113,10 @@ export class AcpEngine implements ChatEngine {
       const program = await this.opts.resolve(agent);
       if (program === null) throw new Error(`${agent.name} is not installed: \`${agent.command}\` was not found on this Mac's PATH.`);
       const starts: PendingStarts = { count: 0, updates: new Map() };
+      const env = this.opts.codex && isCodexLogin(agent)
+        ? { ...this.opts.env, CODEX_PATH: await this.codexPath() } : this.opts.env;
       const conn = await AcpConnection.open({
-        agent, program, env: this.opts.env, cwd, handlers: this.handlers(starts), spawn: this.opts.spawn,
+        agent, program, env, cwd, handlers: this.handlers(starts), spawn: this.opts.spawn,
         handshakeMs: this.opts.handshakeMs, version: this.opts.version,
       });
       this.starts.set(conn, starts);

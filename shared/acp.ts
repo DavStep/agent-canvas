@@ -48,7 +48,7 @@ export const ACP_PRESETS: AcpPreset[] = [
   },
   {
     id: 'codex-acp', name: 'Codex (ACP)', command: 'codex-acp', args: [], env: {}, icon: 'codex',
-    install: 'npm i -g @zed-industries/codex-acp', note: 'Codex through its ACP adapter. It uses your Codex login.',
+    install: 'npm i -g @agentclientprotocol/codex-acp', note: 'Codex through its ACP adapter. It uses your Codex login.',
   },
 ];
 
@@ -86,6 +86,16 @@ export function adapterLogin(agent: AcpAgentConfig) {
   const directory = agent.env[key];
   if (agent.args.length || Object.keys(agent.env).some(k => k !== key) || (directory && !directory.startsWith('/'))) return null;
   return { provider, directory };
+}
+
+/** Only a plain codex-acp login can be probed with the same CLI and credential scope.
+    A custom command, arguments or environment may select an entirely different backend. */
+export function isCodexLogin(agent: AcpAgentConfig | undefined): boolean {
+  return !!agent && adapterLogin(agent)?.provider === 'codex';
+}
+
+export function adapterPairs(agent: AcpAgentConfig | undefined) {
+  return isClaudeAdapter(agent) ? 'claude' : isCodexLogin(agent) ? 'codex' : null;
 }
 
 /** At most this many agents, args and env entries; far above any real setup. */

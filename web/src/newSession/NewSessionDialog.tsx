@@ -138,15 +138,21 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd: given
   useEffect(() => {
     if (orchestrate || !usable) return;
     let active = true;
+    setOptions(null);
     const { provider, agent } = fromChoice(choice);
     newSessionBridge.options(provider, agent ?? undefined).then(value => {
       if (!active) return;
       setOptions({ choice, binding, value });
       setOptionsError(all => ({ ...all, [choice]: undefined }));
-      setForm(f => withOptions(f, choice, value));
+      setForm(f => {
+        if (choice !== choiceOf(f)) return f;
+        const model = value.models.find(m => m.id === f.model);
+        const stale = !model || (f.effort !== null && !model.efforts?.includes(f.effort));
+        return withOptions(stale ? { ...f, model: null, effort: null } : f, choice, value);
+      });
     }, (err: unknown) => { if (active) setOptionsError(all => ({ ...all, [choice]: errorText(err) })); });
     return () => { active = false; };
-  }, [choice, binding, orchestrate, usable, optionsAttempt]);
+  }, [choice, binding, orchestrate, usable, optionsAttempt, settings?.modelCatalog]);
 
   // Closing never waits for a start: one still on its way carries on, and its card appears with
   // the next snapshot, but its chat is not opened (nor its error shown) once the dialog is gone.

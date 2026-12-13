@@ -18,8 +18,9 @@ import type { SafetyLevel } from '../../../shared/safety.ts';
 import { useAgui } from '../agui/useAgui.tsx';
 import { PredictedSuggestions, usePrediction } from '../agui/Predictive.tsx';
 import { assignmentMessage } from '../../../shared/projectConversations.ts';
-import { allowedProfiles } from '../../../shared/modelPolicy.ts';
-import { isClaudeAdapter } from '../../../shared/acp.ts';
+import { useModelPairs } from './useModelPairs.ts';
+import type { Profile } from '../../../shared/modelPolicy.ts';
+import { adapterPairs } from '../../../shared/acp.ts';
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 import { effortLabel, type ImageRef, type ModelOption, type ModeOption, type SessionProvider } from '../../../shared/chat.ts';
 import { withFiles, type FileRef } from '../../../shared/attachments.ts';
@@ -69,7 +70,9 @@ export interface ComposerProps {
   draftId: string;
   suggestion: string | string[] | null;
   provider: SessionProvider;
-  /** An ACP chat's agent id: Claude Code's adapter takes Claude's model and thinking pairs. */
+  /** A start screen already resolved this backend's choices. */
+  profiles?: Profile[] | null;
+  /** The exact ACP login for this conversation. */
   acpAgent?: string;
   models: ModelOption[];
   model: string | null;
@@ -146,17 +149,15 @@ export function Composer(p: ComposerProps) {
   usePrediction(text, p.predictive === true);
   const shown = useSettings();
   const provider = p.provider;
-  const pairs = provider !== 'acp' ? provider : isClaudeAdapter(shown?.acpAgents.find(a => a.id === p.acpAgent)) ? 'claude' : null;
-  const available = pairs ? shown?.modelCatalog?.[pairs] : undefined;
-  const allowed = pairs ? shown?.modelPermissions?.[pairs] : undefined;
-  const profiles = useMemo(() => pairs && available ? allowedProfiles(pairs, allowed, available) : null,
-    [pairs, allowed, available]);
+  const pairs = provider === 'acp' ? adapterPairs(shown?.acpAgents.find(a => a.id === p.acpAgent)) : provider;
+  const live = useModelPairs(p.fixedModel || p.profiles !== undefined ? null : pairs, p.acpAgent, shown);
+  const profiles = p.profiles === undefined ? live : p.profiles;
   // The allowed pairs drawn as the New session dialog draws them: a Model chip, then a Thinking chip
   // with the levels allowed for that model.
   const pairModels = profiles ? [...new Map(profiles.map(x => [x.model, { id: x.model, label: x.label }])).values()] : [];
   const pairModel = pairModels.some(m => m.id === p.model) ? p.model! : null;
   const pairEfforts = profiles && pairModel ? profiles.filter(x => x.model === pairModel).map(x => ({ id: x.effort, label: effortLabel(x.effort) })) : [];
-  // Claude Code's ACP adapter takes a model and thinking pick at once; Claude and Codex start the next
+  // The ACP adapters take a model and thinking pick at once; Claude and Codex start the next
   // turn with it, so the chip picked while a turn runs says so until that turn ends.
   const [profileWaits, setProfileWaits] = useState<'model' | 'effort' | null>(null);
   useEffect(() => { if (!p.running) setProfileWaits(null); }, [p.running]);
@@ -167,7 +168,9 @@ export function Composer(p: ComposerProps) {
   const pickPairModel = (model: string) => {
     const efforts = profiles!.filter(x => x.model === model).map(x => x.effort);
     // The thinking level stays when the new model allows it.
-    pickProfile('model', model, p.effort && efforts.includes(p.effort) ? p.effort : efforts[0]!);
+    const preferred = pairs && shown?.defaults[pairs]?.effort;
+    pickProfile('model', model, p.effort && efforts.includes(p.effort) ? p.effort
+      : preferred && efforts.includes(preferred) ? preferred : efforts[0]!);
   };
   const waitNote = (which: 'model' | 'effort') => profileWaits === which
     ? { note: 'next turn', title: `${which === 'model' ? 'Model' : 'Thinking'}: the turn that is running keeps the one it started with.` } : {};

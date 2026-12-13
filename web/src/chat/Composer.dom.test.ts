@@ -3,7 +3,8 @@ import { INITIAL_CATALOG } from '../../../shared/modelPolicy.ts';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import { profileBridge } from '../bridge.ts';
+import { chooseOption, dropdownOptions } from '../components/dropdownTestUtils.ts';
+import { newSessionBridge, profileBridge } from '../bridge.ts';
 import { readSettings } from '../settings.ts';
 import { EMPTY_SETTINGS } from '../../../server/settingsFile.ts';
 import { Composer, type ComposerProps } from './Composer.tsx';
@@ -131,4 +132,35 @@ it('takes a model and thinking pick while a turn runs, and says when it waits fo
     expect(chip('Thinking').textContent).toContain('High');
     expect(chip('Model').disabled && chip('Thinking').disabled).toBe(true);
   } finally { settings.mockRestore(); act(() => root.unmount()); host.remove(); }
+});
+
+it('uses only the selected Codex login in chat, including after a Settings refresh', async () => {
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const settings = vi.spyOn(profileBridge, 'getSettings').mockImplementation(async () => ({
+    ...EMPTY_SETTINGS, agentKeys: { claude: false, codex: false }, acpPresets: [], openAtLogin: false, modelCatalog: INITIAL_CATALOG,
+    acpAgents: [{ id: 'work', name: 'Work', command: 'codex-acp', args: [], env: { CODEX_HOME: '/work' }, icon: 'codex', path: '/bin/codex-acp', install: null }],
+  }));
+  const model = 'gpt-6.3-astra';
+  const scoped = { model, effort: 'high', models: [{ id: model, label: model, isDefault: false, efforts: ['high', 'persistent'] }], modes: [], mode: '' };
+  let late!: (o: typeof scoped) => void;
+  const options = vi.spyOn(newSessionBridge, 'options').mockImplementationOnce(() => new Promise(resolve => { late = resolve; }))
+    .mockResolvedValueOnce(scoped).mockResolvedValueOnce({ ...scoped, models: [{ ...scoped.models[0]!, efforts: ['high'] }] });
+  const onModel = vi.fn().mockResolvedValue(undefined);
+  const props: ComposerProps = { draftId: 'codex', provider: 'codex', autoFocus: false, blocked: null, suggestion: null,
+    running: false, models: [], model, effort: 'high', modes: [], mode: '', onSend: vi.fn(), onStop: vi.fn(), onMode: vi.fn(), onModel };
+  const chip = (label: string) => host.querySelector(`[role="combobox"][aria-label="${label}"]`)!;
+  try {
+    await act(async () => { await readSettings(true); });
+    await act(async () => root.render(createElement(Composer, props)));
+    await act(async () => root.render(createElement(Composer, { ...props, draftId: 'work', provider: 'acp', acpAgent: 'work' })));
+    await act(async () => late({ ...scoped, models: [] }));
+    expect(options).toHaveBeenLastCalledWith('acp', 'work');
+    expect(dropdownOptions(chip('Model')).map(o => o.textContent)).toEqual(['Astra 6.3']);
+    expect(dropdownOptions(chip('Thinking')).map(o => o.textContent)).toEqual(['High', 'Persistent']);
+    await chooseOption(chip('Thinking'), 'persistent');
+    expect(onModel).toHaveBeenCalledWith(model + '|persistent');
+    await act(async () => { await readSettings(true, true); });
+    expect(dropdownOptions(chip('Thinking')).map(o => o.textContent)).toEqual(['High']);
+  } finally { options.mockRestore(); settings.mockRestore(); act(() => root.unmount()); host.remove(); }
 });

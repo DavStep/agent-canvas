@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The dialog in the DOM, under <StrictMode> as main.tsx renders it: development React mounts,
 // cleans up and mounts again, and the dialog must still hear back from its start.
+import { chooseOption } from '../components/dropdownTestUtils.ts';
 import { act, createElement, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -142,6 +143,33 @@ describe('NewSessionDialog under StrictMode', () => {
       await act(async () => button('Start').click());
       expect(newSession).toHaveBeenLastCalledWith(expect.objectContaining({ provider: 'acp', agent: 'work', loginBinding: 'b'.repeat(64) }), undefined);
     } finally { SETTINGS.acpAgents.splice(-extra.length); }
+  });
+
+  it('ignores late native and ACP reads when switching back and submits both named profile selectors', async () => {
+    const { newSessionBridge } = await import('../bridge.ts');
+    const model = 'gpt-6.3-astra';
+    const named = { ...OPTIONS, models: [{ id: model, label: model, isDefault: false, efforts: ['high', 'persistent'], defaultEffort: 'high' }],
+      model, effort: 'high', modes: [], mode: '' };
+    let slowNamed!: (o: ProviderOptions) => void;
+    let slowNative!: (o: ProviderOptions) => void;
+    const options = vi.spyOn(newSessionBridge, 'options')
+      .mockImplementationOnce(() => new Promise(resolve => { slowNamed = resolve; }))
+      .mockImplementationOnce(() => new Promise(resolve => { slowNative = resolve; }))
+      .mockResolvedValueOnce(named);
+    try {
+      await render();
+      await act(async () => button('Codex (ACP)').click());
+      await act(async () => button('Codex').click());
+      await act(async () => button('Codex (ACP)').click());
+      await act(async () => { slowNative(OPTIONS); slowNamed(OPTIONS); });
+      expect(button('Model').textContent).toContain('Astra 6.3');
+      expect(button('Thinking').textContent).toContain('High');
+      await chooseOption(button('Thinking'), 'persistent');
+      await act(async () => type('Run on named login'));
+      newSession.mockResolvedValueOnce('fixture');
+      await act(async () => button('Start').click());
+      expect(newSession).toHaveBeenLastCalledWith(expect.objectContaining({ provider: 'acp', agent: 'codex-acp', model, effort: 'persistent', mode: null }), undefined);
+    } finally { options.mockRestore(); }
   });
 
   it('Cancel closes while a start is pending, and its late answer opens nothing', async () => {

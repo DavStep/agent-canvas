@@ -24,7 +24,7 @@ export function connectionBlock(connection: AgentConnection, { account, missingK
 export interface ProfileBackend { agent: string; provider: Provider; account: string; reason?: string }
 
 interface ChoiceSource {
-  options(provider: Provider): Promise<ProviderOptions>;
+  options(provider: Provider, agent?: string): Promise<ProviderOptions>;
   workerReason(provider: Provider): Promise<string | null>;
   connectionReason(connection: AgentConnection): Promise<string | null>;
   hidden?: readonly AgentConnection[];
@@ -41,7 +41,7 @@ interface ChoiceSource {
   profile(id: string): string | undefined;
 }
 
-/** Read models once per provider. One failed connection must not hide another or strand saved history.
+/** Read models once per login. One failed connection must not hide another or strand saved history.
  * A removed connection (its key deleted, its login signed out) offers nothing, its saved chats included,
  * until it is connected again. */
 export async function projectChoices(kind: 'worker' | 'coordinator', source: ChoiceSource): Promise<ProjectChoice[]> {
@@ -59,12 +59,16 @@ export async function projectChoices(kind: 'worker' | 'coordinator', source: Cho
       backends.push({ connection: `${provider}-login`, agent: p.agent, account: p.account, reason: p.reason });
     }
     return (await Promise.all(backends.map(async ({ connection, agent, account, reason: known }) => {
-      let reason = error ?? known;
+      let offered = options;
+      let reason = known ?? (agent && provider === 'codex' ? undefined : error);
+      if (agent && provider === 'codex' && !reason) {
+        try { offered = await source.options(provider, agent); } catch (err) { reason = String(err); }
+      }
       try { reason ??= (await (agent ? null : connection ? source.connectionReason(connection) : source.workerReason(provider))) ?? undefined; }
       catch (err) { reason = String(err); }
       const at = { provider, connection, ...(agent && { agent }), ...(account && { account }) };
       const choices: ProjectChoice[] = [];
-      for (const model of (reason ? [] : options?.models) ?? []) {
+      for (const model of (reason ? [] : offered?.models) ?? []) {
         for (const effort of model.efforts ?? []) {
           choices.push({ ...at, model: model.id, effort, reason, label: modelLabel(provider, model.id, effort, { models: [model] }) });
         }

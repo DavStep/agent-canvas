@@ -39,15 +39,15 @@ import { assignUpdateReview, reviewPrompt } from './updateReview.ts';
 import { reviewFiles } from '../shared/updateReview.ts';
 import { nativeRuntimes } from './runtimes.ts';
 import { findProgram } from '../server/engines/acp/which.ts';
-import { ACP_PREFIX, ACP_PRESETS, acpCardId, adapterLogin, isAcpCardId, isClaudeAdapter, showsInNewSession, type AcpAgentConfig, type AcpAgentView } from '../shared/acp.ts';
+import { ACP_PREFIX, ACP_PRESETS, acpCardId, adapterLogin, isAcpCardId, adapterPairs, showsInNewSession, type AcpAgentConfig, type AcpAgentView } from '../shared/acp.ts';
 import { signedOut as loginSignedOut, type AccountsView, type ProviderAccount } from '../shared/account.ts';
 import { backendChoices, connectionBlock, type ProfileBackend } from '../server/agent/projectChoices.ts';
 import { SessionsFile } from '../server/sessionsFile.ts';
 import { SettingsFile } from '../server/settingsFile.ts';
 import { activeRules } from '../shared/communicationRules.ts';
-import { applyDefaults } from '../shared/settings.ts';
+import { modelOptions } from './modelOptions.ts';
 import { modelLabel } from '../shared/modelLabel.ts';
-import { allowedProfiles, discoveredCatalog, savedCatalog, type CatalogModel, chooseProfile, profileId, restrictOptions } from '../shared/modelPolicy.ts';
+import { chooseProfile, profileId } from '../shared/modelPolicy.ts';
 import type { AppSettings, NewSessionRequest } from '../shared/bridge.ts';
 import type { ChatUpdate, ImageRef, Provider, SessionProvider } from '../shared/chat.ts';
 import { levelOf, type SafetyActor, type SafetyLevel } from '../shared/safety.ts';
@@ -751,55 +751,12 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     artifactList: async session => (await artifacts.store.get(session)).media,
   });
   const policyOn = demo === null || process.env.AGENT_CANVAS_DEMO_MODEL_POLICY === '1';
-  const catalogs: Partial<Record<Provider, CatalogModel[]>> = {};
-  const catalogErrors: Partial<Record<Provider, string>> = {};
-  const catalog = (provider: Provider) => catalogs[provider] ?? savedCatalog(provider, settings.get().modelPermissions?.[provider]);
-  const profiles = (provider: Provider) => allowedProfiles(provider, settings.get().modelPermissions?.[provider], catalog(provider));
-  const modelReads = { claude: 0, codex: 0 };
-  const appliedRead = { claude: 0, codex: 0 };
-  const providerOptions = async (provider: Provider, refresh = false) => {
-    const revision = ++modelReads[provider];
-    try {
-      const raw = await all[provider].options(undefined, refresh);
-      if (policyOn && revision > appliedRead[provider]) {
-        appliedRead[provider] = revision;
-        catalogs[provider] = discoveredCatalog(provider, raw.models);
-        delete catalogErrors[provider];
-      }
-      return raw;
-    } catch (err) {
-      if (revision >= appliedRead[provider]) {
-        catalogErrors[provider] = `Couldn’t read ${provider === 'codex' ? 'Codex' : 'Claude'} models. Reopen Models to retry.`;
-      }
-      throw err;
-    }
-  };
-  const liveProfiles = async (provider: Provider) => {
-    if (!catalogs[provider]) await providerOptions(provider);
-    return profiles(provider);
-  };
-  const optionsFor = async (provider: Provider) => {
-    const raw = await providerOptions(provider);
-    return policyOn ? restrictOptions(provider, raw, profiles(provider), settings.get().defaults[provider])
-      : applyDefaults(raw, settings.get().defaults[provider]);
-  };
-  /** Claude Code's ACP adapter (a named Claude login) offers what Claude does: the allowed model
-      and thinking pairs, not the adapter's own model list. */
-  const claudeAgent = (agentId: string | null | undefined) => isClaudeAdapter(settings.get().acpAgents.find(a => a.id === agentId));
-  const acpOptions = async (agentId?: string) => {
-    const raw = await all.acp.options(agentId);
-    return policyOn && claudeAgent(agentId) ? restrictOptions('claude', raw, await liveProfiles('claude'), settings.get().defaults.claude) : raw;
-  };
-  /** Which provider's allowed pairs a chat's engine takes, or null when it takes a model only. */
+  const { catalog, catalogErrors, providerOptions, pairsFor, liveProfiles, optionsFor, resolved } = modelOptions(all, settings, policyOn);
   const pairsOf = (engine: ChatEngine, engineId: string): Provider | null => {
     if (!policyOn || !engine.setModelProfile) return null;
-    if (engine.provider !== 'acp') return engine.provider;
-    return isClaudeAdapter(all.acp.agentFor(engineId)) ? 'claude' : null;
+    return engine.provider === 'acp' ? adapterPairs(all.acp.agentFor(engineId)) : engine.provider;
   };
-  const resolved = async (provider: Provider, model: string | null, effort: string | null) =>
-    chooseProfile(provider, await liveProfiles(provider), settings.get().defaults[provider], { model, effort });
-
-  const coordinatorModel = async (provider: Provider, profile?: string) => {
+  const coordinatorModel = async (provider: Provider, profile?: string, agent?: string) => {
     if (!policyOn) {
       if (!profile) return { model: null, effort: null };
       const models = (await optionsFor(provider)).models;
@@ -807,7 +764,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       if (!model || !effort || !models.find(m => m.id === model)?.efforts?.includes(effort)) throw new Error('The selected model and thinking level are unavailable.');
       return { model, effort };
     }
-    const available = await liveProfiles(provider);
+    const available = await liveProfiles(provider, agent);
     if (profile === undefined) return chooseProfile(provider, available, settings.get().defaults[provider]);
     const selected = available.find(p => profileId(p) === profile);
     if (!selected) throw new Error('This model and thinking level is no longer enabled for the selected connection.');
@@ -875,9 +832,9 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     // A folder that is gone, or a provider that cannot start (signed out, missing): the dialog
     // says so and stays open. Demo folders are invented, so the demo has its own stand-in.
     await checkStart(req.cwd, options?.project?.connection === 'claude-api' ? { banner: null } : all[req.provider], demo !== null ? demoFolderKind : folderKind);
-    const pairs = req.provider === 'acp' ? (claudeAgent(req.agent) ? 'claude' : null) : req.provider;
+    const pairs = req.provider === 'acp' ? pairsFor(req.agent) : req.provider;
     if (policyOn && pairs) {
-      const { model, effort } = await resolved(pairs, req.model, req.effort);
+      const { model, effort } = await resolved(pairs, req.model, req.effort, req.provider === 'acp' ? req.agent : undefined);
       req = { ...req, model, effort };
     }
     // A coordinator's mode is the app's own; any other session starts at the level its asker may have.
@@ -910,13 +867,18 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     const pairs = pairsOf(engine, engineId);
     if (pairs && engine.setModelProfile) {
       if (state.turn !== 'running' && (state.owner !== 'elsewhere' || pairs === 'claude')) {
-        const available = sending ? await liveProfiles(pairs) : profiles(pairs);
+        const agent = engine.provider === 'acp' ? all.acp.agentFor(engineId)?.id : undefined;
+        const read = liveProfiles(pairs, agent, sending);
+        const available = sending ? await read : await read.catch(() => []);
         const locked = sessions.role(cardId)?.profile;
         // A disabled saved conversation remains readable. Sending rechecks availability.
         const selected = !available.length && !sending ? undefined : locked ? available.find(p => profileId(p) === locked) : available.find(p => p.model === (saved.model ?? state.model) && p.effort === (saved.effort ?? state.effort))
           ?? chooseProfile(pairs, available, settings.get().defaults[pairs]);
-        // Old ACP sessions without a pinned pair keep the profile reported by session/load.
-        const restorePair = engine.provider !== 'acp' || (saved.model === selected?.model && saved.effort === selected?.effort &&
+        if (locked && !selected && sending) throw new Error('This orchestrator’s model and thinking level are unavailable.');
+        // Old Claude ACP sessions without a pinned pair keep the profile reported by session/load.
+        const restorePair = engine.provider !== 'acp' || (pairs === 'codex'
+          ? state.model !== selected?.model || state.effort !== selected?.effort
+          : saved.model === selected?.model && saved.effort === selected?.effort &&
           (state.model !== saved.model || state.effort !== saved.effort));
         if (selected && restorePair) await engine.setModelProfile(engineId, selected.model, selected.effort).catch(err => { if (engine.provider !== 'acp' || sending) throw err; });
       }
@@ -960,7 +922,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   const checkConversation = async (id: string) => {
     const role = sessions.role(id);
     if (!role?.profile) return;
-    if (role.agent) { await coordinatorModel((await profileStatus(role.agent)).provider, role.profile); return; }
+    if (role.agent) { await coordinatorModel((await profileStatus(role.agent)).provider, role.profile, role.agent); return; }
     const { provider, reason } = await agentStatus(role.connection);
     if (reason) throw new Error(reason);
     await coordinatorModel(provider, role.profile);
@@ -1071,14 +1033,19 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     folders: folder => demo !== null ? Promise.resolve([path.resolve(folder)]) : projectFolders(folder),
     isOrchestrator: id => !!sessions.role(id),
     options: async (p, agent) => {
-      if (p === 'acp') return acpOptions(agent);
+      if (p === 'acp') {
+        const options = await optionsFor(p, agent);
+        const config = settings.get().acpAgents.find(a => a.id === agent);
+        return config && !showsInNewSession(config)
+          ? { ...options, unavailable: 'This profile is hidden from worker starts in Settings → ACP agents.' } : options;
+      }
       const [options, unavailable] = await Promise.all([optionsFor(p), workerReason(p)]);
       return unavailable ? { ...options, unavailable } : options;
     },
     validateWorkerProfile: async req => {
-      if (req.provider === 'acp') return;
-      if (policyOn) await resolved(req.provider, req.model, req.effort);
-      await checkWorker(req.provider);
+      const pairs = req.provider === 'acp' ? pairsFor(req.agent) : req.provider;
+      if (policyOn && pairs) await resolved(pairs, req.model, req.effort, req.agent);
+      if (req.provider !== 'acp') await checkWorker(req.provider);
     },
     create: (req, title, chatKind) => start(validate.newSession(req), { title, chatKind, by: 'agent' }),
     setSafety: (id, level) => desk.change(id, level, 'agent'),
@@ -1148,7 +1115,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
         const backend = await profileStatus(agentId);
         if (`${backend.provider}-login` !== connection) throw new Error('Choose a subscription profile.');
         const project = projectProfile({ folder, connection }, actions);
-        const { model, effort } = await coordinatorModel(backend.provider, profile);
+        const { model, effort } = await coordinatorModel(backend.provider, profile, agentId);
         const id = await start({ provider: 'acp', agent: agentId, cwd: folder, model, effort, mode: null, text: brief, images: shown },
           { project, title: `${modelLabel(backend.provider, model, effort)} orchestrator · ${backend.account} · ${path.basename(folder) || folder}`, by: 'owner', checkLogin: true });
         await sessions.recordProject({ folder, connection, id, profile, agent: agentId });
@@ -1175,7 +1142,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const { provider } = await profileStatus(backend.agent);
       const cwd = profileDirectory(agentCwd, backend.agent);
       if (demo === null) await fs.mkdir(cwd, { recursive: true, mode: 0o700 });
-      const { model, effort } = await coordinatorModel(provider, profile);
+      const { model, effort } = await coordinatorModel(provider, profile, backend.agent);
       const id = await start({ provider: 'acp', agent: backend.agent, cwd, model, effort, mode: null, ...m },
         { project: canvasProfile(backend.connection), title: 'Canvas agent', by: 'owner', checkLogin: true });
       agentIds.add(id);
@@ -1201,7 +1168,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     const project = projectProfile({ folder, connection: backend.connection }, actions);
     if (backend.agent) {
       const profile = await profileStatus(backend.agent);
-      const { model, effort } = await coordinatorModel(profile.provider);
+      const { model, effort } = await coordinatorModel(profile.provider, undefined, backend.agent);
       return start({ provider: 'acp', agent: backend.agent, cwd: folder, model, effort, mode: null, text, images: [] },
         { project, title: `Project orchestrator · ${profile.account} · ${path.basename(folder) || folder}`, by: 'owner', checkLogin: true });
     }
@@ -1239,7 +1206,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     if (to.agent ? all.acp.holds(to.agent, id) : native.owned().has(id) || native.releasing().has(id)) return null;
     const copied = await (b.provider === 'claude' ? copyClaudeSession : copyCodexThread)({ fromHome: a.home, toHome: b.home, id, fromCwd: cwds.from, toCwd: cwds.to });
     if (!copied.copied) return null;
-    const { model, effort } = await coordinatorModel(b.provider);
+    const { model, effort } = await coordinatorModel(b.provider, undefined, to.agent);
     if (to.agent) {
       try { return acpCardId(await all.acp.adopt({ agent: to.agent, sessionId: id, cwd: cwds.to, title, model, effort }, project)); }
       catch (err) { if (err instanceof ConversationLive) return null; throw err; }
@@ -1681,7 +1648,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const pairs = pairsOf(t.engine, t.engineId);
       if (pairs && t.engine.setModelProfile) {
         const [model, effort] = m.split('|');
-        const choice = await resolved(pairs, model!, effort ?? null);
+        const choice = await resolved(pairs, model!, effort ?? null, t.engine.provider === 'acp' ? all.acp.agentFor(t.engineId)?.id : undefined);
         await t.engine.setModelProfile(t.engineId, choice.model, choice.effort);
         await sessions.setSettings(t.cardId, { model: choice.model, effort: choice.effort });
         return;
@@ -1718,7 +1685,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       // Every login is read once for the whole menu, through the cache Account and the rail use, so
       // the menu agrees with them and opening it never starts a fresh CLI login read per row.
       const { view: _view, login, ...backends } = backendSource();
-      return projectChoices(kind, { options: optionsFor, workerReason: async p => workerReason(p, await login(p)), ...backends,
+      return projectChoices(kind, { options: (provider, agent) => agent ? optionsFor('acp', agent) : optionsFor(provider), workerReason: async p => workerReason(p, await login(p)), ...backends,
         saved: sessions.conversations().filter(c => c.folder === origin.folder), current: origin.id, profile: savedProfile });
     },
     projectTask: async (cwd, text, images, profile, sourceNote, connection, agent) => {
@@ -1818,9 +1785,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     // The owner's saved defaults (Settings) chosen, where the provider still offers them.
     options: async (provider, agent) => {
       const o = validate.options(provider, agent);
-      // An ACP agent offers what it offers; Settings keeps no defaults for it.
-      if (o.provider === 'acp') return acpOptions(o.agent);
-      return optionsFor(o.provider);
+      return optionsFor(o.provider, o.agent);
     },
     pickFolder: async (...args) => {
       validate.noArgs(args);
@@ -2031,12 +1996,20 @@ async function acpViews<T extends AcpAgentConfig>(agents: readonly T[]): Promise
 
 /** The engine for the ACP agents in Settings (shared/acp.ts, docs/acp.md). Its sessions are
     cards from its own records; a change there rebuilds the views. */
-async function createAcpEngine(env: Record<string, string>, recordsFile: string | null): Promise<AcpEngine> {
+async function createAcpEngine(env: Record<string, string>, recordsFile: string | null, resolveCodexPath?: () => Promise<string | null>): Promise<AcpEngine> {
   const engine = new AcpEngine({
     agents: () => settingsFile?.get().acpAgents ?? [],
     rules: communicationRules,
     resolve: (a) => findProgram(a.command, env.PATH ?? acpPath),
     env,
+    codex: resolveCodexPath && {
+      resolve: resolveCodexPath,
+      read: async (codexPath, env) => {
+        const reader = new CodexEngine({ codexPath, env });
+        try { return await reader.options(); }
+        finally { await reader.stop(); }
+      },
+    },
     records: await AcpRecords.load(recordsFile),
     onChange: () => running?.engineChanged?.(),
     onTaskUpdate: (id, u, state, interrupted) => taskChanged(acpCardId(id), u, state, interrupted),
@@ -2098,7 +2071,7 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
   // Sessions started here learn where to save evidence (AGENTS.md "Artifacts").
   const env: Record<string, string> = { ...childEnv(process.env, facts.path), ...(process.env.CODEX_HOME && { CODEX_HOME: dataPaths().codexHome }), AGENT_CANVAS_ARTIFACTS: ARTIFACTS_ROOT };
   acpPath = env.PATH ?? acpPath;
-  const acp = await createAcpEngine(env, path.join(dataPaths().dataHome, 'acp-sessions.json'));
+  const acp = await createAcpEngine(env, path.join(dataPaths().dataHome, 'acp-sessions.json'), resolveCodexPath);
   return {
     acp,
     // Whether another program has a session open is the store's call, as of its last poll.
