@@ -1,7 +1,7 @@
 // The local address a session's command printed (a dev server's "Local: http://localhost:5173/"),
 // which the Browser tab opens by itself. Only loopback http with a port qualifies, as the main
 // process allows nothing else to open without the owner typing it.
-import { TRIMMED } from '../../../server/engines/chatLog.ts';
+import { TRIMMED } from '../../../shared/chatLog.ts';
 
 import { firstLocal } from '../../../shared/localUrl.ts';
 export { findLocalUrl, stripAnsi } from '../../../shared/localUrl.ts';

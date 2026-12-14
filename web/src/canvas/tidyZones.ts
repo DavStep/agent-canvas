@@ -5,6 +5,7 @@ import { placeZones, rowWidthFor } from './placeZones.ts';
 import type { ZoneBox } from './resolveOverlaps.ts';
 
 type Point = { x: number; y: number };
+export type PackingMode = 'tidy' | 'arrange';
 export interface ZoneMove { id: string; from: Point; to: Point }
 
 /**

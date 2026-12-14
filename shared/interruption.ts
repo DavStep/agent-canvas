@@ -26,6 +26,23 @@ export const limitReady = (i: SessionInterruption, now: number): boolean =>
 export const limitActive = (i: SessionInterruption, now: number): boolean =>
   i.kind === 'limit' && !limitReady(i, now) && (limitPending(i, now) || i.codexUsage === 'blocked');
 
+/** A provider can resume queued work only after its last active hold lifts. */
+export function providerHold(provider: SessionView['provider'] | null, cards: readonly SessionView[], now: number,
+  agent?: SessionView | null): { resetsAt: number | null } | null {
+  if (!provider) return null;
+  let held = false;
+  let resetsAt: number | null = null;
+  const observe = (s: SessionView) => {
+    const i = s.interruption;
+    if (s.provider !== provider || !i || !isInterrupted(s) || !limitActive(i, now)) return;
+    held = true;
+    if (i.resetsAt !== null && i.resetsAt > now) resetsAt = Math.max(resetsAt ?? 0, i.resetsAt);
+  };
+  cards.forEach(observe);
+  if (agent) observe(agent);
+  return held ? { resetsAt } : null;
+}
+
 /** The divider's and the banner's line: "Limit hit · resets 16:00 · in 1h 12m", then
     "Limit reset · you can continue" once it has. Other interruptions keep the card's label. */
 export function limitLine(i: SessionInterruption, now: number): string {

@@ -24,7 +24,11 @@ export class ClaudeWorkers {
   private readonly losses: Map<string, SessionInterruption>;
   private saving: Promise<void> = Promise.resolve();
 
-  constructor(private readonly file: string | null = null, evidence = empty()) {
+  private dirty = false;
+  private retryAt = 0;
+  private backoff = 1000;
+
+  constructor(private readonly file: string | null = null, evidence = empty(), private readonly now = Date.now) {
     this.workers = new Map(Object.entries(evidence.workers));
     this.losses = new Map(Object.entries(evidence.losses));
   }
@@ -44,10 +48,24 @@ export class ClaudeWorkers {
   private save(): void {
     const file = this.file;
     if (!file) return;
-    this.saving = this.saving.catch(() => {}).then(() => saveJsonAtomic(file, {
-      workers: Object.fromEntries(this.workers), losses: Object.fromEntries(this.losses),
-    }));
-    void this.saving.catch(console.error);
+    // Evidence supports discovery. A failed write must never prevent the next poll publishing.
+    this.dirty = true;
+    this.saving = this.saving.then(async () => {
+      if (!this.dirty || this.now() < this.retryAt) return;
+      this.dirty = false;
+      try {
+        await saveJsonAtomic(file, {
+          workers: Object.fromEntries(this.workers), losses: Object.fromEntries(this.losses),
+        });
+        this.retryAt = 0;
+        this.backoff = 1000;
+      } catch (err) {
+        this.dirty = true;
+        this.retryAt = this.now() + this.backoff;
+        this.backoff = Math.min(60_000, this.backoff * 2);
+        console.error(err);
+      }
+    });
   }
 
   flush(): Promise<void> { return this.saving; }
@@ -100,7 +118,7 @@ export class ClaudeWorkers {
     const alive = await whichAlive(known, probe);
     this.surviving.clear();
     known.forEach((w, i) => { if (alive[i]) this.surviving.add(w.id); });
-    if (changed) this.save();
+    if (changed || (this.dirty && this.now() >= this.retryAt)) this.save();
     await this.saving;
     return uncertain;
   }

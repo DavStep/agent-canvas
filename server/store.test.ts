@@ -1,3 +1,4 @@
+import { ClaudeWorkers } from './adapter/claudeWorkers.ts';
 import { internalSessionOptions } from './engines/claude/internalSession.ts';
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
@@ -43,11 +44,11 @@ async function writeSession(home: string, file: number, n: number, status: strin
   await fs.writeFile(path.join(home, 'sessions', `${file}.json`), JSON.stringify(body));
 }
 
-function makeStore(home: string, opts: Partial<Pick<StoreOptions, 'codexHome' | 'onPersist' | 'replies' | 'probe' | 'minGapMs' | 'recentLimit' | 'engines' | 'appPid' | 'parents' | 'processes' | 'agentCwd' | 'layout' | 'folderHints'>> = {}) {
+function makeStore(home: string, opts: Partial<Pick<StoreOptions, 'claudeWorkers' | 'codexHome' | 'onPersist' | 'replies' | 'probe' | 'minGapMs' | 'recentLimit' | 'engines' | 'appPid' | 'parents' | 'processes' | 'agentCwd' | 'layout' | 'folderHints'>> = {}) {
   // Polls in these tests follow each other at once; the 250 ms floor has its own test. Recent
   // (not live) sessions are left out unless a test asks for them.
   const store = new Store({
-    claudeHome: home, codexHome: opts.codexHome, layout: opts.layout ?? emptyLayout(), folderHints: opts.folderHints, replies: opts.replies ?? new ReplyTracker(), onPersist: opts.onPersist,
+    claudeWorkers: opts.claudeWorkers, claudeHome: home, codexHome: opts.codexHome, layout: opts.layout ?? emptyLayout(), folderHints: opts.folderHints, replies: opts.replies ?? new ReplyTracker(), onPersist: opts.onPersist,
     probe: opts.probe, minGapMs: opts.minGapMs ?? 0, recentLimit: opts.recentLimit ?? 0,
     engines: opts.engines, appPid: opts.appPid, parents: opts.parents, processes: opts.processes, agentCwd: opts.agentCwd,
   });
@@ -58,6 +59,28 @@ function makeStore(home: string, opts: Partial<Pick<StoreOptions, 'codexHome' | 
 }
 
 describe('Store', () => {
+  it('keeps publishing Codex changes and retries unchanged Claude evidence after a transient save error', async () => {
+    const home = await claudeHome();
+    const file = path.join(home, 'workers.json');
+    let now = 0;
+    const workers = new ClaudeWorkers(file, undefined, () => now);
+    const { store } = makeStore(home, { claudeWorkers: workers, codexHome: home });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const rename = vi.spyOn(fs, 'rename').mockRejectedValueOnce(new Error('transient failure'));
+    workers.observe(new Map([['test', { kind: 'killed', turnId: 'turn', at: 1, reason: 'stopped', resetsAt: null }]]));
+    await store.poll();
+    codexHome(home, [{ id: 'new', status: 'inProgress' }]);
+    await store.poll();
+    await store.poll();
+    expect(store.snapshot().sessions).toContainEqual(expect.objectContaining({ id: 'codex:new', state: 'working' }));
+    expect(log).toHaveBeenCalledOnce();
+    expect(rename).toHaveBeenCalledOnce();
+    now += 1000;
+    await store.poll();
+    expect(JSON.parse(await fs.readFile(file, 'utf8')).losses.test.turnId).toBe('turn');
+    expect(rename).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps account checks off the board while discovering genuine chats in the same home folder', async () => {
     const home = await claudeHome();
     const { store } = makeStore(home);

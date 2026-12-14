@@ -6,6 +6,7 @@ The lag investigation turned up three different costs. Closed chats could retain
 
 | Path | Behaviour to preserve | Regression coverage |
 | --- | --- | --- |
+| Composer drafts | Keep at most 20 closed, settled drafts and 42 MiB of ASCII image data URLs between them. Count failed sends. Active editors and pending sends stay live. Releasing an editor before or after acknowledgement preserves the same next draft. | `web/src/chat/composerDraft.test.ts` |
 | Chat subscriptions | The last subscriber releases the stream translator and its partial run. A failed read-only open releases the tracked thread and starts no poll. A running turn can continue after its panel closes. | `electron/chats.test.ts`, `server/agui/agui.test.ts`, `server/engines/codex/engine.test.ts` |
 | Saved and live tool output | Keep the final 262,144 UTF-16 code units, with the trim marker and dropped count. Apply the limit before buffering older items and before forwarding large updates to Electron. Normal deltas stay incremental. Keep the provider’s transcript intact. | `server/engines/chatLog.test.ts`, `server/engines/claude/history.test.ts`, `server/engines/codex/engine.test.ts` |
 | ACP agents | When a closed, idle agent that supports history replay stops, release its transcript and reload from the agent on reopen. Keep the transcript for resume-only agents and agents without replay. Route early notifications only while sessions are registering. | `server/engines/acp/engine.test.ts` |

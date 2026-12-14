@@ -4,7 +4,8 @@
 // the turn carrying on through a zoom.
 import { describe, expect, it } from 'vitest';
 import { boardGrid, DETAIL_FROM, DRIFT, drawDot, drawFace, drifted, faceFor, GlobeField, MAX_RASTER, rasterFor, SETTLE_MS, SIMPLE_FROM, snapOffset, SPIN_FPS, steppedRaster, tierFor, TIER_SLACK, type Ctx, type FieldEnv, type GlobeCanvas, type GlobeTier } from './boardGlobes.ts';
-import { crispBall, globeCells, LEVELS, pointLevel, START_ANGLE, turnRate } from './idleGlobe.ts';
+import { turnRate } from './idleGlobe.ts';
+import { crispBall, globeCells, LEVELS, pointLevel, START_ANGLE } from '../../../shared/planet.ts';
 
 const TAU = Math.PI * 2;
 

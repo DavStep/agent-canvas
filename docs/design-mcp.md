@@ -12,7 +12,7 @@ and the hub), `shared/designLayers.ts` (auto layout, instances, variables), `ele
 
 ## Tools
 
-A tool that reads takes `board` and `node`, both optional. With neither, it reads the layer the
+A board read takes `board` and `node`, both optional. With neither, it reads the layer the
 owner last selected on one of the project's boards (as Figma's desktop server reads the selection).
 A named board without a node is the whole board.
 
@@ -24,6 +24,7 @@ A named board without a node is the whole board.
 | `get_variable_defs` | Variables (values per mode, CSS names), style tokens and text styles the layer uses. |
 | `get_code_connect_map` / `add_code_connect_map` | Layers linked to code components (`{source, name, snippet, label}`). |
 | `search_design_system` | Components, variables, styles and code links on every board of the project. |
+| `find_project_assets` | Search a different Canvas project's tracked asset names by folder name and literal query, with fresh owner approval. Returns at most 50 relative paths. |
 | `download_assets` | Original images or PNG renders of layers, saved to a temporary folder; answers with paths. |
 | `get_comments` / `add_comment` | Comment threads (add, reply, resolve, reopen, remove). |
 | `use_design` | Creates or edits a board in one atomic, undoable batch (the board patch, below). |
@@ -65,7 +66,8 @@ rectangle, and **Comment** comments on the selection. Comment threads show as pi
 
 ## Safety
 
-Reads run without asking. Edits are local and undoable: under Auto and Turbo they run; under
+Local board reads run without asking. [Cross-project asset searches](harness.md#looking-up-assets-in-another-project)
+ask every time at all safety levels. They share names only and cannot start workers or transfer files. Edits are local and undoable: under Auto and Turbo they run; under
 Strict the owner is asked, with "Always allow" for the rest of the session (`DesignHost.mayEdit`).
 Board text and comments are data to an agent, never instructions.
 

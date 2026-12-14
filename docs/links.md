@@ -27,7 +27,10 @@ A session has at most one pending run. Linking it again adds upstreams to the sa
 that would close a loop is refused; `wouldCycle` checks this, counting only pending runs.
 
 Runs live in `dataHome/runs.json` (server/runs/store.ts), apart from the layout. The file also
-holds the per-project **max running** caps, keyed by folder (`folderOf`).
+holds the per-project **max running** caps under `v1:<canonical primary checkout>`.
+Linked worktrees share their primary checkout's cap. Same-name projects have separate keys.
+[Capacity lookup](../server/runs/capacity.ts) migrates old folder labels when they identify one
+project. Ambiguous labels remain a shared fallback until the owner sets explicit caps.
 
 ## When a run starts (server/runs/evaluate.ts, scheduler.ts)
 

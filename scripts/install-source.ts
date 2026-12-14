@@ -16,6 +16,7 @@
 // uncommitted changes anyway, still naming them. Branches named in the local git config
 // `agent-canvas.install-ignore-branch` (one per value) are left out of the check:
 //   git config --add agent-canvas.install-ignore-branch <branch>
+import { BUILD_PATHS } from '../shared/buildInputs.ts';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -30,9 +31,6 @@ export const IGNORE_KEY = 'agent-canvas.install-ignore-branch';
 export const ALLOW_FLAG = '--allow-unmerged';
 export const ALLOW_DIRTY_FLAG = '--allow-dirty';
 export const ALLOW_PENDING_FLAG = '--allow-pending';
-/** What the app is built from (electron/appUpdate.ts BUILD_INPUTS), tests and fixtures left out. */
-const INPUTS = ['web', 'electron', 'server', 'shared', 'build', 'package.json', 'package-lock.json', 'vite.config.ts', 'tsconfig.json',
-  'electron-builder.yml', 'scripts/build-electron.ts', 'scripts/package-mac.ts', ':(exclude,glob)**/*.test.*', ':(exclude,glob)**/fixtures/**'];
 
 export interface BranchFacts {
   name: string;
@@ -179,7 +177,7 @@ export function readFacts(cwd: string, allow: boolean, allowDirty = false, allow
   });
   let ignored: string[] = [];
   try { ignored = git(cwd, 'config', '--get-all', IGNORE_KEY).split('\n').filter(Boolean); } catch { /* none set */ }
-  const dirty = statusPaths(execFileSync('/usr/bin/git', ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...INPUTS],
+  const dirty = statusPaths(execFileSync('/usr/bin/git', ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...BUILD_PATHS],
     { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
   return { here, mainCheckout, branch, mainTime, branches, ignored, dirty, ledger, allow, allowDirty, allowPending };
 }

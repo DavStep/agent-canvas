@@ -70,3 +70,44 @@ it('offers the provider\'s guess at the next message, never a Suggestion the thr
   expect(predictedReply(items, null)).toBeNull();
   expect(predictedReply(items, '   ')).toBeNull();
 });
+
+it.each([true, false])('keeps the follow-up draft with close before confirmation = %s', closeFirst => {
+  const id = 'confirm-' + closeFirst;
+  const editor = composerDraft(id);
+  const close = editor.subscribe(() => {});
+  editor.edit({ text: 'one' });
+  editor.begin();
+  editor.edit(original);
+  if (closeFirst) close();
+  editor.confirm();
+  if (!closeFirst) close();
+  expect(composerDraft(id).read().draft).toEqual(original);
+});
+
+it('bounds closed drafts by recency without evicting active or pending editors', () => {
+  const active = composerDraft('active');
+  const close = active.subscribe(() => {});
+  const pending = composerDraft('pending');
+  pending.edit(original);
+  pending.begin();
+  for (let i = 0; i < 21; i++) composerDraft('recent-' + i).edit(original);
+  expect(composerDraft('recent-0').read().draft).toEqual(empty);
+  expect(composerDraft('recent-1').read().draft).toEqual(original);
+  expect(composerDraft('active')).toBe(active);
+  expect(composerDraft('pending')).toBe(pending);
+  close();
+  pending.confirm();
+});
+
+it('counts the images of a failed send once and evicts old attachments under pressure', () => {
+  const large = { images: [{ mime: 'image/png', dataUrl: 'A'.repeat(22 * 1024 * 1024) }] };
+  const first = composerDraft('large-first');
+  first.edit(large);
+  first.reject(first.begin()!, 'Offline');
+  expect(composerDraft('large-first')).toBe(first);
+  const second = composerDraft('large-second');
+  second.edit(large);
+  expect(composerDraft('large-first').read().draft).toEqual(empty);
+  expect(composerDraft('large-second')).toBe(second);
+  second.edit(empty);
+});

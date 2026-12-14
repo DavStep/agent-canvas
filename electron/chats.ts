@@ -2,6 +2,7 @@
 // closed on the last closeChat. Chats are named by card id here (Codex: `codex:<thread id>`);
 // the engine knows each by its own id.
 import { ACP_PREFIX, isAcpCardId } from '../shared/acp.ts';
+import { SerialByKey } from '../server/serialByKey.ts';
 import { NotYet } from '../server/runs/scheduler.ts';
 import type { ChatItem, ChatState, ChatUpdate, ImageRef, SessionProvider } from '../shared/chat.ts';
 import { applyUpdate } from '../server/engines/chatLog.ts';
@@ -33,6 +34,7 @@ export interface ChatHubOptions {
 interface OpenChat {
   route: ChatRoute;
   refs: number;
+  holds: number;
   push: ReturnType<ChatHubOptions['stream']>;
   ready: Promise<void>;
   /** The hub's copy, kept current from the updates; null until the engine has opened it. */
@@ -41,18 +43,31 @@ interface OpenChat {
 
 export class ChatHub {
   private readonly chats = new Map<string, OpenChat>();
+  private readonly commands = new SerialByKey();
 
   constructor(private readonly opts: ChatHubOptions) {}
 
-  async open(cardId: string): Promise<ChatState> {
+  open(cardId: string): Promise<ChatState> {
+    return this.acquire(cardId, 'refs');
+  }
+
+  /** Internal reads and sends outlive renderer subscriptions. */
+  async withChat<T>(id: string, work: (state: ChatState) => Promise<T>): Promise<T> {
+    const state = await this.acquire(id, 'holds');
+    try { return await work(state); }
+    finally { this.drop(id, 'holds'); }
+  }
+
+  private async acquire(cardId: string, kind: 'refs' | 'holds'): Promise<ChatState> {
     const known = this.chats.get(cardId);
     if (known) {
-      known.refs++;
+      known[kind]++;
       await known.ready;
       return known.state!;
     }
     const route = this.opts.route(cardId);
-    const chat: OpenChat = { route, refs: 1, push: this.opts.stream(cardId), ready: Promise.resolve(), state: null };
+    const chat: OpenChat = { route, refs: 0, holds: 0, push: this.opts.stream(cardId), ready: Promise.resolve(), state: null };
+    chat[kind]++;
     this.chats.set(cardId, chat);
     chat.ready = route.engine.open(route.engineId, (u) => this.forward(cardId, chat, u)).then((state) => {
       chat.state = this.asCard(cardId, state);
@@ -68,9 +83,13 @@ export class ChatHub {
   }
 
   close(cardId: string): void {
+    this.drop(cardId, 'refs');
+  }
+
+  private drop(cardId: string, kind: 'refs' | 'holds'): void {
     const chat = this.chats.get(cardId);
-    if (!chat || chat.refs === 0) return;
-    chat.refs--;
+    if (!chat || !chat[kind]) return;
+    chat[kind]--;
     if (chat.refs === 0 && chat.state !== null) this.release(cardId, chat);
   }
 
@@ -82,10 +101,24 @@ export class ChatHub {
     }
   }
 
+  /** A setting change belongs to the chat even if its panel closes or the page reloads.
+      Pin an existing engine until the command finishes. Stop and answers stay independent. */
+  async command<T>(id: string, run: () => Promise<T>): Promise<T> {
+    const chat = this.chats.get(id);
+    if (chat) chat.holds++;
+    try {
+      return await this.commands.dispatch(id, async () => {
+        if (chat) await chat.ready;
+        return run();
+      });
+    } finally {
+      if (chat && this.chats.get(id) === chat) this.drop(id, 'holds');
+    }
+  }
+
   /** A queued worker prompt uses the same engine and settings as an ordinary send. */
   async sendToChat(id: string, text: string, images: ImageRef[], restore: (id: string) => Promise<void>, worker = false) {
-    const state = await this.open(id);
-    try {
+    return this.withChat(id, async state => {
       const { engine, engineId } = this.route(id);
       if (worker && (state.owner === 'elsewhere' || state.turn === 'running' || engine.busy().some(s => s.sessionId === engineId))) {
         throw new NotYet('This worker is active or open in another app.');
@@ -93,7 +126,7 @@ export class ChatHub {
       if (!worker && state.owner === 'elsewhere') throw new Error('Close the orchestrator in the other app before delegating to it.');
       await restore(id);
       await engine.send(engineId, text, images);
-    } finally { this.close(id); }
+    });
   }
 
   /** The engine for a card: the open chat's, else as routed now. */
@@ -107,7 +140,7 @@ export class ChatHub {
   }
 
   private release(cardId: string, chat: OpenChat): void {
-    if (this.chats.get(cardId) !== chat) return;
+    if (chat.holds || this.chats.get(cardId) !== chat) return;
     this.chats.delete(cardId);
     chat.route.engine.close(chat.route.engineId);
   }

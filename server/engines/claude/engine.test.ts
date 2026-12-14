@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { childEnv } from '../../../electron/paths.ts';
+import { childEnv } from '../../childEnv.ts';
 import type { ApprovalAnswer, ChatItem, ChatState, ChatUpdate } from '../../../shared/chat.ts';
 import { applyUpdate } from '../chatLog.ts';
 import { activeRules, DEFAULT_COMMUNICATION_RULES, rulesBlock } from '../../../shared/communicationRules.ts';
@@ -372,11 +372,14 @@ describe('ClaudeEngine', () => {
     await open();
     await engine.send(S, 'Say hello', []);
     const first = sdk.last;
+    const original = current();
     await engine.setModelProfile(S, 'claude-opus-5-5', 'high');
+    expect(current().turnProfile).toEqual({ model: original.model, effort: original.effort ?? null });
     expect(first.closed).toBe(false); // the running turn keeps its process
     expect(current()).toMatchObject({ model: 'claude-opus-5-5', effort: 'high' });
     await first.replay('stream-text.json');
     await until(() => current().turn === 'idle', 'turn idle');
+    expect(current().turnProfile).toBeNull();
     await engine.send(S, 'Continue', []);
     expect(sdk.queries).toHaveLength(2);
     expect(first.closed).toBe(true);

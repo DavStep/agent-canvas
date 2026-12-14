@@ -4,6 +4,7 @@
 import { failedStart } from './failure.ts';
 import { stepResult } from '../../shared/workflows.ts';
 import { completedReplacement, type WorkerTakeover } from '../../shared/takeover.ts';
+import { capKey } from './capacity.ts';
 import { folderOf } from '../activity.ts';
 import { isInterrupted } from '../../shared/interruption.ts';
 import {
@@ -26,6 +27,7 @@ export interface EvalInput {
   runs: readonly QueuedRun[];
   sessions: readonly SessionView[];
   maxRunning: Readonly<Record<string, number>>;
+  projects?: ReadonlyMap<string, string>;
   /** The project orchestrator's card id for a folder, when it has one (a handoff's card). */
   orchestrator?(cwd: string): string | null;
   now: number;
@@ -52,7 +54,7 @@ function plannedName(run: QueuedRun | undefined): string {
   return line.length > 60 ? `${line.slice(0, 59)}…` : line || 'a planned session';
 }
 
-export function evaluate({ runs, takeovers = [], sessions, maxRunning, orchestrator, now }: EvalInput): EvalResult {
+export function evaluate({ runs, takeovers = [], sessions, maxRunning, projects, orchestrator, now }: EvalInput): EvalResult {
   const byId = new Map(sessions.map((s) => [s.id, s]));
   const runById = new Map(runs.map((r) => [r.id, r]));
   // Cards that wait themselves: they have not finished anything a downstream waits on.
@@ -108,6 +110,15 @@ export function evaluate({ runs, takeovers = [], sessions, maxRunning, orchestra
     return folderByRun.get(run.id) ?? folderOf(run.target.cwd);
   };
 
+  // Keep the display folder on RunView. Only capacity accounting uses project identity.
+  const capacity = (cwd: string, label: string) => {
+    const key = capKey(projects?.get(cwd) ?? cwd);
+    return Object.hasOwn(maxRunning, key) ? key : label;
+  };
+  const capacityOf = (run: QueuedRun) => capacity(run.target.kind === 'session'
+    ? byId.get(run.target.id)?.cwd ?? '' : run.target.cwd, folderFor(run));
+  const cardCapacity = (s: SessionView) => capacity(s.cwd, folderByTarget.get(s.id) ?? s.folder);
+
   // Running per folder: working cards, runs being sent, and sessions sent one a moment ago.
   const running = new Map<string, Set<string>>();
   const count = (folder: string, key: string) => {
@@ -115,12 +126,12 @@ export function evaluate({ runs, takeovers = [], sessions, maxRunning, orchestra
     set.add(key);
     running.set(folder, set);
   };
-  for (const s of sessions) if (s.state === 'working') count(folderByTarget.get(s.id) ?? s.folder, s.id);
+  for (const s of sessions) if (s.state === 'working') count(cardCapacity(s), s.id);
   for (const r of runs) {
-    if (r.state === 'starting') count(folderFor(r), r.target.kind === 'session' ? r.target.id : `run:${r.id}`);
+    if (r.state === 'starting') count(capacityOf(r), r.target.kind === 'session' ? r.target.id : `run:${r.id}`);
     if (r.state === 'started' && r.startedId && now - (r.startedAt ?? 0) < START_GRACE_MS) {
       const s = byId.get(r.startedId);
-      if (!s || s.stateSince <= (r.startedAt ?? 0)) count(folderByTarget.get(r.startedId) ?? s?.folder ?? folderFor(r), r.startedId);
+      if (!s || s.stateSince <= (r.startedAt ?? 0)) count(s ? cardCapacity(s) : capacityOf(r), r.startedId);
     }
   }
 
@@ -230,8 +241,9 @@ export function evaluate({ runs, takeovers = [], sessions, maxRunning, orchestra
       else if (claimed.has(s.id)) held = `Waiting for ${label} to finish its turn`;
       if (held !== null && run.message) held = s && s.state === 'working' ? 'Queued for after its current turn' : `Queued: ${held}`;
     }
-    const max = maxRunning[folder];
-    const busy = running.get(folder)?.size ?? 0;
+    const key = capacityOf(run);
+    const max = maxRunning[key];
+    const busy = running.get(key)?.size ?? 0;
     // A message continues a chat already counted; the project's cap is for new work.
     if (held === null && !run.message && max !== undefined && busy >= max) {
       held = `Queued: ${busy} of ${max} running in ${folder || 'No folder'}`;
@@ -244,7 +256,7 @@ export function evaluate({ runs, takeovers = [], sessions, maxRunning, orchestra
     }
     ready.push(run.id);
     if (run.target.kind === 'session') claimed.add(run.target.id);
-    count(folder, run.target.kind === 'session' ? run.target.id : `run:${run.id}`);
+    count(key, run.target.kind === 'session' ? run.target.id : `run:${run.id}`);
     views.push({ ...base, node: pendingNode, status: 'starting', reason: 'Starting…' });
   }
   return { views, ready, retire, phases };

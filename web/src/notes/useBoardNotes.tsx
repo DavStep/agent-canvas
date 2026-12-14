@@ -12,12 +12,12 @@ import {
 import type { Layout, LayoutOp } from '../../../shared/types.ts';
 import type { Placement } from '../../../shared/noteBlocks.ts';
 import { notesBridge } from '../bridge.ts';
+import type { OfferUndo } from '../board/useBoardUndo.ts';
 import { trackDrag } from '../canvas/drag.ts';
 import { moveBoardItem } from '../board/moveBoardItem.ts';
 import type { PanZoom } from '../canvas/usePanZoom.ts';
 import { zonePlace } from '../../../shared/boardItems.ts';
 import type { SearchHits } from '../components/JumpBox.tsx';
-import { UndoToast } from '../components/UndoToast.tsx';
 import { searchClass } from '../components/Zone.tsx';
 import { dragZoneAt, resizeAnchor, toBoard, zoneUnder } from '../board/geometry.ts';
 import { naturalSize } from '../board/imports.ts';
@@ -25,17 +25,14 @@ import { dropFrom, itemLive } from '../board/itemLive.ts';
 import type { ZoneItem } from '../board/ZoneItems.tsx';
 import { Note } from './Note.tsx';
 
-/** How long a deleted note can be brought back. */
-export const NOTE_UNDO_MS = 30_000;
 /** A duplicate lands this far from its original. */
 const STEP = 24;
 
-const isTyping = (t: EventTarget | null): boolean =>
-  t instanceof HTMLElement && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
 const clamp = (n: number, lo: number): number => Math.round(Math.min(NOTE_MAX, Math.max(lo, n)));
 const errorText = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '') : String(e));
 
 export interface BoardNotesOptions {
+  offerUndo: OfferUndo;
   layout: Layout | null;
   send(op: LayoutOp): Promise<void>;
   workspace: RefObject<HTMLElement | null>;
@@ -58,9 +55,8 @@ export interface BoardNotes {
 
 const NO_ITEMS: readonly ZoneItem[] = [];
 
-export function useBoardNotes({ layout, send, workspace, view, search, onHandoff, onOpenUsage }: BoardNotesOptions): BoardNotes {
+export function useBoardNotes({ offerUndo, layout, send, workspace, view, search, onHandoff, onOpenUsage }: BoardNotesOptions): BoardNotes {
   const notes = useMemo(() => layout?.notes ?? [], [layout?.notes]);
-  const [removed, setRemoved] = useState<NoteItem | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [freshId, setFreshId] = useState<string | null>(null);
   const [reportHeights, setReportHeights] = useState<ReadonlyMap<string, number>>(() => new Map());
@@ -212,27 +208,9 @@ export function useBoardNotes({ layout, send, workspace, view, search, onHandoff
   }, [sendOp, workspace]);
 
   const remove = useCallback((note: NoteItem) => {
-    sendOp({ type: 'removeNote', id: note.id });
-    setRemoved(note);
-  }, [sendOp]);
-  const undo = useCallback(() => {
-    setRemoved((note) => {
-      if (note) sendOp({ type: 'addNote', note });
-      return null;
-    });
-  }, [sendOp]);
-  useEffect(() => {
-    if (removed === null) return;
-    const timer = setTimeout(() => setRemoved(null), NOTE_UNDO_MS);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || !e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'z') return;
-      if (isTyping(e.target) || (e.target instanceof Element && e.target.closest('.chat-screen, .explorer, dialog'))) return;
-      e.preventDefault();
-      undo();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => { clearTimeout(timer); window.removeEventListener('keydown', onKey); };
-  }, [removed, undo]);
+    const withdraw = offerUndo({ message: 'Note deleted', restore: () => sendOp({ type: 'addNote', note }) });
+    latest.current.send({ type: 'removeNote', id: note.id }).catch(withdraw);
+  }, [offerUndo, sendOp]);
   useEffect(() => {
     if (notice === null) return;
     const timer = setTimeout(() => setNotice(null), 8000);
@@ -304,8 +282,7 @@ export function useBoardNotes({ layout, send, workspace, view, search, onHandoff
   );
 
   const overlay = <>
-    {removed !== null && <UndoToast message="Note deleted" onUndo={undo} onDismiss={() => setRemoved(null)} />}
-    {notice !== null && removed === null && (
+    {notice !== null && (
       <div className="undo-toast board-notice" role="alert">
         <span>{notice}</span>
         <button className="undo-close" type="button" onClick={() => setNotice(null)} aria-label="Dismiss">

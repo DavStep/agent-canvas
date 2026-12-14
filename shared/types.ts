@@ -199,7 +199,7 @@ export interface Snapshot {
   orchestratorSwitches?: import('./projectConversations.ts').OrchestratorSwitch[];
   /** Queued runs and the links they wait on ("B runs after A", shared/runs.ts); absent: none. */
   runs?: RunView[];
-  /** A project folder's (folder key's) most sessions working at once, where the owner set one. */
+  /** Project capacity by versioned primary checkout path, or legacy display label. */
   maxRunning?: Record<string, number>;
   /** Questions left open in chats the owner moved on from, newest first (shared/threads.ts); absent: none. */
   openThreads?: OpenThread[];

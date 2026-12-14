@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { INITIAL_CATALOG } from '../../../shared/modelPolicy.ts';
+import { INITIAL_CATALOG, knownProfiles, restrictOptions } from '../../../shared/modelPolicy.ts';
+import { chooseModel, initialForm } from '../newSession/form.ts';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
@@ -113,7 +114,10 @@ it('takes a model and thinking pick while a turn runs, and says when it waits fo
     expect(note('Thinking')).toBeNull();
     await pick('Thinking', 'high');
     expect(onModel).toHaveBeenCalledWith('claude-opus-5-5|high');
-    await draw({ ...props, effort: 'high' });
+    // A reopened panel receives the accepted change from chat state.
+    await act(async () => root.render(null));
+    const turnProfile = { model: props.model, effort: props.effort ?? null };
+    await draw({ ...props, effort: 'high', turnProfile });
     expect(note('Thinking')).toBe('next turn');
     expect(note('Model')).toBeNull();
     await draw({ ...props, effort: 'high', running: false });
@@ -126,12 +130,53 @@ it('takes a model and thinking pick while a turn runs, and says when it waits fo
     await pick('Thinking', 'high');
     expect(onModel).toHaveBeenCalledTimes(3);
     expect(note('Thinking')).toBeNull();
+    // No saved default, and Low is unavailable on Fable. Compare with the launch form.
+    const sonnet = { model: 'claude-sonnet-5-5', label: 'Sonnet 5.5', effort: 'low' };
+    const profiles = [...knownProfiles('claude'), sonnet];
+    const launch = restrictOptions('claude', { models: [], modes: [], mode: '', model: null, effort: null }, profiles);
+    const form = chooseModel({ ...initialForm('claude', null), ...sonnet }, launch, 'claude-fable-5-2');
+    expect(form.effort).toBe('high');
+    await draw({ ...props, ...sonnet, profiles, running: false });
+    await pick('Model', 'claude-fable-5-2');
+    expect(onModel).toHaveBeenLastCalledWith(form.model + '|' + form.effort);
     // An orchestrator's chat shows its model and thinking, and they cannot change here.
     await draw({ ...props, fixedModel: { model: 'claude-fable-5-2', effort: 'high' } });
     expect(chip('Model').textContent).toContain('Fable 5.2');
     expect(chip('Thinking').textContent).toContain('High');
     expect(chip('Model').disabled && chip('Thinking').disabled).toBe(true);
   } finally { settings.mockRestore(); act(() => root.unmount()); host.remove(); }
+});
+
+it('keeps the draft while a model change is pending and only marks accepted picks for the next turn', async () => {
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  let refuse!: (error: Error) => void;
+  const change = new Promise<void>((_, reject) => { refuse = reject; });
+  const send = vi.fn().mockResolvedValue(undefined);
+  const props: ComposerProps = { draftId: 'pending-model', provider: 'claude', autoFocus: false, blocked: null,
+    suggestion: null, running: true, profiles: knownProfiles('claude'), models: [], model: 'claude-opus-5-5',
+    effort: 'medium', modes: [], mode: '', onSend: send, onStop: vi.fn(), onMode: vi.fn(), onModel: () => change };
+  try {
+    await act(async () => root.render(createElement(Composer, props)));
+    const field = host.querySelector('textarea')!;
+    const enter = () => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'Keep this');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const chip = host.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Thinking"]')!;
+    await chooseOption(chip, 'high');
+    expect(chip.disabled).toBe(true);
+    await act(async () => { enter(); });
+    expect(send).not.toHaveBeenCalled();
+    expect(field.value).toBe('Keep this');
+    await act(async () => refuse(new Error('Unavailable')));
+    expect(chip.disabled).toBe(false);
+    expect(host.textContent).toContain('Unavailable');
+    expect(host.textContent).not.toContain('next turn');
+    await act(async () => { enter(); });
+    expect(send).toHaveBeenCalledTimes(1);
+  } finally { act(() => root.unmount()); host.remove(); }
 });
 
 it('uses only the selected Codex login in chat, including after a Settings refresh', async () => {

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { frameFor, ITEM_MAX, ITEM_MIN, newItemId, boardImageUrl, type BoardItem, type ImageItem, type ItemPlace } from '../../../shared/boardItems.ts';
 import type { Layout, LayoutOp } from '../../../shared/types.ts';
 import { boardImagesBridge } from '../bridge.ts';
+import type { OfferUndo } from './useBoardUndo.ts';
 import { trackDrag } from '../canvas/drag.ts';
 import { moveBoardItem } from './moveBoardItem.ts';
 import type { PanZoom } from '../canvas/usePanZoom.ts';
@@ -20,8 +21,6 @@ import { incomingFrom, mayBringImage, naturalSize, type Incoming } from './impor
 import { dropFrom, itemLive } from './itemLive.ts';
 import type { ZoneItem } from './ZoneItems.tsx';
 
-/** How long a removed image can be brought back. */
-export const ITEM_UNDO_MS = 30_000;
 /** A new free image's width; one in a zone starts one card column wide. */
 const FREE_WIDTH = 320;
 /** Images dropped together step this far apart, so none hides another. */
@@ -55,6 +54,7 @@ export interface ItemControls {
 }
 
 export interface BoardItemsOptions {
+  offerUndo: OfferUndo;
   layout: Layout | null;
   send(op: LayoutOp): Promise<void>;
   workspace: RefObject<HTMLElement | null>;
@@ -79,7 +79,7 @@ export interface BoardItems {
   zoneIds: ReadonlySet<string>;
   /** The zone an image dragged in from outside would land in. */
   dropZone: string | null;
-  /** The undo toast and any note about an image that could not be added. */
+  /** Any note about an image that could not be added. */
   overlay: ReactNode;
   /** Adds images where a screen point is (a zone there, or free); for the canvas menu's "Add image…". */
   addAt(incoming: Incoming[], clientX: number, clientY: number): Promise<void>;
@@ -87,10 +87,9 @@ export interface BoardItems {
 
 const NO_ITEMS: readonly ZoneItem[] = [];
 
-export function useBoardItems({ layout, send, workspace, view, search, renderItem }: BoardItemsOptions): BoardItems {
+export function useBoardItems({ offerUndo, layout, send, workspace, view, search, renderItem }: BoardItemsOptions): BoardItems {
   const items = useMemo(() => layout?.items ?? [], [layout?.items]);
   const [dropZone, setDropZone] = useState<string | null>(null);
-  const [removed, setRemoved] = useState<BoardItem | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const latest = useRef({ items, send });
   latest.current = { items, send };
@@ -278,27 +277,9 @@ export function useBoardItems({ layout, send, workspace, view, search, renderIte
   // ---------- taking off, with an undo ----------
 
   const remove = useCallback((item: BoardItem) => {
-    sendOp({ type: 'removeItem', id: item.id });
-    setRemoved(item);
-  }, [sendOp]);
-  const undo = useCallback(() => {
-    setRemoved((item) => {
-      if (item) sendOp({ type: 'addItem', item });
-      return null;
-    });
-  }, [sendOp]);
-  useEffect(() => {
-    if (removed === null) return;
-    const timer = setTimeout(() => setRemoved(null), ITEM_UNDO_MS);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || !e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'z') return;
-      if (isTyping(e.target) || (e.target instanceof Element && e.target.closest('.chat-screen, .explorer, dialog'))) return;
-      e.preventDefault();
-      undo();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => { clearTimeout(timer); window.removeEventListener('keydown', onKey); };
-  }, [removed, undo]);
+    const withdraw = offerUndo({ message: item.kind === 'image' ? 'Image removed' : 'Note removed', restore: () => sendOp({ type: 'addItem', item }) });
+    latest.current.send({ type: 'removeItem', id: item.id }).catch(withdraw);
+  }, [offerUndo, sendOp]);
   useEffect(() => {
     if (notice === null) return;
     const timer = setTimeout(() => setNotice(null), 8000);
@@ -364,16 +345,7 @@ export function useBoardItems({ layout, send, workspace, view, search, renderIte
   );
 
   const overlay = <>
-    {removed !== null && (
-      <div className="undo-toast board-undo" role="status">
-        <span>{removed.kind === 'image' ? 'Image removed' : 'Note removed'}</span>
-        <button className="menu-btn" type="button" onClick={undo} aria-keyshortcuts="Meta+Z" title="Undo (⌘Z)">Undo<kbd>⌘Z</kbd></button>
-        <button className="undo-close" type="button" onClick={() => setRemoved(null)} aria-label="Dismiss">
-          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" /></svg>
-        </button>
-      </div>
-    )}
-    {notice !== null && removed === null && (
+    {notice !== null && (
       <div className="undo-toast board-notice" role="alert">
         <span>{notice}</span>
         <button className="undo-close" type="button" onClick={() => setNotice(null)} aria-label="Dismiss">

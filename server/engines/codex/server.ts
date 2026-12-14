@@ -3,7 +3,7 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import path from 'node:path';
 import pkg from '../../../package.json' with { type: 'json' };
-import { childEnv } from '../../../electron/paths.ts';
+import { childEnv } from '../../childEnv.ts';
 import { RpcClient, type RpcChild } from './rpc.ts';
 
 export interface ChildLike extends RpcChild {

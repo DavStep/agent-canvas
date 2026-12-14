@@ -1,3 +1,4 @@
+import { IMAGE_TYPES } from '../shared/attachments.ts';
 import { isZoneSize } from '../shared/zoneSize.ts';
 import { catalogProfiles, profileId, INITIAL_CATALOG, type CatalogModel, type ModelPermissions } from '../shared/modelPolicy.ts';
 import { acpAgentList, isAcpAgentId } from '../shared/acp.ts';
@@ -20,31 +21,26 @@ import { isSafetyLevel, type SafetyLevel } from '../shared/safety.ts';
 
 type Method = keyof CanvasBridge;
 
-export const BRIDGE_METHODS = [
-  'onSnapshot', 'layoutOp', 'markSeen', 'dismissInterruption', 'previewTakeover', 'confirmTakeover', 'retryTakeover', 'openChat', 'onChat', 'closeChat', 'loadOlder', 'send', 'interrupt',
-  'answerApproval', 'answerQuestion', 'setModel', 'setMode', 'setSafety', 'moveHere', 'newSession', 'projectChoices', 'projectTask', 'projectChat', 'existingFolders', 'agentInfo', 'orchestratorBackends', 'switchOrchestrator', 'startAgent', 'onOpenSession', 'nativeRuntimes', 'updateRuntime', 'accounts', 'signOutClaude', 'signOutCodex', 'connectSubscription', 'onAccountsChanged',
-  'options', 'pickFolder', 'preview', 'onPreview', 'onPreviewZoom', 'openExternal', 'canOpenInEditor', 'getSettings', 'setSettings', 'showHost', 'revealFile', 'listFiles', 'previewFile', 'gitStatus', 'gitDiff', 'gitAction',
-  'importBoardImage', 'boardChatImage', 'usage', 'runOp',
-  'importNoteImage', 'noteChatImage', 'clipboardHasImage', 'importClipboardImage', 'threadOp', 'permissions', 'askPermission',
-  'onAppUpdate', 'updateApp',
-  'knowledge', 'projectRunOutput', 'projectRunWatch', 'onProjectRun', 'projectRunAction', 'projectRunPreview', 'onRunGuest', 'onRunPreview',
-  'onSchedules', 'scheduleOp', 'scheduleTargets',
-  'listMindBoards', 'readMindBoard', 'updateMindBoard', 'pickMindBoardMedia', 'removeMindBoard', 'undoMindBoard', 'importMindBoardMedia', 'onMindBoard', 'setMindBoardTile', 'mindBoardComments', 'commentMindBoard', 'selectMindBoard',
-  'onWorkflows', 'workflows',
-] as const satisfies readonly Method[];
+// Every request needs a handler. Four subscriptions also request their current state.
+// Other subscriptions and one-way sends have no invoke channel in main.
+type Request = { [K in Method]: ReturnType<CanvasBridge[K]> extends Promise<unknown> ? K : never }[Method];
+type InitialState = 'onSnapshot' | 'onAppUpdate' | 'onSchedules' | 'onWorkflows';
+export type InvokeHandlers = Record<Request | InitialState, (...args: unknown[]) => unknown>;
 
-// A method added to CanvasBridge but not listed above fails to compile here.
-type Unlisted = Exclude<Method, (typeof BRIDGE_METHODS)[number]>;
-const allListed: [Unlisted] extends [never] ? true : Unlisted = true;
-void allListed;
+/** Subscribe before reading. A newer push or unsubscribe supersedes an outstanding read. */
+export function subscribeCurrent<T>(listen: (push: (value: T) => void) => () => void,
+  read: () => Promise<T | null>, cb: (value: T) => void): () => void {
+  let pending = true;
+  const off = listen(value => { pending = false; cb(value); });
+  void read().then(value => { if (pending && value != null) cb(value); }, () => {});
+  return () => { pending = false; off(); };
+}
 
 export const WINDOW_FULLSCREEN_CHANGED = 'canvas:window-fullscreen-changed';
 export const CHAT_MEDIA_MENU = 'canvas:chat-media-menu';
 export const WINDOW_ZOOM_CHANGED = 'canvas:window-zoom-changed';
 
-/** One channel per method. `onSnapshot`, `onAppUpdate`, `onChat`, `onPreview`, `onPreviewZoom`, `onOpenSession` and `onAccountsChanged` are pushed by the main process on
-    these names (one chat's updates on `canvas:chat:<id>`, see chatChannel); `onSnapshot`'s is also
-    invoked once for the current snapshot, and `onAppUpdate`'s for the current update state. */
+// One channel per method. Chat subscriptions also include the session id (chatChannel).
 export const CHANNELS: Record<Method, string> = {
   onSnapshot: 'canvas:snapshot',
   layoutOp: 'canvas:layoutOp',
@@ -147,7 +143,6 @@ const MAX_IMAGES = 20;
 /** About 7.5 MB of image once decoded. */
 const MAX_IMAGE_URL = 10_000_000;
 const MAX_ANSWERS = 100;
-const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 const APPROVAL_ANSWERS = new Set<string>(['allow', 'allowAlways', 'deny']);
 
 /** The channel one chat's updates are pushed on. */
@@ -191,7 +186,7 @@ function images(value: unknown): ImageRef[] {
   if (!Array.isArray(value) || value.length > MAX_IMAGES) throw new TypeError(`images must be a list of at most ${MAX_IMAGES}`);
   return value.map((v) => {
     const img = record(v, 'image');
-    if (typeof img.mime !== 'string' || !IMAGE_TYPES.has(img.mime)) throw new TypeError('images must be PNG, JPEG, GIF or WebP');
+    if (typeof img.mime !== 'string' || !IMAGE_TYPES.includes(img.mime)) throw new TypeError('images must be PNG, JPEG, GIF or WebP');
     if (typeof img.dataUrl !== 'string' || img.dataUrl.length > MAX_IMAGE_URL || !img.dataUrl.startsWith(`data:${img.mime};base64,`)) {
       throw new TypeError('an image must be a base64 data URL of its type');
     }

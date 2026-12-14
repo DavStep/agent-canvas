@@ -7,7 +7,19 @@ import { AcpRecords } from '../server/engines/acp/records.ts';
 import { projectChoices } from '../server/agent/projectChoices.ts';
 import type { AcpAgentConfig } from '../shared/acp.ts';
 import type { ProviderOptions } from '../shared/bridge.ts';
-import { modelOptions } from './modelOptions.ts';
+import { modelOptions, withSavedEffort } from './modelOptions.ts';
+
+it('does not combine a previous model with the next model’s thinking level', () => {
+  const saved = { model: 'sonnet', effort: 'low' };
+  const previous = { provider: 'claude' as const, model: 'opus' };
+  expect(withSavedEffort(previous, saved)).toBe(previous);
+  const matching = { ...previous, model: 'sonnet' };
+  expect(withSavedEffort(matching, saved)).toMatchObject(saved);
+  const observed = { ...matching, effort: 'high' };
+  expect(withSavedEffort(observed, saved)).toBe(observed);
+  const adapter = { ...matching, provider: 'acp' as const };
+  expect(withSavedEffort(adapter, saved)).toBe(adapter);
+});
 
 const model = 'gpt-6.3-astra';
 const other = 'gpt-6.2-sol';

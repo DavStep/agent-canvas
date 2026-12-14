@@ -1,4 +1,4 @@
-// The app's icon: the canvas agent's planet (web/src/agent/idleGlobe.ts, sphere3d.ts), a still or
+// The app's icon: the canvas agent's planet (shared/planet.ts, shared/sphere3d.ts), a still or
 // turning frame of the pixel-dot globe and its tilted rings on a dark rounded-square tile, drawn
 // to raw pixels with no browser. One drawing serves both the bundle icon (scripts/make-icon.ts:
 // Finder, Launchpad, Spotlight, About) and the Dock's live icon while the app runs
@@ -15,11 +15,10 @@
 //   planet itself stays white in every state (dockAnimator.ts says which).
 // Pure: numbers in, RGBA bytes out (planetIcon.test.ts).
 import zlib from 'node:zlib';
-import { BAYER, bandsFor, lattice, LEVELS, orbitAngle, pointLevel, ringCells, ringValue as ringValueAt, type RingCell } from '../web/src/agent/idleGlobe.ts';
-import { AIR, RING_REACH, type RingBand } from '../web/src/agent/sphere3d.ts';
+import { BAYER, bandsFor, lattice, LEVELS, orbitAngle, pointLevel, ringCells, ringValue as ringValueAt, RADIUS, RING_DOT, START_ANGLE, TAU, type RingCell } from '../shared/planet.ts';
+import { RING_REACH, type RingBand } from '../shared/sphere3d.ts';
 
 type RGB = [number, number, number];
-const TAU = Math.PI * 2;
 
 /** An OKLCH colour (as theme.css writes them) in sRGB bytes. */
 export function oklch(l: number, c: number, hue: number): RGB {
@@ -121,12 +120,6 @@ export function tile(size: number, tone: PlanetTone = 'idle'): Uint8Array {
 
 /** How wide the rings reach across the tile, as a share of it. */
 const RING_FIT = 0.95;
-/** The planet's radius within its box (idleGlobe.ts: room for the atmosphere outside the rim). */
-const RADIUS = 1 / (1 + AIR);
-/** Where the planet starts (idleGlobe.ts: a coast in view rather than open sea). */
-export const START_ANGLE = 0.9;
-const RING_DOT = 0.6;
-
 /** The planet's box (its ball and atmosphere) in pixels on a `size` icon. */
 export const planetBox = (size: number): number => ((RING_FIT * 2 * HALF_TILE * (size / GRID)) / (2 * RING_REACH.x)) * 2 / RADIUS;
 
@@ -167,8 +160,8 @@ export function planetLayout(size: number, pitch: number, dot: number): PlanetLa
 }
 
 /** A band's particles go round a whole number of times per turn of the ball (2 or 3, as near as
-    can be to idleGlobe's orbitAngle at the band's middle), so a loop of one turn closes without a
-    jump. As a factor on idleGlobe's own `turn` for a cell at `cell.r`. */
+    can be to the planet's orbitAngle at the band's middle), so a loop of one turn closes without a
+    jump. As a factor on the planet's own `turn` for a cell at `cell.r`. */
 export function loopRate(cell: RingCell): number {
   const mid = (cell.band.inner + cell.band.outer) / 2;
   const whole = Math.max(1, Math.round(orbitAngle(mid, 1)));

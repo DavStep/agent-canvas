@@ -2,7 +2,9 @@
 // The whole page in the DOM: a card opens its chat in a panel beside the canvas, Full screen
 // gives the full layout, and Esc steps back one level at a time.
 import { chooseOption } from './components/dropdownTestUtils.ts';
-import { act, createElement } from 'react';
+import { newNote } from '../../shared/boardNotes.ts';
+import { newItemId } from '../../shared/boardItems.ts';
+import { act, createElement, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CanvasBridge, PreviewState } from '../../shared/bridge.ts';
@@ -80,10 +82,10 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-async function render() {
+async function render(strict = false) {
   const host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
-  await act(async () => { root!.render(createElement(App)); });
+  await act(async () => { root!.render(strict ? createElement(StrictMode, null, createElement(App)) : createElement(App)); });
 }
 
 const q = <T extends Element = HTMLElement>(sel: string) => document.querySelector<T>(sel);
@@ -102,6 +104,65 @@ async function type(text: string) {
   });
 }
 
+it.each([true, false])('shares one undo history across notes and images in StrictMode, image first = %s', async imageFirst => {
+  await render(true);
+  const place = { zone: null, x: 0, y: 0 };
+  await act(async () => publishSnapshot({ ...SNAPSHOT, layout: { ...SNAPSHOT.layout,
+    notes: [newNote(place)], items: [{ kind: 'image', id: newItemId(), place, width: 120, height: 120,
+      name: 'cover', src: { kind: 'path', path: '/work/alpha/cover.png' } }],
+  } }));
+  const send = vi.spyOn(window.canvas!, 'layoutOp');
+  const restore = (target: HTMLElement) => act(async () => {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true, cancelable: true }));
+  });
+  vi.useFakeTimers();
+  try {
+    const kinds = imageFirst ? ['.board-image', '.board-note'] : ['.board-note', '.board-image'];
+    for (const selector of kinds) await press('Delete', q(selector)!);
+    expect(document.querySelectorAll('.undo-toast')).toHaveLength(1);
+    expect(q('.undo-toast')!.textContent).toContain(imageFirst ? 'Note deleted' : 'Image removed');
+    await restore(document.body.appendChild(document.createElement('textarea')));
+    expect(send).toHaveBeenCalledTimes(2);
+    await restore(document.body);
+    await click(q('.undo-toast .menu-btn'));
+    expect(send.mock.calls.map(([op]) => op.type)).toEqual(imageFirst
+      ? ['removeItem', 'removeNote', 'addNote', 'addItem'] : ['removeNote', 'removeItem', 'addItem', 'addNote']);
+    await press('Delete', q('.board-note')!);
+    act(() => vi.advanceTimersByTime(30000));
+    expect(q('.undo-toast')).toBeNull();
+    await restore(document.body);
+    expect(send).toHaveBeenCalledTimes(5);
+  } finally {
+    vi.useRealTimers();
+    send.mockRestore();
+  }
+});
+
+it('reloads collapsed directories on reopen and ignores an older listing that resolves last', async () => {
+  const listing = (name: string, kind: 'file' | 'dir' = 'file') => ({
+    entries: [{ name, kind, size: 1, ignored: false }], truncated: false,
+  });
+  let finish!: (value: ReturnType<typeof listing>) => void;
+  const older = new Promise<ReturnType<typeof listing>>(resolve => { finish = resolve; });
+  const children = vi.fn().mockResolvedValueOnce(listing('old.txt')).mockResolvedValueOnce(listing('new.txt'))
+    .mockReturnValueOnce(older).mockResolvedValueOnce(listing('latest.txt'));
+  window.canvas!.listFiles = async (_, dir) => dir ? children() : listing('src', 'dir');
+  await render();
+  await click(q('.zone-files'));
+  const toggle = () => click(q('[data-path="src"]'));
+  const reload = () => click(button('Reload files'));
+  await toggle();
+  await toggle();
+  await reload();
+  await toggle();
+  expect(q('[data-path="src/new.txt"]')).not.toBeNull();
+  await reload();
+  await reload();
+  await act(async () => finish(listing('stale.txt')));
+  expect(q('[data-path="src/latest.txt"]')).not.toBeNull();
+  expect(q('[data-path="src/stale.txt"]')).toBeNull();
+});
+
 it('opens a project mind board from its zone and keeps Escape inside the editor', async () => {
   const read = vi.fn<CanvasBridge['readMindBoard']>().mockResolvedValue({
     version: 1, id: 'route', name: 'Route review', nodes: [{ id: 'idea', text: 'A route', x: 50, y: 60 }], connections: [],
@@ -113,7 +174,7 @@ it('opens a project mind board from its zone and keeps Escape inside the editor'
   await render();
   await click(q('.zone-files'));
   await click(q('#ex-tab-Boards'));
-  await click(q('.mb-entry'));
+  await act(async () => { q('.mb-entry')!.click(); await vi.dynamicImportSettled(); });
   expect(read).toHaveBeenCalledWith('/work/alpha', 'route');
   const editor = q<HTMLDialogElement>('dialog.mb-editor');
   expect(editor?.open).toBe(true);

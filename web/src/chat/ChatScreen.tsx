@@ -563,6 +563,7 @@ export function ChatScreen({
               model={state.model}
               modes={state.modes}
               mode={state.mode}
+              turnProfile={state.turnProfile}
               running={turning && !blocks.readOnly}
               queueInCodex={queuesInCodex}
               blocked={blocks.blocked}

@@ -198,6 +198,12 @@ describe('project orchestration: stopping and messaging busy workers', async () 
     return { profile, actions, call, sent, notes, runStore, follow, cards: () => cards };
   }
 
+  it('sets an orchestrator cap on the primary checkout', async () => {
+    const { call, runStore } = await withControl();
+    await call('set_max_running', { max: 2 });
+    expect(runStore.maxRunning()).toEqual({ 'v1:/work/a': 2 });
+  });
+
   it('a replay reports a failed or cancelled assignment and leaves the queue alone', async () => {
     const { call, runStore } = await withControl();
     const args = { provider: 'codex', title: 'Parser', prompt: 'Fix the parser', after: [] };
@@ -208,6 +214,17 @@ describe('project orchestration: stopping and messaging busy workers', async () 
     runStore.apply({ type: 'cancelRun', id }, 'owner');
     expect((await call('create_chat', args)).isError).toBe(true);
     expect(runStore.runs()).toHaveLength(0);
+  });
+
+  it('lists planned workers by checkout membership, including differently named worktrees', async () => {
+    const { actions, call, runStore } = await withControl();
+    actions.folders = async () => ['/work/a', '/linked/feature'];
+    for (const cwd of ['/different/a', '/linked/feature']) {
+      runStore.queue({ target: { kind: 'new', cwd, title: cwd, provider: 'claude', model: null, effort: null, mode: null },
+        prompt: 'Wait', after: ['busy'], by: 'owner' });
+    }
+    const chats = JSON.parse((await call('project_chats')).text) as { name: string; planned?: boolean }[];
+    expect(chats.filter(c => c.planned).map(c => c.name)).toEqual(['/linked/feature']);
   });
 
   it('keeps identical queued assignments and their result destinations separate across project conversations', async () => {

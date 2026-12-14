@@ -16,7 +16,7 @@ import type {
 } from '../../../shared/chat.ts';
 import type { SessionInterruption, SessionView } from '../../../shared/types.ts';
 import { codexFailure } from '../../interruptions.ts';
-import { applyEngineUpdate, applyUpdate, capChatItem } from '../chatLog.ts';
+import { profileUpdate, applyEngineUpdate, applyUpdate, capChatItem } from '../chatLog.ts';
 import type { ProjectProfile } from '../../agent/project.ts';
 import type { BusySession, Engine, StartOptions } from '../engine.ts';
 import type { OwnerAsk, SessionToolsOffer, StdioServer } from '../../browser/offer.ts';
@@ -148,7 +148,7 @@ interface ThreadRun {
   sentPreset: ModeId | null;
   /** A turn/start of this app's own is on its way: the turn that starts is the one it asked for. */
   starting?: boolean;
-  /** The owner picked a model here: a resume keeps it rather than the thread's own. */
+  /** Resume with the recorded or selected model. A display fallback is not a selection. */
   modelChosen: boolean;
   /** The thinking level picked when the chat started here: sent with each turn/start (null: the model's own). */
   effort?: string | null;
@@ -317,7 +317,7 @@ export class CodexEngine implements Engine {
   private readonly tools = new Map<string, StdioServer[]>();
   /** Threads with a thread/resume in flight: a thread/closed from before it does not end their offer. */
   private readonly resuming = new Set<string>();
-  /** The preset matching the owner's own Codex config, as last read. */
+  /** Only options() reads the default outside a project. Each thread owns its cwd-specific mode. */
   private own: ModeId | null = null;
   private readonly withoutAttachments = new WeakSet<RpcClient>();
   private readonly threads = new Map<string, ThreadRun>();
@@ -396,9 +396,9 @@ export class CodexEngine implements Engine {
     // Full access from before levels reads as Turbo, unless it is just the owner's Codex config).
     const project = this.agent?.projectFor?.(sessionId);
     const saved = this.safetyOf(sessionId);
-    if (this.own === null) await this.ownConfig(rpc, thread.cwd);
+    const ownMode = (await this.ownConfig(rpc, thread.cwd)).mode;
     const safety = saved === undefined || this.coordinator(thread.cwd, project) ? undefined : saved ?? 'auto';
-    const run = this.track(thread, null, { owner, cwd: thread.cwd, models, model: this.pickModel(thread.model, models), mode: 'auto', safety });
+    const run = this.track(thread, null, { owner, cwd: thread.cwd, models, model: this.pickModel(thread.model, models), mode: 'auto', safety, ownMode });
     // A level that was picked binds: its preset goes out with the first turn, over the thread's own.
     if (safety === 'strict' || safety === 'turbo') {
       run.state = { ...run.state, mode: (modeFor('codex', safety, null) ?? 'auto') as ModeId };
@@ -681,7 +681,7 @@ export class CodexEngine implements Engine {
     // A pick made while a turn runs goes out with the next turn/start; the running turn keeps its own.
     run.modelChosen = true;
     run.effort = effort;
-    this.apply(run, { op: 'meta', patch: { model, effort } });
+    this.apply(run, profileUpdate(run.state, model, effort));
   }
 
   async setMode(sessionId: string, mode: string, source?: 'permissions'): Promise<void> {
@@ -816,11 +816,16 @@ export class CodexEngine implements Engine {
     }
     this.resuming.add(run.id);
     try {
-      const offered = this.withTools(params, tools);
-      const scoped = run.project
-        ? this.withDisabledServers(offered, (await this.ownConfig(rpc, run.state.cwd, true)).mcpServers)
-        : offered;
-      return await rpc.request<ThreadResumeResponse>('thread/resume', await this.rulesParams(rpc, run.state.cwd, scoped));
+      const offered = this.withTools(run.modelChosen ? { ...params, model: run.state.model } : params, tools);
+      const rules = this.rules();
+      const append = rules !== null && (offered as { developerInstructions?: string }).developerInstructions == null;
+      const config = run.project || append ? await this.ownConfig(rpc, run.state.cwd, true) : null;
+      const scoped = run.project && config ? this.withDisabledServers(offered, config.mcpServers) : offered;
+      const resumed = await rpc.request<ThreadResumeResponse>('thread/resume', withRulesParams(scoped, rules, config?.developerInstructions));
+      if (config && run.state.safety !== undefined && run.state.ownMode !== config.mode) {
+        this.apply(run, { op: 'meta', patch: { ownMode: config.mode } });
+      }
+      return resumed;
     } catch (err) {
       if (!had) this.releaseTools(run.id);
       throw err;
@@ -904,8 +909,9 @@ export class CodexEngine implements Engine {
     if (req.mode !== null && !isMode(req.mode)) throw new Error(`Unknown Codex permission preset: ${req.mode}`);
     const rpc = await this.ensure();
     const models = await this.loadModels(rpc);
-    const config = await this.ownConfig(rpc, req.cwd, !!options.project);
-    const own = config.mode;
+    const rules = this.rules();
+    const config = await this.ownConfig(rpc, req.cwd, !!options.project || (rules !== null && !this.coordinator(req.cwd, options.project)));
+    const own = config.mode ?? 'auto';
     const model = req.model ?? this.pickModel(config.model, models);
     // A legacy unqualified start may inherit config. Canvas sends a safety level.
     const safety = this.coordinator(req.cwd, options.project) ? undefined : req.safety ?? levelOfMode('codex', req.mode, own);
@@ -913,7 +919,7 @@ export class CodexEngine implements Engine {
       : modeFor('codex', safety, req.mode ?? own, req.safety === undefined ? own : null) ?? own) as ModeId;
     const strict = safety === 'strict' ? codexStrictStart(this.home, mode === 'read-only') : null;
     // Always send explicit presets, including Auto when the configured sandbox matches.
-    const inherit = mode === own && !req.mode && !req.safety && !options.takeover;
+    const inherit = mode === config.mode && !req.mode && !req.safety && !options.takeover;
     const preset = strict ?? (inherit ? {} : { approvalPolicy: PRESETS[mode].approvalPolicy, sandbox: PRESETS[mode].sandbox });
     // The thread's id is not known before thread/start answers: the offer asks for it when it is used.
     let threadId: string | null = null;
@@ -924,13 +930,13 @@ export class CodexEngine implements Engine {
     if (options.takeover) {
       try { await options.takeover.allocating(true); } catch (err) { release(); throw err; }
     }
-    const started = await rpc.request<ThreadStartResponse>('thread/start', withRulesParams(scoped, this.rules(), config.developerInstructions))
+    const started = await rpc.request<ThreadStartResponse>('thread/start', withRulesParams(scoped, rules, config.developerInstructions))
       .catch(async (err: unknown) => {
         release();
         if (err instanceof RpcError) await options.takeover?.allocating(false);
         throw err;
       });
-    const run = this.track(started.thread, rpc, { owner: 'here', cwd: started.cwd, models, model, mode: inherit ? modeOf(started.sandbox) : mode, safety });
+    const run = this.track(started.thread, rpc, { owner: 'here', cwd: started.cwd, models, model, mode: inherit ? modeOf(started.sandbox) : mode, safety, ownMode: config.mode });
     threadId = run.id;
     if (tools.length > 0) this.tools.set(run.id, tools);
     run.strictReady = strict !== null;
@@ -976,25 +982,25 @@ export class CodexEngine implements Engine {
     const rpc = await this.ensure();
     const models = await this.loadModels(rpc, refreshModels);
     const config = await this.ownConfig(rpc, null);
+    this.own = config.mode;
     const model = this.pickModel(config.model, models);
     const efforts = models.find((m) => m.id === model)?.efforts ?? [];
     const effort = config.effort !== null && efforts.includes(config.effort) ? config.effort : null;
-    return { models, model, effort, modes: MODES, mode: config.mode };
+    return { models, model, effort, modes: MODES, mode: config.mode ?? 'auto' };
   }
 
-  /** The owner's Codex config as seen from cwd: its model and the preset matching it. Auto and
-      no model if it cannot be read. */
-  private async ownConfig(rpc: RpcClient, cwd: string | null, forProject = false): Promise<{ mcpServers: string[]; mode: ModeId; model: string | null; effort: string | null; developerInstructions: string | null }> {
+  /** History and menus can open without config. A request replacing developer instructions
+      or disabling configured servers must know what it would replace. */
+  private async ownConfig(rpc: RpcClient, cwd: string | null, required = false): Promise<{ mcpServers: string[]; mode: ModeId | null; model: string | null; effort: string | null; developerInstructions: string | null }> {
     try {
       const { config } = await rpc.request<ConfigReadResponse>('config/read', { cwd });
       const effort = (config as { model_reasoning_effort?: unknown }).model_reasoning_effort;
       const dev = (config as { developer_instructions?: unknown }).developer_instructions;
-      this.own = configMode(config);
-      return { mode: this.own, model: typeof config.model === 'string' ? config.model : null, effort: typeof effort === 'string' ? effort : null,
-        mcpServers: forProject ? Object.keys(config.mcp_servers ?? {}) : [], developerInstructions: typeof dev === 'string' ? dev : null };
+      return { mode: configMode(config), model: typeof config.model === 'string' ? config.model : null, effort: typeof effort === 'string' ? effort : null,
+        mcpServers: Object.keys(config.mcp_servers ?? {}), developerInstructions: typeof dev === 'string' ? dev : null };
     } catch (err) {
-      if (forProject) throw err;
-      return { mode: 'auto', model: null, effort: null, developerInstructions: null, mcpServers: [] };
+      if (required) throw new Error('Could not read Codex configuration. Check your settings and try again.', { cause: err });
+      return { mode: null, model: null, effort: null, developerInstructions: null, mcpServers: [] };
     }
   }
 
@@ -1002,14 +1008,6 @@ export class CodexEngine implements Engine {
   private withDisabledServers<T extends object>(params: T, servers: string[]): T {
     const disabled = Object.fromEntries(servers.map(id => [`mcp_servers.${id}.enabled`, false]));
     return { ...params, config: { ...(params as { config?: object }).config, ...disabled } };
-  }
-
-  /** A resume's params with the communication rules, when any are on: the owner's configured
-      developer instructions are read first so the thread's value keeps them. */
-  private async rulesParams<T extends object>(rpc: RpcClient, cwd: string, params: T): Promise<T & { developerInstructions?: string }> {
-    const rules = this.rules();
-    if (rules === null || (params as { developerInstructions?: unknown }).developerInstructions) return withRulesParams(params, rules);
-    return withRulesParams(params, rules, (await this.ownConfig(rpc, cwd)).developerInstructions);
   }
 
   lost(sessionId: string): void {
@@ -1235,15 +1233,16 @@ export class CodexEngine implements Engine {
     }
   }
 
-  private track(thread: Thread, rpc: RpcClient | null, s: { owner: Owner; cwd: string; models: ModelOption[]; model: string | null; mode: ModeId; safety?: SafetyLevel }): ThreadRun {
+  private track(thread: Thread, rpc: RpcClient | null, s: { owner: Owner; cwd: string; models: ModelOption[]; model: string | null; mode: ModeId; safety?: SafetyLevel; ownMode: ModeId | null }): ThreadRun {
     const run: ThreadRun = {
       project: this.agent?.projectFor?.(thread.id), id: thread.id, emit: null, rpc: null, turnId: null, lastTurnId: null, pending: new Map(), sendingAnswers: new Set(),
       older: [], cursor: null, more: rpc !== null, reads: 'turns', lastUpdatedAt: null, lastStatus: null,
-      modeChanged: false, modePicked: false, turnUnder: null, sentPreset: null, strictReady: false, modelChosen: false, poll: null, seen: new Map(),
+      modeChanged: false, modePicked: false, turnUnder: null, sentPreset: null, strictReady: false,
+      modelChosen: !!s.model && (rpc !== null || s.model === thread.model), poll: null, seen: new Map(),
       state: {
         sessionId: thread.id, provider: 'codex', owner: s.owner, title: thread.name || titleFromPreview(thread.preview ?? ''), cwd: s.cwd,
         items: [], hasOlder: false, turn: 'idle', model: s.model, models: s.models, mode: s.mode, modes: MODES,
-        ...(s.safety !== undefined ? { safety: s.safety, ownMode: this.own } : {}),
+        ...(s.safety !== undefined ? { safety: s.safety, ownMode: s.ownMode } : {}),
         banner: this.banner,
       },
     };

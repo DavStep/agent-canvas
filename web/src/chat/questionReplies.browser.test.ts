@@ -23,7 +23,7 @@ import { QuestionComposer, useQuestionFlow } from './web/src/chat/QuestionCompos
 import { proseReply } from './web/src/chat/questionFlow.ts';
 import { useComposerSuggestion } from './web/src/chat/composerSuggestion.ts';
 import { composerDraft } from './web/src/chat/composerDraft.ts';
-import { applyUpdate } from './server/engines/chatLog.ts';
+import { applyUpdate } from './shared/chatLog.ts';
 function Fixture() {
   const [state, set] = useState(window.initial);
   window.update = u => set(s => applyUpdate(s, u));

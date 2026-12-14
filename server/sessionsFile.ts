@@ -170,10 +170,11 @@ export class SessionsFile {
     return this.data.settings[id] ?? { model: null, mode: null };
   }
 
-  recordStarted(s: StartedSession): Promise<void> {
+  recordStarted(s: StartedSession, settings?: ChatSettings): Promise<void> {
     const started = [...this.data.started.filter((x) => x.id !== s.id), s].slice(-MAX_STARTED);
     this.data = { ...this.data, started };
-    return this.save();
+    // Publish the initial choices synchronously, before a newer pick can arrive during the save.
+    return settings ? this.setSettings(s.id, settings) : this.save();
   }
 
   setSettings(id: string, patch: Partial<ChatSettings>): Promise<void> {
@@ -181,8 +182,10 @@ export class SessionsFile {
     const prev = previous ?? { model: null, mode: null };
     const chatKind = patch.chatKind ?? prev.chatKind;
     const next: ChatSettings = { ...(chatKind && { chatKind }), model: patch.model !== undefined ? patch.model : prev.model, mode: patch.mode !== undefined ? patch.mode : prev.mode, ...((patch.effort !== undefined || prev.effort !== undefined) ? { effort: patch.effort !== undefined ? patch.effort : prev.effort } : {}), ...((patch.safety ?? prev.safety) !== undefined ? { safety: patch.safety ?? prev.safety } : {}) };
-    // Re-inserted last, so the least recently changed are the ones dropped past the cap.
-    const entries = Object.entries({ ...rest, [id]: next }).slice(-MAX_SETTINGS);
+    // Losing Strict would resume an older chat at Auto. Keep its restrictions even outside
+    // the recent window. Never extend the lifetime of a Full access grant this way.
+    const entries = Object.entries({ ...rest, [id]: next })
+      .filter(([, value], index, all) => index >= all.length - MAX_SETTINGS || value.safety === 'strict');
     this.data = { ...this.data, settings: Object.fromEntries(entries) };
     return this.save();
   }

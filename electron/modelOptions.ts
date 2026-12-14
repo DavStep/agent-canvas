@@ -1,3 +1,5 @@
+import type { ChatSettings } from '../server/sessionsFile.ts';
+import type { SessionView } from '../shared/types.ts';
 import type { ChatEngine } from '../server/engines/engine.ts';
 import type { SettingsFile } from '../server/settingsFile.ts';
 import { adapterPairs } from '../shared/acp.ts';
@@ -5,6 +7,14 @@ import type { ProviderOptions } from '../shared/bridge.ts';
 import type { Provider, SessionProvider } from '../shared/chat.ts';
 import { allowedProfiles, discoveredCatalog, savedCatalog, type CatalogModel, chooseProfile, restrictOptions } from '../shared/modelPolicy.ts';
 import { applyDefaults } from '../shared/settings.ts';
+
+// A transcript can still show the previous model after a next-turn change.
+export function withSavedEffort<T extends Pick<SessionView, 'provider' | 'model' | 'effort'>>(
+  card: T, saved: Pick<ChatSettings, 'model' | 'effort'>,
+): T {
+  if (card.effort || card.provider === 'acp' || !card.model || card.model !== saved.model || !saved.effort) return card;
+  return { ...card, effort: saved.effort };
+}
 
 /** Settings owns the provider-wide allowlist. Each Codex login supplies its own capabilities.
     Only the native catalog is kept for Settings. Never seed a named login from that cache. */

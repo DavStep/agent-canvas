@@ -5,7 +5,8 @@
 // the ring has room; it takes no clicks, so the box (a button's hit area) stays what it was.
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { onMicLevel } from '../voice/micLevel.ts';
-import { mountIdleGlobe, RING_SPAN, type IdleGlobeHandle, type IdleGlobeKind } from './idleGlobe.ts';
+import { mountIdleGlobe, type IdleGlobeHandle, type IdleGlobeKind } from './idleGlobe.ts';
+import { RING_SPAN } from '../../../shared/planet.ts';
 
 // Sized outright: a canvas is a replaced element, so `inset` with an auto size would not stretch
 // it; it would take its own pixel size, which the globe sets from its box, and grow every frame.

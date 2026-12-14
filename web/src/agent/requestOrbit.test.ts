@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { moonPose, REQUEST_BERTHS } from './requestOrbit.ts';
-import { ROLL, TILT } from './sphere3d.ts';
+import { ROLL, TILT } from '../../../shared/sphere3d.ts';
 
 describe('request moon placement', () => {
   it('projects the rings’ tilt and roll and distinguishes the front and back crossings', () => {

@@ -371,6 +371,9 @@ export class PageSession {
   /** Opens an address the gate let through. With `approved` (the owner said yes, or the task
       names the site) its redirects may leave the site; otherwise where it lands is checked. */
   async open(url: string, approved: boolean): Promise<{ status: number | null; stopped: string | null }> {
+    // A prior redirect can report its blocked URL before the blank navigation finishes.
+    // Finish that navigation before granting the next open its own approval scope.
+    if (this.blanking) await this.blanking;
     this.approved = url;
     this.following = approved;
     const before = this.surface.blocked.length;
@@ -392,10 +395,12 @@ export class PageSession {
     }
   }
   private following = false;
+  private blanking?: Promise<string | null>;
 
   /** Takes the page off an address it may not be on (a redirect that left this Mac, a script that
       moved it): it goes blank, and the address is reported as stopped. */
   async enforce(): Promise<string | null> {
+    if (this.blanking) return this.blanking;
     if (this.following) return null;
     let url: URL;
     try { url = new URL(this.surface.url()); } catch { return null; }
@@ -403,8 +408,9 @@ export class PageSession {
     if (this.landed.has(url.hostname.toLowerCase()) || this.opts.mayNavigate(url)) return null;
     const href = url.href.slice(0, 300);
     this.surface.blocked.push(href);
-    await this.surface.current.goto('about:blank', { timeout: 5000 }).catch(() => {});
-    return href;
+    const page = this.surface.current;
+    this.blanking = page.goto('about:blank', { timeout: 5000 }).then(() => href, () => href);
+    try { return await this.blanking; } finally { this.blanking = undefined; }
   }
 
   /** The cookies this session's profile holds (a new one holds none). */

@@ -271,10 +271,60 @@ describe('CodexEngine', () => {
     } finally { await again.engine.stop(); }
   });
 
+  it.each(['start', 'resume'])('does not replace unknown developer instructions on %s and retries after recovery', async action => {
+    const { fake, engine, open } = setup(undefined, 60_000, undefined, undefined, () => 'Brief answers.');
+    try {
+      const read = fake.handlers['config/read']!;
+      delete fake.handlers['config/read'];
+      if (action === 'resume') expect((await open()).ownMode).toBeNull();
+      const submit = () => action === 'start'
+        ? engine.start({ provider: 'codex', cwd: '/work/demo', model: null, effort: null, mode: null, text: 'Hi', images: [] })
+        : engine.send(T, 'Hi', []);
+      await expect(submit()).rejects.toThrow('Could not read Codex configuration');
+      expect(fake.requests('thread/' + action)).toEqual([]);
+      expect(fake.requests('turn/start')).toEqual([]);
+      fake.handlers['config/read'] = read;
+      fake.config.developer_instructions = 'Use British spelling.';
+      await submit();
+      expect(fake.requests('thread/' + action)[0].developerInstructions)
+        .toBe('Use British spelling.\n\n' + rulesBlock('Brief answers.'));
+    } finally { await engine.stop(); }
+  });
+
+  it('keeps each thread’s configured preset separate from options and other folders', async () => {
+    const { fake, engine, open } = setup();
+    try {
+      fake.handlers['config/read'] = ({ cwd }) => ({
+        config: { sandbox_mode: cwd === null ? 'workspace-write' : cwd === '/one' ? 'danger-full-access' : 'read-only' },
+      });
+      await engine.options();
+      fake.thread.cwd = '/one';
+      expect((await open('a')).ownMode).toBe('full-access');
+      fake.thread.cwd = '/two';
+      expect((await open('b')).ownMode).toBe('read-only');
+      expect(engine.ownMode).toBe('auto');
+      await engine.start({ provider: 'codex', cwd: '/two', model: null, effort: null, mode: null, text: 'Hi', images: [] });
+      expect((await open()).ownMode).toBe('read-only');
+      expect(engine.ownMode).toBe('auto');
+    } finally { await engine.stop(); }
+  });
+
   it("communication rules follow a project orchestrator's own developer instructions", () => {
     expect(withRulesParams({ threadId: T, developerInstructions: 'Coordinate this project.' }, 'Be terse.').developerInstructions)
       .toBe(`Coordinate this project.\n\n${rulesBlock('Be terse.')}`);
     expect(withRulesParams({ threadId: T }, null)).toEqual({ threadId: T });
+  });
+
+  it.each([false, true])('sends the recorded or explicitly selected model at resume and turn start (moveHere=%s)', async move => {
+    const { fake, engine, open } = setup(f => { f.thread.model = move ? 'demo-large' : 'demo-mini'; });
+    await open();
+    if (move) {
+      await engine.setModelProfile(T, 'demo-mini', 'high');
+      await engine.moveHere(T);
+    }
+    await engine.send(T, 'Hi', []);
+    expect(fake.requests('thread/resume')[0].model).toBe('demo-mini');
+    expect(fake.requests('turn/start')[0].model).toBe('demo-mini');
   });
 
   it('the first send resumes the thread, then sends; the chat is here from then on', async () => {
@@ -815,10 +865,13 @@ describe('CodexEngine', () => {
     const { fake, engine, open, current, until } = setup();
     await open();
     await engine.send(T, 'Hi', []);
+    const original = current();
     await engine.setModelProfile(T, 'demo-large', 'high');
+    expect(current().turnProfile).toEqual({ model: original.model, effort: original.effort ?? null });
     expect(current()).toMatchObject({ model: 'demo-large', effort: 'high' });
     await fake.replay('turn-text.jsonl');
     await until(() => current().turn === 'idle', 'turn idle');
+    expect(current().turnProfile).toBeNull();
     await engine.send(T, 'Again', []);
     expect(fake.requests('turn/start')[1]).toMatchObject({ model: 'demo-large', effort: 'high' });
   });

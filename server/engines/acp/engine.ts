@@ -1,7 +1,7 @@
-// AcpEngine: sessions with any ACP agent the owner configured (docs/acp.md). One process per
-// agent serves all of its sessions. A session's chat lives here (ChatState, changed only through
-// applyUpdate), with its permission requests, its queued messages, and the folder its fs and
-// terminal requests are confined to. Cards come from views(), over the sessions' records.
+// AcpEngine: sessions with any ACP agent the owner configured (docs/acp.md). Codex logins share
+// a process per initial model. Other agents share one per agent. A session's chat lives here
+// (ChatState, changed only through applyUpdate), with its permission requests, queued messages,
+// and the folder its fs and terminal requests are confined to. Cards come from views().
 import { rulesBlock } from '../../../shared/communicationRules.ts';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -248,7 +248,7 @@ export class AcpEngine implements ChatEngine {
   /** Agent session id → local id, for routing what an agent sends. */
   private readonly bySession = new Map<string, string>();
   private readonly conns = new Map<string, Promise<AcpConnection>>();
-  private readonly idleTimers = new Map<string, NodeJS.Timeout>();
+  private readonly idleTimers = new Map<AcpConnection, NodeJS.Timeout>();
   /** Share concurrent reads only. A new visit can follow a login or runtime change. */
   private readonly codexReads = new Map<AcpAgentConfig, Promise<ProviderOptions>>();
   /** The modes and models each agent offered last, for New session's pickers. */
@@ -317,7 +317,7 @@ export class AcpEngine implements ChatEngine {
   async open(id: string, emit: (u: ChatUpdate) => void): Promise<ChatState> {
     const run = this.runFor(id);
     run.emit = emit;
-    this.cancelIdle(run.record.agent);
+    this.cancelIdle(run.conn);
     if (!run.conn || run.conn.closed) await this.attach(run).catch(() => {});
     await this.refreshModel(run.record);
     return run.state;
@@ -328,7 +328,7 @@ export class AcpEngine implements ChatEngine {
     if (!run) return;
     run.emit = null;
     if (!run.conn) this.pruneUnlisted();
-    this.scheduleIdle(run.record.agent);
+    this.scheduleIdle(run.conn);
   }
 
   async loadOlder(): Promise<void> { /* a session's whole history arrives at once */ }
@@ -557,7 +557,7 @@ export class AcpEngine implements ChatEngine {
     if (!agent) throw new Error(req.agent ? `No ACP agent "${req.agent}" in Settings` : 'Choose an ACP agent');
     // Only a verified owner choice can use a named login that is hidden from agent-driven starts.
     if (!(options.ownerProfile ? showsInOwnerPicker(agent) : showsInNewSession(agent))) throw new Error(`${agent.name} is hidden from New session. Turn on "Show in New session" for it in Settings › ACP agents.`);
-    const conn = await this.connect(agent, req.cwd);
+    const conn = await this.connect(agent, req.cwd, req.model);
     const run = await this.newRun(conn, agent, req, options);
     const record = run.record;
     try {
@@ -581,7 +581,7 @@ export class AcpEngine implements ChatEngine {
       this.runs.delete(record.id);
       this.releaseTools(run);
       await this.opts.records.remove(record.id);
-      this.scheduleIdle(agent.id);
+      this.scheduleIdle(conn);
       this.changed();
       throw error;
     }
@@ -627,6 +627,7 @@ export class AcpEngine implements ChatEngine {
     }
     const run = this.track(record, null);
     run.project = project;
+    if (isCodexLogin(agent) && req.model) run.state = { ...run.state, model: req.model };
     project.bind?.(acpCardId(record.id));
     await this.attach(run);
     if (!run.conn) {
@@ -717,9 +718,10 @@ export class AcpEngine implements ChatEngine {
     let recordId: string | null = null;
     // A coordinator (a project orchestrator) gets its own tools and instructions, never the work tools.
     const project = options.project;
-    if (project && !this.opts.projectTools) throw new Error('Project orchestrators cannot run on this agent.');
-    const tools = project ? [this.opts.projectTools!(project)] : held(this.opts.sessionTools?.stdio({ provider: 'acp', id: () => recordId, cwd: req.cwd }));
+    let tools: StdioServer[] | null = null;
     try {
+      if (project && !this.opts.projectTools) throw new Error('Project orchestrators cannot run on this agent.');
+      tools = project ? [this.opts.projectTools!(project)] : held(this.opts.sessionTools?.stdio({ provider: 'acp', id: () => recordId, cwd: req.cwd }));
       const rules = this.opts.rules?.() ?? null;
       const res = await conn.request('session/new', { cwd: req.cwd, mcpServers: mcpServersOf(tools),
         ...(project ? orchestratorParams(agent, project, rules) : acpRulesMeta(rules)) } as acp.NewSessionRequest);
@@ -740,7 +742,7 @@ export class AcpEngine implements ChatEngine {
       return run;
     } catch (err) {
       if (recordId === null) for (const t of tools ?? []) t.release();
-      this.scheduleIdle(agent.id);
+      this.scheduleIdle(conn);
       throw err;
     } finally {
       if (--starts.count === 0) starts.updates.clear();
@@ -876,11 +878,12 @@ export class AcpEngine implements ChatEngine {
     if (!agent) return fail(`${name} is no longer in Settings → ACP agents, so this conversation is read-only.`);
     let conn: AcpConnection;
     try {
-      conn = await this.connect(agent, run.record.cwd);
+      conn = await this.connect(agent, run.record.cwd, run.state.model);
     } catch (err) {
       return fail(errText(err));
     }
     if (!conn.canLoad && !conn.canResume) {
+      this.scheduleIdle(conn);
       this.bySession.delete(run.record.sessionId);
       fail(`${name} can't reopen past conversations (it offers no session/load), so this one is read-only here. Start a new session to continue.`);
       return;
@@ -922,6 +925,7 @@ export class AcpEngine implements ChatEngine {
       this.remember(run);
     } catch (err) {
       run.conn = null;
+      this.scheduleIdle(conn);
       this.releaseTools(run);
       fail(`${name} could not reopen this conversation: ${errText(err)}`);
     }
@@ -956,7 +960,7 @@ export class AcpEngine implements ChatEngine {
     this.stopQuiet(run);
     run.unprompted = false;
     run.turn = true;
-    this.cancelIdle(run.record.agent);
+    this.cancelIdle(run.conn);
     const at = this.now();
     const saving = this.opts.records.patch(run.record.id, { activePrompt: msg.itemId, interruption: undefined, manualStop: false, lastPromptAt: at, lastPrompt: structuredClone(promptLine(text).slice(0, TEXT_MAX)), updatedAt: at,
       outcome: undefined, openQuestion: undefined });
@@ -1040,7 +1044,7 @@ export class AcpEngine implements ChatEngine {
       void this.startTurn(run, next).catch((err: unknown) => this.notice(run, 'error', `Not sent: ${errText(err)}`));
     } else {
       this.holdQueue(run);
-      this.scheduleIdle(run.record.agent);
+      this.scheduleIdle(run.conn);
     }
   }
 
@@ -1062,7 +1066,7 @@ export class AcpEngine implements ChatEngine {
   private beginUnprompted(run: Run): void {
     run.unprompted = true;
     this.apply(run, { op: 'meta', patch: { turn: 'running' } });
-    this.cancelIdle(run.record.agent);
+    this.cancelIdle(run.conn);
     // The last turn's outcome and question are no longer what the session is at.
     void this.opts.records.patch(run.record.id, { outcome: undefined, openQuestion: undefined, updatedAt: this.now() });
     this.changed(run);
@@ -1077,7 +1081,7 @@ export class AcpEngine implements ChatEngine {
     this.apply(run, { op: 'meta', patch: { turn: 'idle' } });
     this.recordFinished(run, true);
     this.changed(run);
-    if (!run.emit) this.scheduleIdle(run.record.agent);
+    if (!run.emit) this.scheduleIdle(run.conn);
   }
 
   /** Restarts the quiet spell after which unprompted work counts as over. A tool call still
@@ -1145,70 +1149,80 @@ export class AcpEngine implements ChatEngine {
     return path;
   }
 
-  private connect(agent: AcpAgentConfig, cwd: string): Promise<AcpConnection> {
+  private connect(agent: AcpAgentConfig, cwd: string, model: string | null): Promise<AcpConnection> {
     this.refuseIfStopping();
     if (this.signingOut?.(agent)) throw new Error('This Claude profile is signing out.');
-    const known = this.conns.get(agent.id);
+    // codex-acp sends thread/resume during session/load, before any per-session
+    // selector can be applied. Its CODEX_CONFIG overrides are process-wide.
+    const initialModel = isCodexLogin(agent) ? reported(model) : null;
+    const key = JSON.stringify([agent.id, initialModel]);
+    const known = this.conns.get(key);
     if (known) {
       return known.then((c) => {
         // A process that died, or an agent whose command changed, is started afresh.
         const same = sameLaunch(c.agent, agent);
-        if (!c.closed && same) return c;
-        if (this.conns.get(agent.id) === known) this.conns.delete(agent.id);
-        if (!c.closed && !this.agentBusy(agent.id)) void c.stop();
-        return this.connect(agent, cwd);
+        if (!c.ending && same) { this.cancelIdle(c); return c; }
+        if (this.conns.get(key) === known) this.conns.delete(key);
+        if (!c.closed && !this.connectionBusy(c)) void c.stop();
+        return this.connect(agent, cwd, model);
       }, () => {
-        if (this.conns.get(agent.id) === known) this.conns.delete(agent.id);
-        return this.connect(agent, cwd);
+        if (this.conns.get(key) === known) this.conns.delete(key);
+        return this.connect(agent, cwd, model);
       });
     }
     const opening = (async () => {
       const program = await this.opts.resolve(agent);
       if (program === null) throw new Error(`${agent.name} is not installed: \`${agent.command}\` was not found on this Mac's PATH.`);
       const starts: PendingStarts = { count: 0, updates: new Map() };
-      const env = this.opts.codex && isCodexLogin(agent)
-        ? { ...this.opts.env, CODEX_PATH: await this.codexPath() } : this.opts.env;
+      const env = { ...this.opts.env };
+      if (this.opts.codex && isCodexLogin(agent)) env.CODEX_PATH = await this.codexPath();
+      if (initialModel) env.CODEX_CONFIG = JSON.stringify({ ...JSON.parse(env.CODEX_CONFIG || '{}'), model: initialModel });
       const conn = await AcpConnection.open({
         agent, program, env, cwd, handlers: this.handlers(starts), spawn: this.opts.spawn,
         handshakeMs: this.opts.handshakeMs, version: this.opts.version,
       });
       this.starts.set(conn, starts);
-      conn.onExit((reason) => this.exited(conn, reason));
+      conn.onExit((reason) => {
+        if (this.conns.get(key) === opening) this.conns.delete(key);
+        this.exited(conn, reason);
+      });
       return conn;
     })();
     this.connectionAgents.set(opening, agent);
-    this.conns.set(agent.id, opening);
-    opening.catch(() => { if (this.conns.get(agent.id) === opening) this.conns.delete(agent.id); });
+    this.conns.set(key, opening);
+    opening.catch(() => { if (this.conns.get(key) === opening) this.conns.delete(key); });
     return opening;
   }
 
-  private agentBusy(agentId: string): boolean {
-    return [...this.runs.values()].some((r) => r.record.agent === agentId && (isWorking(r) || r.pending.size > 0));
+  private connectionBusy(conn: AcpConnection): boolean {
+    return !!this.starts.get(conn)?.count || [...this.runs.values()].some(r =>
+      r.conn === conn && (isWorking(r) || r.pending.size > 0 || !!r.attaching));
   }
 
-  private scheduleIdle(agentId: string): void {
-    this.cancelIdle(agentId);
-    const inUse = [...this.runs.values()].some((r) => r.record.agent === agentId && (isWorking(r) || r.pending.size > 0 || r.emit !== null));
-    if (inUse || this.stopping) return;
+  private scheduleIdle(conn: AcpConnection | null): void {
+    if (!conn || conn.ending || this.stopping) return;
+    this.cancelIdle(conn);
+    if ([...this.runs.values()].some(r => r.conn === conn && r.emit)) return;
     const timer = setTimeout(() => {
-      this.idleTimers.delete(agentId);
-      const c = this.conns.get(agentId);
-      if (!c || this.agentBusy(agentId)) return;
-      this.conns.delete(agentId);
-      void c.then((conn) => { this.idleStops.add(conn); return conn.stop(); }, () => {});
+      this.idleTimers.delete(conn);
+      if (this.connectionBusy(conn)) return;
+      this.idleStops.add(conn);
+      void conn.stop();
     }, this.opts.idleMs ?? IDLE_MS);
     timer.unref();
-    this.idleTimers.set(agentId, timer);
+    this.idleTimers.set(conn, timer);
   }
 
-  private cancelIdle(agentId: string): void {
-    const t = this.idleTimers.get(agentId);
+  private cancelIdle(conn: AcpConnection | null): void {
+    if (!conn) return;
+    const t = this.idleTimers.get(conn);
     if (t) clearTimeout(t);
-    this.idleTimers.delete(agentId);
+    this.idleTimers.delete(conn);
   }
 
   /** The process ended: its sessions' chats say so if it was mid-turn, and the next message starts it again. */
   private exited(conn: AcpConnection, reason: string): void {
+    this.cancelIdle(conn);
     for (const run of this.runs.values()) {
       if (run.conn !== conn) continue;
       const busy = run.turn || run.pending.size > 0;

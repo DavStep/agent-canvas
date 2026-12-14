@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseRunOp, planId, wouldCycle, type QueuedRun } from '../../shared/runs.ts';
 import type { SessionView } from '../../shared/types.ts';
 import { evaluate, promptFor, SETTLE_MS } from './evaluate.ts';
+import { capacityProjects, migrateCaps } from './capacity.ts';
 import { NotYet, RunScheduler } from './scheduler.ts';
 import { CLOSED_WHILE_STARTING, RunError, RunStore } from './store.ts';
 
@@ -173,6 +174,21 @@ describe('RunStore', () => {
     expect(store.run(after.id)!.after).toEqual(['new-session']);
   });
 
+  it('migrates legacy limits only when the primary checkout is unambiguous and persists that choice', async () => {
+    const paths = ['/work/app', '/linked/feature', '/one/shared', '/two/shared'];
+    const index = await capacityProjects(['app', 'shared'], paths,
+      async root => root === '/work/app' ? ['/work/app', '/linked/feature'] : [root]);
+    expect(index.get('/linked/feature')).toBe('/work/app');
+    expect(migrateCaps({ app: 2, shared: 3, missing: 4 }, index))
+      .toEqual({ 'v1:/work/app': 2, shared: 3, missing: 4 });
+    const file = await tempFile();
+    const store = await RunStore.load(file);
+    store.apply({ type: 'setMaxRunning', folder: 'app', max: 2 }, 'owner');
+    store.migrateLimits(index);
+    await store.flush();
+    expect((await RunStore.load(file)).maxRunning()).toEqual({ 'v1:/work/app': 2 });
+  });
+
   it('persists the queue and the limits, and a run caught mid-send fails instead of being sent again', async () => {
     const file = await tempFile();
     const store = await RunStore.load(file);
@@ -307,6 +323,16 @@ describe('evaluate', () => {
     expect(evaluate({ runs: [run({ id: 'r' })], sessions: [a, card({ id: 'b', state: 'needs_you', need: 'interrupted' })], maxRunning: {}, now: T0 }).ready).toEqual(['r']);
   });
 
+  it('limits full project paths independently and counts linked worktrees against their primary root', () => {
+    const sessions = [card({ id: 'busy', cwd: '/one/app', state: 'working' }),
+      card({ id: 'other', cwd: '/two/app' }), card({ id: 'linked', cwd: '/external/branch', folder: 'branch' })];
+    const runs = ['other', 'linked'].map(id => run({ id, target: { kind: 'session', id }, after: [] }));
+    const out = evaluate({ runs, sessions, maxRunning: { 'v1:/one/app': 1, 'v1:/two/app': 1 },
+      projects: new Map([['/external/branch', '/one/app']]), now: T0 });
+    expect(out.ready).toEqual(['other']);
+    expect(out.views.find(v => v.id === 'linked')).toMatchObject({ folder: 'branch', status: 'queued' });
+  });
+
   it('max running: at most N at once in a project, the oldest first, the rest as slots free up', () => {
     const ids = Array.from({ length: 11 }, (_, i) => `s${i}`);
     const runs = ids.map((id, i) => run({ id: `r${i}`, target: { kind: 'session', id }, after: [], prompt: 'Continue', createdAt: T0 - 100_000 + i }));
@@ -347,6 +373,41 @@ describe('RunScheduler', () => {
     const settle = async () => { scheduler.tick(); for (let i = 0; i < 10; i++) await Promise.resolve(); await store.flush(); };
     return { t, store, cards, scheduler, launch, settle };
   }
+
+  it('waits for canonical paths before dispatch and then uses current card state', async () => {
+    const root = path.dirname(await tempFile());
+    const primary = path.join(root, 'app');
+    const alias = path.join(root, 'linked');
+    await fs.mkdir(primary);
+    await fs.symlink(primary, alias, 'dir');
+    const canonical = await fs.realpath(primary);
+    const store = await RunStore.load(null);
+    const launch = vi.fn(async () => 'next');
+    const busy = card({ id: 'busy', cwd: alias, folder: 'linked', state: 'working' });
+    const next = card({ id: 'next', cwd: primary });
+    const scheduler = new RunScheduler({ store, sessions: () => [busy, next], launch });
+    try {
+      store.apply({ type: 'setMaxRunning', folder: 'v1:' + canonical, max: 1 }, 'owner');
+      store.queue({ target: { kind: 'session', id: next.id }, after: [], prompt: 'fix', by: 'owner' });
+      scheduler.tick();
+      await vi.waitFor(() => expect(scheduler.views()[0]?.status).toBe('queued'));
+      expect(launch).not.toHaveBeenCalled();
+      busy.state = 'idle';
+      scheduler.tick();
+      await vi.waitFor(() => expect(launch).toHaveBeenCalledOnce());
+    } finally { await scheduler.stop(); }
+  });
+
+  it('checks cancellation after the starting receipt and before the provider launch', async () => {
+    const store = await RunStore.load(null);
+    const launch = vi.fn();
+    const scheduler = new RunScheduler({ store, sessions: () => [card({ id: 'b' })], launch, cancelled: () => true });
+    const queued = store.queue({ target: { kind: 'session', id: 'b' }, after: [], prompt: 'fix', by: 'owner' });
+    scheduler.tick();
+    await scheduler.stop();
+    expect(store.run(queued.id)?.state).toBe('failed');
+    expect(launch).not.toHaveBeenCalled();
+  });
 
   it('finishing A sends B its queued prompt once, through launch', async () => {
     const { t, store, cards, launch, settle } = await setup([card({ id: 'a', state: 'working' }), card({ id: 'b' })]);

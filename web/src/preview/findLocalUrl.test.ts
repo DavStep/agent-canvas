@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyUpdate, MAX_OUTPUT, TRIMMED } from '../../../server/engines/chatLog.ts';
+import { applyUpdate, MAX_OUTPUT, TRIMMED } from '../../../shared/chatLog.ts';
 import type { ChatItem, ChatState } from '../../../shared/chat.ts';
 import { findLocalUrl, LocalUrlScanner, stripAnsi } from './findLocalUrl.ts';
 

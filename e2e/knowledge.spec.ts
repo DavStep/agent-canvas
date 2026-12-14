@@ -1,3 +1,4 @@
+import { showAllDemoCards } from './demoCards.ts';
 // Settings → Knowledge in the hidden demo (docs/knowledge.md): the seeded lessons and an agent's
 // write-back marked New with its source chat; edit, pin, delete; a secret refused with its reason;
 // and a brief handed to the orchestrator carrying the matching entries, listed under Recent briefs.
@@ -40,7 +41,7 @@ test('knowledge: seeds and a write-back, edit, pin, delete, a refused secret, an
     const page = await app.firstWindow();
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
 
     // A task handed to the garden-sim orchestrator: its brief gets the pinned and matching entries.
     const id = await page.evaluate((f) => window.canvas!.projectTask(f, 'Make the TTS voice speak a little slower in the voice settings', []), FOLDER);

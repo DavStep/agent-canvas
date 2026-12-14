@@ -1,3 +1,4 @@
+import { showAllDemoCards } from './demoCards.ts';
 // Links between sessions in the demo app (docs/links.md): drag a link from one card's port onto
 // another, queue a prompt, see the line, and watch the next session start once the first finishes.
 // AGENT_CANVAS_DEMO_TURNS lets the demo's scripted turns move the cards, as real sessions would.
@@ -28,7 +29,7 @@ test('links: drag a link between cards, the line shows the wait, and finishing t
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     await settled(page);
 
     // Hostly waits on its approval; Dashboard as MCP is idle, in another zone.
@@ -92,7 +93,7 @@ test('links: a card menu queues a prompt with "Run after…", and Remove the wai
   const app = await launch();
   try {
     const page = await app.firstWindow();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     const b = page.locator('.card[data-card-id="demo-3d"]');
     await b.click({ button: 'right' });
     const menu = page.getByRole('menu', { name: /Agent setup 3D graph visualization actions/ });

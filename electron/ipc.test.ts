@@ -1,14 +1,46 @@
 import { DEFAULT_COMMUNICATION_RULES, MAX_COMMUNICATION_RULES } from '../shared/communicationRules.ts';
 import { describe, expect, it } from 'vitest';
-import { BRIDGE_METHODS, CHANNELS, validate } from './ipc.ts';
+import { CHANNELS, subscribeCurrent, validate } from './ipc.ts';
 
 describe('channels', () => {
   it('every bridge method has exactly one channel', () => {
-    expect(Object.keys(CHANNELS).sort()).toEqual([...BRIDGE_METHODS].sort());
-    expect(new Set(BRIDGE_METHODS).size).toBe(BRIDGE_METHODS.length);
     const names = Object.values(CHANNELS);
     expect(new Set(names).size).toBe(names.length);
     for (const name of names) expect(name).toMatch(/^canvas:/);
+  });
+});
+
+describe('initial state subscriptions', () => {
+  function setup() {
+    const values: number[] = [];
+    let push!: (value: number) => void;
+    let resolve!: (value: number) => void;
+    let closed = false;
+    const read = new Promise<number>(done => { resolve = done; });
+    const off = subscribeCurrent<number>(cb => { push = cb; return () => { closed = true; }; },
+      () => read, value => values.push(value));
+    return { values, push, resolve, off, closed: () => closed };
+  }
+
+  it('takes the initial value followed by pushes', async () => {
+    const t = setup();
+    t.resolve(1);
+    await Promise.resolve();
+    t.push(2);
+    expect(t.values).toEqual([1, 2]);
+  });
+
+  it('never replays an older initial value over a push or after unsubscribe', async () => {
+    const active = setup();
+    const closed = setup();
+    active.push(2);
+    closed.off();
+    active.resolve(1);
+    closed.resolve(1);
+    await Promise.resolve();
+    expect(active.values).toEqual([2]);
+    expect(closed.closed()).toBe(true);
+    expect(closed.values).toEqual([]);
   });
 });
 

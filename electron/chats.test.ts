@@ -111,3 +111,19 @@ describe('ChatHub', () => {
     expect(engine.close.mock.calls.sort()).toEqual([['t1'], ['t2']]);
   });
 });
+
+it('a background read survives reload and releases only its own reference on failure', async () => {
+  const { hub, engine } = setup();
+  await hub.open('A');
+  let finish!: () => void;
+  const pending = new Promise<void>(done => { finish = done; });
+  const read = hub.withChat('A', async () => { await pending; throw new Error('failed'); });
+  hub.closeAll();
+  await hub.open('A');
+  finish();
+  await expect(read).rejects.toThrow('failed');
+  expect(engine.open).toHaveBeenCalledTimes(1);
+  expect(engine.close).not.toHaveBeenCalled();
+  hub.close('A');
+  expect(engine.close).toHaveBeenCalledExactlyOnceWith('A');
+});

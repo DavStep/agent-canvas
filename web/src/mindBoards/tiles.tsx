@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import { TILE_HEAD, TILE_MAX_AUTO, TILE_MAX_AUTO_H, TILE_MIN_H, TILE_MIN_W, type BoardSummary, type BoardTile, type BoardView } from '../../../shared/mindBoards.ts';
 import { extentOf } from '../../../shared/designBoard.ts';
 import type { ZoneItem } from '../board/ZoneItems.tsx';
-import { BoardEditor } from './BoardEditor.tsx';
+import { loadEditor, type OpenBoard } from './loadEditor.ts';
 import './mindBoards.css';
 
 /** A tile's size on the canvas: the owner's width and height when they set them. Otherwise the
@@ -22,8 +22,8 @@ export function tileSize(board: BoardView, saved?: BoardTile, available?: number
 }
 const shown = (b: BoardSummary) => b.tile?.shown !== false;
 
-interface Project { boards: BoardSummary[]; views: Map<string, BoardView> }
-type Expanded = { root: string; board: BoardView; inspect?: string };
+interface Project { boards: BoardSummary[]; views: Map<string, OpenBoard> }
+type Expanded = OpenBoard & { root: string; inspect?: string };
 
 /** `roots`: each project zone's folder, by zone id. */
 export function useMindBoardTiles(roots: ReadonlyMap<string, string>): {
@@ -41,9 +41,9 @@ export function useMindBoardTiles(roots: ReadonlyMap<string, string>): {
     try {
       const boards = await bridge.listMindBoards(root);
       // Read fresh: a tile mounts from this when its zone is painted again.
-      const views = new Map<string, BoardView>();
+      const views = new Map<string, OpenBoard>();
       for (const b of boards.filter(shown)) {
-        const view = await bridge.readMindBoard(root, b.id).catch(() => null);
+        const view = await loadEditor(bridge.readMindBoard(root, b.id)).catch(() => null);
         if (view) views.set(b.id, view);
       }
       setProjects(old => new Map(old).set(root, { boards, views }));
@@ -66,21 +66,22 @@ export function useMindBoardTiles(roots: ReadonlyMap<string, string>): {
     const project = root ? projects.get(root) : undefined;
     if (!root || !project) return [];
     return project.boards.filter(b => project.views.has(b.id)).map(b => {
-      const { width, height } = tileSize(project.views.get(b.id)!, b.tile, available);
+      const { board, BoardEditor } = project.views.get(b.id)!;
+      const { width, height } = tileSize(board, b.tile, available);
       const tile = {
         width, height,
         onExpand: (inspect?: string) => {
-          void window.canvas!.readMindBoard(root, b.id).then(board => setExpanded({ root, board, inspect }), () => {});
+          void window.canvas!.readMindBoard(root, b.id).then(board => setExpanded({ root, board, BoardEditor, inspect }), () => {});
         },
         onHide: () => { void window.canvas!.setMindBoardTile(root, b.id, { shown: false }); },
         onResize: (width: number, height: number) => { void window.canvas!.setMindBoardTile(root, b.id, { width, height }); },
       };
       return { id: `mind-board:${b.id}`, automatic: true, col: 0, top: 0, width, height,
-        node: <BoardEditor key={`${root}\n${b.id}`} initial={project.views.get(b.id)!} root={root} tile={tile} /> };
+        node: <BoardEditor key={`${root}\n${b.id}`} initial={board} root={root} tile={tile} /> };
     });
   }, [roots, projects]);
 
-  const overlay = expanded && createPortal(<BoardEditor key={`${expanded.root}\n${expanded.board.id}\n${expanded.inspect ?? ''}`}
+  const overlay = expanded && createPortal(<expanded.BoardEditor key={`${expanded.root}\n${expanded.board.id}\n${expanded.inspect ?? ''}`}
     initial={expanded.board} root={expanded.root} inspectFirst={expanded.inspect} onClose={() => setExpanded(null)} />, document.body);
   return { zoneItems, overlay };
 }

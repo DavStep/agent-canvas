@@ -1,3 +1,4 @@
+import { showAllDemoCards } from './demoCards.ts';
 // The board's own menu and the owner's notes, in the hidden demo app: right-click on the empty
 // desk makes a zone (named at once) or a note; a note is written in place and kept on reload,
 // found by search, deleted with an undo, takes a pasted picture, and drops into a chat's composer.
@@ -73,7 +74,7 @@ test('board menu: right-click on the empty desk makes a zone and names it; Shift
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     await expect(page.locator('.zone')).toHaveCount(4);
 
     // The keyboard opens it too, and Esc closes it.
@@ -139,7 +140,7 @@ test('notes: written in place, kept on reload, ticked, found by search, deleted 
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
 
     const field = await newNote(page);
     await page.keyboard.type('# Groceries\nBuy for the week\n- [ ] oat milk\n- [x] bread\nSee https://example.com/list');
@@ -175,12 +176,13 @@ test('notes: written in place, kept on reload, ticked, found by search, deleted 
     await appearance.getByRole('radio', { name: 'Holographic' }).focus();
     await page.keyboard.press('ArrowLeft');
     await expect(appearance.getByRole('radio', { name: 'Paper' })).toBeChecked();
-    for (const surface of surfaces) await expect(surface).toHaveCSS('color', 'rgb(51, 46, 37)');
+    for (const surface of surfaces) await expect(surface).toHaveCSS('color', 'rgb(235, 230, 218)');
     await page.keyboard.press('Escape');
     await expect(appearance).toHaveCount(0);
     const paperColor = () => note.evaluate((el) => getComputedStyle(el, '::before').backgroundColor);
     const plain = await paperColor();
     // Focus reveals the note toolbar even when the hidden window has no native hover.
+    await settled(page);
     await note.focus();
     await note.getByRole('combobox', { name: 'Note colour' }).click();
     await note.getByRole('option', { name: 'Teal' }).click();
@@ -236,7 +238,7 @@ test('notes: pasted pictures resize independently, survive reload, open large an
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     const png = await PNG(page);
 
     await newNote(page);
@@ -314,7 +316,7 @@ test('notes: dragged onto a chat’s message field, its text goes in and its pic
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     const png = await PNG(page);
 
     // An idle chat, so its composer takes messages.
@@ -357,7 +359,7 @@ for (const zoom of [0.53, 1.5]) test(`notes: the grabbed point stays under the p
   const app = await launch();
   try {
     const page = await app.firstWindow();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     await page.addInitScript(k => {
       if (sessionStorage.getItem('drag-test-view')) return;
       localStorage.setItem('agent-canvas:view', JSON.stringify({ x: 4000, y: 4000, k }));
@@ -460,7 +462,7 @@ test('zone rim animates both axes when its last note leaves and returns', async 
   try {
     const page = await app.firstWindow();
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     await page.evaluate(() => window.canvas!.layoutOp({ type: 'createZone', name: 'Notes' }));
     const zone = page.getByRole('region', { name: 'Notes', exact: true });
     const id = await zone.getAttribute('data-zone-id');

@@ -47,7 +47,6 @@ BIN="$APP/Contents/MacOS/Agent canvas"
 WAIT_SECONDS=$(( ${UPDATE_WAIT_MIN:-30} * 60 ))
 # An app that has not answered by then predates the waiting pill: ask it to quit as before.
 ACK_SECONDS=${UPDATE_ACK_SECONDS:-15}
-INPUTS=(web electron server shared build package.json package-lock.json vite.config.ts tsconfig.json electron-builder.yml scripts/build-electron.ts scripts/package-mac.ts)
 
 say() { print "$(date '+%Y-%m-%d %H:%M:%S') $*"; }
 notify() { osascript -e "display notification \"$1\" with title \"Agent canvas update\"" >/dev/null 2>&1; }
@@ -58,8 +57,8 @@ state() {
 }
 # pgrep skips its own ancestors, and a chat hosted by the app has the app as one, so match ps exactly.
 running() { ps -axo command= | grep -qxF "$BIN"; }
-# The checkout as the build saw it: the commit, and any change to the build inputs on disk.
-tree() { (cd "$ROOT" && { git rev-parse HEAD; git status --porcelain=v1 --untracked-files=all -- $INPUTS; } | shasum | cut -c1-40); }
+# Include a second edit to the same dirty file while waiting for the app to quit.
+tree() { (cd "$ROOT" && node scripts/build-fingerprint.ts); }
 
 # Other update runs still going (their own subshells, children of this one, left out).
 others() { ps -axo pid=,ppid=,command= | awk -v me=$$ '$1 != me && $2 != me && $0 ~ /zsh .*scripts\/update-app\.sh$/ { print $1 }'; }
@@ -85,7 +84,7 @@ if ! check_source; then
 fi
 
 state building
-built=$(tree)
+built=$(tree) || { state failed "Could not read the build inputs. Nothing changed."; exit 1; }
 if ! npm run package; then
   say "build failed; the app was left as it was"
   state failed "The build failed, so nothing changed."
@@ -129,9 +128,14 @@ fi
 state installing
 # The checkout may have moved on while the app finished its sessions: build again, so the copy
 # installed is the tree as it is now.
-if [[ $(tree) != $built ]]; then
+if ! current=$(tree); then
+  state failed "Could not recheck the build inputs. Nothing changed."
+  (( was_running )) && open -a "$APP"
+  exit 1
+fi
+if [[ $current != $built ]]; then
   say "the checkout changed while waiting; building again"
-  if ! check_source || ! npm run package; then
+  if ! check_source || ! npm run package || ! rebuilt=$(tree) || [[ $rebuilt != $current ]]; then
     say "the rebuild failed or was refused; the old copy stays"
     state failed "The checkout changed while waiting and could not be built again, so nothing changed."
     notify "The update could not be built again, so nothing changed. See ~/Library/Logs/agent-canvas-update.log."

@@ -14,13 +14,13 @@
 // - The next time is on disk before a run is sent, so a quit mid-send never sends it twice.
 // - Three failed runs in a row pause a recurring schedule, and the owner is told.
 import path from 'node:path';
-import { continuePrompt, isInterrupted, limitActive, limitReady } from '../../shared/interruption.ts';
+import { continuePrompt, isInterrupted, providerHold, limitReady } from '../../shared/interruption.ts';
 import type { Provider } from '../../shared/chat.ts';
 import type { QueuedRun, RunBy } from '../../shared/runs.ts';
 import type { SessionView } from '../../shared/types.ts';
 import { localZone, nextCron, shortestGap, parseCron } from '../../shared/schedule/cron.ts';
 import {
-  FAILURES_TO_PAUSE, isRecurring, LATE_MS, MAX_SCHEDULE_PROMPT, MAX_SCHEDULES, MAX_TITLE, MIN_GAP_MS, ROUTINE_IDS,
+  FAILURES_TO_PAUSE, isRecurring, RESET_UNAVAILABLE, supportsReset, LATE_MS, MAX_SCHEDULE_PROMPT, MAX_SCHEDULES, MAX_TITLE, MIN_GAP_MS, ROUTINE_IDS,
   type RoutineId, type RoutineInfo, type Schedule, type ScheduleDraft, type ScheduleOp, type ScheduleOutcome, type ScheduleRun,
   type ScheduleState, type ScheduleTarget, type ScheduleView, type ScheduleWhen,
 } from '../../shared/schedule/types.ts';
@@ -149,6 +149,7 @@ export class ScheduleClock {
     }
     if (prompt.length > MAX_SCHEDULE_PROMPT) throw new ScheduleError('That message is too long.');
     this.checkTarget(draft.target);
+    this.checkTrigger(draft.target, draft.when);
     const now = this.now();
     const nextAt = this.firstAt(draft.when, now);
     const title = (draft.title?.trim() || (routine ? ROUTINES[routine].title : firstLine(prompt, 60))).slice(0, MAX_TITLE);
@@ -188,8 +189,12 @@ export class ScheduleClock {
       patch.when = change.when;
       patch.nextAt = this.firstAt(change.when, this.now());
       patch.done = false;
+    }
+    this.checkTrigger(patch.target ?? s.target, patch.when ?? s.when);
+    if (patch.target || patch.when) {
       patch.heldSince = undefined;
       patch.armedAt = undefined;
+      if (s.pausedReason === RESET_UNAVAILABLE) patch.pausedReason = undefined;
     }
     const next = this.deps.store.patch(id, patch)!;
     this.poke();
@@ -204,6 +209,7 @@ export class ScheduleClock {
     const now = this.now();
     const patch: Partial<Schedule> = { paused, updatedAt: now, pausedReason: undefined, heldSince: undefined };
     if (!paused) {
+      this.checkTrigger(s.target, s.when);
       patch.failures = 0;
       if (s.when.kind === 'cron') patch.nextAt = nextCron(s.when.cron, now, this.zone());
     }
@@ -327,6 +333,11 @@ export class ScheduleClock {
     if (resume) for (const run of this.continueCutOff(resume.updatedAt)) this.limitQueued(run);
     for (const s of this.deps.store.all()) {
       if (s.paused || s.done || this.firing.has(s.id) || s.routine === 'resume-limit') continue;
+      // Old versions accepted reset schedules for targets without a single provider.
+      if (!this.validTrigger(s.target, s.when)) {
+        this.deps.store.patch(s.id, { paused: true, pausedReason: RESET_UNAVAILABLE, armedAt: undefined });
+        continue;
+      }
       const held = this.heldFor(this.providerOf(s.target, s.routine));
       if (s.when.kind === 'limitReset') {
         if (held !== null) {
@@ -353,7 +364,14 @@ export class ScheduleClock {
     if (this.deps.timers === false || this.stopped) return;
     if (this.timer) clearTimeout(this.timer);
     const now = this.now();
-    const next = Math.min(...this.deps.store.all().filter((s) => !s.paused && !s.done && s.nextAt !== null).map((s) => s.nextAt!), now + HEARTBEAT_MS);
+    let next = now + HEARTBEAT_MS;
+    for (const s of this.deps.store.all()) {
+      if (s.paused || s.done || this.firing.has(s.id)) continue;
+      if (s.heldSince !== undefined || s.armedAt !== undefined) {
+        const held = this.heldFor(this.providerOf(s.target, s.routine));
+        next = Math.min(next, held ? held.resetsAt ?? next : now);
+      } else if (s.nextAt !== null) next = Math.min(next, s.nextAt);
+    }
     this.timer = setTimeout(() => { this.timer = null; void this.tick(); }, Math.max(250, Math.min(HEARTBEAT_MS, next - now + 50)));
     this.timer.unref?.();
   }
@@ -370,6 +388,7 @@ export class ScheduleClock {
   private async send(s: Schedule, how: { dueAt: number; manual: boolean; waited: boolean }): Promise<ScheduleRun> {
     const { store } = this.deps;
     const now = this.now();
+    let saveFailed = false;
     // Its next time is on disk before anything is sent: a quit now never sends it twice.
     if (!how.manual) {
       const patch: Partial<Schedule> = { heldSince: undefined, armedAt: undefined };
@@ -377,13 +396,15 @@ export class ScheduleClock {
       else if (s.when.kind === 'once' || !s.when.repeat) { patch.done = true; patch.nextAt = null; }
       if (patch.nextAt === null && s.when.kind === 'cron') patch.done = true;
       store.patch(s.id, patch);
-      await store.flush().catch(() => {});
+      try { await store.flush(); } catch { saveFailed = true; }
     }
     const late = !how.manual && !how.waited && now - how.dueAt > LATE_MS;
     let result: Result;
     const last = s.history.find((r) => r.outcome === 'queued' && r.runId);
     const lastRun = last?.runId ? this.deps.runs.run(last.runId) : undefined;
-    if (!how.manual && lastRun && (lastRun.state === 'waiting' || lastRun.state === 'starting')) {
+    if (saveFailed) {
+      result = { outcome: 'failed', detail: 'Could not save the schedule. Nothing was sent.' };
+    } else if (!how.manual && lastRun && (lastRun.state === 'waiting' || lastRun.state === 'starting')) {
       result = { outcome: 'skipped', detail: 'The last run is still waiting in the queue, so this one was skipped.' };
     } else {
       try {
@@ -569,14 +590,17 @@ export class ScheduleClock {
 
   /** A usage limit holding this provider now, and when it resets (the latest known), or null. */
   private heldFor(provider: Provider | null): { resetsAt: number | null } | null {
-    if (provider === null) return null;
-    const now = this.now();
-    const agent = this.deps.agent?.() ?? null;
-    const all = agent ? [...this.deps.sessions(), agent] : this.deps.sessions();
-    const held = all.filter((v) => v.provider === provider && v.interruption && isInterrupted(v) && limitActive(v.interruption, now));
-    if (held.length === 0) return null;
-    const times = held.map((v) => v.interruption!.resetsAt).filter((t): t is number => t !== null && t > now);
-    return { resetsAt: times.length > 0 ? Math.max(...times) : null };
+    return providerHold(provider, this.deps.sessions(), this.now(), this.deps.agent?.());
+  }
+
+  private validTrigger(target: ScheduleTarget, when: ScheduleWhen): boolean {
+    if (when.kind !== 'limitReset') return true;
+    const provider = target.kind === 'session' ? this.deps.sessions().find(s => s.id === target.id)?.provider : undefined;
+    return supportsReset(target, provider);
+  }
+
+  private checkTrigger(target: ScheduleTarget, when: ScheduleWhen): void {
+    if (!this.validTrigger(target, when)) throw new ScheduleError(RESET_UNAVAILABLE);
   }
 
   private checkTarget(t: ScheduleTarget): void {

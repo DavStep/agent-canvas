@@ -190,8 +190,9 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd: given
     }, (err: unknown) => setError(errorText(err)));
   };
 
+  const ready = !attach.reading && (orchestrate || current !== null) && canStart(form, starting, attach.images, attach.files);
   const start = () => {
-    if ((!orchestrate && !current) || !canStart(form, starting, attach.images, attach.files)) return;
+    if (!ready) return;
     dictation.stop();
     setStarting(true);
     setError(null);
@@ -214,7 +215,6 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd: given
   const folder = choices.find((c) => c.path === form.cwd) ?? null;
   // Opened inside a project whose folder is there: the session starts in it, with nothing to pick.
   const inProject = project !== null && form.cwd !== null && zoneOfFolder(form.cwd, layout)?.id === project.id;
-  const ready = (orchestrate || current !== null) && canStart(form, starting, attach.images, attach.files);
 
   // The agents, in order: the orchestrator first (unless queued), then each provider and ACP agent.
   const rows = [

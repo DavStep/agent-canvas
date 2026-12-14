@@ -4,7 +4,7 @@ import { parseBackendKey, providerOf, type BackendKey } from '../../../shared/ag
 import type { BackendMenu } from './BackendPicker.tsx';
 import { BoardGlobe } from './BoardGlobe.tsx';
 import { mountRequestOrbit } from './requestOrbit.ts';
-import { RING_SPAN } from './idleGlobe.ts';
+import { RING_SPAN } from '../../../shared/planet.ts';
 
 // Copy the two already-painted faces for the handover. Both copies leave with the
 // animation, including when a second pick interrupts it. The rings stay in place.

@@ -1,3 +1,4 @@
+import { showAllDemoCards } from './demoCards.ts';
 // Workflows in the hidden demo (docs/workflows.md): Settings → Workflows lists the shipped ones and the
 // project's own; running "Investigate and report" puts its steps on the canvas as linked cards that
 // advance by themselves; a failing step blocks the step after it, says why, and offers Retry step,
@@ -62,7 +63,7 @@ test('workflows: the shipped list, a run whose linked cards advance, and a faili
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
 
     // Settings → Workflows: the two shipped with the app and the project's own Ship a UI change.
     const { settings, wf } = await openWorkflows(page);

@@ -207,7 +207,8 @@ const handlers = {
   'session/load': (params) => {
     logParams('session/load', params);
     const { sessionId, cwd } = params;
-    const s = sessions.get(sessionId) ?? { cwd, history: [{ role: 'user', text: 'An earlier question' }, { role: 'agent', text: 'An earlier answer' }], cancel: null, mode: initialMode, model: initialModel };
+    const model = codex ? JSON.parse(process.env.CODEX_CONFIG || '{}').model ?? initialModel : initialModel;
+    const s = sessions.get(sessionId) ?? { cwd, history: [{ role: 'user', text: 'An earlier question' }, { role: 'agent', text: 'An earlier answer' }], cancel: null, mode: initialMode, model };
     sessions.set(sessionId, s);
     for (const h of s.history) {
       update(sessionId, { sessionUpdate: h.role === 'user' ? 'user_message_chunk' : 'agent_message_chunk', content: { type: 'text', text: h.text } });

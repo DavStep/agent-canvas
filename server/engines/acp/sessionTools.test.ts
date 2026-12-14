@@ -144,6 +144,25 @@ describe('ACP session tools: who is offered them, and for how long', () => {
     expect(released).toEqual([1]);
   });
 
+  it('releases earlier offers and allows sign-out after a tool factory throws', async () => {
+    const { sessionTools, released } = offer();
+    const broken = { claude: () => [], stdio: () => { throw new Error('cannot open socket'); } };
+    const engine = await make({ sessionTools: combineOffers(sessionTools, broken) });
+    await expect(start(engine, 'hello')).rejects.toThrow('cannot open socket');
+    expect(released).toEqual([1]);
+    expect(engine.views()).toEqual([]);
+    const release = await engine.reserveLogins(a => a.id === agent.id);
+    release();
+  });
+
+  it('allows sign-out after a project start without an available tool server', async () => {
+    const engine = await make();
+    const project: ProjectProfile = { connection: 'claude-login', prompt: 'Coordinate.', tools: [] };
+    await expect(start(engine, 'hello', { project })).rejects.toThrow('Project orchestrators cannot run');
+    const release = await engine.reserveLogins(a => a.id === agent.id);
+    release();
+  });
+
   it('combined offers send one server each, and each is released', async () => {
     const { sessionTools, released } = offer();
     let designReleased = 0;

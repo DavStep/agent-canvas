@@ -1,7 +1,7 @@
 // The four berths share the rings' plane. Fill opposite sides first and keep a
 // request's berth until it lands, so another request never displaces a click target.
 import { cssSeconds } from './idleGlobe.ts';
-import { ROLL, TILT } from './sphere3d.ts';
+import { ROLL, TILT } from '../../../shared/sphere3d.ts';
 import { boardField } from './boardGlobes.ts';
 
 const TAU = 2 * Math.PI;

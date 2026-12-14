@@ -145,7 +145,8 @@ describe('AcpEngine with a stdio ACP agent', () => {
     await engine.stop();
     engine = await open();
     expect((await engine.options(agent.id)).model).toBe(model);
-    await watch(engine, id);
+    const reopened = await watch(engine, id);
+    expect(reopened.state().model).toBe(model);
     await engine.setModelProfile(id, model, 'high');
     expect(engine.views()[0]).toMatchObject({ model, effort: 'high' });
     for (const reject of ['model', 'effort']) {
@@ -155,6 +156,38 @@ describe('AcpEngine with a stdio ACP agent', () => {
       await expect(engine.start(req, { ownerProfile: true })).rejects.toThrow(/did not confirm/);
       expect((await calls()).map(c => c[0])).not.toContain('session/prompt');
     }
+  });
+
+  it('loads Codex history on the saved model and idles each model independently', async () => {
+    const login = { id: 'work', name: 'Work', command: 'codex-acp', args: [], env: { CODEX_HOME: dir }, icon: 'codex' as const };
+    const records = await AcpRecords.load(null);
+    const astra = 'gpt-6.3-astra', sol = 'gpt-6.2-sol';
+    for (const [id, model] of [['a', astra], ['b', sol], ['c', astra]] as const) {
+      await records.put({ id, sessionId: id, agent: login.id, agentName: login.name, icon: login.icon, cwd: dir,
+        title: id, startedAt: 1, updatedAt: 2, lastPrompt: null, lastAnswer: null, model, mode: null });
+    }
+    const spawned: string[] = [];
+    engine = new AcpEngine({
+      agents: () => [login], resolve: async () => STUB, records, idleMs: 30,
+      env: { PATH: process.env.PATH!, FAKE_ACP_CODEX: '1' },
+      spawn: (file, args, options) => {
+        spawned.push(JSON.parse(options.env.CODEX_CONFIG ?? '{}').model);
+        return spawn(process.execPath, [file, ...args], options);
+      },
+    });
+    const chats = await Promise.all(['a', 'b', 'c'].map(id => watch(engine, id)));
+    expect(chats.map(chat => chat.state().model)).toEqual([astra, sol, astra]);
+    expect(spawned.sort()).toEqual([sol, astra]);
+    engine.close('b');
+    await until(() => !engine.holds(login.id, 'b'));
+    expect(engine.holds(login.id, 'a')).toBe(true);
+    expect(engine.holds(login.id, 'c')).toBe(true);
+    await engine.setModelProfile('a', sol, 'high');
+    engine.close('a');
+    engine.close('c');
+    await until(() => !engine.holds(login.id, 'a'));
+    expect((await watch(engine, 'a')).state().model).toBe(sol);
+    expect(spawned.at(-1)).toBe(sol);
   });
 
   it.each(['claude', 'codex'] as const)('binds %s login permissions before the prompt, through changes and reload', async provider => {

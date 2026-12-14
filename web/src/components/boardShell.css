@@ -136,6 +136,7 @@
   display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: var(--nav-top) 0 4px;
   pointer-events: auto; }
 .sessions-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 6px; margin: 4px 12px 12px; }
+.desktop[data-window-fullscreen] .sessions-summary { margin-top: 16px; }
 .sessions-summary > h2 { flex-basis: 100%; margin: 0; font-size: 23px; font-weight: 600; letter-spacing: -.025em; }
 .sessions-summary .counts { flex-basis: 100%; }
 .board-sessions .rail { flex: 1; padding-inline-end: 12px; }

@@ -97,7 +97,7 @@ export interface RunView {
   /** The card the connector lines end on: the session, `plan:<id>` for a planned one, or the
       orchestrator's card id (or null when the project has none yet) for a handoff. */
   node: string | null;
-  /** The folder key (folderOf) the run counts against for the project's max running. */
+  /** The display folder (folderOf), distinct from the project's capacity key. */
   folder: string;
   edges: { from: string; state: EdgeState }[];
   mode: RunMode;
@@ -138,7 +138,7 @@ export type RunOp =
   /** A failed run waits again (and starts when it can). */
   | { type: 'retryRun'; id: string; attempt?: number }
   | { type: 'dismissFailedStart'; id: string; attempt: number }
-  /** At most `max` sessions working at once in a project folder (its zone's folder key); null: no limit. */
+  /** A versioned project path for new caps, a folder label for legacy caps. Null removes it. */
   | { type: 'setMaxRunning'; folder: string; max: number | null };
 
 export const PLAN_PREFIX = 'plan:';

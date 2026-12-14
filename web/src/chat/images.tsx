@@ -4,13 +4,11 @@
 // Shared by the chat composer, the New session dialog and the thread.
 import { useClosing } from '../useClosing.ts';
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react';
-import { MAX_FILES, type FileRef } from '../../../shared/attachments.ts';
+import { MAX_IMAGE_BYTES, MAX_IMAGES, IMAGE_TYPES, MAX_FILES, type FileRef } from '../../../shared/attachments.ts';
 import type { ImageRef } from '../../../shared/chat.ts';
 import { pathForFile } from '../bridge.ts';
 
-export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-export const MAX_IMAGES = 6;
-export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+export { MAX_IMAGE_BYTES, MAX_IMAGES, IMAGE_TYPES } from '../../../shared/attachments.ts';
 
 /** Which of the offered files may join the `current` images, and why the others may not. */
 export function admitImages(current: number, files: { type: string; size: number; name: string }[]): { accepted: number[]; errors: string[] } {

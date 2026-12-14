@@ -38,7 +38,7 @@ export interface SchedulesApi {
 const ok = (text: string) => ({ text, isError: false });
 
 export const whenArg = z.string().trim().min(1).max(200).describe(
-  'When, in the owner\'s local time: once ("in 2 hours", "at 14:30", "tomorrow at 09:00", "monday at 10:00", "2026-12-01 09:00"), recurring ("every weekday at 09:00", "every night at 02:00", "every monday at 10:00", "every hour", "every 30 minutes", or a five-field cron such as "0 9 * * 1-5"), or "when the usage limit resets" ("each time the usage limit resets" for every reset). Recurring runs are at least 5 minutes apart.');
+  'When, in the owner\'s local time: once ("in 2 hours", "at 14:30", "tomorrow at 09:00", "monday at 10:00", "2026-12-01 09:00"), recurring ("every weekday at 09:00", "every night at 02:00", "every monday at 10:00", "every hour", "every 30 minutes", or a five-field cron such as "0 9 * * 1-5"), or "when the usage limit resets" ("each time the usage limit resets" for every reset). Use a time or rhythm for workflows and ACP chats. Recurring runs are at least 5 minutes apart.');
 const promptArg = z.string().trim().min(1).max(20_000).describe('The message sent when it runs, complete in itself: the reader has only this.');
 const titleArg = z.string().trim().min(1).max(100).optional().describe('A short name for the schedule (and, for new_task, the chat\'s title).');
 const idArg = z.string().describe('A schedule id (sch-…) from list_schedules.');

@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { childEnv } from '../../../electron/paths.ts';
+import { childEnv } from '../../childEnv.ts';
 import type { ProviderAccount, UsageWindow } from '../../../shared/account.ts';
 import { BUSY_ELSEWHERE, READ_ONLY_BANNER, SIGNED_OUT_BANNER, WRITING_ALONGSIDE } from '../../../shared/banners.ts';
 import type { NewSessionRequest, ProviderOptions } from '../../../shared/bridge.ts';
@@ -17,7 +17,7 @@ import type {
   ApprovalAnswer, ChatItem, ChatState, ChatUpdate, ImageRef, ModelOption, ModeOption, Owner,
 } from '../../../shared/chat.ts';
 import { findTranscript, readWindow } from '../../adapter/transcript.ts';
-import { applyEngineUpdate } from '../chatLog.ts';
+import { profileUpdate, applyEngineUpdate } from '../chatLog.ts';
 import type { ProjectProfile } from '../../agent/project.ts';
 import type { BusySession, Engine, StartOptions, TaskUpdate } from '../engine.ts';
 import type { OwnerAsk, SessionToolsOffer } from '../../browser/offer.ts';
@@ -534,7 +534,7 @@ export class ClaudeEngine implements Engine {
     // Start the next turn with both explicit CLI flags instead of switching just the model live.
     // A pick made while a turn runs waits for it: send() restarts only an idle process.
     chat.restart = true;
-    this.apply(chat, { op: 'meta', patch: { model, effort } });
+    this.apply(chat, profileUpdate(chat.state, model, effort));
   }
 
   async setMode(sessionId: string, mode: string, source?: 'permissions'): Promise<void> {

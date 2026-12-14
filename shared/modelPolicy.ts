@@ -101,10 +101,14 @@ export function chooseProfile(
 
 export function restrictOptions(provider: Provider, options: ProviderOptions, profiles: Profile[], defaults?: SessionDefaults): ProviderOptions {
   const fallback = chooseProfile(provider, profiles, defaults);
-  const models = [...new Set(profiles.map(p => p.model))].map(id => {
+  return { ...options, models: profileModels(profiles, fallback.effort), model: fallback.model, effort: fallback.effort };
+}
+
+/** Both the launch form and an open composer use the effective default pair for this login. */
+export function profileModels(profiles: Profile[], preferred: string): ModelOption[] {
+  return [...new Set(profiles.map(p => p.model))].map(id => {
     const list = profiles.filter(p => p.model === id);
     return { id, label: list[0]!.label, isDefault: false, efforts: list.map(p => p.effort),
-      defaultEffort: (list.find(p => p.effort === fallback.effort) ?? list[0]!).effort };
+      defaultEffort: (list.find(p => p.effort === preferred) ?? list[0]!).effort };
   });
-  return { ...options, models, model: fallback.model, effort: fallback.effort };
 }

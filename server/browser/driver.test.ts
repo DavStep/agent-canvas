@@ -107,6 +107,13 @@ describe.skipIf(!testBrowserReady())('a session\'s page, in the real Chromium', 
   it('takes the page off a redirect that left the allowed site, unless the owner approved the navigation', async () => {
     const s = await session();
     const away = site.url(`/redirect?to=${encodeURIComponent(site.url('/second', '127.0.0.1'))}`, 'localhost');
+    // The approved open immediately follows the guard's blank navigation.
+    for (let i = 0; i < 4; i++) {
+      const attempt = await session();
+      expect((await attempt.open(away, false)).stopped).toBe(site.url('/second', '127.0.0.1'));
+      expect((await attempt.open(away, true)).stopped).toBeNull();
+      expect(attempt.surface.url()).toBe(site.url('/second', '127.0.0.1'));
+    }
     const r = await s.open(away, false);
     expect(r.stopped).toBe(site.url('/second', '127.0.0.1'));
     expect(s.surface.url()).toBe('about:blank');

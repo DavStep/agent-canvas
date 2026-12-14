@@ -142,8 +142,11 @@ Running a workflow puts each step on the existing run queue (`server/runs`) as a
     failed is restarted; a step taken off the queue is queued again and its downstream steps are
     relinked to it.
   - **Skip step** cancels the step if it has not started. Its downstream steps then wait for what
-    it waited for, so the run goes on without it.
-  - **Stop run** cancels the steps that have not started and interrupts the ones working.
+    it waited for, including pending owner reviews and any external sessions the workflow
+    was queued behind. Retrying a removed first step also restores those external dependencies.
+  - **Stop run** cancels pending steps and interrupts active ones. If a launch is already in
+    flight, the runner checks again when the session appears. It only interrupts the matching
+    submission or native client ID. A later, unrelated turn in the same chat stays untouched.
 - **A `review: true` step** that finishes shows "waiting for your look". **Continue** releases the
   steps after it. The owner can also Retry it.
 - A run that is done or stopped can be cleared from Settings.

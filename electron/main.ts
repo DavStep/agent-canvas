@@ -3,9 +3,10 @@ import { OperationActivity } from '../server/agent/operationActivity.ts';
 // The app: one window showing the canvas, the Dock badge, open-at-login, the chat engines, and the
 // IPC handlers behind window.canvas. `electron dist-electron/main.js [--demo | --demo=large]`.
 import { CodexTurnLedger } from '../server/engines/codex/turnLedger.ts';
-import type { ChatKind } from '../shared/chatKind.ts';
+import { sessionCommands } from './sessionCommands.ts';
 import { markBrief, type BriefFrom } from '../shared/brief.ts';
 import { attachedNoteId, dispatchedNote, readSharedSource } from '../shared/noteHandoff.ts';
+import { projectAssetSearch } from '../server/agent/projectAssets.ts';
 import { AgentRequests } from './agentRequests.ts';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, net, Notification, powerMonitor, protocol, session, shell, utilityProcess, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { spawn } from 'node:child_process';
@@ -32,25 +33,25 @@ import type { CanvasApi, TaskRequest } from '../server/agent/tools.ts';
 import { DEMO_AGENT_CWD, demoEngine, demoFolderKind, type DemoTurnPhase, type DemoVariant } from '../server/demo.ts';
 import { ClaudeEngine } from '../server/engines/claude/engine.ts';
 import { CodexEngine } from '../server/engines/codex/engine.ts';
-import type { ChatEngine, Engine, StartOptions, TaskUpdate } from '../server/engines/engine.ts';
+import type { ChatEngine, Engine, TaskUpdate } from '../server/engines/engine.ts';
 import { AcpEngine, ConversationLive } from '../server/engines/acp/engine.ts';
 import { AcpRecords } from '../server/engines/acp/records.ts';
 import { assignUpdateReview, reviewPrompt } from './updateReview.ts';
 import { reviewFiles } from '../shared/updateReview.ts';
 import { nativeRuntimes } from './runtimes.ts';
 import { findProgram } from '../server/engines/acp/which.ts';
-import { ACP_PREFIX, ACP_PRESETS, acpCardId, adapterLogin, isAcpCardId, adapterPairs, showsInNewSession, type AcpAgentConfig, type AcpAgentView } from '../shared/acp.ts';
+import { ACP_PREFIX, ACP_PRESETS, acpCardId, adapterLogin, isAcpCardId, showsInNewSession, type AcpAgentConfig, type AcpAgentView } from '../shared/acp.ts';
 import { signedOut as loginSignedOut, type AccountsView, type ProviderAccount } from '../shared/account.ts';
 import { backendChoices, connectionBlock, type ProfileBackend } from '../server/agent/projectChoices.ts';
 import { SessionsFile } from '../server/sessionsFile.ts';
 import { SettingsFile } from '../server/settingsFile.ts';
 import { activeRules } from '../shared/communicationRules.ts';
-import { modelOptions } from './modelOptions.ts';
+import { modelOptions, withSavedEffort } from './modelOptions.ts';
 import { modelLabel } from '../shared/modelLabel.ts';
 import { chooseProfile, profileId } from '../shared/modelPolicy.ts';
 import type { AppSettings, NewSessionRequest } from '../shared/bridge.ts';
 import type { ChatUpdate, ImageRef, Provider, SessionProvider } from '../shared/chat.ts';
-import { levelOf, type SafetyActor, type SafetyLevel } from '../shared/safety.ts';
+import { levelOf, type SafetyLevel } from '../shared/safety.ts';
 import { actorOfRun, SafetyDesk } from '../server/safety/desk.ts';
 import type { LookItem, SessionView, Snapshot } from '../shared/types.ts';
 import { claudeSignOut } from './claudeSignOut.ts';
@@ -73,7 +74,7 @@ import { createNoteImages, type NoteImages } from './noteImages.ts';
 import { existsSync as fileExists, watchFile, unwatchFile } from 'node:fs';
 import { ChatHub, chatRouter } from './chats.ts';
 import { checkStart, folderKind } from './newSession.ts';
-import { BRIDGE_METHODS, CHANNELS, CHAT_MEDIA_MENU, WINDOW_FULLSCREEN_CHANGED, WINDOW_ZOOM_CHANGED, chatChannel, validate } from './ipc.ts';
+import { type InvokeHandlers, CHANNELS, CHAT_MEDIA_MENU, WINDOW_FULLSCREEN_CHANGED, WINDOW_ZOOM_CHANGED, chatChannel, validate } from './ipc.ts';
 import { childEnv, dataPaths, demoProfile, devPageUrl, findCodex, installedCodexPaths, loginShellFacts, resolveAppFile, type ShellFacts } from './paths.ts';
 import { checkPreviewUrl, PreviewController, previewPartition } from './preview.ts';
 import { runGuestSurface } from './runGuestSurface.ts';
@@ -126,7 +127,7 @@ import { createDesignMain } from './design.ts';
 import { combineOffers } from '../server/browser/offer.ts';
 import { artifactsRoot } from '../server/artifacts/store.ts';
 import { createKnowledgeMain, type KnowledgeMain } from './knowledge.ts';
-import { createWorkflowsMain, type WorkflowsMain } from './workflows.ts';
+import { activeWorkflowAttempt, createWorkflowsMain, type WorkflowsMain } from './workflows.ts';
 import { withKnowledge } from '../server/knowledge/hook.ts';
 import { ScheduleStore } from '../server/schedule/store.ts';
 import { wireSchedules } from './schedules.ts';
@@ -642,7 +643,9 @@ process.on('exit', () => { void browser.stop(); });
 /** The design boards' MCP server (`canvas_design`, docs/design-mcp.md), offered to every work
     session beside the browser's. Its edits ask the owner under Strict, as the browser does. */
 let designRoots: () => string[] = () => [];
+const findAssets = projectAssetSearch(() => designRoots(), (card, ask) => browserAsk(card, ask));
 const design = createDesignMain({
+  findAssets,
   boards: () => mindBoards,
   roots: () => designRoots(),
   pageUrl: (query) => DEV_URL === null ? `${APP_ORIGIN}/index.html${query}` : `${DEV_URL}${query}`,
@@ -751,11 +754,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     artifactList: async session => (await artifacts.store.get(session)).media,
   });
   const policyOn = demo === null || process.env.AGENT_CANVAS_DEMO_MODEL_POLICY === '1';
-  const { catalog, catalogErrors, providerOptions, pairsFor, liveProfiles, optionsFor, resolved } = modelOptions(all, settings, policyOn);
-  const pairsOf = (engine: ChatEngine, engineId: string): Provider | null => {
-    if (!policyOn || !engine.setModelProfile) return null;
-    return engine.provider === 'acp' ? adapterPairs(all.acp.agentFor(engineId)) : engine.provider;
-  };
+  const models = modelOptions(all, settings, policyOn);
+  const { catalog, catalogErrors, providerOptions, pairsFor, liveProfiles, optionsFor, resolved } = models;
   const coordinatorModel = async (provider: Provider, profile?: string, agent?: string) => {
     if (!policyOn) {
       if (!profile) return { model: null, effort: null };
@@ -803,9 +803,16 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     const { engine, engineId } = chats.route(cardId);
     return engine.askOwner ? engine.askOwner(engineId, ask) : 'deny';
   };
-  /** The preset the owner's own Codex config stands for: part of Auto, whatever it is. */
-  const ownMode = async (provider: SessionProvider): Promise<string | null> =>
-    provider === 'codex' ? (all.codex as { ownMode?: string | null }).ownMode ?? (await all.codex.options()).mode : null;
+  /** Open threads know their folder's config. Other cards use only the unscoped default. */
+  const codexMode = (cardId?: string) => {
+    const state = cardId ? chats.state(cardId) : null;
+    return state ? state.ownMode ?? null : (all.codex as { ownMode?: string | null }).ownMode ?? null;
+  };
+  const ownMode = async (provider: SessionProvider, cardId?: string): Promise<string | null> => {
+    if (provider !== 'codex') return null;
+    const mode = codexMode(cardId);
+    return mode ?? (cardId && chats.state(cardId) ? null : (await all.codex.options()).mode);
+  };
   // Who may set a level, and to what (server/safety/desk.ts): the owner's click any level, anything
   // else at most Auto for a session it starts, and only ever lower afterwards.
   const desk = new SafetyDesk({
@@ -814,92 +821,29 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     saved: cardId => sessions.settings(cardId),
     save: (cardId, patch) => sessions.setSettings(cardId, patch),
     own: ownMode,
-    apply: async (cardId, level) => {
-      await chats.open(cardId);
-      try {
-        const { engine, engineId } = chats.route(cardId);
-        await engine.setSafety(engineId, level);
-        const state = chats.state(cardId);
-        return { safety: state?.safety, mode: state?.mode ? state.mode : null };
-      } finally { chats.close(cardId); }
-    },
+    apply: (cardId, level) => chats.withChat(cardId, async () => {
+      const { engine, engineId } = chats.route(cardId);
+      await engine.setSafety(engineId, level);
+      const state = chats.state(cardId);
+      return { safety: state?.safety, mode: state?.mode ? state.mode : null };
+    }),
     changed: () => win?.webContents.send(CHANNELS.onSnapshot, snapshot()),
   });
-  canvasApi.setSafety = (id, level) => desk.change(id, level, 'agent');
 
-  /** `by`: who asked. Only the page's own New session passes 'owner'; everything else is an agent. */
-  const start = async (req: NewSessionRequest, options?: StartOptions & { by?: SafetyActor; chatKind?: ChatKind; checkLogin?: boolean }): Promise<string> => {
-    // A folder that is gone, or a provider that cannot start (signed out, missing): the dialog
-    // says so and stays open. Demo folders are invented, so the demo has its own stand-in.
-    await checkStart(req.cwd, options?.project?.connection === 'claude-api' ? { banner: null } : all[req.provider], demo !== null ? demoFolderKind : folderKind);
-    const pairs = req.provider === 'acp' ? pairsFor(req.agent) : req.provider;
-    if (policyOn && pairs) {
-      const { model, effort } = await resolved(pairs, req.model, req.effort, req.provider === 'acp' ? req.agent : undefined);
-      req = { ...req, model, effort };
-    }
-    // A coordinator's mode is the app's own; any other session starts at the level its asker may have.
-    if (!options?.project) req = (await desk.start(req, options?.by ?? 'agent')).req;
-    if (req.loginBinding || options?.checkLogin) {
-      const binding = await checkLogin(req);
-      if (binding && options?.by === 'owner') options = { ...options, ownerProfile: true };
-    }
-    const id = await all[req.provider].start(req, options);
-    const cardId = req.provider === 'codex' ? CODEX_PREFIX + id : req.provider === 'acp' ? acpCardId(id) : id;
-    // An ACP card comes from the engine's own records (it said so through onChange).
-    if (req.provider !== 'acp') running?.started?.({ id: cardId, provider: req.provider, cwd: req.cwd, title: options?.title, text: req.text, at: Date.now() });
-    // The ACP engine keeps its own records of the sessions it started.
-    (req.provider === 'acp' ? Promise.resolve() : sessions.recordStarted({ id: cardId, provider: req.provider, cwd: req.cwd, startedAt: Date.now() }))
-      .then(() => sessions.setSettings(cardId, { model: req.model, mode: req.mode, effort: req.effort, ...(options?.chatKind && { chatKind: options.chatKind }), ...(req.safety && !options?.project ? { safety: req.safety } : {}) }))
-      .catch(logSaveError);
-    return cardId;
-  };
+  const commands = sessionCommands({
+    chats, sessions, settings, all, desk, policyOn, models, checkLogin, isCoordinator,
+    folder: demo !== null ? demoFolderKind : folderKind,
+    started: session => running?.started?.(session), logSaveError,
+    changed: () => win?.webContents.send(CHANNELS.onSnapshot, snapshot()),
+  });
+  const { start } = commands;
+  canvasApi.setSafety = (id, level) => commands.setSafety(id, level, 'agent');
+
   /** The engine and its id for a card the page names. */
   const target = (id: unknown) => {
     const cardId = validate.sessionId(id);
     return { cardId, ...chats.route(cardId) };
   };
-  /** The model and mode the owner last picked for this chat, applied when it opens. */
-  const restore = async (cardId: string, sending = true) => {
-    const saved = sessions.settings(cardId);
-    const state = chats.state(cardId);
-    const { engine, engineId } = chats.route(cardId);
-    if (!state || (engine.provider === 'acp' && state.turn === 'running')) return;
-    const pairs = pairsOf(engine, engineId);
-    if (pairs && engine.setModelProfile) {
-      if (state.turn !== 'running' && (state.owner !== 'elsewhere' || pairs === 'claude')) {
-        const agent = engine.provider === 'acp' ? all.acp.agentFor(engineId)?.id : undefined;
-        const read = liveProfiles(pairs, agent, sending);
-        const available = sending ? await read : await read.catch(() => []);
-        const locked = sessions.role(cardId)?.profile;
-        // A disabled saved conversation remains readable. Sending rechecks availability.
-        const selected = !available.length && !sending ? undefined : locked ? available.find(p => profileId(p) === locked) : available.find(p => p.model === (saved.model ?? state.model) && p.effort === (saved.effort ?? state.effort))
-          ?? chooseProfile(pairs, available, settings.get().defaults[pairs]);
-        if (locked && !selected && sending) throw new Error('This orchestrator’s model and thinking level are unavailable.');
-        // Old Claude ACP sessions without a pinned pair keep the profile reported by session/load.
-        const restorePair = engine.provider !== 'acp' || (pairs === 'codex'
-          ? state.model !== selected?.model || state.effort !== selected?.effort
-          : saved.model === selected?.model && saved.effort === selected?.effort &&
-          (state.model !== saved.model || state.effort !== saved.effort));
-        if (selected && restorePair) await engine.setModelProfile(engineId, selected.model, selected.effort).catch(err => { if (engine.provider !== 'acp' || sending) throw err; });
-      }
-    } else if (saved.model !== null && saved.model !== state.model && (engine.provider !== 'acp' || state.model === null)) {
-      // ACP load/config events carry the session's current selector, including provider-side changes.
-      await engine.setModel(engineId, saved.model).catch(() => {});
-    }
-    // Codex shows Auto for a chat opened read-only (its sandbox is known only once resumed): a
-    // saved pick is applied even when it reads the same, so it binds; with none saved, the thread
-    // keeps its own sandbox (Full access stays Full access).
-    // A mode saved before a level was picked never loosens that level when the chat reopens.
-    // Named ACP logins restore the acknowledged preset from their own record in
-    // attach(). A sessions.json mode can predate a later safety pick.
-    if (engine.provider === 'acp' && adapterPairs(all.acp.agentFor(engineId))) return;
-    const currentMode = chats.state(cardId)?.mode;
-    const mode = engine.provider === 'codex' && saved.safety === 'auto' && saved.mode === 'full-access' ? 'auto' : saved.mode;
-    if (mode !== null && (mode !== currentMode || engine.provider === 'codex') && await desk.restorable(cardId, mode)) {
-      await engine.setMode(engineId, mode).catch(error => { if (engine.provider === 'acp' && sending) throw error; });
-    }
-  };
-
   const demoKeys: Record<Provider, boolean> = { claude: false, codex: false };
   const hasKey = (p: Provider) => demo !== null ? Promise.resolve(demoKeys[p]) : hasAgentKey(p);
   /** `known`: a login already read (the provider menus pass the shared account cache's, so they
@@ -931,10 +875,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     if (reason) throw new Error(reason);
     await coordinatorModel(provider, role.profile);
   };
-  const sendToChat = async (id: string, text: string, images: ImageRef[], worker = false) => {
-    await checkConversation(id);
-    return chats.sendToChat(id, text, images, restore, worker);
-  };
+  const sendToChat = (id: string, text: string, images: ImageRef[], worker = false) =>
+    commands.sendToChat(id, text, images, worker, checkConversation);
   const runs: RunsApi = {
     views: () => scheduler?.views() ?? [],
     maxRunning: () => store.maxRunning(),
@@ -970,24 +912,11 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       return { runsHere: runsTurn(id), steers: engine.provider === 'claude' || engine.provider === 'codex' };
     },
     // The Stop button's own path: the provider records a stop by the owner, not an interruption.
-    interrupt: async id => {
-      await chats.open(id);
-      try {
-        const { engine, engineId } = chats.route(id);
-        await engine.interrupt(engineId);
-      } finally { chats.close(id); }
-    },
-    send: async (id, text, images, chatKind) => {
-      const state = await chats.open(id);
-      try {
-        const { engine, engineId } = chats.route(id);
-        if (state.owner === 'elsewhere') throw new Error('This chat is open in another app.');
-        // A new turn starts on the chat's saved model and permission mode; a running turn keeps its own.
-        if (!runsTurn(id)) await restore(id);
-        await engine.send(engineId, text, images);
-        if (chatKind) await sessions.setSettings(id, { chatKind }).catch(logSaveError);
-      } finally { chats.close(id); }
-    },
+    interrupt: id => chats.withChat(id, async () => {
+      const { engine, engineId } = chats.route(id);
+      await engine.interrupt(engineId);
+    }),
+    send: (id, text, images, chatKind) => commands.sendControl(id, text, images, runsTurn, chatKind),
     note: (id, text) => {
       const { note, saved } = notes.add(id, text);
       chats.note(id, note);
@@ -1013,6 +942,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   const ownerAttachments = async (m: { text: string; images: ImageRef[] }, noteId?: string) =>
     noteId && m.images.length ? { ...m, text: attachmentInstructions(m.text, await attachmentStore.keepImages(m.images)) } : m;
   const actions: ProjectActions = {
+    findAssets,
     readAttachedNote: (owner, id) => readSharedSource(source.snapshot().layout.notes ?? [], owner, id),
     observe: event => reports?.record(event),
     deliver: (...args) => results!.deliver(...args),
@@ -1052,7 +982,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       if (req.provider !== 'acp') await checkWorker(req.provider);
     },
     create: (req, title, chatKind) => start(validate.newSession(req), { title, chatKind, by: 'agent' }),
-    setSafety: (id, level) => desk.change(id, level, 'agent'),
+    setSafety: (id, level) => commands.setSafety(id, level, 'agent'),
     send: async (id, text, images, chatKind) => {
       await sendToChat(id, text, images, true);
       if (chatKind) await sessions.setSettings(id, { chatKind }).catch(logSaveError);
@@ -1247,9 +1177,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     else { const { reason } = await agentStatus(to.connection); if (reason) throw new Error(reason); }
     const move = async () => {
       if (runsTurn(fromId)) throw new Error('Wait for the current turn to finish, or stop it, then switch.');
-      const state = await chats.open(fromId);
-      const snapshotState = { items: state.items, plan: state.plan, hasOlder: state.hasOlder, cwd: state.cwd };
-      chats.close(fromId);
+      const snapshotState = await chats.withChat(fromId, async ({ items, plan, hasOlder, cwd }) =>
+        ({ items, plan, hasOlder, cwd }));
       const view = source.agentView?.(fromId) ?? cardOf(source.snapshot(), fromId);
       const cut = view && isInterrupted(view) ? view.interruption : undefined;
       const carryOn = resume && !!cut;
@@ -1324,14 +1253,10 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   const takeover = new WorkerTakeovers({
     store, card: id => cardOf(source.snapshot(), id), locallyControlled: localWorker,
     busy: id => all.claude.busy().some(b => b.sessionId === id),
-    read: async id => {
-      await chats.open(id);
-      try {
-        const state = chats.state(id)!;
-        const saved = sessions.settings(id);
-        return { ...state, safety: saved.safety ?? state.safety, mode: saved.mode ?? state.mode };
-      } finally { chats.close(id); }
-    },
+    read: id => chats.withChat(id, async state => {
+      const saved = sessions.settings(id);
+      return { ...state, safety: saved.safety ?? state.safety, mode: saved.mode ?? state.mode };
+    }),
     original: id => all.claude.originalRequest?.(id) ?? Promise.resolve(null),
     available: async cwd => {
       await checkStart(cwd, all.codex, demo !== null ? demoFolderKind : folderKind);
@@ -1357,9 +1282,11 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       if (run.after.length) reports?.linked(at - run.createdAt, wait);
     },
     sessions: () => source.snapshot().sessions,
+    folders: () => [...Object.keys(sessions.projectChats()), ...source.snapshot().layout.zones.flatMap(z => z.path ? [z.path] : [])],
     orchestrator: cwd => sessions.project(cwd)?.id ?? null,
     // A workflow step's prompt is filled when it is sent, with the answers of the steps before it.
     compose: run => workflowsMain?.runner.compose(run) ?? null,
+    cancelled: run => workflowsMain?.runner.cancelled(run) ?? false,
     launch: async (run, text) => {
       if (quitFlow.phase !== 'idle') throw new NotYet('Agent Canvas is quitting');
       const t = run.target;
@@ -1403,12 +1330,11 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     const saved = sessions.settings(v.id);
     // The card's level: the one picked, else the one its saved mode stands for (Bypass and Full
     // access are Turbo, unless Full access is just the owner's Codex config, once that is known).
-    const own = v.provider === 'codex' ? (all.codex as { ownMode?: string | null }).ownMode ?? null : null;
+    const own = v.provider === 'codex' ? codexMode(v.id) : null;
     const safety = isCoordinator(v.id) ? undefined : saved.safety ?? (v.provider === 'codex' && own === null ? undefined : levelOf(v.provider, saved, own));
     if (saved.chatKind) v = { ...v, chatKind: saved.chatKind };
     const next = safety !== undefined && safety !== 'auto' ? { ...v, safety } : v;
-    if (next.effort || next.provider === 'acp') return next;
-    return saved.effort ? { ...next, effort: saved.effort } : next;
+    return withSavedEffort(next, saved);
   });
   const snapshot = () => {
     const s = source.snapshot();
@@ -1461,8 +1387,9 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   const demoFiles = demo !== null ? process.env.AGENT_CANVAS_DEMO_FILES : undefined;
   const projectOptions = { roots: () => canvasRoots(source.snapshot()), onDisk: demoFiles ? () => demoFiles : undefined };
   const projectFiles = createProjectFiles(projectOptions);
+  designRoots = () => [...projectOptions.roots(), ...Object.keys(sessions.projectChats())];
   const boards = mindBoards = createMindBoards({
-    ...projectOptions, roots: () => [...canvasRoots(source.snapshot()), ...Object.keys(sessions.projectChats())],
+    ...projectOptions, roots: designRoots,
     dataDir: path.join(boardsHome, 'mind-boards'), artifact: sources.artifact, attachment: sources.attachment,
     fetchFile: (url, init) => net.fetch(url, init),
     onChange: change => { if (win && !win.isDestroyed()) win.webContents.send(CHANNELS.onMindBoard, change); },
@@ -1474,7 +1401,6 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     },
   });
   actions.mindBoards = boards;
-  designRoots = () => [...canvasRoots(source.snapshot()), ...Object.keys(sessions.projectChats())];
   actions.boardArtifacts = sources.list;
   const runsOnBoard = projectRuns = new ProjectRuns(projectOptions, new Terminals({ env: () => childEnv(process.env, acpPath) }),
     (root, state) => { if (win && !win.isDestroyed()) win.webContents.send(CHANNELS.onProjectRun + ':' + root, state); });
@@ -1545,7 +1471,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       return 'Agent canvas update started. Follow its progress in the update panel.';
     },
   });
-  const handlers: Partial<Record<(typeof BRIDGE_METHODS)[number], (...args: unknown[]) => unknown>> = {
+  const handlers: Omit<InvokeHandlers, keyof ReturnType<typeof wireSchedules>['handlers']> = {
     onSnapshot: snapshot,
     runOp: async value => {
       const op = validate.runOp(value);
@@ -1604,35 +1530,28 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     markSeen: (ids) => { source.markSeen(validate.markSeen(ids)); },
     ...takeover.handlers(),
     dismissInterruption: (id, undo) => { source.dismissInterruption(validate.sessionId(id), undo === true); },
-    openChat: async (id) => {
-      const cardId = validate.sessionId(id);
-      const state = await chats.open(cardId);
-      await restore(cardId, false);
-      return chats.state(cardId) ?? state;
-    },
+    openChat: id => commands.open(validate.sessionId(id)),
     loadOlder: (id) => { const t = target(id); return t.engine.loadOlder(t.engineId); },
     send: async (id, text, images, sourceNote) => {
-      const t = target(id);
+      const cardId = validate.sessionId(id);
       const message = validate.message(text, images);
       const noteId = attachedId(sourceNote, message.text);
-      if (noteId && !isCoordinator(t.cardId)) throw new Error('Choose an orchestrator for this note.');
-      const pick = sessions.role(t.cardId) && requestedWorker(message.text);
-      if (pick) {
-        if (chats.state(t.cardId)?.owner === 'elsewhere' || runsTurn(t.cardId)) throw new Error('Send this assignment from an idle project chat on this canvas.');
-        await checkWorker(pick.provider);
-        await coordinatorModel(pick.provider, profileId(pick));
-      }
-      await checkConversation(t.cardId);
-      const m = await ownerAttachments(message, noteId);
-      if (policyOn) await restore(t.cardId);
-      const agent = agentIds.has(t.cardId) || isAgentDirectory(agentCwd, chats.state(t.cardId)?.cwd ?? '')
-        || source.snapshot().agentThreads?.some(thread => thread.id === t.cardId);
-      const at = Date.now();
-      await t.engine.send(t.engineId, m.text, m.images);
-      shareSource(t.cardId, noteId);
-      if (agent) {
-        const message = chats.state(t.cardId)?.items.findLast(i => i.kind === 'user' && i.text === m.text && i.at >= at);
-        requests.add(t.cardId, m.text, message?.at ?? at, message?.id);
+      if (noteId && !isCoordinator(cardId)) throw new Error('Choose an orchestrator for this note.');
+      const sent = await commands.sendOwner(cardId, async () => {
+        const pick = sessions.role(cardId) && requestedWorker(message.text);
+        if (pick) {
+          if (chats.state(cardId)?.owner === 'elsewhere' || runsTurn(cardId)) throw new Error('Send this assignment from an idle project chat on this canvas.');
+          await checkWorker(pick.provider);
+          await coordinatorModel(pick.provider, profileId(pick));
+        }
+        await checkConversation(cardId);
+        return ownerAttachments(message, noteId);
+      });
+      shareSource(cardId, noteId);
+      if (agentIds.has(cardId) || isAgentDirectory(agentCwd, chats.state(cardId)?.cwd ?? '')
+          || source.snapshot().agentThreads?.some(thread => thread.id === cardId)) {
+        const item = chats.state(cardId)?.items.findLast(i => i.kind === 'user' && i.text === sent.text && i.at >= sent.at);
+        requests.add(cardId, sent.text, item?.at ?? sent.at, item?.id);
         win?.webContents.send(CHANNELS.onSnapshot, snapshot());
       }
     },
@@ -1645,33 +1564,10 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const t = target(id);
       return t.engine.answerQuestion(t.engineId, validate.choice(questionId), validate.answers(answers));
     },
-    setModel: async (id, model) => {
-      const t = target(id);
-      if (sessions.role(t.cardId)?.profile) throw new Error('Use Switch orchestrator to choose another model.');
-      const m = validate.choice(model);
-      const pairs = pairsOf(t.engine, t.engineId);
-      if (pairs && t.engine.setModelProfile) {
-        const [model, effort] = m.split('|');
-        const choice = await resolved(pairs, model!, effort ?? null, t.engine.provider === 'acp' ? all.acp.agentFor(t.engineId)?.id : undefined);
-        await t.engine.setModelProfile(t.engineId, choice.model, choice.effort);
-        await sessions.setSettings(t.cardId, { model: choice.model, effort: choice.effort });
-        return;
-      }
-      await t.engine.setModel(t.engineId, m);
-      sessions.setSettings(t.cardId, { model: m }).catch(logSaveError);
-    },
-    setMode: async (id, mode) => {
-      const t = target(id);
-      if (t.engine.provider !== 'acp' || adapterPairs(all.acp.agentFor(t.engineId))) throw new Error('Use Permissions to change access.');
-      const m = validate.choice(mode);
-      await t.engine.setMode(t.engineId, m, 'permissions');
-      // Generic ACP workflow modes are independent of the Canvas safety level.
-      const safety = isCoordinator(t.cardId) ? undefined : chats.state(t.cardId)?.safety;
-      sessions.setSettings(t.cardId, { mode: m, ...(safety ? { safety } : {}) }).catch(logSaveError);
-      if (safety) win?.webContents.send(CHANNELS.onSnapshot, snapshot());
-    },
-    // The page's own call, so the owner's click: the one way a level is ever raised.
-    setSafety: async (id, level) => { await desk.change(validate.sessionId(id), validate.safetyLevel(level), 'owner'); },
+    setModel: (id, model) => commands.setModel(validate.sessionId(id), validate.choice(model)),
+    setMode: (id, mode) => commands.setMode(validate.sessionId(id), validate.choice(mode)),
+    // Only the owner's click can raise a level.
+    setSafety: async (id, level) => { await commands.setSafety(validate.sessionId(id), validate.safetyLevel(level), 'owner'); },
     moveHere: (id) => { const t = target(id); return t.engine.moveHere(t.engineId); },
     projectChat: async cwd => {
       const path = validate.filePath(cwd);
@@ -1946,7 +1842,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     orchestrator: cwd => sessions.project(cwd)?.id ?? null, projects: () => Object.keys(sessions.projectChats()),
     agentProvider: () => providerOf(settings.get().agentConnection),
     publishProcessReport: () => reports!.publish(),
-    startAgent: text => handlers.startAgent!(text, []) as Promise<string>,
+    startAgent: text => handlers.startAgent(text, []) as Promise<string>,
     startWorkflow: async ({ cwd, workflow, task, by }) => {
       if (!workflowsMain) throw new Error('Workflows are not available yet.');
       const run = await workflowsMain.service.start({ folder: cwd, workflow, task, by });
@@ -1964,14 +1860,11 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       : !app.isPackaged ? 'Only the installed app releases; this is a development build.' : null,
     env: () => childEnv(process.env, acpPath),
   });
-  Object.assign(handlers, schedules.handlers);
+  const requestsByMethod: InvokeHandlers = { ...handlers, ...schedules.handlers };
   canvasApi.schedules = schedules.clock;
   actions.schedules = schedules.clock;
-  for (const method of BRIDGE_METHODS) {
-    // onChat (chatChannel), onPreview and onAccountsChanged are pushed, and closeChat is a one-way
-    // message (below).
-    if (method === 'onProjectRun' || method === 'onMindBoard' || method === 'selectMindBoard' || method === 'onRunPreview' || method === 'onRunGuest' || method === 'onChat' || method === 'onPreview' || method === 'onAccountsChanged' || method === 'closeChat') continue;
-    const fn = handlers[method] ?? (() => { throw new Error('not yet'); });
+  for (const method of Object.keys(requestsByMethod) as (keyof InvokeHandlers)[]) {
+    const fn = requestsByMethod[method];
     ipcMain.handle(CHANNELS[method], (e, ...args: unknown[]) => {
       if (!trusted(e)) throw new Error('refused');
       return fn(...args);
@@ -2209,8 +2102,13 @@ async function start(): Promise<void> {
     demo: demo !== null, dataDir: path.join(demo !== null ? app.getPath('userData') : dataHome, 'workflows'),
     runsFile: demo === null ? path.join(dataHome, 'workflow-runs.json') : null,
     queue: store, views: () => scheduler?.views() ?? [], sessions: () => source.snapshot().sessions,
+    agent: () => source.snapshot().agent ?? null,
     // Stop run stops a step's turn as the owner's Stop button does.
-    stopTurn: id => canvasApi.control ? canvasApi.control.interrupt(id) : Promise.resolve(),
+    stopTurn: (id, attempt) => chats.withChat(id, async state => {
+      if (!activeWorkflowAttempt(chats.state(id) ?? state, attempt)) return;
+      const { engine, engineId } = chats.route(id);
+      await engine.interrupt(engineId);
+    }),
     knowledge: () => knowledge?.hook,
     folders: () => [...Object.keys(sessions.projectChats()), ...source.snapshot().layout.zones.flatMap(z => (z.kind === 'folder' && z.path ? [z.path] : []))],
     publish: s => { if (win !== null && !win.isDestroyed()) win.webContents.send(CHANNELS.onWorkflows, s); },
@@ -2231,25 +2129,22 @@ async function start(): Promise<void> {
   results = await WorkerResults.open(demo === null ? path.join(dataHome, 'worker-results.json') : null, {
     artifactDir: id => artifacts.store.dirOf(id),
     changed: queueSnapshotPush,
-    read: async (id, keys) => {
-      let state = await chats.open(id);
-      try {
-        const { engine, engineId } = chats.route(id);
-        // Only outstanding deliveries on recovery need history. Release all pages together.
-        const missing = new Set(keys);
-        for (let page = 0; ; page++) {
-          for (const item of state.items) if (item.kind === 'user') missing.delete(submissionKey(item.text) ?? '');
-          if (!missing.size || !state.hasOlder || page >= 4) break;
-          const before = state.items.length;
-          await engine.loadOlder(engineId);
-          state = chats.state(id) ?? state;
-          if (state.items.length <= before) break;
-        }
-        const view = cardOf(source.snapshot(), id);
-        return { state, interrupted: !!(engine.interruptions?.has(engineId) || view?.need === 'interrupted'), stopped: view?.stopped,
-          uncertain: demo === null && (!view || view.state === 'unknown') };
-      } finally { chats.close(id); }
-    },
+    read: (id, keys) => chats.withChat(id, async state => {
+      const { engine, engineId } = chats.route(id);
+      // Only outstanding deliveries on recovery need history. Release all pages together.
+      const missing = new Set(keys);
+      for (let page = 0; ; page++) {
+        for (const item of state.items) if (item.kind === 'user') missing.delete(submissionKey(item.text) ?? '');
+        if (!missing.size || !state.hasOlder || page >= 4) break;
+        const before = state.items.length;
+        await engine.loadOlder(engineId);
+        state = chats.state(id) ?? state;
+        if (state.items.length <= before) break;
+      }
+      const view = cardOf(source.snapshot(), id);
+      return { state, interrupted: !!(engine.interruptions?.has(engineId) || view?.need === 'interrupted'), stopped: view?.stopped,
+        uncertain: demo === null && (!view || view.state === 'unknown') };
+    }),
     post: async (origin, worker, key, outcome, excerpt) => {
       const text = `Worker result · ${outcome}${excerpt ? '\n' + excerpt : ''}`;
       const { note, saved } = chatNotes.add(origin, text, outcome === 'finished' || outcome === 'stopped' ? 'info' : 'warn', { key, worker });

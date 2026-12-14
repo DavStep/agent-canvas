@@ -78,6 +78,8 @@ export interface ChatState {
       next turn. `allowing`: until then Agent canvas allows what the turn asks for, as the pick
       says. Absent or null: the provider runs under the mode shown. */
   modeNext?: { allowing: boolean } | null;
+  /** The running native turn keeps this pair after a new choice has been accepted. */
+  turnProfile?: { model: string | null; effort: string | null } | null;
   /** The provider's own guess at the owner's next message, made after the last turn (Claude
       Code's prompt suggestion, Codex's thread prediction): the composer offers it as what the owner
       might type. Never the answer's own "Suggestion:" paragraph, which stays in the thread.

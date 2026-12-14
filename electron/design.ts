@@ -25,6 +25,7 @@ export interface DesignMainOptions {
   pageUrl(query: string): string;
   trusted(e: IpcMainEvent): boolean;
   safety(cardId: string): SafetyLevel | null;
+  findAssets?: import('../server/agent/projectAssets.ts').FindAssets;
   ask(cardId: string, ask: OwnerAsk): Promise<ApprovalAnswer>;
   version: string;
 }
@@ -80,6 +81,7 @@ export function createDesignMain(opts: DesignMainOptions) {
   }
 
   const host: DesignHost = {
+    findAssets: opts.findAssets,
     boards: {
       list: (r) => boards().list(r), read: (r, i) => boards().read(r, i), update: (r, p, by) => boards().update(r, p, by), undo: (r, i, by) => boards().undo(r, i, by),
       assetFile: (r, i, a) => boards().assetFile(r, i, a), comments: (r, i) => boards().comments(r, i), comment: (r, i, p, by) => boards().comment(r, i, p, by),

@@ -15,7 +15,7 @@ import type { RunStore } from '../server/runs/store.ts';
 import { ScheduleClock, ScheduleError, type ReleaseCheck } from '../server/schedule/clock.ts';
 import { releaseBrief } from '../server/schedule/routines.ts';
 import type { ScheduleStore } from '../server/schedule/store.ts';
-import { BUILD_INPUTS } from './appUpdate.ts';
+import { BUILD_PATHS } from '../shared/buildInputs.ts';
 
 const exec = promisify(execFile);
 
@@ -100,9 +100,6 @@ export function wireSchedules(deps: WireDeps) {
   return { clock, handlers, start: () => { clock.start(); publish(); } };
 }
 
-/** What counts as the app (appUpdate.ts BUILD_INPUTS), tests and fixtures left out. */
-const INPUTS = [...BUILD_INPUTS, ':(exclude,glob)**/*.test.*', ':(exclude,glob)**/fixtures/**'];
-
 /**
  * The nightly release's checks, by AGENTS.md: only main in the main checkout; only when main has
  * commits touching the app since the last release tag; never while a session is mid-work (working,
@@ -125,7 +122,7 @@ export async function releaseCheck(root: string, sessions: readonly SessionView[
   if (path.resolve(gitDir) !== path.resolve(common)) return { skip: `${root} is a side worktree, not the main checkout.` };
   let tag: string | null = null;
   try { tag = await git(['describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', 'main']); } catch { tag = null; }
-  const count = Number(await git(['rev-list', '--count', tag ? `${tag}..main` : 'main', '--', ...INPUTS]));
+  const count = Number(await git(['rev-list', '--count', tag ? `${tag}..main` : 'main', '--', ...BUILD_PATHS]));
   if (!Number.isFinite(count) || count === 0) return { skip: `Nothing unreleased on main${tag ? ` since ${tag}` : ''}.` };
   try {
     await run('node', ['scripts/install-source.ts', '--source-only']);

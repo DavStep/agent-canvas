@@ -43,12 +43,17 @@ gap; one a fall-back repeats runs once, the first time. Recurring runs are at le
   it, and the chat keeps its own model and permission mode. A schedule never raises them. The canvas
   agent target is the one the queue cannot carry; it starts a conversation as the owner's message
   to the agent does.
+- **Reset triggers** require a Claude or Codex target. A workflow or ACP target must use Once
+  or Repeat. Unsupported saved schedules are paused with a reason. Edit the trigger and resume
+  the schedule explicitly. When several limits hold the same provider, the latest known reset
+  governs the wait, including limits on the coordinator.
 - **Usage limits.** While a limit holds the target's provider (a card cut off by a limit whose reset
   is ahead), a due run waits (`heldSince`, shown "Waiting for the usage limit to reset"), then goes
   once at the reset, however many times it came due meanwhile. Run now does not wait for a limit,
   as a message sent by hand does not, but still goes through the queue.
 - **No pile-up.** A run whose last run is still waiting in the queue is skipped, and says so.
 - **Missed runs.** The next time is on disk before a run is sent, so a quit never sends it twice.
+  If the clock cannot save the next time, it records a failed attempt and sends nothing.
   A run that came due while the app was closed (or the Mac asleep) goes once on the next chance,
   marked late; a recurring one then carries on from now, not once per missed occurrence.
 - **Failures.** A run fails when it cannot be queued or sent (its chat gone, the queue's send threw).

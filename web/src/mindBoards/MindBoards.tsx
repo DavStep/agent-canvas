@@ -1,14 +1,14 @@
 import { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import type { BoardSummary, MindBoard } from '../../../shared/mindBoards.ts';
-import { BoardEditor } from './BoardEditor.tsx';
+import type { BoardSummary } from '../../../shared/mindBoards.ts';
+import { loadEditor, type OpenBoard } from './loadEditor.ts';
 import './mindBoards.css';
 
 import { errorText } from '../preview/BrowserTab.tsx';
 
 export function MindBoards({ root, revision }: { root: string; revision: number }) {
   const [list, setList] = useState<BoardSummary[] | null>(null);
-  const [board, setBoard] = useState<MindBoard | null>(null);
+  const [opened, setBoard] = useState<OpenBoard | null>(null);
   const [removing, setRemoving] = useState<BoardSummary | null>(null);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
@@ -28,8 +28,8 @@ export function MindBoards({ root, revision }: { root: string; revision: number 
     opener.current = document.activeElement as HTMLElement;
     setBusy(true);
     try {
-      const current = id ? await window.canvas!.readMindBoard(root, id)
-        : await window.canvas!.updateMindBoard(root, { id: crypto.randomUUID(), name });
+      const current = await loadEditor(id ? window.canvas!.readMindBoard(root, id)
+        : window.canvas!.updateMindBoard(root, { id: crypto.randomUUID(), name }));
       setBoard(current); setCreating(false); setName(''); setError('');
     } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   }
@@ -62,7 +62,7 @@ export function MindBoards({ root, revision }: { root: string; revision: number 
         catch (err) { setError(errorText(err)); } finally { setBusy(false); }
       }}>Delete board</button> <button disabled={busy} onClick={() => setRemoving(null)}>Cancel</button>
     </div>}
-    {board && createPortal(<BoardEditor initial={board} root={root} onClose={() => {
+    {opened && createPortal(<opened.BoardEditor initial={opened.board} root={root} onClose={() => {
       setBoard(null); setRefresh(v => v + 1);
       requestAnimationFrame(() => (opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>('.mb-new'))?.focus());
     }} />, document.body)}

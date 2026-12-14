@@ -8,13 +8,17 @@ import { MAX_FILES } from '../../shared/attachments.ts';
 import { randomUUID } from 'node:crypto';
 import {
   isPlanId, MAX_AFTER, MAX_PROMPT, MAX_RUNNING_LIMIT, planId, runOfPlan, targetNode, wouldCycle,
-  type QueuedRun, type RunAttachment, type RunBy, type RunMode, type RunOp, type RunTarget,
+  type QueuedRun, type RunAttachment, type RunBy, type RunHold, type RunMode, type RunOp, type RunTarget,
 } from '../../shared/runs.ts';
 import { loadJson, saveJsonAtomic } from '../persist.ts';
 
+import { migrateCaps } from './capacity.ts';
 import { failedStart } from './failure.ts';
 import { resetRunKey } from '../limitResets.ts';
 import type { WorkerTakeover } from '../../shared/takeover.ts';
+
+// Compare the same bounded reason that we publish. Each change wakes the workflow runner.
+const storedHold = ({ status, reason }: RunHold): RunHold => ({ status, reason: reason.slice(0, 300) });
 
 interface PlanReceipt { run: string; session: string; at: number }
 
@@ -100,7 +104,7 @@ export interface RunDraft {
   updateReview?: QueuedRun['updateReview'];
   /** A workflow step (QueuedRun.workflow), and the hold it starts with. */
   workflow?: import('../../shared/runs.ts').RunWorkflowTag;
-  hold?: import('../../shared/runs.ts').RunHold;
+  hold?: RunHold;
 }
 
 /** A refused change, in words for the owner or the agent. */
@@ -199,6 +203,13 @@ export class RunStore {
 
   maxRunning(): Readonly<Record<string, number>> { return this.limits; }
 
+  migrateLimits(projects: ReadonlyMap<string, string>): void {
+    const next = migrateCaps(this.limits, projects);
+    if (JSON.stringify(next) === JSON.stringify(this.limits)) return;
+    this.limits = next;
+    this.changed();
+  }
+
   onChange(cb: () => void): () => void {
     this.listeners.add(cb);
     return () => { this.listeners.delete(cb); };
@@ -261,7 +272,7 @@ export class RunStore {
       by: draft.by, createdAt: this.now(), state: 'waiting', ...(draft.message ? { message: true as const } : {}),
       ...(draft.updateReview && { updateReview: draft.updateReview }),
       ...(draft.workflow ? { workflow: { run: draft.workflow.run, step: draft.workflow.step } } : {}),
-      ...(draft.hold ? { hold: { status: draft.hold.status, reason: draft.hold.reason.slice(0, 300) } } : {}),
+      ...(draft.hold ? { hold: storedHold(draft.hold) } : {}),
     };
     if (transfer) {
       const previous = this.takeoverFor(transfer.source, transfer.at);
@@ -451,12 +462,12 @@ export class RunStore {
   // ── The workflow runner's moves (server/workflows/runner.ts) ───────────────────────────────
 
   /** Holds a run not sent yet, or lets it go (null). A run already on its way is left alone. */
-  setHold(id: string, hold: import('../../shared/runs.ts').RunHold | null): void {
+  setHold(id: string, hold: RunHold | null): void {
     const run = this.run(id);
     if (!run || run.state === 'started' || run.state === 'starting') return;
-    const same = hold === null ? run.hold === undefined : run.hold?.status === hold.status && run.hold.reason === hold.reason;
-    if (same) return;
-    this.replace(id, { hold: hold === null ? undefined : { status: hold.status, reason: hold.reason.slice(0, 300) } });
+    const next = hold ? storedHold(hold) : undefined;
+    if (run.hold?.status === next?.status && run.hold?.reason === next?.reason) return;
+    this.replace(id, { hold: next });
   }
 
   /** What a run not sent yet waits for, set outright (a skipped step's downstreams); unlike

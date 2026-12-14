@@ -7,7 +7,7 @@ import type { PanZoom } from '../canvas/usePanZoom.ts';
 import type { AccountsView } from '../../../shared/account.ts';
 import type { ZoneLayout } from '../../../shared/types.ts';
 import { SubscriptionRings } from '../profile/SubscriptionRings.tsx';
-import { ZonePacking, type PackingMode } from '../canvas/zonePacking.ts';
+import type { PackingMode } from '../canvas/tidyZones.ts';
 import { CardIcon } from './CardIcon.tsx';
 import { Avatar } from '../profile/ProfilePage.tsx';
 import type { SessionView } from '../../../shared/types.ts';
@@ -59,7 +59,7 @@ export interface BoardShellProps {
   onRestoreChat(id: string): void;
   onMarkAllSeen(): void;
   /** Packs every zone into tidy rows (after the menu's confirm); an undo follows on the canvas. */
-  onTidy(): void;
+  onTidy(mode: PackingMode): void;
   /** Current zoom; the control shows it as a percentage and resets it to 100%. */
   view: PanZoom;
   onResetZoom(): void;
@@ -279,14 +279,6 @@ export function BoardShell(props: BoardShellProps) {
   }, [focused, props.sessions]);
   const [compactActions, setCompactActions] = useState(false);
   const [actionsHost, setActionsHost] = useState<HTMLDivElement | null>(null);
-  const [packingMode, setPackingMode] = useState<PackingMode>('tidy');
-  const [lastPacking, setLastPacking] = useState<PackingMode>('tidy');
-  const packing = useMemo(() => ({ mode: packingMode, moved: setLastPacking,
-    undoLabel: lastPacking === 'arrange' ? 'Zones arranged' : 'Canvas tidied' }), [packingMode, lastPacking]);
-  const packZones = (mode: PackingMode) => {
-    setPackingMode(mode);
-    props.onTidy();
-  };
   const archived = useMemo(() => Object.entries(props.archivedChats ?? {}), [props.archivedChats]);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const total = sessions?.length ?? null;
@@ -333,7 +325,7 @@ export function BoardShell(props: BoardShellProps) {
             onDelete={props.onDeleteZone}
             onRestore={props.onRestoreZone}
             onMarkAllSeen={props.onMarkAllSeen}
-            onTidy={() => packZones('tidy')}
+            onTidy={() => props.onTidy('tidy')}
           />
           {props.activityLog}
           <hr aria-hidden="true" />
@@ -396,7 +388,7 @@ export function BoardShell(props: BoardShellProps) {
         </div>
       </div>
       <ZoneActionsHost.Provider value={actionsHost}>
-        <ZonePacking.Provider value={packing}>{props.children}</ZonePacking.Provider>
+        {props.children}
       </ZoneActionsHost.Provider>
       <div className="board-overview" role="group" aria-label={focused ? `Board overview for ${focused.zone.name}` : "Board overview"}>
         <span className="board-breadcrumb"><button type="button" aria-label="Show all zones" onClick={props.onBoard}>Board</button> / <ZonePicker sessions={props.sessions ?? []} /></span>
@@ -421,7 +413,7 @@ export function BoardShell(props: BoardShellProps) {
             <div className="focused-zone-actions" ref={setActionsHost} />
           </div>
         </div> : <div className="focused-zone-actions" ref={setActionsHost} role="group" aria-label={`Actions for ${focused.zone.name}`} />)}
-        {!focused && <button className="tool" type="button" onClick={() => packZones('arrange')} aria-label="Arrange zones" title="Arrange zones">
+        {!focused && <button className="tool" type="button" onClick={() => props.onTidy('arrange')} aria-label="Arrange zones" title="Arrange zones">
           <CardIcon name="board" />
         </button>}
         <button className="tool" type="button" onClick={props.onFit} aria-keyshortcuts="F" title={focused ? `Fit ${focused.zone.name} (F)` : "Fit all zones (F)"}>Fit</button>

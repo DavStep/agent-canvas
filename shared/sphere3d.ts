@@ -1,4 +1,4 @@
-// The depth cues of the canvas agent's pixel globe (idleGlobe.ts: the bottom-left button's, and every
+// The depth cues of the canvas agent's pixel globe (planet.ts: the bottom-left button's, and every
 // other globe, scaled), so it reads as a turning ball and not a patterned disc. The pixels stay a flat grid
 // on the screen, as on an LED panel; what each pixel shows is worked out on a sphere:
 // - seen in perspective from a few radii away, so a little less than half the ball shows (the far
@@ -130,7 +130,7 @@ const RING_TAN = 1 / Math.sqrt(RING_CAMERA * RING_CAMERA - 1);
 
 /** How far round the axis a view-space direction is, in the frame the rings are drawn in (the
     roll and the lean undone, the ball's turn not applied), radians. The ball's surface turns
-    toward smaller angles here (bodyPoint), the rings' particles toward larger (idleGlobe.ts). */
+    toward smaller angles here (bodyPoint), the rings' particles toward larger (planet.ts). */
 export function frameTheta(v: readonly number[], tilt = TILT, roll = ROLL): number {
   const q = rollZ(v, -roll);
   return Math.atan2(-q[1] * Math.sin(tilt) + q[2] * Math.cos(tilt), q[0]);

@@ -2,6 +2,10 @@
 
 Each session has a safety level: **Strict**, **Auto** or **Turbo**. The owner picks it in New session and can change it later from the same Permissions menu in the chat composer. The card shows Strict and Full access as an icon and a word; Auto is quiet. The level is saved with the session's settings (`~/.agent-canvas/sessions.json`, `safety`), so a resumed session keeps it.
 
+A saved Strict choice survives even when a chat falls outside the 1,000 most recently changed
+settings records. This exception keeps the original restriction without extending the lifetime
+of a Full access grant. It cannot recover settings already discarded by an earlier version.
+
 The rules live in `shared/safety.ts` (pure), the gate in `server/safety/desk.ts`, the sandbox in `server/safety/`, and the interface in `web/src/safety/`.
 
 ## What each level is, per provider

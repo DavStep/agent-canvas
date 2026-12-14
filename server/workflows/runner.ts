@@ -1,3 +1,4 @@
+import { holdsTurn } from '../../shared/attention.ts';
 import { isOperation } from '../../shared/operations.ts';
 // Runs a workflow (docs/workflows.md) on the run queue (server/runs): each step is queued as an
 // ordinary planned session, `after` the steps it waits for (`plan:<run id>` until they start), so
@@ -20,8 +21,8 @@ import { workflowChatKind } from '../../shared/chatKind.ts';
 import { randomUUID } from 'node:crypto';
 import { parseProviderName } from '../../shared/acp.ts';
 import { completedReplacement } from '../../shared/takeover.ts';
-import { isInterrupted, limitActive } from '../../shared/interruption.ts';
-import { isPlanId, planId, type QueuedRun, type RunBy, type RunHold, type RunView } from '../../shared/runs.ts';
+import { isInterrupted, providerHold } from '../../shared/interruption.ts';
+import { isPlanId, MAX_AFTER, planId, type QueuedRun, type RunBy, type RunHold, type RunView } from '../../shared/runs.ts';
 import type { SessionView } from '../../shared/types.ts';
 import {
   fillPrompt, stepFooter, stepResult, validateWorkflow, withoutResult, MAX_TASK,
@@ -29,7 +30,7 @@ import {
   type WorkflowRunView, type WorkflowStepView,
 } from '../../shared/workflows.ts';
 import { loadJson, saveJsonAtomic } from '../persist.ts';
-import { finished } from '../runs/evaluate.ts';
+import { finished, START_GRACE_MS } from '../runs/evaluate.ts';
 import { RunError, type RunDraft } from '../runs/store.ts';
 
 export interface StoredStep {
@@ -50,6 +51,8 @@ export interface StoredStep {
   /** Its session's answers count from this time on (a retry's send); 0 for the first attempt. */
   attemptAt: number;
   takenOverAt?: number;
+  /** The attempt checked for cancellation, including when its chat has moved on. */
+  stopHandled?: string;
   attempt: number;
   /** The answer it finished with, its "Step result" line left out. */
   answer?: string;
@@ -70,6 +73,8 @@ export interface StoredRun {
   by: RunBy;
   createdAt: number;
   stopped?: boolean;
+  /** External prerequisites survive removal and requeue of a first step. */
+  after?: string[];
   /** The project-knowledge block for the task (server/knowledge), added to each step's prompt. */
   knowledge?: string;
   briefId?: string;
@@ -96,8 +101,9 @@ export interface RunnerDeps {
   /** The queue as the scheduler last evaluated it: each run's status and reason. */
   views(): readonly RunView[];
   sessions(): readonly SessionView[];
+  agent?(): SessionView | null;
   /** Stops a step's running turn, as the owner's Stop button does. */
-  stopTurn?(sessionId: string): Promise<void>;
+  stopTurn?(sessionId: string, attempt: string): Promise<void>;
   /** A step's session started: its knowledge brief is recorded against it. */
   attachBrief?(briefId: string, sessionId: string): void;
   /** Runs changed: the page is told. */
@@ -131,11 +137,13 @@ function isStep(v: unknown): v is StoredStep {
     && (v.model === null || isStr(v.model)) && (v.effort === null || isStr(v.effort))
     && (v.safety === 'strict' || v.safety === 'auto') && Array.isArray(v.after) && v.after.every(isStr)
     && typeof v.review === 'boolean' && isStr(v.done) && isStr(v.runId)
+    && (v.stopHandled === undefined || isStr(v.stopHandled))
     && typeof v.attemptAt === 'number' && typeof v.attempt === 'number';
 }
 function isStoredRun(v: unknown): v is StoredRun {
   return isRecord(v) && (v.operation === undefined || isOperation(v.operation)) && isStr(v.id) && isStr(v.workflowId) && isStr(v.name) && isStr(v.folder) && isStr(v.task)
     && (v.by === 'owner' || v.by === 'agent' || v.by === 'orchestrator') && typeof v.createdAt === 'number'
+    && (v.after === undefined || (Array.isArray(v.after) && v.after.every(isStr)))
     && Array.isArray(v.steps) && v.steps.every(isStep);
 }
 const isFile = (v: unknown): v is RunsFile => isRecord(v) && v.version === 1 && Array.isArray(v.runs);
@@ -155,6 +163,7 @@ export class WorkflowRunner {
   private chain: Promise<void> = Promise.resolve();
   private shown = '';
   private queued = false;
+  private readonly stopping = new Map<string, Promise<void>>();
   private readonly offQueue: () => void;
 
   private constructor(private readonly deps: RunnerDeps, runs: StoredRun[]) {
@@ -193,6 +202,7 @@ export class WorkflowRunner {
     const id = `wf-${randomUUID().slice(0, 8)}`;
     const run: StoredRun = {
       id, operation: req.operation, workflowId: req.workflow.id, name: req.workflow.name, folder: req.folder, task, by: req.by, createdAt: this.now(),
+      ...(req.after?.length ? { after: [...req.after] } : {}),
       ...(req.knowledge?.block ? { knowledge: req.knowledge.block } : {}),
       ...(req.knowledge?.briefId ? { briefId: req.knowledge.briefId } : {}),
       steps: [],
@@ -204,13 +214,12 @@ export class WorkflowRunner {
       safety: req.safety === 'strict' || step.safety === 'strict' ? 'strict' as const : 'auto' as const,
       after: [...step.after], review: step.review, done: step.done, runId: '', attemptAt: 0, attempt: 1,
     }));
-    const runOf = new Map<string, string>();
     const queuedIds: string[] = [];
     try {
       for (const step of run.steps) {
         const p = parseProviderName(step.provider);
         if (p === null) throw new WorkflowRunError(`${step.provider} is no provider.`);
-        const after = step.after.length === 0 ? [...(req.after ?? [])] : step.after.map((a) => planId(runOf.get(a)!));
+        const { after } = this.prerequisites(run, step);
         const queued = this.deps.queue.queue({
           target: {
             kind: 'new', chatKind: workflowChatKind(step.id), cwd: req.folder, provider: p.provider, ...(p.provider === 'acp' ? { agent: p.agent } : {}),
@@ -221,7 +230,6 @@ export class WorkflowRunner {
           ...(step.after.length > 0 ? { hold: { status: 'waiting' as const, reason: `Waiting for ${step.after.map((a) => quoted(run.steps.find((s) => s.id === a)!.title)).join(' and ')}` } } : {}),
         });
         queuedIds.push(queued.id);
-        runOf.set(step.id, queued.id);
         step.runId = queued.id;
       }
     } catch (err) {
@@ -236,6 +244,11 @@ export class WorkflowRunner {
   }
 
   // ── The prompt a step sends ────────────────────────────────────────────────────────────────
+
+  /** Stop may arrive while the scheduler is saving its starting receipt. */
+  cancelled(run: QueuedRun): boolean {
+    return !!run.workflow && this.list.some(r => r.id === run.workflow!.run && r.stopped);
+  }
 
   /** For the scheduler: a workflow step's text, filled now; null for any other run. */
   compose(run: QueuedRun): string | null {
@@ -271,6 +284,18 @@ export class WorkflowRunner {
     if (this.queued) return;
     this.queued = true;
     queueMicrotask(() => { this.queued = false; this.reconcile(); });
+  }
+
+  private stopAttempt(step: StoredStep, sessionId: string): void {
+    const attempt = step.runId;
+    if (!this.deps.stopTurn || step.stopHandled === attempt || this.stopping.has(attempt)) return;
+    const job = this.deps.stopTurn(sessionId, attempt).then(() => {
+      step.stopHandled = attempt;
+      this.save();
+      this.publish();
+    }).catch((err: unknown) => log(`workflow stop: ${(err as Error).message}`))
+      .finally(() => this.stopping.delete(attempt));
+    this.stopping.set(attempt, job);
   }
 
   /** Records what each step's session did, sets each held step's hold, and tells the page. Exposed for tests. */
@@ -311,6 +336,12 @@ export class WorkflowRunner {
         const s = step.sessionId ? byId.get(step.sessionId) : undefined;
         // A retry not sent yet: the session's answer is still the last attempt's.
         const pendingRetry = q !== undefined && q.state !== 'started';
+        if (run.stopped) {
+          // A starting receipt has no session until launch returns. Keep the request across
+          // relaunch and only interrupt this attempt, even if the same chat is reused.
+          if (!pendingRetry && s && (s.state === 'working' || holdsTurn(s))) this.stopAttempt(step, s.id);
+          continue;
+        }
         if (!s || pendingRetry || !finished(s) || isInterrupted(s) || s.stateSince <= step.attemptAt) continue;
         if (step.takenOverAt !== undefined && !completedReplacement(s, step.takenOverAt)) continue;
         const answer = s.lastAnswer ?? '';
@@ -346,7 +377,7 @@ export class WorkflowRunner {
   }
 
   private holdFor(run: StoredRun, step: StoredStep, states: Map<string, Derived>, sessions: readonly SessionView[], now: number): RunHold | null {
-    const ups = step.after.map((id) => run.steps.find((s) => s.id === id)!).filter(Boolean);
+    const { upstream: ups } = this.prerequisites(run, step);
     const cut = ups.find((u) => ['failed', 'interrupted', 'blocked', 'stopped'].includes(states.get(u.id)!.state));
     if (cut) {
       const st = states.get(cut.id)!.state;
@@ -359,9 +390,9 @@ export class WorkflowRunner {
     if (open.length > 0) return { status: 'waiting', reason: `Waiting for ${open.map((u) => quoted(u.title)).join(' and ')}` };
     const p = parseProviderName(step.provider);
     if (p && p.provider !== 'acp') {
-      const held = sessions.filter((s) => s.provider === p.provider && s.interruption && isInterrupted(s) && limitActive(s.interruption, now));
-      if (held.length > 0) {
-        const at = held.map((s) => s.interruption!.resetsAt).filter((t): t is number => t !== null && t > now).sort((a, b) => a - b)[0];
+      const held = providerHold(p.provider, sessions, now, this.deps.agent?.());
+      if (held) {
+        const at = held.resetsAt;
         const name = p.provider === 'codex' ? 'Codex' : 'Claude';
         return { status: 'waiting', reason: `Waiting for the ${name} usage limit to reset${at ? ` (${new Date(at).toTimeString().slice(0, 5)})` : ''}` };
       }
@@ -385,7 +416,15 @@ export class WorkflowRunner {
       }
       if (step.failure !== undefined) { set('failed', `Failed: ${step.failure}`, ['retry', 'skip']); continue; }
       const s = step.sessionId ? byId.get(step.sessionId) : undefined;
-      if (run.stopped && (!q || q.state !== 'starting') && !(s && s.state === 'working')) { set('stopped', 'Stopped'); continue; }
+      if (run.stopped) {
+        // Keep Stop pending until the launch has settled, even if the first card poll lags.
+        const unseen = q?.state === 'started' && this.now() - (q.startedAt ?? q.createdAt) < START_GRACE_MS
+          && (!s || s.stateSince <= (q.startedAt ?? q.createdAt));
+        if (step.stopHandled !== step.runId && (q?.state === 'starting' || unseen || (s && (s.state === 'working' || holdsTurn(s))))) {
+          set('starting', 'Stopping…');
+        } else set('stopped', 'Stopped');
+        continue;
+      }
       if (q && q.state !== 'started') {
         if (q.state === 'failed') { set('failed', `Did not start: ${q.error ?? 'unknown error'}`, ['retry', 'skip']); continue; }
         if (q.state === 'starting') { set('starting', 'Starting…'); continue; }
@@ -430,14 +469,10 @@ export class WorkflowRunner {
       return null;
     }
     if (op.op === 'stop') {
-      if (run.stopped) return this.view(run);
-      run.stopped = true;
-      for (const step of run.steps) {
-        if (step.finished || step.skipped || !step.sessionId) continue;
-        const s = this.deps.sessions().find((x) => x.id === step.sessionId);
-        if (s?.state === 'working') void this.deps.stopTurn?.(step.sessionId).catch((err: unknown) => log(`workflow stop: ${(err as Error).message}`));
+      if (!run.stopped) {
+        run.stopped = true;
+        this.save();
       }
-      this.save();
       this.reconcile();
       return this.view(run);
     }
@@ -482,7 +517,7 @@ export class WorkflowRunner {
     // Never started and gone from the queue: queued again, and the steps after it wait for the new card.
     const old = planId(step.runId);
     const p = parseProviderName(step.provider)!;
-    const after = step.after.map((a) => this.nodeOf(run, a)).filter((n): n is string => n !== null);
+    const { after } = this.prerequisites(run, step);
     const next = this.deps.queue.queue({
       target: { kind: 'new', chatKind: workflowChatKind(step.id), cwd: run.folder, provider: p.provider, ...(p.provider === 'acp' ? { agent: p.agent } : {}), model: step.model, effort: step.effort, mode: null, title: `${step.title}: ${short(run.task, 48)}`, safety: step.safety },
       after, prompt: this.text(run, step, null), by: run.by, workflow: { run: run.id, step: step.id },
@@ -497,29 +532,49 @@ export class WorkflowRunner {
 
   private skip(run: StoredRun, step: StoredStep): void {
     const q = this.deps.queue.run(step.runId);
-    const node = this.nodeOf(run, step.id);
-    if (q && (q.state === 'waiting' || q.state === 'failed')) this.deps.queue.apply({ type: 'cancelRun', id: q.id }, 'owner');
-    step.skipped = true;
-    step.failure = undefined;
-    // The steps after it wait for what it waited for instead.
-    const instead = step.after.map((a) => this.nodeOf(run, a)).filter((n): n is string => n !== null);
+    // Use the queue's current ids when available (resolved plans, takeovers or edited links).
+    const instead = q?.after ?? this.prerequisites(run, step).after;
+    const changes = [];
     for (const down of this.downstream(run, step.id)) {
       const dq = this.deps.queue.run(down.runId);
       if (!dq || (dq.state !== 'waiting' && dq.state !== 'failed')) continue;
-      this.deps.queue.setAfter(dq.id, [...dq.after.filter((a) => a !== node && a !== planId(step.runId)), ...instead]);
+      const keep = dq.after.filter(a => a !== step.sessionId && a !== planId(step.runId));
+      const after = [...new Set([...keep, ...instead])];
+      if (after.length > MAX_AFTER) throw new WorkflowRunError(`Skipping this step would leave more than ${MAX_AFTER} prerequisites.`);
+      changes.push({ id: dq.id, after });
     }
+    for (const change of changes) this.deps.queue.setAfter(change.id, change.after);
+    if (q && (q.state === 'waiting' || q.state === 'failed')) this.deps.queue.apply({ type: 'cancelRun', id: q.id }, 'owner');
+    step.skipped = true;
+    step.failure = undefined;
   }
 
-  /** The card a step stands on in the queue: its session, else its planned card. */
-  private nodeOf(run: StoredRun, id: string): string | null {
-    const s = run.steps.find((x) => x.id === id);
-    if (!s) return null;
-    if (s.skipped) return null;
-    return s.sessionId ?? planId(s.runId);
+  /** Follow skipped steps for both queue links and review holds. Keep the original edges
+      intact for prompt expansion, which explains which steps were skipped. */
+  private prerequisites(run: StoredRun, step: StoredStep) {
+    const seen = new Set<string>();
+    const upstream: StoredStep[] = [];
+    const after = new Set<string>();
+    const visit = (current: StoredStep) => {
+      if (!current.after.length) for (const id of run.after ?? []) after.add(id);
+      for (const id of current.after) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const parent = run.steps.find(s => s.id === id);
+        if (!parent) continue;
+        if (parent.skipped) visit(parent);
+        else {
+          upstream.push(parent);
+          after.add(parent.sessionId ?? planId(parent.runId));
+        }
+      }
+    };
+    visit(step);
+    return { upstream, after: [...after] };
   }
 
   private downstream(run: StoredRun, id: string): StoredStep[] {
-    return run.steps.filter((s) => s.after.includes(id));
+    return run.steps.filter(s => !s.skipped && this.prerequisites(run, s).upstream.some(u => u.id === id));
   }
 
   // ── Views ──────────────────────────────────────────────────────────────────────────────────
@@ -573,7 +628,10 @@ export class WorkflowRunner {
 
   // ── Saving and telling ─────────────────────────────────────────────────────────────────────
 
-  flush(): Promise<void> { return this.chain; }
+  async flush(): Promise<void> {
+    await Promise.allSettled(this.stopping.values());
+    await this.chain;
+  }
 
   private save(): void {
     if (this.deps.file === null) return;

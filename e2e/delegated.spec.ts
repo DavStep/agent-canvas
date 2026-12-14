@@ -1,3 +1,4 @@
+import { showAllDemoCards } from './demoCards.ts';
 // The canvas agent's turn that hands work to other sessions ends "Delegated", with a chip per
 // session that opens its chat; one that answers from what it knows stays "Answered". And a long
 // panel title gives way to the header's buttons at the narrowest panel (web/src/chat/chat.css).
@@ -29,11 +30,11 @@ test('delegated: the agent\'s handoff ends "Delegated" with chips to its session
   const app = await launch();
   try {
     const page = await app.firstWindow();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     // The narrowest panel.
     await page.evaluate(() => localStorage.setItem('agent-canvas:panel-width', '380'));
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
 
     await page.getByTestId('agent-orb').click();
     const field = page.locator('.cp-field');

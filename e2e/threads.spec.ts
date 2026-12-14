@@ -1,3 +1,4 @@
+import { showAllDemoCards } from './demoCards.ts';
 // Board thread notes and their actions in the hidden Electron test fixture.
 import { writeFile } from 'node:fs/promises';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
@@ -41,7 +42,7 @@ test('open threads: notes sit beside their chats, drag into a chat, abort with u
     const page = await app.firstWindow();
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
 
     const notes = page.locator('.board .thread-note');
     await expect(notes).toHaveCount(2);

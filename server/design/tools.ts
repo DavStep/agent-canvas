@@ -3,6 +3,7 @@
 // boards. Read the selection or a layer's outline, code, variables and screenshot; edit the board
 // in atomic, undoable batches; link layers to code components; comment. Nothing here knows MCP or
 // Electron: the host (electron/design.ts) reads and saves boards, renders and asks the owner.
+import { assetLookup, type FindAssets } from '../agent/projectAssets.ts';
 import { z } from 'zod';
 import { outline } from '../../shared/designBoard.ts';
 import { boardId, codeLink, commentPatch, patchSchema, PRESETS, SHAPES, UI_TYPES, type BoardComment, type BoardSelection, type BoardView, type MindBoardsApi } from '../../shared/mindBoards.ts';
@@ -16,6 +17,7 @@ export const designToolId = (name: string) => `mcp__${DESIGN_SERVER}__${name}`;
 
 /** What the tools need of the app, for one session's project. */
 export interface DesignHost {
+  findAssets?: FindAssets;
   boards: Required<Pick<MindBoardsApi, 'list' | 'read' | 'update' | 'undo' | 'assetFile' | 'comments' | 'comment'>>;
   /** The project folder a session's working folder belongs to, as the board store knows it; null outside every project. */
   root(cwd: string): Promise<string | null>;
@@ -88,6 +90,10 @@ const LAYER_GUIDE = [
 ].join(' ');
 
 export const DESIGN_TOOLS: DesignTool[] = [
+  define({ ...assetLookup, readOnly: true, async run(host, call, args) {
+    if (!host.findAssets) throw new Error('Project asset lookup is unavailable.');
+    return ok(await host.findAssets(call.cardId, call.root, args));
+  } }),
   define({ name: 'get_metadata', readOnly: true,
     description: 'A sparse XML outline of a design board: layer ids, kinds, names, positions (in their parent) and sizes. With no arguments, lists this project\'s boards and what the owner has selected. Use it to find layers on a large board, then call get_design_context on the ones you need.',
     shape: { board: boardId.optional(), node: boardId.optional() },

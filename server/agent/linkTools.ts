@@ -4,7 +4,7 @@
 // CANVAS_TOOLS and calls queueTask for start_task's `after`. Only types come from tools.ts, so
 // importing this file never runs tools.ts first.
 import { z } from 'zod';
-import { folderOf } from '../activity.ts';
+import { capKey, capPath, primaryFolder } from '../runs/capacity.ts';
 import { isPlanId, MAX_AFTER, MAX_RUNNING_LIMIT, runOfPlan, type RunMode, type RunTarget } from '../../shared/runs.ts';
 import type { Snapshot } from '../../shared/types.ts';
 import { RunError } from '../runs/store.ts';
@@ -85,7 +85,7 @@ export function runsOverview(snap: Snapshot): { queue?: object[]; maxRunning?: R
         ...(r.startedId ? { startedSession: r.startedId } : {}),
       })),
     } : {}),
-    ...(Object.keys(limits).length > 0 ? { maxRunning: limits } : {}),
+    ...(Object.keys(limits).length > 0 ? { maxRunning: Object.fromEntries(Object.entries(limits).map(([key, n]) => [capPath(key) ?? key, n])) } : {}),
   };
 }
 
@@ -173,15 +173,19 @@ export function linkTools(define: typeof Define): CanvasTool[] {
         if ((args.folder === undefined) === (args.zoneId === undefined)) return fail('Give either folder or zoneId, not both and not neither.');
         let key: string;
         if (args.zoneId !== undefined) {
-          const zone = api.snapshot().layout.zones.find((z) => z.id === args.zoneId);
+          const snapshot = api.snapshot();
+          const zone = snapshot.layout.zones.find((z) => z.id === args.zoneId);
           if (!zone) return fail(`No zone has the id ${args.zoneId}. canvas_overview lists the zones.`);
           if (zone.kind !== 'folder' || zone.folder === null) return fail(`${zone.name} is a custom zone; a cap belongs to a project's folder zone.`);
-          key = zone.folder;
+          const paths = zone.path ? [zone.path] : snapshot.sessions.filter(s => s.folder === zone.folder && s.cwd.startsWith('/')).map(s => s.cwd);
+          const roots = new Set(await Promise.all([...new Set(paths)].map(primaryFolder)));
+          if (roots.size !== 1) return fail('Give the absolute folder path to identify a single project.');
+          key = [...roots][0]!;
         } else {
           if (!args.folder!.startsWith('/')) return fail(`${args.folder} is not an absolute path.`);
-          key = folderOf(args.folder!);
+          key = await primaryFolder(args.folder!);
         }
-        api.runs.apply({ type: 'setMaxRunning', folder: key, max: args.max }, 'agent');
+        api.runs.apply({ type: 'setMaxRunning', folder: capKey(key), max: args.max }, 'agent');
         return ok(args.max === null ? `No cap on sessions running at once in ${key || 'No folder'} any more.` : `At most ${args.max} session${args.max === 1 ? '' : 's'} run at once in ${key || 'No folder'}; queued work there waits for a free slot.`);
       },
     }),

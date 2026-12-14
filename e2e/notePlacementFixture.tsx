@@ -5,6 +5,8 @@ import { validate } from '../electron/ipc.ts';
 import { applyLayoutOp } from '../server/layoutOps.ts';
 import { withCleanNotes } from '../shared/boardNotes.ts';
 import type { Layout, LayoutOp } from '../shared/types.ts';
+import { useBoardUndo } from '../web/src/board/useBoardUndo.ts';
+import { UndoToast } from '../web/src/components/UndoToast.tsx';
 import { useBoardItems } from '../web/src/board/useBoardItems.tsx';
 import { usePanZoom } from '../web/src/canvas/usePanZoom.ts';
 import { useBoardNotes } from '../web/src/notes/useBoardNotes.tsx';
@@ -21,7 +23,8 @@ function Board() {
       return next;
     });
   };
-  const options = { workspace, view, layout, send, search: null };
+  const undo = useBoardUndo();
+  const options = { offerUndo: undo.offer, workspace, view, layout, send, search: null };
   const notes = useBoardNotes({ ...options, onOpenUsage() {} });
   const items = useBoardItems(options);
   useEffect(() => view.watch(t => {
@@ -29,6 +32,7 @@ function Board() {
   }), [view]);
   return <><div ref={workspace} className="workspace" style={{ width: '70vw', height: '100vh' }}>
     <div className="board" ref={board}>{items.freeItems}{notes.freeItems}</div>{notes.overlay}{items.overlay}
+    {undo.toast && <UndoToast {...undo.toast} />}
   </div>
     <div className="composer" style={{ position: 'absolute', right: 10, top: 20 }}
       onDrop={e => { e.preventDefault(); e.currentTarget.dataset.files = Array.from(e.dataTransfer.files, f => f.name).join(','); }}>

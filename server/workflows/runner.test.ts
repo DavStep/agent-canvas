@@ -37,7 +37,7 @@ function card(patch: Partial<SessionView> & { id: string }): SessionView {
 }
 
 /** The app around the runner: the queue, the scheduler, cards that the tests move. */
-async function world(dir: string | null = null) {
+async function world(dir: string | null = null, agent?: SessionView) {
   let t = 1_000_000;
   const now = () => t;
   const sessions = new Map<string, SessionView>();
@@ -67,7 +67,7 @@ async function world(dir: string | null = null) {
     },
   });
   runner = await WorkflowRunner.load({
-    file: dir ? path.join(dir, 'workflow-runs.json') : null, queue: store, now,
+    file: dir ? path.join(dir, 'workflow-runs.json') : null, queue: store, now, agent: () => agent ?? null,
     views: () => scheduler.views(), sessions: () => [...sessions.values()],
     stopTurn: async (id) => { stopped.push(id); },
   });
@@ -101,6 +101,54 @@ async function world(dir: string | null = null) {
 }
 
 describe('WorkflowRunner', () => {
+  it('keeps a required review across a skipped intermediate step', async () => {
+    const w = await world();
+    const workflow = { ...FIX, steps: FIX.steps.map(s => ({ ...s, review: s.id === 'reproduce' })) };
+    const run = w.runner.start({ workflow, folder: '/work/app', task: 'Bug', by: 'owner' });
+    await w.settle();
+    await w.finish('s1', 'Step result: done');
+    w.runner.apply({ op: 'skip', run: run.id, step: 'fix' });
+    await w.settle();
+    expect(w.sent).toHaveLength(1);
+    expect(w.step(run.id, 'review').reason).toContain('Waiting for your look');
+    w.runner.apply({ op: 'approve', run: run.id, step: 'reproduce' });
+    await w.settle();
+    expect(w.sent.map(s => s.run.workflow?.step)).toEqual(['reproduce', 'review']);
+  });
+
+  it('recovers external prerequisites when retrying a removed first step after relaunch', async () => {
+    const dir = await tempDir();
+    const a = await world(dir);
+    const run = a.runner.start({ workflow: FIX, folder: '/work/app', task: 'Bug', by: 'owner', after: ['external'] });
+    a.store.apply({ type: 'cancelRun', id: run.steps[0]!.queueId! }, 'owner');
+    await a.scheduler.stop();
+    await a.runner.flush();
+    a.runner.dispose();
+    const b = await world(dir);
+    b.runner.apply({ op: 'retry', run: run.id, step: 'reproduce' });
+    expect(b.store.runs().find(r => r.workflow?.step === 'reproduce')?.after).toEqual(['external']);
+    await b.scheduler.stop();
+    await b.runner.flush();
+    b.runner.dispose();
+  });
+
+  it('keeps external prerequisites on retry and through consecutive skips in either order', async () => {
+    for (const order of [['reproduce', 'fix'], ['fix', 'reproduce']]) {
+      const w = await world();
+      w.sessions.set('external', card({ id: 'external', state: 'working' }));
+      const run = w.runner.start({ workflow: FIX, folder: '/work/app', task: 'Bug', by: 'owner', after: ['external'] });
+      w.store.apply({ type: 'cancelRun', id: run.steps[0]!.queueId! }, 'owner');
+      w.runner.apply({ op: 'retry', run: run.id, step: 'reproduce' });
+      expect(w.store.runs().find(r => r.workflow?.step === 'reproduce')?.after).toEqual(['external']);
+      for (const step of order) w.runner.apply({ op: 'skip', run: run.id, step });
+      await w.settle();
+      expect(w.sent).toHaveLength(0);
+      expect(w.store.runs().find(r => r.workflow?.step === 'review')?.after).toEqual(['external']);
+      await w.finish('external', 'Ready');
+      expect(w.sent.map(s => s.run.workflow?.step)).toEqual(['review']);
+    }
+  });
+
   it('runs steps in sequence, filling each prompt with the task and the answers before it', async () => {
     const w = await world();
     const run = w.runner.start({ workflow: FIX, folder: '/work/app', task: 'Login fails on Safari', by: 'owner' });
@@ -266,6 +314,36 @@ describe('WorkflowRunner', () => {
     expect(w.sent.map((s) => s.run.workflow?.step)).toEqual(['reproduce', 'reproduce', 'fix']);
   });
 
+  it('interrupts exactly the stopped launch once when the session appears after dispatch and a relaunch', async () => {
+    const dir = await tempDir();
+    const a = await world(dir);
+    const run = a.runner.start({ workflow: FIX, folder: '/work/app', task: 'Bug', by: 'owner' });
+    const first = run.steps[0]!.queueId!;
+    await a.store.markStarting(first);
+    a.runner.apply({ op: 'stop', run: run.id });
+    await a.store.markStarted(first, 'late');
+    expect(a.step(run.id, 'reproduce').reason).toBe('Stopping…');
+    await a.scheduler.stop();
+    await a.runner.flush();
+    a.runner.dispose();
+    const b = await world(dir);
+    b.sessions.set('late', card({ id: 'late', state: 'working', stateSince: b.now() }));
+    b.runner.reconcile();
+    b.runner.apply({ op: 'stop', run: run.id });
+    b.runner.reconcile();
+    expect(b.stopped).toEqual(['late']);
+    await b.scheduler.stop();
+    await b.runner.flush();
+    b.runner.dispose();
+    const c = await world(dir);
+    c.sessions.set('late', card({ id: 'late', state: 'working', stateSince: c.now() + 500, lastPrompt: 'Unrelated later message' }));
+    c.runner.reconcile();
+    expect(c.stopped).toEqual([]);
+    await c.scheduler.stop();
+    await c.runner.flush();
+    c.runner.dispose();
+  });
+
   it('stops a run: its turn is stopped, what was left is taken out of the queue, nothing more starts', async () => {
     const w = await world();
     const run = w.runner.start({ workflow: FIX, folder: '/work/app', task: 'Bug', by: 'owner' });
@@ -300,6 +378,20 @@ describe('WorkflowRunner', () => {
     expect(w.step(run.id, other.id)).toMatchObject({ state: 'queued', reason: 'Queued: 1 of 1 running in app' });
     await w.finish(w.sent[0]!.id, 'Found it.');
     expect(w.sent).toHaveLength(2);
+  });
+
+  it('uses the latest provider reset including the canvas agent', async () => {
+    const at = 1_000_000 + 2 * 3_600_000;
+    const limited = card({ id: 'agent', state: 'needs_you', need: 'interrupted',
+      interruption: { kind: 'limit', reason: 'limit', at: 1, resetsAt: at } });
+    const w = await world(null, limited);
+    w.sessions.set('other', { ...limited, id: 'other', interruption: { ...limited.interruption!, resetsAt: at - 3_600_000 } });
+    const run = w.runner.start({ workflow: FIX, folder: '/work/app', task: 'Bug', by: 'owner' });
+    await w.settle();
+    expect(w.step(run.id, 'reproduce').reason).toContain(new Date(at).toTimeString().slice(0, 5));
+    w.advance(3_600_000);
+    await w.settle();
+    expect(w.sent).toHaveLength(0);
   });
 
   it('waits while its provider’s usage limit holds, and goes on once it resets', async () => {

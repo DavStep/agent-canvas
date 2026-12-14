@@ -34,7 +34,8 @@ export function useLingering<P extends { closing?: boolean }>(el: ReactElement<P
     setWasOpen(open);
     setLeaving(open || !duration(ms, reducedMs) ? null : last.current);
   }
-  if (el !== null) last.current = el;
+  // Once closed, only the short-lived exit state needs the previous props.
+  last.current = el;
   useEffect(() => {
     if (leaving === null) return;
     const timer = setTimeout(() => setLeaving(null), duration(ms, reducedMs));

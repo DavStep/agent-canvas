@@ -1,3 +1,4 @@
+import { showAllDemoCards } from './demoCards.ts';
 import { pickDropdown, expectChoices } from './dropdown.ts';
 // The built app in demo mode: it starts, shows the canvas and a chat, and logs no errors.
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
@@ -80,7 +81,9 @@ test('demo canvas renders', async () => {
     expect(bounds).toMatchObject({ width: 1440, height: 900 });
 
     await expect(page.locator('.zone')).toHaveCount(4);
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await expect(page.locator('article.card')).toHaveCount(9);
+    await expect(page.locator('[data-folded-ids*="demo-codex"]')).toHaveCount(1);
+    await expect(page.locator('[data-folded-ids*="demo-progression"]')).toHaveCount(1);
     await expect(page).toHaveTitle(/Agent canvas$/);
     // The page runs sandboxed, with the bridge and nothing else from Node.
     expect(await page.evaluate(() => typeof (window as { require?: unknown }).require)).toBe('undefined');
@@ -319,6 +322,8 @@ test('native fullscreen merges the title controls into the rail and restores the
     await toggle.press('Enter');
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(await toggle.boundingBox()).toEqual(first);
+    const heading = (await page.getByRole('heading', { name: 'Sessions', exact: true }).boundingBox())!;
+    expect(Math.abs(heading.y + heading.height / 2 - (first.y + first.height / 2))).toBeLessThan(1);
     // The rail and the open drawer reach the top of the screen with a straight edge.
     await page.addStyleTag({ content: '.board-navigation::before { pointer-events: auto; }' });
     for (const zoom of [1, .8, 1.5]) {
@@ -619,7 +624,7 @@ test('search: ⌘K finds a zone by name and lights its cards on the canvas; Ente
   const app = await launch();
   try {
     const page = await app.firstWindow();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     await page.keyboard.press('ControlOrMeta+K');
     const box = page.getByRole('combobox', { name: 'Search zones and sessions' });
     await expect(box).toBeFocused();
@@ -666,7 +671,7 @@ test('demo: the mouse Back and Forward buttons step between the canvas and the c
     const page = await app.firstWindow();
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     const cdp = await page.context().newCDPSession(page);
     /** A real side-button press and release, as the mouse sends it. */
     const press = async (button: 'back' | 'forward') => {
@@ -730,7 +735,7 @@ test('"Show in Terminal" over the bridge takes the card id only; the demo runs n
   const app = await launch();
   try {
     const page = await app.firstWindow();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     await app.evaluate(({ shell }) => {
       const g = globalThis as unknown as { opened?: string[] };
       g.opened = [];
@@ -756,7 +761,7 @@ test('demo chat over the bridge: open, a scripted turn pushed on its channel, ap
   const app = await launch();
   try {
     const page = await app.firstWindow();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     const result = await page.evaluate(async () => {
       const canvas = window.canvas!;
       const kinds: string[] = [];
@@ -792,7 +797,7 @@ test('chat links: a URL in a reply opens in the browser outside, and the window 
   const app = await launch();
   try {
     const page = await app.firstWindow();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     // macOS never really gets the link in a test: main records it instead.
     await app.evaluate(({ shell }) => {
       const g = globalThis as unknown as { links?: string[] };
@@ -824,7 +829,7 @@ test('chat tables: a Markdown table in a reply is a real table with formatted ce
   const app = await launch();
   try {
     const page = await app.firstWindow();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     await page.locator('.card', { hasText: 'trying to analyze the progression shown' }).click();
     const table = page.locator('.chat-screen .md .md-table table');
     await expect(table.locator('thead th')).toHaveText(['Offer', 'First appears at', 'Reward', 'Lasts']);
@@ -851,7 +856,7 @@ test('demo chat: a card opens its chat in the panel; answer its approval, see th
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     const boardBefore = await page.locator('.board').getAttribute('style');
 
     await page.locator('.card', { hasText: 'Enable account deletion approvals on Hostly' }).click();
@@ -1377,7 +1382,7 @@ test('new session: folders most recent first, provider defaults, Start once ther
       dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: ['/Users/demo/Documents/lumen-notes'] })) as typeof dialog.showOpenDialog;
     });
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
 
     await page.locator('.navrail').getByRole('button', { name: /New session/ }).click();
     const dialog = page.getByRole('dialog', { name: 'New session' });
@@ -1480,7 +1485,7 @@ test('new session: a refused start shows its reason and keeps the dialog; Cancel
     });
     const pickNext = (folder: string) => app.evaluate((_e, f) => { (globalThis as { nextFolder?: string }).nextFolder = f; }, folder);
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     const dialog = page.getByRole('dialog', { name: 'New session' });
     const folder = dialog.getByRole('combobox', { name: 'Folder', exact: true });
     const start = dialog.getByRole('button', { name: /^(Start|Starting…)$/ });
@@ -1539,7 +1544,7 @@ test('profile: both demo accounts with plans and usage bars, Refresh, and Open a
     page.on('pageerror', (e) => errors.push(e.message));
     const loginBefore = await app.evaluate(({ app: a }) => a.getLoginItemSettings().openAtLogin);
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
 
     const avatar = page.locator('.navrail').getByRole('button', { name: 'Profile and usage' });
     await expect(avatar).toHaveText('D');
@@ -1600,7 +1605,7 @@ test('settings: a sidebar shows one section at a time, arrow keys move through i
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     await page.locator('.navrail').getByRole('button', { name: 'Profile and usage' }).click();
     const settings = page.getByRole('dialog', { name: 'Settings' });
     const nav = settings.getByRole('navigation', { name: 'Settings sections' });
@@ -1739,7 +1744,7 @@ test('settings: switch canvas agent API connections and start conversations with
         });
         return state.agent?.provider;
       })).toBe(provider);
-      await expect(page.locator('article.card')).toHaveCount(11);
+      await showAllDemoCards(page);
       await page.keyboard.press('Meta+j');
     }
   } finally { await closeApp(app); }
@@ -1804,7 +1809,7 @@ test('settings: a default model and thinking level open New session with them, a
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
 
     await page.locator('.navrail').getByRole('button', { name: 'Profile and usage' }).click();
     const profile = page.getByRole('dialog', { name: 'Settings' });
@@ -1906,7 +1911,7 @@ test('profile: Snap to grid makes a dragged zone land with its corner between fo
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
 
     await page.locator('.navrail').getByRole('button', { name: 'Profile and usage' }).click();
     const profile = page.getByRole('dialog', { name: 'Settings' });
@@ -1961,7 +1966,7 @@ test('canvas: Tidy canvas asks first, packs the zones in rows, and can be undone
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
 
     const positions = () => page.locator('.zone').evaluateAll((els) =>
       Object.fromEntries(els.map((el) => {
@@ -2030,7 +2035,7 @@ test('canvas: holding Space, a drag on a card or a zone label pans the view and 
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     const board = page.locator('.board');
     const view = async () => (await board.evaluate((el) => (el as HTMLElement).style.transform)).match(/-?[\d.]+/g)!.map(Number);
     const before = await cardPositions(page);
@@ -2078,7 +2083,7 @@ test('panel: the canvas keeps its zoom and keys beside it, the edge resizes it (
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     const screen = page.locator('.chat-screen');
     const board = page.locator('.board');
     const workspace = page.locator('.workspace');
@@ -2132,6 +2137,13 @@ test('panel: the canvas keeps its zoom and keys beside it, the edge resizes it (
     await drag(-100);
     await expect.poll(width).toBe(490);
     await drag(-2000);
+    // The open Sessions drawer also reserves its track. Folding it restores the preferred width.
+    const sidebar = page.getByRole('button', { name: 'Toggle Sessions sidebar' });
+    await expect(sidebar).toHaveAttribute('aria-expanded', 'true');
+    await expect.poll(width).toBe(1440 - 320 - 52 - 226 - 24);
+    await sidebar.click();
+    await expect(sidebar).toHaveAttribute('aria-expanded', 'false');
+    await settled(page);
     await expect.poll(width).toBe(1440 - 320 - 52 - 24);
     expect((await workspace.boundingBox())!.width).toBe(320);
     await drag(2000);
@@ -2141,13 +2153,17 @@ test('panel: the canvas keeps its zoom and keys beside it, the edge resizes it (
 
     // The width is remembered; a reload opens nothing, and the next open starts as the panel at that width.
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     await open();
     expect(await width()).toBe(600);
 
     // The smallest window: canvas and panel both fit, the panel's controls in reach.
     await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.setContentSize(1100, 700); });
     await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(1100);
+    await expect(sidebar).toHaveAttribute('aria-expanded', 'true');
+    await expect.poll(width).toBe(1100 - 320 - 52 - 226 - 24);
+    await sidebar.click();
+    await expect.poll(width).toBe(600);
     const small = (await screen.boundingBox())!;
     expect(small.width).toBe(600);
     expect(small.x + small.width).toBeLessThanOrEqual(1100);
@@ -2302,7 +2318,7 @@ test('session sidebar opens the right chat, nothing floats over the canvas, and 
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     const card = (id: string) => page.locator(`.card[data-card-id="${id}"]`);
 
     // No card wears a dot, and hovering a card floats nothing over its neighbours: the card says it all.
@@ -2393,7 +2409,7 @@ test('images: attached or pasted show as small previews that open large; a remov
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     // A wide screenshot-like image, drawn in the page.
     const png = Buffer.from(await page.evaluate(() => {
       const c = document.createElement('canvas');
@@ -2518,7 +2534,7 @@ test('files: any file attaches by path as a name chip, in New session and the ch
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
 
     await page.locator('.navrail').getByRole('button', { name: /New session/ }).click();
     const dialog = page.getByRole('dialog', { name: 'New session' });
@@ -2562,7 +2578,7 @@ test('a Claude session open in another app takes a message between its turns, an
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     const screen = page.locator('.chat-screen');
 
     // Working there: the composer waits, with the read-only banner.
@@ -2602,7 +2618,7 @@ test('merged: the panel sits beside a canvas whose cards stay put; full screen k
     await page.reload();
     await page.evaluate(() => localStorage.removeItem('agent-canvas.panel-widths'));
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     const screen = page.locator('.chat-screen');
 
     // The panel is open, and hovering a card on the canvas beside it moves no card.
@@ -3385,7 +3401,7 @@ test('project explorer: a zone\'s Files button opens its folder on the left, fol
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
 
     const zone = page.locator('[data-zone-id="folder:sailcloth-io"]');
     const files = zone.getByRole('button', { name: 'Files in sailcloth-io' });
@@ -3548,7 +3564,7 @@ test('project explorer: Git opens on a frame that stays put, comes back with the
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
 
     const zone = page.locator('[data-zone-id="folder:sailcloth-io"]');
     await zone.locator('.zone-label').hover();
@@ -3686,7 +3702,7 @@ test('profile: usage shows the overhead of the canvas agent and orchestrators ag
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     await page.locator('.navrail').getByRole('button', { name: 'Profile and usage' }).click();
     const usage = page.getByRole('dialog', { name: 'Settings' });
     await expect(usage.getByRole('region', { name: 'Claude', exact: true })).toBeVisible();

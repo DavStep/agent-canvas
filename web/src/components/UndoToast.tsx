@@ -1,6 +1,3 @@
-import { useContext } from 'react';
-import { ZonePacking } from '../canvas/zonePacking.ts';
-
 // A short-lived note at the foot of the canvas for a change that can still be taken back.
 export interface UndoToastProps {
   message: string;
@@ -9,10 +6,9 @@ export interface UndoToastProps {
 }
 
 export function UndoToast({ message, onUndo, onDismiss }: UndoToastProps) {
-  const packing = useContext(ZonePacking);
   return (
     <div className="undo-toast" role="status">
-      <span>{message === 'Canvas tidied' ? packing.undoLabel : message}</span>
+      <span>{message}</span>
       <button className="menu-btn" type="button" onClick={onUndo} aria-keyshortcuts="Meta+Z" title="Undo (⌘Z)">
         Undo<kbd>⌘Z</kbd>
       </button>

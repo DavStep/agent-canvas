@@ -7,7 +7,7 @@ import { Dropdown } from '../components/Dropdown.tsx';
 // <dialog> in the New session dialog's shape (overlays.css), so it enters and leaves alike.
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { nextCron, wallDate, zonedTime } from '../../../shared/schedule/cron.ts';
-import type { ScheduleTarget, ScheduleTargets, ScheduleView, ScheduleWhen } from '../../../shared/schedule/types.ts';
+import { RESET_UNAVAILABLE, supportsReset, type ScheduleTarget, type ScheduleTargets, type ScheduleView, type ScheduleWhen } from '../../../shared/schedule/types.ts';
 import { hhmm, nextWords, parseWhen, whenWords } from '../../../shared/schedule/words.ts';
 import { useClosing } from '../useClosing.ts';
 import { errorText, scheduleOp, scheduleTargets, useScheduleState } from './store.ts';
@@ -112,7 +112,7 @@ export function ScheduleDialog({ target: fixed, targetName, edit, onClose }: Sch
     const el = dialog.current;
     if (el && !el.open) el.showModal();
     (routine ? dialog.current?.querySelector<HTMLElement>('.sd-quick button') : promptRef.current)?.focus();
-    if (!lockedTarget) {
+    if (!lockedTarget || lockedTarget.kind === 'session') {
       scheduleTargets().then((t) => {
         setChoices(t);
         setSessionId((v) => v || t.sessions[0]?.id || '');
@@ -121,10 +121,14 @@ export function ScheduleDialog({ target: fixed, targetName, edit, onClose }: Sch
     }
   }, []);
 
+  const selected = lockedTarget ?? (kind === 'session' ? { kind: 'session' as const, id: sessionId } : null);
+  const resetAllowed = !selected || supportsReset(selected, selected.kind === 'session'
+    ? choices?.sessions.find(s => s.id === selected.id)?.provider : undefined);
+
   /** The time picked, or why it does not work. */
   const when = useMemo((): ScheduleWhen | string => {
     try {
-      if (mode === 'limit') return { kind: 'limitReset', repeat: limitRepeat };
+      if (mode === 'limit') return resetAllowed ? { kind: 'limitReset', repeat: limitRepeat } : RESET_UNAVAILABLE;
       if (mode === 'once') {
         const at = fromLocalValue(onceAt, zone);
         if (at === null) return 'Pick a date and time.';
@@ -136,7 +140,7 @@ export function ScheduleDialog({ target: fixed, targetName, edit, onClose }: Sch
     } catch (err) {
       return errorText(err);
     }
-  }, [mode, onceAt, freq, time, weekday, custom, limitRepeat, zone]);
+  }, [mode, onceAt, freq, time, weekday, custom, limitRepeat, zone, resetAllowed]);
 
   const preview = typeof when === 'string' ? null : (() => {
     const t = Date.now();
@@ -165,7 +169,7 @@ export function ScheduleDialog({ target: fixed, targetName, edit, onClose }: Sch
       { label: 'Every weekday 09:00', run: () => { setMode('repeat'); setFreq('weekday'); setTime('09:00'); } },
       { label: 'Every night 02:00', run: () => { setMode('repeat'); setFreq('day'); setTime('02:00'); } },
     ] : []),
-    ...(!routine ? [{ label: 'When the limit resets', run: () => { setMode('limit'); setLimitRepeat(false); } }] : []),
+    ...(!routine && resetAllowed ? [{ label: 'When the limit resets', run: () => { setMode('limit'); setLimitRepeat(false); } }] : []),
   ];
 
   const save = async (e?: FormEvent) => {
@@ -252,7 +256,7 @@ export function ScheduleDialog({ target: fixed, targetName, edit, onClose }: Sch
           )}
           {!routine && (
             <span className="ns-seg" role="radiogroup" aria-label="How often">
-              {([['once', 'Once'], ['repeat', 'Repeat'], ['limit', 'When the limit resets']] as const).map(([id, label]) => (
+              {([['once', 'Once'], ['repeat', 'Repeat'], ['limit', 'When the limit resets']] as const).filter(([id]) => id !== 'limit' || resetAllowed).map(([id, label]) => (
                 <label key={id} className={`ns-seg-btn${mode === id ? ' is-on' : ''}`}>
                   <input type="radio" name="sd-mode" value={id} checked={mode === id} onChange={() => setMode(id)} />{label}
                 </label>
@@ -284,7 +288,7 @@ export function ScheduleDialog({ target: fixed, targetName, edit, onClose }: Sch
               )}
             </div>
           )}
-          {mode === 'limit' && (
+          {mode === 'limit' && resetAllowed && (
             <label className="lk-check"><input type="checkbox" checked={limitRepeat} onChange={(e) => setLimitRepeat(e.target.checked)} />Every time a usage limit resets, not only the next</label>
           )}
           <p className="sd-preview" aria-live="polite">

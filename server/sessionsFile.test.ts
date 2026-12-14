@@ -17,6 +17,31 @@ async function dataHome(): Promise<string> {
 }
 
 describe('SessionsFile', () => {
+  it('publishes launch settings immediately and retains a newer change made during the save', async () => {
+    const file = path.join(await dataHome(), 'sessions.json');
+    const sessions = await SessionsFile.load(file);
+    const launch = sessions.recordStarted({ id: 'one', provider: 'claude', cwd: '/work', startedAt: 1 },
+      { model: 'first', effort: 'high', mode: 'default', safety: 'strict' });
+    expect(sessions.settings('one').safety).toBe('strict');
+    await Promise.all([launch, sessions.setSettings('one', { model: 'second', effort: 'medium' })]);
+    expect((await SessionsFile.load(file)).settings('one')).toMatchObject({ model: 'second', effort: 'medium', safety: 'strict' });
+  });
+
+  it('retains Strict through settings eviction and reload', async () => {
+    const home = await dataHome();
+    const file = path.join(home, 'sessions.json');
+    const settings = Object.fromEntries(Array.from({ length: 1000 }, (_, i) =>
+      ['chat-' + i, { model: null, mode: 'default', ...(i === 0 && { safety: 'strict' }) }]));
+    await fs.mkdir(home);
+    await fs.writeFile(file, JSON.stringify({ version: 1, started: [], settings }));
+    const sessions = await SessionsFile.load(file);
+    await sessions.setSettings('new', { model: 'opus' });
+    await sessions.setSettings('another', { model: 'opus' });
+    const reopened = await SessionsFile.load(file);
+    expect(reopened.settings('chat-0')).toMatchObject({ safety: 'strict', mode: 'default' });
+    expect(reopened.settings('chat-1').mode).toBeNull();
+  });
+
   it('round-trips started sessions and per-session model/mode', async () => {
     const file = path.join(await dataHome(), 'sessions.json');
     const one = await SessionsFile.load(file);

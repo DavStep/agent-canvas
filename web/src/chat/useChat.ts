@@ -1,7 +1,7 @@
 // One open chat: its state kept current from the main process's updates, and its calls.
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import type { ApprovalAnswer, ChatState, ChatUpdate, ImageRef, Owner, Provider, SessionProvider } from '../../../shared/chat.ts';
-import { applyUpdate } from '../../../server/engines/chatLog.ts';
+import { applyUpdate } from '../../../shared/chatLog.ts';
 import { chatBridge } from '../bridge.ts';
 import type { SafetyLevel } from '../../../shared/safety.ts';
 import { isBlockingBanner, READ_ONLY_BANNER, type ProviderBanner } from '../../../shared/banners.ts';

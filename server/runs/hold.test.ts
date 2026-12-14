@@ -14,6 +14,20 @@ const card = (patch: Partial<SessionView> & { id: string }): SessionView => ({
 const NEW = { kind: 'new' as const, cwd: '/work/app', provider: 'claude' as const, model: null, effort: null, mode: null, title: 'Step' };
 
 describe('a held run', () => {
+  it('compares long workflow reasons exactly as they are stored', async () => {
+    const store = await RunStore.load(null);
+    const hold = { status: 'waiting' as const, reason: 'x'.repeat(320) };
+    const run = store.queue({ target: NEW, after: [], prompt: 'go', by: 'owner', hold });
+    let changes = 0;
+    store.onChange(() => { changes++; });
+    store.setHold(run.id, hold);
+    store.setHold(run.id, { ...hold, reason: hold.reason + '!' });
+    expect(changes).toBe(0);
+    store.setHold(run.id, { ...hold, status: 'blocked' });
+    expect(changes).toBe(1);
+    expect(store.run(run.id)?.hold?.reason).toHaveLength(300);
+  });
+
   it('shows its hold instead of starting, even when what it waits for is done', async () => {
     const store = await RunStore.load(null, () => 100_000);
     const run = store.queue({ target: NEW, after: ['a'], prompt: 'go', by: 'owner', hold: { status: 'waiting', reason: 'Waiting for your look at “A”' } });

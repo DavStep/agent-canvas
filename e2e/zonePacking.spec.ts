@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { demoSnapshot } from '../server/demo.ts';
+import type { WorkflowRunView } from '../shared/workflows.ts';
 import { session } from '../web/src/testSession.ts';
 import { loadFixture } from './boardFixture.ts';
 
@@ -20,13 +21,18 @@ test('Tidy packs a mixed saved zone, restores manual positions, and persists a l
   } } };
   snapshot.layout.notes = [{ id: 'note:11223344', title: 'Report', text: 'Review results', place: { zone: id, col: 0, left: 0, top: 160 },
     height: 600, width: 312, fixedSize: true, hueIndex: 6 }];
-  snapshot.plans = ['project', 'review'].map((owner, i) => ({ owner, title: 'Plan ' + i, createdAt: now, updatedAt: now,
-    steps: [{ id: 'work', title: 'Update the layout', chat: 'worker' }, { id: 'check', title: 'Check the layout', chat: 'build' }] }));
+  // Active multi-step runs get automatic tiles. Linked checklists stay on their chat cards.
+  const runs = [['worker', 'build'], ['review', 'publish']].map((nodes, i): WorkflowRunView => ({
+    id: 'layout-' + i, workflowId: 'layout', name: 'Layout ' + i, task: 'Update the layout',
+    folder: cwd, createdAt: now, by: 'owner', status: 'running', reason: '',
+    steps: nodes.map((node, index) => ({ id: node, title: node, node, index, state: index ? 'working' : 'done',
+      after: nodes.slice(0, index), reason: '', provider: 'claude', safety: 'auto', review: false, actions: [] })),
+  }));
   await page.addInitScript(id => {
     localStorage.setItem('agent-canvas:view', JSON.stringify({ x: 420, y: 80, k: .3 }));
     localStorage.setItem('agent-canvas.conversation-order', JSON.stringify({ manualZones: [id] }));
   }, id);
-  await loadFixture(page, snapshot, true);
+  await loadFixture(page, snapshot, true, { runs });
   await page.goto('http://board.test/');
   const zoneEl = page.locator('.zone').first();
   const worker = zoneEl.locator('[data-card-id="worker"]');
@@ -35,7 +41,8 @@ test('Tidy packs a mixed saved zone, restores manual positions, and persists a l
     const items = Array.from(area.querySelectorAll<HTMLElement>('.col > .card, :scope > .board-item-tile'), el => {
       const x = el.dataset.left !== undefined ? +el.dataset.left : el.offsetLeft;
       const y = el.dataset.top !== undefined ? +el.dataset.top : el.offsetTop;
-      return { id: el.dataset.cardId ?? el.firstElementChild?.getAttribute('data-item-id') ?? el.innerText,
+      return { id: el.dataset.cardId ?? el.firstElementChild?.getAttribute('data-item-id') ??
+          el.querySelector<HTMLElement>('[data-workflow-map]')?.dataset.workflowMap ?? el.innerText,
         x, y, w: el.offsetWidth, h: el.offsetHeight };
     });
     return items.sort((a, b) => a.id.localeCompare(b.id));
@@ -43,6 +50,7 @@ test('Tidy packs a mixed saved zone, restores manual positions, and persists a l
   await expect(zoneEl.locator('.wf-map-tile')).toHaveCount(2);
   await page.evaluate(() => document.fonts.ready);
   const old = await frames();
+  expect(old.map(f => f.id)).toEqual(expect.arrayContaining(runs.map(run => 'workflow:' + run.id)));
   expect(old.find(f => f.id === 'worker')).toMatchObject({ x: 40, y: 840 });
   await tidy.click();
   const undo = page.locator('.undo-toast').getByRole('button', { name: /Undo/ });

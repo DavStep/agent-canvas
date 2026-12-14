@@ -1,3 +1,4 @@
+import { buildFingerprint } from '../scripts/build-fingerprint.ts';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -24,6 +25,23 @@ function checkout(): string {
 }
 
 describe('sourceStamp', () => {
+  it('fingerprints dirty content, ignores tests and includes the shipped recording', async () => {
+    const root = checkout();
+    const first = buildFingerprint(root);
+    fs.writeFileSync(path.join(root, 'web/src/view.test.ts'), 'test');
+    fs.mkdirSync(path.join(root, 'web/src/fixtures'));
+    fs.writeFileSync(path.join(root, 'web/src/fixtures/tmp'), 'test');
+    expect(buildFingerprint(root)).toBe(first);
+    fs.mkdirSync(path.join(root, 'fixtures/media'), { recursive: true });
+    const file = path.join(root, 'fixtures/media/preview.webm');
+    fs.writeFileSync(file, 'one');
+    const changed = buildFingerprint(root);
+    expect(changed).not.toBe(first);
+    fs.writeFileSync(file, 'two');
+    expect(buildFingerprint(root)).not.toBe(changed);
+    expect(await uncommittedInputs(root)).toEqual(['fixtures/media/preview.webm']);
+  });
+
   it('follows the build inputs committed on main, not files on disk or other branches', async () => {
     const root = checkout();
     const git = (...args: string[]) => execFileSync('/usr/bin/git', args, { cwd: root, stdio: 'ignore' });

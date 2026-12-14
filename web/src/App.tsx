@@ -29,7 +29,7 @@ import { agentBridge, chatBridge, newSessionBridge, layoutOp, markSeen, updateAp
 import { isDone, titleOf } from './briefing.ts';
 import { layoutWithPending, reconcilePending, type PendingOp } from './canvas/drag.ts';
 import { GRID } from './canvas/snap.ts';
-import { undoOps, type ZoneMove } from './canvas/tidyZones.ts';
+import { undoOps, type PackingMode, type ZoneMove } from './canvas/tidyZones.ts';
 import { RunBoard, useRunBoard } from './projectRun/runBoard.tsx';
 import { usePanZoom } from './canvas/usePanZoom.ts';
 import { usePreviewZoom } from './canvas/previewZoom.ts';
@@ -43,8 +43,9 @@ import { mapTileSize } from './workflows/mapLayout.ts';
 import { WidgetContentView } from './widgets/Widget.tsx';
 import { WidgetDataProvider, type WidgetData } from './agui/Widget.tsx';
 import { GhostStage, SpeechPredictor } from './agui/Predictive.tsx';
-import { useCardSlots, type CardTidy } from './canvas/useCardSlots.ts';
+import { useCardSlots } from './canvas/useCardSlots.ts';
 import { BoardShell } from './components/BoardShell.tsx';
+import { useBoardUndo } from './board/useBoardUndo.ts';
 import { UndoToast } from './components/UndoToast.tsx';
 import { ChatScreen, type ChatMode } from './chat/ChatScreen.tsx';
 import { loadPanelWidth, panelWidthCss, savePanelWidth } from './chat/panelWidth.ts';
@@ -146,9 +147,6 @@ function useLayoutOps(snapshotLayout: Layout | null) {
   const layout = snapshotLayout ? layoutWithPending(snapshotLayout, pending) : null;
   return { layout, send };
 }
-
-/** How long a tidy can be undone. */
-export const TIDY_UNDO_MS = 30_000;
 
 /** The cards "Mark all seen" clears: those waiting only because they finished. */
 export function replyIds(sessions: SessionView[]): string[] {
@@ -254,24 +252,17 @@ export function App() {
   // Every open starts as the panel; Full screen lasts while the chat moves between sessions.
   const [mode, setMode] = useState<ChatMode>('panel');
   const [panelWidth, setPanelWidth] = useState<number | null>(loadPanelWidth);
-  // The zones the last tidy moved, while it can still be undone.
-  const [tidied, setTidied] = useState<ZoneMove[] | null>(null);
-  useEffect(() => {
-    if (tidied === null) return;
-    const timer = setTimeout(() => setTidied(null), TIDY_UNDO_MS);
-    return () => clearTimeout(timer);
-  }, [tidied]);
-  // Undo reads the layout of the moment, so a zone dragged after the tidy keeps its new place.
-  const latest = useRef({ layout, tidied });
-  latest.current = { layout, tidied };
-  const undoTidy = useCallback(() => {
-    const { layout: now, tidied: moves } = latest.current;
-    if (moves === null || now === null) return;
-    latest.current.tidied = null;   // a second ⌘Z before the next render does nothing
-    setTidied(null);
-    for (const op of undoOps(moves, now)) send(op).catch(() => {});
-    setRequest({ kind: 'fit' });
-  }, [send]);
+  const undo = useBoardUndo();
+  // A zone dragged after a tidy keeps its new position.
+  const latestLayout = useRef(layout);
+  latestLayout.current = layout;
+  const onTidied = useCallback((moves: ZoneMove[], mode: PackingMode) => {
+    undo.offer({ message: mode === 'arrange' ? 'Zones arranged' : 'Canvas tidied', restore: () => {
+      if (!latestLayout.current) return;
+      for (const op of undoOps(moves, latestLayout.current)) send(op).catch(() => {});
+      setRequest({ kind: 'fit' });
+    } });
+  }, [send, undo.offer]);
 
   // What the search box finds while a query is typed: lit on the canvas, the rest dimmed.
   const [searchHits, setSearchHits] = useState<SearchHits | null>(null);
@@ -361,10 +352,10 @@ export function App() {
     return id;
   }, [backend, globeChats]);
   // Images on the board (web/src/board): free, or kept in a zone, which then stays drawn.
-  const board = useBoardItems({ layout, send, workspace, view, search: searchHits });
+  const board = useBoardItems({ offerUndo: undo.offer, layout, send, workspace, view, search: searchHits });
   // The owner's notes (web/src/notes), placed as images are; a zone holding one stays drawn too.
   const openUsage = useCallback(() => { setSettingsSection('account'); setProfileOpen(true); }, []);
-  const notes = useBoardNotes({ onOpenUsage: openUsage, layout, send, workspace, view, search: searchHits, onHandoff: (id, destination) => stageNote(id, destination) });
+  const notes = useBoardNotes({ offerUndo: undo.offer, onOpenUsage: openUsage, layout, send, workspace, view, search: searchHits, onHandoff: (id, destination) => stageNote(id, destination) });
   const newZoneAt = useNewZoneAt({ layout, send, workspace, view });
   const threads = snapshot?.openThreads;
   const workflowRuns = useWorkflowRuns();
@@ -413,26 +404,12 @@ export function App() {
     return ids;
   }, [threads, selectedId, conversations.pins, snapshot?.runs]);
   const cardSlots = useCardSlots({ links, groups, layout, send, now, keep, messages: conversations.messages, pins: conversations.pins, opened: conversations.opened });
-  // The zone whose cards the last Tidy re-ordered, while it can still be undone.
-  const [cardTidy, setCardTidy] = useState<CardTidy | null>(null);
-  useEffect(() => {
-    if (cardTidy === null) return;
-    const timer = setTimeout(() => setCardTidy(null), TIDY_UNDO_MS);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || !e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'z') return;
-      if (isTyping(e.target) || inChat(e.target) || (e.target instanceof Element && e.target.closest('dialog'))) return;
-      e.preventDefault();
-      setCardTidy(null);
-      cardSlots.undo(cardTidy);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => { clearTimeout(timer); window.removeEventListener('keydown', onKey); };
-  }, [cardTidy, cardSlots.undo]);
   const tidyZoneCards = (zoneId: string) => {
     const t = cardSlots.tidy(zoneId);
     if (t === null) return;
-    setTidied(null);
-    setCardTidy(t);
+    const name = zones.find(z => z.id === zoneId)?.name ?? 'Zone';
+    const restore = cardSlots.undo;
+    undo.offer({ message: `${name} tidied`, cardsIn: zoneId, restore: () => restore(t) });
   };
   const zones = groups.map((g) => g.zone);
   const draftZone = selectedId?.startsWith('@project:') ? zones.find(z => projectDraftId(z.id) === selectedId && z.kind === 'folder') : undefined;
@@ -597,6 +574,7 @@ export function App() {
   const openThreadAgent = useCallback(() => { setAgentPanel(AGENT_PANEL); setMode('panel'); go(AGENT_ID); }, [go]);
   const enterThreadSession = useCallback((id: string) => { setStartedId(id); setMode('panel'); go(id); }, [go]);
   const openThreads = useOpenThreads({
+    offerUndo: undo.offer,
     accounts: accounts.railAccounts,
     threads, sessions: sessions ?? undefined, layout: layout ?? undefined, groups, now,
     agentSessionId: agent?.id ?? null,
@@ -713,12 +691,6 @@ export function App() {
         else toggleAgent(true);
         return;
       }
-      if (tidied !== null && e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z'
-        && !isTyping(e.target) && !inChat(e.target)) {
-        e.preventDefault();
-        undoTidy();
-        return;
-      }
       if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
       if (e.key === 'Escape' && document.querySelector('[popover]:popover-open')) return;
       if (explorerId !== null && !chatOpen && e.key === 'Escape') {
@@ -739,7 +711,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [agentOpen, chatOpen, full, modalOpen, closeChat, toggleAgent, tidied, undoTidy, explorerId, closeExplorer, scope, sessions]);
+  }, [agentOpen, chatOpen, full, modalOpen, closeChat, toggleAgent, explorerId, closeExplorer, scope, sessions]);
 
   const boardPin = boardPins.find(p => p.session === boardSession && (!scope.current || scope.current.zone.id === p.zone) && zones.some(z => z.id === p.zone));
   const shownBoardPin = full && chatId !== boardPin?.session ? undefined : boardPin;
@@ -966,7 +938,7 @@ export function App() {
           }}
           onRestoreZone={(id) => { send({ type: 'hideZone', id, at: null }).catch(() => {}); }}
           onMarkAllSeen={() => { markSeen(replyIds(sessions ?? [])).catch(() => {}); }}
-          onTidy={() => setRequest({ kind: 'tidy' })}
+          onTidy={mode => setRequest({ kind: 'tidy', mode })}
           view={view}
           onResetZoom={() => view.zoomTo(1)}
           onFit={() => setRequest({ kind: 'fit' })}
@@ -1038,15 +1010,15 @@ export function App() {
                 request={request}
                 onRequestDone={() => setRequest(null)}
                 generatedAt={snapshot.generatedAt}
-                onTidied={(moves) => { setCardTidy(null); setTidied(moves); }}
+                onTidied={onTidied}
                 cardSlots={cardSlots.shown}
                 onTidyZone={tidyZoneCards}
                 onPlaceCard={(zone, ...args) => {
-                  if (cardTidy?.zoneId === zone) setCardTidy(null);
+                  undo.invalidateCards(zone);
                   cardSlots.move(zone, ...args);
                 }}
                 onFrameCard={(zone, ...args) => {
-                  if (cardTidy?.zoneId === zone) setCardTidy(null);
+                  undo.invalidateCards(zone);
                   cardSlots.frame(zone, ...args);
                 }}
                 search={searchHits}
@@ -1069,13 +1041,7 @@ export function App() {
             {notes.overlay}
             {mindTiles.overlay}
             <BoardMenu workspace={workspace} enabled={!full && !modalOpen} onNewNote={notes.createAt} onNewZone={newZoneAt} onNewSession={() => startIn(scope.current?.zone ?? null)} />
-            {tidied !== null && (
-              <UndoToast message="Canvas tidied" onUndo={undoTidy} onDismiss={() => setTidied(null)} />
-            )}
-            {cardTidy !== null && (
-              <UndoToast message={`${zones.find((z) => z.id === cardTidy.zoneId)?.name ?? 'Zone'} tidied`}
-                onUndo={() => { setCardTidy(null); cardSlots.undo(cardTidy); }} onDismiss={() => setCardTidy(null)} />
-            )}
+            {undo.toast && <UndoToast {...undo.toast} />}
         </main>
           <StageOverlay snapshot={snapshot} layout={layout} previews={boardPins} now={now}
             onOpen={(id) => { go(id); setRequest({ kind: 'card', id, focus: false }); }} />

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatItem, ChatState, ChatUpdate } from '../../shared/chat.ts';
-import { applyEngineUpdate, applyUpdate, MAX_OUTPUT, TRIMMED } from './chatLog.ts';
+import { applyEngineUpdate, applyUpdate, profileUpdate, MAX_OUTPUT, TRIMMED } from './chatLog.ts';
 
 const state = (items: ChatItem[] = []): ChatState => ({
   sessionId: 's1', provider: 'claude', owner: 'here', title: 'T', cwd: '/w',
@@ -12,6 +12,16 @@ const tool = (id: string, output: string | null): ChatItem => ({
 });
 
 describe('applyUpdate', () => {
+  it('tracks the original native profile across multiple picks until the turn ends', () => {
+    const start: ChatState = { ...state(), turn: 'running', model: 'one', effort: 'low' };
+    const first = applyUpdate(start, profileUpdate(start, 'two', 'high'));
+    const next = applyUpdate(first, profileUpdate(first, 'one', 'high'));
+    expect(next.turnProfile).toEqual({ model: 'one', effort: 'low' });
+    const idle = applyUpdate(next, { op: 'meta', patch: { turn: 'idle' } });
+    expect(idle).toMatchObject({ turnProfile: null, model: 'one', effort: 'high' });
+    expect(applyUpdate(idle, profileUpdate(idle, 'two', 'medium')).turnProfile).toBeNull();
+  });
+
   it('spends the guess at the next message when the owner writes one or another turn starts', () => {
     const guessed = applyUpdate(state(), { op: 'meta', patch: { nextPrompt: 'Ship it' } });
     expect(guessed.nextPrompt).toBe('Ship it');

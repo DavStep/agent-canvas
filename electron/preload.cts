@@ -9,8 +9,6 @@ import artifactsShared = require('../shared/artifacts.ts');
 import browserShared = require('../shared/browser.ts');
 import type { CanvasBridge, CanvasFiles, PreviewState, PreviewZoom } from '../shared/bridge.ts';
 import type { ChatUpdate } from '../shared/chat.ts';
-import type { Snapshot } from '../shared/types.ts';
-import type { AppUpdateState } from '../shared/appUpdate.ts';
 import type { GateRequest, HeardEvent, StageCommand, VoiceBridge } from '../shared/voice.ts';
 import type { NeuralStatus } from '../shared/neuralVoices.ts';
 
@@ -63,6 +61,10 @@ function listen<T>(channel: string, cb: (payload: T) => void): () => void {
   return () => { ipcRenderer.removeListener(channel, handler); };
 }
 
+function current<T>(channel: string, cb: (value: T) => void, read = (): Promise<T | null> => ipcRenderer.invoke(channel)) {
+  return ipc.subscribeCurrent<T>(push => listen(channel, push), read, cb);
+}
+
 const clickedRun = runGesture.projectRunGesture();
 
 const bridge: CanvasBridge = {
@@ -76,14 +78,7 @@ const bridge: CanvasBridge = {
   projectRunPreview: (instance, root, cmd) => ipcRenderer.invoke(CHANNELS.projectRunPreview, instance, root, cmd),
   onRunGuest: (instance, cb) => listen(CHANNELS.onRunGuest + ':' + instance, cb),
   onRunPreview: (instance, cb) => listen(CHANNELS.onRunPreview + ':' + instance, cb),
-  onSnapshot(cb) {
-    let pushed = false;
-    const off = listen<Snapshot>(CHANNELS.onSnapshot, (s) => { pushed = true; cb(s); });
-    // The current snapshot, unless a newer one was pushed while this was on its way. A refusal
-    // (the page is not the app's) leaves only the pushes.
-    ipcRenderer.invoke(CHANNELS.onSnapshot).then((s: Snapshot) => { if (!pushed) cb(s); }).catch(() => {});
-    return off;
-  },
+  onSnapshot: cb => current(CHANNELS.onSnapshot, cb),
   layoutOp: (op) => ipcRenderer.invoke(CHANNELS.layoutOp, op),
   markSeen: (ids) => ipcRenderer.invoke(CHANNELS.markSeen, ids),
   previewTakeover: (id, at) => ipcRenderer.invoke(CHANNELS.previewTakeover, id, at),
@@ -147,28 +142,13 @@ const bridge: CanvasBridge = {
   threadOp: (op) => ipcRenderer.invoke(CHANNELS.threadOp, op),
   permissions: () => ipcRenderer.invoke(CHANNELS.permissions),
   askPermission: (kind) => ipcRenderer.invoke(CHANNELS.askPermission, kind),
-  onAppUpdate(cb) {
-    let pushed = false;
-    const off = listen<AppUpdateState>(CHANNELS.onAppUpdate, (s) => { pushed = true; cb(s); });
-    ipcRenderer.invoke(CHANNELS.onAppUpdate).then((s: AppUpdateState) => { if (!pushed) cb(s); }).catch(() => {});
-    return off;
-  },
+  onAppUpdate: cb => current(CHANNELS.onAppUpdate, cb),
   updateApp: (action?: string) => ipcRenderer.invoke(CHANNELS.updateApp, action),
   knowledge: (req) => ipcRenderer.invoke(CHANNELS.knowledge, req),
-  onSchedules(cb) {
-    let pushed = false;
-    const off = listen<Parameters<typeof cb>[0]>(CHANNELS.onSchedules, (s) => { pushed = true; cb(s); });
-    ipcRenderer.invoke(CHANNELS.onSchedules).then((s: Parameters<typeof cb>[0]) => { if (!pushed) cb(s); }).catch(() => {});
-    return off;
-  },
+  onSchedules: cb => current(CHANNELS.onSchedules, cb),
   scheduleOp: (op) => ipcRenderer.invoke(CHANNELS.scheduleOp, op),
   scheduleTargets: () => ipcRenderer.invoke(CHANNELS.scheduleTargets),
-  onWorkflows(cb) {
-    let pushed = false;
-    const off = listen<Parameters<typeof cb>[0]>(CHANNELS.onWorkflows, (s) => { pushed = true; cb(s); });
-    ipcRenderer.invoke(CHANNELS.onWorkflows).then((s: Parameters<typeof cb>[0]) => { if (!pushed) cb(s); }).catch(() => {});
-    return off;
-  },
+  onWorkflows: cb => current(CHANNELS.onWorkflows, cb),
   listMindBoards: (...args) => ipcRenderer.invoke(CHANNELS.listMindBoards, ...args),
   readMindBoard: (...args) => ipcRenderer.invoke(CHANNELS.readMindBoard, ...args),
   updateMindBoard: (...args) => ipcRenderer.invoke(CHANNELS.updateMindBoard, ...args),
@@ -249,12 +229,7 @@ const AR = artifactsShared.ARTIFACT_CHANNELS;
 // do not grow a row a moment after they appear.
 const firstCounts: Promise<Record<string, import('../shared/artifacts.ts').ArtifactCounts> | null> = ipcRenderer.invoke(AR.counts).catch(() => null);
 const artifacts: import('../shared/artifacts.ts').ArtifactsBridge = {
-  onCounts(cb) {
-    let pushed = false;
-    const off = listen<Record<string, import('../shared/artifacts.ts').ArtifactCounts>>(AR.counts, (c) => { pushed = true; cb(c); });
-    void firstCounts.then((c) => { if (c && !pushed) cb(c); });
-    return off;
-  },
+  onCounts: cb => current(AR.counts, cb, () => firstCounts),
   get: (sessionId, includeFiles) => ipcRenderer.invoke(AR.get, sessionId, includeFiles),
   comment: (req) => ipcRenderer.invoke(AR.comment, req),
   editReviewDraft: (sessionId, thread, text) => ipcRenderer.invoke(AR.editReviewDraft, sessionId, thread, text),
@@ -270,12 +245,7 @@ contextBridge.exposeInMainWorld('canvasArtifacts', artifacts);
 // view, frames for the one session watched, and the owner's Stop.
 const BR = browserShared.BROWSER_CHANNELS;
 const browser: import('../shared/browser.ts').BrowserBridge = {
-  onViews(cb) {
-    let pushed = false;
-    const off = listen<Record<string, import('../shared/browser.ts').BrowserView>>(BR.views, (v) => { pushed = true; cb(v); });
-    void ipcRenderer.invoke(BR.views).then((v) => { if (v && !pushed) cb(v); }, () => {});
-    return off;
-  },
+  onViews: cb => current(BR.views, cb),
   watch(sessionId, cb) {
     const off = listen<import('../shared/browser.ts').BrowserFrame>(BR.frame, (f) => { if (f.sessionId === sessionId) cb(f); });
     ipcRenderer.send(BR.watch, sessionId);

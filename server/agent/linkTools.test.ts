@@ -93,12 +93,17 @@ describe('unlink_sessions', () => {
 });
 
 describe('set_max_running', () => {
+  it('asks for a path when a zone has two unrelated projects with the same basename', async () => {
+    sessions.push(session('other', { cwd: '/elsewhere/garden-sim' }));
+    expect((await call('set_max_running', { zoneId: 'folder:garden-sim', max: 1 })).isError).toBe(true);
+    expect(store.maxRunning()).toEqual({});
+  });
+
   it('caps a project by folder or zone, and null takes it away', async () => {
     expect((await call('set_max_running', { folder: CWD, max: 4 })).text).toContain('At most 4 sessions');
-    // Caps are kept by folder key, the same key a run counts against (folderOf).
-    expect(store.maxRunning()).toEqual({ 'garden-sim': 4 });
-    expect(JSON.parse((await call('canvas_overview')).text).maxRunning).toEqual({ 'garden-sim': 4 });
-    await call('set_max_running', { folder: CWD, max: null });
+    expect(store.maxRunning()).toEqual({ ['v1:' + CWD]: 4 });
+    expect(JSON.parse((await call('canvas_overview')).text).maxRunning).toEqual({ [CWD]: 4 });
+    await call('set_max_running', { zoneId: 'folder:garden-sim', max: null });
     expect(store.maxRunning()).toEqual({});
     expect((await call('set_max_running', { max: 2 })).isError).toBe(true);
     expect((await call('set_max_running', { folder: 'relative', max: 2 })).isError).toBe(true);

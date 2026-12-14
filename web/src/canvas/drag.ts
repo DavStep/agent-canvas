@@ -1,7 +1,7 @@
 // Dragging on the canvas: pointer tracking with a click threshold, the zone under a dropped card,
 // and layout ops shown before the reader confirms them (so nothing snaps back on release).
 import type { Layout, LayoutOp } from '../../../shared/types.ts';
-import { applyLayoutOp } from '../../../server/layoutOps.ts';
+import { applyLayoutOp } from '../../../shared/layoutOps.ts';
 
 /** A press that moves less than this far (screen px) is a click. */
 export const DRAG_THRESHOLD = 4;

@@ -5,26 +5,19 @@
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { chatImage, missing, serveImage, type ImageTools } from './imageDelivery.ts';
 import { COPY_FILE, imageMimeOf, isImageSource, isImagePath, type BoardItem, type ImageItem, type ImageSource } from '../shared/boardItems.ts';
 
 /** Largest image the board keeps a copy of, or fetches. */
 export const MAX_BOARD_IMAGE_BYTES = 40_000_000;
 /** A thumbnail's longest side; frames up to half this wide draw it (two device px per canvas px). */
 export const THUMB_SIDE = 1024;
-/** What a chat accepts as an image (web/src/chat/images.tsx): bigger ones go resized. */
-const CHAT_IMAGE_BYTES = 5 * 1024 * 1024;
-const CHAT_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 const FETCH_TIMEOUT_MS = 20_000;
 /** A copy no item names any more is removed once it is this old (an undo may still want it). */
 const SWEEP_AGE_MS = 60 * 60 * 1000;
 const THUMB_DIR = '.thumbs';
 
-export interface ImageTools {
-  /** The image re-encoded (`png` keeps transparency), resized so its longest side is at most
-      `max`; null when it cannot be read. `onlyIfLarger`: null too when it is no larger than `max`. */
-  encode(file: string, max: number, format: 'png' | 'jpg', onlyIfLarger: boolean): Buffer | null;
-}
+export type { ImageTools } from './imageDelivery.ts';
 
 export interface BoardImagesOptions {
   /** The app's data folder for board images (the demo's lives in its throwaway profile). */
@@ -176,7 +169,6 @@ export function createBoardImages(opts: BoardImagesOptions): BoardImages {
     return { file: thumb, mime: thumbMime };
   };
 
-  const missing = () => new Response(null, { status: 404 });
 
   return {
     fileOf,
@@ -201,44 +193,16 @@ export function createBoardImages(opts: BoardImagesOptions): BoardImages {
       if (!item) return missing();
       if (item.src.kind === 'copy' ? !COPY_FILE.test(item.src.file) : !isImagePath(item.src.path)) return missing();
       const file = fileOf(item.src);
-      const mime = imageMimeOf(file);
-      try {
-        if (!mime || !(await fs.stat(file)).isFile()) return missing();
-        const thumb = url.searchParams.get('size') === 'thumb' ? await thumbOf(file).catch(() => null) : null;
-        const shown = thumb ?? { file, mime };
-        const range = request.headers.get('Range');
-        const res = await opts.fetchFile(pathToFileURL(shown.file).href, { method: request.method, headers: range ? { Range: range } : {} });
-        const headers = new Headers(res.headers);
-        headers.set('Content-Type', shown.mime);
-        headers.set('X-Content-Type-Options', 'nosniff');
-        // An SVG is drawn as an image only; nothing in it may run or load.
-        headers.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
-        // The address names the file's version, so a copy (never changed) and a versioned file keep.
-        headers.set('Cache-Control', item.src.kind === 'copy' || url.searchParams.get('v') !== '0' ? 'private, max-age=31536000, immutable' : 'no-store');
-        return new Response(res.body, { status: res.status, headers });
-      } catch {
-        return missing();
-      }
+      const version = url.searchParams.get('v');
+      const immutable = item.src.kind === 'copy' || Boolean(version && version !== '0');
+      return serveImage(request, url, file, immutable, thumbOf, opts.fetchFile);
     },
 
     chatImage: async (id) => {
       const item = typeof id === 'string' ? imageFor(id) : undefined;
       if (!item) throw refuse('That image is no longer on the board.');
       const file = fileOf(item.src);
-      const mime = imageMimeOf(file);
-      let stat;
-      try { stat = await fs.stat(file); } catch { throw refuse(`${item.name} is missing.`); }
-      const base = item.name.replace(/\.[^.]+$/, '') || 'image';
-      if (mime && CHAT_IMAGE_TYPES.has(mime) && stat.size <= CHAT_IMAGE_BYTES) {
-        return { name: item.name, mime, data: new Uint8Array(await fs.readFile(file)) };
-      }
-      // Too large, or a type a chat does not take: a resized copy goes instead.
-      for (const side of [2048, 1400, 1000]) {
-        const data = opts.image.encode(file, side, 'jpg', false);
-        if (data === null) break;
-        if (data.byteLength <= CHAT_IMAGE_BYTES) return { name: `${base}.jpg`, mime: 'image/jpeg', data: new Uint8Array(data) };
-      }
-      throw refuse(`${item.name} can’t be attached as an image.`);
+      return chatImage(file, item.name, opts.image);
     },
 
     sweep: async () => {

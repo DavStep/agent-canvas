@@ -25,6 +25,16 @@ function setup(cards: Record<string, Card>, own: Partial<Record<SessionProvider,
   return { desk, applied, cards, changes: () => changes };
 }
 
+it('interprets legacy Codex modes against the configuration of that card', async () => {
+  const desk = new SafetyDesk({
+    provider: () => 'codex', coordinator: () => false, saved: () => ({ mode: 'full-access' }),
+    own: async (_, id) => id === 'inherited' ? 'full-access' : 'auto',
+    save: async () => {}, apply: async () => ({ mode: 'auto' }),
+  });
+  expect(await desk.level('inherited')).toBe('auto');
+  expect(await desk.level('explicit')).toBe('turbo');
+});
+
 it('applies and saves Auto even if a full-access configuration was previously called Auto', async () => {
   const { desk, applied, cards } = setup({ card: { provider: 'codex', saved: { safety: 'auto', mode: 'full-access' } } }, { codex: 'full-access' });
   expect(await desk.restorable('card', 'full-access')).toBe(false);

@@ -1,3 +1,4 @@
+import { showAllDemoCards } from './demoCards.ts';
 // Card slots in the built demo app (hidden): cards stay where they are through state changes and
 // new sessions, a zone tidies on demand with an undo, a drag puts a card in a slot that is kept,
 // and idle sessions untouched for long fold into "Earlier" on start (web/src/canvas/cardSlots.ts).
@@ -34,7 +35,7 @@ test('slots: a session changing state moves no card, and a new session lands wit
   const app = await launch();
   try {
     const page = await app.firstWindow();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     await settled(page);
     const before = await slotsOf(page);
     expect(Object.keys(before)).toHaveLength(11);
@@ -48,7 +49,7 @@ test('slots: a session changing state moves no card, and a new session lands wit
     expect(await slotsOf(page)).toEqual(before);
     // Still in place after a reload: the slots are saved in the layout.
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     await settled(page);
     expect(await slotsOf(page)).toEqual(before);
 
@@ -77,7 +78,7 @@ test('slots: Tidy orders a zone by recent activity and can be undone; a dragged 
   const app = await launch();
   try {
     const page = await app.firstWindow();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     await settled(page);
     const before = await slotsOf(page);
 
@@ -109,7 +110,7 @@ test('slots: Tidy orders a zone by recent activity and can be undone; a dragged 
     const moved = await slotsOf(page);
     expect(moved['demo-codex']).toMatch(/^folder:garden-sim col 0 row 0 /);
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     await settled(page);
     expect((await slotsOf(page))['demo-codex']).toMatch(/^folder:garden-sim col 0 row 0 /);
   } finally {
@@ -147,7 +148,7 @@ test('slots: the Needs you sidebar group opens a session and its card stays wher
   const app = await launch();
   try {
     const page = await app.firstWindow();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
     await settled(page);
     const before = await slotsOf(page);
     const needs = page.getByRole('complementary', { name: 'Session sidebar' }).getByRole('region', { name: 'Needs you' });

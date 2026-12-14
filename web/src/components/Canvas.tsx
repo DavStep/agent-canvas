@@ -12,14 +12,13 @@ import { boardPlanViews, PLAN_CLOCK_MS } from '../plans/boardPlans.ts';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type FocusEvent, type PointerEvent } from 'react';
 import type { Layout, LayoutOp, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import type { SearchHits } from './JumpBox.tsx';
-import { zoneIdFor } from '../../../server/layoutOps.ts';
+import { zoneIdFor } from '../../../shared/layoutOps.ts';
 import { createCardGlide, refreshQuiet } from '../canvas/cardGlide.ts';
 import { trackDrag, type ZoneRect } from '../canvas/drag.ts';
 import { placeZones, rowWidthFor } from '../canvas/placeZones.ts';
 import { resolveOverlaps, type ZoneBox } from '../canvas/resolveOverlaps.ts';
-import { ZonePacking } from '../canvas/zonePacking.ts';
 import { arrangeMoves } from '../canvas/arrangeZones.ts';
-import { tidyMoves, tidyOps, type ZoneMove } from '../canvas/tidyZones.ts';
+import { tidyMoves, tidyOps, type PackingMode, type ZoneMove } from '../canvas/tidyZones.ts';
 import { readSnap, snapToGrid, useSnap } from '../canvas/snap.ts';
 import { useElementMap } from '../canvas/useElementMap.ts';
 import { zoneFolder } from '../newSession/form.ts';
@@ -50,7 +49,7 @@ type Size = { w: number; h: number };
 type Point = { x: number; y: number };
 
 /** Something the page asked the view to show; done once the target is on the board. */
-export type ViewRequest = { kind: 'fit' } | { kind: 'tidy' } | { kind: 'zone'; id: string } | { kind: 'card'; id: string; /** false: travel there, leave focus be. */ focus?: boolean } | { kind: 'item'; id: string };
+export type ViewRequest = { kind: 'fit' } | { kind: 'tidy'; mode: PackingMode } | { kind: 'zone'; id: string } | { kind: 'card'; id: string; /** false: travel there, leave focus be. */ focus?: boolean } | { kind: 'item'; id: string };
 
 type Drag =
   | { kind: 'zone'; id: string }
@@ -86,7 +85,7 @@ export interface CanvasProps {
   /** When the snapshot being drawn was made; a request whose target is missing waits for one more. */
   generatedAt: number;
   /** A tidy request moved these zones (never called when nothing moved), for an undo. */
-  onTidied?(moves: ZoneMove[]): void;
+  onTidied?(moves: ZoneMove[], mode: PackingMode): void;
   /** The search box's matches: lit, with everything else dimmed, while a query is typed. */
   search?: SearchHits | null;
   /** Images kept in a zone (web/src/board): the zone's cards flow around them. */
@@ -182,7 +181,6 @@ export function checkMissing(request: ViewRequest, generatedAt: number, missing:
 
 export function Canvas({ conversations, groups: allGroups, sessions, layout, selectedId, now, onSelect, onArchive, onLayoutOp, onNewSession, onNewLinkedSession, onExplore, exploringId = null, boardPreviews, boardTile, projectChats, orchestratorBoxes, view, request, onRequestDone, generatedAt, onTidied, search, zoneItems, freeItems, dropZone = null, cardSlots, onTidyZone, onPlaceCard, onFrameCard, runs, plans, workerAssignments, appVersion }: CanvasProps) {
   const scope = useContext(ZoneFocus);
-  const packing = useContext(ZonePacking);
   const focus = scope?.current ?? null;
   const groups = useMemo(() => focus ? [focus] : allGroups, [allGroups, focus]);
   const scopeId = focus?.zone.id ?? null;
@@ -456,7 +454,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
       return;
     }
     if (request.kind === 'tidy') {
-      if (focus && packing.mode === 'arrange') { onRequestDone(); return; }
+      if (focus && request.mode === 'arrange') { onRequestDone(); return; }
       if (focus) { scope?.choose(null); return; }
       if (rects.length !== groups.length) return;
       onRequestDone();
@@ -465,14 +463,13 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
       const availableWidth = workspace && workspace.getBoundingClientRect().right - exposedLeft(workspace);
       const boardAspect = availableWidth && workspace?.clientHeight ? availableWidth / workspace.clientHeight : aspect;
       const arrangeGap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--zone-arrange-gap')) || 64;
-      const moves = packing.mode === 'tidy' ? tidyMoves(boxes, saved, aspect) : arrangeMoves(
+      const moves = request.mode === 'tidy' ? tidyMoves(boxes, saved, aspect) : arrangeMoves(
         boxes, groups, saved, boardAspect, arrangeGap, conversations, sectionLinks,
       );
       for (const op of tidyOps(moves)) onLayoutOp(op).catch(() => setBoardError('Could not save a zone position.'));
       if (moves.length) {
-        packing.moved(packing.mode);
-        onTidied?.(moves);
-      } else if (packing.mode === 'tidy') return;
+        onTidied?.(moves, request.mode);
+      } else if (request.mode === 'tidy') return;
       if (!rects.length) return;
       const to = new Map(moves.map((m) => [m.id, m.to]));
       view.fit(rects.map((r) => ({ ...r, ...to.get(r.id) })));

@@ -10,7 +10,7 @@ import type { OpenThread, ThreadOp } from '../../../shared/threads.ts';
 import type { Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import type { ZoneItem } from '../board/ZoneItems.tsx';
 import { newSessionBridge, threadOp } from '../bridge.ts';
-import { UndoToast } from '../components/UndoToast.tsx';
+import type { OfferUndo } from '../board/useBoardUndo.ts';
 import { zoneFolder } from '../newSession/form.ts';
 import { THREAD_NOTE_H, THREAD_NOTE_W, ThreadNote, useThreadDrops } from './OpenThreads.tsx';
 import { dropLabel, threadMessage, type ThreadDrop } from './threads.ts';
@@ -18,6 +18,7 @@ import { dropLabel, threadMessage, type ThreadDrop } from './threads.ts';
 export interface ThreadFill { sessionId: string; text: string; append: boolean }
 
 export interface UseOpenThreadsOptions {
+  offerUndo: OfferUndo;
   accounts?: AccountsView | null;
   threads: OpenThread[] | undefined;
   sessions: SessionView[] | undefined;
@@ -35,13 +36,6 @@ export interface UseOpenThreadsOptions {
   onStarted(cardId: string): void;
 }
 
-type Undo = { message: string; op: ThreadOp };
-/** As long as the canvas's other undo toasts stay. */
-const UNDO_MS = 30_000;
-
-const isTyping = (t: EventTarget | null): boolean =>
-  t instanceof HTMLElement && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
-
 export interface OpenThreadsOnBoard {
   /** The thread notes a zone draws, each beside its card. */
   zoneItems(zoneId: string): readonly ZoneItem[];
@@ -57,30 +51,15 @@ const FREE_GAP = 24;
 
 export function useOpenThreads(o: UseOpenThreadsOptions): OpenThreadsOnBoard {
   const [fill, setFill] = useState<ThreadFill | null>(null);
-  const [undo, setUndo] = useState<Undo | null>(null);
+  const { offerUndo } = o;
   const [note, setNote] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [hover, setHover] = useState<ThreadDrop | null>(null);
   const [heights, setHeights] = useState<Record<string, number>>({});
   const { accounts, sessions, layout, groups, now, agentSessionId, openChatId, openCard, openAgent, onStarted } = o;
 
-  // ⌘Z, as the toast says, while focus is not in a field, a chat or a dialog.
-  useEffect(() => {
-    if (undo === null) return;
-    const timer = setTimeout(() => setUndo(null), UNDO_MS);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || !e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'z') return;
-      if (isTyping(e.target) || (e.target instanceof Element && e.target.closest('.chat-screen, .explorer, dialog'))) return;
-      e.preventDefault();
-      threadOp(undo.op).catch(() => {});
-      setUndo(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => { clearTimeout(timer); window.removeEventListener('keydown', onKey); };
-  }, [undo]);
-
   // A fill is for the one opening of its chat: once that chat has shown it and been left, a later
-  // opening starts from the composer's own (empty) state again.
+  // opening starts from the composer's own state again.
   const [filled, setFilled] = useState(false);
   useEffect(() => {
     if (fill === null) return;
@@ -91,15 +70,14 @@ export function useOpenThreads(o: UseOpenThreadsOptions): OpenThreadsOnBoard {
   const isAgent = useCallback((t: OpenThread) => agentSessionId !== null && t.sessionId === agentSessionId, [agentSessionId]);
   const canOpen = useCallback((t: OpenThread) => isAgent(t) || (sessions?.some((s) => s.id === t.sessionId) ?? false), [isAgent, sessions]);
 
-  const apply = useCallback((op: ThreadOp, message: string | null, back: ThreadOp | null) => {
-    threadOp(op).then(() => {
-      setNote(null);
-      setUndo(message !== null && back !== null ? { message, op: back } : null);
-    }).catch((err: unknown) => {
-      setUndo(null);
+  const apply = useCallback((op: ThreadOp, message: string, back: ThreadOp) => {
+    const request = threadOp(op);
+    const withdraw = offerUndo({ message, restore: () => { request.then(() => threadOp(back)).catch(() => {}); } });
+    request.then(() => setNote(null), (err: unknown) => {
+      withdraw();
       setNote(err instanceof Error ? err.message : String(err));
     });
-  }, []);
+  }, [offerUndo]);
   const done = useCallback((t: OpenThread, message = 'Thread marked done') => apply({ type: 'done', id: t.id }, message, { type: 'restore', id: t.id }), [apply]);
   const abort = useCallback((t: OpenThread) => apply({ type: 'dismiss', id: t.id }, 'Thread aborted', { type: 'restore', id: t.id }), [apply]);
 
@@ -205,11 +183,7 @@ export function useOpenThreads(o: UseOpenThreadsOptions): OpenThreadsOnBoard {
 
   const hint = dragging !== null ? dropLabel(hover) : note;
   const toast = <>
-    {undo !== null && dragging === null && (
-      <UndoToast message={undo.message} onDismiss={() => setUndo(null)}
-        onUndo={() => { threadOp(undo.op).catch(() => {}); setUndo(null); }} />
-    )}
-    {hint !== null && (undo === null || dragging !== null) && (
+    {hint !== null && (
       <div className="undo-toast board-notice thread-hint" role="status" aria-live="polite"><span>{hint}</span></div>
     )}
   </>;

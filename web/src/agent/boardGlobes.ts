@@ -26,8 +26,9 @@
 //
 // The globe's box never changes, so nothing here moves the layout. See docs/motion.md.
 
-import { crispBall, cssSeconds, frameDue, landAt, LEVELS, pointLevel, RADIUS, sphereAt, START_ANGLE, turnRate } from './idleGlobe.ts';
-import { LIGHT } from './sphere3d.ts';
+import { cssSeconds, frameDue, turnRate } from './idleGlobe.ts';
+import { crispBall, landAt, LEVELS, pointLevel, RADIUS, sphereAt, START_ANGLE } from '../../../shared/planet.ts';
+import { LIGHT } from '../../../shared/sphere3d.ts';
 
 const TAU = Math.PI * 2;
 

@@ -1,4 +1,4 @@
-// Only the editor payload survives a pending delivery across panel changes. No chat transcript,
+// Only editor payloads survive panel changes, in memory. No chat transcript,
 // subscriber or IPC callback is retained for a closed composer.
 import type { FileRef } from '../../../shared/attachments.ts';
 import type { ImageRef } from '../../../shared/chat.ts';
@@ -9,6 +9,11 @@ const empty = (): Draft => ({ text: '', images: [], files: [] });
 const hasContent = (d: Draft) => !!(d.noteId || d.text || d.images.length || d.files.length);
 interface Snapshot { draft: Draft; pending: boolean; failed: FailedSend[] }
 const editors = new Map<string, ComposerDraft>();
+// Only closed, settled drafts are evictable. Leave room for all six 5 MiB images
+// in a single send, including base64 expansion and the data URL headers.
+const closed = new Map<string, number>();
+const MAX_CLOSED = 20;
+const MAX_IMAGE_CHARS = 42 * 1024 * 1024;
 
 export function composerDraft(id: string): ComposerDraft {
   return editors.get(id) ?? new ComposerDraft(id);
@@ -20,20 +25,42 @@ class ComposerDraft {
   constructor(private id: string) {}
   read = () => this.state;
   subscribe = (notify: () => void) => {
-    editors.set(this.id, this);
     this.listeners.add(notify);
+    this.retain();
     return () => {
       this.listeners.delete(notify);
-      if (!this.listeners.size && !this.state.pending && !this.state.failed.length) this.release();
+      this.retain();
     };
   };
-  private release() {
-    if (editors.get(this.id) === this) editors.delete(this.id);
+  private retain() {
+    closed.delete(this.id);
+    if (this.listeners.size || this.state.pending) {
+      editors.set(this.id, this);
+      return;
+    }
+    const { draft, failed } = this.state;
+    if (!failed.length && !hasContent(draft)) {
+      editors.delete(this.id);
+      return;
+    }
+    // A failed send may also be the visible draft. Charge each payload once.
+    const drafts = new Set([draft, ...failed.map(f => f.draft)]);
+    let size = 0;
+    for (const item of drafts) for (const image of item.images) size += image.dataUrl.length;
+    editors.set(this.id, this);
+    closed.set(this.id, size);
+    let total = 0;
+    for (const chars of closed.values()) total += chars;
+    for (const [id, chars] of closed) {
+      if (closed.size <= MAX_CLOSED && total <= MAX_IMAGE_CHARS) break;
+      closed.delete(id);
+      editors.delete(id);
+      total -= chars;
+    }
   }
   private publish(next: Snapshot) {
     this.state = next;
-    if (!this.listeners.size && !next.pending && !next.failed.length && !hasContent(next.draft)) this.release();
-    else editors.set(this.id, this);
+    this.retain();
     this.listeners.forEach(notify => notify());
   }
   edit(patch: Partial<Draft>) {

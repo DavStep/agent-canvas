@@ -2,6 +2,7 @@
 // tick (for settle times and freed slots). Each run is sent at most once: it is marked starting,
 // and that is on disk, before the send begins; a send that cannot happen yet (its session turned
 // busy) waits again, and one that throws fails the run, which then shows blocked.
+import { capacityProjects } from './capacity.ts';
 import { WaitTiming } from './waitTiming.ts';
 import type { WaitSample } from '../agent/routingMetrics.ts';
 import { needsOwner } from '../../shared/attention.ts';
@@ -21,11 +22,14 @@ export interface SchedulerDeps {
   store: RunStore;
   /** The cards as the canvas shows them now. */
   sessions(): readonly SessionView[];
+  /** Known checkout roots disambiguate old caps saved under folder names. */
+  folders?(): string[];
   /** The project orchestrator's card id for a folder, when there is one. */
   orchestrator?(cwd: string): string | null;
   /** Sends the run's prompt (or starts its session, or hands it to the orchestrator); resolves
       with the card id of the session it went to. Throws NotYet to be tried again later. */
   launch(run: QueuedRun, text: string): Promise<string>;
+  cancelled?(run: QueuedRun): boolean;
   /** The text a run sends, when something other than its own prompt decides it (a workflow step's
       template, filled with the answers of the steps before it). */
   compose?(run: QueuedRun, sessions: readonly SessionView[]): string | null;
@@ -47,6 +51,7 @@ export class RunScheduler {
   private readonly notBefore = new Map<string, number>();
   private queued = false;
   private stopped = false;
+  private index?: { signature: string; projects?: ReadonlyMap<string, string> };
   private readonly offStore: () => void;
 
   constructor(private readonly deps: SchedulerDeps) {
@@ -96,7 +101,26 @@ export class RunScheduler {
     const { store } = this.deps;
     const sessions = this.deps.sessions();
     const now = this.now();
-    const result = evaluate({ runs: store.runs(), takeovers: store.takeovers(), sessions, maxRunning: store.maxRunning(), orchestrator: this.deps.orchestrator, now });
+    // Resolve once per set of checkout paths and cap keys, off the hot path. Re-evaluate
+    // against the current cards when ready, never dispatch from a stale async snapshot.
+    const limits = Object.keys(store.maxRunning());
+    if (limits.length && !this.stopped && store.runs().some(r => r.state === 'waiting')) {
+      const paths = [...new Set([...(this.deps.folders?.() ?? []), ...sessions.map(s => s.cwd),
+        ...store.runs().flatMap(r => r.target.kind === 'session' ? [] : [r.target.cwd])].filter(p => p.startsWith('/')))].sort();
+      const signature = JSON.stringify([limits, paths]);
+      if (signature !== this.index?.signature) {
+        const index: NonNullable<typeof this.index> = { signature };
+        this.index = index;
+        void capacityProjects(limits, paths).then(projects => {
+          if (this.index !== index || this.stopped) return;
+          index.projects = projects;
+          store.migrateLimits(projects);
+          this.poke();
+        });
+      }
+      if (!this.index?.projects) return;
+    } else this.index = undefined;
+    const result = evaluate({ projects: this.index?.projects, runs: store.runs(), takeovers: store.takeovers(), sessions, maxRunning: store.maxRunning(), orchestrator: this.deps.orchestrator, now });
     const ready = this.stopped ? [] : result.ready.filter((id) => (this.notBefore.get(id) ?? 0) <= now);
     // A run put off for now shows queued, not starting.
     const views = result.views.map((v) => (v.status === 'starting' && result.ready.includes(v.id) && !ready.includes(v.id)
@@ -137,6 +161,10 @@ export class RunScheduler {
       await store.markStarting(run.id);
     } catch {
       await store.markFailed(run.id, 'Could not save the queue before sending. Check free space and try again.');
+      return;
+    }
+    if (this.deps.cancelled?.(run)) {
+      await store.markFailed(run.id, 'The workflow was stopped before sending.');
       return;
     }
     let startedId: string;

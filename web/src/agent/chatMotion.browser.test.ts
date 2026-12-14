@@ -6,8 +6,8 @@ import { expect, it } from 'vitest';
 import { chromiumLaunchOptions } from '../../../server/browser/driver.ts';
 import { BrowserInstaller } from '../../../server/browser/install.ts';
 import { TEST_BROWSER_DIR, testBrowserReady } from '../../../server/browser/testBrowser.ts';
-import { RADIUS } from './idleGlobe.ts';
-import { ROLL } from './sphere3d.ts';
+import { RADIUS } from '../../../shared/planet.ts';
+import { ROLL } from '../../../shared/sphere3d.ts';
 import type { CanvasBridge } from '../../../shared/bridge.ts';
 
 async function withDock(check: (page: Page) => Promise<void>, backendFixture = false) {

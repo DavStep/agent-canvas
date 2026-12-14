@@ -6,7 +6,7 @@ import { clipboard, ClipboardItem, ipcMain, nativeImage, shell, type BrowserWind
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { ChatState } from '../shared/chat.ts';
+import type { ChatHub } from './chats.ts';
 import { artifactImageSize } from './artifactImageSize.ts';
 import { artifactThumbnails } from './artifactThumbnail.ts';
 import { showMediaMenu } from './mediaMenu.ts';
@@ -20,11 +20,7 @@ import { writeDemoArtifacts, writeDemoStrips } from '../server/artifacts/demo.ts
 import { ArtifactStore } from '../server/artifacts/store.ts';
 
 /** What this needs of the open chats (electron/chats.ts). */
-export interface ArtifactChats {
-  open(cardId: string): Promise<ChatState>;
-  close(cardId: string): void;
-  state(cardId: string): ChatState | null;
-}
+export type ArtifactChats = Pick<ChatHub, 'withChat' | 'state'>;
 
 export interface ArtifactsMainOptions {
   window(): BrowserWindow | null;
@@ -125,8 +121,7 @@ export function createArtifactsMain(opts: ArtifactsMainOptions) {
     if (!chats) return;
     const open = chats.state(cardId);
     if (open) { await store.ingestChat(cardId, open, metaOf(cardId)); return; }
-    const state = await chats.open(cardId);
-    try { await store.ingestChat(cardId, chats.state(cardId) ?? state, metaOf(cardId)); } finally { chats.close(cardId); }
+    await chats.withChat(cardId, async state => { await store.ingestChat(cardId, state, metaOf(cardId)); });
   };
 
   // A turn that finished while its chat was closed is read once, in the background, one session

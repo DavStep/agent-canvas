@@ -73,6 +73,16 @@ const limitHit = (resetsAt: number, at = T0): Partial<SessionView> => ({
 });
 
 describe('a one-off schedule', () => {
+  it('does not dispatch when saving the next occurrence fails', async () => {
+    const t = await setup();
+    const s = t.clock.create(toA({ kind: 'once', at: T0 + HOUR }), 'owner');
+    vi.spyOn(t.store, 'flush').mockRejectedValueOnce(new Error('disk full'));
+    t.advance(HOUR);
+    await t.clock.tick();
+    expect(t.runs.runs()).toHaveLength(0);
+    expect(t.store.get(s.id)?.history[0]).toMatchObject({ outcome: 'failed', detail: expect.stringContaining('save') });
+  });
+
   it('waits for its time, then queues once through the run queue and records the chat', async () => {
     const t = await setup();
     const s = t.clock.create(toA({ kind: 'once', at: T0 + HOUR }), 'owner');
@@ -188,6 +198,45 @@ describe('missed runs across a relaunch', () => {
 });
 
 describe('usage limits', () => {
+  it('rejects unsupported reset triggers on create and edit and surfaces old records for correction', async () => {
+    const t = await setup();
+    const target = { kind: 'workflow', workflow: 'fix-a-bug', cwd: '/work/app' } as const;
+    const when = { kind: 'limitReset', repeat: false } as const;
+    expect(() => t.clock.create(toA(when, { target }), 'owner')).toThrow(/reset/i);
+    const s = t.clock.create(toA({ kind: 'once', at: T0 + HOUR }, { target }), 'owner');
+    expect(() => t.clock.update(s.id, { when })).toThrow(/reset/i);
+    t.store.patch(s.id, { when, armedAt: T0, nextAt: null });
+    await t.clock.tick();
+    expect(t.clock.views()[0]).toMatchObject({ status: 'paused', pausedReason: expect.stringMatching(/reset/i), history: [] });
+    expect(() => t.clock.pause(s.id, false)).toThrow(/reset/i);
+    t.clock.update(s.id, { when: { kind: 'once', at: T0 + HOUR } });
+    t.clock.pause(s.id, false);
+    expect(t.clock.views()[0]?.status).toBe('scheduled');
+    expect(t.clock.views()[0]?.armedAt).toBeUndefined();
+  });
+
+  it('wakes a held occurrence at the latest provider reset, including the coordinator, without polling every 250ms', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const agent = card({ id: 'agent', ...limitHit(T0 + 30_000) });
+      const t = await setup({ sessions: [card({ id: 'a' }), card({ id: 'cut', ...limitHit(T0 + 10_000) }),
+        card({ id: 'codex', provider: 'codex', ...limitHit(T0 + HOUR) })], deps: { timers: true, agent: () => agent } });
+      const tick = vi.spyOn(t.clock, 'tick');
+      t.clock.create(toA({ kind: 'once', at: T0 + 1000 }), 'owner');
+      t.advance(1000);
+      await t.clock.tick();
+      expect(t.clock.views()[0]?.limitResetsAt).toBe(T0 + 30_000);
+      tick.mockClear();
+      await vi.advanceTimersByTimeAsync(28_000);
+      expect(tick).not.toHaveBeenCalled();
+      t.advance(30_000);
+      await vi.advanceTimersByTimeAsync(1200);
+      await t.clock.tick();
+      expect(t.runs.runs()).toHaveLength(1);
+      await t.clock.stop();
+    } finally { vi.useRealTimers(); }
+  });
+
   it('a due run waits while a limit holds its provider, then goes once at the reset', async () => {
     const t = await setup({ sessions: [card({ id: 'a' }), card({ id: 'cut', ...limitHit(T0 + 3 * HOUR) })] });
     const s = t.clock.create(toA({ kind: 'cron', cron: '0 * * * *' }), 'owner');
@@ -228,6 +277,18 @@ describe('usage limits', () => {
     await t.clock.tick();
     expect(t.runs.runs()).toHaveLength(1);
     expect(t.store.get(s.id)!).toMatchObject({ done: true });
+  });
+
+  it('a reset trigger follows its chosen provider and dispatches only once', async () => {
+    const t = await setup({ sessions: [card({ id: 'a' }), card({ id: 'limited', ...limitHit(T0 + HOUR) }),
+      card({ id: 'codex', provider: 'codex', ...limitHit(T0 + 2 * HOUR) })] });
+    t.clock.create(toA({ kind: 'limitReset', repeat: true }), 'owner');
+    t.advance(HOUR);
+    await t.clock.tick();
+    expect(t.runs.runs()).toHaveLength(1);
+    t.advance(HOUR);
+    await t.clock.tick();
+    expect(t.clock.views()[0]?.history).toHaveLength(1);
   });
 
   it('Run now goes at once, as a message sent by hand would, and keeps the next time', async () => {

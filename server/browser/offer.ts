@@ -45,7 +45,16 @@ export interface SessionToolsOffer {
 export function combineOffers(...offers: SessionToolsOffer[]): SessionToolsOffer {
   return {
     claude: (ref) => offers.flatMap((o) => o.claude(ref)),
-    stdio: (ref) => offers.flatMap((o) => o.stdio(ref)),
+    stdio: (ref) => {
+      const servers: StdioServer[] = [];
+      try {
+        for (const offer of offers) servers.push(...offer.stdio(ref));
+        return servers;
+      } catch (error) {
+        for (const server of servers) server.release();
+        throw error;
+      }
+    },
   };
 }
 

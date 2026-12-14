@@ -7,7 +7,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { chatImage, missing, serveImage } from './imageDelivery.ts';
 import { COPY_FILE, imageMimeOf, isImagePath } from '../shared/boardItems.ts';
 import { newNoteImageId, type NoteImage, type NoteItem } from '../shared/boardNotes.ts';
 import { MAX_BOARD_IMAGE_BYTES, sniffImage, type ImageTools } from './boardImages.ts';
@@ -17,9 +17,6 @@ import { MAX_BOARD_IMAGE_BYTES, sniffImage, type ImageTools } from './boardImage
 export const NOTE_IMAGE_SIDE = 2560;
 /** The note's own thumbnails: two device px per canvas px of a wide note's picture. */
 export const NOTE_THUMB_SIDE = 640;
-/** What a chat accepts as an image (web/src/chat/images.tsx): bigger ones go resized. */
-const CHAT_IMAGE_BYTES = 5 * 1024 * 1024;
-const CHAT_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 /** A copy no note names any more is removed once it is this old (an undo may still want it). */
 const SWEEP_AGE_MS = 60 * 60 * 1000;
 const THUMB_DIR = '.thumbs';
@@ -105,7 +102,6 @@ export function createNoteImages(opts: NoteImagesOptions): NoteImages {
     return { file: thumb, mime: thumbMime };
   };
 
-  const missing = () => new Response(null, { status: 404 });
 
   return {
     importBytes: async (name, data) => {
@@ -131,44 +127,14 @@ export function createNoteImages(opts: NoteImagesOptions): NoteImages {
       const img = pictureOf(noteId, url.searchParams.get('img') ?? '');
       const file = img && fileOf(img);
       if (!file) return missing();
-      const mime = imageMimeOf(file);
-      try {
-        if (!mime || !(await fs.stat(file)).isFile()) return missing();
-        const thumb = url.searchParams.get('size') === 'thumb' ? await thumbOf(file).catch(() => null) : null;
-        const shown = thumb ?? { file, mime };
-        const range = request.headers.get('Range');
-        const res = await opts.fetchFile(pathToFileURL(shown.file).href, { method: request.method, headers: range ? { Range: range } : {} });
-        const headers = new Headers(res.headers);
-        headers.set('Content-Type', shown.mime);
-        headers.set('X-Content-Type-Options', 'nosniff');
-        // An SVG is drawn as an image only; nothing in it may run or load.
-        headers.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
-        // A copy never changes, so its address may be kept.
-        headers.set('Cache-Control', 'private, max-age=31536000, immutable');
-        return new Response(res.body, { status: res.status, headers });
-      } catch {
-        return missing();
-      }
+      return serveImage(request, url, file, true, thumbOf, opts.fetchFile);
     },
 
     chatImage: async (noteId, imageId) => {
       const img = typeof noteId === 'string' && typeof imageId === 'string' ? pictureOf(noteId, imageId) : undefined;
       const file = img && fileOf(img);
       if (!img || !file) throw refuse('That picture is no longer in the note.');
-      const mime = imageMimeOf(file);
-      let stat;
-      try { stat = await fs.stat(file); } catch { throw refuse(`${img.name} is missing.`); }
-      const base = img.name.replace(/\.[^.]+$/, '') || 'image';
-      if (mime && CHAT_IMAGE_TYPES.has(mime) && stat.size <= CHAT_IMAGE_BYTES) {
-        return { name: img.name, mime, data: new Uint8Array(await fs.readFile(file)) };
-      }
-      // Too large, or a type a chat does not take: a resized copy goes instead.
-      for (const side of [2048, 1400, 1000]) {
-        const data = opts.image.encode(file, side, 'jpg', false);
-        if (data === null) break;
-        if (data.byteLength <= CHAT_IMAGE_BYTES) return { name: `${base}.jpg`, mime: 'image/jpeg', data: new Uint8Array(data) };
-      }
-      throw refuse(`${img.name} can’t be attached as an image.`);
+      return chatImage(file, img.name, opts.image);
     },
 
     sweep: async () => {

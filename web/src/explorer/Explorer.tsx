@@ -242,11 +242,15 @@ export function Explorer({ zone, root, onClose, onOpenChat, closing }: ExplorerP
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
 
+  const listingRequests = useRef(new Map<string, symbol>());
   const load = useCallback((dir: string) => {
+    const request = Symbol();
+    listingRequests.current.set(dir, request);
+    const current = () => live.current && listingRequests.current.get(dir) === request;
     setDirs((d) => ({ ...d, [dir]: { status: 'loading' } }));
     filesBridge.list(root, dir).then(
-      (listing) => { if (live.current) setDirs((d) => ({ ...d, [dir]: { status: 'ok', listing } })); },
-      (err: unknown) => { if (live.current) setDirs((d) => ({ ...d, [dir]: { status: 'error', message: errorText(err) } })); },
+      (listing) => { if (current()) setDirs((d) => ({ ...d, [dir]: { status: 'ok', listing } })); },
+      (err: unknown) => { if (current()) setDirs((d) => ({ ...d, [dir]: { status: 'error', message: errorText(err) } })); },
     );
   }, [root]);
   useEffect(() => { load(''); }, [load]);
@@ -292,11 +296,15 @@ export function Explorer({ zone, root, onClose, onOpenChat, closing }: ExplorerP
   const closeFile = () => {
     seq.current++;
     setFile(null);
+    setPreview({ status: 'loading' });
     if (file) setFocus(file);
   };
   /** Closed from inside its own panel: focus goes back to the file's row in the tree. */
   const closeViewer = () => { closeFile(); setMoved(true); };
   const reload = () => {
+    // Drop collapsed listings too. Reopening them must fetch a fresh listing.
+    listingRequests.current.clear();
+    setDirs({});
     load('');
     for (const dir of open) load(dir);
     if (file) openFile(file);

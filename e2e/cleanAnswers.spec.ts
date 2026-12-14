@@ -1,3 +1,4 @@
+import { showAllDemoCards } from './demoCards.ts';
 // Clean answers and communication rules (Settings → Agents), in the built demo app. Screenshots go
 // to e2e/shots/ and, as dev-build evidence, to /tmp/verify-clean-answers/dev/.
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
@@ -56,7 +57,7 @@ test('clean answers: a finished turn folds into a Process row above its answer, 
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.reload();
-    await expect(page.locator('article.card')).toHaveCount(11);
+    await showAllDemoCards(page);
 
     // Claude: the long finished turn shows only its answer, under one Process row.
     await page.locator('[data-card-id="demo-preview"]').click();

@@ -16,6 +16,18 @@ export function outsideAgentCanvas(p: string): string {
   return i <= 0 ? p : p.slice(0, i);
 }
 
+const SCRATCH = '/scratch-workspaces/';
+export const lastSegment = (p: string): string => p.split('/').filter((s) => s !== '').at(-1) ?? '';
+
+export function folderOf(path: string): string {
+  // A project's `.agent-canvas` folder (knowledge, workflows) is part of the project, never a zone.
+  const cwd = outsideAgentCanvas(path);
+  const wt = cwd.indexOf(WORKTREES);
+  if (wt !== -1) return lastSegment(cwd.slice(0, wt));
+  if (cwd.includes(SCRATCH)) return '';
+  return lastSegment(cwd);
+}
+
 /** Whether a path is in (or is) a `.agent-canvas` folder. */
 export const inAgentCanvas = (p: string): boolean => AGENT_CANVAS.test(p);
 

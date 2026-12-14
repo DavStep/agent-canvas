@@ -35,6 +35,12 @@ export type ScheduleWhen =
   /** When a usage limit that holds its provider resets: once, or each time (`repeat`). */
   | { kind: 'limitReset'; repeat: boolean };
 
+export const RESET_UNAVAILABLE = 'Usage limit resets require a Claude or Codex target. Choose Once or Repeat.';
+export function supportsReset(target: ScheduleTarget, provider?: SessionProvider): boolean {
+  return target.kind !== 'workflow' && !(target.kind === 'new' && target.provider === 'acp')
+    && !(target.kind === 'session' && provider === 'acp');
+}
+
 export const ROUTINE_IDS = ['resume-limit', 'nightly-release', 'morning-summary', 'process-report'] as const;
 export type RoutineId = typeof ROUTINE_IDS[number];
 

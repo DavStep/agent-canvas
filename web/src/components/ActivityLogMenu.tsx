@@ -4,7 +4,7 @@ import type { ActivityEntry, NeedKind, SessionView } from '../../../shared/types
 import { attentionOf, titleOf } from '../briefing.ts';
 import { Creature } from '../creature/Creature.tsx';
 import { creatureOf } from '../creature/generate.ts';
-import { cellLevel, LEVELS } from '../agent/idleGlobe.ts';
+import { cellLevel, LEVELS } from '../../../shared/planet.ts';
 import { CardIcon } from './CardIcon.tsx';
 
 const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });

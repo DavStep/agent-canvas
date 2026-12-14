@@ -5,6 +5,8 @@
 // the scheduler's compose hook and the pokes. The demo keeps its templates and runs in its own
 // profile, with this repository's "Ship a UI change" seeded into its garden-sim project.
 import fs from 'node:fs/promises';
+import { submissionKey } from '../shared/operations.ts';
+import type { ChatState } from '../shared/chat.ts';
 import path from 'node:path';
 import type { RunView } from '../shared/runs.ts';
 import type { SessionView } from '../shared/types.ts';
@@ -20,6 +22,13 @@ import { WorkflowStore } from '../server/workflows/store.ts';
 
 /** The demo project whose workflows Settings shows first. */
 export const DEMO_WORKFLOWS_FOLDER = '/Users/demo/Documents/garden-sim';
+
+/** Workflow attempts mark their prompt. A Codex takeover uses its native client message id. */
+export function activeWorkflowAttempt(state: ChatState, attempt: string): boolean {
+  if (state.turn !== 'running' || state.owner === 'elsewhere') return false;
+  const prompt = state.items.findLast(i => i.kind === 'user' && !i.queued && !i.questionAnswers);
+  return prompt?.kind === 'user' && (prompt.id === attempt || submissionKey(prompt.text) === attempt);
+}
 
 export interface WorkflowsMain {
   runner: WorkflowRunner;
@@ -38,7 +47,8 @@ export async function createWorkflowsMain(opts: {
   queue: RunStore;
   views(): readonly RunView[];
   sessions(): readonly SessionView[];
-  stopTurn(id: string): Promise<void>;
+  agent?(): SessionView | null;
+  stopTurn(id: string, attempt: string): Promise<void>;
   knowledge(): KnowledgeHook | undefined;
   /** Folders the canvas knows as projects: orchestrators' and folder zones'. */
   folders(): string[];
@@ -61,7 +71,7 @@ export async function createWorkflowsMain(opts: {
   if (opts.demo) await seedDemo(store);
   let publish = (): void => {};
   const runner = await WorkflowRunner.load({
-    file: opts.runsFile, queue: opts.queue, views: opts.views, sessions: opts.sessions, stopTurn: opts.stopTurn,
+    file: opts.runsFile, queue: opts.queue, views: opts.views, sessions: opts.sessions, agent: opts.agent, stopTurn: opts.stopTurn,
     attachBrief: (briefId, sessionId) => { void opts.knowledge()?.store.attach(briefId, sessionId).catch(() => {}); },
     changed: () => publish(),
   });

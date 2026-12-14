@@ -11,6 +11,7 @@ import { promisify } from 'node:util';
 import { build, type BuildOptions } from 'esbuild';
 import manifest from '../package.json' with { type: 'json' };
 import type { AppRelease } from '../shared/releaseVersion.ts';
+import { DEMO_MEDIA } from '../shared/buildInputs.ts';
 import { sourceStamp } from '../electron/appUpdate.ts';
 
 const pkg: AppRelease = manifest;
@@ -59,7 +60,7 @@ async function buildListener(): Promise<void> {
 }
 await buildListener();
 // Shared with the chat playback test; the artifacts demo also exercises real video posters.
-await copyFile(path.join(root, 'fixtures/media/preview.webm'), path.join(root, 'dist-electron/demo-recording.webm'));
+await copyFile(path.join(root, DEMO_MEDIA), path.join(root, 'dist-electron/demo-recording.webm'));
 
 /** Optional too: without it a shared window shows AppKit's misplaced badge (electron/sharingBadge.m).
     Node-API is ABI-stable, so the module needs no headers and works with any Electron. */

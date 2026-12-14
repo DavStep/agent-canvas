@@ -19,13 +19,13 @@ import { useAgui } from '../agui/useAgui.tsx';
 import { PredictedSuggestions, usePrediction } from '../agui/Predictive.tsx';
 import { assignmentMessage } from '../../../shared/projectConversations.ts';
 import { useModelPairs } from './useModelPairs.ts';
-import type { Profile } from '../../../shared/modelPolicy.ts';
+import { chooseProfile, profileModels, type Profile } from '../../../shared/modelPolicy.ts';
 import { adapterPairs } from '../../../shared/acp.ts';
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
-import { effortLabel, type ImageRef, type ModelOption, type ModeOption, type SessionProvider } from '../../../shared/chat.ts';
+import { effortLabel, type ChatState, type ImageRef, type ModelOption, type ModeOption, type SessionProvider } from '../../../shared/chat.ts';
 import { withFiles, type FileRef } from '../../../shared/attachments.ts';
 import { errorText } from '../preview/BrowserTab.tsx';
-import { visibleModels } from '../../../shared/settings.ts';
+import { effortChoices, effortFor, visibleModels } from '../../../shared/settings.ts';
 import { modelName, namedModels } from '../../../shared/modelLabel.ts';
 import { useSettings } from '../settings.ts';
 import { AttachButton, FileStrip, ImageStrip, useAttachmentInput } from './images.tsx';
@@ -83,6 +83,7 @@ export interface ComposerProps {
   ownMode?: string | null;
   /** The permissions pick waits for the next turn (ChatState.modeNext). */
   modeNext?: { allowing: boolean } | null;
+  turnProfile?: ChatState['turnProfile'];
   onSafety?(level: SafetyLevel): Promise<void>;
   running: boolean;
   queueInCodex?: boolean;
@@ -154,34 +155,34 @@ export function Composer(p: ComposerProps) {
   const profiles = p.profiles === undefined ? live : p.profiles;
   // The allowed pairs drawn as the New session dialog draws them: a Model chip, then a Thinking chip
   // with the levels allowed for that model.
-  const pairModels = profiles ? [...new Map(profiles.map(x => [x.model, { id: x.model, label: x.label }])).values()] : [];
-  const pairModel = pairModels.some(m => m.id === p.model) ? p.model! : null;
-  const pairEfforts = profiles && pairModel ? profiles.filter(x => x.model === pairModel).map(x => ({ id: x.effort, label: effortLabel(x.effort) })) : [];
+  const pairModels = useMemo(() => profiles?.length && pairs
+    ? profileModels(profiles, chooseProfile(pairs, profiles, shown?.defaults[pairs]).effort) : [], [profiles, pairs, shown]);
+  const selected = pairModels.find(m => m.id === p.model);
+  const pairModel = selected?.id ?? null;
+  const pairEfforts = effortChoices(selected);
   // The ACP adapters take a model and thinking pick at once; Claude and Codex start the next
   // turn with it, so the chip picked while a turn runs says so until that turn ends.
-  const [profileWaits, setProfileWaits] = useState<'model' | 'effort' | null>(null);
-  useEffect(() => { if (!p.running) setProfileWaits(null); }, [p.running]);
-  const pickProfile = (which: 'model' | 'effort', model: string, effort: string) => {
-    if (p.running && provider !== 'acp') setProfileWaits(which);
-    run(p.onModel(`${model}|${effort}`));
+  const [changingModel, setChangingModel] = useState(false);
+  const pickModel = (value: string) => {
+    setChangingModel(true);
+    setError(null);
+    run(p.onModel(value).finally(() => setChangingModel(false)));
   };
   const pickPairModel = (model: string) => {
-    const efforts = profiles!.filter(x => x.model === model).map(x => x.effort);
-    // The thinking level stays when the new model allows it.
-    const preferred = pairs && shown?.defaults[pairs]?.effort;
-    pickProfile('model', model, p.effort && efforts.includes(p.effort) ? p.effort
-      : preferred && efforts.includes(preferred) ? preferred : efforts[0]!);
+    const effort = effortFor(pairModels.find(m => m.id === model), p.effort ?? null);
+    if (effort !== null) pickModel(`${model}|${effort}`);
   };
-  const waitNote = (which: 'model' | 'effort') => profileWaits === which
+  const waitNote = (which: 'model' | 'effort') => p.running && p.turnProfile && p.turnProfile[which] !== (p[which] ?? null)
     ? { note: 'next turn', title: `${which === 'model' ? 'Model' : 'Thinking'}: the turn that is running keeps the one it started with.` } : {};
   const [changingSafety, setChangingSafety] = useState(false);
-  const modelOff = changingSafety || p.blocked !== null || !!p.queueInCodex;
+  const changing = changingSafety || changingModel;
+  const modelOff = changing || sending || p.blocked !== null || !!p.queueInCodex;
   const attach = useAttachmentInput(p.blocked !== null, images, files,
     update => editor.edit({ images: update(editor.read().draft.images) }),
     update => editor.edit({ files: update(editor.read().draft.files) }));
   const { error, setError } = attach;
   const field = useRef<HTMLTextAreaElement>(null);
-  const ready = (note ? p.blocked === null : !draft.noteId && canSend(text, images, p.blocked, files)) && !sending && !changingSafety && !attach.reading;
+  const ready = (note ? p.blocked === null : !draft.noteId && canSend(text, images, p.blocked, files)) && !sending && !changing && !attach.reading;
   const name = draft.worker ? draft.worker.label + ' worker' : p.name ?? (p.provider === 'codex' ? 'Codex' : 'Claude');
 
   const dictation = useComposerDictation({ field, onText: setText, onError: setError, disabled: p.blocked !== null, enabled: p.mic === undefined });
@@ -211,7 +212,7 @@ export function Composer(p: ComposerProps) {
   }, [fill]);
 
   const send = async (retry?: FailedSend, instruction?: string) => {
-    if (changingSafety || p.blocked !== null || attach.reading || editor.read().pending) return;
+    if (changing || p.blocked !== null || attach.reading || editor.read().pending) return;
     if (instruction) editor.edit({ text: [editor.read().draft.text.trimEnd(), instruction].filter(Boolean).join('\n\n') });
     const sent = editor.begin(retry);
     if (!sent) return;
@@ -295,7 +296,7 @@ export function Composer(p: ComposerProps) {
         </div>}
         {failed.map((f, index) => <div className="cp-error" role="alert" key={index}>
           Not sent{f.draft !== draft && ` · ${f.draft.text.slice(0, 80) || f.draft.files[0]?.name || 'Image attachment'}`} · {f.reason}{' '}
-          <button type="button" className="t-btn outline" disabled={sending || p.blocked !== null || !!attach.reading} onClick={() => void send(f)}>Retry</button>
+          <button type="button" className="t-btn outline" disabled={changing || sending || p.blocked !== null || !!attach.reading} onClick={() => void send(f)}>Retry</button>
         </div>)}
         {error !== null && <div className="cp-error" role="status">{error}</div>}
         <div className="cp-bar">
@@ -309,10 +310,10 @@ export function Composer(p: ComposerProps) {
             <Picker label="Model" value={pairModel ?? ''} options={pairModels} display={pairModel ? undefined : p.model ? modelName(provider, p.model) : 'Model'}
               {...waitNote('model')} disabled={modelOff || pairModels.length === 0} onChange={pickPairModel} />
             <Picker label="Thinking" icon={<ThinkingIcon />} value={p.effort ?? ''} options={pairEfforts} display={pairEfforts.some(x => x.id === p.effort) ? undefined : p.effort ? effortLabel(p.effort) : 'Default'}
-              {...waitNote('effort')} disabled={modelOff || pairModel === null} onChange={effort => pickProfile('effort', pairModel!, effort)} />
+              {...waitNote('effort')} disabled={modelOff || pairModel === null} onChange={effort => pickModel(`${pairModel}|${effort}`)} />
           </> : p.models.length > 0 && p.model !== null && <>
             <Picker label="Model" value={p.model} options={namedModels(p.provider, visibleModels(p.models, p.provider === 'acp' ? null : shown?.shownModels[p.provider], p.model))} disabled={modelOff}
-              onChange={(v) => run(p.onModel(v))} />
+              onChange={v => pickModel(v)} />
             <Picker label="Thinking" icon={<ThinkingIcon />} value="" options={[]} display={p.effort ? effortLabel(p.effort) : 'Default'} disabled
               title="This agent has no thinking levels to choose" onChange={() => {}} />
           </>}

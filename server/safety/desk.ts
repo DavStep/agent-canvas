@@ -28,7 +28,7 @@ export interface SafetyDeskDeps {
   saved(cardId: string): SavedSafety;
   save(cardId: string, patch: { safety?: SafetyLevel; mode?: string | null }): Promise<void>;
   /** The mode the provider's own configuration starts in (Codex: config.toml), or null. */
-  own(provider: SessionProvider): Promise<string | null>;
+  own(provider: SessionProvider, cardId?: string): Promise<string | null>;
   /** Carries the level out on the session's engine; answers with its level and mode after. */
   apply(cardId: string, level: SafetyLevel): Promise<{ safety?: SafetyLevel; mode: string | null }>;
   /** A card's level changed: the canvas should hear of it. */
@@ -58,7 +58,7 @@ export class SafetyDesk {
   async level(cardId: string): Promise<SafetyLevel> {
     const provider = this.deps.provider(cardId);
     if (provider === null) throw new SafetyRefused(`No session has the id ${cardId}.`);
-    return levelOf(provider, this.deps.saved(cardId), await this.deps.own(provider).catch(() => null));
+    return levelOf(provider, this.deps.saved(cardId), await this.deps.own(provider, cardId).catch(() => null));
   }
 
   /** Moves a session to `level` for `by`. An agent's raise is refused, whoever it speaks for:

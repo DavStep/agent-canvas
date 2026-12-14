@@ -11,6 +11,7 @@
 // bar names the busy sessions with Install now and Cancel; the app answers "ack" so the script
 // knows it will quit by itself (an older app that never answers is asked to quit the old way),
 // quits as soon as nothing is busy, at once on Install now, and on Cancel answers "cancel".
+import { BUILD_INPUTS, BUILD_PATHS, shippedInput } from '../shared/buildInputs.ts';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -20,15 +21,7 @@ import { newerRelease, validRelease, type AppRelease } from '../shared/releaseVe
 
 const exec = promisify(execFile);
 
-/** What goes into the app: changing anything else (docs, tests, mockups) offers no update. */
-export const BUILD_INPUTS = [
-  'web', 'electron', 'server', 'shared', 'build', 'package.json', 'package-lock.json', 'vite.config.ts', 'tsconfig.json',
-  'electron-builder.yml', 'scripts/build-electron.ts', 'scripts/package-mac.ts',
-];
-const NOT_INPUTS = [':(exclude,glob)**/*.test.*', ':(exclude,glob)**/fixtures/**'];
-
-/** Tests and fixtures under the inputs: committing them offers no update. */
-const NOT_INPUT = /(^|\/)[^/]*\.test\.[^/]*$|(^|\/)fixtures\//;
+export { BUILD_INPUTS } from '../shared/buildInputs.ts';
 
 /**
  * A stamp of the build inputs as committed on main (HEAD when there is no main), so work in
@@ -42,7 +35,7 @@ export async function sourceStamp(root: string): Promise<string | null> {
         cwd: root, timeout: 30_000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' },
       });
       // Each entry is "<mode> <type> <object>\t<path>": the object id changes with the content.
-      const entries = stdout.split('\0').filter((e) => e !== '' && !NOT_INPUT.test(e.slice(e.indexOf('\t') + 1))).sort();
+      const entries = stdout.split('\0').filter((e) => e !== '' && shippedInput(e.slice(e.indexOf('\t') + 1))).sort();
       return createHash('sha256').update(entries.join('\n')).digest('hex');
     } catch {
       // No such ref (or not a checkout): try the next.
@@ -54,7 +47,7 @@ export async function sourceStamp(root: string): Promise<string | null> {
 /** Build inputs with uncommitted changes (tracked or untracked, tests left out). A failed read rejects. */
 export async function uncommittedInputs(root: string): Promise<string[]> {
   try {
-    const { stdout } = await exec('/usr/bin/git', ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--', ...BUILD_INPUTS, ...NOT_INPUTS], {
+    const { stdout } = await exec('/usr/bin/git', ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--', ...BUILD_PATHS], {
       cwd: root, timeout: 30_000, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' },
     });
     return stdout.split('\0').filter((e) => e.length > 3).map((e) => e.slice(3));
@@ -100,7 +93,7 @@ export async function updateNotes(root: string, installed: string, built: string
   const range = `${base}..${main}`;
   const [all, touching] = await Promise.all([
     git(['log', '--reverse', '--no-merges', '--format=%H%x1f%s', range]),
-    git(['log', '--no-merges', '--format=%H', range, '--', ...BUILD_INPUTS, ...NOT_INPUTS]),
+    git(['log', '--no-merges', '--format=%H', range, '--', ...BUILD_PATHS]),
   ]).catch(() => ['', '']);
   const inApp = new Set(touching.split('\n').filter(Boolean));
   const releases: UpdateRelease[] = [];

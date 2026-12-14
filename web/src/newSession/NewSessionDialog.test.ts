@@ -71,6 +71,38 @@ function type(text: string): void {
 const button = (name: string) => [...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name)!;
 
 describe('NewSessionDialog under StrictMode', () => {
+  it('waits for pasted images before accepting Start or Enter', async () => {
+    let finish!: () => void;
+    const dataUrl = 'data:image/png;base64,YQ==';
+    const read = vi.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(function (this: FileReader) {
+      finish = () => {
+        Object.defineProperty(this, 'result', { value: dataUrl });
+        this.onload?.(new ProgressEvent('load') as ProgressEvent<FileReader>);
+      };
+    });
+    try {
+      newSession.mockClear().mockResolvedValue('card');
+      await render();
+      await act(async () => { button('Claude').click(); });
+      const field = document.querySelector('textarea')!;
+      const files = [new File(['a'], 'a.png', { type: 'image/png' })];
+      await act(async () => {
+        type('Look here');
+        field.dispatchEvent(Object.assign(new Event('paste', { bubbles: true }), { clipboardData: { files } }));
+      });
+      expect(button('Start').disabled).toBe(true);
+      await act(async () => {
+        button('Start').click();
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      });
+      expect(newSession).not.toHaveBeenCalled();
+      await act(async () => finish());
+      await act(async () => { button('Start').click(); });
+      expect(newSession).toHaveBeenCalledTimes(1);
+      expect(newSession.mock.calls[0]![0].images).toEqual([{ mime: 'image/png', dataUrl }]);
+    } finally { read.mockRestore(); }
+  });
+
   it('opens on the orchestrator and sends to it', async () => {
     projectTask.mockResolvedValue('new-coordinator');
     const { onStarted } = await render();

@@ -16,7 +16,7 @@ client capabilities.
 | ACP | Agent canvas |
 | --- | --- |
 | An agent: command, args, env | An **ACP agent** in Settings (`settings.json` → `acpAgents`), with a name and an icon (which creature its cards wear). |
-| One agent process | One `AcpConnection` per configured agent, spawned on first use and shared by all of that agent's sessions. It stops after 10 idle minutes and when the app quits. |
+| Agent processes | Sessions share an `AcpConnection` per configured agent. Plain Codex logins share one per login and initial model. Each process stops after 10 idle minutes and when the app quits. |
 | `initialize` | Sent once per process. The app advertises `fs.readTextFile`, `fs.writeTextFile` and `terminal`. The agent's `loadSession`, `sessionCapabilities.resume` and `promptCapabilities.image` decide what the app offers. |
 | `session/new` | **New session** with that agent, from the dialog or a project orchestrator's `create_chat`. The card id is `acp:<local id>`. The local id maps to the agent's own `sessionId` in `~/.agent-canvas/acp-sessions.json`. |
 | `session/load` | Reopening a past session after a restart (or after its process idled out). The agent replays the history as `session/update`s, which become the chat's items. |
@@ -184,7 +184,10 @@ starts on that profile too.
 - **Models before the first session.** For a plain `codex-acp` login Canvas selects the CLI as it
   does for native Codex, reads `model/list` under that login's `CODEX_HOME` and passes the CLI
   as `CODEX_PATH` at launch. The owner's Codex allowed pairs and default apply within each
-  login's live catalog. Claude Code uses the Claude policy. Other agents (including custom
+  login's live catalog. The adapter reads `CODEX_CONFIG.model` at startup and passes it to
+  `thread/resume` during history loading, before the per-session selectors are available.
+  Canvas uses the saved model to select the process when reopening a chat.
+  Claude Code uses the Claude policy. Other agents (including custom
   commands, arguments or environments for Codex) report their own models in `session/new`.
   Agent modes always come from the adapter.
 - **History without `session/load`** is not kept by the app. Such a past session shows a notice
@@ -250,7 +253,7 @@ If that happens, migrate one provider at a time, behind a Settings switch:
 3. Keep the native engine selectable until the ACP path passes the same engine tests
    (`server/engines/*/engine.test.ts`, run against an adapter) and the e2e chat scenarios.
 
-The ACP engine is built for this: it takes any `ChatEngine` caller, keeps one process per agent,
+The ACP engine is built for this: it takes any `ChatEngine` caller, shares adapter processes,
 and maps permissions onto the same approval cards. Migration would be configuration plus parity
 work, not a new architecture.
 

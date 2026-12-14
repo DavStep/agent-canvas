@@ -118,6 +118,26 @@ describe('serving', () => {
     expect((await b.serve(new Request('canvas-media://board/item%3Aaaaaaa', { method: 'POST', body: 'x' }))).status).toBe(404);
   });
 
+  it('preserves range responses and sends a bodyless HEAD with restrictive SVG headers', async () => {
+    const file = path.join(dir, 'pic.svg');
+    await writeFile(file, '<svg/>');
+    items = [image({ src: { kind: 'path', path: file } })];
+    const requests: RequestInit[] = [];
+    const b = store({ fetchFile: async (_, init) => {
+      requests.push(init);
+      return new Response('<s', { status: 206, headers: { 'content-range': 'bytes 0-1/6' } });
+    } });
+    for (const method of ['GET', 'HEAD']) {
+      const response = await b.serve(new Request('canvas-media://board/item%3Aaaaaaa', { method, headers: { Range: 'bytes=0-1' } }));
+      expect(requests.at(-1)).toEqual({ method, headers: { Range: 'bytes=0-1' } });
+      expect(response.status).toBe(206);
+      expect(response.headers.get('content-range')).toBe('bytes 0-1/6');
+      expect(response.headers.get('content-security-policy')).toContain('sandbox');
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(await response.text()).toBe(method === 'GET' ? '<s' : '');
+    }
+  });
+
   it('a file by path is read where it is, and a missing one is a 404', async () => {
     const file = path.join(dir, 'shots', 'hero.png');
     await writeFile(path.join(dir, 'hero.png'), PNG);
