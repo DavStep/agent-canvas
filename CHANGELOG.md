@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.13] - 2026-12-14
+
+### Fixed
+
+- Codex chats now reopen with their saved model, including on named logins. This prevents a model-switch warning when the login has a different default.
+- Chat and New session now choose the same thinking level when you switch to a model that lacks the previous level.
+- Stopping a workflow also stops a session that finishes launching after you click Stop. Skipping or retrying steps preserves required reviews and dependencies.
+- Scheduled runs now follow the selected provider’s reset time. Project limits count linked worktrees together and keep unrelated projects with the same name separate.
+- Session cards and chat dividers agree on Done and Delegated. When several permission requests arrive together, each decision applies to the request shown and stays in chat history.
+- The updater rechecks the build files after waiting for active sessions to finish.
+
 ## [0.4.12] - 2026-12-13
 
 ### Changed
