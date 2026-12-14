@@ -1,25 +1,28 @@
 # Agent Canvas
 
-Agent Canvas puts your Claude Code and Codex sessions on one Mac board, grouped by project folder. See which sessions are working and which need an answer. Open a card to continue the conversation or approve a tool call.
+Run Claude Code and Codex side by side on your Mac. See what’s running in each project, answer questions and review changes from one board.
 
-**[Download Agent Canvas for Mac (DMG)](https://github.com/DavStep/agent-canvas/releases/download/v0.3.11/agent-canvas-macos-arm64.dmg)** · Apple silicon · macOS 13 or later
+**[Latest release](https://github.com/DavStep/agent-canvas/releases/latest)** · Apple silicon · macOS 13+
 
-[![Trail Atlas board with one session asking a question and a map review waiting for Trail geometry. Open the six-second demo.](docs/media/trail-atlas-board.png)](docs/media/open-review.gif)
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/media/trail-atlas-cards.png">
+  <img src="docs/media/trail-atlas-board.png" alt="Trail Atlas board showing a project plan, a question about offline maps, completed trail search and running map tile tests.">
+</picture>
 
-[Watch the six-second demo](docs/media/open-review.gif) · [Download the MP4](https://github.com/DavStep/agent-canvas/releases/download/v0.1.13/agent-canvas-trail-review.mp4). Open **Review trail markers** to see its assignment and the session it’s waiting for.
+*In this sample project, Codex asks how much of the map to save while Claude tests the tile cache.*
 
 ## Get started
 
-1. Open the DMG and drag **Agent canvas** to Applications.
-2. Sign in to one coding agent. For [Codex CLI](https://developers.openai.com/codex/cli/), run `codex login`. For [Claude Code](https://code.claude.com/docs/en/quickstart), run `claude` and enter `/login`. You can also [connect an ACP agent](docs/acp.md).
-3. Open **Agent canvas** from Applications. Select an existing session card, or choose **New session** (⌘N), pick a provider and project folder, and send your first prompt.
+1. Look for a DMG under **Assets**. If the release only includes source code, build from source below or use the [older v0.3.11 DMG](https://github.com/DavStep/agent-canvas/releases/download/v0.3.11/agent-canvas-macos-arm64.dmg). From the DMG, drag **Agent canvas** to Applications.
+2. Sign in to one agent. For [Codex CLI](https://developers.openai.com/codex/cli/), run `codex login`. For [Claude Code](https://code.claude.com/docs/en/quickstart), run `claude` and enter `/login`. You can also [connect an ACP agent](docs/acp.md).
+3. Open **Agent canvas**. Select an existing session or press **⌘N** to choose an agent and project folder for a new chat.
 
-The app uses an ad hoc signature and is unnotarized. If macOS blocks the first launch, see [Apple’s Open Anyway instructions](https://support.apple.com/en-us/102445). Local neural voices require macOS 14 or later. Find updates on [GitHub Releases](https://github.com/DavStep/agent-canvas/releases).
+The app isn’t notarized. If macOS blocks the first launch, see [Apple’s guide to opening apps safely](https://support.apple.com/en-us/102445).
 
 <details>
-<summary>Install from source</summary>
+<summary>Build from source</summary>
 
-Install Git, the Xcode Command Line Tools and Node.js 24 or later on your Apple silicon Mac. Then run these commands in Terminal.
+Install Git, the Xcode Command Line Tools and Node.js 24 or later. Run these commands in Terminal to build from `main` and install the app in Applications.
 
 ```sh
 git clone https://github.com/DavStep/agent-canvas.git
@@ -28,8 +31,17 @@ npm ci
 npm run install-app
 ```
 
-This builds the unsigned app from the main checkout and copies it to Applications.
-
 </details>
 
-[How session dependencies work](docs/links.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE) · [Third-party credits](NOTICE)
+## Follow a task from plan to review
+
+- Ask the project **Orchestrator** to split a task into steps. Select a linked step to open its chat.
+- [Link sessions](docs/links.md) to start a review when implementation finishes, or save a sequence as a [reusable workflow](docs/workflows.md).
+- Open a card to answer a question or approve a tool call. When the session finishes, expand **Process** to inspect edits and commands.
+
+<p align="center">
+  <img src="docs/media/trail-search-chat.png" width="508" alt="Claude’s finished Trail search chat with Process expanded to show the TrailIndex.swift edit and swift test command."><br>
+  <em>Trail search passed all 12 tests.</em>
+</p>
+
+[Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE) · [Third-party credits](NOTICE)
