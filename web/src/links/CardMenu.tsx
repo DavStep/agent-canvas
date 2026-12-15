@@ -2,7 +2,7 @@
 // with a queued prompt, editing it, trying a failed one again, or taking the wait away. Fixed to
 // the window like the zone menu, in the board menu's shape (.menu, .menu-item).
 import { PointMenu } from '../components/Dropdown.tsx';
-import { PinMenuItem } from '../components/ChatPin.tsx';
+import { ChatMenuItems } from '../components/ChatPin.tsx';
 import { CardIcon } from '../components/CardIcon.tsx';
 import type { CardWait } from './links.ts';
 import { AlarmIcon } from '../schedule/ScheduleBadge.tsx';
@@ -20,13 +20,13 @@ export interface CardMenuProps {
   onRetry(): void;
   /** Opens "Schedule a message…" for this chat (web/src/schedule); absent for a planned card. */
   onSchedule?(): void;
-  pin?: { active: boolean; toggle(): void };
+  chatId?: string;
   presentation?: { kind: 'infra' | 'task'; toggle(): void; reset?: () => void };
   onArchive?(): void;
   onClose(): void;
 }
 
-export function CardMenu({ name, at, wait, failed, groups, onRunAfter, onRemoveWait, onRetry, onSchedule, pin, presentation, onArchive, onClose }: CardMenuProps) {
+export function CardMenu({ name, at, wait, failed, groups, onRunAfter, onRemoveWait, onRetry, onSchedule, chatId, presentation, onArchive, onClose }: CardMenuProps) {
   const pick = (fn: () => void) => () => { onClose(); fn(); };
 
   return (
@@ -34,7 +34,7 @@ export function CardMenu({ name, at, wait, failed, groups, onRunAfter, onRemoveW
       <button type="button" role="menuitem" className="menu-item" onClick={pick(onRunAfter)}>
         <QueueIcon /><span className="name">{wait?.kind === 'wait' ? 'Edit what it waits for…' : 'Run after…'}</span>
       </button>
-      {pin && <PinMenuItem pinned={pin.active} onClick={pick(pin.toggle)} />}
+      {chatId && <ChatMenuItems id={chatId} canPin={presentation?.kind !== 'infra'} onClose={onClose} />}
       {presentation && <button type="button" role="menuitem" className="menu-item" onClick={pick(presentation.toggle)}>
         <CardIcon name="command" /><span className="name">{presentation.kind === 'infra' ? 'Show as full chat card' : 'Show as infrastructure chip'}</span>
       </button>}

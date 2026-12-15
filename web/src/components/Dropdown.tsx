@@ -61,7 +61,8 @@ export function MenuSurface({ children, menuHint, className = '', ref, label, li
     const items = rows(el);
     const hasFilter = !!filter || (filter !== false && items.length > 8);
     setSearchable(hasFilter);
-    if (!hasFilter) (items.find(row => row.matches('[aria-selected="true"], [aria-current="true"], [aria-checked="true"]')) ?? items[0])?.focus();
+    // PointMenu focuses immediately. Don't undo a quick arrow key when the native toggle event follows.
+    if (!hasFilter && !el.contains(document.activeElement)) (items.find(row => row.matches('[aria-selected="true"], [aria-current="true"], [aria-checked="true"]')) ?? items[0])?.focus();
   }, [open, filter, dialog]);
   useLayoutEffect(() => {
     if (open && searchable) search.current?.focus();

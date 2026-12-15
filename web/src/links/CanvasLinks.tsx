@@ -8,7 +8,7 @@ import type { SessionView } from '../../../shared/types.ts';
 import { runOp } from '../bridge.ts';
 import { titleOf } from '../briefing.ts';
 import { boardChatKind } from '../../../shared/chatKind.ts';
-import { setCardKind, toggleChoice, useConversations } from '../canvas/conversations.ts';
+import { setCardKind, useConversations } from '../canvas/conversations.ts';
 import { CardMenu } from './CardMenu.tsx';
 import { Connectors, type ConnectorsHandle } from './Connectors.tsx';
 import { LinkDialog } from './LinkDialog.tsx';
@@ -113,7 +113,7 @@ export function CanvasLinks({ outside, board, scale, runs, sessions, onArchive, 
 
   const menuWait = menu ? waits.get(menu.id) ?? null : null;
   const candidates = onGroup && menu ? runs?.filter(r => !r.board && r.edges.length && (r.node === menu.id || r.edges.some(edge => edge.from === menu.id))) ?? [] : [];
-  const { kinds, pins } = useConversations();
+  const { kinds, attentionMarks } = useConversations();
   const menuChat = menu?.worker && byId.get(menu.id);
   const menuKind = menuChat && boardChatKind(menuChat, kinds?.[menuChat.id], menuWait?.chatKind);
   const menuRun = menu ? runFor(menu.id) : null;
@@ -138,7 +138,7 @@ export function CanvasLinks({ outside, board, scale, runs, sessions, onArchive, 
           name={nameOf(menu.id)}
           at={menu}
           wait={menuWait}
-          pin={menuKind !== 'infra' && byId.has(menu.id) ? { active: pins.includes(menu.id), toggle: () => toggleChoice('pins', menu.id) } : undefined}
+          chatId={byId.has(menu.id) && (menuKind !== 'infra' || attentionMarks?.includes(menu.id)) ? menu.id : undefined}
           presentation={menuKind ? {
             kind: menuKind, toggle: () => setCardKind(menu.id, menuKind === 'infra' ? 'task' : 'infra'),
             reset: kinds?.[menu.id] ? () => setCardKind(menu.id) : undefined,

@@ -528,6 +528,14 @@
 .card[data-conversation] .card-head { min-height: 32px; }
 .conversation-status { display: flex; align-items: center; gap: 6px; min-height: 20px; margin-top: 4px; }
 .conversation-status .state { min-width: 0; margin: 0; }
+/* A bookmark in the top padding. Leave the plate, creature, pin and card height alone. */
+.attention-mark { display: flex; flex: none; color: var(--needs-ink); }
+.card > .attention-mark { position: absolute; top: -3px; left: 12px; height: 0; pointer-events: none; z-index: 1; }
+.card[data-fixed-size] > .attention-mark { position: sticky; inset: -12px auto auto; margin-block: -12px 12px; }
+.card[data-fixed-size] > .attention-mark svg { height: 12px; }
+.orchestrator-card[data-fixed-size] > .attention-mark { top: -14px; margin-block: -14px 14px; }
+.card.infra-chip > .attention-mark { inset: -3px 0 auto auto; margin: 0; position: absolute; }
+.card.infra-chip > .attention-mark svg { width: 12px; height: 12px; }
 /* The pin caps the card's top-right corner, just past its edges, beside the creature (which draws over its 2px of overlap), so the state plate, age and creature keep their places. */
 .chat-pin-anchor { display: block; position: absolute; inset: -2px -2px auto auto; height: 0; pointer-events: none; z-index: 1; }
 .chat-pin { display: grid; place-items: center; box-sizing: border-box; width: 16px; height: 25px;

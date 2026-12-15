@@ -6,7 +6,7 @@ import { ago } from '../ago.ts';
 import { attentionOf, isDone, plainText, requestDetail, stepLabel, titleOf } from '../briefing.ts';
 import { Creature } from '../creature/Creature.tsx';
 import { creatureOf } from '../creature/generate.ts';
-import { ChatPin } from './ChatPin.tsx';
+import { AttentionMark, ChatPin, markLabel } from './ChatPin.tsx';
 import { CardIcon } from './CardIcon.tsx';
 import { interruptionLabel, isInterrupted, limitReady } from '../../../shared/interruption.ts';
 import type { CardWait } from '../links/links.ts';
@@ -188,7 +188,8 @@ export function Card({
   session: s, style, conversation, infraResult, dependencyReady = false, selected, now, onSelect, onPointerDown, dragging, index = 0, searchClass = '', wait = null, ref,
 }: CardProps) {
   const title = titleOf(s);
-  const { kinds, pins } = useConversations();
+  const { kinds, pins, attentionMarks } = useConversations();
+  const marked = attentionMarks?.includes(s.id);
   const kind = boardChatKind(s, kinds?.[s.id], wait?.chatKind);
   const workflow = useWorkflowStep(s.id);
   const infra = showsInfraChip(s, kind, wait, workflow?.step);
@@ -211,6 +212,7 @@ export function Card({
       data-fixed-size={style?.height ? true : undefined}
       style={{ ...style, width: infra ? INFRA_WIDTH : style?.width, '--i': index } as CSSProperties}
       data-card-id={s.id}
+      aria-description={marked ? markLabel : undefined}
       data-chat-kind={kind}
       data-infra={infra ? true : undefined}
       data-conversation={conversation ? '' : undefined}
@@ -220,6 +222,7 @@ export function Card({
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
     >
+      {marked && <AttentionMark />}
       {kind === 'task' && (conversation?.pinned ?? pins.includes(s.id)) && <ChatPin />}
       {infra ? <InfraChip result={infraResult} session={s} step={workflow?.step} wait={wait} /> : <>
       <div className="card-summary">

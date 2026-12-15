@@ -11,6 +11,8 @@ export interface Conversations {
   opened?: Record<string, number>;
   kinds?: Record<string, ChatKind>;
   pins: string[];
+  /** Manual reminders only. Never a signal for owner requests or ordering. */
+  attentionMarks?: string[];
   manualZones: string[];
 }
 const key = 'agent-canvas.conversation-order';
@@ -49,7 +51,7 @@ function read(): Conversations {
       opened: times(value.opened),
       // Older installs recorded only opt-ins under groupedZones. All of those zones
       // now get sections by default. Keep explicit manual choices from either format.
-      pins: ids(value.pins), manualZones: ids(value.manualZones),
+      pins: ids(value.pins), attentionMarks: ids(value.attentionMarks), manualZones: ids(value.manualZones),
     } as Conversations;
   } catch { cached = empty; }
   return cached;
@@ -81,9 +83,9 @@ export function setCardKind(id: string, kind?: ChatKind) {
   else delete kinds[id];
   save({ ...state, kinds });
 }
-export function toggleChoice(kind: 'pins' | 'manualZones', id: string) {
+export function toggleChoice(kind: 'pins' | 'attentionMarks' | 'manualZones', id: string) {
   const state = read();
-  const ids = state[kind];
+  const ids = state[kind] ?? [];
   save({ ...state, [kind]: ids.includes(id) ? ids.filter(v => v !== id) : [...ids, id] });
 }
 
@@ -93,14 +95,16 @@ export function adoptStartedPlans(runs: readonly RunView[] | undefined) {
     if (run.target.kind !== 'new' || !run.startedId) continue;
     const state = read();
     const plan = planId(run.id);
-    if (!Object.hasOwn(state.messages, plan) && !Object.hasOwn(state.opened ?? {}, plan) && !state.pins.includes(plan) && !state.kinds?.[plan]) continue;
+    if (!Object.hasOwn(state.messages, plan) && !Object.hasOwn(state.opened ?? {}, plan) && !state.kinds?.[plan]
+      && !state.pins.includes(plan) && !state.attentionMarks?.includes(plan)) continue;
     const { [plan]: at, ...messages } = state.messages;
     if (at) messages[run.startedId] = Math.max(at, messages[run.startedId] ?? 0);
     const { [plan]: openedAt, ...opened } = state.opened ?? {};
     if (openedAt) opened[run.startedId] = Math.max(openedAt, opened[run.startedId] ?? 0);
-    const pins = [...new Set(state.pins.map(id => id === plan ? run.startedId! : id))];
+    const migrate = (ids: string[]) => ids.includes(plan)
+      ? [...new Set(ids.map(id => id === plan ? run.startedId! : id))] : ids;
     const { [plan]: kind, ...kinds } = state.kinds ?? {};
     if (kind) kinds[run.startedId] ??= kind;
-    save({ ...state, messages, opened, pins, kinds });
+    save({ ...state, messages, opened, kinds, pins: migrate(state.pins), attentionMarks: migrate(state.attentionMarks ?? []) });
   }
 }
