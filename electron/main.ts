@@ -69,6 +69,7 @@ import { mediaTypes } from '../shared/chatMedia.ts';
 import { canvasRoots, createProjectFiles } from './files.ts';
 import { showMediaMenu } from './mediaMenu.ts';
 import { keepTitleBarWhileShared } from './sharingBadge.ts';
+import { chatFile } from './chatFiles.ts';
 import { serveChatMedia } from './chatMedia.ts';
 import { createBoardImages, fetchDroppedImage, watchBoardFiles, type BoardImages } from './boardImages.ts';
 import { createNoteImages, type NoteImages } from './noteImages.ts';
@@ -1805,6 +1806,19 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       if (patch.acpAgents) invalidateAccounts();
       if (patch.agentConnection || patch.agentProfile !== undefined || patch.hiddenBackends || patch.agentKey) win?.webContents.send(CHANNELS.onSnapshot, snapshot());
       if (patch.animateDockIcon !== undefined) dockIcon?.setEnabled(patch.animateDockIcon);
+    },
+    chatFile: (id, item, file, action) => {
+      const owner = win;
+      if (demo !== null || !owner || owner.isDestroyed()) return { status: 'missing' };
+      return chatFile({
+        state: session => chats.state(session), artifacts: ARTIFACTS_ROOT, downloads: app.getPath('downloads'),
+        choose: async defaultPath => {
+          const result = await dialog.showSaveDialog(owner, { title: 'Save As', defaultPath, properties: ['createDirectory'] });
+          return result.canceled ? null : result.filePath ?? null;
+        },
+        reveal: source => shell.showItemInFolder(source),
+        open: source => shell.openPath(source),
+      }, id, item, file, action);
     },
     // Finder selects the file; it is never opened. The demo has no real files to show.
     revealFile: (path) => { if (demo === null) shell.showItemInFolder(validate.filePath(path)); },

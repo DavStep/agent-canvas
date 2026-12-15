@@ -1,7 +1,8 @@
 import { memo } from 'react';
 import type { ChatItem } from '../../../../shared/chat.ts';
 import { answerBody, sameOutcome, type Outcome } from '../../../../shared/outcome.ts';
-import { AnswerTables, Markdown } from '../Markdown.tsx';
+import { ReplyItem } from '../ChatFile.tsx';
+import { Markdown } from '../Markdown.tsx';
 import { OutcomeBadge } from '../../outcome/OutcomeBadge.tsx';
 import { AnswerReplies } from '../../widgets/blocks/AnswerReplies.tsx';
 import { partsOf } from '../replyParts.ts';
@@ -18,10 +19,10 @@ export const AssistantItem = memo(function AssistantItem({ item, outcome, asks, 
   return (
     <div className={`t-reply${item.streaming ? ' is-streaming' : ''}`} aria-busy={item.streaming || undefined}>
       {outcome && <OutcomeBadge outcome={outcome} />}
-      <AnswerTables.Provider value={!item.streaming}>
+      <ReplyItem.Provider value={item.streaming ? null : item.id}>
         {parts.some(part => part.kind !== 'markdown')
           ? <AnswerReplies parts={parts} answered={answered} open={open} /> : <Markdown text={body} />}
-      </AnswerTables.Provider>
+      </ReplyItem.Provider>
     </div>
   );
 }, (a: Props, b: Props) => a.item === b.item && a.asks === b.asks && sameMap(a.answered, b.answered) && sameSet(a.open, b.open) && sameOutcome(a.outcome, b.outcome));

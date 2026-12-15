@@ -92,6 +92,7 @@ export const CHANNELS: Record<Method, string> = {
   setSettings: 'canvas:setSettings',
   showHost: 'canvas:showHost',
   revealFile: 'canvas:revealFile',
+  chatFile: 'canvas:chatFile',
   gitStatus: 'canvas:gitStatus',
   gitDiff: 'canvas:gitDiff',
   gitAction: 'canvas:gitAction',

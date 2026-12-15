@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Inline } from './Markdown.tsx';
+import { ChatFile } from './ChatFile.tsx';
 import { MediaPreview } from './ChatMedia.tsx';
 import { openExternal } from '../bridge.ts';
 import { CodeOrSession, TextWithSessions } from './sessionLinks.tsx';
@@ -24,6 +25,7 @@ export function Link({ href, children }: { href: string; children: ReactNode }) 
 export function Inlines({ nodes }: { nodes: Inline[] }): ReactNode {
   return nodes.map((n, i) => {
     switch (n.type) {
+      case 'file': return <ChatFile key={i + n.file} file={n.file} label={n.label} citation={n.citation}><Inlines nodes={n.children} /></ChatFile>;
       case 'media': return <MediaPreview key={i} media={n.media} />;
       case 'text': return <TextWithSessions key={i} text={n.text} />;
       case 'code': return <CodeOrSession key={i} text={n.text} />;

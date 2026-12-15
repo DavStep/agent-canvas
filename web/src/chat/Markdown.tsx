@@ -1,21 +1,21 @@
 // A small Markdown subset, safe by construction: the text is parsed into plain blocks and
 // inlines, and React writes them as text. Media is rendered with native controls, and
-// only http(s) and mailto links exist, opened in the owner's browser or mail app.
+// web and mail links open externally. Local files use native controls in completed replies.
 // Supported: headings, paragraphs, bullet and numbered lists, block quotes, rules, fenced code
 // with its language, GFM tables (with column alignment), **strong**, *em*, `code`, [links](https://…),
 // <https://…> and bare URLs in the text (never inside code), and <details> with its <summary>.
 // A known session's id becomes a chip that opens its chat (sessionLinks.tsx).
-import { createContext, memo, useContext, type ReactNode } from 'react';
+import { memo, useContext, type ReactNode } from 'react';
+import { chatFileLink, citationPath } from '../../../shared/chatFiles.ts';
 import { mediaLink, mediaLinkPattern, type ChatMedia } from '../../../shared/chatMedia.ts';
+import { ReplyItem } from './ChatFile.tsx';
 import { HiddenMedia, MediaLabel, TablePreview } from './ChatMedia.tsx';
 import { Inlines, Link } from './MarkdownInlines.tsx';
 import { AdaptiveTable } from './AdaptiveTable.tsx';
 
-/** Only completed assistant answers opt their Markdown descendants into row cards. */
-export const AnswerTables = createContext(false);
-
 export type Inline =
   | { type: 'media'; media: ChatMedia }
+  | { type: 'file'; file: string; label: string; citation: boolean; children: Inline[] }
   | { type: 'text'; text: string }
   | { type: 'code'; text: string }
   | { type: 'strong'; children: Inline[] }
@@ -123,7 +123,11 @@ export function parseInline(src: string, links = true): Inline[] {
     } else if (m[4] !== undefined) {
       const media = links ? mediaLink(m[5] ?? '', m[4]) : null;
       if (media) { out.push({ type: 'media', media }); continue; }
-      const href = safeHref(m[5] ?? '');
+      const target = m[5] ?? '';
+      const delivery = links ? chatFileLink(target, m[4]) : null;
+      const file = delivery ?? (links ? citationPath(target) : null);
+      if (file) { out.push({ type: 'file', file, label: m[4], citation: !delivery, children: parseInline(m[4], false) }); continue; }
+      const href = safeHref(target.startsWith('<') ? target.slice(1, -1) : target);
       if (href && links) out.push({ type: 'link', href, children: parseInline(m[4], false) });
       else out.push(...parseInline(m[4], links));
     } else if (m[6] !== undefined || m[7] !== undefined) out.push({ type: 'strong', children: parseInline(m[6] ?? m[7]!, links) });
@@ -385,7 +389,7 @@ const headingTag = (level: number) => (level <= 1 ? 'h3' : 'h4');
 
 /** Blocks as elements; a list item's own blocks draw inside it. */
 function Blocks({ blocks }: { blocks: Block[] }): ReactNode {
-  const cards = useContext(AnswerTables);
+  const cards = useContext(ReplyItem) !== null;
   const hidden = useContext(HiddenMedia);
   return blocks.map((b, i) => {
     switch (b.type) {
@@ -400,7 +404,9 @@ function Blocks({ blocks }: { blocks: Block[] }): ReactNode {
             return <p key={i}><Inlines nodes={b.children} /></p>;
           case 'list': {
             const L = b.ordered ? 'ol' : 'ul';
-            return <L key={i} start={b.start}>{b.items.map((item, j) => (
+            const files = cards && !b.ordered && b.items.every(it =>
+              !it.sub.length && it.children.length === 1 && it.children[0]?.type === 'file' && !it.children[0].citation);
+            return <L key={i} className={files ? 'md-file-list' : undefined} start={b.start}>{b.items.map((item, j) => (
               <li key={j}><Inlines nodes={item.children} />{item.sub.length > 0 && <Blocks blocks={item.sub} />}</li>
             ))}</L>;
           }

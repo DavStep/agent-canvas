@@ -2,6 +2,7 @@
 // load only `electron`, so build-electron bundles ipc.ts into this file.
 import electron = require('electron');
 import ipc = require('./ipc.ts');
+import fileGesture = require('./chatFileGesture.ts');
 import access = require('./accessGesture.ts');
 import runGesture = require('./projectRunGesture.ts');
 import voiceIpc = require('./voice/voiceIpc.ts');
@@ -67,6 +68,7 @@ function current<T>(channel: string, cb: (value: T) => void, read = (): Promise<
 }
 
 const clickedAccess = access.accessGesture();
+const clickedFile = fileGesture.chatFileGesture();
 const clickedRun = runGesture.projectRunGesture();
 
 const bridge: CanvasBridge = {
@@ -134,6 +136,10 @@ const bridge: CanvasBridge = {
   getSettings: (refreshModels?: boolean) => ipcRenderer.invoke(CHANNELS.getSettings, refreshModels),
   setSettings: (s) => ipcRenderer.invoke(CHANNELS.setSettings, s),
   showHost: (sessionId) => ipcRenderer.invoke(CHANNELS.showHost, sessionId),
+  chatFile: (session, item, file, action) => {
+    if (action !== 'info' && !clickedFile(session, item, file, action)) return Promise.reject(new Error('Choose the file in the reply.'));
+    return ipcRenderer.invoke(CHANNELS.chatFile, session, item, file, action);
+  },
   revealFile: (path) => ipcRenderer.invoke(CHANNELS.revealFile, path),
   gitStatus: root => ipcRenderer.invoke(CHANNELS.gitStatus, root),
   gitDiff: (root, file) => ipcRenderer.invoke(CHANNELS.gitDiff, root, file),

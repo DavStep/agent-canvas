@@ -29,6 +29,9 @@ export function pathForFile(file: File): string {
   return typeof window === 'undefined' ? '' : window.canvasFiles?.pathForFile(file) ?? '';
 }
 
+export const chatFile: CanvasBridge['chatFile'] = (session, item, file, action) =>
+  canvas ? canvas.chatFile(session, item, file, action) : missing();
+
 /** "Show in Finder" for a file sent with a message. */
 export function revealFile(path: string): Promise<void> {
   return canvas ? canvas.revealFile(path) : missing();

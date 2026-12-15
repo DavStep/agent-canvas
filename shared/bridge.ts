@@ -149,6 +149,7 @@ export interface CanvasBridge {
   setSettings(s: SettingsPatch): Promise<void>;
   /** "Show in Finder" for a file sent with a message: selects it in a Finder window. */
   revealFile(path: string): Promise<void>;
+  chatFile(session: string, item: string, file: string, action: import('./chatFiles.ts').ChatFileAction): Promise<import('./chatFiles.ts').ChatFileResult>;
   projectRunOutput(root: string, visible: boolean): Promise<void>;
   projectRunWatch(root: string, on: boolean): Promise<void>;
   onProjectRun(root: string, cb: (state: import('./projectRun.ts').ProjectRunState) => void): () => void;
