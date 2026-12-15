@@ -9,6 +9,10 @@ The baseline tag `v0.0.0` points to the same commit as the final legacy tag `v0.
 5. Commit only package.json, package-lock.json and CHANGELOG.md as `Release vX.Y.Z`. From clean main, run `npm run release`. It checks raw author and committer identities since the baseline, validates the release commit, tags it, pushes main and the tags atomically, and publishes the matching changelog entry as the latest GitHub Release. It requires an authenticated GitHub CLI. If publication fails after pushing, rerun from the same release commit. Preserve published history.
 6. Install from the main checkout with `npm run update-app`. Check the installed display version and build number after its normal relaunch.
 
+## Public Mac download
+
+When shipping a DMG, run `AC_PUBLIC_DMG=1 npm run package` from the clean release commit before publishing. The flag omits the local checkout path and disables checkout-based updates in that build. Leave it unset for the local install. Check the version, build and privacy of the packaged app, then create a compressed disk image with the app and an Applications shortcut. Verify the image, upload `agent-canvas-macos-arm64.dmg` and its SHA-256 checksum to the matching release, and compare the public download with the checksum. Update the versioned README link before tagging.
+
 ## Next release
 
 Before the performance pass, verify that three simultaneous permission requests appear in one chat card. Each decision must apply only to the displayed request, advance the counter, and leave the decision in chat history. The regression check is `npm test -- web/src/chat/approvalQueue.dom.test.ts`.

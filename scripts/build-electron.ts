@@ -34,7 +34,9 @@ const common: BuildOptions = {
 
 await Promise.all([
   build({ ...common, entryPoints: ['electron/main.ts'], outfile: 'dist-electron/main.js', format: 'esm',
-    define: { __AC_BUILD__: JSON.stringify({ root, stamp, commit, releaseBuild: pkg.releaseBuild }) } }),
+    // A public download has no trusted local checkout or source updater on the recipient's Mac.
+    define: { __AC_BUILD__: process.env.AC_PUBLIC_DMG === '1' ? 'undefined'
+      : JSON.stringify({ root, stamp, commit, releaseBuild: pkg.releaseBuild }) } }),
   build({ ...common, entryPoints: ['electron/preload.cts'], outfile: 'dist-electron/preload.cjs', format: 'cjs' }),
   build({ ...common, entryPoints: ['electron/previewClip.cts'], outfile: 'dist-electron/previewClip.cjs', format: 'cjs' }),
   build({ ...common, entryPoints: ['electron/previewPreload.cts'], outfile: 'dist-electron/previewPreload.cjs', format: 'cjs' }),
