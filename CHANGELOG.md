@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.4.14] - 2026-12-15
+
+### Added
+
+- During a turn, press **Enter** to steer where supported, **⌘Enter** or **Ctrl+Enter** to queue a separate follow-up, and **Shift+Enter** for a new line. Codex can steer live, Claude controls when it reads input, and ACP queues follow-ups. Questions and approvals take priority.
+- Use **Steer**, **Edit** or **Remove** on queued messages. Editing keeps their order, attachments and your other drafts across restarts.
+- Download files directly from new or reopened chat replies with Save As. File links show the name, size and available Open and Reveal actions.
+- Project orchestrators can propose Full access for up to 50 chats in one review. Only the owner can approve. Reviews expire after ten minutes, and each chat is checked again before its permissions change.
+
+### Changed
+
+- Drag cards, notes, previews and running apps beyond any edge of a focused board. Tidy leaves them in place, Fit includes them, and dragging them back inside returns them to the grid.
+- The Run preview keeps its controls beside the project name when they fit and wraps them together on narrower panels.
+- A clock marks permission, model and thinking changes that take effect next turn. The menu explains what applies while the current turn runs.
+- The README now shows a sample board and chat with setup instructions and a direct Mac download.
+
+### Fixed
+
+- Send stays visible in narrow chats while a turn is running.
+
 ## [0.4.13] - 2026-12-14
 
 ### Fixed
