@@ -20,6 +20,9 @@ export class SafetyRefused extends Error {
 
 export interface SavedSafety { safety?: SafetyLevel; mode: string | null }
 
+/** A reviewed batch checks the current chat inside the serialized command, after open. */
+export interface SafetyReview { check(): Promise<void>; next?: boolean }
+
 export interface SafetyDeskDeps {
   /** A card's provider, or null when there is no such session. */
   provider(cardId: string): SessionProvider | null;
@@ -30,7 +33,7 @@ export interface SafetyDeskDeps {
   /** The mode the provider's own configuration starts in (Codex: config.toml), or null. */
   own(provider: SessionProvider, cardId?: string): Promise<string | null>;
   /** Carries the level out on the session's engine; answers with its level and mode after. */
-  apply(cardId: string, level: SafetyLevel): Promise<{ safety?: SafetyLevel; mode: string | null }>;
+  apply(cardId: string, level: SafetyLevel, review?: SafetyReview): Promise<{ safety?: SafetyLevel; mode: string | null }>;
   /** A card's level changed: the canvas should hear of it. */
   changed?(): void;
 }
@@ -63,7 +66,7 @@ export class SafetyDesk {
 
   /** Moves a session to `level` for `by`. An agent's raise is refused, whoever it speaks for:
       raising needs the owner's own click. Lowering is always allowed. */
-  async change(cardId: string, level: SafetyLevel, by: SafetyActor): Promise<SafetyLevel> {
+  async change(cardId: string, level: SafetyLevel, by: SafetyActor, review?: SafetyReview): Promise<SafetyLevel> {
     if (this.deps.provider(cardId) === null) throw new SafetyRefused(`No session has the id ${cardId}.`);
     if (this.deps.coordinator(cardId)) throw new SafetyRefused('This is one of Agent canvas’s own coordinators: it has no safety level to set.');
     const from = await this.level(cardId);
@@ -73,7 +76,7 @@ export class SafetyDesk {
     // A legacy Codex chat can have Auto saved while running with full filesystem access.
     // An explicit owner pick must still bind the sandboxed preset.
     if (from === level && this.deps.saved(cardId).safety === level && by !== 'owner') return level;
-    const after = await this.deps.apply(cardId, level);
+    const after = await this.deps.apply(cardId, level, review);
     await this.deps.save(cardId, { safety: after.safety ?? level, ...(after.mode && this.deps.provider(cardId) !== 'acp' ? { mode: after.mode } : {}) });
     this.deps.changed?.();
     return after.safety ?? level;

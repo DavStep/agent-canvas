@@ -93,6 +93,10 @@ export const chatBridge = {
     (canvas ? ownerMessage(canvas.answerQuestion(id, questionId, answers), () => id) : missing()),
   setModel: (id: string, model: string) => (canvas ? canvas.setModel(id, model) : missing()),
   setMode: (id: string, mode: string) => (canvas ? canvas.setMode(id, mode) : missing()),
+  onAccessRequest: (id: string, cb: (view: import('../../shared/accessRequest.ts').AccessRequest) => void) =>
+    canvas?.onAccessRequest?.(id, cb) ?? (() => {}),
+  decideAccess: (id: string, request: string, decision: import('../../shared/accessRequest.ts').AccessDecision) =>
+    canvas ? canvas.decideAccess(id, request, decision) : missing(),
   setSafety: (id: string, level: SafetyLevel) => (canvas ? canvas.setSafety(id, level) : missing()),
   moveHere: (id: string): Promise<boolean> => (canvas ? canvas.moveHere(id) : missing()),
 };

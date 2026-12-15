@@ -3,7 +3,8 @@ import { OperationActivity } from '../server/agent/operationActivity.ts';
 // The app: one window showing the canvas, the Dock badge, open-at-login, the chat engines, and the
 // IPC handlers behind window.canvas. `electron dist-electron/main.js [--demo | --demo=large]`.
 import { CodexTurnLedger } from '../server/engines/codex/turnLedger.ts';
-import { sessionCommands } from './sessionCommands.ts';
+import { AccessRequests } from './accessRequests.ts';
+import { applySafety, sessionCommands } from './sessionCommands.ts';
 import { markBrief, type BriefFrom } from '../shared/brief.ts';
 import { attachedNoteId, dispatchedNote, readSharedSource } from '../shared/noteHandoff.ts';
 import { projectAssetSearch } from '../server/agent/projectAssets.ts';
@@ -821,12 +822,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     saved: cardId => sessions.settings(cardId),
     save: (cardId, patch) => sessions.setSettings(cardId, patch),
     own: ownMode,
-    apply: (cardId, level) => chats.withChat(cardId, async () => {
-      const { engine, engineId } = chats.route(cardId);
-      await engine.setSafety(engineId, level);
-      const state = chats.state(cardId);
-      return { safety: state?.safety, mode: state?.mode ? state.mode : null };
-    }),
+    apply: applySafety(chats),
     changed: () => win?.webContents.send(CHANNELS.onSnapshot, snapshot()),
   });
 
@@ -941,7 +937,13 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   const attachedId = (value: unknown, text: string) => value === undefined ? undefined : attachedNoteId(value, text, source.snapshot().layout.notes ?? []);
   const ownerAttachments = async (m: { text: string; images: ImageRef[] }, noteId?: string) =>
     noteId && m.images.length ? { ...m, text: attachmentInstructions(m.text, await attachmentStore.keepImages(m.images)) } : m;
+  const access = new AccessRequests({
+    sessions: () => source.snapshot().sessions, role: id => sessions.role(id), coordinator: isCoordinator,
+    folders: projectFolders, saved: id => sessions.settings(id), acp: all.acp, chats, commands,
+    publish: view => win?.webContents.send(CHANNELS.onAccessRequest + ':' + view.origin, view),
+  });
   const actions: ProjectActions = {
+    requestFullAccess: (origin, folder, ids) => access.prepare(origin, folder, ids),
     findAssets,
     readAttachedNote: (owner, id) => readSharedSource(source.snapshot().layout.notes ?? [], owner, id),
     observe: event => reports?.record(event),
@@ -1567,6 +1569,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     setModel: (id, model) => commands.setModel(validate.sessionId(id), validate.choice(model)),
     setMode: (id, mode) => commands.setMode(validate.sessionId(id), validate.choice(mode)),
     // Only the owner's click can raise a level.
+    onAccessRequest: id => access.current(validate.sessionId(id)),
+    decideAccess: (id, request, decision) => access.decide(validate.sessionId(id), validate.choice(request), decision),
     setSafety: async (id, level) => { await commands.setSafety(validate.sessionId(id), validate.safetyLevel(level), 'owner'); },
     moveHere: (id) => { const t = target(id); return t.engine.moveHere(t.engineId); },
     projectChat: async cwd => {

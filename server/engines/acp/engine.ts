@@ -314,6 +314,8 @@ export class AcpEngine implements ChatEngine {
 
   // ── ChatEngine ────────────────────────────────────────────────────────────────────────
 
+  permissionState(id: string) { return this.runs.get(id)?.state; }
+
   async open(id: string, emit: (u: ChatUpdate) => void): Promise<ChatState> {
     const run = this.runFor(id);
     run.emit = emit;
@@ -1502,6 +1504,27 @@ export class AcpEngine implements ChatEngine {
   agentFor(id: string): AcpAgentConfig | undefined {
     const agent = this.opts.records.get(id)?.agent;
     return agent === undefined ? undefined : this.opts.agents().find((a) => a.id === agent);
+  }
+
+  /** Check the actual offer, including Bypass hidden from the workflow-mode picker.
+      Offline sessions negotiate on open, before the owner's change can be applied. */
+  fullAccessProfile(id: string) {
+    const agent = this.agentFor(id);
+    const record = this.opts.records.get(id);
+    const adapter = adapterPairs(agent);
+    if (!agent || !record || !adapter) return undefined;
+    const run = this.runs.get(id);
+    const connection = run?.conn;
+    const connected = connection && !connection.closed;
+    let problem: string | undefined;
+    if (connected) {
+      if (!sameLaunch(connection.agent, agent)) problem = 'The connected profile changed.';
+      else {
+        try { permissionMode(adapter, 'turbo', run.permissionModes, run.state.mode); }
+        catch { problem = 'This profile offers no Full access preset.'; }
+      }
+    }
+    return { agent, adapter, session: record.sessionId, mode: record.mode, connected: !!connected, problem } as const;
   }
 
   private agentOf(run: Run): AcpAgentConfig | undefined {

@@ -35,6 +35,8 @@ export interface ChatEngine {
   readonly interruptions?: Map<string, SessionInterruption>;
   /** Why this provider's cards and chats cannot work fully right now (missing, signed out…), or null. */
   readonly banner: string | null;
+  /** Read a live permission choice even after the panel closes, without waking an idle provider. */
+  permissionState?(sessionId: string): ChatState | undefined;
   open(sessionId: string, emit: (u: ChatUpdate) => void): Promise<ChatState>;
   close(sessionId: string): void;
   loadOlder(sessionId: string): Promise<void>;

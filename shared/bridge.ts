@@ -93,6 +93,8 @@ export interface CanvasBridge {
   answerQuestion(sessionId: string, questionId: string, answers: Record<string, string>): Promise<void>;
   setModel(sessionId: string, model: string): Promise<void>;
   setMode(sessionId: string, mode: string): Promise<void>;
+  onAccessRequest(origin: string, cb: (view: import('./accessRequest.ts').AccessRequest) => void): () => void;
+  decideAccess(origin: string, request: string, decision: import('./accessRequest.ts').AccessDecision): Promise<void>;
   /** The owner's own pick of a safety level for a session (shared/safety.ts). Only the page calls
       this: nothing an agent can reach does, so a raise is always the owner's click. */
   setSafety(sessionId: string, level: import('./safety.ts').SafetyLevel): Promise<void>;

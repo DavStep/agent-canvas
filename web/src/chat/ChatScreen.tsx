@@ -1,3 +1,4 @@
+import { AccessReview } from '../safety/AccessReview.tsx';
 import { composerDraft } from './composerDraft.ts';
 import { backendName, DraftConversation, SwitchOrchestrator, WorkerPicker } from './ProjectRouting.tsx';
 import { primaryOrchestrator, type OrchestratorSwitch, type ProjectChoice, type ProjectConversation } from '../../../shared/projectConversations.ts';
@@ -489,7 +490,9 @@ export function ChatScreen({
               onLook={() => { if (session && attentionOf(session) === 'look') markSeen([session.id]).catch(() => {}); }}
               sessionTitle={sessionLinks.title}
               onOpenSession={sessionLinks.open}
-              footer={<>{interruption && session?.takeover?.source !== sessionId ? (
+              footer={<>
+              {projectOrchestrator && !agent && <AccessReview key={sessionId} origin={sessionId} />}
+              {interruption && session?.takeover?.source !== sessionId ? (
                 <InterruptionBanner
                   key={interruption.at}
                   interruption={interruption}

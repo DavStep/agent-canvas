@@ -57,12 +57,20 @@ The owner's pick in the Permissions menu takes effect for the session's next act
 
 ## Who may set a level
 
-- Only the owner's own click raises a level (the Permissions menu). Turbo is explained once before it is first turned on.
+- Only the owner's own click raises a level. The Permissions menu explains Full access on first use. A project review explains it on every request.
 - A session an agent starts gets at most Auto: `start_task`, `create_chat`, queued and scheduled runs all pass through `SafetyDesk.start(req, 'agent')`. A Turbo level or a Turbo mode in the request is dropped, and the agent is told.
 - `set_safety` lets an agent lower a level. A raise, including Strict back to Auto, is refused.
 - The app's own coordinators (the canvas agent, project orchestrators) have no level. On Codex, project orchestrators start and resume with project routing tools and disabled execution, nested-agent and configured MCP tools. Their turns request a read-only sandbox and an empty environment list.
 
 When you add a way to start or change a session, route it through the desk with the right actor. Never pass `'owner'` for anything that did not come from the page's own bridge call.
+
+## Project access reviews
+
+For existing workers, a project orchestrator calls `request_full_access` with explicit ids from `project_chats`. Main holds one pending review per conversation for ten minutes. It lists the current choices, proposed Full access and unavailable chats. Externally owned chats and ACP agents without a supported Claude or Codex preset are skipped. A closed adapter confirms its offer on connection. A foreign project, coordinator, plan or unknown id rejects the request.
+
+The inline control uses a separate subscription. The preload accepts one trusted click bound to the origin, review id and decision. No transcript, provider permission answer or tool can approve it. Cancellation, expiration and relaunch invalidate the request. Older Codex threads with a fixed tool list can submit the same proposal through the Codex compatibility handler in `server/agent/codex.ts`. Ordinary `set_safety` calls keep their lowering rules.
+
+Main consumes the request before awaiting any change. Each eligible row goes through the picker’s serialized command and safety desk. Main checks scope, identity and permissions again after the chat opens, immediately before applying. The result reports skips, failures and next-turn changes separately. A failure leaves other successful changes in place. See `electron/accessRequests.test.ts` for the fixture MCP and provider tests.
 
 ## Tests
 

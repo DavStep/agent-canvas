@@ -5,7 +5,7 @@ import type { AcpEngine } from '../server/engines/acp/engine.ts';
 import type { RunningSource } from '../server/main.ts';
 import type { SessionsFile } from '../server/sessionsFile.ts';
 import type { SettingsFile } from '../server/settingsFile.ts';
-import type { SafetyDesk } from '../server/safety/desk.ts';
+import type { SafetyDesk, SafetyReview } from '../server/safety/desk.ts';
 import { acpCardId, adapterPairs } from '../shared/acp.ts';
 import type { NewSessionRequest } from '../shared/bridge.ts';
 import type { ImageRef, Provider } from '../shared/chat.ts';
@@ -15,6 +15,21 @@ import type { SafetyActor, SafetyLevel } from '../shared/safety.ts';
 import type { ChatHub } from './chats.ts';
 import type { modelOptions } from './modelOptions.ts';
 import { checkStart, type folderKind } from './newSession.ts';
+
+/** The same engine operation serves the picker and a reviewed project request. */
+export function applySafety(chats: ChatHub): import('../server/safety/desk.ts').SafetyDeskDeps['apply'] {
+  return (cardId, level, review) => chats.withChat(cardId, async () => {
+    if (review) await review.check();
+    const { engine, engineId } = chats.route(cardId);
+    await engine.setSafety(engineId, level);
+    const state = chats.state(cardId);
+    if (review) {
+      if (state?.safety !== level) throw new Error('The provider did not confirm Full access.');
+      review.next = !!state.modeNext;
+    }
+    return { safety: state?.safety, mode: state?.mode ? state.mode : null };
+  });
+}
 
 interface SessionDeps {
   chats: ChatHub;
@@ -135,8 +150,8 @@ export function sessionCommands(deps: SessionDeps) {
     if (safety) deps.changed();
   });
 
-  const setSafety = (id: string, level: SafetyLevel, by: SafetyActor) =>
-    chats.command(id, () => desk.change(id, level, by));
+  const setSafety = (id: string, level: SafetyLevel, by: SafetyActor, review?: SafetyReview) =>
+    chats.command(id, () => desk.change(id, level, by, review));
 
   const open = async (id: string) => {
     // Acquire the page reference immediately so a close arriving during open can release it.

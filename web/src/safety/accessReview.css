@@ -1,0 +1,16 @@
+.access-review { font: 400 13px/19px var(--font-sans); overflow-wrap: anywhere; }
+.access-review.settled { border: 1px solid var(--control-border); background: var(--surface); }
+.access-review h3 { display: flex; align-items: center; gap: 7px; }
+.access-review ul { max-height: 42vh; overflow: auto; list-style: none; padding: 0; margin: 12px 0 0; background: var(--sidebar); border-radius: 8px; }
+.access-review li { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 10px; padding: 9px 12px; }
+.access-review li + li { border-top: 1px solid var(--card-border); }
+.access-review .access-name { flex: 1 1 132px; min-width: 0; font-weight: 550; }
+.access-review .access-level { color: var(--ink-soft); }
+.access-review .access-level b { color: var(--foreground); font-weight: 550; }
+.access-review .access-identity, .access-review .access-detail { flex-basis: 100%; font-size: 12px; color: var(--ink-soft); }
+.access-review code, .access-review .access-path { font: 400 11px/16px var(--font-mono); color: var(--muted); user-select: text; }
+.access-review .access-path { margin: 4px 0 8px; }
+.access-review [data-result="applied"] { color: var(--ready-ink); }
+.access-review [data-result="failed"] { color: var(--pill-negative); }
+.access-review .t-ask-actions { justify-content: flex-end; }
+.access-review button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

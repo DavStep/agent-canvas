@@ -1,5 +1,5 @@
 import type { ModeOption, SessionProvider } from '../../../shared/chat.ts';
-import { isSafetyLevel, isTurboMode, safetyTruth, type SafetyLevel } from '../../../shared/safety.ts';
+import { isSafetyLevel, permissionOptions as options, permissionSelection, safetyTruth, type SafetyLevel } from '../../../shared/safety.ts';
 import { Picker } from '../chat/Picker.tsx';
 import { useTurboGate } from './turbo.tsx';
 import { SafetyIcon } from './SafetyIcon.tsx';
@@ -23,12 +23,6 @@ interface Props {
   onSafety(level: SafetyLevel): void;
 }
 
-const options = [
-  { id: 'strict', label: 'Strict' },
-  { id: 'auto', label: 'Auto' },
-  { id: 'turbo', label: 'Full access' },
-];
-
 export function PermissionsPicker({ provider, modes, mode, level, own, next, inheritAgentMode, disabled, push, compact, adapter, onMode, onSafety }: Props) {
   const gate = useTurboGate();
   if (!level) return null; // Coordinators have no owner-selectable safety level.
@@ -38,13 +32,7 @@ export function PermissionsPicker({ provider, modes, mode, level, own, next, inh
   const agentOptions = inheritAgentMode ? [{ id: '', label: 'Provider default' }, ...modes] : modes;
   const agentValue = selected?.label ?? (inheritAgentMode ? mode ? 'At start' : 'Provider default' : 'Not reported');
   const label = workflow ? 'Canvas safety' : 'Permissions';
-  // A legacy thread may have full filesystem access even though Canvas still asks for approval.
-  const inherited = level !== 'turbo' && (isTurboMode(provider, mode)
-    || (adapter === 'claude' && mode === 'bypassPermissions') || (adapter === 'codex' && (mode === 'agent-full-access' || mode === 'full-access')));
-  const value = inherited ? 'turbo' : level;
-  const name = options.find(o => o.id === value)!.label;
-  const detail = !workflow && (mode === 'plan' || mode === 'read-only') ? selected?.label : undefined;
-  const display = detail && value !== 'turbo' ? `${name} (${detail})` : name;
+  const { value, display, inherited } = permissionSelection(provider, level, mode, adapter, selected?.label);
   const tip = inherited ? 'The provider has full access. Select Auto to restore the safer preset.'
     : safetyTruth(provider, level, { mode, own }).summary;
   const hint = adapter && selected ? `${selected.label}. ${tip}` : tip;

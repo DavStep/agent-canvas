@@ -375,6 +375,8 @@ export class CodexEngine implements Engine {
 
   // ── Engine ──────────────────────────────────────────────────────────────────────────────
 
+  permissionState(id: string) { return this.threads.get(id)?.state; }
+
   async open(sessionId: string, emit: (u: ChatUpdate) => void): Promise<ChatState> {
     const known = this.threads.get(sessionId);
     if (known && (known.sendingAnswers.size || (known.rpc && !known.rpc.closed))) {

@@ -41,6 +41,20 @@ const MODES: Record<'claude' | 'codex', Record<SafetyLevel, readonly string[]>> 
 export const isTurboMode = (provider: SessionProvider, mode: string | null | undefined): boolean =>
   provider !== 'acp' && mode != null && MODES[provider].turbo.includes(mode);
 
+/** The Permissions picker and inline owner review share the same names and legacy modes. */
+export const permissionLabels: Record<SafetyLevel, string> = { strict: 'Strict', auto: 'Auto', turbo: 'Full access' };
+export const permissionOptions = SAFETY_LEVELS.map(id => ({ id, label: permissionLabels[id] }));
+
+export function permissionSelection(provider: SessionProvider, level: SafetyLevel, mode: string | null,
+  adapter?: 'claude' | 'codex' | null, modeLabel?: string) {
+  const inherited = level !== 'turbo' && (isTurboMode(provider, mode)
+    || (adapter === 'claude' && mode === 'bypassPermissions') || (adapter === 'codex' && (mode === 'agent-full-access' || mode === 'full-access')));
+  const value = inherited ? 'turbo' : level;
+  const detail = (provider !== 'acp' || adapter) && (mode === 'plan' || mode === 'read-only') ? modeLabel : undefined;
+  const name = permissionLabels[value];
+  return { value, inherited, display: detail && value !== 'turbo' ? `${name} (${detail})` : name };
+}
+
 /** Whether `mode` fits `level`. `own`: the mode the provider's own configuration starts in (for
     Codex, the owner's config.toml), which is always part of Auto: Auto is "as the provider is
     set up", also when the owner set it up without a sandbox. */

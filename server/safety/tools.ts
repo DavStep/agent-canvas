@@ -17,7 +17,7 @@ export function agentStart(provider: SessionProvider, safety: SafetyLevel | unde
     // Auto goes unsaid, as before levels: the session is then read as any other.
     ...(answer.safety !== 'auto' || safety !== undefined ? { safety: answer.safety } : {}),
     mode: answer.mode,
-    note: answer.capped ? ` It starts in ${SAFETY_LABEL[answer.safety]}, not Turbo: only the owner can turn Turbo on, with their own click on the session in Agent canvas.` : '',
+    note: answer.capped ? ` It starts in ${SAFETY_LABEL[answer.safety]}, not Turbo: only the owner can turn Turbo on, with their own click in Agent canvas.` : '',
   };
 }
 
@@ -31,7 +31,7 @@ type Define = <S extends z.ZodRawShape>(def: {
 export function safetyTools(define: Define, run: (api: any, id: string, level: SafetyLevel) => Promise<SafetyLevel>): CanvasTool[] {
   return [define({
     name: 'set_safety',
-    description: 'Lowers a session’s safety level: "strict" (the owner reviews every action; commands are sandboxed, with no network) or, from Turbo, "auto". Use it when the owner asks to make a session safer. You cannot raise a level: Turbo, and going from Strict back to Auto, need the owner’s own click on the session in Agent canvas, and asking for one here is an error. Takes effect at once for what the session asks next (for Claude, the sandbox starts with its next message).',
+    description: 'Lowers a session’s safety level: "strict" (the owner reviews every action; commands are sandboxed, with no network) or, from Turbo, "auto". Use it when the owner asks to make a session safer. You cannot raise a level: Turbo, and going from Strict back to Auto, need the owner’s own click in Agent canvas. Project orchestrators can use request_full_access to prepare one owner review for existing chats. Takes effect at once for what the session asks next (for Claude, the sandbox starts with its next message).',
     shape: { id: z.string().describe('The session id'), level: z.enum(['strict', 'auto', 'turbo']) },
     safe: true,
     handler: async (api, { id, level }) => {

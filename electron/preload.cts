@@ -2,6 +2,7 @@
 // load only `electron`, so build-electron bundles ipc.ts into this file.
 import electron = require('electron');
 import ipc = require('./ipc.ts');
+import access = require('./accessGesture.ts');
 import runGesture = require('./projectRunGesture.ts');
 import voiceIpc = require('./voice/voiceIpc.ts');
 import aguiChannels = require('../shared/agui/channels.ts');
@@ -65,6 +66,7 @@ function current<T>(channel: string, cb: (value: T) => void, read = (): Promise<
   return ipc.subscribeCurrent<T>(push => listen(channel, push), read, cb);
 }
 
+const clickedAccess = access.accessGesture();
 const clickedRun = runGesture.projectRunGesture();
 
 const bridge: CanvasBridge = {
@@ -96,6 +98,12 @@ const bridge: CanvasBridge = {
   answerQuestion: (sessionId, questionId, answers) => ipcRenderer.invoke(CHANNELS.answerQuestion, sessionId, questionId, answers),
   setModel: (sessionId, model) => ipcRenderer.invoke(CHANNELS.setModel, sessionId, model),
   setMode: (sessionId, mode) => ipcRenderer.invoke(CHANNELS.setMode, sessionId, mode),
+  onAccessRequest: (origin, cb) => current(CHANNELS.onAccessRequest + ':' + origin, cb,
+    () => ipcRenderer.invoke(CHANNELS.onAccessRequest, origin)),
+  decideAccess: (origin, request, decision) => {
+    if (!clickedAccess(origin, request, decision)) return Promise.reject(new Error('Choose an action on the access review.'));
+    return ipcRenderer.invoke(CHANNELS.decideAccess, origin, request, decision);
+  },
   setSafety: (sessionId, level) => ipcRenderer.invoke(CHANNELS.setSafety, sessionId, level),
   moveHere: (sessionId) => ipcRenderer.invoke(CHANNELS.moveHere, sessionId),
   projectChoices: (...args) => ipcRenderer.invoke(CHANNELS.projectChoices, ...args),

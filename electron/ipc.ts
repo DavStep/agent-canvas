@@ -21,10 +21,10 @@ import { isSafetyLevel, type SafetyLevel } from '../shared/safety.ts';
 
 type Method = keyof CanvasBridge;
 
-// Every request needs a handler. Four subscriptions also request their current state.
+// Every request needs a handler. Some subscriptions also request their current state.
 // Other subscriptions and one-way sends have no invoke channel in main.
 type Request = { [K in Method]: ReturnType<CanvasBridge[K]> extends Promise<unknown> ? K : never }[Method];
-type InitialState = 'onSnapshot' | 'onAppUpdate' | 'onSchedules' | 'onWorkflows';
+type InitialState = 'onAccessRequest' | 'onSnapshot' | 'onAppUpdate' | 'onSchedules' | 'onWorkflows';
 export type InvokeHandlers = Record<Request | InitialState, (...args: unknown[]) => unknown>;
 
 /** Subscribe before reading. A newer push or unsubscribe supersedes an outstanding read. */
@@ -59,6 +59,8 @@ export const CHANNELS: Record<Method, string> = {
   answerQuestion: 'canvas:answerQuestion',
   setModel: 'canvas:setModel',
   setMode: 'canvas:setMode',
+  onAccessRequest: 'canvas:accessRequest',
+  decideAccess: 'canvas:decideAccess',
   setSafety: 'canvas:setSafety',
   moveHere: 'canvas:moveHere',
   newSession: 'canvas:newSession',

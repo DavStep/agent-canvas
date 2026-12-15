@@ -377,6 +377,8 @@ export class ClaudeEngine implements Engine {
 
   // ── Engine ──────────────────────────────────────────────────────────────────────────────
 
+  permissionState(id: string) { return this.chats.get(id)?.state; }
+
   async open(sessionId: string, emit: (u: ChatUpdate) => void): Promise<ChatState> {
     const known = this.chats.get(sessionId);
     if (known?.session) {

@@ -35,7 +35,11 @@ export function codexAgentOptions(agent: CodexCanvasAgent | undefined, cwd: stri
         name: 'OpenAI API', base_url: 'https://api.openai.com/v1', wire_api: 'responses', auth: agent.auth,
       } }),
     },
-    developerInstructions: project?.prompt ?? agentPrompt(),
+    // thread/resume refreshes instructions but has no dynamicTools field. Older orchestrators
+    // can use their original string-id schema to prepare the same review.
+    developerInstructions: !start && project?.tools.some(t => t.name === 'request_full_access')
+      ? project.prompt + '\nIf request_full_access is absent from your older tool list, prepare that review with set_safety using level "turbo" and id equal to "review:" followed by the JSON array of selected chat ids. This only requests review.'
+      : project?.prompt ?? agentPrompt(),
     ...(start ? { dynamicTools: (project?.tools ?? CODEX_AGENT_TOOLS).map(tool => ({
       type: 'function', name: tool.name, description: tool.description, inputSchema: z.toJSONSchema(z.object(tool.shape)),
     })) } : {}),
@@ -49,6 +53,15 @@ export async function callCanvasTool(
   const args = params.arguments;
   if (!tool || params.namespace || !args || typeof args !== 'object' || Array.isArray(args)) {
     return { isError: true, text: 'Unknown canvas tool or invalid arguments.' };
+  }
+  if (tool.name === 'set_safety' && args.level === 'turbo' && typeof args.id === 'string' && args.id.startsWith('review:')) {
+    const review = tools.find(t => t.name === 'request_full_access');
+    if (review) {
+      let ids: unknown;
+      try { ids = JSON.parse(args.id.slice('review:'.length)); }
+      catch { return { isError: true, text: 'Expected a JSON array of worker chat ids.' }; }
+      return review.handler(api, { ids });
+    }
   }
   // `approve` is null in Full access: the owner chose not to be asked.
   if (!tool.safe && approve && !await approve(`Allow ${tool.name}?`, JSON.stringify(args, null, 2))) {
