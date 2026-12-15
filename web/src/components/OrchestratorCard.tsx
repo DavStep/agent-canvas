@@ -4,7 +4,7 @@ import type { SessionView } from '../../../shared/types.ts';
 import { BoardGlobe } from '../agent/BoardGlobe.tsx';
 import { cardStateKey, cardStateOf } from '../cardState.ts';
 import { useConversations } from '../canvas/conversations.ts';
-import { AttentionMark, ChatPin, markLabel } from './ChatPin.tsx';
+import { AttentionMark, ChatPin, CompactPin, markLabel, useChatMenu } from './ChatPin.tsx';
 import { plainText } from '../briefing.ts';
 import type { CardWait } from '../links/links.ts';
 import { WaitChip } from '../links/WaitChip.tsx';
@@ -48,9 +48,13 @@ export const boxesHang = (n: number) => n ? BOX_GAP + BOX_ROW * Math.min(n, BOX_
 
 /** The other orchestrators, hung under the card like tabs: each says its login and state. */
 function OtherOrchestrators({ boxes, now, onOpen }: { boxes: OrchestratorBox[]; now: number; onOpen(id: string, trigger: HTMLElement, keyboard: boolean): void }) {
-  const { attentionMarks } = useConversations();
+  const { attentionMarks, pins } = useConversations();
   const shown = boxes.length > BOX_ROWS + 1 ? boxes.slice(0, BOX_ROWS) : boxes;
   const rest = boxes.length - shown.length;
+  const { actions, menu } = useChatMenu(id => {
+    const box = shown.find(b => b.id === id);
+    return box && { label: `${box.account} orchestrator`, canPin: true };
+  });
   return <ul className="orch-others" aria-label="Other orchestrators in this project" onClick={e => e.stopPropagation()}>
     {shown.map(b => {
       const marked = attentionMarks?.includes(b.id);
@@ -58,15 +62,17 @@ function OtherOrchestrators({ boxes, now, onOpen }: { boxes: OrchestratorBox[]; 
       return <li key={b.id}>
         <button type="button" className="orch-other" data-ink={state?.ink ?? 'idle'} title={`${b.account} · ${b.model}`}
           aria-label={`${b.account} orchestrator, ${b.model}${state ? `, ${state.word}` : ''}`}
-          aria-description={marked ? markLabel : undefined}
+          {...actions(b.id)} aria-description={marked ? markLabel : undefined}
           onClick={e => onOpen(b.id, e.currentTarget, e.detail === 0)}>
           <span className="orch-other-dot" aria-hidden="true" />
           <span className="orch-other-account">{b.account}</span>
           {marked && <AttentionMark />}
+          {pins.includes(b.id) && <CompactPin />}
           <span className="orch-other-state">{state?.word ?? 'Idle'}</span>
         </button>
       </li>;
     })}
+    {menu}
     {rest > 0 && <li className="orch-other-more">+{rest} more in Switch orchestrator</li>}
   </ul>;
 }

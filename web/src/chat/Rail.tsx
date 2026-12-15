@@ -3,8 +3,7 @@
 import { memo, useMemo, useContext, useRef, useState } from 'react';
 import type { Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import { canPinChat, useConversations } from '../canvas/conversations.ts';
-import { PointMenu } from '../components/Dropdown.tsx';
-import { AttentionMark, Bookmark, ChatMenuItems } from '../components/ChatPin.tsx';
+import { AttentionMark, Bookmark, CompactPin, useChatMenu } from '../components/ChatPin.tsx';
 import type { CardWait } from '../links/links.ts';
 import { ago } from '../ago.ts';
 import { isDone, needLabel, needsOwner, plainText, requestDetail, titleOf } from '../briefing.ts';
@@ -16,7 +15,6 @@ import { ZonePicker } from '../components/ZonePicker.tsx';
 import { Creature } from '../creature/Creature.tsx';
 import { creatureOf } from '../creature/generate.ts';
 import { MatrixGlyph } from '../micro/MatrixGlyph.tsx';
-import { DotGlyph } from '../micro/DotGlyph.tsx';
 import { Roll } from '../micro/Roll.tsx';
 
 export interface RailGroup { key: 'interrupted' | 'needs' | 'unchecked' | 'done' | 'working' | 'idle'; label: string; sessions: SessionView[] }
@@ -72,7 +70,6 @@ export interface RailProps {
 
 export const Rail = memo(function Rail({ projectIds, pins, waits, sessions, currentId, now, onOpen, onNewSession }: RailProps) {
   const prefs = useConversations();
-  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const pinnedIds = useMemo(() => new Set(pins ?? prefs.pins), [pins, prefs.pins]);
   const selected = useContext(ZoneFocus)?.current;
   const zone = selected?.zone ?? null;
@@ -88,8 +85,15 @@ export const Rail = memo(function Rail({ projectIds, pins, waits, sessions, curr
   if (onlyMarked && !markedCount) setOnlyMarked(false);
   const groups = useMemo(() => railGroups(visible), [visible]);
 
-  const menuChat = menu && visible.find(s => s.id === menu.id);
-  const canPin = !!menuChat && canPinChat(menuChat, prefs, projectIds, waits);
+  const { actions, menu } = useChatMenu(id => {
+    const chat = visible.find(s => s.id === id);
+    if (!chat) return;
+    const canPin = canPinChat(chat, prefs, projectIds, waits);
+    if (canPin || marks.has(id)) return { label: titleOf(chat), canPin };
+  }, () => {
+    // Removing a filtered row also removes the menu's usual focus target.
+    if (onlyMarked && markedCount > 1) filter.current?.focus();
+  });
   const filterLabel = onlyMarked ? 'Show all chats' : 'Show only chats marked as needs attention';
   return (
     <nav className="rail" aria-label="Sessions">
@@ -119,19 +123,7 @@ export const Rail = memo(function Rail({ projectIds, pins, waits, sessions, curr
                   className={`rail-row${g.key === 'idle' ? ' is-idle' : rowTone(shown)}${s.id === currentId ? ' is-selected' : ''}`}
                   aria-current={s.id === currentId ? 'page' : undefined}
                   title={titleOf(s)}
-                  onContextMenu={e => {
-                    if (!marks.has(s.id) && !canPinChat(s, prefs, projectIds, waits)) return;
-                    e.preventDefault();
-                    setMenu({ id: s.id, x: e.clientX, y: e.clientY });
-                  }}
-                  onKeyDown={e => {
-                    if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return;
-                    if (!marks.has(s.id) && !canPinChat(s, prefs, projectIds, waits)) return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    setMenu({ id: s.id, x: rect.left + 12, y: rect.bottom });
-                  }}
+                  {...actions(s.id)}
                   onClick={e => onOpen(s.id, e.currentTarget, e.detail === 0)}
                 >
                   <Creature {...(projectIds?.has(s.id) ? { provider: 'orchestrator' as const } : creatureOf(s))} label={s.acp?.name} state={isDone(s) ? 'done' : s.state} size={20} />
@@ -141,7 +133,7 @@ export const Rail = memo(function Rail({ projectIds, pins, waits, sessions, curr
                   </span>
                   <span className="rail-marks">
                     {marks.has(s.id) && <AttentionMark />}
-                    {pinnedIds.has(s.id) && canPinChat(s, prefs, projectIds, waits) && <span className="rail-pin" role="img" aria-label="Pinned" title="Pinned"><DotGlyph name="pin" /></span>}
+                    {pinnedIds.has(s.id) && canPinChat(s, prefs, projectIds, waits) && <CompactPin />}
                   </span>
                 </button>
               );
@@ -149,11 +141,7 @@ export const Rail = memo(function Rail({ projectIds, pins, waits, sessions, curr
           </section>;
         })}
       </div>
-      {menu && menuChat && (canPin || marks.has(menu.id)) &&
-        <PointMenu at={menu} label={`${titleOf(menuChat)} actions`} className="menu card-menu" onClose={() => setMenu(null)}>
-          <ChatMenuItems id={menu.id} canPin={canPin} onClose={() => setMenu(null)}
-            onMark={() => { if (onlyMarked && markedCount > 1) filter.current?.focus(); }} />
-        </PointMenu>}
+      {menu}
       <button type="button" className="rail-new" aria-keyshortcuts="Meta+N" onClick={() => onNewSession(zone)}>
         <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
         New session<kbd>⌘N</kbd>

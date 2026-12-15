@@ -60,7 +60,7 @@ export function CanvasLinks({ outside, board, scale, runs, sessions, onArchive, 
     const host = board.current;
     if (!host) return;
     const cardOf = (e: Event): HTMLElement | null => {
-      if (!(e.target instanceof Element) || e.target.closest('.wf-acts, [data-run-notice]')) return null;
+      if (!(e.target instanceof Element) || e.target.closest('.wf-acts, [data-run-notice], .orch-others')) return null;
       const el = e.target.closest<HTMLElement>('.card[data-card-id]');
       return el && host.contains(el) ? el : null;
     };

@@ -9,6 +9,9 @@ import { Rail } from '../chat/Rail.tsx';
 import { CanvasLinks } from '../links/CanvasLinks.tsx';
 import { session } from '../testSession.ts';
 import { Card } from './Card.tsx';
+import { OrchestratorCard } from './OrchestratorCard.tsx';
+
+vi.mock('../agent/BoardGlobe.tsx', () => ({ BoardGlobe: () => null }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const key = 'agent-canvas.conversation-order';
@@ -91,6 +94,40 @@ it('keeps manual reminders separate from pinning, approvals, opening and live st
     expect(host.querySelectorAll('.rail-row')).toHaveLength(3);
     expect(prefs()).toMatchObject({ pins: ['Checkout'], attentionMarks: [] });
     expect(needsCount([idle, approval, question])).toBe(2);
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+  }
+});
+
+it('targets the secondary orchestrator itself when its compact button sits inside the parent card', () => {
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const parent = session({ id: 'lead' });
+  const other = session({ id: 'other' });
+  const open = vi.fn();
+  try {
+    act(() => root.render(h(Fragment, null,
+      h(OrchestratorCard, { ref() {}, cardId: parent.id, session: parent, selected: false, registered: true,
+        now: 0, zoneName: 'Shop', hit: '', onOpen: open, onOpenStep: open,
+        others: [{ id: other.id, session: other, account: 'Codex', model: 'B' }] }),
+      h(CanvasLinks, { board: { current: host }, sessions: [parent], runs: [], onArchive() {}, scale: () => 1 }),
+    )));
+    const tab = host.querySelector<HTMLElement>('.orch-other')!;
+    act(() => { tab.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })); });
+    act(() => document.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click());
+    for (const event of [new MouseEvent('contextmenu', { bubbles: true }),
+      new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true })]) {
+      act(() => { tab.dispatchEvent(event); });
+      const items = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+      const setting = event.type === 'contextmenu';
+      expect(items.map(item => item.textContent)).toEqual(['Unpin chat', setting ? mark : clear]);
+      act(() => items[1]!.click());
+      expect(!!tab.querySelector('.attention-mark')).toBe(setting);
+      expect(tab.querySelector('[aria-label="Pinned"]')).toBeTruthy();
+      expect(host.querySelector('.orchestrator-card > .attention-mark')).toBeNull();
+      expect(open).not.toHaveBeenCalled();
+    }
   } finally {
     act(() => root.unmount());
     host.remove();

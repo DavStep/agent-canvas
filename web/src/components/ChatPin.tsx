@@ -1,3 +1,5 @@
+import { useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { PointMenu } from './Dropdown.tsx';
 import { toggleChoice, useConversations } from '../canvas/conversations.ts';
 import { DotGlyph } from '../micro/DotGlyph.tsx';
 
@@ -6,6 +8,10 @@ export function ChatPin() {
   return <span className="chat-pin-anchor">
     <span className="chat-pin" role="img" aria-label="Pinned"><DotGlyph name="pin" /></span>
   </span>;
+}
+
+export function CompactPin() {
+  return <span className="rail-pin" role="img" aria-label="Pinned" title="Pinned"><DotGlyph name="pin" /></span>;
 }
 
 export function Bookmark() {
@@ -42,4 +48,31 @@ export function ChatMenuItems({ id, canPin, onClose, onMark }: {
       <Bookmark /><span className="name">{attentionMarks?.includes(id) ? 'Clear attention mark' : 'Mark as needs attention'}</span>
     </button>
   </>;
+}
+
+/** A compact chat row owns its own actions, even when nested in another chat's card. */
+export function useChatMenu(lookup: (id: string) => { label: string; canPin: boolean } | undefined, onMark?: () => void) {
+  const [at, setAt] = useState<{ id: string; x: number; y: number } | null>(null);
+  const close = () => setAt(null);
+  const chat = at && lookup(at.id);
+  const actions = (id: string) => ({
+    onContextMenu(e: MouseEvent) {
+      if (!lookup(id)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setAt({ id, x: e.clientX, y: e.clientY });
+    },
+    onKeyDown(e: KeyboardEvent) {
+      if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return;
+      if (!lookup(id)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const rect = e.currentTarget.getBoundingClientRect();
+      setAt({ id, x: rect.left + 12, y: rect.bottom });
+    },
+  });
+  const menu = at && chat && <PointMenu at={at} label={`${chat.label} actions`} className="menu card-menu" onClose={close}>
+    <ChatMenuItems id={at.id} canPin={chat.canPin} onClose={close} onMark={onMark} />
+  </PointMenu>;
+  return { actions, menu };
 }
