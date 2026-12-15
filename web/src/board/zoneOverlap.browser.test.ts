@@ -7,7 +7,7 @@ import { chromiumLaunchOptions } from '../../../server/browser/driver.ts';
 import { BrowserInstaller } from '../../../server/browser/install.ts';
 import { TEST_BROWSER_DIR, testBrowserReady } from '../../../server/browser/testBrowser.ts';
 
-const fixture = `
+const fixture = (marked: boolean) => `
 import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
 import { Canvas } from './components/Canvas.tsx';
@@ -19,7 +19,9 @@ const cards = ['Prize wheel and Spin button', 'VIP quests', 'Daily rewards', 'Se
   .map((name, i) => session({ id: ['wheel', 'vip', 'daily', 'season', 'older'][i], name, model: 'Test', lastPromptAt: 5000 - i }));
 const group = { zone: { id:'z', name:'Project', kind:'folder', path:'/work/a', x:0, y:0, size:{width:1250, minHeight:280} }, cards };
 const groups = [group];
-const conversations = { messages:{}, pins:[], manualZones:[] };
+const reminders = ${marked} ? ['vip'] : [];
+const conversations = { messages:{}, pins:reminders, attentionMarks:reminders, manualZones:[] };
+localStorage.setItem('agent-canvas.conversation-order', JSON.stringify(conversations));
 const layout = { zones:[group.zone] };
 const transform = { x:315, y:24, k:1.134 };
 const noop = () => {};
@@ -61,10 +63,10 @@ async function settle(page: Page) {
   });
 }
 
-it.skipIf(!testBrowserReady())('keeps focused chats clear of a saved outside card after resize, reopen, Tidy and return from overview', async () => {
+it.skipIf(!testBrowserReady()).each([false, true])('keeps focused chats clear after resize, reopen, Tidy and overview (marked and pinned: %s)', async marked => {
   const src = path.resolve(import.meta.dirname, '..');
   const bundle = await build({
-    stdin: { contents: fixture, loader: 'tsx', resolveDir: src },
+    stdin: { contents: fixture(marked), loader: 'tsx', resolveDir: src },
     bundle: true, write: false, format: 'esm', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' },
     loader: { '.css': 'empty', '.svg': 'dataurl', '.png': 'dataurl', '.webp': 'empty' },
   });
@@ -95,6 +97,15 @@ it.skipIf(!testBrowserReady())('keeps focused chats clear of a saved outside car
           return { id: el.getAttribute('data-card-id') ?? 'heading', left, top, right, bottom };
         }));
       expect(boxes.filter(b => b.id !== 'heading')).toHaveLength(5);
+      if (marked) {
+        const mark = (await vip.locator('.attention-mark svg').boundingBox())!;
+        const pin = (await vip.locator('.chat-pin').boundingBox())!;
+        const plate = (await vip.locator('.card-summary > .mx').boundingBox())!;
+        expect(mark.width, step).toBeGreaterThan(0);
+        expect(pin.width, step).toBeGreaterThan(0);
+        expect(mark.x + mark.width, step).toBeLessThan(pin.x);
+        expect(mark.y + mark.height, step).toBeLessThanOrEqual(plate.y + .01);
+      }
       for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) {
         expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top,
           step + ' — ' + a.id + ' overlaps ' + b.id).toBe(true);
@@ -134,6 +145,9 @@ it.skipIf(!testBrowserReady())('keeps focused chats clear of a saved outside car
     async function dragTo(from: typeof initial, x: number, y: number) {
       await page.mouse.move(from.x + 42, from.y + 46);
       await page.mouse.down();
+      // A priority slot can be just three pixels from the drop. Cross the drag threshold first.
+      await page.mouse.move(from.x + 42, from.y + 66);
+      await page.locator('.card.is-dragging').waitFor();
       await page.mouse.move(x + 42, y + 46, { steps: 5 });
       await page.mouse.up();
     }
