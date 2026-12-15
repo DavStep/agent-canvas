@@ -5,8 +5,8 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type CSSPro
 import { createPortal } from 'react-dom';
 import type { ChatItem } from '../../../shared/chat.ts';
 import { glideFrom, holdItem } from '../canvas/dragItem.ts';
-import { zonePlace, type ZonePlace } from '../../../shared/boardItems.ts';
-import { dragZoneAt, resizeAnchor } from '../board/geometry.ts';
+import type { ZonePlace } from '../../../shared/boardItems.ts';
+import { dragZoneAt, gridBounds, gridPlace, resizeAnchor, zoneUnder } from '../board/geometry.ts';
 import { trackDrag } from '../canvas/drag.ts';
 import type { PanZoom } from '../canvas/usePanZoom.ts';
 import { MediaSession } from '../chat/ChatMedia.tsx';
@@ -48,7 +48,7 @@ interface Props {
   onAddToBoard(pin: BoardPreview): void;
   onBoardSize(size: Size & Partial<ZonePlace>): void;
   /** The board preview was dropped in a zone's slot (zoneFlow.ts). */
-  onBoardSlot(zone: string, col: number, top: number, left: number): void;
+  onBoardSlot(place: ZonePlace): void;
   onBoardAddress(url: string): void;
   onBoardTab(tab: PreviewTab): void;
   view: PanZoom;
@@ -158,7 +158,7 @@ export function PreviewWorkspace({ session, title, workspace, area, fullSlot, bo
     const shownTab = boardPin?.tab ?? choice ?? automatic;
     const tab = shownTab === 'agent' ? 'live' : shownTab;
     // Another zone: its first slot, as a preview has always arrived.
-    const slot = at ?? (boardPin?.zone === zone ? { left: boardPin.left, col: boardPin.col, top: boardPin.top } : { col: 0, top: 0 });
+    const slot = at ?? (boardPin?.zone === zone ? { outside: boardPin.outside, left: boardPin.left, col: boardPin.col, top: boardPin.top } : { col: 0, top: 0 });
     onAddToBoard({ session, title, zone, tab, width: boardPin?.width ?? size.width, height: boardPin?.height ?? size.height,
       address: page.typed ? page.url : null, ...slot });
     setExpanded(false);
@@ -166,12 +166,11 @@ export function PreviewWorkspace({ session, title, workspace, area, fullSlot, bo
   const dropAt = (event: PointerEvent, grip: Point) => {
     const point = pointInArea(event.clientX, event.clientY);
     const place = destination(point);
-    const zoneEl = place === 'canvas' && document.elementsFromPoint(event.clientX, event.clientY)
-      .find(el => el instanceof HTMLElement && el.hasAttribute('data-zone-id') && workspace.contains(el));
+    const zoneEl = place === 'canvas' && zoneUnder(workspace, event.clientX, event.clientY, null);
     const zone = zoneEl ? zones.find(z => z.id === zoneEl.getAttribute('data-zone-id')) : undefined;
     const area = zoneEl && zoneEl.querySelector(':scope > .cards')?.getBoundingClientRect();
     const k = view.transform.k;
-    const slot = area && zone ? zonePlace(zone.id, (event.clientX - area.left) / k - grip.x, (event.clientY - area.top) / k - grip.y) : undefined;
+    const slot = area && zone ? gridPlace(zone.id, (event.clientX - area.left) / k - grip.x, (event.clientY - area.top) / k - grip.y, gridBounds(workspace)) : undefined;
     return { place, point: tileOrigin(point, grip), zone, slot };
   };
   // Both the free window and a zone tile follow the same grab point. Only a change of
@@ -180,6 +179,7 @@ export function PreviewWorkspace({ session, title, workspace, area, fullSlot, bo
     const el = shell.current!;
     const board = workspace.querySelector<HTMLElement>('.board');
     if (!board) return;
+    const grid = gridBounds(board);
     const targetAt = dragZoneAt(board, view.transform.k);
     const pin = embedded ? boardPin : undefined;
     let zone = pin?.zone ?? null;
@@ -203,7 +203,7 @@ export function PreviewWorkspace({ session, title, workspace, area, fullSlot, bo
         if (zone || tileLive.get()?.over !== null) {
           const cards = zoneEl?.querySelector(':scope > .cards')?.getBoundingClientRect();
           tileLive.set({ home: pin?.zone ?? '', over: zone && cards ? {
-            zone, x: (event.clientX - cards.left) / zoom - grip.x, y: (event.clientY - cards.top) / zoom - grip.y,
+            place: gridPlace(zone, (event.clientX - cards.left) / zoom - grip.x, (event.clientY - cards.top) / zoom - grip.y, grid),
             width: pin?.width ?? size.width, height: pin?.height ?? size.height,
           } : null });
         }
@@ -217,12 +217,12 @@ export function PreviewWorkspace({ session, title, workspace, area, fullSlot, bo
       onDrop: ({ event, at }) => {
         const place = destination(pointInArea(event.clientX, event.clientY));
         const over = tileLive.get()?.over;
-        const slot = over && zonePlace(over.zone, over.x, over.y);
+        const slot = over?.place;
         const from = el.getBoundingClientRect();
         end();
         if (pin && zone && slot) {
           flip.current = from;
-          onBoardSlot(zone, slot.col, slot.top, slot.left);
+          onBoardSlot(slot);
           setDropped(n => n + 1);
         } else {
           el.style.translate = '';

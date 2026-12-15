@@ -16,10 +16,9 @@ import type { OfferUndo } from '../board/useBoardUndo.ts';
 import { trackDrag } from '../canvas/drag.ts';
 import { moveBoardItem } from '../board/moveBoardItem.ts';
 import type { PanZoom } from '../canvas/usePanZoom.ts';
-import { zonePlace } from '../../../shared/boardItems.ts';
 import type { SearchHits } from '../components/JumpBox.tsx';
 import { searchClass } from '../components/Zone.tsx';
-import { dragZoneAt, resizeAnchor, toBoard, zoneUnder } from '../board/geometry.ts';
+import { dragZoneAt, gridBounds, gridPlace, resizeAnchor, toBoard, zoneUnder } from '../board/geometry.ts';
 import { naturalSize } from '../board/imports.ts';
 import { dropFrom, itemLive } from '../board/itemLive.ts';
 import type { ZoneItem } from '../board/ZoneItems.tsx';
@@ -81,7 +80,7 @@ export function useBoardNotes({ offerUndo, layout, send, workspace, view, search
     const cards = zone?.querySelector<HTMLElement>(':scope > .cards')?.getBoundingClientRect();
     if (zone && cards) {
       const x = (clientX - cards.left) / k - box.width / 2;
-      return zonePlace(zone.dataset.zoneId!, x, (clientY - cards.top) / k - 20);
+      return gridPlace(zone.dataset.zoneId!, x, (clientY - cards.top) / k - 20, gridBounds(zone));
     }
     const board = boardEl();
     const p = board ? toBoard(board, clientX, clientY, k) : { x: 0, y: 0 };
@@ -201,7 +200,7 @@ export function useBoardNotes({ offerUndo, layout, send, workspace, view, search
     const p = note.place;
     const place: ItemPlace = p.zone === null
       ? { zone: null, x: p.x + STEP, y: p.y + STEP }
-      : { zone: p.zone, col: p.col, left: p.left, top: p.top + height + 12 };
+      : { zone: p.zone, col: p.col, left: p.left, outside: p.outside, top: Math.min(32768, p.top + height + 12) };
     const copy = duplicateNote(note, place, Date.now());
     sendOp({ type: 'addNote', note: copy });
     requestAnimationFrame(() => workspace.current?.querySelector<HTMLElement>(`[data-note-id="${CSS.escape(copy.id)}"]`)?.focus({ preventScroll: true }));

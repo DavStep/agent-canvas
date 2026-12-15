@@ -22,6 +22,12 @@ describe('board previews in storage', () => {
     expect(readBoardPreviews()).toEqual([{ ...base, col: 2, top: 264, width: 520, height: 330, open: true }]);
   });
 
+  it('restores a preview parked outside the focused grid', () => {
+    const preview = { ...base, tab: 'browser' as const, col: 0, top: -83, left: -380, outside: true as const };
+    writeBoardPreviews([preview], 's');
+    expect(readBoardPreviews()).toEqual([{ ...preview, open: true }]);
+  });
+
   it('puts a broken slot back in the first one, and still drops previews of impossible size', () => {
     store[KEY] = JSON.stringify([{ ...base, col: -1, top: 10 }, { ...base, session: 't', col: 1.5, top: 'x' }, { ...base, session: 'u', width: 100 }]);
     expect(readBoardPreviews().map((p) => [p.session, p.col, p.top])).toEqual([['s', 0, 0], ['t', 0, 0]]);

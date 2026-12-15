@@ -1,8 +1,8 @@
-import { zonePlace, type ItemPlace } from '../../../shared/boardItems.ts';
+import type { ItemPlace } from '../../../shared/boardItems.ts';
 import { holdItem } from '../canvas/dragItem.ts';
 import { readSnap, snapToGrid } from '../canvas/snap.ts';
 import type { PanZoom } from '../canvas/usePanZoom.ts';
-import { dragZoneAt } from './geometry.ts';
+import { dragZoneAt, gridBounds, gridPlace } from './geometry.ts';
 import { dropFrom, itemLive } from './itemLive.ts';
 
 interface MoveOptions {
@@ -20,6 +20,7 @@ interface MoveOptions {
 export function moveBoardItem(down: PointerEvent, capture: Element, el: HTMLElement, ws: HTMLElement, view: PanZoom, o: MoveOptions): void {
   const board = ws.querySelector<HTMLElement>('.board');
   if (!board) return;
+  const grid = gridBounds(board);
   const targetAt = dragZoneAt(board, view.transform.k);
   const tile = el.closest<HTMLElement>('.board-item-tile');
   const rest = tile ? { left: Number(tile.dataset.left), top: Number(tile.dataset.top) } : undefined;
@@ -67,7 +68,7 @@ export function moveBoardItem(down: PointerEvent, capture: Element, el: HTMLElem
       }
       if (!handoff && (zone !== null || o.home !== null)) {
         itemLive.set({ id: o.id, home: o.home, rest, over: zone && cards
-          ? { zone, x: (x - cards.left) / zoom - grip.x, y: (y - cards.top) / zoom - grip.y, width: o.width, height: o.height }
+          ? { place: gridPlace(zone, (x - cards.left) / zoom - grip.x, (y - cards.top) / zoom - grip.y, grid), width: o.width, height: o.height }
           : null });
       } else if (itemLive.get()?.id === o.id) itemLive.set(null);
     },
@@ -81,7 +82,7 @@ export function moveBoardItem(down: PointerEvent, capture: Element, el: HTMLElem
         return;
       }
       const round = readSnap() ? snapToGrid : Math.round;
-      const place = over ? zonePlace(over.zone, over.x, over.y)
+      const place = over ? over.place
         : { zone: null, x: round(at.x), y: round(at.y) };
       dropFrom.set(o.id, from);
       o.onPlace(place);

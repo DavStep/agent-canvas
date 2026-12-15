@@ -2,7 +2,6 @@ import { createPortal } from 'react-dom';
 import { ZoneActionsHost } from '../canvas/zoneFocus.ts';
 import { HatchRule } from '../micro/HatchRule.tsx';
 import { ProjectRun } from '../projectRun/ProjectRun.tsx';
-import { zonePlace } from '../../../shared/boardItems.ts';
 import { conversationSections, familySections, priorityChat, stateTier, type ShownOrder } from '../canvas/conversationSections.ts';
 import { INFRA_WIDTH } from '../board/zoneGeometry.ts';
 import { useWorkflowSteps } from '../workflows/store.ts';
@@ -25,7 +24,7 @@ import { COLUMN_GAP, COLUMN_STEP, type TileBox } from '../canvas/zoneFlow.ts';
 import { useTileLive } from '../preview/boardTile.ts';
 import { zoneGeometry, PREVIEW_ID, type Box } from '../board/zoneGeometry.ts';
 import { useItemLive } from '../board/itemLive.ts';
-import { DropSlot, itemTilesFor, ZoneItemsLayer, type ZoneItem } from '../board/ZoneItems.tsx';
+import { DropSlot, itemTilesFor, tilePress, ZoneItemsLayer, type MoveTile, type ZoneItem } from '../board/ZoneItems.tsx';
 import { useBoardDeparture } from '../canvas/useBoardDeparture.ts';
 import { useElementMap } from '../canvas/useElementMap.ts';
 import { zoneHue, ZoneMark } from './ZoneMark.tsx';
@@ -86,6 +85,7 @@ export interface ZoneProps {
   tile?: BoardTile | null;
   /** Images kept in this zone (web/src/board): cards flow around them too. */
   boardItems?: readonly ZoneItem[];
+  onMoveTile?: MoveTile;
   sessions: SessionView[];
   sessionCount?: number;
   linkedBoards?: BoardRun[];
@@ -180,11 +180,11 @@ function CardResizeHandle({ id, name, box, hold, preview, save }: {
   preview(frame: CardFrame | null): void; save(frame: CardFrame): void;
 }) {
   const resized = (dx: number, dy: number): CardFrame => ({
-    left: box.left, top: box.top, resizedAt: Date.now(),
+    outside: box.outside, left: box.left, top: box.top, resizedAt: Date.now(),
     width: Math.round(Math.max(160, Math.min(2400, box.width + dx))),
     height: Math.round(Math.max(64, Math.min(2400, box.height + dy))),
   });
-  const reset = () => save({ left: box.left, top: box.top, width: 232, height: 0 });
+  const reset = () => save({ outside: box.outside, left: box.left, top: box.top, width: 232, height: 0 });
   return <button type="button" className="card-resize" data-resize-card={id} aria-label={`Resize ${name}`}
     style={{ left: box.left + box.width - 18, top: box.top + box.height - 18 }}
     title="Drag or use arrow keys to resize. Double-click or press Enter to fit contents."
@@ -215,7 +215,7 @@ const NO_BOARDS: BoardRun[] = [];
 const NO_ITEMS: readonly ZoneItem[] = [];
 
 export function Zone({
-  bare, scopeLeaving, scopeArrival, onFocusZone, conversations, sectionLinks, orderVersion, projectFolder, zone, measuredSize, onResize, previews, tile = null, boardItems = NO_ITEMS, sessions, sessionCount = sessions.length, linkedBoards = NO_BOARDS, onOpenBoard, archivedChats, projectChatId, sessionsById, orchestratorBoxes, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
+  bare, scopeLeaving, scopeArrival, onFocusZone, conversations, sectionLinks, orderVersion, projectFolder, zone, measuredSize, onResize, previews, tile = null, boardItems = NO_ITEMS, onMoveTile, sessions, sessionCount = sessions.length, linkedBoards = NO_BOARDS, onOpenBoard, archivedChats, projectChatId, sessionsById, orchestratorBoxes, unresolvedFolder, registryKey, hasProjectChat, at, selectedId, now, onSelect, onLabelPointerDown, onRename, onMenu, onNewSession, onExplore, exploring = false, onCardPointerDown,
   dragCard = null, dropTarget = false, moving = false, lifted = false, index = 0, onRendered, search = null, slots, onTidy, waits, plans, infraTasks, ref, onFrameCard, onResizeStart,
 }: ZoneProps) {
   // Returning to an existing zone reveals one surface. Only genuinely new cards
@@ -290,7 +290,8 @@ export function Zone({
   const workflowSteps = useWorkflowSteps();
   const chips = useMemo(() => new Set(sessions.filter(s => s.id !== pinnedId && showsInfraChip(s, kinds?.[s.id], waits?.get(s.id), workflowSteps.get(s.id)?.step)).map(s => s.id)),
     [sessions, pinnedId, kinds, waits, workflowSteps]);
-  const finished = sessions.filter(s => s.id !== pinnedId && infraTasks?.get(s.id)?.folded).map(s => s.id);
+  const outside = bare ? slots?.frames : undefined;
+  const finished = sessions.filter(s => s.id !== pinnedId && !outside?.[s.id]?.outside && infraTasks?.get(s.id)?.folded).map(s => s.id);
   // A single finished task shows as its chip: folding one row away saves nothing.
   const finishedShown = finishedOpen || finished.length === 1 || (search !== dismissedFinishedSearch && finished.some(id => search?.cards?.has(id)));
   const items = useMemo(() => {
@@ -299,13 +300,13 @@ export function Zone({
     if (slots) {
       const grid = limit === undefined ? slots : wrapSlots(slots, limit);
       grid.columns.forEach((column, col) => {
-        for (const id of column) { const s = byId.get(id); if (s && id !== pinnedId && !infraTasks?.get(id)?.folded) list.push({ id, cardH: height(s), compact: chips.has(s.id), col }); }
+        for (const id of column) { const s = byId.get(id); if (s && id !== pinnedId && (outside?.[id]?.outside || !infraTasks?.get(id)?.folded)) list.push({ id, cardH: height(s), compact: chips.has(s.id), col }); }
       });
       // An older slot may contain a newly failed, queued or incomplete task. Bring
       // it back onto the board without changing the owner's stored card slots.
       for (const id of slots.earlier) {
         const task = infraTasks?.get(id);
-        if (task && !task.folded) list.push({ id, cardH: height(byId.get(id)!), compact: chips.has(id), col: 0 });
+        if (task && (!task.folded || outside?.[id]?.outside)) list.push({ id, cardH: height(byId.get(id)!), compact: chips.has(id), col: 0 });
       }
     } else {
       for (const s of sessions) if (s.id !== pinnedId && !infraTasks?.get(s.id)?.folded) list.push({ id: s.id, cardH: height(s), compact: chips.has(s.id), col: limit === undefined ? undefined : list.length % limit });
@@ -316,7 +317,7 @@ export function Zone({
     }
     if (pinSlot) list.unshift({ id: pinSlot, cardH: cardH[pinSlot] ?? 112, ...(slots ? { col: 0 } : {}) });
     return list;
-  }, [sessions, byId, slotKey, slots?.earlier, limit, cardH, chips, infraTasks, pinnedId, pinSlot, coordinator, linkedBoards]);
+  }, [sessions, byId, slotKey, slots?.earlier, outside, limit, cardH, chips, infraTasks, pinnedId, pinSlot, coordinator, linkedBoards]);
   // Search temporarily reveals matching older chats without saving a different zone preference.
   const folded = slots?.earlier.filter((id) => id !== pinnedId && !infraTasks?.has(id) && byId.has(id)) ?? [];
   const foldShown = folded.length > 0 && (foldOpen || (search !== dismissedSearch && search?.cards !== undefined && folded.some((id) => search.cards!.has(id))));
@@ -350,31 +351,32 @@ export function Zone({
   const size = home ? live?.size : undefined;
   const resting = home && { ...home, ...live?.anchor, ...size };
   const held = live?.over !== undefined;
-  const over = held && live.over?.zone === zone.id ? live.over : null;
+  const over = held && live.over?.place.zone === zone.id ? live.over : null;
   const room: TileBox | null = over
-    ? { ...zonePlace(zone.id, over.x, over.y), width: over.width, height: over.height }
+    ? { ...over.place, width: over.width, height: over.height }
     : held ? null : resting;
   const hand = useItemLive(zone.id);
   // Re-rank on a status, membership, link or pin change, or Tidy. Only a chat whose pin or
   // state changed (or a new one) moves; the rest keep their places. Live status and card
   // sizes still update, without moving a conversation while the owner reads it.
-  const membership = useMemo(() => JSON.stringify(items.map(it => it.id).sort()), [items]);
+  const sortable = useMemo(() => outside ? items.filter(it => !outside[it.id]?.outside) : items, [items, outside]);
+  const membership = useMemo(() => JSON.stringify(sortable.map(it => it.id).sort()), [sortable]);
   const localEdges = useMemo(() => {
-    const itemIds = new Set(items.map(it => it.id));
+    const itemIds = new Set(sortable.map(it => it.id));
     return (sectionLinks ?? []).map(e => ({
       from: e.from === pinnedId && pinSlot ? pinSlot : e.from,
       to: e.to === pinnedId && pinSlot ? pinSlot : e.to,
     })).filter(e => itemIds.has(e.from) && itemIds.has(e.to));
   }, [sectionLinks, membership, pinnedId, pinSlot]);
   const topology = JSON.stringify(localEdges);
-  const sectionChats = useMemo(() => conversations && items.map(it => {
+  const sectionChats = useMemo(() => conversations && sortable.map(it => {
     const board = linkedBoards.find(r => it.id === `linked:${r.id}`);
     const priority = board && (board.status === 'blocked' || [board.node, ...board.edges.map(e => e.from)].some(id => {
       const member = id ? sessionsById?.get(id) : undefined;
       return member && needsOwner(member);
     }));
     return { id: it.id, session: it.id === pinSlot ? coordinator : byId.get(it.id), priority, compact: it.compact };
-  }), [items, !!conversations, linkedBoards, byId, sessionsById, pinSlot, coordinator]);
+  }), [sortable, !!conversations, linkedBoards, byId, sessionsById, pinSlot, coordinator]);
   // Re-rank on what can change a chat's place (stateTier) while the board is in view. Prompts,
   // activity text, status file touches and elapsed-time ticks by themselves do not.
   const liveRanks = useMemo(() => selectedId === null && sectionChats ? JSON.stringify(sectionChats.map(chat =>
@@ -389,10 +391,16 @@ export function Zone({
     [liveRanks, pinSlot, membership, topology, conversations?.pins, conversations?.messages, !!conversations, orderVersion, selectedId === null, pinnedId]);
   const itemTiles = useMemo(() => itemTilesFor(boardItems, hand, zone.id).map(tile => {
     // A note grows in the DOM as the owner types, before its debounced size reaches the layout.
-    if (tile.id.startsWith('note:') && hand?.id !== tile.id) tile.height = cardH[tile.id] ?? tile.height;
+    if ((tile.id.startsWith('note:') || tile.id.startsWith('run-output:') || tile.id.startsWith('preview-row:')) && hand?.id !== tile.id) tile.height = cardH[tile.id] ?? tile.height;
+    const position = outside?.[tile.id];
+    if (position?.outside && hand?.id !== tile.id && (tile.automatic || tile.id.startsWith('thread:'))) {
+      tile.left = position.left;
+      tile.top = position.top;
+      tile.outside = true;
+    }
     if (tile.beside && tile.beside === pinnedId && pinSlot) tile.beside = pinSlot;
     return tile;
-  }), [boardItems, hand, zone.id, pinnedId, pinSlot, cardH]);
+  }), [boardItems, hand, zone.id, pinnedId, pinSlot, cardH, outside]);
   const frames = useMemo(() => {
     const saved = resizingCard ? { ...slots?.frames, [resizingCard.id]: resizingCard.frame } : slots?.frames;
     if (!saved || !chips.size) return saved;
@@ -403,15 +411,16 @@ export function Zone({
   // the section dependency sort to keep a family together without adding section headings.
   const packedFamilies = useMemo(() => {
     if (sections || !slots?.packed) return undefined;
-    const ids = readSlots(items, id => id === pinSlot || id.startsWith('linked:'));
+    const ids = readSlots(sortable, id => id === pinSlot || id.startsWith('linked:'));
     if (!localEdges.length) return ids.map(id => [id]);
     return familySections(ids.map(id => ({ id, compact: chips.has(id) })), localEdges, pinSlot).flatMap(s => s.families);
-  }, [slots?.packed, sections, items, localEdges, pinSlot, chips]);
-  const roomKey = room && [room.left, room.col, room.top, room.resizedAt, room.width, room.height].join('/');
+  }, [slots?.packed, sections, sortable, localEdges, pinSlot, chips]);
+  const roomKey = room && [room.outside, room.left, room.col, room.top, room.resizedAt, room.width, room.height].join('/');
+  const gridMinHeight = bare ? Math.max(MIN_ZONE_HEIGHT, (sizePreference?.minHeight ?? 0) - ZONE_CONTENT_TOP - 16) : 0;
   const available = sizePreference ? sizePreference.width - 32 : Infinity;
   const movingCard = hand?.over !== undefined && hand.rest && items.some(card => card.id === hand.id) ? hand : null;
-  const flow = useMemo(() => zoneGeometry(items, room, itemTiles, frames, available, sections, { heldId: movingCard?.id, orchestrator: pinSlot, packedFamilies }),
-    [items, movingCard?.id, roomKey, itemTiles, frames, available, sections, pinSlot, packedFamilies]);
+  const flow = useMemo(() => zoneGeometry(items, room, itemTiles, frames, available, sections, { focused: bare, heldId: movingCard?.id, orchestrator: pinSlot, packedFamilies }),
+    [bare, items, movingCard?.id, roomKey, itemTiles, frames, available, sections, pinSlot, packedFamilies]);
   // A card's number is its place on the board, read like text: by row, then along it.
   const order = useMemo(() => new Map([...flow.boxes].filter(([id]) => byId.has(id))
     .sort(([, a], [, b]) => a.top - b.top || a.left - b.left).map(([id], i) => [id, i])), [flow.boxes, byId]);
@@ -455,11 +464,13 @@ export function Zone({
       height: frames?.[id]?.height || undefined, overflow: frames?.[id]?.height ? 'auto' : undefined };
     const linked = linkedBoards.find(run => id === `linked:${run.id}`);
     if (linked) return <LinkedBoardCard key={id} ref={cardEls.refFor(id)} style={style} run={linked} byId={sessionsById ?? byId}
+      onPointerDown={bare && onCardPointerDown ? e => onCardPointerDown(id, e) : undefined}
       hit={!!search?.cards && [...search.cards].some(card => memberOf(linked, card))}
       open={() => onOpenBoard?.(linked.id)}/>;
     if (id === pinSlot) {
       const target = pinnedId ?? id;
       return <OrchestratorCard key={id} ref={cardEls.refFor(id)} style={style} zoneName={zone.name}
+        onPointerDown={bare && onCardPointerDown ? e => onCardPointerDown(id, e) : undefined}
         cardId={byId.has(target) ? target : id} destination={target} session={coordinator} registered={!!pinnedId} pinned={!!coordinator && pins.includes(coordinator.id)}
         selected={selectedId === target} hit={searchClass(search, target, search?.cards)}
         wait={waits?.get(target)} now={now} onOpen={(trigger, keyboard) => onSelect(target, trigger, keyboard)}
@@ -551,6 +562,7 @@ export function Zone({
         translate: `${(at?.x ?? 0) - (bare ? 16 : 0)}px ${(at?.y ?? 0) - (bare ? ZONE_CONTENT_TOP : 0)}px` } as CSSProperties}
       aria-label={zone.name}
       data-zone-id={zone.id}
+      onPointerDownCapture={onMoveTile && (e => tilePress(boardItems, onMoveTile, e))}
       data-live-resize={resizingCard || draftSize || hand?.size || live?.size ? '' : undefined}
       onContextMenu={onMenu && !editing ? (e) => { e.preventDefault(); onMenu({ x: e.clientX, y: e.clientY }); } : undefined}
     >
@@ -584,12 +596,16 @@ export function Zone({
         <HatchRule className="zone-rule" />
       </header>
       {bare && actionsHost && createPortal(actions, actionsHost)}
-      {projectFolder && <ProjectRun key={projectFolder} root={projectFolder} name={zone.name} header={runHeader} />}
+      {projectFolder && <ProjectRun focusedZone={bare ? zone.id : undefined} key={projectFolder} root={projectFolder} name={zone.name} header={runHeader} />}
       {previews}
-      <div className={sections ? "cards zone-sections" : "cards"} style={{ minWidth: `max(var(--held-width, 0px), ${flow.width}px)`, minHeight: `max(var(--held-height, 0px), ${flow.height}px)` }}>
+      <div className={sections ? "cards zone-sections" : "cards"}
+        data-grid-drag={bare && (held || hand?.over !== undefined) || undefined}
+        data-fit-left={flow.extent?.left} data-fit-top={flow.extent?.top}
+        data-fit-right={flow.extent?.right} data-fit-bottom={flow.extent?.bottom}
+        style={{ minWidth: `max(var(--held-width, 0px), ${flow.width}px)`, minHeight: `max(var(--held-height, 0px), ${Math.max(gridMinHeight, flow.height)}px)` }}>
         <ZoneItemsLayer items={boardItems} placed={flow.boxes} hand={hand} zone={zone.id} refFor={cardEls.refFor} />
         {home && rest && (
-          <div className="board-tile" data-left={rest.left} data-top={rest.top} style={{ translate: `${rest.left}px ${rest.top}px` }}>{home.node}</div>
+          <div className="board-tile" data-outside={home.outside || undefined} data-left={rest.left} data-top={rest.top} style={{ translate: `${rest.left}px ${rest.top}px` }}>{home.node}</div>
         )}
         {over && flow.boxes.has(PREVIEW_ID) && <DropSlot box={flow.boxes.get(PREVIEW_ID)!} />}
         {flow.headers.map(({ name, box, divider }) => <div key={name} className="zone-band-title" data-section={name}
@@ -603,7 +619,10 @@ export function Zone({
           const name = id === pinSlot ? 'Project orchestrator' : byId.has(id) ? titleOf(byId.get(id)!) : 'chat';
           return <CardResizeHandle key={id} id={id} name={name} box={box} hold={onResizeStart}
             preview={frame => setResizingCard(frame && { id, frame })}
-            save={frame => onFrameCard(id, frame)} />;
+            save={frame => {
+              const saved = slots?.frames?.[id];
+              onFrameCard(id, saved?.outside ? { ...frame, outside: true, left: saved.left, top: saved.top } : frame);
+            }} />;
         })}
       </div>
       {folded.length > 0 && (
@@ -646,6 +665,7 @@ export function Zone({
           }} />}
         {finishedShown && <div className="zone-finished-tasks">{finished.map(id =>
           <Card key={id} session={byId.get(id)!} infraResult={infraTasks?.get(id)?.result}
+            onPointerDown={bare && onCardPointerDown ? e => onCardPointerDown(id, e) : undefined}
             now={now} selected={id === selectedId} onSelect={onSelect} searchClass={searchClass(search, id, search?.cards)} />
         )}</div>}
       </div>}

@@ -310,3 +310,61 @@ it.skipIf(!testBrowserReady())('the rail filters and restores focus, with its po
     expect(bounds.y + bounds.height).toBeCloseTo(anchor.y - 6, 0);
   } finally { await browser.close(); }
 });
+
+it.skipIf(!testBrowserReady())('keeps cards outside the focused grid through Tidy, Fit and a trip to the overview', async () => {
+  const executable = await new BrowserInstaller({ dir: TEST_BROWSER_DIR, canDownload: false }).installed('chromium');
+  const browser = await chromium.launch(chromiumLaunchOptions(executable!));
+  try {
+    const page = await browser.newPage({ viewport: { width: 1700, height: 1000 }, reducedMotion: 'reduce' });
+    page.setDefaultTimeout(3500);
+    await page.addInitScript(() => {
+      localStorage.setItem('agent-canvas:board-previews', JSON.stringify([{
+        session: 'demo-dbviz', zone: 'folder:garden-dashboard', tab: 'live', title: 'Dashboard',
+        address: null, width: 340, height: 320, col: 0, top: 0,
+      }]));
+    });
+    await open(page);
+    const focus = async () => {
+      await page.getByRole('combobox', { name: 'Filter by zone' }).press('ArrowDown');
+      const search = page.getByRole('searchbox', { name: 'Filter zones…' });
+      await search.fill('garden-dashboard');
+      await search.press('Enter');
+      await page.locator('.zone.is-bare').waitFor();
+    };
+    await focus();
+    const grid = page.locator('.zone.is-bare > .cards');
+    const card = page.locator('[data-card-id="demo-dbviz"]');
+    const drag = async (x: number, y: number, item = card) => {
+      const b = (await item.boundingBox())!;
+      const g = (await grid.boundingBox())!;
+      const k = g.width / await grid.evaluate(el => (el as HTMLElement).offsetWidth);
+      await page.mouse.move(b.x + 24 * k, b.y + 18 * k);
+      await page.mouse.down();
+      await page.mouse.move(g.x + (x + 24) * k, g.y + (y + 18) * k, { steps: 8 });
+      await page.mouse.up();
+    };
+    const position = () => card.evaluate(el => [(el as HTMLElement).offsetLeft, (el as HTMLElement).offsetTop]);
+    await drag(-284, -64);
+    await expect.poll(position).toEqual([-284, -64]);
+    await page.getByRole('button', { name: 'Tidy garden-dashboard' }).click();
+    await page.getByRole('button', { name: 'Fit', exact: true }).click();
+    expect(await position()).toEqual([-284, -64]);
+    expect((await card.boundingBox())!.x).toBeGreaterThan(0);
+    await page.getByRole('button', { name: 'Show all zones' }).click();
+    await expect.poll(async () => (await position())[0]).toBeGreaterThanOrEqual(0);
+    await focus();
+    await expect.poll(position).toEqual([-284, -64]);
+    await drag(40, 35);
+    await expect.poll(async () => (await position())[0]).toBeGreaterThanOrEqual(0);
+    expect(await grid.getAttribute('data-fit-left')).toBeNull();
+    const orchestrator = grid.locator('.orchestrator-card');
+    await drag(-280, 0, orchestrator);
+    await expect.poll(() => orchestrator.evaluate(el => (el as HTMLElement).offsetLeft)).toBe(-280);
+    const preview = grid.locator('.board-preview');
+    await drag(-280, 200, preview);
+    await page.getByRole('button', { name: 'Tidy garden-dashboard' }).click();
+    expect(await preview.evaluate(el => el.closest<HTMLElement>('.board-item-tile')?.dataset.left)).toBe('-280');
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('agent-canvas:board-previews')!)[0]))
+      .toMatchObject({ left: -280, top: 200, outside: true });
+  } finally { await browser.close(); }
+}, 20000);

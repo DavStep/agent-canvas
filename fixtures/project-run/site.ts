@@ -6,7 +6,7 @@ import { runPageDevice } from '../../electron/runPageDevice.ts';
 
 export async function runFrameSite() {
   const bundle = await build({ entryPoints: ['board.tsx', 'wheel.ts'].map(name => path.join(import.meta.dirname, name)), bundle: true, write: false, outdir: 'fixture',
-    format: 'esm', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' }, loader: { '.svg':'dataurl', '.png':'empty', '.webp':'empty' } });
+    format: 'esm', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' }, loader: { '.svg':'dataurl', '.png':'dataurl', '.webp':'empty' } });
   const page = (phone: boolean) => (phone ? '<meta name="viewport" content="width=device-width,initial-scale=1">' : '') + `<style>
     *{box-sizing:border-box}body{margin:0;background:#f1eee6;color:#24392e;font:16px system-ui}main{padding:26px}h1{font-size:2.2em;margin:6px 0 20px}
     .view{font:14px monospace;color:#5d675d}article{padding:18px 0;border-bottom:1px solid #c6cbbc}header{background:#254d41;color:white;padding:24px}

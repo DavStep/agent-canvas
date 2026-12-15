@@ -176,3 +176,35 @@ it('keeps late report measurements and a compact/full state change in the same s
     checkBounds(flow);
   }
 });
+
+it('excludes all four sides from packing but includes them and attached threads in Fit', () => {
+  const cards = ['project', 'a', 'b'].map(id => ({ id, cardH: 100, col: 0 }));
+  const frames = {
+    project: { outside: true as const, left: -480, top: 16, width: 232, height: 0 },
+    a: { outside: true as const, left: 720, top: 12, width: 280, height: 90 },
+  };
+  const preview = { ...tile('preview', 0, -660, 440, 640), outside: true as const };
+  const tiles = [
+    { ...tile('note', 30, 520, 300, 180), outside: true as const },
+    { ...tile('thread', 0, 0, 200, 140), beside: 'a' },
+    { ...tile('app', -840, -120, 320, 560), outside: true as const },
+  ];
+  const families = [['b']];
+  const sections = [{ name: 'Priority' as const, families }];
+  for (const mode of ['manual', 'packed', 'grouped']) {
+    const flow = zoneGeometry(cards, preview, tiles, frames, 480, mode === 'grouped' ? sections : undefined,
+      { focused: true, orchestrator: 'project', packedFamilies: mode === 'packed' ? families : undefined });
+    expect([flow.width, flow.height]).toEqual([232, 100]);
+    expect(flow.boxes.get('b')).toMatchObject({ left: 0, top: 0 });
+    expect(flow.boxes.get('project')).toMatchObject({ left: -480, top: 16, height: 100 });
+    expect(flow.boxes.get('a')).toMatchObject(frames.a);
+    expect(flow.boxes.get('thread')).toMatchObject({ left: 1024, top: 12 });
+    expect(flow.boxes.get(PREVIEW_ID)).toMatchObject({ top: -660 });
+    expect(flow.extent).toEqual({ left: -840, top: -660, right: 1224, bottom: 700 });
+  }
+  const overview = zoneGeometry(cards, preview, tiles, frames, 480, undefined, { orchestrator: 'project' });
+  expect(overview.extent).toBeNull();
+  expect(overview.boxes.get('project')).toMatchObject({ left: 0, top: 0 });
+  expect(overview.boxes.size).toBe(7);
+  checkBounds(overview);
+});

@@ -36,7 +36,6 @@ export function PermissionsPicker({ provider, modes, mode, level, own, next, inh
   const tip = inherited ? 'The provider has full access. Select Auto to restore the safer preset.'
     : safetyTruth(provider, level, { mode, own }).summary;
   const hint = adapter && selected ? `${selected.label}. ${tip}` : tip;
-  const waits = next && nextTurnTip(provider, next.allowing);
   const pick = async (id: string) => {
     if (!isSafetyLevel(id)) return;
     if (id === 'turbo' && (level === 'turbo' || !await gate.confirm())) return;
@@ -47,8 +46,8 @@ export function PermissionsPicker({ provider, modes, mode, level, own, next, inh
       display={agentValue} menuHint={selected?.description} title={`Agent mode: ${agentValue}`}
       onChange={v => { if (v) onMode(v); else inheritAgentMode?.(); }} disabled={disabled || !modes.length} push={push} />}
     <Picker label={label} icon={<SafetyIcon level={value} />} display={display}
-      title={`${label}: ${display}. ${waits || hint}`} note={waits ? 'next turn' : undefined}
-      description={waits ? `next turn. ${waits}` : undefined} value={value} options={options}
+      title={`${label}: ${display}. ${hint}`} nextTurn={next ? nextTurnTip(provider, display, next.allowing) : undefined}
+      value={value} options={options}
       disabled={disabled} push={push && !separate} onChange={id => { void pick(id); }} />
     {gate.dialog}
   </>;
@@ -63,10 +62,10 @@ function AgentModeIcon() {
   );
 }
 
-/** Why a pick shows "next turn", and what happens until then. */
-export function nextTurnTip(provider: SessionProvider, allowing: boolean): string {
+function nextTurnTip(provider: SessionProvider, display: string, allowing: boolean): string {
   const who = provider === 'claude' ? 'Claude Code' : provider === 'codex' ? 'Codex' : 'The agent';
-  return allowing
-    ? `${who} takes this up with the next turn. Until this turn ends, Agent canvas allows what it asks for.`
-    : `${who} takes this up with the next turn. The turn that is running keeps the permissions it started with.`;
+  const interim = allowing
+    ? 'Until then, Agent canvas approves new permission requests.'
+    : 'This turn keeps its original permissions.';
+  return `${who} switches to ${display} next turn. ${interim}`;
 }

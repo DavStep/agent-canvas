@@ -53,6 +53,7 @@ import { zoneFolder } from './newSession/form.ts';
 import { useMindBoardTiles } from './mindBoards/tiles.tsx';
 import { NewSessionDialog } from './newSession/NewSessionDialog.tsx';
 import { Explorer } from './explorer/Explorer.tsx';
+import type { ZoneItem } from './board/ZoneItems.tsx';
 import { useBoardItems } from './board/useBoardItems.tsx';
 import { readNoteAppearance, saveNoteAppearance } from './notes/appearance.ts';
 import { readGlassZones, saveGlassZones } from './canvas/zoneGlass.ts';
@@ -592,7 +593,7 @@ export function App() {
   }, [layout?.zones, sessions]);
   const mindTiles = useMindBoardTiles(boardRoots);
   const zoneItems = useMemo(() => {
-    const merged = new Map<string, { width?: number; items: import('./board/ZoneItems.tsx').ZoneItem[] }>();
+    const merged = new Map<string, { width?: number; items: ZoneItem[] }>();
     return (zone: ZoneLayout) => {
       const cached = merged.get(zone.id);
       if (cached && cached.width === zone.size?.width) return cached.items;
@@ -785,7 +786,7 @@ export function App() {
       key={previewId} session={previewId} title={previewSession ? titleOf(previewSession) : boardPin?.title ?? 'Preview'}
       boardPin={shownBoardPin} boardSlot={shownBoardPin ? boardSlot : null} zones={zones} onAddToBoard={saveBoardPreview}
       onBoardSize={size => setBoardPins(prev => prev.map(p => p.session === previewId ? { ...p, ...size } : p))}
-      onBoardSlot={(zone, col, top, left) => setBoardPins(prev => prev.map(p => p.session === previewId ? { ...p, zone, col, top, left, resizedAt: undefined } : p))}
+      onBoardSlot={slot => setBoardPins(prev => prev.map(p => p.session === previewId ? { ...p, outside: undefined, resizedAt: undefined, ...slot } : p))}
       onBoardAddress={address => setBoardPins(prev => prev.map(p => p.session === previewId ? { ...p, address } : p))}
       onBoardTab={tab => setBoardPins(prev => prev.map(p => p.session === previewId ? { ...p, tab } : p))}
       workspace={workspace.current} area={area.current} fullSlot={full ? previewSlot : null}
@@ -799,6 +800,28 @@ export function App() {
   const explorerArriving = useArriving(!!(explorerZone && explorerRoot), PANEL_ENTER_MS, CHAT_FADE_MS);
   // A board tile that is leaving keeps its place in the zone until it has gone.
   const leavingTile = preview?.props.closing && preview.props.boardPin ? preview.props.boardPin.session : null;
+
+  const previewRow = (pin: BoardPreview) => (
+    <div className="board-preview" key={pin.session} data-no-pan="" data-preview-session={pin.session}>
+      <BoardPreviewRow title={pin.title} onOpen={() => openBoardPreview(pin)}
+        onRemove={() => setBoardPins(prev => prev.filter(p => p.session !== pin.session))} />
+    </div>
+  );
+  const closedPins = (zone: ZoneLayout) => boardPins.filter(p => p.zone === zone.id && p.session !== boardPin?.session && p.session !== leavingTile);
+  const focusedItems = useMemo(() => {
+    const zone = scope.current?.zone;
+    if (!zone) return zoneItems;
+    const rows = closedPins(zone).map((pin): ZoneItem => ({
+      id: 'preview-row:' + pin.session, col: 0, top: pin.top, left: pin.left, outside: pin.outside,
+      automatic: !pin.outside, width: 232, height: 36,
+      node: <div style={{ width: 232 }}>{previewRow(pin)}</div>,
+      onPlace: place => setBoardPins(prev => prev.map(p => p.session === pin.session
+        ? { ...p, outside: undefined, resizedAt: undefined, ...place } : p)),
+    }));
+    if (!rows.length) return zoneItems;
+    const items = [...zoneItems(zone), ...rows];
+    return (z: ZoneLayout) => z.id === zone.id ? items : zoneItems(z);
+  }, [scope.current, boardPins, boardPin, leavingTile, zoneItems]);
 
   // The chat sits in the page's grid beside the canvas (as the panel) or over everything (full
   // screen); either way it stays this element's child, so changing layout never remounts it.
@@ -989,16 +1012,11 @@ export function App() {
                 }}
                 onExplore={toggleExplorer}
                 exploringId={explorerZone && explorerRoot ? explorerZone.id : null}
-                boardPreviews={zone => boardPins.filter(p => p.zone === zone.id && p.session !== boardPin?.session && p.session !== leavingTile).map(pin => (
-                  <div className="board-preview" key={pin.session} data-no-pan="" data-preview-session={pin.session}>
-                    <BoardPreviewRow title={pin.title} onOpen={() => openBoardPreview(pin)}
-                      onRemove={() => setBoardPins(prev => prev.filter(p => p.session !== pin.session))} />
-                  </div>
-                ))}
+                boardPreviews={zone => zone.id !== scope.current?.zone.id && closedPins(zone).map(previewRow)}
                 // The open preview (or one playing its exit) takes a slot among the cards.
                 boardTile={zone => {
                   const pin = boardPins.find(p => p.zone === zone.id && (p.session === boardPin?.session || p.session === leavingTile));
-                  return pin ? { col: pin.col, left: pin.left, resizedAt: pin.resizedAt, top: pin.top, width: pin.width, height: pin.height, node: <div ref={setBoardSlot} data-no-pan="" data-preview-session={pin.session} /> } : null;
+                  return pin ? { col: pin.col, left: pin.left, outside: pin.outside, resizedAt: pin.resizedAt, top: pin.top, width: pin.width, height: pin.height, node: <div ref={setBoardSlot} data-no-pan="" data-preview-session={pin.session} /> } : null;
                 }}
                 projectChats={snapshot.projectChats}
                 orchestratorBoxes={orchestratorBoxes}
@@ -1022,7 +1040,7 @@ export function App() {
                   cardSlots.frame(zone, ...args);
                 }}
                 search={searchHits}
-                zoneItems={zoneItems}
+                zoneItems={focusedItems}
                 freeItems={board.freeItems || notes.freeItems || openThreads.freeItems ? <>{board.freeItems}{notes.freeItems}{openThreads.freeItems}</> : null}
                 dropZone={board.dropZone}
               /></RunBoard.Provider>

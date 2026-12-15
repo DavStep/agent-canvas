@@ -37,6 +37,17 @@ export function itemRect(board: HTMLElement, id: string, k: number): DOMRectLike
 export const freeItemRects = (board: HTMLElement, k: number): DOMRectLike[] =>
   [...board.querySelectorAll<HTMLElement>('.board-item-free > [data-item-id], :scope > [data-free-run-preview]')].map((el) => rectOf(board, el, k));
 
+/** The camera frames outside placements too, without shifting the origin used for drops and search. */
+export function focusedBounds(zone: HTMLElement, rect: DOMRectLike): DOMRectLike {
+  const grid = zone.querySelector<HTMLElement>(':scope > .cards[data-fit-left]');
+  if (!grid) return rect;
+  const x = Math.min(0, grid.offsetLeft + Number(grid.dataset.fitLeft));
+  const y = Math.min(0, grid.offsetTop + Number(grid.dataset.fitTop));
+  const right = Math.max(rect.width, grid.offsetLeft + Number(grid.dataset.fitRight));
+  const bottom = Math.max(rect.height, grid.offsetTop + Number(grid.dataset.fitBottom));
+  return { x: rect.x + x, y: rect.y + y, width: right - x, height: bottom - y };
+}
+
 /** Layout coordinates ignore any in-flight card glide. Folded cards can have extra ancestors. */
 export function zoneOffset(el: HTMLElement): { x: number; y: number } {
   let x = 0;
@@ -64,8 +75,24 @@ export function dragZoneAt(board: HTMLElement, zoom: number, selector = '.zone[d
   };
 }
 
+/** Freeze the sortable area at pickup. The live slot can change the grid underneath it. */
+export function gridBounds(board: HTMLElement) {
+  const cards = board.querySelector<HTMLElement>('.zone.is-bare > .cards');
+  return cards && { width: cards.offsetWidth, height: cards.offsetHeight };
+}
+
+export function gridPlace(zone: string, x: number, y: number, bounds: ReturnType<typeof gridBounds>) {
+  const outside = !!bounds && (Math.round(x) < 0 || Math.round(y) < 0 ||
+    Math.round(x) >= bounds.width || Math.round(y) >= bounds.height);
+  return zonePlace(zone, x, y, outside);
+}
+
 export function resizeAnchor(el: HTMLElement) {
   const tile = el.closest<HTMLElement>('.board-item-tile, .board-tile');
-  const zone = tile?.closest<HTMLElement>('.zone')?.dataset.zoneId;
-  return tile && zone ? { ...zonePlace(zone, Number(tile.dataset.left), Number(tile.dataset.top)), resizedAt: Date.now() } : undefined;
+  const zone = tile?.closest<HTMLElement>('.zone');
+  if (!tile || !zone?.dataset.zoneId) return;
+  const outside = tile.hasAttribute('data-outside');
+  // The compact overview has a projected position. Resize there without replacing the saved one.
+  if (outside && !zone.classList.contains('is-bare')) return;
+  return { ...zonePlace(zone.dataset.zoneId, Number(tile.dataset.left), Number(tile.dataset.top), outside), resizedAt: Date.now() };
 }

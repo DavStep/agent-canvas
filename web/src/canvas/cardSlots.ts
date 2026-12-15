@@ -87,7 +87,7 @@ export function arrangeZone(saved: ZoneSlots | undefined, cards: SessionView[], 
   const present = new Set(byId.keys());
   const aged = (id: string): boolean => {
     const s = byId.get(id);
-    return s !== undefined && !ctx.keep?.has(id) && isAged(s, ctx.now, ctx.foldAfterMs);
+    return s !== undefined && !base.frames?.[id]?.outside && !ctx.keep?.has(id) && isAged(s, ctx.now, ctx.foldAfterMs);
   };
   const folding = ctx.away || ctx.startup;
   if (ctx.away && ctx.autoTidy) return keepSame(saved, tidyZone(base, cards, ctx));
@@ -123,18 +123,22 @@ const keepSame = (saved: ZoneSlots | undefined, next: ZoneSlots): ZoneSlots =>
     working, idle, then the one last interacted with), read left to right, row by row; idle cards
     untouched for long folded (when folding is on). Holes go. */
 export function tidyZone(slots: ZoneSlots, cards: SessionView[], ctx: Pick<ArrangeContext, 'now' | 'foldAfterMs' | 'keep' | 'pins' | 'seen'>): ZoneSlots {
-  const aged = (s: SessionView): boolean => !ctx.keep?.has(s.id) && isAged(s, ctx.now, ctx.foldAfterMs);
+  const aged = (s: SessionView): boolean => !slots.frames?.[s.id]?.outside && !ctx.keep?.has(s.id) && isAged(s, ctx.now, ctx.foldAfterMs);
   const present = new Set(cards.map((s) => s.id));
-  const shown = sortCards(cards.filter((s) => !aged(s)), ctx.pins, ctx.seen);
+  const outside = cards.filter(s => slots.frames?.[s.id]?.outside);
+  const shown = sortCards(cards.filter(s => !slots.frames?.[s.id]?.outside && !aged(s)), ctx.pins, ctx.seen);
   const cols = columnsWanted(shown.length);
   const columns: string[][] = Array.from({ length: cols }, () => []);
   shown.forEach((s, i) => columns[i % cols]!.push(s.id));
+  // Keep a slot for the overview, after the sorted rows so it costs no grid space.
+  if (outside.length && !columns.length) columns.push([]);
+  outside.forEach((s, i) => columns[i % columns.length]!.push(s.id));
   const folded = new Set(cards.filter(aged).map((s) => s.id));
   const earlier = [...slots.earlier.filter((id) => folded.has(id)), ...cards.filter((s) => folded.has(s.id) && !slots.earlier.includes(s.id)).sort(recentFirst).map((s) => s.id)];
   // A later drag/resize writes a normal anchored frame again. Tidy retains custom sizes.
   const frames = Object.fromEntries(Object.entries(slots.frames ?? {})
-    .filter(([, frame]) => frame.width !== COLUMN_W || frame.height)
-    .map(([id, frame]) => [id, { ...frame, sizeOnly: true as const }]));
+    .filter(([, frame]) => frame.outside || frame.width !== COLUMN_W || frame.height)
+    .map(([id, frame]) => [id, frame.outside ? frame : { ...frame, sizeOnly: true as const }]));
   return cleanZoneSlots({ columns, earlier: earlier.filter((id) => present.has(id)), packed: true, frames });
 }
 
@@ -159,7 +163,7 @@ export function shownSlots(slots: ZoneSlots, present: ReadonlySet<string>, older
   const earlier = slots.earlier.filter(id => present.has(id));
   const columns = slots.columns.map(column => column.filter(id => {
     if (!present.has(id)) return false;
-    if (!older?.has(id)) return true;
+    if (slots.frames?.[id]?.outside || !older?.has(id)) return true;
     earlier.push(id);
     return false;
   }));

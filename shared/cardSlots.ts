@@ -13,6 +13,8 @@ export const COLUMN_GAP = 24;
 export const COLUMN_STEP = COLUMN_W + COLUMN_GAP;
 
 export interface CardFrame {
+  /** A focused-board placement independent of columns and Tidy. */
+  outside?: true;
   /** Tidy keeps a resized card's dimensions while choosing its position afresh. */
   sizeOnly?: true;
   resizedAt?: number;
@@ -47,7 +49,9 @@ const isId = (v: unknown): v is string => typeof v === 'string' && v !== '' && v
 const isIdList = (v: unknown): v is string[] => Array.isArray(v) && v.length <= MAX_ZONE_SLOTS && v.every(isId);
 
 const pixel = (n: unknown, min: number, max: number) => typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max;
-const validFrame = (v: unknown): v is CardFrame => isRecord(v) && pixel(v.left, 0, 32768) && pixel(v.top, 0, 32768)
+const validFrame = (v: unknown): v is CardFrame => isRecord(v)
+  && (v.outside === undefined || (v.outside === true && !v.sizeOnly))
+  && pixel(v.left, v.outside ? -32768 : 0, 32768) && pixel(v.top, v.outside ? -32768 : 0, 32768)
   && (v.sizeOnly === undefined || v.sizeOnly === true)
   && (v.resizedAt === undefined || pixel(v.resizedAt, 0, Number.MAX_SAFE_INTEGER))
   && pixel(v.width, 160, 2400) && (v.height === 0 || pixel(v.height, 64, 2400));

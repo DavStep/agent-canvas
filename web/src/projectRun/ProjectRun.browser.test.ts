@@ -167,6 +167,21 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
       await expect.poll(() => inside('.project-run .pv-frame')).toBe(true);
     }
     expect(calls).toEqual(['start one', 'stop one', 'start two', 'preview']);
+    // Both the available space and the actual project name decide whether the tools fit.
+    const projectName = 'A very long project name for the local development environment';
+    const inline = () => page.locator('.run-device-head').evaluate(el => {
+      const title = el.querySelector('.run-preview-identity strong')!.getBoundingClientRect();
+      const settings = el.querySelector('.run-device-settings')!.getBoundingClientRect();
+      const actions = el.querySelector('.run-page-actions')!.getBoundingClientRect();
+      return title.top >= settings.top && title.bottom <= settings.bottom && settings.top === actions.top;
+    });
+    await expect.poll(inline).toBe(true);
+    await transform('scale(1)', 24, 32, 600, projectName);
+    await expect.poll(inline).toBe(false);
+    await transform('scale(1)', 24, 32, 600);
+    await expect.poll(inline).toBe(true);
+    await transform('scale(1)', 24, 32, 430);
+    await expect.poll(inline).toBe(false);
     expect(await choose.locator('circle').count()).toBe(0);
     state.results.push({ target: terminal, instance: 'background-process', status: 'running' });
     await push();
@@ -182,7 +197,6 @@ it.skipIf(!testBrowserReady())('runs directly or selects a named target, guards 
     const result = page.getByRole('region', { name: owned.name + ' result' });
     await result.getByText('Opening page…').waitFor();
     await result.getByText('Running', { exact: true }).waitFor();
-    const projectName = 'A very long project name for the local development environment';
     await transform('scale(1)', 24, 32, 240, projectName);
     const title = result.locator('.run-preview-identity strong');
     await expect.poll(() => title.innerText()).toBe(projectName);

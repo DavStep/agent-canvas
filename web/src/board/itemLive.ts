@@ -12,7 +12,7 @@ export interface ItemLive {
   home: string | null;
   /** While moved: the zone it is over, with its top-left in that zone's cards area (canvas px),
       or null over no zone. Absent while it is not moved. */
-  over?: { zone: string; x: number; y: number; width: number; height: number } | null;
+  over?: { place: ZonePlace; width: number; height: number } | null;
   /** Where it was drawn in its zone when picked up (its snapped slot), so it stays there meanwhile. */
   rest?: { left: number; top: number };
   /** While resized: its size now. */
@@ -40,7 +40,7 @@ export const itemLive = {
 export function useItemLive(zone: string): ItemLive | null {
   return useSyncExternalStore(itemLive.subscribe, () => {
     const t = live;
-    return t && (t.home === zone || t.over?.zone === zone) ? t : null;
+    return t && (t.home === zone || t.over?.place.zone === zone) ? t : null;
   }, () => null);
 }
 

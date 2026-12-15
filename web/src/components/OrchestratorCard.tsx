@@ -14,6 +14,7 @@ import { usePlanPhase, usePlanSeen } from '../plans/settle.ts';
 
 interface Props {
   ref(node: HTMLElement | null): void;
+  onPointerDown?: React.PointerEventHandler<HTMLElement>;
   cardId: string;
   destination?: string;
   style?: CSSProperties;
@@ -65,7 +66,7 @@ function OtherOrchestrators({ boxes, now, onOpen }: { boxes: OrchestratorBox[]; 
   </ul>;
 }
 
-export function OrchestratorCard({ ref, cardId, destination, style, zoneName, session, registered, pinned = false, selected, hit, now, wait, onOpen, plan, onOpenStep, others }: Props) {
+export function OrchestratorCard({ ref, onPointerDown, cardId, destination, style, zoneName, session, registered, pinned = false, selected, hit, now, wait, onOpen, plan, onOpenStep, others }: Props) {
   const opener = useRef<HTMLButtonElement>(null);
   const detailId = useId();
   const hasLog = session && (hasActivity(session) || !!session.recentSteps?.length);
@@ -76,6 +77,9 @@ export function OrchestratorCard({ ref, cardId, destination, style, zoneName, se
   const Surface = session ? 'article' : 'div';
   return <Surface ref={ref} style={style} data-fixed-size={style?.height ? true : undefined} className={`card project-chat-card orchestrator-card${selected ? ' is-selected' : ''}${hit}`}
     data-card-id={cardId} data-note-target={destination ?? cardId} data-hang={others?.length ? boxesHang(others.length) : undefined} aria-current={selected || undefined} tabIndex={-1}
+    onPointerDown={onPointerDown && (e => {
+      if (!(e.target as Element).closest('button:not(.orchestrator-open), a')) onPointerDown(e);
+    })}
     onFocus={e => { if (e.target === e.currentTarget) opener.current?.focus({ preventScroll: true }); }}
     onClick={e => { if (opener.current) onOpen(opener.current, e.detail === 0); }}>
     {session && pinned && <ChatPin />}

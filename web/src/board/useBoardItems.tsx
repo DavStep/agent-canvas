@@ -11,12 +11,11 @@ import type { OfferUndo } from './useBoardUndo.ts';
 import { trackDrag } from '../canvas/drag.ts';
 import { moveBoardItem } from './moveBoardItem.ts';
 import type { PanZoom } from '../canvas/usePanZoom.ts';
-import { zonePlace } from '../../../shared/boardItems.ts';
 import { COLUMN_W } from '../canvas/zoneFlow.ts';
 import type { SearchHits } from '../components/JumpBox.tsx';
 import { searchClass } from '../components/Zone.tsx';
 import { BoardImage, CAPTION_H, itemBox } from './BoardImage.tsx';
-import { resizeAnchor, toBoard, zoneUnder } from './geometry.ts';
+import { gridBounds, gridPlace, resizeAnchor, toBoard, zoneUnder } from './geometry.ts';
 import { incomingFrom, mayBringImage, naturalSize, type Incoming } from './imports.ts';
 import { dropFrom, itemLive } from './itemLive.ts';
 import type { ZoneItem } from './ZoneItems.tsx';
@@ -105,7 +104,7 @@ export function useBoardItems({ offerUndo, layout, send, workspace, view, search
     const cards = inZone?.querySelector<HTMLElement>(':scope > .cards')?.getBoundingClientRect();
     if (inZone && cards) {
       const x = (clientX - cards.left) / k - box.width / 2;
-      return zonePlace(inZone.dataset.zoneId!, x, (clientY - cards.top) / k - box.height / 2 + i * STEP);
+      return gridPlace(inZone.dataset.zoneId!, x, (clientY - cards.top) / k - box.height / 2 + i * STEP, gridBounds(inZone));
     }
     const board = boardEl();
     const p = board ? toBoard(board, clientX, clientY, k) : { x: 0, y: 0 };

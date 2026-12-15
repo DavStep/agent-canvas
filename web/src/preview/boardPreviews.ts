@@ -1,6 +1,8 @@
 import type { PreviewTab } from './PreviewPane.tsx';
+import { isItemPlace } from '../../../shared/boardItems.ts';
 
 export interface BoardPreview {
+  outside?: true;
   session: string;
   zone: string;
   title: string;
@@ -38,7 +40,11 @@ export function readBoardPreviews(): BoardPreview[] {
       && (p.address === null || typeof p.address === 'string' && /^https?:\/\//i.test(p.address))
       && Number.isFinite(p.width) && p.width >= 248 && p.width <= 1600
       && Number.isFinite(p.height) && p.height >= 200 && p.height <= 1200)
-      .map(p => ({ ...p, left: Number.isInteger(p.left) && p.left! >= 0 && p.left! <= 32768 ? p.left : undefined, resizedAt: Number.isSafeInteger(p.resizedAt) ? p.resizedAt : undefined, ...slotOf(p) }));
+      .map(p => {
+        if (p.outside === true && isItemPlace(p)) return p as BoardPreview;
+        const left = Number.isInteger(p.left) && p.left! >= 0 && p.left! <= 32768 ? p.left : undefined;
+        return { ...p, outside: undefined, left, resizedAt: Number.isSafeInteger(p.resizedAt) ? p.resizedAt : undefined, ...slotOf(p) };
+      });
   } catch { return []; }
 }
 

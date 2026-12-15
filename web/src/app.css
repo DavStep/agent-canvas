@@ -221,6 +221,12 @@
 .zone-rename:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .zone .cards { display: flex; gap: var(--column-gap); align-items: flex-start; }
 .zone > .cards { position: relative; }
+.zone.is-bare > .cards[data-grid-drag]::before {
+  content: ""; position: absolute; top: 0; left: 0; pointer-events: none;
+  width: var(--held-width, 100%); height: var(--held-height, 100%);
+  outline: 1px dashed var(--muted); outline-offset: 4px; border-radius: var(--radius-card);
+}
+.zone.is-bare .board-item-tile :is(.mb-head, .mb-title, .wf-map-meta, .wf-map > h3, .wf-history > button, .tn-kicker, .tn-title, .run-actions, .board-preview-row > button:first-child) { cursor: grab; }
 .zone > .cards > .col { display: contents; }
 .zone > .cards > :is(.board-item-tile, .board-tile, .board-tile-slot) { left: 0; top: 0; }
 .card-resize { position: absolute; z-index: 2; width: 18px; height: 18px; display: grid; place-items: center;

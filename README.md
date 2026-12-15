@@ -2,7 +2,7 @@
 
 Run Claude Code and Codex side by side on your Mac. See what’s running in each project, answer questions and review changes from one board.
 
-**[Latest release](https://github.com/DavStep/agent-canvas/releases/latest)** · Apple silicon · macOS 13+
+**[Download for Mac](https://github.com/DavStep/agent-canvas/releases/download/v0.4.14/agent-canvas-macos-arm64.dmg)** · Apple silicon · macOS 13+ · [Latest release](https://github.com/DavStep/agent-canvas/releases/latest)
 
 <picture>
   <source media="(max-width: 700px)" srcset="docs/media/trail-atlas-cards.png">
@@ -13,7 +13,7 @@ Run Claude Code and Codex side by side on your Mac. See what’s running in each
 
 ## Get started
 
-1. Look for a DMG under **Assets**. If the release only includes source code, build from source below or use the [older v0.3.11 DMG](https://github.com/DavStep/agent-canvas/releases/download/v0.3.11/agent-canvas-macos-arm64.dmg). From the DMG, drag **Agent canvas** to Applications.
+1. Open the downloaded DMG and drag **Agent canvas** to Applications.
 2. Sign in to one agent. For [Codex CLI](https://developers.openai.com/codex/cli/), run `codex login`. For [Claude Code](https://code.claude.com/docs/en/quickstart), run `claude` and enter `/login`. You can also [connect an ACP agent](docs/acp.md).
 3. Open **Agent canvas**. Select an existing session or press **⌘N** to choose an agent and project folder for a new chat.
 

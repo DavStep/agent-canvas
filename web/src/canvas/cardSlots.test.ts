@@ -173,3 +173,15 @@ describe('card slots: Tidy, undo, auto-tidy and drag', () => {
     expect(cols).toEqual([['a', 'b', 'd'], ['c']]);
   });
 });
+
+it('never folds an outside session or resets its placement during Tidy or automatic sorting', () => {
+  const cards = ids(3, i => i === 0 ? { stateSince: NOW - DAY * 3 } : {});
+  const frame = { outside: true as const, left: -400, top: -200, width: 232, height: 0 };
+  const slots: ZoneSlots = { columns: [['s0', 's2', 's1']], earlier: [], frames: { s0: frame } };
+  for (const result of [tidyZone(slots, cards, ctx()), arrangeZone(slots, cards, ctx({ startup: true })),
+    arrangeZone(slots, cards, ctx({ away: true, autoTidy: true }))]) {
+    expect(result.frames?.s0).toEqual(frame);
+    expect(result.columns.flat()).toContain('s0');
+    expect(shownSlots(result, new Set(cards.map(c => c.id)), new Set(['s0'])).earlier).toEqual([]);
+  }
+});

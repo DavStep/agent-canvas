@@ -19,12 +19,14 @@ export type ImageSource =
 
 /** Free on the board at a board point (its top-left corner), or in a zone at a column and a top
     inside the zone's cards area (canvas px), as a board preview's slot is. */
-export interface ZonePlace { zone: string; col: number; top: number; left?: number; resizedAt?: number }
+export interface ZonePlace { outside?: true; zone: string; col: number; top: number; left?: number; resizedAt?: number }
 export type ItemPlace = { zone: null; x: number; y: number } | ZonePlace;
 
-export function zonePlace(zone: string, x: number, y: number): ZonePlace & { left: number } {
-  const left = Math.round(Math.max(0, Math.min(32768, x)));
-  return { zone, left, col: Math.min(12, Math.round(left / COLUMN_STEP)), top: Math.round(Math.max(0, Math.min(32768, y))) };
+export function zonePlace(zone: string, x: number, y: number, outside = false): ZonePlace & { left: number } {
+  // Only explicit placements outside the focused grid allow signed coordinates.
+  const pixel = (n: number) => Math.round(Math.max(outside ? -32768 : 0, Math.min(32768, n)));
+  const left = pixel(x);
+  return { zone, left, col: Math.max(0, Math.min(12, Math.round(left / COLUMN_STEP))), top: pixel(y), ...(outside && { outside: true }) };
 }
 
 export interface ImageItem {
@@ -126,8 +128,10 @@ export function isItemPlace(v: unknown): v is ItemPlace {
   return typeof v.zone === 'string' && v.zone !== '' && v.zone.length <= MAX_NAME * 4
     && Number.isInteger(v.col) && (v.col as number) >= 0 && (v.col as number) <= MAX_COL
     && (v.resizedAt === undefined || (isNum(v.resizedAt) && Number.isSafeInteger(v.resizedAt) && v.resizedAt >= 0))
-    && (v.left === undefined || (isNum(v.left) && v.left >= 0 && v.left <= MAX_COORD))
-    && isNum(v.top) && v.top >= 0 && v.top <= MAX_TOP;
+    && (v.outside === undefined || v.outside === true)
+    && (v.outside ? isNum(v.left) && Math.abs(v.left) <= MAX_TOP
+      : v.left === undefined || (isNum(v.left) && v.left >= 0 && v.left <= MAX_COORD))
+    && isNum(v.top) && v.top >= (v.outside ? -MAX_TOP : 0) && v.top <= MAX_TOP;
 }
 
 /** A resize can pin the item's currently drawn corner, including one loaded from a legacy slot. */

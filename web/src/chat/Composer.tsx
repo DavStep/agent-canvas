@@ -174,8 +174,13 @@ export function Composer(p: ComposerProps) {
     const effort = effortFor(pairModels.find(m => m.id === model), p.effort ?? null);
     if (effort !== null) pickModel(`${model}|${effort}`);
   };
-  const waitNote = (which: 'model' | 'effort') => p.running && p.turnProfile && p.turnProfile[which] !== (p[which] ?? null)
-    ? { note: 'next turn', title: `${which === 'model' ? 'Model' : 'Thinking'}: the turn that is running keeps the one it started with.` } : {};
+  const current = p.running ? p.turnProfile : null;
+  const modelLabel = (id: string | null) => pairModels.find(m => m.id === id)?.label ?? (id ? modelName(provider, id) : 'Default');
+  const thinking = pairEfforts.find(e => e.id === (p.effort ?? ''))?.label ?? (p.effort ? effortLabel(p.effort) : 'Default');
+  const nextModel = current && current.model !== p.model
+    ? `Model changes from ${modelLabel(current.model)} to ${modelLabel(p.model)} next turn.` : undefined;
+  const nextThinking = current && current.effort !== (p.effort ?? null)
+    ? `Thinking changes from ${current.effort ? effortLabel(current.effort) : 'Default'} to ${thinking} next turn.` : undefined;
   const [changingSafety, setChangingSafety] = useState(false);
   const changing = changingSafety || changingModel;
   const modelOff = changing || sending || p.blocked !== null || !!p.queueInCodex;
@@ -331,9 +336,11 @@ export function Composer(p: ComposerProps) {
             <Picker label="Thinking" icon={<ThinkingIcon />} value="" options={[]} display={p.fixedModel.effort ? effortLabel(p.fixedModel.effort) : 'Default'} disabled title={FIXED_TITLE} onChange={() => {}} />
           </> : profiles ? <>
             <Picker label="Model" value={pairModel ?? ''} options={pairModels} display={pairModel ? undefined : p.model ? modelName(provider, p.model) : 'Model'}
-              {...waitNote('model')} disabled={modelOff || pairModels.length === 0} onChange={pickPairModel} />
-            <Picker label="Thinking" icon={<ThinkingIcon />} value={p.effort ?? ''} options={pairEfforts} display={pairEfforts.some(x => x.id === p.effort) ? undefined : p.effort ? effortLabel(p.effort) : 'Default'}
-              {...waitNote('effort')} disabled={modelOff || pairModel === null} onChange={effort => pickModel(`${pairModel}|${effort}`)} />
+              nextTurn={nextModel}
+              disabled={modelOff || pairModels.length === 0} onChange={pickPairModel} />
+            <Picker label="Thinking" icon={<ThinkingIcon />} title={`Thinking: ${thinking}`} value={p.effort ?? ''} options={pairEfforts} display={thinking}
+              nextTurn={nextThinking}
+              disabled={modelOff || pairModel === null} onChange={effort => pickModel(`${pairModel}|${effort}`)} />
           </> : p.models.length > 0 && p.model !== null && <>
             <Picker label="Model" value={p.model} options={namedModels(p.provider, visibleModels(p.models, p.provider === 'acp' ? null : shown?.shownModels[p.provider], p.model))} disabled={modelOff}
               onChange={v => pickModel(v)} />

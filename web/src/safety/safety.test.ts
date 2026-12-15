@@ -273,27 +273,32 @@ describe('a pick that waits for the next turn', () => {
   const picker = (over: Partial<Parameters<typeof PermissionsPicker>[0]> = {}) => createElement(PermissionsPicker, {
     provider: 'codex', level: 'turbo', mode: 'full-access', modes: CODEX, disabled: false, onMode: vi.fn(), onSafety: vi.fn(), ...over,
   });
-  const note = () => document.querySelector('[data-testid="picker-note"]');
-
-  it('says "next turn" beside the pick, and why, while the running turn cannot take it up', async () => {
+  it('keeps the full value beside a clock and explains the timing in the menu and tooltip', async () => {
     await mount(picker({ next: { allowing: true } }));
-    expect(permissions().querySelector('.dropdown-value')?.textContent).toBe('Full access');
-    expect(note()?.textContent).toBe('next turn');
-    expect(document.querySelector('.picker')?.getAttribute('title')).toBe('Permissions: Full access. Codex takes this up with the next turn. Until this turn ends, Agent canvas allows what it asks for.');
-    // The menu keeps its name for assistive technology, and says the same there.
-    expect(permissions().getAttribute('aria-description')).toMatch(/^next turn\. Codex takes this up with the next turn/);
+    const chip = permissions();
+    expect(chip.textContent).toBe('Full access');
+    expect(chip.querySelector('.sf-icon.is-turbo')).not.toBeNull();
+    expect(chip.querySelector('.card-icon')).not.toBeNull();
+    expect(chip.querySelector('.dropdown-chevron')).toBeNull();
+    expect(chip.title).toBe('Codex switches to Full access next turn. Until then, Agent canvas approves new permission requests.');
+    expect(chip.getAttribute('aria-description')).toBe(chip.title);
+    dropdownOptions(chip);
+    expect(document.querySelector('.dropdown-empty')?.textContent).toBe(chip.title);
   });
 
   it('a lower pick that waits says the turn keeps what it started with', async () => {
     await mount(picker({ level: 'auto', mode: 'auto', next: { allowing: false } }));
-    expect(note()?.textContent).toBe('next turn');
-    expect(document.querySelector('.picker')?.getAttribute('title')).toBe('Permissions: Auto. Codex takes this up with the next turn. The turn that is running keeps the permissions it started with.');
+    expect(permissions().textContent).toBe('Auto');
+    expect(permissions().title).toBe('Codex switches to Auto next turn. This turn keeps its original permissions.');
   });
 
-  it('shows no note once the provider runs under the pick', async () => {
-    await mount(picker({ next: null }));
-    expect(note()).toBeNull();
+  it('restores the chevron and clears the hint when the turn ends with the menu open', async () => {
+    await mount(picker({ next: { allowing: true } }));
+    dropdownOptions(permissions());
+    await act(async () => root!.render(createElement(StrictMode, null, picker({ next: null }))));
+    expect(permissions().querySelector('.dropdown-chevron')).not.toBeNull();
     expect(permissions().getAttribute('aria-description')).toBeNull();
+    expect(document.querySelector('.dropdown-empty')).toBeNull();
   });
 
   it('the menu shows the session’s state, not the click: a change that was not applied leaves it where it was', async () => {

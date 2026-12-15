@@ -26,10 +26,10 @@ import { boardScale } from '../agent/boardGlobes.ts';
 import { exposedLeft, type DOMRectLike, type PanZoom } from '../canvas/usePanZoom.ts';
 import { Zone, type BoardTile } from './Zone.tsx';
 import { ZoneMenu } from './ZoneMenu.tsx';
-import { freeItemRects, itemRect, dragZoneAt, zoneOffset } from '../board/geometry.ts';
-import type { ZoneItem } from '../board/ZoneItems.tsx';
-import { COLUMN_GAP, COLUMN_STEP } from '../../../shared/cardSlots.ts';
-import { zonePlace } from '../../../shared/boardItems.ts';
+import { focusedBounds, freeItemRects, itemRect, dragZoneAt, gridBounds, gridPlace, zoneOffset } from '../board/geometry.ts';
+import { moveBoardItem } from '../board/moveBoardItem.ts';
+import type { MoveTile, ZoneItem } from '../board/ZoneItems.tsx';
+import { COLUMN_GAP, COLUMN_STEP, COLUMN_W } from '../../../shared/cardSlots.ts';
 import { holdItem } from '../canvas/dragItem.ts';
 import { itemLive } from '../board/itemLive.ts';
 import type { CardFrame, ZoneSlots } from '../../../shared/cardSlots.ts';
@@ -408,7 +408,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
       if (!framedScope.current && sawOverview.current && view.destination !== overviewCamera.current) {
         overviewCamera.current = { ...view.transform };
       }
-      view.fit([{ ...rect, width: el.offsetWidth, height: el.offsetHeight }], 1);
+      view.fit([focusedBounds(el, { ...rect, width: el.offsetWidth, height: el.offsetHeight })], 1);
     } else if (overviewCamera.current) {
       view.glideTo(overviewCamera.current);
     } else {
@@ -447,7 +447,9 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
     if (opened) { setBoardId(null); return; }
     if (request.kind === 'fit') {
       const tile = board.current?.parentElement?.querySelector<HTMLElement>('.pv-canvas');
-      const withTile = tile ? [...rects, { x: Number(tile.dataset.boardX), y: Number(tile.dataset.boardY), width: tile.offsetWidth, height: tile.offsetHeight }] : rects;
+      const zone = scopeId && zoneEls.els.get(scopeId);
+      const areas = zone ? rects.map(r => focusedBounds(zone, r)) : rects;
+      const withTile = tile ? [...areas, { x: Number(tile.dataset.boardX), y: Number(tile.dataset.boardY), width: tile.offsetWidth, height: tile.offsetHeight }] : areas;
       const bounds = board.current ? [...withTile, ...freeItemRects(board.current, view.transform.k)] : withTile;
       if (bounds.length > 0) view.fit(bounds, focus ? 1 : undefined);
       onRequestDone();
@@ -563,16 +565,37 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
     });
   };
 
+  // Generated tiles and open threads normally follow the grid or their source.
+  // Dragging their heading back inside restores that automatic placement.
+  const moveTile: MoveTile = (item, el, e) => {
+    const ws = board.current?.closest<HTMLElement>('.workspace');
+    if (!scopeId || !ws || e.button !== 0) return;
+    e.preventDefault();
+    moveBoardItem(e.nativeEvent, e.target as Element, el, ws, view, {
+      id: item.id, home: scopeId, width: item.width, height: el.offsetHeight || item.height,
+      createGhost: () => el.cloneNode(false) as HTMLElement,
+      onPlace: place => {
+        el.style.translate = '';
+        if (place.zone !== scopeId) return;
+        if (item.onPlace) { item.onPlace(place); return; }
+        // Generated content owns its dimensions. Only its location is manual.
+        onFrameCard?.(scopeId, item.id, { left: place.left!, top: place.top, outside: place.outside,
+          width: COLUMN_W, height: 0, ...(!place.outside && { sizeOnly: true }) });
+      },
+    });
+  };
+
   const startCardDrag = (id: string, session: SessionView | undefined, from: string, e: PointerEvent<HTMLElement>) => {
     const root = board.current;
-    if (e.button !== 0 || !root || !session) return;
+    if (e.button !== 0 || !root || (!session && !focus)) return;
+    const grid = gridBounds(root);
     const el = e.currentTarget;
     const targetAt = dragZoneAt(root, view.transform.k);
     const rest = { left: el.offsetLeft, top: el.offsetTop };
     const width = el.offsetWidth;
     const height = el.offsetHeight;
     const home = groups.find(g => g.zone.id === from)!.zone;
-    const attached = zoneItems?.(home)?.filter(tile => tile.beside === el.dataset.cardId)
+    const attached = zoneItems?.(home)?.filter(tile => tile.beside && tile.beside === el.dataset.cardId)
       .map(({ id: noteId, width, height }) => ({ id: noteId, width, height, beside: id, col: 0, top: 0 }));
     const savedHeight = cardSlots?.(from)?.frames?.[id]?.height ?? 0;
     let target: HTMLElement | null = null;
@@ -593,20 +616,26 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
         over = next;
         const r = target?.querySelector(':scope > .cards')?.getBoundingClientRect();
         itemLive.set({ id, home: from, rest, attached, over: over && r ? {
-          zone: over, x: (event.clientX - r.left) / zoom - grip.x, y: (event.clientY - r.top) / zoom - grip.y, width, height,
+          place: gridPlace(over, (event.clientX - r.left) / zoom - grip.x, (event.clientY - r.top) / zoom - grip.y, grid), width, height,
         } : null });
-        heldCard.current = { id: el.dataset.cardId!, x: 0, y: 0 };
+        heldCard.current = { id: el.dataset.cardId ?? id, x: 0, y: 0 };
         links.current?.kick(0);
       },
       onDrop: ({ event }) => {
         const requested = itemLive.get()?.over;
         const slot = target && slotAt(target, event.clientX, event.clientY, id);
         const offset = el.style.translate.split(' ').map(parseFloat);
-        cardGlide.current?.releasedAt(el.dataset.cardId!, offset[0] || 0, offset[1] || 0);
+        cardGlide.current?.releasedAt(el.dataset.cardId ?? id, offset[0] || 0, offset[1] || 0);
         release();
         if (!over || !requested || !slot) return;
-        const point = zonePlace(over, requested.x, requested.y);
-        const frame = { left: point.left, top: point.top, width, height: savedHeight };
+        const { left, top, outside } = requested.place;
+        const frame = { left: left!, top, outside, width, height: savedHeight };
+        // Moving outside keeps the original column and the zone’s ordering mode.
+        // Project and linked cards have no assignable session and return to their normal slot.
+        if (outside || !session || (grid && sectioned(over) && cardSlots?.(from)?.frames?.[id]?.outside)) {
+          onFrameCard?.(over, id, outside ? frame : { ...frame, sizeOnly: true });
+          return;
+        }
 
         if (over !== from) onLayoutOp({ type: 'assign', sessionId: id,
           zoneId: over === `folder:${session.folder}` ? null : over }).catch(() => {});
@@ -673,6 +702,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
               previews={boardPreviews?.(zone)}
               tile={boardTile?.(zone) ?? null}
               boardItems={zoneItems?.(zone)}
+              onMoveTile={focus && !leaving ? moveTile : undefined}
               sessionCount={cards.length}
               linkedBoards={grouping.byZone.get(zone.id)}
               onOpenBoard={id => { setBoardError(''); setBoardId(id); }}

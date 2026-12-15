@@ -8,7 +8,7 @@ export interface TileLive {
   home: string;
   /** While moved: the zone it is over and its top-left in that zone's cards area (canvas px),
       or null over no zone. Absent while not moved. */
-  over?: { zone: string; x: number; y: number; width: number; height: number } | null;
+  over?: { place: ZonePlace; width: number; height: number } | null;
   /** While resized: its size now. */
   anchor?: ZonePlace;
   size?: { width: number; height: number };
@@ -33,6 +33,6 @@ export const tileLive = {
 export function useTileLive(zone: string): TileLive | null {
   return useSyncExternalStore(tileLive.subscribe, () => {
     const t = live;
-    return t && (t.home === zone || t.over?.zone === zone) ? t : null;
+    return t && (t.home === zone || t.over?.place.zone === zone) ? t : null;
   }, () => null);
 }

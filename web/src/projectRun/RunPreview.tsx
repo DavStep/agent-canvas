@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, us
   type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { RunPreviewCommand, PreviewState } from '../../../shared/bridge.ts';
-import { zonePlace, type ItemPlace, type ZonePlace } from '../../../shared/boardItems.ts';
+import { isItemPlace, zonePlace, type ItemPlace, type ZonePlace } from '../../../shared/boardItems.ts';
 import type { ProjectResult, RunDevice } from '../../../shared/projectRun.ts';
 import { itemLive } from '../board/itemLive.ts';
 import { resizeAnchor } from '../board/geometry.ts';
@@ -106,8 +106,18 @@ export function RunPreview({ root, result, projectName, actions, onHide, panelRe
   }, [command, host]);
   useLayoutEffect(() => {
     const zone = home.current?.closest<HTMLElement>('.zone')?.dataset.zoneId;
-    if (register && zone) setPlace(zonePlace(zone, 0, 0));
-  }, [register]);
+    if (!register || !zone) return;
+    let saved: unknown;
+    try { saved = JSON.parse(localStorage.getItem(key + ':outside') ?? 'null'); } catch { /* First slot. */ }
+    setPlace(isItemPlace(saved) && saved.zone === zone && saved.outside ? saved : zonePlace(zone, 0, 0));
+  }, [register, key]);
+  useEffect(() => {
+    if (!place) return;
+    try {
+      if (tile?.outside) localStorage.setItem(key + ':outside', JSON.stringify(tile));
+      else localStorage.removeItem(key + ':outside');
+    } catch { /* Keep this window's placement. */ }
+  }, [place, key, tile]);
   useLayoutEffect(() => {
     const parent = home.current!;
     const shell = panelRef.current;

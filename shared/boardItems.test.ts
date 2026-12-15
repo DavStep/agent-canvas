@@ -4,7 +4,7 @@ import { applyLayoutOp } from '../server/layoutOps.ts';
 import { isLayout } from '../server/persist.ts';
 import {
   applyItemOp, boardImageUrl, cleanItems, extForMime, frameFor, imageMimeOf, isBoardItem, isImagePath, itemMatches, newItemId,
-  parseItemOp, releaseItems, withCleanItems, type ImageItem,
+  parseItemOp, releaseItems, withCleanItems, zonePlace, type ImageItem,
 } from './boardItems.ts';
 import type { Layout } from './types.ts';
 
@@ -136,4 +136,13 @@ describe('helpers', () => {
     expect(boardImageUrl(image({ version: 12 }), 'thumb')).toBe('canvas-media://board/item%3Aabc123?v=12&size=thumb');
     expect(boardImageUrl(image(), 'full')).toBe('canvas-media://board/item%3Aabc123?v=0&size=full');
   });
+});
+
+it('keeps signed outside positions on disk only for marked zone placements', () => {
+  const place = zonePlace('z', -450, -121, true);
+  expect(place).toEqual({ zone: 'z', col: 0, left: -450, top: -121, outside: true });
+  expect(zonePlace('z', -450, -121)).toEqual({ zone: 'z', col: 0, left: 0, top: 0 });
+  expect(cleanItems([image({ place })])[0]?.place).toEqual(place);
+  expect(cleanItems([image({ place: { ...place, outside: undefined } })])).toEqual([]);
+  expect(cleanItems([image({ place: { ...place, left: -32769 } })])).toEqual([]);
 });

@@ -18,6 +18,7 @@ export function groupLinkedSlots(slots: ZoneSlots, links: readonly Dependency[],
   }
   for (const edge of links) {
     const { from, to } = edge;
+    if (slots.frames?.[from]?.outside || slots.frames?.[to]?.outside) continue;
     if (!locations.has(from) || !locations.has(to) || from === to) continue;
     add(neighbors, from, to);
     add(neighbors, to, from);

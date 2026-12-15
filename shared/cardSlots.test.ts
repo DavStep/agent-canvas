@@ -49,3 +49,11 @@ describe('card slots in the saved layout', () => {
     expect(cleanZoneSlots({ columns: [['a'], [], ['b']], earlier: [] })).toEqual({ columns: [['a'], [], ['b']], earlier: [] });
   });
 });
+
+it('round-trips signed outside frames while rejecting malformed and unmarked negative positions', () => {
+  const frame = { outside: true as const, left: -700, top: -150, width: 232, height: 0 };
+  const op = parseSlotOp({ type: 'setSlots', zoneId: 'a', slots: { columns: [['s']], earlier: [], frames: {
+    s: frame, bad: { ...frame, outside: undefined }, huge: { ...frame, top: -32769 }, broken: { ...frame, outside: 'true' },
+  } } });
+  expect(withCleanSlots(applySlotOp(empty(), op!)).slots?.a?.frames).toEqual({ s: frame });
+});

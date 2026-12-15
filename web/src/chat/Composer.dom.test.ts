@@ -85,7 +85,7 @@ it('takes a model and thinking pick while a turn runs, and says when it waits fo
     models: [], model: 'claude-opus-5-5', effort: 'medium', modes: [], mode: '', onSend: vi.fn(), onStop: vi.fn(), onMode: vi.fn(), onModel };
   const draw = async (p: ComposerProps) => { await act(async () => root.render(createElement(Composer, p))); };
   const chip = (name: string) => host.querySelector<HTMLButtonElement>(`[role="combobox"][aria-label="${name}"]`)!;
-  const note = (name: string) => chip(name).querySelector('[data-testid="picker-note"]')?.textContent ?? null;
+  const note = (name: string) => chip(name).getAttribute('aria-description');
   // Opens a chip's menu (jsdom has no popover) and picks an option.
   const open = async (name: string) => {
     const menu = document.getElementById(chip(name).getAttribute('popovertarget')!)!;
@@ -118,8 +118,15 @@ it('takes a model and thinking pick while a turn runs, and says when it waits fo
     await act(async () => root.render(null));
     const turnProfile = { model: props.model, effort: props.effort ?? null };
     await draw({ ...props, effort: 'high', turnProfile });
-    expect(note('Thinking')).toBe('next turn');
+    expect(chip('Thinking').textContent).toBe('High');
+    expect(note('Thinking')).toBe('Thinking changes from Medium to High next turn.');
+    expect((await open('Thinking')).querySelector('.dropdown-empty')?.textContent).toBe(note('Thinking'));
     expect(note('Model')).toBeNull();
+    await draw({ ...props, model: 'claude-fable-5-2', effort: 'high', turnProfile });
+    expect(chip('Model').textContent).toBe('Fable 5.2');
+    expect(note('Model')).toBe('Model changes from Opus 5.5 to Fable 5.2 next turn.');
+    expect(chip('Model').title).toBe(note('Model'));
+    expect(host.querySelectorAll('.picker.is-next-turn')).toHaveLength(2);
     await draw({ ...props, effort: 'high', running: false });
     expect(note('Thinking')).toBeNull();
     // Another model keeps the thinking level it allows.
@@ -173,7 +180,7 @@ it('keeps the draft while a model change is pending and only marks accepted pick
     await act(async () => refuse(new Error('Unavailable')));
     expect(chip.disabled).toBe(false);
     expect(host.textContent).toContain('Unavailable');
-    expect(host.textContent).not.toContain('next turn');
+    expect(host.querySelector('.picker.is-next-turn')).toBeNull();
     await act(async () => { enter(); });
     expect(send).toHaveBeenCalledTimes(1);
   } finally { act(() => root.unmount()); host.remove(); }

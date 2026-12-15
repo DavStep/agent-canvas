@@ -1,6 +1,8 @@
 // Plain Chromium fixture. The app's real zone, camera, Run and tile flow surround
 // an iframe standing in for the clipped native guest. No Electron profile or board data.
-import { useLayoutEffect, useRef } from 'react';
+import { session } from '../../web/src/testSession.ts';
+import { ZoneActionsHost } from '../../web/src/canvas/zoneFocus.ts';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Zone } from '../../web/src/components/Zone.tsx';
 import { usePanZoom } from '../../web/src/canvas/usePanZoom.ts';
@@ -14,6 +16,7 @@ import '../../web/src/chat/chat.css';
 import '../../web/src/board/board.css';
 import '../../web/src/sidePanel.css';
 import '../../web/src/projectRun/projectRun.css';
+import '../../web/src/micro/micro.css';
 import '../../web/src/motion.css';
 
 const phone = location.search === '?phone';
@@ -70,15 +73,26 @@ window.addEventListener('message', e => {
   }
 });
 
+const cards = ['Review the route map', 'Test offline access', 'Save trail notes', 'Update the elevation chart'].map((name, i) =>
+  session({ id: 'chat' + i, name, state: i === 0 ? 'working' : 'idle', activity: i === 0 ? 'Checking the latest trail data' : null }));
+
 function Board() {
+  const [focused, setFocused] = useState(false);
+  const [header, setHeader] = useState<HTMLDivElement | null>(null);
   const ws = useRef<HTMLElement>(null);
   const board = useRef<HTMLDivElement>(null);
   const view = usePanZoom(ws);
   const run = useRunBoard(view);
   useLayoutEffect(() => view.watch(t => { board.current!.style.transform = `translate(${t.x}px,${t.y}px) scale(${t.k})`; }), [view.watch]);
   return <main className="workspace" ref={ws}><div className="board" ref={board}><RunBoard.Provider value={run.context}>
-    <Zone at={{ x: 26, y: 24 }} projectFolder="/fixture" zone={{ id:'fixture', kind:'folder', name:'Preview fixture', folder:'fixture',size:{width:600,minHeight:150} }}
-      sessions={[]} selectedId={null} now={0} onSelect={() => {}} boardItems={run.zoneItems.get('fixture')} />
-  </RunBoard.Provider></div></main>;
+    <ZoneActionsHost.Provider value={header}>
+    <Zone bare={focused} at={focused ? { x: 480, y: 180 } : { x: 26, y: 24 }} projectFolder="/fixture" zone={{ id:'fixture', kind:'folder', name:'Preview fixture', folder:'fixture',size:{width:600,minHeight:150} }}
+      sessions={focused ? cards : []} selectedId={null} now={0} onSelect={() => {}} boardItems={run.zoneItems.get('fixture')} />
+    </ZoneActionsHost.Provider>
+  </RunBoard.Provider></div>
+    <div className="focused-zone-actions" style={{position:'absolute',right:20,top:20,display:'flex',gap:8,alignItems:'center'}} ref={setHeader}>
+      <button onClick={() => setFocused(!focused)}>Toggle focus</button>
+    </div>
+  </main>;
 }
 createRoot(document.querySelector('#root')!).render(<Board/>);

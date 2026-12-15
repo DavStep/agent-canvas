@@ -7,14 +7,49 @@ import type { TileBox } from '../canvas/zoneFlow.ts';
 import { packRect, readingSlot, type ReadingRow } from './packRect.ts';
 import type { ConversationSection } from '../canvas/conversationSections.ts';
 
-export interface Box { left: number; top: number; width: number; height: number }
+export interface Box { outside?: true; left: number; top: number; width: number; height: number }
 export const INFRA_WIDTH = 172;
 export const PREVIEW_ID = '\0preview';
 
 export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles: ItemTile[],
   frames: Record<string, CardFrame> = {}, available = Infinity, sections?: ConversationSection[],
-  { heldId, orchestrator, packedFamilies }: { heldId?: string; orchestrator?: string | null; packedFamilies?: string[][] } = {}) {
+  { heldId, orchestrator, packedFamilies, focused }: { heldId?: string; orchestrator?: string | null; packedFamilies?: string[][]; focused?: boolean } = {}) {
+  // Keep the same DOM columns while dragging. Only the items in the grid contribute
+  // to packing, collisions and the zone size. The overview shows everything in flow.
   const columns = stackCards(cards);
+  const outside = new Map<string, Box>();
+  const outsideTile = ({ left = 0, top, width, height }: TileBox): Box => ({ outside: true, left, top, width, height });
+  if (focused) {
+    for (const card of cards) {
+      const frame = frames[card.id];
+      if (frame?.outside && card.id !== heldId) outside.set(card.id, { ...frame, height: frame.height || card.cardH });
+    }
+    if (orchestrator && (outside.has(orchestrator) || orchestrator === heldId)) orchestrator = null;
+    if (preview?.outside) {
+      outside.set(PREVIEW_ID, outsideTile(preview));
+      preview = null;
+    }
+    tiles = tiles.filter(tile => {
+      if (!tile.outside) return true;
+      outside.set(tile.id, outsideTile(tile));
+      return false;
+    });
+    // A thread stays beside its source until it has its own placement.
+    const nextTop = new Map<string, number>();
+    tiles = tiles.filter(tile => {
+      const source = tile.beside && outside.get(tile.beside);
+      if (!source || !tile.beside) return true;
+      const top = nextTop.get(tile.beside) ?? source.top;
+      outside.set(tile.id, { outside: true, left: source.left + source.width + COLUMN_GAP, top, width: tile.width, height: tile.height });
+      nextTop.set(tile.beside, top + tile.height + CARD_GAP);
+      return false;
+    });
+  } else {
+    if (preview?.outside) preview = { width: preview.width, height: preview.height, col: 0, top: 0 };
+    tiles = tiles.map(t => t.outside ? { ...t, automatic: true } : t);
+  }
+  const gridCards = outside.size ? cards.filter(c => !outside.has(c.id)) : cards;
+  const gridColumns = gridCards === cards ? columns : stackCards(gridCards);
   const headers: { name: ConversationSection['name']; box: Box; divider: boolean }[] = [];
   const cardById = new Map(cards.map(card => [card.id, card]));
   const notes = new Map<string, ItemTile[]>();
@@ -34,7 +69,7 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
   const positioned = unanchored.filter(tile => !tile.automatic);
   const legacy = positioned.filter(tile => tile.left === undefined);
   const oldPreview = preview && preview.left === undefined ? preview : null;
-  const old = legacy.length || oldPreview ? flowZone(cards, oldPreview, legacy,
+  const old = legacy.length || oldPreview ? flowZone(gridCards, oldPreview, legacy,
     Math.max(1, Math.floor((available + COLUMN_GAP) / COLUMN_STEP))) : null;
   for (const tile of preview ? [...positioned, { ...preview, id: PREVIEW_ID }] : positioned) {
     const saved = tile.id === PREVIEW_ID ? old?.tile : old?.items.get(tile.id);
@@ -43,7 +78,7 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
   }
   for (const card of cards) {
     const frame = Object.hasOwn(frames, card.id) ? frames[card.id] : undefined;
-    if (!sections && frame && !frame.sizeOnly && card.id !== heldId && card.id !== orchestrator) fixed.push({ id: card.id, resizedAt: frame.resizedAt ?? 0, box: { ...frame, height: frame.height || card.cardH } });
+    if (!sections && frame && !frame.outside && !frame.sizeOnly && card.id !== heldId && card.id !== orchestrator) fixed.push({ id: card.id, resizedAt: frame.resizedAt ?? 0, box: { ...frame, height: frame.height || card.cardH } });
   }
   let width = 0;
   let height = 0;
@@ -105,9 +140,9 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
   const boxOf = (id: string) => ({ width: widthOf(id), height: frames[id]?.height || cardById.get(id)!.cardH });
   // An unsized zone uses its natural card columns, or the space its positioned items
   // already require. Feeding a measured rim back into this calculation prevents shrinkage.
-  const naturalColumns = Math.max(1, sections ? Math.min(3, cards.length) : columns.length);
+  const naturalColumns = Math.max(1, sections ? Math.min(3, gridCards.length) : gridColumns.length);
   const capacity = Math.max(width, Number.isFinite(available) ? available : naturalColumns * COLUMN_STEP - COLUMN_GAP,
-    ...automatic.map(tile => tile.width), ...cards.map(card => widthOf(card.id)));
+    ...automatic.map(tile => tile.width), ...gridCards.map(card => widthOf(card.id)));
   type Group = { id: string; box: Box }[];
   // Cards fill rows in their order; loose notes and previews still take the first free gap.
   let reading: ReadingRow | null = null;
@@ -126,7 +161,7 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
   // Keep linked cards side by side when they fit. A long family wraps in order,
   // and a contiguous chain of compact operations can start on its own line.
   function packFamily(family: string[], start: number) {
-    const members = family.filter(id => id !== heldId && !boxes.has(id));
+    const members = family.filter(id => id !== heldId && !outside.has(id) && !boxes.has(id));
     let row: Group = [];
     let span = 0, tall = 0, bottom = start;
     function flush() {
@@ -163,7 +198,7 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
     let top = 0;
     for (const section of sections) {
       if (section.name !== 'Priority') {
-        if (!section.families.some(f => f.some(id => id !== anchor?.id))) continue;
+        if (!section.families.some(f => f.some(id => id !== anchor?.id && !outside.has(id)))) continue;
         const key = '\0section:' + section.name;
         const divider = section !== sections[0];
         // A dividing rule spans the band. A leading heading only needs its text width.
@@ -193,7 +228,7 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
     // Existing manual slots retain their column and order. Generated diagrams have
     // no saved position and fill the gaps left by the cards and anchored items.
     const obstacles = fixed.length || notes.size || anchor || Object.keys(frames).length;
-    columns.forEach((column, col) => {
+    gridColumns.forEach((column, col) => {
       let top = 0;
       for (const id of column) {
         if (id === heldId || (boxes.has(id) && id !== anchor?.id)) continue;
@@ -208,5 +243,15 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
     });
     packTiles();
   }
-  return { columns, boxes, width, height, headers };
+  // Fit includes the surrounding workspace without expanding the sortable grid.
+  let left = 0, top = 0, right = width, bottom = height;
+  for (const [id, box] of outside) {
+    boxes.set(id, box);
+    left = Math.min(left, box.left);
+    top = Math.min(top, box.top);
+    right = Math.max(right, box.left + box.width);
+    bottom = Math.max(bottom, box.top + box.height);
+  }
+  const extent = outside.size ? { left, top, right, bottom } : null;
+  return { columns, boxes, width, height, headers, extent };
 }

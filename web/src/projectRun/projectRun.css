@@ -42,14 +42,16 @@
 .run-device-panel.project-run { position: relative; box-sizing: border-box; min-width: 0; padding: 0; gap: 0; overflow: visible; cursor: grab; }
 /* The live guest and its resize grip share the board card’s rounded edge. */
 .run-device-panel:not(.run-preview-dock) { border-radius: var(--radius-card); overflow: clip; }
-.run-device-panel .run-device-head { padding: 8px 6px 6px; display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; }
+.run-device-panel .run-device-head { container-type: inline-size; padding: 8px 6px 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
 .run-preview-titlebar, .run-device-tools, .run-device-settings, .run-page-actions { display: flex; align-items: center; gap: 2px; }
+/* Wrap the whole toolbar before squeezing the project name or splitting the controls. */
+.run-preview-titlebar, .run-device-tools { flex: 1 1 max-content; min-width: 0; }
 .run-preview-titlebar { padding-inline: 3px; }
-.run-preview-identity { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.run-preview-identity { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .run-preview-identity strong { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 13px/18px var(--font-sans); }
 .run-preview-status { display: inline-flex; gap: 5px; align-items: center; color: var(--muted); font: 400 11px/16px var(--font-sans); }
 .run-preview-status[data-live]::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--live); }
-.run-device-tools { container-type: inline-size; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+.run-device-tools { justify-content: space-between; flex-wrap: wrap; gap: 4px; }
 .run-device-settings { max-width: 100%; flex-wrap: wrap; gap: 0; background: var(--surface); border-radius: var(--radius-control); }
 .run-device-head :is(.run-icon-button, .run-device-settings > button, .run-page-actions > button) {
   display: inline-flex; align-items: center; justify-content: center; gap: 3px; flex: none;

@@ -155,10 +155,10 @@ export interface DropdownOption {
   id: string; label: string; icon?: ReactNode; detail?: string | number; disabled?: boolean; style?: CSSProperties;
 }
 
-export function Dropdown({ label, value, options, onChange, optionInteractions, className = '', disabled, filter, icon, title, note, display, description, menuHint }:
+export function Dropdown({ label, value, options, onChange, optionInteractions, className = '', disabled, filter, icon, title, trailingIcon, display, description, menuHint }:
   { label: string; value: string; options: readonly DropdownOption[]; onChange(value: string): void; className?: string;
     optionInteractions?(option: DropdownOption): OptionInteractions | undefined;
-    disabled?: boolean; filter?: string; icon?: ReactNode; title?: string; note?: string; display?: ReactNode; menuHint?: string; description?: string }) {
+    disabled?: boolean; filter?: string; icon?: ReactNode; title?: string; trailingIcon?: ReactNode; display?: ReactNode; menuHint?: string; description?: string }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -168,8 +168,7 @@ export function Dropdown({ label, value, options, onChange, optionInteractions, 
       aria-expanded={open} aria-haspopup="listbox" aria-controls={id + '-options'} aria-description={description}
       style={current?.style} value={value} disabled={disabled} title={title ?? label} popoverTarget={id} onKeyDown={openMenuOnArrow}>
       {icon ?? current?.icon}<span className="dropdown-value">{display ?? current?.label ?? (value || label)}</span>
-      {note && <span className="picker-note" data-testid="picker-note">{note}</span>}
-      <svg className="dropdown-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3"/></svg>
+      {trailingIcon ?? <svg className="dropdown-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3"/></svg>}
     </button>
     <MenuSurface id={id} anchorRef={trigger} label={label} menuHint={menuHint} listbox filter={filter} onToggle={e => setOpen(e.newState === 'open')}>
       {() => options.map(option => <button key={option.id} type="button" role="option" aria-selected={option.id === value}

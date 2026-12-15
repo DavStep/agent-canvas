@@ -205,3 +205,51 @@ it.skipIf(!testBrowserReady())('continues a board wheel burst across the live ga
     await expect.poll(() => game.getByText('Saved', { exact: true }).isVisible()).toBe(true);
   } finally { await browser.close(); site.close(); }
 });
+
+it.skipIf(!testBrowserReady())('moves a live Run outside the focused grid, returns to overview and restores the placement', async () => {
+  const site = await runFrameSite();
+  const executable = await new BrowserInstaller({ dir: TEST_BROWSER_DIR, canDownload: false }).installed('chromium');
+  const browser = await chromium.launch(chromiumLaunchOptions(executable!));
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 960 }, reducedMotion: 'reduce' });
+    page.setDefaultTimeout(3500);
+    await page.goto(site.url + '/?phone');
+    const toggle = page.getByText('Toggle focus');
+    await toggle.click();
+    const open = () => page.getByRole('button', { name: 'Run Trail log', exact: true }).click();
+    await open();
+    const doc = page.frameLocator('.run-guest-shell').frameLocator('iframe');
+    await doc.getByText('Save view').click();
+    const panel = page.locator('.run-device-panel');
+    const grid = page.locator('.zone > .cards');
+    const move = async (x: number, y: number) => {
+      const b = (await panel.boundingBox())!;
+      const origin = (await grid.boundingBox())!;
+      await page.mouse.move(b.x + 22, b.y + 13);
+      await page.mouse.down();
+      await page.mouse.move(origin.x + x + 22, origin.y + y + 13, { steps: 8 });
+      await page.mouse.up();
+    };
+    const position = async () => {
+      const g = (await grid.boundingBox())!, p = (await panel.boundingBox())!;
+      return [Math.round(p.x - g.x), Math.round(p.y - g.y)];
+    };
+    await move(-350, -110);
+    await expect.poll(position).toEqual([-350, -110]);
+    const size = await grid.boundingBox();
+    await toggle.click();
+    await expect.poll(position).toEqual([0, 0]);
+    await toggle.click();
+    await expect.poll(position).toEqual([-350, -110]);
+    await move(600, 30);
+    await expect.poll(position).toEqual([600, 30]);
+    expect(await grid.boundingBox()).toEqual(size);
+    expect(await doc.getByText('Saved', { exact: true }).isVisible()).toBe(true);
+    await page.getByRole('button', { name: 'Hide run result' }).click();
+    await open();
+    await expect.poll(position).toEqual([600, 30]);
+    await move(12, 10);
+    await expect.poll(position).toEqual([12, 10]);
+    expect((await grid.boundingBox())!.height).toBeGreaterThan(size!.height);
+  } finally { await browser.close(); site.close(); }
+}, 20000);

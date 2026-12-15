@@ -5,6 +5,7 @@ import { RUN_FILE, targetDetail, type ProjectRunAction, type ProjectRunState, ty
 import { errorText } from '../preview/BrowserTab.tsx';
 import { TerminalOutput } from '../preview/TerminalOutput.tsx';
 import { CardIcon } from '../components/CardIcon.tsx';
+import { RunOutput } from './runBoard.tsx';
 import { RunPreview } from './RunPreview.tsx';
 import './projectRun.css';
 
@@ -14,7 +15,7 @@ const examples = {
   url: { name: 'Environment', type: 'url', url: 'http://localhost:3000' },
 };
 type Draft = { text: string; previous: string | null };
-export function ProjectRun({ root, name, header }: { root: string; name: string; header: HTMLElement | null }) {
+export function ProjectRun({ root, name, header, focusedZone }: { focusedZone?: string; root: string; name: string; header: HTMLElement | null }) {
   const [state, setState] = useState<ProjectRunState | null>(null);
   const [menu, setMenu] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -151,7 +152,7 @@ export function ProjectRun({ root, name, header }: { root: string; name: string;
         <button type="button" onClick={close}>Cancel</button></div>
     </section> : show && result && (previewing
       ? <RunPreview key={result.instance} root={root} result={result} projectName={name} actions={actions} onHide={close} panelRef={panel} />
-      : <section className="project-run" ref={panel} tabIndex={-1} data-no-pan data-run-root={root} aria-label={`${result.target.name} result`}>
+      : <RunOutput zone={focusedZone} target={result.target.id}><section className="project-run" ref={panel} tabIndex={-1} data-no-pan data-run-root={root} aria-label={`${result.target.name} result`}>
       <div className="run-actions"><strong>{result.target.name}</strong><span>{resultLabel}{result.exit && ' · ' + result.exit}</span>
         {actions}<button type="button" aria-label="Hide run result" onClick={close}>×</button></div>
       <code className="run-detail">{targetDetail(result.target)}</code>
@@ -166,7 +167,7 @@ export function ProjectRun({ root, name, header }: { root: string; name: string;
           <p>{listener.cwd ? `Working directory · ${listener.cwd}` : 'The listener’s working directory is unavailable.'}</p>
         </details>
       </div> : <TerminalOutput key={result.instance} output={state?.output || (result.status === 'running' ? 'Waiting for output…' : 'No output.')}/>}
-    </section>)}
+    </section></RunOutput>)}
     {error && (show || menu || draft || state) && <p className="run-error" role="alert">{error}</p>}
   </>;
 }
