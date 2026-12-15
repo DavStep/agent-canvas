@@ -13,6 +13,8 @@ export interface AccessRow {
   status: 'ready' | 'unsupported' | 'unchanged' | 'applied' | 'stale' | 'failed';
   detail?: string;
 }
+export const awaitingAccess = (view?: AccessRequest | null) => view?.status === 'pending' || view?.status === 'applying';
+
 export interface AccessRequest {
   id: string;
   origin: string;

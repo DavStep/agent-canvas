@@ -72,6 +72,9 @@ export function isRun(v: unknown): v is QueuedRun {
     && (v.messageDraft === undefined || (v.message === true && isStr(v.messageDraft)))
     && (v.scheduled === undefined || v.scheduled === true)
     && (v.composer === undefined || (v.message === true && v.by === 'owner' && isRecord(v.composer)
+      && (v.composer.provider === 'claude' || v.composer.provider === 'codex' || v.composer.provider === 'acp')
+      && (v.composer.workerHeader === undefined || isStr(v.composer.workerHeader))
+      && (v.composer.noteBody === undefined || isStr(v.composer.noteBody))
       && (v.composer.noteId === undefined || isStr(v.composer.noteId))
       && (v.composer.files === undefined || (Array.isArray(v.composer.files) && v.composer.files.every(f => isRecord(f) && isStr(f.path) && isStr(f.name))))))
     && (v.workflow === undefined || (isRecord(v.workflow) && isStr(v.workflow.run) && isStr(v.workflow.step)))
@@ -129,6 +132,10 @@ export class RunStore {
   private limits: Record<string, number>;
   private readonly listeners = new Set<() => void>();
   private chain: Promise<void> = Promise.resolve();
+  private readonly changingMessages = new Set<string>();
+  private draftSave?: Promise<void>;
+
+  changingMessage(id: string) { return this.changingMessages.has(id); }
 
   private constructor(private readonly file: string | null, data: RunsFile, private readonly now: () => number) {
     this.list = data.runs;
@@ -241,10 +248,26 @@ export class RunStore {
   /** Check the row the owner actually saw. Never address a chat by its current queue position. */
   message(op: MessageAction): QueuedRun {
     const r = this.run(op.id);
-    if (!r?.message || r.target.kind !== 'session' || r.target.id !== op.session || r.after.length ||
+    if (this.changingMessage(op.id) || !r?.message || r.target.kind !== 'session' || r.target.id !== op.session || r.after.length ||
         r.workflow || r.hold || r.scheduled || r.state === 'started' || r.state === 'starting' ||
         (r.messageVersion ?? 0) !== op.version) throw new RunError('This queued message changed or is already being sent.');
     return r;
+  }
+
+  /** Keep the old row claimed while its replacement is written. A disk error leaves the
+      editor and its current text in place, and cannot release the previous prompt. */
+  private async commitMessage(run: QueuedRun, replacement: QueuedRun | null) {
+    this.changingMessages.add(run.id);
+    const update = (rows: QueuedRun[]) => replacement
+      ? rows.map(r => r === run ? replacement : r)
+      : rows.filter(r => r !== run);
+    try {
+      await this.save(update);
+      this.list = update(this.list);
+    } finally {
+      this.changingMessages.delete(run.id);
+      this.publish();
+    }
   }
 
   async changeMessage(op: MessageAction): Promise<string | void> {
@@ -252,25 +275,25 @@ export class RunStore {
     const editing = r.messageDraft !== undefined;
     if (editing !== ['read', 'draft', 'save', 'cancel'].includes(op.action))
       throw new RunError('This queued message changed. Check its current text.');
-    const next = { messageVersion: op.version + 1 };
+    const next = { ...r, messageVersion: op.version + 1 };
     switch (op.action) {
       case 'read': return r.messageDraft;
-      case 'edit': this.replace(r.id, { ...next, messageDraft: r.prompt }); break;
+      case 'edit': return this.commitMessage(r, { ...next, messageDraft: r.prompt });
       case 'draft':
       case 'save': {
         if (typeof op.text !== 'string' || op.text.length > MAX_PROMPT) throw new RunError('Invalid message length.');
         if (op.action === 'draft') {
           // Keep typing private to the editor. No canvas snapshot or scheduler tick per keystroke.
           this.list = this.list.map(item => item === r ? { ...r, messageDraft: op.text } : item);
-          return this.save();
+          // Coalesce changes arriving while another disk write is in flight.
+          return this.draftSave ??= this.save(rows => { this.draftSave = undefined; return rows; });
         }
         const prompt = op.text.trim();
-        if (!prompt && !r.attachments?.length && !r.composer?.files?.length) throw new RunError('Enter a message.');
-        this.replace(r.id, { ...next, prompt, messageDraft: undefined });
-        break;
+        if (!prompt && !r.attachments?.length && !r.composer?.files?.length && !r.composer?.noteBody) throw new RunError('Enter a message.');
+        return this.commitMessage(r, { ...next, prompt, messageDraft: undefined });
       }
-      case 'cancel': this.replace(r.id, { ...next, messageDraft: undefined }); break;
-      case 'remove': this.apply({ type: 'cancelRun', id: r.id }, 'owner'); break;
+      case 'cancel': return this.commitMessage(r, { ...next, messageDraft: undefined });
+      case 'remove': return this.commitMessage(r, null);
       case 'retry': this.apply({ type: 'retryRun', id: r.id, attempt: r.failureAttempt }, 'owner'); break;
       default: throw new RunError('Unknown queued message action.');
     }
@@ -280,7 +303,7 @@ export class RunStore {
   /** Adds a run (a planned session, a handoff, or a prompt for a session). */
   queue(draft: RunDraft, transfer?: Pick<WorkerTakeover, 'source' | 'at' | 'waits' | 'folder'>): QueuedRun {
     const prompt = draft.prompt.trim();
-    if (prompt === '' && !draft.attachments?.length && !draft.composer?.files?.length) throw new RunError('A queued run needs a prompt: what to send when it starts.');
+    if (prompt === '' && !draft.attachments?.length && !draft.composer?.files?.length && !draft.composer?.noteBody) throw new RunError('A queued run needs a prompt: what to send when it starts.');
     if (prompt.length > MAX_PROMPT) throw new RunError('That prompt is too long.');
     const after = [...new Set(draft.after.map(id => this.resolvePlan(id)))];
     if (draft.requestKey?.startsWith('limit-reset:')) {
@@ -370,7 +393,7 @@ export class RunStore {
 
   /** The owner's or an agent's change. Throws a RunError with a sentence when it cannot be done. */
   apply(op: RunOp, by: RunBy): QueuedRun | null {
-    if ('id' in op && this.run(op.id)?.messageDraft !== undefined) throw new RunError('Finish editing the queued message first.');
+    if ('id' in op && (this.changingMessage(op.id) || this.run(op.id)?.messageDraft !== undefined)) throw new RunError('Finish editing the queued message first.');
     const transfer = 'id' in op && this.transfers.find(t => t.run === op.id);
     if (transfer && op.type !== 'groupRun' && op.type !== 'ungroupRun') {
       // An ambiguous dispatch can only be reconciled against its allocated native thread.
@@ -556,18 +579,22 @@ export class RunStore {
 
   private changed(): void {
     void this.save().catch((err: unknown) => log(`runs.json not saved: ${(err as Error).message}`));
+    this.publish();
+  }
+
+  private publish() {
     for (const cb of [...this.listeners]) {
       try { cb(); } catch (err) { log(`run listener failed: ${(err as Error).message}`); }
     }
   }
 
   /** Writes the queue as it is when the write begins; writes never overlap. */
-  private save(): Promise<void> {
+  private save(update?: (rows: QueuedRun[]) => QueuedRun[]): Promise<void> {
     if (this.file === null) return Promise.resolve();
     const file = this.file;
     this.chain = this.chain
       .catch(() => {}) // A later write retries the whole current queue.
-      .then(() => saveJsonAtomic(file, { version: 1, runs: this.list, maxRunning: this.limits, ...(this.dismissedFailures.length ? { dismissedFailures: this.dismissedFailures } : {}), ...(this.plans.length ? { plans: this.plans } : {}), ...(this.transfers.length ? { takeovers: this.transfers } : {}) } satisfies RunsFile));
+      .then(() => saveJsonAtomic(file, { version: 1, runs: update ? update(this.list) : this.list, maxRunning: this.limits, ...(this.dismissedFailures.length ? { dismissedFailures: this.dismissedFailures } : {}), ...(this.plans.length ? { plans: this.plans } : {}), ...(this.transfers.length ? { takeovers: this.transfers } : {}) } satisfies RunsFile));
     return this.chain;
   }
 }

@@ -355,7 +355,7 @@ export class AcpEngine implements ChatEngine {
       this.apply(run, { op: 'upsert', item: { kind: 'user', id: itemId, at: this.now(), text, images, queued: true } });
       return;
     }
-    await this.startTurn(run, { itemId, text, images });
+    await this.startTurn(run, { itemId, text, images }, guard);
   }
 
   async interrupt(id: string): Promise<void> {
@@ -946,10 +946,11 @@ export class AcpEngine implements ChatEngine {
     }
   }
 
-  private async startTurn(run: Run, msg: Queued): Promise<void> {
+  private async startTurn(run: Run, msg: Queued, guard?: import('../engine.ts').SendGuard): Promise<void> {
     const conn = run.conn!;
     const name = this.nameOf(run);
     const { prompt, text } = await this.promptOf(conn, msg.text, msg.images);
+    guard?.(run.turn ? 'turn' : 'idle');
     const current = this.agentOf(run);
     if (isCodexLogin(conn.agent) && (!current || !sameLaunch(conn.agent, current))) {
       throw new Error('The Codex login changed. Reopen the session before sending.');

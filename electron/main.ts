@@ -6,7 +6,7 @@ import { CodexTurnLedger } from '../server/engines/codex/turnLedger.ts';
 import { AccessRequests } from './accessRequests.ts';
 import { applySafety, sessionCommands } from './sessionCommands.ts';
 import { markBrief, type BriefFrom } from '../shared/brief.ts';
-import { attachedNoteId, dispatchedNote, readSharedSource } from '../shared/noteHandoff.ts';
+import { attachedNoteId, dispatchedNote, readSharedSource, withNote } from '../shared/noteHandoff.ts';
 import { projectAssetSearch } from '../server/agent/projectAssets.ts';
 import { AgentRequests } from './agentRequests.ts';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, net, Notification, powerMonitor, protocol, session, shell, utilityProcess, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
@@ -89,8 +89,8 @@ import { appBundleId, notificationState, readNotificationPrefs, settingsPane } f
 import { parsePermissionsView, type PermissionsView } from '../shared/permissions.ts';
 import { processTable } from '../server/engines/host.ts';
 import { busyElsewhere, isBlockingBanner } from '../shared/banners.ts';
-import { chatMessages } from './chatMessages.ts';
-import { withFiles } from '../shared/attachments.ts';
+import { awaitingAccess } from '../shared/accessRequest.ts';
+import { chatMessages, composerMessage } from './chatMessages.ts';
 import { supportsSteering } from '../shared/chat.ts';
 import { RunStore } from '../server/runs/store.ts';
 import { followStartedRuns, PlanStore } from '../server/plans/store.ts';
@@ -1281,7 +1281,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   takeover.recover();
 
   const messageCard = (id: string) => cardOf(source.snapshot(), id) ?? source.agentView?.(id);
-  const messages = chatMessages(chats, messageCard, store, attachmentStore);
+  const messages = chatMessages(chats, messageCard, store, attachmentStore, id => awaitingAccess(access.current(id)));
   const checkOwnerMessage = async (cardId: string, text: string) => {
     const pick = sessions.role(cardId) && requestedWorker(text);
     if (pick) {
@@ -1291,7 +1291,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     }
     await checkConversation(cardId);
   };
-  const ownerSent = (cardId: string, sent: { text: string; at: number }, noteId?: string) => {
+  const recordOwnerMessage = (cardId: string, sent: { text: string; at: number }, noteId?: string) => {
     shareSource(cardId, noteId);
     if (agentIds.has(cardId) || isAgentDirectory(agentCwd, chats.state(cardId)?.cwd ?? '')
         || source.snapshot().agentThreads?.some(thread => thread.id === cardId)) {
@@ -1299,6 +1299,11 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       requests.add(cardId, sent.text, item?.at ?? sent.at, item?.id);
       win?.webContents.send(CHANNELS.onSnapshot, snapshot());
     }
+  };
+
+  // Once the provider accepted the message, bookkeeping failures must never offer a second send.
+  const ownerSent = (...args: Parameters<typeof recordOwnerMessage>) => {
+    try { recordOwnerMessage(...args); } catch (err) { logSaveError(err); }
   };
 
   scheduler = new RunScheduler({
@@ -1357,7 +1362,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const guard = steer ?? (run.message ? messages.guard(card.id, 'followUp') : undefined);
       const send = async (text: string) => {
         if (run.composer) {
-          text = withFiles(card.provider, text, run.composer.files ?? []);
+          if (card.provider !== run.composer.provider) throw new Error('The provider changed. Review this queued message.');
+          text = composerMessage(run.composer, text);
           const noteId = attachedId(run.composer.noteId, text);
           if (noteId && !isCoordinator(card.id)) throw new Error('Choose an orchestrator for this note.');
           if (noteId) text = attachmentInstructions(text, run.attachments ?? []);
@@ -1598,9 +1604,13 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const noteId = attachedId(sourceNote, message.text);
       if (noteId && !isCoordinator(cardId)) throw new Error('Choose an orchestrator for this note.');
       if (delivery !== undefined && delivery !== 'steer' && delivery !== 'queue') throw new Error('Invalid delivery choice.');
-      if (!chats.state(cardId)) throw new Error('Open the chat to send a message.');
-      if (delivery !== 'queue') {
-        const guard = messages.guard(cardId, delivery ?? (chats.turn(cardId) ? 'steer' : 'send'));
+      if (!chats.state(cardId) && !messageCard(cardId)) throw new Error('This chat is no longer available.');
+      const note = noteId && source.snapshot().layout.notes?.find(n => n.id === noteId);
+      const enqueue = () => messages.queue(cardId, message, noteId, note ? withNote('', note) : undefined);
+      if (delivery === 'queue') return enqueue();
+      return chats.withChat(cardId, async state => {
+        const active = state.owner !== 'elsewhere' && state.turn === 'running';
+        const guard = messages.guard(cardId, delivery ?? (active ? 'steer' : 'send'));
         try {
           const sent = await commands.sendOwner(cardId, async () => {
             await checkOwnerMessage(cardId, message.text);
@@ -1610,9 +1620,9 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
           return;
         } catch (err) {
           if (!(err instanceof NotYet)) throw err;
+          await enqueue();
         }
-      }
-      await messages.queue(cardId, message, noteId);
+      });
     },
     interrupt: (id) => { const t = target(id); return t.engine.interrupt(t.engineId); },
     answerApproval: (id, approvalId, answer) => {

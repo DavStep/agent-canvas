@@ -216,7 +216,7 @@ export interface ChatScreenProps {
   closing?: boolean;
   /** A text for the composer (an open thread dropped on this chat); a new object fills again. */
   fill?: { text: string; append?: boolean } | null;
-  /** Messages an agent queued for this chat while it was busy, next first (QueuedMessages). */
+  /** Messages queued for this chat while it was busy, next first (QueuedMessages). */
   queued?: RunView[];
   /** The plan this chat posted (web/src/plans), live: above the composer. */
   plan?: PlanView;
@@ -296,7 +296,8 @@ export function ChatScreen({
   // The turn was cut off (a limit, an error, its process ending) and nothing has resumed it yet:
   // a card's chat and the canvas agent's alike.
   const interruption = session && isInterrupted(session) ? session.interruption ?? null : null;
-  const waitForAnswer = !!((state && hasPendingAsk(state)) || (session && holdsTurn(session)));
+  const [review, setReview] = useState<string | null>(null);
+  const waitForAnswer = review === sessionId || !!((state && hasPendingAsk(state)) || (session && holdsTurn(session)));
   const turning = !interruption && state?.turn === 'running';
   const canMove = session?.owner === 'nobody';
   const host = session?.host ?? null;
@@ -493,7 +494,7 @@ export function ChatScreen({
               sessionTitle={sessionLinks.title}
               onOpenSession={sessionLinks.open}
               footer={<>
-              {projectOrchestrator && !agent && <AccessReview key={sessionId} origin={sessionId} />}
+              {projectOrchestrator && !agent && <AccessReview key={sessionId} origin={sessionId} onPending={setReview} />}
               {interruption && session?.takeover?.source !== sessionId ? (
                 <InterruptionBanner
                   key={interruption.at}

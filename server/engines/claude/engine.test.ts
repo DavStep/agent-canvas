@@ -206,7 +206,9 @@ describe('ClaudeEngine', () => {
     const { sdk, engine, open, item } = await setup();
     await open();
     await engine.send(S, 'first', []);
-    await engine.send(S, 'second', []);
+    const guard = vi.fn();
+    await engine.send(S, 'second', [], guard);
+    expect(guard).toHaveBeenCalledWith('turn');
     expect(item('user', (u) => u.text === 'second')).toBeTruthy();
     await new Promise((r) => setImmediate(r));
     expect(sdk.queries).toHaveLength(1);

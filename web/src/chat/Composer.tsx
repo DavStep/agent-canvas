@@ -185,7 +185,7 @@ export function Composer(p: ComposerProps) {
   const { error, setError } = attach;
   const field = useRef<HTMLTextAreaElement>(null);
   const ready = (note ? p.blocked === null : !draft.noteId && canSend(text, images, p.blocked, files)) && !sending && !changing && !attach.reading;
-  const name = draft.worker ? draft.worker.label + ' worker' : p.name ?? (p.provider === 'codex' ? 'Codex' : 'Claude');
+  const name = draft.worker ? draft.worker.label + ' worker' : p.name ?? (p.provider === 'codex' ? 'Codex' : p.provider === 'acp' ? 'ACP agent' : 'Claude');
 
   const dictation = useComposerDictation({ field, onText: setText, onError: setError, disabled: p.blocked !== null, enabled: p.mic === undefined });
   const status = composerStatus({ listening: dictation.listening, running: p.running, waiting: !!p.waiting || !!p.waitForAnswer });
@@ -215,10 +215,10 @@ export function Composer(p: ComposerProps) {
 
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
   const working = (p.running || p.waitForAnswer) && !p.queueInCodex;
-  const queueOnly = p.waitForAnswer || p.waiting || p.steeringUnavailable || !supportsSteering(provider) || !!draft.worker;
+  const queueOnly = (p.waitForAnswer ?? p.waiting) || p.steeringUnavailable || !supportsSteering(provider) || !!draft.worker;
   const shortcut = mac ? '⌘Enter' : 'Ctrl+Enter';
   const send = async (retry?: FailedSend, instruction?: string, queue = false) => {
-    const delivery = queue || retry?.queued || (working && queueOnly) ? 'queue' : working ? 'steer' : undefined;
+    const delivery = queue || retry?.queued || (working && (queueOnly || retry?.draft.worker)) ? 'queue' : working ? 'steer' : undefined;
     if (changing || p.blocked !== null || attach.reading || editor.read().pending) return;
     if (instruction) editor.edit({ text: [editor.read().draft.text.trimEnd(), instruction].filter(Boolean).join('\n\n') });
     const sent = editor.begin(retry);
@@ -234,7 +234,9 @@ export function Composer(p: ComposerProps) {
       const body = source ? withNote(sent.text, source) : sent.text;
       const attachments = source ? [...await noteImagesForSend(source), ...sent.images] : sent.images;
       const message = withFiles(p.provider, body, sent.files);
-      const session = await p.onSend(sent.worker ? assignmentMessage(sent.worker, message) : message, attachments, ...(delivery ? [source?.id, delivery] as const : source ? [source.id] as const : []));
+      const prompt = sent.worker ? assignmentMessage(sent.worker, message) : message;
+      const session = delivery ? await p.onSend(prompt, attachments, source?.id, delivery)
+        : await p.onSend(prompt, attachments, ...(source ? [source.id] as const : []));
       editor.confirm(session);
     } catch (err) {
       editor.reject(sent, errorText(err), delivery === 'queue');

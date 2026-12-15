@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
-import type { AccessDecision, AccessRequest } from '../../../shared/accessRequest.ts';
+import { awaitingAccess, type AccessDecision, type AccessRequest } from '../../../shared/accessRequest.ts';
 import { permissionLabels } from '../../../shared/safety.ts';
 import { chatBridge } from '../bridge.ts';
 import { SafetyIcon } from './SafetyIcon.tsx';
 import './accessReview.css';
 
-export function AccessReview({ origin }: { origin: string }) {
+export function AccessReview({ origin, onPending }: { origin: string; onPending?(origin: string | null): void }) {
   const [view, setView] = useState<AccessRequest>();
   const [dismissed, setDismissed] = useState<string>();
-  useEffect(() => chatBridge.onAccessRequest(origin, setView), [origin]);
+  useEffect(() => chatBridge.onAccessRequest(origin, request => {
+    setView(request);
+    if (request.origin === origin) onPending?.(awaitingAccess(request) ? origin : null);
+  }), [origin, onPending]);
   if (!view || view.origin !== origin || dismissed === view.id) return null;
   return <Review key={view.id} view={view} dismiss={() => setDismissed(view.id)} />;
 }

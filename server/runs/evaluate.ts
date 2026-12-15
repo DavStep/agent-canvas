@@ -167,8 +167,9 @@ export function evaluate({ runs, takeovers = [], sessions, maxRunning, projects,
       ...(run.updateReview && { updateReview: run.updateReview }),
       id: run.id, ...(run.operation && { operation: run.operation }), ...(run.returnTo && { returnTo: run.returnTo }), ...(run.board ? { board: run.board } : {}), target: run.target, folder, edges, mode: run.mode, prompt: run.prompt.slice(0, VIEW_PROMPT), handOff: run.handOff,
       by: run.by, createdAt: run.createdAt,
-      ...(run.attachments?.length || run.composer?.files?.length
-        ? { attachmentNames: [...(run.attachments ?? []), ...(run.composer?.files ?? [])].map(a => a.name) } : {}),
+      ...(run.attachments?.length || run.composer?.files?.length || run.composer?.noteId
+        ? { attachmentNames: [...(run.composer?.noteId ? ['Canvas note'] : []),
+          ...(run.attachments ?? []).map(a => a.name), ...(run.composer?.files ?? []).map(a => a.name)] } : {}),
       ...(run.startedAt !== undefined ? { startedAt: run.startedAt } : {}),
       ...(run.startedId !== undefined ? { startedId: run.startedId } : {}),
       ...(run.error !== undefined ? { error: run.error } : {}),

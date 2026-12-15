@@ -191,6 +191,13 @@ Other rules:
 
 - The card shows a "Queued from orchestrator · …" chip. The card menu can cancel the queued
   messages.
-- The chat lists them above the composer, each with a × to cancel it.
+- In a working chat, Enter or **Steer** sends into the current Codex or Claude turn.
+  Claude decides when to consume streaming input. **Queue** or ⌘Enter (Ctrl+Enter off Mac)
+  requests a separate turn. ACP, pending owner prompts and unsupported steering use the queue.
+  Shift+Enter inserts a newline. An idle chat sends normally.
+- Each queued message above the composer has **Steer**, **Edit** and **Remove** actions.
+  Editing pauses that message and those behind it. Save or Enter commits the edit in its
+  original position. Cancel or Escape resumes the original. A failed send needs an explicit
+  retry. The draft and attachment references survive reopening and relaunching.
 - `project_chats`, `read_session` and `canvas_overview` list them, and `cancel_queued` takes one
   back.

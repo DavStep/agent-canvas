@@ -122,7 +122,7 @@ export class RunScheduler {
       if (!this.index?.projects) return;
     } else this.index = undefined;
     const result = evaluate({ projects: this.index?.projects, runs: store.runs(), takeovers: store.takeovers(), sessions, maxRunning: store.maxRunning(), orchestrator: this.deps.orchestrator, now });
-    const ready = this.stopped ? [] : result.ready.filter((id) => (this.notBefore.get(id) ?? 0) <= now);
+    const ready = this.stopped ? [] : result.ready.filter((id) => !store.changingMessage(id) && (this.notBefore.get(id) ?? 0) <= now);
     // A run put off for now shows queued, not starting.
     const views = result.views.map((v) => (v.status === 'starting' && result.ready.includes(v.id) && !ready.includes(v.id)
       ? { ...v, status: 'queued' as const, reason: 'Waiting to try again' } : v));
@@ -145,7 +145,7 @@ export class RunScheduler {
     if (result.retire.length > 0) store.retire(result.retire.filter(id => !this.deps.retain?.(store.run(id)!)));
     for (const id of ready) {
       const run = store.run(id);
-      if (!run || run.state !== 'waiting' || run.messageDraft !== undefined) continue;
+      if (!run || run.state !== 'waiting' || run.messageDraft !== undefined || store.changingMessage(id)) continue;
       const text = this.deps.compose?.(run, sessions) ?? promptFor(run, sessions, result.views.find(v => v.id === id)?.edges);
       const job = this.send(run, text).catch((err: unknown) => {
         process.stderr.write(`agent-canvas: could not save queued run: ${(err as Error).message}\n`);

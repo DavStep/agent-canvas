@@ -73,7 +73,13 @@ export interface QueuedRun {
       project's max running never holds one back. Always a session target with nothing in `after`. */
   message?: true;
   /** Only a composer submission can grant access to an attached note. */
-  composer?: { noteId?: string; files?: import('./attachments.ts').FileRef[] };
+  composer?: {
+    provider: SessionProvider;
+    noteId?: string;
+    noteBody?: string;
+    workerHeader?: string;
+    files?: import('./attachments.ts').FileRef[];
+  };
   scheduled?: true;
   messageVersion?: number;
   /** Presence pauses delivery, even when the editor is empty or the app restarts. */
