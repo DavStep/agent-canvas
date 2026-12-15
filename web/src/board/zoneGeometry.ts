@@ -14,8 +14,8 @@ export const PREVIEW_ID = '\0preview';
 export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles: ItemTile[],
   frames: Record<string, CardFrame> = {}, available = Infinity, sections?: ConversationSection[],
   { heldId, orchestrator, packedFamilies, focused }: { heldId?: string; orchestrator?: string | null; packedFamilies?: string[][]; focused?: boolean } = {}) {
-  // Keep the same DOM columns while dragging. Only the items in the grid contribute
-  // to packing, collisions and the zone size. The overview shows everything in flow.
+  // Keep the same DOM columns while dragging. Outside items have no sort position
+  // or intrinsic grid size. The overview shows everything in flow.
   const columns = stackCards(cards);
   const outside = new Map<string, Box>();
   const outsideTile = ({ left = 0, top, width, height }: TileBox): Box => ({ outside: true, left, top, width, height });
@@ -55,6 +55,12 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
   const notes = new Map<string, ItemTile[]>();
   const fixed: { id: string; box: Box; resizedAt: number }[] = [];
   const boxes = new Map<string, Box>();
+  // A drop is classified by its top-left corner. The rest of a parked item can
+  // cover a slot, including after resize or a later reflow. Reserve that space
+  // without calling put(), so these anchors never set the grid's capacity or rim.
+  for (const [id, box] of outside) {
+    if (box.left + box.width > 0 && box.top + box.height > 0) boxes.set(id, box);
+  }
   const unanchored: ItemTile[] = [];
   const anchors = new Set([...cards.filter(c => c.id !== heldId).map(c => c.id), ...tiles.filter(t => !t.beside).map(t => t.id)]);
   for (const tile of tiles) {
@@ -99,7 +105,7 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
     }
     return group;
   }
-  function place(id: string, requested: Box, fullRow = false) {
+  function place(id: string, requested: Box, rowWidth?: number) {
     const left = requested.left;
     const body = { ...requested, top: 0 };
     const group = withThreads(id, body, available);
@@ -108,8 +114,8 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
     const intervals: [number, number][] = [];
     for (const { box } of group) {
       for (const o of boxes.values()) {
-        if (!fullRow && (box.left >= o.left + o.width || o.left >= box.left + box.width)) continue;
-        intervals.push([o.top - box.top - box.height - CARD_GAP, o.top + o.height + CARD_GAP - box.top]);
+        if (box.left >= o.left + o.width || o.left >= box.left + (rowWidth ?? box.width)) continue;
+        intervals.push([o.top - box.top - box.height - (o.outside ? 0 : CARD_GAP), o.top + o.height + CARD_GAP - box.top]);
       }
     }
     let top = requested.top;
@@ -117,7 +123,7 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
       if (top <= start) break;
       top = Math.max(top, end);
     }
-    if (!fullRow && top - requested.top > CARD_GAP && group.length === 1) {
+    if (!rowWidth && top - requested.top > CARD_GAP && group.length === 1) {
       // Skimming a neighbour's edge should take a few pixels sideways, not jump an entire row.
       const nearby = [...boxes.values()].filter(o => requested.top < o.top + o.height && requested.top + body.height > o.top);
       const edges = nearby.flatMap(o => [o.left - body.width, o.left + o.width])
@@ -204,7 +210,7 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
         // A dividing rule spans the band. A leading heading only needs its text width.
         const headerWidth = divider ? Math.max(width, COLUMN_W) : COLUMN_W;
         const at = divider ? { left: 0, top } : packRect(boxes.values(), headerWidth, 30, capacity, top);
-        place(key, { ...at, width: headerWidth, height: 30 }, divider);
+        place(key, { ...at, width: headerWidth, height: 30 }, divider ? capacity : undefined);
         const box = boxes.get(key)!;
         headers.push({ name: section.name, box, divider });
         top = box.top + box.height + CARD_GAP;
@@ -227,7 +233,7 @@ export function zoneGeometry(cards: StackItem[], preview: TileBox | null, tiles:
   } else {
     // Existing manual slots retain their column and order. Generated diagrams have
     // no saved position and fill the gaps left by the cards and anchored items.
-    const obstacles = fixed.length || notes.size || anchor || Object.keys(frames).length;
+    const obstacles = boxes.size || notes.size || Object.keys(frames).length;
     gridColumns.forEach((column, col) => {
       let top = 0;
       for (const id of column) {

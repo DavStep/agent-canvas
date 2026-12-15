@@ -5,6 +5,13 @@ import { COLUMN_GAP } from '../../../shared/cardSlots.ts';
 import { CARD_GAP } from '../canvas/stackCards.ts';
 import type { Box } from './zoneGeometry.ts';
 
+// A parked item just beyond the right or bottom edge must not push the
+// existing row away. Leave the usual gap when finding a new slot past it.
+function clears(o: Box, left: number, top: number, width: number, height: number) {
+  return left >= o.left + o.width + COLUMN_GAP || o.left >= left + width + (o.outside ? 0 : COLUMN_GAP)
+    || top >= o.top + o.height + CARD_GAP || o.top >= top + height + (o.outside ? 0 : CARD_GAP);
+}
+
 export function packRect(occupied: Iterable<Box>, width: number, height: number, available: number, start: number) {
   const obstacles = [...occupied].sort((a, b) => a.top - b.top);
   const edges = new Set([0]);
@@ -17,7 +24,7 @@ export function packRect(occupied: Iterable<Box>, width: number, height: number,
     let top = start;
     for (const box of obstacles) {
       if (top + height + CARD_GAP <= box.top) break;
-      if (left >= box.left + box.width + COLUMN_GAP || left + width + COLUMN_GAP <= box.left) continue;
+      if (clears(box, left, top, width, height)) continue;
       top = Math.max(top, box.top + box.height + CARD_GAP);
     }
     if (top < best.top) best = { left, top };
@@ -35,10 +42,7 @@ export interface ReadingRow { top: number; left: number; bottom: number; under?:
     goes back into a gap above or before the one placed last. Moves `row` past the place. */
 export function readingSlot(occupied: Iterable<Box>, width: number, height: number, available: number, row: ReadingRow) {
   const obstacles = [...occupied];
-  const clear = (o: Box, left: number, top: number) =>
-    left >= o.left + o.width + COLUMN_GAP || o.left >= left + width + COLUMN_GAP
-    || top >= o.top + o.height + CARD_GAP || o.top >= top + height + CARD_GAP;
-  const fits = (left: number, top: number) => obstacles.every(o => clear(o, left, top));
+  const fits = (left: number, top: number) => obstacles.every(o => clears(o, left, top, width, height));
   for (;;) {
     const edges = new Set([row.left]);
     for (const o of obstacles) {
@@ -61,7 +65,7 @@ export function readingSlot(occupied: Iterable<Box>, width: number, height: numb
     let next = row.left > 0 ? row.bottom + CARD_GAP
       : Math.min(...obstacles.map(o => o.top + o.height + CARD_GAP).filter(y => y > row.top));
     const under = row.under ?? [];
-    for (let o; (o = under.find(o => !clear(o, 0, next)));) next = o.top + o.height + CARD_GAP;
+    for (let o; (o = under.find(o => !clears(o, 0, next, width, height)));) next = o.top + o.height + CARD_GAP;
     Object.assign(row, { top: next, left: 0, bottom: next });
   }
 }

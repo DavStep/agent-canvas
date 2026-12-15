@@ -208,3 +208,57 @@ it('excludes all four sides from packing but includes them and attached threads 
   expect(overview.boxes.size).toBe(7);
   checkBounds(overview);
 });
+
+it('reserves the visible part of an outside frame through reflow without changing its saved place', () => {
+  const cards = [{ id: 'project', col: 0, cardH: 112 }, { id: 'parked', col: 1, cardH: 211 },
+    { id: 'chat', col: 1, cardH: 100 }];
+  const frames = {
+    parked: { outside: true as const, left: 255, top: -3, width: 232, height: 0 },
+    chat: { sizeOnly: true as const, left: 256, top: 42, width: 346, height: 282 },
+  };
+  const families = [['project'], ['chat']];
+  const options = { focused: true, orchestrator: 'project' };
+  const sections = [{ name: 'Recent conversations' as const, families }];
+  const wide = zoneGeometry(cards, null, [], frames, 900, sections, options);
+  expect(wide.boxes.get('parked')).toMatchObject({ left: 255, top: -3, height: 211 });
+  expect(wide.headers[0]!.box).toMatchObject({ left: 511, top: 0 });
+  expect(wide.boxes.get('chat')).toMatchObject({ left: 511, top: 42 });
+  expect(wide.extent).toEqual({ left: 0, top: -3, right: 857, bottom: 324 });
+
+  for (const mode of ['manual', 'packed', 'grouped']) {
+    for (const cardH of [211, 412]) {
+      const measured = cards.map(c => c.id === 'parked' ? { ...c, cardH } : c);
+      const flow = zoneGeometry(measured, null, [], frames, 610, mode === 'grouped' ? sections : undefined,
+        { ...options, packedFamilies: mode === 'packed' ? families : undefined });
+      expect(flow.boxes.get('chat')!.top).toBeGreaterThanOrEqual(cardH - 3 + 12);
+      expect(flow.boxes.get('project')).toMatchObject({ left: 0, top: 0 });
+      expect(flow.boxes.get('parked')).toEqual({ ...frames.parked, height: cardH });
+    }
+  }
+});
+
+it('ignores flush outside edges until a growing row reaches them, including in manual columns', () => {
+  const parked = (id: string, left: number, top: number) => ({ ...tile(id, left, top, 232, 100), outside: true as const });
+  const tiles = [parked('left', -232, 0), parked('above', 0, -100), parked('right', 232, 0), parked('below', 0, 100)];
+  for (const packedFamilies of [undefined, [['a']]]) {
+    const layout = (cardH: number) => zoneGeometry([{ id: 'a', cardH }], null, tiles, {}, 232, undefined,
+      { focused: true, packedFamilies });
+    const flush = layout(100);
+    expect([flush.width, flush.height]).toEqual([232, 100]);
+    expect(flush.extent).toEqual({ left: -232, top: -100, right: 464, bottom: 200 });
+    expect(layout(101).boxes.get('a')).toMatchObject({ left: 0, top: 212 });
+  }
+});
+
+it('keeps unrelated manual anchors and distant parked previews clear of the section divider', () => {
+  const cards = [{ id: 'a', cardH: 100 }, { id: 'b', cardH: 100 }];
+  const preview = { ...tile('run', 800, 0, 400, 900), outside: true as const };
+  const frames = { b: { left: 315, top: 17, width: 280, height: 95 } };
+  const manual = zoneGeometry(cards, preview, [], frames, 600, undefined, { focused: true });
+  expect(manual.boxes.get('b')).toEqual(frames.b);
+  const sections = [{ name: 'Priority' as const, families: [['a']] },
+    { name: 'Recent conversations' as const, families: [['b']] }];
+  const flow = zoneGeometry(cards, preview, [], frames, 600, sections, { focused: true });
+  expect(flow.headers[0]!.box.top).toBe(116);
+  expect(flow.extent?.right).toBe(1200);
+});
