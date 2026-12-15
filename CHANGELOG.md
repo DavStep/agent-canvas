@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.15] - 2026-12-15
+
+### Added
+
+- Choose **Mark as needs attention** beside Pin on a board card or in Sessions. An amber bookmark stays through reading, replies and restarts until you choose **Clear attention mark**.
+- Use the bookmark filter in Sessions to find marked chats in the selected zone. Marks leave pins, approval prompts and automatic Needs you counts unchanged.
+
+### Fixed
+
+- Focused boards now lay out cards and headings around items parked partly over the grid, including after resizing or reopening a board. Tidy preserves parked positions and Fit still includes them.
+- Actions in compact orchestrator tabs apply to the selected chat.
+
 ## [0.4.14] - 2026-12-15
 
 ### Added
