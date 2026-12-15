@@ -54,6 +54,7 @@ export const CHANNELS: Record<Method, string> = {
   closeChat: 'canvas:closeChat',
   loadOlder: 'canvas:loadOlder',
   send: 'canvas:send',
+  messageAction: 'canvas:messageAction',
   interrupt: 'canvas:interrupt',
   answerApproval: 'canvas:answerApproval',
   answerQuestion: 'canvas:answerQuestion',

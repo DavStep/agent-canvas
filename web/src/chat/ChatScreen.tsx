@@ -16,7 +16,8 @@ import { Creature, ProviderDot } from '../creature/Creature.tsx';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from 'react';
 import type { AccountsView } from '../../../shared/account.ts';
 import { busyElsewhere, type ProviderBanner } from '../../../shared/banners.ts';
-import type { ChatItem, ChatState, Provider } from '../../../shared/chat.ts';
+import { holdsTurn } from '../../../shared/attention.ts';
+import { hasPendingAsk, supportsSteering, type ChatItem, type ChatState, type Provider } from '../../../shared/chat.ts';
 import type { AgentRequest } from '../../../shared/agentRequests.ts';
 import type { AgentThread, Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import type { CardWait } from '../links/links.ts';
@@ -295,6 +296,7 @@ export function ChatScreen({
   // The turn was cut off (a limit, an error, its process ending) and nothing has resumed it yet:
   // a card's chat and the canvas agent's alike.
   const interruption = session && isInterrupted(session) ? session.interruption ?? null : null;
+  const waitForAnswer = !!((state && hasPendingAsk(state)) || (session && holdsTurn(session)));
   const turning = !interruption && state?.turn === 'running';
   const canMove = session?.owner === 'nobody';
   const host = session?.host ?? null;
@@ -550,7 +552,9 @@ export function ChatScreen({
             )}
             {blocks.warning !== null && <div className="cs-banner is-warning" role="status"><span>{blocks.warning}</span></div>}
             {plan && <ChatPlan plan={plan} onOpen={onOpen} />}
-            {queued && queued.length > 0 && <QueuedMessages runs={queued} />}
+            {queued && queued.length > 0 && <QueuedMessages runs={queued} session={sessionId}
+              canSteer={turning && !state.steeringUnavailable && !waitForAnswer && !blocks.readOnly && !blocks.blocked && supportsSteering(provider)}
+              blocked={blocks.blocked !== null || blocks.readOnly} />}
             <Composer
               key={sessionId}
               attachment={asking && <QuestionComposer key={asking.key} flow={asking} editor={questions.editor} onAnswer={answerFlow}
@@ -569,6 +573,8 @@ export function ChatScreen({
               turnProfile={state.turnProfile}
               running={turning && !blocks.readOnly}
               queueInCodex={queuesInCodex}
+              waitForAnswer={waitForAnswer}
+              steeringUnavailable={state.steeringUnavailable}
               blocked={blocks.blocked}
               offHint={blocks.readOnly && !alongside && !queuesInCodex ? readOnlyPlaceholder(host) : undefined}
               autoFocus={!pending && !focusHeading && !interruption && !(asking && !questions.folded)}

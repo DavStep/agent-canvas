@@ -64,7 +64,7 @@ it('accepts, dismisses and types over a hint, then clears before confirmation an
     expect(host.querySelector('button[aria-label="Stop"]')).not.toBeNull();
     key('Enter');
     await act(async () => {});
-    expect(send).toHaveBeenLastCalledWith('Another message', []);
+    expect(send).toHaveBeenLastCalledWith('Another message', [], undefined, 'queue');
     expect(field.placeholder).toBe('Message Codex…');
     key('Tab');
     expect(field.value).toBe('');

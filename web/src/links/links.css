@@ -92,18 +92,18 @@
 /* ---------- messages queued for a busy chat ---------- */
 /* On the card: a chip like a wait's, without the dashed "waiting" border (the chat is working). */
 .chip.link-wait.is-message { color: var(--nav-ink); }
-/* In the chat, above the composer: one row per message, next first, each cancellable. */
-.cs-queued { flex: none; width: calc(100% - 64px); max-width: 680px; margin: 0 auto 8px; padding: 4px; border: 1px solid var(--card-border); border-radius: 10px; }
-.cs-queued ol { margin: 0; padding: 0; list-style: none; }
-.cs-queued-row { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 4px 0 8px; border-radius: 6px; font-size: 12px; line-height: 16px; color: var(--nav-ink); }
+/* Keep the field and the pending question reachable even with a long queue. */
+.cs-queued { flex: none; width: calc(100% - 64px); max-width: 680px; margin: 0 auto 8px; padding: 6px;
+  border: 1px solid var(--card-border); border-radius: 12px; font: 400 12px/16px var(--font-sans); color: var(--ink-soft); }
+.is-panel .cs-queued { width: calc(100% - 24px); }
+.cs-queue-label { display: flex; justify-content: space-between; padding: 2px 6px 4px; font-size: 11px; color: var(--muted); }
+.cs-queued ol { overflow: auto; max-height: min(22vh, 180px); margin: 0; padding: 0; list-style: none; }
+.cs-queued-row { display: flex; align-items: center; gap: 2px; min-height: 30px; padding: 0 2px 0 6px; border-radius: 7px; }
 .cs-queued-row:hover { background: var(--row-hover); }
-.cs-queued-row .i { color: var(--muted); }
-.cs-queued-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cs-queued-when { flex: none; font: 400 11px/16px var(--font-mono); color: var(--muted); }
-.cs-queued-row.is-sending .cs-queued-text { color: var(--muted); }
-.cs-queued-x { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); }
-.cs-queued-x:hover { background: var(--accent); color: var(--foreground); }
-.cs-queued-x:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.cs-queued-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--foreground); }
+.cs-queued [role=alert] { color: var(--needs-ink); overflow-wrap: anywhere; padding: 2px 6px 6px; }
+.cs-queue-edit textarea { display: block; width: calc(100% - 8px); margin: 4px; padding: 5px; resize: none; border-radius: 6px;
+  border: 1px solid var(--voice-line); background: var(--voice-box); color: var(--foreground); font: 400 13px/18px var(--font-voice); }
 .thread-col .cs-queued { width: 100%; max-width: none; }
 
 /* In sectioned zones, trace distant paths when an endpoint is under the pointer or keyboard focus. */

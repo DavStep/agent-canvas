@@ -87,7 +87,8 @@ export interface CanvasBridge {
   onChat(sessionId: string, cb: (u: ChatUpdate) => void): () => void;
   closeChat(sessionId: string): void;
   loadOlder(sessionId: string): Promise<void>;
-  send(sessionId: string, text: string, images: ImageRef[], noteId?: string): Promise<void>;
+  send(sessionId: string, text: string, images: ImageRef[], noteId?: string, delivery?: 'queue' | 'steer'): Promise<void>;
+  messageAction(op: import('./runs.ts').MessageAction): Promise<string | void>;
   interrupt(sessionId: string): Promise<void>;
   answerApproval(sessionId: string, approvalId: string, answer: ApprovalAnswer): Promise<void>;
   answerQuestion(sessionId: string, questionId: string, answers: Record<string, string>): Promise<void>;

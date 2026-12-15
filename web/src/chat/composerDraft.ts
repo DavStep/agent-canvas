@@ -4,7 +4,7 @@ import type { FileRef } from '../../../shared/attachments.ts';
 import type { ImageRef } from '../../../shared/chat.ts';
 
 export interface Draft { worker?: import('../../../shared/projectConversations.ts').ProjectChoice; noteId?: string; text: string; images: ImageRef[]; files: FileRef[] }
-export interface FailedSend { draft: Draft; reason: string }
+export interface FailedSend { draft: Draft; reason: string; queued?: boolean }
 const empty = (): Draft => ({ text: '', images: [], files: [] });
 const hasContent = (d: Draft) => !!(d.noteId || d.text || d.images.length || d.files.length);
 interface Snapshot { draft: Draft; pending: boolean; failed: FailedSend[] }
@@ -75,9 +75,9 @@ class ComposerDraft {
     this.publish({ pending: true, draft: sent === draft ? empty() : draft, failed: failed.filter(f => f.draft !== sent) });
     return sent;
   }
-  reject(sent: Draft, reason: string) {
+  reject(sent: Draft, reason: string, queued = false) {
     const { draft, failed } = this.state;
-    this.publish({ pending: false, draft: hasContent(draft) ? draft : sent, failed: [...failed, { draft: sent, reason }] });
+    this.publish({ pending: false, draft: hasContent(draft) ? draft : sent, failed: [...failed, { draft: sent, reason, ...(queued && { queued }) }] });
   }
   confirm(sessionId?: string | void) {
     const { draft, failed } = this.state;

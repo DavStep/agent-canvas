@@ -478,7 +478,9 @@ export class CodexEngine implements Engine {
     } while (cursor);
   }
 
-  async send(sessionId: string, text: string, images: ImageRef[], submission?: string): Promise<void> {
+  async send(sessionId: string, text: string, images: ImageRef[], check?: string | import('../engine.ts').SendGuard): Promise<void> {
+    const submission = typeof check === 'string' ? check : undefined;
+    const guard = typeof check === 'function' ? check : undefined;
     this.refuseIfStopping();
     const run = this.run(sessionId);
     const rpc = await this.ensure();
@@ -489,6 +491,7 @@ export class CodexEngine implements Engine {
     ];
     const user = { kind: 'user' as const, id: clientUserMessageId, at: this.now(), ...questionReply(text), images };
     if (run.state.owner === 'elsewhere' || !await this.attach(run, rpc)) {
+      guard?.('elsewhere');
       if (submission) throw new Error('The replacement is open in another app.');
       try {
         await rpc.request('thread/queue/add', { threadId: run.id, input, clientUserMessageId });
@@ -500,6 +503,7 @@ export class CodexEngine implements Engine {
       if (!run.state.items.some(i => i.id === clientUserMessageId)) this.apply(run, { op: 'upsert', item: { ...user, queued: true } });
       return;
     }
+    guard?.(run.turnId ? 'turn' : 'idle');
     // A question stays answerable until Codex accepts its reply.
     const showReply = () => {
       if (user.questionAnswers && !run.state.items.some(i => i.id === user.id)) this.apply(run, { op: 'upsert', item: user });
@@ -517,7 +521,16 @@ export class CodexEngine implements Engine {
         showReply();
         return;
       } catch (err) {
-        if (run.turnId !== null) {
+        if (guard && err instanceof RpcError && (err.code === -32601 || run.turnId === null)) {
+          // An explicit rejection is safe to queue. A lost acknowledgement isn't.
+          if (err.code === -32601) this.apply(run, { op: 'meta', patch: { steeringUnavailable: true } });
+          this.apply(run, { op: 'upsert', item: { kind: 'notice', id: user.id, at: this.now(), level: 'info',
+            text: 'Could not steer this turn. Check the message queue.' } });
+          guard('unavailable');
+          throw err;
+        }
+        // A guarded steer must never fall through into another turn on an ambiguous rejection.
+        if (guard || run.turnId !== null) {
           refused(err);
           throw err;
         }

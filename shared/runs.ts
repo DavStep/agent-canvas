@@ -72,6 +72,12 @@ export interface QueuedRun {
       may wait for one chat, each sent as its own turn in order once the chat is free; the
       project's max running never holds one back. Always a session target with nothing in `after`. */
   message?: true;
+  /** Only a composer submission can grant access to an attached note. */
+  composer?: { noteId?: string; files?: import('./attachments.ts').FileRef[] };
+  scheduled?: true;
+  messageVersion?: number;
+  /** Presence pauses delivery, even when the editor is empty or the app restarts. */
+  messageDraft?: string;
   /** A step of a workflow run (server/workflows): the runner fills its prompt when it is sent. */
   workflow?: RunWorkflowTag;
   /** Set by the workflow runner: holds a run whose upstreams are done (a step waiting for the
@@ -120,6 +126,9 @@ export interface RunView {
   /** A queued message for a busy chat (QueuedRun.message), and its place in that chat's queue (1 = next). */
   message?: true;
   position?: number;
+  messageVersion?: number;
+  editing?: true;
+  scheduled?: true;
   /** The workflow run and step it is (QueuedRun.workflow). */
   workflow?: RunWorkflowTag;
 }
@@ -140,6 +149,14 @@ export type RunOp =
   | { type: 'dismissFailedStart'; id: string; attempt: number }
   /** A versioned project path for new caps, a folder label for legacy caps. Null removes it. */
   | { type: 'setMaxRunning'; folder: string; max: number | null };
+
+export type MessageAction = {
+  id: string;
+  session: string;
+  version: number;
+  action: 'steer' | 'edit' | 'read' | 'draft' | 'save' | 'cancel' | 'remove' | 'retry';
+  text?: string;
+};
 
 export const PLAN_PREFIX = 'plan:';
 export const planId = (runId: string): string => PLAN_PREFIX + runId;

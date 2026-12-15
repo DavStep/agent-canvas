@@ -89,6 +89,9 @@ import { appBundleId, notificationState, readNotificationPrefs, settingsPane } f
 import { parsePermissionsView, type PermissionsView } from '../shared/permissions.ts';
 import { processTable } from '../server/engines/host.ts';
 import { busyElsewhere, isBlockingBanner } from '../shared/banners.ts';
+import { chatMessages } from './chatMessages.ts';
+import { withFiles } from '../shared/attachments.ts';
+import { supportsSteering } from '../shared/chat.ts';
 import { RunStore } from '../server/runs/store.ts';
 import { followStartedRuns, PlanStore } from '../server/plans/store.ts';
 import type { BoardPlan } from '../shared/plans.ts';
@@ -905,7 +908,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const { engine } = chats.route(id);
       // Claude reads a message sent mid-turn from its streaming input; Codex steers the turn. An
       // ACP agent only queues it in memory, so the run queue keeps it instead.
-      return { runsHere: runsTurn(id), steers: engine.provider === 'claude' || engine.provider === 'codex' };
+      return { runsHere: runsTurn(id), steers: supportsSteering(engine.provider) && !chats.state(id)?.steeringUnavailable };
     },
     // The Stop button's own path: the provider records a stop by the owner, not an interruption.
     interrupt: id => chats.withChat(id, async () => {
@@ -1277,19 +1280,51 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   source.onChange(() => takeover.recover());
   takeover.recover();
 
+  const messageCard = (id: string) => cardOf(source.snapshot(), id) ?? source.agentView?.(id);
+  const messages = chatMessages(chats, messageCard, store, attachmentStore);
+  const checkOwnerMessage = async (cardId: string, text: string) => {
+    const pick = sessions.role(cardId) && requestedWorker(text);
+    if (pick) {
+      if (chats.state(cardId)?.owner === 'elsewhere' || runsTurn(cardId)) throw new Error('Send this assignment from an idle project chat on this canvas.');
+      await checkWorker(pick.provider);
+      await coordinatorModel(pick.provider, profileId(pick));
+    }
+    await checkConversation(cardId);
+  };
+  const ownerSent = (cardId: string, sent: { text: string; at: number }, noteId?: string) => {
+    shareSource(cardId, noteId);
+    if (agentIds.has(cardId) || isAgentDirectory(agentCwd, chats.state(cardId)?.cwd ?? '')
+        || source.snapshot().agentThreads?.some(thread => thread.id === cardId)) {
+      const item = chats.state(cardId)?.items.findLast(i => i.kind === 'user' && i.text === sent.text && i.at >= sent.at);
+      requests.add(cardId, sent.text, item?.at ?? sent.at, item?.id);
+      win?.webContents.send(CHANNELS.onSnapshot, snapshot());
+    }
+  };
+
   scheduler = new RunScheduler({
     store,
     retain: run => run.updateReview?.installed === (demoUpdate ? DEMO_NOTES.installed : app.getVersion()),
     onStarted: (run, at, wait) => {
       if (run.after.length) reports?.linked(at - run.createdAt, wait);
     },
-    sessions: () => source.snapshot().sessions,
+    sessions: () => {
+      const cards = source.snapshot().sessions;
+      // Canvas-agent conversations live outside the board's session list.
+      const extra = new Map<string, SessionView>();
+      for (const r of store.runs()) {
+        const target = r.target;
+        if (!r.composer || target.kind !== 'session' || cards.some(c => c.id === target.id)) continue;
+        const view = messageCard(target.id);
+        if (view) extra.set(view.id, view);
+      }
+      return extra.size ? [...cards, ...extra.values()] : cards;
+    },
     folders: () => [...Object.keys(sessions.projectChats()), ...source.snapshot().layout.zones.flatMap(z => z.path ? [z.path] : [])],
     orchestrator: cwd => sessions.project(cwd)?.id ?? null,
     // A workflow step's prompt is filled when it is sent, with the answers of the steps before it.
     compose: run => workflowsMain?.runner.compose(run) ?? null,
     cancelled: run => workflowsMain?.runner.cancelled(run) ?? false,
-    launch: async (run, text) => {
+    launch: async (run, text, steer) => {
       if (quitFlow.phase !== 'idle') throw new NotYet('Agent Canvas is quitting');
       const t = run.target;
       if (t.kind === 'handoff') {
@@ -1315,11 +1350,26 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
         const send = (text: string) => start(validate.newSession({ ...t, ...message, text }), { title: t.title ?? undefined, chatKind: t.chatKind, by: actorOfRun(run.by) });
         return run.returnTo && run.by === 'orchestrator' ? results!.deliver(run.returnTo, null, message.text, send, run.id, undefined, { after: run.after, mode: run.mode }, run.operation) : send(message.text);
       }
-      const card = source.snapshot().sessions.find(s => s.id === t.id);
+      const card = run.composer ? messageCard(t.id) : source.snapshot().sessions.find(s => s.id === t.id);
       if (!card) throw new NotYet('The session is unavailable');
       const brief = run.by === 'owner' ? text : markBrief(text, { from: run.by });
       const message = await workerMessage(card.provider, run.workflow ? markSubmission(brief, run.id) : brief, run.attachments ?? []);
-      const send = async (text: string) => { await sendToChat(card.id, text, message.images, true); return card.id; };
+      const guard = steer ?? (run.message ? messages.guard(card.id, 'followUp') : undefined);
+      const send = async (text: string) => {
+        if (run.composer) {
+          text = withFiles(card.provider, text, run.composer.files ?? []);
+          const noteId = attachedId(run.composer.noteId, text);
+          if (noteId && !isCoordinator(card.id)) throw new Error('Choose an orchestrator for this note.');
+          if (noteId) text = attachmentInstructions(text, run.attachments ?? []);
+          const at = Date.now();
+          const body = text;
+          await commands.sendToChat(card.id, body, message.images, !steer, id => checkOwnerMessage(id, body), guard);
+          ownerSent(card.id, { text, at }, noteId);
+        } else {
+          await commands.sendToChat(card.id, text, message.images, !steer, checkConversation, guard);
+        }
+        return card.id;
+      };
       if (run.returnTo && run.by === 'orchestrator') await results!.deliver(run.returnTo, card.id, message.text, send, run.id, undefined, { after: run.after, mode: run.mode }, run.operation);
       else await send(message.text);
       if (t.chatKind) await sessions.setSettings(card.id, { chatKind: t.chatKind }).catch(logSaveError);
@@ -1534,28 +1584,35 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     dismissInterruption: (id, undo) => { source.dismissInterruption(validate.sessionId(id), undo === true); },
     openChat: id => commands.open(validate.sessionId(id)),
     loadOlder: (id) => { const t = target(id); return t.engine.loadOlder(t.engineId); },
-    send: async (id, text, images, sourceNote) => {
+    messageAction: value => {
+      const op = value as import('../shared/runs.ts').MessageAction;
+      const id = validate.sessionId(op.session);
+      if (typeof op.id !== 'string' || !Number.isSafeInteger(op.version)) throw new Error('Invalid queued message.');
+      if (op.action !== 'steer') return store.changeMessage(op);
+      if (!scheduler) throw new Error('The queue is unavailable.');
+      return scheduler.steer(op, messages.guard(id, 'steer'));
+    },
+    send: async (id, text, images, sourceNote, delivery) => {
       const cardId = validate.sessionId(id);
       const message = validate.message(text, images);
       const noteId = attachedId(sourceNote, message.text);
       if (noteId && !isCoordinator(cardId)) throw new Error('Choose an orchestrator for this note.');
-      const sent = await commands.sendOwner(cardId, async () => {
-        const pick = sessions.role(cardId) && requestedWorker(message.text);
-        if (pick) {
-          if (chats.state(cardId)?.owner === 'elsewhere' || runsTurn(cardId)) throw new Error('Send this assignment from an idle project chat on this canvas.');
-          await checkWorker(pick.provider);
-          await coordinatorModel(pick.provider, profileId(pick));
+      if (delivery !== undefined && delivery !== 'steer' && delivery !== 'queue') throw new Error('Invalid delivery choice.');
+      if (!chats.state(cardId)) throw new Error('Open the chat to send a message.');
+      if (delivery !== 'queue') {
+        const guard = messages.guard(cardId, delivery ?? (chats.turn(cardId) ? 'steer' : 'send'));
+        try {
+          const sent = await commands.sendOwner(cardId, async () => {
+            await checkOwnerMessage(cardId, message.text);
+            return ownerAttachments(message, noteId);
+          }, guard);
+          ownerSent(cardId, sent, noteId);
+          return;
+        } catch (err) {
+          if (!(err instanceof NotYet)) throw err;
         }
-        await checkConversation(cardId);
-        return ownerAttachments(message, noteId);
-      });
-      shareSource(cardId, noteId);
-      if (agentIds.has(cardId) || isAgentDirectory(agentCwd, chats.state(cardId)?.cwd ?? '')
-          || source.snapshot().agentThreads?.some(thread => thread.id === cardId)) {
-        const item = chats.state(cardId)?.items.findLast(i => i.kind === 'user' && i.text === sent.text && i.at >= sent.at);
-        requests.add(cardId, sent.text, item?.at ?? sent.at, item?.id);
-        win?.webContents.send(CHANNELS.onSnapshot, snapshot());
       }
+      await messages.queue(cardId, message, noteId);
     },
     interrupt: (id) => { const t = target(id); return t.engine.interrupt(t.engineId); },
     answerApproval: (id, approvalId, answer) => {

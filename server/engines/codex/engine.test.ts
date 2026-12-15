@@ -772,6 +772,22 @@ describe('CodexEngine', () => {
     expect(copies()).toHaveLength(1);
   });
 
+  it('checks the destination at the provider and reports a missing steer method without starting another turn', async () => {
+    const { fake, engine, open, current } = setup();
+    await open();
+    await engine.send(T, 'Original', []);
+    fake.handlers['turn/steer'] = () => new RpcFailure(-32601, 'Method not found');
+    const destinations: string[] = [];
+    await expect(engine.send(T, 'Next', [], destination => {
+      destinations.push(destination);
+      if (destination === 'unavailable') throw new Error('Queue instead');
+    })).rejects.toThrow('Queue instead');
+    expect(current().steeringUnavailable).toBe(true);
+    expect(destinations).toEqual(['turn', 'unavailable']);
+    expect(fake.requests('turn/start')).toHaveLength(1);
+    expect(current().items.some(i => i.kind === 'user' && i.text === 'Next')).toBe(false);
+  });
+
   it('send() while a turn runs → turn/steer with that turnId, and the user item appears at once', async () => {
     const { fake, engine, open, item } = setup();
     await open();

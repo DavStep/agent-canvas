@@ -1083,6 +1083,7 @@ export function App() {
         <ChatScreen
           waits={waits} pins={conversations.pins}
           sessionId={agentId}
+          queued={queuedFor(snapshot.runs, agentId)}
           fill={openThreads.fill?.sessionId === agentId ? openThreads.fill : null}
           plan={chatPlan(snapshot, agentId)}
           approvalTask={approvalTask(snapshot, agentId)}

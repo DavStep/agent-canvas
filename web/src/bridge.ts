@@ -82,11 +82,12 @@ async function ownerMessage<T>(result: Promise<T>, idOf: (value: T) => string): 
 
 /** One chat's calls. Outside the app every call fails and no update ever comes. */
 export const chatBridge = {
+  messageAction: (op: import('../../shared/runs.ts').MessageAction) => canvas ? canvas.messageAction(op) : missing(),
   open: (id: string) => (canvas ? canvas.openChat(id) : missing()),
   onChat: (id: string, cb: (u: ChatUpdate) => void): (() => void) => (canvas ? canvas.onChat(id, cb) : () => {}),
   close: (id: string): void => { canvas?.closeChat(id); },
   loadOlder: (id: string) => (canvas ? canvas.loadOlder(id) : missing()),
-  send: (id: string, text: string, images: ImageRef[], ...source: [noteId?: string]) => (canvas ? ownerMessage(canvas.send(id, text, images, ...source), () => id) : missing()),
+  send: (id: string, text: string, images: ImageRef[], ...source: [noteId?: string, delivery?: 'queue' | 'steer']) => (canvas ? ownerMessage(canvas.send(id, text, images, ...source), () => id) : missing()),
   interrupt: (id: string) => (canvas ? canvas.interrupt(id) : missing()),
   answerApproval: (id: string, approvalId: string, answer: ApprovalAnswer) => (canvas ? canvas.answerApproval(id, approvalId, answer) : missing()),
   answerQuestion: (id: string, questionId: string, answers: Record<string, string>) =>

@@ -22,7 +22,7 @@ import { useModelPairs } from './useModelPairs.ts';
 import { chooseProfile, profileModels, type Profile } from '../../../shared/modelPolicy.ts';
 import { adapterPairs } from '../../../shared/acp.ts';
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
-import { effortLabel, type ChatState, type ImageRef, type ModelOption, type ModeOption, type SessionProvider } from '../../../shared/chat.ts';
+import { supportsSteering, effortLabel, type ChatState, type ImageRef, type ModelOption, type ModeOption, type SessionProvider } from '../../../shared/chat.ts';
 import { withFiles, type FileRef } from '../../../shared/attachments.ts';
 import { errorText } from '../preview/BrowserTab.tsx';
 import { effortChoices, effortFor, visibleModels } from '../../../shared/settings.ts';
@@ -87,6 +87,8 @@ export interface ComposerProps {
   onSafety?(level: SafetyLevel): Promise<void>;
   running: boolean;
   queueInCodex?: boolean;
+  waitForAnswer?: boolean;
+  steeringUnavailable?: boolean;
   /** Why sending is off (read only, provider banner), or null. */
   blocked: string | null;
   /** The placeholder while sending is off ("Read-only — open in Terminal to reply"); "Sending is
@@ -99,7 +101,7 @@ export interface ComposerProps {
       thread dropped in), not in its place. */
   fill?: { text: string; append?: boolean } | null;
   autoFocus: boolean;
-  onSend(text: string, images: ImageRef[], noteId?: string): Promise<string | void>;
+  onSend(text: string, images: ImageRef[], noteId?: string, delivery?: 'queue' | 'steer'): Promise<string | void>;
   onStop(): Promise<void>;
   /** The model and thinking this chat is bound to (a project orchestrator's): both chips show it and
       cannot be changed here. */
@@ -186,7 +188,7 @@ export function Composer(p: ComposerProps) {
   const name = draft.worker ? draft.worker.label + ' worker' : p.name ?? (p.provider === 'codex' ? 'Codex' : 'Claude');
 
   const dictation = useComposerDictation({ field, onText: setText, onError: setError, disabled: p.blocked !== null, enabled: p.mic === undefined });
-  const status = composerStatus({ listening: dictation.listening, running: p.running, waiting: !!p.waiting });
+  const status = composerStatus({ listening: dictation.listening, running: p.running, waiting: !!p.waiting || !!p.waitForAnswer });
 
   const ghost = !text && !images.length && !files.length && !sending && !failed.length && !attach.reading
     && !dictation.listening && p.blocked === null && shown?.composerSuggestions !== false && dismissed !== suggestion
@@ -211,7 +213,12 @@ export function Composer(p: ComposerProps) {
     requestAnimationFrame(() => el.setSelectionRange(next.length, next.length));
   }, [fill]);
 
-  const send = async (retry?: FailedSend, instruction?: string) => {
+  const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+  const working = (p.running || p.waitForAnswer) && !p.queueInCodex;
+  const queueOnly = p.waitForAnswer || p.waiting || p.steeringUnavailable || !supportsSteering(provider) || !!draft.worker;
+  const shortcut = mac ? '⌘Enter' : 'Ctrl+Enter';
+  const send = async (retry?: FailedSend, instruction?: string, queue = false) => {
+    const delivery = queue || retry?.queued || (working && queueOnly) ? 'queue' : working ? 'steer' : undefined;
     if (changing || p.blocked !== null || attach.reading || editor.read().pending) return;
     if (instruction) editor.edit({ text: [editor.read().draft.text.trimEnd(), instruction].filter(Boolean).join('\n\n') });
     const sent = editor.begin(retry);
@@ -227,10 +234,10 @@ export function Composer(p: ComposerProps) {
       const body = source ? withNote(sent.text, source) : sent.text;
       const attachments = source ? [...await noteImagesForSend(source), ...sent.images] : sent.images;
       const message = withFiles(p.provider, body, sent.files);
-      const session = await p.onSend(sent.worker ? assignmentMessage(sent.worker, message) : message, attachments, ...(source ? [source.id] as const : []));
+      const session = await p.onSend(sent.worker ? assignmentMessage(sent.worker, message) : message, attachments, ...(delivery ? [source?.id, delivery] as const : source ? [source.id] as const : []));
       editor.confirm(session);
     } catch (err) {
-      editor.reject(sent, errorText(err));
+      editor.reject(sent, errorText(err), delivery === 'queue');
     }
   };
 
@@ -250,7 +257,11 @@ export function Composer(p: ComposerProps) {
       e.currentTarget.blur(); return;
     }
     const action = composerKey({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode });
-    if (action === 'send') { e.preventDefault(); void send(); }
+    if (action === 'send') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) void send(undefined, undefined, !!working && (mac ? e.metaKey : e.ctrlKey));
+    }
   };
 
   const run = (call: Promise<void>) => { call.catch((err: unknown) => setError(errorText(err))); };
@@ -267,9 +278,19 @@ export function Composer(p: ComposerProps) {
       <div className={`composer${p.blocked !== null ? ' is-blocked' : ''}${dictation.listening ? ' is-listening' : ''}`} onDragOver={attach.onDragOver} onDrop={attach.onDrop}>
         <ComposerGlow active={dictation.listening} />
         {status && (
-          <p className={`cp-status is-${status.tone}`} role="status" data-testid="composer-status">
-            <span className="cp-dot" aria-hidden="true" />{status.word}
-          </p>
+          <div className={`cp-status cp-delivery is-${status.tone}`}>
+            <span role="status" data-testid="composer-status">
+              <span className="cp-dot" aria-hidden="true" />{status.word}
+            </span>
+            {working && p.blocked === null && <div className="cp-actions">
+              {queueOnly ? <span>{p.waitForAnswer ? 'After your answer' : 'Next turn only'}</span> :
+                <button type="button" disabled={!ready} aria-label="Steer" aria-keyshortcuts="Enter"
+                  title="Send into this turn (Enter)" onClick={() => void send()}>Steer <kbd>Enter</kbd></button>}
+              <button type="button" disabled={!ready} aria-label="Queue" aria-keyshortcuts={`${queueOnly ? 'Enter ' : ''}${mac ? 'Meta' : 'Control'}+Enter`}
+                title={`Send as a separate turn (${shortcut})`} onClick={() => void send(undefined, undefined, true)}>
+                Queue <kbd>{queueOnly ? 'Enter' : shortcut}</kbd></button>
+            </div>}
+          </div>
         )}
         <ImageStrip images={images} label="Images to send" onRemove={attach.remove} />
         <FileStrip files={files} label="Files to send" onRemove={attach.removeFile} />
@@ -333,7 +354,7 @@ export function Composer(p: ComposerProps) {
                 <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="4.5" width="7" height="7" rx="1.5" /></svg>
               </button>
             )}
-            {(!p.running || ready) && (
+            {!working && (
               <button type="button" className={`cp-round send${ready ? ' is-ready' : ''}`} aria-label={p.queueInCodex ? "Queue message" : "Send"} disabled={!ready} onClick={() => void send()}>
                 <svg className="i" width="16" height="16" viewBox="0 0 16 16" style={{ strokeWidth: 2 }} aria-hidden="true"><path d="M8 13V3.5M4 7.5l4-4 4 4" /></svg>
               </button>

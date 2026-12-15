@@ -33,6 +33,7 @@ export interface ChatHubOptions {
 
 interface OpenChat {
   route: ChatRoute;
+  turn?: object;
   refs: number;
   holds: number;
   push: ReturnType<ChatHubOptions['stream']>;
@@ -71,6 +72,7 @@ export class ChatHub {
     this.chats.set(cardId, chat);
     chat.ready = route.engine.open(route.engineId, (u) => this.forward(cardId, chat, u)).then((state) => {
       chat.state = this.asCard(cardId, state);
+      if (state.turn === 'running') chat.turn = {};
     });
     try {
       await chat.ready;
@@ -117,15 +119,19 @@ export class ChatHub {
   }
 
   /** A queued worker prompt uses the same engine and settings as an ordinary send. */
-  async sendToChat(id: string, text: string, images: ImageRef[], restore: (id: string) => Promise<void>, worker = false) {
+  async sendToChat(id: string, text: string, images: ImageRef[], restore: (id: string) => Promise<void>, worker = false, guard?: import('../server/engines/engine.ts').SendGuard) {
     return this.withChat(id, async state => {
       const { engine, engineId } = this.route(id);
       if (worker && (state.owner === 'elsewhere' || state.turn === 'running' || engine.busy().some(s => s.sessionId === engineId))) {
         throw new NotYet('This worker is active or open in another app.');
       }
       if (!worker && state.owner === 'elsewhere') throw new Error('Close the orchestrator in the other app before delegating to it.');
+      guard?.(state.turn === 'running' ? 'turn' : 'idle');
       await restore(id);
-      await engine.send(engineId, text, images);
+      if (guard) {
+        guard(this.state(id)?.turn === 'running' ? 'turn' : 'idle');
+        await engine.send(engineId, text, images, guard);
+      } else await engine.send(engineId, text, images);
     });
   }
 
@@ -133,6 +139,9 @@ export class ChatHub {
   route(cardId: string): ChatRoute {
     return this.chats.get(cardId)?.route ?? this.opts.route(cardId);
   }
+
+  /** A steer belongs only to the turn that was running when the owner clicked. */
+  turn(id: string) { return this.chats.get(id)?.turn; }
 
   /** The current state of an open chat, or null. */
   state(cardId: string): ChatState | null {
@@ -149,6 +158,8 @@ export class ChatHub {
     if (this.chats.get(cardId) !== chat) return;
     const update: ChatUpdate = u.op === 'reset' ? { op: 'reset', state: this.asCard(cardId, u.state) } : u;
     if (chat.state !== null) chat.state = applyUpdate(chat.state, update);
+    if (chat.state?.turn !== 'running') chat.turn = undefined;
+    else chat.turn ??= {};
     chat.push(update, chat.state);
   }
 

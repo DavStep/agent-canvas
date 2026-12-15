@@ -28,6 +28,9 @@ export interface StartOptions {
   project?: import('../agent/project.ts').ProjectProfile;
 }
 
+// Called after any asynchronous attach, immediately before submitting to the provider.
+export type SendGuard = (destination: 'idle' | 'turn' | 'elsewhere' | 'unavailable') => void;
+
 export interface ChatEngine {
   readonly provider: SessionProvider;
   /** Turns this engine saw cut off (a limit, an error, its process ending) that the owner did not
@@ -40,7 +43,7 @@ export interface ChatEngine {
   open(sessionId: string, emit: (u: ChatUpdate) => void): Promise<ChatState>;
   close(sessionId: string): void;
   loadOlder(sessionId: string): Promise<void>;
-  send(sessionId: string, text: string, images: ImageRef[]): Promise<void>;
+  send(sessionId: string, text: string, images: ImageRef[], guard?: SendGuard): Promise<void>;
   interrupt(sessionId: string): Promise<void>;
   answerApproval(sessionId: string, approvalId: string, answer: ApprovalAnswer): Promise<void>;
   answerQuestion(sessionId: string, questionId: string, answers: Record<string, string>): Promise<void>;

@@ -92,6 +92,7 @@ const bridge: CanvasBridge = {
   onChat: (sessionId, cb) => listen<ChatUpdate>(chatChannel(String(sessionId)), cb),
   closeChat: (sessionId) => { ipcRenderer.send(CHANNELS.closeChat, sessionId); },
   loadOlder: (sessionId) => ipcRenderer.invoke(CHANNELS.loadOlder, sessionId),
+  messageAction: op => ipcRenderer.invoke(CHANNELS.messageAction, op),
   send: (...args) => ipcRenderer.invoke(CHANNELS.send, ...args),
   interrupt: (sessionId) => ipcRenderer.invoke(CHANNELS.interrupt, sessionId),
   answerApproval: (sessionId, approvalId, answer) => ipcRenderer.invoke(CHANNELS.answerApproval, sessionId, approvalId, answer),

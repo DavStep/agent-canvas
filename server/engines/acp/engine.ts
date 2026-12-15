@@ -335,7 +335,7 @@ export class AcpEngine implements ChatEngine {
 
   async loadOlder(): Promise<void> { /* a session's whole history arrives at once */ }
 
-  async send(id: string, text: string, images: ImageRef[]): Promise<void> {
+  async send(id: string, text: string, images: ImageRef[], guard?: import('../engine.ts').SendGuard): Promise<void> {
     this.refuseIfStopping();
     const run = this.runFor(id);
     if (!run.conn || run.conn.closed) {
@@ -348,6 +348,7 @@ export class AcpEngine implements ChatEngine {
       }
     }
     if (run.state.owner !== 'here') throw new Error(run.state.banner ?? `${this.nameOf(run)} cannot continue this conversation`);
+    guard?.(run.turn ? 'turn' : 'idle');
     const itemId = `user-${++this.seq}`;
     if (run.turn) {
       run.queue.push({ itemId, text, images });

@@ -1,6 +1,6 @@
 // Session launch, settings and turn submission. IPC validates the inputs and
 // supplies the actor. All setting changes and restore-before-send share one order per card.
-import type { ChatEngine, StartOptions } from '../server/engines/engine.ts';
+import type { ChatEngine, SendGuard, StartOptions } from '../server/engines/engine.ts';
 import type { AcpEngine } from '../server/engines/acp/engine.ts';
 import type { RunningSource } from '../server/main.ts';
 import type { SessionsFile } from '../server/sessionsFile.ts';
@@ -162,10 +162,10 @@ export function sessionCommands(deps: SessionDeps) {
     });
   };
 
-  const sendToChat = (id: string, text: string, images: ImageRef[], worker: boolean, check: (id: string) => Promise<void>) =>
+  const sendToChat = (id: string, text: string, images: ImageRef[], worker: boolean, check: (id: string) => Promise<void>, guard?: SendGuard) =>
     chats.command(id, async () => {
       await check(id);
-      return chats.sendToChat(id, text, images, restore, worker);
+      return chats.sendToChat(id, text, images, restore, worker, guard);
     });
 
   const sendControl = (id: string, text: string, images: ImageRef[], running: (id: string) => boolean, chatKind?: ChatKind) =>
@@ -177,13 +177,17 @@ export function sessionCommands(deps: SessionDeps) {
       if (chatKind) await sessions.setSettings(id, { chatKind }).catch(logSaveError);
     }));
 
-  const sendOwner = (id: string, prepare: () => Promise<{ text: string; images: ImageRef[] }>) =>
+  const sendOwner = (id: string, prepare: () => Promise<{ text: string; images: ImageRef[] }>, guard?: SendGuard) =>
     chats.command(id, async () => {
       const message = await prepare();
       if (policyOn) await restore(id);
       const { engine, engineId } = chats.route(id);
       const at = Date.now();
-      await engine.send(engineId, message.text, message.images);
+      if (guard) {
+        const state = chats.state(id);
+        guard(state?.owner === 'elsewhere' ? 'elsewhere' : state?.turn === 'running' ? 'turn' : 'idle');
+        await engine.send(engineId, message.text, message.images, guard);
+      } else await engine.send(engineId, message.text, message.images);
       return { text: message.text, at };
     });
 

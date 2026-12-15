@@ -2,11 +2,12 @@
 // tick (for settle times and freed slots). Each run is sent at most once: it is marked starting,
 // and that is on disk, before the send begins; a send that cannot happen yet (its session turned
 // busy) waits again, and one that throws fails the run, which then shows blocked.
+import type { SendGuard } from '../engines/engine.ts';
 import { capacityProjects } from './capacity.ts';
 import { WaitTiming } from './waitTiming.ts';
 import type { WaitSample } from '../agent/routingMetrics.ts';
 import { needsOwner } from '../../shared/attention.ts';
-import type { QueuedRun, RunView } from '../../shared/runs.ts';
+import type { MessageAction, QueuedRun, RunView } from '../../shared/runs.ts';
 import type { SessionView } from '../../shared/types.ts';
 import { evaluate, finished, promptFor } from './evaluate.ts';
 import type { RunStore } from './store.ts';
@@ -28,7 +29,7 @@ export interface SchedulerDeps {
   orchestrator?(cwd: string): string | null;
   /** Sends the run's prompt (or starts its session, or hands it to the orchestrator); resolves
       with the card id of the session it went to. Throws NotYet to be tried again later. */
-  launch(run: QueuedRun, text: string): Promise<string>;
+  launch(run: QueuedRun, text: string, steer?: SendGuard): Promise<string>;
   cancelled?(run: QueuedRun): boolean;
   /** The text a run sends, when something other than its own prompt decides it (a workflow step's
       template, filled with the answers of the steps before it). */
@@ -144,7 +145,7 @@ export class RunScheduler {
     if (result.retire.length > 0) store.retire(result.retire.filter(id => !this.deps.retain?.(store.run(id)!)));
     for (const id of ready) {
       const run = store.run(id);
-      if (!run || run.state !== 'waiting') continue;
+      if (!run || run.state !== 'waiting' || run.messageDraft !== undefined) continue;
       const text = this.deps.compose?.(run, sessions) ?? promptFor(run, sessions, result.views.find(v => v.id === id)?.edges);
       const job = this.send(run, text).catch((err: unknown) => {
         process.stderr.write(`agent-canvas: could not save queued run: ${(err as Error).message}\n`);
@@ -154,7 +155,20 @@ export class RunScheduler {
     }
   }
 
-  private async send(run: QueuedRun, text: string): Promise<void> {
+  /** Claim synchronously, before the first await, exactly as a scheduled dispatch does. */
+  steer(op: MessageAction, guard: SendGuard): Promise<void> {
+    const run = this.deps.store.message(op);
+    if (this.stopped || run.messageDraft !== undefined || op.action !== 'steer')
+      throw new Error('This message cannot be steered right now.');
+    guard('turn');
+    const job = this.send(run, run.prompt, guard);
+    this.inFlight.add(job);
+    const release = () => this.inFlight.delete(job);
+    job.then(release, release);
+    return job;
+  }
+
+  private async send(run: QueuedRun, text: string, steer?: SendGuard): Promise<void> {
     const { store } = this.deps;
     // On disk as starting before anything is sent: a quit now never sends it twice.
     try {
@@ -169,9 +183,13 @@ export class RunScheduler {
     }
     let startedId: string;
     try {
-      startedId = await this.deps.launch(run, text);
+      startedId = await this.deps.launch(run, text, steer);
     } catch (err) {
-      if (err instanceof NotYet) {
+      if (err instanceof NotYet && steer) {
+        // A turn ended or an ask arrived during preparation. No provider submission was made.
+        if (run.state === 'failed') await store.markFailed(run.id, run.error ?? err.message);
+        else await store.markWaiting(run.id);
+      } else if (err instanceof NotYet) {
         this.notBefore.set(run.id, this.now() + NOT_YET_MS);
         await store.markWaiting(run.id);
       } else {

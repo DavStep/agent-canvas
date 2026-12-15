@@ -119,7 +119,7 @@ export function AgentStart({ info, project, onStart, backends, threads, requests
           offHint={project ? 'Project chat unavailable' : "The canvas agent can't run right now"}
           fill={fill}
           autoFocus
-          onSend={(text, images, ...source) => onStart(text, images, selected ? profileId(selected) : undefined, ...source)}
+          onSend={(text, images, noteId) => onStart(text, images, selected ? profileId(selected) : undefined, ...(noteId ? [noteId] as const : []))}
           onStop={nothing}
           onModel={async id => setPick(id)}
           onMode={nothing}

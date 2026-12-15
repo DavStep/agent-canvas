@@ -167,11 +167,14 @@ export function evaluate({ runs, takeovers = [], sessions, maxRunning, projects,
       ...(run.updateReview && { updateReview: run.updateReview }),
       id: run.id, ...(run.operation && { operation: run.operation }), ...(run.returnTo && { returnTo: run.returnTo }), ...(run.board ? { board: run.board } : {}), target: run.target, folder, edges, mode: run.mode, prompt: run.prompt.slice(0, VIEW_PROMPT), handOff: run.handOff,
       by: run.by, createdAt: run.createdAt,
-      ...(run.attachments?.length ? { attachmentNames: run.attachments.map(a => a.name) } : {}),
+      ...(run.attachments?.length || run.composer?.files?.length
+        ? { attachmentNames: [...(run.attachments ?? []), ...(run.composer?.files ?? [])].map(a => a.name) } : {}),
       ...(run.startedAt !== undefined ? { startedAt: run.startedAt } : {}),
       ...(run.startedId !== undefined ? { startedId: run.startedId } : {}),
       ...(run.error !== undefined ? { error: run.error } : {}),
-      ...(run.message ? { message: true as const } : {}),
+      ...(run.message ? { message: true as const, messageVersion: run.messageVersion ?? 0 } : {}),
+      ...(run.messageDraft !== undefined && { editing: true as const }),
+      ...(run.scheduled && { scheduled: run.scheduled }),
       ...(placeOf.has(run.id) ? { position: placeOf.get(run.id)! } : {}),
       ...(run.workflow ? { workflow: run.workflow } : {}),
     };
@@ -189,6 +192,10 @@ export function evaluate({ runs, takeovers = [], sessions, maxRunning, projects,
     }
     if (run.state === 'starting') {
       views.push({ ...base, node: pendingNode, status: 'starting', reason: 'Starting…' });
+      continue;
+    }
+    if (run.messageDraft !== undefined) {
+      views.push({ ...base, node: pendingNode, status: 'waiting', reason: 'Editing queued message' });
       continue;
     }
     if (run.state === 'failed') {
@@ -229,7 +236,8 @@ export function evaluate({ runs, takeovers = [], sessions, maxRunning, projects,
     if (run.target.kind === 'session') {
       const s = byId.get(run.target.id);
       const label = nameOf(s, 'This session');
-      if (!s) held = 'Its session is not on the canvas';
+      if ((placeOf.get(run.id) ?? 0) > 1) held = 'Waiting for an earlier message';
+      else if (!s) held = 'Its session is not on the canvas';
       else if (s.owner === 'elsewhere') held = `${label} is open in another app`;
       else if (s.state === 'working') held = `Waiting for ${label} to finish its turn`;
       // A permission, question or terminal prompt waits on the owner; an interrupted session takes

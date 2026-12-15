@@ -419,7 +419,7 @@ export class ClaudeEngine implements Engine {
     this.apply(chat, { op: 'older', items: chat.state.owner === 'elsewhere' ? page.items : settleLost(page.items), hasOlder: page.hasOlder });
   }
 
-  async send(sessionId: string, text: string, images: ImageRef[]): Promise<void> {
+  async send(sessionId: string, text: string, images: ImageRef[], guard?: import('../engine.ts').SendGuard): Promise<void> {
     this.refuseIfStopping();
     const chat = this.chat(sessionId);
     const message = content(text, images);
@@ -458,6 +458,7 @@ export class ClaudeEngine implements Engine {
       }
       this.apply(chat, { op: 'meta', patch: { owner: 'here', banner: this.bannerFor('here', chat.state.cwd, chat.project) } });
     }
+    guard?.(chat.session.turn ? 'turn' : alongside ? 'elsewhere' : 'idle');
     const uuid = randomUUID();
     // Shown at once, also mid-turn: the CLI queues it (or folds it into the running turn).
     chat.project?.beginMessage?.(text, chat.session.turn);

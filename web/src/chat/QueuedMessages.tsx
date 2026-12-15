@@ -1,35 +1,81 @@
-// Messages an agent queued for this chat while it was busy ("Queued from orchestrator · …"), above
-// the composer: each goes out by itself as its own turn once the chat is free, in this order, and
-// the owner can take one back before then. The run queue keeps them (shared/runs.ts, message runs).
-import { useState } from 'react';
-import type { RunView } from '../../../shared/runs.ts';
-import { runOp } from '../bridge.ts';
+import { useEffect, useRef, useState } from 'react';
+import { MAX_PROMPT, type MessageAction, type RunView } from '../../../shared/runs.ts';
+import { chatBridge } from '../bridge.ts';
 import { queuedLine } from '../links/links.ts';
+import { errorText } from '../preview/BrowserTab.tsx';
 
-export function QueuedMessages({ runs }: { runs: RunView[] }) {
-  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
-  const shown = runs.filter((r) => !gone.has(r.id));
-  if (shown.length === 0) return null;
-  const cancel = (id: string) => {
-    setGone((g) => new Set([...g, id]));
-    runOp({ type: 'cancelRun', id }).catch(() => setGone((g) => { const next = new Set(g); next.delete(id); return next; }));
+interface Props { session: string; canSteer: boolean; blocked: boolean }
+
+function MessageRow({ run, session, canSteer, blocked }: Props & { run: RunView }) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [text, setText] = useState<string>();
+  const lock = useRef(false);
+  const { id, messageVersion: version = 0, editing } = run;
+  const call = (action: MessageAction['action'], text?: string) =>
+    chatBridge.messageAction({ id, session, version, action, text });
+
+  // A preview is truncated. Read the full draft only once a durable edit hold is visible.
+  useEffect(() => {
+    if (!editing) { setText(undefined); return; }
+    let live = true;
+    call('read').then(value => { if (live && typeof value === 'string') setText(value); },
+      err => { if (live) setError(errorText(err)); });
+    return () => { live = false; };
+  }, [session, id, version, editing]);
+
+  const act = async (action: MessageAction['action']) => {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    try { await call(action, action === 'save' ? text : undefined); }
+    catch (err) { setError(errorText(err)); }
+    finally { lock.current = false; setBusy(false); }
   };
-  return (
-    <section className="cs-queued" aria-label="Queued messages">
-      <ol role="list">
-        {shown.map((r) => (
-          <li key={r.id} className={`cs-queued-row${r.status === 'starting' ? ' is-sending' : ''}`}>
-            <svg className="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h7M2.5 8h11M2.5 12h11M12 2.5 13.5 4 12 5.5" /></svg>
-            <span className="cs-queued-text" title={`${r.reason}\n\n${r.prompt}`}>{queuedLine(r)}</span>
-            <span className="cs-queued-when">{r.status === 'starting' ? 'Sending…' : r.status === 'blocked' ? 'Not sent' : r.reason.startsWith('Queued: ') ? r.reason.slice(8) : 'After this turn'}</span>
-            {r.status !== 'starting' && (
-              <button type="button" className="icon-btn cs-queued-x" aria-label={`Cancel the queued message: ${queuedLine(r)}`} title="Cancel" onClick={() => cancel(r.id)}>
-                <svg className="i" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
-              </button>
-            )}
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
+  const files = run.attachmentNames?.join(', ');
+  const label = queuedLine(run);
+  const sending = run.status === 'starting';
+  return <li>
+    {editing ? <div className="cs-queue-edit">
+      {text !== undefined && <textarea autoFocus aria-label="Edit queued message" rows={2}
+        disabled={busy} value={text} maxLength={MAX_PROMPT} onChange={e => {
+          const next = e.target.value;
+          setText(next);
+          void call('draft', next).catch(err => setError(errorText(err)));
+        }} onKeyDown={e => {
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+          if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
+            e.stopPropagation();
+            e.preventDefault();
+            if (!e.repeat) void act(e.key === 'Escape' ? 'cancel' : 'save');
+          }
+        }} />}
+      <div className="cs-queued-row">
+        <span className="cs-queued-text" title={files}>Queue paused{files && ' · ' + files}</span>
+        <button disabled={busy} onClick={() => act('cancel')}>Cancel</button>
+        <button disabled={busy || text === undefined || (!text.trim() && !files)} onClick={() => act('save')}>Save</button>
+      </div>
+    </div> : <div className="cs-queued-row">
+      <span className="cs-queued-text" title={[run.reason, run.prompt, files].filter(Boolean).join('\n')}>
+        {run.by === 'owner' ? run.prompt.trim() : label}{files && (run.prompt ? ' · ' : '')}{files}
+      </span>
+      {sending ? <span>Sending…</span> : run.scheduled ? <span>Scheduled</span> : <>
+        {run.failure?.canRetry && <button disabled={busy || blocked} onClick={() => act('retry')}>Retry</button>}
+        <button disabled={busy || !canSteer} title={canSteer ? 'Send into this turn' : 'Needs a running turn that accepts steering'}
+          onClick={() => act('steer')}>Steer</button>
+        <button disabled={busy} onClick={() => act('edit')}>Edit</button>
+        <button disabled={busy} onClick={() => act('remove')} title="Remove from queue"
+          aria-label={`Remove · Cancel the queued message: ${label}`}>Remove</button>
+      </>}
+    </div>}
+    {(error || run.error) && <div role="alert">{error || run.error}</div>}
+  </li>;
+}
+
+export function QueuedMessages({ runs, ...props }: Props & { runs: RunView[] }) {
+  return <section className="cs-queued" aria-label="Queued messages">
+    <div className="cs-queue-label">Queued · {runs.length} <span>{props.canSteer ? 'After this turn' : 'Separate turns'}</span></div>
+    <ol>{runs.map(run => <MessageRow key={run.id} run={run} {...props} />)}</ol>
+  </section>;
 }

@@ -57,6 +57,11 @@ export function effortLabel(effort: string): string {
   return known[effort] ?? effort.charAt(0).toUpperCase() + effort.slice(1);
 }
 export interface ModeOption { id: string; label: string; description?: string }
+export const hasPendingAsk = (state: ChatState) => state.items.some(i =>
+  (i.kind === 'approval' || i.kind === 'question') && i.status === 'pending');
+
+export const supportsSteering = (provider: SessionProvider) => provider === 'codex' || provider === 'claude';
+
 export interface ChatState {
   /** This conversation authenticates independently of the provider login shown on the canvas. */
   apiKeyAuth?: boolean;
@@ -79,6 +84,7 @@ export interface ChatState {
       says. Absent or null: the provider runs under the mode shown. */
   modeNext?: { allowing: boolean } | null;
   /** The running native turn keeps this pair after a new choice has been accepted. */
+  steeringUnavailable?: boolean;
   turnProfile?: { model: string | null; effort: string | null } | null;
   /** The provider's own guess at the owner's next message, made after the last turn (Claude
       Code's prompt suggestion, Codex's thread prediction): the composer offers it as what the owner

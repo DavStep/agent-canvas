@@ -499,7 +499,7 @@ export class ScheduleClock {
     } catch (err) {
       if (!(err instanceof RunError)) throw err;
       // The chat already waits on other chats: this goes in its message queue, after that.
-      run = this.queue({ target: { kind: 'session', id, ...(chatKind && { chatKind }) }, after: [], prompt, by, message: true });
+      run = this.queue({ target: { kind: 'session', id, ...(chatKind && { chatKind }) }, after: [], prompt, by, message: true, scheduled: true });
     }
     return { outcome: 'queued', detail: `Queued for ${this.cardName(id)}`, runId: run.id, sessionId: id };
   }
