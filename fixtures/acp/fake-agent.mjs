@@ -35,6 +35,7 @@ const sessions = new Map(); // id → { cwd, history: [{role, text}], cancel: nu
 let n = 0;
 
 // FAKE_ACP_CLAUDE=1 acts like claude-agent-acp: alias model values, an effort option, a Bypass mode.
+const steering = process.env.FAKE_ACP_STEERING;
 const codex = process.env.FAKE_ACP_CODEX === '1';
 const claude = process.env.FAKE_ACP_CLAUDE === '1';
 const modes = (current) => ({ currentModeId: current, availableModes: [{ id: 'ask', name: 'Ask first' }, { id: 'auto', name: 'Auto' },
@@ -65,6 +66,14 @@ async function prompt(sessionId, blocks) {
   const text = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
   s.history.push({ role: 'user', text });
   const say = (t) => { update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: t } }); s.history.push({ role: 'agent', text: t }); };
+  if (steering && text === 'hold turn') {
+    say('Reading pill-blue.9.png');
+    s.working = true;
+    while (!existsSync(path.join(s.cwd, 'finish'))) await new Promise(resolve => setTimeout(resolve, 10));
+    s.working = false;
+    say('Finished');
+    return 'end_turn';
+  }
   if (text === 'report root model') {
     const usage = { sessionUpdate: 'usage_update', used: 100, size: 10000 };
     update(sessionId, { ...usage, _meta: { '_claude/model': 'claude-opus-5-5' } });
@@ -189,8 +198,10 @@ const logParams = (method, params) => {
 const handlers = {
   initialize: (params) => (clientCaps = params?.clientCapabilities ?? null, {
     protocolVersion: 1,
-    agentCapabilities: { loadSession: process.env.FAKE_ACP_NO_LOAD !== '1', promptCapabilities: { image: false } },
-    agentInfo: { name: 'fake-agent', version: '1.0.0' }, authMethods: [],
+    agentCapabilities: { loadSession: process.env.FAKE_ACP_NO_LOAD !== '1', promptCapabilities: { image: !!steering } },
+    agentInfo: steering ? { name: '@agentclientprotocol/codex-acp', version: steering === 'old' ? '2.10.0' : '2.12.1' }
+      : { name: 'fake-agent', version: '1.0.0' }, authMethods: [],
+    ...(steering && steering !== 'absent' && { _meta: { steering: { supported: true } } }),
   }),
   'session/new': (params) => {
     logParams('session/new', params);
@@ -235,6 +246,20 @@ const handlers = {
     logParams('session/set_config_option', { configId, value });
     return { configOptions: config(s.model, s.effort, s.mode) };
   },
+  '_session/steering': async params => {
+    const s = sessions.get(params.sessionId);
+    logParams('_session/steering', { ...params, working: s?.working, home: process.env.CODEX_HOME, model: s?.model, effort: s?.effort, mode: s?.mode });
+    if (!s?.working || params._meta?.steering?.idleBehavior !== 'promptRequired') throw Error('Unsafe steer');
+    const text = params.prompt[0].text;
+    if (text === 'idle race') return { outcome: 'promptRequired', reason: 'noRunningTurn' };
+    if (text === 'unknown') return {};
+    if (text === 'failed') return { outcome: 'failed' };
+    if (text === 'lost') throw Error('Response lost');
+    if (text === 'late') {
+      while (s.working) await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    return { outcome: 'injected' };
+  },
   'session/prompt': async ({ sessionId, prompt: blocks }) => {
     if (codex) {
       const { model, effort } = sessions.get(sessionId);
@@ -257,7 +282,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
   }
   if (msg.method === 'session/cancel') { sessions.get(msg.params.sessionId)?.cancel?.(); return; }
   if (msg.id === undefined) return;
-  const handler = handlers[msg.method];
+  const handler = msg.method === '_session/steering' && steering === 'missing' ? null : handlers[msg.method];
   if (!handler) { out({ id: msg.id, error: { code: -32601, message: `Method not found: ${msg.method}` } }); return; }
   try {
     out({ id: msg.id, result: await handler(msg.params) });

@@ -49,7 +49,14 @@ it.each(['MacIntel', 'Linux'])('steers or queues from keyboard and pointer, pres
     type('idle');
     await key(modifier);
     expect(send).toHaveBeenLastCalledWith('idle', []);
-    for (const patch of [{provider: 'acp' as const}, {waitForAnswer:true}, {steeringUnavailable:true}]) {
+    await draw({ provider: 'acp', acpSteering: true });
+    type('I mean the small ones');
+    await key({});
+    expect(send).toHaveBeenLastCalledWith('I mean the small ones', [], undefined, 'steer');
+    type('next');
+    await key(modifier);
+    expect(send).toHaveBeenLastCalledWith('next', [], undefined, 'queue');
+    for (const patch of [{provider: 'acp' as const, acpSteering: true, waitForAnswer: true}, {provider: 'acp' as const}, {waitForAnswer:true}, {steeringUnavailable:true}]) {
       await draw(patch);
       expect(host.querySelector('[aria-label=Steer]')).toBeNull();
       type('later');

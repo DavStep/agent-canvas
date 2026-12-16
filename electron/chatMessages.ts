@@ -39,7 +39,7 @@ export function chatMessages(chats: ChatHub, card: (id: string) => SessionView |
       if (state.owner === 'elsewhere' || destination === 'elsewhere' || view?.owner === 'elsewhere')
         throw new NotYet('This chat is open in another app.');
       if (intent === 'steer') {
-        if (!turn || turn !== chats.turn(id) || destination !== 'turn' || state.steeringUnavailable || !supportsSteering(provider))
+        if (!turn || turn !== chats.turn(id) || destination !== 'turn' || !supportsSteering(provider, state))
           throw new NotYet('Steering unavailable. The message stays queued.');
       } else if (destination === 'turn' || busy || state.turn === 'running') {
         throw new NotYet('The chat is working.');

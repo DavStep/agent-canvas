@@ -22,7 +22,7 @@ client capabilities.
 | `session/load` | Reopening a past session after a restart (or after its process idled out). The agent replays the history as `session/update`s, which become the chat's items. |
 | `session/resume` | Used when the agent can resume but not load: the conversation continues, and a notice says the earlier messages cannot be shown. |
 | Neither | The chat opens read-only with a notice: "<agent> can't reopen past conversations…". |
-| `session/prompt` | `send()`. The request stays open until the turn ends. The chat's `turn` is `running` until then, and the card shows Working. A message sent during a turn is queued (shown as queued), because ACP v1 has no steering. It goes out when the turn ends normally (`end_turn`) or the owner stopped it (`cancelled`). After a limit (`max_tokens`, `max_turn_requests`), a `refusal`, a failed prompt or the process ending, the queued messages are **held, not sent**: a notice says so, and the card is *Needs you · interrupted* until the owner sends again. A cut-off turn must never start the next one on its own. |
+| `session/prompt` | `send()`. The request stays open until the turn ends. The chat's `turn` is `running` until then, and the card shows Working. The composer keeps explicit follow-ups in the durable run queue. Plain Codex logins can also steer through the extension below. The internal ACP queue for unguarded messages drains when the turn ends normally (`end_turn`) or the owner stopped it (`cancelled`). After a limit (`max_tokens`, `max_turn_requests`), a `refusal`, a failed prompt or the process ending, the queued messages are **held, not sent**: a notice says so, and the card is *Needs you · interrupted* until the owner sends again. A cut-off turn must never start the next one on its own. |
 | `session/cancel` | Stop. Every permission request still waiting is answered `cancelled`, as the spec requires, and the turn ends with stop reason `cancelled` → "Stopped". |
 | `agent_message_chunk` | An `assistant` item, streamed with `append`. A new `messageId`, or a tool call between chunks, starts a new item. |
 | `agent_thought_chunk` | A `reasoning` item, streamed. |
@@ -173,7 +173,8 @@ starts on that profile too.
 - **No sessions owned elsewhere.** ACP gives no way to see sessions another client runs, so ACP
   cards are only the sessions started here (owner *here* or *not open*). `session/list` could
   later list an agent's past sessions.
-- **No steering, no questions.** A message during a turn waits for the turn to end.
+- **Steering is an extension.** For plain Codex logins on `@agentclientprotocol/codex-acp` 2.x from 2.12.1, check the initialize response's top-level `_meta.steering.supported`. The guarded composer and queued message action use `_session/steering` on the same connection and session with `_meta.steering.idleBehavior` set to `promptRequired`. Only `injected` confirms delivery. A no-running-turn reply keeps the follow-up in Canvas. Never retry an ambiguous result automatically. Other ACP agents and unguarded agent control use the queue.
+- **Questions.**
   ACP's (unstable) elicitation is not advertised, so agents fall back to plain messages.
 - **Thinking levels** use the adapter's `thought_level` selector on Claude Code and plain Codex
   logins. Other adapters expose only the model selector.
@@ -227,7 +228,7 @@ Why not migrate today:
   windows on the Profile page, interrupted turns with reset times, and usage backfilled from
   transcripts. ACP sees only the sessions this app starts, and it has no account or limits call.
 - **Features the app relies on are missing or unstable in ACP v1.** These include steering a running
-  turn (Codex queues into the running turn today), questions (`AskUserQuestion`; ACP's
+  turn (the Codex adapter adds its own extension), questions (`AskUserQuestion`; ACP's
   elicitation is unstable), thinking levels, permission modes with the providers' exact semantics,
   and the canvas agent's in-process MCP tools.
 - **The adapters wrap the same SDKs the app already uses.** `claude-agent-acp` drives the Claude

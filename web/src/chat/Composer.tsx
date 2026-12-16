@@ -89,6 +89,7 @@ export interface ComposerProps {
   queueInCodex?: boolean;
   waitForAnswer?: boolean;
   steeringUnavailable?: boolean;
+  acpSteering?: boolean;
   /** Why sending is off (read only, provider banner), or null. */
   blocked: string | null;
   /** The placeholder while sending is off ("Read-only — open in Terminal to reply"); "Sending is
@@ -220,7 +221,7 @@ export function Composer(p: ComposerProps) {
 
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
   const working = (p.running || p.waitForAnswer) && !p.queueInCodex;
-  const queueOnly = (p.waitForAnswer ?? p.waiting) || p.steeringUnavailable || !supportsSteering(provider) || !!draft.worker;
+  const queueOnly = (p.waitForAnswer ?? p.waiting) || !supportsSteering(provider, p) || !!draft.worker;
   const shortcut = mac ? '⌘Enter' : 'Ctrl+Enter';
   const send = async (retry?: FailedSend, instruction?: string, queue = false) => {
     const delivery = queue || retry?.queued || (working && (queueOnly || retry?.draft.worker)) ? 'queue' : working ? 'steer' : undefined;

@@ -20,7 +20,7 @@ import { prepareSandbox, type PreparedSandbox } from '../../safety/sandbox.ts';
 import { folderOf } from '../../activity.ts';
 import { gitBranchOf } from '../../gitBranch.ts';
 import { applyEngineUpdate } from '../chatLog.ts';
-import type { BusySession, ChatEngine, StartOptions } from '../engine.ts';
+import type { BusySession, ChatEngine, SendGuard, StartOptions } from '../engine.ts';
 import type { ProjectProfile } from '../../agent/project.ts';
 import type { OwnerAsk, SessionToolsOffer, StdioServer } from '../../browser/offer.ts';
 import { AcpConnection, type ClientHandlers, type SpawnLike } from './connection.ts';
@@ -336,7 +336,7 @@ export class AcpEngine implements ChatEngine {
 
   async loadOlder(): Promise<void> { /* a session's whole history arrives at once */ }
 
-  async send(id: string, text: string, images: ImageRef[], guard?: import('../engine.ts').SendGuard): Promise<void> {
+  async send(id: string, text: string, images: ImageRef[], guard?: SendGuard): Promise<void> {
     this.refuseIfStopping();
     const run = this.runFor(id);
     if (!run.conn || run.conn.closed) {
@@ -352,6 +352,8 @@ export class AcpEngine implements ChatEngine {
     guard?.(run.turn ? 'turn' : 'idle');
     const itemId = `user-${++this.seq}`;
     if (run.turn) {
+      // A guarded delivery must never fall into the adapter's in-memory next-turn queue.
+      if (guard) return this.steer(run, run.conn, { itemId, text, images }, guard);
       run.queue.push({ itemId, text, images });
       this.apply(run, { op: 'upsert', item: { kind: 'user', id: itemId, at: this.now(), text, images, queued: true } });
       return;
@@ -371,6 +373,7 @@ export class AcpEngine implements ChatEngine {
     for (const [itemId, p] of run.pending) this.expire(run, itemId, p);
     const conn = run.conn;
     const prompt = run.record.activePrompt;
+    if (run.state.acpSteering) this.apply(run, { op: 'meta', patch: { acpSteering: false } });
     await this.opts.records.patch(id, { manualStop: true });
     if (run.turn && run.conn === conn && run.record.activePrompt === prompt) conn.cancel(run.record.sessionId);
   }
@@ -947,7 +950,41 @@ export class AcpEngine implements ChatEngine {
     }
   }
 
-  private async startTurn(run: Run, msg: Queued, guard?: import('../engine.ts').SendGuard): Promise<void> {
+  private async steer(run: Run, conn: AcpConnection, msg: Queued, guard: SendGuard): Promise<void> {
+    const active = run.record.activePrompt;
+    const unavailable = () => {
+      guard('unavailable');
+      throw new Error('This turn cannot be steered.');
+    };
+    if (!active || !run.state.acpSteering || !conn.canSteer) return unavailable();
+    const { prompt } = await this.promptOf(conn, msg.text, msg.images);
+    // Revalidate after asynchronous attachment preparation, just before the wire request.
+    if (!run.turn || !run.state.acpSteering || run.conn !== conn || run.record.activePrompt !== active || run.pending.size || conn.ending)
+      return unavailable();
+    const current = this.agentOf(run);
+    if (!current || !sameLaunch(conn.agent, current) || this.signingOut?.(conn.agent))
+      throw new Error('The Codex login changed. Reopen the session before sending.');
+    guard('turn');
+    run.project?.beginMessage?.(msg.text, true);
+    const result = await conn.steer(run.record.sessionId, prompt);
+    if (result === 'unavailable') {
+      // A missing method applies to all sessions on this process. An idle race
+      // says nothing about another prompt, even on the same session.
+      for (const r of this.runs.values()) {
+        if (r.conn === conn && r.state.acpSteering && (!conn.canSteer || (r === run && r.record.activePrompt === active)))
+          this.apply(r, { op: 'meta', patch: { acpSteering: false } });
+      }
+      return unavailable();
+    }
+    // ACP v1 does not echo the injected user item. An acknowledgement after the turn
+    // closed still completes the claim, but must not append to another turn or replay.
+    if (run.conn !== conn || !run.turn || run.record.activePrompt !== active) return;
+    for (const u of run.mapper.close(run.state.items)) this.apply(run, u);
+    this.apply(run, { op: 'upsert', item: { kind: 'user', id: msg.itemId, at: this.now(), text: msg.text, images: msg.images } });
+    this.changed();
+  }
+
+  private async startTurn(run: Run, msg: Queued, guard?: SendGuard): Promise<void> {
     const conn = run.conn!;
     const name = this.nameOf(run);
     const { prompt, text } = await this.promptOf(conn, msg.text, msg.images);
@@ -984,7 +1021,11 @@ export class AcpEngine implements ChatEngine {
     }
     if (run.conn !== conn || conn.closed || !run.turn) return;
     run.turnMode = isCodexLogin(conn.agent) ? run.state.mode : undefined;
-    conn.request('session/prompt', { sessionId: run.record.sessionId, prompt }).then(
+    const response = conn.request('session/prompt', { sessionId: run.record.sessionId, prompt });
+    // codex-acp explicitly excludes compaction and review from live injection.
+    if (conn.canSteer && !/^\s*\/(compact|review)(?:\s|$)/.test(text))
+      this.apply(run, { op: 'meta', patch: { acpSteering: true } });
+    response.then(
       (res) => {
         if (run.conn !== conn || !run.turn || run.record.activePrompt !== msg.itemId) return;
         this.turnUsage(run, msg.itemId, (res as { usage?: unknown }).usage);
@@ -1535,6 +1576,8 @@ export class AcpEngine implements ChatEngine {
   }
 
   private apply(run: Run, u: ChatUpdate): void {
+    if (u.op === 'meta' && u.patch.turn === 'idle' && run.state.acpSteering)
+      u = { ...u, patch: { ...u.patch, acpSteering: false } };
     if (u.op === 'meta' && u.patch.turn === 'idle' && run.state.modeNext) {
       u = { ...u, patch: { ...u.patch, modeNext: null } };
     }

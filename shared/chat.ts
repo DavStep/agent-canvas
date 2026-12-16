@@ -60,7 +60,8 @@ export interface ModeOption { id: string; label: string; description?: string }
 export const hasPendingAsk = (state: ChatState) => state.items.some(i =>
   (i.kind === 'approval' || i.kind === 'question') && i.status === 'pending');
 
-export const supportsSteering = (provider: SessionProvider) => provider === 'codex' || provider === 'claude';
+export const supportsSteering = (provider: SessionProvider, state?: Pick<ChatState, 'acpSteering' | 'steeringUnavailable'> | null) =>
+  !state?.steeringUnavailable && (provider === 'codex' || provider === 'claude' || (provider === 'acp' && state?.acpSteering === true));
 
 export interface ChatState {
   /** This conversation authenticates independently of the provider login shown on the canvas. */
@@ -85,6 +86,8 @@ export interface ChatState {
   modeNext?: { allowing: boolean } | null;
   /** This provider explicitly refused the steering method. */
   steeringUnavailable?: boolean;
+  /** Only advertised for an open ACP prompt whose adapter supports injection without idle fallback. */
+  acpSteering?: boolean;
   /** The running native turn keeps this pair after a new choice has been accepted. */
   turnProfile?: { model: string | null; effort: string | null } | null;
   /** The provider's own guess at the owner's next message, made after the last turn (Claude

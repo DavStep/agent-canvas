@@ -193,7 +193,8 @@ Other rules:
   messages.
 - In a working chat, Enter or **Steer** sends into the current Codex or Claude turn.
   Claude decides when to consume streaming input. **Queue** or ⌘Enter (Ctrl+Enter off Mac)
-  requests a separate turn. ACP, pending owner prompts and unsupported steering use the queue.
+  requests a separate turn. Named Codex logins use the [ACP steering extension](acp.md)
+  when negotiated. Pending owner prompts and unsupported providers use the queue.
   Shift+Enter inserts a newline. An idle chat sends normally.
 - Each queued message above the composer has **Steer**, **Edit** and **Remove** actions.
   Editing pauses that message and those behind it. Save or Enter commits the edit in its

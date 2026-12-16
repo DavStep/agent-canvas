@@ -86,8 +86,10 @@ it('keeps a stale steer queued through a turn change and gives automatic dispatc
   expect(submit.mock.calls).toEqual([['first', false]]);
 });
 
-it.each(['approval', 'question'] as const)('rechecks a late %s on both paths, even ahead of the card snapshot', async kind => {
-  const { store, guard, emit, turn, scheduler, submit, steer } = await fixture();
+it.each([['codex', 'approval'], ['codex', 'question'], ['acp', 'approval'], ['acp', 'question']] as const)(
+  'rechecks a late %s %s on both paths, even ahead of the card snapshot', async (provider, kind) => {
+  const { store, guard, emit, turn, scheduler, submit, steer } = await fixture(provider);
+  if (provider === 'acp') emit({ op: 'meta', patch: { acpSteering: true } });
   const first = store.queue(message('first'));
   const sending = steer(first);
   emit({ op: 'upsert', item: { kind, id: 'ask', at: 1, status: 'pending' } } as ChatUpdate);
@@ -100,7 +102,7 @@ it.each(['approval', 'question'] as const)('rechecks a late %s on both paths, ev
   await scheduler.stop();
 });
 
-it('never steers ACP, an external writer, or an unavailable native route', async () => {
+it('never steers unnegotiated ACP, an external writer, or an unavailable native route', async () => {
   const { guard, scheduler } = await fixture('acp');
   expect(() => guard(id, 'steer')('turn')).toThrow(NotYet);
   await scheduler.stop();

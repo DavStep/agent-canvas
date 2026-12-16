@@ -8,11 +8,12 @@ import { Readable, Writable } from 'node:stream';
 // stable types and handles the drafted kinds it knows by name.
 import * as acp from '@agentclientprotocol/sdk/unstable';
 import type * as stable from '@agentclientprotocol/sdk';
-import type { AcpAgentConfig } from '../../../shared/acp.ts';
+import { isCodexLogin, type AcpAgentConfig } from '../../../shared/acp.ts';
 
 export const HANDSHAKE_MS = 60_000;
 const STOP_GRACE_MS = 3_000;
 const STDERR_KEEP = 4096;
+const STEER_ACK_MS = 30_000;
 
 /** What the engine answers for the agent. Each gets the request's params. */
 export interface ClientHandlers {
@@ -57,7 +58,8 @@ export class AcpConnection {
   init: acp.InitializeResponse | null = null;
 
   private constructor(agent: AcpAgentConfig, child: ChildProcess, handlers: ClientHandlers) {
-    this.agent = agent;
+    // Compare future settings to what was actually spawned, even after an in-place edit.
+    this.agent = structuredClone(agent);
     this.child = child;
     child.stderr?.on('data', (d: Buffer) => { this.stderr = (this.stderr + d.toString('utf8')).slice(-STDERR_KEEP); });
     child.on('exit', (code, signal) => {
@@ -135,6 +137,44 @@ export class AcpConnection {
   get canLoad(): boolean { return this.init?.agentCapabilities?.loadSession === true; }
   get canResume(): boolean { return !!this.init?.agentCapabilities?.sessionCapabilities?.resume; }
   get canImage(): boolean { return this.init?.agentCapabilities?.promptCapabilities?.image === true; }
+
+  private steeringRefused = false;
+
+  /** Older codex-acp builds can start another prompt when a steer misses the turn.
+      Require both the extension and a known host-owned idle fallback contract. */
+  get canSteer(): boolean {
+    const info = this.init?.agentInfo;
+    const steering = this.init?._meta?.steering as { supported?: unknown } | undefined;
+    if (this.steeringRefused || this.ending || !isCodexLogin(this.agent) || steering?.supported !== true ||
+        info?.name !== '@agentclientprotocol/codex-acp') return false;
+    const version = /^2\.(\d+)\.(\d+)$/.exec(info.version);
+    if (!version) return false;
+    const minor = Number(version[1]), patch = Number(version[2]);
+    return minor > 12 || (minor === 12 && patch >= 1);
+  }
+
+  async steer(sessionId: string, prompt: stable.ContentBlock[]): Promise<'injected' | 'unavailable'> {
+    if (!this.canSteer) return 'unavailable';
+    // Bound the queue claim without cancelling the underlying session or resending.
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const request = this.conn.agent.request<{ outcome?: string; reason?: string }>('_session/steering', {
+        sessionId, prompt, _meta: { steering: { idleBehavior: 'promptRequired' } },
+      });
+      const result = await Promise.race([request, new Promise<null>(resolve => {
+        timer = setTimeout(() => resolve(null), STEER_ACK_MS);
+      })]);
+      if (result?.outcome === 'injected') return 'injected';
+      if (result?.outcome === 'promptRequired' && result.reason === 'noRunningTurn') return 'unavailable';
+    } catch (err) {
+      if (err instanceof acp.RequestError && err.code === -32601) {
+        this.steeringRefused = true;
+        return 'unavailable';
+      }
+    } finally { clearTimeout(timer); }
+    // A lost response or an unexpected outcome may mean Codex already accepted the input.
+    throw new Error('Codex did not confirm steering. Check the conversation before retrying.');
+  }
 
   onExit(cb: (reason: string) => void): () => void {
     if (this.exitInfo) { cb(this.exitReason()); return () => {}; }

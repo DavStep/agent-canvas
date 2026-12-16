@@ -907,8 +907,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     session: id => source.snapshot().sessions.find(s => s.id === id),
     turn: async id => {
       const { engine } = chats.route(id);
-      // Claude reads a message sent mid-turn from its streaming input; Codex steers the turn. An
-      // ACP agent only queues it in memory, so the run queue keeps it instead.
+      // Agent control uses an unguarded send. Keep ACP on the durable queue here.
+      // Only the guarded composer and queue promotion can use the Codex ACP extension.
       return { runsHere: runsTurn(id), steers: supportsSteering(engine.provider) && !chats.state(id)?.steeringUnavailable };
     },
     // The Stop button's own path: the provider records a stop by the owner, not an interruption.
@@ -1609,9 +1609,11 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const note = noteId && source.snapshot().layout.notes?.find(n => n.id === noteId);
       const enqueue = () => messages.queue(cardId, message, noteId, note ? withNote('', note) : undefined);
       if (delivery === 'queue') return enqueue();
+      // Capture the clicked turn before withChat can yield to a completion or a new turn.
+      const steer = delivery === 'steer' ? messages.guard(cardId, 'steer') : undefined;
       return chats.withChat(cardId, async state => {
         const active = state.owner !== 'elsewhere' && state.turn === 'running';
-        const guard = messages.guard(cardId, delivery ?? (active ? 'steer' : 'send'));
+        const guard = steer ?? messages.guard(cardId, active ? 'steer' : 'send');
         try {
           const sent = await commands.sendOwner(cardId, async () => {
             await checkOwnerMessage(cardId, message.text);

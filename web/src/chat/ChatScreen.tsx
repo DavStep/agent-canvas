@@ -554,7 +554,7 @@ export function ChatScreen({
             {blocks.warning !== null && <div className="cs-banner is-warning" role="status"><span>{blocks.warning}</span></div>}
             {plan && <ChatPlan plan={plan} onOpen={onOpen} />}
             {queued && queued.length > 0 && <QueuedMessages runs={queued} session={sessionId}
-              canSteer={turning && !state.steeringUnavailable && !waitForAnswer && !blocks.readOnly && !blocks.blocked && supportsSteering(provider)}
+              canSteer={turning && !waitForAnswer && !blocks.readOnly && !blocks.blocked && supportsSteering(provider, state)}
               blocked={blocks.blocked !== null || blocks.readOnly} />}
             <Composer
               key={sessionId}
@@ -575,6 +575,7 @@ export function ChatScreen({
               running={turning && !blocks.readOnly}
               queueInCodex={queuesInCodex}
               waitForAnswer={waitForAnswer}
+              acpSteering={state.acpSteering}
               steeringUnavailable={state.steeringUnavailable}
               blocked={blocks.blocked}
               offHint={blocks.readOnly && !alongside && !queuesInCodex ? readOnlyPlaceholder(host) : undefined}
