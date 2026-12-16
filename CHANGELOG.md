@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.16] - 2026-12-16
+
+### Fixed
+
+- Named Codex chats can now steer a running turn on supported Codex ACP 2.x adapters from 2.12.1 that advertise steering. Press **Enter** to steer, **⌘Enter** or **Ctrl+Enter** to queue a separate turn, or **Steer** on a queued message to send it into the current turn without replacing your draft.
+- Unsupported adapters and pending questions or approvals keep follow-ups queued. If Codex cannot confirm delivery, check the conversation before retrying.
+
+### Added
+
+- ACP session cards show the Git branch of the session folder, including linked worktrees.
+
 ## [0.4.15] - 2026-12-15
 
 ### Added
