@@ -18,6 +18,7 @@ import type { SessionInterruption, SessionView } from '../../../shared/types.ts'
 import { isSecretPath } from '../../safety/profile.ts';
 import { prepareSandbox, type PreparedSandbox } from '../../safety/sandbox.ts';
 import { folderOf } from '../../activity.ts';
+import { gitBranchOf } from '../../gitBranch.ts';
 import { applyEngineUpdate } from '../chatLog.ts';
 import type { BusySession, ChatEngine, StartOptions } from '../engine.ts';
 import type { ProjectProfile } from '../../agent/project.ts';
@@ -299,7 +300,7 @@ export class AcpEngine implements ChatEngine {
         ...(!working && r.outcome ? { outcome: r.outcome } : {}),
         ...(working && run ? { recentSteps: recentSteps(run.state.items) } : {}),
         rawStatus: waiting ? 'waiting' : working ? 'busy' : 'idle',
-        stateSince: run?.stateSince ?? r.updatedAt, startedAt: r.startedAt, branch: null, model: activeModel, effort: r.effort ?? null,
+        stateSince: run?.stateSince ?? r.updatedAt, startedAt: r.startedAt, branch: gitBranchOf(r.cwd), model: activeModel, effort: r.effort ?? null,
         ...(typeof r.lastPromptAt === 'number' && Number.isFinite(r.lastPromptAt) ? { lastPromptAt: r.lastPromptAt } : {}),
         lastPrompt: r.lastPrompt, lastAnswer: r.lastAnswer, subagents: [],
         owner: run?.conn && !run.conn.closed ? 'here' : 'nobody', ownerNote: null, host: null,
