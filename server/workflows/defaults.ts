@@ -98,13 +98,13 @@ Write a short report for the owner on: {{task}}
 Lead with the answer in one or two sentences, then the evidence (paths, line numbers, commit ids) and what you recommend doing next. Say plainly what is still unknown. Change nothing. When you learn something a later session should know, save it to the project's knowledge base (save_knowledge when you have it).
 `;
 
-/** This repository's own: AGENTS.md's rules for a change to the interface, from branch to the installed app. */
+/** This repository's own: AGENTS.md's rules for a change to the interface, from dev to the installed app. */
 export const SHIP_A_UI_CHANGE = `---
 name: "Ship a UI change"
-description: "Agent canvas: implement on a branch with the agent-canvas-ui skill, test, review, merge and release a patch, install from main, verify in the installed app, write back what was learnt."
+description: "Agent canvas: implement on dev with the agent-canvas-ui skill, test, review, release a patch, install from dev, verify in the installed app, write back what was learnt."
 ---
 
-Steps follow AGENTS.md. The owner looks at the review before anything is merged.
+Steps follow AGENTS.md. The owner looks at the review before publication.
 
 ## Implement
 id: implement
@@ -112,18 +112,16 @@ provider: claude
 effort: high
 safety: auto
 after: none
-done: "The change is committed on its own branch in its own worktree, the branch is in the ledger as pending, and the answer names the branch and the worktree."
+done: "The change is committed locally on dev. Record the starting and ending commit IDs."
 
 Implement this change to Agent canvas's interface: {{task}}
 
 - Read AGENTS.md first. Then read and apply the agent-canvas-ui skill (~/.codex/skills/agent-canvas-ui/SKILL.md) before you design anything: start from the decision the owner makes on this surface.
 - Motion follows docs/motion.md, lives in web/src/motion.css with the tokens in web/src/theme.css, and respects Reduce Motion.
 - Never use a left- or right-edge accent bar or stripe for selection, status or emphasis: a filled rounded row, a focus ring, a dot, an icon or a word instead (web/src/noSideStripes.test.ts enforces it).
-- Work on a new branch in your own git worktree. Never run git stash, checkout, reset, restore or clean in the shared main checkout, and never commit another session's files.
-- Record the branch: npm run work -- <branch> pending "<what was done; what is left>".
-- Commit as you go. Do not merge, release or install: later steps do that.
+- Work directly on dev in the main checkout. Record the starting commit. Never run git stash, checkout, reset, restore or clean there. Commit only your changes. Leave publication and installation to later steps.
 
-Say the branch, the worktree path, what changed and what is left.
+Report the commit range, what changed and what is left.
 
 ## Tests and typecheck
 id: test
@@ -131,13 +129,13 @@ provider: claude
 effort: medium
 safety: auto
 after: implement
-done: "With current main merged in, npm run typecheck and npm test pass on the branch, and the closest e2e specs pass or fail on plain main too."
+done: "Typecheck, unit tests and relevant e2e tests pass on dev or pre-existing failures are documented."
 
 Test the change for this task: {{task}}
 
 {{previous}}
 
-In that branch's worktree: merge current main into the branch, keeping both sides, and run npm install when dependencies changed. Run npm run typecheck, npm test, and the e2e specs closest to the change (npm run test:e2e -- --grep '<area>'). Fix what fails on the branch and commit. An e2e failure that also fails on plain main is named as such, not fixed here.
+Run npm install when dependencies changed. Run npm run typecheck, npm test and the closest e2e specs (npm run test:e2e -- --grep '<area>'). Fix regressions on dev and commit only your changes. Include the original starting commit and updated tip in the handoff.
 
 ## Review
 id: review
@@ -146,44 +144,42 @@ effort: high
 safety: auto
 after: test
 review: true
-done: "Every problem found is fixed on the branch and committed, or listed for the owner."
+done: "Every problem found is fixed on dev and committed, or listed for the owner."
 
 Review the change for this task: {{task}}
 
 {{previous}}
 
-Read the diff against main (git diff main...<branch>). Check it against AGENTS.md and the agent-canvas-ui skill: the decision the surface serves gets the strongest emphasis; colours come from web/src/theme.css; no side stripes; motion is in web/src/motion.css with Reduce Motion; keyboard focus shows; the board stays smooth; no secrets or machine-local paths in the repository. Fix small problems on the branch and commit; list anything bigger for the owner. Do not merge.
+Read the diff from the recorded starting commit through the tested dev tip. Check it against AGENTS.md and the agent-canvas-ui skill: the decision the surface serves gets the strongest emphasis; colours come from web/src/theme.css; no side stripes; motion is in web/src/motion.css with Reduce Motion; keyboard focus shows; the board stays smooth; no secrets or machine-local paths in the repository. Fix small problems on dev and commit; list anything bigger for the owner. Report the reviewed range. Do not publish.
 
-## Merge and release
+## Release
 id: release
 provider: claude
 effort: medium
 safety: auto
 after: review
-done: "The branch is on main, released as its own patch with a Release commit and tag, both pushed, and the ledger says done."
+done: "The reviewed dev change is released as its own patch with a Release commit and tag, both pushed."
 
-Merge and release the change for this task: {{task}}
+Release the change for this task: {{task}}
 
 {{previous}}
 
-1. In the branch's worktree, merge current main in again (keeping both sides) and rerun npm run typecheck and npm test.
-2. Merge the branch into main without rewriting history. Never force-push. Work in the main checkout only when its working tree is clean; never git stash, checkout, reset, restore or clean there.
-3. Follow docs/releases.md. Advance the patch version and build number, update the lockfile and CHANGELOG.md, commit those three files as "Release vX.Y.Z", run the privacy checks and publish with npm run release.
-4. Mark the ledger: npm run work -- <branch> done "<what it holds>; released in 0.2.N".
+1. Verify a clean main checkout on dev at the reviewed tip. Inspect npm run work and the full outgoing range. Stop if any work is unreviewed or pending. Never force-push.
+2. Rerun npm run typecheck and npm test. Follow docs/releases.md. Advance the patch version and build number beyond the installed and published versions, update the lockfile and CHANGELOG.md, commit those three files as "Release vX.Y.Z", run the privacy checks and publish with npm run release.
 
-## Install from main
+## Install from dev
 id: install
 provider: claude
 effort: low
 safety: auto
 after: release
-done: "npm run update-app finished from main in the main checkout and the installed app shows the new version."
+done: "npm run update-app finished from dev in the main checkout and the installed app shows the new version."
 
 Install the release for this task: {{task}}
 
 {{previous}}
 
-Build and install only from main, in the main checkout, never from a side worktree. Run npm install when the release added dependencies, then npm run update-app (it quits, installs and reopens the app). When it refuses because work is pending or off main, do not override it: answer with what it named and report the step as failed.
+Build and install only from dev, in the main checkout, never from a side worktree. Run npm install when the release added dependencies, then npm run update-app (it quits, installs and reopens the app). When it refuses because work is pending or off dev, do not override it: answer with what it named and report the step as failed.
 
 ## Verify in the installed app
 id: verify

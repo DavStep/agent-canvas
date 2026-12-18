@@ -2,8 +2,9 @@
 // (CommonJS, as sandboxed preloads must be) into dist-electron/, and on macOS the voice call's
 // on-device listener (electron/voice/listen.swift) into dist-electron/voice/listen, and the title
 // bar's fix while the window is shared (electron/sharingBadge.m) into dist-electron/sharingBadge.node.
-// The main process gets a stamp of main in the checkout it was built from, for the top bar's "Update ready"
+// The main process gets a stamp of dev in the checkout it was built from, for the top bar's "Update ready"
 // (electron/appUpdate.ts).
+import { INTEGRATION_REF } from '../shared/integrationBranch.ts';
 import { execFile } from 'node:child_process';
 import { copyFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -17,8 +18,8 @@ import { sourceStamp } from '../electron/appUpdate.ts';
 const pkg: AppRelease = manifest;
 const root = path.resolve(import.meta.dirname, '..');
 const stamp = await sourceStamp(root);
-/** The commit on main the build is from: the popover's changelog lists what main gained since. */
-const commit = await promisify(execFile)('/usr/bin/git', ['rev-parse', '--verify', '--quiet', 'main^{commit}'], { cwd: root })
+/** The commit on dev the build is from: the popover's changelog lists what dev gained since. */
+const commit = await promisify(execFile)('/usr/bin/git', ['rev-parse', '--verify', '--quiet', INTEGRATION_REF + '^{commit}'], { cwd: root })
   .then(r => r.stdout.trim(), () => null);
 
 const common: BuildOptions = {

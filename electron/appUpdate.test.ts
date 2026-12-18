@@ -42,7 +42,7 @@ describe('sourceStamp', () => {
     expect(await uncommittedInputs(root)).toEqual(['fixtures/media/preview.webm']);
   });
 
-  it('follows the build inputs committed on main, not files on disk or other branches', async () => {
+  it('follows the build inputs committed on dev, not files on disk or other branches', async () => {
     const root = checkout();
     const git = (...args: string[]) => execFileSync('/usr/bin/git', args, { cwd: root, stdio: 'ignore' });
     const commit = (msg: string) => git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', msg);
@@ -50,18 +50,19 @@ describe('sourceStamp', () => {
       fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
       fs.writeFileSync(path.join(root, file), text);
     };
-    git('branch', '-M', 'main');
+    git('branch', '-M', 'dev');
+    git('branch', 'main', 'HEAD');
     const first = await sourceStamp(root);
     expect(first).toMatch(/^[0-9a-f]{64}$/);
 
-    // Work in progress on disk, staged or not, is not on main yet.
+    // Work in progress on disk, staged or not, is not on dev yet.
     write('web/src/App.tsx', 'two');
     write('web/src/New.tsx', 'untracked');
     expect(await sourceStamp(root)).toBe(first);
     git('add', '.');
     expect(await sourceStamp(root)).toBe(first);
 
-    // Committing to main is what makes an update ready.
+    // Committing to dev is what makes an update ready.
     commit('edit');
     const edited = await sourceStamp(root);
     expect(edited).not.toBe(first);
@@ -74,7 +75,7 @@ describe('sourceStamp', () => {
     commit('docs and tests');
     expect(await sourceStamp(root)).toBe(edited);
 
-    // A side branch's commits are not on main.
+    // A side branch's commits are not on dev.
     git('checkout', '-qb', 'side');
     write('web/src/App.tsx', 'three');
     git('add', '.');
@@ -225,7 +226,7 @@ describe('a running update (update-app.sh state file)', () => {
 });
 
 describe('updateNotes (the popover\'s changelog)', () => {
-  it('lists main\'s app changes since the build by release, newest first, without the bumps', async () => {
+  it('lists dev\'s app changes since the build by release, newest first, without the bumps', async () => {
     const root = checkout();
     const git = (...args: string[]) => execFileSync('/usr/bin/git', args, { cwd: root, encoding: 'utf8' }).trim();
     const commit = (msg: string, file: string, text: string) => {
@@ -234,7 +235,8 @@ describe('updateNotes (the popover\'s changelog)', () => {
       git('add', '.');
       git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', msg);
     };
-    git('branch', '-M', 'main');
+    git('branch', '-M', 'dev');
+    git('branch', 'main', 'HEAD');
     commit('Release 0.2.11', 'package.json', '{"version":"0.2.11"}');
     git('tag', 'v0.2.11');
     const built = git('rev-parse', 'HEAD');
@@ -263,7 +265,7 @@ describe('updateNotes (the popover\'s changelog)', () => {
     const watch = new UpdateWatch({ built, stamp: async () => 'different', notes: current,
       launch: vi.fn(() => ({ onExit() {} })), publish: () => {} });
     await watch.check();
-    expect(watch.state.status).toBe('current'); // main points back to legacy 0.2.13
+    expect(watch.state.status).toBe('current'); // dev points back to legacy 0.2.13
     commit('Release v0.0.1', 'package.json', '{"version":"0.0.1","releaseBuild":1}');
     expect((await updateNotes(root, '0.2.13', built)).next).toBe('0.0.1');
     expect((await current()).next).toBeNull();

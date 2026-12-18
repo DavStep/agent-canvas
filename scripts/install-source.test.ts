@@ -6,12 +6,12 @@ import { describe, expect, it } from 'vitest';
 import { checkSource, overridesFrom, readFacts, report, statusPaths, type SourceFacts } from './install-source.ts';
 
 const facts = (over: Partial<SourceFacts> = {}): SourceFacts => ({
-  here: '/src/agent-canvas', mainCheckout: '/src/agent-canvas', branch: 'main', mainTime: 1000,
+  here: '/src/agent-canvas', mainCheckout: '/src/agent-canvas', branch: 'dev', mainTime: 1000,
   branches: [], ignored: [], dirty: [], ledger: { entries: [], unreadable: [] }, allow: false, allowDirty: false, allowPending: false, ...over,
 });
 
 describe('install source check', () => {
-  it('lets main in the main checkout install when every branch is merged', () => {
+  it('lets dev in the main checkout install when every branch is merged', () => {
     expect(checkSource(facts({ branches: [{ name: 'done', ahead: 0, newest: null }] }))).toEqual({ ok: true, problems: [], warnings: [], overrides: [], notes: [] });
   });
 
@@ -19,13 +19,13 @@ describe('install source check', () => {
     const side = checkSource(facts({ here: '/src/agent-canvas-build', branch: 'build/voice-combined' }));
     expect(side.ok).toBe(false);
     expect(side.problems[0]).toMatch(/not the main checkout/);
-    expect(checkSource(facts({ branch: 'feat/x' })).problems[0]).toMatch(/on feat\/x, not main/);
+    expect(checkSource(facts({ branch: 'feat/x' })).problems[0]).toMatch(/on feat\/x, not dev/);
   });
 
-  it('refuses while a branch holds work newer than main, naming it', () => {
+  it('refuses while a branch holds work newer than dev, naming it', () => {
     const v = checkSource(facts({ branches: [{ name: 'feat/voice-stage', ahead: 2, newest: 2000 }] }));
     expect(v.ok).toBe(false);
-    expect(v.problems).toEqual(['feat/voice-stage (2 commits not in main) is newer than main: this install would leave it out.']);
+    expect(v.problems).toEqual(['feat/voice-stage (2 commits not in dev) is newer than dev: this install would leave it out.']);
   });
 
   it('only notes older unmerged branches and ignored ones', () => {
@@ -35,8 +35,8 @@ describe('install source check', () => {
     }));
     expect(v.ok).toBe(true);
     expect(v.notes).toEqual([
-      'Not in this install, older than main: old (1 commit not in main).',
-      'Ignored by agent-canvas.install-ignore-branch: preview/x (3 commits not in main).',
+      'Not in this install, older than dev: old (1 commit not in dev).',
+      'Ignored by agent-canvas.install-ignore-branch: preview/x (3 commits not in dev).',
     ]);
   });
 
@@ -75,7 +75,7 @@ describe('install source check', () => {
     expect(statusPaths(' M web/a.ts\0?? web/b.ts\0R  web/new.ts\0web/old.ts\0')).toEqual(['web/a.ts', 'web/b.ts', 'web/new.ts']);
   });
 
-  it('goes through WORK.txt: refuses a pending entry, a done one not on main, and an unreadable line', () => {
+  it('goes through WORK.txt: refuses a pending entry, a done one not on dev, and an unreadable line', () => {
     const ledger = {
       entries: [
         { branch: 'feat/top-bar', status: 'pending' as const, note: 'planet animation waits on the globe work.' },
@@ -88,12 +88,12 @@ describe('install source check', () => {
     const v = checkSource(facts({ ledger, branches }));
     expect(v.ok).toBe(false);
     expect(v.problems).toEqual([
-      'WORK.txt: feat/top-bar is still pending: planet animation waits on the globe work. Finish it and land it on main, then mark it done (npm run work -- feat/top-bar done "…").',
-      'WORK.txt: feat/half is marked done, but 2 commits on it are not in main: merge it first.',
+      'WORK.txt: feat/top-bar is still pending: planet animation waits on the globe work. Finish it and land it on dev, then mark it done (npm run work -- feat/top-bar done "…").',
+      'WORK.txt: feat/half is marked done, but 2 commits on it are not in dev: merge it first.',
       'WORK.txt line 7 is not "<branch> | pending|done | <note>": feat/x pending',
     ]);
     expect(v.overrides).toEqual(['--allow-pending']);
-    expect(v.notes).toContain('WORK.txt: feat/old is done and on main.');
+    expect(v.notes).toContain('WORK.txt: feat/old is done and on dev.');
     // The other overrides do not let it through; its own does, still naming each.
     expect(checkSource(facts({ ledger, branches, allow: true, allowDirty: true })).ok).toBe(false);
     const allowed = checkSource(facts({ ledger, branches, allowPending: true }));
@@ -103,20 +103,20 @@ describe('install source check', () => {
 
   it('rechecks a pending reservation against its worktree and commits on every update', () => {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'install-source-')));
-    const main = path.join(root, 'main');
+    const checkout = path.join(root, 'checkout');
     const side = path.join(root, 'side checkout');
     const git = (cwd: string, ...args: string[]) => execFileSync('/usr/bin/git', args, { cwd, stdio: 'pipe' });
-    const allowed = () => checkSource(readFacts(main, false)).ok;
+    const allowed = () => checkSource(readFacts(checkout, false)).ok;
     try {
-      git(root, 'init', '-b', 'main', main);
-      git(main, 'config', 'user.name', 'Test');
-      git(main, 'config', 'user.email', 'test@example.invalid');
-      fs.writeFileSync(path.join(main, '.gitignore'), 'node_modules/\n/WORK.txt\n');
-      git(main, 'add', '.gitignore');
-      git(main, '-c', 'commit.gpgsign=false', 'commit', '-m', 'Initial');
-      git(main, 'worktree', 'add', '-b', 'feat/test', side);
-      fs.writeFileSync(path.join(main, 'WORK.txt'), 'feat/test | pending | reserved\n');
-      fs.symlinkSync(main, path.join(side, 'node_modules'));
+      git(root, 'init', '-b', 'dev', checkout);
+      git(checkout, 'config', 'user.name', 'Test');
+      git(checkout, 'config', 'user.email', 'test@example.invalid');
+      fs.writeFileSync(path.join(checkout, '.gitignore'), 'node_modules/\n/WORK.txt\n');
+      git(checkout, 'add', '.gitignore');
+      git(checkout, '-c', 'commit.gpgsign=false', 'commit', '-m', 'Initial');
+      git(checkout, 'worktree', 'add', '-b', 'feat/test', side);
+      fs.writeFileSync(path.join(checkout, 'WORK.txt'), 'feat/test | pending | reserved\n');
+      fs.symlinkSync(checkout, path.join(side, 'node_modules'));
       expect(allowed()).toBe(true);
 
       fs.writeFileSync(path.join(side, 'draft.ts'), 'export {};');
@@ -125,7 +125,7 @@ describe('install source check', () => {
       expect(allowed()).toBe(false);
       git(side, '-c', 'commit.gpgsign=false', 'commit', '-m', 'Draft');
       expect(allowed()).toBe(false);
-      git(main, 'merge', '--ff-only', 'feat/test');
+      git(checkout, 'merge', '--ff-only', 'feat/test');
       expect(allowed()).toBe(true);
 
       fs.appendFileSync(path.join(side, 'draft.ts'), '\n');
@@ -137,7 +137,7 @@ describe('install source check', () => {
     }
   });
 
-  it('a done entry whose branch is gone counts as on main', () => {
+  it('a done entry whose branch is gone counts as on dev', () => {
     const v = checkSource(facts({ ledger: { entries: [{ branch: 'feat/gone', status: 'done', note: 'merged and deleted.' }], unreadable: [] } }));
     expect(v.ok).toBe(true);
   });

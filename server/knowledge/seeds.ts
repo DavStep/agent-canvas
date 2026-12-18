@@ -9,13 +9,13 @@ const seed = (e: Pick<KnowledgeEntry, 'id' | 'title' | 'tags' | 'body' | 'pinned
 
 export const SEEDS: KnowledgeEntry[] = [
   seed({
-    id: 'install-only-from-main',
-    title: 'Install the app only from main, with the update script',
+    id: 'install-only-from-dev',
+    title: 'Install the app only from dev, with the update script',
     tags: ['install', 'release', 'git', 'worktree'],
     pinned: true,
-    body: `Build and install Agent canvas only from \`main\` in the main checkout, with \`npm run update-app\` (or \`npm run install-app\`). Never install from a side branch or worktree: merge the work into main first, so the next update cannot drop it.
+    body: `Build and install Agent canvas only from \`dev\` in the main checkout, with \`npm run update-app\` (or \`npm run install-app\`). Never install from a side branch or worktree: merge the work into dev first, so the next update cannot drop it.
 
-The scripts refuse while the work ledger (\`npm run work\`) has pending work or a branch has commits main lacks, and name what would be left out. \`--allow-unmerged\` and \`--allow-pending\` are only for leaving that work out on purpose; say so when you use them. After merging new dependencies, run \`npm install\` in the main checkout before updating.`,
+The scripts refuse while the work ledger (\`npm run work\`) has pending work or a branch has commits dev lacks, and name what would be left out. \`--allow-unmerged\` and \`--allow-pending\` are only for leaving that work out on purpose; say so when you use them. After merging new dependencies, run \`npm install\` in the main checkout before updating.`,
   }),
   seed({
     id: 'no-side-accent-bars',

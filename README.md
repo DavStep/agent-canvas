@@ -22,10 +22,10 @@ The app isn’t notarized. If macOS blocks the first launch, see [Apple’s guid
 <details>
 <summary>Build from source</summary>
 
-Install Git, the Xcode Command Line Tools and Node.js 24 or later. Run these commands in Terminal to build from `main` and install the app in Applications.
+Install Git, the Xcode Command Line Tools and Node.js 24 or later. Run these commands in Terminal to build from `dev` and install the app in Applications.
 
 ```sh
-git clone https://github.com/DavStep/agent-canvas.git
+git clone --branch dev https://github.com/DavStep/agent-canvas.git
 cd agent-canvas
 npm ci
 npm run install-app

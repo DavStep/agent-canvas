@@ -116,7 +116,7 @@ Knowledge never stops work: if the store cannot be read, the brief goes out as i
 This repository's store starts with seven lessons (`server/knowledge/seeds.ts`; `seeds.test.ts`
 keeps the committed files identical and checks they pass the published-repository scan):
 
-- Install the app only from main, with the update script (pinned)
+- Install the app only from dev, with the update script (pinned)
 - No left-edge or right-edge accent bars, ever (pinned)
 - Don't stall on sign-off or waiting: pick the recommended option and keep going (pinned)
 - "To look at" needs real artifacts from the installed app, not a claim

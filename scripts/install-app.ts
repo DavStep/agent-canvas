@@ -2,7 +2,7 @@
 // /Applications, asking first if a copy is already there. Its decisions are in install-plan.ts.
 // `--no-build` installs the copy already built (update-app.sh builds before it quits the app).
 // Before it builds, install-source.ts checks the checkout and WORK.txt; once installed, finished
-// WORK.txt entries now on main are cleared.
+// WORK.txt entries now on dev are cleared.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,7 +23,7 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-// Only main in the main checkout, with no newer work left on a side branch and nothing uncommitted
+// Only dev in the main checkout, with no newer work left on a side branch and nothing uncommitted
 // built in (install-source.ts).
 const { allow, allowDirty, allowPending } = overridesFrom(process.argv, process.env);
 if (report(checkSource(readFacts(root, allow, allowDirty, allowPending)), line => process.stderr.write(`${line}\n`)) !== 0) process.exit(1);
@@ -38,7 +38,7 @@ const app = path.join(root, BUILT_APP);
 if (!fs.existsSync(app)) fail(`${BUILT_APP} was not built`);
 
 const builtRelease = bundleRelease(app);
-if (builtRelease.version !== pkg.version || builtRelease.releaseBuild !== pkg.releaseBuild) fail('Built app version differs from the release on main');
+if (builtRelease.version !== pkg.version || builtRelease.releaseBuild !== pkg.releaseBuild) fail('Built app version differs from the release on dev');
 requireInstallable(builtRelease, target);
 // pgrep only reads the process list; exit 0 means a match.
 const running = spawnSync('pgrep', ['-f', `${target}/Contents/MacOS/`]).status === 0;
@@ -58,5 +58,5 @@ await applySteps(decision.steps);
 // Forget the removed build copy in LaunchServices too, so Launchpad and "Open With" don't keep it.
 spawnSync('/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', ['-u', app]);
 process.stdout.write(`Installed ${decision.target}. Open it from Launchpad or Spotlight.\n`);
-// What it installed is on main: finished WORK.txt entries whose branch is all on main are cleared.
+// What it installed is on dev: finished WORK.txt entries whose branch is all on dev are cleared.
 spawnSync(process.execPath, ['--import', 'tsx', path.join(root, 'scripts/work.ts'), 'prune'], { cwd: root, stdio: 'inherit' });

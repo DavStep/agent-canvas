@@ -1,21 +1,22 @@
 // Before Agent canvas is built and installed (npm run update-app, npm run install-app): is this the
-// checkout the owner's work lands in? An install from a side worktree, or from main while finished
+// checkout the owner's work lands in? An install from a side worktree, or from dev while finished
 // work still sits on a side branch, quietly ships an app without that work (it happened: a voice
-// feature on its own branch was installed, then the next update from main dropped it).
+// feature on its own branch was installed, then the next update from dev dropped it).
 //
 // Refused unless overridden:
-// - running anywhere but the main checkout, or on a branch other than main;
-// - a local branch with commits main lacks that are newer than main's last commit;
+// - running anywhere but the main checkout, or on a branch other than dev;
+// - a local branch with commits dev lacks that are newer than dev's last commit;
 // - build inputs with uncommitted changes: a session still at work, whose half-done edits would be
 //   built into the app (tests, docs and mockups don't count).
 // - WORK.txt in the main checkout (scripts/workLedger.ts), where agents note what they left on a
-//   branch: pending work outside main or an unverifiable pending branch, one marked done whose branch still has commits main lacks, or a
+//   branch: pending work outside dev or an unverifiable pending branch, one marked done whose branch still has commits dev lacks, or a
 //   line that cannot be read. `--allow-pending` (or AC_ALLOW_PENDING=1) installs anyway, naming them.
 // Older unmerged branches are listed as a note. `--allow-unmerged` (or AC_ALLOW_UNMERGED=1)
 // installs anyway, still listing what is left out; `--allow-dirty` (or AC_ALLOW_DIRTY=1) builds the
 // uncommitted changes anyway, still naming them. Branches named in the local git config
 // `agent-canvas.install-ignore-branch` (one per value) are left out of the check:
 //   git config --add agent-canvas.install-ignore-branch <branch>
+import { INTEGRATION_BRANCH, INTEGRATION_REF } from '../shared/integrationBranch.ts';
 import { BUILD_PATHS } from '../shared/buildInputs.ts';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -26,7 +27,6 @@ import pkg from '../package.json' with { type: 'json' };
 import { requireInstallable } from './bundle-version.ts';
 import { APP_BUNDLE } from './install-plan.ts';
 
-export const MAIN = 'main';
 export const IGNORE_KEY = 'agent-canvas.install-ignore-branch';
 export const ALLOW_FLAG = '--allow-unmerged';
 export const ALLOW_DIRTY_FLAG = '--allow-dirty';
@@ -34,7 +34,7 @@ export const ALLOW_PENDING_FLAG = '--allow-pending';
 
 export interface BranchFacts {
   name: string;
-  /** Commits on it that main lacks. */
+  /** Commits on it that dev lacks. */
   ahead: number;
   /** Commit time (s) of the newest of those, or null when there are none. */
   newest: number | null;
@@ -49,7 +49,7 @@ export interface SourceFacts {
   mainCheckout: string;
   /** The branch checked out here. */
   branch: string;
-  /** Commit time (s) of main's last commit. */
+  /** Commit time (s) of dev's last commit. */
   mainTime: number;
   branches: BranchFacts[];
   ignored: string[];
@@ -92,16 +92,16 @@ export function checkSource(f: SourceFacts): SourceVerdict {
     if (!overrides.includes(flag)) overrides.push(flag);
   };
   if (path.resolve(f.here) !== path.resolve(f.mainCheckout)) {
-    unsafe(f.allow, ALLOW_FLAG, `This is ${f.here}, not the main checkout (${f.mainCheckout}). Land the work on ${MAIN} and install from there; never install from a side worktree.`);
-  } else if (f.branch !== MAIN) {
-    unsafe(f.allow, ALLOW_FLAG, `The main checkout is on ${f.branch}, not ${MAIN}. Merge it into ${MAIN} first.`);
+    unsafe(f.allow, ALLOW_FLAG, `This is ${f.here}, not the main checkout (${f.mainCheckout}). Land the work on ${INTEGRATION_BRANCH} and install from there; never install from a side worktree.`);
+  } else if (f.branch !== INTEGRATION_BRANCH) {
+    unsafe(f.allow, ALLOW_FLAG, `The main checkout is on ${f.branch}, not ${INTEGRATION_BRANCH}. Merge it into ${INTEGRATION_BRANCH} first.`);
   }
-  const unmerged = f.branches.filter((b) => b.name !== MAIN && b.ahead > 0);
+  const unmerged = f.branches.filter((b) => b.name !== INTEGRATION_BRANCH && b.ahead > 0);
   for (const b of unmerged) {
-    const what = `${b.name} (${plural(b.ahead, 'commit')} not in ${MAIN})`;
+    const what = `${b.name} (${plural(b.ahead, 'commit')} not in ${INTEGRATION_BRANCH})`;
     if (f.ignored.includes(b.name)) notes.push(`Ignored by ${IGNORE_KEY}: ${what}.`);
-    else if (b.newest !== null && b.newest > f.mainTime) unsafe(f.allow, ALLOW_FLAG, `${what} is newer than ${MAIN}: this install would leave it out.`);
-    else notes.push(`Not in this install, older than ${MAIN}: ${what}.`);
+    else if (b.newest !== null && b.newest > f.mainTime) unsafe(f.allow, ALLOW_FLAG, `${what} is newer than ${INTEGRATION_BRANCH}: this install would leave it out.`);
+    else notes.push(`Not in this install, older than ${INTEGRATION_BRANCH}: ${what}.`);
   }
   if (f.dirty.length > 0) {
     const shown = f.dirty.slice(0, 8).join(', ') + (f.dirty.length > 8 ? `, and ${f.dirty.length - 8} more` : '');
@@ -112,11 +112,11 @@ export function checkSource(f: SourceFacts): SourceVerdict {
     if (e.status === 'pending' && !ledgerBlocks(e.status, b)) {
       notes.push(`${LEDGER_FILE}: ${e.branch} is pending with no outstanding changes. Its note is kept.`);
     } else if (e.status === 'pending') {
-      unsafe(f.allowPending, ALLOW_PENDING_FLAG, `${LEDGER_FILE}: ${e.branch} is still pending: ${e.note} Finish it and land it on ${MAIN}, then mark it done (npm run work -- ${e.branch} done "…").`);
+      unsafe(f.allowPending, ALLOW_PENDING_FLAG, `${LEDGER_FILE}: ${e.branch} is still pending: ${e.note} Finish it and land it on ${INTEGRATION_BRANCH}, then mark it done (npm run work -- ${e.branch} done "…").`);
     } else if (b && ledgerBlocks(e.status, b)) {
-      unsafe(f.allowPending, ALLOW_PENDING_FLAG, `${LEDGER_FILE}: ${e.branch} is marked done, but ${plural(b.ahead, 'commit')} on it ${b.ahead === 1 ? 'is' : 'are'} not in ${MAIN}: merge it first.`);
+      unsafe(f.allowPending, ALLOW_PENDING_FLAG, `${LEDGER_FILE}: ${e.branch} is marked done, but ${plural(b.ahead, 'commit')} on it ${b.ahead === 1 ? 'is' : 'are'} not in ${INTEGRATION_BRANCH}: merge it first.`);
     } else {
-      notes.push(`${LEDGER_FILE}: ${e.branch} is done and on ${MAIN}.`);
+      notes.push(`${LEDGER_FILE}: ${e.branch} is done and on ${INTEGRATION_BRANCH}.`);
     }
   }
   for (const u of f.ledger.unreadable) {
@@ -154,11 +154,11 @@ export function readFacts(cwd: string, allow: boolean, allowDirty = false, allow
   const mainCheckout = worktrees[0]!.dir;
   const ledger = readLedger(mainCheckout);
   const branch = git(cwd, 'rev-parse', '--abbrev-ref', 'HEAD');
-  const mainTime = Number(git(cwd, 'log', '-1', '--format=%ct', MAIN));
+  const mainTime = Number(git(cwd, 'log', '-1', '--format=%ct', INTEGRATION_REF));
   const names = git(cwd, 'for-each-ref', 'refs/heads', '--format=%(refname:short)').split('\n').filter(Boolean);
-  const branches = names.filter((n) => n !== MAIN).map((name): BranchFacts => {
-    const ahead = Number(git(cwd, 'rev-list', '--count', `${MAIN}..${name}`));
-    const newest = ahead > 0 ? Number(git(cwd, 'log', '-1', '--format=%ct', `${MAIN}..${name}`)) : null;
+  const branches = names.filter((n) => n !== INTEGRATION_BRANCH).map((name): BranchFacts => {
+    const ahead = Number(git(cwd, 'rev-list', '--count', `${INTEGRATION_REF}..refs/heads/${name}`));
+    const newest = ahead > 0 ? Number(git(cwd, 'log', '-1', '--format=%ct', `${INTEGRATION_REF}..refs/heads/${name}`)) : null;
     const facts: BranchFacts = { name, ahead, newest };
     if (ahead === 0 && ledger.entries.some(entry => entry.branch === name && entry.status === 'pending')) {
       const checkouts = worktrees.filter(w => w.branch === name);
@@ -171,7 +171,7 @@ export function readFacts(cwd: string, allow: boolean, allowDirty = false, allow
           return status.split('\0').every(entry =>
             !entry || (entry.startsWith('?? ') && path.basename(entry.slice(3)) === 'node_modules'));
         });
-      } catch { /* An inaccessible checkout cannot establish that the pending work is on main. */ }
+      } catch { /* An inaccessible checkout cannot establish that the pending work is on dev. */ }
     }
     return facts;
   });
@@ -188,7 +188,7 @@ export function report(v: SourceVerdict, out: (line: string) => void): number {
   for (const w of v.warnings) out(`install source: WARNING (overridden): ${w}`);
   for (const p of v.problems) out(`install source: REFUSED: ${p}`);
   if (v.ok) return 0;
-  out(`install source: land the work on ${MAIN}, commit it and clear ${LEDGER_FILE}'s pending entries first, or run again with ${v.overrides.join(' ')} to build anyway.`);
+  out(`install source: land the work on ${INTEGRATION_BRANCH}, commit it and clear ${LEDGER_FILE}'s pending entries first, or run again with ${v.overrides.join(' ')} to build anyway.`);
   return 1;
 }
 

@@ -3,7 +3,7 @@
 // run now or deleted like any other. What each does:
 // - resume-limit: when a usage limit that cut chats off resets, each continues in its own chat
 //   (the Continue prompt, through the run queue, so each project's max running holds the rest).
-// - nightly-release: at 02:00, if main in the app's checkout has commits since the last release,
+// - nightly-release: at 02:00, if dev in the app's checkout has commits since the last release,
 //   no session is mid-work and the install checks pass, the project orchestrator is asked to
 //   release and install by AGENTS.md's rules (npm run update-app, never with an --allow flag).
 // - morning-summary: at 08:00, a new conversation with the canvas agent summing up what landed and
@@ -37,8 +37,8 @@ export const ROUTINES: Record<RoutineId, RoutineTemplate> = {
   },
   'nightly-release': {
     id: 'nightly-release',
-    title: 'Nightly: release and install if main has unreleased commits',
-    description: 'At 02:00, when main has commits since the last release, nothing is mid-work and the install checks pass, the project orchestrator releases the next patch and runs npm run update-app. It never overrides a refusal.',
+    title: 'Nightly: release and install if dev has unreleased commits',
+    description: 'At 02:00, when dev has commits since the last release, nothing is mid-work and the install checks pass, the project orchestrator releases the next patch and runs npm run update-app. It never overrides a refusal.',
     when: { kind: 'cron', cron: '0 2 * * *' },
     target: { kind: 'routine' },
     prompt: '',
@@ -64,12 +64,12 @@ export const ROUTINES: Record<RoutineId, RoutineTemplate> = {
 /** The brief the nightly release hands the project orchestrator. */
 export function releaseBrief(facts: { root: string; tag: string | null; unreleased: number }): string {
   const since = facts.tag ? `since ${facts.tag}` : 'and no release tag yet';
-  return `Nightly release (a routine the owner switched on in Settings → Routines). Main in ${facts.root} has ${facts.unreleased} unreleased commit${facts.unreleased === 1 ? '' : 's'} touching the app ${since}. Release and install them, following AGENTS.md in that checkout exactly:
-1. Work only in the main checkout at ${facts.root}, on main. Never run git stash, checkout, reset, restore or clean there, and never commit files you did not make. If any session is mid-work in that checkout, stop and report it.
+  return `Nightly release (a routine the owner switched on in Settings → Routines). Branch dev in ${facts.root} has ${facts.unreleased} unreleased commit${facts.unreleased === 1 ? '' : 's'} touching the app ${since}. Release and install them, following AGENTS.md in that checkout exactly:
+1. Work only in the main checkout at ${facts.root}, on dev. Never run git stash, checkout, reset, restore or clean there, and never commit files you did not make. If any session is mid-work in that checkout, stop and report it.
 2. First run the install checks: node --import tsx scripts/install-source.ts --source-only. If they refuse (pending ledger entries, unmerged branches, uncommitted changes), stop and report what they named: release nothing.
-3. Follow docs/releases.md. Advance the patch from main's current version and increase the build number. Keep published tags.
+3. Follow docs/releases.md. Advance the patch and build number beyond both dev and the installed app. Keep published tags.
 4. Update package.json, package-lock.json and CHANGELOG.md. Run typecheck and tests. Commit only these three files as "Release vX.Y.Z".
-5. Scan the outgoing commits and tree for private data, check main has not moved, then run npm run release to publish the tag and GitHub Release.
+5. Scan the outgoing commits and tree for private data, check dev has not moved, then run npm run release to publish the tag and GitHub Release.
 6. Run npm run update-app with no flags. Never pass --allow-pending, --allow-unmerged or --allow-dirty. If it refuses (pending ledger work, unmerged branches, uncommitted changes), stop and report what it named; do not work around it.
 7. Report the version and commit, or why you stopped.`;
 }

@@ -1,11 +1,12 @@
-// Publish the committed changelog entry for the release at main's tip.
+// Publish the committed changelog entry for the release at dev's tip.
+import { INTEGRATION_BRANCH, INTEGRATION_REF } from '../shared/integrationBranch.ts';
 import { execFileSync } from 'node:child_process';
 import { newerRelease, validRelease, type AppRelease } from '../shared/releaseVersion.ts';
 
 const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 const baseline = 'refs/tags/v0.0.0';
 const tip = git('rev-parse', 'HEAD');
-if (git('branch', '--show-current') !== 'main' || git('status', '--porcelain')) throw new Error('Release from clean main');
+if (git('branch', '--show-current') !== INTEGRATION_BRANCH || git('status', '--porcelain')) throw new Error('Release from clean dev');
 const pkg: AppRelease = JSON.parse(git('show', tip + ':package.json'));
 if (!validRelease(pkg) || !pkg.releaseBuild) throw new Error('Invalid release version or build number');
 const tag = 'v' + pkg.version;
@@ -31,11 +32,11 @@ for (const row of git('log', '--format=%H %ae %ce', baseline + '..' + tip).split
 
 const ref = 'refs/tags/' + tag;
 if (git('tag', '--list', tag)) {
-  if (git('rev-parse', ref + '^{commit}') !== tip) throw new Error(tag + ' already identifies another commit');
+  if (git('rev-parse', ref) !== tip) throw new Error(tag + ' already identifies another commit');
 } else {
-  git('tag', tag, tip);
+  git('tag', '--no-sign', tag, tip);
 }
-execFileSync('git', ['push', '--atomic', 'origin', tip + ':refs/heads/main', baseline, ref], { stdio: 'inherit' });
-execFileSync('gh', ['release', 'create', tag, '--verify-tag', '--latest', '--title', tag, '--notes-file', '-'], {
+execFileSync('git', ['-c', 'remote.origin.mirror=false', 'push', '--no-follow-tags', '--atomic', 'origin', tip + ':' + INTEGRATION_REF, tip + ':' + ref], { stdio: 'inherit' });
+execFileSync('gh', ['release', 'create', tag, '--verify-tag', '--target', tip, '--latest', '--title', tag, '--notes-file', '-'], {
   input: notes + '\n', stdio: ['pipe', 'inherit', 'inherit'],
 });

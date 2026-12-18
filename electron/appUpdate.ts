@@ -1,8 +1,8 @@
-// "Update ready": an installed Agent canvas is built from main in a checkout of this repo
+// "Update ready": an installed Agent canvas is built from dev in a checkout of this repo
 // (npm run install-app / update-app, which refuse uncommitted or unmerged work). The build records
-// a stamp of the build inputs committed on main and where the checkout is
-// (scripts/build-electron.ts); the installed app stamps main again every minute, and once the two
-// differ (new work is on main that the app does not have) the top bar offers the update. Pressing it runs
+// a stamp of the build inputs committed on dev and where the checkout is
+// (scripts/build-electron.ts); the installed app stamps dev again every minute, and once the two
+// differ (new work is on dev that the app does not have) the top bar offers the update. Pressing it runs
 // scripts/update-app.sh, which builds, then waits for the app's busy sessions, installs the new
 // copy and reopens it. Electron-free, so it is tested directly.
 //
@@ -11,6 +11,7 @@
 // bar names the busy sessions with Install now and Cancel; the app answers "ack" so the script
 // knows it will quit by itself (an older app that never answers is asked to quit the old way),
 // quits as soon as nothing is busy, at once on Install now, and on Cancel answers "cancel".
+import { INTEGRATION_REF } from '../shared/integrationBranch.ts';
 import { BUILD_INPUTS, BUILD_PATHS, shippedInput } from '../shared/buildInputs.ts';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -24,12 +25,12 @@ const exec = promisify(execFile);
 export { BUILD_INPUTS } from '../shared/buildInputs.ts';
 
 /**
- * A stamp of the build inputs as committed on main (HEAD when there is no main), so work in
+ * A stamp of the build inputs as committed on dev (HEAD when there is no dev), so work in
  * progress on disk, staged or not, and commits on other branches change nothing: an update is
- * ready only once new work is on main. Null when `root` is not a git checkout.
+ * ready only once new work is on dev. Null when `root` is not a git checkout.
  */
 export async function sourceStamp(root: string): Promise<string | null> {
-  for (const ref of ['main', 'HEAD']) {
+  for (const ref of [INTEGRATION_REF, 'HEAD']) {
     try {
       const { stdout } = await exec('/usr/bin/git', ['ls-tree', '-r', '-z', ref, '--', ...BUILD_INPUTS], {
         cwd: root, timeout: 30_000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' },
@@ -61,7 +62,7 @@ const gitIn = (root: string) => async (args: string[]): Promise<string> =>
 
 // Read only the release the installed app can update to. Unlike UpdateWatch.check(),
 // this never starts a queued installation. A failed read is distinct from a current build.
-export async function checkoutRelease(root: string, installed: AppRelease, ref = 'main'): Promise<string | null> {
+export async function checkoutRelease(root: string, installed: AppRelease, ref = INTEGRATION_REF): Promise<string | null> {
   const candidate: AppRelease = JSON.parse(await gitIn(root)(['show', ref + ':package.json']));
   if (!validRelease(candidate) || !validRelease(installed)) throw new Error('Could not verify the Agent canvas release.');
   return newerRelease(candidate, installed) ? candidate.version : null;
@@ -71,26 +72,26 @@ export async function checkoutRelease(root: string, installed: AppRelease, ref =
 const MAX_CHANGES = 200;
 
 /**
- * What the update brings, for the popover's changelog: the commits on main since the one this app
+ * What the update brings, for the popover's changelog: the commits on dev since the one this app
  * was built from (`built`, or the tag of its version when the build did not record one) that touch
  * the build inputs, grouped by the "Release x.y.z" commits after them, newest release first. The
- * bump commits themselves are left out. `next` is main's version when it is newer than this app's.
+ * bump commits themselves are left out. `next` is dev's version when it is newer than this app's.
  */
 export async function updateNotes(root: string, installed: string, built: string | null, releaseBuild?: number): Promise<UpdateNotes> {
   const git = gitIn(root);
-  let main = 'main';
-  try { await git(['rev-parse', '--verify', '--quiet', 'main^{commit}']); } catch { main = 'HEAD'; }
+  let target = INTEGRATION_REF;
+  try { await git(['rev-parse', '--verify', '--quiet', INTEGRATION_REF + '^{commit}']); } catch { target = 'HEAD'; }
   let next: string | null = null;
   try {
-    next = await checkoutRelease(root, { version: installed, releaseBuild }, main);
-  } catch { /* no package.json on main */ }
+    next = await checkoutRelease(root, { version: installed, releaseBuild }, target);
+  } catch { /* no package.json on dev */ }
   let base: string | null = null;
   for (const ref of [built, `v${installed}`]) {
     if (!ref) continue;
     try { await git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]); base = ref; break; } catch { /* not here */ }
   }
   if (base === null) return { installed, next, releases: [] };
-  const range = `${base}..${main}`;
+  const range = `${base}..${target}`;
   const [all, touching] = await Promise.all([
     git(['log', '--reverse', '--no-merges', '--format=%H%x1f%s', range]),
     git(['log', '--no-merges', '--format=%H', range, '--', ...BUILD_PATHS]),
@@ -153,7 +154,7 @@ export function endNote(r: UpdateRun): { failed: boolean; note: string } | null 
   switch (r.phase) {
     case 'put-off': return { failed: true, note: r.note ?? 'Sessions were still busy, so the update was put off.' };
     case 'cancelled': return { failed: false, note: 'Update cancelled.' };
-    case 'refused': return { failed: true, note: r.note ?? 'The update was refused: finished work is not on main yet.' };
+    case 'refused': return { failed: true, note: r.note ?? 'The update was refused: finished work is not on dev yet.' };
     case 'failed': return { failed: true, note: r.note ?? 'The update did not finish.' };
     default: return null;
   }
@@ -183,7 +184,7 @@ export interface UpdateWatchDeps {
   busy?(): UpdateBusy[];
   /** Quits the app for the install: `force` interrupts busy sessions (Install now). */
   quit?(force: boolean): void;
-  /** What the update brings (updateNotes), read again whenever main moves. */
+  /** What the update brings (updateNotes), read again whenever dev moves. */
   notes?(): Promise<UpdateNotes | null>;
   /** The checkout and its worktrees (appRoots). */
   roots?(): Promise<string[]>;

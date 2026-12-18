@@ -197,7 +197,7 @@ describe('KnowledgeStore', () => {
 
 describe('injection', () => {
   const lessons = [
-    { title: 'Install only from main', tags: ['install', 'release'], body: 'Run the update script from the main checkout.' },
+    { title: 'Install only from dev', tags: ['install', 'release'], body: 'Run the update script from the main checkout.' },
     { title: 'Database migrations need a backup', tags: ['database', 'migration'], body: 'Take a snapshot before a migration runs.' },
     { title: 'Stripe webhooks in test mode', tags: ['payments', 'stripe'], body: 'Use the CLI to forward webhooks.' },
     { title: 'Card hover timing', tags: ['ui', 'motion'], body: 'Hover feedback borrows the button timing tokens.' },
@@ -238,8 +238,8 @@ describe('injection', () => {
     await s.save(repo, null, { title: 'Learned', body: 'Something.', author: 'agent', source: `brief:${record.id}` });
     const view = await s.view(repo);
     expect(view.entries.find((e) => e.id === 'learned')!.session).toBe('worker-7');
-    expect(view.briefs[0]).toMatchObject({ id: record.id, session: 'worker-7', role: 'worker', entries: [{ id: 'install-only-from-main' }] });
-    expect(view.entries.find((e) => e.id === 'install-only-from-main')).toMatchObject({ used: 1, lastUsed: now });
+    expect(view.briefs[0]).toMatchObject({ id: record.id, session: 'worker-7', role: 'worker', entries: [{ id: 'install-only-from-dev' }] });
+    expect(view.entries.find((e) => e.id === 'install-only-from-dev')).toMatchObject({ used: 1, lastUsed: now });
   });
 
   it('still asks for a write-back when nothing matches', async () => {

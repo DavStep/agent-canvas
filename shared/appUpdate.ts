@@ -1,5 +1,5 @@
-// The rail's "Update available" indicator: the installed app was built from main in a checkout of this repo,
-// and main has new commits since (electron/appUpdate.ts); uncommitted work does not count.
+// The rail's "Update available" indicator: the installed app was built from dev in a checkout of this repo,
+// and dev has new commits since (electron/appUpdate.ts); uncommitted work does not count.
 // Pressing it rebuilds, installs and reopens the app (scripts/update-app.sh).
 
 /** Where a running update is (scripts/update-app.sh): building the new copy, waiting for busy
@@ -13,7 +13,7 @@ export interface UpdateBusy {
 }
 
 /** `current`: nothing to update (or not an installed build). `available` (shown as "Update
-    available"): main has build inputs the app lacks.
+    available"): dev has build inputs the app lacks.
     `updating`: an update runs (`phase`); while it waits it names the sessions it waits for
     (`busy`), and the app quits itself once they are idle, or at once on Install now. `failed`: the
     last update stopped before installing (`note` says why: a failed build, sessions busy too long,
@@ -27,7 +27,7 @@ export interface AppUpdateState {
   held?: string[];
   checkError?: string;
   note?: string;
-  /** What the update brings (main's commits the app lacks), for the popover's changelog. */
+  /** What the update brings (dev's commits the app lacks), for the popover's changelog. */
   notes?: UpdateNotes;
   /** The checkout the app is built from and its worktrees: sessions working in one of them are
       working on the app. */
@@ -39,9 +39,9 @@ export interface AppUpdateState {
 
 /** One change the update brings: a commit subject, as a line a person reads. */
 export interface UpdateChange { sha: string; text: string; kind: 'feature' | 'fix' }
-/** The changes one release brought, newest release first; `version` null: on main, not released yet. */
+/** The changes one release brought, newest release first; `version` null: on dev, not released yet. */
 export interface UpdateRelease { version: string | null; changes: UpdateChange[] }
-/** `installed`: this app's version. `next`: main's version when it is newer, else null (the
+/** `installed`: this app's version. `next`: dev's version when it is newer, else null (the
     update brings unreleased work under the same number). */
 export interface UpdateNotes { installed: string; next: string | null; releases: UpdateRelease[] }
 

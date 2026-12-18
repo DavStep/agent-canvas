@@ -8,4 +8,4 @@ updated: 2026-12-01
 pinned: false
 ---
 
-The installed app counts its own active release chat as a busy session. Check the updater state, process and log before starting another run. A waiting updater rebuilds main if the checkout changes before the app quits. For a release hosted by that app, leave a read-only post-quit check that records the installed bundle version and build number in the session walkthrough. A packaged copy or a published tag alone cannot confirm installation.
+The installed app counts its own active release chat as a busy session. Check the updater state, process and log before starting another run. A waiting updater rebuilds dev if the checkout changes before the app quits. For a release hosted by that app, leave a read-only post-quit check that records the installed bundle version and build number in the session walkthrough. A packaged copy or a published tag alone cannot confirm installation.

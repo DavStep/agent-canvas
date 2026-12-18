@@ -41,7 +41,7 @@ describe('choose', () => {
   it('always puts the pinned entries first, then the best matches over the threshold', () => {
     const picks = choose(SEEDS, 'Change the voice so the TTS speaks a little slower');
     const ids = picks.map((p) => p.entry.id);
-    expect(ids.slice(0, 3)).toEqual(expect.arrayContaining(['install-only-from-main', 'no-side-accent-bars', 'do-not-stall-on-sign-off']));
+    expect(ids.slice(0, 3)).toEqual(expect.arrayContaining(['install-only-from-dev', 'no-side-accent-bars', 'do-not-stall-on-sign-off']));
     expect(picks.slice(0, 3).every((p) => p.pinned)).toBe(true);
     expect(ids[3]).toBe('never-pitch-shift-tts');
     expect(ids).not.toContain('to-look-at-needs-real-artifacts');

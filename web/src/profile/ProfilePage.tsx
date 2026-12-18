@@ -304,13 +304,13 @@ export interface ProfilePageProps {
   onShowUpdate?(): void;
 }
 
-/** The foot of the sidebar: the app's version, and Update while main has one the app lacks. */
+/** The foot of the sidebar: the app's version, and Update while dev has one the app lacks. */
 export function VersionFoot({ version, update, onShowUpdate }: Pick<ProfilePageProps, 'version' | 'update' | 'onShowUpdate'>) {
   const next = update?.notes?.next;
   const running = update?.status === 'updating' && update.phase !== 'waiting';
   const offer = !!onShowUpdate && !!update && update.status !== 'current' && !running;
   if (!version && !offer && !running) return null;
-  const label = update?.status === 'updating' ? 'Install update' : next ? `Update to v${next.replace(/^v/i, '')}` : 'Update to the latest main';
+  const label = update?.status === 'updating' ? 'Install update' : next ? `Update to v${next.replace(/^v/i, '')}` : 'Update to the latest dev';
   return (
     <footer className="pf-version" data-testid="settings-version">
       <span className="pf-version-text">

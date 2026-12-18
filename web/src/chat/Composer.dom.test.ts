@@ -217,18 +217,18 @@ it('uses only the selected Codex login in chat, including after a Settings refre
   } finally { options.mockRestore(); settings.mockRestore(); act(() => root.unmount()); host.remove(); }
 });
 
-it.each(['claude', 'codex', 'rock', 'el'] as const)('keeps %s chat on confirmed permissions through pending, failed and successful picks', async id => {
+it.each(['claude', 'codex', 'team', 'el'] as const)('keeps %s chat on confirmed permissions through pending, failed and successful picks', async id => {
   const host = document.body.appendChild(document.createElement('div'));
   const root = createRoot(host);
   const settings = vi.spyOn(profileBridge, 'getSettings').mockResolvedValue({
     ...EMPTY_SETTINGS, agentKeys: { claude: false, codex: false }, acpPresets: [], openAtLogin: false,
     acpAgents: [
-      { id: 'rock', name: 'Claude Rockbite', command: 'claude-agent-acp', args: [], env: {}, icon: 'claude', path: null, install: '' },
+      { id: 'team', name: 'Claude Example', command: 'claude-agent-acp', args: [], env: {}, icon: 'claude', path: null, install: '' },
       { id: 'el', name: 'El Codex', command: 'codex-acp', args: [], env: { CODEX_HOME: '/fixture' }, icon: 'codex', path: null, install: '' },
     ],
   });
-  const claude = id === 'claude' || id === 'rock';
-  const provider = id === 'rock' || id === 'el' ? 'acp' : id;
+  const claude = id === 'claude' || id === 'team';
+  const provider = id === 'team' || id === 'el' ? 'acp' : id;
   const strict = claude ? 'default' : id === 'el' ? 'read-only' : 'auto';
   const full = claude ? 'bypassPermissions' : id === 'el' ? 'agent-full-access' : 'full-access';
   const auto = id === 'el' ? 'workspace-write' : 'auto';

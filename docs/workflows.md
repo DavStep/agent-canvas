@@ -201,16 +201,13 @@ starts, its brief is recorded, the same way as for the orchestrator's workers (`
 **Ship a UI change** (this repository) has six steps:
 
 1. **Implement**: apply the agent-canvas-ui skill (and `docs/motion.md` for motion). Work in a
-   worktree and branch and record it in the ledger. No side stripes; neutral surfaces.
+   clean primary checkout on dev and record the starting commit. No side stripes; neutral surfaces.
 2. **Tests and typecheck**: `npm test`, `npm run typecheck`, and the relevant e2e specs.
 3. **Review** (**owner's look**).
-4. **Merge and release**:
-   - merge main into the branch and keep both sides;
-   - merge to main;
-   - follow [the release procedure](releases.md) to advance the version and build number, check privacy, and publish the tag and GitHub Release;
-   - mark the ledger done.
-5. **Install from main**: `npm run update-app` only, with no `--allow-pending` or
-   `--allow-unmerged`. If the update refuses, the step reports failed with what it named.
+4. **Release** after checking the reviewed tip, ledger and outgoing range. Follow
+   [the release procedure](releases.md) to advance the version and build number, check privacy,
+   and publish the tag and GitHub Release.
+5. **Install from dev** with `npm run update-app` only. Report any refusal without overriding it.
 6. **Verify in the installed app**: screenshots at 1440 × 900 and at 1100 × 700, saved as
    Walkthrough artifacts with a `walkthrough.json`. Use `app_verify` (the `canvas_browser` tools)
    when available. Write back to the knowledge base.

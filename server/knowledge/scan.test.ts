@@ -24,7 +24,7 @@ describe('scanText: secrets', () => {
     ['an .env assignment', j('OPENAI_API', '_KEY=', 'abc123def456')],
     ['an exported secret', j('export DB_PASS', 'WORD="', 'S3cure!pass"')],
     ['a password field', j('the password: ', 'Hunter2Hunter2')],
-    ['a high-entropy string', j('token is ', 'Zk3Qm9Lp2Rt7Xw4Bn8Vc1Hy6Ju5Ds0Fg')],
+    ['a high-entropy string', j('token is ', 'Zk3Qm9Lp', '2Rt7Xw4B', 'n8Vc1Hy6', 'Ju5Ds0Fg')],
   ];
   for (const [name, text] of cases) {
     it(`refuses ${name}`, () => {

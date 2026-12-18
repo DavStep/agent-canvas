@@ -39,9 +39,9 @@ describe('UpdateButton', () => {
 
   it('lists one release without a heading, and says so when the changes are unknown', () => {
     const one = html({ status: 'available', failed: false, notes: { ...notes, next: null, releases: [notes.releases[0]!] } });
-    expect(one).toContain('Update to the latest main');
+    expect(one).toContain('Update to the latest dev');
     expect(one).not.toContain('<h3>');
-    expect(html({ status: 'available', failed: false })).toContain('New work is on main that this app does not have yet.');
+    expect(html({ status: 'available', failed: false })).toContain('New work is on dev that this app does not have yet.');
   });
 
   it('shows the exact file and its editor, including a mix of owned and orphaned inputs', () => {

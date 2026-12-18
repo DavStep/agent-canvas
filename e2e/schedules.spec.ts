@@ -73,7 +73,7 @@ test('schedules: the picker on a card, its clock badge, and Settings → Routine
     await page.getByRole('button', { name: 'Profile and usage' }).click();
     await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Routines', exact: true }).click();
     const settings = page.locator('.pf-body[data-section="routines"]');
-    for (const name of ['Resume cut-off chats when the limit resets', 'Nightly: release and install if main has unreleased commits', 'Morning: summary of what landed and what needs me']) {
+    for (const name of ['Resume cut-off chats when the limit resets', 'Nightly: release and install if dev has unreleased commits', 'Morning: summary of what landed and what needs me']) {
       await expect(settings.getByRole('switch', { name })).not.toBeChecked();
     }
     // The demo has no checkout to release from: that one says so and cannot be switched on.

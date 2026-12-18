@@ -406,12 +406,12 @@ describe('routines', () => {
   });
 
   it('nightly-release: skipped with its reason when the checks refuse, handed to the orchestrator when they pass', async () => {
-    let check: { skip: string } | { cwd: string; prompt: string } = { skip: 'Nothing unreleased on main since v0.2.27.' };
+    let check: { skip: string } | { cwd: string; prompt: string } = { skip: 'Nothing unreleased on dev since v0.2.27.' };
     const t = await setup({ deps: { release: async () => check } });
     const r = t.clock.setRoutine('nightly-release', true)!;
     t.set(r.nextAt!);
     await t.clock.tick();
-    expect(t.store.get(r.id)!.history[0]).toMatchObject({ outcome: 'skipped', detail: 'Nothing unreleased on main since v0.2.27.' });
+    expect(t.store.get(r.id)!.history[0]).toMatchObject({ outcome: 'skipped', detail: 'Nothing unreleased on dev since v0.2.27.' });
     expect(t.store.get(r.id)!.failures).toBe(0);
     check = { cwd: '/work/app', prompt: 'Release' };
     t.set(t.store.get(r.id)!.nextAt!);

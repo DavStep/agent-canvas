@@ -45,3 +45,24 @@ logs/
 screenshots/
 /artifacts/
 recordings/
+# Private backups, diagnostic captures and local distribution files
+*.bundle
+*.dmg
+*.asar
+*.patch
+*.diff
+*.trace
+*.har
+*.mobileconfig
+*.keystore
+*.jks
+*.kdbx
+*.env.local
+*.sqlite3
+*.sqlite3-*
+/backups/
+/evidence/
+/captures/
+/reports/
+/tmp/
+/.scratch/

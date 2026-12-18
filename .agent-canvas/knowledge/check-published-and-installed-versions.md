@@ -8,4 +8,4 @@ updated: 2026-12-01
 pinned: false
 ---
 
-A chat can publish a patch while the Mac still runs the previous build. Compare the GitHub Release, main, the installed bundle version and build number, and the updater state before choosing a version. If another chat already published the expected tag, use the next free patch for later changes. If the same changes are already published, use that release. A timed-out updater needs a new run.
+A chat can publish a patch while the Mac still runs the previous build. Compare the GitHub Release, dev, the installed bundle version and build number, and the updater state before choosing a version. If another chat already published the expected tag, use the next free patch for later changes. If the same changes are already published, use that release. A timed-out updater needs a new run.

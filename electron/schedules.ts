@@ -2,6 +2,7 @@
 // queue and the cards, the page's three bridge methods (onSchedules, scheduleOp, scheduleTargets),
 // and the nightly release's checks, which read git and run the install checks in the checkout the
 // app was built from. main.ts calls wireSchedules once, inside registerIpc.
+import { INTEGRATION_BRANCH, INTEGRATION_REF } from '../shared/integrationBranch.ts';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -101,7 +102,7 @@ export function wireSchedules(deps: WireDeps) {
 }
 
 /**
- * The nightly release's checks, by AGENTS.md: only main in the main checkout; only when main has
+ * The nightly release's checks, by AGENTS.md: only dev in the main checkout; only when dev has
  * commits touching the app since the last release tag; never while a session is mid-work (working,
  * or waiting on a permission or a question); and only when the install checks
  * (scripts/install-source.ts, which npm run update-app runs first) pass: no pending ledger entry, no
@@ -117,13 +118,13 @@ export async function releaseCheck(root: string, sessions: readonly SessionView[
   }
   let branch: string;
   try { branch = await git(['rev-parse', '--abbrev-ref', 'HEAD']); } catch { return { skip: `${root} is not a git checkout.` }; }
-  if (branch !== 'main') return { skip: `The checkout at ${root} is on ${branch}, not main.` };
+  if (branch !== INTEGRATION_BRANCH) return { skip: `The checkout at ${root} is on ${branch}, not dev.` };
   const [gitDir, common] = await Promise.all([git(['rev-parse', '--absolute-git-dir']), git(['rev-parse', '--path-format=absolute', '--git-common-dir'])]);
   if (path.resolve(gitDir) !== path.resolve(common)) return { skip: `${root} is a side worktree, not the main checkout.` };
   let tag: string | null = null;
-  try { tag = await git(['describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', 'main']); } catch { tag = null; }
-  const count = Number(await git(['rev-list', '--count', tag ? `${tag}..main` : 'main', '--', ...BUILD_PATHS]));
-  if (!Number.isFinite(count) || count === 0) return { skip: `Nothing unreleased on main${tag ? ` since ${tag}` : ''}.` };
+  try { tag = await git(['describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', INTEGRATION_REF]); } catch { tag = null; }
+  const count = Number(await git(['rev-list', '--count', tag ? `${tag}..${INTEGRATION_REF}` : INTEGRATION_REF, '--', ...BUILD_PATHS]));
+  if (!Number.isFinite(count) || count === 0) return { skip: `Nothing unreleased on dev${tag ? ` since ${tag}` : ''}.` };
   try {
     await run('node', ['scripts/install-source.ts', '--source-only']);
   } catch (err) {

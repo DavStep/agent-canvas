@@ -13,7 +13,7 @@ const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.a
 describe('seeds', () => {
   it('are the known lessons', () => {
     expect(SEEDS.map((s) => s.id)).toEqual([
-      'install-only-from-main', 'no-side-accent-bars', 'do-not-stall-on-sign-off', 'to-look-at-needs-real-artifacts', 'never-pitch-shift-tts',
+      'install-only-from-dev', 'no-side-accent-bars', 'do-not-stall-on-sign-off', 'to-look-at-needs-real-artifacts', 'never-pitch-shift-tts',
       // From AGENTS.md's later rules: memory and idle performance, and colour accents.
       'bound-caches-and-polling', 'neutral-surfaces-colour-identifies',
     ]);

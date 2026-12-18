@@ -1,11 +1,12 @@
 // `npm run work`: keeps WORK.txt in the main checkout (scripts/workLedger.ts), from any worktree.
 //   npm run work                                   lists it, with what the update would say
-//   npm run work -- <branch> pending "<note>"      work on <branch> is not finished (or not on main yet)
-//   npm run work -- <branch> done "<note>"         finished; the update checks it is on main, and
+//   npm run work -- <branch> pending "<note>"      work on <branch> is not finished (or not on dev yet)
+//   npm run work -- <branch> done "<note>"         finished; the update checks it is on dev, and
 //                                                  its worktree and branch go once they are (tidy)
 //   npm run work -- remove <branch>                drops the entry
-//   npm run work -- prune                          drops done entries whose branch is all on main,
+//   npm run work -- prune                          drops done entries whose branch is all on dev,
 //                                                  with their worktrees and branches (tidy)
+import { INTEGRATION_REF } from '../shared/integrationBranch.ts';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,9 +20,11 @@ const file = ledgerPath(mainCheckout);
 const read = (): string => { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } };
 const write = (text: string): void => fs.writeFileSync(file, text);
 
-/** Commits on `branch` that main lacks; 0 when the branch is gone (its work is wherever it went). */
+/** Commits on `branch` that dev lacks; 0 when the branch is gone (its work is wherever it went). */
 function ahead(branch: string): number {
-  try { return Number(git('rev-list', '--count', `main..refs/heads/${branch}`)); } catch { return 0; }
+  const ref = `refs/heads/${branch}`;
+  if (!git('branch', '--list', '--', branch)) return 0;
+  return Number(git('rev-list', '--count', `${INTEGRATION_REF}..${ref}`));
 }
 
 interface Worktree { path: string; branch: string | null; locked: boolean }
@@ -37,9 +40,9 @@ function worktrees(): Worktree[] {
 
 /**
  * Removes the worktrees of finished branches, then the branches: only ones marked done, all on
- * main, not locked, and not the folder this runs in. `git worktree remove` refuses a worktree with
+ * dev, not locked, and not the folder this runs in. `git worktree remove` refuses a worktree with
  * uncommitted or untracked files and `git branch -d` an unmerged branch, so nothing unsaved goes.
- * A pending branch is never touched: a fresh worktree with no commits yet is also "all on main".
+ * A pending branch is never touched: a fresh worktree with no commits yet is also "all on dev".
  */
 function tidy(done: ReadonlySet<string>): void {
   const real = (p: string): string => { try { return fs.realpathSync(p); } catch { return p; } };
@@ -48,7 +51,7 @@ function tidy(done: ReadonlySet<string>): void {
   for (const wt of worktrees().slice(1)) {
     if (wt.branch === null || !done.has(wt.branch) || wt.locked || ahead(wt.branch) > 0) continue;
     if (real(wt.path) === here) { console.log(`Finished worktree ${wt.path}: remove it from the main checkout (git worktree remove ${wt.path}).`); continue; }
-    try { git('worktree', 'remove', wt.path); console.log(`Removed worktree ${wt.path} (${wt.branch} is on main).`); }
+    try { git('worktree', 'remove', wt.path); console.log(`Removed worktree ${wt.path} (${wt.branch} is on dev).`); }
     catch (e) { console.log(`Kept worktree ${wt.path}: ${firstLine(e)}`); continue; }
     try { git('branch', '-d', wt.branch); } catch (e) { console.log(`Kept branch ${wt.branch}: ${firstLine(e)}`); }
   }
@@ -62,7 +65,7 @@ if (cmd === undefined) {
   for (const e of entries) {
     const branch = branches.find(b => b.name === e.branch);
     const n = branch?.ahead ?? 0;
-    const where = n > 0 ? `${n} commit${n === 1 ? '' : 's'} not in main` : 'no outstanding commits';
+    const where = n > 0 ? `${n} commit${n === 1 ? '' : 's'} not in dev` : 'no outstanding commits';
     const blocks = ledgerBlocks(e.status, branch);
     console.log(`${blocks ? 'BLOCKS UPDATE' : 'ok           '}  ${e.branch} | ${e.status} | ${e.note}  (${where})`);
   }
@@ -76,7 +79,7 @@ if (cmd === undefined) {
   const before = parseLedger(read()).entries.length;
   write(without(read(), (e) => e.status === 'done' && ahead(e.branch) === 0));
   const gone = before - parseLedger(read()).entries.length;
-  if (gone > 0) console.log(`WORK.txt: cleared ${gone} finished ${gone === 1 ? 'entry' : 'entries'} now on main.`);
+  if (gone > 0) console.log(`WORK.txt: cleared ${gone} finished ${gone === 1 ? 'entry' : 'entries'} now on dev.`);
 } else {
   const [status, ...note] = rest;
   if (status !== 'pending' && status !== 'done') throw new Error('usage: npm run work -- <branch> pending|done "<what was done; what is left>"');

@@ -76,10 +76,10 @@ The file also keeps up to 128 routing-rejection receipts within the same 35-day 
   happened while the app was closed) and from the limit-reset watch (`server/limitResets.ts`); a
   chat already continued after its interruption is never continued twice. A chat another app holds
   is left to the owner. Run now continues every chat whose limit has reset.
-- **Nightly: release and install if main has unreleased commits** (`nightly-release`, 02:00): only
+- **Nightly: release and install if dev has unreleased commits** (`nightly-release`, 02:00): only
   in the installed app, from the checkout it was built from. Skipped, with the reason, while any
   session is mid-work (working, or waiting on a permission or a question), when the checkout is not
-  main or is a side worktree, when main has no commits touching the app since the last `v*` tag, or
+  dev or is a side worktree, when dev has no commits touching the app since the last `v*` tag, or
   when `scripts/install-source.ts` refuses (pending ledger entries, unmerged branches, uncommitted
   changes). Otherwise the project orchestrator gets a brief: release the next free patch by
   AGENTS.md's rules, then `npm run update-app` with no flags, never `--allow-pending`,

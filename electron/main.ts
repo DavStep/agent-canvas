@@ -415,7 +415,7 @@ function testNotification(): Promise<void> {
 }
 
 // "Update ready" (electron/appUpdate.ts): an installed copy built from a checkout offers to
-// rebuild itself once main in that checkout has new commits it lacks. Dev runs and the demo
+// rebuild itself once dev in that checkout has new commits it lacks. Dev runs and the demo
 // never do; the demo shows the button with AGENT_CANVAS_DEMO_UPDATE=1 (the e2e test's), and
 // pressing it there runs nothing.
 declare const __AC_BUILD__: { root: string; stamp: string | null; releaseBuild: number; commit?: string | null } | undefined;

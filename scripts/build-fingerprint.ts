@@ -1,5 +1,5 @@
 // Hash the files the local build will read, including staged and untracked changes.
-// The update detector separately hashes the committed tree on main.
+// The update detector separately hashes the committed tree on dev.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readlinkSync } from 'node:fs';

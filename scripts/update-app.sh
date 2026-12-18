@@ -4,11 +4,11 @@
 # its turn, and logs to ~/Library/Logs/agent-canvas-update.log.
 #
 # It never waits silently and never leaves the app closed:
-# - It refuses to build from anywhere but main in the main checkout, while a side branch holds work
-#   newer than main, or while build inputs have uncommitted changes (a session still at work), and
+# - It refuses to build from anywhere but dev in the main checkout, while a side branch holds work
+#   newer than dev, or while build inputs have uncommitted changes (a session still at work), and
 #   names what would be left out (scripts/install-source.ts). It also goes through WORK.txt, where
 #   agents note what they left on branches (scripts/workLedger.ts), and refuses while an entry is
-#   pending with outstanding or unverifiable work, or marked done but not on main. `--allow-unmerged` / `--allow-dirty` / `--allow-pending`
+#   pending with outstanding or unverifiable work, or marked done but not on dev. `--allow-unmerged` / `--allow-dirty` / `--allow-pending`
 #   build anyway.
 # - It builds while the app is still open, so a failed build changes nothing.
 # - It then says it is waiting (STATE, read by the app every second; electron/appUpdate.ts). The

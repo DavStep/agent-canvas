@@ -1,5 +1,5 @@
 // The rail's Update button and its popover. Pressing the button opens what the update brings (the
-// changelog: main's commits this app lacks, by release), and under it what, if anything, holds the
+// changelog: dev's commits this app lacks, by release), and under it what, if anything, holds the
 // update: the sessions still working on the app (its checkout or a worktree), the files they have
 // not committed yet, or the busy sessions an update that is built waits for. The actions follow:
 // Update now; Update when they finish (queued); Install now and Cancel while it waits.
@@ -60,16 +60,16 @@ export function appSessions(sessions: readonly SessionView[], roots: readonly st
   return sessions.filter(s => s.state === 'working' && inRoots(s.cwd, roots)).sort((a, b) => a.stateSince - b.stateSince);
 }
 
-/** The popover's title: the next version when main has one, else main's unreleased work. */
+/** The popover's title: the next version when dev has one, else dev's unreleased work. */
 export function updateTitle(notes: UpdateNotes | undefined): { title: string; from: string | null } {
   if (!notes) return { title: 'Update ready', from: null };
-  return { title: notes.next ? `Update to ${notes.next}` : 'Update to the latest main', from: `from ${notes.installed}` };
+  return { title: notes.next ? `Update to ${notes.next}` : 'Update to the latest dev', from: `from ${notes.installed}` };
 }
 
 function Changelog({ notes }: { notes?: UpdateNotes }) {
   const releases: UpdateRelease[] = notes?.releases ?? [];
   if (releases.length === 0) {
-    return <p className="up-empty">New work is on main that this app does not have yet.</p>;
+    return <p className="up-empty">New work is on dev that this app does not have yet.</p>;
   }
   const grouped = releases.length > 1;
   return (
@@ -107,7 +107,7 @@ function SessionRow({ s, state, now, onOpen }: {
   );
 }
 
-/** Shown only while there is something to update: main has work the app lacks, or an update
+/** Shown only while there is something to update: dev has work the app lacks, or an update
     runs. It never waits silently: the popover says what holds it and offers the ways on. */
 export function UpdateButton({ update, onUpdate, onInstallNow, onCancel, sessions = [], runs = [], onOpen, now = Date.now() }: {
   update?: AppUpdateState; onUpdate?(): void; onInstallNow?(): void; onCancel?(): void;

@@ -17,6 +17,7 @@
     "package": "npm run build && node -e \"require('electron')\" && node --import tsx scripts/package-mac.ts",
     "install-app": "node scripts/install-app.ts",
     "update-app": "zsh scripts/update-app.sh",
+    "check:privacy": "node scripts/check-privacy.ts",
     "release": "node --import tsx scripts/release.ts",
     "work": "node --import tsx scripts/work.ts",
     "icon": "node --import tsx scripts/make-icon.ts",
@@ -57,7 +58,7 @@
     "zod": "^4.6.7"
   },
   "license": "MIT",
-  "author": "Davit Stepanyan",
+  "author": "DavStep",
   "repository": {
     "type": "git",
     "url": "https://github.com/DavStep/agent-canvas.git"

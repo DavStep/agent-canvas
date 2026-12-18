@@ -28,7 +28,7 @@ beforeAll(async () => {
     options: async provider => provider === 'codex' ? { ...OPTIONS, mode: 'full-access',
       modes: ['read-only', 'auto', 'full-access'].map(id => ({ id, label: id })) } : OPTIONS, pickFolder: async () => null, newSession, existingFolders: async (paths) => paths,
     getSettings: async () => ({ agentConnection: 'claude-login', defaults: {}, shownModels: { claude: null, codex: null }, acpPresets: [], acpAgents: [
-      { id: 'rock', name: 'Claude Rockbite', command: 'claude-agent-acp', path: '/bin/claude-agent-acp', args: [], env: {}, showInNewSession: true },
+      { id: 'team', name: 'Claude Example', command: 'claude-agent-acp', path: '/bin/claude-agent-acp', args: [], env: {}, showInNewSession: true },
       { id: 'el', name: 'El Codex', command: 'codex-acp', path: '/bin/codex-acp', args: [], env: { CODEX_HOME: '/fixture' }, showInNewSession: true },
     ] }) as unknown as Awaited<ReturnType<CanvasBridge['getSettings']>>,
   };
@@ -111,7 +111,7 @@ describe('the New session permissions menu', () => {
     expect(newSession.mock.calls[0]![0]).not.toHaveProperty('safety');
   });
 
-  it.each(['Claude', 'Codex', 'Claude Rockbite', 'El Codex'])('binds Auto after Strict and Full access for %s', async name => {
+  it.each(['Claude', 'Codex', 'Claude Example', 'El Codex'])('binds Auto after Strict and Full access for %s', async name => {
     await open();
     await click(button(name));
     const named = name.includes(' ');

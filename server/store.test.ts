@@ -754,6 +754,7 @@ describe('Store read-only promise', () => {
   it('never writes, renames, deletes or changes the mode of anything under CLAUDE_HOME, and never touches a .key file', async () => {
     const home = await claudeHome();
     await fs.cp(path.resolve(import.meta.dirname, '../fixtures/sessions'), path.join(home, 'sessions'), { recursive: true });
+    await fs.writeFile(path.join(home, 'sessions', '1001.0123456789abcdef.key'), 'synthetic fixture');
     await fs.writeFile(path.join(home, 'sessions', `${process.pid}.feedfacecafebeef.key`), 'invented key');
     await writeSession(home, process.pid, 1, 'busy', { name: 'Busy with subagents' });
     await writeSession(home, 3, 3, 'busy', { cwd: '/work/beta' });

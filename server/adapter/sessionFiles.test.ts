@@ -23,7 +23,9 @@ afterEach(async () => {
 
 describe('readSessionFiles', () => {
   it('reads only <digits>.json files', async () => {
-    const { sessions } = await readSessionFiles(SESSIONS);
+    const dir = await tempCopy();
+    await fs.writeFile(path.join(dir, '1001.example.key'), JSON.stringify({ sessionId: 'should-be-ignored' }));
+    const { sessions } = await readSessionFiles(dir);
     expect(sessions.map((s) => s.sessionId)).not.toContain('should-be-ignored');
     expect(sessions.every((s) => s.pid >= 1001)).toBe(true);
   });

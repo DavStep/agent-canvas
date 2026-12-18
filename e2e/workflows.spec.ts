@@ -69,7 +69,7 @@ test('workflows: the shipped list, a run whose linked cards advance, and a faili
     const { settings, wf } = await openWorkflows(page);
     for (const id of ['fix-a-bug', 'investigate-and-report', 'ship-a-ui-change']) await expect(wf.locator(`[data-workflow="${id}"]`)).toBeVisible();
     await expect(wf.locator('[data-workflow="investigate-and-report"] .kb-meta')).toHaveText('Read the code + Read the history → Write the report');
-    await expect(wf.locator('[data-workflow="ship-a-ui-change"] .kb-meta')).toHaveText('Implement → Tests and typecheck → Review → Merge and release → Install from main → Verify in the installed app');
+    await expect(wf.locator('[data-workflow="ship-a-ui-change"] .kb-meta')).toHaveText('Implement → Tests and typecheck → Review → Release → Install from dev → Verify in the installed app');
     await shot(page, 'settings-list');
 
     // Editing a step: the draft is checked as it is typed, and Turbo is not on offer.
