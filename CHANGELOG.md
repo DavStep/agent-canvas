@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.4.20] - 2026-12-19
+
+### Added
+
+- Use the new MCP tools to find a project, ask a question or request work. Review the destination and exact message before sending. The reply comes back to the chat that asked.
+- Open linked chats together on a board. **Back** returns you to the previous board and camera position.
+
+### Changed
+
+- Chat shows one download card per delivered file in a turn. Routine verification links stay in the conversation without becoming download cards. Requested reports still download normally.
+
+### Fixed
+
+- **Continue** reconnects interrupted work to the original plan step. Both plan views follow the latest attempt, and dependent work waits for the linked results.
+- Project requests recheck both project assignments before sharing approvals, retrying replies or restoring a pending delivery after restart. Repeated requests cannot reuse another chat’s receipt.
+- Finished conversation cards and chat dividers agree on **Done** and **Delegated**.
+
+### Also included since the last public Mac release
+
+- Set **Default permissions for new chats** in **Settings → General → Sessions and permissions**. Full access requires a separate confirmation. Existing chats keep their permissions.
+- Edit project icons and colors in either zone picker. Background tools can inspect projects, update chat flags and locate the artifact folder without switching views.
+- Play and seek through sent videos in reopened chats. The viewer restores your playback position and warns about incomplete recordings.
+- Board dragging and streaming chat updates do less layout work. Plan checks survive report generation.
+
 ## [0.4.19] - 2026-12-18
 
 ### Added
