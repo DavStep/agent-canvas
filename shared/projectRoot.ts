@@ -19,6 +19,14 @@ export function outsideAgentCanvas(p: string): string {
 const SCRATCH = '/scratch-workspaces/';
 export const lastSegment = (p: string): string => p.split('/').filter((s) => s !== '').at(-1) ?? '';
 
+/** The zone and Run preview belong to the checkout even after a nested worktree is gone.
+ * This is a grouping key only. Chat access still requires a verified project folder. */
+export function zoneRoot(path: string): string {
+  const cwd = outsideAgentCanvas(path);
+  const wt = cwd.indexOf(WORKTREES);
+  return wt === -1 ? cwd : cwd.slice(0, wt);
+}
+
 export function folderOf(path: string): string {
   // A project's `.agent-canvas` folder (knowledge, workflows) is part of the project, never a zone.
   const cwd = outsideAgentCanvas(path);

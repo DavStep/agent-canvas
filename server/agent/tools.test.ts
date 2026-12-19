@@ -59,6 +59,8 @@ const call = (api: CanvasApi, name: string, args: Record<string, unknown> = {}) 
 describe('the canvas tools: which ask', () => {
   it('reads and reversible layout changes run without asking; delete_zone and start_task ask', () => {
     expect(SAFE_TOOL_IDS).toEqual([
+      'mcp__canvas__discover_projects', 'mcp__canvas__ask_project', 'mcp__canvas__request_project_work', 'mcp__canvas__project_request_status', 'mcp__canvas__cancel_project_request',
+      'mcp__canvas__project_status', 'mcp__canvas__set_project_icon', 'mcp__canvas__chat_flags', 'mcp__canvas__set_chat_flags',
       'mcp__canvas__canvas_overview', 'mcp__canvas__read_session', 'mcp__canvas__find_folders', 'mcp__canvas__create_zone',
       'mcp__canvas__add_folder_zone', 'mcp__canvas__rename_zone', 'mcp__canvas__hide_zone', 'mcp__canvas__show_zone', 'mcp__canvas__move_session',
       'mcp__canvas__open_session', 'mcp__canvas__add_image', 'mcp__canvas__get_usage_summary',
@@ -73,7 +75,7 @@ describe('the canvas tools: which ask', () => {
     expect(ASKING_TOOLS).toEqual(['delete_zone', 'start_task', 'remove_image', 'link_sessions', 'stop_session', 'send_to_session', 'dismiss_open_thread', 'delete_note',
       // Making or changing a schedule goes through the same consent gate as start_task.
       'schedule_message', 'update_schedule', 'cancel_schedule']);
-    expect(CANVAS_TOOLS.filter((t) => t.readOnly).map((t) => t.name)).toEqual(['canvas_overview', 'read_session', 'find_folders', 'get_usage_summary', 'list_open_threads', 'list_notes', 'search_knowledge', 'list_schedules', 'list_workflows', 'list_workflow_runs']);
+    expect(CANVAS_TOOLS.filter((t) => t.readOnly).map((t) => t.name)).toEqual(['discover_projects', 'project_request_status', 'project_status', 'chat_flags', 'canvas_overview', 'read_session', 'find_folders', 'get_usage_summary', 'list_open_threads', 'list_notes', 'search_knowledge', 'list_schedules', 'list_workflows', 'list_workflow_runs']);
   });
 
   it('every tool has a description and names unique on the server', () => {
@@ -112,8 +114,8 @@ describe('canvas_overview', () => {
     const out = JSON.parse((await call(fake.api, 'canvas_overview')).text);
     // The hidden alpha zone has neither session nor path now: like the canvas, the overview leaves it out.
     expect(out.zones).toEqual([
-      { id: custom.id, name: 'Later', kind: 'custom', sessions: [expect.objectContaining({ id: 'a' })] },
-      { id: 'folder:gamma', name: 'gamma', kind: 'folder', path: '/Users/me/code/gamma', sessions: [] },
+      { id: custom.id, name: 'Later', kind: 'custom', icon: 'square', sessions: [expect.objectContaining({ id: 'a' })] },
+      { id: 'folder:gamma', name: 'gamma', kind: 'folder', icon: 'square', path: '/Users/me/code/gamma', sessions: [] },
     ]);
   });
 

@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.4.19] - 2026-12-18
+
+### Added
+
+- Choose **Default permissions for new chats** in **Settings → General → Sessions and permissions**. Strict, Auto and Full access apply to new chats you start. Full access requires confirmation. **App default (Auto)** clears the preference. Existing chats and automated work keep their permissions.
+- Edit project icons and colors in either zone picker. Scoped background tools can check project status, change icons and chat flags, and find the current chat’s artifact directory.
+
+### Changed
+
+- Board dragging and chat streaming do less layout work. The Run toolbar floats above the device frame.
+
+### Fixed
+
+- Saved project icons remain available when upgrading. Plan verification survives report generation.
+- Sent videos in reopened chats support expanded playback, seeking and playback position restoration. Incomplete recordings show a warning.
+
 ## [0.4.16] - 2026-12-16
 
 ### Fixed

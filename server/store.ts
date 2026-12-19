@@ -1,3 +1,4 @@
+import { mapFiles } from './adapter/mapFiles.ts';
 import { ClaudeWorkers } from './adapter/claudeWorkers.ts';
 import { directoryConnection, isAgentDirectory } from '../shared/agentConnection.ts';
 // The live source: polls Claude and Codex, then tells listeners when the snapshot changes. Each
@@ -13,7 +14,7 @@ import { CodexReader } from './adapter/codex.ts';
 import { defaultProbe, whichAlive, type Probe } from './adapter/liveness.ts';
 import { onePerSession, readSessionFiles, type SessionFileCache, type RawSession } from './adapter/sessionFiles.ts';
 import { readSubagents } from './adapter/subagents.ts';
-import { findTranscriptStat, readTail, type TranscriptTail } from './adapter/transcript.ts';
+import { transcriptLookup, readTail, type TranscriptTail } from './adapter/transcript.ts';
 import type { Source } from './source.ts';
 import { applyLayoutOp, dropStrayFolderZones, ensureFolderZones } from './layoutOps.ts';
 import { projectRoot, sessionFolder } from '../shared/projectRoot.ts';
@@ -315,7 +316,9 @@ export class Store implements Source {
     // Only this app's own processes can be here, so with no app pid there is nothing to ask.
     const procs = this.appPid === null || liveFiles.length === 0 ? new Map<number, ProcInfo>() : await this.lookUpProcesses(liveFiles.map((f) => f.pid));
     const next = new Map<string, Entry>();
-    for (const raw of live) next.set(raw.sessionId, await this.read(raw, this.entries.get(raw.sessionId)));
+    const lookup = transcriptLookup(this.projectsDir);
+    const entries = await mapFiles(live, raw => this.read(raw, this.entries.get(raw.sessionId), lookup));
+    for (const entry of entries) next.set(entry.raw.sessionId, entry);
     for (const id of torn) {
       const prev = this.entries.get(id);
       if (prev && !next.has(id) && prev.tornPolls < MAX_TORN_POLLS) next.set(id, { ...prev, tornPolls: prev.tornPolls + 1 });
@@ -401,8 +404,8 @@ export class Store implements Source {
     }
   }
 
-  private async read(raw: RawSession, prev: Entry | undefined): Promise<Entry> {
-    const found = await findTranscriptStat(this.projectsDir, raw.sessionId);
+  private async read(raw: RawSession, prev: Entry | undefined, lookup: ReturnType<typeof transcriptLookup>): Promise<Entry> {
+    const found = await lookup(raw.sessionId);
     const transcript = found?.file ?? null;
     const mtimeMs = found?.mtimeMs ?? null;
     const unchanged = prev !== undefined && prev.transcript === transcript && prev.mtimeMs === mtimeMs && prev.raw.status === raw.status;

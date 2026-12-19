@@ -7,6 +7,7 @@ import { isAgentConnection, parseBackendKey } from '../shared/agentConnection.ts
 import type { AppSettings, SessionDefaults, SettingsPatch } from '../shared/bridge.ts';
 import type { Provider } from '../shared/chat.ts';
 import { DEFAULT_RULES_SETTING, MAX_COMMUNICATION_RULES } from '../shared/communicationRules.ts';
+import { isSafetyLevel } from '../shared/safety.ts';
 import { loadJson, saveJsonAtomic } from './persist.ts';
 
 /** What the file keeps: ACP agents as configured (main adds what was found on this Mac). */
@@ -57,17 +58,20 @@ export class SettingsFile {
   }
 
   get(): StoredSettings {
-    return { ...(this.data.hiddenBackends && { hiddenBackends: this.data.hiddenBackends }), agentConnection: this.data.agentConnection ?? 'claude-login', ...(this.data.agentProfile && { agentProfile: this.data.agentProfile }), defaults: this.data.defaults, shownModels: this.data.shownModels, modelPermissions: this.data.modelPermissions, acpAgents: this.data.acpAgents ?? [], limitReset: this.data.limitReset ?? 'ask', animateDockIcon: this.data.animateDockIcon ?? true,
+    return { ...(isSafetyLevel(this.data.newChatSafety) && { newChatSafety: this.data.newChatSafety }),
+      ...(this.data.hiddenBackends && { hiddenBackends: this.data.hiddenBackends }), agentConnection: this.data.agentConnection ?? 'claude-login', ...(this.data.agentProfile && { agentProfile: this.data.agentProfile }), defaults: this.data.defaults, shownModels: this.data.shownModels, modelPermissions: this.data.modelPermissions, acpAgents: this.data.acpAgents ?? [], limitReset: this.data.limitReset ?? 'ask', animateDockIcon: this.data.animateDockIcon ?? true,
       composerSuggestions: this.data.composerSuggestions ?? true, cleanAnswers: this.data.cleanAnswers ?? true, communicationRules: this.data.communicationRules ?? DEFAULT_RULES_SETTING };
   }
 
   /** Only the providers the patch names change; openAtLogin is not this file's. */
   update(patch: SettingsPatch): Promise<void> {
-    if (!patch.hiddenBackends && !patch.defaults && !patch.shownModels && !patch.agentConnection && patch.agentProfile === undefined && !patch.acpAgents && !patch.modelPermissions && !patch.limitReset && patch.animateDockIcon === undefined
+    if (patch.newChatSafety === undefined && !patch.hiddenBackends && !patch.defaults && !patch.shownModels && !patch.agentConnection && patch.agentProfile === undefined && !patch.acpAgents && !patch.modelPermissions && !patch.limitReset && patch.animateDockIcon === undefined
       && patch.composerSuggestions === undefined && patch.cleanAnswers === undefined && patch.communicationRules === undefined) return Promise.resolve();
     this.chain = this.chain.catch(() => {}).then(async () => {
       const profile = patch.agentProfile !== undefined ? patch.agentProfile : patch.agentConnection ? null : this.data.agentProfile ?? null;
+      const newChatSafety = patch.newChatSafety === undefined ? this.data.newChatSafety : patch.newChatSafety;
       const next: SettingsData = {
+        ...(isSafetyLevel(newChatSafety) && { newChatSafety }),
         version: 1,
         ...((patch.hiddenBackends ?? this.data.hiddenBackends) && { hiddenBackends: patch.hiddenBackends ?? this.data.hiddenBackends }),
         agentConnection: patch.agentConnection ?? this.get().agentConnection,

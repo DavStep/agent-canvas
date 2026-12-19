@@ -45,9 +45,7 @@
 .bi-caption-field:focus-visible { outline: none; border-color: color-mix(in oklch, var(--highlight) 70%, var(--control-border));
   box-shadow: 0 0 0 3px color-mix(in oklch, var(--highlight) 20%, transparent); }
 
-/* Moving one: the hand says so everywhere on the canvas. Off the canvas it is a small picture in
-   the hand, and a chat's message field under it is ringed, ready to take it. */
-.workspace.is-item-dragging, .workspace.is-item-dragging * { cursor: grabbing; }
+/* Off the canvas, a small picture follows the hand and the message field is ringed. */
 .board-item-ghost { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; box-sizing: border-box; width: 72px; height: 72px; padding: 3px;
   border-radius: 10px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--selection-edge), var(--lift-shadow); }
 .board-item-ghost img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 7px; }

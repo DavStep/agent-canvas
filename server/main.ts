@@ -10,6 +10,7 @@ import { withCleanSlots } from '../shared/cardSlots.ts';
 import { createDebouncedSave, isLayout, isReplyState, loadJson, saveJsonAtomic, type ReplyState } from './persist.ts';
 import type { Source } from './source.ts';
 import { ReplyTracker } from './state.ts';
+import { importZoneIcons } from './zoneIcons.ts';
 import { Store } from './store.ts';
 import type { Owner, Provider } from '../shared/chat.ts';
 import { recentCodexCompletions } from './adapter/codex.ts';
@@ -122,7 +123,8 @@ async function createBoardSource(opts: SourceOptions): Promise<RunningSource> {
 
   const layoutFile = path.join(opts.dataHome, 'layout.json');
   const stateFile = path.join(opts.dataHome, 'state.json');
-  const storedLayout = withCleanNotes(withCleanSlots(withCleanItems(await loadJson<Layout>(layoutFile, { version: 1, zones: [], assignments: {} }, isLayout))));
+  const saved = await loadJson<Layout>(layoutFile, { version: 1, zones: [], assignments: {} }, isLayout);
+  const storedLayout = withCleanNotes(withCleanSlots(withCleanItems(await importZoneIcons(layoutFile, saved))));
   const layout = await restorePublishedReports(storedLayout, path.join(opts.dataHome, 'process-reports.json'));
   const state = await loadJson<ReplyState>(stateFile, { version: 1, pendingReply: {} }, isReplyState);
 

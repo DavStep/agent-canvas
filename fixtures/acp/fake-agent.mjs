@@ -242,7 +242,10 @@ const handlers = {
       s.effort = value;
     } else if (configId === 'permission_mode') {
       s.mode = value === 'auto' && process.env.FAKE_ACP_AUTO_FALLBACK ? 'acceptEdits' : value;
-    } else s.model = CLAUDE_ALIASES[value] ?? value;
+    } else {
+      s.model = CLAUDE_ALIASES[value] ?? value;
+      if (process.env.FAKE_ACP_RESET_MODE) s.mode = initialMode;
+    }
     logParams('session/set_config_option', { configId, value });
     return { configOptions: config(s.model, s.effort, s.mode) };
   },

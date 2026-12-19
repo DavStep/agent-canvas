@@ -252,3 +252,12 @@ describe('validate: preview and the editor link', () => {
     }
   });
 });
+
+it('accepts the three new-chat defaults or a reset, never a raw provider mode', () => {
+  for (const newChatSafety of ['auto', 'strict', 'turbo', null]) {
+    expect(validate.settings({ newChatSafety })).toEqual({ newChatSafety });
+  }
+  for (const newChatSafety of ['bypassPermissions', 'full-access', true, 1]) {
+    expect(() => validate.settings({ newChatSafety })).toThrow();
+  }
+});

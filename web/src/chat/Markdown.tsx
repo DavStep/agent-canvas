@@ -126,7 +126,7 @@ export function parseInline(src: string, links = true): Inline[] {
       const target = m[5] ?? '';
       const delivery = links ? chatFileLink(target, m[4]) : null;
       const file = delivery ?? (links ? citationPath(target) : null);
-      if (file) { out.push({ type: 'file', file, label: m[4], citation: !delivery, children: parseInline(m[4], false) }); continue; }
+      if (file) { out.push({ type: 'file', file, label: m[4], citation: true, children: parseInline(m[4], false) }); continue; }
       const href = safeHref(target.startsWith('<') ? target.slice(1, -1) : target);
       if (href && links) out.push({ type: 'link', href, children: parseInline(m[4], false) });
       else out.push(...parseInline(m[4], links));
@@ -427,8 +427,37 @@ function Blocks({ blocks }: { blocks: Block[] }): ReactNode {
   });
 }
 
+// Apply the turn's choices to the fresh syntax tree, never consume state
+// during React rendering. Repeated references keep their inline link.
+function markDeliveries(blocks: Block[], files: Map<string, string>) {
+  const visit = (nodes: Inline[]) => {
+    for (const node of nodes) {
+      if (node.type === 'file' && files.get(node.file) === node.label) {
+        node.citation = false;
+        files.delete(node.file);
+      } else if (node.type === 'strong' || node.type === 'em') visit(node.children);
+    }
+  };
+  for (const block of blocks) {
+    switch (block.type) {
+      case 'heading': case 'para': case 'quote': visit(block.children); break;
+      case 'details': visit(block.summary); markDeliveries(block.children, files); break;
+      case 'list': for (const item of block.items) { visit(item.children); markDeliveries(item.sub, files); } break;
+      case 'table': block.head.forEach(visit); block.rows.forEach(row => row.forEach(visit)); break;
+    }
+  }
+}
+
 /** Drawn again only when its props change: unchanged items keep their identity (applyUpdate),
     so a streaming chat redraws only the item that grows. */
 export const Markdown = memo(function Markdown({ text, breaks = false }: { text: string; breaks?: boolean }) {
   return <div className={breaks ? 'md is-breaks' : 'md'}><Blocks blocks={markdownToSafe(text, breaks)} /></div>;
 });
+
+/** One fresh selection per answer, shared by its prose parts only. */
+export function replyMarkdown(text: string, remaining?: Map<string, string>, key?: number) {
+  if (!remaining?.size) return <Markdown key={key} text={text} />;
+  const blocks = markdownToSafe(text);
+  markDeliveries(blocks, remaining);
+  return <div key={key} className="md"><Blocks blocks={blocks} /></div>;
+}

@@ -30,12 +30,17 @@ export function childConfig(update: acp.SessionUpdate) {
   return typeof meta === 'object' && meta !== null && 'parentToolUseId' in meta && !!meta.parentToolUseId;
 }
 
-export async function claudeTranscriptModel(record: AcpRecord, agent: AcpAgentConfig | undefined, env: Record<string, string>) {
+export function claudeTranscriptPath(record: AcpRecord, agent: AcpAgentConfig | undefined, env: Record<string, string>) {
   if (!agent || path.basename(agent.command) !== 'claude-agent-acp' || !/^[a-f0-9-]{36}$/i.test(record.sessionId)) return null;
   const home = agent.env.CLAUDE_CONFIG_DIR ?? env.CLAUDE_CONFIG_DIR ?? path.join(env.HOME ?? os.homedir(), '.claude');
   if (!path.isAbsolute(home) || !path.isAbsolute(record.cwd)) return null;
   const project = record.cwd.replace(/[^a-zA-Z0-9]/g, '-');
-  const file = path.join(home, 'projects', project, record.sessionId + '.jsonl');
+  return path.join(home, 'projects', project, record.sessionId + '.jsonl');
+}
+
+export async function claudeTranscriptModel(record: AcpRecord, agent: AcpAgentConfig | undefined, env: Record<string, string>) {
+  const file = claudeTranscriptPath(record, agent, env);
+  if (!file) return null;
   const lines = (await readWindow(file).catch(() => '')).split('\n');
   for (let i = lines.length - 1; i >= 0; i--) {
     let row;

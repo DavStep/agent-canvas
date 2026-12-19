@@ -37,7 +37,7 @@ import type { RunView } from '../../../shared/runs.ts';
 import { CanvasLinks } from '../links/CanvasLinks.tsx';
 import type { ConnectorsHandle } from '../links/Connectors.tsx';
 import { runOp } from '../bridge.ts';
-import { boardGrouping, memberOf } from '../links/boardGrouping.ts';
+import { boardGrouping, memberOf, parentSlots } from '../links/boardGrouping.ts';
 import { LinkedBoardView } from '../links/LinkedBoard.tsx';
 import { toggleChoice, type Conversations } from '../canvas/conversations.ts';
 import { cardWaits, linesOf } from '../links/links.ts';
@@ -193,18 +193,22 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
     if (sectioned(id)) setZoneOrderVersions(prev => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
     else onTidyZone?.(id);
   };
-  const [boardId, setBoardId] = useState<string | null>(null);
+  const [visit, setVisit] = useState<{ id: string; scope: string | null; camera: PanZoom['transform'] } | null>(null);
   const [boardError, setBoardError] = useState('');
   const grouping = useMemo(() => boardGrouping(runs, allGroups), [runs, allGroups]);
-  const opened = boardId ? grouping.boards.get(boardId) : undefined;
+  const opened = visit?.scope === scopeId ? grouping.boards.get(visit.id) : undefined;
+  const openBoard = (id: string) => {
+    // Finish pending wheel deltas and stop Fit before covering the parent. Navigating
+    // directly between members keeps the original return point.
+    view.hold();
+    setBoardError('');
+    setVisit({ id, scope: scopeId, camera: opened && visit ? visit.camera : { ...view.transform } });
+  };
   const changeBoard = (op: Parameters<typeof runOp>[0]) => {
     setBoardError('');
     return runOp(op).catch((error: Error) => setBoardError(error.message));
   };
-  const closeBoard = () => {
-    setBoardId(null);
-    requestAnimationFrame(() => board.current?.querySelector<HTMLButtonElement>(`[data-linked-run="${CSS.escape(boardId ?? '')}"]`)?.focus({ preventScroll:true }));
-  };
+  const closeBoard = useCallback(() => setVisit(null), []);
   const waits = useMemo(() => cardWaits(runs), [runs]);
   const planClock = Math.floor(now / PLAN_CLOCK_MS);
   const planCards = useMemo(() => boardPlanViews({ sessions, runs, plans, workerAssignments, ...(appVersion ? { appVersion } : {}) }, planClock * PLAN_CLOCK_MS), [sessions, runs, plans, workerAssignments, appVersion, planClock]);
@@ -226,7 +230,11 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
   const snap = useSnap();
 
   useLayoutEffect(() => view.watch(({ x, y, k }) => {
-    if (board.current) board.current.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
+    if (board.current) {
+      board.current.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
+      // At minimum zoom the 16px marks would be under five pixels across.
+      board.current.toggleAttribute('data-distant', k < 0.5);
+    }
     // The board's globes pick their picture from the size they have on the screen (agent/boardGlobes.ts).
     boardScale(k);
   }), [view.watch]);
@@ -311,7 +319,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
   // Cards that stay on the canvas glide to their new slot (a new column, another zone) instead
   // of arriving again; run after every render of the canvas or of a zone, before the paint.
   const cardGlide = useRef<ReturnType<typeof createCardGlide>>(null);
-  useEffect(() => { setBoardId(null); setMenu(null); }, [scopeId]);
+  useEffect(() => { setMenu(null); }, [scopeId]);
   const glideScope = useRef(scopeId);
   if (glideScope.current !== scopeId) {
     glideScope.current = scopeId;
@@ -418,6 +426,23 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
     framedScope.current = scopeId;
   }, [scopeId, rectsKey]);
 
+  // Restore only after React has removed inert. A new scope or explicit jump
+  // supersedes Back. Forget a removed group so it cannot reopen on a later snapshot.
+  const returning = useRef<typeof visit>(null);
+  useLayoutEffect(() => {
+    const origin = returning.current;
+    returning.current = opened ? visit : null;
+    if (opened) return;
+    if (visit) setVisit(null);
+    if (!origin || origin.scope !== scopeId || request) return;
+    view.hold();
+    const { x, y, k } = view.transform;
+    if (x !== origin.camera.x || y !== origin.camera.y || k !== origin.camera.k) view.glideTo(origin.camera);
+    const group = board.current?.querySelector<HTMLButtonElement>(`[data-linked-run="${CSS.escape(origin.id)}"]`);
+    const target = group ?? board.current?.closest('.board-shell')?.querySelector<HTMLElement>('button.board-zone-picker');
+    target?.focus({ preventScroll: true });
+  }, [visit, opened, scopeId, request, view]);
+
   // The canvas rect of a card: its zone's position plus where it sits inside the zone.
   const cardRect = (id: string): DOMRectLike | null => {
     const el = board.current?.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(id)}"]`)
@@ -437,14 +462,14 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
     if (request.kind === 'card') {
       const owner = opened && memberOf(opened, request.id) ? opened : grouping.folded.get(request.id);
       if (owner) {
-        if (boardId !== owner.id) { setBoardId(owner.id); return; }
+        if (opened?.id !== owner.id) { openBoard(owner.id); return; }
         const card = board.current?.parentElement?.querySelector<HTMLElement>(`.linked-view [data-card-id="${CSS.escape(request.id)}"]`);
         card?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
         if (request.focus !== false) card?.focus({ preventScroll: true });
         onRequestDone(); return;
       }
     }
-    if (opened) { setBoardId(null); return; }
+    if (opened) { closeBoard(); return; }
     if (request.kind === 'fit') {
       const tile = board.current?.parentElement?.querySelector<HTMLElement>('.pv-canvas');
       const zone = scopeId && zoneEls.els.get(scopeId);
@@ -680,6 +705,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
           const cwd = zoneFolder(zone, sessions);
           const projectFolder = zone.kind === 'folder' ? zone.path ?? cwd : null;
           const projectChatId = projectFolder ? projectChats?.[projectFolder] : undefined;
+          const slots = cardSlots?.(zone.id);
           const bySession = new Map(cards.map((s) => [s.id, s]));
           return (
             <Zone
@@ -705,7 +731,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
               onMoveTile={focus && !leaving ? moveTile : undefined}
               sessionCount={cards.length}
               linkedBoards={grouping.byZone.get(zone.id)}
-              onOpenBoard={id => { setBoardError(''); setBoardId(id); }}
+              onOpenBoard={openBoard}
               sessions={grouping.cardsByZone.get(zone.id) ?? cards}
               at={(leaving ? allPositions.current : at).get(zone.id) ?? null}
               selectedId={selectedId}
@@ -734,7 +760,7 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
               waits={waits}
               plans={planCards}
               infraTasks={infraTasks}
-              slots={cardSlots?.(zone.id)}
+              slots={grouping.byZone.has(zone.id) ? parentSlots(slots, grouping.folded) : slots}
               onTidy={onTidyZone && cards.length > 1 ? () => tidy(zone.id) : undefined}
             />
           );
@@ -745,8 +771,8 @@ export function Canvas({ conversations, groups: allGroups, sessions, layout, sel
           if (zone) void changeBoard({ type: 'groupRun', id: run.id, zoneId: zone.zone.id, title: title.slice(0,120) });
         }} onNewSession={onNewLinkedSession} board={board} scale={() => view.transform.k} runs={runs} sessions={sessions} ref={links} />
       </div>
-      {opened && <LinkedBoardView key={opened.id} run={opened} runs={runs} sessions={sessions} now={now}
-        project={grouping.parent.get(opened.id)!} zoom={view.transform.k} selectedId={selectedId}
+      {opened && visit && <LinkedBoardView key={opened.id} run={opened} runs={runs} sessions={sessions} now={now}
+        project={grouping.parent.get(opened.id)!} returnLabel={focus?.zone.name ?? 'All zones'} zoom={visit.camera.k} selectedId={selectedId}
         archivedChats={layout.archivedChats} onArchive={onArchive} onSelect={onSelect} onBack={closeBoard}
         onRename={title => { void changeBoard({ type:'groupRun', id:opened.id, zoneId:grouping.parent.get(opened.id)!.id, title }); }}
         onUngroup={() => { void changeBoard({ type:'ungroupRun', id:opened.id }); }}/>}

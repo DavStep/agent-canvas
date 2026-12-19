@@ -25,7 +25,8 @@ it('recognises deliveries while leaving code citations, anchors and invalid targ
   expect(chatFileLink('file:///tmp/round%20(1).zip', 'zip')).toBe('/tmp/round (1).zip');
   expect(chatFileLink('</tmp/100% (draft).zip>', 'ZIP')).toBe('/tmp/100% (draft).zip');
   expect(chatFileLink('/tmp/example.ts', 'Download example')).toBe('/tmp/example.ts');
-  expect(chatFileLink('/tmp/.agent-canvas/artifacts/session/example.dat', 'Result')).toBe('/tmp/.agent-canvas/artifacts/session/example.dat');
+  expect(chatFileLink('/tmp/.agent-canvas/artifacts/session/example.dat', 'Result')).toBeNull();
+  expect(chatFileLink('/tmp/.agent-canvas/artifacts/session/example.dat', 'Download result')).toBe('/tmp/.agent-canvas/artifacts/session/example.dat');
   for (const target of ['https://example.org/a.zip', 'file://host/a.zip', '//host/a.zip', '/tmp/../a.zip', 'file:///tmp/%2e%2e/a.zip',
     '/tmp/unsafe%00.zip', '/tmp/a.html:42', '/tmp/a.html#L3', 'app.ts', '/project/src/app.ts', '/project/server/artifacts/store.ts', '/project/README.md', '/tmp/foo.zip/']) {
     expect(chatFileLink(target, 'See here')).toBeNull();
@@ -96,4 +97,23 @@ it('streams a binary larger than the attachment limit into a new non-executable 
     expect((await dest.read(Buffer.alloc(3), 0, 3, 0)).buffer).toEqual(Buffer.from([255, 0, 128]));
     expect((await dest.read(Buffer.alloc(2), 0, 2, size - 2)).buffer).toEqual(Buffer.from([127, 1]));
   } finally { await dest.close(); }
+});
+
+it('refuses metadata and actions for routine links even when a previous turn delivered the file', async () => {
+  const file = path.join(dir, 'artifacts/inbox/check/report.md');
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, 'internal');
+  const { run, state, host } = setup(file);
+  const text = `[Full private verification report](<${file}>)`;
+  Object.assign(state.items[0]!, { text });
+  state.items.unshift({ kind: 'user', id: 'request', text: 'Please send report.md', at: 1, images: [] });
+  expect(await run('info')).toEqual({ status: 'available', size: 8 });
+  state.items.push({ kind: 'user', id: 'next', text: 'Check again', at: 12, images: [] },
+    { kind: 'assistant', id: 'routine', text, at: 13, streaming: false });
+  for (const action of ['info', 'save', 'open', 'reveal'])
+    expect(await chatFile(host, 'codex:session', 'routine', file, action)).toEqual({ status: 'missing' });
+  expect(host.choose).not.toHaveBeenCalled();
+  expect(host.open).not.toHaveBeenCalled();
+  expect(host.reveal).not.toHaveBeenCalled();
+  expect(await run('info')).toEqual({ status: 'available', size: 8 });
 });

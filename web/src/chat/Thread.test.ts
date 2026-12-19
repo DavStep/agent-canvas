@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatItem } from '../../../shared/chat.ts';
-import { finishedTurn, FOLLOW_SLACK, followAfterScroll, followsNewest, threadBlocks, tookLabel } from './Thread.tsx';
+import { turnOutcomes } from '../../../shared/turnOutcomes.ts';
+import { threadReplies } from './replyParts.ts';
+import { foldedTurns } from './cleanTurns.ts';
+import { throughPrompt, finishedTurn, FOLLOW_SLACK, followAfterScroll, followsNewest, threadBlocks, tookLabel } from './Thread.tsx';
 
 describe('followsNewest', () => {
   const at = (fromBottom: number) => followsNewest({ scrollTop: 1000 - 400 - fromBottom, scrollHeight: 1000, clientHeight: 400 });
@@ -97,5 +100,30 @@ describe('threadBlocks', () => {
     const blocks = threadBlocks([user, read, { ...bash, status: 'done' }, { ...ask, status: 'allowed' }], day + 120_000);
     const tools = blocks.find((b) => b.type === 'tools');
     expect(tools?.type === 'tools' && tools.items.map((t) => t.id)).toEqual(['t1', 't2']);
+  });
+});
+
+describe('throughPrompt', () => {
+  const user = (text: string): ChatItem => ({ kind: 'user', id: 'u', text, images: [], at: 1 });
+  const answer = (text: string): ChatItem => ({ kind: 'assistant', id: 'a', text, streaming: false, at: 2 });
+  const items = [user('Start'), answer('Question: Which size?'), { ...user('Which size?\n\nSmall'), id: 'u2' }];
+  it('reuses analysis only for identical history through the last prompt', () => {
+    const prefix = throughPrompt([...items, answer('Hi')], []);
+    expect(prefix).toEqual(items);
+    expect(throughPrompt([...items, answer('Hi!')], prefix)).toBe(prefix);
+    expect(throughPrompt([answer('Earlier'), ...items], prefix)).not.toBe(prefix);
+    expect(throughPrompt(items.with(1, answer('Question: Which color?')), prefix)).not.toBe(prefix);
+    expect(throughPrompt([answer('Partial turn')], prefix)).toEqual([]);
+    expect(throughPrompt([], prefix)).toEqual([]);
+  });
+
+  it('keeps outcomes, folds and quoted replies identical during a turn and after a manual stop', () => {
+    for (const tail of [[answer('Working')], [answer('Working'), user('[Request interrupted by user]'), answer('Stopped')]]) {
+      const all = [...items, ...tail];
+      const prefix = throughPrompt(all, []);
+      expect(threadReplies(prefix, false)).toEqual(threadReplies(all, false));
+      expect(foldedTurns(prefix, false)).toEqual(foldedTurns(all, false));
+      expect(turnOutcomes(prefix, false)).toEqual(turnOutcomes(all, false));
+    }
   });
 });

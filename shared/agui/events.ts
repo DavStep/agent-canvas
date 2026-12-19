@@ -21,7 +21,7 @@ export const CUSTOM = {
 export interface UiAnswer { text: string; isError: boolean }
 
 /** The page's actions main may ask for. */
-export const UI_ACTIONS = ['open_panel', 'close_panel', 'navigate_board', 'filter_board', 'light', 'stage'] as const;
+export const UI_ACTIONS = ['chat_flags', 'open_panel', 'close_panel', 'navigate_board', 'filter_board', 'light', 'stage'] as const;
 export type UiAction = (typeof UI_ACTIONS)[number];
 
 export interface UiRequest { id: string; action: UiAction; args: Record<string, unknown> }

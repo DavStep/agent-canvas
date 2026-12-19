@@ -51,6 +51,8 @@ no home, and no status read from the workers themselves.
   | turn finished after the link, outcome does not show what the step needs | Needs you: Needs check |
 
 - Steps handed to workers carry an assignment or queue ID. Once its marked submission finishes, the result receipt keeps the outcome and check result for that step. A later prompt or Stop in the same chat leaves that evidence intact. A stopped assignment without completion evidence stays open. On startup, older Codex links can recover evidence from the provider's completed turn and matching walkthrough.
+- The interruption banner's Continue action keeps the original assignment ID. If the last user turn matches that interrupted submission, the provider gets a fresh attempt marker. Both views read the latest accepted attempt. Old notices and evidence stay with their original markers. A typed message starts ordinary work.
+- At startup an older Claude ACP Continue can be recovered from the same native session's marked assignment, interruption line and matching continuation timestamp and ID. A completed attempt also needs the matching final answer and saved outcome. Replaying history never sends a prompt. For a queued plan step with a unique linked prerequisite, the scheduler checks that step's result before accepting an idle card as finished.
 - A queued continuation already names its destination chat. Until dispatch, read its own run. At startup, only deliveries loaded from disk enter recovery. An idle history that still ends at the previous turn leaves the new delivery open for its marked answer. A premature Unknown receipt with a matching completed Codex turn is corrected on relaunch, including its existing result notice. The plan keeps its original link.
 - For links without a recorded assignment, "after the link" means the chat's state changed at or after `linkedAt`, and its latest prompt (when known) is no more than 2 s older than it. A turn that ended before the work was handed over is never read as the step done.
 - Only a step no chat carries takes a status from the agent (to do, in progress, done). Skipped also holds for a linked step that was dropped.
@@ -58,6 +60,20 @@ no home, and no status read from the workers themselves.
 
 So a plan agrees with the Outcome header: a step is done only when its chat's turn finished and
 its outcome satisfies the step, and the step shows that outcome ("Changed · verified · Merged to main").
+
+### When verification stays open
+
+A worker result is a notice in the initiating chat. Delivery does not start another turn.
+A verification step without a recorded pass warns in that notice. Retry with
+`continue_chat` and the same `step` so the plan follows the new marked submission.
+A successful test on that assignment counts even when the verifier only answers and
+edits nothing. A later acknowledgement or an unrelated assignment supplies no evidence.
+
+Report scripts written by heredoc directly under an explicitly exported temporary
+directory alongside the artifact exports leave earlier checks intact. A checkout edit
+still requires another check. Startup can correct a downgraded Codex receipt from the
+linked completed turn, including after another message. It updates existing notices
+in place without sending work again.
 
 ### What a step needs
 

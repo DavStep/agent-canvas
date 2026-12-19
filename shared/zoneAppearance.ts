@@ -1,4 +1,8 @@
-export const ZONE_ICONS = ['square', 'folder', 'code', 'terminal', 'layers', 'gamepad', 'star', 'bolt'] as const;
+export const ZONE_ICONS = [
+  'square', 'folder', 'code', 'terminal', 'layers', 'gamepad', 'star', 'bolt',
+  'wizard-hat', 'gauge', 'linked-cards', 'dice', 'pot', 'lanes', 'anvil', 'castle',
+  'tent', 'bottle', 'sailboat', 'mountains', 'sprout', 'spiral',
+] as const;
 export type ZoneIcon = typeof ZONE_ICONS[number];
 
 export function isZoneIcon(value: unknown): value is ZoneIcon {

@@ -43,7 +43,7 @@ export const STAGE_TOOLS: CanvasTool[] = [
   }),
   define({
     name: 'pin_card',
-    description: 'During a voice call: keep a stage card ("pin that"). Without an id, the card talked about last.',
+    description: 'Keep a voice stage card. Use set_chat_flags to pin a chat. Without an id, the card talked about last.',
     shape: { id: z.string().optional().describe('The stage card id from show_card or read_stage') },
     safe: true, readOnly: true,
     handler: (api, args) => ask(api, 'pin_card', args),

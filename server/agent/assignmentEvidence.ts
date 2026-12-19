@@ -2,13 +2,22 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { AssignmentEvidence } from '../../shared/types.ts';
 import { infraResult } from '../../shared/chatKind.ts';
-import { turnOutcome, type TurnStep } from '../../shared/outcome.ts';
+import { turnFacts, turnOutcome, type TurnStep } from '../../shared/outcome.ts';
 import { MANIFEST_NAME, MAX_MANIFEST_BYTES, readManifest } from '../artifacts/manifest.ts';
 
 export function assignmentEvidence(answer: string, steps: TurnStep[], completedAt: number): AssignmentEvidence | undefined {
   const outcome = turnOutcome(answer, steps);
   if (!outcome) return;
   const report = infraResult({ state: 'idle', need: null, lastAnswer: answer, outcome });
+  // A verifier can check a revision without editing it. Preserve the answer-only
+  // badge while recording its own command evidence for the verification step.
+  if (report?.status === 'done' && report.checkPassed && outcome.kind !== 'verified' && !turnFacts(steps).checked) {
+    // A summary line cannot overrule failed, missing or stale command evidence.
+    return { completedAt, outcome };
+  }
+  if (!report && outcome.kind === 'answer' && turnFacts(steps).checked) {
+    return { completedAt, outcome, report: { status: 'done', word: 'Checks passed', checkPassed: true } };
+  }
   return { completedAt, outcome, ...(report && { report }) };
 }
 

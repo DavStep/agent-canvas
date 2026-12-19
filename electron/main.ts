@@ -28,6 +28,8 @@ import { findFolders } from '../server/agent/folders.ts';
 import { projectFolders } from '../server/agent/projectFolders.ts';
 import { historicalOrchestrator, primaryOrchestrator, requestedWorker } from '../shared/projectConversations.ts';
 import { projectChoices } from '../server/agent/projectChoices.ts';
+import { relayDirectory } from '../server/agent/background.ts';
+import { ProjectRelay } from '../server/agent/projectRelay.ts';
 import { ProjectHandoffs, projectProfile, type ProjectActions, type ProjectProfile } from '../server/agent/project.ts';
 import { AttachmentStore, workerMessage, orchestratorMessage, attachmentInstructions, type Attachment } from '../server/agent/taskAttachments.ts';
 import type { CanvasApi, TaskRequest } from '../server/agent/tools.ts';
@@ -93,11 +95,11 @@ import { busyElsewhere, isBlockingBanner } from '../shared/banners.ts';
 import { awaitingAccess } from '../shared/accessRequest.ts';
 import { chatMessages, composerMessage } from './chatMessages.ts';
 import { supportsSteering } from '../shared/chat.ts';
-import { RunStore } from '../server/runs/store.ts';
+import { isProjectRequest, RunStore } from '../server/runs/store.ts';
 import { followStartedRuns, PlanStore } from '../server/plans/store.ts';
 import type { BoardPlan } from '../shared/plans.ts';
 import { restorePlanResults } from '../server/plans/legacyQueue.ts';
-import { ChatNotes } from '../server/chatNotes.ts';
+import { ChatNotes, verificationNotice } from '../server/chatNotes.ts';
 import type { ChatControlDeps } from '../server/agent/chatControl.ts';
 import { ThreadStore } from '../server/threads/store.ts';
 import { ThreadScanner } from '../server/threads/scan.ts';
@@ -506,6 +508,7 @@ const attachmentStore = new AttachmentStore(path.join(dataPaths().dataHome, 'att
 let reports: ProcessReports | undefined;
 let operations: OperationActivity | undefined;
 let results: WorkerResults | undefined;
+let relay: ProjectRelay | undefined;
 const requests = new AgentRequests(request => reports?.record(request.status === 'done' ? 'completed' : 'stopped', Date.now() - request.at));
 let recordNoteDispatch: ((id: string, noteId: string, at: number) => void) | undefined;
 let taskPushPending = false;
@@ -517,6 +520,7 @@ function taskChanged(id: string, update: TaskUpdate, state?: WorkerState, interr
     if (noteId) recordNoteDispatch?.(id, noteId, update.item.at);
   }
   if (state) operations?.update(id, update, state, interrupted, key => results?.operation(key, id));
+  if (state && update.op === 'meta' && update.patch.turn === 'idle') relay?.idle(id, state);
   if (state) results?.update(id, update, state, interrupted);
   if (requests.update(id, update)) queueSnapshotPush();
 }
@@ -650,6 +654,7 @@ process.on('exit', () => { void browser.stop(); });
 let designRoots: () => string[] = () => [];
 const findAssets = projectAssetSearch(() => designRoots(), (card, ask) => browserAsk(card, ask));
 const design = createDesignMain({
+  background: () => canvasApi.background,
   findAssets,
   boards: () => mindBoards,
   roots: () => designRoots(),
@@ -946,7 +951,21 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     folders: projectFolders, saved: id => sessions.settings(id), acp: all.acp, chats, commands,
     publish: view => win?.webContents.send(CHANNELS.onAccessRequest + ':' + view.origin, view),
   });
+  canvasApi.background = {
+    snapshot: canvasApi.snapshot, applyLayout: canvasApi.applyLayout, coordinator: isCoordinator,
+    folders: folder => demo !== null ? Promise.resolve([path.resolve(folder)]) : projectFolders(folder),
+    activeProject(id, folder) {
+      const role = sessions.role(id);
+      return !!role && role.folder === folder && !historicalOrchestrator(role);
+    },
+    preview: folder => projectRuns?.status(folder),
+    flags: args => agui.hub.request('chat_flags', args),
+    mayEdit: async (id, detail) => browserSafety(id) !== 'strict' ||
+      await browserAsk(id, { title: 'Change the canvas?', detail, alwaysLabel: null }) !== 'deny',
+    artifactDirectory: id => artifacts.store.dirOf(id),
+  };
   const actions: ProjectActions = {
+    relay: () => relay,
     requestFullAccess: (origin, folder, ids) => access.prepare(origin, folder, ids),
     findAssets,
     readAttachedNote: (owner, id) => readSharedSource(source.snapshot().layout.notes ?? [], owner, id),
@@ -1015,7 +1034,9 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     // Only over ACP: the native engines know the canvas agent by its folder (agentExtras, codexAgentOptions).
     if (!id.startsWith('acp:') || !canvasChat(id)) return undefined;
     const key = Object.entries(sessions.globeChats()).find(([, chat]) => chat === id)?.[0];
-    return canvasProfile(parseBackendKey(key)?.connection ?? 'claude-login');
+    const profile = canvasProfile(parseBackendKey(key)?.connection ?? 'claude-login');
+    profile.bind?.(id);
+    return profile;
   };
   const savedProfile = (id: string) => {
     const { model, effort } = sessions.settings(id);
@@ -1309,6 +1330,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
 
   scheduler = new RunScheduler({
     store,
+    linkedPlans: () => ({ plans: boardPlans(), workerAssignments: results?.assignments(), appVersion }),
     retain: run => run.updateReview?.installed === (demoUpdate ? DEMO_NOTES.installed : app.getVersion()),
     onStarted: (run, at, wait) => {
       if (run.after.length) reports?.linked(at - run.createdAt, wait);
@@ -1332,6 +1354,11 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     cancelled: run => workflowsMain?.runner.cancelled(run) ?? false,
     launch: async (run, text, steer) => {
       if (quitFlow.phase !== 'idle') throw new NotYet('Agent Canvas is quitting');
+      if (isProjectRequest(run)) {
+        if (!relay) throw new NotYet('Restoring project requests.');
+        if (steer) throw new Error('Project requests cannot be steered.');
+        return relay.launch(run, (id, prompt, guard) => commands.sendToChat(id, prompt, [], true, checkConversation, guard));
+      }
       const t = run.target;
       if (t.kind === 'handoff') {
         return delegateTask!({ ...t, text, attachments: run.attachments }, run.by === 'owner' ? null : run.by);
@@ -1438,7 +1465,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     }
     const selected = globeChats[backendKey(canvasBackend())];
     const agent = selected ? source.agentView?.(selected.id) ?? (s.agent?.id === selected.id ? s.agent : null) : null;
-    return { ...s, agent, globeChats, agentRequests, operationRequests: operations?.views(), scriptWorkflows: operations?.workflows.views(), workerAssignments: results?.assignments().map(a => a.working ? { ...a, activity: operations?.step(a.worker, a.id) } : a), sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), projectConversations: sessions.conversations(), orchestratorSwitches: sessions.switches().slice(0, 50), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [], plans: boardPlans(), ...(appVersion ? { appVersion } : {}) };
+    return { ...s, agent, globeChats, agentRequests, operationRequests: operations?.views(), scriptWorkflows: operations?.workflows.views(), workerAssignments: results?.assignments().map(a => a.working ? { ...a, activity: operations?.step(a.worker, a.attemptId ?? a.id) } : a), sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), projectConversations: sessions.conversations(), orchestratorSwitches: sessions.switches().slice(0, 50), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [], plans: boardPlans(), ...(appVersion ? { appVersion } : {}) };
   };
   readSnapshot = snapshot;
   // The project explorer reads only the folders the canvas shows. The demo's folders are
@@ -1604,7 +1631,8 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const message = validate.message(text, images);
       const noteId = attachedId(sourceNote, message.text);
       if (noteId && !isCoordinator(cardId)) throw new Error('Choose an orchestrator for this note.');
-      if (delivery !== undefined && delivery !== 'steer' && delivery !== 'queue') throw new Error('Invalid delivery choice.');
+      const resumeAt = delivery && typeof delivery === 'object' && 'continueAt' in delivery ? delivery.continueAt : undefined;
+      if (delivery !== undefined && delivery !== 'steer' && delivery !== 'queue' && !Number.isFinite(resumeAt)) throw new Error('Invalid delivery choice.');
       if (!chats.state(cardId) && !messageCard(cardId)) throw new Error('This chat is no longer available.');
       const note = noteId && source.snapshot().layout.notes?.find(n => n.id === noteId);
       const enqueue = () => messages.queue(cardId, message, noteId, note ? withNote('', note) : undefined);
@@ -1612,6 +1640,28 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       // Capture the clicked turn before withChat can yield to a completion or a new turn.
       const steer = delivery === 'steer' ? messages.guard(cardId, 'steer') : undefined;
       return chats.withChat(cardId, async state => {
+        if (resumeAt !== undefined) {
+          const check = () => {
+            const cut = messageCard(cardId)?.interruption;
+            if (!cut || cut.at !== resumeAt || message.text !== continuePrompt(cut) || noteId || message.images.length)
+              throw new Error('This interruption is no longer current.');
+          };
+          check();
+          const guard = messages.guard(cardId, 'send');
+          const send = async (body: string) => {
+            const sent = await commands.sendOwner(cardId, async () => {
+              check();
+              await checkOwnerMessage(cardId, message.text);
+              return { text: body, images: [] };
+            }, destination => { check(); guard(destination); });
+            ownerSent(cardId, sent);
+            return cardId;
+          };
+          // Never turn a stale second click into a queued follow-up.
+          if (results) await results.resume(cardId, state, message.text, send);
+          else await send(message.text);
+          return;
+        }
         const active = state.owner !== 'elsewhere' && state.turn === 'running';
         const guard = steer ?? messages.guard(cardId, active ? 'steer' : 'send');
         try {
@@ -2185,17 +2235,19 @@ async function start(): Promise<void> {
     folders: () => [...Object.keys(sessions.projectChats()), ...source.snapshot().layout.zones.flatMap(z => (z.kind === 'folder' && z.path ? [z.path] : []))],
   });
   canvasApi.knowledge = knowledge.hook;
+  // An old cancellation must never stop the owner's next turn.
+  const stopAttempt = (id: string, attempt: string) => chats.withChat(id, async state => {
+    if (!activeWorkflowAttempt(chats.state(id) ?? state, attempt)) return;
+    const { engine, engineId } = chats.route(id);
+    await engine.interrupt(engineId);
+  });
   workflowsMain = await createWorkflowsMain({
     demo: demo !== null, dataDir: path.join(demo !== null ? app.getPath('userData') : dataHome, 'workflows'),
     runsFile: demo === null ? path.join(dataHome, 'workflow-runs.json') : null,
     queue: store, views: () => scheduler?.views() ?? [], sessions: () => source.snapshot().sessions,
     agent: () => source.snapshot().agent ?? null,
     // Stop run stops a step's turn as the owner's Stop button does.
-    stopTurn: (id, attempt) => chats.withChat(id, async state => {
-      if (!activeWorkflowAttempt(chats.state(id) ?? state, attempt)) return;
-      const { engine, engineId } = chats.route(id);
-      await engine.interrupt(engineId);
-    }),
+    stopTurn: stopAttempt,
     knowledge: () => knowledge?.hook,
     folders: () => [...Object.keys(sessions.projectChats()), ...source.snapshot().layout.zones.flatMap(z => (z.kind === 'folder' && z.path ? [z.path] : []))],
     publish: s => { if (win !== null && !win.isDestroyed()) win.webContents.send(CHANNELS.onWorkflows, s); },
@@ -2215,7 +2267,7 @@ async function start(): Promise<void> {
   operations = await OperationActivity.open(demo === null ? path.join(dataHome, 'operations.json') : null, queueSnapshotPush);
   results = await WorkerResults.open(demo === null ? path.join(dataHome, 'worker-results.json') : null, {
     artifactDir: id => artifacts.store.dirOf(id),
-    changed: queueSnapshotPush,
+    changed: () => { queueSnapshotPush(); scheduler?.poke(); },
     read: (id, keys) => chats.withChat(id, async state => {
       const { engine, engineId } = chats.route(id);
       // Only outstanding deliveries on recovery need history. Release all pages together.
@@ -2233,13 +2285,32 @@ async function start(): Promise<void> {
         uncertain: demo === null && (!view || view.state === 'unknown') };
     }),
     post: async (origin, worker, key, outcome, excerpt) => {
-      const text = `Worker result · ${outcome}${excerpt ? '\n' + excerpt : ''}`;
-      const { note, saved } = chatNotes.add(origin, text, outcome === 'finished' || outcome === 'stopped' ? 'info' : 'warn', { key, worker });
+      await relay?.workerResult(origin, key, outcome).catch(console.error);
+      const warning = verificationNotice(plans?.get(origin), results?.assignments().find(a => (a.attemptId ?? a.id) === key), excerpt);
+      const text = warning ?? `Worker result · ${outcome}${excerpt ? '\n' + excerpt : ''}`;
+      const { note, saved } = chatNotes.add(origin, text, !warning && (outcome === 'finished' || outcome === 'stopped') ? 'info' : 'warn', { key, worker });
       await saved;
       chats.note(origin, note);
     },
   });
-  void Promise.resolve(running.refresh?.()).then(() => results?.recover()).catch(console.error);
+  const background = canvasApi.background!;
+  const discovery = Promise.resolve(running.refresh?.()).catch(console.error);
+  relay = background.relay = await ProjectRelay.open(demo === null ? path.join(dataHome, 'project-requests.json') : null, {
+    store,
+    ...relayDirectory(background, () => source.snapshot(), sessions),
+    approve: (card, ask) => browserAsk(card, ask),
+    working: (id, key) => !!results?.assignments().some(a => a.worker === id && a.working && (a.attemptId ?? a.id) === key),
+    worker: key => results?.worker(key),
+    outcome: key => results?.outcome(key),
+    async post(origin, id, text, warn) {
+      const { note, saved } = chatNotes.add(origin, text, warn ? 'warn' : 'info', { key: 'project-' + id });
+      await saved;
+      chats.note(origin, note);
+    },
+    stop: stopAttempt,
+    discovered: () => discovery,
+  });
+  void discovery.then(() => results?.recover()).catch(console.error);
   if (demo === null) await reports.initializeRoutine(async () => {
     if (!scheduleStore!.all().some(s => s.routine === 'process-report')) schedules!.clock.setRoutine('process-report', true);
     await scheduleStore!.flush();
@@ -2361,7 +2432,10 @@ async function start(): Promise<void> {
   }
   if (demo === null && results) {
     void restorePlanResults(plans, results, codexHome, id => artifacts.store.dirOf(id))
-      .then(linked => chatNotes.restoreResults(linked, (id, note) => chats.note(id, note)))
+      .then(async linked => {
+        await chatNotes.restoreResults(linked, (id, note) => chats.note(id, note), owner => plans?.get(owner));
+        await results?.restoreContinuations(linked, a => all.acp.previousContinuation(a.worker.slice(4), a.id, a.at));
+      })
       .catch(error => console.warn('Legacy assignment details unavailable', error));
   }
   running.start();
@@ -2427,6 +2501,7 @@ const quitFlow = new QuitFlow({
     await schedules?.clock.stop();
     await operations?.flush();
     await results?.flush();
+    await relay?.close();
     await reports?.stop();
     await Promise.allSettled([projectRuns?.close(), running?.stop(), threadScanner?.stop() ?? threads?.flush(), plans?.flush(), browser.stop(), ...Object.values(engines ?? {}).map((e) => e.stop())]);
   },

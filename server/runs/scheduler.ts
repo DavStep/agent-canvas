@@ -21,6 +21,7 @@ const NOT_YET_MS = 10_000;
 
 export interface SchedulerDeps {
   store: RunStore;
+  linkedPlans?(): import('./evaluate.ts').LinkedPlans;
   /** The cards as the canvas shows them now. */
   sessions(): readonly SessionView[];
   /** Known checkout roots disambiguate old caps saved under folder names. */
@@ -121,7 +122,9 @@ export class RunScheduler {
       }
       if (!this.index?.projects) return;
     } else this.index = undefined;
-    const result = evaluate({ projects: this.index?.projects, runs: store.runs(), takeovers: store.takeovers(), sessions, maxRunning: store.maxRunning(), orchestrator: this.deps.orchestrator, now });
+    const planContext = store.runs().some(r => r.state === 'waiting' && r.returnTo && r.after.length)
+      ? this.deps.linkedPlans?.() : undefined;
+    const result = evaluate({ linkedPlans: planContext, projects: this.index?.projects, runs: store.runs(), takeovers: store.takeovers(), sessions, maxRunning: store.maxRunning(), orchestrator: this.deps.orchestrator, now });
     const ready = this.stopped ? [] : result.ready.filter((id) => !store.changingMessage(id) && (this.notBefore.get(id) ?? 0) <= now);
     // A run put off for now shows queued, not starting.
     const views = result.views.map((v) => (v.status === 'starting' && result.ready.includes(v.id) && !ready.includes(v.id)

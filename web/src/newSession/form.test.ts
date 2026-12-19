@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProviderOptions } from '../../../shared/bridge.ts';
 import type { Layout, SessionView } from '../../../shared/types.ts';
-import { candidateFolders, canStart, choiceOf, CHOOSE_FOLDER, chooseModel, folderChoices, liveFolder, projectFolder, initialForm, startRequest, switchProvider, withOptions, zoneFolder } from './form.ts';
+import { candidateFolders, canStart, choiceOf, CHOOSE_FOLDER, chooseModel, folderChoices, liveFolder, projectFolder, initialForm, ownerDraft, startRequest, switchProvider, withOptions, zoneFolder } from './form.ts';
 
 const NOW = 1_795_000_000_000;
 const MIN = 60_000;
@@ -227,4 +227,13 @@ describe('an ACP agent as the provider', () => {
     expect(req).toMatchObject({ provider: 'acp', agent: 'gemini', mode: null, text: '@"/work/alpha/a.md"\n\nHi' });
     expect(startRequest({ ...form, provider: 'claude', agent: null, text: 'Hi' }, null)).not.toHaveProperty('agent');
   });
+});
+
+it('uses an offered compatible preset or blocks the draft, never silently loosening it', () => {
+  const draft = initialForm('codex', '/example');
+  const options = { model: null, effort: null, models: [], mode: 'full-access', modes: [{ id: 'read-only', label: 'Read only' }] };
+  expect(ownerDraft(draft, options).form).toBe(draft);
+  expect(ownerDraft(draft, options, 'strict').form).toMatchObject({ safety: 'strict', mode: 'read-only' });
+  expect(ownerDraft(draft, options, 'turbo').error).toContain('Full access is unavailable');
+  expect(ownerDraft(draft, { ...options, modes: [] }, 'auto').error).toContain('Auto is unavailable');
 });

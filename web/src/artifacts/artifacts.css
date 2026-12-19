@@ -12,7 +12,7 @@ button.card-artifact:hover { background: var(--row-hover); color: var(--foregrou
 .card-artifact.is-open { margin-left: auto; color: var(--nav-ink); }
 
 /* ---------- in the chat: named chips ---------- */
-.desk:has(> .af-panel) { position: relative; }
+.desk[data-artifacts-open] { position: relative; }
 .af-strip { flex: none; width: calc(100% - 32px); max-width: 712px; margin: 10px auto 0; container-type: inline-size; }
 .af-strip-row { display: flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 16px; overflow-x: auto; }
 .af-strip-row::-webkit-scrollbar, .af-tabs::-webkit-scrollbar { display: none; }
@@ -30,7 +30,7 @@ button.card-artifact:hover { background: var(--row-hover); color: var(--foregrou
 .af-panel { container-type: inline-size; position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; min-height: 0; border-radius: inherit; background: transparent; color: var(--foreground); }
 /* The viewer takes the conversation's place on the chat's own pane (glass or solid): what it
    covers is hidden rather than painted over. Diffs keep an opaque face. */
-.desk:has(> .af-panel) > :not(.af-panel) { visibility: hidden; }
+.desk[data-artifacts-open] > :not(.af-panel) { visibility: hidden; }
 .af-panel-top { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--shell-edge); }
 .af-tabs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; }
 .af-tab { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: var(--radius-control); background: transparent;

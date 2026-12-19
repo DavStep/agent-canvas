@@ -39,7 +39,7 @@ export function splitSessionIds(text: string): string[] {
 export function useSessionLinks(sessions: readonly SessionView[], open: (id: string, trigger: HTMLButtonElement, keyboard: boolean) => void): SessionLinks {
   const latest = useRef(open);
   latest.current = open;
-  const key = sessions.map((s) => `${s.id}\t${titleOf(s)}`).join('\n');
+  const key = useMemo(() => sessions.map((s) => `${s.id}\t${titleOf(s)}`).join('\n'), [sessions]);
   return useMemo(() => {
     const titles = new Map<string, string>();
     for (const line of key === '' ? [] : key.split('\n')) {

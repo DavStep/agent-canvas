@@ -12,6 +12,7 @@ import {
   type EdgeState, type QueuedRun, type RunView,
 } from '../../shared/runs.ts';
 import type { SessionView } from '../../shared/types.ts';
+import { stepStatus, type PlanContext } from '../../shared/plans.ts';
 import { holdsTurn } from '../../shared/attention.ts';
 
 /** A link made against a card that reads finished counts it as finished only after this long, so
@@ -22,7 +23,9 @@ export const START_GRACE_MS = 15_000;
 /** A sent run's line stays at most this long when its session never shows up. */
 export const LOST_MS = 60 * 60 * 1000;
 
+export type LinkedPlans = Pick<PlanContext, 'plans' | 'workerAssignments' | 'appVersion'>;
 export interface EvalInput {
+  linkedPlans?: LinkedPlans;
   takeovers?: readonly WorkerTakeover[];
   runs: readonly QueuedRun[];
   sessions: readonly SessionView[];
@@ -54,7 +57,7 @@ function plannedName(run: QueuedRun | undefined): string {
   return line.length > 60 ? `${line.slice(0, 59)}…` : line || 'a planned session';
 }
 
-export function evaluate({ runs, takeovers = [], sessions, maxRunning, projects, orchestrator, now }: EvalInput): EvalResult {
+export function evaluate({ linkedPlans, runs, takeovers = [], sessions, maxRunning, projects, orchestrator, now }: EvalInput): EvalResult {
   const byId = new Map(sessions.map((s) => [s.id, s]));
   const runById = new Map(runs.map((r) => [r.id, r]));
   // Cards that wait themselves: they have not finished anything a downstream waits on.
@@ -97,6 +100,23 @@ export function evaluate({ runs, takeovers = [], sessions, maxRunning, projects,
       if (!completedReplacement(s, transfer.dispatchAt!)) return 'pending';
       if (s.outcome?.kind === 'blocked' || stepResult(s.answerEnd ?? s.lastAnswer!)?.ok === false) return 'interrupted';
       return 'done';
+    }
+    // For a plan's own dependency, an idle card may belong to a different
+    // prompt. Check the linked assignment too. Ordinary queue edges stay card-based.
+    const plan = run.returnTo && linkedPlans?.plans?.find(p => p.owner === run.returnTo);
+    if (plan && plan.steps.some(step => step.queue?.id === run.id)) {
+      const upstream = plan.steps.filter(step => step.chat === from && (step.assignmentId || step.queue));
+      if (upstream.length === 1) {
+        const step = upstream[0]!;
+        const receipt = linkedPlans?.workerAssignments?.find(a => a.origin === plan.owner && a.worker === from
+          && a.id === (step.assignmentId ?? step.queue?.id));
+        if (!receipt && step.assignmentId && step.set !== 'skipped') return 'pending';
+        if (receipt) {
+          const view = stepStatus(step, { ...linkedPlans, sessions }, 0, plan.owner);
+          if (view.status === 'failed' || view.status === 'blocked' || receipt.outcome === 'stopped') return 'interrupted';
+          if (view.status !== 'done' && view.status !== 'skipped') return 'pending';
+        }
+      }
     }
     if (s.stateSince <= run.createdAt && now - run.createdAt < SETTLE_MS) return 'pending';
     return 'done';

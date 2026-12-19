@@ -10,6 +10,24 @@ beforeEach(async () => { dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ac-setti
 afterEach(async () => { await fs.rm(dir, { recursive: true, force: true }); });
 
 describe('settings.json', () => {
+  it('persists only a valid new-chat preference, including explicit Auto, and removes it on reset', async () => {
+    const file = path.join(dir, 'settings.json');
+    const settings = await SettingsFile.load(file);
+    expect(settings.get()).not.toHaveProperty('newChatSafety');
+    for (const newChatSafety of ['strict', 'turbo', 'auto'] as const) {
+      await settings.update({ newChatSafety });
+      await settings.update({ animateDockIcon: false });
+      expect((await SettingsFile.load(file)).get()).toMatchObject({ newChatSafety, animateDockIcon: false });
+    }
+    await settings.update({ newChatSafety: null });
+    const raw = JSON.parse(await fs.readFile(file, 'utf8'));
+    expect(raw).not.toHaveProperty('newChatSafety');
+    await fs.writeFile(file, JSON.stringify({ ...raw, newChatSafety: 'unrestricted' }));
+    const again = (await SettingsFile.load(file)).get();
+    expect(again).not.toHaveProperty('newChatSafety');
+    expect(again.animateDockIcon).toBe(false);
+  });
+
   it('starts empty, keeps what each patch names, and reads back after a restart', async () => {
     const file = path.join(dir, 'settings.json');
     const s = await SettingsFile.load(file);

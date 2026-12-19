@@ -18,6 +18,7 @@ import { CHANNELS } from './ipc.ts';
 
 type Boards = Required<Pick<MindBoardsApi, 'list' | 'read' | 'update' | 'undo' | 'assetFile' | 'comments' | 'comment'>>;
 export interface DesignMainOptions {
+  background?: DesignHost['background'];
   boards(): Boards | null;
   /** The project folders on the canvas, as the board store accepts them. */
   roots(): string[];
@@ -81,6 +82,7 @@ export function createDesignMain(opts: DesignMainOptions) {
   }
 
   const host: DesignHost = {
+    background: opts.background,
     findAssets: opts.findAssets,
     boards: {
       list: (r) => boards().list(r), read: (r, i) => boards().read(r, i), update: (r, p, by) => boards().update(r, p, by), undo: (r, i, by) => boards().undo(r, i, by),

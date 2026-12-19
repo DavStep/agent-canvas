@@ -27,7 +27,7 @@ async function fixture() {
   const sent: string[] = [];
   const start = vi.fn(async () => 'new');
   const engine = {
-    provider: 'codex', banner: null, start, busy: () => [],
+    provider: 'codex', banner: null, start, busy: () => [], setMode: vi.fn(async () => {}),
     open: async (id: string, emit: (u: ChatUpdate) => void): Promise<ChatState> => {
       emits.set(id, emit);
       return { sessionId: id, provider: 'codex', owner: 'here', title: '', cwd: '/work', items: [], hasOlder: false,
@@ -64,7 +64,7 @@ async function fixture() {
     policyOn: true, folder: async () => 'dir', checkLogin: async () => 'binding',
     isCoordinator: () => false, logSaveError: vi.fn(), changed: vi.fn(), started: vi.fn(),
   });
-  return { sessions, chats, engine, commands, sent, selected, resolving };
+  return { settings, sessions, chats, engine, commands, sent, selected, resolving };
 }
 
 it.each(['owner', 'control', 'worker'])('keeps an accepted pick through reload and %s send while other chats run', async via => {
@@ -116,4 +116,15 @@ it('keeps owner login verification and the default agent cap at launch', async (
   await commands.start(req, { by: 'owner', checkLogin: true });
   expect(engine.start).toHaveBeenLastCalledWith(expect.objectContaining({ safety: 'turbo', mode: 'full-access' }),
     expect.objectContaining({ ownerProfile: true }));
+});
+
+it('replays explicit Auto after the saved model, ignoring stale Full access and the new-chat preference', async () => {
+  const { commands, settings, sessions, engine } = await fixture();
+  await settings.update({ newChatSafety: 'turbo' });
+  await sessions.setSettings('A', { model: 'two', effort: 'high', safety: 'auto', mode: 'full-access' });
+  expect(await commands.open('A')).toMatchObject({ model: 'two', effort: 'high', mode: 'auto' });
+  await commands.sendOwner('A', async () => ({ text: 'fixture', images: [] }));
+  expect(engine.setMode.mock.calls).toEqual([['A', 'auto'], ['A', 'auto']]);
+  await commands.open('B');
+  expect(engine.setMode).toHaveBeenCalledTimes(2);
 });

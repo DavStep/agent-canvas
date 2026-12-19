@@ -94,7 +94,7 @@ export function Connectors({ board, scale, lines: allLines, outside, nameOf, onL
     let paths = previous.current?.paths;
     if (lines.length || markers.length) {
       const foldedInto = new Map<string, string>();
-      for (const el of host.querySelectorAll<HTMLElement>('.card[data-card-id], .board-item-tile, .board-item-free, .board-tile, .zone-label, .zone-band-title, .zone-earlier-toggle')) {
+      for (const el of host.querySelectorAll<HTMLElement>('.card[data-card-id], .linked-summary, .board-item-tile, .board-item-free, .board-tile, .zone-label, .zone-band-title, .zone-earlier-toggle')) {
         if (el.closest('[inert]')) continue;
         const r = boxOf(origin, el, k);
         if (!r.width || !r.height) continue;
@@ -106,12 +106,14 @@ export function Connectors({ board, scale, lines: allLines, outside, nameOf, onL
           // Opening the older group also reveals its dependencies, even across bands.
           if (el.hasAttribute('data-conversation') && !el.closest('.zone-earlier-cards')) sectionCards.add(el.dataset.cardId);
         } else if (el.dataset.foldedIds) {
-          const group = '\0older:' + el.closest<HTMLElement>('.zone')!.dataset.zoneId;
+          const group = el.dataset.linkedRun ? 'linked:' + el.dataset.linkedRun : '\0older:' + el.closest<HTMLElement>('.zone')!.dataset.zoneId;
           boxes.set(group, box);
-          for (const id of JSON.parse(el.dataset.foldedIds) as string[]) foldedInto.set(id, group);
+          for (const id of JSON.parse(el.dataset.foldedIds) as string[]) if (!foldedInto.has(id)) foldedInto.set(id, group);
         } else obstacles.push(box);
       }
-      // Several hidden cards can share one "older" endpoint. Show one marker with all its destinations.
+      // A member placed in another zone still has its own visible endpoint.
+      for (const id of boxes.keys()) foldedInto.delete(id);
+      // Several hidden cards can share an endpoint. Show one marker with all its destinations.
       const visible = new Map<string, { node: SVGGElement; details: string[] }>();
       for (const node of layer.querySelectorAll<SVGGElement>('.link-offboard')) {
         const anchor = foldedInto.get(node.dataset.local!) ?? node.dataset.local!;
@@ -131,7 +133,7 @@ export function Connectors({ board, scale, lines: allLines, outside, nameOf, onL
         if (title.textContent !== label) title.textContent = label;
       }
       // Keep each real edge key for selection and unlinking. Only its visual endpoint changes.
-      const routed = lines.map(({ key, from, to }) => ({ key, from: foldedInto.get(from) ?? from, to: foldedInto.get(to) ?? to }));
+      const routed = lines.map(({ key, from, to }) => ({ key, from: foldedInto.get(from) ?? from, to: foldedInto.get(to) ?? to })).filter(edge => edge.from !== edge.to);
       const geometry = JSON.stringify([routed, [...boxes], obstacles]);
       if (geometry !== previous.current?.geometry) {
         paths = routeLinks(routed, boxes, obstacles);

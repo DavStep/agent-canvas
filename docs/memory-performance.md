@@ -45,3 +45,10 @@ Use a production web build in plain headless Chromium for a repeatable renderer 
 - Benchmark the engine applying chunks and the event hub on its own. With eight 600-item chats, repeatedly looking up the same message from the start of its history dominated the engine path. Keep the append cursor with the immutable array that established it. Prepend and reset start a fresh lookup, and closed chats release their arrays. `server/engines/chatLog.test.ts` counts historical ID reads.
 
 For a ten-minute sample, keep the same board open for five minutes, then open the long chat for five. Record JS heap and resident memory separately. In a headless pass, measure Node with the real Store polling temporary session files. Report Node, the browser main process and the tab renderer individually.
+
+### Long conversations
+
+- Record Chromium's `UpdateLayoutTree` element counts while typing into a 600-item chat. A controlled textarea updates its text node. An ancestor `:has()` selector can invalidate thousands of unrelated descendants for every key. Resize handles and the artifact viewer mark their containers only while active. Check cancellation and unmount as well as normal close.
+- Compare keydown to the next animation-frame callback and to the end of the first subsequent main-thread Paint separately. Neither measures monitor presentation. Keep animations running during timings. Use a separate reduced-motion pass for still comparisons.
+- Stream both text and command output past the existing tail limit. Measure the engine alone, the engine plus ChatHub, and the renderer separately. Main can reuse an already-applied array only while the mirror has the same previous array. Local notes require applying the delta separately. Verify the retained string and count against a fresh cap after a replacement and after history replay.
+- During a running turn the thread can reuse analysis through the last prompt only while every earlier item is identical. Upserting a previous decision and prepending history must refresh the analysis. Provider questions always use the current transcript.

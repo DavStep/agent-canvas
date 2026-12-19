@@ -68,6 +68,7 @@ function current<T>(channel: string, cb: (value: T) => void, read = (): Promise<
 }
 
 const clickedAccess = access.accessGesture();
+const confirmedDefault = access.fullDefaultGesture();
 const clickedFile = fileGesture.chatFileGesture();
 const clickedRun = runGesture.projectRunGesture();
 
@@ -134,7 +135,10 @@ const bridge: CanvasBridge = {
   openExternal: (url) => ipcRenderer.invoke(CHANNELS.openExternal, url),
   canOpenInEditor: () => ipcRenderer.invoke(CHANNELS.canOpenInEditor),
   getSettings: (refreshModels?: boolean) => ipcRenderer.invoke(CHANNELS.getSettings, refreshModels),
-  setSettings: (s) => ipcRenderer.invoke(CHANNELS.setSettings, s),
+  setSettings: (s) => {
+    if (s.newChatSafety === 'turbo' && !confirmedDefault()) return Promise.reject(new Error('Confirm Full access in Settings.'));
+    return ipcRenderer.invoke(CHANNELS.setSettings, s);
+  },
   showHost: (sessionId) => ipcRenderer.invoke(CHANNELS.showHost, sessionId),
   chatFile: (session, item, file, action) => {
     if (action !== 'info' && !clickedFile(session, item, file, action)) return Promise.reject(new Error('Choose the file in the reply.'));

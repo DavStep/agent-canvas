@@ -5,7 +5,7 @@ import { ACP_PREFIX, isAcpCardId } from '../shared/acp.ts';
 import { SerialByKey } from '../server/serialByKey.ts';
 import { NotYet } from '../server/runs/scheduler.ts';
 import type { ChatItem, ChatState, ChatUpdate, ImageRef, SessionProvider } from '../shared/chat.ts';
-import { applyUpdate } from '../server/engines/chatLog.ts';
+import { applyUpdate, applyMirroredUpdate, type AppliedItems } from '../server/engines/chatLog.ts';
 import type { ChatEngine } from '../server/engines/engine.ts';
 
 export interface ChatRoute { engine: ChatEngine; engineId: string }
@@ -70,7 +70,7 @@ export class ChatHub {
     const chat: OpenChat = { route, refs: 0, holds: 0, push: this.opts.stream(cardId), ready: Promise.resolve(), state: null };
     chat[kind]++;
     this.chats.set(cardId, chat);
-    chat.ready = route.engine.open(route.engineId, (u) => this.forward(cardId, chat, u)).then((state) => {
+    chat.ready = route.engine.open(route.engineId, (u, applied) => this.forward(cardId, chat, u, applied)).then((state) => {
       chat.state = this.asCard(cardId, state);
       if (state.turn === 'running') chat.turn = {};
     });
@@ -154,10 +154,10 @@ export class ChatHub {
     chat.route.engine.close(chat.route.engineId);
   }
 
-  private forward(cardId: string, chat: OpenChat, u: ChatUpdate): void {
+  private forward(cardId: string, chat: OpenChat, u: ChatUpdate, applied?: AppliedItems): void {
     if (this.chats.get(cardId) !== chat) return;
     const update: ChatUpdate = u.op === 'reset' ? { op: 'reset', state: this.asCard(cardId, u.state) } : u;
-    if (chat.state !== null) chat.state = applyUpdate(chat.state, update);
+    if (chat.state !== null) chat.state = applyMirroredUpdate(chat.state, update, applied);
     if (chat.state?.turn !== 'running') chat.turn = undefined;
     else chat.turn ??= {};
     chat.push(update, chat.state);

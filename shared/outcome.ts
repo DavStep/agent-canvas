@@ -105,20 +105,57 @@ const WRITES = /\bsed\s+(?:-[a-zA-Z]*\s+)*-i\b|\bperl\s+-[a-zA-Z]*i|\bapply_patc
     release number after the checks. */
 const LANDS = /\bgit\s+(?:commit|merge(?![-\w])|push|rebase|tag\s+(?:-[asfmu]\b|(?![-|;&>)])\S))|\bgh\s+(?:pr|release)\s+(?:create|merge)\b|\bnpm\s+version\b/;
 /** Commands that check work. */
-const CHECKS = /\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:test|typecheck|lint|check|build|e2e|test:[\w:-]+)\b|\bnpx\s+(?:vitest|tsc|jest|playwright|eslint)\b|\bvitest\b|\btsc\b|\bpytest\b|\bcargo\s+(?:test|check|clippy|build)\b|\bgo\s+(?:test|vet|build)\b|\bplaywright\s+test\b|\bmake\s+(?:test|check)\b|\bswift\s+test\b|\bxcodebuild\b[^\n]*\btest\b/;
+const CHECKS = /^(?:(?:python3? -m )?pytest\b|(?:\.\/)?node_modules\/\.bin\/(?:vitest|tsc|jest|playwright|eslint)\b|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:test|typecheck|lint|check|build|e2e|test:[\w:-]+)\b|\bnpx\s+(?:vitest|tsc|jest|playwright|eslint)\b|\bvitest\b|\btsc\b|\bcargo\s+(?:test|check|clippy|build)\b|\bgo\s+(?:test|vet|build)\b|\bplaywright\s+test\b|\bmake\s+(?:test|check)\b|\bswift\s+test\b|\bxcodebuild\b[^\n]*\btest\b)/;
 /** Tools whose success is evidence: the app checked and screenshotted. */
-const EVIDENCE = /(?:^|__)(?:app_verify|browser_screenshot|browser_walkthrough)$/;
+const EVIDENCE = /(?:^|__|\/)(?:app_verify|browser_screenshot)$/;
 
 /** Files a turn writes as a record of the work rather than as the work: notes, docs, a changelog,
     the work ledger, a knowledge entry or a memory, a walkthrough manifest, and anything in a
     verification scratch folder, the session's artifacts or the agent's own settings. Writing one
     after the checks (as the project asks before finishing) does not undo them. */
-const NOTE = /(?:\.(?:md|mdx|markdown|txt)|(?:^|\/)walkthrough\.json)$|^(?:\/private)?\/tmp\/verify-|\/\.agent-canvas\/artifacts\/|\/\.claude\//i;
+const NOTE = /(?:\.(?:md|mdx|markdown|txt)|(?:^|\/)walkthrough\.json)$|^(?:\/private)?\/tmp\/verify-|\/\.agent-canvas\/artifacts\/|\/\.claude\/(?!worktrees\/)/i;
 export const isNoteFile = (file: string): boolean => NOTE.test(file.trim().replace(/['"`]/g, ''));
 
-/** A command without the bodies of its here-documents: what they say is text, not commands. */
-const withoutHeredocs = (cmd: string): string =>
-  cmd.replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?(?:\n[ \t]*\2[ \t]*(?=\n|$)|$)/g, (m) => m.slice(0, m.indexOf('\n')));
+/** Codex can split the opening delimiter across shell quotes when displaying zsh -lc.
+    Keep the redirect and any commands after the terminator, never the script as commands. */
+function withoutHeredocs(cmd: string): string {
+  if (!cmd.includes('<<')) return cmd;
+  return cmd.replace(/<<-?\s*(?:'")?(['"]?)(\w+)\1[^\n]*\n[\s\S]*?(?:\n[ \t]*\2[ \t]*(?=\n|$)|$)/g,
+    m => m.slice(0, m.indexOf('\n')));
+}
+
+// Test names in an echo, a search or a report are not executed. The shell's
+// exit status must cover the check, not just a trailing echo or tail.
+function checkCommand(cmd: string): boolean {
+  if (!/\b(?:npm|pnpm|yarn|bun|npx|vitest|tsc|pytest|cargo|go|playwright|make|swift|xcodebuild|jest|eslint)\b/.test(cmd)) return false;
+  const shell = withoutHeredocs(cmd);
+  const commands = shell.trim().split(/&&|;|\n/).map(part => part.trim()).filter(Boolean);
+  const at = commands.findLastIndex(part => CHECKS.test(part.replace(/^(?:\w+=\S+\s+)+/, '')));
+  if (at < 0 || shell.includes('||')) return false;
+  if (/\|(?!\|)/.test(commands[at]!) && !/\bset [^;\n]*\bpipefail\b/.test(shell)) return false;
+  return at === commands.length - 1 || commands.slice(0, at).some(part => /^set -\w*e\b/.test(part))
+    || !/[;\n]/.test(shell.slice(shell.lastIndexOf(commands[at]!)));
+}
+
+/** A temporary helper created alongside the artifact exports. Only accept a direct
+    child of an explicitly bound mktemp directory. Never assume what $T points to,
+    or exempt a checkout, an arbitrary /tmp file or a second redirect. */
+function artifactHelper(cmd: string, target: string): boolean {
+  const file = /^"\$(\w+)\/[\w.-]+\.(?:py|[cm]?js|sh)"$/.exec(target);
+  if (!file) return false;
+  const prefix = cmd.slice(0, cmd.indexOf(target));
+  const lines = prefix.split('\n');
+  const artifact = /(?:^|\s)(\w+)="?\$AGENT_CANVAS_ARTIFACTS\//.exec(prefix)?.[1];
+  if (!artifact || !/^cat\s*>\s*$/.test(lines.pop() ?? '')) return false;
+  // A partial history row may be hiding another write after the script.
+  const script = /^\s*<<-?\s*(?:'")?(['"]?)(\w+)\1[ \t]*\n([\s\S]*?)\n[ \t]*\2[ \t]*(?:\n|$)/.exec(cmd.slice(prefix.length + target.length))?.[3];
+  if (!script || !new RegExp(`(?:environ\\[['"]${artifact}['"]\\]|process\\.env\\.${artifact}\\b|\\$${artifact}\\b)`).test(script)) return false;
+  const binding = 'export ' + file[1] + '=';
+  const bindings = lines.filter(line => line.includes(file[1] + '='));
+  return lines.every(line => /^(?:(?:\S*\/)?(?:ba|z)?sh -lc ')?export [^;&|<>]+$/.test(line))
+    && bindings.length === 1 && bindings[0]!.startsWith(binding)
+    && /^\/(?:private\/)?tmp\/[\w-]+\.[a-zA-Z0-9]{6,}$/.test(bindings[0]!.slice(binding.length));
+}
 
 /** The files a writing command writes, when they can be told: the targets of its redirects and
     `tee`, and the files a `sed -i` or `perl -i` edits. Null when it writes some
@@ -152,7 +189,7 @@ function writesOnlyNotes(s: TurnStep): boolean {
     return files.length > 0 && files.every(isNoteFile);
   }
   const files = writtenFiles(s.text);
-  return files !== null && files.every(isNoteFile);
+  return files !== null && files.every(file => isNoteFile(file) || artifactHelper(s.text, file));
 }
 
 /** What a turn's steps show: whether it changed files, whether a check passed after the last
@@ -168,8 +205,11 @@ export function turnFacts(steps: readonly TurnStep[]): { changed: boolean; check
       if (!writesOnlyNotes(s)) lastEdit = i;
     } else if (s.kind === 'command' && LANDS.test(s.text)) changed = true;
   });
-  const checked = changed && steps.some((s, i) => i > lastEdit && s.ok === true
-    && ((s.kind === 'command' && CHECKS.test(s.text)) || (s.kind === 'tool' && EVIDENCE.test(s.text))));
+  // A verification-only assignment need not make a change. A failed rerun
+  // cannot borrow a previous pass, and writing a report is not a check.
+  const check = steps.findLast((s, i) => i > lastEdit &&
+    (s.kind === 'command' ? checkCommand(s.text) : s.kind === 'tool' && EVIDENCE.test(s.text)));
+  const checked = check?.ok === true;
   let where: OutcomeWhere | undefined;
   const rank = (w: OutcomeWhere) => ['branch', 'main', 'released', 'installed'].indexOf(w.at);
   for (const s of steps) {

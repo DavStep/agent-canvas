@@ -1,7 +1,7 @@
 // A session's artifacts, opened over its chat: Plan, Tasks, Diff and Walkthrough, each only when
 // the session has one. Everything shown is fetched when this opens and dropped when it closes; the
 // page keeps only counts for sessions that are not open (docs/memory-performance.md).
-import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { TAB_LABEL, tabsOf, isReviewDraft, type ArtifactCounts, type ArtifactTab, type CommentThread, type SessionArtifacts } from '../../../shared/artifacts.ts';
 import { BlockView } from '../agui/Widget.tsx';
 import { taskBlocks } from './blocks.ts';
@@ -38,6 +38,14 @@ export function ArtifactsPanel({ sessionId, data, counts, tab, onTab, onClose }:
   onClose(): void;
 }) {
   const root = useRef<HTMLElement>(null);
+  // A :has() on the desk invalidates the entire transcript each time React
+  // updates the composer's textarea text node. Mark only actual panel changes.
+  useLayoutEffect(() => {
+    const desk = root.current?.parentElement;
+    if (!desk?.matches('.desk')) return;
+    desk.setAttribute('data-artifacts-open', '');
+    return () => desk.removeAttribute('data-artifacts-open');
+  }, []);
   useEffect(() => { root.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true }); }, []);
 
   const tabs = tabsOf(counts).filter(t => t === 'plan' || t === 'tasks');

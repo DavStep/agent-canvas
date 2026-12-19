@@ -2,7 +2,7 @@
 import { boardChatKind, isChatKind, type ChatKind } from '../../../shared/chatKind.ts';
 import { planId, type RunView } from '../../../shared/runs.ts';
 import type { SessionView } from '../../../shared/types.ts';
-import type { CardWait } from '../links/links.ts';
+import { cardWaits, type CardWait } from '../links/links.ts';
 import { useSyncExternalStore } from 'react';
 
 export interface Conversations {
@@ -56,10 +56,11 @@ function read(): Conversations {
   } catch { cached = empty; }
   return cached;
 }
-function save(value: Conversations) {
+function save(value: Conversations, requirePersistence = false) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { if (requirePersistence) return false; }
   cached = value;
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* keep the session's choices in memory */ }
   for (const fn of listeners) fn();
+  return true;
 }
 const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 export const useConversations = () => useSyncExternalStore(subscribe, read, () => empty);
@@ -107,4 +108,32 @@ export function adoptStartedPlans(runs: readonly RunView[] | undefined) {
     if (kind) kinds[run.startedId] ??= kind;
     save({ ...state, messages, opened, kinds, pins: migrate(state.pins), attentionMarks: migrate(state.attentionMarks ?? []) });
   }
+}
+
+/** Main resolves the target. Compare again on delivery, including requests queued while the
+ * page loaded. Write once, preserving recency, draft, read state and all other preferences. */
+export function chatFlags(snapshot: import('../../../shared/types.ts').Snapshot | null, args: Record<string, unknown>) {
+  const { id, pinned, attention, startedAt, cwd, expires } = args;
+  const session = snapshot?.sessions.find(c => c.id === id);
+  const fail = (text: string) => ({ text, isError: true });
+  if (!snapshot || !session || typeof id !== 'string' || session.startedAt !== startedAt || session.cwd !== cwd ||
+      Object.hasOwn(snapshot.layout.archivedChats ?? {}, id) || typeof expires !== 'number' || !(Date.now() < expires) ||
+      (pinned !== undefined && typeof pinned !== 'boolean') || (attention !== undefined && typeof attention !== 'boolean')) {
+    return fail('Chat changed or request expired. Refresh and try again.');
+  }
+  const state = read();
+  const projects = new Set([...Object.values(snapshot.projectChats ?? {}), ...(snapshot.projectConversations ?? []).map(c => c.id)]);
+  const canPin = canPinChat(session, state, projects, cardWaits(snapshot.runs));
+  if (pinned !== undefined && !canPin) return fail('Only task and project chats can be pinned.');
+  const next = { ...state };
+  let changed = false;
+  for (const [key, value] of [['pins', pinned], ['attentionMarks', attention]] as const) {
+    const ids = state[key] ?? [];
+    if (value === undefined || ids.includes(id) === value) continue;
+    next[key] = value ? [...ids, id] : ids.filter(x => x !== id);
+    changed = true;
+  }
+  if (changed && !save(next, true)) return fail('Could not save the chat settings.');
+  return { text: JSON.stringify({ id, changed, canPin, pinned: canPin && next.pins.includes(id),
+    attention: next.attentionMarks?.includes(id) ?? false }), isError: false };
 }

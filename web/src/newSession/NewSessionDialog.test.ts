@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The dialog in the DOM, under <StrictMode> as main.tsx renders it: development React mounts,
 // cleans up and mounts again, and the dialog must still hear back from its start.
-import { chooseOption } from '../components/dropdownTestUtils.ts';
+import { chooseOption, dropdownOptions } from '../components/dropdownTestUtils.ts';
 import { act, createElement, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -55,7 +55,10 @@ async function render(onStarted = vi.fn(), onClose = vi.fn(), after?: { id: stri
   root = createRoot(host);
   await act(async () => {
     root!.render(createElement(StrictMode, null, createElement(NewSessionDialog, {
-      sessions: [], layout: { version: 1, zones: [], assignments: {} }, cwd: '/work/alpha', onClose, onStarted, after, accounts,
+      sessions: [], layout: { version: 1, zones: [
+        { kind: 'folder', id: 'folder:beta', folder: 'beta', name: 'Beta', path: '/work/beta',
+          x: null, y: null, hueIndex: 0, color: '#21bacc', icon: 'gauge' },
+      ], assignments: {} }, cwd: '/work/alpha', onClose, onStarted, after, accounts,
     })));
   });
   return { onStarted, onClose };
@@ -71,6 +74,18 @@ function type(text: string): void {
 const button = (name: string) => [...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name)!;
 
 describe('NewSessionDialog under StrictMode', () => {
+  it('shows the project mark in the menu and follows the selected folder', async () => {
+    await render();
+    const picker = button('Project');
+    const icon = (row: Element) => row.querySelector('.zone-mark')?.getAttribute('data-icon');
+    expect(icon(picker)).toBe('square');
+    const rows = dropdownOptions(picker);
+    expect(rows.map(icon)).toEqual(['square', 'gauge', undefined]);
+    await act(async () => rows[1]!.click());
+    expect(icon(picker)).toBe('gauge');
+    expect(picker.querySelector('span')?.style.getPropertyValue('--zone-hue')).toBe('#21bacc');
+  });
+
   it('waits for pasted images before accepting Start or Enter', async () => {
     let finish!: () => void;
     const dataUrl = 'data:image/png;base64,YQ==';

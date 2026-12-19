@@ -65,7 +65,7 @@ export const UI_TOOLS: CanvasTool[] = [
   }),
   define({
     name: 'open_panel',
-    description: 'Open, focus or resize a panel beside the canvas. agent: your own chat. session: a session\'s chat (give its id). stage: the stage of cards. activity: the activity log. settings: Settings (a section by name, like "Voice" or "Usage"). explorer: a zone\'s files (give the zone id). preview: a session\'s browser preview (give its id). size sets the width of the agent or session panel: narrow, medium, wide, or full (full screen). Use it while you talk, to show what you mean.',
+    description: 'Only when asked to change the view, open, focus or resize a panel beside the canvas. Use project_status for preview status. agent: your own chat. session: a session\'s chat (give its id). stage: the stage of cards. activity: the activity log. settings: Settings (a section by name, like "Voice" or "Usage"). explorer: a zone\'s files (give the zone id). preview: a session\'s browser preview (give its id). size sets the width of the agent or session panel: narrow, medium, wide, or full (full screen). Use it while you talk, to show what you mean.',
     shape: {
       panel: z.enum(PANEL_NAMES as [string, ...string[]]),
       id: z.string().optional().describe('The session or zone id, for session, explorer and preview'),
@@ -84,7 +84,7 @@ export const UI_TOOLS: CanvasTool[] = [
   }),
   define({
     name: 'navigate_board',
-    description: 'Glide the canvas\'s view to a session card, zone, note, image or preview (by id from canvas_overview, or its name), or fit the whole board in view with fit true. It moves the view only; nothing on the board moves.',
+    description: 'Only when asked to move the view, glide the canvas\'s view to a session card, zone, note, image or preview (by id from canvas_overview, or its name), or fit the whole board in view with fit true. It moves the view only; nothing on the board moves.',
     shape: {
       kind: z.enum(TARGETS).optional(),
       id: z.string().optional(),

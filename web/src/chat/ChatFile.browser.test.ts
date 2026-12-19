@@ -12,7 +12,7 @@ import { chromiumLaunchOptions } from '../../../server/browser/driver.ts';
 import { BrowserInstaller } from '../../../server/browser/install.ts';
 import { TEST_BROWSER_DIR, testBrowserReady } from '../../../server/browser/testBrowser.ts';
 import { codexItem } from '../../../server/engines/codex/map.ts';
-import type { ChatState } from '../../../shared/chat.ts';
+import type { ChatItem, ChatState } from '../../../shared/chat.ts';
 import { formatSize } from '../../../shared/files.ts';
 
 const root = path.resolve(import.meta.dirname, '../../..');
@@ -69,7 +69,7 @@ it.skipIf(!testBrowserReady())('downloads a dashboard ZIP from reopened chat and
     const dest = path.join(dir, 'saved.zip');
     let chosen: string | null = dest;
     let opens = 0;
-    const host = { downloads: dir, artifacts: path.join(dir, 'artifacts'), state: (s: string) => s === session ? state : null,
+    const host = { downloads: dir, artifacts: path.join(dir, '.agent-canvas', 'artifacts'), state: (s: string) => s === session ? state : null,
       choose: async () => { actions.push('save'); return chosen; },
       open: async () => { actions.push('open'); return ''; }, reveal: () => { actions.push('reveal'); } };
     await page.exposeFunction('act', (...args: [string, string, string, string]) => chatFile(host, ...args));
@@ -115,7 +115,7 @@ it.skipIf(!testBrowserReady())('downloads a dashboard ZIP from reopened chat and
     expect((await fs.readFile(original)).equals(bytes)).toBe(true);
     await page.getByRole('button', { name: 'Open dashboard.html' }).click();
     await page.getByRole('button', { name: 'Reveal SKILL.md' }).click();
-    expect(actions).toEqual(['save', 'open', 'reveal']);
+    await expect.poll(() => actions).toEqual(['save', 'open', 'reveal']);
 
     const source = path.join(host.artifacts, sessionKey(session), 'Quarterly results (final).csv');
     await fs.mkdir(path.dirname(source), { recursive: true });
@@ -146,9 +146,58 @@ it.skipIf(!testBrowserReady())('downloads a dashboard ZIP from reopened chat and
     await rows.last().getByText('File unavailable').waitFor();
     expect(await fresh.isDisabled()).toBe(true);
     await snap('file-unavailable');
+
+    const report = path.join(host.artifacts, 'inbox', 'verification', 'report.md');
+    await fs.mkdir(path.dirname(report), { recursive: true });
+    await fs.writeFile(report, 'x'.repeat(9749));
+    const add = async (item: ChatItem) => {
+      state.items.push(item);
+      await page.evaluate(item => (window as any).push({ op: 'upsert', item }), item);
+    };
+    const send = (id: string, text: string) => add({ kind: 'user', id, text, at: 4000, images: [] });
+    const answer = (id: string, text: string) => add({ kind: 'assistant', id, text, at: 4500, streaming: false });
+    const card = page.getByRole('button', { name: 'Download report.md' });
+    const ref = `[Full private verification report](<${report}>)`;
+    await send('brief', '<!-- agent-canvas:brief {"from":"orchestrator"} -->\nCheck the release. Save report.md in evidence and link it.');
+    await answer('routine', `All checks passed.\n\n${ref}`);
+    await page.getByRole('button', { name: 'Full private verification report' }).click();
+    expect(await page.evaluate(() => (window as any).revealed)).toBe(report);
+    expect(await card.count()).toBe(0);
+    await snap('routine');
+    await send('owner', 'Please send me report.md');
+    await answer('requested', `The report is ready.\n\n[report.md](<${report}>)\n\nSee [the report](<${report}>) for details.`);
+    await expect.poll(() => card.isEnabled()).toBe(true);
+    expect(await card.count()).toBe(1);
+    chosen = path.join(dir, 'saved report.md');
+    await card.click();
+    await rows.last().getByText('Saved').waitFor();
+    expect(await fs.readFile(chosen, 'utf8')).toBe(await fs.readFile(report, 'utf8'));
+    await send('followup', 'Did anything change?');
+    await add({ kind: 'notice', level: 'info', worker: 'codex:worker', id: 'result', text: `Worker result · finished\n${ref}`, at: 4550 });
+    await answer('later', `No changes. See [previous checks](<${report}>).`);
+    const verify = async () => {
+      await page.getByRole('button', { name: 'previous checks' }).waitFor();
+      expect(await card.count()).toBe(1);
+      const note = await page.locator('.t-notice').filter({ hasText: 'Worker result' }).textContent();
+      expect(note).toContain('Full private verification report');
+      expect(note).not.toContain(report);
+      expect(await page.locator('.t-reply').filter({ has: card }).textContent()).toContain('The report is ready.');
+      await page.getByRole('button', { name: 'Full private verification report' }).waitFor();
+    };
+    await verify();
+    await page.getByRole('button', { name: 'Close chat' }).click();
+    await card.waitFor({ state: 'detached' });
+    await page.evaluate(() => (window as any).show());
+    await verify();
+    await expect.poll(() => card.isEnabled()).toBe(true);
+    await card.scrollIntoViewIfNeeded();
+    if (process.env.CHAT_FILE_SHOTS) await page.locator('.chat-screen').screenshot({ path: path.join(process.env.CHAT_FILE_SHOTS, 'reopened.png') });
+    await send('explicit', 'Share the results');
+    await answer('download', `[Download report](<${report}>)\n\nSuggestion: Keep this copy.\n\n[Download report](<${report}>)`);
+    await expect.poll(() => card.count()).toBe(2);
     await page.getByRole('button', { name: 'Full screen' }).click();
     await page.locator('.chat-screen.is-full .chat-file').first().waitFor();
-    expect(await rows.count()).toBe(4);
+    expect(await rows.count()).toBe(6);
     expect(errors).toEqual([]);
   } finally {
     await browser.close();

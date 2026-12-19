@@ -1,4 +1,5 @@
-// Serve only media named in the open conversation. Chromium handles byte ranges on file URLs.
+// Serve only media named in the open conversation.
+import { videoStream } from './videoStream.ts';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -28,7 +29,9 @@ export async function serveChatMedia(request: Request, stateFor: (id: string) =>
   try {
     const file = src.startsWith('file:///') ? fileURLToPath(src) : path.resolve(state.cwd, src);
     const mime = mediaTypes[path.extname(file).slice(1).toLowerCase()];
-    if (!mime || !(await fs.stat(file)).isFile()) return missing();
+    if (typeof mime !== 'string') return missing();
+    if (mime.startsWith('video/')) return await videoStream(request, file, mime);
+    if (!(await fs.stat(file)).isFile()) return missing();
     const range = request.headers.get('Range');
     const fileResponse = await fetchFile(pathToFileURL(file).href, { method: request.method, headers: range ? { Range: range } : {} });
     const headers = new Headers(fileResponse.headers);

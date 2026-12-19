@@ -99,6 +99,10 @@ export function applyLayoutOp(layout: Layout, op: LayoutOp): Layout {
       return replaceZone(layout, op.id, { name });
     }
 
+    case 'setZoneIcon':
+      return isZoneIcon(op.icon) && layout.zones.some(z => z.id === op.id && (z.icon ?? 'square') !== op.icon)
+        ? replaceZone(layout, op.id, { icon: op.icon }) : layout;
+
     case 'editZone': {
       const name = cleanName(op.name);
       if (name === null || !isZoneColor(op.color) || !isZoneIcon(op.icon)) return layout;

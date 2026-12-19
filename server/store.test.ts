@@ -59,6 +59,29 @@ function makeStore(home: string, opts: Partial<Pick<StoreOptions, 'claudeWorkers
 }
 
 describe('Store', () => {
+  it('shares a directory listing only within the poll and finds a new transcript on the next poll', async () => {
+    const home = await claudeHome();
+    const root = path.join(home, 'projects');
+    for (const n of [101, 102, 103]) await writeSession(home, n, n, 'idle');
+    const { store, changes } = makeStore(home);
+    const listing = vi.spyOn(fs, 'readdir');
+    const calls = () => listing.mock.calls.filter(([dir]) => dir === root).length;
+    await store.poll();
+    expect(calls()).toBe(1);
+    expect(store.snapshot().sessions).toHaveLength(3);
+    changes.mockClear();
+    await store.poll();
+    expect(changes).not.toHaveBeenCalled();
+    const folder = path.join(root, 'new-project');
+    await fs.mkdir(folder);
+    await fs.writeFile(path.join(folder, sid(102) + '.jsonl'),
+      JSON.stringify({ type: 'last-prompt', lastPrompt: 'New prompt' }) + '\n');
+    await store.poll();
+    expect(calls()).toBe(3);
+    expect(store.snapshot().sessions.find(s => s.id === sid(102))?.lastPrompt).toBe('New prompt');
+    expect(changes).toHaveBeenCalledOnce();
+  });
+
   it('keeps publishing Codex changes and retries unchanged Claude evidence after a transient save error', async () => {
     const home = await claudeHome();
     const file = path.join(home, 'workers.json');

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import type { ThreadOp } from '../../shared/threads.ts';
 import type { AccountReadRequest, AccountsView } from '../../shared/account.ts';
 import type { DirListing, FilePreview } from '../../shared/files.ts';
-import type { AppSettings, BoardImageImport, CanvasBridge, UpdateAction, CanvasFiles, NewSessionRequest, PreviewCommand, PreviewState, PreviewZoom, ProviderOptions, SettingsPatch } from '../../shared/bridge.ts';
+import type { AppSettings, BoardImageImport, CanvasBridge, OwnerDelivery, UpdateAction, CanvasFiles, NewSessionRequest, PreviewCommand, PreviewState, PreviewZoom, ProviderOptions, SettingsPatch } from '../../shared/bridge.ts';
 import type { ApprovalAnswer, ChatUpdate, ImageRef, Provider, SessionProvider } from '../../shared/chat.ts';
 import type { LayoutOp, Snapshot } from '../../shared/types.ts';
 import type { NoteImage } from '../../shared/boardNotes.ts';
@@ -90,7 +90,7 @@ export const chatBridge = {
   onChat: (id: string, cb: (u: ChatUpdate) => void): (() => void) => (canvas ? canvas.onChat(id, cb) : () => {}),
   close: (id: string): void => { canvas?.closeChat(id); },
   loadOlder: (id: string) => (canvas ? canvas.loadOlder(id) : missing()),
-  send: (id: string, text: string, images: ImageRef[], ...source: [noteId?: string, delivery?: 'queue' | 'steer']) => (canvas ? ownerMessage(canvas.send(id, text, images, ...source), () => id) : missing()),
+  send: (id: string, text: string, images: ImageRef[], ...source: [noteId?: string, delivery?: OwnerDelivery]) => (canvas ? ownerMessage(canvas.send(id, text, images, ...source), () => id) : missing()),
   interrupt: (id: string) => (canvas ? canvas.interrupt(id) : missing()),
   answerApproval: (id: string, approvalId: string, answer: ApprovalAnswer) => (canvas ? canvas.answerApproval(id, approvalId, answer) : missing()),
   answerQuestion: (id: string, questionId: string, answers: Record<string, string>) =>

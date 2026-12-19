@@ -11,7 +11,8 @@ import type { Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
 import type { ZoneItem } from '../board/ZoneItems.tsx';
 import { newSessionBridge, threadOp } from '../bridge.ts';
 import type { OfferUndo } from '../board/useBoardUndo.ts';
-import { zoneFolder } from '../newSession/form.ts';
+import { readSettings } from '../settings.ts';
+import { ownerPermissions, zoneFolder } from '../newSession/form.ts';
 import { THREAD_NOTE_H, THREAD_NOTE_W, ThreadNote, useThreadDrops } from './OpenThreads.tsx';
 import { dropLabel, threadMessage, type ThreadDrop } from './threads.ts';
 
@@ -96,8 +97,10 @@ export function useOpenThreads(o: UseOpenThreadsOptions): OpenThreadsOnBoard {
     if (signedOut(login)) { setNote('This profile is signed out. Choose a connected profile in New session.'); return; }
     setNote('Starting a session…');
     try {
-      const opts = await newSessionBridge.options(t.provider);
-      const cardId = await newSessionBridge.start({ provider: t.provider, ...(login?.loginBinding && { loginBinding: login.loginBinding }), cwd, model: opts.model, effort: opts.effort, mode: opts.mode, text: threadMessage(t, Date.now()), images: [] });
+      const [opts, settings] = await Promise.all([newSessionBridge.options(t.provider), readSettings()]);
+      const permissions = settings.newChatSafety ? ownerPermissions(t.provider, opts, settings.newChatSafety) : { mode: opts.mode };
+      if ('error' in permissions && permissions.error) throw new Error(permissions.error);
+      const cardId = await newSessionBridge.start({ provider: t.provider, ...(login?.loginBinding && { loginBinding: login.loginBinding }), cwd, model: opts.model, effort: opts.effort, ...permissions, text: threadMessage(t, Date.now()), images: [] });
       setNote(null);
       done(t, 'Thread started as a new session');
       onStarted(cardId);

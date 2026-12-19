@@ -45,6 +45,10 @@
 
 .dropdown-menu .dropdown-option[draggable="true"] { cursor: grab; position: relative; }
 .dropdown-menu .dropdown-option[data-dragging] { opacity: .6; cursor: grabbing; }
+/* Outline the row being edited without moving the selection fill off the current zone. */
+.dropdown-option[aria-haspopup="dialog"][aria-expanded="true"] { outline: 1px solid var(--ring); outline-offset: -1px; }
+:is(.board-zone-picker, .rail-filter) + .dropdown-menu { scroll-padding-top: 40px; }
+:is(.board-zone-picker, .rail-filter) + .dropdown-menu .dropdown-search { box-shadow: 0 0 0 5px var(--panel); }
 .dropdown-option[data-insert]::after { content: ''; position: absolute; inset-inline: 5px; height: 2px; border-radius: 2px; background: var(--ring); pointer-events: none; }
 .dropdown-option[data-insert="before"]::after { top: 0; }
 .dropdown-option[data-insert="after"]::after { bottom: 0; }

@@ -12,11 +12,38 @@ import { loadJson, saveJsonAtomic } from '../persist.ts';
 import type { ChatState } from '../../shared/chat.ts';
 
 export type WorkerOutcome = 'finished' | 'blocked' | 'stopped' | 'interrupted' | 'permission' | 'unknown';
-interface Delivery { evidence?: AssignmentEvidence; reason?: string; operation?: OperationRef; title?: string; queue?: AssignmentQueue; createKey?: string; key: string; origin: string; worker: string | null; at: number; outcome?: WorkerOutcome; delivered?: boolean; sent?: boolean; superseded?: boolean; excerpt?: string }
+interface Delivery {
+  key: string;
+  assignmentId?: string;
+  legacyPrompt?: string;
+  origin: string;
+  worker: string | null;
+  at: number;
+  evidence?: AssignmentEvidence;
+  reason?: string;
+  operation?: OperationRef;
+  title?: string;
+  queue?: AssignmentQueue;
+  createKey?: string;
+  outcome?: WorkerOutcome;
+  delivered?: boolean;
+  sent?: boolean;
+  superseded?: boolean;
+  excerpt?: string;
+}
+type RecoveredAttempt = Pick<Delivery, 'key' | 'at' | 'legacyPrompt' | 'evidence'> & {
+  outcome: 'interrupted' | 'finished' | 'blocked';
+};
 interface File { deliveries: Delivery[] }
 type Send = (text: string) => Promise<string>;
 export type Deliver = (origin: string, worker: string | null, text: string, send: Send, key?: string, createKey?: string, queue?: AssignmentQueue, operation?: OperationRef) => Promise<string>;
 const MAX = 1024;
+const replayInterruption = (text: string) => /^\[Request interrupted by user(?: for tool use)?\]$/.test(text.trim());
+function lastPrompt(state: ChatState) {
+  return state.items.findLast((i): i is Extract<typeof i, { kind: 'user' }> =>
+    i.kind === 'user' && !i.questionAnswers && !i.queued && !replayInterruption(i.text));
+}
+
 export function workerResult(state: Pick<ChatState, 'items' | 'turn'>, key: string, interrupted = false, providerStopped = false): { outcome: WorkerOutcome; excerpt?: string; evidence?: AssignmentEvidence; final?: { id: string; answer: string; start: number } } | null {
   const index = state.items.findIndex(i => i.kind === 'user' && submissionKey(i.text) === key);
   if (index < 0) return null;
@@ -24,11 +51,15 @@ export function workerResult(state: Pick<ChatState, 'items' | 'turn'>, key: stri
   const next = rest.findIndex(i => i.kind === 'user' && !i.questionAnswers);
   const turn = next < 0 ? rest : rest.slice(0, next);
   const following = next >= 0 ? rest[next] : undefined;
-  if (following?.kind === 'user' && /^\[Request interrupted by user/.test(following.text)) return { outcome: 'stopped' };
+  // ACP cancellation emits the same Stopped notice as a manual Stop. Its
+  // interruption flag is authoritative only for the very last turn.
+  const replayStop = following?.kind === 'user' && replayInterruption(following.text);
+  if (interrupted && (next < 0 || replayStop && !rest.slice(next + 1).some(i => i.kind === 'user'))) return { outcome: 'interrupted' };
+  if (replayStop) return { outcome: 'stopped' };
   const stopped = turn.some(i => i.kind === 'notice' && /^(Stopped|Turn (?:was )?stopped)[.!]?$/i.test(i.text));
-  if (stopped || (providerStopped && !interrupted && next < 0 && state.turn === 'idle')) return { outcome: 'stopped' };
+  if (stopped || (providerStopped && next < 0 && state.turn === 'idle')) return { outcome: 'stopped' };
   const last = turn.at(-1);
-  if ((last?.kind === 'notice' && last.level === 'error') || next < 0 && interrupted) return { outcome: 'interrupted' };
+  if (last?.kind === 'notice' && last.level === 'error') return { outcome: 'interrupted' };
   if (next < 0 && state.turn === 'running') {
     return turn.some(i => i.kind === 'approval' && i.status === 'pending') ? { outcome: 'permission' } : null;
   }
@@ -73,11 +104,62 @@ export class WorkerResults {
     return new WorkerResults(file, data.deliveries.filter(r => r && typeof r.key === 'string' && typeof r.origin === 'string' && Number.isFinite(r.at) && Date.now() - r.at < 35 * 86400000).slice(-MAX), deps);
   }
   assignments(): WorkerAssignment[] {
-    return this.rows.flatMap(row => row.sent && row.worker
-      ? [{ id: row.key, ...(row.evidence && { evidence: row.evidence }), ...(row.superseded && { superseded: true as const }), ...(this.working.get(row.worker) === row.key && { working: true as const }),
-          ...(row.reason && { reason: row.reason }), ...(isOperation(row.operation) && { operation: row.operation }), ...(row.title && { title: row.title }), ...(row.queue && { queue: row.queue }), origin: row.origin, worker: row.worker, at: row.at, outcome: row.outcome ?? (row.superseded ? 'unknown' : 'pending') }]
-      : []);
+    // One logical assignment per plan link. Each attempt retains its own immutable
+    // marker, result and notification, even if a previous post finishes late.
+    const current = new Map<string, WorkerAssignment>();
+    for (const row of this.rows) {
+      if (!row.sent || !row.worker) continue;
+      const id = row.assignmentId ?? row.key;
+      current.set(id, {
+        id, origin: row.origin, worker: row.worker, at: row.at,
+        ...(row.assignmentId && { attemptId: row.key }),
+        ...(row.evidence && { evidence: row.evidence }),
+        ...(row.superseded && { superseded: true }),
+        ...(this.working.get(row.worker) === row.key && { working: true }),
+        ...(row.reason && { reason: row.reason }),
+        ...(isOperation(row.operation) && { operation: row.operation }),
+        ...(row.title && { title: row.title }),
+        ...(row.queue && { queue: row.queue }),
+        outcome: row.outcome ?? (row.superseded ? 'unknown' : 'pending'),
+      });
+    }
+    return [...current.values()];
   }
+  // Only the owner Continue action passes through here. Replayed ACP history
+  // may end with Claude's synthetic interruption line after the marked user.
+  async resume(worker: string, state: ChatState, text: string, send: Send) {
+    const last = lastPrompt(state);
+    if (state.turn === 'running' || this.rows.some(r => r.worker === worker && this.sending.has(r.key))) {
+      throw new Error('This worker is already starting.');
+    }
+    const prior = this.rows.findLast(r => r.worker === worker && r.sent);
+    if (!prior || prior.outcome !== 'interrupted' || prior.evidence || !last
+      || !(submissionKey(last.text) === prior.key || (!prior.superseded && prior.legacyPrompt && prior.legacyPrompt === last.text))) return send(text);
+    const key = randomUUID();
+    const dispatch = this.dispatch(prior.origin, worker, text, send, key, undefined, prior.queue, prior.operation, prior);
+    this.sending.set(key, dispatch);
+    try { return await dispatch; } finally { this.sending.delete(key); }
+  }
+
+  async restoreContinuations(linked: readonly WorkerAssignment[], read: (a: WorkerAssignment) => Promise<RecoveredAttempt | undefined>) {
+    for (const a of linked) {
+      if (!a.worker.startsWith('acp:') || a.attemptId || a.outcome !== 'interrupted' || a.evidence) continue;
+      const prior = this.rows.findLast(r => r.worker === a.worker);
+      if (!prior?.delivered || prior.key !== a.id || prior.origin !== a.origin) continue;
+      const result = await read(a);
+      if (!result || this.rows.findLast(r => r.worker === a.worker) !== prior || this.rows.some(r => r.key === result.key)) continue;
+      if (this.rows.length >= MAX) {
+        const index = this.rows.findIndex(r => r !== prior && r.delivered);
+        if (index < 0) continue;
+        this.rows.splice(index, 1);
+      }
+      // Historical only. The original notification remains in place.
+      this.rows.push({ ...result, assignmentId: a.id, origin: a.origin, worker: a.worker, title: a.title,
+        operation: a.operation, queue: a.queue, sent: true, delivered: true });
+      await this.save();
+    }
+  }
+
   private save() {
     this.deps.changed?.();
     if (this.file) this.writes = this.writes.catch(() => {}).then(() => saveJsonAtomic(this.file!, { deliveries: this.rows }));
@@ -90,11 +172,11 @@ export class WorkerResults {
     this.sending.set(key, dispatch);
     try { return await dispatch; } finally { this.sending.delete(key); this.early.delete(key); }
   };
-  private async dispatch(origin: string, worker: string | null, text: string, send: Send, key: string, createKey?: string, queue?: AssignmentQueue, operation?: OperationRef) {
+  private async dispatch(origin: string, worker: string | null, text: string, send: Send, key: string, createKey?: string, queue?: AssignmentQueue, operation?: OperationRef, prior?: Delivery) {
     let row = this.rows.find(r => r.key === key);
     if (row?.worker && row.sent) return row.worker;
     if (!row) {
-      row = { key, origin, worker, at: Date.now(), createKey, title: operationTitle(text), ...(operation && { operation }), ...(queue && { queue }) };
+      row = { key, origin, worker, at: Date.now(), createKey, title: prior?.title ?? operationTitle(text), ...(prior && { assignmentId: prior.assignmentId ?? prior.key }), ...(operation && { operation }), ...(queue && { queue }) };
       if (this.rows.length >= MAX) {
         const evict = this.rows.findIndex(r => r.delivered || Date.now() - r.at > 35 * 86400000);
         if (evict < 0) throw new Error('Too many outstanding worker result deliveries.');
@@ -143,7 +225,13 @@ export class WorkerResults {
       const evidence = detail.evidence;
       if (evidence && evidence.completedAt >= Math.floor(row.at / 1000) * 1000
           && (row.outcome === 'finished' || row.outcome === 'unknown')) {
-        if (!row.evidence || (evidence.walkthroughPassed && !row.evidence.walkthroughPassed)) {
+        // Re-evaluate a downgraded declaration only from this linked, completed
+        // submission. Keep explicit failures, manual unverified reports and stages.
+        const prior = row.evidence;
+        const corrected = prior?.outcome.kind === 'unverified' && prior.outcome.note && !prior.walkthroughPassed
+          && (!prior.report || prior.report.status === 'done') && evidence.outcome.kind === 'verified'
+          && evidence.outcome.declared && JSON.stringify(prior.outcome.where) === JSON.stringify(evidence.outcome.where);
+        if (!row.evidence || corrected || (evidence.walkthroughPassed && !row.evidence.walkthroughPassed)) {
           row.evidence = evidence;
           changed = true;
         }
@@ -160,12 +248,15 @@ export class WorkerResults {
   operation(key: string, worker: string) { return this.rows.find(r => r.key === key && r.worker === worker)?.operation; }
   worker(key: string) { return this.rows.find(r => r.key === key)?.worker ?? undefined; }
   outcome(key: string): WorkerOutcome | 'pending' | undefined {
-    const r = this.rows.find(r => r.key === key);
+    const r = this.rows.findLast(r => r.key === key || r.sent && r.assignmentId === key);
     return r?.delivered || r?.outcome === 'permission' ? r?.outcome : r?.sent ? 'pending' : undefined;
   }
   private trackTurn(worker: string, state: ChatState) {
-    const last = state.turn === 'running' && state.items.findLast((i): i is Extract<typeof i, {kind:'user'}> => i.kind === 'user' && !i.questionAnswers);
-    const key = last && submissionKey(last.text);
+    const last = lastPrompt(state);
+    const marker = last && submissionKey(last.text);
+    const key = state.turn === 'running' && marker;
+    const current = this.rows.findLast(r => r.worker === worker);
+    if (current?.assignmentId && marker && marker !== current.key && this.rows.some(r => r.key === marker)) return;
     if (key === this.working.get(worker) || (!key && !this.working.has(worker))) return;
     if (key) this.working.set(worker, key);
     else this.working.delete(worker);
@@ -174,11 +265,14 @@ export class WorkerResults {
   // The same engine state that feeds the open chat is available on a terminal update even if the
   // chat is closed. Read a historical page only when recovering outstanding deliveries at startup.
   update(worker: string, u: TaskUpdate, state: ChatState, interrupted: boolean) {
+    if (u.op === 'meta' && u.patch.turn === 'idle' && state.turn === 'running') return;
     if (u.op === 'meta' && u.patch.turn || u.op === 'upsert' && u.item.kind === 'user') this.trackTurn(worker, state);
     if (u.op === 'upsert' && u.item.kind === 'user') {
-      if (u.item.questionAnswers) return;
+      if (lastPrompt(state)?.id !== u.item.id) return;
       const key = submissionKey(u.item.text);
+      // A late echo of a previous marker cannot supersede a newer attempt.
       for (const prior of this.rows) {
+        if (prior.key === key && prior.worker === worker) break;
         if (prior.worker === worker && prior.sent && prior.key !== key && !prior.superseded && u.item.at >= prior.at) {
           prior.superseded = true;
           void this.save().catch(console.error);
@@ -212,6 +306,14 @@ export class WorkerResults {
         const { state, interrupted, stopped, uncertain } = await this.deps.read(worker, keys);
         if (uncertain && !interrupted) continue;
         if (!this.working.has(worker)) this.trackTurn(worker, state);
+        // A crash can land between the provider accepting a prompt and the
+        // sent flag reaching disk. Only its own marker proves acceptance.
+        for (const row of pending) {
+          if (!row.sent && state.items.some(i => i.kind === 'user' && !i.queued && submissionKey(i.text) === row.key)) {
+            row.sent = true;
+            await this.save();
+          }
+        }
         // An idle history can still end at the preceding turn. Leave missing submissions
         // observable for their own terminal event. Never settle a concurrent send here.
         this.observe(worker, state, interrupted, stopped, pending.filter(row => this.startup.has(row)));
@@ -222,6 +324,7 @@ export class WorkerResults {
     for (const row of rows) {
       if (row.worker !== worker || row.delivered || this.posting.has(row.key)) continue;
       const result = row.outcome && row.outcome !== 'permission' ? { outcome: row.outcome, excerpt: row.excerpt } : workerResult(state, row.key, interrupted, stopped);
+      if (!result && row.outcome === 'permission' && !state.items.some(i => i.kind === 'user' && submissionKey(i.text) === row.key)) continue;
       if (!result || result.outcome === 'permission') {
         if (row.outcome !== result?.outcome) { row.outcome = result?.outcome; void this.save().catch(console.error); }
         continue;

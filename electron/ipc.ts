@@ -229,6 +229,9 @@ export const validate = {
       case 'renameZone':
         if (isString(v.id) && isString(v.name)) return { type: 'renameZone', id: v.id, name: v.name };
         break;
+      case 'setZoneIcon':
+        if (isString(v.id) && isZoneIcon(v.icon)) return { type: 'setZoneIcon', id: v.id, icon: v.icon };
+        break;
       case 'editZone':
         if (isString(v.id) && isString(v.name) && isZoneColor(v.color) && isZoneIcon(v.icon)) {
           return { type: 'editZone', id: v.id, name: v.name, color: v.color, icon: v.icon };
@@ -436,6 +439,7 @@ export const validate = {
   settings(value: unknown, catalog: (provider: Provider) => readonly CatalogModel[] = p => INITIAL_CATALOG[p], saved?: ModelPermissions): SettingsPatch {
     const v = record(value, 'settings');
     const out: SettingsPatch = {};
+    if (v.newChatSafety !== undefined) out.newChatSafety = v.newChatSafety === null ? null : validate.safetyLevel(v.newChatSafety);
     if (v.agentConnection !== undefined) {
       if (!isAgentConnection(v.agentConnection)) throw new TypeError('Unknown canvas agent connection');
       out.agentConnection = v.agentConnection;

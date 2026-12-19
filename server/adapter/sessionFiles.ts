@@ -3,6 +3,7 @@
 // Never opens the <pid>.<hex>.key files that sit beside them.
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { mapFiles } from './mapFiles.ts';
 import { isInternalClaudeSession } from '../engines/claude/internalSession.ts';
 
 export interface RawSession {
@@ -78,7 +79,7 @@ export async function readSessionFiles(sessionsDir: string, cache?: SessionFileC
   if (cache) for (const name of cache.keys()) if (!listed.has(name)) cache.delete(name);
   const sessions: RawSession[] = [];
   const torn: string[] = [];
-  for (const name of names.filter((n) => SESSION_FILE.test(n)).sort()) {
+  const results = await mapFiles(names.filter(n => SESSION_FILE.test(n)).sort(), async name => {
     const file = path.join(sessionsDir, name);
     let raw: RawSession | null = null;
     let stamp = '';
@@ -96,21 +97,24 @@ export async function readSessionFiles(sessionsDir: string, cache?: SessionFileC
       }
     } catch {
       cache?.delete(name);
-      continue; // removed between readdir and read: the process exited
+      return null; // removed between readdir and read: the process exited
     }
     if (!raw) {
       cache?.delete(name);
-      torn.push(knownIds.get(file) ?? name);
-      continue;
+      return knownIds.get(file) ?? name;
     }
     if (isInternalClaudeSession(raw.sessionId)) {
       cache?.delete(name);
       knownIds.delete(file);
-      continue;
+      return null;
     }
     cache?.set(name, { stamp, raw });
     knownIds.set(file, raw.sessionId);
-    sessions.push(raw);
+    return raw;
+  });
+  for (const result of results) {
+    if (typeof result === 'string') torn.push(result);
+    else if (result) sessions.push(result);
   }
   return { sessions, torn };
 }

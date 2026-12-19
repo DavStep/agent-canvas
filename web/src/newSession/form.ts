@@ -5,26 +5,17 @@ import type { NewSessionRequest, ProviderOptions } from '../../../shared/bridge.
 import { effortFor } from '../../../shared/settings.ts';
 import type { ImageRef, SessionProvider } from '../../../shared/chat.ts';
 import type { Layout, SessionView, ZoneLayout } from '../../../shared/types.ts';
-import { DEFAULT_SAFETY, levelForMode, modeFor, type SafetyLevel } from '../../../shared/safety.ts';
-import { outsideAgentCanvas } from '../../../shared/projectRoot.ts';
+import { DEFAULT_SAFETY, levelForMode, modeAllowed, modeFor, permissionLabels, type SafetyLevel } from '../../../shared/safety.ts';
+import { zoneRoot as rootOf } from '../../../shared/projectRoot.ts';
 
 export const CHOOSE_FOLDER = 'Other folder…';
-/** As the reader's folderOf: a worktree belongs to the repository it was made from. */
-const WORKTREES = '/.claude/worktrees/';
+export { rootOf };
 
 export type FolderChoice =
   | { kind: 'folder'; label: string; path: string; hueIndex: number | null; color?: string; icon?: ZoneLayout['icon'] }
   | { kind: 'choose'; label: string; path: null; hueIndex: null; color?: undefined; icon?: undefined };
 
 const lastSegment = (p: string): string => p.split('/').filter((s) => s !== '').at(-1) ?? p;
-
-/** The folder a session's zone stands for: its working directory, or the repository of a worktree;
-    never the project's own `.agent-canvas` folder. */
-export function rootOf(path: string): string {
-  const cwd = outsideAgentCanvas(path);
-  const wt = cwd.indexOf(WORKTREES);
-  return wt === -1 ? cwd : cwd.slice(0, wt);
-}
 
 const NONE: ReadonlySet<string> = new Set();
 
@@ -137,6 +128,8 @@ export interface NewSessionForm {
   mode: string | null;
   /** The safety level (shared/safety.ts): Auto unless the owner picks another. */
   safety: SafetyLevel;
+  /** An explicit Auto must survive a higher Settings default, even after switching logins. */
+  pickedSafety?: true;
   text: string;
 }
 
@@ -181,7 +174,7 @@ export function switchProvider(form: NewSessionForm, choice: ProviderChoice, opt
 
 /** Another level: the mode moves to one that fits it, so the two never contradict each other. */
 export function chooseSafety(form: NewSessionForm, options: ProviderOptions | null, safety: SafetyLevel): NewSessionForm {
-  return { ...form, safety, mode: modeAt(form.provider, safety, form.mode, options) };
+  return { ...form, safety, pickedSafety: true, mode: modeAt(form.provider, safety, form.mode, options) };
 }
 
 /** Another mode: the level follows one that does not fit it (Bypass and Full access are Turbo,
@@ -221,7 +214,26 @@ export function startRequest(form: NewSessionForm, options: ProviderOptions | nu
   return {
     provider: form.provider, cwd: form.cwd, model, effort: form.effort, mode, text: withFiles(form.provider, form.text, files), images,
     ...(form.provider === 'acp' ? { agent: form.agent! } : {}),
-    // Auto goes unsaid, as before levels: the request is then exactly what it always was.
-    ...(form.safety !== DEFAULT_SAFETY ? { safety: form.safety } : {}),
+    // Leave the legacy request untouched only when no level was chosen.
+    ...(form.pickedSafety || form.safety !== DEFAULT_SAFETY ? { safety: form.safety } : {}),
   };
+}
+
+/** Resolve only fresh, directly authored requests. The same result drives the
+ * displayed chip and the launch. ACP negotiates after the model is selected,
+ * since its cached options can belong to another session. */
+export function ownerPermissions(provider: SessionProvider, options: ProviderOptions | null, safety: SafetyLevel) {
+  if (provider === 'acp' || !options) return { safety, mode: null };
+  const preferred = modeFor(provider, safety, 'auto')!;
+  const compatible = options.modes.filter(m => modeAllowed(provider, safety, m.id));
+  const mode = compatible.find(m => m.id === preferred) ?? compatible[0];
+  if (!mode) return { safety, mode: null, error: permissionLabels[safety] + ' is unavailable here. Choose another permission level.' };
+  return { safety, mode: mode.id };
+}
+
+export function ownerDraft(form: NewSessionForm, options: ProviderOptions | null, preference?: SafetyLevel) {
+  const level = form.pickedSafety ? form.safety : preference;
+  if (!level) return { form, error: undefined };
+  const { error, ...permissions } = ownerPermissions(form.provider, options, level);
+  return { form: { ...form, ...permissions, pickedSafety: true as const }, error };
 }

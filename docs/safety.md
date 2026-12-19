@@ -8,6 +8,24 @@ of a Full access grant. It cannot recover settings already discarded by an earli
 
 The rules live in `shared/safety.ts` (pure), the gate in `server/safety/desk.ts`, the sandbox in `server/safety/`, and the interface in `web/src/safety/`.
 
+## Default permissions for new chats
+
+Settings → General → Sessions and permissions stores an optional `newChatSafety` in settings.json.
+**App default (Auto)** removes the preference and keeps the original provider defaults.
+Choosing **Auto** explicitly requests the Auto preset even with an unrestricted Codex configuration.
+Full access requires its own confirmation for all projects and profiles. A previous per-chat
+confirmation does not count.
+
+Only New session and starting a fresh chat from Open threads use this preference. An explicit
+choice in New session wins, including a downgrade. A manually queued chat carries that choice
+from submission. Resumes and existing chats keep their own permissions. Agents, project
+orchestrators, schedules and workflows never consult this preference. Keep it out of
+`SafetyDesk`, provider defaults and session replay.
+
+Native providers use a compatible offered preset or ask the owner to pick again. Named ACP
+logins negotiate permissions after model selection and must confirm a compatible preset before
+the first prompt. Other ACP agents keep their own mode. The picker controls Canvas safety only.
+
 ## What each level is, per provider
 
 Checked against Claude Code 2.1.330 (Agent SDK 0.3.330), codex-cli 0.154.0 and ACP SDK 2.12.0 on macOS 26.

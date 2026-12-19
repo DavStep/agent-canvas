@@ -113,8 +113,12 @@ export async function codexRolloutPath(home: string, id: string): Promise<string
   } finally { db.close(); }
 }
 
+// Keep the usual short projection. Artifact helper scripts need their closing
+// delimiter so that writes after it are still visible to the outcome reader.
 const OUTCOME_FIELDS = `SELECT item_type AS type, json_extract(item_json, '$.status') AS status, json_extract(item_json, '$.exitCode') AS exitCode,
-           substr(json_extract(item_json, '$.command'), 1, 2000) AS command, json_extract(item_json, '$.tool') AS tool,
+           substr(json_extract(item_json, '$.command'), 1,
+             CASE WHEN instr(substr(json_extract(item_json, '$.command'), 1, 2000), '$AGENT_CANVAS_ARTIFACTS/')
+               AND length(json_extract(item_json, '$.command')) <= 16384 THEN 16384 ELSE 2000 END) AS command, json_extract(item_json, '$.tool') AS tool,
            (SELECT group_concat(json_extract(c.value, '$.path'), char(10)) FROM json_each(item_json, '$.changes') AS c) AS files
     FROM thread_items`;
 
@@ -135,6 +139,7 @@ export async function legacyAssignmentDetails(home: string, assignments: readonl
   const blocked = new Set(assignments.filter(a => a.outcome === 'blocked' && !a.reason).map(a => a.id));
   const recover = new Set(assignments.filter(a => linked.has(a.id) && ['finished', 'unknown'].includes(a.outcome)
     && (!a.evidence || a.evidence.outcome.kind === 'unverified' && !a.evidence.walkthroughPassed)).map(a => a.id));
+  const previous = new Map(assignments.map(a => [a.id, a.evidence?.completedAt]));
   const wanted = new Map<string, Set<string>>();
   for (const a of assignments) if ((!a.title || blocked.has(a.id) || recover.has(a.id)) && a.worker.startsWith('codex:')) {
     const thread = a.worker.slice(6);
@@ -175,6 +180,11 @@ export async function legacyAssignmentDetails(home: string, assignments: readonl
         const params = { 1: thread, 2: row.turn_id!, 3: row.rollout_ordinal! };
         const item = recover.has(key) && final ? final.get(params) : null;
         let evidence: AssignmentEvidence | undefined;
+        // The live receipt uses the final message time. Codex indexes the end
+        // of streaming in seconds, which can be later. Reject a reused marker.
+        const recorded = previous.get(key);
+        if (item && recorded !== undefined && (recorded < Number(item.started_at) * 1000
+          || recorded >= (Number(item.completed_at) + 1) * 1000)) continue;
         if (item && steps && typeof item.answer === 'string' && typeof item.completed_at === 'number') {
           const history = steps.all(thread, row.turn_id!, row.rollout_ordinal!, item.rollout_ordinal!).reverse().map(outcomeStep);
           evidence = assignmentEvidence(item.answer, history, item.completed_at * 1000);

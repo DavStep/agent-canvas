@@ -22,7 +22,7 @@ interface Project {
   refresh?: NodeJS.Timeout; publish?: NodeJS.Timeout;
 }
 
-/** Owned by the main window. No session or agent tool has access to this registry. */
+/** Only the main window controls runs. Agents can read a limited projection. */
 export class ProjectRuns {
   private projects = new Map<string, Project>();
   private queue = new Map<string, Promise<unknown>>();
@@ -41,6 +41,13 @@ export class ProjectRuns {
     const log = p.outputVisible && selected && selected.term ? this.terms.output(p.root, selected.term) : null;
     return { setup: p.setup, results: [...p.results.values()].map(({ term, startup, revision, ...result }) => result),
       selected: p.selected, output: log && !(log.exitStatus?.exitCode && bindFailurePort(log.output)) ? (log.truncated ? '…\n' : '') + log.output : '' };
+  }
+  /** Never attach, refresh, focus or expose a command, URL, listener or output. */
+  status(root: string) {
+    const p = this.projects.get(root);
+    return p && [...p.results.values()].map(({ target, status, url }) => ({
+      id: target.id, type: target.type, status, hasAddress: !!url, selected: p.selected === target.id,
+    }));
   }
   output(root: string, visible: boolean) {
     const p = this.projects.get(root);

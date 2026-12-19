@@ -53,8 +53,8 @@ const found = new RecentCache<string, string>(512);
 
 async function transcriptStat(file: string): Promise<{ file: string; mtimeMs: number } | null> {
   try {
-    const stat = await fs.stat(file);
-    return stat.isFile() ? { file, mtimeMs: stat.mtimeMs } : null;
+    const stat = await fs.stat(file, { throwIfNoEntry: false });
+    return stat?.isFile() ? { file, mtimeMs: stat.mtimeMs } : null;
   } catch {
     return null;
   }
@@ -64,8 +64,16 @@ export async function findTranscript(projectsDir: string, sessionId: string): Pr
   return (await findTranscriptStat(projectsDir, sessionId))?.file ?? null;
 }
 
+/** Session files can arrive before their transcripts. Share just the lazy directory
+    listing across one poll's misses. Never cache a miss across polls. */
+export function transcriptLookup(projectsDir: string) {
+  let listing: Promise<string[]> | undefined;
+  const folders = () => listing ??= fs.readdir(projectsDir).then(names => names.sort());
+  return (sessionId: string) => findTranscriptStat(projectsDir, sessionId, folders);
+}
+
 /** Looking up a path already checks its file metadata. The poller uses that same mtime. */
-export async function findTranscriptStat(projectsDir: string, sessionId: string) {
+export async function findTranscriptStat(projectsDir: string, sessionId: string, list?: () => Promise<string[]>) {
   const key = `${projectsDir}\0${sessionId}`;
   const cached = found.get(key);
   if (cached) {
@@ -75,7 +83,7 @@ export async function findTranscriptStat(projectsDir: string, sessionId: string)
   }
   let folders: string[];
   try {
-    folders = (await fs.readdir(projectsDir)).sort();
+    folders = list ? await list() : (await fs.readdir(projectsDir)).sort();
   } catch {
     return null;
   }

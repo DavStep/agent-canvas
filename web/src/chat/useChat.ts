@@ -2,6 +2,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import type { ApprovalAnswer, ChatState, ChatUpdate, ImageRef, Owner, Provider, SessionProvider } from '../../../shared/chat.ts';
 import { applyUpdate } from '../../../shared/chatLog.ts';
+import type { OwnerDelivery } from '../../../shared/bridge.ts';
 import { chatBridge } from '../bridge.ts';
 import type { SafetyLevel } from '../../../shared/safety.ts';
 import { isBlockingBanner, READ_ONLY_BANNER, type ProviderBanner } from '../../../shared/banners.ts';
@@ -41,7 +42,7 @@ export interface UseChat {
   state: ChatState | null;
   /** Opening failed (say, the engine could not start). */
   error: string | null;
-  send(text: string, images: ImageRef[], noteId?: string, delivery?: 'queue' | 'steer'): Promise<void>;
+  send(text: string, images: ImageRef[], noteId?: string, delivery?: OwnerDelivery): Promise<void>;
   interrupt(): Promise<void>;
   answerApproval(approvalId: string, answer: ApprovalAnswer): Promise<void>;
   answerQuestion(questionId: string, answers: Record<string, string>): Promise<void>;
@@ -104,7 +105,7 @@ export function useChat(sessionId: string): UseChat {
   const read = useCallback(() => subscriptions.get(sessionId)?.snapshot ?? OPENING, [sessionId]);
   const { state, error } = useSyncExternalStore(subscribe, read);
 
-  const send = useCallback((text: string, images: ImageRef[], ...source: [noteId?: string, delivery?: 'queue' | 'steer']) => chatBridge.send(sessionId, text, images, ...source), [sessionId]);
+  const send = useCallback((text: string, images: ImageRef[], ...source: [noteId?: string, delivery?: OwnerDelivery]) => chatBridge.send(sessionId, text, images, ...source), [sessionId]);
   const interrupt = useCallback(() => chatBridge.interrupt(sessionId), [sessionId]);
   const answerApproval = useCallback((id: string, a: ApprovalAnswer) => chatBridge.answerApproval(sessionId, id, a), [sessionId]);
   const answerQuestion = useCallback((id: string, a: Record<string, string>) => chatBridge.answerQuestion(sessionId, id, a), [sessionId]);

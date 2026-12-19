@@ -17,6 +17,9 @@ import { failedStart } from './failure.ts';
 import { resetRunKey } from '../limitResets.ts';
 import type { WorkerTakeover } from '../../shared/takeover.ts';
 
+export const projectRequestKey = (id: string) => 'cross-project:' + id;
+export const isProjectRequest = (run: QueuedRun) => !!run.requestKey?.startsWith(projectRequestKey(''));
+
 // Compare the same bounded reason that we publish. Each change wakes the workflow runner.
 const storedHold = ({ status, reason }: RunHold): RunHold => ({ status, reason: reason.slice(0, 300) });
 
@@ -248,6 +251,8 @@ export class RunStore {
   /** Check the row the owner actually saw. Never address a chat by its current queue position. */
   message(op: MessageAction): QueuedRun {
     const r = this.run(op.id);
+    if (r && isProjectRequest(r) && op.action !== 'remove')
+      throw new RunError('Project requests cannot be edited or steered.');
     if (this.changingMessage(op.id) || !r?.message || r.target.kind !== 'session' || r.target.id !== op.session || r.after.length ||
         r.workflow || r.hold || r.scheduled || r.state === 'started' || r.state === 'starting' ||
         (r.messageVersion ?? 0) !== op.version) throw new RunError('This queued message changed or is already being sent.');
@@ -370,6 +375,7 @@ export class RunStore {
     }
     // A continuation's node is its session id. Its own plan alias is a self-link too.
     if (from.includes(planId(existing.id))) throw new RunError('A run cannot wait for itself.');
+    if (isProjectRequest(existing)) throw new RunError('Project requests cannot be linked or edited.');
     if (existing.state === 'starting') throw new RunError('That run is being sent.');
     if (this.transfers.some(t => t.run === existing.id)) throw new RunError('The owner approved this replacement brief.');
     const node = targetNode(existing) ?? op.to;
@@ -394,6 +400,10 @@ export class RunStore {
   /** The owner's or an agent's change. Throws a RunError with a sentence when it cannot be done. */
   apply(op: RunOp, by: RunBy): QueuedRun | null {
     if ('id' in op && (this.changingMessage(op.id) || this.run(op.id)?.messageDraft !== undefined)) throw new RunError('Finish editing the queued message first.');
+    if (op.type === 'editRun' || op.type === 'retryRun') {
+      const run = this.run(op.id);
+      if (run && isProjectRequest(run)) throw new RunError('Send a fresh project request from the originating chat.');
+    }
     const transfer = 'id' in op && this.transfers.find(t => t.run === op.id);
     if (transfer && op.type !== 'groupRun' && op.type !== 'ungroupRun') {
       // An ambiguous dispatch can only be reconciled against its allocated native thread.

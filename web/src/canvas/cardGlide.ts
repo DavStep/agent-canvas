@@ -125,9 +125,12 @@ export function createCardGlide(): CardGlide {
         const id = el.dataset.cardId!;
         const zone = el.closest<HTMLElement>('.zone')?.dataset.zoneId;
         const at = zone === undefined ? null : zoneAt.get(zone) ?? null;
-        const was = seen.get(id);
         // In a zone still waiting for its place: it is not gone, and where it was still stands.
-        if (zone === undefined || at === null) { if (was) next.set(id, was); continue; }
+        if (zone === undefined || at === null) {
+          const was = seen.get(id);
+          if (was) next.set(id, was);
+          continue;
+        }
         const held = drag?.id === id;
         const offset = zoneOffset(el);
         const cur: Seen = {
@@ -135,7 +138,14 @@ export function createCardGlide(): CardGlide {
           dragX: held ? drag.x : 0, dragY: held ? drag.y : 0, anim: null, fromX: 0, fromY: 0, t0: 0,
         };
         next.set(id, cur);
-        if (!was) continue;
+      }
+      // Finish every layout read before changing attributes or starting animations.
+      // Otherwise the next card's offset can force a style flush for each glide.
+      for (const [id, cur] of next) {
+        const was = seen.get(id);
+        if (!was || was === cur) continue;
+        const { el, zone } = cur;
+        const held = drag?.id === id;
         if (was.el !== el) markMoved(el); else refreshQuiet(el);
         const moved = was.zone !== zone || was.ox !== cur.ox || was.oy !== cur.oy;
         if (!moved && !held) {

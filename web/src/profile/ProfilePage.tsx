@@ -26,7 +26,8 @@ import { Group, Row, Switch } from './rows.tsx';
 import { HatchRule } from '../micro/HatchRule.tsx';
 import type { Accounts } from './useAccounts.ts';
 import { useClosing } from '../useClosing.ts';
-import { useSettings } from '../settings.ts';
+import { DefaultPermissionsPicker } from '../safety/PermissionsPicker.tsx';
+import { saveSettings, useSettings } from '../settings.ts';
 import { AddMenu, HoldButton, KeyCard, KeyDraft, signOutReach, SubscriptionDraft, type AddKind } from './AccountCards.tsx';
 import type { AppUpdateState } from '../../../shared/appUpdate.ts';
 
@@ -164,6 +165,21 @@ function DockIconSwitch() {
       <Switch labelledBy="pf-dock-icon" on={on ?? true} disabled={on === null} onChange={toggle} />
     </Row>
   );
+}
+
+function DefaultPermissionsSetting() {
+  const settings = useSettings();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return <Row name="Default permissions for new chats"
+    hint={error ?? 'Applies to chats you start across all projects and profiles. You can change permissions before starting a chat.'}>
+    <DefaultPermissionsPicker value={settings?.newChatSafety} disabled={!settings || saving}
+      onChange={newChatSafety => {
+        setError(null);
+        setSaving(true);
+        saveSettings({ newChatSafety }).catch(err => setError(errorText(err))).finally(() => setSaving(false));
+      }} />
+  </Row>;
 }
 
 const LIMIT_RESET = [{ id: 'ask', label: 'Ask' }, { id: 'continue', label: 'Continue cut-off sessions automatically' }];
@@ -474,6 +490,7 @@ export function ProfilePage({ onPermissions, data, noteAppearance, onNoteAppeara
                   <DockIconSwitch />
                 </Group>
                 <Group title="Sessions and permissions">
+                  <DefaultPermissionsSetting />
                   <LimitResetSetting />
                   <Row name="Permissions" hint="Notification access and agent setup">
                     <button type="button" className="t-btn outline" onClick={onPermissions}>Review permissions</button>

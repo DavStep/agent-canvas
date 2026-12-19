@@ -1,7 +1,7 @@
 // The conversation: the day, the owner's messages, the session's replies with their tool rows
 // grouped, approvals and questions in place. It follows the newest item until the owner
 // scrolls up, and loads older pages near the top.
-import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { requestMessage, type AgentRequest } from '../../../shared/agentRequests.ts';
 import type { AcpBadge } from '../../../shared/acp.ts';
 import type { ApprovalAnswer, ChatItem, SessionProvider } from '../../../shared/chat.ts';
@@ -35,6 +35,7 @@ import { handoffsOf, type Handoff } from '../../../shared/delegation.ts';
 import { HandoffChips } from './HandoffChips.tsx';
 import { finalAnswer, foldedTurns, liveTurn, processOpen, setProcessOpen, type FoldedTurn } from './cleanTurns.ts';
 import { LiveLine } from './items/LiveLine.tsx';
+import { replyDeliveries } from '../../../shared/chatFiles.ts';
 import { turnOutcomes } from '../../../shared/turnOutcomes.ts';
 import { threadReplies } from './replyParts.ts';
 import { openQuestion } from '../../../shared/outcome.ts';
@@ -380,6 +381,27 @@ function PendingApprovals({ requests, onAnswer, context }: {
     onAnswer={onAnswer} />;
 }
 
+/** These three analyses ignore the unfinished response, but need the prompt
+    itself (including a quoted reply). Reuse only a fully identical prefix:
+    older pages, revised decisions and history replacements invalidate it. */
+export function throughPrompt(items: ChatItem[], previous: ChatItem[]): ChatItem[] {
+  const length = items.findLastIndex(item => item.kind === 'user') + 1;
+  if (previous.length === length && previous.every((item, i) => item === items[i])) return previous;
+  return items.slice(0, length);
+}
+
+const FinishedProcess = memo(function FinishedProcess({ turn, open, toggle }: {
+  turn: FoldedTurn; open: boolean; toggle(turn: FoldedTurn, open: boolean): void;
+}) {
+  return <div className="t-process" data-turn={turn.key}>
+    <button type="button" className="t-activity t-process-toggle" aria-expanded={open} onClick={() => toggle(turn, open)}>
+      <Chevron open={open} />
+      <span>Process · {turn.steps} {turn.steps === 1 ? 'step' : 'steps'}{turn.tookMs !== null && ` · ${tookLabel(turn.tookMs)}`}</span>
+    </button>
+    {turn.summary !== null && !open && <p className="t-process-summary">{turn.summary}</p>}
+  </div>;
+});
+
 export function Thread(p: ThreadProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
@@ -514,7 +536,10 @@ export function Thread(p: ThreadProps) {
   const clean = (useSettings()?.cleanAnswers ?? true) && p.cleanAnswers !== false;
   // The turn whose process is opening (it unfolds) or closing (it folds away, then unmounts).
   const [moving, setMoving] = useState<{ key: string; closing: boolean } | null>(null);
-  const finished = clean ? foldedTurns(p.items, p.resting) : [];
+  const previous = useRef<ChatItem[]>([]);
+  const completed = p.resting ? p.items : throughPrompt(p.items, previous.current);
+  useLayoutEffect(() => { previous.current = completed; }, [completed]);
+  const finished = useMemo(() => clean ? foldedTurns(completed, p.resting) : [], [clean, completed, p.resting]);
   // The last turn while it runs, or waits on the owner (an approval, a question): one live line.
   const live = clean && (p.working || p.creatureState === 'needs_you') ? liveTurn(p.items, !!p.working) : null;
   const turns = live && !finished.some((t) => t.key === live.key) ? [...finished, live] : finished;
@@ -523,8 +548,10 @@ export function Thread(p: ThreadProps) {
   const isOpen = (key: string) => key === picked || processOpen(p.sessionId, key) || (moving?.key === key && moving.closing);
   const blocks = threadBlocks(p.items, p.now, clean ? { turns, isOpen } : undefined);
   // Each finished turn's outcome, drawn above its final answer whether or not its process folds.
-  const outcomes = turnOutcomes(p.items, p.resting && !p.interruption);
-  const replies = useMemo(() => threadReplies(p.items, p.resting), [p.items, p.resting]);
+  const settledOutcome = p.resting && !p.interruption;
+  const outcomes = useMemo(() => turnOutcomes(completed, settledOutcome), [completed, settledOutcome]);
+  const files = useMemo(() => replyDeliveries(completed), [completed]);
+  const replies = useMemo(() => threadReplies(completed, p.resting), [completed, p.resting]);
   const asked = useMemo(() => {
     const open = new Map<string, Set<number>>();
     if (p.asking) for (const c of replies.open) open.set(c.item, (open.get(c.item) ?? new Set()).add(c.part));
@@ -545,7 +572,7 @@ export function Thread(p: ThreadProps) {
     setMoving(null);
     setOpenTick((n) => n + 1);
   }, [evidence?.request, filesHost, walkHost, p.sessionId]);
-  const toggleProcess = (turn: FoldedTurn, open: boolean) => {
+  const toggleProcess = useCallback((turn: FoldedTurn, open: boolean) => {
     if (!open) follow.current = false;
     const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     setProcessOpen(p.sessionId, turn.key, !open);
@@ -554,7 +581,7 @@ export function Thread(p: ThreadProps) {
       setTimeout(() => setMoving((m) => (m?.key === turn.key && m.closing ? null : m)), PROCESS_EXIT_MS);
     } else setMoving(open ? null : { key: turn.key, closing: false });
     setOpenTick((n) => n + 1);
-  };
+  }, [p.sessionId]);
   // Where each folded turn ends in sight: its answer's last item, else its disclosure.
   const asideAfter = new Map<string, string>();
   if (p.answerAside) for (const turn of turns) if (!turn.live) asideAfter.set(turn.answer[turn.answer.length - 1] ?? `process:${turn.key}`, turn.key);
@@ -587,13 +614,7 @@ export function Thread(p: ThreadProps) {
         const open = b.open && !(moving?.key === b.turn.key && moving.closing);
         if (b.turn.live) return <LiveLine key={b.key} turn={b.turn} step={b.turn.live} open={open} onToggle={() => toggleProcess(b.turn, open)}
           agent={<Creature {...identity} state={b.turn.live.working ? 'working' : p.creatureState} size={20} />} />;
-        return <div key={b.key} className="t-process" data-turn={b.turn.key}>
-          <button type="button" className="t-activity t-process-toggle" aria-expanded={open} onClick={() => toggleProcess(b.turn, open)}>
-            <Chevron open={open} />
-            <span>Process · {b.turn.steps} {b.turn.steps === 1 ? 'step' : 'steps'}{b.turn.tookMs !== null && ` · ${tookLabel(b.turn.tookMs)}`}</span>
-          </button>
-          {b.turn.summary !== null && !open && <p className="t-process-summary">{b.turn.summary}</p>}
-        </div>;
+        return <FinishedProcess key={b.key} turn={b.turn} open={open} toggle={toggleProcess} />;
       }
       case 'work': {
         const ids = b.blocks.flatMap(block => block.type === 'tools' ? block.items.map(t => t.id) : [block.key]);
@@ -649,7 +670,7 @@ export function Thread(p: ThreadProps) {
         switch (b.item.kind) {
           case 'user': return <UserItem key={b.key} item={b.item} replyText={replies.replies.get(b.item.id)} />;
           case 'assistant':
-            return <AssistantItem key={b.key} item={b.item} outcome={outcomes.get(b.item.id)} asks={replies.sources.has(b.item.id)}
+            return <AssistantItem key={b.key} item={b.item} files={files.get(b.item.id)} outcome={outcomes.get(b.item.id)} asks={replies.sources.has(b.item.id)}
               answered={replies.answered.get(b.item.id)} open={asked.get(b.item.id)} />;
           case 'reasoning': return <ReasoningItem key={b.key} item={b.item} />;
           case 'notice': return <NoticeItem key={b.key} item={b.item} />;

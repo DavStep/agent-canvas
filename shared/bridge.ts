@@ -25,6 +25,8 @@ export interface ProviderOptions { models: ModelOption[]; model: string | null; 
 /** A provider's model and thinking level for new sessions; null: the provider's own default. */
 export interface SessionDefaults { model: string | null; effort: string | null }
 export interface AppSettings {
+  /** A draft choice for chats the owner creates. Absent preserves provider defaults. */
+  newChatSafety?: import('./safety.ts').SafetyLevel;
   agentConnection: AgentConnection;
   /** The canvas agent runs on this named subscription profile (an ACP agent id) through its
       adapter; agentConnection is then that provider's login. Absent: on the connection itself. */
@@ -55,6 +57,7 @@ export interface AppSettings {
 }
 /** What setSettings changes: only the parts given. */
 export interface SettingsPatch {
+  newChatSafety?: import('./safety.ts').SafetyLevel | null;
   agentConnection?: AgentConnection;
   /** null: back to the connection itself. */
   agentProfile?: string | null;
@@ -74,6 +77,8 @@ export interface SettingsPatch {
   /** Whole: on or off, and the text (null: the default). */
   communicationRules?: import('./communicationRules.ts').CommunicationRules;
 }
+export type OwnerDelivery = 'queue' | 'steer' | { continueAt: number };
+
 export interface CanvasBridge {
   onSnapshot(cb: (s: Snapshot) => void): () => void;
   layoutOp(op: LayoutOp): Promise<void>;
@@ -87,7 +92,7 @@ export interface CanvasBridge {
   onChat(sessionId: string, cb: (u: ChatUpdate) => void): () => void;
   closeChat(sessionId: string): void;
   loadOlder(sessionId: string): Promise<void>;
-  send(sessionId: string, text: string, images: ImageRef[], noteId?: string, delivery?: 'queue' | 'steer'): Promise<void>;
+  send(sessionId: string, text: string, images: ImageRef[], noteId?: string, delivery?: OwnerDelivery): Promise<void>;
   messageAction(op: import('./runs.ts').MessageAction): Promise<string | void>;
   interrupt(sessionId: string): Promise<void>;
   answerApproval(sessionId: string, approvalId: string, answer: ApprovalAnswer): Promise<void>;

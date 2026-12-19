@@ -5,6 +5,7 @@
 // bad id or path: it answers with a one-line error instead.
 import { withSummary } from '../../shared/brief.ts';
 import path from 'node:path';
+import { backgroundTools } from './background.ts';
 import { z } from 'zod';
 import { acpCardId, parseProviderName } from '../../shared/acp.ts';
 import type { Provider } from '../../shared/chat.ts';
@@ -30,7 +31,7 @@ import { canvasKnowledgeTools, type KnowledgeHook } from '../knowledge/hook.ts';
 import { scheduleTools, type SchedulesApi } from '../schedule/tools.ts';
 import { runWorkflow, workflowArg, workflowTools } from '../workflows/tools.ts';
 import type { WorkflowsApi } from '../workflows/service.ts';
-import { outsideAgentCanvas } from '../../shared/projectRoot.ts';
+import { zoneRoot } from '../../shared/projectRoot.ts';
 import { outcomeText } from '../../shared/outcome.ts';
 import { linkStep, planTools, stepArg, type PlansApi } from '../plans/tools.ts';
 
@@ -44,8 +45,15 @@ export interface TaskRequest {
   attachments?: Attachment[];
 }
 
+// Keep late-bound services on the shared API and bind only this transport's identity.
+export function withCanvasThread(api: CanvasApi, canvasThread?: () => string | undefined): CanvasApi {
+  return canvasThread ? Object.assign(Object.create(api), { canvasThread }) : api;
+}
+
 /** What the tools need of the app. Main implements it over the store and the engines. */
 export interface CanvasApi {
+  canvasThread?(): string | undefined;
+  background?: import('./background.ts').BackgroundHost;
   snapshot(): Snapshot;
   /** The same path the page's layoutOp takes: the canvas updates and the layout is saved. */
   applyLayout(op: LayoutOp): void;
@@ -166,9 +174,7 @@ export function zonePath(zone: ZoneLayout, sessions: SessionView[]): string | nu
   if (!latest) return null;
   // A session in a worktree stands for the repository the worktree belongs to, and one in the
   // project's `.agent-canvas` folder for the project.
-  const cwd = outsideAgentCanvas(latest.cwd);
-  const wt = cwd.indexOf('/.claude/worktrees/');
-  return wt === -1 ? cwd : cwd.slice(0, wt);
+  return zoneRoot(latest.cwd);
 }
 
 function overview(snap: Snapshot, now: number, acpAgents: Awaited<ReturnType<NonNullable<CanvasApi['acpAgents']>>>): string {
@@ -189,7 +195,7 @@ function overview(snap: Snapshot, now: number, acpAgents: Awaited<ReturnType<Non
     // A folder zone with no session and no known folder is not on the canvas either.
     .filter((z) => z.kind === 'custom' || byZone.has(z.id) || z.path !== undefined)
     .map((z) => ({
-      id: z.id, name: z.name, kind: z.kind,
+      id: z.id, name: z.name, kind: z.kind, icon: z.icon ?? 'square',
       ...(z.kind === 'folder' ? { path: zonePath(z, sessions) } : {}),
       ...(z.hiddenAt !== undefined ? { hidden: true } : {}),
       sessions: (byZone.get(z.id) ?? []).sort((a, b) => rank(a) - rank(b) || b.stateSince - a.stateSince).map((s) => ({
@@ -225,6 +231,7 @@ const zoneOf = (snap: Snapshot, id: string): ZoneLayout | undefined => snap.layo
 const noZone = (id: string): ToolResult => fail(`No zone has the id ${id}. canvas_overview lists the zones.`);
 
 export const CANVAS_TOOLS: CanvasTool[] = [
+  ...backgroundTools(),
   define({
     name: 'canvas_overview',
     description: 'Everything on the canvas now: each zone (id, name, kind, folder path when known, hidden) with its sessions (id, provider, name, state, how long in that state, activity, branch, model with modelLabel (its friendly name and thinking level, e.g. "Opus 5.5 High", for showing the owner), effort, owner). States: working, needs_you:<permission|question|reply|terminal>, interrupted:<limit|error|killed> (the last turn was cut off by a usage limit, an error, or its process ending, and the owner has not continued or aborted it; interruptedBy says why, limitResets when a limit lifts; these count in needs_you), idle, unknown. The queue lists links between sessions ("B runs after A": each run, the session or planned session that waits, what it waits for and the state of each, status waiting|queued|blocked|starting|started, the reason, the queued prompt) and maxRunning the caps per project. Call this before answering any question about sessions, and for reports. A session with provider acp runs an ACP agent from Settings (agent: its id); the acpAgents field lists them and whether each is installed.',

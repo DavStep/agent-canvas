@@ -201,3 +201,19 @@ it('sends bounded tool updates that reproduce engine state at a subscriber', () 
   }
   expect(events[3]).toBe(changes[3]);
 });
+
+it('rolling tool output matches a fresh cap through chunk boundaries, rebases and replacements', () => {
+  let streamed = state([tool('t', 'a'.repeat(MAX_OUTPUT))]);
+  for (let n = 0; n < 340; n++) {
+    if (n === 300) streamed = applyUpdate(streamed, { op: 'upsert', item: tool('t', 'replaced') });
+    const chunk = n === 301 ? 'b'.repeat(MAX_OUTPUT * 3)
+      : n === 287 ? 'x'.repeat(MAX_OUTPUT - 1024)
+      : n % 13 === 0 ? 'z'.repeat(4095) + '\n' : '🌲'.repeat(n % 81) + (n % 5 ? '' : '\n');
+    const change = { op: 'append', field: 'output', id: 't', chunk } as const;
+    // A deserialized item has only the public string and count, no rolling buffer.
+    const fresh = applyUpdate({ ...streamed, items: [{ ...streamed.items[0]! }] }, change);
+    streamed = applyUpdate(streamed, change);
+    expect(streamed.items[0]).toEqual(fresh.items[0]);
+    if (n === 270) streamed = structuredClone(streamed);
+  }
+});

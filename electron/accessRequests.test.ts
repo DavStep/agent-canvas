@@ -24,6 +24,9 @@ import type { AccessRequest } from '../shared/accessRequest.ts';
 import { session } from '../web/src/testSession.ts';
 import { ChatHub, chatRouter } from './chats.ts';
 import { applySafety, sessionCommands } from './sessionCommands.ts';
+import { validate } from './ipc.ts';
+import { CODEX_STRICT_PROFILE } from '../server/safety/providers.ts';
+import { chooseSafety, initialForm, ownerDraft, startRequest, switchProvider } from '../web/src/newSession/form.ts';
 import { AccessRequests } from './accessRequests.ts';
 
 const origin = 'project-1';
@@ -54,10 +57,12 @@ async function setup(adapter: 'claude' | 'codex' = 'claude') {
   // The engine crash suite terminates processes by the original fixture pathname.
   const stub = path.join(dir, 'access-agent.mjs');
   await fs.copyFile('fixtures/acp/fake-agent.mjs', stub);
+  const transport = path.join(dir, 'transport.jsonl');
   const acp = new AcpEngine({
     agents: () => [config], resolve: async () => stub,
     records: await AcpRecords.load(null), env: { PATH: process.env.PATH!,
-      [adapter === 'claude' ? 'FAKE_ACP_CLAUDE' : 'FAKE_ACP_CODEX']: '1', FAKE_ACP_MODE_CONFIG: '1' },
+      [adapter === 'claude' ? 'FAKE_ACP_CLAUDE' : 'FAKE_ACP_CODEX']: '1', FAKE_ACP_MODE_CONFIG: '1',
+      FAKE_ACP_MODE: adapter === 'codex' ? 'workspace-write' : 'auto', FAKE_ACP_PARAMS_LOG: transport },
     spawn: (file, args, options) => spawn(process.execPath, [file, ...args], options),
     codex: { resolve: async () => '/fixture/codex', read: async () => { throw new Error('unexpected discovery'); } },
   });
@@ -83,7 +88,8 @@ async function setup(adapter: 'claude' | 'codex' = 'claude') {
   const saved = (id: string) => sessions.settings(id);
   const desk = new SafetyDesk({ provider: id => provider(id) ?? null, coordinator, saved, own: async () => null,
     save: (id, patch) => sessions.setSettings(id, patch), apply: applySafety(chats) });
-  const commands = sessionCommands({ chats, sessions, settings: await SettingsFile.load(null), all, desk, policyOn: false,
+  const settings = await SettingsFile.load(null);
+  const commands = sessionCommands({ chats, sessions, settings, all, desk, policyOn: false,
     models: { liveProfiles: vi.fn(), pairsFor: vi.fn(), resolved: vi.fn() }, folder: async () => 'dir', checkLogin: vi.fn(),
     isCoordinator: coordinator, started: vi.fn(), changed: vi.fn(), logSaveError: vi.fn() });
   const roots = [folder, linked];
@@ -107,7 +113,7 @@ async function setup(adapter: 'claude' | 'codex' = 'claude') {
   const call = (ids: string[]) => client.callTool({ name: 'request_full_access', arguments: { ids } });
   const view = () => access.current(origin)!;
   const approve = () => access.decide(origin, view().id, 'approve');
-  return { access, call, approve, profile, client, view, saved, sessions, published, roots, cards, sdk, rpc, chats, claude, codex, acp, addLogin, config };
+  return { commands, settings, folder, transport, access, call, approve, profile, client, view, saved, sessions, published, roots, cards, sdk, rpc, chats, claude, codex, acp, addLogin, config };
 }
 
 it.each(['claude', 'codex'] as const)('reviews only selected chats and applies through both native engines and the %s ACP adapter', async adapter => {
@@ -262,3 +268,53 @@ it('treats an existing grant as a no-op and never publishes an actionable empty 
   await expect(f.approve()).rejects.toThrow(/pending/);
   expect(f.claude.permissionState(claudeId)).toBeUndefined();
 });
+
+// Exercise the same engines and SafetyDesk as the existing-chat approval fixture.
+// The preference is applied to the owner draft, never in shared command routing.
+for (const provider of ['claude', 'codex'] as const) {
+  const codex = provider === 'codex';
+  it.each(['strict', 'auto', 'turbo', 'unset', 'agent'] as const)(provider + ' launch from new chat (%s)', async choice => {
+    const { commands, settings, folder, sdk, rpc, saved } = await setup(provider);
+    rpc.config = { sandbox_mode: 'danger-full-access', approval_policy: 'never' };
+    const modes = codex ? ['read-only', 'auto', 'full-access'] : ['default', 'auto', 'bypassPermissions'];
+    const opts = { mode: codex ? 'full-access' : 'auto', modes: modes.map(id => ({ id, label: id })), model: null, models: [], effort: null };
+    if (choice !== 'unset') await settings.update(validate.settings({ newChatSafety: choice === 'strict' ? 'strict' : 'turbo' }));
+    let draft = switchProvider({ ...initialForm(provider, folder), text: 'fixture' }, provider, opts);
+    if (choice === 'auto') draft = chooseSafety(chooseSafety(draft, opts, 'strict'), opts, 'auto');
+    const req = validate.newSession(startRequest(ownerDraft(draft, opts, settings.get().newChatSafety).form, opts));
+    const id = await commands.start(req, { by: choice === 'agent' ? 'agent' : 'owner' });
+    const level = choice === 'strict' || choice === 'turbo' ? choice : 'auto';
+    expect(saved(id).safety).toBe(level);
+    if (codex) {
+      const approvalPolicy = level === 'strict' ? 'untrusted' : level === 'turbo' ? 'never' : 'on-request';
+      const strict = { permissions: CODEX_STRICT_PROFILE };
+      expect(rpc.requests('thread/start')[0]).toMatchObject({ approvalPolicy, ...(level === 'strict' ? strict :
+        { sandbox: level === 'turbo' ? 'danger-full-access' : 'workspace-write' }) });
+      const turn = rpc.requests('turn/start')[0];
+      // A matching Full access config inherits the confirmed thread preset.
+      if (level === 'turbo') {
+        expect(turn).toBeDefined();
+        expect(turn).not.toHaveProperty('sandboxPolicy');
+      } else expect(turn).toMatchObject({ approvalPolicy, ...(level === 'strict' ? strict : { sandboxPolicy: { type: 'workspaceWrite' } }) });
+    } else {
+      expect(sdk.last.options.permissionMode).toBe(level === 'strict' ? 'default' : level === 'turbo' ? 'bypassPermissions' : 'auto');
+      if (level === 'strict') expect(sdk.last.options.sandbox).toMatchObject({ enabled: true, failIfUnavailable: true });
+      else expect(sdk.last.options.sandbox).toBeUndefined();
+    }
+  });
+
+  it.each(['strict', 'auto', 'turbo'] as const)(provider + ' named profile applies %s after model selection', async newChatSafety => {
+    const { commands, settings, folder, transport, acp, saved } = await setup(provider);
+    await settings.update({ newChatSafety });
+    const draft = { ...initialForm('acp', folder), agent: 'work', text: 'reply: OK',
+      model: codex ? 'gpt-6.3-astra' : 'claude-opus-5-5', effort: 'high' };
+    const req = validate.newSession(startRequest(ownerDraft(draft, null, settings.get().newChatSafety).form, null));
+    const id = await commands.start(req, { by: 'owner' });
+    expect(saved(id).safety).toBe(newChatSafety);
+    await vi.waitFor(() => expect(acp.busy()).toHaveLength(0));
+    const calls = (await fs.readFile(transport, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+    const expected = codex ? { strict: 'read-only', auto: 'workspace-write', turbo: 'agent-full-access' }
+      : { strict: 'default', auto: 'auto', turbo: 'bypassPermissions' };
+    expect(calls.filter(c => c.method === 'session/prompt' && c.params.mode).map(c => c.params.mode)).toEqual([expected[newChatSafety]]);
+  });
+}

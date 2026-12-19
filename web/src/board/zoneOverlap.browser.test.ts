@@ -129,13 +129,24 @@ it.skipIf(!testBrowserReady()).each([false, true])('keeps focused chats clear af
     expect(await check('reopen')).toEqual(resized);
     await page.locator('.zone-tidy').click();
     expect(await check('Tidy')).toEqual(resized);
+    const grid = page.locator('.zone > .cards');
+    const pickup = await grid.evaluate(el => [el.clientWidth, el.clientHeight]);
     await page.mouse.move(resized.x + 42, resized.y + 46);
     await page.mouse.down();
     await page.mouse.move(resized.x + 60, resized.y + 200, { steps: 4 });
     await page.locator('.card.is-dragging').waitFor();
+    await page.locator('.cards[data-grid-drag]').waitFor();
+    // Local size properties reach the drop outline without cascading into card artwork.
+    expect(await grid.evaluate(el => {
+      const outline = getComputedStyle(el, '::before');
+      return [parseFloat(outline.width), parseFloat(outline.height)];
+    })).toEqual(pickup);
+    expect(await vip.evaluate(el => getComputedStyle(el).getPropertyValue('--held-width'))).toBe('');
+    expect(await vip.evaluate(el => getComputedStyle(el).cursor)).toBe('grabbing');
     await page.keyboard.press('Escape');
     await page.mouse.up();
     expect(await check('cancel')).toEqual(resized);
+    expect(await vip.getAttribute('data-drag-grip')).toBeNull();
     await page.click('#scope');
     await check('overview');
     await page.click('#scope');

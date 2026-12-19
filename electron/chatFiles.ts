@@ -3,8 +3,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import type { ChatState } from '../shared/chat.ts';
-import { canOpenChatFile, chatFileLink, type ChatFileResult } from '../shared/chatFiles.ts';
-import { mediaLinkPattern } from '../shared/chatMedia.ts';
+import { canOpenChatFile, replyDeliveries, type ChatFileResult } from '../shared/chatFiles.ts';
+import { splitFiles } from '../shared/attachments.ts';
+import { incompleteMovie } from './videoStream.ts';
+import { mediaTypes } from '../shared/chatMedia.ts';
 import { CAPTURED_DIR, INBOX_DIR, sessionKey } from '../server/artifacts/store.ts';
 import { validate } from './ipc.ts';
 
@@ -55,20 +57,24 @@ async function save(host: FileHost, file: string, source: Stats): Promise<ChatFi
   } finally { await input.close(); }
 }
 
-function linked(text: string, file: string) {
-  for (const m of text.matchAll(mediaLinkPattern)) if (chatFileLink(m[2]!, m[1]!) === file) return true;
-  return false;
-}
-
 export async function chatFile(host: FileHost, session: unknown, itemId: unknown, source: unknown, action: unknown): Promise<ChatFileResult> {
   const id = validate.sessionId(session);
   const file = validate.filePath(source);
-  const item = host.state(id)?.items.find(i => i.id === itemId);
-  if (item?.kind !== 'assistant' || item.streaming || !linked(item.text, file)) return { status: 'missing' };
+  const items = host.state(id)?.items ?? [];
+  const item = items.find(i => i.id === itemId);
+  // Only the exact attachment on this sent message gets video actions. A filename
+  // in the prose, a different chat or a deceptive extension grants nothing.
+  const mime = mediaTypes[path.extname(file).slice(1).toLowerCase()];
+  const sent = item?.kind === 'user' && typeof mime === 'string' && mime.startsWith('video/')
+    && splitFiles(item.text).files.some(f => f.path === file);
+  if (sent) {
+    if (action !== 'info' && action !== 'open' && action !== 'reveal') return { status: 'missing' };
+  } else if (item?.kind !== 'assistant' || item.streaming || !replyDeliveries(items, item.id).get(item.id)?.has(file)) return { status: 'missing' };
   try {
     const stat = await fs.lstat(file);
     if (!stat.isFile()) return { status: 'missing' };
     const real = await fs.realpath(file);
+    if (sent && path.extname(real).toLowerCase() !== path.extname(file).toLowerCase()) return { status: 'missing' };
     const root = await fs.realpath(host.artifacts).catch(() => host.artifacts);
     if (file.startsWith(host.artifacts + path.sep) && real !== path.join(root, path.relative(host.artifacts, file))) return { status: 'missing' };
     if (real.startsWith(root + path.sep)) {
@@ -76,11 +82,12 @@ export async function chatFile(host: FileHost, session: unknown, itemId: unknown
       if ((folder !== sessionKey(id) && folder !== INBOX_DIR) || steps.some(s => s.startsWith('.')) || steps[0] === CAPTURED_DIR) return { status: 'missing' };
     }
     switch (action) {
-      case 'info': return { status: 'available', size: stat.size };
+      case 'info': return { status: 'available', size: stat.size,
+        ...(sent && await incompleteMovie(real) ? { incomplete: true } : {}) };
       case 'save': return await save(host, real, stat).catch(() => ({ status: 'error' as const }));
       case 'reveal': host.reveal(real); return { status: 'opened' };
       case 'open':
-        if (canOpenChatFile(real) && !(stat.mode & 0o111) && !await host.open(real)) return { status: 'opened' };
+        if ((sent || canOpenChatFile(real)) && !(stat.mode & 0o111) && !await host.open(real)) return { status: 'opened' };
     }
     return { status: 'error' };
   } catch (err) {

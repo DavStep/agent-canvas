@@ -3,7 +3,7 @@
 // Claude apps attach them, shown as name chips). Added by paste, drop or the attach button.
 // Shared by the chat composer, the New session dialog and the thread.
 import { useClosing } from '../useClosing.ts';
-import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { MAX_IMAGE_BYTES, MAX_IMAGES, IMAGE_TYPES, MAX_FILES, type FileRef } from '../../../shared/attachments.ts';
 import type { ImageRef } from '../../../shared/chat.ts';
 import { pathForFile } from '../bridge.ts';
@@ -193,48 +193,62 @@ export function ImageStrip({ images, label, onRemove, className = 'cp-images' }:
 export function ImageViewer({ images, index, onIndex, onClose: onClosed }: {
   images: ImageRef[]; index: number; onIndex(i: number): void; onClose(): void;
 }) {
-  const { close: onClose, closing } = useClosing(onClosed);
-  const dialog = useRef<HTMLDialogElement>(null);
-  const opener = useRef<Element | null>(null);
-  useEffect(() => {
-    opener.current = document.activeElement;
-    const el = dialog.current;
-    if (el && !el.open) el.showModal();
-    return () => { if (opener.current instanceof HTMLElement) opener.current.focus(); };
-  }, []);
   const many = images.length > 1;
   const step = (by: number) => onIndex((index + by + images.length) % images.length);
 
+  return <MediaViewer kind="image" label={many ? `Image ${index + 1} of ${images.length}` : 'Image'}
+    onClose={onClosed} step={many ? step : undefined} tools={many && <>
+      <button type="button" className="img-nav" aria-label="Previous image" onClick={() => step(-1)}>
+        <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>
+      </button>
+      <span className="img-count">{index + 1} / {images.length}</span>
+      <button type="button" className="img-nav" aria-label="Next image" onClick={() => step(1)}>
+        <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
+      </button>
+    </>}>
+    <img data-chat-media="" tabIndex={0} referrerPolicy="no-referrer" src={safeSrc(images[index]!)} alt={`Image ${index + 1}`} />
+  </MediaViewer>;
+}
+
+/** Share the modal, dismissal and focus handling. Only image galleries own arrow keys. */
+export function MediaViewer({ kind, label, children, tools, step, onClose: onClosed }: {
+  kind: 'image' | 'video'; label: string; children: ReactNode; tools?: ReactNode; step?(by: number): void; onClose(): void;
+}) {
+  const { close: onClose, closing } = useClosing(onClosed);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const opener = document.activeElement;
+    const el = dialog.current!;
+    el.showModal();
+    el.querySelector<HTMLButtonElement>('.img-close')?.focus({ preventScroll: true });
+    return () => {
+      el.close();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, []);
   // Handled here, before the canvas's own keys: Esc must close only the viewer, not the chat or
   // the dialog beneath it.
   const onKeyDown = (e: KeyboardEvent<HTMLDialogElement>) => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); }
-    else if (many && e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); step(1); }
-    else if (many && e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); step(-1); }
+    e.stopPropagation();
+    if (e.key === 'Escape') { e.preventDefault(); onClose(); }
+    else if (step && e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+    else if (step && e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
   };
 
   return (
     <dialog
       ref={dialog}
       className={`img-viewer${closing ? ' is-closing' : ''}`}
-      aria-label={many ? `Image ${index + 1} of ${images.length}` : 'Image'}
+      aria-label={label}
       onKeyDown={onKeyDown}
       onCancel={(e) => { e.preventDefault(); e.stopPropagation(); onClose(); }}
       onClick={(e) => { e.stopPropagation(); if (e.target === e.currentTarget || (e.target as Element).classList.contains('img-stage')) onClose(); }}
       onPointerDown={(e) => e.stopPropagation()}
     >
-      <div className="img-stage">
-        <img data-chat-media="" tabIndex={0} referrerPolicy="no-referrer" src={safeSrc(images[index]!)} alt={`Image ${index + 1}`} />
-      </div>
+      <div className="img-stage">{children}</div>
       <div className="img-bar">
-        {many && <button type="button" className="img-nav" aria-label="Previous image" onClick={() => step(-1)}>
-          <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>
-        </button>}
-        {many && <span className="img-count">{index + 1} / {images.length}</span>}
-        {many && <button type="button" className="img-nav" aria-label="Next image" onClick={() => step(1)}>
-          <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
-        </button>}
-        <button type="button" className="img-nav img-close" aria-label="Close image" autoFocus onClick={onClose}>
+        {tools}
+        <button type="button" className="img-nav img-close" aria-label={`Close ${kind}`} onClick={onClose}>
           <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
         </button>
       </div>

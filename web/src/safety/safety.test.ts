@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { CanvasBridge, ProviderOptions } from '../../../shared/bridge.ts';
 import type { SafetyLevel } from '../../../shared/safety.ts';
 import { SafetyBadge } from './SafetyBadge.tsx';
-import { PermissionsPicker } from './PermissionsPicker.tsx';
+import { DefaultPermissionsPicker, PermissionsPicker } from './PermissionsPicker.tsx';
 import { turboExplained } from './turbo.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -17,6 +17,7 @@ const OPTIONS: ProviderOptions = {
   models: [{ id: 'default', label: 'Default', isDefault: true }], model: 'default', effort: null, mode: 'auto',
   modes: [{ id: 'auto', label: 'Auto' }, { id: 'default', label: 'Ask' }, { id: 'plan', label: 'Plan' }, { id: 'bypassPermissions', label: 'Bypass' }],
 };
+let preference: SafetyLevel | undefined;
 let newSession: ReturnType<typeof vi.fn<CanvasBridge['newSession']>>;
 let NewSessionDialog: typeof import('../newSession/NewSessionDialog.tsx').NewSessionDialog;
 
@@ -25,9 +26,10 @@ beforeAll(async () => {
   (HTMLElement.prototype as { hidePopover?: () => void }).hidePopover ??= function hidePopover() {};
   newSession = vi.fn<CanvasBridge['newSession']>();
   (window as { canvas?: Partial<CanvasBridge> }).canvas = {
+    threadOp: async () => {},
     options: async provider => provider === 'codex' ? { ...OPTIONS, mode: 'full-access',
       modes: ['read-only', 'auto', 'full-access'].map(id => ({ id, label: id })) } : OPTIONS, pickFolder: async () => null, newSession, existingFolders: async (paths) => paths,
-    getSettings: async () => ({ agentConnection: 'claude-login', defaults: {}, shownModels: { claude: null, codex: null }, acpPresets: [], acpAgents: [
+    getSettings: async () => ({ newChatSafety: preference, agentConnection: 'claude-login', defaults: {}, shownModels: { claude: null, codex: null }, acpPresets: [], acpAgents: [
       { id: 'team', name: 'Claude Example', command: 'claude-agent-acp', path: '/bin/claude-agent-acp', args: [], env: {}, showInNewSession: true },
       { id: 'el', name: 'El Codex', command: 'codex-acp', path: '/bin/codex-acp', args: [], env: { CODEX_HOME: '/fixture' }, showInNewSession: true },
     ] }) as unknown as Awaited<ReturnType<CanvasBridge['getSettings']>>,
@@ -36,7 +38,16 @@ beforeAll(async () => {
 });
 
 let root: Root | null = null;
-beforeEach(() => { localStorage.clear(); newSession.mockReset(); newSession.mockResolvedValue('card-1'); });
+async function useDefault(value?: SafetyLevel) {
+  preference = value;
+  await (await import('../settings.ts')).readSettings(true);
+}
+beforeEach(async () => {
+  localStorage.clear();
+  newSession.mockReset();
+  newSession.mockResolvedValue('card-1');
+  await useDefault();
+});
 afterEach(() => {
   act(() => root?.unmount());
   root = null;
@@ -108,7 +119,64 @@ describe('the New session permissions menu', () => {
     expect(permissions().value).toBe('auto');
     await click(button('Start'));
     expect(newSession).toHaveBeenCalledWith(expect.objectContaining({ mode: 'auto' }), undefined);
-    expect(newSession.mock.calls[0]![0]).not.toHaveProperty('safety');
+    expect(newSession.mock.calls[0]![0]).toHaveProperty('safety', 'auto');
+  });
+
+  it.each(['Claude', 'Codex', 'Claude Example', 'El Codex'])('shows and submits the confirmed default for %s', async name => {
+    await useDefault('turbo');
+    await open();
+    await click(button(name));
+    expect(permissions().value).toBe('turbo');
+    expect(permissions().textContent).toContain('Full access');
+    await click(button('Start'));
+    expect(newSession.mock.calls[0]![0]).toMatchObject({
+      safety: 'turbo', mode: name === 'Claude' ? 'bypassPermissions' : name === 'Codex' ? 'full-access' : null,
+    });
+  });
+
+  it('blocks unsupported Full access until a supported choice is made', async () => {
+    await useDefault('turbo');
+    const options = vi.spyOn(window.canvas!, 'options').mockResolvedValue({ ...OPTIONS, modes: OPTIONS.modes.slice(0, 2) });
+    try {
+      await open();
+      expect(document.body.textContent).toContain('Full access is unavailable');
+      expect(button('Start')?.disabled).toBe(true);
+      await select('strict');
+      await click(button('Start'));
+      expect(newSession.mock.calls[0]![0]).toMatchObject({ safety: 'strict', mode: 'default' });
+    } finally {
+      options.mockRestore();
+    }
+  });
+
+  it('keeps the direct downgrade through a provider switch even with unrestricted Codex config', async () => {
+    await useDefault('turbo');
+    await open();
+    await select('strict');
+    await click(button('El Codex'));
+    expect(permissions().value).toBe('strict');
+    await select('auto');
+    await click(button('Codex'));
+    expect(permissions().value).toBe('auto');
+    await click(button('Start'));
+    expect(newSession.mock.calls[0]![0]).toMatchObject({ provider: 'codex', safety: 'auto', mode: 'auto' });
+  });
+
+  it('requires fresh consent for the default and lets the owner cancel or reset', async () => {
+    localStorage.setItem('agent-canvas:turbo-explained', '1');
+    const onChange = vi.fn();
+    await mount(createElement(DefaultPermissionsPicker, { disabled: false, value: 'strict', onChange }));
+    const picker = document.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+    await chooseOption(picker, 'turbo');
+    expect(explanation()?.textContent).toContain('across projects');
+    expect(document.activeElement).toBe(button('Cancel'));
+    await click(button('Cancel'));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(picker.value).toBe('strict');
+    await chooseOption(picker, 'turbo');
+    await click(button('Use Full access by default'));
+    await chooseOption(picker, 'inherit');
+    expect(onChange.mock.calls).toEqual([['turbo'], [null]]);
   });
 
   it.each(['Claude', 'Codex', 'Claude Example', 'El Codex'])('binds Auto after Strict and Full access for %s', async name => {
@@ -310,4 +378,38 @@ describe('a pick that waits for the next turn', () => {
     expect(permissions().value).toBe('turbo');
     expect(permissions().querySelector('.dropdown-value')?.textContent).toBe('Full access');
   });
+});
+
+it('Open threads applies the default only when starting a fresh session', async () => {
+  await useDefault('strict');
+  const { useOpenThreads } = await import('../threads/useOpenThreads.tsx');
+  const thread = { id: 'one', title: 'Investigate', summary: 'Fixture', question: 'Ready?', sessionId: 'source',
+    sessionName: 'Source', provider: 'codex' as const, cwd: '/fixture', folder: 'fixture', askedAt: 0, foundAt: 1, excerpt: '', state: 'open' as const };
+  const openAgent = vi.fn();
+  function Notes({ existing }: { existing: boolean }) {
+    return useOpenThreads({ threads: [thread], groups: [], sessions: [], layout: undefined, now: 10,
+      openCard: vi.fn(), openAgent, onStarted: vi.fn(), agentSessionId: existing ? thread.sessionId : null,
+      openChatId: null, offerUndo: () => () => {} }).freeItems;
+  }
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  try {
+    await mount(createElement(Notes, { existing: true }));
+    await click(button('Continue'));
+    expect(openAgent).toHaveBeenCalledOnce();
+    expect(newSession).not.toHaveBeenCalled();
+    await act(async () => root!.render(createElement(Notes, { existing: false })));
+    await click(button('Continue'));
+    expect(newSession.mock.calls[0]![0]).toMatchObject({ provider: 'codex', safety: 'strict', mode: 'auto' });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('rejects synthetic confirmation clicks at the isolated preload boundary', async () => {
+  const { fullDefaultGesture } = await import('../../../electron/accessGesture.ts');
+  const consume = fullDefaultGesture();
+  document.body.innerHTML = '<dialog open><button data-confirm-full-default="true">Confirm</button></dialog>';
+  expect(consume()).toBe(false);
+  document.querySelector('button')!.click();
+  expect(consume()).toBe(false);
 });

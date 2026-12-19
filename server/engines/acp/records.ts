@@ -7,6 +7,8 @@ import type { Outcome } from '../../../shared/outcome.ts';
 import { isAcpAgentId, isAcpIcon, type AcpIcon } from '../../../shared/acp.ts';
 import { loadJson, saveJsonAtomic } from '../../persist.ts';
 
+export const TEXT_MAX = 2000;
+
 export interface AcpRecord {
   /** The app's own id (the card is `acp:<id>`). */
   id: string;

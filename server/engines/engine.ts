@@ -1,5 +1,6 @@
 // What a provider's chat engine offers the main process: ChatEngine for any (Claude, Codex and
 // ACP agents), Engine for a built-in provider, which also has an account.
+import type { AppliedItems } from './chatLog.ts';
 import type { CodexTurnLedger } from './codex/turnLedger.ts';
 import type { ProviderAccount } from '../../shared/account.ts';
 import type { NewSessionRequest, ProviderOptions } from '../../shared/bridge.ts';
@@ -40,7 +41,7 @@ export interface ChatEngine {
   readonly banner: string | null;
   /** Read a live permission choice even after the panel closes, without waking an idle provider. */
   permissionState?(sessionId: string): ChatState | undefined;
-  open(sessionId: string, emit: (u: ChatUpdate) => void): Promise<ChatState>;
+  open(sessionId: string, emit: (u: ChatUpdate, applied?: AppliedItems) => void): Promise<ChatState>;
   close(sessionId: string): void;
   loadOlder(sessionId: string): Promise<void>;
   send(sessionId: string, text: string, images: ImageRef[], guard?: SendGuard): Promise<void>;

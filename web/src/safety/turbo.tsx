@@ -14,7 +14,7 @@ function rememberExplained(): void {
   try { localStorage.setItem(KEY, '1'); } catch { /* shown again next time */ }
 }
 
-function TurboDialog({ onAnswer }: { onAnswer(ok: boolean): void }) {
+function TurboDialog({ onAnswer, defaults }: { onAnswer(ok: boolean): void; defaults: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -30,12 +30,15 @@ function TurboDialog({ onAnswer }: { onAnswer(ok: boolean): void }) {
       <div className="ns-panel">
         <header className="ns-head">
           <SafetyIcon level="turbo" size={16} />
-          <h2 id="sf-turbo-title">Allow full access?</h2>
+          <h2 id="sf-turbo-title">{defaults ? 'Default to Full access?' : 'Allow full access?'}</h2>
         </header>
-        <p className="sf-turbo-lead">This session can run commands, change files on your Mac and use the network without asking.</p>
+        <p className="sf-turbo-lead">{defaults
+          ? 'Every new chat you start directly, including on named profiles and from Open threads, can run commands, change files and use the network without asking. This applies across projects until you reset it. Existing chats and automated work keep their permissions.'
+          : 'This session can run commands, change files on your Mac and use the network without asking.'}</p>
         <footer className="ns-foot">
           <button ref={cancel} type="button" className="t-btn ghost" onClick={() => onAnswer(false)}>Cancel</button>
-          <button type="button" className="t-btn outline sf-turbo-confirm" onClick={() => onAnswer(true)}>Allow full access</button>
+          <button type="button" className="t-btn outline sf-turbo-confirm" data-confirm-full-default={defaults || undefined}
+            onClick={() => onAnswer(true)}>{defaults ? 'Use Full access by default' : 'Allow full access'}</button>
         </footer>
       </div>
     </dialog>
@@ -44,24 +47,24 @@ function TurboDialog({ onAnswer }: { onAnswer(ok: boolean): void }) {
 
 /** `confirm()` answers whether Turbo may be turned on now: at once when the explanation was
     confirmed before, else after the owner answers the dialog (`dialog`, to render once). */
-export function useTurboGate(): { confirm(): Promise<boolean>; dialog: ReactNode } {
+export function useTurboGate(defaults = false): { confirm(): Promise<boolean>; dialog: ReactNode } {
   const [asking, setAsking] = useState<((ok: boolean) => void) | null>(null);
   const pending = useRef<((ok: boolean) => void) | null>(null);
   // Unmounted while it asks: the answer is no.
   useEffect(() => () => { pending.current?.(false); }, []);
   const confirm = useCallback((): Promise<boolean> => {
-    if (turboExplained()) return Promise.resolve(true);
+    if (!defaults && turboExplained()) return Promise.resolve(true);
     return new Promise<boolean>((resolve) => {
       pending.current?.(false);
       pending.current = resolve;
       setAsking(() => resolve);
     });
-  }, []);
+  }, [defaults]);
   const answer = (ok: boolean) => {
-    if (ok) rememberExplained();
+    if (ok && !defaults) rememberExplained();
     pending.current = null;
     asking?.(ok);
     setAsking(null);
   };
-  return { confirm, dialog: asking ? <TurboDialog onAnswer={answer} /> : null };
+  return { confirm, dialog: asking ? <TurboDialog defaults={defaults} onAnswer={answer} /> : null };
 }

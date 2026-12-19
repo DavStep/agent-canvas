@@ -121,7 +121,8 @@ export function ChatArtifacts({ sessionId, sessionName, children, items, cwd, en
     setTab(null);
     requestAnimationFrame(() => strip.current?.querySelector<HTMLElement>(`[data-tab="${was}"]`)?.focus({ preventScroll: true }));
   };
-  const evidence = { data: record.data, layout, counts, request, filesOpen, setFilesOpen };
+  const evidence = useMemo(() => ({ data: record.data, layout, counts, request, filesOpen, setFilesOpen }),
+    [record.data, layout, counts, request, filesOpen]);
   return <ArtifactsContext.Provider value={record.api}><EvidenceContext.Provider value={evidence}>
     {counts && tabs.length > 0 && <div ref={strip} className="af-strip" role="toolbar" aria-label="Artifacts" data-testid="chat-artifacts"><div className="af-strip-row">
       {tabs.map((t) => (

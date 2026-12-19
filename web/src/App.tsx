@@ -389,8 +389,8 @@ export function App() {
     return ids;
   }, [diagrams, savedZones, board.zoneIds, notes.zoneIds, layout?.zones, threads, snapshot?.runs]);
   const groups = useMemo(() => boardSessions && layout ? zonesWithCards(boardSessions, layout, keptZones) : [], [boardSessions, layout, keptZones]);
-  const scope = useZoneFocus(groups, !!layout && !!boardSessions);
-  const links = useMemo(() => linesOf(snapshot?.runs), [snapshot?.runs]);
+  const scope = useZoneFocus(groups, !!layout && !!boardSessions, send);
+  const links = useMemo(() => linesOf(snapshot?.runs?.filter(run => !run.board)), [snapshot?.runs]);
   const waits = useMemo(() => cardWaits(snapshot?.runs), [snapshot?.runs]);
   const conversations = useMemo(() => {
     const pins = chatPins(savedConversations, boardSessions, projectIds, waits);

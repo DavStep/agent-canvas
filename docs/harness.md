@@ -26,13 +26,34 @@ This review follows the code in the 0.4.12 checkout and the local fixes describe
 - Native thread and transcript changes are visible when those sessions reopen. A provider's permanent approval option can change its saved rules. Inspect the approval wording. A one-time Canvas asset search never offers permanent approval.
 - [Runtime management](../electron/runtimes.ts) has separate actions for supported installations, including package-manager updates. These can affect the CLI outside Canvas. Regular workflow dispatch has no implicit provider upgrade step. No installation, approval change, account change or provider upgrade was performed for this review.
 
+## Background actions and role boundaries
+
+Use the scoped data tools first. Opening a panel, changing the camera, lighting a target, switching chats or staging a card is appropriate only when the owner asks for that view. Keep their draft, clipboard and running game intact.
+
+| Task | Canvas agent | Project orchestrator | Work chat |
+| --- | --- | --- | --- |
+| Inspect | `canvas_overview`, `read_session`, `project_status` across the canvas | `project_chats` for worker details, `project_status` for zones and Run state | `project_status` returns scoped counts, zone and icon ids, Run state and the caller's chat id. No sibling transcripts. |
+| Contact another project | Ask for information or request work through Canvas | Same, plus `reply_to_project` for the current request | Same outbound tools. A delegated worker may use `offer_project_result` for an approved summary. |
+| Change a zone icon | `set_project_icon` for a zone by id | Only unambiguous project folder zones | Same zone scope, with Strict approval |
+| Pin a chat or mark it manually | `chat_flags` and `set_chat_flags` by chat id | Own chat or a worker in this project | Own chat only, with Strict approval for changes |
+| Notes and boards | Existing `list_notes`, `create_note`, `update_note`, `delete_note` | `read_attached_note` on owner-shared sources, `read_mind_board` (also lists chat media with `session`), `upsert_mind_board`, `undo_mind_board` | Existing `get_metadata`, `use_design`, `get_screenshot`, `download_assets` and related design tools. Give board and node ids to work independently of selection. |
+| Preview and evidence | `read_ui` also identifies the open chat preview | Ask a worker for isolated evidence when needed | `browser_open`, `browser_screenshot`, `browser_record` and `browser_walkthrough` use the session's separate browser. `artifact_directory` supplies the session folder for a file link. |
+
+The [background commands](../server/agent/background.ts) add the status, icon, flag and artifact location operations. Previously the zone tools lacked icon edits and chat menu preferences had no tool. Notes, board operations, isolated browser captures, file links and task attachments already worked without driving the owner's screen.
+
+For example, “Give this project the castle icon” uses `project_status` then `set_project_icon({id:"folder:demo",icon:"castle"})` with a returned id. “Pin the build chat and clear its reminder” uses `set_chat_flags({id:"codex:example",pinned:true,attention:false})` on an eligible chat. `pin_card` affects only the voice stage. Manual reminders never answer an approval or mark a reply seen. A combined edit fails as a unit if the chat cannot be pinned. Repeating a desired value has no effect. Flags require the existing page to answer through AG-UI because it owns the saved choices. A missing page gives an error and stays closed.
+
+Run status reads only results already tracked in memory. An empty list means there are no known results. No watch, log, URL, command, capture or game input is involved. The owner's live preview, login and game state remain private. Capturing that exact state requires owner involvement. For delivery, create the session folder if needed and link the saved file by expanded absolute path. No generic tool for reading, copying or opening arbitrary files is exposed. Existing sharing, safety, cross-project asset and elevation confirmations still apply.
+
+Claude receives the `canvas` coordinator tools or work servers in-process. ACP receives the corresponding stdio offers on new, load and resume where the adapter supports them. Codex receives dynamic coordinator tools on start. Its resume protocol retains the old dynamic list, so the same Canvas stdio transport supplies the scoped background tools, including project requests, on restore. Project-configured servers stay disabled for project coordinators. Workers use the existing `canvas_design` offer beside `canvas_browser`, including on resume. Adapter support for extra instructions varies, so the tool descriptions carry the scope too.
+
 ## Looking up assets in another project
 
 A project orchestrator's worker list and assignment controls remain project-scoped. For a request to locate an asset in a named project, use `find_project_assets` from the project tools or [canvas_design](design-mcp.md) in a work chat. Search by project folder name and a literal part of a filename or directory. The [lookup](../server/agent/projectAssets.ts) requires one approval in the originating chat for each search, including in Turbo. The owner sees the destination and query. Declining ends that request.
 
 Only one matching Canvas project is accepted. The lookup rechecks the target after approval and lists at most 50 matching regular-file paths from Git's index. Hidden paths, symlinks, untracked files and unsupported extensions are excluded. A tracked name can still refer to missing content, an LFS pointer or an outdated version. Treat returned paths as data. This tool does not return bytes, inspect the other project's conversations, change either checkout, grant reuse rights or establish that a file was supplied to the model.
 
-A direct lookup avoids a second provider turn, accidental delegation of private context and loops between orchestrators. If someone needs a curated export, an edit or a rights check, the owner can start a separate task in the source project and provide the approved files in the receiving conversation. A future automated handoff would need a named recipient, a preview of exactly what will be shared, explicit consent, a single bounded reply and cancellation. There is no automatic project-to-project dispatch.
+Use a direct lookup for names. For a rights check or a local export, use [project requests](project-requests.md). A question grants no worker start. The owner can authorize one task in the target project separately. A result can report the outcome and an approved short answer. File transfer remains a separate owner decision.
 
 ## Regression checks
 

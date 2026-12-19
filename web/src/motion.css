@@ -667,7 +667,10 @@ dialog.ns::backdrop, dialog.pf::backdrop, dialog.git-review::backdrop { backdrop
     --rim-height-duration: var(--fold-duration);
     --rim-height-timing: var(--ease-fold);
   }
-  .zone[data-live-resize], .zone.is-placing, .zone.is-unplaced { --rim-duration: 0ms; --rim-height-duration: 0ms; }
+  /* Changing the rim timing must not restyle a zone's entire card tree. */
+  .zone:is([data-live-resize], .is-placing, .is-unplaced)::before,
+  .zone:is([data-live-resize], .is-placing, .is-unplaced)::after,
+  .zone:is([data-live-resize], .is-placing, .is-unplaced) > .zone-label { --rim-duration: 0ms; --rim-height-duration: 0ms; }
   .zone::before, .zone::after {
     --rim-inset: 0px;
     width: calc(var(--zone-w, 100%) - 2 * var(--rim-inset));

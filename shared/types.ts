@@ -161,6 +161,8 @@ export interface AssignmentEvidence {
   walkthroughPassed?: true;
 }
 export interface WorkerAssignment {
+  /** The latest Continue submission. The plan retains the original assignment id. */
+  attemptId?: string;
   evidence?: AssignmentEvidence;
   superseded?: true;
   operation?: import('./operations.ts').OperationRef;
@@ -214,6 +216,7 @@ export type LayoutOp =
   | { type: 'moveZone'; id: string; x: number; y: number }
   | { type: 'createZone'; name: string }
   | { type: 'renameZone'; id: string; name: string }
+  | { type: 'setZoneIcon'; id: string; icon: ZoneIcon }
   | { type: 'editZone'; id: string; name: string; color: string; icon: ZoneIcon }
   | { type: 'deleteZone'; id: string }
   /** Removes a folder zone from the canvas at `at` (epoch ms), or brings it back with null. */

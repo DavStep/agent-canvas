@@ -78,6 +78,7 @@ export function holdItem(down: PointerEvent, capture: Element, el: HTMLElement, 
     board.dispatchEvent(new Event('board-item-release'));
     home?.style.removeProperty('--held-width');
     home?.style.removeProperty('--held-height');
+    capture.removeAttribute('data-drag-grip');
     el.classList.remove('is-lifted');
   }
   trackDrag(down, capture, {
@@ -87,12 +88,14 @@ export function holdItem(down: PointerEvent, capture: Element, el: HTMLElement, 
         for (const a of el.getAnimations()) if (a.id === glideId) a.cancel();
         el.dataset.moved = '';
         el.style.translate = '';
+        capture.setAttribute('data-drag-grip', '');
         el.classList.add('is-lifted');
         view.hold();
         board.dispatchEvent(new Event('board-item-lift'));
         if (home) {
-          home.style.setProperty('--held-width', `${home.offsetWidth}px`);
-          home.style.setProperty('--held-height', `${home.offsetHeight}px`);
+          const width = home.offsetWidth, height = home.offsetHeight;
+          home.style.setProperty('--held-width', `${width}px`);
+          home.style.setProperty('--held-height', `${height}px`);
         }
         options.onLift?.();
         unwatch = view.watch(schedule);

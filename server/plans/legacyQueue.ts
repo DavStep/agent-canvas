@@ -59,6 +59,8 @@ export async function restorePlanResults(store: PlanStore, results: WorkerResult
     const plan = store.get(a.origin);
     if (plan?.steps.some(s => s.chat === a.worker && (s.assignmentId ?? s.queue?.id) === a.id)) linked.add(a.id);
   }
-  await results.restoreDetails(await legacyAssignmentDetails(home, assignments, linked, artifactDir));
+  const attempts = assignments.map(a => a.attemptId ? { ...a, id: a.attemptId } : a);
+  const keys = new Set(assignments.filter(a => linked.has(a.id)).map(a => a.attemptId ?? a.id));
+  await results.restoreDetails(await legacyAssignmentDetails(home, attempts, keys, artifactDir));
   return results.assignments().filter(a => linked.has(a.id));
 }

@@ -502,7 +502,7 @@ export function ChatScreen({
                   now={now}
                   blocked={blocks.blocked}
                   onContinue={async () => {
-                    await chat.send(continuePrompt(interruption), []);
+                    await chat.send(continuePrompt(interruption), [], undefined, { continueAt: interruption.at });
                   }}
                   onAbort={async () => {
                     await dismissInterruption(sessionId);

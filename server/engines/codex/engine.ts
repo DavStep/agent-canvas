@@ -21,7 +21,10 @@ import type { ProjectProfile } from '../../agent/project.ts';
 import type { BusySession, Engine, StartOptions } from '../engine.ts';
 import type { OwnerAsk, SessionToolsOffer, StdioServer } from '../../browser/offer.ts';
 import { withRules } from '../../../shared/communicationRules.ts';
-import { callCanvasTool, codexAgentOptions, type CodexCanvasAgent } from '../../agent/codex.ts';
+import { withCanvasThread } from '../../agent/tools.ts';
+import { canvasToolsStdio } from '../../agent/toolsMcp.ts';
+import { backgroundDefinitions } from '../../agent/background.ts';
+import { CODEX_AGENT_TOOLS, callCanvasTool, codexAgentOptions, type CodexCanvasAgent } from '../../agent/codex.ts';
 import type { DynamicToolCallParams } from './protocol/v2/DynamicToolCallParams.ts';
 import { codexItems, itemUpdates, questionReply, unwrapShell } from './map.ts';
 import type { AskForApproval } from './protocol/v2/AskForApproval.ts';
@@ -821,12 +824,24 @@ export class CodexEngine implements Engine {
 
   /** thread/resume for a chat. A work thread goes with its tools servers: the offer it already has
       (a thread the server still holds keeps the servers it started), else a new one, which is
-      released again when the resume fails. The app's own coordinators get none. */
+      released again when the resume fails. Coordinators never get work servers. Codex freezes
+      dynamic tool schemas on thread/start, so a restored coordinator also receives the scoped
+      background subset over the same Canvas socket transport as ACP. */
   private async resume<T extends { threadId: string }>(run: ThreadRun, rpc: RpcClient, params: T): Promise<ThreadResumeResponse> {
     const had = this.tools.has(run.id);
     let tools = this.tools.get(run.id) ?? [];
-    if (!had && this.sessionTools && !this.coordinator(run.state.cwd, run.project)) {
-      tools = this.sessionTools.stdio({ provider: 'codex', id: () => run.id, cwd: run.state.cwd });
+    if (!had) {
+      if (!this.coordinator(run.state.cwd, run.project)) {
+        tools = this.sessionTools?.stdio({ provider: 'codex', id: () => run.id, cwd: run.state.cwd }) ?? [];
+      } else if (this.agent?.api.background) {
+        const names = new Set(backgroundDefinitions(false, !!run.project).map(t => t.name));
+        const subset = (run.project?.tools ?? CODEX_AGENT_TOOLS).filter(t => t.safe && names.has(t.name));
+        // A fresh config key cannot inherit a configured server's executable, args or env.
+        if (subset.length) {
+          const api = withCanvasThread(this.agent.api, () => 'codex:' + run.id);
+          tools = [{ ...canvasToolsStdio(subset, api), name: 'canvas_' + randomUUID().slice(0, 8) }];
+        }
+      }
       if (tools.length > 0) this.tools.set(run.id, tools);
     }
     this.resuming.add(run.id);
@@ -1493,7 +1508,8 @@ export class CodexEngine implements Engine {
       if (!this.agent || run?.rpc !== rpc || !this.coordinator(run.state.cwd, run.project)) {
         throw new RpcError(-32601, 'Canvas tools are available only in the canvas agent');
       }
-      const result = await callCanvasTool(this.agent.api, params, run.state.mode === 'full-access' ? null : (title, detail) =>
+      const api = withCanvasThread(this.agent.api, () => 'codex:' + run.id);
+      const result = await callCanvasTool(api, params, run.state.mode === 'full-access' ? null : (title, detail) =>
         this.confirmAgentTool(rpc, id, params.threadId, params.callId, title, detail), run.project?.tools);
       return { success: !result.isError, contentItems: [{ type: 'inputText', text: result.text }] };
     });

@@ -8,6 +8,8 @@ export const TablePreview = createContext<((source: string, row: number, column?
 export const HiddenMedia = createContext<ReadonlySet<string> | undefined>(undefined);
 export const MediaLabel = createContext<'option' | 'table' | null>(null);
 export const MediaSession = createContext('');
+export const chatMediaUrl = (session: string, src: string) => `canvas-media://item/?${new URLSearchParams({ session, src })}`;
+
 export function MediaPreview({ media }: { media: ChatMedia }) {
   const session = useContext(MediaSession);
   const [open, setOpen] = useState(false);
@@ -19,7 +21,7 @@ export function MediaPreview({ media }: { media: ChatMedia }) {
   if (hidden) return null;
   const remote = /^https:\/\//i.test(src);
   const direct = remote || new RegExp(`^data:${kind}/[\\w.+-]+;base64,`, 'i').test(src);
-  const url = direct ? src : `canvas-media://item/?${new URLSearchParams({ session, src })}`;
+  const url = direct ? src : chatMediaUrl(session, src);
   const label = media.label || (direct ? kind : src.split('/').pop()) || kind;
   if (failed === url) return <span className="media-missing">{label} · Preview unavailable</span>;
   if (kind === 'video') return <video data-chat-media="" className="chat-video" controls preload="metadata" src={url} aria-label={label} onError={() => setFailed(url)} />;

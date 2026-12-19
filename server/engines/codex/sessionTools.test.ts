@@ -371,3 +371,24 @@ describe('Codex askOwner: an app tool asks the owner on an approval card', () =>
     } finally { await engine.stop(); }
   });
 });
+
+it('restores background tools on older coordinator threads without enabling configured servers or work tools', async () => {
+  const { backgroundTools } = await import('../../agent/background.ts');
+  const project = { connection: 'codex-api' as const, prompt: 'Use project_status.', tools: backgroundTools() };
+  const agent: CodexCanvasAgent = { cwd: '/agent', auth: { command: '/fixture', args: [] },
+    api: { background: {} } as CodexCanvasAgent['api'], projectFor: () => project };
+  const { sessionTools, refs } = offer();
+  const { fake, engine, open } = setup({ agent, sessionTools });
+  try {
+    Object.assign(fake.config, { mcp_servers: { canvas: { command: '/unrelated' } } });
+    await open('old');
+    await engine.send('old', 'Status', []);
+    const resume = fake.requests('thread/resume')[0];
+    expect(resume.developerInstructions).toContain('project_status');
+    expect(resume.config['mcp_servers.canvas.enabled']).toBe(false);
+    const offered = Object.keys(resume.config).filter(k => k.startsWith('mcp_servers.canvas_'));
+    expect(offered).toHaveLength(1);
+    expect(resume.config[offered[0]!]).toMatchObject({ command: '/usr/bin/nc', args: ['-U', expect.stringMatching(/\.sock$/)] });
+    expect(refs).toEqual([]);
+  } finally { await engine.stop(); }
+});

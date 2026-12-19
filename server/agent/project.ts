@@ -1,4 +1,5 @@
 import { MAX_ACCESS_CHATS } from '../../shared/accessRequest.ts';
+import { relayInstructions, type ProjectRelay } from './projectRelay.ts';
 import { assetLookup, type FindAssets } from './projectAssets.ts';
 import type { MindBoardsApi } from '../../shared/mindBoards.ts';
 import { mindBoardTools } from './mindBoardTools.ts';
@@ -7,6 +8,7 @@ import { rejectionReason } from './routingMetrics.ts';
 import { markBrief, withSummary } from '../../shared/brief.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { inProject } from './projectFolders.ts';
+import { backgroundTools } from './background.ts';
 import { z } from 'zod';
 import { chatKindArg } from './chatKindArg.ts';
 import { parseProviderName } from '../../shared/acp.ts';
@@ -37,6 +39,7 @@ export interface ProjectRole { id?: string; folder: string; connection: AgentCon
 export interface ProjectProfile { beginMessage?(text: string, busy: boolean): void; bind?(cardId: string): void; tools: CanvasTool[]; prompt: string; connection: AgentConnection }
 
 export interface ProjectActions {
+  relay?(): ProjectRelay | undefined;
   findAssets?: FindAssets;
   retryOf?(origin: string, worker: string, operation: string): string | undefined;
   creationReceipt?(origin: string, createKey: string): string | undefined;
@@ -157,6 +160,7 @@ export function projectProfile(role: ProjectRole, actions: ProjectActions): Proj
   };
   const profile: ProjectProfile = {
     beginMessage(text, busy) {
+      if (thread && !busy) actions.relay?.()?.begin(thread, text);
       const selected = requestedWorker(text);
       if (selected && busy) throw new Error('Send this assignment when the current turn finishes.');
       if (!busy) assignment = selected ? { pick: selected } : undefined;
@@ -164,6 +168,9 @@ export function projectProfile(role: ProjectRole, actions: ProjectActions): Proj
     bind: cardId => { thread = cardId; },
     connection: role.connection,
     prompt: `You are the persistent project orchestrator for ${JSON.stringify(role.folder)}. Coordinate the owner's requests and handoffs from the canvas agent.
+For project status, icons, pins and manual Needs attention, act directly in the background without assigning a worker. Use project_status (zone ids, valid icon ids and Run preview status), set_project_icon, chat_flags and set_chat_flags with exact ids. Never open a panel, move the view, touch the clipboard or reload the owner's game for these tasks. Use read_attached_note for shared sources and read_mind_board, upsert_mind_board or undo_mind_board for boards. read_mind_board with session lists available project chat media. For captures use a worker's isolated browser.
+${relayInstructions}
+For an incoming Project request use reply_to_project with its receipt id during this turn. Do not forward. For an authorized task you may call create_chat once with the exact task as prompt and only title, provider, model, effort and optional safety. Its outcome returns automatically.
 When the owner names assets in another project, use find_project_assets if available to locate tracked names with approval. Report the matching paths. A lookup grants no rights or file contents. Keep worker assignments in this project.
 For Full access (Turbo) on existing chats, read project_chats and call request_full_access once with exactly the selected worker ids, including busy chats. This posts one confirmation here. Only the owner can approve it. Say it awaits review, never claim it applied or ask the owner to open individual menus. Do not stop, restart or delegate this request. Use set_safety for lowering.
 Before routing work, read project_chats. Compare the request with the chats' titles, working folders, branches, recent prompts, answers and state. Respect an explicitly requested checkout. Reuse an available chat when its context helps. Create a chat for a distinct goal or when the relevant chat is occupied. Never take over a chat that is busy with other work. Use short, specific task titles. Keep good existing titles.
@@ -182,6 +189,7 @@ Set kind to "infra" for workers dedicated to building, checking, merging, pushin
 Workflows: list_workflows names this project's reusable workflows (multi-step pipelines such as "Fix a bug"); run_workflow runs one for a task, its steps as linked worker chats that start by themselves. Use one when the owner explicitly names or requests that pipeline. A failed, interrupted or owner-review step holds the steps after it until the owner acts in the app; report that, never work around it. list_workflow_runs shows how runs stand.
 ${ARTIFACTS_BRIEF}`,
     tools: [
+      ...backgroundTools(() => ({ kind: 'project', folder: role.folder, id: thread })),
       ...(actions.readAttachedNote ? [define({ name: 'read_attached_note', description: 'Open the current source of a Canvas note the owner sent to this chat. Use the note id in the attached message.', shape: { id: z.string() }, safe: true, readOnly: true,
         handler: async (_, { id }) => done(actions.readAttachedNote!(owner() ?? '', id)) })] : []),
       ...(actions.findAssets ? [define({ ...assetLookup, safe: true, readOnly: true,
@@ -225,9 +233,11 @@ ${ARTIFACTS_BRIEF}`,
           if (pick && (args.provider !== pick.provider || args.model !== pick.model || args.effort !== pick.effort)) {
             throw new Error(`The owner selected ${pick.provider} / ${pick.model} / ${pick.effort} for this assignment. Pass this exact selection to create_chat.`);
           }
+          const relay = actions.relay?.();
+          const attempt = thread && relay?.assignment(thread);
           const { boardAction, ...assignmentArgs } = args;
           const operation = operationForRequest(boardAction);
-          const key = createHash('sha256').update(JSON.stringify(operation ? [role.folder, operation.id, assignmentArgs] : secondary() ? [role.folder, thread, assignmentArgs] : [role.folder, assignmentArgs])).digest('hex');
+          const key = attempt || createHash('sha256').update(JSON.stringify(operation ? [role.folder, operation.id, assignmentArgs] : secondary() ? [role.folder, thread, assignmentArgs] : [role.folder, assignmentArgs])).digest('hex');
           if (selection?.key && selection.key !== key) throw new Error('This message already assigned its worker.');
           if (selection) selection.key = key;
           const handedAt = Date.now();
@@ -248,7 +258,8 @@ ${ARTIFACTS_BRIEF}`,
             await actions.validateWorkerProfile?.({ ...p, model: args.model ?? null, effort: args.effort ?? null });
             // A worker never starts in Turbo at an agent's word: at most Auto, and the answer says so.
             const asked = agentStart(p.provider, args.safety, args.mode ?? null);
-            const brief = await withKnowledge(actions.knowledge, role.folder, withSummary(args.prompt, args.summary), 'worker');
+            const brief = await withKnowledge(actions.knowledge, role.folder, withSummary(args.prompt, args.summary) +
+              (attempt ? '\n\nOne approved cross-project assignment. Stay in this project. Never forward. Your status returns automatically. Use offer_project_result for a concise factual result with owner approval. Do not poll.' : ''), 'worker');
             // The worker's chat shows the brief compact: who sent it, its title, its summary. A
             // queued one is marked when it is delivered, so the queue keeps the brief as written.
             const text = markBrief(brief.text, { from: 'orchestrator', title: args.title });
@@ -267,9 +278,12 @@ ${ARTIFACTS_BRIEF}`,
               return done(`Planned "${args.title}" as ${planId(run.id)}: ${startsWhen(args.after, args.afterMode)}. Later chats can wait for ${planId(run.id)}.${asked.note}`);
             }
             const m = await workerMessage(p.provider, text, await actions.attachments(args.attachments ?? []));
-            const send = (text: string) => actions.create({ ...p, cwd, text, model: args.model ?? null,
-              effort: args.effort ?? null, mode: asked.mode, images: m.images, ...(asked.safety ? { safety: asked.safety } : {}) }, args.title, ...(args.kind ? [args.kind] as const : []));
-            const created = actions.deliver && origin ? await actions.deliver(origin, null, m.text, send, undefined, key, undefined, operation) : await send(m.text);
+            const send = (text: string) => {
+              if (attempt && (!thread || relay?.assignment(thread) !== attempt)) throw new Error('Project request withdrawn.');
+              return actions.create({ ...p, cwd, text, model: args.model ?? null,
+                effort: args.effort ?? null, mode: asked.mode, images: m.images, ...(asked.safety ? { safety: asked.safety } : {}) }, args.title, ...(args.kind ? [args.kind] as const : []));
+            };
+            const created = actions.deliver && origin ? await actions.deliver(origin, null, m.text, send, attempt || undefined, key, undefined, operation) : await send(m.text);
             if (args.verification) actions.observe?.('verified');
             actions.observe?.('created');
             await brief.attach(created);
@@ -405,6 +419,12 @@ ${ARTIFACTS_BRIEF}`,
       return result;
     };
   }
+  // Scope every transport, including Codex dynamic tools and named ACP profiles.
+  profile.tools = profile.tools.map(tool => ({ ...tool, handler(api, args) {
+    const relay = actions.relay?.();
+    const invoke = () => tool.handler(api, args);
+    return thread && relay ? relay.projectTool(thread, tool.name, args, invoke) : invoke();
+  } }));
   return profile;
 }
 

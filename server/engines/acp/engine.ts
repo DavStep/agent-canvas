@@ -25,8 +25,9 @@ import type { ProjectProfile } from '../../agent/project.ts';
 import type { OwnerAsk, SessionToolsOffer, StdioServer } from '../../browser/offer.ts';
 import { AcpConnection, type ClientHandlers, type SpawnLike } from './connection.ts';
 import { approvalItem, modelsOf, modesOf, recentSteps, stopNotice, UpdateMapper, type Choices } from './map.ts';
-import { childConfig, claudeTranscriptModel, reported, sessionConfig } from './model.ts';
-import type { AcpRecord, AcpRecords } from './records.ts';
+import { legacyContinuation } from './continuation.ts';
+import { childConfig, claudeTranscriptPath, claudeTranscriptModel, reported, sessionConfig } from './model.ts';
+import { TEXT_MAX, type AcpRecord, type AcpRecords } from './records.ts';
 import { locate, readText, writeText } from './scope.ts';
 import { promptBlocks } from './prompt.ts';
 import { Terminals } from './terminals.ts';
@@ -61,7 +62,6 @@ const IDLE_MS = 10 * 60_000;
 const UNPROMPTED_QUIET_MS = 20_000;
 /** Updates that only a model at work sends: what starts work no prompt asked for. */
 const WORK_STARTS = new Set(['agent_message_chunk', 'agent_thought_chunk', 'tool_call']);
-const TEXT_MAX = 2000;
 
 /** Per-turn token use, when the agent reports it (usage_update): for usage analytics. */
 /** One turn's tokens, from the prompt response's `usage` (an agent that reports it), for usage
@@ -315,6 +315,19 @@ export class AcpEngine implements ChatEngine {
 
   // ── ChatEngine ────────────────────────────────────────────────────────────────────────
 
+  async previousContinuation(id: string, key: string, since: number) {
+    const record = this.opts.records.get(id);
+    if (!record) return;
+    const file = claudeTranscriptPath(record, this.agentFor(id), this.opts.env);
+    if (!file) return;
+    // A previous process's unfinished stdio prompt is a lost turn on
+    // relaunch. Never promote activePrompt alone to a running attempt.
+    const lost = record.activePrompt && this.interruptions.get(id);
+    const snapshot = lost ? { ...record, activePrompt: undefined, interruption: lost } : record;
+    const result = await legacyContinuation(file, snapshot, key, since).catch(() => undefined);
+    if (this.opts.records.get(id) === record) return result;
+  }
+
   permissionState(id: string) { return this.runs.get(id)?.state; }
 
   async open(id: string, emit: (u: ChatUpdate) => void): Promise<ChatState> {
@@ -448,6 +461,9 @@ export class AcpEngine implements ChatEngine {
     if (provider === 'codex' && !run.state.models.some(m => m.id === model)) {
       throw new Error(`${this.nameOf(run)} does not offer ${model} in this session. Refresh the connection.`);
     }
+    // A model selector can reset permissions. Only replay a preset already
+    // acknowledged for this chat, never a fresh draft or an orchestrator.
+    const picked = !run.project && this.opts.records.get(id)?.mode;
     await this.setModel(id, model);
     if (!run.conn || !run.effortConfigId) throw new Error(`${this.nameOf(run)} offers no thinking level for this model`);
     const res = await run.conn.request('session/set_config_option', { sessionId: run.record.sessionId, configId: run.effortConfigId, value: effort });
@@ -459,6 +475,12 @@ export class AcpEngine implements ChatEngine {
     const confirmed = res.configOptions.find(o => o.category === 'thought_level' && o.type === 'select');
     if (confirmed?.type !== 'select' || confirmed.currentValue !== effort) {
       throw new Error(`${this.nameOf(run)} did not confirm the requested thinking level ${effort}.`);
+    }
+    if (picked && picked !== run.state.mode && picked === this.opts.records.get(id)?.mode) {
+      await this.matchPermissions(run, run.state.safety ?? 'auto', picked, false, true);
+      if (provider === 'codex' && (run.state.model !== model || run.state.effort !== effort)) {
+        throw new Error(`${this.nameOf(run)} changed the selected model or thinking level during setup.`);
+      }
     }
     // Claude returns aliases such as opus. Codex reports exact ids and can update them live.
     if (provider === 'claude') run.profile = { model, effort };
@@ -1586,7 +1608,9 @@ export class AcpEngine implements ChatEngine {
       u = { ...u, patch: { ...u.patch, modes: u.patch.modes.filter((m) => !CLAUDE_ADAPTER_HIDDEN_MODES.includes(m.id)) } };
     }
     applyEngineUpdate(run, u);
-    this.opts.onTaskUpdate?.(run.record.id, u, run.state, this.interruptions.has(run.record.id));
+    // session/load emits historical user chunks with fresh local timestamps.
+    // Recovery reads the complete state after attach, never these partial turns.
+    if (!run.attaching) this.opts.onTaskUpdate?.(run.record.id, u, run.state, this.interruptions.has(run.record.id));
   }
 
   private patch(run: Run, id: string, fields: Record<string, unknown>, onlyFrom?: string): void {

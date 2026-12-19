@@ -1,6 +1,6 @@
 import { HatchRule } from '../micro/HatchRule.tsx';
 // One session on the canvas, in one of the mockup's densities: working, needs you, idle (compact).
-import { useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent, type PointerEvent, type Ref } from 'react';
+import { memo, useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent, type PointerEvent, type Ref } from 'react';
 import type { RunStep, SessionView, SubagentView } from '../../../shared/types.ts';
 import { ago } from '../ago.ts';
 import { attentionOf, isDone, plainText, requestDetail, stepLabel, titleOf } from '../briefing.ts';
@@ -20,7 +20,7 @@ import { useWorkflowStep } from '../workflows/store.ts';
 import type { InfraTaskResult } from '../../../shared/infraTask.ts';
 import { InfraChip, showsInfraChip } from './InfraChip.tsx';
 import { MatrixGlyph } from '../micro/MatrixGlyph.tsx';
-import { cardStateOf } from '../cardState.ts';
+import { cardStateOf, type CardState } from '../cardState.ts';
 import { DotBarcode } from '../micro/DotBarcode.tsx';
 import { OutcomeChip } from '../outcome/OutcomeBadge.tsx';
 
@@ -187,30 +187,26 @@ export interface CardProps {
 export function Card({
   session: s, style, conversation, infraResult, dependencyReady = false, selected, now, onSelect, onPointerDown, dragging, index = 0, searchClass = '', wait = null, ref,
 }: CardProps) {
-  const title = titleOf(s);
   const { kinds, pins, attentionMarks } = useConversations();
   const marked = attentionMarks?.includes(s.id);
   const kind = boardChatKind(s, kinds?.[s.id], wait?.chatKind);
   const workflow = useWorkflowStep(s.id);
   const infra = showsInfraChip(s, kind, wait, workflow?.step);
-  const lastMessage = conversation?.message ?? (conversation ? s.lastPromptAt : null);
-  const since = ago(lastMessage ?? s.stateSince, now);
   const openChat = (trigger: HTMLElement, keyboard: boolean) => onSelect(s.id, trigger, keyboard);
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openChat(e.currentTarget, true); }
   };
-  const compact = s.state === 'idle' || s.state === 'unknown';
   // One state for the plate, the word and the card's colour (web/src/cardState.ts).
   const shown = cardStateOf(s, now);
 
-  const model = modelLabel(s.provider, s.model, s.effort) || (s.acp ? 'Not reported' : '');
-  const ageLabel = lastMessage ? (conversation?.message ? 'You' : 'Last prompt') : 'Last active';
+  // The CSS stagger stops at ten. Keep the inherited delay stable for later cards.
+  const stagger = Math.min(index, 10);
   return (
     <article
       ref={ref}
       className={`card ${shown.card}${infra ? ' infra-chip' : ''}${selected ? ' is-selected' : ''}${dragging ? ' is-dragging' : ''}${wait ? `${wait.kind === 'message' ? ' has-queued' : ' is-waiting'}${wait.blocked ? ' is-blocked' : ''}` : ''}${searchClass}`}
       data-fixed-size={style?.height ? true : undefined}
-      style={{ ...style, width: infra ? INFRA_WIDTH : style?.width, '--i': index } as CSSProperties}
+      style={{ ...style, width: infra ? INFRA_WIDTH : style?.width, '--i': stagger } as CSSProperties}
       data-card-id={s.id}
       aria-description={marked ? markLabel : undefined}
       data-chat-kind={kind}
@@ -224,33 +220,51 @@ export function Card({
     >
       {marked && <AttentionMark />}
       {kind === 'task' && (conversation?.pinned ?? pins.includes(s.id)) && <ChatPin />}
-      {infra ? <InfraChip result={infraResult} session={s} step={workflow?.step} wait={wait} /> : <>
-      <div className="card-summary">
-        <MatrixGlyph state={shown.plate} />
-        <StateLine key={shown.key} session={s} now={now} />
-        <span className="card-age" title={`${ageLabel} · ${since}`}>{since}</span>
-        <Creature {...creatureOf(s)} label={s.acp?.name} state={isDone(s) ? 'done' : s.state} size={20} />
-      </div>
-      <div className="card-head"><h3 className="title" title={title}>{title}</h3></div>
-      {!compact && <RunActivity session={s} now={now} />}
-      {wait && <div className="link-wait-row"><WaitChip onOpenChat={openChat} wait={wait} destination={title} /></div>}
-      {!wait && dependencyReady && <span className="chip linked-ready"><CardIcon name="done"/>Ready</span>}
-      <CardExtras session={s} now={now} />
-      {s.subagents.length > 0 && <>
-        <HatchRule className="section-rule" />
-        <Subagents subs={s.subagents} provider={s.provider} />
-      </>}
-      {(s.acp || s.model || s.branch) && <dl className="board-card-facts">
-        {s.acp && <><dt>Agent</dt><dd title={s.acp.name}>{s.acp.name}</dd></>}
-        {model && <><dt>Model</dt><dd title={model}>{model}</dd></>}
-        {s.branch && <><dt>Branch</dt><dd title={s.branch}>{s.branch}</dd></>}
-      </dl>}
-      <CardExtraRows session={s} now={now} />
-      <HatchRule className="section-rule" />
-      <div className="board-card-footer" aria-hidden="true"><DotBarcode id={s.id} unit={3} length={30} />
-        <span>C / {String(index + 1).padStart(2, '0')}</span>
-      </div>
-      </>}
+      {infra ? <InfraChip result={infraResult} session={s} step={workflow?.step} wait={wait} /> :
+        <CardBody session={s} now={now} index={index} wait={wait} onSelect={onSelect} dependencyReady={dependencyReady}
+          message={conversation?.message} conversation={!!conversation} stateKey={shown.key} plate={shown.plate} />}
     </article>
   );
 }
+
+// Moving or resizing a neighbour changes the wrapper's coordinates every frame.
+// Keep the live contents subscribed, but only reconcile them when their inputs change.
+const CardBody = memo(function CardBody({ session: s, now, index, wait, onSelect, dependencyReady, message, conversation, stateKey, plate }:
+  Pick<CardProps, 'session' | 'now' | 'onSelect' | 'wait' | 'dependencyReady'> & {
+    index: number; message?: number; conversation: boolean;
+    stateKey: CardState['key']; plate: CardState['plate'];
+  }) {
+  const title = titleOf(s);
+  const compact = s.state === 'idle' || s.state === 'unknown';
+  const lastMessage = message ?? (conversation ? s.lastPromptAt : null);
+  const since = ago(lastMessage ?? s.stateSince, now);
+  const ageLabel = lastMessage ? (message ? 'You' : 'Last prompt') : 'Last active';
+  const model = modelLabel(s.provider, s.model, s.effort) || (s.acp ? 'Not reported' : '');
+  return <>
+    <div className="card-summary">
+      <MatrixGlyph state={plate} />
+      <StateLine key={stateKey} session={s} now={now} />
+      <span className="card-age" title={`${ageLabel} · ${since}`}>{since}</span>
+      <Creature {...creatureOf(s)} label={s.acp?.name} state={isDone(s) ? 'done' : s.state} size={20} />
+    </div>
+    <div className="card-head"><h3 className="title" title={title}>{title}</h3></div>
+    {!compact && <RunActivity session={s} now={now} />}
+    {wait && <div className="link-wait-row"><WaitChip onOpenChat={(trigger, keyboard) => onSelect(s.id, trigger, keyboard)} wait={wait} destination={title} /></div>}
+    {!wait && dependencyReady && <span className="chip linked-ready"><CardIcon name="done"/>Ready</span>}
+    <CardExtras session={s} now={now} />
+    {s.subagents.length > 0 && <>
+      <HatchRule className="section-rule" />
+      <Subagents subs={s.subagents} provider={s.provider} />
+    </>}
+    {(s.acp || s.model || s.branch) && <dl className="board-card-facts">
+      {s.acp && <><dt>Agent</dt><dd title={s.acp.name}>{s.acp.name}</dd></>}
+      {model && <><dt>Model</dt><dd title={model}>{model}</dd></>}
+      {s.branch && <><dt>Branch</dt><dd title={s.branch}>{s.branch}</dd></>}
+    </dl>}
+    <CardExtraRows session={s} now={now} />
+    <HatchRule className="section-rule" />
+    <div className="board-card-footer" aria-hidden="true"><DotBarcode id={s.id} unit={3} length={30} />
+      <span>C / {String(index + 1).padStart(2, '0')}</span>
+    </div>
+  </>;
+});

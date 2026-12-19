@@ -150,7 +150,8 @@ export function MenuSurface({ children, menuHint, className = '', ref, label, li
 }
 
 export type OptionInteractions = Pick<ComponentPropsWithRef<'button'>,
-  'draggable' | 'onDragStart' | 'onDragOver' | 'onDragLeave' | 'onDragEnd' | 'onDrop' | 'onKeyDown' | 'aria-keyshortcuts' | 'aria-description' | 'title'>;
+  'draggable' | 'onDragStart' | 'onDragOver' | 'onDragLeave' | 'onDragEnd' | 'onDrop' | 'onKeyDown' | 'onContextMenu' | 'onClickCapture' |
+  'aria-haspopup' | 'aria-expanded' | 'aria-keyshortcuts' | 'aria-description' | 'title'>;
 
 export interface DropdownOption {
   id: string; label: string; icon?: ReactNode; detail?: string | number; disabled?: boolean; style?: CSSProperties;

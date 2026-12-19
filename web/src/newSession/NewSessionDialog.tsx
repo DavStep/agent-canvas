@@ -19,7 +19,7 @@ import { AttachButton, FileStrip, ImageStrip, useAttachments } from '../chat/ima
 import { zoneHue, ZoneMark } from '../components/ZoneMark.tsx';
 import { useClosing } from '../useClosing.ts';
 import { errorText } from '../preview/BrowserTab.tsx';
-import { candidateFolders, canStart, choiceOf, chooseModel, chooseMode, chooseSafety, folderChoices, liveFolder, projectFolder, zoneOfFolder, fromChoice, initialForm, startRequest, switchProvider, withOptions, type NewSessionForm, type ProviderChoice } from './form.ts';
+import { candidateFolders, canStart, choiceOf, chooseModel, chooseMode, chooseSafety, folderChoices, liveFolder, projectFolder, zoneOfFolder, fromChoice, initialForm, ownerDraft, startRequest, switchProvider, withOptions, type NewSessionForm, type ProviderChoice } from './form.ts';
 import { Picker } from '../chat/Picker.tsx';
 import { PermissionsPicker } from '../safety/PermissionsPicker.tsx';
 import { namedModels } from '../../../shared/modelLabel.ts';
@@ -190,13 +190,16 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd: given
     }, (err: unknown) => setError(errorText(err)));
   };
 
-  const ready = !attach.reading && (orchestrate || current !== null) && canStart(form, starting, attach.images, attach.files);
+  const draft = ownerDraft(form, current, settings?.newChatSafety);
+  const needsSettings = !orchestrate && !settings && !form.pickedSafety;
+  const ready = !attach.reading && !needsSettings && (orchestrate || (current !== null && !draft.error))
+    && canStart(form, starting, attach.images, attach.files);
   const start = () => {
     if (!ready) return;
     dictation.stop();
     setStarting(true);
     setError(null);
-    const req = startRequest(form, current, attach.images, attach.files);
+    const req = startRequest(draft.form, current, attach.images, attach.files);
     if (pin || binding) req.loginBinding = pin ?? binding;
     const request = orchestrate ? newSessionBridge.projectTask(req.cwd, req.text, req.images) : newSessionBridge.start(req, after?.id);
     request.then(
@@ -248,7 +251,8 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd: given
   // Only a reason the agent cannot start is said here; the plan and organisation stay in the agent row's tooltip.
   const blocked = orchestrate || usable ? null
     : starters.some(p => !p.missing) ? 'Choose a connected profile to start this session.' : 'Connect a profile in Settings → Account to start a session.';
-  const note = error ?? attach.error ?? (orchestrate ? null : optionsError[choice]) ?? blocked;
+  const note = error ?? attach.error ?? (orchestrate ? null : optionsError[choice]) ?? blocked
+    ?? (needsSettings ? 'Waiting for your defaults. You can choose permissions for this chat now.' : orchestrate ? null : draft.error ?? null);
 
   return (
     <dialog
@@ -295,8 +299,12 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd: given
             <h3 className="ns-intro-title">{shown?.name ?? 'Choose an agent'}</h3>
             {!inProject && <Dropdown className="ns-folder" label="Project" title={form.cwd ?? 'Choose a project'} value={form.cwd ?? ''}
               display={folder?.label ?? form.cwd ?? 'Choose a project'} onChange={chooseFolder} filter="Filter projects…"
-              icon={<span style={{ '--zone-hue': zoneHue({ color: folder?.color, hueIndex: folder?.hueIndex ?? 6 }) } as CSSProperties}><ZoneMark icon={folder?.icon} /></span>}
-              options={choices.map(c => ({ id: c.path ?? CHOOSE, label: c.label }))} />}
+              options={choices.map(c => ({
+                id: c.path ?? CHOOSE, label: c.label,
+                icon: c.kind === 'folder' && <span style={{ '--zone-hue': zoneHue({ color: c.color, hueIndex: c.hueIndex ?? 6 }) } as CSSProperties}>
+                  <ZoneMark icon={c.icon} />
+                </span>,
+              }))} />}
             <button type="button" className="icon-btn" aria-label="Cancel" title="Cancel (Esc)" onClick={close}>
               <svg className="i" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
             </button>
@@ -332,10 +340,10 @@ export function NewSessionDialog({ accounts = null, sessions, layout, cwd: given
                   onChange={(effort) => setForm((f) => ({ ...f, effort: effort === AUTO_EFFORT ? null : effort }))} />
                 : <Picker label="Thinking" icon={<ThinkingIcon />} value="" options={[]} display="Default" disabled
                   title={current ? 'This model has no thinking levels to choose' : 'Thinking'} onChange={() => {}} />)}
-              {!orchestrate && <PermissionsPicker key={choice + binding} compact adapter={adapterPairs(agents.find(a => a.id === form.agent))} provider={form.provider} modes={current?.modes ?? []} mode={form.mode}
+              {!orchestrate && <PermissionsPicker key={choice + binding} compact adapter={adapterPairs(agents.find(a => a.id === form.agent))} provider={form.provider} modes={current?.modes ?? []} mode={draft.form.mode}
                 inheritAgentMode={form.provider === 'acp' ? () => setForm(f => ({ ...f, mode: null })) : undefined}
-                level={form.safety} own={current?.mode} disabled={starting || !usable}
-                onSafety={level => setForm(f => chooseSafety(f, current, level))}
+                level={draft.form.safety} own={current?.mode} disabled={starting || !usable}
+                onSafety={level => { setError(null); setForm(f => chooseSafety(f, current, level)); }}
                 onMode={mode => setForm(f => chooseMode(f, current, mode))} />}
               <div className="cp-end">
                 {dictation.button}

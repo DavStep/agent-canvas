@@ -8,7 +8,7 @@ import { DESIGN_SERVER, DESIGN_TOOLS, designToolId, SERVER_INSTRUCTIONS, type De
 
 const NOT_READY: ToolResult = { isError: true, text: 'This session is still starting: call the tool again in a moment.' };
 let listed: unknown[] | null = null;
-const INFO: McpServerInfo = { name: DESIGN_SERVER, title: 'Agent canvas design boards', instructions: SERVER_INSTRUCTIONS, tools: () => (listed ??= mcpToolList(DESIGN_TOOLS)) };
+const INFO: McpServerInfo = { name: DESIGN_SERVER, title: 'Agent canvas project and design boards', instructions: SERVER_INSTRUCTIONS, tools: () => (listed ??= mcpToolList(DESIGN_TOOLS)) };
 
 export class DesignMcpHub {
   private readonly sockets: McpSocketHub;

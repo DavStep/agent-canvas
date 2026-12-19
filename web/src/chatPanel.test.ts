@@ -57,6 +57,9 @@ beforeAll(async () => {
   (window as { canvas?: Partial<CanvasBridge> }).canvas = {
     onSnapshot: (cb) => { publishSnapshot = cb; queueMicrotask(() => cb(SNAPSHOT)); return () => {}; },
     layoutOp: async () => {}, markSeen: async () => {},
+    getSettings: async () => ({ agentConnection: 'claude-login', agentKeys: { claude: false, codex: false }, openAtLogin: false,
+      defaults: { claude: { model: null, effort: null }, codex: { model: null, effort: null } },
+      acpAgents: [], acpPresets: [], shownModels: { claude: null, codex: null } }),
     newSession, options: async () => ({ models: [], model: null, effort: null, modes: [], mode: '' }),
     existingFolders: async (paths) => paths,
     openChat, closeChat, onChat: () => () => {},
@@ -348,6 +351,7 @@ describe('the chat panel', () => {
         workspace.dispatchEvent(new WheelEvent('wheel', { deltaY: -.2, ctrlKey: true, cancelable: true }));
         painted.add(grid.style.backgroundSize);
         const zoom = scale(board);
+        expect(board.hasAttribute('data-distant')).toBe(zoom < .5);
         expect(parseFloat(grid.style.backgroundSize) * scale(grid)).toBeCloseTo(20 * zoom * (zoom < .5 ? 2 : 1), 3);
         expect(q('button[title="Reset zoom to 100%"]')?.textContent).toBe(`${Math.round(zoom * 100)}%`);
       }
@@ -655,4 +659,81 @@ describe('isPreviewShortcut', () => {
     expect(isPreviewShortcut(key({ ctrlKey: true, shiftKey: true }))).toBe(false);
     expect(isPreviewShortcut(key({ metaKey: true, shiftKey: true, altKey: true }))).toBe(false);
   });
+});
+
+it('routes background commands through AG-UI without changing chat, draft, selection, camera or preview', async () => {
+  const { createAguiHub } = await import('../../server/agui/hub.ts');
+  const { CANVAS_TOOLS } = await import('../../server/agent/tools.ts');
+  const { canvasToolsStdio } = await import('../../server/agent/toolsMcp.ts');
+  const { connect } = await import('node:net');
+  const { createInterface } = await import('node:readline');
+  const { applyLayoutOp } = await import('../../shared/layoutOps.ts');
+  let push: ((e: import('../../shared/agui/events.ts').AguiEvent) => void) | undefined;
+  const hub = createAguiHub({ send(e) { push?.(e); return !!push; } });
+  window.canvasAgui = {
+    onEvent(cb) { push = cb; return () => { push = undefined; }; },
+    report: () => {}, answer: hub.answer,
+  };
+  let snapshot = structuredClone(SNAPSHOT);
+  const api = { background: {
+    snapshot: () => snapshot, flags: (args: Record<string, unknown>) => hub.request('chat_flags', args),
+    applyLayout(op: import('../../shared/types.ts').LayoutOp) {
+      snapshot = { ...snapshot, layout: applyLayoutOp(snapshot.layout, op) };
+      publishSnapshot(snapshot);
+    },
+  } } as import('../../server/agent/tools.ts').CanvasApi;
+  const server = canvasToolsStdio(CANVAS_TOOLS, api);
+  const socket = connect(server.args[1]!);
+  const replies = createInterface({ input: socket })[Symbol.asyncIterator]();
+  let seq = 0;
+  const request = async (method: string, params = {}) => {
+    socket.write(JSON.stringify({ jsonrpc: '2.0', id: ++seq, method, params }) + '\n');
+    return JSON.parse((await replies.next()).value!).result;
+  };
+  const call = async (name: string, args: Record<string, unknown>) => {
+    let text = '';
+    await act(async () => {
+      const result = await request('tools/call', { name, arguments: args });
+      text = result.content[0].text;
+      expect(result.isError, text).toBe(false);
+    });
+    return JSON.parse(text);
+  };
+  try {
+    await request('initialize');
+    expect((await request('tools/list')).tools).toContainEqual(expect.objectContaining({ name: 'set_chat_flags' }));
+    await render();
+    await click(card('First chat'));
+    await type('Unsaved draft');
+    const field = q<HTMLTextAreaElement>('.cp-field')!;
+    field.focus();
+    field.setSelectionRange(2, 8);
+    const camera = q('.board')!.style.transform;
+    const before = [openChat, closeChat, preview].map(f => f.mock.calls.length);
+    const clipboard = vi.fn();
+    const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: clipboard, write: clipboard } });
+    try {
+      const flags = { id: 'two', pinned: true, attention: true };
+      expect(await call('set_chat_flags', flags)).toMatchObject(flags);
+      expect(await call('set_chat_flags', flags)).toMatchObject({ changed: false });
+      expect(JSON.parse(localStorage.getItem('agent-canvas.conversation-order')!)).toMatchObject({
+        pins: expect.arrayContaining(['two']), attentionMarks: expect.arrayContaining(['two']),
+      });
+      expect(await call('set_project_icon', { id: 'folder:alpha', icon: 'castle' })).toMatchObject({ changed: true });
+      expect(snapshot.layout.zones[0]?.icon).toBe('castle');
+      expect(await call('chat_flags', { id: 'two' })).toMatchObject(flags);
+      await call('set_chat_flags', { id: 'two', pinned: false, attention: false });
+      expect(await call('chat_flags', { id: 'two' })).toMatchObject({ pinned: false, attention: false });
+      expect(clipboard).not.toHaveBeenCalled();
+      expect([openChat, closeChat, preview].map(f => f.mock.calls.length)).toEqual(before);
+      expect(card('First chat').classList.contains('is-selected')).toBe(true);
+      expect(document.activeElement).toBe(field);
+      expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(['Unsaved draft', 2, 8]);
+      expect(q('.board')!.style.transform).toBe(camera);
+    } finally {
+      if (original) Object.defineProperty(navigator, 'clipboard', original);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  } finally { socket.destroy(); server.release(); delete window.canvasAgui; }
 });

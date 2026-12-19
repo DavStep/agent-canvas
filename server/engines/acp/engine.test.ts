@@ -203,7 +203,7 @@ describe('AcpEngine with a stdio ACP agent', () => {
       agents: () => [config], resolve: async () => STUB, records: await AcpRecords.load(file),
       safetyOf: () => 'auto',
       env: { PATH: process.env.PATH!, [codex ? 'FAKE_ACP_CODEX' : 'FAKE_ACP_CLAUDE']: '1',
-        FAKE_ACP_MODE_CONFIG: '1', FAKE_ACP_MODE: full, FAKE_ACP_PARAMS_LOG: log },
+        FAKE_ACP_MODE_CONFIG: '1', FAKE_ACP_MODE: full, FAKE_ACP_RESET_MODE: '1', FAKE_ACP_PARAMS_LOG: log },
       spawn: (file, args, options) => spawn(process.execPath, [file, ...args], options),
       codex: { resolve: async () => '/fixture/codex', read: async () => { throw new Error('unexpected discovery'); } },
     });
@@ -227,6 +227,9 @@ describe('AcpEngine with a stdio ACP agent', () => {
     await engine.stop();
     engine = await open();
     const resumed = await watch(engine, id);
+    expect(resumed.state()).toMatchObject({ mode: auto, safety: 'auto' });
+    // Model replay resets this adapter to unrestricted. Rebind the acknowledged Auto.
+    await engine.setModelProfile(id, codex ? 'gpt-6.3-astra' : 'claude-opus-5-5', 'high');
     expect(resumed.state()).toMatchObject({ mode: auto, safety: 'auto' });
     await engine.send(id, 'reply: OK', []);
     await prompted(auto);

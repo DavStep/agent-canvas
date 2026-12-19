@@ -192,7 +192,8 @@ function satisfied(needs: StepNeeds, outcome: Outcome | undefined, done: Read, c
   }
   const keep = { ...(done.chat ? { chat: done.chat } : {}), ...(done.chatKind ? { chatKind: done.chatKind } : {}) };
   if (needs.verified && !checkPassed && outcome?.kind !== 'verified') {
-    return { ...keep, status: 'needs_you', word: 'Needs check', detail: outcome ? `${outcomeText(outcome)}: no check passed` : 'Its turn finished without a passing check' };
+    const detail = 'No passing check recorded after the last change. Retry verification on this step.';
+    return { ...keep, status: 'needs_you', word: 'Needs check', detail: outcome ? `${outcomeText(outcome)} · ${detail}` : detail };
   }
   if (needs.changed && (outcome?.kind === 'planned' || outcome?.kind === 'answer')) {
     return { ...keep, status: 'needs_you', word: 'Needs check', detail: `Finished turn · ${OUTCOME_LABELS[outcome.kind]}: nothing changed` };
@@ -328,7 +329,11 @@ export function stepStatus(step: PlanStep, ctx: PlanContext, depth = 0, owner?: 
     }
     // The worker card can still show its preceding answer while the marked turn starts.
     const idle = !session || (session.state === 'idle' && !session.stopped && !session.interruption) || session.need === 'reply';
-    if (!evidence && idle && !receipt.superseded) {
+    // A fresh attempt's marker can precede the card clearing its previous
+    // interruption. Live approval, question and terminal requests still win.
+    const resuming = receipt.attemptId && session?.interruption && session.interruption.at <= receipt.at
+      && session.need !== 'permission' && session.need !== 'question' && session.need !== 'terminal';
+    if (!evidence && (idle || resuming) && !receipt.superseded) {
       if (receipt.outcome === 'permission') return { ...base, ...open, status: 'needs_you', word: 'Needs approval' };
       if (receipt.outcome === 'pending' && receipt.working) return { ...base, ...open, status: 'active', word: STATUS_WORD.active };
     }

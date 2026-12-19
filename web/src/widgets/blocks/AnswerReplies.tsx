@@ -4,7 +4,7 @@
 // question's suggested answer: the composer offers it, and the thread shows it once the question
 // is settled. Any other Suggestion stays in the answer, labelled.
 import type { AnswerPart } from '../../../../shared/outcome.ts';
-import { Markdown } from '../../chat/Markdown.tsx';
+import { Markdown, replyMarkdown } from '../../chat/Markdown.tsx';
 import { pairedTo } from '../../chat/replyParts.ts';
 import { SKIPPED } from '../../chat/questionFlow.ts';
 
@@ -26,17 +26,18 @@ export function AskedQuestion({ label, text, options, waiting, answer, none }: {
   </div>;
 }
 
-export function AnswerReplies({ parts, answered, open }: { parts: AnswerPart[]; answered?: Map<number, string>; open?: Set<number> }) {
+export function AnswerReplies({ parts, answered, open, files }: { files?: ReadonlyMap<string, string>; parts: AnswerPart[]; answered?: Map<number, string>; open?: Set<number> }) {
+  const remaining = files && new Map(files);
   const pairs = pairedTo(parts);
   const asked = parts.filter(p => p.kind === 'question').length;
   let n = 0;
   return <>{parts.map((part, i) => {
-    if (part.kind === 'markdown') return <Markdown key={i} text={part.text} />;
+    if (part.kind === 'markdown') return replyMarkdown(part.text, remaining, i);
     if (part.kind === 'suggestion') {
       const to = pairs[i]!;
       if (to >= 0) return open?.has(to) || (answered?.has(to) && answered.get(to) === part.text) ? null
-        : <div key={i} className="t-pq is-suggested"><span className="t-pq-label">Suggested</span><Markdown text={part.text} /></div>;
-      return <div key={i} className="t-pq is-suggestion" role="note" aria-label="Suggestion"><span className="t-pq-label">Suggestion</span><Markdown text={part.text} /></div>;
+        : <div key={i} className="t-pq is-suggested"><span className="t-pq-label">Suggested</span>{replyMarkdown(part.text, remaining)}</div>;
+      return <div key={i} className="t-pq is-suggestion" role="note" aria-label="Suggestion"><span className="t-pq-label">Suggestion</span>{replyMarkdown(part.text, remaining)}</div>;
     }
     n++;
     const answer = answered?.get(i);

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useEffect, useMemo, useState } from 'react';
+import type { LayoutOp } from '../../../shared/types.ts';
 import type { ZoneGroup } from '../components/JumpBox.tsx';
 import { mergePickerOrder, pickerOrderKey, readPickerOrder } from './zonePickerOrder.ts';
 
@@ -6,6 +7,7 @@ const key = 'agent-canvas:focused-zone';
 
 export interface ZoneScope {
   pickerGroups: ZoneGroup[];
+  editZone(op: Extract<LayoutOp, { type: 'editZone' }>): Promise<void>;
   orderVisible(ids: string[]): void;
   current: ZoneGroup | null;
   choose(id: string | null): void;
@@ -14,7 +16,7 @@ export interface ZoneScope {
 export const ZoneActionsHost = createContext<HTMLElement | null>(null);
 export const ZoneFocus = createContext<ZoneScope | null>(null);
 
-export function useZoneFocus(groups: ZoneGroup[], ready: boolean): ZoneScope {
+export function useZoneFocus(groups: ZoneGroup[], ready: boolean, editZone: ZoneScope['editZone']): ZoneScope {
   const [id, setId] = useState(() => {
     try { return localStorage.getItem(key); } catch { return null; }
   });
@@ -38,5 +40,5 @@ export function useZoneFocus(groups: ZoneGroup[], ready: boolean): ZoneScope {
   }, [groups, order]);
   const current = groups.find(g => g.zone.id === id) ?? null;
   useEffect(() => { if (ready && id && !current) choose(null); }, [ready, id, current, choose]);
-  return useMemo(() => ({ pickerGroups, current, choose, orderVisible }), [pickerGroups, current, choose, orderVisible]);
+  return useMemo(() => ({ pickerGroups, current, choose, orderVisible, editZone }), [pickerGroups, current, choose, orderVisible, editZone]);
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatState, ChatUpdate } from '../shared/chat.ts';
 import type { Engine } from '../server/engines/engine.ts';
+import { applyEngineUpdate } from '../shared/chatLog.ts';
 import { ChatHub } from './chats.ts';
 
 const base = (sessionId: string): ChatState => ({
@@ -44,6 +45,39 @@ function setup() {
 }
 
 describe('ChatHub', () => {
+  it('shares immutable item arrays until a local note diverges, keeping deltas incremental', async () => {
+    const fake = fakeEngine();
+    const events: ChatUpdate[] = [];
+    const chat = { state: { ...base('t'), nextPrompt: 'guess' }, emit: fake.emit };
+    fake.engine.open.mockImplementation(async (_id, emit) => {
+      chat.emit = emit;
+      return chat.state;
+    });
+    const hub = new ChatHub({
+      route: () => ({ engine: fake.engine, engineId: 't' }),
+      stream: () => u => events.push(u),
+    });
+    const id = 'codex:t';
+    await hub.open(id);
+    const send = (u: ChatUpdate) => applyEngineUpdate(chat, u);
+    send({ op: 'upsert', item: { id: 'u', at: 1, kind: 'user', text: 'Go', images: [] } });
+    expect(hub.state(id)?.nextPrompt).toBeNull();
+    send({ op: 'upsert', item: { id: 'a', at: 2, kind: 'assistant', text: '', streaming: true } });
+    send({ op: 'older', items: [], hasOlder: true });
+    const append = { op: 'append', field: 'text', id: 'a', chunk: 'part' } as const;
+    send(append);
+    expect(hub.state(id)?.items).toBe(chat.state.items);
+    expect(hub.state(id)).toMatchObject({ sessionId: id, hasOlder: true });
+    expect(events.at(-1)).toEqual(append);
+    hub.note(id, { kind: 'notice', id: 'n', at: 3, level: 'info', text: 'local' });
+    send(append);
+    expect(hub.state(id)?.items).toMatchObject([{ id: 'u' }, { text: 'partpart' }, { id: 'n' }]);
+    expect(chat.state.items).toHaveLength(2);
+    hub.closeAll();
+    send(append);
+    expect(events).toHaveLength(6);
+  });
+
   it('one engine open per chat id, however many listeners attach; the card id and name are what the page sees', async () => {
     const { hub, engine } = setup();
     const [a, b] = await Promise.all([hub.open('codex:t1'), hub.open('codex:t1')]);

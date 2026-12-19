@@ -31,6 +31,7 @@ export function moveBoardItem(down: PointerEvent, capture: Element, el: HTMLElem
 
   function end() {
     ws.classList.remove('is-item-dragging');
+    if (o.handoffAt && !document.querySelector('.board-note.is-lifted')) document.body.removeAttribute('data-note-drag');
     composer?.classList.remove('is-board-drop');
     ghost?.remove();
     el.style.visibility = '';
@@ -39,7 +40,11 @@ export function moveBoardItem(down: PointerEvent, capture: Element, el: HTMLElem
   holdItem(down, capture, el, {
     board, view, screenTranslation: o.screenTranslation,
     canPanAt: o.handoffAt && (event => !o.handoffAt!(event.clientX, event.clientY)),
-    onLift: () => ws.classList.add('is-item-dragging'),
+    onLift: () => {
+      ws.classList.add('is-item-dragging');
+      // A body :has() watching for lifted notes restyles the board and chat on every keystroke.
+      if (o.handoffAt) document.body.setAttribute('data-note-drag', '');
+    },
     onFrame: ({ event, grip, zoom }) => {
       const { clientX: x, clientY: y } = event;
       const bounds = ws.getBoundingClientRect();

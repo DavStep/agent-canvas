@@ -63,7 +63,7 @@ export function questionFlow(items: ChatItem[], resting: boolean, prose: boolean
     const questions = request.questions.filter(q => !Object.hasOwn(request.answers ?? {}, q.id));
     if (questions.length) return { key: request.replyAsMessage ? request.id : JSON.stringify([request.id, request.at]), questions, request };
   }
-  if (!prose) return null;
+  if (!prose || !resting) return null;
   const open = threadReplies(items, resting).open;
   if (!open.length) return null;
   return {

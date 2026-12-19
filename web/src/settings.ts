@@ -30,6 +30,14 @@ export function readSettings(fresh = false, refreshModels = false): Promise<AppS
 /** Saves a change, then shares what main now holds. */
 export async function saveSettings(patch: SettingsPatch): Promise<AppSettings> {
   await profileBridge.setSettings(patch);
+  // A slow or failed catalog refresh must not leave a previous Full access
+  // default active after the owner's downgrade was saved.
+  if (current && patch.newChatSafety !== undefined) {
+    const next = { ...current };
+    if (patch.newChatSafety === null) delete next.newChatSafety;
+    else next.newChatSafety = patch.newChatSafety;
+    publish(next);
+  }
   return readSettings(true);
 }
 

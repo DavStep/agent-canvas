@@ -3,7 +3,7 @@
 // it in Finder). The files are read back from the provider's own block in the text.
 import { memo } from 'react';
 import { mediaKind } from '../../../../shared/chatMedia.ts';
-import { MediaPreview } from '../ChatMedia.tsx';
+import { SentVideo } from '../SentVideo.tsx';
 import { splitFiles } from '../../../../shared/attachments.ts';
 import type { ChatItem } from '../../../../shared/chat.ts';
 import { revealFile } from '../../bridge.ts';
@@ -30,7 +30,7 @@ export const UserItem = memo(function UserItem({ item, replyText }: { replyText?
   return (
     <div className="t-you" data-message-id={item.id}>
       <ImageStrip images={item.images} label="Images sent" className="t-you-images" />
-      {files.filter(f => mediaKind(f.path) === 'video').map(f => <MediaPreview key={f.path} media={{ kind: 'video', src: f.path, label: f.name }} />)}
+      {files.filter(f => mediaKind(f.path) === 'video').map(f => <SentVideo key={f.path} item={item.id} file={f} />)}
       <FileStrip files={files.filter(f => mediaKind(f.path) !== 'video')} label="Files sent" className="t-you-files" onOpen={(f) => { revealFile(f.path).catch(() => {}); }} />
       {text.trim() !== '' && <div className="t-you-text"><Markdown text={noteId ? withoutNoteMarker(text) : text} breaks /></div>}
       {noteId && <NoteSourceLink id={noteId} />}

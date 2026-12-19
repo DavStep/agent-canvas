@@ -3,7 +3,9 @@
 // boards. Read the selection or a layer's outline, code, variables and screenshot; edit the board
 // in atomic, undoable batches; link layers to code components; comment. Nothing here knows MCP or
 // Electron: the host (electron/design.ts) reads and saves boards, renders and asks the owner.
+import { relayInstructions } from '../agent/projectRelay.ts';
 import { assetLookup, type FindAssets } from '../agent/projectAssets.ts';
+import { backgroundCall, backgroundDefinitions, type BackgroundHost } from '../agent/background.ts';
 import { z } from 'zod';
 import { outline } from '../../shared/designBoard.ts';
 import { boardId, codeLink, commentPatch, patchSchema, PRESETS, SHAPES, UI_TYPES, type BoardComment, type BoardSelection, type BoardView, type MindBoardsApi } from '../../shared/mindBoards.ts';
@@ -17,6 +19,7 @@ export const designToolId = (name: string) => `mcp__${DESIGN_SERVER}__${name}`;
 
 /** What the tools need of the app, for one session's project. */
 export interface DesignHost {
+  background?(): BackgroundHost | undefined;
   findAssets?: FindAssets;
   boards: Required<Pick<MindBoardsApi, 'list' | 'read' | 'update' | 'undo' | 'assetFile' | 'comments' | 'comment'>>;
   /** The project folder a session's working folder belongs to, as the board store knows it; null outside every project. */
@@ -90,6 +93,8 @@ const LAYER_GUIDE = [
 ].join(' ');
 
 export const DESIGN_TOOLS: DesignTool[] = [
+  ...backgroundDefinitions(true).map((def): DesignTool => ({ ...def, run: (host, call, args) =>
+    backgroundCall(host.background?.(), { kind: 'worker', id: call.cardId, folder: call.cwd }, def.name, args) })),
   define({ ...assetLookup, readOnly: true, async run(host, call, args) {
     if (!host.findAssets) throw new Error('Project asset lookup is unavailable.');
     return ok(await host.findAssets(call.cardId, call.root, args));
@@ -250,6 +255,8 @@ export const DESIGN_TOOLS: DesignTool[] = [
 ];
 
 export const SERVER_INSTRUCTIONS = [
+  relayInstructions,
+  'Work in the background. Use project_status for zone ids, icon choices and Run preview state, set_project_icon for a requested icon, chat_flags and set_chat_flags for your own pin and manual Needs attention. Use artifact_directory for evidence or requested files. Summarize routine checks in chat. Only link a download for an intentional deliverable. Leave the owner’s focus, panels, viewport, clipboard and game alone. Use canvas_browser for isolated captures.',
   'canvas_design is this project\'s design boards (the boards on its zone of the canvas), with the tools of a design tool\'s MCP server.',
   'To build from a design: get_design_context for the layer (the owner\'s selection when no board and node are given), get_screenshot to see it, get_metadata first when the board is large. The code is React + Tailwind as a reference: write it in the project\'s own stack, reuse its components (get_code_connect_map) and tokens (get_variable_defs), and use the image files it names.',
   'To design: use_design edits a board in atomic batches the owner sees as they land and can undo (undo_design). Comments are get_comments and add_comment.',

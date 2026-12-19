@@ -9,6 +9,7 @@ import type { Layout, Snapshot } from '../../../shared/types.ts';
 import { resolveTarget, canvasTargets, type PreviewPin } from '../voice/targets.ts';
 import type { Target } from '../voice/director.ts';
 import { useCallApi, useStage } from '../voice/useCall.tsx';
+import { chatFlags } from '../canvas/conversations.ts';
 import { matchSessions } from './sessions.ts';
 import { useAgui, useGhost } from './useAgui.tsx';
 
@@ -156,6 +157,7 @@ export function UiController({ controls, snapshot, layout, previews }: { control
       const a = r.args;
       const c = latest.current.controls;
       switch (r.action) {
+        case 'chat_flags': return chatFlags(latest.current.snapshot, a);
         case 'open_panel': {
           const panel = str(a.panel);
           if (panel === 'agent') { c.openAgent(); sized(a); return ok('Your chat panel is open.'); }

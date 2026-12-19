@@ -265,3 +265,21 @@ it('infers a mobile framework and gives an explicit Run device precedence', asyn
   expect(state.setup.targets[0]?.device).toBe('desktop');
   expect((await readSetup(root, config({ web:{...open,device:'bad'} }))).error).toBeTruthy();
 });
+
+it('reads live preview status without returning secrets, watching, selecting or restarting', async () => {
+  expect(service.status(root)).toBeUndefined();
+  await fs.mkdir(path.join(root, '.agent-canvas'));
+  await write(RUN_FILE, config({ a: { ...open, url: open.url + '/?key=private' }, b: open }));
+  await service.watch(root, true);
+  await act('start', 'a');
+  await act('start', 'b');
+  const prior = structuredClone(state);
+  const result = [
+    { id: 'a', type: 'url', status: 'open', hasAddress: true, selected: false },
+    { id: 'b', type: 'url', status: 'open', hasAddress: true, selected: true },
+  ];
+  expect(service.status(root)).toEqual(result);
+  expect(service.status(root)).toEqual(result);
+  expect(state).toEqual(prior);
+  expect(terms.size).toBe(0);
+});

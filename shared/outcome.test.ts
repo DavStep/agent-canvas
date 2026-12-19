@@ -147,3 +147,34 @@ describe('openQuestion: what the card reads, with the chat\'s own parser', () =>
     expect(openQuestion(null)).toBeNull();
   });
 });
+
+describe('assignment verification', () => {
+  const helper = (target: string) => `/bin/zsh -lc 'export D="$AGENT_CANVAS_ARTIFACTS/inbox/perf" W="$PWD/.claude/worktrees/test"
+export T=/private/tmp/measure.Abc123
+cat > "$T/${target}" <<'"'PY'
+d = os.environ['D']
+print("npm test")
+PY
+git status -sb'`;
+  it('keeps the last pass through temporary artifact helpers and a fast-forward only', () => {
+    const checked = [edit(), run('set -e; cd "$W"; npm test -- --maxWorkers=3 > "$D/tests.log" 2>&1; tail -9 "$D/tests.log"')];
+    const report = helper('report.py');
+    expect(turnFacts([...checked, run(report), run('git merge --ff-only work'), run(helper('finish.py'))]).checked).toBe(true);
+    for (const cmd of [report.replace('export T=', 'export X='), report.replace('/private/tmp/', '/project/'),
+      report.replace('$AGENT_CANVAS_ARTIFACTS', '$PWD'), report.replace("os.environ['D']", "'app'"), helper('../app.py'), helper('src/app.py'),
+      report + '\ncat > app.ts', report.split('\nPY')[0]!]) {
+      expect(turnFacts([...checked, run(cmd)]).checked, cmd).toBe(false);
+    }
+    expect(turnFacts([...checked, edit('/repo/.claude/worktrees/topic/app.ts')]).checked).toBe(false);
+    expect(turnFacts([edit(), run(report)]).checked).toBe(false);
+  });
+
+  it('requires an actual successful check even on a verification-only retry', () => {
+    expect(turnFacts([run('npm test')])).toEqual({ changed: false, checked: true });
+    for (const text of ['echo "npm test"', 'npm test || true', 'npm test; echo tests:$?', 'npm test | tail -2', 'cat > notes.md <<EOF\nnpm test\nEOF']) {
+      expect(turnFacts([edit(), run(text)]).checked, text).toBe(false);
+    }
+    expect(turnFacts([edit(), run('npm test'), run('npm test', false), tool('browser_walkthrough')]).checked).toBe(false);
+    expect(turnFacts([edit(), run('npm test', false), run('npm test')]).checked).toBe(true);
+  });
+});

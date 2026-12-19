@@ -114,8 +114,8 @@
 .cs-resize:hover::after { background: color-mix(in oklch, var(--foreground) 22%, transparent); }
 .cs-resize.is-dragging::after { background: color-mix(in oklch, var(--foreground) 34%, transparent); transition-delay: 0s; }
 .cs-resize:focus-visible::after { background: var(--ring); transition-delay: 0s; }
-.chat-screen:has(.cs-resize.is-dragging) { cursor: col-resize; user-select: none; }
-.chat-screen:has(.cs-resize.is-dragging) * { cursor: col-resize; }
+.chat-screen.is-full:is([data-resizing-rail], [data-resizing-preview]) { cursor: col-resize; user-select: none; }
+.chat-screen.is-full:is([data-resizing-rail], [data-resizing-preview]) * { cursor: col-resize; }
 
 /* ---------- the chat (the desk) ---------- */
 .desk { grid-column: 2; grid-row: 2; min-height: 0; min-width: 0; margin-bottom: 8px; display: flex; flex-direction: column; overflow: hidden;
@@ -960,3 +960,17 @@ dialog.preview-full-view { position: fixed; inset: 0; width: 100%; height: 100%;
 .cp-actions button:hover:enabled, .cs-queued button:hover:enabled { background: var(--sel-fill); }
 .cp-actions button:disabled, .cs-queued button:disabled { color: var(--muted); cursor: default; }
 .cp-actions button:focus-visible, .cs-queued :is(button, textarea):focus-visible { outline: 2px solid var(--ring); outline-offset: 0; }
+
+/* Keep the centre hit target above Chromium’s bottom control strip at minimum dock width.
+   The viewer is portalled outside .chat-screen, so its close icon needs its own stroke. */
+.img-nav svg.i { stroke: currentColor; stroke-width: 1.5; fill: none; stroke-linecap: round; }
+.sent-video { margin-block: 6px; }
+.sent-video .chat-video { width: 100%; min-height: 168px; background: var(--sidebar); }
+.sent-video-name { font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
+.sent-video-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.sent-video-actions .t-btn, .img-bar .t-btn { height: 28px; padding: 0 8px; font-size: 12px; }
+.sent-video [role="status"], .img-bar [role="status"] { font-size: 12px; line-height: 16px; color: var(--ink-soft); }
+.sent-video [role="status"] { margin-top: 5px; }
+.img-stage video { width: 100%; height: 100%; object-fit: contain; cursor: default; }
+.img-bar:has(.t-btn) { padding-left: 12px; }
+.img-bar .t-btn { background: transparent; border: 0; color: var(--foreground); }

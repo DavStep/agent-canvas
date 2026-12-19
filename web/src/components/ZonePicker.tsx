@@ -1,6 +1,7 @@
-import { useContext, useMemo } from 'react';
+import { useContext, useEffect, useMemo, useState, type SyntheticEvent } from 'react';
 import type { SessionView } from '../../../shared/types.ts';
 import { ZoneFocus } from '../canvas/zoneFocus.ts';
+import { ZoneMenu } from './ZoneMenu.tsx';
 import { Dropdown } from './Dropdown.tsx';
 import { useZoneRowOrder } from './useZoneRowOrder.ts';
 import { ZoneMark, zoneHue } from './ZoneMark.tsx';
@@ -26,8 +27,33 @@ export function ZonePicker({ rail = false, sessions }: { rail?: boolean; session
     ];
   }, [sessions, groups]);
   const order = useZoneRowOrder(scope?.orderVisible);
+  const [editor, setEditor] = useState<{ id: string; row: HTMLButtonElement } | null>(null);
+  const zone = editor && groups?.find(group => group.zone.id === editor.id)?.zone;
+  useEffect(() => { if (editor && !zone) setEditor(null); }, [editor, zone]);
+  const edit = (e: SyntheticEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const row = e.currentTarget;
+    if (row.value) setEditor({ id: row.value, row });
+  };
+  const hint = 'Right-click or press Shift+F10 to edit appearance. ' + order.props.title;
   return <><Dropdown label={rail ? 'Filter by zone' : 'Board zone'} className={rail ? 'rail-filter' : 'board-zone-picker'}
     value={scope?.current?.zone.id ?? ''} options={options} filter="Filter zones…" onChange={id => scope?.choose(id || null)}
-    optionInteractions={option => option.id ? order.props : undefined} />
+    optionInteractions={option => ({
+      ...(option.id && {
+        ...order.props, title: hint, 'aria-description': hint,
+        'aria-haspopup': 'dialog', 'aria-expanded': editor?.id === option.id,
+        'aria-keyshortcuts': order.props['aria-keyshortcuts'] + ' Shift+F10 ContextMenu',
+      }),
+      onContextMenu: edit,
+      onClickCapture(e) { if (e.ctrlKey) edit(e); },
+      onKeyDown(e) {
+        if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) edit(e);
+        else if (option.id) order.props.onKeyDown?.(e);
+      },
+    })} />
+    {scope && editor && zone && <ZoneMenu key={zone.id} zone={zone} at={editor.row}
+      onSave={values => scope.editZone({ type: 'editZone', id: zone.id, ...values })}
+      onClose={() => setEditor(current => current === editor ? null : current)} />}
     <span className="sr-only" role="status">{order.announcement}</span></>;
 }

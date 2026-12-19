@@ -1,6 +1,6 @@
 // A drag handle on the edge of a side column. Drag to resize, double-click to reset, or focus it
 // and use the arrow keys.
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { PANELS, type Panel } from './panelWidths.ts';
 
 export interface ResizeHandleProps {
@@ -17,6 +17,16 @@ export function ResizeHandle({ panel, width, onResize }: ResizeHandleProps) {
   // The rail grows to the right of its handle; the preview grows to the left.
   const sign = panel === 'rail' ? 1 : -1;
   const spec = PANELS[panel];
+  // Avoid :has() on the entire chat. A textarea edit would otherwise
+  // invalidate every descendant, even when no handle is moving.
+  const handle = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const screen = handle.current?.closest('.chat-screen');
+    if (!dragging || !screen) return;
+    const attr = `data-resizing-${panel}`;
+    screen.setAttribute(attr, '');
+    return () => screen.removeAttribute(attr);
+  }, [dragging, panel]);
 
   const down = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -44,6 +54,7 @@ export function ResizeHandle({ panel, width, onResize }: ResizeHandleProps) {
 
   return (
     <div
+      ref={handle}
       className={`cs-resize is-${panel}${dragging ? ' is-dragging' : ''}`}
       role="separator"
       aria-orientation="vertical"

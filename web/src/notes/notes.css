@@ -123,7 +123,7 @@
 .bn-send-menu.dropdown-trigger { display: flex; width: auto; gap: 2px; border-radius: 5px; }
 .bn-send-menu:focus-within { outline: 2px solid var(--note-focus); }
 .bn-dispatched { flex: none; padding: 3px 16px 8px; color: var(--note-muted); font: 500 11px/15px var(--font-sans); overflow-wrap: anywhere; }
-:where(body:has(.board-note.is-lifted)) [data-note-target] { outline: 1px dotted var(--muted); outline-offset: -3px; }
+:where(body[data-note-drag]) [data-note-target] { outline: 1px dotted var(--muted); outline-offset: -3px; }
 body [data-note-target].is-board-drop { outline: 2px dashed var(--foreground); outline-offset: -3px; background-color: var(--shell-selection); }
 .cp-note { display: grid; gap: 7px; padding: 8px; border: 1px solid var(--control-border); border-radius: 10px; margin-bottom: 6px; background: var(--panel); }
 .attached-note { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; gap: 6px; font: 500 12px/18px var(--font-sans); }

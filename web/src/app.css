@@ -101,6 +101,8 @@
 .menu-btn.danger { border-color: transparent; background: var(--pill-negative); color: var(--pill-negative-ink); }
 .menu-btn.danger:hover { background: color-mix(in oklch, var(--pill-negative) 88%, white); }
 .zone-menu { position: fixed; top: 0; z-index: 40; width: 264px; }
+.zone-menu[popover] { margin: 0; inset: auto; max-height: calc(100dvh - 16px); overflow: auto; color: var(--foreground); }
+.zone-menu[popover] footer { justify-content: flex-end; }
 .zone-menu:has(.zone-form) { width: 296px; }
 .zone-form { display: grid; gap: 12px; padding: 10px; }
 .zone-form h2 { font-size: 14px; line-height: 20px; font-weight: 600; }
@@ -112,15 +114,19 @@
 .zone-name-field { display: flex; align-items: center; gap: 8px; padding: 0 8px; }
 .zone-name-field:focus-within { border-color: var(--ring); }
 .zone-name-field input { width: 100%; min-width: 0; height: 30px; border: 0; background: transparent; outline: none; color: var(--foreground); font: 13px var(--font-sans); }
-.zone-colors, .zone-icons { display: flex; align-items: center; justify-content: space-between; }
+.zone-icons { display: grid; grid-template-columns: repeat(8, 29px); justify-content: space-between; row-gap: 4px; }
+.zone-colors { display: flex; align-items: center; justify-content: space-between; }
 .zone-swatch, .zone-choice { position: relative; cursor: pointer; }
 .zone-swatch { width: 20px; height: 20px; border: 3px solid var(--panel); border-radius: 50%; }
 .zone-swatch:has(:checked) { outline: 1px solid var(--foreground); }
 .zone-choice { display: grid; place-items: center; width: 29px; height: 30px; border: 1px solid transparent; border-radius: 6px; }
 .zone-choice .zone-mark { color: var(--muted); }
-.zone-choice:has(:checked) { background: var(--surface); border-color: var(--control-border); }
+.zone-choice:has(:checked) { background: var(--accent); border-color: var(--control-border); }
+@media (prefers-contrast: more), (forced-colors: active) {
+  .zone-choice:has(:checked) { border-color: currentColor; }
+}
 .zone-choice:has(:checked) .zone-mark { color: var(--zone-hue); }
-.zone-choice:hover { background: var(--accent); }
+.zone-choice:hover { background: var(--shell-selection); }
 .zone-colors input[type=radio], .zone-icons input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .zone-form label:has(input[type=radio]:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
 .zone-hex { width: 73px; height: 26px; text-align: center; font: 11px var(--font-mono); color: var(--foreground); }
@@ -157,8 +163,9 @@
 .board { position: absolute; cursor: auto; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; transition: opacity 240ms var(--ease-out); }
 /* Reuse painted board tiles during a gesture, then rasterize text at the settled scale. */
 .workspace.is-navigating .board { will-change: transform; }
-/* Addition (Task 7): while something is dragged the pointer says so everywhere on the board. */
-.board.is-dragging, .board.is-dragging * { cursor: grabbing; }
+/* The pointer is captured on lift. Keep its cursor on the capture target instead
+   of invalidating every descendant of the board on pickup and release. */
+.zone.is-moving > .zone-label, [data-drag-grip] { cursor: grabbing !important; }
 /* Holding Space: the whole canvas, cards and labels too, is a handle for the view. */
 [data-pan-cursor="grab"] { cursor: grab !important; }
 [data-pan-cursor="grabbing"] { cursor: grabbing !important; }
@@ -209,6 +216,8 @@
   display: flex; align-items: center; gap: var(--space-2); container-type: inline-size; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--nav-ink);
   cursor: grab; border-radius: 4px; }
 .zone-mark { display: block; flex: none; width: 16px; height: 16px; color: var(--zone-hue); }
+/* Keep the label and button geometry fixed while the board is far away. */
+.board[data-distant] .zone-label .zone-mark { transform: scale(1.75); }
 .zone-edit { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin: -4px; border: 0; border-radius: 5px; background: transparent; cursor: pointer; }
 .zone-edit:hover { background: var(--accent); }
 .zone-label .name { font-size: 15px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -221,7 +230,16 @@
 .zone-rename:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .zone .cards { display: flex; gap: var(--column-gap); align-items: flex-start; }
 .zone > .cards { position: relative; }
+/* These local measurements change during a drag or a reflow. Only the rim,
+   heading and drop outline need them, never the contents of every card. */
+@property --held-width { syntax: "*"; inherits: false; }
+@property --held-height { syntax: "*"; inherits: false; }
+@property --zone-w { syntax: "*"; inherits: false; }
+@property --zone-h { syntax: "*"; inherits: false; }
+.zone::before, .zone::after { --zone-w: inherit; --zone-h: inherit; }
+.zone > .zone-label { --zone-w: inherit; }
 .zone.is-bare > .cards[data-grid-drag]::before {
+  --held-width: inherit; --held-height: inherit;
   content: ""; position: absolute; top: 0; left: 0; pointer-events: none;
   width: var(--held-width, 100%); height: var(--held-height, 100%);
   outline: 1px dashed var(--muted); outline-offset: 4px; border-radius: var(--radius-card);

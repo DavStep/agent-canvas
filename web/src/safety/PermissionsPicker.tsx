@@ -69,3 +69,23 @@ function nextTurnTip(provider: SessionProvider, display: string, allowing: boole
     : 'This turn keeps its original permissions.';
   return `${who} switches to ${display} next turn. ${interim}`;
 }
+
+/** Same levels, labels and icons as the composer. Inheritance is a Settings
+ * choice only, and changing the default always needs its own confirmation. */
+export function DefaultPermissionsPicker({ value, disabled, onChange }: {
+  value?: SafetyLevel; disabled: boolean; onChange(value: SafetyLevel | null): void;
+}) {
+  const gate = useTurboGate(true);
+  const pick = async (id: string) => {
+    if (id === 'inherit') { onChange(null); return; }
+    if (!isSafetyLevel(id) || id === value) return;
+    if (id === 'turbo' && !await gate.confirm()) return;
+    onChange(id);
+  };
+  return <>
+    <Picker label="Default permissions for new chats" icon={value && <SafetyIcon level={value} />}
+      value={value ?? 'inherit'} disabled={disabled} push
+      options={[{ id: 'inherit', label: 'App default (Auto)' }, ...options]} onChange={id => void pick(id)} />
+    {gate.dialog}
+  </>;
+}

@@ -2,7 +2,8 @@
 // outlast the engine's copy of the chat and an app relaunch: "Stopped by the project orchestrator:
 // …". The chat hub (electron/chats.ts) merges a chat's notes into it by time. chatNotes.json.
 import type { WorkerAssignment } from '../shared/types.ts';
-import { outcomeText } from '../shared/outcome.ts';
+import { stepNeeds, stepStatus, type BoardPlan } from '../shared/plans.ts';
+import { answerBody, outcomeText } from '../shared/outcome.ts';
 import type { ChatItem, ChatState } from '../shared/chat.ts';
 import { loadJson, saveJsonAtomic } from './persist.ts';
 
@@ -21,6 +22,19 @@ const isNotice = (v: unknown): v is Notice => {
 };
 const isFile = (v: unknown): v is NotesFile =>
   typeof v === 'object' && v !== null && (v as NotesFile).version === 1 && typeof (v as NotesFile).notes === 'object' && (v as NotesFile).notes !== null;
+
+// Use the plan's verdict in the initiating chat, even when the worker's
+// excerpt claims verification. Never warn about a different assignment.
+export function verificationNotice(plan: BoardPlan | undefined, assignment: WorkerAssignment | undefined, excerpt = '') {
+  if (!plan || !assignment || plan.owner !== assignment.origin || assignment.outcome !== 'finished' || !assignment.evidence) return;
+  const step = plan.steps.find(s => (s.assignmentId ?? s.queue?.id) === assignment.id
+    && (s.chat === assignment.worker || s.chat === 'plan:' + assignment.id) && stepNeeds(s.title).verified);
+  if (!step) return;
+  const view = stepStatus({ ...step, chat: assignment.worker }, { sessions: [], workerAssignments: [assignment] }, 0, plan.owner);
+  if (view.status !== 'needs_you' && view.status !== 'failed') return;
+  const body = answerBody(excerpt).replace(/(?:^|\n)(?:all (?:\d+ )?)?(?:tests?|checks?|typecheck|build|verification) passed[.!]?\s*$/i, '');
+  return [`Worker result · Step ${step.id} · ${view.word}`, view.detail, body].filter(Boolean).join('\n').slice(0, 1000);
+}
 
 export class ChatNotes {
   private chain: Promise<void> = Promise.resolve();
@@ -41,10 +55,10 @@ export class ChatNotes {
   }
 
   /** Adds a note to a chat; resolves when it is on disk. */
-  add(chatId: string, text: string, level: Notice['level'] = 'info', result?: { key: string; worker: string }): { note: Notice; saved: Promise<void> } {
+  add(chatId: string, text: string, level: Notice['level'] = 'info', result?: { key: string; worker?: string }): { note: Notice; saved: Promise<void> } {
     const existing = result && this.of(chatId).find(n => n.id === 'worker-result-' + result.key);
     if (existing) return { note: existing, saved: this.save() };
-    const note: Notice = { kind: 'notice', id: result ? 'worker-result-' + result.key : `app-note-${this.now().toString(36)}-${++this.seq}`, at: this.now(), level, text: text.slice(0, 1000), ...(result && { worker: result.worker }) };
+    const note: Notice = { kind: 'notice', id: result ? 'worker-result-' + result.key : `app-note-${this.now().toString(36)}-${++this.seq}`, at: this.now(), level, text: text.slice(0, 1000), ...(result?.worker && { worker: result.worker }) };
     const list = [...(this.notes.get(chatId) ?? []), note].slice(-PER_CHAT);
     this.notes.delete(chatId);
     this.notes.set(chatId, list);
@@ -54,14 +68,19 @@ export class ChatNotes {
 
   /** Correct only an existing premature receipt. Never replay a notification or revive
       an expired one. The same id updates a chat that was already open during startup. */
-  async restoreResults(assignments: readonly WorkerAssignment[], push: (id: string, note: Notice) => void) {
+  async restoreResults(assignments: readonly WorkerAssignment[], push: (id: string, note: Notice) => void,
+    planOf?: (owner: string) => BoardPlan | undefined) {
     let changed = false;
     for (const a of assignments) {
       if (!a.evidence || (a.outcome !== 'finished' && a.outcome !== 'blocked')) continue;
-      const note = this.of(a.origin).find(n => n.id === 'worker-result-' + a.id && n.worker === a.worker);
-      if (note?.text !== 'Worker result · unknown') continue;
-      note.text = 'Worker result · ' + a.outcome + '\n' + outcomeText(a.evidence.outcome);
-      note.level = a.outcome === 'finished' ? 'info' : 'warn';
+      const note = this.of(a.origin).find(n => n.id === 'worker-result-' + (a.attemptId ?? a.id) && n.worker === a.worker);
+      if (!note) continue;
+      const unknown = note.text === 'Worker result · unknown';
+      const excerpt = note.text.startsWith('Worker result · finished\n') ? note.text.slice(note.text.indexOf('\n') + 1) : '';
+      const warning = verificationNotice(planOf?.(a.origin), a, excerpt);
+      if (!unknown && !(warning && excerpt)) continue;
+      note.text = warning ?? 'Worker result · ' + a.outcome + '\n' + outcomeText(a.evidence.outcome);
+      note.level = warning || a.outcome !== 'finished' ? 'warn' : 'info';
       push(a.origin, note);
       changed = true;
     }
