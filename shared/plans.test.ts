@@ -247,3 +247,22 @@ it('uses the continuation queue and its marked result even when the destination 
     completedAt: 400, outcome: { kind: 'verified', declared: true, where: { at: 'main' } },
   } }] })).toMatchObject({ status: 'done', settledAt: 400 });
 });
+
+it('distinguishes verification for a later stage from an instruction to perform it', () => {
+  for (const title of [
+    'Recheck the combined local dev revision for release.',
+    'Verify the build ahead of the release',
+    'Run the tests before merge to main',
+    'Check the release candidate for install',
+    'Validate release readiness. Do not publish or install.',
+    'Verify the release notes',
+    'Run the release tests',
+    'Verify for release. Do not push, tag, publish, or install.',
+  ]) expect(stepNeeds(title), title).toEqual({ verified: true });
+  expect(stepNeeds('Wait for release and verify it')).toEqual({ stage: 'released' });
+  expect(stepNeeds('Verify for release and publish the DMG')).toEqual({ verified: true, stage: 'released' });
+  expect(stepNeeds('Verify and release the candidate')).toEqual({ verified: true, stage: 'released' });
+  expect(stepNeeds('Recheck the build for release. Then merge to main.')).toEqual({ verified: true, stage: 'main' });
+  expect(stepNeeds('Check the release candidate and install it')).toEqual({ verified: true, stage: 'installed' });
+  expect(stepNeeds('Release the app. Do not install it.')).toEqual({ stage: 'released' });
+});

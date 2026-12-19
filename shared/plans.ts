@@ -131,13 +131,27 @@ export interface StepNeeds {
 const INSTALL = /\b(?:re)?install(?:ing)?\b|\bupdate(?:-app| (?:the |this )?app)\b(?!\s+(?:icon|settings|button|menu)\b)/;
 const RELEASE = /\b(?:release|publish|tag)\b(?!\s+notes?\b)/;
 const MERGE = /\bmerge\b|\b(?:push|land)(?:ed)?\b.*\bmain\b|\b(?:on|onto|into|to) main\b/;
-const VERIFY = /^(?:verify|validate|test|retest|check|run (?:the |all )?(?:tests?|checks?|typecheck))\b/;
+const VERIFY = /^(?:verify|validate|test|retest|check|recheck|run (?:the |all )?(?:release )?(?:tests?|checks?|typecheck))\b/;
 const CHANGE = /^(?:build|fix|implement|add|make|change|update|refactor|rewrite|remove|delete|wire|port|migrate|apply|restyle|roll out|ship|create|move|rename|replace|redesign|polish)\b/;
+
+// Titles include the saved first line of an infrastructure brief. A later
+// stage can be the purpose of a check. Remove just that phrase so a second,
+// explicit action ("verify for release, then publish") still sets a gate.
+const CHECK_CONTEXT = /\b(?:verify|validate|recheck|checks?|tests?|retest|verification|regressions?|typecheck)\b/;
+const FUTURE_STAGE = /\b(?:for|before|ahead of|prior to)\s+(?:(?:an?|the|this)\s+)?(?:(?:next|upcoming)\s+)?(?:release|install|merge(?: (?:to|into) main)?)\b/g;
+const CHECK_SUBJECT = /\b(verify|validate|test|retest|check|recheck|run)\s+(?:(?:the|a|all)\s+)?release\s+(?:candidate|readiness|tests?|checks?|typecheck)\b/g;
+const STAGE_ACTION = String.raw`(?:release|publish|push|tag|install|merge|update-app)\b(?: (?:to|into) main)?`;
+const PROHIBITED = new RegExp(String.raw`\b(?:do not|don['’]t|never|without)\s+(?:an? |the )?${STAGE_ACTION}(?:(?:,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)${STAGE_ACTION})*`, 'g');
 
 /** What a step's title asks of the turn that carries it. */
 export function stepNeeds(title: string): StepNeeds {
   const t = title.trim().toLowerCase();
-  const stage: Stage | undefined = INSTALL.test(t) ? 'installed' : RELEASE.test(t) ? 'released' : MERGE.test(t) ? 'main' : undefined;
+  let actions = t.replace(PROHIBITED, '').replace(CHECK_SUBJECT, '$1');
+  const check = actions.search(CHECK_CONTEXT);
+  if (check >= 0) {
+    actions = actions.slice(0, check) + actions.slice(check).replace(FUTURE_STAGE, '');
+  }
+  const stage: Stage | undefined = INSTALL.test(actions) ? 'installed' : RELEASE.test(actions) ? 'released' : MERGE.test(actions) ? 'main' : undefined;
   return { ...(stage ? { stage } : {}), ...(VERIFY.test(t) ? { verified: true } : {}), ...(CHANGE.test(t) ? { changed: true } : {}) };
 }
 
@@ -305,7 +319,7 @@ export function stepStatus(step: PlanStep, ctx: PlanContext, depth = 0, owner?: 
   const needs = stepNeeds(step.title);
   const key = step.assignmentId ?? step.queue?.id;
   const chat = ctx.resolve?.(step.chat) ?? step.chat;
-  const receipt = key && ctx.workerAssignments?.find(a => a.id === key && a.worker === chat && (!owner || a.origin === owner));
+  const receipt = key ? ctx.workerAssignments?.find(a => a.id === key && a.worker === chat && (!owner || a.origin === owner)) : undefined;
   // A continuation already names a real chat while it waits behind unrelated work.
   // Follow its own run up to dispatch, even if the chat just finished another turn.
   if (!receipt && step.queue && !isPlanId(chat)) {
@@ -341,7 +355,13 @@ export function stepStatus(step: PlanStep, ctx: PlanContext, depth = 0, owner?: 
       return { ...base, ...open, status: 'pending', word: 'Unconfirmed', detail: 'No completed turn recorded for this assignment' };
     }
   }
-  return { ...base, ...chatStatus(ctx, step.chat, step.linkedAt ?? 0, depth, needs) };
+  const current = chatStatus(ctx, step.chat, step.linkedAt ?? 0, depth, needs);
+  // A reused chat can show a passing answer for a different assignment.
+  // Keep live and failed states visible while the exact receipt is missing.
+  if (current.status === 'done' && needs.verified && key && ctx.workerAssignments && !receipt?.evidence) {
+    return { ...base, chat, status: 'pending', word: 'Unconfirmed', detail: 'No completed turn recorded for this assignment' };
+  }
+  return { ...base, ...current };
 }
 
 /** A plan with every step's status read from its chat, and what it adds up to. */

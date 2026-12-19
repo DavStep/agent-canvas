@@ -35,7 +35,15 @@ export function previewContext(round: number): PlanContext {
       // Its outcome stays Released: the install shows as this Mac running the version.
       session({ id: 'w-release', name: 'Release', chatKind: 'infra', state: 'idle', stateSince: later ? T(0) : T(20), lastPromptAt: T(30),
         outcome: { kind: 'verified', declared: true, where: { at: 'released', version: 'v0.1.10' } } }),
-      session({ id: 'w-cal', name: 'Calendar sync', state: 'idle', stateSince: T(5), lastPromptAt: T(40), outcome: { kind: 'verified', declared: true, where: { at: 'main' } } }),
+      session({ id: 'w-cal', name: 'Calendar checks', chatKind: 'infra', stateSince: T(10), lastPromptAt: T(40), outcome: { kind: 'verified', declared: true } }),
+      session({ id: 'w-publish', name: 'Publish', chatKind: 'infra', stateSince: T(5), lastPromptAt: T(9),
+        outcome: { kind: 'verified', declared: true, where: { at: 'released', version: 'v1.2.3' } } }),
+    ],
+    workerAssignments: [
+      { id: 'cal-check', origin: 'orch-4', worker: 'w-cal', title: 'Recheck the local revision for release.', at: T(40), outcome: 'finished',
+        evidence: { completedAt: T(10), outcome: { kind: 'verified', declared: true } } },
+      { id: 'run-cal', origin: 'orch-4', worker: 'w-publish', title: 'Publish the new version', at: T(9), outcome: 'finished',
+        evidence: { completedAt: T(5), outcome: { kind: 'verified', declared: true, where: { at: 'released', version: 'v1.2.3' } } } },
     ],
     runs: [run('run-merge', 'waiting', 'Waiting for Plan tool and Checklist UI'), run('run-publish', 'blocked', 'Blocked: Release notes was interrupted')],
     appVersion: later ? '0.1.10' : '0.1.9',
@@ -65,8 +73,8 @@ export function previewPlans(_round: number): BoardPlan[] {
       { id: '5', title: 'Release new version and install', chat: 'w-release', linkedAt: T(30) },
     ] },
     { owner: 'orch-4', title: 'Calendar sync', createdAt: T(45), updatedAt: T(40), steps: [
-      { id: '1', title: 'Fix the sync', chat: 'w-cal', linkedAt: T(41) },
-      { id: '2', title: 'Report back', set: 'done' },
+      { id: '1', title: 'Verify the combined changes', chat: 'w-cal', linkedAt: T(41), assignmentId: 'cal-check' },
+      { id: '2', title: 'Publish the new version', chat: 'w-publish', linkedAt: T(40), queue: { id: 'run-cal', after: ['w-cal'], mode: 'all' } },
     ] },
   ];
 }

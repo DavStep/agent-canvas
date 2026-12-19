@@ -120,7 +120,8 @@ it.skipIf(!testBrowserReady())('holds an install step to the install, and lets a
     expect(await page.locator(`${cal} .project-chat-excerpt`).textContent()).toBe('Calendar sync is fixed and merged.');
     // It can be opened again from the chat.
     await page.locator(`${chat} .cs-plan-head`).click();
-    expect(await page.locator(`${chat} .plan-step`).count()).toBe(2);
+    expect(await page.locator(`${chat} .plan-step-word`).allTextContents()).toEqual(['Done', 'Released v1.2.3']);
+    if (SHOTS) await page.locator(chat).screenshot({ path: path.join(SHOTS, 'release-check-chat.png') });
     // The install lands (the Mac runs v0.1.10): the plan shows whole with Done, before it folds in a minute.
     await page.getByRole('button', { name: 'Advance' }).click();
     expect(await page.locator(`${art} .orch-plan.is-settled .orch-plan-count`).textContent()).toBe('Done');

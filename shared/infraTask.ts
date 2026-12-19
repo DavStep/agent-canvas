@@ -17,10 +17,8 @@ export function infraTaskResult(s: SessionView, linked?: InfraTaskResult, jobTit
   if (s.outcome?.kind === 'planned' || s.outcome?.kind === 'blocked') return;
   const brief = readBrief(s.lastPrompt ?? '');
   const { ask, summary } = briefDigest(brief.body, brief.mark);
-  // Instructions frequently close with “do not release or install”. Only use the
-  // requested work to determine the stage, excluding explicitly prohibited actions.
-  const requested = summary.replace(/\b(?:do not|don['’]t|never|without)\s+(?:an? |the )?(?:release|publish|install|merge|update-app)\b[^.;\n]*/gi, '');
-  const title = [jobTitle, s.name, ask, requested].filter(Boolean).join(' ');
+  // Keep each label distinct and use the plan's rules for stage requests.
+  const title = [jobTitle, s.name, ask, summary].filter(Boolean).join('. ');
   // A manual "Show as infrastructure" choice applies to this read as well.
   const worker = s.chatKind === 'infra' ? s : { ...s, chatKind: 'infra' as const };
   return stepStatus({ id: s.id, title, chat: s.id }, { sessions: [worker], ...(appVersion && { appVersion }) });

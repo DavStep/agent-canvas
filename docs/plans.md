@@ -75,6 +75,12 @@ still requires another check. Startup can correct a downgraded Codex receipt fro
 linked completed turn, including after another message. It updates existing notices
 in place without sending work again.
 
+A check for a future release uses the verification worker's own evidence. For example,
+“Recheck the build for release” asks for a passing check. “Verify and publish the build”
+also needs a release. The plan, tool readback and infrastructure badges interpret the saved
+brief when read, so this applies to existing receipts without editing the plan. A workflow
+with an explicit owner review uses its own Continue action (see [workflows](workflows.md)).
+
 ### What a step needs
 
 A finished turn is not by itself the step done. `stepNeeds` reads what the step's title asks for:
@@ -84,7 +90,7 @@ A finished turn is not by itself the step done. `stepNeeds` reads what the step'
 | install, reinstall, update-app ("Release new version and install") | installed: see below | "Released v0.1.10 · install pending" (To do); no place said: Needs check |
 | release, publish, tag (not "release notes") | Released or Installed | "Merged to main · release pending" |
 | merge, pushed to main, onto main | Merged to main or further | "Branch x · not merged · merge pending" |
-| starts with verify, validate, test, check, run the tests | Changed · verified, or an operation's own passing check | Needs check |
+| starts with verify, validate, test, check, recheck, run the tests | Changed · verified, or an operation's own passing check | Needs check |
 | starts with build, fix, implement, add, update, refactor, … | files changed (not Planned only or Answer only) | Needs check: "Finished turn · Planned only: nothing changed" |
 | anything else ("Analyse …", "Report …") | the turn finished | — |
 
