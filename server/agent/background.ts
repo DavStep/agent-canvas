@@ -31,7 +31,7 @@ export function relayDirectory(
   host: Pick<BackgroundHost, 'coordinator' | 'activeProject' | 'folders'>,
   snapshot: () => Pick<Snapshot, 'sessions' | 'layout'>,
   registry: { projectChats(): Record<string, string>; role(id: string): unknown },
-): Pick<RelayHost, 'projects' | 'source' | 'current'> {
+): Pick<RelayHost, 'projects' | 'source' | 'current' | 'aliases'> {
   const current: RelayHost['current'] = ({ kind, id, folder }) => {
     const snap = snapshot();
     if (Object.hasOwn(snap.layout.archivedChats ?? {}, id)) return false;
@@ -41,6 +41,14 @@ export function relayDirectory(
   };
   return {
     current,
+    aliases() {
+      const names = new Map<string, string[]>();
+      for (const zone of snapshot().layout.zones) {
+        if (zone.kind === 'folder' && zone.path && zone.hiddenAt == null)
+          names.set(zone.path, [...(names.get(zone.path) ?? []), zone.name]);
+      }
+      return names;
+    },
     projects() {
       const archived = snapshot().layout.archivedChats ?? {};
       return Object.fromEntries(Object.entries(registry.projectChats()).filter(([folder, id]) =>

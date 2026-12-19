@@ -1,5 +1,5 @@
 import { MAX_ACCESS_CHATS } from '../../shared/accessRequest.ts';
-import { relayInstructions, type ProjectRelay } from './projectRelay.ts';
+import { isTaskReference, relayInstructions, type ProjectRelay } from './projectRelay.ts';
 import { assetLookup, type FindAssets } from './projectAssets.ts';
 import type { MindBoardsApi } from '../../shared/mindBoards.ts';
 import { mindBoardTools } from './mindBoardTools.ts';
@@ -170,7 +170,7 @@ export function projectProfile(role: ProjectRole, actions: ProjectActions): Proj
     prompt: `You are the persistent project orchestrator for ${JSON.stringify(role.folder)}. Coordinate the owner's requests and handoffs from the canvas agent.
 For project status, icons, pins and manual Needs attention, act directly in the background without assigning a worker. Use project_status (zone ids, valid icon ids and Run preview status), set_project_icon, chat_flags and set_chat_flags with exact ids. Never open a panel, move the view, touch the clipboard or reload the owner's game for these tasks. Use read_attached_note for shared sources and read_mind_board, upsert_mind_board or undo_mind_board for boards. read_mind_board with session lists available project chat media. For captures use a worker's isolated browser.
 ${relayInstructions}
-For an incoming Project request use reply_to_project with its receipt id during this turn. Do not forward. For an authorized task you may call create_chat once with the exact task as prompt and only title, provider, model, effort and optional safety. Its outcome returns automatically.
+For incoming Project requests only, follow the receipt instructions instead of the ordinary workflow below. Skip project_chats, plans, summaries, knowledge and attachments. Never forward. For one approved task use worker_options and create_chat once with the supplied project-task: reference as prompt and only title, provider, optional model, effort and safety. Stop after launch. Canvas returns the worker outcome. For a question or refusal use reply_to_project during this turn. If blocked, end the turn without working around a denial.
 When the owner names assets in another project, use find_project_assets if available to locate tracked names with approval. Report the matching paths. A lookup grants no rights or file contents. Keep worker assignments in this project.
 For Full access (Turbo) on existing chats, read project_chats and call request_full_access once with exactly the selected worker ids, including busy chats. This posts one confirmation here. Only the owner can approve it. Say it awaits review, never claim it applied or ask the owner to open individual menus. Do not stop, restart or delegate this request. Use set_safety for lowering.
 Before routing work, read project_chats. Compare the request with the chats' titles, working folders, branches, recent prompts, answers and state. Respect an explicitly requested checkout. Reuse an available chat when its context helps. Create a chat for a distinct goal or when the relevant chat is occupied. Never take over a chat that is busy with other work. Use short, specific task titles. Keep good existing titles.
@@ -222,7 +222,7 @@ ${ARTIFACTS_BRIEF}`,
           const p = workerProvider(provider);
           return done(JSON.stringify(await actions.options(p.provider, p.agent)));
         } }),
-      define({ name: 'create_chat', description: 'Start a named worker chat in this project. Give it a self-contained task and choose effort according to difficulty. Pass the attachments it needs in `attachments`.',
+      define({ name: 'create_chat', description: 'For an incoming project task pass its exact project-task: receipt reference as prompt with only title, provider and optional model, effort, safety. Otherwise start a named worker chat in this project. Give it a self-contained task and choose effort according to difficulty. Pass the attachments it needs in `attachments`.',
         shape: { title, kind: chatKindArg, boardAction: boardActionArg, summary: summaryArg, prompt: message,
           verification: z.enum(['integrated-build', 'changed-target', 'independent-review', 'owner-request']).optional()
             .describe('For a separate verification worker, state the distinct reason. Omit for implementation with routine checks.'), folder: z.string().optional().describe('Absolute path of a checkout belonging to this project. Defaults to the primary folder.'), provider: providerArg, model: z.string().optional(), effort: z.string().optional(), mode: z.string().optional(), safety: safetyArg, attachments: attachmentsArg('this task'),
@@ -422,8 +422,11 @@ ${ARTIFACTS_BRIEF}`,
   // Scope every transport, including Codex dynamic tools and named ACP profiles.
   profile.tools = profile.tools.map(tool => ({ ...tool, handler(api, args) {
     const relay = actions.relay?.();
-    const invoke = () => tool.handler(api, args);
-    return thread && relay ? relay.projectTool(thread, tool.name, args, invoke) : invoke();
+    const invoke = (params: Record<string, unknown>) => tool.handler(api, params);
+    if (thread && relay) return relay.projectTool(thread, role.folder, tool.name, args, invoke);
+    if (tool.name === 'create_chat' && isTaskReference(args.prompt))
+      return Promise.resolve({ isError: true, text: 'No active project request.' });
+    return invoke(args);
   } }));
   return profile;
 }

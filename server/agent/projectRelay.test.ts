@@ -20,6 +20,7 @@ import type { ChatItem, ChatState } from '../../shared/chat.ts';
 import { projectAssetSearch } from './projectAssets.ts';
 import { execFileSync } from 'node:child_process';
 import { canvasAgentProfile } from './agent.ts';
+import { codexItem } from '../engines/codex/map.ts';
 import { callCanvasTool } from './codex.ts';
 
 const clean: (() => unknown)[] = [];
@@ -47,12 +48,13 @@ function client(server: { args: string[]; release(): void }) {
   };
 }
 
-async function fixture() {
+const display = 'Garden Studio · Other Garden';
+async function fixture(provider: 'acp' | 'codex' = 'acp') {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'relay-')));
   clean.push(() => fs.rm(dir, { recursive: true, force: true }));
   const a = path.join(dir, 'First'), b = path.join(dir, 'Other-Garden');
   await fs.mkdir(a); await fs.mkdir(b);
-  const origin = 'acp:requester', target = 'acp:named-target';
+  const origin = provider + ':requester', target = provider + ':named-target';
   const projects: Record<string, string> = { [a]: 'codex:source', [b]: target };
   const journal = path.join(dir, 'relay.json'), runs = path.join(dir, 'runs.json');
   const store = await RunStore.load(runs);
@@ -65,10 +67,11 @@ async function fixture() {
   const results = await WorkerResults.open(null, { read: async () => { throw new Error('Unexpected read'); },
     post: (card, _worker, attempt, outcome) => relay.workerResult(card, attempt, outcome) });
   const sessions = [session({ id: origin, cwd: a }), session({ id: 'codex:local-worker', cwd: b })];
+  const zones = [{ id: 'b', kind: 'folder' as const, path: b, name: display, folder: 'Other-Garden', x: 0, y: 0, hueIndex: 0 }];
   const directory = relayDirectory({
     coordinator: id => Object.values(projects).includes(id) || ['acp:global', 'codex:other'].includes(id),
     folders: async cwd => [cwd], activeProject: (id, folder) => projects[folder] === id,
-  }, () => ({ sessions, layout: { version: 1, assignments: {}, zones: [] } }),
+  }, () => ({ sessions, layout: { version: 1, assignments: {}, zones } }),
   { projectChats: () => projects, role: id => Object.values(projects).includes(id) });
   const host: RelayHost = { store, ...directory, approve, post, stop,
     working: (id, key) => results.assignments().some(a => a.worker === id && a.working && a.id === key),
@@ -79,17 +82,17 @@ async function fixture() {
   const design = new DesignMcpHub({ background: () => api.background, root: async () => a,
     findAssets: projectAssetSearch(() => [a, b], approve) } as unknown as DesignHost);
   clean.push(() => design.close());
-  const worker = client(design.stdio({ provider: 'acp', cwd: a, id: () => 'requester' }));
+  const worker = client(design.stdio({ provider, cwd: a, id: () => 'requester' }));
   const delegated = client(design.stdio({ provider: 'codex', cwd: b, id: () => 'local-worker' }));
   const create = vi.fn<ProjectActions['create']>().mockResolvedValue('codex:local-worker');
-  const profile = projectProfile({ folder: b, connection: 'claude-login' }, {
-    relay: () => relay, deliver: results.deliver, create, attachments: async () => [],
+  const profile = projectProfile({ folder: b, connection: provider === 'codex' ? 'codex-login' : 'claude-login' }, {
+    relay: () => api.background?.relay, deliver: results.deliver, create, attachments: async () => [],
     folders: async () => [b], sessions: () => [], isOrchestrator: () => false,
     options: vi.fn(), send: vi.fn(), rename: vi.fn(),
   });
   profile.bind!(target);
   const recipient = client(canvasToolsStdio(profile.tools, api));
-  const card = session({ id: target, provider: 'acp', cwd: b, state: 'working' });
+  const card = session({ id: target, provider, cwd: b, state: 'working' });
   const calls: string[] = [];
   const send = vi.fn(async (id: string, text: string) => {
     expect(id).toBe(target);
@@ -107,7 +110,7 @@ async function fixture() {
   };
   const idle = () => relay.idle(target, { turn: 'idle', items: [{ kind: 'user', text: calls[0]! }] } as ChatState);
   return { a, b, sessions, worker, delegated, recipient, origin, target, host, relay, approve, post, stop, notes, projects, wake, ready, idle, calls, store,
-    api, create, results, journal, runs, scheduler, send };
+    api, create, results, journal, runs, scheduler, send, profile, zones };
 }
 
 const ask = { project: 'Other Garden', question: 'Which version?' };
@@ -184,13 +187,14 @@ it('rejects ambiguous or spoofed routes, owner denial, refusal and unauthorized 
   delete f.projects['/duplicate/other_garden'];
   await expect(f.worker('ask_project', { ...ask, origin: 'forged' })).rejects.toThrow();
   f.approve.mockResolvedValueOnce('deny');
-  expect(await f.worker('ask_project', ask)).toEqual({ status: 'denied' });
+  expect(await f.worker('ask_project', ask)).toMatchObject({ status: 'denied', detail: expect.stringContaining('Nothing was queued') });
   expect(f.store.runs()).toHaveLength(0);
   const { id } = await f.worker('ask_project', ask);
   await expect(f.recipient('project_request_status', { id })).rejects.toThrow();
   await f.ready();
   await f.recipient('reply_to_project', { id, outcome: 'refused' });
   expect(f.notes.of(f.origin)[0]?.text).toContain('refused');
+  expect(f.notes.of(f.origin)[0]?.text).toContain('Review the scope');
 });
 
 it('cancels while busy without interrupting the target and restores queued requests after restart', async () => {
@@ -259,6 +263,7 @@ it('keeps denied text private and retries a lost note acknowledgement with one s
   expect(f.post).toHaveBeenCalledTimes(2);
   expect(f.notes.of(f.origin)).toHaveLength(1);
   expect(f.notes.of(f.origin)[0]?.text).toContain('denied');
+  expect(f.notes.of(f.origin)[0]?.text).toContain('Reply sharing was not approved');
   expect(JSON.stringify(await f.worker('project_request_status', { id }))).not.toContain('Sensitive');
   expect(await fs.readFile(f.journal, 'utf8')).not.toContain('Sensitive');
 });
@@ -295,6 +300,7 @@ it('returns one failure for an offline provider without exposing provider errors
   f.wake();
   await vi.waitFor(() => expect(f.notes.of(f.origin)).toHaveLength(1));
   expect(f.notes.of(f.origin)[0]?.text).toContain('failed');
+  expect(f.notes.of(f.origin)[0]?.text).toContain('Delivery failed');
   expect(f.notes.of(f.origin)[0]?.text).not.toContain('diagnostic');
 });
 
@@ -379,7 +385,7 @@ it('does not share an in-flight approval across a primary switch', async () => {
   const retry = f.relay.call({ kind: 'worker', id: f.origin, folder: f.a }, 'ask_project', ask);
   release();
   await expect(retry).rejects.toThrow('awaiting approval');
-  expect(await original).toEqual({ status: 'denied' });
+  expect(await original).toMatchObject({ status: 'denied', detail: expect.stringContaining('Nothing was queued') });
   expect(f.store.runs()).toEqual([]);
 });
 
@@ -396,4 +402,122 @@ it('withholds reply data if the primary changes before redelivery', async () => 
   expect(f.notes.of(f.origin)[0]?.text).toContain('failed');
   expect(await f.worker('project_request_status', { id })).not.toHaveProperty('data');
   expect(await fs.readFile(f.journal, 'utf8')).not.toContain('Old route only');
+});
+
+const work = { project: display, task: 'Validate the sample in a disposable workspace. Preserve existing files.' };
+const pick = { title: 'Validate sample', provider: 'codex', model: 'fixture', effort: 'high' };
+
+it('resolves a unique active display alias and checks ambiguity again after consent', async () => {
+  const f = await fixture('codex');
+  await expect(f.worker('request_project_work', { ...work, task: 'x'.repeat(832) })).rejects.toThrow('750');
+  expect(f.approve).not.toHaveBeenCalled();
+  expect(await f.worker('discover_projects', { query: 'Garden Studio' })).toEqual(['Other-Garden']);
+  f.approve.mockImplementationOnce(async () => {
+    const path = f.a + '-third';
+    f.projects[path] = 'third';
+    f.zones.push({ ...f.zones[0]!, id: 'third', path });
+    return 'allow';
+  });
+  await expect(f.worker('request_project_work', work)).rejects.toThrow('Route changed');
+  await expect(f.worker('request_project_work', work)).rejects.toThrow('Ambiguous');
+  expect(f.store.runs()).toHaveLength(0);
+  expect(f.approve).toHaveBeenCalledTimes(2);
+});
+
+it('routes an older Codex dynamic create with the exact prompt and drops ordinary brief additions', async () => {
+  const f = await fixture('codex');
+  const { id } = await f.worker('request_project_work', work);
+  await f.ready();
+  expect(f.calls[0]).toContain('project-task:' + id);
+  expect(f.calls[0]).toContain(JSON.stringify(work.task));
+  const dynamic = (tool: string, args: Record<string, string>) => callCanvasTool(f.api, {
+    namespace: null, threadId: 'named-target', turnId: 'turn', callId: 'call', tool, arguments: args,
+  }, null, f.profile.tools);
+  expect((await dynamic('set_plan', {})).isError).toBe(true);
+  expect((await dynamic('project_chats', {})).isError).toBe(true);
+  const args = { ...pick, prompt: work.task, kind: 'task', summary: 'Private unapproved addition' };
+  expect((await dynamic('create_chat', args)).isError).toBe(false);
+  expect((await dynamic('create_chat', args)).isError).toBe(true);
+  expect(f.create).toHaveBeenCalledOnce();
+  const request = f.create.mock.calls[0]![0];
+  expect(request.cwd).toBe(f.b);
+  expect(request.text).toContain(work.task);
+  expect(request.text).not.toContain(args.summary);
+  expect(submissionKey(request.text)).toBe('relay-' + id);
+  expect(f.approve).toHaveBeenCalledOnce();
+});
+
+it('binds the reference to one active task through concurrent dispatch, idle and two restarts', async () => {
+  const f = await fixture();
+  const first = await f.worker('request_project_work', work);
+  expect(await f.worker('request_project_work', { ...work, project: ask.project })).toEqual(first);
+  const args = { ...pick, prompt: 'project-task:' + first.id, safety: 'strict' };
+  const launch = () => f.recipient('create_chat', args);
+  await expect(launch()).rejects.toThrow('No active task');
+  await f.ready();
+  for (const extra of [{ folder: f.a }, { after: [] }, { mode: 'full-access' }, { attachments: [] }, { kind: 'infra' }])
+    await expect(f.recipient('create_chat', { ...args, ...extra })).rejects.toThrow('extra options');
+  const results = await Promise.allSettled([launch(), launch()]);
+  expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+  expect(f.create.mock.calls[0]![0]).toMatchObject({ cwd: f.b, safety: 'strict', text: expect.stringContaining(work.task) });
+  f.idle();
+  await expect(launch()).rejects.toThrow('No active task');
+  await f.scheduler.stop();
+  await f.relay.close();
+  const host = { ...f.host, store: await RunStore.load(f.runs), outcome: () => 'pending' as const };
+  const recovered = await ProjectRelay.open(f.journal, host);
+  f.api.background!.relay = recovered;
+  await expect(launch()).rejects.toThrow('No active task');
+  expect((await f.worker('request_project_work', work)).id).toBe(first.id);
+  await recovered.workerResult(f.target, 'relay-' + first.id, 'finished');
+  await recovered.close();
+  const again = await ProjectRelay.open(f.journal, host);
+  f.api.background!.relay = again;
+  clean.push(() => again.close());
+  await again.workerResult(f.target, 'relay-' + first.id, 'finished');
+  await expect(launch()).rejects.toThrow('No active task');
+  expect(f.approve).toHaveBeenCalledOnce();
+  expect(f.create).toHaveBeenCalledOnce();
+  expect(f.post).toHaveBeenCalledOnce();
+  expect(f.notes.of(f.origin)[0]?.text).toContain('completed');
+});
+
+it('explains a rejected prompt and a provider-blocked reply without assuming an owner refusal', async () => {
+  const f = await fixture('codex');
+  const { id } = await f.worker('request_project_work', work);
+  await f.ready();
+  for (const prompt of [work.task + ' Extra instruction', 'project-task:wrong'])
+    await expect(f.recipient('create_chat', { ...pick, prompt })).rejects.toThrow('mismatched prompt');
+  // Rejected before MCP dispatch. Only the provider's mapped tool result reaches idle.
+  const denied = codexItem({
+    type: 'mcpToolCall', id: 'tool', server: 'canvas_deadbeef', tool: 'reply_to_project', status: 'failed',
+    arguments: { id, outcome: 'failed', text: 'Private reply' }, readOnlyHint: false, result: null,
+    error: { message: 'MCP tool call requires approval, but approval policy is never' },
+    durationMs: 0, appContext: null, pluginId: null, environmentId: null, mcpAppUi: null,
+  }, 1, 'tool');
+  f.relay.idle(f.target, { turn: 'idle', items: [denied!] } as ChatState);
+  await f.relay.close();
+  const status = await f.worker('project_request_status', { id });
+  expect(status.detail).toMatch(/mismatched prompt.*provider blocked.*owner before retrying/);
+  expect(f.notes.of(f.origin)[0]?.text).toContain(status.detail);
+  expect(f.notes.of(f.origin)[0]?.text).not.toMatch(/Extra instruction|Private reply/);
+  expect(f.create).not.toHaveBeenCalled();
+  expect(f.approve).toHaveBeenCalledOnce();
+});
+
+it('reports a failed launch once without sharing provider details or allowing a replacement reply', async () => {
+  const f = await fixture();
+  const { id } = await f.worker('request_project_work', work);
+  await f.ready();
+  f.create.mockRejectedValueOnce(new Error('private provider diagnostic'));
+  const launch = () => f.recipient('create_chat', { ...pick, prompt: 'project-task:' + id });
+  await expect(launch()).rejects.toThrow();
+  await expect(launch()).rejects.toThrow();
+  await expect(f.recipient('reply_to_project', { id, outcome: 'failed', text: 'Unapproved' })).rejects.toThrow();
+  f.idle();
+  expect(f.create).toHaveBeenCalledOnce();
+  expect(f.post).toHaveBeenCalledOnce();
+  const note = f.notes.of(f.origin)[0]!.text;
+  expect(note).toContain('Worker launch could not be confirmed');
+  expect(note).not.toMatch(/private|Unapproved/);
 });
