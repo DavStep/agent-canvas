@@ -2,7 +2,7 @@
 
 Run Claude Code and Codex side by side on your Mac. See what’s running in each project, answer questions and review changes from one board.
 
-**[Download for Mac](https://github.com/DavStep/agent-canvas/releases/download/v0.4.16/agent-canvas-macos-arm64.dmg)** · Apple silicon · macOS 13+ · [Latest release](https://github.com/DavStep/agent-canvas/releases/latest)
+**[Download for Mac](https://github.com/DavStep/agent-canvas/releases/download/v0.4.20/agent-canvas-macos-arm64.dmg)** · Apple silicon · macOS 13+ · [Latest release](https://github.com/DavStep/agent-canvas/releases/latest)
 
 <picture>
   <source media="(max-width: 700px)" srcset="docs/media/trail-atlas-cards.png">
@@ -37,6 +37,8 @@ npm run install-app
 
 - Ask the project **Orchestrator** to split a task into steps. Select a linked step to open its chat.
 - [Link sessions](docs/links.md) to start a review when implementation finishes, or save a sequence as a [reusable workflow](docs/workflows.md).
+- Open a linked board to follow related chats together. **Back** returns to your previous view.
+- [Ask another project](docs/project-requests.md) a question or request work. Review the destination and message before sending.
 - Open a card to answer a question or approve a tool call. When the session finishes, expand **Process** to inspect edits and commands.
 
 <p align="center">
