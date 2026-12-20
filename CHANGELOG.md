@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.4.21] - 2026-12-20
+
+[Download for Mac (Apple silicon)](https://github.com/DavStep/agent-canvas/releases/download/v0.4.21/agent-canvas-macos-arm64.dmg) · [SHA-256](https://github.com/DavStep/agent-canvas/releases/download/v0.4.21/agent-canvas-macos-arm64.dmg.sha256)
+
+### Changed
+
+- Find a project by its folder name or the name shown on its zone. Canvas ignores differences in case, spaces, middle dots, underscores and hyphens. It checks for a unique match again after approval.
+- Failed project handoffs now explain what happened and what to do next. Canvas distinguishes a blocked reply or failed launch from a declined request without sharing private provider output.
+
+### Fixed
+
+- Each cross-project worker launch is tied to one active request. Canvas sends the exact task you approved and prevents duplicate launches.
+- A plan step that asks for a release readiness check now uses the assigned worker’s own verification. A step that explicitly asks to publish still requires release evidence.
+
 ## [0.4.20] - 2026-12-19
 
 ### Added
