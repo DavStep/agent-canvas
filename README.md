@@ -2,7 +2,7 @@
 
 Run Claude Code and Codex side by side on your Mac. See what’s running in each project, answer questions and review changes from one board.
 
-**[Download for Mac](https://github.com/DavStep/agent-canvas/releases/download/v0.4.20/agent-canvas-macos-arm64.dmg)** · Apple silicon · macOS 13+ · [Latest release](https://github.com/DavStep/agent-canvas/releases/latest)
+**[Download for Mac](https://github.com/DavStep/agent-canvas/releases/download/v0.4.21/agent-canvas-macos-arm64.dmg)** · Apple silicon · macOS 13+ · [Latest release](https://github.com/DavStep/agent-canvas/releases/latest)
 
 <picture>
   <source media="(max-width: 700px)" srcset="docs/media/trail-atlas-cards.png">
