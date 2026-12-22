@@ -42,6 +42,8 @@ export interface RunStep {
   path?: string; // Exact target of a reported edit, when the provider supplies one.
 }
 export interface SessionView {
+  /** Display only. Never changes the recorded outcome or check evidence. */
+  ownerChecked?: true;
   canTakeover?: true;
   takeover?: import('./takeover.ts').TakeoverLink;
   chatKind?: import('./chatKind.ts').ChatKind;

@@ -96,7 +96,9 @@ import { processTable } from '../server/engines/host.ts';
 import { busyElsewhere, isBlockingBanner } from '../shared/banners.ts';
 import { awaitingAccess } from '../shared/accessRequest.ts';
 import { chatMessages, composerMessage } from './chatMessages.ts';
-import { supportsSteering } from '../shared/chat.ts';
+import { matchesReview } from '../shared/planReview.ts';
+import { OwnerChecks } from '../server/plans/ownerChecks.ts';
+import { hasPendingAsk, supportsSteering } from '../shared/chat.ts';
 import { isProjectRequest, RunStore } from '../server/runs/store.ts';
 import { followStartedRuns, PlanStore } from '../server/plans/store.ts';
 import type { BoardPlan } from '../shared/plans.ts';
@@ -705,7 +707,7 @@ const voice = createVoiceMain({
   fakeListener: process.env.AGENT_CANVAS_DEMO_LISTENER === '1',
 });
 
-function registerIpc(source: RunningSource['source'], all: Engines, sessions: SessionsFile, settings: SettingsFile, store: RunStore, notes: ChatNotes): ChatHub {
+function registerIpc(source: RunningSource['source'], all: Engines, sessions: SessionsFile, settings: SettingsFile, store: RunStore, notes: ChatNotes, checks: OwnerChecks): ChatHub {
   const accountProfiles: AccountProfiles | undefined = demo !== null ? undefined : {
     nativeHomes: { codex: dataPaths().codexHome, claude: path.join(os.homedir(), '.claude') },
     agents: () => settings.get().acpAgents,
@@ -902,8 +904,9 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   };
   canvasApi.runs = runs;
   /** Plans with a queued chat's plan:<run> read as the chat it started, once it has. */
-  const boardPlans = (): BoardPlan[] => (plans?.all() ?? []).map(p => p.steps.some(st => st.chat?.startsWith('plan:'))
+  const automatedPlans = (): BoardPlan[] => (plans?.all() ?? []).map(p => p.steps.some(st => st.chat?.startsWith('plan:'))
     ? { ...p, steps: p.steps.map(st => (st.chat?.startsWith('plan:') ? { ...st, chat: store.resolvePlan(st.chat) } : st)) } : p);
+  const boardPlans = () => checks.attach(automatedPlans());
   const plansApi: PlansApi | undefined = plans ? {
     get: owner => plans!.get(owner), put: plan => plans!.put(plans!.get(plan.owner)?.createdAt === plan.createdAt ? plan : { ...plan, operation: operations?.request(plan.owner) }), remove: owner => plans!.remove(owner), now: () => Date.now(),
     context: () => ({ sessions: withEffort(source.snapshot().sessions), runs: runs.views(), plans: boardPlans(), workerAssignments: results?.assignments(), resolve: id => store.resolvePlan(id), ...(appVersion ? { appVersion } : {}) }),
@@ -1338,7 +1341,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
 
   scheduler = new RunScheduler({
     store,
-    linkedPlans: () => ({ plans: boardPlans(), workerAssignments: results?.assignments(), appVersion }),
+    linkedPlans: () => ({ plans: automatedPlans(), workerAssignments: results?.assignments(), appVersion }),
     retain: run => run.updateReview?.installed === (demoUpdate ? DEMO_NOTES.installed : app.getVersion()),
     onStarted: (run, at, wait) => {
       if (run.after.length) reports?.linked(at - run.createdAt, wait);
@@ -1634,6 +1637,14 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       return permissionsNow();
     },
     layoutOp: (op) => { source.applyLayout(zoneNames.forSave(validate.layoutOp(op))); },
+    reviewPlanStep: async value => {
+      await checks.change(validate.reviewPlanStep(value), snapshot, review => {
+        const active = chats.state(review.worker);
+        return runsTurn(review.worker) || !!active && (hasPendingAsk(active) ||
+          active.items.length > 0 && !matchesReview(review, active.items));
+      });
+      queueSnapshotPush();
+    },
     markSeen: (ids) => { source.markSeen(validate.markSeen(ids)); },
     ...takeover.handlers(),
     dismissInterruption: (id, undo) => { source.dismissInterruption(validate.sessionId(id), undo === true); },
@@ -2296,7 +2307,8 @@ async function start(): Promise<void> {
     worker: key => results?.worker(key),
   });
   canvasApi.publishProcessReport = () => reports!.publish();
-  const chats = registerIpc(source, all, sessions, settings, store, chatNotes);
+  const checks = await OwnerChecks.load(demo === null ? path.join(dataHome, 'plan-checks.json') : null);
+  const chats = registerIpc(source, all, sessions, settings, store, chatNotes, checks);
   operations = await OperationActivity.open(demo === null ? path.join(dataHome, 'operations.json') : null, queueSnapshotPush);
   results = await WorkerResults.open(demo === null ? path.join(dataHome, 'worker-results.json') : null, {
     artifactDir: id => artifacts.store.dirOf(id),

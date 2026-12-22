@@ -82,6 +82,7 @@ export type OwnerDelivery = 'queue' | 'steer' | { continueAt: number };
 export interface CanvasBridge {
   onSnapshot(cb: (s: Snapshot) => void): () => void;
   layoutOp(op: LayoutOp): Promise<void>;
+  reviewPlanStep(request: import('./planReview.ts').ReviewRequest): Promise<void>;
   markSeen(ids: string[]): Promise<void>;
   /** Abort on an interrupted session: it becomes a normal card and stays so; `undo` brings it back. */
   previewTakeover(id: string, at: number): Promise<import('./takeover.ts').TakeoverPreview>;

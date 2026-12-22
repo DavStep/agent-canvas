@@ -325,6 +325,7 @@ export interface ThreadProps {
   now: number;
   /** The session is at rest (no turn running): a thread that ends on an answer is marked Done. */
   resting: boolean;
+  ownerChecked?: boolean;
   /** The call the owner picked in Live work (null while it follows the newest): its row is marked
       and, in a collapsed group, revealed. */
   pickedTool: string | null;
@@ -607,7 +608,9 @@ export function Thread(p: ThreadProps) {
   const settled = p.resting ? turnEnding(p.items, p.interruption ?? null, p.now) : null;
   // A pending limit counts down by the second, and the divider turns to "Limit reset" on time.
   const liveNow = useLiveNow(p.now, settled?.resetsAt ?? null);
-  const ending = settled && liveNow !== p.now ? turnEnding(p.items, p.interruption ?? null, liveNow) : settled;
+  const finish = settled && liveNow !== p.now ? turnEnding(p.items, p.interruption ?? null, liveNow) : settled;
+  const ending = p.ownerChecked && finish?.kind === 'done' && finish.label === 'Unchecked'
+    ? { ...finish, label: 'Checked by you' } : finish;
   const draw = (b: ThreadBlock, insideWork = false): ReactNode => {
     switch (b.type) {
       case 'process': {

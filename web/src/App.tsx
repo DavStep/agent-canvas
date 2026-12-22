@@ -15,7 +15,7 @@ import type { AgentThread, Layout, LayoutOp, SessionView, ZoneLayout } from '../
 import { isPlanId, runOfPlan } from '../../shared/runs.ts';
 import { adoptStartedPlans, chatPins, recordOpened, useConversations } from './canvas/conversations.ts';
 import { cardWaits, linesOf, plannedCards, queuedFor } from './links/links.ts';
-import { approvalTask, chatPlan } from './plans/boardPlans.ts';
+import { approvalTask, chatPlan, reviewedSessions, reviewSteps } from './plans/boardPlans.ts';
 import { PlannedChat } from './links/PlannedChat.tsx';
 import type { SearchHits } from './components/JumpBox.tsx';
 import type { ImageRef } from '../../shared/chat.ts';
@@ -267,7 +267,8 @@ export function App() {
 
   // What the search box finds while a query is typed: lit on the canvas, the rest dimmed.
   const [searchHits, setSearchHits] = useState<SearchHits | null>(null);
-  const rawSessions = snapshot?.sessions;
+  const reviews = useMemo(() => reviewSteps(snapshot), [snapshot]);
+  const rawSessions = useMemo(() => snapshot && reviews.size ? reviewedSessions(snapshot.sessions, reviews) : snapshot?.sessions, [snapshot, reviews]);
   const archivedChats = layout?.archivedChats;
   const sessions = useMemo(() => rawSessions ? sortCards(archivedChats
     ? rawSessions.filter(s => !Object.hasOwn(archivedChats, s.id)) : rawSessions) : null, [rawSessions, archivedChats]);
@@ -1130,6 +1131,7 @@ export function App() {
           fill={openThreads.fill?.sessionId === chatId ? openThreads.fill : null}
           queued={queuedFor(snapshot.runs, chatId)}
           plan={chatPlan(snapshot, chatId)}
+          reviews={reviews.get(chatId)}
           approvalTask={approvalTask(snapshot, chatId)}
           switches={snapshot.orchestratorSwitches}
           projectIds={projectIds}

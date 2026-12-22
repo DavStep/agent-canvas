@@ -20,7 +20,7 @@ export type ReplyReason = 'asks' | 'plan' | 'blocked' | 'answered' | 'shows' | '
 
 /** What the rule reads; a caller that knows only the state and need gets the blocked/done split. */
 export type AttentionFacts = Pick<SessionView, 'state' | 'need'> &
-  Partial<Pick<SessionView, 'lastPrompt' | 'lastAnswer' | 'recentSteps' | 'answerEnd' | 'look' | 'handoffs' | 'outcome'>>;
+  Partial<Pick<SessionView, 'lastPrompt' | 'lastAnswer' | 'recentSteps' | 'answerEnd' | 'look' | 'handoffs' | 'outcome' | 'ownerChecked'>>;
 type Facts = AttentionFacts;
 
 /** Words that open a request for information rather than for work. */
@@ -77,8 +77,9 @@ export const delegated = (s: Pick<Facts, 'handoffs'>): boolean => (s.handoffs?.l
 export function replyReason(s: Facts): ReplyReason | null {
   if (s.state !== 'needs_you' || s.need !== 'reply') return null;
   // A delegated turn's own outcome is "nothing changed here": it is done, its work is elsewhere.
-  return finishedReason({ asks: asksOwner(s.answerEnd ?? s.lastAnswer), outcome: delegated(s) ? undefined : s.outcome,
+  const reason = finishedReason({ asks: asksOwner(s.answerEnd ?? s.lastAnswer), outcome: delegated(s) ? undefined : s.outcome,
     answered: answeredQuestion(s), shows: showsSomething(s) });
+  return s.ownerChecked && reason === 'unchecked' ? null : reason;
 }
 
 /** The order the words win in, for a card and the chat's closing divider alike: what the turn

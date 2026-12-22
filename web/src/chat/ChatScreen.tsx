@@ -51,8 +51,10 @@ import { Thread } from './Thread.tsx';
 import { SessionLinksContext, useSessionLinks } from './sessionLinks.tsx';
 import { chatBlocks, useChat } from './useChat.ts';
 import { QueuedMessages } from './QueuedMessages.tsx';
+import { matchesReview } from '../../../shared/planReview.ts';
+import { WorkerReviews } from '../plans/PlanReview.tsx';
 import { ChatPlan } from '../plans/PlanChecklist.tsx';
-import type { PlanView } from '../../../shared/plans.ts';
+import type { PlanView, StepView } from '../../../shared/plans.ts';
 import { ChatArtifacts } from '../artifacts/ArtifactStrip.tsx';
 import type { RunView } from '../../../shared/runs.ts';
 import { modelLabel } from '../../../shared/modelLabel.ts';
@@ -220,13 +222,14 @@ export interface ChatScreenProps {
   queued?: RunView[];
   /** The plan this chat posted (web/src/plans), live: above the composer. */
   plan?: PlanView;
+  reviews?: StepView[];
   approvalTask?: {id:string; title:string};
   /** The orchestrators' moves between subscriptions, newest first. */
   switches?: readonly OrchestratorSwitch[];
 }
 
 export function ChatScreen({
-  sessionId, agent, projectIds, project, pins, waits, preview, focusHeading, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued, plan, approvalTask, switches,
+  sessionId, agent, projectIds, project, pins, waits, preview, focusHeading, mode, onMode, panelWidth, onPanelResize, sessions, layout, banners, now, onOpen, onBack, onNewSession, accounts, onProfile, closing, fill, queued, plan, reviews, approvalTask, switches,
 }: ChatScreenProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -480,6 +483,7 @@ export function ChatScreen({
               hasOlder={state.hasOlder}
               now={now}
               resting={resting}
+              ownerChecked={session?.ownerChecked && reviews?.some(s => s.review && matchesReview(s.review, state.items))}
               working={turning || session?.state === 'working'}
               pickedTool={follow ? null : selectedTool}
               onSelectTool={pick}
@@ -494,6 +498,7 @@ export function ChatScreen({
               sessionTitle={sessionLinks.title}
               onOpenSession={sessionLinks.open}
               footer={<>
+              {resting && reviews && !interruption && !asking && <WorkerReviews steps={reviews} items={state.items} />}
               {projectOrchestrator && !agent && <AccessReview key={sessionId} origin={sessionId} onPending={setReview} />}
               {interruption && session?.takeover?.source !== sessionId ? (
                 <InterruptionBanner

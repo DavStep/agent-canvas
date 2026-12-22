@@ -10,6 +10,7 @@
 // stepStatus below (pending, in progress, needs you, done, failed, blocked). Only a step no chat
 // carries takes a status from the agent. Pure, no `node:` imports: main, the tools and the page
 // share it.
+import { withOwnerCheck, type OwnerCheck, type ReviewAction } from './planReview.ts';
 import { boardChatKind, infraResult, type ChatKind } from './chatKind.ts';
 import { readBrief } from './brief.ts';
 import type { RunView } from './runs.ts';
@@ -46,6 +47,8 @@ export interface PlanStep {
 }
 
 export interface BoardPlan {
+  /** Joined from the private owner store for display and plan readback only. */
+  ownerChecks?: readonly OwnerCheck[];
   operation?: import('./operations.ts').OperationRef;
   /** The chat that posted it: a project orchestrator's, or the canvas agent's. */
   owner: string;
@@ -62,6 +65,9 @@ export const STATUS_WORD: Record<StepStatus, string> = {
 };
 
 export interface StepView {
+  missingStage?: Stage;
+  review?: ReviewAction;
+  checkedAt?: number;
   /** A later submission in the same worker owns its current card. */
   superseded?: true;
   chatKind?: ChatKind;
@@ -93,6 +99,8 @@ export interface PlanView {
 }
 
 export interface PlanContext {
+  /** Owner acknowledgement must never release an automated dependency. */
+  automatedOnly?: boolean;
   workerAssignments?: readonly import('./types.ts').WorkerAssignment[];
   sessions: readonly SessionView[];
   runs?: readonly RunView[];
@@ -186,7 +194,7 @@ function stageShort(stage: Stage, outcomes: readonly (Outcome | undefined)[], ap
   }
   if (best && STAGE_RANK[best.at] >= STAGE_RANK[stage]) return null;
   if (best) return { status: 'pending', word: `${whereLabel(best)} · ${STAGE_PENDING[stage]}`, detail: `The step needs it ${STAGE_SAID[stage]}` };
-  return { status: 'needs_you', word: 'Needs check', detail: `Its turn finished without saying it was ${STAGE_SAID[stage]}` };
+  return { missingStage: stage, status: 'needs_you', word: 'Needs check', detail: `Its turn finished without saying it was ${STAGE_SAID[stage]}` };
 }
 
 /** The stage that word reads as reached: Installed vX once this Mac runs vX, though the chat said Released. */
@@ -319,7 +327,24 @@ function withStage(needs: StepNeeds, stage: Stage | undefined): StepNeeds {
 }
 
 /** One step as the owner sees it now. */
-export function stepStatus(step: PlanStep, ctx: PlanContext, depth = 0, owner?: string): StepView {
+export function stepStatus(step: PlanStep, ctx: PlanContext, depth = 0, owner?: string, plan?: BoardPlan): StepView {
+  const view = automatedStep(step, ctx, depth, owner);
+  if (ctx.automatedOnly || view.word !== 'Needs check') return view;
+  const posted = plan ?? ctx.plans?.find(p => p.owner === owner);
+  return posted ? withOwnerCheck(posted, step, view, ctx, receiptFor(step, ctx, owner)) : view;
+}
+
+function receiptFor(step: PlanStep, ctx: PlanContext, owner?: string) {
+  const chat = step.chat && (ctx.resolve?.(step.chat) ?? step.chat);
+  const key = step.assignmentId ?? step.queue?.id;
+  const source = step.source;
+  return key ? ctx.workerAssignments?.find(a => a.id === key && (source
+    ? (chat === source.worker || chat === source.origin) && a.worker === source.worker &&
+      a.origin === source.origin && a.operation?.id === source.operation
+    : a.worker === chat && (!owner || a.origin === owner))) : undefined;
+}
+
+function automatedStep(step: PlanStep, ctx: PlanContext, depth: number, owner?: string): StepView {
   const base = { id: step.id, title: step.title };
   if (step.set === 'skipped') return { ...base, status: 'skipped', word: STATUS_WORD.skipped, ...(step.chat && !isPlanId(step.chat) ? { chat: step.chat } : {}) };
   if (!step.chat) {
@@ -330,10 +355,7 @@ export function stepStatus(step: PlanStep, ctx: PlanContext, depth = 0, owner?: 
   const key = step.assignmentId ?? step.queue?.id;
   const chat = ctx.resolve?.(step.chat) ?? step.chat;
   const source = step.source;
-  const receipt = key ? ctx.workerAssignments?.find(a => a.id === key && (source
-    ? (chat === source.worker || chat === source.origin) && a.worker === source.worker &&
-      a.origin === source.origin && a.operation?.id === source.operation
-    : a.worker === chat && (!owner || a.origin === owner))) : undefined;
+  const receipt = receiptFor(step, ctx, owner);
   // A plugin's version is independent of the installed Canvas build.
   const install = step.title + ' ' + (receipt?.title ?? '');
   const version = /\b(?:plugins?|extensions?)\b/i.test(install) && !/\b(?:agent canvas|update-app|app)\b/i.test(install)
@@ -402,7 +424,7 @@ export function stepStatus(step: PlanStep, ctx: PlanContext, depth = 0, owner?: 
 
 /** A plan with every step's status read from its chat, and what it adds up to. */
 export function planView(plan: BoardPlan, ctx: PlanContext, depth = 0): PlanView {
-  const steps = plan.steps.map((st) => stepStatus(st, ctx, depth, plan.owner));
+  const steps = plan.steps.map((st) => stepStatus(st, ctx, depth, plan.owner, plan));
   const statuses = steps.map((s) => s.status);
   const status = rollup(statuses);
   // Settled: every step done or skipped. A step the agent settled itself counts from the plan's last change.

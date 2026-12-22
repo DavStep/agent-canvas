@@ -13,6 +13,7 @@ export function infraTaskResult(s: SessionView, linked?: InfraTaskResult, jobTit
   const result = infraResult(s);
   if (result && result.status !== 'done') return result;
   if (linked && linked.status !== 'done' && linked.status !== 'skipped') return linked;
+  if (s.ownerChecked && s.outcome?.kind === 'unverified') return { status: 'done', word: 'Checked by you' };
   if (!result && s.outcome?.kind !== 'verified') return;
   if (s.outcome?.kind === 'planned' || s.outcome?.kind === 'blocked') return;
   const brief = readBrief(s.lastPrompt ?? '');

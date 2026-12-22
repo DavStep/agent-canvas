@@ -34,3 +34,24 @@ export function approvalTask(ctx: PlanContext, id: string) {
   }
   return undefined;
 }
+
+/** Index only currently actionable results, never a past assignment on a reused card. */
+export function reviewSteps(ctx: PlanContext | null) {
+  const byWorker = new Map<string, PlanView['steps']>();
+  if (!ctx) return byWorker;
+  for (const plan of ctx.plans ?? []) {
+    for (const step of planView(plan, ctx).steps) {
+      if (!step.review) continue;
+      const id = step.review.worker;
+      const steps = byWorker.get(id) ?? [];
+      steps.push(step);
+      byWorker.set(id, steps);
+    }
+  }
+  return byWorker;
+}
+
+export function reviewedSessions(sessions: PlanContext['sessions'], reviews: ReturnType<typeof reviewSteps>) {
+  return sessions.map(s => reviews.get(s.id)?.every(step => step.checkedAt !== undefined)
+    ? { ...s, ownerChecked: true as const } : s);
+}

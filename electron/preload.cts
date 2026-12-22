@@ -3,6 +3,7 @@
 import electron = require('electron');
 import ipc = require('./ipc.ts');
 import fileGesture = require('./chatFileGesture.ts');
+import review = require('./planReviewGesture.ts');
 import access = require('./accessGesture.ts');
 import runGesture = require('./projectRunGesture.ts');
 import voiceIpc = require('./voice/voiceIpc.ts');
@@ -67,6 +68,7 @@ function current<T>(channel: string, cb: (value: T) => void, read = (): Promise<
   return ipc.subscribeCurrent<T>(push => listen(channel, push), read, cb);
 }
 
+const clickedReview = review.planReviewGesture();
 const clickedAccess = access.accessGesture();
 const confirmedDefault = access.fullDefaultGesture();
 const clickedFile = fileGesture.chatFileGesture();
@@ -85,6 +87,11 @@ const bridge: CanvasBridge = {
   onRunPreview: (instance, cb) => listen(CHANNELS.onRunPreview + ':' + instance, cb),
   onSnapshot: cb => current(CHANNELS.onSnapshot, cb),
   layoutOp: (op) => ipcRenderer.invoke(CHANNELS.layoutOp, op),
+  reviewPlanStep: ({ owner, step, result, undo }) => {
+    const request = { owner, step, result, undo };
+    if (!clickedReview(request)) return Promise.reject(new Error('Use the review button on the plan step.'));
+    return ipcRenderer.invoke(CHANNELS.reviewPlanStep, request);
+  },
   markSeen: (ids) => ipcRenderer.invoke(CHANNELS.markSeen, ids),
   previewTakeover: (id, at) => ipcRenderer.invoke(CHANNELS.previewTakeover, id, at),
   confirmTakeover: (id, at, digest) => ipcRenderer.invoke(CHANNELS.confirmTakeover, id, at, digest),

@@ -112,7 +112,7 @@ export function evaluate({ linkedPlans, runs, takeovers = [], sessions, maxRunni
           && a.id === (step.assignmentId ?? step.queue?.id));
         if (!receipt && step.assignmentId && step.set !== 'skipped') return 'pending';
         if (receipt) {
-          const view = stepStatus(step, { ...linkedPlans, sessions }, 0, plan.owner);
+          const view = stepStatus(step, { ...linkedPlans, sessions, automatedOnly: true }, 0, plan.owner);
           if (view.status === 'failed' || view.status === 'blocked' || receipt.outcome === 'stopped') return 'interrupted';
           if (view.status !== 'done' && view.status !== 'skipped') return 'pending';
         }

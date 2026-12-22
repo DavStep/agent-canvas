@@ -45,6 +45,7 @@ export const WINDOW_ZOOM_CHANGED = 'canvas:window-zoom-changed';
 export const CHANNELS: Record<Method, string> = {
   onSnapshot: 'canvas:snapshot',
   layoutOp: 'canvas:layoutOp',
+  reviewPlanStep: 'canvas:reviewPlanStep',
   markSeen: 'canvas:markSeen',
   previewTakeover: 'canvas:previewTakeover',
   confirmTakeover: 'canvas:confirmTakeover',
@@ -277,6 +278,16 @@ export const validate = {
       }
     }
     throw new TypeError('unknown or malformed layout op');
+  },
+
+  reviewPlanStep(value: unknown): import('../shared/planReview.ts').ReviewRequest {
+    if (value && typeof value === 'object' && 'owner' in value && 'step' in value && 'result' in value && 'undo' in value) {
+      const { owner, step, result, undo } = value;
+      if (isString(owner) && owner && isString(step) && step && isString(result) && result && typeof undo === 'boolean') {
+        return { owner, step, result, undo };
+      }
+    }
+    throw new TypeError('Invalid plan review');
   },
 
   markSeen(value: unknown): string[] {

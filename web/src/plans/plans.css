@@ -73,3 +73,25 @@ button.plan-step-row:focus-visible { outline: 2px solid var(--ring); outline-off
 .plan-done-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nav-ink); }
 .plan-done-word { flex: none; margin-left: -5px; }
 .orch-plan.is-settled .orch-plan-count, .cs-plan.is-settled .cs-plan-count { color: var(--live); }
+
+/* The chat's review action is a sibling of the open-chat button. */
+.cs-plan .plan-step:has(.plan-review) { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding-block: 3px; }
+.cs-plan .plan-step:has(.plan-review) .plan-step-row { flex: 1 1 360px; min-width: 0; }
+.cs-plan .plan-step:has(.plan-review) .plan-step-title { white-space: normal; overflow-wrap: anywhere; }
+.plan-review { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-inline: 29px 5px; }
+.plan-review button {
+  cursor: pointer; padding: 5px 10px; min-height: 28px; font: 500 12px/16px var(--font-sans);
+  color: var(--foreground); background: var(--sel-fill); border: 1px solid var(--card-border); border-radius: 8px;
+}
+.plan-review button:hover { background: var(--row-hover); }
+.plan-review button:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.plan-review button:disabled { cursor: progress; opacity: .7; }
+.plan-review [role="alert"] { font: 12px/16px var(--font-sans); color: var(--interrupt-ink); }
+.worker-review {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px; margin-block: 8px;
+  color: var(--foreground); border: 1px solid var(--card-border); border-radius: 10px; font: 12px/17px var(--font-sans);
+}
+.worker-review > div:first-child { flex: 1 1 240px; min-width: 0; }
+.worker-review p { margin: 0; overflow-wrap: anywhere; }
+.worker-review span { color: var(--muted); }
+.worker-review .plan-review { margin: 0; }

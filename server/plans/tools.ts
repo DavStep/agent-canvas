@@ -87,7 +87,8 @@ const followed = (ctx: PlanContext, chat: string): string => ctx.resolve?.(chat)
 const read = (plans: PlansApi, plan: BoardPlan): string => {
   const ctx = plans.context();
   const steps = plan.steps.map((s) => (s.chat ? { ...s, chat: followed(ctx, s.chat) } : s));
-  return planText(planView({ ...plan, steps }, ctx), steps);
+  const ownerChecks = ctx.plans?.find(p => p.owner === plan.owner && p.createdAt === plan.createdAt)?.ownerChecks;
+  return planText(planView({ ...plan, steps, ownerChecks }, ctx), steps);
 };
 
 export function planTools(define: typeof Define, deps: {

@@ -4,6 +4,7 @@
 // status in words. A step a chat carries opens that chat. State is a glyph and a word, never a
 // stripe or a colour alone.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type MouseEvent } from 'react';
+import { ReviewButton } from './PlanReview.tsx';
 import { markPlanSeen, usePlanPhase, usePlanSeen } from './settle.ts';
 import { STATUS_WORD, type PlanView, type StepStatus, type StepView } from '../../../shared/plans.ts';
 
@@ -43,6 +44,7 @@ export function PlanStepRow({ step, compact, onOpen, style, relationship, childr
           {inner}
         </button>
       ) : <div className="plan-step-row">{inner}{relationship && <span className="plan-sr">{relationship}</span>}</div>}
+      {!compact && step.review && <ReviewButton key={step.review.result} action={step.review} title={step.title} />}
     </li>
   );
 }
@@ -81,7 +83,12 @@ export function PlanChecklist({ plan, max, variant, onOpen }: PlanChecklistProps
 }
 
 /** The count beside a plan's title: "2 of 5", or "Done" once every step is done or skipped. */
-export const planCount = (plan: PlanView): string => (plan.settledAt !== undefined ? (plan.status === 'skipped' ? 'Skipped' : 'Done') : `${plan.done} of ${plan.total}`);
+export function planCount(plan: PlanView): string {
+  const count = `${plan.done} of ${plan.total}`;
+  if (plan.settledAt === undefined) return count;
+  if (plan.status === 'skipped') return 'Skipped';
+  return plan.steps.some(s => s.checkedAt !== undefined) ? count + ' · Done' : 'Done';
+}
 
 /** A finished plan folded to one line: "✓ <title> · done". */
 export function PlanDone({ plan }: { plan: PlanView }) {

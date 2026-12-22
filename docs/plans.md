@@ -109,6 +109,23 @@ release chat's turn had ended. When a later chat does a step's last part, the ag
 to that chat with `update_plan`. An infra chat is also held to what it is called. An install chat
 ("Install v0.1.10") under a step titled "Ship v0.1.10" needs Installed too.
 
+#### Owner review of a finished result
+
+After personally reviewing a finished **Needs check** result, the owner can choose **Mark as checked**
+in the expanded chat plan or under the matching worker reply. The step reads **Checked by you** and
+counts toward the plan and its parent. Reopen the folded plan and choose **Undo** to withdraw the
+review. Opening a chat alone never accepts anything.
+
+Only an owner click or keyboard activation in the app can save a review. Main validates the current
+plan, step, assignment, attempt and finished answer before publishing an atomic save to
+`plan-checks.json`. Older links without an assignment use the worker turn, timing and answer
+fingerprint. A new result needs its own review. Active work, questions, permissions, failed or
+blocked work and missing delivery stages cannot be closed this way.
+
+The board, chat, sidebar and `update_plan` use the same review. Automated evidence stays intact.
+The scheduler evaluates dependencies with automated evidence alone. A review cannot launch a worker,
+grant access or establish a passing check, merge, release or installation.
+
 #### Installed: which source decides
 
 Installed is the one stage this Mac can check for itself, so the app's own version decides where it is
