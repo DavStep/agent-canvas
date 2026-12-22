@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.4.24] - 2026-12-22
+
+[Download for Mac (Apple silicon)](https://github.com/DavStep/agent-canvas/releases/download/v0.4.24/agent-canvas-macos-arm64.dmg) · [SHA-256](https://github.com/DavStep/agent-canvas/releases/download/v0.4.24/agent-canvas-macos-arm64.dmg.sha256)
+
+This release includes the changes from local builds 0.4.22 and 0.4.23.
+
+### Changed
+
+- Claude model and thinking level choices now reflect what each login's launch CLI offers. Saved model permissions still apply.
+- Verified Tonir Studio folders and plugins show their display names while keeping custom names and folder bindings.
+
+### Fixed
+
+- Large screenshots arrive as images. Queued sends and retries keep the original files.
+- The Full access menu explains when a cross-project task needs approval. The decision covers one exact task, so launching it needs no second Canvas confirmation. Matching retries reuse the existing receipt.
+- Resumed Codex chats can look up approved project assets again. Approval messages distinguish timeouts, provider blocks and declined requests.
+- Plan steps keep the correct assignment and verification result across chat reuse and coordination notes. Retrying a pending project task after a restart avoids duplicate workers.
+- Working session cards keep a steady height as tool activity changes.
+
+## [0.4.23] - 2026-12-21
+
+### Fixed
+
+- Resumed Codex project chats can request approved asset names again. Canvas respects the provider's approval policy and asks separately before sharing project data.
+- Project approvals now distinguish a declined request from a timeout, an unavailable prompt or a provider block. Expired prompts disappear from the chat.
+- Coordination notes during a Codex turn no longer break the link between an assignment and its result.
+- Working cards stay the same height as tool activity and progress text change.
+
+## [0.4.22] - 2026-12-21
+
+### Fixed
+
+- Plan steps keep their original assignment, queued run and verification result when a chat is reused. On startup, Canvas restores missing links from recorded handoffs.
+- Retrying a pending project request after a restart no longer launches a second worker for the same task.
+
 ## [0.4.21] - 2026-12-20
 
 [Download for Mac (Apple silicon)](https://github.com/DavStep/agent-canvas/releases/download/v0.4.21/agent-canvas-macos-arm64.dmg) · [SHA-256](https://github.com/DavStep/agent-canvas/releases/download/v0.4.21/agent-canvas-macos-arm64.dmg.sha256)
