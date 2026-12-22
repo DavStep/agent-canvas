@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.25] - 2026-12-22
+
+### Added
+
+- Mark a finished plan step as checked in chat and undo the check later. The board and chat remember the review after reopening.
+
+### Fixed
+
+- Existing Tonir Studio projects now show the same labels and orange icon on the board and in project pickers, while keeping custom names and icon choices.
+
 ## [0.4.24] - 2026-12-22
 
 [Download for Mac (Apple silicon)](https://github.com/DavStep/agent-canvas/releases/download/v0.4.24/agent-canvas-macos-arm64.dmg) · [SHA-256](https://github.com/DavStep/agent-canvas/releases/download/v0.4.24/agent-canvas-macos-arm64.dmg.sha256)
