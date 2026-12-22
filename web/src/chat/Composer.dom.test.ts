@@ -80,6 +80,8 @@ it('takes a model and thinking pick while a turn runs, and says when it waits fo
     modelCatalog: INITIAL_CATALOG,
     acpAgents: [{ id: 'claude-acp', name: 'Claude Code (ACP)', command: 'claude-agent-acp', args: [], env: {}, icon: 'claude', path: null, install: '' }],
   });
+  const scoped = vi.spyOn(newSessionBridge, 'options').mockResolvedValue(
+    restrictOptions('claude', { models: [], modes: [], mode: '', model: null, effort: null }, knownProfiles('claude')));
   const onModel = vi.fn<ComposerProps['onModel']>().mockResolvedValue(undefined);
   const props: ComposerProps = { draftId: 'model-mid-turn', suggestion: null, autoFocus: false, provider: 'claude', blocked: null, running: true,
     models: [], model: 'claude-opus-5-5', effort: 'medium', modes: [], mode: '', onSend: vi.fn(), onStop: vi.fn(), onMode: vi.fn(), onModel };
@@ -134,6 +136,7 @@ it('takes a model and thinking pick while a turn runs, and says when it waits fo
     expect(onModel).toHaveBeenLastCalledWith('claude-fable-5-2|high');
     // Claude Code's ACP adapter applies the pick at once.
     await draw({ ...props, provider: 'acp', acpAgent: 'claude-acp', running: true });
+    expect(scoped).toHaveBeenLastCalledWith('acp', 'claude-acp');
     await pick('Thinking', 'high');
     expect(onModel).toHaveBeenCalledTimes(3);
     expect(note('Thinking')).toBeNull();
@@ -151,7 +154,7 @@ it('takes a model and thinking pick while a turn runs, and says when it waits fo
     expect(chip('Model').textContent).toContain('Fable 5.2');
     expect(chip('Thinking').textContent).toContain('High');
     expect(chip('Model').disabled && chip('Thinking').disabled).toBe(true);
-  } finally { settings.mockRestore(); act(() => root.unmount()); host.remove(); }
+  } finally { scoped.mockRestore(); settings.mockRestore(); act(() => root.unmount()); host.remove(); }
 });
 
 it('keeps the draft while a model change is pending and only marks accepted picks for the next turn', async () => {

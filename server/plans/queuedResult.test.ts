@@ -71,3 +71,61 @@ it('repairs a retired continuation from its own completed turn, once, without re
     expect(deps.changed).toHaveBeenCalledTimes(1);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+it('recovers only original coordinated turns across nested chat reuse and two restarts', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'coordinated-'));
+  try {
+    const now = Date.now(), at = now - 20000;
+    const origin = 'coordinator', worker = 'codex:worker';
+    const keys = ['direct', 'run-after', 'other', 'stale', 'duplicate', 'interrupted', 'missing'];
+    const plan: BoardPlan = { owner: origin, title: 'Checks', createdAt: at, updatedAt: now,
+      steps: keys.map(id => ({ id, title: 'Verify build', chat: worker, linkedAt: at,
+        ...(id === 'run-after' ? { queue: { id, after: ['dependency'], mode: 'all' as const } } : { assignmentId: id }) })) };
+    const parent: BoardPlan = { owner: 'parent', title: 'Integration', createdAt: at, updatedAt: now,
+      steps: [{ id: '5', title: 'Review', chat: origin, linkedAt: at }] };
+    const plans = await PlanStore.load(null, now, [plan, parent]);
+    const file = path.join(dir, 'receipts.json'), notesFile = path.join(dir, 'notes.json');
+    await writeFile(file, JSON.stringify({ deliveries: keys.map(key => ({
+      key, worker, origin, at, delivered: true, sent: true, superseded: true, outcome: 'unknown',
+    })) }));
+    const notes = await ChatNotes.load(notesFile);
+    for (const key of keys) await notes.add(origin, 'Worker result · unknown', 'warn', { key, worker }).saved;
+    const db = new DatabaseSync(path.join(dir, 'thread_history_1.sqlite'));
+    db.exec('CREATE TABLE thread_items(thread_id, turn_id, rollout_ordinal INTEGER, item_type, item_json, item_id, created_at_ms); CREATE TABLE thread_turns(thread_id,turn_id,started_at,completed_at,status,final_agent_item_id)');
+    const insert = db.prepare('INSERT INTO thread_items VALUES (?,?,?,?,?,?,?)');
+    const finish = db.prepare('INSERT INTO thread_turns VALUES (?,?,?,?,?,?)');
+    for (const [i, key] of [...keys, 'duplicate', 'fresh'].entries()) {
+      const turn = 't' + i, start = key === 'stale' ? at - 1000 : at + i * 1000;
+      let n = i * 10;
+      const put = (kind: string, item: object) => insert.run('worker', turn, ++n, kind, JSON.stringify(item), String(n), start);
+      const prompt = (text: string) => put('userMessage', { clientId: 'local-' + n, content: [{ text }] });
+      prompt(markSubmission('Verify build', key));
+      prompt('<!-- agent-canvas:brief {"from":"agent"} -->\nAdditional context');
+      if (key === 'other') prompt('Do a different task');
+      put('commandExecution', { command: 'npm test', exitCode: 0 });
+      if (key === 'run-after') put('commandExecution', { command: 'cat > "$W/check.py"', exitCode: 0 });
+      put('agentMessage', { text: 'Outcome: Changed · verified', phase: 'final_answer' });
+      finish.run('worker', turn, Math.floor(start / 1000), Math.floor(start / 1000) + 2,
+        key === 'interrupted' ? 'interrupted' : 'completed', key === 'missing' ? null : String(n));
+    }
+    db.close();
+    const deps = { changed: vi.fn(), read: vi.fn(), post: vi.fn() }, push = vi.fn();
+    for (let pass = 0; pass < 2; pass++) {
+      const results = await WorkerResults.open(file, deps);
+      await results.recover();
+      const linked = await restorePlanResults(plans, results, dir, () => dir);
+      const restored = await ChatNotes.load(notesFile);
+      await restored.restoreResults(linked, push, id => plans.get(id));
+      const ctx = { plans: plans.all(), sessions: [session({ id: origin, state: 'idle', stateSince: now })], workerAssignments: linked };
+      expect(planView(plan, ctx).steps.map(s => s.word)).toEqual(['Done', 'Needs check', ...Array(5).fill('Unconfirmed')]);
+      expect(planView(parent, ctx).steps[0]?.word).toContain('1 of 7');
+      expect(restored.of(origin)).toHaveLength(keys.length);
+      expect(restored.of(origin)[1]?.text).toContain('Needs check');
+      expect(plans.get(origin)).toBe(plan);
+    }
+    expect(push).toHaveBeenCalledTimes(2);
+    expect(deps.changed).toHaveBeenCalledTimes(1);
+    expect(deps.read).not.toHaveBeenCalled();
+    expect(deps.post).not.toHaveBeenCalled();
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});

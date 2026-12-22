@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { awaitingAccess, type AccessDecision, type AccessRequest } from '../../../shared/accessRequest.ts';
-import { permissionLabels } from '../../../shared/safety.ts';
+import { permissionLabels, projectApprovalHint } from '../../../shared/safety.ts';
 import { chatBridge } from '../bridge.ts';
 import { SafetyIcon } from './SafetyIcon.tsx';
 import './accessReview.css';
@@ -44,8 +44,8 @@ function Review({ view, dismiss }: { view: AccessRequest; dismiss(): void }) {
       <div className="t-ask-body">
         <h3 role="status"><SafetyIcon level="turbo" size={16} />{heading}</h3>
         <div className="access-path">{view.folder}</div>
-        {pending && <p className="t-ask-detail">Full access lets chats run commands, edit files on your Mac and use the network without asking.
-          {rows.some(r => r.status === 'ready' && r.busy) && ' Work continues. Approval covers new requests immediately, even if the provider switches next turn. Pending prompts still need your answer.'}</p>}
+        {pending && <p className="t-ask-detail">Full access lets chats run commands, edit files on your Mac and use the network without asking. {projectApprovalHint}
+          {rows.some(r => r.status === 'ready' && r.busy) && ' Work continues. Approval covers new routine actions immediately, even if the provider switches next turn. Pending prompts still need your answer.'}</p>}
         <ul>
           {rows.map(row => {
             const proposed = row.status === 'applied' || (row.status === 'ready' && (pending || applying));

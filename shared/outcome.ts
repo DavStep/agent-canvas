@@ -127,7 +127,19 @@ function withoutHeredocs(cmd: string): string {
 // Test names in an echo, a search or a report are not executed. The shell's
 // exit status must cover the check, not just a trailing echo or tail.
 function checkCommand(cmd: string): boolean {
+  // A standalone verification script is itself the process whose exit
+  // status we recorded. Don't accept a mention, generator or trailing command.
+  const direct = /^(?:\S*\/)?(?:ba|z)?sh -lc "([^"]+)"$/.exec(cmd)?.[1] ?? cmd;
+  if (/^(?:exec )?node (['"]?)\/[\w./-]+\/\.agent-canvas\/artifacts\/[\w./-]+\/(?:verify|check|test)\.[cm]?js\1$/.test(direct)
+    && !direct.includes('/../')) return true;
   if (!/\b(?:npm|pnpm|yarn|bun|npx|vitest|tsc|pytest|cargo|go|playwright|make|swift|xcodebuild|jest|eslint)\b/.test(cmd)) return false;
+  // A grouped check may save its exit status before printing the log.
+  // Only accept a straight-line chain whose final exit returns that exact status.
+  const logged = shellDisplay(cmd).match(/^(?:(?:cd [\w./-]+|\w+='?[\w./-]+'?);\s*)*\(([\w./& -]+)\)\s*>\s*"?[\w$./-]+"? 2>&1;\s*(\w+)=\$\?;\s*tail (?:-n )?-?\d+ "?[\w$./-]+"?;\s*exit \$\2$/);
+  if (logged) {
+    const chain = logged[1]!.split(/\s*&&\s*/);
+    return chain.every(c => !c.includes('&') && (/^cd [\w./-]+$/.test(c) || CHECKS.test(c))) && CHECKS.test(chain.at(-1)!);
+  }
   const shell = withoutHeredocs(cmd);
   const commands = shell.trim().split(/&&|;|\n/).map(part => part.trim()).filter(Boolean);
   const at = commands.findLastIndex(part => CHECKS.test(part.replace(/^(?:\w+=\S+\s+)+/, '')));
@@ -135,6 +147,13 @@ function checkCommand(cmd: string): boolean {
   if (/\|(?!\|)/.test(commands[at]!) && !/\bset [^;\n]*\bpipefail\b/.test(shell)) return false;
   return at === commands.length - 1 || commands.slice(0, at).some(part => /^set -\w*e\b/.test(part))
     || !/[;\n]/.test(shell.slice(shell.lastIndexOf(commands[at]!)));
+}
+
+// Codex displays a shell argument as adjoining quoted fragments, e.g.
+// the escaped double quote before a variable can end one such fragment.
+function shellDisplay(cmd: string): string {
+  const wrapped = /^(?:\S*\/)?(?:ba|z)?sh -lc "([\s\S]*)'$/.exec(cmd);
+  return wrapped ? wrapped[1]!.replaceAll(/\\""'\$/g, '"$').replaceAll(/<<'"'(\w+)'/g, "<<'$1'") : cmd;
 }
 
 /** A temporary helper created alongside the artifact exports. Only accept a direct
@@ -145,6 +164,20 @@ function artifactHelper(cmd: string, target: string): boolean {
   if (!file) return false;
   const prefix = cmd.slice(0, cmd.indexOf(target));
   const lines = prefix.split('\n');
+  // A literal session export directory also occurs in provider history.
+  // Require a complete here-document and no intervening shell statements
+  // except other complete helper exports to the same directory.
+  const bound = /^(?:cd [\w./-]+;\s*)?(\w+)='(\/[\w./-]+\/\.agent-canvas\/artifacts\/[\w./-]+)'\n/.exec(cmd);
+  if (bound && bound[1] === file[1] && !bound[2]!.split('/').includes('..')) {
+    let rest = cmd.slice(bound[0].length);
+    while (rest) {
+      const doc = /^cat\s*>\s*("\$(\w+)\/[\w.-]+\.(?:py|[cm]?js|sh)")\s*<<'(\w+)'\n[\s\S]*?\n\3(?:\n|$)/.exec(rest);
+      if (!doc || doc[2] !== file[1]) return false;
+      if (doc[1] === target) return true;
+      rest = rest.slice(doc[0].length);
+    }
+    return false;
+  }
   const artifact = /(?:^|\s)(\w+)="?\$AGENT_CANVAS_ARTIFACTS\//.exec(prefix)?.[1];
   if (!artifact || !/^cat\s*>\s*$/.test(lines.pop() ?? '')) return false;
   // A partial history row may be hiding another write after the script.
@@ -188,8 +221,9 @@ function writesOnlyNotes(s: TurnStep): boolean {
     const files = s.text.split('\n').filter((f) => f.trim() !== '');
     return files.length > 0 && files.every(isNoteFile);
   }
-  const files = writtenFiles(s.text);
-  return files !== null && files.every(file => isNoteFile(file) || artifactHelper(s.text, file));
+  const command = shellDisplay(s.text);
+  const files = writtenFiles(command);
+  return files !== null && files.every(file => isNoteFile(file) || artifactHelper(command, file));
 }
 
 /** What a turn's steps show: whether it changed files, whether a check passed after the last

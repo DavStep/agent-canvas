@@ -3,6 +3,7 @@
 // only turned on from its own button. Once confirmed it is not shown again on this Mac; the pick
 // itself always stays the owner's own click.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { projectApprovalHint } from '../../../shared/safety.ts';
 import { SafetyIcon } from './SafetyIcon.tsx';
 
 const KEY = 'agent-canvas:turbo-explained';
@@ -34,7 +35,7 @@ function TurboDialog({ onAnswer, defaults }: { onAnswer(ok: boolean): void; defa
         </header>
         <p className="sf-turbo-lead">{defaults
           ? 'Every new chat you start directly, including on named profiles and from Open threads, can run commands, change files and use the network without asking. This applies across projects until you reset it. Existing chats and automated work keep their permissions.'
-          : 'This session can run commands, change files on your Mac and use the network without asking.'}</p>
+          : 'This session can run commands, change files on your Mac and use the network without asking.'} {projectApprovalHint}</p>
         <footer className="ns-foot">
           <button ref={cancel} type="button" className="t-btn ghost" onClick={() => onAnswer(false)}>Cancel</button>
           <button type="button" className="t-btn outline sf-turbo-confirm" data-confirm-full-default={defaults || undefined}

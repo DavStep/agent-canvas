@@ -1,6 +1,7 @@
+import { HEADER_BYTES, MAX_IMAGE_BYTES, imageBudget, imageBytes, imageSize } from '../shared/imageInput.ts';
 import { IMAGE_TYPES } from '../shared/attachments.ts';
 import { isZoneSize } from '../shared/zoneSize.ts';
-import { catalogProfiles, profileId, INITIAL_CATALOG, type CatalogModel, type ModelPermissions } from '../shared/modelPolicy.ts';
+import { catalogProfiles, profileId, knownProfiles, INITIAL_CATALOG, type CatalogModel, type ModelPermissions } from '../shared/modelPolicy.ts';
 import { acpAgentList, isAcpAgentId } from '../shared/acp.ts';
 import { isAgentConnection, parseBackendKey } from '../shared/agentConnection.ts';
 import { cleanRulesText, DEFAULT_COMMUNICATION_RULES } from '../shared/communicationRules.ts';
@@ -144,8 +145,7 @@ const MAX_IDS = 10_000;
 /** A message, or a question's answer, the owner types. */
 const MAX_MESSAGE = 200_000;
 const MAX_IMAGES = 20;
-/** About 7.5 MB of image once decoded. */
-const MAX_IMAGE_URL = 10_000_000;
+const MAX_BASE64 = 4 * Math.ceil(MAX_IMAGE_BYTES / 3);
 const MAX_ANSWERS = 100;
 const APPROVAL_ANSWERS = new Set<string>(['allow', 'allowAlways', 'deny']);
 
@@ -188,12 +188,23 @@ function editorLink(value: string): string {
 
 function images(value: unknown): ImageRef[] {
   if (!Array.isArray(value) || value.length > MAX_IMAGES) throw new TypeError(`images must be a list of at most ${MAX_IMAGES}`);
+  let bytes = 0, pixels = 0;
   return value.map((v) => {
     const img = record(v, 'image');
     if (typeof img.mime !== 'string' || !IMAGE_TYPES.includes(img.mime)) throw new TypeError('images must be PNG, JPEG, GIF or WebP');
-    if (typeof img.dataUrl !== 'string' || img.dataUrl.length > MAX_IMAGE_URL || !img.dataUrl.startsWith(`data:${img.mime};base64,`)) {
+    const prefix = `data:${img.mime};base64,`;
+    if (typeof img.dataUrl !== 'string' || !img.dataUrl.startsWith(prefix)) {
       throw new TypeError('an image must be a base64 data URL of its type');
     }
+    const data = img.dataUrl.slice(prefix.length);
+    if (data.length > MAX_BASE64 || imageBytes(data) > MAX_IMAGE_BYTES) throw new TypeError('Crop the image to 24 MiB or less.');
+    const padding = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0;
+    if (!data.length || data.length % 4 || /[^A-Za-z0-9+/]/.test(data.slice(0, data.length - padding)))
+      throw new TypeError('Invalid image data. Export it again as PNG or JPEG.');
+    const { width, height } = imageSize(Buffer.from(data.slice(0, HEADER_BYTES / 3 * 4), 'base64'), img.mime);
+    bytes += imageBytes(data);
+    pixels += width * height;
+    imageBudget(bytes, pixels);
     return { mime: img.mime, dataUrl: img.dataUrl };
   });
 }
@@ -503,7 +514,7 @@ export const validate = {
       out.modelPermissions = {};
       for (const [provider, ids] of Object.entries(choices)) {
         if (provider !== 'claude' && provider !== 'codex') throw new TypeError('Unknown model provider');
-        const known = new Set([...catalogProfiles(catalog(provider)).map(profileId), ...(saved?.[provider] ?? [])]);
+        const known = new Set([...catalogProfiles(catalog(provider)).map(profileId), ...(saved?.[provider] ?? (provider === 'claude' ? knownProfiles(provider).map(profileId) : []))]);
         if (!Array.isArray(ids) || !ids.length || ids.length > MAX_IDS || !ids.every(id => isName(id) && known.has(id))) {
           throw new TypeError('Enable at least one supported model and thinking level');
         }

@@ -79,7 +79,7 @@ describe('Codex: the owner raises a running chat to Full access', () => {
       await engine.setSafety(T, 'turbo');
       // The menu shows the pick and that Codex itself takes it up with the next turn.
       expect(current()).toMatchObject({ mode: 'full-access', safety: 'turbo', modeNext: { allowing: true } });
-      expect(notices().at(-1)).toMatch(/^Full access: Codex sets permissions per turn, so it takes this up with the next turn\. Until this turn ends, Agent canvas allows what it asks for\./);
+      expect(notices().at(-1)).toMatch(/^Full access: Codex sets permissions per turn, so it takes this up with the next turn\. Until this turn ends, Agent canvas allows new routine actions\./);
 
       // What the running turn still asks for is allowed for the owner, with no prompt.
       fake.write(approval(7, 'exec-c9', "/bin/zsh -lc 'git tag v0.0.0 v0.2.43'"));

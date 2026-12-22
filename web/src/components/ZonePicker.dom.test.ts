@@ -117,3 +117,21 @@ it('uses a background icon update when only the color changed and keeps a failed
   expect([...document.querySelectorAll('.dropdown-trigger .zone-mark')].map(mark => mark.getAttribute('data-icon')))
     .toEqual(['gauge', 'gauge']);
 });
+
+it.each(['.board-zone-picker', '.rail-filter'])('finds a displayed project by folder in %s and keeps its id', async selector => {
+  const folder = 'tonir-swatches';
+  const name = 'Tonir Studio: Swatches';
+  act(() => publish({ ...initial, zones: initial.zones.map(zone => zone.id === '1' ? { ...zone, name, folder } : zone) }));
+  const rows = dropdownOptions(get(selector));
+  const search = get(selector).nextElementSibling!.querySelector('input')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, folder);
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const matches = rows.filter(row => !row.hidden);
+  expect(matches.map(row => row.value)).toEqual(['1']);
+  expect(matches[0]!.querySelector('.dropdown-value')!.textContent).toBe(name);
+  await act(async () => matches[0]!.click());
+  expect(localStorage.getItem('agent-canvas:focused-zone')).toBe('1');
+  expect(commit).not.toHaveBeenCalled();
+});

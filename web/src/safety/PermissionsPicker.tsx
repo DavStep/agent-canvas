@@ -1,5 +1,5 @@
 import type { ModeOption, SessionProvider } from '../../../shared/chat.ts';
-import { isSafetyLevel, permissionOptions as options, permissionSelection, safetyTruth, type SafetyLevel } from '../../../shared/safety.ts';
+import { isSafetyLevel, permissionOptions as options, permissionSelection, projectApprovalHint, safetyTruth, type SafetyLevel } from '../../../shared/safety.ts';
 import { Picker } from '../chat/Picker.tsx';
 import { useTurboGate } from './turbo.tsx';
 import { SafetyIcon } from './SafetyIcon.tsx';
@@ -33,7 +33,7 @@ export function PermissionsPicker({ provider, modes, mode, level, own, next, inh
   const agentValue = selected?.label ?? (inheritAgentMode ? mode ? 'At start' : 'Provider default' : 'Not reported');
   const label = workflow ? 'Canvas safety' : 'Permissions';
   const { value, display, inherited } = permissionSelection(provider, level, mode, adapter, selected?.label);
-  const tip = inherited ? 'The provider has full access. Select Auto to restore the safer preset.'
+  const tip = inherited ? 'The provider has full access. Select Auto to restore the safer preset. ' + projectApprovalHint
     : safetyTruth(provider, level, { mode, own }).summary;
   const hint = adapter && selected ? `${selected.label}. ${tip}` : tip;
   const pick = async (id: string) => {
@@ -47,6 +47,7 @@ export function PermissionsPicker({ provider, modes, mode, level, own, next, inh
       onChange={v => { if (v) onMode(v); else inheritAgentMode?.(); }} disabled={disabled || !modes.length} push={push} />}
     <Picker label={label} icon={<SafetyIcon level={value} />} display={display}
       title={`${label}: ${display}. ${hint}`} nextTurn={next ? nextTurnTip(provider, display, next.allowing) : undefined}
+      menuHint={value === 'turbo' ? projectApprovalHint : undefined}
       value={value} options={options}
       disabled={disabled} push={push && !separate} onChange={id => { void pick(id); }} />
     {gate.dialog}
@@ -65,7 +66,7 @@ function AgentModeIcon() {
 function nextTurnTip(provider: SessionProvider, display: string, allowing: boolean): string {
   const who = provider === 'claude' ? 'Claude Code' : provider === 'codex' ? 'Codex' : 'The agent';
   const interim = allowing
-    ? 'Until then, Agent canvas approves new permission requests.'
+    ? 'Until then, Canvas allows new routine actions. Pending decisions still need you. ' + projectApprovalHint
     : 'This turn keeps its original permissions.';
   return `${who} switches to ${display} next turn. ${interim}`;
 }
@@ -84,6 +85,7 @@ export function DefaultPermissionsPicker({ value, disabled, onChange }: {
   };
   return <>
     <Picker label="Default permissions for new chats" icon={value && <SafetyIcon level={value} />}
+      menuHint={value === 'turbo' ? projectApprovalHint : undefined}
       value={value ?? 'inherit'} disabled={disabled} push
       options={[{ id: 'inherit', label: 'App default (Auto)' }, ...options]} onChange={id => void pick(id)} />
     {gate.dialog}

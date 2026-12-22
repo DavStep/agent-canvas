@@ -563,7 +563,7 @@ export function ChatScreen({
               draftId={sessionId} editor={projectEditor}
               suggestion={suggestion}
               provider={provider}
-              acpAgent={acp?.id}
+              acpAgent={acp?.id} apiKeyAuth={state.apiKeyAuth}
               name={projectOrchestrator ? 'the project orchestrator' : agent ? 'the canvas agent' : acp?.name}
               predictive={agent !== undefined && agent !== null && !projectOrchestrator}
               models={state.models}

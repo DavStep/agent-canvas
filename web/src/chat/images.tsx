@@ -6,6 +6,7 @@ import { useClosing } from '../useClosing.ts';
 import { useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { MAX_IMAGE_BYTES, MAX_IMAGES, IMAGE_TYPES, MAX_FILES, type FileRef } from '../../../shared/attachments.ts';
 import type { ImageRef } from '../../../shared/chat.ts';
+import { HEADER_BYTES, imageBudget, imageBytes, imageSize } from '../../../shared/imageInput.ts';
 import { pathForFile } from '../bridge.ts';
 
 export { MAX_IMAGE_BYTES, MAX_IMAGES, IMAGE_TYPES } from '../../../shared/attachments.ts';
@@ -16,16 +17,15 @@ export function admitImages(current: number, files: { type: string; size: number
   const errors = new Set<string>();
   files.forEach((f, i) => {
     if (!IMAGE_TYPES.includes(f.type)) errors.add(`${f.name}: only PNG, JPEG, GIF or WebP images`);
-    else if (f.size > MAX_IMAGE_BYTES) errors.add(`${f.name}: larger than 5 MB`);
+    else if (f.size > MAX_IMAGE_BYTES) errors.add(`${f.name}: over 24 MiB. Crop the image or export a smaller copy.`);
     else if (current + accepted.length >= MAX_IMAGES) errors.add(`At most ${MAX_IMAGES} images per message`);
     else accepted.push(i);
   });
   return { accepted, errors: [...errors] };
 }
 
-/** Which offered files go as images, which by path, and why any are refused. An image is sent as
-    one while it can be (type, size, count); past that, or of another type, a file with a path on
-    disk goes by path. A file with no path (a pasted screenshot) can only be an image. */
+/** Which offered files go as images, which by path, and why any are refused. A supported
+    image must never silently turn into a path. Other files need a path on disk. */
 export function admitAttachments(
   current: { images: number; files: number },
   offered: { type: string; size: number; name: string; path: string }[],
@@ -36,12 +36,25 @@ export function admitAttachments(
   offered.forEach((f, i) => {
     const asImage = admitImages(current.images + images.length, [f]);
     if (asImage.accepted.length > 0) images.push(i);
-    else if (f.path === '') {
-      for (const e of IMAGE_TYPES.includes(f.type) ? asImage.errors : [`${f.name}: can't attach this`]) errors.add(e);
-    } else if (current.files + files.length >= MAX_FILES) errors.add(`At most ${MAX_FILES} files per message`);
+    else if (IMAGE_TYPES.includes(f.type)) {
+      for (const e of asImage.errors) errors.add(e);
+    } else if (f.path === '') errors.add(`${f.name}: can't attach this`);
+    else if (current.files + files.length >= MAX_FILES) errors.add(`At most ${MAX_FILES} files per message`);
     else files.push(i);
   });
   return { images, files, errors: [...errors] };
+}
+
+// Keep the original bytes in the draft, including on retry. Only a provider
+// that needs a smaller representation prepares one at submission time.
+const pixels = new WeakMap<ImageRef, number>();
+
+// Some disk and clipboard items arrive without a declared type. The header
+// and decoder still have to agree before an inferred image can be attached.
+function typedFile(file: File): File {
+  if (file.type && file.type !== 'application/octet-stream') return file;
+  const ext = /\.(png|jpe?g|gif|webp)$/i.exec(file.name)?.[1]?.toLowerCase();
+  return ext ? new File([file], file.name, { type: 'image/' + (ext === 'jpg' ? 'jpeg' : ext) }) : file;
 }
 
 const readDataUrl = (file: File): Promise<string> => new Promise((resolve, reject) => {
@@ -70,21 +83,42 @@ export function useAttachmentInput(disabled: boolean, images: ImageRef[], files:
   const [error, setError] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
 
+  const busy = useRef(false);
   const addFiles = async (offered: File[]) => {
-    const withPaths = offered.map((f) => ({ type: f.type, size: f.size, name: f.name, path: pathForFile(f) }));
+    if (busy.current) { setError('Wait for the current images to finish loading, then attach again.'); return; }
+    const typed = offered.map(typedFile);
+    const withPaths = typed.map((f, i) => ({ type: f.type, size: f.size, name: f.name, path: pathForFile(offered[i]!) }));
     const admitted = admitAttachments({ images: images.length, files: files.length }, withPaths);
     setError(admitted.errors.length > 0 ? admitted.errors.join(' · ') : null);
     const byPath = admitted.files.map((i) => ({ name: baseName(withPaths[i]!.path) || offered[i]!.name, path: withPaths[i]!.path }));
     // The same file twice is attached once.
     if (byPath.length) setFiles((now) => [...now, ...byPath.filter((f) => !now.some((n) => n.path === f.path))].slice(0, MAX_FILES));
     if (!admitted.images.length) return;
-    setReading(n => n + 1);
+    busy.current = true;
+    setReading(1);
+    const errors = [...admitted.errors];
+    const added: ImageRef[] = [];
+    let total = images.reduce((n, img) => n + imageBytes(img.dataUrl.slice(img.dataUrl.indexOf(',') + 1)), 0);
+    let area = images.reduce((n, img) => n + (pixels.get(img) ?? 0), 0);
     try {
-      const added = await Promise.all(admitted.images.map(async (i) => ({ mime: offered[i]!.type, dataUrl: await readDataUrl(offered[i]!) })));
-      setImages((now) => [...now, ...added].slice(0, MAX_IMAGES));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally { setReading(n => n - 1); }
+      // Decode sequentially, close each temporary bitmap before reading the next.
+      for (const i of admitted.images) {
+        const file = typed[i]!;
+        try {
+          const { width, height } = imageSize(new Uint8Array(await file.slice(0, HEADER_BYTES).arrayBuffer()), file.type);
+          imageBudget(total + file.size, area + width * height);
+          const bitmap = await createImageBitmap(file).catch(() => { throw new Error('Cannot decode this image. Export it again as PNG or JPEG.'); });
+          bitmap.close();
+          const img = { mime: file.type, dataUrl: await readDataUrl(file) };
+          pixels.set(img, width * height);
+          added.push(img);
+          total += file.size;
+          area += width * height;
+        } catch (err) { errors.push(`${file.name}: ${err instanceof Error ? err.message : String(err)}`); }
+      }
+      if (added.length) setImages(now => [...now, ...added].slice(0, MAX_IMAGES));
+      if (errors.length) setError(errors.join(' · '));
+    } finally { busy.current = false; setReading(0); }
   };
 
   /** A pasted file is attached; pasted text goes into the field as usual. */

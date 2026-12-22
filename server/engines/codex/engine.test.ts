@@ -1,3 +1,4 @@
+import { screenshotRef } from '../../../fixtures/screenshot.ts';
 import { ClaudeEngine } from '../claude/engine.ts';
 import { FakeSdk } from '../claude/fakeSdk.ts';
 import { projectProfile, type ProjectActions } from '../../agent/project.ts';
@@ -788,6 +789,16 @@ describe('CodexEngine', () => {
     expect(current().items.some(i => i.kind === 'user' && i.text === 'Next')).toBe(false);
   });
 
+  it('associates an immediate steer with the acknowledged assignment before either item echo', async () => {
+    const { engine, open, current } = setup();
+    await open();
+    await engine.send(T, '<!-- canvas-result job -->\nReview', []);
+    await engine.send(T, '<!-- agent-canvas:brief {"from":"agent"} -->\nExtra context', []);
+    expect(current().items.slice(-2)).toMatchObject([
+      { kind: 'user', providerTurnId: 'turn-a1' }, { kind: 'user', providerTurnId: 'turn-a1' },
+    ]);
+  });
+
   it('send() while a turn runs → turn/steer with that turnId, and the user item appears at once', async () => {
     const { fake, engine, open, item } = setup();
     await open();
@@ -803,7 +814,7 @@ describe('CodexEngine', () => {
   it("images go as {type:'image', url: dataUrl}", async () => {
     const { fake, engine, open, item } = setup();
     await open();
-    const image = { mime: 'image/png', dataUrl: 'data:image/png;base64,iVBORw0KGgo=' };
+    const image = screenshotRef();
     await engine.send(T, 'Look at this', [image]);
     expect(fake.requests('turn/start')[0].input).toEqual([textInput('Look at this'), { type: 'image', url: image.dataUrl }]);
     expect(item('user', (u) => u.text === 'Look at this')?.images).toEqual([image]);

@@ -223,6 +223,16 @@ describe('AcpEngine with a stdio ACP agent', () => {
       expect(chat.state()).toMatchObject({ mode, safety: level });
       await engine.send(id, 'reply: OK', []);
       await prompted(mode);
+      if (level === 'turbo') {
+        const task = { from: dir, to: '/fixture/other', task: 'Check layout' };
+        const decision = engine.askOwner(id, { title: 'Send one task?', detail: task.task, alwaysLabel: null,
+          info: { kind: 'other', projectTask: task } });
+        const pending = chat.state().items.filter(i => i.kind === 'approval' && i.status === 'pending');
+        expect(pending).toHaveLength(1);
+        expect(pending[0]).toMatchObject({ info: { projectTask: task } });
+        await engine.answerApproval(id, pending[0]!.id, 'deny');
+        expect(await decision).toBe('deny');
+      }
     }
     await engine.stop();
     engine = await open();
@@ -722,4 +732,28 @@ it('keeps an unrelated ACP login usable and refuses logout while the selected ad
   releaseOther();
   await expect(e.reserveLogins(a => a.id === 'fake')).rejects.toThrow('current turn');
   expect(e.busy()).toEqual([{ sessionId: id, reason: 'approval' }]);
+});
+
+it('uses the discovered executable and named Claude directory for a future model, through the first prompt', async () => {
+  const config = { id: 'named', name: 'Named', command: 'claude-agent-acp', args: [], env: { CLAUDE_CONFIG_DIR: dir }, icon: 'claude' as const, showInNewSession: true };
+  const log = path.join(dir, 'named.jsonl');
+  const model = 'arbitrary-new-model';
+  const cli = '/fixture/updated/claude';
+  engine = new AcpEngine({
+    agents: () => [config], resolve: async () => STUB, records: await AcpRecords.load(null),
+    env: { PATH: process.env.PATH!, FAKE_ACP_CLAUDE: '1', FAKE_ACP_PARAMS_LOG: log },
+    spawn: (file, args, options) => {
+      expect(options.env).toMatchObject({ CLAUDE_CONFIG_DIR: dir, CLAUDE_CODE_EXECUTABLE: cli });
+      return spawn(process.execPath, [file, ...args], options);
+    },
+    claude: { resolve: async () => ({ path: cli, revision: 'fixture' }), read: async env => {
+      expect(env.CLAUDE_CONFIG_DIR).toBe(dir);
+      return { models: [{ id: model, label: 'Future', efforts: ['medium'], isDefault: true }], model, effort: 'medium', mode: '', modes: [] };
+    } },
+  });
+  const options = await engine.options(config.id);
+  await engine.start({ provider: 'acp', agent: config.id, cwd: dir, model: options.model, effort: options.effort, mode: null, text: 'reply: OK', images: [] });
+  await until(() => !engine.busy().length);
+  const sent = (await fs.readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line)).filter(e => e.method === 'session/set_config_option');
+  expect(sent.map(e => e.params)).toEqual([{ configId: 'model', value: model }, { configId: 'effort', value: 'medium' }]);
 });

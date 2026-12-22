@@ -178,3 +178,39 @@ git status -sb'`;
     expect(turnFacts([edit(), run('npm test', false), run('npm test')]).checked).toBe(true);
   });
 });
+
+describe('captured checks and session-local verification helpers', () => {
+  const folder = '/home/user/.agent-canvas/artifacts/session/results';
+  const logged = `/bin/zsh -lc "cd project; out='${folder}'; (cd ../plugin && npm run typecheck && npm test) > \\""'$out/tests.log" 2>&1; result=$?; tail -22 "$out/tests.log"; exit $result'`;
+  const helper = `/bin/zsh -lc "cd project; out='${folder}'
+cat > \\""'$out/guide.py" <<'"'PY'
+print("helper")
+PY
+cat > \\""'$out/run.sh" <<'"'SH'
+echo run
+SH
+bash "$out/run.sh"'`;
+
+  it('respects an exit code saved before tail and keeps complete session helper exports separate from product edits', () => {
+    expect(turnFacts([edit(), run(logged), run(helper)]).checked).toBe(true);
+    for (const invalid of [logged.replace('exit $result', 'exit 0'), logged.replace('exit $result', 'exit $other'),
+      logged.replace('&& npm test', '; npm test'), logged.replace('npm test', 'npm test || true')]) {
+      expect(turnFacts([edit(), run(invalid)]).checked).toBe(false);
+    }
+    for (const write of [helper.replace('guide.py','../guide.py'), helper.replace(folder, '/checkout'),
+      helper.replace('run.sh','run.ts'), helper.slice(0, -30), helper.replace('PY\ncat', 'PY\nout=/checkout\ncat'),
+      helper + '\ncat > src/widget.ts']) {
+      expect(turnFacts([edit(), run(logged), run(write)]).checked).toBe(false);
+    }
+    for (const status of [false, null]) expect(turnFacts([run('npm test'), run(logged, status)]).checked).toBe(false);
+  });
+
+  it('requires a directly executed session verification script, successful after the last edit', () => {
+    const exec = `/bin/zsh -lc "exec node '${folder}/verify.mjs'"`;
+    expect(turnFacts([edit(), run(exec)]).checked).toBe(true);
+    for (const steps of [[run(exec, false)], [run(exec, null)], [run(exec), edit()], [run(exec.replace('exec', 'echo'))],
+      [run(exec.replace('verify', 'write-report'))], [run(exec.replace('mjs\'', "mjs'; echo ok"))]]) {
+      expect(turnFacts(steps).checked).toBe(false);
+    }
+  });
+});

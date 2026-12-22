@@ -18,8 +18,17 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 type QueueLink = Pick<import('../../shared/runs.ts').QueuedRun, 'id' | 'after' | 'mode'>;
+function isSource(v: unknown): boolean {
+  if (!isRecord(v) || ![v.origin, v.worker, v.operation, v.turn].every(id => typeof id === 'string' && id)) return false;
+  const q = v.queued;
+  return q === undefined || isRecord(q) && typeof q.id === 'string' && isTime(q.completedAt) && typeof q.checked === 'boolean'
+    && isRecord(q.outcome) && typeof q.outcome.declared === 'boolean' &&
+    ['verified', 'unverified', 'blocked', 'planned', 'answer'].includes(String(q.outcome.kind));
+}
+
 function isStep(v: unknown): v is PlanStep {
   return isRecord(v) && typeof v.id === 'string' && v.id !== '' && typeof v.title === 'string' && v.title.length <= MAX_STEP_TITLE
+    && (v.source === undefined || isSource(v.source))
     && (v.chat === undefined || (typeof v.chat === 'string' && v.chat !== ''))
     && (v.linkedAt === undefined || isTime(v.linkedAt))
     && (v.queue === undefined || (isRecord(v.queue) && typeof v.queue.id === 'string' && Array.isArray(v.queue.after)

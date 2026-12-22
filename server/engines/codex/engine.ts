@@ -1,6 +1,7 @@
 // CodexEngine: Codex chats driven through the one `codex app-server`. Each open thread keeps its
 // ChatState (changed only through applyUpdate), the server requests waiting on the owner, and
 // the running turn. Session ids are Codex thread ids. The engine never archives a thread.
+import { submissionKey } from '../../../shared/operations.ts';
 import { completeQuestionAnswers } from '../../../shared/chat.ts';
 import type { CodexTurnLedger } from './turnLedger.ts';
 import { commandInfo, literalShellSource } from '../approvalInfo.ts';
@@ -27,6 +28,7 @@ import { backgroundDefinitions } from '../../agent/background.ts';
 import { CODEX_AGENT_TOOLS, callCanvasTool, codexAgentOptions, type CodexCanvasAgent } from '../../agent/codex.ts';
 import type { DynamicToolCallParams } from './protocol/v2/DynamicToolCallParams.ts';
 import { codexItems, itemUpdates, questionReply, unwrapShell } from './map.ts';
+import type { McpServerElicitationRequestParams } from './protocol/v2/McpServerElicitationRequestParams.ts';
 import type { AskForApproval } from './protocol/v2/AskForApproval.ts';
 import type { CommandExecutionApprovalDecision } from './protocol/v2/CommandExecutionApprovalDecision.ts';
 import type { ConfigReadResponse } from './protocol/v2/ConfigReadResponse.ts';
@@ -100,13 +102,18 @@ interface Pending {
   toolItemId: string | null;
   decisions: Decisions | null;
   cancelOnExpiry?: boolean;
+  onDismiss?(): void;
   /** An ask of the app's own (askOwner): no server request waits on it, `reply` only settles a
       promise here, and `rpcId` is one no request of Codex's has. */
   local?: boolean;
   reply(result: unknown): void;
 }
 
+const permitsMcpPrompt = (policy: unknown) => policy === 'untrusted' || policy === 'on-request' ||
+  (typeof policy === 'object' && policy !== null && (policy as { granular?: { mcp_elicitations?: boolean } }).granular?.mcp_elicitations === true);
+
 interface ThreadRun {
+  projectPrompts?: boolean;
   project?: ProjectProfile;
   captureRequest?: number;
   id: string;
@@ -517,7 +524,8 @@ export class CodexEngine implements Engine {
     } });
     if (submission && run.turnId) throw new Error('The replacement already has a running turn.');
     run.project?.beginMessage?.(text, !!run.turnId || !!run.starting);
-    if (!user.questionAnswers) this.apply(run, { op: 'upsert', item: user });
+    // Keep the optimistic steer with the same turn until the provider echoes its item.
+    if (!user.questionAnswers) this.apply(run, { op: 'upsert', item: run.turnId ? { ...user, providerTurnId: run.turnId } : user });
     if (run.turnId) {
       try {
         await rpc.request('turn/steer', { threadId: run.id, input, expectedTurnId: run.turnId, clientUserMessageId });
@@ -538,10 +546,11 @@ export class CodexEngine implements Engine {
           throw err;
         }
         // The turn ended meanwhile: start a new one below.
+        if (!user.questionAnswers) this.apply(run, { op: 'upsert', item: user });
       }
     }
     this.apply(run, { op: 'meta', patch: { turn: 'running', plan: [] } });
-    const preset = run.modeChanged && isMode(run.state.mode) ? PRESETS[run.state.mode] : null;
+    const preset = !run.project && run.modeChanged && isMode(run.state.mode) ? PRESETS[run.state.mode] : null;
     // Set before the request: Codex reports the settings it applied as soon as it has them.
     run.sentPreset = preset && run.state.safety !== 'strict' && !run.project ? run.state.mode as ModeId : null;
     // Snapshot before the RPC. A pick while turn/start is in flight belongs to the next turn.
@@ -562,6 +571,10 @@ export class CodexEngine implements Engine {
       if (!run.modeChanged && run.state.modeNext) this.apply(run, { op: 'meta', patch: { modeNext: null } });
       if (turn.id !== run.lastTurnId && turn.status === 'inProgress' && (!run.turnId || run.turnId === turn.id)) {
         run.turnId = turn.id;
+        // A coordination note can arrive before the first userMessage echo.
+        if (submissionKey(text) && run.state.items.some(i => i.id === user.id && i.kind === 'user' && !i.providerTurnId)) {
+          this.apply(run, { op: 'upsert', item: { ...user, providerTurnId: turn.id } });
+        }
         this.turnLedger?.started(run.id, turn.id, rpc.pid, this.now());
         if (run.modeChanged && !run.state.modeNext) this.pickedMidTurn(run);
       } else if (turn.status !== 'inProgress' && turn.id !== run.lastTurnId) {
@@ -617,15 +630,22 @@ export class CodexEngine implements Engine {
       this.enqueue(() => {
         const run = this.threads.get(sessionId);
         const rpc = run?.rpc;
-        if (!run || !rpc || rpc.closed || this.stopping) {
+        if (!run || !rpc || rpc.closed || this.stopping || ask.signal?.aborted) {
+          ask.onDismiss?.();
           resolve('deny');
           return;
         }
         const itemId = `approval-${++this.seq}`;
+        const withdraw = () => {
+          const pending = run.pending.get(itemId);
+          if (pending) this.expire(run, itemId, pending);
+        };
+        ask.signal?.addEventListener('abort', withdraw, { once: true });
         run.pending.set(itemId, {
-          kind: 'approval', local: true, rpc, rpcId: `owner-${itemId}`, toolItemId: null, cancelOnExpiry: true,
+          kind: 'approval', local: true, onDismiss: ask.onDismiss, rpc, rpcId: `owner-${itemId}`, toolItemId: null, cancelOnExpiry: true,
           decisions: { always: ask.alwaysLabel === null ? null : 'acceptForSession', deny: 'decline', alwaysLabel: ask.alwaysLabel },
           reply: (result) => {
+            ask.signal?.removeEventListener('abort', withdraw);
             const decision = (result as { decision?: unknown }).decision;
             resolve(decision === 'accept' ? 'allow' : decision === 'acceptForSession' ? 'allowAlways' : 'deny');
           },
@@ -752,7 +772,7 @@ export class CodexEngine implements Engine {
     const picked = permissionsLabel(run.state.mode, run.state.safety);
     const running = under ? permissionsLabel(under.mode, under.safety) : null;
     if (allowing) {
-      if (!was?.allowing) this.notice(run, 'info', `${picked}: Codex sets permissions per turn, so it takes this up with the next turn. Until this turn ends, Agent canvas allows what it asks for. A prompt that is already waiting is still yours to answer.`);
+      if (!was?.allowing) this.notice(run, 'info', `${picked}: Codex sets permissions per turn, so it takes this up with the next turn. Until this turn ends, Agent canvas allows new routine actions. A prompt that is already waiting is still yours to answer.`);
     } else {
       this.notice(run, 'info', `${picked} starts with the next turn: Codex cannot change the permissions of a turn that is running. ${running ? `This turn finishes with ${running}` : 'This turn finishes as it started'}; press Stop to end it now.`);
     }
@@ -777,6 +797,7 @@ export class CodexEngine implements Engine {
       with a preset they must be that preset's: if Codex kept something else (a managed
       requirement, another program), the menu follows what is true and the chat says why. */
   private settingsReported(run: ThreadRun, settings: { approvalPolicy?: unknown; sandboxPolicy?: SandboxPolicy | null } | undefined): void {
+    if (run.project && settings?.approvalPolicy !== undefined && !permitsMcpPrompt(settings.approvalPolicy)) run.projectPrompts = false;
     const sent = run.sentPreset;
     if (!sent || !settings?.sandboxPolicy || run.state.mode !== sent) return;
     const actual = modeOf(settings.sandboxPolicy);
@@ -802,6 +823,7 @@ export class CodexEngine implements Engine {
 
   /** Bind the owner's pick on reconnect too. A resumed thread may still have its old sandbox. */
   private resumePermissions(run: ThreadRun) {
+    if (run.project) return {};
     if (run.state.safety === 'strict') return codexStrictStart(this.home, run.state.mode === 'read-only');
     if (!run.modePicked || !isMode(run.state.mode) || run.state.safety === undefined) return {};
     const { approvalPolicy, sandbox } = PRESETS[run.state.mode];
@@ -835,6 +857,7 @@ export class CodexEngine implements Engine {
         tools = this.sessionTools?.stdio({ provider: 'codex', id: () => run.id, cwd: run.state.cwd }) ?? [];
       } else if (this.agent?.api.background) {
         const names = new Set(backgroundDefinitions(false, !!run.project).map(t => t.name));
+        if (run.project) names.add('find_project_assets');
         const subset = (run.project?.tools ?? CODEX_AGENT_TOOLS).filter(t => t.safe && names.has(t.name));
         // A fresh config key cannot inherit a configured server's executable, args or env.
         if (subset.length) {
@@ -850,8 +873,10 @@ export class CodexEngine implements Engine {
       const rules = this.rules();
       const append = rules !== null && (offered as { developerInstructions?: string }).developerInstructions == null;
       const config = run.project || append ? await this.ownConfig(rpc, run.state.cwd, true) : null;
-      const scoped = run.project && config ? this.withDisabledServers(offered, config.mcpServers) : offered;
+      const scoped = run.project && config ? this.projectParams(offered, config) : offered;
       const resumed = await rpc.request<ThreadResumeResponse>('thread/resume', withRulesParams(scoped, rules, config?.developerInstructions));
+      if (run.project) run.projectPrompts = permitsMcpPrompt(resumed.approvalPolicy) &&
+        (config?.policy == null || permitsMcpPrompt(config.policy));
       if (config && run.state.safety !== undefined && run.state.ownMode !== config.mode) {
         this.apply(run, { op: 'meta', patch: { ownMode: config.mode } });
       }
@@ -950,13 +975,13 @@ export class CodexEngine implements Engine {
     const strict = safety === 'strict' ? codexStrictStart(this.home, mode === 'read-only') : null;
     // Always send explicit presets, including Auto when the configured sandbox matches.
     const inherit = mode === config.mode && !req.mode && !req.safety && !options.takeover;
-    const preset = strict ?? (inherit ? {} : { approvalPolicy: PRESETS[mode].approvalPolicy, sandbox: PRESETS[mode].sandbox });
+    const preset = strict ?? (options.project || inherit ? {} : { approvalPolicy: PRESETS[mode].approvalPolicy, sandbox: PRESETS[mode].sandbox });
     // The thread's id is not known before thread/start answers: the offer asks for it when it is used.
     let threadId: string | null = null;
     const tools = this.coordinator(req.cwd, options.project) ? [] : this.sessionTools?.stdio({ provider: 'codex', id: () => threadId, cwd: req.cwd }) ?? [];
     const release = (): void => { for (const t of tools) t.release(); };
     const offered = this.withTools({ cwd: req.cwd, model, ...preset, ...codexAgentOptions(this.agent, req.cwd, true, options.project) }, tools);
-    const scoped = options.project ? this.withDisabledServers(offered, config.mcpServers) : offered;
+    const scoped = options.project ? this.projectParams(offered, config) : offered;
     if (options.takeover) {
       try { await options.takeover.allocating(true); } catch (err) { release(); throw err; }
     }
@@ -974,6 +999,8 @@ export class CodexEngine implements Engine {
     if (safety !== undefined && !inherit) run.modePicked = true;
     if (safety === 'auto' && run.modePicked) run.modeChanged = true;
     run.project = options.project;
+    if (run.project) run.projectPrompts = permitsMcpPrompt(started.approvalPolicy) &&
+      (config.policy == null || permitsMcpPrompt(config.policy));
     run.project?.bind?.('codex:' + threadId);
     try {
       if (options.takeover) {
@@ -1021,12 +1048,12 @@ export class CodexEngine implements Engine {
 
   /** History and menus can open without config. A request replacing developer instructions
       or disabling configured servers must know what it would replace. */
-  private async ownConfig(rpc: RpcClient, cwd: string | null, required = false): Promise<{ mcpServers: string[]; mode: ModeId | null; model: string | null; effort: string | null; developerInstructions: string | null }> {
+  private async ownConfig(rpc: RpcClient, cwd: string | null, required = false): Promise<{ policy?: AskForApproval | null; mcpServers: string[]; mode: ModeId | null; model: string | null; effort: string | null; developerInstructions: string | null }> {
     try {
       const { config } = await rpc.request<ConfigReadResponse>('config/read', { cwd });
       const effort = (config as { model_reasoning_effort?: unknown }).model_reasoning_effort;
       const dev = (config as { developer_instructions?: unknown }).developer_instructions;
-      return { mode: configMode(config), model: typeof config.model === 'string' ? config.model : null, effort: typeof effort === 'string' ? effort : null,
+      return { policy: config.approval_policy, mode: configMode(config), model: typeof config.model === 'string' ? config.model : null, effort: typeof effort === 'string' ? effort : null,
         mcpServers: Object.keys(config.mcp_servers ?? {}), developerInstructions: typeof dev === 'string' ? dev : null };
     } catch (err) {
       if (required) throw new Error('Could not read Codex configuration. Check your settings and try again.', { cause: err });
@@ -1034,10 +1061,13 @@ export class CodexEngine implements Engine {
     }
   }
 
-  /** Project routing tools are dynamic tools. An installed MCP server belongs to work chats. */
-  private withDisabledServers<T extends object>(params: T, servers: string[]): T {
-    const disabled = Object.fromEntries(servers.map(id => [`mcp_servers.${id}.enabled`, false]));
-    return { ...params, config: { ...(params as { config?: object }).config, ...disabled } };
+  // A project orchestrator's app mode is not a Codex sandbox preset. In
+  // particular it must not manufacture "never" when Codex permits prompts.
+  // Keep configured restrictions, including granular policies, on resume.
+  private projectParams<T extends object>(params: T, config: { mcpServers: string[]; policy?: AskForApproval | null }) {
+    const disabled = Object.fromEntries(config.mcpServers.map(id => [`mcp_servers.${id}.enabled`, false]));
+    return { ...params, sandbox: 'read-only', ...(config.policy != null && { approvalPolicy: config.policy }),
+      config: { ...(params as { config?: object }).config, ...disabled } };
   }
 
   lost(sessionId: string): void {
@@ -1508,17 +1538,40 @@ export class CodexEngine implements Engine {
       if (!this.agent || run?.rpc !== rpc || !this.coordinator(run.state.cwd, run.project)) {
         throw new RpcError(-32601, 'Canvas tools are available only in the canvas agent');
       }
+      if (run.project && params.tool === 'create_chat' && (!run.turnId || params.turnId !== run.turnId)) {
+        return { success: false, contentItems: [{ type: 'inputText', text: 'The project turn changed.' }] };
+      }
       const api = withCanvasThread(this.agent.api, () => 'codex:' + run.id);
       const result = await callCanvasTool(api, params, run.state.mode === 'full-access' ? null : (title, detail) =>
         this.confirmAgentTool(rpc, id, params.threadId, params.callId, title, detail), run.project?.tools);
       return { success: !result.isError, contentItems: [{ type: 'inputText', text: result.text }] };
     });
-    // The canvas agent has no MCP server that asks the owner through Codex: decline any that does.
-    // The servers a work thread was offered (sessionTools) gate their own tools and ask the owner
-    // themselves (askOwner), so what Codex asks on their behalf is accepted.
-    rpc.onRequest('mcpServer/elicitation/request', async (params: { threadId?: unknown; serverName?: unknown }) => {
-      const tools = typeof params?.threadId === 'string' ? this.tools.get(params.threadId) : undefined;
-      return tools?.some((t) => t.name === params.serverName) ? { action: 'accept', content: {}, _meta: null } : { action: 'decline', content: null, _meta: null };
+    // Work servers handle their own gates. A restored project server has
+    // a separate provider prompt before its own exact-payload Canvas consent.
+    rpc.onRequest('mcpServer/elicitation/request', async (params: McpServerElicitationRequestParams, id) => {
+      const decline = { action: 'decline', content: null, _meta: null };
+      const thread = params?.threadId;
+      if (!thread || !this.tools.get(thread)?.some(t => t.name === params.serverName)) return decline;
+      const run = this.threads.get(thread);
+      if (!run || run.rpc !== rpc) return decline;
+      if (run.project) {
+        if (params.mode !== 'form') return decline;
+        const schema = params.requestedSchema;
+        if (!run.projectPrompts || !run.turnId || params.turnId && params.turnId !== run.turnId ||
+            schema?.type !== 'object' || !schema.properties ||
+            Object.keys(schema.properties).length || schema.required?.length ||
+            typeof params.message !== 'string' || !params.message.trim()) return decline;
+        const turn = run.turnId;
+        const allowed = await this.confirmAgentTool(rpc, id, thread, null,
+          'Allow this Codex tool call once?', params.message, {
+            kind: 'other', action: 'Allow this Codex tool call once?', target: params.serverName,
+            reason: 'Codex requires permission to call this tool. Canvas checks what can be shared separately.',
+            trigger: 'Codex approval policy', providerOnce: 'Lets Codex call the tool once. Sending work to another project still needs your approval.',
+            providerDeny: 'Stops this call before it reaches Canvas.',
+          });
+        if (!allowed || run.turnId !== turn || !run.projectPrompts || run.rpc !== rpc) return decline;
+      }
+      return { action: 'accept', content: {}, _meta: null };
     });
     rpc.onRequest('item/commandExecution/requestApproval', (params: CommandApproval, id) => this.allowsMeanwhile(params.threadId, rpc) && offersAccept(params) ? { decision: 'accept' } : this.waitForOwner(rpc, id, params.threadId, 'approval', (run, itemId) => {
       const decisions = decisionsFor(params);
@@ -1571,10 +1624,10 @@ export class CodexEngine implements Engine {
     });
   }
 
-  private async confirmAgentTool(rpc: RpcClient, id: number | string, threadId: string, toolItemId: string | null, title: string, detail: string): Promise<boolean> {
+  private async confirmAgentTool(rpc: RpcClient, id: number | string, threadId: string, toolItemId: string | null, title: string, detail: string, info?: OwnerAsk['info']): Promise<boolean> {
     const answer = await this.waitForOwner(rpc, id, threadId, 'approval', (run, itemId) => {
       this.apply(run, { op: 'upsert', item: {
-        kind: 'approval', id: itemId, at: this.now(), toolItemId, title, detail, alwaysLabel: null, status: 'pending',
+        kind: 'approval', id: itemId, at: this.now(), toolItemId, title, detail, info, alwaysLabel: null, status: 'pending',
       } });
       return { kind: 'approval', toolItemId, cancelOnExpiry: true, decisions: { always: null, deny: 'decline', alwaysLabel: null } };
     });
@@ -1783,6 +1836,7 @@ export class CodexEngine implements Engine {
   }
 
   private expire(run: ThreadRun, itemId: string, p: Pending): void {
+    p.onDismiss?.();
     if (p.cancelOnExpiry) p.reply({ decision: 'decline' });
     run.pending.delete(itemId);
     this.patch(run, itemId, { status: 'expired' }, 'pending');

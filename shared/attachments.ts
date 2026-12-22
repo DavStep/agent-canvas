@@ -8,7 +8,7 @@ import type { Provider } from './chat.ts';
 
 export interface FileRef { name: string; path: string }
 export const MAX_FILES = 20;
-export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export { MAX_IMAGE_BYTES } from './imageInput.ts';
 export const MAX_IMAGES = 6;
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 

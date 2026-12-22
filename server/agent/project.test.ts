@@ -1,3 +1,4 @@
+import { screenshot } from '../../fixtures/screenshot.ts';
 import { markBrief } from '../../shared/brief.ts';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -10,7 +11,7 @@ import type { CanvasApi } from './tools.ts';
 /** What a worker's chat receives from the orchestrator: the brief with its sender note (shared/brief.ts). */
 const fromOrchestrator = (text: string, title?: string) => markBrief(text, { from: 'orchestrator', ...(title ? { title } : {}) });
 
-const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+const PNG = screenshot(2, 2);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ac-project-'));
 const store = new AttachmentStore(path.join(tmp, 'attachments'));
 

@@ -266,3 +266,41 @@ it('distinguishes verification for a later stage from an instruction to perform 
   expect(stepNeeds('Check the release candidate and install it')).toEqual({ verified: true, stage: 'installed' });
   expect(stepNeeds('Release the app. Do not install it.')).toEqual({ stage: 'released' });
 });
+
+describe('operation-scoped handoffs', () => {
+  const source = { origin: 'coordinator', operation: 'first', worker: 'w', turn: 'original' };
+  const step = { id: '1', title: 'Fix plugin discovery', chat: 'w', linkedAt: 100, assignmentId: 'work', source };
+  const receipt = { id: 'work', worker: 'w', origin: 'coordinator', at: 100, operation: { chat: 'coordinator', id: 'first', title: 'Install plugin' },
+    title: 'Install plugin', outcome: 'finished' as const, evidence: { completedAt: 200, outcome: { kind: 'verified' as const, declared: true,
+      where: { at: 'installed' as const, version: 'v1.0.0' } } } };
+  const card = session({ id: 'w', chatKind: 'infra', state: 'working', stateSince: 500, lastPromptAt: 500 });
+  it('separates plugin and Canvas versions without accepting a release in place of installation', () => {
+    const c = ctx({ sessions: [card], workerAssignments: [receipt], appVersion: '0.4.0' });
+    expect(stepStatus(step, c).word).toBe('Installed v1.0.0');
+    expect(stepStatus({ ...step, title: 'Install the app and plugin' }, c).word).toContain('install pending');
+    const earlier = { ...receipt, evidence: { completedAt: 200, outcome: { ...receipt.evidence.outcome, where: { at: 'released' as const, version: 'v1.0.0' } } } };
+    expect(stepStatus(step, { ...c, appVersion: '3.0.0', workerAssignments: [earlier] }).word).toContain('install pending');
+  });
+
+  it('keeps the matching completed attempt while a second task runs, and never borrows an idle answer on a retry', () => {
+    const pending = { ...receipt, outcome: 'pending' as const, evidence: undefined, working: true as const };
+    const stale = { ...card, state: 'idle' as const, outcome: { kind: 'planned' as const, declared: true } };
+    expect(stepStatus(step, ctx({ sessions: [card], workerAssignments: [receipt] })).status).toBe('done');
+    expect(stepStatus(step, ctx({ sessions: [stale], workerAssignments: [pending] })).status).toBe('active');
+    expect(stepStatus(step, ctx({ sessions: [stale], workerAssignments: [{ ...pending, working: undefined }] })).word).toBe('Unconfirmed');
+    expect(stepStatus(step, ctx({ sessions: [{ ...stale, state: 'needs_you', need: 'permission' }], workerAssignments: [pending] })).word).toBe('Needs approval');
+    const wait = run({ id: 'run-next', target: { kind: 'session', id: 'w' }, reason: 'Two prerequisites' });
+    const retry = { ...step, source: undefined, assignmentId: undefined, queue: { id: wait.id, after: ['a','b'], mode: 'all' as const } };
+    expect(stepStatus(retry, ctx({ sessions: [stale], workerAssignments: [receipt], runs: [wait] }))).toMatchObject({ word: 'Waiting', detail: 'Two prerequisites' });
+  });
+});
+
+it('keeps a planning acknowledgement in progress while its worker is confirmed running', () => {
+  const step = { id: '3', title: 'Fix discovery', chat: 'c', linkedAt: 200 };
+  const sessions = [session({ id: 'c', state: 'idle', outcome: { kind: 'planned', declared: true }, stateSince: 250 })];
+  const a = { id: 'new', origin: 'c', worker: 'w', at: 220, working: true as const, outcome: 'pending' as const };
+  expect(stepStatus(step, { sessions, workerAssignments: [a] }).word).toBe('In progress');
+  for (const other of [{ ...a, at: 100 }, { ...a, superseded: true as const }, { ...a, origin: 'elsewhere' }]) {
+    expect(stepStatus(step, { sessions, workerAssignments: [other] }).word).toBe('Needs check');
+  }
+});

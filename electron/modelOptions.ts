@@ -2,7 +2,7 @@ import type { ChatSettings } from '../server/sessionsFile.ts';
 import type { SessionView } from '../shared/types.ts';
 import type { ChatEngine } from '../server/engines/engine.ts';
 import type { SettingsFile } from '../server/settingsFile.ts';
-import { adapterPairs } from '../shared/acp.ts';
+import { adapterLogin, adapterPairs } from '../shared/acp.ts';
 import type { ProviderOptions } from '../shared/bridge.ts';
 import type { Provider, SessionProvider } from '../shared/chat.ts';
 import { allowedProfiles, discoveredCatalog, savedCatalog, type CatalogModel, chooseProfile, restrictOptions } from '../shared/modelPolicy.ts';
@@ -16,52 +16,81 @@ export function withSavedEffort<T extends Pick<SessionView, 'provider' | 'model'
   return { ...card, effort: saved.effort };
 }
 
-/** Settings owns the provider-wide allowlist. Each Codex login supplies its own capabilities.
-    Only the native catalog is kept for Settings. Never seed a named login from that cache. */
+/** Only Settings combines Claude logins. Menus and launch validation always use
+ * a fresh, scoped read. Never treat a previous chat's aliases as capabilities. */
 export function modelOptions(all: Record<SessionProvider, Pick<ChatEngine, 'options'>>, settings: Pick<SettingsFile, 'get'>, policyOn: boolean) {
   const catalogs: Partial<Record<Provider, CatalogModel[]>> = {};
   const catalogErrors: Partial<Record<Provider, string>> = {};
-  const catalog = (provider: Provider) => catalogs[provider] ?? savedCatalog(provider, settings.get().modelPermissions?.[provider]);
-  const profiles = (provider: Provider, raw?: ProviderOptions) => allowedProfiles(provider, settings.get().modelPermissions?.[provider],
-    raw ? discoveredCatalog(provider, raw.models) : catalog(provider));
-  const modelReads = { claude: 0, codex: 0 };
-  const appliedRead = { claude: 0, codex: 0 };
+  const catalog = (provider: Provider) => catalogs[provider] ?? (provider === 'claude' ? [] : savedCatalog(provider, settings.get().modelPermissions?.[provider]));
+  const profiles = (provider: Provider, raw: ProviderOptions) => allowedProfiles(provider, settings.get().modelPermissions?.[provider],
+    discoveredCatalog(provider, raw.models));
+  let claudeRevision = 0;
+  let codexRead = 0;
+  let appliedRead = 0;
   const providerOptions = async (provider: Provider, refresh = false) => {
-    const revision = ++modelReads[provider];
+    if (provider === 'claude') return all.claude.options(undefined, policyOn);
+    const revision = ++codexRead;
     try {
       const raw = await all[provider].options(undefined, refresh);
-      if (policyOn && revision > appliedRead[provider]) {
-        appliedRead[provider] = revision;
+      if (policyOn && revision > appliedRead) {
+        appliedRead = revision;
         catalogs[provider] = discoveredCatalog(provider, raw.models);
         delete catalogErrors[provider];
       }
       return raw;
     } catch (err) {
-      if (revision >= appliedRead[provider]) {
-        appliedRead[provider] = revision;
-        catalogErrors[provider] = `Couldn’t read ${provider === 'codex' ? 'Codex' : 'Claude'} models. Reopen Models to retry.`;
+      if (revision >= appliedRead) {
+        appliedRead = revision;
+        catalogErrors[provider] = 'Couldn’t read Codex models. Reopen Models to retry.';
       }
       throw err;
     }
   };
   const pairsFor = (agent?: string) => adapterPairs(settings.get().acpAgents.find(a => a.id === agent));
-  const liveProfiles = async (provider: Provider, agent?: string, sending = true) => {
-    if (provider === 'codex') {
-      if (!agent) return profiles(provider, await providerOptions(provider, true));
-      if (pairsFor(agent) !== provider) throw new Error('Choose a connected Codex profile.');
-      return profiles(provider, await all.acp.options(agent));
-    }
-    if (sending && !catalogs[provider]) await providerOptions(provider);
-    return profiles(provider);
+  const invalidateClaude = () => {
+    ++claudeRevision;
+    delete catalogs.claude;
+    delete catalogErrors.claude;
   };
-  const optionsFor = async (provider: SessionProvider, agent?: string): Promise<ProviderOptions> => {
+  const refreshClaude = async () => {
+    invalidateClaude();
+    const revision = claudeRevision;
+    const agents = settings.get().acpAgents.filter(a => adapterLogin(a)?.provider === 'claude');
+    const results = await Promise.allSettled([providerOptions('claude'), ...agents.map(a => all.acp.options(a.id, true))]);
+    if (revision !== claudeRevision) return;
+    const current = settings.get().acpAgents.filter(a => adapterLogin(a)?.provider === 'claude');
+    if (JSON.stringify(current) !== JSON.stringify(agents)) return;
+    catalogs.claude = discoveredCatalog('claude', results.flatMap(r => r.status === 'fulfilled' ? r.value.models : []));
+    if (!catalogs.claude.length) catalogErrors.claude = results.some(r => r.status === 'rejected')
+      ? 'Couldn’t read Claude models. Reopen Models to retry.'
+      : 'No signed-in Claude profile reported models with thinking levels.';
+  };
+  const scopedProfiles = (provider: Provider, raw: ProviderOptions, agent?: string) => {
+    const config = settings.get().acpAgents.find(a => a.id === agent);
+    if (agent && adapterPairs(config) !== provider) throw new Error('The login changed. Choose the profile again.');
+    // A custom adapter can override the executable or backend. Do not probe or
+    // rewrite it, and do not import another account’s discovery results.
+    if (provider === 'claude' && config && !adapterLogin(config)) return allowedProfiles(provider, settings.get().modelPermissions?.claude);
+    return profiles(provider, raw);
+  };
+  const liveProfiles = async (provider: Provider, agent?: string, apiKeyAuth = false) => {
+    // The separate coordinator API key must never depend on a subscription login.
+    if (provider === 'claude' && apiKeyAuth && !agent) return allowedProfiles('claude', settings.get().modelPermissions?.claude);
+    if (agent && pairsFor(agent) !== provider) throw new Error('Choose a connected profile.');
+    const raw = agent ? await all.acp.options(agent) : await providerOptions(provider, true);
+    return scopedProfiles(provider, raw, agent);
+  };
+  const optionsFor = async (provider: SessionProvider, agent?: string, apiKeyAuth = false): Promise<ProviderOptions> => {
+    if (policyOn && provider === 'claude' && apiKeyAuth && !agent) {
+      return restrictOptions(provider, { models: [], model: null, effort: null, modes: [], mode: '' },
+        await liveProfiles(provider, undefined, true), settings.get().defaults.claude);
+    }
     const pairs = provider === 'acp' ? pairsFor(agent) : provider;
     const raw = provider === 'acp' ? await all.acp.options(agent) : await providerOptions(provider, provider === 'codex');
     if (!policyOn || !pairs) return provider === 'acp' ? raw : applyDefaults(raw, settings.get().defaults[provider]);
-    const allowed = provider === 'acp' && pairs === 'claude' ? await liveProfiles('claude') : profiles(pairs, raw);
-    return restrictOptions(pairs, raw, allowed, settings.get().defaults[pairs]);
+    return restrictOptions(pairs, raw, scopedProfiles(pairs, raw, agent), settings.get().defaults[pairs]);
   };
-  const resolved = async (provider: Provider, model: string | null, effort: string | null, agent?: string) =>
-    chooseProfile(provider, await liveProfiles(provider, agent), settings.get().defaults[provider], { model, effort });
-  return { catalog, catalogErrors, providerOptions, pairsFor, liveProfiles, optionsFor, resolved };
+  const resolved = async (provider: Provider, model: string | null, effort: string | null, agent?: string, apiKeyAuth = false) =>
+    chooseProfile(provider, await liveProfiles(provider, agent, apiKeyAuth), settings.get().defaults[provider], { model, effort });
+  return { catalog, catalogErrors, providerOptions, refreshClaude, invalidateClaude, pairsFor, liveProfiles, optionsFor, resolved };
 }

@@ -74,6 +74,7 @@ export interface ComposerProps {
   profiles?: Profile[] | null;
   /** The exact ACP login for this conversation. */
   acpAgent?: string;
+  apiKeyAuth?: boolean;
   models: ModelOption[];
   model: string | null;
   effort?: string | null;
@@ -154,7 +155,7 @@ export function Composer(p: ComposerProps) {
   const shown = useSettings();
   const provider = p.provider;
   const pairs = provider === 'acp' ? adapterPairs(shown?.acpAgents.find(a => a.id === p.acpAgent)) : provider;
-  const live = useModelPairs(p.fixedModel || p.profiles !== undefined ? null : pairs, p.acpAgent, shown);
+  const live = useModelPairs(p.fixedModel || p.profiles !== undefined ? null : pairs, p.acpAgent, shown, p.apiKeyAuth);
   const profiles = p.profiles === undefined ? live : p.profiles;
   // The allowed pairs drawn as the New session dialog draws them: a Model chip, then a Thinking chip
   // with the levels allowed for that model.

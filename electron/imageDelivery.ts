@@ -2,7 +2,10 @@
 import fs from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { imageMimeOf } from '../shared/boardItems.ts';
-import { MAX_IMAGE_BYTES, IMAGE_TYPES } from '../shared/attachments.ts';
+import { IMAGE_TYPES } from '../shared/attachments.ts';
+
+// Board and note exports have their own thumbnail budget.
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 export interface ImageTools {
   /** The image re-encoded (`png` keeps transparency), resized so its longest side is at most

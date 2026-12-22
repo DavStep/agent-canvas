@@ -53,7 +53,7 @@ export function searchCanvas(groups: ZoneGroup[], query: string): { zones: ZoneG
   const sessions = filterSessions(groups.flatMap((g) => g.cards), query, (id) => zoneName.get(id));
   const parsed = parse(query);
   const zones = parsed === null || parsed.provider !== undefined ? [] : groups.filter((g) => {
-    const name = g.zone.name.toLowerCase();
+    const name = `${g.zone.name} ${g.zone.folder ?? ''}`.toLowerCase();
     return parsed.words.every((word) => name.includes(word));
   });
   return { zones, sessions };

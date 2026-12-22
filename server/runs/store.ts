@@ -509,7 +509,8 @@ export class RunStore {
       }
       this.transfers = this.transfers.map(t => t === transfer ? { ...t, target: startedId, waits } : t);
     }
-    if (this.run(id)?.target.kind === 'new') {
+    const kind = this.run(id)?.target.kind;
+    if (kind === 'new' || kind === 'handoff') {
       this.plans = this.plans.filter(p => p.run !== id && this.now() - p.at < KEEP_STARTED_MS).slice(-1023);
       this.plans.push({ run: id, session: startedId, at: this.now() });
     }

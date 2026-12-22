@@ -2,6 +2,7 @@
 // ChatState (changed only through applyUpdate), the history paging cursor, and, while this app
 // runs it, one ClaudeSession (the SDK process). Session ids are Claude session ids; a session not
 // running here is resumed (`resume: <id>`) on the next message.
+import { providerImages } from '../providerImages.ts';
 import { completeQuestionAnswers } from '../../../shared/chat.ts';
 import { commandInfo } from '../approvalInfo.ts';
 import type { ApprovalInfo } from '../../../shared/approvalInfo.ts';
@@ -32,6 +33,7 @@ import {
   type SDKMessage, type SDKUserMessage, type SdkLike, type UsageResponse,
 } from './sdk.ts';
 import { confirmClaudeLogin, readClaudeLogin } from './loginStatus.ts';
+import { claudeModels, type ResolveClaude } from './runtime.ts';
 import { ClaudeSession, type Ask } from './session.ts';
 
 export { READ_ONLY_BANNER, SIGNED_OUT_BANNER } from '../../../shared/banners.ts';
@@ -137,10 +139,12 @@ interface Chat {
 
 
 export interface ClaudeEngineOptions {
+  keepImages?(images: ImageRef[]): Promise<unknown>;
   onTaskUpdate?(sessionId: string, update: TaskUpdate, state?: ChatState, interrupted?: boolean): void;
   projectFor?(id: string): ProjectProfile | undefined;
   agentKey?: { cwd: string; read(): Promise<string> };
   sdk?: SdkLike;
+  resolveClaude?: ResolveClaude;
   now?: () => number;
   idleMs?: number;
   claudeHome: string;
@@ -312,6 +316,7 @@ export class ClaudeEngine implements Engine {
   readonly provider = 'claude' as const;
   readonly interruptions = new Map<string, SessionInterruption>();
   private readonly sdk: SdkLike;
+  private readonly resolveClaude?: ResolveClaude;
   private readonly now: () => number;
   private readonly idleMs: number;
   private readonly projectsDir: string;
@@ -346,8 +351,12 @@ export class ClaudeEngine implements Engine {
 
   private readonly onTaskUpdate: ClaudeEngineOptions['onTaskUpdate'];
 
+  private readonly keepImages: ClaudeEngineOptions['keepImages'];
+
   constructor(opts: ClaudeEngineOptions) {
+    this.keepImages = opts.keepImages;
     this.onTaskUpdate = opts.onTaskUpdate;
+    this.resolveClaude = opts.resolveClaude;
     this.sdk = opts.sdk ?? realSdk;
     this.now = opts.now ?? Date.now;
     this.idleMs = opts.idleMs ?? IDLE_MS;
@@ -422,7 +431,9 @@ export class ClaudeEngine implements Engine {
   async send(sessionId: string, text: string, images: ImageRef[], guard?: import('../engine.ts').SendGuard): Promise<void> {
     this.refuseIfStopping();
     const chat = this.chat(sessionId);
-    const message = content(text, images);
+    const message = content(text, images.length ? await providerImages(images, {
+      claude: true, bedrock: this.env.CLAUDE_CODE_USE_BEDROCK, keepImages: this.keepImages,
+    }) : images);
     // A process that is closing (idle) reads no more prompts: this message starts a new one.
     if (chat.session && !chat.session.live) chat.session = null;
     if (chat.restart && chat.session && !chat.session.turn && chat.session.asks.length === 0) {
@@ -431,7 +442,7 @@ export class ClaudeEngine implements Engine {
       chat.restart = false;
       old.close();
     }
-    const env = chat.session ? this.env : await this.sessionEnv(chat.state.cwd, chat.project);
+    const launch = chat.session ? { env: this.env } : await this.sessionEnv(chat.state.cwd, chat.project);
     let alongside = false;
     if (!chat.session) {
       // A session another program has open is resumed here too, at the owner's word: both write
@@ -449,7 +460,7 @@ export class ClaudeEngine implements Engine {
       if (chat.state.cwd === '') throw new Error("Agent canvas cannot find this session's folder");
       // A resumed session keeps the exact model it ran on (the transcript's, shown in the picker)
       // unless the owner picked another here; Claude Code's default would quietly swap it.
-      chat.session = this.launch(chat, env, { cwd: chat.state.cwd, resume: chat.id, model: chat.chosenModel ?? chat.state.model, effort: chat.chosenEffort ?? null, mode: chat.state.mode });
+      chat.session = this.launch(chat, launch, { cwd: chat.state.cwd, resume: chat.id, model: chat.chosenModel ?? chat.state.model, effort: chat.chosenEffort ?? null, mode: chat.state.mode });
       chat.stream = freshStream();
       if (alongside) {
         this.unfollow(chat);
@@ -498,7 +509,7 @@ export class ClaudeEngine implements Engine {
       Stop, the process ending and quitting deny it. "Always allow" is the asker's to remember. */
   async askOwner(sessionId: string, ask: OwnerAsk): Promise<ApprovalAnswer> {
     const session = this.chats.get(sessionId)?.session;
-    if (!session?.live || this.stopping) return 'deny';
+    if (!session?.live || this.stopping) { ask.onDismiss?.(); return 'deny'; }
     const result = await session.askOwner(ask);
     // answerApproval names the rules to keep (none here) only for "Always allow".
     return result.behavior !== 'allow' ? 'deny' : result.updatedPermissions ? 'allowAlways' : 'allow';
@@ -530,7 +541,7 @@ export class ClaudeEngine implements Engine {
 
   async setModelProfile(sessionId: string, model: string, effort: string): Promise<void> {
     const chat = this.chat(sessionId);
-    if (!isEffort(effort)) throw new Error(`Unknown Claude thinking level: ${effort}`);
+    if (!isEffort(effort)) await this.checkNewEffort(model, effort);
     if (chat.chosenModel === model && chat.chosenEffort === effort) return;
     chat.chosenModel = model;
     chat.chosenEffort = effort;
@@ -578,7 +589,7 @@ export class ClaudeEngine implements Engine {
       ...(waits ? { modeNext: { allowing: true } } : was ? { modeNext: null } : {}),
     } });
     if (waits && !was) {
-      this.notice(chat, 'info', 'Full access: Claude Code can only enter Bypass in a process started for it, so it starts with your next message. Until this turn ends, Agent canvas allows what Claude asks for. A prompt that is already waiting is still yours to answer.');
+      this.notice(chat, 'info', 'Full access: Claude Code can only enter Bypass in a process started for it, so it starts with your next message. Until this turn ends, Agent canvas allows new routine actions. A prompt that is already waiting is still yours to answer.');
     }
     if (next !== level) this.sandboxChanged(chat, level, next);
   }
@@ -646,9 +657,46 @@ export class ClaudeEngine implements Engine {
     return true;
   }
 
-  /** The models Claude Code listed when a process last started, else the built-in aliases. No
-      process is started for this. */
-  async options(): Promise<ProviderOptions> {
+  /** A newer CLI can advertise levels added after the SDK's type declarations. */
+  private async checkNewEffort(model: string | null, effort: string): Promise<void> {
+    if (model && this.resolveClaude && (await this.discoverModels(this.resolveClaude))
+      .some(m => m.id === model && m.efforts?.includes(effort))) return;
+    throw new Error(`Unknown Claude thinking level: ${effort}`);
+  }
+
+  /** A fresh initialize, no prompt, transcript, project settings, tools or hooks. A
+   * signed-out CLI can still return a convincing built-in list. Never publish that list. */
+  private async discoverModels(resolve: ResolveClaude): Promise<ModelOption[]> {
+    const runtime = await resolve();
+    const login = await readClaudeLogin(this.env, runtime.path);
+    if (!login) throw new Error('Could not verify the Claude login.');
+    if (!login.loggedIn) return [];
+    this.refuseIfStopping();
+    if (this.changingLogin) throw new Error('Claude is signing out.');
+    const session = this.spawn({
+      cwd: os.homedir(), resume: null, model: null, mode: 'default', env: { ...this.env }, idleMs: this.idleMs,
+      extras: { pathToClaudeCodeExecutable: runtime.path, strictMcpConfig: true, tools: [], settings: { disableAllHooks: true } },
+      persist: false, nextId: kind => this.nextId(kind),
+    }, { message: () => {}, ask: () => {}, askGone: () => {}, ended: () => {} });
+    try {
+      const [info, rows] = await withTimeout(Promise.all([session.accountInfo(), session.supportedModels()]), ACCOUNT_TIMEOUT_MS, 'Claude Code');
+      const status = await readClaudeLogin(this.env, runtime.path);
+      if (!status?.loggedIn || this.changingLogin || (await resolve()).revision !== runtime.revision ||
+          status.email !== login.email || status.orgId !== login.orgId || status.tier !== login.tier ||
+          status.authMethod !== login.authMethod || status.configDirectory !== login.configDirectory ||
+          (status.email && status.email !== info.email)) throw new Error('Claude login or runtime changed. Retry.');
+      return claudeModels(rows);
+    } catch {
+      throw new Error('Could not verify the Claude model list. Reopen Models to retry.');
+    } finally { session.close(); }
+  }
+
+  /** The unfiltered legacy menu is only used outside model policy. */
+  async options(_agent?: string, _refresh?: boolean): Promise<ProviderOptions> {
+    if (this.resolveClaude) {
+      const models = await this.discoverModels(this.resolveClaude);
+      return { models, model: models.find(m => m.isDefault)?.id ?? null, effort: null, modes: MODES, mode: 'auto' };
+    }
     const models = this.models && this.models.length > 0 ? this.models : FALLBACK_MODELS;
     return { models, model: models.find((m) => m.isDefault)?.id ?? models[0]?.id ?? null, effort: null, modes: MODES, mode: 'auto' };
   }
@@ -689,11 +737,13 @@ export class ClaudeEngine implements Engine {
     const safety = this.coordinator(req.cwd, options.project) ? undefined : req.safety ?? levelOfMode('claude', req.mode);
     const mode = safety === undefined ? req.mode ?? 'auto' : modeFor('claude', safety, req.mode) ?? 'auto';
     if (!isMode(mode)) throw new Error(`Unknown Claude permission mode: ${mode}`);
-    if (req.effort !== null && !isEffort(req.effort)) throw new Error(`Unknown Claude thinking level: ${req.effort}`);
-    const env = await this.sessionEnv(req.cwd, options.project);
+    if (req.effort !== null && !isEffort(req.effort)) await this.checkNewEffort(req.model, req.effort);
+    const launch = await this.sessionEnv(req.cwd, options.project);
+    const message = content(req.text, req.images.length ? await providerImages(req.images, {
+      claude: true, bedrock: launch.env.CLAUDE_CODE_USE_BEDROCK, keepImages: this.keepImages,
+    }) : req.images);
     this.refuseIfStopping();
-    if (this.changingLogin && !env.ANTHROPIC_API_KEY) throw new Error('This Claude profile is signing out.');
-    const message = content(req.text, req.images);
+    if (this.changingLogin && !launch.env.ANTHROPIC_API_KEY) throw new Error('This Claude profile is signing out.');
     const uuid = randomUUID();
     const user: ChatItem = { kind: 'user', id: uuid, at: this.now(), text: req.text, images: req.images };
     let resolveId!: (id: string) => void;
@@ -721,7 +771,7 @@ export class ClaudeEngine implements Engine {
     }, this.startTimeoutMs);
     timer.unref?.();
     options.project?.beginMessage?.(req.text, false);
-    chat.session = this.launch(chat, env, { cwd: req.cwd, resume: null, model: req.model, effort: req.effort, mode, title: options.title }, {
+    chat.session = this.launch(chat, launch, { cwd: req.cwd, resume: null, model: req.model, effort: req.effort, mode, title: options.title }, {
       init: (id) => {
         clearTimeout(timer);
         options.project?.bind?.(id);
@@ -854,11 +904,12 @@ export class ClaudeEngine implements Engine {
     return () => { this.changingLogin = false; };
   }
 
-  private async sessionEnv(cwd: string, project?: ProjectProfile): Promise<Record<string, string>> {
-    if (this.agentKey?.cwd !== cwd && project?.connection !== 'claude-api') return this.env;
+  private async sessionEnv(cwd: string, project?: ProjectProfile) {
+    const executable = (await this.resolveClaude?.())?.path;
+    if (this.agentKey?.cwd !== cwd && project?.connection !== 'claude-api') return { env: this.env, executable };
     const key = await this.agentKey?.read();
     if (!key) throw new Error('Set the Claude API key in Profile to continue.');
-    return { ...this.env, ANTHROPIC_API_KEY: key };
+    return { env: { ...this.env, ANTHROPIC_API_KEY: key }, executable };
   }
 
   private refuseIfStopping(): void {
@@ -876,21 +927,25 @@ export class ClaudeEngine implements Engine {
   // ── Processes ───────────────────────────────────────────────────────────────────────────
 
   private launch(
-    chat: Chat, env: Record<string, string>, s: { title?: string; cwd: string; resume: string | null; model: string | null; effort?: string | null; mode: string },
+    chat: Chat, { env, executable }: { env: Record<string, string>; executable?: string }, s: { title?: string; cwd: string; resume: string | null; model: string | null; effort?: string | null; mode: string },
     first?: { init(id: string): void; failed(e: Error): void },
   ): ClaudeSession {
     let initialized = false;
     const session: ClaudeSession = this.spawn({
-      cwd: s.cwd, resume: s.resume, model: s.model, effort: isEffort(s.effort ?? null) ? s.effort as EffortLevel : null, mode: isMode(s.mode) ? s.mode : FALLBACK_MODE,
+      cwd: s.cwd, resume: s.resume, model: s.model, effort: (s.effort ?? null) as EffortLevel | null, mode: isMode(s.mode) ? s.mode : FALLBACK_MODE,
       strict: chat.state.safety === 'strict',
-      env: { ...env }, idleMs: this.idleMs, extras: { ...this.withSessionTools(chat, s.cwd, this.extras(s.cwd, chat.project, () => chat.id)), ...(s.title ? { title: s.title } : {}) }, rules: this.rules(), nextId: (kind) => this.nextId(kind),
+      env: { ...env }, idleMs: this.idleMs, extras: {
+        ...(executable && { pathToClaudeCodeExecutable: executable }),
+        ...this.withSessionTools(chat, s.cwd, this.extras(s.cwd, chat.project, () => chat.id)),
+        ...(s.title ? { title: s.title } : {}),
+      }, rules: this.rules(), nextId: (kind) => this.nextId(kind),
     }, {
       message: (m) => {
         if (chat.session !== session) return;
         if (!initialized && m.type === 'system' && m.subtype === 'init') {
           initialized = true;
           first?.init(m.session_id);
-          void this.loadModels(session);
+          if (!this.resolveClaude) void this.loadModels(session);
         }
         if (chat.id === '') return; // nothing to show before the session has an id
         if (session.turn && chat.state.turn === 'idle') {

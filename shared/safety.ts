@@ -43,6 +43,7 @@ export const isTurboMode = (provider: SessionProvider, mode: string | null | und
 
 /** The Permissions picker and inline owner review share the same names and legacy modes. */
 export const permissionLabels: Record<SafetyLevel, string> = { strict: 'Strict', auto: 'Auto', turbo: 'Full access' };
+export const projectApprovalHint = 'Sending work to another project always needs your approval.';
 export const permissionOptions = SAFETY_LEVELS.map(id => ({ id, label: permissionLabels[id] }));
 
 export function permissionSelection(provider: SessionProvider, level: SafetyLevel, mode: string | null,
@@ -173,9 +174,10 @@ export function safetyTruth(provider: SessionProvider, level: SafetyLevel, ctx: 
       mechanism: `Permission mode ${mode === 'plan' ? 'plan' : 'default'} (Ask) with Claude Code’s own sandbox (Seatbelt): sandbox.enabled, failIfUnavailable, allowUnsandboxedCommands off, no allowed domains (strictAllowlist), denyRead for secrets.`,
     };
     if (level === 'turbo') return {
-      summary: 'Claude never asks, and nothing is sandboxed.',
+      summary: 'Claude runs commands and edits files without a sandbox. ' + projectApprovalHint,
       points: [
-        open('No approval prompts, also for commands, edits outside this folder and the network.'),
+        open('Commands, edits outside this folder and network access can proceed without asking.'),
+        held(projectApprovalHint),
         open('No sandbox: commands run with your full access.'),
         held('Questions Claude puts to you still wait for your answer.'),
       ],
@@ -205,17 +207,18 @@ export function safetyTruth(provider: SessionProvider, level: SafetyLevel, ctx: 
       mechanism: `Approval policy untrusted with Codex’s own sandbox (Seatbelt) through a per-session permissions profile (agent-canvas-strict${mode === 'read-only' ? '-read' : ''}, extends ${mode === 'read-only' ? ':read-only' : ':workspace'}; network off; deny-read for secrets).`,
     };
     if (level === 'turbo') return {
-      summary: 'Codex never asks, and nothing is sandboxed.',
+      summary: 'Codex runs commands and edits files without a sandbox. ' + projectApprovalHint,
       points: [
-        open('No approval prompts.'),
+        open('Routine commands and edits can proceed without asking.'),
+        held(projectApprovalHint),
         open('No sandbox: commands run with your full access, network included.'),
       ],
       mechanism: 'Approval policy never, sandbox danger-full-access.',
     };
     if (mode === 'full-access' && ctx.own === 'full-access') return {
-      summary: 'Auto follows your Codex config, which gives full access and never asks.',
+      summary: 'Auto follows your Codex config, which gives full access. ' + projectApprovalHint,
       points: [
-        open('Your Codex config (config.toml) sets sandbox_mode = "danger-full-access": no sandbox, no approval prompts.'),
+        open('Your Codex config (config.toml) sets sandbox_mode = "danger-full-access": no sandbox. Provider approval rules still apply.'),
         held('Strict overrides that for this session; Agent canvas does not change your Codex config.'),
       ],
       mechanism: 'No preset is sent: your Codex config applies as written (danger-full-access).',
@@ -247,9 +250,10 @@ export function safetyTruth(provider: SessionProvider, level: SafetyLevel, ctx: 
     mechanism: 'ACP: session/request_permission always shown; terminal/create wrapped in sandbox-exec (Agent canvas profile); fs/* confined to the session folder.',
   };
   if (level === 'turbo') return {
-    summary: `Agent canvas approves ${agent}’s requests without asking.`,
+    summary: `Agent canvas approves ${agent}’s routine requests without asking. ` + projectApprovalHint,
     points: [
-      open('Permission requests are approved automatically.'),
+      open('Routine permission requests are approved automatically.'),
+      held(projectApprovalHint),
       open('Commands it runs through Agent canvas are not sandboxed.'),
       open(`${agent}’s own modes and built-in tools are its own; Agent canvas does not change them.`),
     ],

@@ -163,6 +163,23 @@ describe('Claude session tools: who is offered them', () => {
 });
 
 describe('Claude askOwner: an app tool asks the owner on an approval card', () => {
+  it('withdraws only the expired local prompt', async () => {
+    const { engine, open, approvals, until } = await setup();
+    const id = await engine.start(request());
+    await open(id);
+    const controller = new AbortController();
+    let dismissed = false;
+    const first = engine.askOwner(id, { ...ASK, signal: controller.signal, onDismiss: () => { dismissed = true; } });
+    const second = engine.askOwner(id, ASK);
+    await until(() => approvals().length === 2, 'both cards');
+    controller.abort();
+    expect(await first).toBe('deny');
+    expect(dismissed).toBe(true);
+    expect(approvals().map(i => i.status)).toEqual(['expired', 'pending']);
+    await engine.answerApproval(id, approvals()[1]!.id, 'allow');
+    expect(await second).toBe('allow');
+  });
+
   it('shows the card as given, counts as waiting on the owner, and answers allow and deny through answerApproval', async () => {
     const { sdk, engine, open, approvals, until } = await setup();
     const id = await engine.start(request());

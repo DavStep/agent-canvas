@@ -262,6 +262,23 @@ describe('ACP adopt: an orchestrator moved to this login from another', () => {
 });
 
 describe('ACP askOwner: an app tool asks the owner on an approval card', () => {
+  it('withdraws only the expired local prompt', async () => {
+    const e = await make();
+    const id = await start(e, 'wait');
+    const chat = await watch(e, id);
+    await until(() => chat.state().items.some((i) => i.kind === 'assistant'));
+    const controller = new AbortController();
+    let dismissed = false;
+    const first = e.askOwner(id, { ...ASK, signal: controller.signal, onDismiss: () => { dismissed = true; } });
+    const second = e.askOwner(id, ASK);
+    controller.abort();
+    expect(await first).toBe('deny');
+    expect(dismissed).toBe(true);
+    expect(approvals(chat.state()).map(i => i.status)).toEqual(['expired', 'pending']);
+    await e.answerApproval(id, approvals(chat.state())[1]!.id, 'allow');
+    expect(await second).toBe('allow');
+  });
+
   it('shows the card as given, counts as waiting on the owner, and answers allow and deny through answerApproval', async () => {
     const e = await make();
     const id = await start(e, 'wait');

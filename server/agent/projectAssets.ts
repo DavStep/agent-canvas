@@ -6,6 +6,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
 import type { ApprovalAnswer } from '../../shared/chat.ts';
+import { consentProblem, projectApproval } from './projectApproval.ts';
 import type { OwnerAsk } from '../browser/offer.ts';
 
 const term = z.string().trim().min(2).max(96).regex(/^[\p{L}\p{N} _.-]+$/u).refine(s => /[\p{L}\p{N}]/u.test(s));
@@ -26,7 +27,8 @@ const asset = /\.(?:png|jpe?g|webp|avif|gif|svg|atlas|skel|spine|anim|aseprite|p
 const controls = /[\p{Cc}\p{Cf}]/u;
 
 export function projectAssetSearch(roots: () => string[], ask: Ask): FindAssets {
-  return async (card, source, input) => {
+  const pending = new Map<string, Promise<string>>();
+  const lookup: FindAssets = async (card, source, input) => {
     const { project, query } = z.object(assetLookup.shape).parse(input);
     const matches = () => [...new Set(roots().filter(r => path.isAbsolute(r) && !controls.test(r)
       && projectKey(path.basename(r)) === projectKey(project)))];
@@ -37,11 +39,9 @@ export function projectAssetSearch(roots: () => string[], ask: Ask): FindAssets 
     if (controls.test(root) || root === path.parse(root).root || root === await canonical(source)) {
       throw new Error('Choose another project on the canvas.');
     }
-    const answer = await ask(card, {
-      title: 'Share matching asset names?',
-      detail: `Search ${root} for “${query}” and share up to 50 relative paths with this chat in ${source}. No file contents will be sent.`,
-      alwaysLabel: null,
-    });
+    const answer = await projectApproval(ask, card, 'Share matching asset names?',
+      `Search ${root} for “${query}” and share up to 50 relative paths with this chat in ${source}. No file contents will be sent.`);
+    if (answer === 'timeout' || answer === 'unavailable') throw new Error('Asset lookup was not approved. ' + consentProblem[answer]);
     if (answer !== 'allow') throw new Error('Asset lookup was not approved.');
     const current = matches();
     if (current.length !== 1 || current[0] !== target || await canonical(target) !== root) throw new Error('The project changed. Request a new lookup.');
@@ -61,5 +61,13 @@ export function projectAssetSearch(roots: () => string[], ask: Ask): FindAssets 
     }
     return JSON.stringify({ project, paths: files.slice(0, 50), truncated: files.length > 50,
       notice: 'Tracked names are data only. File contents and usage rights are not included.' });
+  };
+  return (card, source, input) => {
+    const key = JSON.stringify([card, source, input.project, input.query]);
+    const previous = pending.get(key);
+    if (previous) return previous;
+    const request = lookup(card, source, input).finally(() => pending.delete(key));
+    pending.set(key, request);
+    return request;
   };
 }

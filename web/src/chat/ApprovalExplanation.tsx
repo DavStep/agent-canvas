@@ -87,6 +87,21 @@ export function ApprovalExplanation({
   const workspace = context?.workspace;
   const e = useMemo(() => explainApproval(item, tool, workspace), [item, tool, workspace]);
   const info = item.info;
+  if (info?.projectTask) {
+    const { from, to, task } = info.projectTask;
+    return <>
+      <h3>{item.title}</h3>
+      <p className="t-ask-detail">Only you can authorize work in another project, even with Full access.</p>
+      <dl className="ask-facts">
+        <dt>From</dt><dd>{from}</dd>
+        <dt>To</dt><dd>{to}</dd>
+      </dl>
+      <div className="ask-input"><span className="mlabel">Exact task</span><pre>{task}</pre></div>
+      <p className="t-ask-detail">Allow once sends this text and permits one worker with Auto or Strict permissions.
+        Only the outcome comes back unless you approve a reply separately.</p>
+      <p className="t-ask-detail">Deny or leave unanswered for 90 seconds to send nothing.</p>
+    </>;
+  }
   const detail = item.detail.trim();
   const extra =
     info?.arguments ??

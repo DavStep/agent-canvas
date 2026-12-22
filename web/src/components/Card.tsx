@@ -131,8 +131,9 @@ export function RunActivity({ session: s, now = Date.now() }: { session: Session
   // Replay the entrance on new text while keeping the row in the layout tree.
   useLayoutEffect(() => { current.current?.toggleAttribute('data-step-repeat'); }, [activity]);
   const steps = s.recentSteps ?? [];
-  if (!activity && !steps.length) return null;
-  return <ol className="run-steps" aria-label="Recent activity">
+  const empty = !activity && !steps.length;
+  if (empty && s.state !== 'working') return null;
+  return <ol className="run-steps" aria-label="Recent activity" aria-hidden={empty || undefined}>
     {steps.map((step, i) => <li key={i} className={`run-step is-${step.status}`} title={step.label}>
       <CardIcon name={step.kind} /><span>{stepLabel(step.label)}</span><small>{stepTime(step)}</small>
     </li>)}

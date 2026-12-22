@@ -63,6 +63,8 @@ export async function callCanvasTool(
       return review.handler(api, { ids });
     }
   }
+  const incoming = tool.incomingLaunch?.(api, 'codex:' + params.threadId, args);
+  if (incoming) return incoming;
   // `approve` is null in Full access: the owner chose not to be asked.
   if (!tool.safe && approve && !await approve(`Allow ${tool.name}?`, JSON.stringify(args, null, 2))) {
     return { isError: true, text: 'The owner declined this action.' };

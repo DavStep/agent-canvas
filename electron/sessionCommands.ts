@@ -62,7 +62,7 @@ export function sessionCommands(deps: SessionDeps) {
     await checkStart(req.cwd, options?.project?.connection === 'claude-api' ? { banner: null } : all[req.provider], deps.folder);
     const pairs = req.provider === 'acp' ? pairsFor(req.agent) : req.provider;
     if (policyOn && pairs) {
-      const { model, effort } = await resolved(pairs, req.model, req.effort, req.provider === 'acp' ? req.agent : undefined);
+      const { model, effort } = await resolved(pairs, req.model, req.effort, req.provider === 'acp' ? req.agent : undefined, options?.project?.connection === 'claude-api');
       req = { ...req, model, effort };
     }
     // A coordinator's mode is the app's own; any other session starts at the level its asker may have.
@@ -94,7 +94,7 @@ export function sessionCommands(deps: SessionDeps) {
     if (pairs && engine.setModelProfile) {
       if (state.turn !== 'running' && (state.owner !== 'elsewhere' || pairs === 'claude')) {
         const agent = engine.provider === 'acp' ? all.acp.agentFor(engineId)?.id : undefined;
-        const read = liveProfiles(pairs, agent, sending);
+        const read = liveProfiles(pairs, agent, state.apiKeyAuth);
         const available = sending ? await read : await read.catch(() => []);
         const locked = sessions.role(cardId)?.profile;
         // A disabled saved conversation remains readable. Sending rechecks availability.
@@ -132,7 +132,7 @@ export function sessionCommands(deps: SessionDeps) {
     const pairs = pairsOf(engine, engineId);
     if (pairs && engine.setModelProfile) {
       const [model, effort] = value.split('|');
-      const choice = await resolved(pairs, model!, effort ?? null, engine.provider === 'acp' ? all.acp.agentFor(engineId)?.id : undefined);
+      const choice = await resolved(pairs, model!, effort ?? null, engine.provider === 'acp' ? all.acp.agentFor(engineId)?.id : undefined, chats.state(id)?.apiKeyAuth);
       await engine.setModelProfile(engineId, choice.model, choice.effort);
       await sessions.setSettings(id, { model: choice.model, effort: choice.effort });
       return;

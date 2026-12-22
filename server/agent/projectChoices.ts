@@ -24,7 +24,7 @@ export function connectionBlock(connection: AgentConnection, { account, missingK
 export interface ProfileBackend { agent: string; provider: Provider; account: string; reason?: string }
 
 interface ChoiceSource {
-  options(provider: Provider, agent?: string): Promise<ProviderOptions>;
+  options(provider: Provider, agent?: string, apiKeyAuth?: boolean): Promise<ProviderOptions>;
   workerReason(provider: Provider): Promise<string | null>;
   connectionReason(connection: AgentConnection): Promise<string | null>;
   hidden?: readonly AgentConnection[];
@@ -60,9 +60,10 @@ export async function projectChoices(kind: 'worker' | 'coordinator', source: Cho
     }
     return (await Promise.all(backends.map(async ({ connection, agent, account, reason: known }) => {
       let offered = options;
-      let reason = known ?? (agent && provider === 'codex' ? undefined : error);
-      if (agent && provider === 'codex' && !reason) {
-        try { offered = await source.options(provider, agent); } catch (err) { reason = String(err); }
+      const api = connection === 'claude-api';
+      let reason = known ?? (agent || api ? undefined : error);
+      if ((agent || api) && !reason) {
+        try { offered = await source.options(provider, agent, api); } catch (err) { reason = String(err); }
       }
       try { reason ??= (await (agent ? null : connection ? source.connectionReason(connection) : source.workerReason(provider))) ?? undefined; }
       catch (err) { reason = String(err); }

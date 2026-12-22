@@ -1,3 +1,4 @@
+import { screenshotRef } from '../fixtures/screenshot.ts';
 import { expect, it, vi } from 'vitest';
 import { mkdir, mkdtemp, rename } from 'node:fs/promises';
 import path from 'node:path';
@@ -120,7 +121,7 @@ it('persists full edits and attachments across relaunch, holds FIFO, and rejects
   const file = path.join(dir, 'runs.json');
   const store = await RunStore.load(file);
   const { queue } = chatMessages({ route: () => ({ engine: { provider: 'codex' } }) } as unknown as ChatHub, () => undefined, store, new AttachmentStore(dir));
-  const images = [{ mime: 'image/png', dataUrl: 'data:image/png;base64,AQID' }];
+  const images = [screenshotRef(1920, 911)];
   const files = [{ name: 'readme', path: '/project/readme' }];
   const original = 'long'.repeat(1200);
   await queue(id, { text: withFiles('codex', original, files), images });

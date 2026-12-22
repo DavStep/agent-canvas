@@ -106,7 +106,7 @@ export function questionReply(text: string): { text: string; questionAnswers?: R
 }
 
 /** One thread item as a chat item; null for items with nothing to show. */
-export function codexItem(item: ThreadItem, at: number, fallbackId: string): ChatItem | null {
+export function codexItem(item: ThreadItem, at: number, fallbackId: string, providerTurnId?: string): ChatItem | null {
   switch (item.type) {
     case 'userMessage': {
       const parts = item.content.flatMap((c) => {
@@ -118,7 +118,7 @@ export function codexItem(item: ThreadItem, at: number, fallbackId: string): Cha
       return {
         // A message this app sent carries our clientUserMessageId; keying on it lets the server's
         // copy replace the item shown when Send was pressed.
-        kind: 'user', id: item.clientId ?? item.id, at,
+        kind: 'user', id: item.clientId ?? item.id, at, ...(providerTurnId && { providerTurnId }),
         text: parts.map(p => p.text).join('\n'), ...(answers.length ? { questionAnswers: Object.fromEntries(answers) } : {}),
         images: item.content.map(image).filter((i): i is ImageRef => i !== null),
       };
@@ -133,10 +133,10 @@ export function codexItem(item: ThreadItem, at: number, fallbackId: string): Cha
             options: (q.options ?? []).map(label => ({ label, description: '' })), multiSelect: false, allowOther: true,
           })) };
       }
-      return { kind: 'assistant', id: item.id, at, text: item.text, streaming: false, ...(item.phase === 'commentary' ? { commentary: true } : item.phase === 'final_answer' ? { final: true as const } : {}) };
+      return { kind: 'assistant', id: item.id, at, ...(providerTurnId && { providerTurnId }), text: item.text, streaming: false, ...(item.phase === 'commentary' ? { commentary: true } : item.phase === 'final_answer' ? { final: true as const } : {}) };
     }
     case 'plan':
-      return { kind: 'assistant', id: item.id, at, text: item.text, streaming: false };
+      return { kind: 'assistant', id: item.id, at, ...(providerTurnId && { providerTurnId }), text: item.text, streaming: false };
     case 'reasoning': {
       const text = (item.summary.length > 0 ? item.summary : item.content).join('\n\n');
       return text === '' ? null : { kind: 'reasoning', id: item.id, at, text, streaming: false, durationMs: null };
@@ -166,11 +166,16 @@ export function codexItem(item: ThreadItem, at: number, fallbackId: string): Cha
       const text = result ? contentText(result.content) : '';
       const structured = !text && !media.length && result?.structuredContent != null ? JSON.stringify(result.structuredContent, null, 2) : null;
       const app = item.appContext;
+      const blocked = /^canvas_[a-f0-9]{8}$/.test(item.server) &&
+        ['ask_project', 'request_project_work', 'discover_projects', 'find_project_assets'].includes(item.tool) &&
+        item.error?.message === 'MCP tool call requires approval, but approval policy is never';
       return {
         kind: 'tool', id: item.id, at, tool: 'mcp', name: `${item.server}/${item.tool}`, target: (isHandoffTool(item.tool) && handoffTarget(item.arguments)) || firstString(item.arguments),
         status: item.error ? 'failed' : STATUS[item.status], ...mediaFields(media),
         ...(app?.appName ? { action: { name: app.appName, target: app.actionName || item.tool } } : {}),
-        output: item.error?.message ?? (text || structured), exitCode: null, diffs: [],
+        output: blocked
+          ? 'Codex blocked this call before Canvas could ask for approval. Nothing was sent. The owner or administrator can review the Codex approval policy (never) before a new request.'
+          : item.error?.message ?? (text || structured), exitCode: null, diffs: [],
       };
     }
     case 'webSearch': {
@@ -237,19 +242,19 @@ export function codexItem(item: ThreadItem, at: number, fallbackId: string): Cha
 export function codexItems(turns: Turn[]): ChatItem[] {
   return turns.flatMap((turn) => {
     const at = (turn.startedAt ?? 0) * 1000; // older items only have the turn time
-    return turn.items.flatMap((item, n) => codexItem(item, item.startedAtMs ?? item.completedAtMs ?? at, `${turn.id}:${n}`) ?? []);
+    return turn.items.flatMap((item, n) => codexItem(item, item.startedAtMs ?? item.completedAtMs ?? at, `${turn.id}:${n}`, turn.id) ?? []);
   });
 }
 
 type Lookup = (id: string) => ChatItem | undefined;
-interface ItemEvent { item: ThreadItem; startedAtMs?: number; completedAtMs?: number }
+interface ItemEvent { item: ThreadItem; turnId?: string; startedAtMs?: number; completedAtMs?: number }
 interface Delta { itemId: string; delta: string }
 
 /** item/started: the item as it begins. Streaming kinds start open; a tool an approval is already
     holding stays `waiting`; an item shown before (our own user message) keeps its time. */
 function started(e: ItemEvent, find: Lookup): ChatUpdate[] {
   const at = e.startedAtMs ?? 0;
-  const mapped = codexItem(e.item, at, e.item.id);
+  const mapped = codexItem(e.item, at, e.item.id, e.turnId);
   const before = mapped ? find(mapped.id) : undefined;
   if (e.item.type === 'reasoning') {
     return [{ op: 'upsert', item: { kind: 'reasoning', id: e.item.id, at, text: mapped?.kind === 'reasoning' ? mapped.text : '', streaming: true, durationMs: null } }];
@@ -264,7 +269,7 @@ function started(e: ItemEvent, find: Lookup): ChatUpdate[] {
 /** item/completed: the final item. Reasoning that streamed but completes empty keeps its text. */
 function completed(e: ItemEvent, find: Lookup): ChatUpdate[] {
   const done = e.completedAtMs ?? 0;
-  const mapped = codexItem(e.item, done, e.item.id);
+  const mapped = codexItem(e.item, done, e.item.id, e.turnId);
   const before = find(mapped?.id ?? e.item.id);
   const at = before?.at ?? done;
   if (e.item.type === 'reasoning') {

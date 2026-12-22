@@ -19,6 +19,17 @@ export interface PlansApi {
   now(): number;
 }
 
+// link_sessions and update_plan are separate calls. Only a wait submitted by
+// this plan's own thread can rebind an explicit update to the same worker.
+const waits = new WeakMap<BoardPlan, Map<string, string>>();
+export function rememberWait(api: PlansApi, owner: string, chat: string, run: { id: string }) {
+  const plan = api.get(owner);
+  if (!plan) return;
+  const pending = waits.get(plan) ?? new Map();
+  pending.set(chat, run.id);
+  waits.set(plan, pending);
+}
+
 function recordedQueue(ctx: PlanContext, chat: string | undefined): PlanStep['queue'] {
   if (!chat?.startsWith('plan:')) return undefined;
   const run = ctx.runs?.find(r => r.id === chat.slice(5));
@@ -32,13 +43,13 @@ const chatArg = z.string().trim().min(1).describe('The chat that carries it: a c
 export const stepArg = z.string().trim().min(1).max(8).optional()
   .describe('The id of the step in your plan (set_plan) that this work carries: the step then follows this chat\'s status on the board.');
 
-/** When work handed to `chat` counts from: the start of the turn it is in, or of the turn it was
-    given after the plan was posted, else now. A turn that ended before this is not the step's. */
+/** A prompt from before the plan or handoff may still be visible on a busy reused chat.
+    Only backdate the link when the prompt is new enough. */
 export function linkTime(ctx: PlanContext, chat: string, planAt: number, now: number): number {
   const s = ctx.sessions.find((x) => x.id === chat);
   if (!s) return now;
   const prompt = s.lastPromptAt;
-  if (s.state === 'working') return Math.min(now, prompt ?? s.stateSince);
+  if (s.state === 'working' && (prompt ?? s.stateSince) >= planAt) return Math.min(now, prompt ?? s.stateSince);
   if (prompt !== undefined && prompt >= planAt) return Math.min(now, prompt);
   return now;
 }
@@ -55,7 +66,7 @@ export function linkStep(plans: PlansApi | undefined, owner: string | null, step
   const ctx = plans.context();
   const id = followed(ctx, chat);
   const linkedAt = at ?? linkTime(ctx, id, plan.createdAt, now);
-  plans.put({ ...plan, updatedAt: now, steps: plan.steps.map((s) => (s.id === step ? { ...s, assignmentId, queue: queue ?? recordedQueue(ctx, chat), chat: id, linkedAt, set: s.set === 'skipped' ? undefined : s.set } : s)) });
+  plans.put({ ...plan, updatedAt: now, steps: plan.steps.map((s) => (s.id === step ? { ...s, source: undefined, assignmentId, queue: queue ?? recordedQueue(ctx, chat), chat: id, linkedAt, set: s.set === 'skipped' ? undefined : s.set } : s)) });
   return `\nStep ${step} of your plan now follows this chat.`;
 }
 
@@ -149,10 +160,22 @@ export function planTools(define: typeof Define, deps: {
           if (at < 0) return { isError: true, text: `Your plan has no step ${change.id}. Its steps: ${steps.map((s) => s.id).join(', ')}.` };
           let step = { ...steps[at]! };
           if (change.title) step.title = change.title;
-          if (change.chat === null) { delete step.chat; delete step.linkedAt; delete step.queue; delete step.assignmentId; }
+          if (change.chat === null) { delete step.chat; delete step.linkedAt; delete step.queue; delete step.assignmentId; delete step.source; }
           else if (change.chat !== undefined) {
             const chat = followed(ctx, change.chat);
-            if (chat !== step.chat) step = { ...step, assignmentId: undefined, queue: recordedQueue(ctx, change.chat), chat, linkedAt: linkTime(ctx, chat, plan.createdAt, now) };
+            const wait = waits.get(plan)?.get(chat);
+            const run = wait && ctx.runs?.find(r => r.id === wait && r.by === 'agent' && r.target.kind === 'session' && r.target.id === chat);
+            const queue = recordedQueue(ctx, run ? 'plan:' + run.id : change.chat);
+            if (chat !== step.chat || (queue && queue.id !== step.queue?.id)) {
+              // Several steps can explicitly follow the same marked dispatch.
+              const siblings = steps.filter(s => s.chat === chat && s.assignmentId && !s.source && !s.queue &&
+                ctx.workerAssignments?.some(a => a.id === s.assignmentId && a.worker === chat && a.origin === owner &&
+                  !a.superseded && a.operation?.id === plan.operation?.id && a.at >= plan.createdAt));
+              const sibling = !queue && siblings.length && siblings.every(s => s.assignmentId === siblings[0]!.assignmentId)
+                ? siblings[0] : undefined;
+              step = { ...step, source: undefined, assignmentId: sibling?.assignmentId, queue, chat,
+                linkedAt: (run ? run.createdAt : sibling?.linkedAt) ?? linkTime(ctx, chat, Math.max(plan.createdAt, step.linkedAt ?? 0), now) };
+            }
           }
           if (change.status !== undefined) {
             if (step.chat && change.status !== 'skipped') {

@@ -60,6 +60,8 @@ Named Claude and Codex logins use the modes their ACP session advertises after m
 
 ## Changing permissions while a session runs
 
+Full access covers routine commands and edits in the selected chat. Sending a task into another project requires a separate one-time decision for its destination and exact text. A green Allowed row is a record of a decision already made. A pending decision still needs an answer. Provider and administrator rules remain in force.
+
 The owner's pick in the Permissions menu takes effect for the session's next action, with no restart. "Full access" in that menu is the Turbo level: the provider's prompt-free mode (Claude: Bypass; Codex: the Full access preset), picked by the owner. How each provider takes a change, checked against Claude Code 2.1.330, codex-cli 0.154.0 and ACP SDK 2.12.0 with real processes:
 
 | | A turn is running | Idle |

@@ -1,3 +1,4 @@
+import { assignmentPrompt } from './assignmentPrompt.ts';
 import { submissionKey } from '../../shared/operations.ts';
 import type { ChatState } from '../../shared/chat.ts';
 import type { ScriptWorkflow } from '../../shared/scriptWorkflow.ts';
@@ -40,7 +41,7 @@ export class ScriptWorkflows {
     let candidate = this.candidates.get(id);
     if (!candidate) {
       if (!item || !wizardRelease.accepts(item.target)) return false;
-      const prompt = state.items.findLast(i => i.kind === 'user' && i.at <= item.at && !i.queued && !i.questionAnswers);
+      const prompt = assignmentPrompt(state.items, item.at);
       const assignmentId = prompt?.kind === 'user' ? submissionKey(prompt.text) : undefined;
       candidate = { chat, assignmentId, at: item.at, folder: state.cwd, tail: '', recognized: false };
       this.candidates.set(id, candidate);

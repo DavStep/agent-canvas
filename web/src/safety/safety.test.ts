@@ -78,7 +78,7 @@ describe('the card badge', () => {
     act(() => root?.unmount());
     const turbo = await badge('turbo');
     expect(turbo?.textContent).toBe('Full access');
-    expect(turbo?.getAttribute('aria-label')).toMatch(/^Safety: Full access · Claude never asks/);
+    expect(turbo?.getAttribute('aria-label')).toMatch(/^Safety: Full access · Claude runs commands/);
   });
 
   it('Auto, and a session with no level, draw nothing', async () => {
@@ -348,7 +348,7 @@ describe('a pick that waits for the next turn', () => {
     expect(chip.querySelector('.sf-icon.is-turbo')).not.toBeNull();
     expect(chip.querySelector('.card-icon')).not.toBeNull();
     expect(chip.querySelector('.dropdown-chevron')).toBeNull();
-    expect(chip.title).toBe('Codex switches to Full access next turn. Until then, Agent canvas approves new permission requests.');
+    expect(chip.title).toBe('Codex switches to Full access next turn. Until then, Canvas allows new routine actions. Pending decisions still need you. Sending work to another project always needs your approval.');
     expect(chip.getAttribute('aria-description')).toBe(chip.title);
     dropdownOptions(chip);
     expect(document.querySelector('.dropdown-empty')?.textContent).toBe(chip.title);
@@ -360,13 +360,13 @@ describe('a pick that waits for the next turn', () => {
     expect(permissions().title).toBe('Codex switches to Auto next turn. This turn keeps its original permissions.');
   });
 
-  it('restores the chevron and clears the hint when the turn ends with the menu open', async () => {
+  it('restores the chevron and replaces the timing hint with the project boundary when the turn ends with the menu open', async () => {
     await mount(picker({ next: { allowing: true } }));
     dropdownOptions(permissions());
     await act(async () => root!.render(createElement(StrictMode, null, picker({ next: null }))));
     expect(permissions().querySelector('.dropdown-chevron')).not.toBeNull();
     expect(permissions().getAttribute('aria-description')).toBeNull();
-    expect(document.querySelector('.dropdown-empty')).toBeNull();
+    expect(document.querySelector('.dropdown-empty')?.textContent).toBe('Sending work to another project always needs your approval.');
   });
 
   it('the menu shows the session’s state, not the click: a change that was not applied leaves it where it was', async () => {

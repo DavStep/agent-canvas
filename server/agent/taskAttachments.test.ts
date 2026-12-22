@@ -1,3 +1,4 @@
+import { screenshot } from '../../fixtures/screenshot.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -5,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { splitFiles } from '../../shared/attachments.ts';
 import { AttachmentStore, MAX_ATTACHMENT_BYTES, MAX_INLINE_IMAGE_BYTES, orchestratorMessage, workerMessage } from './taskAttachments.ts';
 
-const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+const PNG = screenshot(2, 2);
 
 function setup() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ac-attach-'));

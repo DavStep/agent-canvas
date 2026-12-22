@@ -168,5 +168,6 @@ it('finds a project preview from a nested worktree without treating an old check
   expect((await call('chat_flags', { id: 'old' })).isError).toBe(true);
   snap.layout.zones[0]!.path = '/work/a';
   snap.sessions.push(session({ id: 'other', cwd: '/different/a' }));
+  expect(JSON.parse((await call('project_status')).text)).toMatchObject({ zones: [], scope: expect.stringContaining('discover_projects') });
   expect((await call('set_project_icon', icon)).isError).toBe(true);
 });

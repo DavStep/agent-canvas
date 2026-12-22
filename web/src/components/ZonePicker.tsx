@@ -21,7 +21,8 @@ export function ZonePicker({ rail = false, sessions }: { rail?: boolean; session
         </svg>,
       },
       ...(groups ?? []).map(({ zone, cards }) => ({
-        id: zone.id, label: zone.name, detail: cards.filter(card => visible.has(card.id)).length,
+        id: zone.id, label: zone.name, search: zone.folder ? zone.name + ' ' + zone.folder : zone.name,
+        detail: cards.filter(card => visible.has(card.id)).length,
         icon: <ZoneMark icon={zone.icon} />, style: { color: zoneHue(zone), fontWeight: 700 },
       })),
     ];

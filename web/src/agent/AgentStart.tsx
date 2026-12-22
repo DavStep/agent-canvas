@@ -56,7 +56,7 @@ export function AgentStart({ info, project, onStart, backends, threads, requests
   const connection = backend?.connection ?? settings?.agentConnection ?? info?.connection;
   const provider = connection ? providerOf(connection) : 'claude';
   const [pick, setPick] = useState<string | null>(null);
-  const profiles = useModelPairs(provider, backend ? backend.agent : settings?.agentProfile ?? info?.agent, settings);
+  const profiles = useModelPairs(provider, backend ? backend.agent : settings?.agentProfile ?? info?.agent, settings, connection === 'claude-api');
   const selected = profiles?.length ? (profiles.find(p => profileId(p) === pick)
     ?? chooseProfile(provider, profiles, settings?.defaults[provider])) : null;
   const blocked = agentBlocked(info);

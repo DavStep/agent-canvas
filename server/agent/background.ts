@@ -111,7 +111,7 @@ export function backgroundDefinitions(worker: boolean, project = false): Pick<Ca
   const target: z.ZodRawShape = worker ? { id: id.optional().describe("If given, must be your own chat id.") } : { id };
   return [
     ...relayDefinitions(project, worker),
-    { name: 'project_status', description: 'Read project zones, exact zone ids, icons, chat state counts and current Run preview status without opening or starting anything. Returns valid icon ids.' + (worker ? ' Includes your chat id.' : ''),
+    { name: 'project_status', description: 'Scoped to this project for project and worker chats. Empty zones can mean no unambiguous local match. Use discover_projects for other projects. Read project zones, exact zone ids, icons, chat state counts and current Run preview status without opening or starting anything. Returns valid icon ids.' + (worker ? ' Includes your chat id.' : ''),
       shape: {}, readOnly: true },
     { name: 'set_project_icon', description: 'Set only the icon of an existing zone by exact zone id and registry icon id from project_status. No file paths. Repeating the same choice is harmless.',
       shape: { id, icon: z.enum(ZONE_ICONS) }, readOnly: false },
@@ -145,6 +145,7 @@ export async function backgroundCall(host: BackgroundHost | undefined, scope: Sc
         counts.set(key, bucket);
       }
       return ok({ iconIds: ZONE_ICONS, chatId: scope.kind === 'canvas' ? undefined : scope.id,
+        ...(scope.kind !== 'canvas' && !zones.length && { scope: 'No unambiguous zone in this project. Use discover_projects for other projects.' }),
         zones: zones.map(z => ({ id: z.id, name: z.name, icon: z.icon ?? 'square', hidden: z.hiddenAt !== undefined,
           chats: counts.get(z.id) ?? {}, previews: zonePaths(z).flatMap(dir => host.preview(dir) ?? []) })) });
     }

@@ -3,6 +3,8 @@
 // `resource_link` blocks, which every ACP agent takes. Images go as `image` blocks when the agent
 // says it takes them (promptCapabilities.image, AcpConnection.canImage); otherwise they are saved
 // as files and linked, with a line saying why, so the agent can still open them.
+import { providerImages } from '../providerImages.ts';
+import { isClaudeAdapter, type AcpAgentConfig } from '../../../shared/acp.ts';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type * as acp from '@agentclientprotocol/sdk';
@@ -13,7 +15,9 @@ import { mediaTypes } from '../../../shared/chatMedia.ts';
 export interface PromptOptions {
   /** The agent takes `image` blocks. */
   image: boolean;
-  /** Saves images as files (AttachmentStore.keepImages), for an agent that takes no images. */
+  agent?: Pick<AcpAgentConfig, 'command' | 'env'>;
+  bedrock?: string;
+  /** Keeps originals when sent as smaller copies or linked for a text-only agent. */
   keepImages?(images: ImageRef[]): Promise<{ name: string; path: string }[]>;
 }
 
@@ -25,8 +29,14 @@ function link(file: { name: string; path: string }, mime?: string): acp.ContentB
 export async function promptBlocks(message: string, images: ImageRef[], opts: PromptOptions): Promise<acp.ContentBlock[]> {
   const { text, files } = splitFiles(message);
   const blocks: acp.ContentBlock[] = text !== '' ? [{ type: 'text', text }] : [];
-  if (opts.image) {
-    for (const img of images) {
+  const links = files.map(f => link(f));
+  if (opts.image && images.length) {
+    // The ACP SDK's default inbound NDJSON frame is 32 MiB. Account for the
+    // escaped text and links, leaving 8 KiB for RPC and image block headers.
+    const frameBudget = 32 * 1024 * 1024 - 8192 - Buffer.byteLength(JSON.stringify([...blocks, ...links]));
+    const prepared = await providerImages(images, { frameBudget, claude: isClaudeAdapter(opts.agent),
+      bedrock: opts.agent?.env.CLAUDE_CODE_USE_BEDROCK ?? opts.bedrock, keepImages: opts.keepImages });
+    for (const img of prepared) {
       const data = /^data:[^;,]+;base64,(.*)$/s.exec(img.dataUrl)?.[1];
       if (data !== undefined) blocks.push({ type: 'image', mimeType: img.mime, data });
     }
@@ -38,6 +48,6 @@ export async function promptBlocks(message: string, images: ImageRef[], opts: Pr
       : `[${count} attached could not be sent: this agent does not take images.]` });
     blocks.push(...kept.map((f, i) => link(f, images[i]?.mime)));
   }
-  blocks.push(...files.map((f) => link(f)));
+  blocks.push(...links);
   return blocks;
 }

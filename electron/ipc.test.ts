@@ -1,3 +1,4 @@
+import { screenshotRef } from '../fixtures/screenshot.ts';
 import { DEFAULT_COMMUNICATION_RULES, MAX_COMMUNICATION_RULES } from '../shared/communicationRules.ts';
 import { describe, expect, it } from 'vitest';
 import { CHANNELS, subscribeCurrent, validate } from './ipc.ts';
@@ -94,7 +95,7 @@ describe('validate', () => {
 });
 
 describe('validate: chat calls', () => {
-  const png = { mime: 'image/png', dataUrl: 'data:image/png;base64,iVBORw0KGgo=' };
+  const png = screenshotRef(2, 2);
 
   it("the agent's first message: text, images or both, checked like any message, never nothing", () => {
     expect(validate.agentMessage('What is going on?', [])).toEqual({ text: 'What is going on?', images: [] });
@@ -260,4 +261,13 @@ it('accepts the three new-chat defaults or a reset, never a raw provider mode', 
   for (const newChatSafety of ['bypassPermissions', 'full-access', true, 1]) {
     expect(() => validate.settings({ newChatSafety })).toThrow();
   }
+});
+
+it('admits large originals through the message and start boundaries and bounds the combined payload', () => {
+  const image = screenshotRef();
+  const req = { provider: 'codex', cwd: '/work', model: null, effort: null, mode: null, text: 'look', images: [image] };
+  expect(validate.newSession(req).images[0]!.dataUrl === image.dataUrl).toBe(true);
+  expect(() => validate.message('look', [image, image])).toThrow(/30 MiB/);
+  expect(() => validate.message('look', [{ ...image, dataUrl: 'data:image/png;base64,AAAA' }])).toThrow(/Unreadable/);
+  expect(() => validate.message('look', [{ ...image, dataUrl: image.dataUrl + '@@@@' }])).toThrow(/Invalid/);
 });

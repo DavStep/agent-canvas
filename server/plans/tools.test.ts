@@ -61,9 +61,9 @@ describe('set_plan and update_plan', () => {
 });
 
 describe('linking', () => {
-  it('counts a chat\'s work from the turn it is in, or a prompt after the plan, else from now', () => {
+  it('never backdates a busy chat to a prompt before the plan', () => {
     const ctx = { sessions: [session({ id: 'busy', state: 'working', stateSince: 50, lastPromptAt: 40 }), session({ id: 'after', lastPromptAt: 300 }), session({ id: 'old', lastPromptAt: 100 })] };
-    expect(linkTime(ctx, 'busy', 200, 500)).toBe(40);
+    expect(linkTime(ctx, 'busy', 200, 500)).toBe(500);
     expect(linkTime(ctx, 'after', 200, 500)).toBe(300);
     expect(linkTime(ctx, 'old', 200, 500)).toBe(500);
     expect(linkTime(ctx, 'missing', 200, 500)).toBe(500);

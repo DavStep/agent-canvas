@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The dialog in the DOM, under <StrictMode> as main.tsx renders it: development React mounts,
 // cleans up and mounts again, and the dialog must still hear back from its start.
+import { screenshot } from '../../../fixtures/screenshot.ts';
 import { chooseOption, dropdownOptions } from '../components/dropdownTestUtils.ts';
 import { act, createElement, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -88,7 +89,9 @@ describe('NewSessionDialog under StrictMode', () => {
 
   it('waits for pasted images before accepting Start or Enter', async () => {
     let finish!: () => void;
-    const dataUrl = 'data:image/png;base64,YQ==';
+    const png = screenshot(2, 2);
+    const dataUrl = 'data:image/png;base64,' + png.toString('base64');
+    vi.stubGlobal('createImageBitmap', async () => ({ close() {} }));
     const read = vi.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(function (this: FileReader) {
       finish = () => {
         Object.defineProperty(this, 'result', { value: dataUrl });
@@ -100,7 +103,9 @@ describe('NewSessionDialog under StrictMode', () => {
       await render();
       await act(async () => { button('Claude').click(); });
       const field = document.querySelector('textarea')!;
-      const files = [new File(['a'], 'a.png', { type: 'image/png' })];
+      const files = [Object.assign(new File([new Uint8Array(png)], 'a.png', { type: 'image/png' }), {
+        slice: () => ({ arrayBuffer: async () => new Uint8Array(png).buffer }),
+      })];
       await act(async () => {
         type('Look here');
         field.dispatchEvent(Object.assign(new Event('paste', { bubbles: true }), { clipboardData: { files } }));
@@ -115,7 +120,7 @@ describe('NewSessionDialog under StrictMode', () => {
       await act(async () => { button('Start').click(); });
       expect(newSession).toHaveBeenCalledTimes(1);
       expect(newSession.mock.calls[0]![0].images).toEqual([{ mime: 'image/png', dataUrl }]);
-    } finally { read.mockRestore(); }
+    } finally { read.mockRestore(); vi.unstubAllGlobals(); }
   });
 
   it('opens on the orchestrator and sends to it', async () => {

@@ -129,3 +129,46 @@ describe('read_session', () => {
     expect(a.unblocks).toEqual([expect.objectContaining({ session: 'b', status: 'waiting' })]);
   });
 });
+
+describe('canvas plan dispatch identity', () => {
+  async function posted() {
+    const { PlanStore, followStartedRuns } = await import('../plans/store.ts');
+    const plans = await PlanStore.load(null);
+    followStartedRuns(plans, store);
+    api.canvasThread = () => 'owner';
+    api.plans = { now: () => NOW, get: id => plans.get(id), put: p => plans.put(p), remove: id => plans.remove(id),
+      context: () => ({ sessions, runs: api.runs!.views(), plans: plans.all(), workerAssignments: [] }) };
+    await call('set_plan', { title: 'Ship', steps: [{ title: 'Verify package', chat: 'b' }, { title: 'Verify handoff' }] });
+    return plans;
+  }
+  it('saves a handoff before returning, follows the actual orchestrator and retains the exact run', async () => {
+    const plans = await posted();
+    const answer = await call('start_task', { folder: CWD, prompt: 'Check', after: ['a', 'b'], step: '2' });
+    const id = store.runs()[0]!.id;
+    expect(answer.text).toContain('Step 2 of your plan now follows');
+    expect(plans.get('owner')!.steps[1]).toMatchObject({ chat: 'plan:' + id, queue: { id, after: ['a', 'b'] } });
+    expect((await call('update_plan')).text).toContain('Waiting');
+    await store.markStarted(id, 'c');
+    expect(plans.get('owner')!.steps[1]).toMatchObject({ chat: 'c', queue: { id } });
+    expect((await call('update_plan')).text).not.toContain('2. Verify handoff — Done');
+    expect(started).toHaveLength(0);
+  });
+  it('binds an explicit same-chat retry to the new wait, before the old answer, then clears it on relink', async () => {
+    const plans = await posted();
+    await call('link_sessions', { to: 'b', after: ['a','c'], prompt: 'Verify again' });
+    const result = await call('update_plan', { steps: [{ id: '1', chat: 'b' }] });
+    expect(result.text).toContain('Waiting');
+    expect(plans.get('owner')!.steps[0]!.queue?.id).toBe(store.runs()[0]!.id);
+    await call('update_plan', { steps: [{ id: '1', chat: 'c' }] });
+    expect(plans.get('owner')!.steps[0]!.queue).toBeUndefined();
+  });
+  it('ignores a late launch after an explicit relink', async () => {
+    const plans = await posted();
+    api.startSession = async () => {
+      await call('update_plan', { steps: [{ id: '2', chat: 'b' }] });
+      return 'c';
+    };
+    await call('start_task', { folder: CWD, prompt: 'Check', step: '2' });
+    expect(plans.get('owner')!.steps[1]!.chat).toBe('b');
+  });
+});

@@ -12,6 +12,7 @@ import { constants } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
+import { imageBudget, MAX_IMAGE_BYTES, imageSize } from '../../shared/imageInput.ts';
 import { MAX_FILES, withFiles } from '../../shared/attachments.ts';
 import type { ImageRef, SessionProvider } from '../../shared/chat.ts';
 
@@ -19,8 +20,7 @@ import type { ImageRef, SessionProvider } from '../../shared/chat.ts';
 export interface Attachment { name: string; path: string; mime: string | null }
 
 export const MAX_ATTACHMENTS = MAX_FILES;
-/** Larger images (and other image types) go as files: the providers take images up to 5 MB. */
-export const MAX_INLINE_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_INLINE_IMAGE_BYTES = MAX_IMAGE_BYTES;
 export const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
 export const MAX_TOTAL_BYTES = 200 * 1024 * 1024;
 
@@ -127,8 +127,21 @@ export class AttachmentStore {
 }
 
 async function imagesOf(files: readonly Attachment[]): Promise<ImageRef[]> {
-  return Promise.all(files.filter((f) => f.mime !== null).map(async (f) =>
-    ({ mime: f.mime!, dataUrl: `data:${f.mime};base64,${(await fs.readFile(f.path)).toString('base64')}` })));
+  const result: ImageRef[] = [];
+  let bytes = 0, pixels = 0;
+  for (const file of files) {
+    if (!file.mime) continue;
+    const { size } = await fs.stat(file.path);
+    if (size > MAX_IMAGE_BYTES) throw new Error(`${file.name} exceeds 24 MiB. Attach a smaller image.`);
+    imageBudget(bytes + size, pixels);
+    const data = await fs.readFile(file.path);
+    const { width, height } = imageSize(data, file.mime);
+    bytes += data.length;
+    pixels += width * height;
+    imageBudget(bytes, pixels);
+    result.push({ mime: file.mime, dataUrl: `data:${file.mime};base64,${data.toString('base64')}` });
+  }
+  return result;
 }
 
 /** A worker's message: the images as images, the other files as the provider's file mentions. */

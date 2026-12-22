@@ -205,13 +205,24 @@ export class ClaudeSession {
   /** An ask of the app's own (ChatEngine.askOwner): it waits with the canUseTool calls, shows
       through the same hook and is answered the same way; a process that ends denies it. */
   askOwner(owner: NonNullable<Ask['owner']>): Promise<PermissionResult> {
-    if (this.over || this.closing) return Promise.resolve({ behavior: 'deny', message: CLOSED_MESSAGE });
+    if (this.over || this.closing || owner.signal?.aborted) {
+      owner.onDismiss?.();
+      return Promise.resolve({ behavior: 'deny', message: CLOSED_MESSAGE });
+    }
     const ask: Ask = {
       id: this.opts.nextId('approval'), kind: 'approval', toolName: '', input: {}, toolUseID: '', suggestions: [],
       title: owner.title, reason: null, blockedPath: null, owner,
     };
     return new Promise((resolve) => {
-      this.waiting.set(ask.id, { ask, resolve });
+      const withdraw = () => {
+        if (this.answer(ask.id, { behavior: 'deny', message: CLOSED_MESSAGE })) this.hooks.askGone(ask.id);
+      };
+      owner.signal?.addEventListener('abort', withdraw, { once: true });
+      this.waiting.set(ask.id, { ask, resolve: result => {
+        owner.signal?.removeEventListener('abort', withdraw);
+        if (result.behavior === 'deny' && result.message === CLOSED_MESSAGE) owner.onDismiss?.();
+        resolve(result);
+      } });
       this.hooks.ask(ask);
     });
   }

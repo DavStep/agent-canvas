@@ -75,6 +75,13 @@ still requires another check. Startup can correct a downgraded Codex receipt fro
 linked completed turn, including after another message. It updates existing notices
 in place without sending work again.
 
+A Canvas agent coordination note sent with `send_to_session` and `when: "now"`
+can appear as a second user message on a marked Codex turn. Live delivery
+and startup recovery keep that assignment only for an unmarked local agent
+brief on the same provider turn. Approval still waits for the owner. Only
+the matching final answer and that submission's checks supply evidence.
+An ordinary prompt, a new assignment or a separate turn ends the match.
+
 A check for a future release uses the verification worker's own evidence. For example,
 “Recheck the build for release” asks for a passing check. “Verify and publish the build”
 also needs a release. The plan, tool readback and infrastructure badges interpret the saved
@@ -187,3 +194,21 @@ step's glyph core (opacity), which stops off screen, when the reader is stale, a
 - Plans for ordinary worker sessions on their own cards: their TodoWrite list already shows as the Tasks artifact; drawing it on the card is a card-layout change.
 - A plan widget in the widget kit (`render_widget` with a bound `plan` block). The kit's `timeline` block is the nearest; the glyphs here could become a kit primitive.
 - Dragging steps to reorder, or the owner editing a plan by hand.
+
+## Reused chats and queued canvas tasks
+
+A queued `start_task` saves the run and dependency list on the named step before
+returning. The step follows the run to its actual orchestrator. When using
+`link_sessions`, explicitly link the step with `update_plan` in that same turn,
+even when reusing its current chat. Until dispatch the wait takes precedence
+over the previous answer. A fresh dispatch or relink discards the old binding.
+
+On startup and after relevant Codex turns finish, the plan reader can recover
+older links from successful tool acknowledgements in the posting thread.
+For a delegated worker it requires the coordinator operation, sent assignment
+and matching provider marker. A reused coordinator's newer plan is a different
+operation. For a retired, unmarked queue it needs a unique dispatch, target
+and matching brief. Only that completed turn's final answer and checks count.
+Ambiguous matches stay unresolved. The recovery path sends no prompts.
+An extension installation needs an installed result. Its version is independent
+of the version of Agent Canvas running on the Mac.

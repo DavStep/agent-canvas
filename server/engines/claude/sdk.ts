@@ -53,8 +53,7 @@ let executable: ReturnType<typeof executableOptions> | null = null;
 
 /** The options a query really runs with: the caller's, pointed at the unpacked binary. A caller
     that asks for a delivery itself (the canvas agent: 'initialize', which keeps an HTTP server's
-    headers off the command line) keeps it; the binary is always the one bundled with this SDK,
-    which is what 'initialize' needs. */
+    headers off the command line) keeps it; the resolver checks SDK compatibility. */
 export function queryOptions(options: Options, exe: ReturnType<typeof executableOptions>): Options {
   return { ...options, ...exe, ...(options.mcpServersDelivery !== undefined ? { mcpServersDelivery: options.mcpServersDelivery } : {}) };
 }
@@ -63,7 +62,9 @@ export const realSdk: SdkLike = {
   renameSession,
   query: (params) => {
     executable ??= executableOptions(bundledExecutable());
-    return query({ ...params, options: queryOptions(params.options, executable) });
+    const pathToClaudeCodeExecutable = params.options.pathToClaudeCodeExecutable;
+    return query({ ...params, options: queryOptions(params.options, pathToClaudeCodeExecutable
+      ? { pathToClaudeCodeExecutable, mcpServersDelivery: 'argv' } : executable) });
   },
 };
 

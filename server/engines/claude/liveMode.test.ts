@@ -59,6 +59,19 @@ async function setup(level: SafetyLevel = 'auto') {
 }
 
 describe('Claude: the owner raises a running chat to Full access', () => {
+  it('keeps the one-task decision separate from an active Bypass process', async () => {
+    const { sdk, engine, running, until, prompts } = await setup('turbo');
+    await running();
+    expect(sdk.last.options.permissionMode).toBe('bypassPermissions');
+    const task = { from: '/fixture/source', to: '/fixture/other', task: 'Check layout' };
+    const answer = engine.askOwner(S, { title: 'Send one task?', detail: task.task, alwaysLabel: null,
+      info: { kind: 'other', projectTask: task } });
+    await until(() => prompts().length === 1);
+    expect(prompts()[0]).toMatchObject({ status: 'pending', info: { projectTask: task } });
+    await engine.answerApproval(S, prompts()[0]!.id, 'deny');
+    expect(await answer).toBe('deny');
+  });
+
   it('started in Auto, switched to Bypass mid-turn: the next tool call no longer waits, and the next message starts a Bypass process', async () => {
     const { sdk, engine, current, until, running, finish, notices, prompts } = await setup();
     await running();
@@ -70,7 +83,7 @@ describe('Claude: the owner raises a running chat to Full access', () => {
     // comes to the app, which gives it.
     expect(first.calls).toEqual(expect.arrayContaining([['setPermissionMode', 'bypassPermissions'], ['setPermissionMode', 'default']]));
     expect(current()).toMatchObject({ mode: 'bypassPermissions', safety: 'turbo', modeNext: { allowing: true } });
-    expect(notices().at(-1)).toMatch(/^Full access: Claude Code can only enter Bypass in a process started for it, so it starts with your next message\. Until this turn ends, Agent canvas allows what Claude asks for\./);
+    expect(notices().at(-1)).toMatch(/^Full access: Claude Code can only enter Bypass in a process started for it, so it starts with your next message\. Until this turn ends, Agent canvas allows new routine actions\./);
 
     const answer = await first.ask('Bash', BASH, { toolUseID: 'toolu_tag' });
     expect(answer).toEqual({ behavior: 'allow', updatedInput: BASH });

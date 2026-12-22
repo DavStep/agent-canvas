@@ -1,3 +1,6 @@
+import { AttachmentStore } from '../../agent/taskAttachments.ts';
+import { imageSize } from '../../../shared/imageInput.ts';
+import { screenshotRef } from '../../../fixtures/screenshot.ts';
 import { isInternalClaudeSession } from './internalSession.ts';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -194,10 +197,11 @@ describe('ClaudeEngine', () => {
   it('images go as base64 image blocks before the text', async () => {
     const { sdk, engine, open } = await setup();
     await open();
-    await engine.send(S, 'Like this', [{ mime: 'image/png', dataUrl: 'data:image/png;base64,iVBORw0KGgo=' }]);
+    const png = screenshotRef(1920, 911);
+    await engine.send(S, 'Like this', [png]);
     await new Promise((r) => setImmediate(r));
     expect(sdk.last.prompts[0]?.message.content).toEqual([
-      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } },
+      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: png.dataUrl.split(',')[1] } },
       { type: 'text', text: 'Like this' },
     ]);
   });
@@ -1241,4 +1245,35 @@ it('reserves only the Claude subscription and leaves an outstanding turn intact'
   expect(() => engine.reserveLogin()).toThrow('current turn');
   expect(sdk.last.closed).toBe(false);
   await engine.stop();
+});
+
+it.skipIf(process.platform !== 'darwin')('sends a compatible image without replacing the original in chat', async () => {
+  const { sdk, engine, open, item } = await setup();
+  await open();
+  const png = screenshotRef();
+  await engine.send(S, 'Read this screenshot', [png]);
+  await new Promise((r) => setImmediate(r));
+  const content = sdk.last.prompts[0]?.message.content;
+  const block = Array.isArray(content) && content[0];
+  expect(block && block.type === 'image' && block.source.type === 'base64' && block.source.data.length < 10_000_000).toBe(true);
+  expect(item('user', u => u.text === 'Read this screenshot')?.images[0]?.dataUrl === png.dataUrl).toBe(true);
+});
+
+it.skipIf(process.platform !== 'darwin')('keeps the original privately when starting with an image wider than Claude accepts', async () => {
+  const home = await claudeHome();
+  const store = new AttachmentStore(path.join(home, 'attachments'));
+  const sdk = new FakeSdk();
+  const keepImages = vi.fn(store.keepImages.bind(store));
+  const engine = new ClaudeEngine({ claudeHome: home, sdk, keepImages });
+  const png = screenshotRef(9000, 200);
+  try {
+    await engine.start({ provider: 'claude', cwd: '/work/new', model: null, effort: null, mode: 'default', text: 'Read the header', images: [png] });
+    const content = sdk.last.prompts[0]?.message.content;
+    const block = Array.isArray(content) && content[0];
+    if (!block || block.type !== 'image' || block.source.type !== 'base64') throw new Error('Missing image block');
+    expect(imageSize(Buffer.from(block.source.data, 'base64'), block.source.media_type).width).toBe(8000);
+    const [kept] = await keepImages.mock.results[0]!.value;
+    expect((await fs.stat(kept.path)).mode & 0o777).toBe(0o600);
+    expect((await fs.readFile(kept.path, 'base64')) === png.dataUrl.split(',')[1]).toBe(true);
+  } finally { await engine.stop(); }
 });

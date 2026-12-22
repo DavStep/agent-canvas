@@ -58,7 +58,7 @@ describe('admitImages', () => {
     expect(r.errors).toEqual([]);
   });
 
-  it('refuses other types and files over 5 MB, saying why', () => {
+  it('refuses other types and files over the image budget, saying why', () => {
     const r = admitImages(0, [file('image/svg+xml'), file('image/png', MAX_IMAGE_BYTES + 1), file('image/png', MAX_IMAGE_BYTES)]);
     expect(r.accepted).toEqual([2]);
     expect(r.errors).toHaveLength(2);
@@ -80,9 +80,9 @@ describe('admitAttachments', () => {
     expect(r).toEqual({ images: [0], files: [1, 2], errors: [] });
   });
 
-  it('attaches by path the images it cannot send as images (too big, or another type)', () => {
+  it('keeps SVG by path and never silently downgrades a supported image', () => {
     const r = admitAttachments(none, [offer('big.png', 'image/png', '/big.png', MAX_IMAGE_BYTES + 1), offer('logo.svg', 'image/svg+xml')]);
-    expect(r).toEqual({ images: [], files: [0, 1], errors: [] });
+    expect(r).toEqual({ images: [], files: [1], errors: [expect.stringContaining('24 MiB')] });
   });
 
   it('keeps a pasted screenshot (no path) as an image, and refuses other pathless files', () => {

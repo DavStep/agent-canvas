@@ -7,7 +7,7 @@ import { effortLabel, type ModelOption, type Provider } from '../../../shared/ch
 import { allowedProfiles, catalogProfiles, type CatalogModel, profileId, profileLabel, removeAllowed, type Profile } from '../../../shared/modelPolicy.ts';
 import { modelName, namedModels } from '../../../shared/modelLabel.ts';
 import { AUTO_EFFORT, effortChoices, effortFor } from '../../../shared/settings.ts';
-import { newSessionBridge } from '../bridge.ts';
+import { newSessionBridge, profileBridge } from '../bridge.ts';
 import { Picker, ThinkingIcon } from '../chat/Composer.tsx';
 import { errorText } from '../preview/BrowserTab.tsx';
 import { readSettings, saveSettings, useSettings } from '../settings.ts';
@@ -116,7 +116,8 @@ function AllowedModels({ provider, settings, loading, onError }: { loading: bool
   const catalog = settings.modelCatalog?.[provider] ?? [];
   const offered = catalogProfiles(catalog);
   const saved = settings.modelPermissions?.[provider];
-  const rows = allowedProfiles(provider, saved, catalog);
+  // Persisted policy survives a sign-out, partial discovery or a model retirement.
+  const rows = allowedProfiles(provider, saved, provider === 'claude' ? undefined : catalog);
   const list = rows.map(profileId);
   const stored = saved ?? list;
   const discoveryError = settings.modelCatalogErrors?.[provider];
@@ -228,21 +229,37 @@ export function ModelSettings() {
   const [error, setError] = useState<string | null>(null);
   const policy = Boolean(settings?.modelCatalog);
   const [loading, setLoading] = useState(true);
+  const [readFailed, setReadFailed] = useState(false);
+  const [revision, refresh] = useState(0);
+  const profiles = JSON.stringify(settings?.acpAgents);
+  useEffect(() => {
+    if (!policy) return;
+    const retry = () => refresh(n => n + 1);
+    const off = profileBridge.onChanged(notice => {
+      if (!notice || notice === 'wake' || notice === 'claude') retry();
+    });
+    window.addEventListener('focus', retry);
+    return () => { off(); window.removeEventListener('focus', retry); };
+  }, [policy]);
   useEffect(() => {
     if (!policy) return;
     let active = true;
     setLoading(true);
-    readSettings(true, true).catch(err => { if (active) setError(errorText(err)); })
+    setError(null);
+    setReadFailed(false);
+    readSettings(true, true).catch(err => {
+      if (active) { setReadFailed(true); setError(errorText(err)); }
+    })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [policy]);
+  }, [policy, profiles, revision]);
   return (
     <section className="pf-group ms" aria-labelledby="ms-title">
       <h4 className="pf-group-title" id="ms-title">{policy ? 'Model and thinking pairs' : 'New sessions'}</h4>
       <p className={error ? 'pf-error pf-group-hint' : 'pf-quiet pf-group-hint'} role={error ? 'alert' : undefined}>
         {error ?? (policy ? 'Allowed model and thinking pairs for menus and orchestrators. Defaults apply to new chats.' : 'The model and thinking level a new session starts with, and the models the menus list.')}
       </p>
-      {settings !== null && (
+      {settings !== null && !readFailed && (
         <div className="pf-panels ms-panels">
           {(['claude', 'codex'] as const).map(provider => settings.modelCatalog
             ? <AllowedModels loading={loading} key={provider} provider={provider} settings={settings} onError={setError} />

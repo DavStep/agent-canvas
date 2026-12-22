@@ -12,8 +12,8 @@ export type ToolKind = 'command' | 'edit' | 'read' | 'search' | 'web' | 'mcp' | 
 export interface FileDiff { deleted?: boolean; movedTo?: string; path: string; unified: string; added: number; removed: number }
 export interface ImageRef { mime: string; dataUrl: string }
 export type ChatItem =
-  | { kind: 'user'; id: string; at: number; text: string; images: ImageRef[]; queued?: boolean; questionAnswers?: Record<string, string> }
-  | { kind: 'assistant'; id: string; at: number; text: string; streaming: boolean; commentary?: boolean; final?: true }
+  | { kind: 'user'; id: string; at: number; providerTurnId?: string; text: string; images: ImageRef[]; queued?: boolean; questionAnswers?: Record<string, string> }
+  | { kind: 'assistant'; id: string; at: number; providerTurnId?: string; text: string; streaming: boolean; commentary?: boolean; final?: true }
   | { kind: 'reasoning'; id: string; at: number; text: string; streaming: boolean; durationMs: number | null }
   | { kind: 'tool'; id: string; at: number; tool: ToolKind; name: string; target: string;
       status: 'running' | 'waiting' | 'done' | 'failed' | 'denied';

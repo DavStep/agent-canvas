@@ -8,7 +8,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type * as acp from '@agentclientprotocol/sdk';
-import { acpCardId, adapterPairs, CLAUDE_ADAPTER_HIDDEN_MODES, isClaudeAdapter, isCodexLogin, showsInNewSession, showsInOwnerPicker, type AcpAgentConfig, type AcpBadge } from '../../../shared/acp.ts';
+import type { ResolveClaude } from '../claude/runtime.ts';
+import { acpCardId, adapterLogin, adapterPairs, CLAUDE_ADAPTER_HIDDEN_MODES, isClaudeAdapter, isCodexLogin, showsInNewSession, showsInOwnerPicker, type AcpAgentConfig, type AcpBadge } from '../../../shared/acp.ts';
 import { promptLine } from '../../../shared/attachments.ts';
 import type { NewSessionRequest, ProviderOptions } from '../../../shared/bridge.ts';
 import type { ApprovalAnswer, ChatItem, ChatState, ChatUpdate, ImageRef, ModelOption, ModeOption } from '../../../shared/chat.ts';
@@ -80,6 +81,10 @@ export interface AcpEngineOptions {
   resolve(agent: AcpAgentConfig): Promise<string | null>;
   /** The environment agent processes and terminals start from (childEnv). */
   env: Record<string, string>;
+  claude?: {
+    resolve: ResolveClaude;
+    read(env: Record<string, string>): Promise<ProviderOptions>;
+  };
   /** Plain codex-acp logins use the native resolver for both model/list and CODEX_PATH. */
   codex?: {
     resolve(): Promise<string | null>;
@@ -92,7 +97,7 @@ export interface AcpEngineOptions {
   onUsage?(u: AcpUsage): void;
   /** A turn ended and the agent said how many tokens it took. */
   onTurnUsage?(u: AcpTurnUsage): void;
-  /** Saves images as files for an agent that takes none (AttachmentStore.keepImages). */
+  /** Keeps original images for a limited or text-only agent (AttachmentStore.keepImages). */
   keepImages?(images: ImageRef[]): Promise<{ name: string; path: string }[]>;
   spawn?: SpawnLike;
   now?: () => number;
@@ -156,7 +161,7 @@ interface Pending {
   /** A permission: the agent's answer. A scope ask: true to allow. */
   resolve(answer: acp.RequestPermissionResponse | boolean): void;
   /** An ask of the app's own (askOwner): the owner's answer, and whether "Always allow" was offered. */
-  ask?: { always: boolean; answer(a: ApprovalAnswer): void };
+  ask?: { always: boolean; answer(a: ApprovalAnswer): void; onDismiss?(): void };
 }
 
 interface PendingStarts {
@@ -357,7 +362,7 @@ export class AcpEngine implements ChatEngine {
       const { model, effort } = run.state;
       await this.attach(run);
       if (!run.conn || run.conn.closed) throw new Error(run.state.banner ?? `${this.nameOf(run)} is not running`);
-      if (isCodexLogin(run.conn.agent) && model && effort && (run.state.model !== model || run.state.effort !== effort)) {
+      if ((isCodexLogin(run.conn.agent) || run.profile) && model && effort && (run.state.model !== model || run.state.effort !== effort)) {
         await this.setModelProfile(id, model, effort);
       }
     }
@@ -422,14 +427,25 @@ export class AcpEngine implements ChatEngine {
       ends, the agent's process ends or the engine stops. "Always allow" is the asker's to remember. */
   askOwner(id: string, ask: OwnerAsk): Promise<ApprovalAnswer> {
     const run = this.runs.get(id);
-    if (!run || !run.conn || run.conn.closed || this.stopping) return Promise.resolve('deny');
+    if (!run || !run.conn || run.conn.closed || this.stopping || ask.signal?.aborted) {
+      ask.onDismiss?.();
+      return Promise.resolve('deny');
+    }
     const itemId = `approval-${++this.seq}`;
     this.apply(run, { op: 'upsert', item: {
       kind: 'approval', id: itemId, at: this.now(), toolItemId: null, info: { kind: 'other', cwd: run.record.cwd, ...ask.info },
         title: ask.title, detail: ask.detail, alwaysLabel: ask.alwaysLabel, status: 'pending',
     } });
     return new Promise<ApprovalAnswer>((resolve) => {
-      run.pending.set(itemId, { kind: 'ask', toolItemId: null, choices: null, resolve: () => {}, ask: { always: ask.alwaysLabel !== null, answer: resolve } });
+      const withdraw = () => {
+        const pending = run.pending.get(itemId);
+        if (pending) { this.expire(run, itemId, pending); this.changed(run); }
+      };
+      run.pending.set(itemId, { kind: 'ask', toolItemId: null, choices: null, resolve: () => {}, ask: {
+        always: ask.alwaysLabel !== null, onDismiss: ask.onDismiss,
+        answer: a => { ask.signal?.removeEventListener('abort', withdraw); resolve(a); },
+      } });
+      ask.signal?.addEventListener('abort', withdraw, { once: true });
       this.changed(run);
     });
   }
@@ -456,7 +472,11 @@ export class AcpEngine implements ChatEngine {
   async setModelProfile(id: string, model: string, effort: string): Promise<void> {
     const run = this.runFor(id);
     const provider = adapterPairs(run.conn?.agent ?? this.agentOf(run));
-    if (provider === 'codex' && (!run.conn || run.conn.closed)) await this.attach(run);
+    if (provider && (!run.conn || run.conn.closed)) await this.attach(run);
+    if (provider === 'claude' && run.conn) {
+      const current = this.agentOf(run);
+      if (!current || !sameLaunch(run.conn.agent, current)) throw new Error('The Claude login changed. Reopen this chat.');
+    }
     if (!provider) throw new Error(`${this.nameOf(run)} takes a model only`);
     if (provider === 'codex' && !run.state.models.some(m => m.id === model)) {
       throw new Error(`${this.nameOf(run)} does not offer ${model} in this session. Refresh the connection.`);
@@ -684,6 +704,14 @@ export class AcpEngine implements ChatEngine {
     const config = this.opts.agents().find(a => a.id === agentId);
     const cached = config && this.offered.get(config.id);
     const o = config && cached && sameLaunch(cached.agent, config) ? cached : undefined;
+    if (config && adapterLogin(config)?.provider === 'claude' && this.opts.claude) {
+      const snapshot = structuredClone(config);
+      if (!await this.opts.resolve(snapshot)) throw new Error('Claude adapter is unavailable.');
+      const { models, model, effort } = await this.opts.claude.read({ ...this.opts.env, ...snapshot.env });
+      const current = this.opts.agents().find(a => a.id === config.id);
+      if (!current || !sameLaunch(current, snapshot) || this.signingOut?.(snapshot)) throw new Error('The Claude login changed. Choose the profile again.');
+      return { models, model, effort, modes: o?.modes ?? [], mode: '' };
+    }
     if (config && isCodexLogin(config) && this.opts.codex) {
       let pending = this.codexReads.get(config);
       if (!pending) {
@@ -1012,8 +1040,8 @@ export class AcpEngine implements ChatEngine {
     const { prompt, text } = await this.promptOf(conn, msg.text, msg.images);
     guard?.(run.turn ? 'turn' : 'idle');
     const current = this.agentOf(run);
-    if (isCodexLogin(conn.agent) && (!current || !sameLaunch(conn.agent, current))) {
-      throw new Error('The Codex login changed. Reopen the session before sending.');
+    if (adapterPairs(conn.agent) && (!current || !sameLaunch(conn.agent, current))) {
+      throw new Error('The provider login changed. Reopen the session before sending.');
     }
     if (this.signingOut?.(conn.agent) || conn.closed) throw new Error('This agent connection has closed. Try again after refreshing Account.');
     this.interruptions.delete(run.record.id);
@@ -1065,7 +1093,9 @@ export class AcpEngine implements ChatEngine {
       takes them, else saved (keepImages, or a private temp folder) and linked. */
   private async promptOf(conn: AcpConnection, text: string, images: ImageRef[]): Promise<{ prompt: acp.ContentBlock[]; text: string }> {
     const keepImages = this.opts.keepImages ?? keepInTemp;
-    return { prompt: await promptBlocks(text, images, { image: conn.canImage, keepImages }), text };
+    return { prompt: await promptBlocks(text, images, {
+      image: conn.canImage, agent: conn.agent, bedrock: this.opts.env.CLAUDE_CODE_USE_BEDROCK, keepImages,
+    }), text };
   }
 
   /** ACP's `usage` on a prompt response (input counts what was not read from cache). */
@@ -1217,13 +1247,16 @@ export class AcpEngine implements ChatEngine {
     return path;
   }
 
-  private connect(agent: AcpAgentConfig, cwd: string, model: string | null): Promise<AcpConnection> {
+  private async connect(agent: AcpAgentConfig, cwd: string, model: string | null): Promise<AcpConnection> {
     this.refuseIfStopping();
     if (this.signingOut?.(agent)) throw new Error('This Claude profile is signing out.');
     // codex-acp sends thread/resume during session/load, before any per-session
     // selector can be applied. Its CODEX_CONFIG overrides are process-wide.
     const initialModel = isCodexLogin(agent) ? reported(model) : null;
-    const key = JSON.stringify([agent.id, initialModel]);
+    const cli = adapterLogin(agent)?.provider === 'claude' ? await this.opts.claude?.resolve() : undefined;
+    this.refuseIfStopping();
+    if (cli && this.signingOut?.(agent)) throw new Error('This Claude profile is signing out.');
+    const key = JSON.stringify([agent.id, initialModel, cli?.revision]);
     const known = this.conns.get(key);
     if (known) {
       return known.then((c) => {
@@ -1243,6 +1276,7 @@ export class AcpEngine implements ChatEngine {
       if (program === null) throw new Error(`${agent.name} is not installed: \`${agent.command}\` was not found on this Mac's PATH.`);
       const starts: PendingStarts = { count: 0, updates: new Map() };
       const env = { ...this.opts.env };
+      if (cli) env.CLAUDE_CODE_EXECUTABLE = cli.path;
       if (this.opts.codex && isCodexLogin(agent)) env.CODEX_PATH = await this.codexPath();
       if (initialModel) env.CODEX_CONFIG = JSON.stringify({ ...JSON.parse(env.CODEX_CONFIG || '{}'), model: initialModel });
       const conn = await AcpConnection.open({
@@ -1621,7 +1655,7 @@ export class AcpEngine implements ChatEngine {
 
   private expire(run: Run, itemId: string, p: Pending): void {
     run.pending.delete(itemId);
-    if (p.kind === 'ask') p.ask?.answer('deny');
+    if (p.kind === 'ask') { p.ask?.onDismiss?.(); p.ask?.answer('deny'); }
     else p.resolve(p.kind === 'scope' ? false : { outcome: { outcome: 'cancelled' } });
     this.patch(run, itemId, { status: 'expired' }, 'pending');
     if (p.toolItemId) this.patch(run, p.toolItemId, { status: 'failed' }, 'waiting');

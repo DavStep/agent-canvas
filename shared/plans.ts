@@ -28,6 +28,10 @@ export const SET_STATUSES: readonly SetStatus[] = ['pending', 'active', 'done', 
 
 export interface PlanStep {
   assignmentId?: string;
+  /** Proven by the posting turn and provider history. A coordinator can have
+      moved on to another operation by the time its worker finishes. */
+  source?: { origin: string; operation: string; worker: string; turn: string;
+    queued?: { id: string; completedAt: number; outcome: Outcome; checked: boolean } };
   /** "1", "2", …: stable for the plan's life, so the agent can name a step. */
   id: string;
   title: string;
@@ -263,6 +267,12 @@ function chatStatus(ctx: PlanContext, id: string, since: number, depth: number, 
   const finished = (s.state === 'idle' || s.state === 'needs_you') && s.stateSince >= since && fresh;
   if (!finished) return { ...open, status: 'pending', word: s.state === 'unknown' ? STATUS_WORD.pending : 'Not started' };
   if (s.outcome?.kind === 'blocked') return { ...open, status: 'blocked', word: 'Blocked', detail: outcomeText(s.outcome) };
+  // A coordinator can finish its planning response before the first live
+  // worker card or nested checklist reaches the snapshot.
+  if (s.outcome?.kind === 'planned' && ctx.workerAssignments?.some(a => a.origin === s.id &&
+      a.at >= since && a.at <= s.stateSince && a.working && a.outcome === 'pending' && !a.superseded)) {
+    return { ...open, status: 'active', word: STATUS_WORD.active };
+  }
   const ended = { settledAt: s.stateSince };
   const result = kind === 'infra' && infraResult(s);
   if (result) {
@@ -319,29 +329,54 @@ export function stepStatus(step: PlanStep, ctx: PlanContext, depth = 0, owner?: 
   const needs = stepNeeds(step.title);
   const key = step.assignmentId ?? step.queue?.id;
   const chat = ctx.resolve?.(step.chat) ?? step.chat;
-  const receipt = key ? ctx.workerAssignments?.find(a => a.id === key && a.worker === chat && (!owner || a.origin === owner)) : undefined;
+  const source = step.source;
+  const receipt = key ? ctx.workerAssignments?.find(a => a.id === key && (source
+    ? (chat === source.worker || chat === source.origin) && a.worker === source.worker &&
+      a.origin === source.origin && a.operation?.id === source.operation
+    : a.worker === chat && (!owner || a.origin === owner))) : undefined;
+  // A plugin's version is independent of the installed Canvas build.
+  const install = step.title + ' ' + (receipt?.title ?? '');
+  const version = /\b(?:plugins?|extensions?)\b/i.test(install) && !/\b(?:agent canvas|update-app|app)\b/i.test(install)
+    ? undefined : ctx.appVersion;
   // A continuation already names a real chat while it waits behind unrelated work.
   // Follow its own run up to dispatch, even if the chat just finished another turn.
-  if (!receipt && step.queue && !isPlanId(chat)) {
+  if (!receipt && !source && step.queue && !isPlanId(chat)) {
     const run = ctx.runs?.find(r => r.id === key && r.target.kind === 'session' && r.target.id === chat);
     if (run && run.status !== 'started') return { ...base, ...chatStatus(ctx, 'plan:' + run.id, 0, depth), chat };
   }
+  if (source?.queued && source.queued.id === key && source.worker === chat && (!owner || source.origin === owner)) {
+    const { outcome, checked, completedAt } = source.queued;
+    if (outcome.kind === 'blocked') return { ...base, chat, status: 'blocked', word: 'Blocked', detail: outcomeText(outcome) };
+    return { ...base, ...satisfied(needs, outcome, { chat, status: 'done', word: 'Done', detail: outcomeText(outcome), settledAt: completedAt }, checked, version) };
+  }
+  if (source && !receipt) return { ...base, chat, status: 'pending', word: 'Unconfirmed', detail: 'No matching assignment recorded' };
   if (receipt) {
-    const session = ctx.sessions.find(s => s.id === chat);
+    const session = ctx.sessions.find(s => s.id === receipt.worker);
     const open = { ...(session && { chat, chatKind: boardChatKind(session) }), ...(receipt.superseded && { superseded: true as const }) };
     const evidence = receipt.evidence;
     if (receipt.outcome === 'stopped') return { ...base, ...open, status: 'pending', word: 'Stopped' };
     if (receipt.outcome === 'interrupted') return { ...base, ...open, status: 'failed', word: 'Interrupted' };
     if (receipt.outcome === 'blocked') return { ...base, ...open, status: 'blocked', word: 'Blocked', detail: receipt.reason };
     const delegated = session?.handoffs?.length || ctx.plans?.some(p => p.owner === chat && p.createdAt >= (step.linkedAt ?? 0) - NESTED_GRACE_MS);
-    if (evidence && (receipt.superseded || !delegated)) {
+    if (source && depth < MAX_DEPTH && source.origin === chat) {
+      const nested = ctx.plans?.find(p => p.owner === chat && p.operation?.id === source.operation);
+      if (nested) {
+        const v = planView(nested, ctx, depth + 1);
+        if (v.status !== 'done') return { ...base, chat, status: v.status, word: STATUS_WORD[v.status] + ' · ' + v.done + ' of ' + v.total };
+      }
+    }
+    if (evidence && (source || receipt.superseded || !delegated)) {
       const report = evidence.report;
       if (report && report.status !== 'done') return { ...base, ...open, ...report };
       const required = open.chatKind === 'infra' ? withStage(needs, stepNeeds(receipt.title ?? '').stage) : needs;
       return { ...base, ...open, ...satisfied(required, evidence.outcome, { ...open, status: 'done', word: report?.word ?? 'Done',
-        detail: evidence.walkthroughPassed ? 'Walkthrough checks passed' : outcomeText(evidence.outcome), settledAt: evidence.completedAt }, evidence.walkthroughPassed || report?.checkPassed, ctx.appVersion) };
+        detail: evidence.walkthroughPassed ? 'Walkthrough checks passed' : outcomeText(evidence.outcome), settledAt: evidence.completedAt }, evidence.walkthroughPassed || report?.checkPassed, version) };
     }
     // The worker card can still show its preceding answer while the marked turn starts.
+    if (!evidence && receipt.outcome === 'pending' && !receipt.superseded && session?.state === 'working' &&
+        (source || receipt.working) && !session.interruption) {
+      return { ...base, ...open, status: 'active', word: STATUS_WORD.active };
+    }
     const idle = !session || (session.state === 'idle' && !session.stopped && !session.interruption) || session.need === 'reply';
     // A fresh attempt's marker can precede the card clearing its previous
     // interruption. Live approval, question and terminal requests still win.
@@ -355,10 +390,11 @@ export function stepStatus(step: PlanStep, ctx: PlanContext, depth = 0, owner?: 
       return { ...base, ...open, status: 'pending', word: 'Unconfirmed', detail: 'No completed turn recorded for this assignment' };
     }
   }
-  const current = chatStatus(ctx, step.chat, step.linkedAt ?? 0, depth, needs);
+  const current = chatStatus(version === ctx.appVersion ? ctx : { ...ctx, appVersion: version },
+    source?.worker ?? step.chat, Math.max(step.linkedAt ?? 0, receipt?.at ?? 0), depth, needs);
   // A reused chat can show a passing answer for a different assignment.
   // Keep live and failed states visible while the exact receipt is missing.
-  if (current.status === 'done' && needs.verified && key && ctx.workerAssignments && !receipt?.evidence) {
+  if (current.status === 'done' && (needs.verified || source) && key && ctx.workerAssignments && !receipt?.evidence) {
     return { ...base, chat, status: 'pending', word: 'Unconfirmed', detail: 'No completed turn recorded for this assignment' };
   }
   return { ...base, ...current };

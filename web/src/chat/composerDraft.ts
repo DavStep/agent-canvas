@@ -9,7 +9,7 @@ const empty = (): Draft => ({ text: '', images: [], files: [] });
 const hasContent = (d: Draft) => !!(d.noteId || d.text || d.images.length || d.files.length);
 interface Snapshot { draft: Draft; pending: boolean; failed: FailedSend[] }
 const editors = new Map<string, ComposerDraft>();
-// Only closed, settled drafts are evictable. Leave room for all six 5 MiB images
+// Only closed, settled drafts are evictable. Leave room for 30 MiB of originals
 // in a single send, including base64 expansion and the data URL headers.
 const closed = new Map<string, number>();
 const MAX_CLOSED = 20;

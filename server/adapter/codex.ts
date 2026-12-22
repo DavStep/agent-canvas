@@ -1,4 +1,5 @@
 import { assignmentEvidence, walkthroughPassed } from '../agent/assignmentEvidence.ts';
+import { coordinationNote } from '../agent/assignmentPrompt.ts';
 import type { AssignmentEvidence, WorkerAssignment } from '../../shared/types.ts';
 import { declaredOutcome } from '../../shared/outcome.ts';
 import { submissionKey, operationTitle } from '../../shared/operations.ts';
@@ -56,7 +57,7 @@ interface History {
 }
 
 /** The most steps of one turn read for its outcome. */
-const OUTCOME_STEPS = 400;
+export const OUTCOME_STEPS = 400;
 
 const text = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() !== '' ? value.trim().slice(0, MAX_TEXT) : null;
@@ -115,18 +116,19 @@ export async function codexRolloutPath(home: string, id: string): Promise<string
 
 // Keep the usual short projection. Artifact helper scripts need their closing
 // delimiter so that writes after it are still visible to the outcome reader.
-const OUTCOME_FIELDS = `SELECT item_type AS type, json_extract(item_json, '$.status') AS status, json_extract(item_json, '$.exitCode') AS exitCode,
+export const OUTCOME_FIELDS = `SELECT item_type AS type, json_extract(item_json, '$.status') AS status, json_extract(item_json, '$.exitCode') AS exitCode,
            substr(json_extract(item_json, '$.command'), 1,
-             CASE WHEN instr(substr(json_extract(item_json, '$.command'), 1, 2000), '$AGENT_CANVAS_ARTIFACTS/')
+             CASE WHEN (instr(substr(json_extract(item_json, '$.command'), 1, 2000), '$AGENT_CANVAS_ARTIFACTS/')
+               OR instr(substr(json_extract(item_json, '$.command'), 1, 512), '/.agent-canvas/artifacts/'))
                AND length(json_extract(item_json, '$.command')) <= 16384 THEN 16384 ELSE 2000 END) AS command, json_extract(item_json, '$.tool') AS tool,
            (SELECT group_concat(json_extract(c.value, '$.path'), char(10)) FROM json_each(item_json, '$.changes') AS c) AS files
     FROM thread_items`;
 
-function outcomeStep(row: Record<string, unknown>): TurnStep {
+export function outcomeStep(row: Record<string, unknown>): TurnStep {
   const done = row.status === 'completed' ? true : row.status === 'failed' || row.status === 'declined' ? false : null;
   if (row.type === 'fileChange') return { kind: 'edit', text: typeof row.files === 'string' && row.files !== '' ? row.files : 'fileChange', ok: done };
   if (row.type === 'commandExecution') {
-    return { kind: 'command', text: unwrapShell(typeof row.command === 'string' ? row.command : ''), ok: typeof row.exitCode === 'number' ? row.exitCode === 0 : done };
+    return { kind: 'command', text: unwrapShell(typeof row.command === 'string' ? row.command : ''), ok: done === false || row.status === 'interrupted' ? false : typeof row.exitCode === 'number' ? row.exitCode === 0 : done };
   }
   return { kind: 'tool', text: typeof row.tool === 'string' ? row.tool : 'tool', ok: done };
 }
@@ -140,6 +142,7 @@ export async function legacyAssignmentDetails(home: string, assignments: readonl
   const recover = new Set(assignments.filter(a => linked.has(a.id) && ['finished', 'unknown'].includes(a.outcome)
     && (!a.evidence || a.evidence.outcome.kind === 'unverified' && !a.evidence.walkthroughPassed)).map(a => a.id));
   const previous = new Map(assignments.map(a => [a.id, a.evidence?.completedAt]));
+  const dispatched = new Map(assignments.map(a => [a.id, a.at]));
   const wanted = new Map<string, Set<string>>();
   for (const a of assignments) if ((!a.title || blocked.has(a.id) || recover.has(a.id)) && a.worker.startsWith('codex:')) {
     const thread = a.worker.slice(6);
@@ -150,7 +153,11 @@ export async function legacyAssignmentDetails(home: string, assignments: readonl
   if (!file) return names;
   const db = new DatabaseSync(file, { readOnly: true });
   try {
-    const query = db.prepare(`SELECT turn_id, rollout_ordinal, substr(json_extract(item_json, '$.content[0].text'), 1, 4096) AS prompt
+    const hasTimes = db.prepare('PRAGMA table_info(thread_items)').all().some(c => c.name === 'created_at_ms');
+    const query = db.prepare(`SELECT turn_id, rollout_ordinal, ${hasTimes ? 'created_at_ms' : 'NULL'} AS sentAt,
+      json_extract(item_json, '$.clientId') AS client,
+      json_extract(item_json, '$.content[0].text') GLOB '<send_user_message_question_reply>*</send_user_message_question_reply>' AS reply,
+      substr(json_extract(item_json, '$.content[0].text'), 1, 4096) AS prompt
       FROM thread_items WHERE thread_id = ? AND item_type = 'userMessage'
       ORDER BY rollout_ordinal DESC LIMIT 128`);
     // Only the marked submission's own final answer can explain its recorded block.
@@ -164,22 +171,40 @@ export async function legacyAssignmentDetails(home: string, assignments: readonl
     const final = hasTurns ? db.prepare(`SELECT t.started_at, t.completed_at, i.item_id, i.rollout_ordinal,
         substr(json_extract(i.item_json, '$.text'), 1, 8192) AS answer
       FROM thread_turns t JOIN thread_items i ON i.thread_id=t.thread_id AND i.turn_id=t.turn_id AND i.item_id=t.final_agent_item_id
-      WHERE t.thread_id=?1 AND t.turn_id=?2 AND t.status='completed' AND i.item_type='agentMessage' AND i.rollout_ordinal>?3
-        AND NOT EXISTS (SELECT 1 FROM thread_items u WHERE u.thread_id=t.thread_id AND u.turn_id=t.turn_id
-          AND u.rollout_ordinal>?3 AND u.rollout_ordinal<i.rollout_ordinal AND u.item_type='userMessage'
-          AND coalesce(json_extract(u.item_json,'$.content[0].text'),'') NOT GLOB '<send_user_message_question_reply>*</send_user_message_question_reply>')`) : null;
+      WHERE t.thread_id=?1 AND t.turn_id=?2 AND t.status='completed' AND i.item_type='agentMessage' AND i.rollout_ordinal>?3`) : null;
     const steps = final && db.prepare(`${OUTCOME_FIELDS} WHERE thread_id=? AND turn_id=? AND rollout_ordinal BETWEEN ? AND ?
       AND item_type IN ('commandExecution','fileChange','mcpToolCall','dynamicToolCall') ORDER BY rollout_ordinal DESC LIMIT ${OUTCOME_STEPS}`);
     for (const [thread, keys] of wanted) {
-      for (const row of query.all(thread)) {
+      // Newest first, so every prompt between a candidate and its final is in
+      // this bounded page. A duplicate marker makes the submission ambiguous.
+      // Keep prompts and finals in the same snapshot if a turn finishes
+      // while recovery is reading it.
+      db.exec('BEGIN');
+      const prompts = query.all(thread);
+      const marked = new Map<string, typeof prompts[number] | null>();
+      for (const row of prompts) {
         if (typeof row.prompt !== 'string') continue;
         const key = submissionKey(row.prompt);
         if (!key || !keys.has(key)) continue;
+        marked.set(key, marked.has(key) ? null : row);
+      }
+      for (const [key, row] of marked) {
+        if (!row || typeof row.prompt !== 'string') continue;
         const text = blocked.has(key) ? answer.get({ 1: thread, 2: row.turn_id!, 3: row.rollout_ordinal! })?.text : undefined;
         const outcome = typeof text === 'string' ? declaredOutcome(text) : null;
         const params = { 1: thread, 2: row.turn_id!, 3: row.rollout_ordinal! };
         const item = recover.has(key) && final ? final.get(params) : null;
         let evidence: AssignmentEvidence | undefined;
+        if (item) {
+          // A long-running turn may predate a marked steer. Prefer its own
+          // message timestamp, falling back to second-resolution turn times.
+          const since = dispatched.get(key)!;
+          if (typeof row.sentAt === 'number' ? row.sentAt < since :
+            typeof item.started_at !== 'number' || (item.started_at + 1) * 1000 <= since) continue;
+          const intervening = prompts.filter(p => p.rollout_ordinal! > row.rollout_ordinal! && p.rollout_ordinal! < item.rollout_ordinal!);
+          if (!intervening.every(p => p.turn_id === row.turn_id && (p.reply === 1 ||
+            typeof p.client === 'string' && typeof p.prompt === 'string' && coordinationNote(p.client, p.prompt)))) continue;
+        }
         // The live receipt uses the final message time. Codex indexes the end
         // of streaming in seconds, which can be later. Reject a reused marker.
         const recorded = previous.get(key);
@@ -193,13 +218,14 @@ export async function legacyAssignmentDetails(home: string, assignments: readonl
         }
         names.set(key, { title: operationTitle(row.prompt), ...(evidence && { evidence }), ...(outcome?.kind === 'blocked' && { reason: outcome.body.trim().slice(0, 240) }) });
       }
+      db.exec('COMMIT');
       await new Promise<void>(resolve => setImmediate(resolve));
     }
   } finally { db.close(); }
   return names;
 }
 
-function databasePath(home: string, files: string[], prefix: string): string | null {
+export function databasePath(home: string, files: string[], prefix: string): string | null {
   const pattern = new RegExp(`^${prefix}_(\\d+)\\.sqlite$`);
   const found = files.flatMap((file) => {
     const match = pattern.exec(file);

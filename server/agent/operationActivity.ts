@@ -1,3 +1,4 @@
+import { assignmentPrompt } from './assignmentPrompt.ts';
 import { ScriptWorkflows } from './scriptWorkflows.ts';
 import type { ScriptWorkflow } from '../../shared/scriptWorkflow.ts';
 import type { ChatState } from '../../shared/chat.ts';
@@ -52,7 +53,7 @@ export class OperationActivity {
       }
       return;
     }
-    const user = state.items.findLast(i => i.kind === 'user' && !i.questionAnswers && !i.queued);
+    const user = assignmentPrompt(state.items);
     if (user?.kind !== 'user') return;
     if (action && u.op === 'upsert' && u.item.at < user.at) return;
     const key = submissionKey(user.text);

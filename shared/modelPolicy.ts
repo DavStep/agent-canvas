@@ -16,15 +16,9 @@ export const MODEL_PROFILES = {
     { model: 'gpt-6.2-sol', effort: 'high', label: 'Sol 6.2' },
   ],
 } as const;
-const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-/** Claude Code can report only aliases before a session starts. Keep exact-version choices then. */
+/** Startup policy only. The live catalog never inherits starter models or levels. */
 export const INITIAL_CATALOG: Record<Provider, readonly CatalogModel[]> = {
-  claude: [
-    { model: 'claude-opus-5-5', label: 'Opus 5.5', efforts: CLAUDE_EFFORTS },
-    { model: 'claude-fable-5-2', label: 'Fable 5.2', efforts: CLAUDE_EFFORTS },
-    { model: 'claude-sonnet-5-5', label: 'Sonnet 5.5', efforts: CLAUDE_EFFORTS },
-    { model: 'claude-haiku-5-5', label: 'Haiku 5.5', efforts: ['low', 'medium', 'high'] },
-  ],
+  claude: profileModels([...MODEL_PROFILES.claude], 'high').map(m => ({ model: m.id, label: m.label, efforts: m.efforts! })),
   codex: MODEL_PROFILES.codex.map(p => ({ ...p, efforts: [p.effort] })),
 };
 export interface CatalogModel { model: string; label: string; efforts: readonly string[] }
@@ -41,13 +35,12 @@ export function knownProfiles(provider: Provider): Profile[] {
 /** Use provider IDs and supported levels verbatim. Claude aliases cannot pin a session to a version. */
 export function discoveredCatalog(provider: Provider, models: readonly ModelOption[]): CatalogModel[] {
   const catalog = new Map<string, CatalogModel>();
-  if (provider === 'claude') {
-    for (const m of INITIAL_CATALOG.claude) catalog.set(m.model, m);
-  }
   for (const m of models) {
-    if (!m.id || m.id.includes('|') || (provider === 'claude' && !/^claude-.*\d/.test(m.id))) continue;
+    if (!m.id || m.id.includes('|')) continue;
     const efforts = [...new Set(m.efforts?.filter(e => e && !e.includes('|')))];
-    catalog.set(m.id, { model: m.id, label: modelName(provider, m.id, { models: [m] }), efforts });
+    const prior = catalog.get(m.id);
+    catalog.set(m.id, { model: m.id, label: modelName(provider, m.id, { models: [m] }),
+      efforts: prior ? [...new Set([...prior.efforts, ...efforts])] : efforts });
   }
   return [...catalog.values()].filter(m => m.efforts.length > 0);
 }
@@ -74,7 +67,7 @@ export function allowedProfiles(provider: Provider, allowed?: readonly string[],
   const byId = new Map(offered.map(p => [profileId(p), p]));
   const ids = allowed ?? knownProfiles(provider).map(profileId);
   const kept = [...new Set(ids)].flatMap(id => byId.get(id) ?? []);
-  if (allowed || kept.length || !offered.length) return kept;
+  if (provider === 'claude' || allowed || kept.length || !offered.length) return kept;
   return [offered.find(p => p.model === offered[0]!.model && p.effort === 'high') ?? offered[0]!];
 }
 /** The list without `id`, and the default to switch to when `id` was it (the pair after it, else

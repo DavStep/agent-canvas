@@ -20,7 +20,7 @@ describe('codexItems', () => {
 
   it('userMessage with localImage → user item with image', () => {
     expect(byId('item-u1')).toEqual({
-      kind: 'user', id: 'item-u1', at: AT, text: 'Add a health check',
+      kind: 'user', id: 'item-u1', at: AT, providerTurnId: turns[0]!.id, text: 'Add a health check',
       images: [{ mime: 'image/png', dataUrl: 'file:///tmp/demo/screen.png' }],
     });
     expect(byId('item-u2')).toMatchObject({
@@ -60,7 +60,7 @@ describe('codexItems', () => {
   });
 
   it('agentMessage → assistant', () => {
-    expect(byId('item-a1')).toEqual({ kind: 'assistant', id: 'item-a1', at: AT, text: 'Added a /health route.', streaming: false, final: true });
+    expect(byId('item-a1')).toEqual({ kind: 'assistant', id: 'item-a1', at: AT, providerTurnId: turns[0]!.id, text: 'Added a /health route.', streaming: false, final: true });
   });
 
   it('mcpToolCall → mcp tool', () => {

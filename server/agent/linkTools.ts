@@ -4,6 +4,7 @@
 // CANVAS_TOOLS and calls queueTask for start_task's `after`. Only types come from tools.ts, so
 // importing this file never runs tools.ts first.
 import { z } from 'zod';
+import { rememberWait } from '../plans/tools.ts';
 import { capKey, capPath, primaryFolder } from '../runs/capacity.ts';
 import { isPlanId, MAX_AFTER, MAX_RUNNING_LIMIT, runOfPlan, type RunMode, type RunTarget } from '../../shared/runs.ts';
 import type { Snapshot } from '../../shared/types.ts';
@@ -52,7 +53,7 @@ export const handOffArg = z.boolean().optional().describe("Append each finished 
 export function queueTask(api: CanvasApi, task: {
   cwd: string; provider: string | null; model: string | null; effort?: string; mode: string | null; prompt: string;
   attachments: { path: string; name: string; mime: string | null }[]; after: string[]; afterMode?: RunMode; handOff?: boolean;
-}): ToolResult {
+}, link?: (run: import('../../shared/runs.ts').QueuedRun) => string): ToolResult {
   if (!api.runs) return fail(NO_QUEUE);
   const snap = api.snapshot();
   const bad = checkUpstreams(snap, task.after, api.runs);
@@ -61,7 +62,7 @@ export function queueTask(api: CanvasApi, task: {
   try {
     const run = api.runs.queue({ target, after: task.after, mode: task.afterMode, prompt: task.prompt, handOff: task.handOff, attachments: task.attachments, by: 'agent' });
     const names = task.after.map((id) => nameIn(snap, id));
-    return ok(`Queued the task for ${task.cwd} as run ${run.id}: it goes to the project orchestrator by itself once ${names.join(task.afterMode === 'any' ? ' or ' : ' and ')} ${task.after.length === 1 ? 'finishes' : task.afterMode === 'any' ? 'finishes' : 'have finished'}. A line on the canvas shows the wait; canvas_overview lists the queue.`);
+    return ok(`Queued the task for ${task.cwd} as run ${run.id}: it goes to the project orchestrator by itself once ${names.join(task.afterMode === 'any' ? ' or ' : ' and ')} ${task.after.length === 1 ? 'finishes' : task.afterMode === 'any' ? 'finishes' : 'have finished'}. A line on the canvas shows the wait; canvas_overview lists the queue.${link?.(run) ?? ''}`);
   } catch (err) {
     return fail(err instanceof RunError ? err.message : `The task was not queued: ${(err as Error).message}`);
   }
@@ -125,6 +126,8 @@ export function linkTools(define: typeof Define): CanvasTool[] {
           const run = api.runs.apply({ type: 'link', from: args.after, to: args.to, ...(args.prompt !== undefined ? { prompt: args.prompt } : {}),
             ...(args.mode ? { mode: args.mode } : {}), ...(args.handOff !== undefined ? { handOff: args.handOff } : {}) }, 'agent');
           if (!run) return fail('Nothing was linked.');
+          const owner = api.canvasThread?.() ?? snap.agent?.id;
+          if (api.plans && owner && args.prompt && run.target.kind === 'session') rememberWait(api.plans, owner, run.target.id, run);
           const names = run.after.map((id) => nameIn(snap, id));
           return ok(names.length === 0
             ? `Queued the prompt for ${nameIn(snap, args.to)} (run ${run.id}): it is sent as soon as the project has a free slot.`

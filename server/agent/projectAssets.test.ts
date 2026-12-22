@@ -51,7 +51,11 @@ it('shares the same relative names through the project and work-chat tools witho
   await fs.writeFile(path.join(root, 'bird-untracked.png'), 'other');
   const profile = projectProfile({ id: 'origin', folder: dir, connection: 'codex-login' }, { findAssets } as ProjectActions);
   const tool = profile.tools.find(t => t.name === 'find_project_assets')!;
-  const answer = await tool.handler({} as CanvasApi, { ...input, project: 'OtherGarden' });
+  const api = { background: {
+    activeProject: (id: string, folder: string) => id === 'origin' && folder === dir,
+    snapshot: () => ({ layout: {} }),
+  } } as unknown as CanvasApi;
+  const answer = await tool.handler(api, { ...input, project: 'OtherGarden' });
   expect(answer.isError).toBe(false);
   expect(JSON.parse(answer.text).paths).toEqual(['assets/bird.json', 'bird.png']);
   expect(answer.text).not.toContain('private body');

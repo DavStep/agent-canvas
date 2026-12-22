@@ -115,6 +115,8 @@ export interface CanvasTool {
       starts. */
   safe: boolean;
   readOnly: boolean;
+  /** Only the bound project profile can handle an incoming launch under a receipt. */
+  incomingLaunch?(api: CanvasApi, card: string, args: Record<string, unknown>): Promise<ToolResult> | undefined;
   handler(api: CanvasApi, args: Record<string, unknown>): Promise<ToolResult>;
 }
 
@@ -225,7 +227,7 @@ function overview(snap: Snapshot, now: number, acpAgents: Awaited<ReturnType<Non
 }
 
 /** The canvas agent's own chat, which holds its plan. */
-const agentOwner = (api: CanvasApi): string | null => { try { return api.snapshot().agent?.id ?? null; } catch { return null; } };
+const agentOwner = (api: CanvasApi): string | null => { try { return api.canvasThread?.() ?? api.snapshot().agent?.id ?? null; } catch { return null; } };
 
 const zoneOf = (snap: Snapshot, id: string): ZoneLayout | undefined => snap.layout.zones.find((z) => z.id === id);
 const noZone = (id: string): ToolResult => fail(`No zone has the id ${id}. canvas_overview lists the zones.`);
@@ -412,6 +414,17 @@ export const CANVAS_TOOLS: CanvasTool[] = [
     safe: false,
     handler: async (api, args) => {
       if (args.prompt.trim() === '') return fail('A task needs a prompt.');
+      const owner = agentOwner(api);
+      const posted = owner && args.step ? api.plans?.get(owner) : undefined;
+      const carry = (id: string, at: number, queue?: import('../../shared/plans.ts').PlanStep['queue']) => {
+        if (!owner || !args.step || !api.plans) return '';
+        if (!posted) return '\nNo plan to link the step to: post one with set_plan.';
+        const current = api.plans.get(owner);
+        if (current?.createdAt !== posted.createdAt || current.steps.find(s => s.id === args.step) !== posted.steps.find(s => s.id === args.step)) {
+          return '\nThe plan changed during dispatch. Check the step with update_plan.';
+        }
+        return linkStep(api.plans, owner, args.step, id, at, queue);
+      };
       args = { ...args, prompt: withSummary(args.prompt, args.summary) };
       if ((args.folder === undefined) === (args.zoneId === undefined)) return fail('Give either folder or zoneId, not both and not neither.');
       let cwd: string;
@@ -462,7 +475,8 @@ export const CANVAS_TOOLS: CanvasTool[] = [
       // Waiting for other sessions: queued, and handed to the orchestrator when they finish.
       if (args.after && args.after.length > 0) {
         const queued = queueTask(api, { cwd, provider, model: args.model ?? null, effort: args.effort, mode: asked.mode, prompt: asked.safety ? `${args.prompt}\n\nRequested safety level for the workers: ${asked.safety}` : args.prompt, attachments,
-          after: args.after, afterMode: args.afterMode, handOff: args.handOff });
+          after: args.after, afterMode: args.afterMode, handOff: args.handOff }, run =>
+          carry('plan:' + run.id, run.createdAt, { id: run.id, after: run.after, mode: run.mode }));
         if (!queued.isError) api.applyLayout({ type: 'addFolderZone', path: cwd });
         return queued.isError ? queued : ok(queued.text + asked.note);
       }
@@ -479,7 +493,7 @@ export const CANVAS_TOOLS: CanvasTool[] = [
       // The folder's zone is on the canvas from now on, and knows its folder.
       api.applyLayout({ type: 'addFolderZone', path: cwd });
       const sent = attachments.length > 0 ? ` with ${attachments.length} attachment${attachments.length === 1 ? '' : 's'}` : '';
-      return ok(`Handed the task${sent} to the project orchestrator for ${cwd}. Its chat id is ${id}.${asked.note}${linkStep(api.plans, agentOwner(api), args.step, id, handedAt)}`);
+      return ok(`Handed the task${sent} to the project orchestrator for ${cwd}. Its chat id is ${id}.${asked.note}${carry(id, handedAt)}`);
     },
   }),
   define({

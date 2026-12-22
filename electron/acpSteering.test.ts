@@ -1,5 +1,6 @@
 // Real ChatHub, scheduler, ACP transport and session/load. The child is a controlled
 // codex-acp peer that won't accept steering outside its held session/prompt.
+import { screenshotRef } from '../fixtures/screenshot.ts';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -70,7 +71,7 @@ it.each([false, true])('injects only once before the same prompt ends, resumed=%
   const { state, store, id, local, hub, enqueue, promote, calls, finish, guard } = await setup('supported', resumed);
   expect(state()).toMatchObject({ provider: 'acp', model, effort, turn: 'running', acpSteering: true });
   const opened = hub.turn(id);
-  const image = { mime: 'image/png', dataUrl: 'data:image/png;base64,AQID' };
+  const image = resumed ? screenshotRef() : screenshotRef(1920, 911);
   await engine.send(local, withFiles('acp', 'look here', [{ path: '/files/buttons.png', name: 'buttons.png' }]), [image], guard(id, 'steer'));
   const queued = enqueue('I mean the small ones');
   scheduler.tick();
@@ -85,8 +86,9 @@ it.each([false, true])('injects only once before the same prompt ends, resumed=%
   expect(injected).toHaveLength(2);
   for (const c of injected) expect(c.params).toMatchObject({ working: true, sessionId: resumed ? 'original-thread' : 'fake-1',
     model, effort, home: dir, mode: state().mode, _meta: { steering: { idleBehavior: 'promptRequired' } } });
-  expect(injected[0].params.prompt).toMatchObject([{ type: 'text', text: 'look here' }, { type: 'image', data: 'AQID' },
+  expect(injected[0].params.prompt).toMatchObject([{ type: 'text', text: 'look here' }, { type: 'image', mimeType: 'image/png' },
     { type: 'resource_link', uri: 'file:///files/buttons.png' }]);
+  expect(injected[0].params.prompt[1].data === image.dataUrl.split(',')[1]).toBe(true);
   expect(injected[1].params.prompt).toEqual([{ type: 'text', text: queued.prompt }]);
   await finish();
   expect(state().acpSteering).toBe(false);

@@ -188,7 +188,13 @@ starts on that profile too.
   login's live catalog. The adapter reads `CODEX_CONFIG.model` at startup and passes it to
   `thread/resume` during history loading, before the per-session selectors are available.
   Canvas uses the saved model to select the process when reopening a chat.
-  Claude Code uses the Claude policy. Other agents (including custom
+  For a plain Claude login, Canvas resolves the installed Claude CLI against its SDK
+  bundle and uses the terminal CLI if its version is at least as new. It reads
+  `supportedModels()` without sending a prompt, with the profile's `CLAUDE_CONFIG_DIR`,
+  and passes the same executable to `claude-agent-acp` as `CLAUDE_CODE_EXECUTABLE`.
+  Settings combines reported pairs for Add. Each launch and chat picker checks
+  the selected login alone. Custom Claude adapters keep their overrides and use
+  the saved policy without automatic discovery. Other agents (including custom
   commands, arguments or environments for Codex) report their own models in `session/new`.
   Agent modes always come from the adapter.
 - **History without `session/load`** is not kept by the app. Such a past session shows a notice

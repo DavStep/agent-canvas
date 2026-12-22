@@ -1,4 +1,5 @@
 // A result belongs to a marked submission. A newer answer in the same chat is never substituted.
+import { assignmentPrompt, coordinationNote } from './assignmentPrompt.ts';
 import type { AssignmentEvidence, AssignmentQueue, WorkerAssignment } from '../../shared/types.ts';
 import { markSubmission, submissionKey, operationTitle, isOperation, type OperationRef } from '../../shared/operations.ts';
 export { submissionKey } from '../../shared/operations.ts';
@@ -40,15 +41,22 @@ export type Deliver = (origin: string, worker: string | null, text: string, send
 const MAX = 1024;
 const replayInterruption = (text: string) => /^\[Request interrupted by user(?: for tool use)?\]$/.test(text.trim());
 function lastPrompt(state: ChatState) {
-  return state.items.findLast((i): i is Extract<typeof i, { kind: 'user' }> =>
-    i.kind === 'user' && !i.questionAnswers && !i.queued && !replayInterruption(i.text));
+  return assignmentPrompt(state.items, Infinity, replayInterruption);
 }
 
-export function workerResult(state: Pick<ChatState, 'items' | 'turn'>, key: string, interrupted = false, providerStopped = false): { outcome: WorkerOutcome; excerpt?: string; evidence?: AssignmentEvidence; final?: { id: string; answer: string; start: number } } | null {
+export function workerResult(state: Pick<ChatState, 'items' | 'turn'>, key: string, interrupted = false, providerStopped = false, dispatchedAt = 0): { outcome: WorkerOutcome; excerpt?: string; evidence?: AssignmentEvidence; final?: { id: string; answer: string; start: number } } | null {
   const index = state.items.findIndex(i => i.kind === 'user' && submissionKey(i.text) === key);
   if (index < 0) return null;
+  const prompt = state.items[index]!;
+  if (prompt.kind !== 'user' || prompt.queued) return null;
+  const turnId = prompt.providerTurnId;
   const rest = state.items.slice(index + 1);
-  const next = rest.findIndex(i => i.kind === 'user' && !i.questionAnswers);
+  // Codex history can use second-resolution turn times. A stale or
+  // duplicated marker cannot identify a unique submission for this send.
+  if (turnId && (prompt.at + 1000 <= dispatchedAt ||
+    rest.some(i => i.kind === 'user' && !i.queued && submissionKey(i.text) === key))) return { outcome: 'unknown' };
+  const next = rest.findIndex(i => i.kind === 'user' && !i.questionAnswers &&
+    !(turnId && turnId === i.providerTurnId && !i.queued && coordinationNote(i.id, i.text)));
   const turn = next < 0 ? rest : rest.slice(0, next);
   const following = next >= 0 ? rest[next] : undefined;
   // ACP cancellation emits the same Stopped notice as a manual Stop. Its
@@ -66,17 +74,20 @@ export function workerResult(state: Pick<ChatState, 'items' | 'turn'>, key: stri
   if (last?.kind === 'assistant' && /^API Error:/.test(last.text.trim())) return { outcome: 'interrupted' };
   // A second user message can steer an unfinished turn. Only a provider-designated final
   // answer or a previously observed terminal event can settle that older submission.
-  const response = turn.slice(turn.findLastIndex(i => i.kind === 'user' && !!i.questionAnswers) + 1);
-  const hasFinal = response.some(i => i.kind === 'assistant' && i.final === true);
-  if (next >= 0 && !hasFinal) return { outcome: 'unknown' };
-  const parts = finalAnswer(response).filter(i => !i.streaming && !i.commentary);
+  const response = turn.slice(turn.findLastIndex(i => i.kind === 'user') + 1);
+  const coordinated = turn.some(i => i.kind === 'user' && !i.questionAnswers);
+  const parts = finalAnswer(response).filter(i => !i.streaming && !i.commentary && (!coordinated || i.final));
+  // A note can precede an approval or a provider loss. Never turn
+  // intermediate prose or a later turn's final into its receipt.
+  if (next >= 0 && !parts.some(i => i.final)) return { outcome: 'unknown' };
+  if (turnId && parts.some(i => i.providerTurnId !== turnId && (coordinated || i.providerTurnId))) return { outcome: 'unknown' };
   const answer = parts.map(i => i.text.trim()).join('\n').trim();
   if (/^(?:API Error:|You've hit your .*limit|Claude AI usage limit reached)/i.test(answer)) return { outcome: 'interrupted' };
   if (answer) {
     const steps = turn.flatMap(i => i.kind === 'tool' ? [toolStep(i)] : []);
     return { outcome: declaredOutcome(answer)?.kind === 'blocked' ? 'blocked' : 'finished',
       evidence: assignmentEvidence(answer, steps, parts.at(-1)!.at),
-      final: { id: parts.at(-1)!.id, answer, start: state.items[index]!.at }, excerpt: answer.length > 650 ? answer.slice(0, 649) + '…' : answer };
+      final: { id: parts.at(-1)!.id, answer, start: prompt.at }, excerpt: answer.length > 650 ? answer.slice(0, 649) + '…' : answer };
   }
   // Another submission can steer the same turn. Without its own final answer this one's outcome is unknown.
   return next >= 0 ? { outcome: 'unknown' } : null;
@@ -323,7 +334,7 @@ export class WorkerResults {
   private observe(worker: string, state: ChatState, interrupted: boolean, stopped = false, rows = this.rows) {
     for (const row of rows) {
       if (row.worker !== worker || row.delivered || this.posting.has(row.key)) continue;
-      const result = row.outcome && row.outcome !== 'permission' ? { outcome: row.outcome, excerpt: row.excerpt } : workerResult(state, row.key, interrupted, stopped);
+      const result = row.outcome && row.outcome !== 'permission' ? { outcome: row.outcome, excerpt: row.excerpt } : workerResult(state, row.key, interrupted, stopped, row.at);
       if (!result && row.outcome === 'permission' && !state.items.some(i => i.kind === 'user' && submissionKey(i.text) === row.key)) continue;
       if (!result || result.outcome === 'permission') {
         if (row.outcome !== result?.outcome) { row.outcome = result?.outcome; void this.save().catch(console.error); }

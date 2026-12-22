@@ -21,6 +21,8 @@ import { projectAssetSearch } from './projectAssets.ts';
 import { execFileSync } from 'node:child_process';
 import { canvasAgentProfile } from './agent.ts';
 import { codexItem } from '../engines/codex/map.ts';
+import { CodexEngine } from '../engines/codex/engine.ts';
+import { FakeAppServer, THREAD_ID, TURN_ID } from '../engines/codex/fakeAppServer.ts';
 import { callCanvasTool } from './codex.ts';
 
 const clean: (() => unknown)[] = [];
@@ -49,12 +51,12 @@ function client(server: { args: string[]; release(): void }) {
 }
 
 const display = 'Garden Studio · Other Garden';
-async function fixture(provider: 'acp' | 'codex' = 'acp') {
+async function fixture(provider: 'acp' | 'codex' = 'acp', targetId = 'named-target', originId = 'requester') {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'relay-')));
   clean.push(() => fs.rm(dir, { recursive: true, force: true }));
   const a = path.join(dir, 'First'), b = path.join(dir, 'Other-Garden');
   await fs.mkdir(a); await fs.mkdir(b);
-  const origin = provider + ':requester', target = provider + ':named-target';
+  const origin = provider + ':' + originId, target = provider + ':' + targetId;
   const projects: Record<string, string> = { [a]: 'codex:source', [b]: target };
   const journal = path.join(dir, 'relay.json'), runs = path.join(dir, 'runs.json');
   const store = await RunStore.load(runs);
@@ -82,7 +84,7 @@ async function fixture(provider: 'acp' | 'codex' = 'acp') {
   const design = new DesignMcpHub({ background: () => api.background, root: async () => a,
     findAssets: projectAssetSearch(() => [a, b], approve) } as unknown as DesignHost);
   clean.push(() => design.close());
-  const worker = client(design.stdio({ provider, cwd: a, id: () => 'requester' }));
+  const worker = client(design.stdio({ provider, cwd: a, id: () => originId }));
   const delegated = client(design.stdio({ provider: 'codex', cwd: b, id: () => 'local-worker' }));
   const create = vi.fn<ProjectActions['create']>().mockResolvedValue('codex:local-worker');
   const profile = projectProfile({ folder: b, connection: provider === 'codex' ? 'codex-login' : 'claude-login' }, {
@@ -109,7 +111,7 @@ async function fixture(provider: 'acp' | 'codex' = 'acp') {
     await store.flush();
   };
   const idle = () => relay.idle(target, { turn: 'idle', items: [{ kind: 'user', text: calls[0]! }] } as ChatState);
-  return { a, b, sessions, worker, delegated, recipient, origin, target, host, relay, approve, post, stop, notes, projects, wake, ready, idle, calls, store,
+  return { a, b, design, sessions, worker, delegated, recipient, origin, target, host, relay, approve, post, stop, notes, projects, wake, ready, idle, calls, store,
     api, create, results, journal, runs, scheduler, send, profile, zones };
 }
 
@@ -449,6 +451,8 @@ it('routes an older Codex dynamic create with the exact prompt and drops ordinar
 
 it('binds the reference to one active task through concurrent dispatch, idle and two restarts', async () => {
   const f = await fixture();
+  let operation = 'original';
+  f.host.operation = () => operation;
   const first = await f.worker('request_project_work', work);
   expect(await f.worker('request_project_work', { ...work, project: ask.project })).toEqual(first);
   const args = { ...pick, prompt: 'project-task:' + first.id, safety: 'strict' };
@@ -475,11 +479,28 @@ it('binds the reference to one active task through concurrent dispatch, idle and
   f.api.background!.relay = again;
   clean.push(() => again.close());
   await again.workerResult(f.target, 'relay-' + first.id, 'finished');
+  expect(await f.worker('request_project_work', work)).toMatchObject({ id: first.id, status: 'completed' });
   await expect(launch()).rejects.toThrow('No active task');
   expect(f.approve).toHaveBeenCalledOnce();
   expect(f.create).toHaveBeenCalledOnce();
   expect(f.post).toHaveBeenCalledOnce();
   expect(f.notes.of(f.origin)[0]?.text).toContain('completed');
+  f.approve.mockResolvedValue('deny');
+  const fresh = async (args = work) => expect(await f.worker('request_project_work', args)).toMatchObject({ status: 'denied' });
+  await fresh({ ...work, task: work.task + ' Again.' });
+  operation = 'different';
+  await fresh();
+  operation = 'original';
+  f.projects[f.b] = 'acp:replacement';
+  await fresh();
+  f.projects[f.b] = f.target;
+  f.projects[f.a] = 'acp:new-source';
+  await fresh();
+  f.projects[f.a] = 'codex:source';
+  const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3600001);
+  try { await fresh(); } finally { now.mockRestore(); }
+  expect(f.approve).toHaveBeenCalledTimes(6);
+  expect(f.create).toHaveBeenCalledOnce();
 });
 
 it('explains a rejected prompt and a provider-blocked reply without assuming an owner refusal', async () => {
@@ -520,4 +541,294 @@ it('reports a failed launch once without sharing provider details or allowing a 
   const note = f.notes.of(f.origin)[0]!.text;
   expect(note).toContain('Worker launch could not be confirmed');
   expect(note).not.toMatch(/private|Unapproved/);
+});
+
+it('keeps an exact legacy retry out of ordinary worker creation while its delegation survives a restart', async () => {
+  const f = await fixture('codex');
+  const { id } = await f.worker('request_project_work', work);
+  await f.ready();
+  const args = { ...pick, kind: 'task', summary: 'Generated summary', prompt: work.task };
+  await f.recipient('create_chat', args);
+  f.idle();
+  await f.scheduler.stop();
+  await f.results.flush();
+  await f.relay.close();
+
+  const restored = await ProjectRelay.open(f.journal, { ...f.host, store: await RunStore.load(f.runs) });
+  f.api.background!.relay = restored;
+  clean.push(() => restored.close());
+  expect(await f.worker('project_request_status', { id })).toMatchObject({ status: 'delegated' });
+  await expect(f.recipient('create_chat', args)).rejects.toThrow('already delegated');
+  expect(f.create).toHaveBeenCalledOnce();
+  expect(f.approve).toHaveBeenCalledOnce();
+  await f.recipient('create_chat', { ...pick, prompt: 'Separate local task' });
+  expect(f.create).toHaveBeenCalledTimes(2);
+  expect(f.notes.of(f.origin)).toHaveLength(0);
+});
+
+// Production Codex profile and generated socket. Only RPC, owner decisions and
+// project data are fixtures. The old thread has no dynamic project tools.
+async function coordinator(f: Awaited<ReturnType<typeof fixture>>, configured: 'on-request' | 'never', enforced = configured) {
+  const fake = new FakeAppServer();
+  fake.thread.cwd = f.a;
+  fake.config = { sandbox_mode: 'danger-full-access', approval_policy: configured };
+  Object.assign(fake.config, { mcp_servers: { untrusted: { command: '/unused' } } });
+  const resume = fake.handlers['thread/resume']!;
+  fake.handlers['thread/resume'] = (p, server) => ({ ...resume(p, server) as object, approvalPolicy: enforced });
+  const card = f.projects[f.a] = 'codex:' + THREAD_ID;
+  Object.assign(f.api.background!, {
+    activeProject: (id: string, folder: string) => f.projects[folder] === id,
+    snapshot: () => ({ layout: { archivedChats: {} } }),
+  });
+  const profile = projectProfile({ folder: f.a, id: card, connection: 'codex-login' }, {
+    relay: () => f.api.background!.relay, findAssets: projectAssetSearch(() => [f.a, f.b], f.approve),
+    sessions: () => [], folders: async () => [f.a], isOrchestrator: () => false,
+    create: vi.fn(), options: vi.fn(), send: vi.fn(), rename: vi.fn(), attachments: vi.fn(),
+  });
+  const engine = new CodexEngine({
+    codexPath: '/fake/codex', spawn: fake.spawn, home: f.a,
+    agent: { cwd: f.a + '/coordinator', api: f.api, auth: { command: '/unused', args: [] }, projectFor: () => profile },
+  });
+  clean.push(() => engine.stop());
+  f.approve.mockImplementation((id, question) => id === card ? engine.askOwner(THREAD_ID, question) : Promise.resolve('allow'));
+  const cards = () => engine.permissionState(THREAD_ID)?.items.filter((i): i is Extract<ChatItem, {kind:'approval'}> =>
+    i.kind === 'approval' && i.status === 'pending') ?? [];
+  async function answer(decision: 'allow' | 'deny', title: string) {
+    await vi.waitFor(() => expect(cards().map(c => c.title)).toEqual([title]));
+    const item = cards()[0]!;
+    expect(item.alwaysLabel).toBeNull();
+    await engine.answerApproval(THREAD_ID, item.id, decision);
+  }
+  const open = async () => {
+    await engine.open(THREAD_ID, () => {});
+    await engine.setMode(THREAD_ID, 'full-access'); // saved picker replay
+    await engine.send(THREAD_ID, 'Fixture question', []);
+    const params = fake.requests('thread/resume')[0];
+    expect(params).toMatchObject({ sandbox: 'read-only', approvalPolicy: configured,
+      config: { 'features.shell_tool': false, 'mcp_servers.untrusted.enabled': false } });
+    const turn = fake.requests('turn/start')[0];
+    expect(turn).toMatchObject({ sandboxPolicy: { type: 'readOnly', networkAccess: false }, environments: [] });
+    expect(turn).not.toHaveProperty('approvalPolicy');
+    const key = Object.keys(params.config).find(k => k.startsWith('mcp_servers.canvas_'))!;
+    const serverName = key.split('.')[1]!;
+    const call = client({ args: params.config[key].args, release() {} });
+    const elicit = (id: number) => fake.write({ id, method: 'mcpServer/elicitation/request', params: {
+      threadId: THREAD_ID, turnId: TURN_ID, serverName, mode: 'form', message: 'Allow ask_project?',
+      requestedSchema: { type: 'object', properties: {} },
+    } });
+    return { call, elicit, serverName };
+  };
+  return { fake, engine, profile, card, cards, answer, open };
+}
+
+it.each(['never', 'on-request'] as const)('starts a project coordinator read-only with configured %s and native lookup', async policy => {
+  const f = await fixture('codex');
+  const { engine, profile, fake } = await coordinator(f, policy);
+  await engine.start({ cwd: f.a, text: 'Fixture', provider: 'codex', mode: 'full-access', images: [], model: null, effort: null }, { project: profile });
+  const params = fake.requests('thread/start')[0];
+  expect(params).toMatchObject({ approvalPolicy: policy, sandbox: 'read-only', environments: [] });
+  expect(params.dynamicTools.map((t: { name: string }) => t.name)).toContain('find_project_assets');
+  expect(fake.requests('turn/start')[0]).not.toHaveProperty('approvalPolicy');
+});
+
+it('restores the lookup, withdraws expired cards, separates provider and payload consent and delivers only once', async () => {
+  const f = await fixture('codex');
+  const c = await coordinator(f, 'on-request');
+  const { call, elicit } = await c.open();
+  const names = await call('list');
+  expect(names).toEqual(expect.arrayContaining(['discover_projects', 'ask_project', 'find_project_assets']));
+  expect(names).not.toContain('create_chat');
+  expect(names).not.toContain('offer_project_result');
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const discovery = () => call('discover_projects', { query: 'garden' });
+  const expired = expect(discovery()).rejects.toThrow('expired without an answer');
+  await vi.waitFor(() => expect(c.cards()).toHaveLength(1));
+  const old = c.cards()[0]!;
+  await vi.advanceTimersByTimeAsync(90_001);
+  await expired;
+  vi.useRealTimers();
+  expect(c.cards()).toHaveLength(0);
+  expect(c.engine.permissionState(THREAD_ID)?.items.find(i => i.id === old.id)).toMatchObject({ status: 'expired' });
+  await expect(c.engine.answerApproval(THREAD_ID, old.id, 'allow')).rejects.toThrow('no longer waiting');
+  const denied = expect(discovery()).rejects.toThrow('declined');
+  await c.answer('deny', 'Share project names?');
+  await denied;
+  const both = Promise.all([discovery(), discovery()]);
+  await c.answer('allow', 'Share project names?');
+  expect(await both).toEqual([['Other-Garden'], ['Other-Garden']]);
+  expect(f.approve).toHaveBeenCalledTimes(3);
+
+  execFileSync('/usr/bin/git', ['init', '-q'], { cwd: f.b });
+  await fs.writeFile(path.join(f.b, 'logo.svg'), 'private body');
+  execFileSync('/usr/bin/git', ['add', 'logo.svg'], { cwd: f.b });
+  const search = () => call('find_project_assets', { project: ask.project, query: 'logo' });
+  const reads = Promise.all([search(), search()]);
+  await c.answer('allow', 'Share matching asset names?');
+  expect((await reads).map(r => r.paths)).toEqual([['logo.svg'], ['logo.svg']]);
+  expect(f.approve).toHaveBeenCalledTimes(4);
+  elicit(700);
+  await c.answer('deny', 'Allow this Codex tool call once?');
+  await vi.waitFor(() => expect(c.fake.replyTo(700)?.result.action).toBe('decline'));
+  elicit(701);
+  await c.answer('allow', 'Allow this Codex tool call once?');
+  await vi.waitFor(() => expect(c.fake.replyTo(701)?.result.action).toBe('accept'));
+  expect(f.store.runs()).toHaveLength(0);
+  const pair = Promise.all([call('ask_project', ask), call('ask_project', ask)]);
+  await c.answer('allow', 'Send an information-only question?');
+  const [first, retry] = await pair;
+  expect(first).toEqual(retry);
+  await f.ready();
+  await f.recipient('reply_to_project', { id: first.id, outcome: 'answer', text: 'Approved answer' });
+  expect(f.calls).toHaveLength(1);
+  expect(f.notes.of(c.card)).toHaveLength(1);
+  expect(f.notes.of(c.card)[0]?.text).toContain('Approved answer');
+  expect(f.notes.of(f.origin)).toHaveLength(0);
+  await c.engine.stop();
+  const restarted = await coordinator(f, 'on-request');
+  const next = await restarted.open();
+  expect(await next.call('list')).toContain('find_project_assets');
+  expect((await next.call('project_request_status', { id: first.id })).status).toBe('answer');
+  expect(restarted.cards()).toHaveLength(0);
+  expect(f.post).toHaveBeenCalledOnce();
+});
+
+it.each(['on-request', 'never'] as const)('honors enforced never on a resumed thread configured for %s', async configured => {
+  const f = await fixture('codex');
+  const c = await coordinator(f, configured, 'never');
+  const { elicit, serverName } = await c.open();
+  elicit(811);
+  await vi.waitFor(() => expect(c.fake.replyTo(811)?.result.action).toBe('decline'));
+  const item = codexItem({ type: 'mcpToolCall', id: 'm', server: serverName, tool: 'ask_project', arguments: ask,
+    status: 'failed', error: { message: 'MCP tool call requires approval, but approval policy is never' }, readOnlyHint: false,
+    durationMs: 0, appContext: null, mcpAppUi: null, environmentId: null, result: null, pluginId: null }, 1, 'm');
+  expect(item).toMatchObject({ output: expect.stringContaining('before Canvas could ask') });
+  expect(c.cards()).toHaveLength(0);
+  expect(f.approve).not.toHaveBeenCalled();
+  expect(f.store.runs()).toEqual([]);
+});
+
+it('keeps provider-delivered read-only searches subject to owner approval and current project binding', async () => {
+  const f = await fixture('codex');
+  const c = await coordinator(f, 'never');
+  const { call } = await c.open();
+  const search = () => call('find_project_assets', { project: ask.project, query: 'logo' });
+  const denied = expect(search()).rejects.toThrow('not approved');
+  await c.answer('deny', 'Share matching asset names?');
+  await denied;
+  f.projects[f.a] = 'another-thread';
+  await expect(search()).rejects.toThrow('no longer active');
+  expect(f.approve).toHaveBeenCalledOnce();
+  expect(f.store.runs()).toEqual([]);
+});
+
+it('distinguishes a lost owner prompt from explicit payload denial and queues neither', async () => {
+  const f = await fixture('codex');
+  const c = await coordinator(f, 'on-request');
+  const { call } = await c.open();
+  f.approve.mockImplementationOnce(async (_, question) => { question.onDismiss?.(); return 'deny'; });
+  expect(await call('ask_project', ask)).toMatchObject({ status: 'unavailable' });
+  const send = call('ask_project', ask);
+  await c.answer('deny', 'Send an information-only question?');
+  expect(await send).toMatchObject({ status: 'denied' });
+  expect(f.store.runs()).toEqual([]);
+  expect(f.calls).toHaveLength(0);
+});
+
+it('consumes the exact scoped task once on a resumed Codex target without a second general Canvas prompt', async () => {
+  const f = await fixture('codex', THREAD_ID);
+  const fake = new FakeAppServer();
+  fake.thread.cwd = f.b;
+  fake.config = { sandbox_mode: 'read-only', approval_policy: 'on-request' };
+  const engine = new CodexEngine({
+    codexPath: '/fake/codex', spawn: fake.spawn, home: f.b,
+    agent: { cwd: f.b + '/coordinator', api: f.api, auth: { command: '/unused', args: [] }, projectFor: () => f.profile },
+  });
+  clean.push(() => engine.stop());
+  await engine.open(THREAD_ID, () => {});
+  await engine.setMode(THREAD_ID, 'read-only');
+  f.send.mockImplementationOnce(async (_, text) => {
+    await engine.send(THREAD_ID, text, []);
+    f.calls.push(text);
+  });
+  f.approve.mockResolvedValueOnce('deny');
+  expect(await f.worker('request_project_work', work)).toMatchObject({ status: 'denied' });
+  expect(f.store.runs()).toHaveLength(0);
+  const submit = () => f.worker('request_project_work', work);
+  const [{ id }, retry] = await Promise.all([submit(), submit()]);
+  expect(retry.id).toBe(id);
+  expect(f.approve.mock.calls[1]![1]).toMatchObject({ alwaysLabel: null,
+    info: { projectTask: { from: f.a, to: f.b, task: work.task } } });
+  expect(f.calls).toHaveLength(0);
+  await f.ready();
+  expect(fake.requests('thread/resume')[0]).toMatchObject({ approvalPolicy: 'on-request', sandbox: 'read-only' });
+  const create = async (n: number, prompt: string, turnId = TURN_ID) => {
+    fake.write({ id: n, method: 'item/tool/call', params: { threadId: THREAD_ID, turnId, callId: 'c' + n,
+      namespace: null, tool: 'create_chat', arguments: { ...pick, prompt, safety: 'strict' } } });
+    await vi.waitFor(() => expect(fake.replyTo(n)).toBeDefined());
+    return fake.replyTo(n)?.result.success;
+  };
+  const ref = 'project-task:' + id;
+  expect(await create(101, ref, 'old-turn')).toBe(false);
+  expect(await create(102, ref + '-wrong')).toBe(false);
+  expect(await create(103, work.task + ' changed')).toBe(false);
+  expect(f.create).not.toHaveBeenCalled();
+  expect(await create(104, ref)).toBe(true);
+  expect(await create(105, ref)).toBe(false);
+  expect(f.create).toHaveBeenCalledOnce();
+  expect(f.create.mock.calls[0]![0]).toMatchObject({ safety: 'strict', cwd: f.b, text: expect.stringContaining(work.task) });
+  expect(engine.permissionState(THREAD_ID)?.items.some(i => i.kind === 'approval')).toBe(false);
+  expect(f.approve).toHaveBeenCalledTimes(2); // one refusal, one fresh approval
+  await f.relay.workerResult(f.target, 'relay-' + id, 'finished');
+  expect(f.notes.of(f.origin)).toHaveLength(1);
+  expect(f.post).toHaveBeenCalledOnce();
+});
+
+it.each(['before', 'during'])('keeps one scope decision with Full access selected %s a resumed Codex worker turn', async timing => {
+  const f = await fixture('codex', 'named-target', THREAD_ID);
+  const fake = new FakeAppServer();
+  fake.thread.cwd = f.a;
+  const engine = new CodexEngine({
+    codexPath: '/fake/codex', spawn: fake.spawn, home: f.a, sessionTools: f.design.offer(), safetyOf: () => 'auto',
+  });
+  clean.push(() => engine.stop());
+  await engine.open(THREAD_ID, () => {});
+  await engine.setSafety(THREAD_ID, timing === 'before' ? 'turbo' : 'auto');
+  await engine.send(THREAD_ID, 'Fixture task', []);
+  const config = fake.requests('thread/resume')[0].config['mcp_servers.canvas_design'];
+  const call = client({ args: config.args, release() {} });
+  expect(await call('list')).toContain('request_project_work');
+  if (timing === 'during') await engine.setSafety(THREAD_ID, 'turbo');
+  else expect(fake.requests('turn/start')[0]).toMatchObject({ approvalPolicy: 'never', sandboxPolicy: { type: 'dangerFullAccess' } });
+  expect(engine.permissionState(THREAD_ID)?.modeNext?.allowing === true).toBe(timing === 'during');
+  const cards = () => engine.permissionState(THREAD_ID)?.items.filter(i => i.kind === 'approval' && i.status === 'pending');
+  f.approve.mockImplementation((id, question) => {
+    expect(id).toBe(f.origin);
+    return engine.askOwner(THREAD_ID, question);
+  });
+  const send = () => call('request_project_work', work);
+  const both = Promise.all([send(), send()]);
+  await vi.waitFor(() => expect(cards()).toHaveLength(1));
+  expect(cards()![0]).toMatchObject({ alwaysLabel: null, info: { projectTask: { to: f.b, task: work.task } } });
+  expect(f.store.runs()).toHaveLength(0);
+  await engine.answerApproval(THREAD_ID, cards()![0]!.id, 'allow');
+  const [one, two] = await both;
+  expect(one.id).toBe(two.id);
+  expect((await send()).id).toBe(one.id);
+  expect(f.approve).toHaveBeenCalledOnce();
+  expect(f.store.runs()).toHaveLength(1);
+  expect(cards()).toHaveLength(0);
+  await f.ready();
+  await expect(f.recipient('project_chats', {})).rejects.toThrow('project-task:' + one.id);
+  await f.recipient('create_chat', { ...pick, prompt: 'project-task:' + one.id });
+  expect(f.create).toHaveBeenCalledOnce();
+  expect(f.approve).toHaveBeenCalledOnce();
+});
+
+it('withdraws the launch when the initiating operation changes during the scope decision', async () => {
+  const f = await fixture();
+  let operation = 'first';
+  f.host.operation = () => operation;
+  f.approve.mockImplementationOnce(async () => { operation = 'next'; return 'allow'; });
+  await expect(f.worker('request_project_work', work)).rejects.toThrow('Route changed');
+  expect(f.store.runs()).toHaveLength(0);
 });

@@ -19,6 +19,7 @@ export interface ApprovalInfo {
   prefix?: string[];
   savedRules?: string[];
   cancelOnDeny?: boolean;
+  projectTask?: { from: string; to: string; task: string };
   providerOnce?: string;
   providerDeny?: string;
 }

@@ -37,7 +37,9 @@ it('recovers only the marked completed submission and its own walkthrough across
     for (const [index, key] of keys.entries()) {
       const at = 10 * index;
       msg(key, at, markSubmission('Carry out this assignment', key));
-      if (key === 'install') msg(key, at + 1, '<send_user_message_question_reply>[]</send_user_message_question_reply>');
+      // The envelope can exceed the history reader's short prompt projection.
+      if (key === 'install') msg(key, at + 1, '<send_user_message_question_reply>' +
+        JSON.stringify([{ questionItemId: 'q', answer: 'x'.repeat(5000) }]) + '</send_user_message_question_reply>');
       if (key === 'steered') msg(key, at + 1, 'Do a different job');
       put.run('w', key, at + 2, 'agentMessage', JSON.stringify({phase:'final_answer',text:'Outcome: Changed · verified · installed v1.2.3'}), String(at + 2));
       finish.run('w', key, at, at + 2, key === 'cancel' ? 'interrupted' : 'completed', String(at + 2));

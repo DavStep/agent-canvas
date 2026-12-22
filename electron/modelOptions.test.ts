@@ -92,3 +92,89 @@ it('discards an in-flight read if its login changes and leaves custom ACP launch
     expect(read).toHaveBeenCalledTimes(1);
   } finally { await engine.stop(); }
 });
+
+function deferredOptions() {
+  let resolve!: (value: ProviderOptions) => void;
+  const promise = new Promise<ProviderOptions>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
+const namedClaude = { ...work, icon: 'claude' as const, command: 'claude-agent-acp', env: { CLAUDE_CONFIG_DIR: '/named' } };
+
+it('discovers new Claude pairs independently of native sign-in and validates each launch against its own profile', async () => {
+  const settings = await SettingsFile.load(null);
+  const model = 'vendor/future-wire';
+  const original = 'claude-fable-5-2';
+  const saved = [original + '|high', 'retired|medium'];
+  const defaults = { model: original, effort: 'high' };
+  await settings.update({ acpAgents: [namedClaude], modelPermissions: { claude: saved }, defaults: { claude: defaults } });
+  const native = vi.fn(async () => ({ ...raw(), models: [] } as ProviderOptions));
+  const named = vi.fn(async () => raw(original, ['high']));
+  const policy = modelOptions({ claude: { options: native }, acp: { options: named }, codex: claude }, settings, true);
+  await policy.refreshClaude();
+  expect(policy.catalog('claude').map(m => m.model)).toEqual([original]);
+  named.mockResolvedValue({ ...raw(model), models: [...raw(original, ['high']).models, ...raw(model, ['medium', 'high']).models] });
+  await policy.refreshClaude();
+  expect(policy.catalog('claude')[1]).toMatchObject({ model, efforts: ['medium', 'high'] });
+  expect((await policy.optionsFor('acp', 'work')).models.map(m => m.id)).toEqual([original]);
+  const { validate } = await import('./ipc.ts');
+  const ids = [...saved, model + '|medium'];
+  await settings.update(validate.settings({ modelPermissions: { claude: ids } }, policy.catalog, settings.get().modelPermissions));
+  expect(settings.get().defaults.claude).toEqual(defaults);
+  expect(settings.get().modelPermissions?.claude).toEqual(ids);
+  expect((await policy.optionsFor('acp', 'work')).models[1]).toMatchObject({ id: model, efforts: ['medium'] });
+  await expect(policy.resolved('claude', model, 'medium', 'work')).resolves.toMatchObject({ model, effort: 'medium' });
+  await expect(policy.resolved('claude', model, 'medium')).rejects.toThrow(/not enabled/);
+  native.mockResolvedValue(raw(model, ['high']));
+  await policy.refreshClaude();
+  expect(policy.catalog('claude').find(m => m.model === model)?.efforts).toEqual(['high', 'medium']);
+  await expect(policy.resolved('claude', model, 'medium')).rejects.toThrow(/not enabled/);
+  named.mockRejectedValue(new Error('offline'));
+  await expect(policy.optionsFor('acp', 'work')).rejects.toThrow('offline');
+  native.mockRejectedValue(new Error('offline'));
+  await policy.refreshClaude();
+  expect(policy.catalog('claude')).toEqual([]);
+  expect(policy.catalogErrors.claude).toMatch(/retry/);
+  expect(settings.get().modelPermissions?.claude).toEqual(ids);
+});
+
+it('ignores a late Settings response and rejects a named Claude login change during discovery', async () => {
+  const settings = await SettingsFile.load(null);
+  await settings.update({ acpAgents: [namedClaude] });
+  const slow = deferredOptions();
+  const read = vi.fn(async () => raw('other')).mockReturnValueOnce(slow.promise);
+  const acp = new AcpEngine({ agents: () => settings.get().acpAgents, env: {}, records: await AcpRecords.load(null),
+    resolve: async () => '/adapter', claude: { resolve: async () => ({ path: '/cli', revision: '1' }), read } });
+  const policy = modelOptions({ claude: { options: async () => { throw Error('offline'); } }, acp, codex: claude }, settings, true);
+  const old = policy.refreshClaude();
+  await policy.refreshClaude();
+  slow.resolve(raw('old'));
+  await old;
+  expect(policy.catalog('claude').map(m => m.model)).toEqual(['other']);
+  const blocked = deferredOptions();
+  read.mockReturnValueOnce(blocked.promise);
+  const pending = acp.options('work');
+  await settings.update({ acpAgents: [{ ...namedClaude, env: { CLAUDE_CONFIG_DIR: '/new' } }] });
+  blocked.resolve(raw('stale'));
+  await expect(pending).rejects.toThrow(/login changed/);
+  policy.invalidateClaude();
+  expect(policy.catalog('claude')).toEqual([]);
+  await acp.stop();
+});
+
+it('keeps the API-key policy and a named orchestrator independent of a signed-out native subscription', async () => {
+  const settings = await SettingsFile.load(null);
+  const model = 'fixture-id';
+  await settings.update({ acpAgents: [namedClaude], modelPermissions: { claude: [model + '|low', model + '|high'] } });
+  const policy = modelOptions({ claude: { options: async () => { throw Error('signed out'); } },
+    acp: { options: async () => raw(model, ['low']) }, codex: claude }, settings, true);
+  const choices = await projectChoices('coordinator', {
+    options: (provider, agent, api) => agent ? policy.optionsFor('acp', agent) : policy.optionsFor(provider, undefined, api),
+    workerReason: async () => null, connectionReason: async () => null, saved: [], profile: () => undefined,
+    profiles: async () => [{ provider: 'claude', agent: 'work', account: 'Work' }],
+  });
+  expect(choices.filter(c => c.agent === 'work').map(c => c.effort)).toEqual(['low']);
+  expect(choices.filter(c => c.connection === 'claude-api').map(c => c.effort)).toEqual(['low', 'high']);
+  await expect(policy.resolved('claude', model, 'high', 'work')).rejects.toThrow(/not enabled/);
+  await expect(policy.resolved('claude', model, 'high', undefined, true)).resolves.toMatchObject({ model });
+});

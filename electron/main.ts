@@ -34,6 +34,7 @@ import { ProjectHandoffs, projectProfile, type ProjectActions, type ProjectProfi
 import { AttachmentStore, workerMessage, orchestratorMessage, attachmentInstructions, type Attachment } from '../server/agent/taskAttachments.ts';
 import type { CanvasApi, TaskRequest } from '../server/agent/tools.ts';
 import { DEMO_AGENT_CWD, demoEngine, demoFolderKind, type DemoTurnPhase, type DemoVariant } from '../server/demo.ts';
+import { claudeResolver, type ResolveClaude } from '../server/engines/claude/runtime.ts';
 import { ClaudeEngine } from '../server/engines/claude/engine.ts';
 import { CodexEngine } from '../server/engines/codex/engine.ts';
 import type { ChatEngine, Engine, TaskUpdate } from '../server/engines/engine.ts';
@@ -69,6 +70,7 @@ import { placement as placementSchema } from '../shared/mindBoards.ts';
 import { mindBoardSources } from './mindBoardSources.ts';
 import { mediaTypes } from '../shared/chatMedia.ts';
 import { canvasRoots, createProjectFiles } from './files.ts';
+import { ZoneNames } from './zoneNames.ts';
 import { showMediaMenu } from './mediaMenu.ts';
 import { keepTitleBarWhileShared } from './sharingBadge.ts';
 import { chatFile } from './chatFiles.ts';
@@ -98,6 +100,7 @@ import { supportsSteering } from '../shared/chat.ts';
 import { isProjectRequest, RunStore } from '../server/runs/store.ts';
 import { followStartedRuns, PlanStore } from '../server/plans/store.ts';
 import type { BoardPlan } from '../shared/plans.ts';
+import { restoreDispatchLinks } from '../server/plans/dispatchHistory.ts';
 import { restorePlanResults } from '../server/plans/legacyQueue.ts';
 import { ChatNotes, verificationNotice } from '../server/chatNotes.ts';
 import type { ChatControlDeps } from '../server/agent/chatControl.ts';
@@ -511,6 +514,7 @@ let results: WorkerResults | undefined;
 let relay: ProjectRelay | undefined;
 const requests = new AgentRequests(request => reports?.record(request.status === 'done' ? 'completed' : 'stopped', Date.now() - request.at));
 let recordNoteDispatch: ((id: string, noteId: string, at: number) => void) | undefined;
+let refreshPlanLinks: ((id: string) => void) | undefined;
 let taskPushPending = false;
 type WorkerState = import('../shared/chat.ts').ChatState;
 function taskChanged(id: string, update: TaskUpdate, state?: WorkerState, interrupted = false): void {
@@ -522,6 +526,7 @@ function taskChanged(id: string, update: TaskUpdate, state?: WorkerState, interr
   if (state) operations?.update(id, update, state, interrupted, key => results?.operation(key, id));
   if (state && update.op === 'meta' && update.patch.turn === 'idle') relay?.idle(id, state);
   if (state) results?.update(id, update, state, interrupted);
+  if (update.op === 'meta' && update.patch.turn === 'idle') refreshPlanLinks?.(id);
   if (requests.update(id, update)) queueSnapshotPush();
 }
 function queueSnapshotPush() {
@@ -628,7 +633,7 @@ const artifacts = createArtifactsMain({
     downloaded on first use into ~/Library/Application Support/Agent canvas/browser (the demo's
     own throwaway folder, which downloads nothing unless a test names a folder). What it asks of
     the chats is bound once they exist (registerIpc). */
-let browserAsk: (cardId: string, ask: import('../server/browser/offer.ts').OwnerAsk) => Promise<import('../shared/chat.ts').ApprovalAnswer> = async () => 'deny';
+let browserAsk: (cardId: string, ask: import('../server/browser/offer.ts').OwnerAsk) => Promise<import('../shared/chat.ts').ApprovalAnswer> = async (_, ask) => { ask.onDismiss?.(); return 'deny'; };
 let browserSafety: (cardId: string) => SafetyLevel | null = () => null;
 let browserTask: (cardId: string) => string = () => '';
 const browser = createBrowserMain({
@@ -713,7 +718,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     },
   };
   const accountReader = interactiveAccounts(all, accountProfiles);
-  const invalidateAccounts = () => { accountReader.clear(); accountsChanged(); };
+  const invalidateAccounts = () => { models.invalidateClaude(); accountReader.clear(); accountsChanged(); };
   /** Named subscription profiles that can run a project orchestrator through their adapter. A
       signed-out or API-key login is no choice; one that could not be read stays, with its reason. */
   const profileBackends = async (known?: Promise<AccountsView>): Promise<ProfileBackend[]> => {
@@ -766,7 +771,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   const policyOn = demo === null || process.env.AGENT_CANVAS_DEMO_MODEL_POLICY === '1';
   const models = modelOptions(all, settings, policyOn);
   const { catalog, catalogErrors, providerOptions, pairsFor, liveProfiles, optionsFor, resolved } = models;
-  const coordinatorModel = async (provider: Provider, profile?: string, agent?: string) => {
+  const coordinatorModel = async (provider: Provider, profile?: string, agent?: string, connection?: AgentConnection) => {
     if (!policyOn) {
       if (!profile) return { model: null, effort: null };
       const models = (await optionsFor(provider)).models;
@@ -774,7 +779,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       if (!model || !effort || !models.find(m => m.id === model)?.efforts?.includes(effort)) throw new Error('The selected model and thinking level are unavailable.');
       return { model, effort };
     }
-    const available = await liveProfiles(provider, agent);
+    const available = await liveProfiles(provider, agent, connection === 'claude-api');
     if (profile === undefined) return chooseProfile(provider, available, settings.get().defaults[provider]);
     const selected = available.find(p => profileId(p) === profile);
     if (!selected) throw new Error('This model and thinking level is no longer enabled for the selected connection.');
@@ -811,7 +816,9 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
   ].join('\n');
   browserAsk = async (cardId, ask) => {
     const { engine, engineId } = chats.route(cardId);
-    return engine.askOwner ? engine.askOwner(engineId, ask) : 'deny';
+    if (engine.askOwner) return engine.askOwner(engineId, ask);
+    ask.onDismiss?.();
+    return 'deny';
   };
   /** Open threads know their folder's config. Other cards use only the unscoped default. */
   const codexMode = (cardId?: string) => {
@@ -878,7 +885,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     if (role.agent) { await coordinatorModel((await profileStatus(role.agent)).provider, role.profile, role.agent); return; }
     const { provider, reason } = await agentStatus(role.connection);
     if (reason) throw new Error(reason);
-    await coordinatorModel(provider, role.profile);
+    await coordinatorModel(provider, role.profile, undefined, role.connection);
   };
   const sendToChat = (id: string, text: string, images: ImageRef[], worker = false) =>
     commands.sendToChat(id, text, images, worker, checkConversation);
@@ -1086,7 +1093,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       const { provider, reason } = await agentStatus(connection);
       if (reason) throw new Error(reason);
       const project = projectProfile({ folder, connection }, actions);
-      const { model, effort } = await coordinatorModel(provider, profile);
+      const { model, effort } = await coordinatorModel(provider, profile, undefined, connection);
       const name = selectedConnection ? modelLabel(provider, model, effort) + ' orchestrator' : 'Project orchestrator';
       const id = await start({ provider, cwd: folder, model, effort, mode: provider === 'codex' ? 'full-access' : 'bypassPermissions', text: brief, images: shown },
         { project, title: `${name} · ${path.basename(folder) || folder}` });
@@ -1113,7 +1120,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     if (reason) throw new Error(reason);
     const cwd = agentDirectory(agentCwd, backend.connection);
     if (demo === null) await fs.mkdir(cwd, { recursive: true, mode: 0o700 });
-    const { model, effort } = await coordinatorModel(provider, profile);
+    const { model, effort } = await coordinatorModel(provider, profile, undefined, backend.connection);
     const engineId = await all[provider].start({
       provider, cwd, model, effort, mode: provider === 'claude' ? 'bypassPermissions' : 'full-access', ...m,
     });
@@ -1135,7 +1142,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     }
     const { provider, reason } = await agentStatus(backend.connection);
     if (reason) throw new Error(reason);
-    const { model, effort } = await coordinatorModel(provider);
+    const { model, effort } = await coordinatorModel(provider, undefined, undefined, backend.connection);
     return start({ provider, cwd: folder, model, effort, mode: provider === 'codex' ? 'full-access' : 'bypassPermissions', text, images: [] },
       { project, title: `Project orchestrator · ${path.basename(folder) || folder}` });
   };
@@ -1167,7 +1174,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     if (to.agent ? all.acp.holds(to.agent, id) : native.owned().has(id) || native.releasing().has(id)) return null;
     const copied = await (b.provider === 'claude' ? copyClaudeSession : copyCodexThread)({ fromHome: a.home, toHome: b.home, id, fromCwd: cwds.from, toCwd: cwds.to });
     if (!copied.copied) return null;
-    const { model, effort } = await coordinatorModel(b.provider, undefined, to.agent);
+    const { model, effort } = await coordinatorModel(b.provider, undefined, to.agent, to.connection);
     if (to.agent) {
       try { return acpCardId(await all.acp.adopt({ agent: to.agent, sessionId: id, cwd: cwds.to, title, model, effort }, project)); }
       catch (err) { if (err instanceof ConversationLive) return null; throw err; }
@@ -1360,6 +1367,10 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
         return relay.launch(run, (id, prompt, guard) => commands.sendToChat(id, prompt, [], true, checkConversation, guard));
       }
       const t = run.target;
+      // Carry the run identity through a reused coordinator or session even
+      // after the run store retires the dispatch. No extra result delivery.
+      if (run.by === 'agent' && (t.kind === 'handoff' || t.kind === 'session') &&
+          plans?.all().some(p => p.steps.some(s => s.queue?.id === run.id))) text = markSubmission(text, run.id);
       if (t.kind === 'handoff') {
         return delegateTask!({ ...t, text, attachments: run.attachments }, run.by === 'owner' ? null : run.by);
       }
@@ -1422,6 +1433,16 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     const next = safety !== undefined && safety !== 'auto' ? { ...v, safety } : v;
     return withSavedEffort(next, saved);
   });
+  const zoneNames = new ZoneNames();
+  if (demo === null) {
+    const refreshNames = () => {
+      void zoneNames.update(source.snapshot(), Object.keys(sessions.projectChats())).then(changed => {
+        if (changed) queueSnapshotPush();
+      });
+    };
+    source.onChange(refreshNames);
+    refreshNames();
+  }
   const snapshot = () => {
     const s = source.snapshot();
     const busyByEngine = new Map<ChatEngine, Map<string, string>>();
@@ -1465,7 +1486,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     }
     const selected = globeChats[backendKey(canvasBackend())];
     const agent = selected ? source.agentView?.(selected.id) ?? (s.agent?.id === selected.id ? s.agent : null) : null;
-    return { ...s, agent, globeChats, agentRequests, operationRequests: operations?.views(), scriptWorkflows: operations?.workflows.views(), workerAssignments: results?.assignments().map(a => a.working ? { ...a, activity: operations?.step(a.worker, a.attemptId ?? a.id) } : a), sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), projectConversations: sessions.conversations(), orchestratorSwitches: sessions.switches().slice(0, 50), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [], plans: boardPlans(), ...(appVersion ? { appVersion } : {}) };
+    return { ...s, layout: zoneNames.display(s.layout), agent, globeChats, agentRequests, operationRequests: operations?.views(), scriptWorkflows: operations?.workflows.views(), workerAssignments: results?.assignments().map(a => a.working ? { ...a, activity: operations?.step(a.worker, a.attemptId ?? a.id) } : a), sessions: withEffort(s.sessions), projectChats: sessions.projectChats(), projectConversations: sessions.conversations(), orchestratorSwitches: sessions.switches().slice(0, 50), runs: runs.views(), maxRunning: store.maxRunning(), openThreads: threads?.list() ?? [], plans: boardPlans(), ...(appVersion ? { appVersion } : {}) };
   };
   readSnapshot = snapshot;
   // The project explorer reads only the folders the canvas shows. The demo's folders are
@@ -1612,7 +1633,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       else if (demo === null) await shell.openExternal(settingsPane(await bundleId));
       return permissionsNow();
     },
-    layoutOp: (op) => { source.applyLayout(validate.layoutOp(op)); },
+    layoutOp: (op) => { source.applyLayout(zoneNames.forSave(validate.layoutOp(op))); },
     markSeen: (ids) => { source.markSeen(validate.markSeen(ids)); },
     ...takeover.handlers(),
     dismissInterruption: (id, undo) => { source.dismissInterruption(validate.sessionId(id), undo === true); },
@@ -1710,7 +1731,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
       // Every login is read once for the whole menu, through the cache Account and the rail use, so
       // the menu agrees with them and opening it never starts a fresh CLI login read per row.
       const { view: _view, login, ...backends } = backendSource();
-      return projectChoices(kind, { options: (provider, agent) => agent ? optionsFor('acp', agent) : optionsFor(provider), workerReason: async p => workerReason(p, await login(p)), ...backends,
+      return projectChoices(kind, { options: (provider, agent, key) => agent ? optionsFor('acp', agent) : optionsFor(provider, undefined, key), workerReason: async p => workerReason(p, await login(p)), ...backends,
         saved: sessions.conversations().filter(c => c.folder === origin.folder), current: origin.id, profile: savedProfile });
     },
     projectTask: async (cwd, text, images, profile, sourceNote, connection, agent) => {
@@ -1784,7 +1805,9 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     nativeRuntimes: () => demo === null ? runtimes.list() : [],
     updateRuntime: (provider, scope, expected, manager, target) => {
       if (demo !== null || (scope !== 'canvas' && scope !== 'terminal') || typeof expected !== 'string' || typeof manager !== 'string' || (target !== null && typeof target !== 'string')) throw new Error('Invalid runtime update.');
-      return runtimes.update(validate.provider(provider), scope, expected, manager, target);
+      return runtimes.update(validate.provider(provider), scope, expected, manager, target).finally(() => {
+        if (provider === 'claude') invalidateAccounts();
+      });
     },
     signOutClaude: async (profile, identity) => {
       if (!signOut) throw new Error('The Claude CLI is unavailable.');
@@ -1834,7 +1857,7 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     canOpenInEditor: () => app.getApplicationNameForProtocol('vscode://') !== '',
     getSettings: async (refreshModels?: unknown): Promise<AppSettings> => {
       if (policyOn && refreshModels === true) {
-        await Promise.allSettled((['claude', 'codex'] as const).map(provider => providerOptions(provider, true)));
+        await Promise.allSettled([models.refreshClaude(), providerOptions('codex', true)]);
       }
       const [claude, codex] = await Promise.all([hasKey('claude'), hasKey('codex')]);
       const [acpAgents, acpPresets] = await Promise.all([acpViews(settings.get().acpAgents), acpViews(ACP_PRESETS)]);
@@ -2031,12 +2054,20 @@ async function acpViews<T extends AcpAgentConfig>(agents: readonly T[]): Promise
 
 /** The engine for the ACP agents in Settings (shared/acp.ts, docs/acp.md). Its sessions are
     cards from its own records; a change there rebuilds the views. */
-async function createAcpEngine(env: Record<string, string>, recordsFile: string | null, resolveCodexPath?: () => Promise<string | null>): Promise<AcpEngine> {
+async function createAcpEngine(env: Record<string, string>, recordsFile: string | null, resolveCodexPath?: () => Promise<string | null>, resolveClaude?: ResolveClaude): Promise<AcpEngine> {
   const engine = new AcpEngine({
     agents: () => settingsFile?.get().acpAgents ?? [],
     rules: communicationRules,
     resolve: (a) => findProgram(a.command, env.PATH ?? acpPath),
     env,
+    claude: resolveClaude && {
+      resolve: resolveClaude,
+      read: async env => {
+        const reader = new ClaudeEngine({ claudeHome: env.CLAUDE_CONFIG_DIR ?? dataPaths().claudeHome, env, resolveClaude });
+        try { return await reader.options(undefined, true); }
+        finally { await reader.stop(); }
+      },
+    },
     codex: resolveCodexPath && {
       resolve: resolveCodexPath,
       read: async (codexPath, env) => {
@@ -2106,14 +2137,16 @@ async function createEngines(claudeHome: string, lookup: Promise<ShellFacts>): P
   // Sessions started here learn where to save evidence (AGENTS.md "Artifacts").
   const env: Record<string, string> = { ...childEnv(process.env, facts.path), ...(process.env.CODEX_HOME && { CODEX_HOME: dataPaths().codexHome }), AGENT_CANVAS_ARTIFACTS: ARTIFACTS_ROOT };
   acpPath = env.PATH ?? acpPath;
-  const acp = await createAcpEngine(env, path.join(dataPaths().dataHome, 'acp-sessions.json'), resolveCodexPath);
+  const resolveClaude = claudeResolver(env);
+  const acp = await createAcpEngine(env, path.join(dataPaths().dataHome, 'acp-sessions.json'), resolveCodexPath, resolveClaude);
   return {
     acp,
     // Whether another program has a session open is the store's call, as of its last poll.
     // A rate limit event from either provider: an open profile page reads the accounts again.
     claude: new ClaudeEngine({
+      keepImages: images => attachmentStore.keepImages(images),
       onTaskUpdate: taskChanged,
-      claudeHome, env, elsewhere: (id) => running?.owner(id) === 'elsewhere', onAccountChanged: () => accountsChanged('claude'),
+      claudeHome, env, resolveClaude, elsewhere: (id) => running?.owner(id) === 'elsewhere', onAccountChanged: () => accountsChanged('claude'),
       safetyOf: id => savedSafety(id), agentFolder: cwd => isAgentDirectory(agentCwd, cwd),
       workingElsewhere: (id) => {
         const s = running?.source.snapshot();
@@ -2298,6 +2331,10 @@ async function start(): Promise<void> {
   relay = background.relay = await ProjectRelay.open(demo === null ? path.join(dataHome, 'project-requests.json') : null, {
     store,
     ...relayDirectory(background, () => source.snapshot(), sessions),
+    operation: id => {
+      const op = operations?.request(id);
+      return op && JSON.stringify([op.id, op.via]);
+    },
     approve: (card, ask) => browserAsk(card, ask),
     working: (id, key) => !!results?.assignments().some(a => a.worker === id && a.working && (a.attemptId ?? a.id) === key),
     worker: key => results?.worker(key),
@@ -2431,7 +2468,25 @@ async function start(): Promise<void> {
     signIn.start();
   }
   if (demo === null && results) {
-    void restorePlanResults(plans, results, codexHome, id => artifacts.store.dirOf(id))
+    const board = plans;
+    const deliveries = results;
+    const refresh = (changed?: ReadonlySet<string>) =>
+      restoreDispatchLinks(board, deliveries.assignments(), codexHome, store.runs(), changed)
+        .catch(error => console.warn('Plan dispatch history unavailable', error));
+    // Let the provider finish indexing the final message. No history reads on
+    // snapshot, polling or rendering, and no re-dispatch of the recorded work.
+    const pending = new Set<string>();
+    let timer: NodeJS.Timeout | undefined;
+    refreshPlanLinks = id => {
+      if (!id.startsWith('codex:')) return;
+      pending.add(id);
+      timer ??= setTimeout(() => {
+        timer = undefined;
+        void refresh(new Set(pending));
+        pending.clear();
+      }, 1500);
+    };
+    void refresh().then(() => restorePlanResults(board, deliveries, codexHome, id => artifacts.store.dirOf(id)))
       .then(async linked => {
         await chatNotes.restoreResults(linked, (id, note) => chats.note(id, note), owner => plans?.get(owner));
         await results?.restoreContinuations(linked, a => all.acp.previousContinuation(a.worker.slice(4), a.id, a.at));

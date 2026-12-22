@@ -167,7 +167,10 @@ describe('the truth per provider', () => {
     expect(safetyTruth('codex', 'strict', { mode: 'read-only' }).mechanism).toMatch(/agent-canvas-strict-read.*:read-only/);
   });
 
-  it('Turbo says plainly that nothing asks and nothing is sandboxed', () => {
+  it('Full access explains the sandbox and the separate project decision', () => {
+    for (const provider of ['claude', 'codex', 'acp'] as const) {
+      expect(safetyTruth(provider, 'turbo').summary).toContain('Sending work to another project always needs your approval.');
+    }
     expect(safetyTruth('claude', 'turbo').mechanism).toMatch(/bypassPermissions/);
     expect(safetyTruth('codex', 'turbo').mechanism).toMatch(/never.*danger-full-access/);
     for (const provider of ['claude', 'codex'] as const) expect(safetyTruth(provider, 'turbo').points.some((p) => !p.held && /No sandbox/.test(p.text))).toBe(true);
@@ -186,6 +189,6 @@ describe('the truth per provider', () => {
       expect(text(safetyTruth('acp', level, { agent: 'Gemini' }))).toMatch(/Not enforced for this agent/);
     }
     expect(safetyTruth('acp', 'strict', { agent: 'Gemini' }).mechanism).toMatch(/sandbox-exec/);
-    expect(safetyTruth('acp', 'turbo', { agent: 'Gemini' }).summary).toMatch(/approves Gemini’s requests without asking/);
+    expect(safetyTruth('acp', 'turbo', { agent: 'Gemini' }).summary).toMatch(/approves Gemini’s routine requests without asking/);
   });
 });

@@ -60,6 +60,9 @@ export function combineOffers(...offers: SessionToolsOffer[]): SessionToolsOffer
 
 /** What the desk asks the owner on an approval card in the session's chat. */
 export interface OwnerAsk {
+  /** Internal only. Withdraw a timed-out card and distinguish dismissal from a decision. */
+  signal?: AbortSignal;
+  onDismiss?(): void;
   info?: import('../../shared/approvalInfo.ts').ApprovalInfo;
   title: string;
   detail: string;

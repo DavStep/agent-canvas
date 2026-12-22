@@ -3,15 +3,22 @@ import { chooseOption, dropdownOptions } from '../components/dropdownTestUtils.t
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
-import { INITIAL_CATALOG } from '../../../shared/modelPolicy.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const modelCatalog = { claude: INITIAL_CATALOG.claude, codex: [
-  { model: 'gpt-6.2-astra', label: 'Astra 6.2', efforts: ['low', 'medium', 'high', 'xhigh'] },
-  { model: 'gpt-6.2-sol', label: 'Sol 6.2', efforts: ['low', 'medium', 'high', 'xhigh'] },
-  { model: 'future-model', label: 'Future Model', efforts: ['high', 'new-level'] },
-] };
+const modelCatalog = {
+  claude: [
+    { model: 'claude-opus-5-5', label: 'Opus 5.5', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
+    { model: 'claude-fable-5-2', label: 'Fable 5.2', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
+    { model: 'claude-sonnet-5-5', label: 'Sonnet 5.5', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
+    { model: 'claude-haiku-5-5', label: 'Haiku 5.5', efforts: ['low', 'medium', 'high'] },
+  ],
+  codex: [
+    { model: 'gpt-6.2-astra', label: 'Astra 6.2', efforts: ['low', 'medium', 'high', 'xhigh'] },
+    { model: 'gpt-6.2-sol', label: 'Sol 6.2', efforts: ['low', 'medium', 'high', 'xhigh'] },
+    { model: 'future-model', label: 'Future Model', efforts: ['high', 'new-level'] },
+  ],
+};
 let current: Record<string, unknown>;
 let host: HTMLElement;
 let root: Root;
@@ -23,7 +30,7 @@ async function open(initial: Record<string, unknown>) {
     const merge = (k: string) => ({ ...(current[k] as object | undefined), ...(patch[k] as object | undefined) });
     current = { ...current, ...patch, defaults: merge('defaults'), modelPermissions: merge('modelPermissions') };
   });
-  Object.assign(window, { canvas: { getSettings: async () => current, setSettings } });
+  Object.assign(window, { canvas: { onAccountsChanged: () => () => {}, getSettings: async () => current, setSettings } });
   vi.resetModules();   // the page reads settings once: each test starts unread
   const { ModelSettings } = await import('./ModelSettings.tsx');
   host = document.body.appendChild(document.createElement('div'));
@@ -122,4 +129,18 @@ it('adds a pair from the inline picker, offering only the model’s levels not i
   await act(async () => button(codex, 'Add model').click());
   await choose(codex, 'Codex model to add', 'gpt-6.2-sol');
   expect(dropdownOptions(codex.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Thinking level to add"]')!).map(o => o.value)).toEqual(['low', 'xhigh']);
+});
+
+it('adds an unfamiliar Claude id with just its reported effort, preserving even an absent saved pair', async () => {
+  const saved = ['old-wire|high', 'retired|medium'];
+  const { claude, setSettings } = await open({
+    defaults: { claude: { model: 'old-wire', effort: 'high' }, codex: { model: null, effort: null } },
+    modelPermissions: { claude: saved },
+    modelCatalog: { ...modelCatalog, claude: [{ model: 'future-wire', label: 'Future Wire', efforts: ['low'] }] },
+  });
+  await act(async () => button(claude, 'Add model').click());
+  expect(dropdownOptions(button(claude, 'Thinking level to add')).map(o => o.value)).toEqual(['low']);
+  await act(async () => button(claude, 'Add').click());
+  expect(setSettings).toHaveBeenCalledWith({ modelPermissions: { claude: [...saved, 'future-wire|low'] } });
+  expect(button(claude, 'Claude default model and thinking').value).toBe(saved[0]);
 });
