@@ -7,6 +7,27 @@ import { zoneRoot } from '../shared/projectRoot.ts';
 import type { Layout, LayoutOp, Snapshot } from '../shared/types.ts';
 
 const studio = 'Tonir Studio';
+const studioOrange = '#ff943d';
+const isHost = (folder: string) => folder === 'tonir-engine' || folder === 'tonir-studio';
+
+function pluginName(id: string): string | null {
+  if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(id)) return null;
+  const label = studio + ': ' + id.split('-').map(word => word[0]!.toUpperCase() + word.slice(1)).join(' ');
+  return label.length <= 60 ? label : null;
+}
+
+// A bound folder with its exact Studio label already identifies itself, even
+// offline. Never infer membership from a prefix or a custom title alone.
+function savedStudioName(folder: string, name: string): string | null {
+  if (!name.startsWith(studio)) return null;
+  if (isHost(folder)) return name === studio ? studio : null;
+  const label = pluginName(folder.replace(/^tonir-/, ''));
+  return label && (name === label || name === label.replace(': ', ' · ')) ? label : null;
+}
+
+function placeholder(icon: string, name: string) {
+  return icon === 'square' || icon === (name === studio ? 'anvil' : 'folder');
+}
 
 async function metadata(dir: string, file: string) {
   try {
@@ -23,7 +44,7 @@ async function directory(dir: string) {
 
 async function studioLabel(root: string): Promise<string | null> {
   const folder = path.basename(root);
-  if (folder === 'tonir-engine' || folder === 'tonir-studio') {
+  if (isHost(folder)) {
     const host = path.join(root, 'tonir-ts');
     if (await directory(host) && (await metadata(host, 'package.json'))?.name === 'tonir-studio') return studio;
     if ((await metadata(root, 'package.json'))?.name === 'tonir-studio') return studio;
@@ -33,9 +54,8 @@ async function studioLabel(root: string): Promise<string | null> {
   // Studio packages can keep tonir.json at the repo root or under the plugin id.
   // A game merely containing a plugins directory isn't a plugin.
   const id = folder.replace(/^tonir-/, '');
-  if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(id)) return null;
-  const label = studio + ': ' + id.split('-').map(word => word[0]!.toUpperCase() + word.slice(1)).join(' ');
-  if (label.length > 60) return null;
+  const label = pluginName(id);
+  if (!label) return null;
   const nested = path.join(root, id);
   const manifest = await metadata(root, 'tonir.json') ??
     (id !== folder && await directory(nested) ? await metadata(nested, 'tonir.json') : null);
@@ -56,13 +76,18 @@ interface Label {
   name: string | null;
 }
 
+interface Binding {
+  savedName: string;
+  label: Label;
+}
+
 type Board = Pick<Snapshot, 'layout' | 'sessions'>;
 
 /** Resolve each distinct checkout once per launch, including misses. A late result
     cannot overwrite an edit or a new binding. No filesystem reads in snapshot(). */
 export class ZoneNames {
   private readonly cache = new Map<string, Label>();
-  private bindings = new Map<string, Label>();
+  private bindings = new Map<string, Binding>();
 
   async update({ layout, sessions }: Board, projects: string[]): Promise<boolean> {
     const roots = new Map<string, string | null>();
@@ -75,13 +100,18 @@ export class ZoneNames {
     for (const project of projects) add(project);
     for (const session of sessions) add(session.cwd);
     for (const zone of layout.zones) if (zone.kind === 'folder' && zone.path) add(zone.path);
-    const bindings = new Map<string, Label>();
+    const bindings = new Map<string, Binding>();
     const active = new Set<string>();
     const fresh: { root: string; label: Label }[] = [];
     for (const zone of layout.zones) {
-      if (zone.kind !== 'folder' || !zone.folder || zone.name !== zone.folder) continue;
+      if (zone.kind !== 'folder' || !zone.folder) continue;
       const root = roots.get(zone.folder);
       if (!root || (zone.path && path.resolve(zone.path) !== root)) continue;
+      if (zone.name !== zone.folder) {
+        const name = savedStudioName(zone.folder, zone.name);
+        if (name) bindings.set(zone.id, { savedName: zone.name, label: { folder: zone.folder, name } });
+        continue;
+      }
       active.add(root);
       let label = this.cache.get(root);
       if (!label) {
@@ -89,7 +119,7 @@ export class ZoneNames {
         this.cache.set(root, label);
         fresh.push({ root, label });
       }
-      bindings.set(zone.id, label);
+      bindings.set(zone.id, { savedName: zone.name, label });
     }
     this.bindings = bindings;
     for (const root of this.cache.keys()) if (!active.has(root)) this.cache.delete(root);
@@ -105,18 +135,27 @@ export class ZoneNames {
     if (!this.bindings.size) return layout;
     let changed = false;
     const zones = layout.zones.map(zone => {
-      const label = this.bindings.get(zone.id);
-      if (!label?.name || zone.kind !== 'folder' || zone.folder !== label.folder || zone.name !== zone.folder) return zone;
+      const binding = this.bindings.get(zone.id);
+      const name = binding?.label.name;
+      if (!name || zone.kind !== 'folder' || zone.folder !== binding.label.folder || zone.name !== binding.savedName) return zone;
+      const useDefault = !zone.icon || (!zone.iconChosen && placeholder(zone.icon, name));
+      const icon = useDefault ? 'tonir' as const : zone.icon;
+      const color = zone.color ?? studioOrange;
+      if (zone.name === name && zone.icon === icon && zone.color === color) return zone;
       changed = true;
-      return { ...zone, name: label.name };
+      return { ...zone, name, icon, color };
     });
     return changed ? { ...layout, zones } : layout;
   }
 
   // The appearance dialog submits all three fields even when only one changed.
   forSave(op: LayoutOp): LayoutOp {
-    if (op.type !== 'editZone') return op;
-    const label = this.bindings.get(op.id);
-    return label?.name === op.name ? { ...op, name: label.folder } : op;
+    if (op.type !== 'editZone' && op.type !== 'setZoneIcon') return op;
+    const binding = this.bindings.get(op.id);
+    if (!binding?.label.name) return op;
+    // Distinguish a newly chosen square, folder or anvil from an old default.
+    const selected = placeholder(op.icon, binding.label.name) ? { iconChosen: true as const } : {};
+    if (op.type === 'setZoneIcon') return { ...op, ...selected };
+    return { ...op, ...selected, name: op.name === binding.label.name ? binding.savedName : op.name };
   }
 }

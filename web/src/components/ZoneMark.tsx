@@ -8,7 +8,7 @@ export function zoneHue(zone: Pick<ZoneLayout, 'color' | 'hueIndex'>): string {
   return zone.color ?? `var(${hueToken(zone.hueIndex)})`;
 }
 
-const paths: Record<Exclude<ZoneIcon, 'square'>, string> = {
+const paths: Record<Exclude<ZoneIcon, 'square' | 'tonir'>, string> = {
   folder: 'M2 4a1 1 0 0 1 1-1h3l2 2h5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1Z',
   code: 'm5 5-3 3 3 3m6-6 3 3-3 3M9.5 3l-3 10',
   terminal: 'M2 3h12v10H2zM4.5 6l2 2-2 2m4 0h3',
@@ -33,6 +33,13 @@ const paths: Record<Exclude<ZoneIcon, 'square'>, string> = {
 };
 
 export function ZoneMark({ icon = 'square' }: { icon?: ZoneIcon }) {
+  if (icon === 'tonir') return <svg className="zone-mark" data-icon={icon} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <g stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <ellipse cx="12" cy="5" rx="5.5" ry="1.8" />
+      <path d="M7.5 6.1v1.1C4 8.7 2 12 2 16v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2c0-4-2-7.3-5.5-8.8V6.1" />
+    </g>
+    <path fill="currentColor" stroke="none" d="M12 18.1c-2.3 0-3.8-1.5-3.8-3.5 0-1.6 1.1-2.5 1.2-3.6.9.5 1.2 1.3 1.2 2.1.9-2.4 3.7-2.6 2.5-5 2.3.8 2.6 2.7 1.8 4.2-.6 1 .9 1.2.9 2.7 0 1.7-1.7 3.1-3.8 3.1Z" />
+  </svg>;
   return <svg className="zone-mark" data-icon={icon} viewBox="0 0 16 16" aria-hidden="true">
     {icon === 'square'
       ? <rect x="3" y="3" width="10" height="10" rx="2" fill="currentColor" />

@@ -1,3 +1,4 @@
+import { zoneSearchText } from '../../../shared/zoneAppearance.ts';
 import { useContext, useEffect, useMemo, useState, type SyntheticEvent } from 'react';
 import type { SessionView } from '../../../shared/types.ts';
 import { ZoneFocus } from '../canvas/zoneFocus.ts';
@@ -21,7 +22,7 @@ export function ZonePicker({ rail = false, sessions }: { rail?: boolean; session
         </svg>,
       },
       ...(groups ?? []).map(({ zone, cards }) => ({
-        id: zone.id, label: zone.name, search: zone.folder ? zone.name + ' ' + zone.folder : zone.name,
+        id: zone.id, label: zone.name, search: zoneSearchText(zone.name, zone.folder),
         detail: cards.filter(card => visible.has(card.id)).length,
         icon: <ZoneMark icon={zone.icon} />, style: { color: zoneHue(zone), fontWeight: 700 },
       })),

@@ -56,6 +56,15 @@ describe('searchCanvas', () => {
     expect(searchCanvas(groups, 'backend cache').zones).toEqual([]);
   });
 
+  it('finds the same zone and its cards by folder, old label or current label', () => {
+    const folder = 'tonir-swatches';
+    const name = 'Tonir Studio: Swatches';
+    const group = { zone: { ...zone('z3', name), folder, kind: 'folder' as const }, cards: [session({ id: 'd', name: 'Review', folder })] };
+    for (const query of [folder, 'Tonir Studio · Swatches', name]) {
+      expect(searchCanvas([...groups, group], query)).toEqual({ zones: [group], sessions: group.cards });
+    }
+  });
+
   it('finds no zones for an empty query or a provider-only search', () => {
     expect(searchCanvas(groups, ' ').zones).toEqual([]);
     expect(searchCanvas(groups, 'claude design').zones).toEqual([]);

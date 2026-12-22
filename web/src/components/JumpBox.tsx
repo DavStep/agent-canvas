@@ -1,6 +1,7 @@
 // "Search zones and sessions…": ⌘K / Ctrl+K opens it, typing filters zones by name and sessions
 // by name, folder and zone, and lights up the matches on the canvas. Arrows and Enter pick one
 // (the view travels there), Esc closes it.
+import { zoneSearchText } from '../../../shared/zoneAppearance.ts';
 import { useEffect, useLayoutEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import type { SessionView, ZoneLayout } from '../../../shared/types.ts';
 import { itemMatches, type BoardItem } from '../../../shared/boardItems.ts';
@@ -49,11 +50,14 @@ export interface ZoneGroup { zone: ZoneLayout; cards: SessionView[] }
 /** What a query finds on the canvas: zones by name (not when a provider narrows it to sessions),
     then sessions in canvas order. An empty query finds no zones and every session. */
 export function searchCanvas(groups: ZoneGroup[], query: string): { zones: ZoneGroup[]; sessions: SessionView[] } {
-  const zoneName = new Map(groups.flatMap((g) => g.cards.map((s) => [s.id, g.zone.name] as const)));
+  const zoneName = new Map(groups.flatMap((g) => {
+    const name = zoneSearchText(g.zone.name);
+    return g.cards.map((s) => [s.id, name] as const);
+  }));
   const sessions = filterSessions(groups.flatMap((g) => g.cards), query, (id) => zoneName.get(id));
   const parsed = parse(query);
   const zones = parsed === null || parsed.provider !== undefined ? [] : groups.filter((g) => {
-    const name = `${g.zone.name} ${g.zone.folder ?? ''}`.toLowerCase();
+    const name = zoneSearchText(g.zone.name, g.zone.folder).toLowerCase();
     return parsed.words.every((word) => name.includes(word));
   });
   return { zones, sessions };

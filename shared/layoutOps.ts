@@ -100,13 +100,13 @@ export function applyLayoutOp(layout: Layout, op: LayoutOp): Layout {
     }
 
     case 'setZoneIcon':
-      return isZoneIcon(op.icon) && layout.zones.some(z => z.id === op.id && (z.icon ?? 'square') !== op.icon)
-        ? replaceZone(layout, op.id, { icon: op.icon }) : layout;
+      return isZoneIcon(op.icon) && layout.zones.some(z => z.id === op.id && ((z.icon ?? 'square') !== op.icon || (op.iconChosen && !z.iconChosen)))
+        ? replaceZone(layout, op.id, { icon: op.icon, ...(op.iconChosen && { iconChosen: true }) }) : layout;
 
     case 'editZone': {
       const name = cleanName(op.name);
       if (name === null || !isZoneColor(op.color) || !isZoneIcon(op.icon)) return layout;
-      return replaceZone(layout, op.id, { name, color: op.color, icon: op.icon });
+      return replaceZone(layout, op.id, { name, color: op.color, icon: op.icon, ...(op.iconChosen && { iconChosen: true }) });
     }
 
     case 'deleteZone': {

@@ -68,6 +68,7 @@ function isZone(v: unknown): v is ZoneLayout {
     && (v.size === undefined || isZoneSize(v.size))
     && (v.color === undefined || isZoneColor(v.color))
     && (v.icon === undefined || isZoneIcon(v.icon))
+    && (v.iconChosen === undefined || v.iconChosen === true)
     && Number.isInteger(v.hueIndex) && (v.hueIndex as number) >= 0 && (v.hueIndex as number) <= 6
     && (v.hiddenAt === undefined || (typeof v.hiddenAt === 'number' && Number.isFinite(v.hiddenAt)))
     // Layouts saved before folder zones had a path carry none.

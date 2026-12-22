@@ -254,6 +254,7 @@ let schedules: ReturnType<typeof wireSchedules> | null = null;
 let mindBoards: ReturnType<typeof createMindBoards> | null = null;
 /** Where the page asks new board media to go; anything else is refused. */
 const placement = (at: unknown) => at === undefined || at === null ? undefined : placementSchema.parse(at);
+const zoneNames = new ZoneNames();
 let readSnapshot: (() => Snapshot) | null = null;
 /** Open threads (server/threads): the questions left in chats the owner moved on from, and the scan that finds them. */
 let threads: ThreadStore | null = null;
@@ -555,7 +556,7 @@ const canvasApi: CanvasApi = {
   },
   applyLayout: (op) => {
     if (running === null) throw new Error('Agent canvas is still starting');
-    running.source.applyLayout(validate.layoutOp(op));
+    running.source.applyLayout(zoneNames.forSave(validate.layoutOp(op)));
   },
   startSession: (req) => {
     if (!delegateTask) throw new Error('Agent canvas is still starting');
@@ -1433,7 +1434,6 @@ function registerIpc(source: RunningSource['source'], all: Engines, sessions: Se
     const next = safety !== undefined && safety !== 'auto' ? { ...v, safety } : v;
     return withSavedEffort(next, saved);
   });
-  const zoneNames = new ZoneNames();
   if (demo === null) {
     const refreshNames = () => {
       void zoneNames.update(source.snapshot(), Object.keys(sessions.projectChats())).then(changed => {

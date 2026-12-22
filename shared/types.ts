@@ -108,6 +108,8 @@ export interface ZoneLayout {
   hueIndex: number;            // 0-5 chart tokens in creation order, 6 = quiet grey, never reassigned
   color?: string;              // hex override of the assigned chart color
   icon?: ZoneIcon;             // square on older layouts
+  /** An explicitly selected icon, even if identical to a legacy placeholder. */
+  iconChosen?: true;
   /** A folder zone the owner removed, and when (epoch ms): its sessions stay off the canvas until
       one of them is working, needs the owner, or changes state after this. */
   hiddenAt?: number;
@@ -216,8 +218,8 @@ export type LayoutOp =
   | { type: 'moveZone'; id: string; x: number; y: number }
   | { type: 'createZone'; name: string }
   | { type: 'renameZone'; id: string; name: string }
-  | { type: 'setZoneIcon'; id: string; icon: ZoneIcon }
-  | { type: 'editZone'; id: string; name: string; color: string; icon: ZoneIcon }
+  | { type: 'setZoneIcon'; id: string; icon: ZoneIcon; iconChosen?: true }
+  | { type: 'editZone'; id: string; name: string; color: string; icon: ZoneIcon; iconChosen?: true }
   | { type: 'deleteZone'; id: string }
   /** Removes a folder zone from the canvas at `at` (epoch ms), or brings it back with null. */
   | { type: 'hideZone'; id: string; at: number | null }
