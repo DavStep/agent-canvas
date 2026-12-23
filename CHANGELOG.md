@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.26] - 2026-12-23
+
+### Changed
+
+- Chats show recent messages first while older history loads. Starting a session shows the prompt and a Starting card immediately, then updates that same card when the provider responds.
+- Checked plan steps keep Undo on the same line. Narrow chats show a compact Staged label with version details on hover or keyboard focus.
+
+### Fixed
+
+- Expand videos in replies and sent attachments beyond the chat pane without losing playback position.
+- Project workers can find available models for authorized Claude logins when the default is unavailable. An approved pending request can get one routing check from the main Canvas agent, with the result scoped to the original sender.
+
 ## [0.4.25] - 2026-12-22
 
 ### Added
